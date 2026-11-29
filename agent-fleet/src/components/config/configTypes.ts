@@ -1,0 +1,61 @@
+import type { McpServerConfig } from "../mcpCatalog";
+import { type ApprovalLevel } from "../approvalPresentation";
+import { type McpStatus,type ToolConfig } from "../ToolsSettings";
+import type { CommandToolConfig,CommandToolStatus } from "../CommandTools";
+import type { WeeklyProbeConfig } from "../weeklyPresentation";
+
+export type FleetConfigNode = {
+  name: string;
+  url: string;
+  model: string;
+  purpose: string;
+  tier: string | null;
+  vision: boolean;
+  fallback: boolean;
+  /** The most tokens of context this machine is asked for; null means the fleet's default. */
+  contextLength?: number | null;
+  api?: string | null;
+  caveman?: string | null;
+  ponytail?: string | null;
+  /** off (default): a model that thinks first is told not to; model: the model's own behaviour. */
+  thinking?: string | null;
+  /** For a vision machine only: off, ondemand or always. Absent means on demand. */
+  visionMode?: string | null;
+  workspace?: WorkerWorkspaceConfig | null;
+  clearWorkspace?: boolean;
+  /** How the Setup tab may update Ollama on this machine. Edited in fleet.config.json; carried through a save unchanged. */
+  ollamaUpdate?: { method?: string | null; host?: string | null; port?: number; user?: string | null; keyPath?: string | null; hostKey?: string | null } | null;
+};
+
+type WorkerWorkspaceConfig = {
+  host: string;
+  user: string;
+  keyPath: string;
+  hostKey: string;
+  root: string;
+  platform: "linux" | "windows" | "";
+  port: number;
+};
+
+export type FleetConfigData = {
+  version: string;
+  defaultContextLength: number;
+  triageModel: string;
+  nodes: FleetConfigNode[];
+  tools: Record<string, ToolConfig>;
+  mcpServers: Record<string, McpServerConfig>;
+  mcpStatus: McpStatus[];
+  history?: { deleteAfterDays: number };
+  chatApprovals?: { mode: ApprovalLevel; enabled: boolean; timeoutSeconds: number };
+  weeklyProbe?: WeeklyProbeConfig;
+  customTools?: Record<string, CommandToolConfig>;
+  customStatus?: CommandToolStatus[];
+};
+
+export type NodeStatus = { name: string; ready: boolean; reachable: boolean; listsModels?: boolean; answers?: boolean; reason?: string | null };
+
+export type FeedbackCount = { node: string; up: number; down: number };
+
+export type FetchedModel = { name: string; sizeBytes: number };
+
+export type Tab = "setup" | "machines" | "tools" | "sandbox" | "routing" | "history" | "models";
