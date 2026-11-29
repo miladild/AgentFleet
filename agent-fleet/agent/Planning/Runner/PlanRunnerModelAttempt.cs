@@ -102,15 +102,7 @@ internal sealed partial class PlanRunner
             }
         }
 
-        string attemptDetail = conversation.VerifyOnly
-            ? $"Round {conversation.Round}: the corrected test passes the check, so the step is checked again without asking its model."
-            : conversation.Rewrite
-            ? $"Round {conversation.Round}: the step's files are asked for whole, with what the check printed."
-            : continuing
-            ? $"Round {conversation.Round}: the output of the failed check goes back into the same conversation."
-            : retryRoute ?? (string.IsNullOrWhiteSpace(lastFailure)
-                ? string.Empty
-                : attempt > 1 ? "Retrying with the previous failure; the requested task tier is unchanged." : "Picking up after the stop, with the last failure.");
+        string attemptDetail = AttemptStartDetail(conversation, continuing, retryRoute, lastFailure, attempt);
         string? fallbackHub = _fleetOptions?.Nodes.SingleOrDefault(node => node.Fallback)?.Name;
 
         // Climbing to the hub is the decision of the repair ladder (see RunStepAsync), passed in as the model machine.
