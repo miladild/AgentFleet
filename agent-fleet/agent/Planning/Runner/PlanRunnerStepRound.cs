@@ -33,4 +33,21 @@ internal sealed partial class PlanRunner
         string? packet = ContextPacketFor(plan, step, lastFailure, rollback, answering, fresh: true);
         return (null, packet is null ? earlierRounds : packet + "\n" + earlierRounds, packet is not null);
     }
+
+    /// <summary>
+    /// A step whose chosen worker is replaced keeps the replacement, so a later restart goes on using it. A step with no
+    /// chosen worker is left as it is.
+    /// </summary>
+    private (PlanRecord Plan, PlanStep Step) KeepReplacementMachine(PlanRecord plan, PlanStep step, string alternate)
+    {
+        if (step.Machine is null)
+        {
+            return (plan, step);
+        }
+
+        PlanStep moved = step with { Machine = alternate };
+        _store.Update(plan.Id, current => FleetPlanStoreSteps.With(current, moved.Id,
+            currentStep => currentStep with { Machine = alternate }));
+        return (_store.Get(plan.Id)!, moved);
+    }
 }

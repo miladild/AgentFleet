@@ -183,15 +183,7 @@ internal sealed partial class PlanRunner
                             if (alternate is not null)
                             {
                                 workspaceOverride = alternate;
-                                if (step.Machine is not null)
-                                {
-                                    // A user-selected worker failed before the model could edit anything. Persist the
-                                    // safe same-tier replacement so a later restart keeps using it.
-                                    step = step with { Machine = alternate };
-                                    _store.Update(plan.Id, current => FleetPlanStoreSteps.With(current, step.Id,
-                                        currentStep => currentStep with { Machine = alternate }));
-                                    plan = _store.Get(plan.Id)!;
-                                }
+                                (plan, step) = KeepReplacementMachine(plan, step, alternate);
                                 _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.RecoveryRouted, tier,
                                     node: null,
                                     detail: $"Worker staging failed before model tools or edits. {detail}",
@@ -492,13 +484,7 @@ internal sealed partial class PlanRunner
                         if (alternate is not null)
                         {
                             workspaceOverride = alternate;
-                            if (step.Machine is not null)
-                            {
-                                step = step with { Machine = alternate };
-                                _store.Update(plan.Id, current => FleetPlanStoreSteps.With(current, step.Id,
-                                    currentStep => currentStep with { Machine = alternate }));
-                                plan = _store.Get(plan.Id)!;
-                            }
+                            (plan, step) = KeepReplacementMachine(plan, step, alternate);
                             _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.RecoveryRouted, tier,
                                 node: null,
                                 detail: $"The worker check reported a missing or incompatible runtime. {detail}",
