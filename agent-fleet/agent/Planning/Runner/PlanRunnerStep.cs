@@ -28,10 +28,7 @@ internal sealed partial class PlanRunner
 
         var routing = new StepRouting(initialModelOverride, initialWorkspaceOverride,
             earlierEvents.Count(runEvent => runEvent.Kind == RunEventKind.Waiting));
-        RepairPosition position = RepairLadder.PositionFrom(earlierEvents);
-        int rung = position.Rung;
-        int roundsInRung = position.RoundsInRung;
-        int roundsTotal = position.RoundsTotal;
+        var ladder = new StepLadder(RepairLadder.PositionFrom(earlierEvents));
         int? bestFailing = RepairLadder.BestFailing(earlierEvents);
         var rulings = new StepRulings(CarriedRulingOf(plan.Id, step.Id));
         if (rulings.Note is not null && !string.IsNullOrWhiteSpace(lastFailure)) lastFailure = rulings.Lead(lastFailure);
@@ -41,7 +38,7 @@ internal sealed partial class PlanRunner
         bool hubAllowed = hub is not null && HubRescueAllowed(plan, step);
 
         // A restart loses the open conversation, but not the rung: a step that had climbed to the hub stays on it.
-        if (routing.ModelOverride is null && rung >= RepairLadder.HubRung && hubAllowed)
+        if (routing.ModelOverride is null && ladder.Rung >= RepairLadder.HubRung && hubAllowed)
         {
             routing.ModelOverride = hub;
         }
@@ -60,19 +57,19 @@ internal sealed partial class PlanRunner
         RollbackNote? rollback = null;
 
         // The restart landed after the last round of a rung and before the climb was written down.
-        int restartRounds = RoundsAllowed(Rewrites(plan, step, rung, routing.ModelOverride ?? routing.WorkspaceOverride ?? step.Machine));
-        if (roundsInRung >= restartRounds)
+        int restartRounds = RoundsAllowed(Rewrites(plan, step, ladder.Rung, routing.ModelOverride ?? routing.WorkspaceOverride ?? step.Machine));
+        if (ladder.RoundsInRung >= restartRounds)
         {
-            RepairDecision spent = RepairLadder.Decide(rung, roundsInRung, restartRounds, noChange: false, string.Empty, hubRungAvailable: false);
+            RepairDecision spent = RepairLadder.Decide(ladder.Rung, ladder.RoundsInRung, restartRounds, noChange: false, string.Empty, hubRungAvailable: false);
             if (spent.Move == RepairMove.GiveUp)
             {
                 gaveUp = true;
             }
             else
             {
-                routing.ModelOverride = await ClimbAsync(plan, step, spent, rung, firstAttempt, step.Tier, routing.ModelOverride, routing.WorkspaceOverride, null, hub, hubAllowed, cancellationToken);
-                rung = spent.ToRung;
-                roundsInRung = 0;
+                routing.ModelOverride = await ClimbAsync(plan, step, spent, ladder.Rung, firstAttempt, step.Tier, routing.ModelOverride, routing.WorkspaceOverride, null, hub, hubAllowed, cancellationToken);
+                ladder.Rung = spent.ToRung;
+                ladder.RoundsInRung = 0;
             }
         }
 
@@ -103,11 +100,11 @@ internal sealed partial class PlanRunner
                 }
 
                 string tier = step.Tier;
-                int round = roundsInRung + 1;
+                int round = ladder.Round;
                 // The machine that will answer, as far as it is known yet: what is sent to it is sized to its window.
                 string? answering = routing.ModelOverride ?? routing.WorkspaceOverride ?? conversationWorkspace ?? step.Machine;
                 // A stuck step on small files starts afresh by asking for the files whole, one conversation for each round.
-                bool rewrite = lastFailure is not null && Rewrites(plan, step, rung, answering);
+                bool rewrite = lastFailure is not null && Rewrites(plan, step, ladder.Rung, answering);
                 // A conversation asked for whole files has no tools, so any other round after it starts a new one.
                 if (!rewrite && rewriteSession is not null && ReferenceEquals(conversation, rewriteSession))
                 {
@@ -129,17 +126,17 @@ internal sealed partial class PlanRunner
                 handover = null;
                 bool continuing = repairMessage is not null;
                 DateTimeOffset roundStarted = _utcNow();
-                using Activity? roundActivity = FleetTelemetry.StartPlanRound(plan.Id, step.Id, attempt, round, rung,
+                using Activity? roundActivity = FleetTelemetry.StartPlanRound(plan.Id, step.Id, attempt, round, ladder.Rung,
                     routing.WorkspaceOverride ?? conversationWorkspace ?? step.Machine, routing.ModelOverride);
                 ModelAttemptResult model = await RunModelAttemptAsync(
                     plan, step, attempt, lastFailure, tier, parallelGroup: false, cancellationToken: cancellationToken,
                     workspaceOverride: routing.WorkspaceOverride ?? (continuing ? conversationWorkspace : null), modelMachineOverride: routing.ModelOverride,
-                    round: new RoundContext(conversation, rung, round, repairMessage, brief, briefHasPacket, rewrite, verifyOnly),
+                    round: new RoundContext(conversation, ladder.Rung, round, repairMessage, brief, briefHasPacket, rewrite, verifyOnly),
                     limit: LimitFor(plan, worked));
                 roundActivity?.SetTag("fleet.model_node", model.ModelNode);
                 roundActivity?.SetTag("fleet.workspace_node", model.Machine);
                 if (_testFirstMode == TestFirstMode.On && !IsTestsStep(step) && model.Dispute is { } dispute)
-                    RecordDispute(plan, step, attempt, tier, model, rung, round, dispute);
+                    RecordDispute(plan, step, attempt, tier, model, ladder.Rung, round, dispute);
                 if ((!IsTestsStep(step) || _testFirstSnapshotAttempts.TryAdd($"{plan.Id}:{step.Id}", true)) && model.WorkBefore is { } firstSnapshot)
                     _failFirstSnapshots.TryAdd($"{plan.Id}:{step.Id}", firstSnapshot);
                 if (model.Machine is not null)
@@ -152,12 +149,12 @@ internal sealed partial class PlanRunner
                     model.Workspace?.Dispose();
                     WorkChange failedAttemptChange = await ChangedFilesSinceAsync(plan, model.WorkBefore, cancellationToken);
                     RoundOutcome failedRound = await RecordRoundClassifiedAsync(plan, step, attempt, model, model.Failure ?? string.Empty,
-                        passed: false, failedAttemptChange.Files, rung);
+                        passed: false, failedAttemptChange.Files, ladder.Rung);
                     FailureClass roundClass = failedRound.Class;
                     if (model.WorkspaceFailure is { } workspaceFailure)
                     {
                         (bool goesOn, plan, step) = await RecoverFailedStagingAsync(plan, step, attempt, tier, model, workspaceFailure, routing,
-                            conversation, rung, round, cancellationToken);
+                            conversation, ladder.Rung, round, cancellationToken);
                         if (!goesOn) return false;
                         continue;
                     }
@@ -178,7 +175,7 @@ internal sealed partial class PlanRunner
                             lastFailure = model.Failure;
                         }
 
-                        if (!await RecoverFailedCallAsync(plan, step, attempt, tier, model, roundClass, routing, conversation, rung, round,
+                        if (!await RecoverFailedCallAsync(plan, step, attempt, tier, model, roundClass, routing, conversation, ladder.Rung, round,
                                 cancellationToken))
                         {
                             return false;
@@ -193,14 +190,14 @@ internal sealed partial class PlanRunner
                         lastFailure = model.Failure;
                     }
 
-                    roundsInRung++;
-                    roundsTotal++;
-                    RepairDecision failedDecision = RepairLadder.Decide(rung, roundsInRung, RoundsAllowed(rewrite), noChange: false, string.Empty,
+                    ladder.RoundsInRung++;
+                    ladder.RoundsTotal++;
+                    RepairDecision failedDecision = RepairLadder.Decide(ladder.Rung, ladder.RoundsInRung, RoundsAllowed(rewrite), noChange: false, string.Empty,
                         HubRungAvailable(step, hub, hubAllowed, model.ModelNode));
                     if (failedDecision.Move != RepairMove.NextRound)
                     {
-                        (rung, roundsInRung, routing.ModelOverride, conversationOver, gaveUp, handover) = await MoveAsync(
-                            plan, step, failedDecision, rung, attempt, tier, model, routing.ModelOverride, routing.WorkspaceOverride, hub, hubAllowed, cancellationToken);
+                        (ladder.Rung, ladder.RoundsInRung, routing.ModelOverride, conversationOver, gaveUp, handover) = await MoveAsync(
+                            plan, step, failedDecision, ladder.Rung, attempt, tier, model, routing.ModelOverride, routing.WorkspaceOverride, hub, hubAllowed, cancellationToken);
                         if (conversationOver) session = null;
                     }
 
@@ -212,7 +209,7 @@ internal sealed partial class PlanRunner
                 List<string> restoredNow = [];
                 List<string> frozenNow = [];
                 bool isFinalValidation = !IsTestsStep(step) && step.Id == plan.Steps.Max(candidate => candidate.Id);
-                CheckedRound checkedRound = await CheckRoundAsync(plan, step, attempt, tier, model, rung, round, isFinalValidation, restoredNow,
+                CheckedRound checkedRound = await CheckRoundAsync(plan, step, attempt, tier, model, ladder.Rung, round, isFinalValidation, restoredNow,
                     cancellationToken);
                 (plan, step) = (checkedRound.Plan, checkedRound.Step);
                 StepCompletion result = checkedRound.Result;
@@ -231,7 +228,7 @@ internal sealed partial class PlanRunner
                     bool known = start is not null && total.After is not null && start.Uncaptured.Count == 0 &&
                         total.After.Uncaptured.Count == 0 && start.Head == total.After.Head;
                     IReadOnlyList<string>? accepted = known ? total.Files : null;
-                    result = DecideTestsStep(plan, step, attempt, tier, rung, round, model, result, accepted);
+                    result = DecideTestsStep(plan, step, attempt, tier, ladder.Rung, round, model, result, accepted);
                     if (result.Done && accepted is not null) FreezeAcceptedTests(plan, step, accepted, frozenNow);
                 }
                 // A check that passes although the step changed nothing it names cannot show that the step's work is done.
@@ -249,14 +246,14 @@ internal sealed partial class PlanRunner
                 }
 
                 bool checkPassed = result.Done;
-                (result, bool chargedSendBack) = await ApplyAcceptanceRulesAsync(plan, step, attempt, tier, model, rung, round, isFinalValidation,
+                (result, bool chargedSendBack) = await ApplyAcceptanceRulesAsync(plan, step, attempt, tier, model, ladder.Rung, round, isFinalValidation,
                     change.Files, checkedRound.FinalCheck, result, cancellationToken);
 
                 bool extraRound = checkPassed && !result.Done && !chargedSendBack;
 
                 // A check that passes is not yet a step that is done: a model that did not write the code reads it against the step.
                 string? findings = !IsTestsStep(step) && result.Done
-                    ? await ReviewAcceptedStepAsync(plan, step, attempt, tier, model, change.Files, rung, round, cancellationToken)
+                    ? await ReviewAcceptedStepAsync(plan, step, attempt, tier, model, change.Files, ladder.Rung, round, cancellationToken)
                     : null;
                 lastReviewFailed = findings is not null;
                 if (findings is not null)
@@ -265,12 +262,12 @@ internal sealed partial class PlanRunner
                     result = new StepCompletion(false, rejected, rejected, result.Restored);
                 }
 
-                RecordFrozenTests(plan, step, attempt, tier, model, rung, round, frozenNow, restoredNow);
+                RecordFrozenTests(plan, step, attempt, tier, model, ladder.Rung, round, frozenNow, restoredNow);
                 long? verification = RecordCheck(plan, step, attempt, result, model.ModelNode);
                 TimeSpan roundTime = _utcNow() - roundStarted;
                 worked += roundTime;
                 RoundOutcome outcome = await RecordRoundClassifiedAsync(plan, step, attempt, model,
-                    result.Output ?? result.Message, result.Done, change.Files, rung, round, (int)Math.Ceiling(roundTime.TotalSeconds));
+                    result.Output ?? result.Message, result.Done, change.Files, ladder.Rung, round, (int)Math.Ceiling(roundTime.TotalSeconds));
 
                 // The kind of result the check gave, counted against the attempt's streak of the same infrastructure outcome.
                 StuckDecision stuck = default;
@@ -280,13 +277,13 @@ internal sealed partial class PlanRunner
                     StepCompletion given = checkedRound.CheckResult ?? result;
                     OutcomeClass checkClass = CheckOutcomeClass(given, checkedRound.TimedOut, textMayTellTimeLimit: true);
                     stuckInfra = OutcomeClassifier.IsInfra(checkClass);
-                    stuck = ObserveStuck(plan.Id, step.Id, attempt, tier, model.Machine, model.ModelNode, rung, round,
+                    stuck = ObserveStuck(plan.Id, step.Id, attempt, tier, model.Machine, model.ModelNode, ladder.Rung, round,
                         OutcomeClassifier.TestRunFamily, checkClass, given.Output ?? given.Message, "the check");
                 }
 
                 if (result.Done)
                 {
-                    RecordPassedStep(plan, step, attempt, tier, model, rung, round, result, isFinalValidation, checkedRound.TimedOut,
+                    RecordPassedStep(plan, step, attempt, tier, model, ladder.Rung, round, result, isFinalValidation, checkedRound.TimedOut,
                         checkedRound.Seconds, verification);
                     return true;
                 }
@@ -305,12 +302,12 @@ internal sealed partial class PlanRunner
                             _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.RecoveryRouted, tier,
                                 node: null,
                                 detail: $"The worker check reported a missing or incompatible runtime. {detail}",
-                                modelNode: null, workspaceNode: alternate, rung: rung, round: round);
+                                modelNode: null, workspaceNode: alternate, rung: ladder.Rung, round: round);
 
                             // The conversation so far was held on a machine whose toolchain cannot run the check: start
                             // a new one on the replacement, with what was tried. The round is in the log, so it counts.
-                            roundsInRung++;
-                            roundsTotal++;
+                            ladder.RoundsInRung++;
+                            ladder.RoundsTotal++;
                             session = null;
                             conversationOver = true;
                             continue;
@@ -324,11 +321,11 @@ internal sealed partial class PlanRunner
                 _store.AddEvent(plan.Id, step.Id, attempt,
                     step.Id == plan.Steps.Max(candidate => candidate.Id) ? RunEventKind.FinalValidationFailed : RunEventKind.CheckFailed,
                     tier, node: model.ModelNode ?? model.Machine, detail: lastFailure,
-                    modelNode: model.ModelNode, workspaceNode: model.Machine, rung: rung, round: round,
+                    modelNode: model.ModelNode, workspaceNode: model.Machine, rung: ladder.Rung, round: round,
                     outcomeClass: CheckOutcomeName(result, checkedRound.TimedOut), seconds: checkedRound.Seconds);
                 plan = _store.Get(plan.Id)!;
 
-                (best, rollback, lastFailure) = await KeepBestOrRollBackAsync(plan, step, attempt, tier, model, rung, round, checkPassed, change,
+                (best, rollback, lastFailure) = await KeepBestOrRollBackAsync(plan, step, attempt, tier, model, ladder.Rung, round, checkPassed, change,
                     result, outcome, best, lastFailure, cancellationToken);
 
                 lastRound = outcome;
@@ -358,19 +355,19 @@ internal sealed partial class PlanRunner
                     }
                     else
                     {
-                        roundsInRung++;
+                        ladder.RoundsInRung++;
                     }
                 }
 
-                roundsTotal++;
+                ladder.RoundsTotal++;
                 // An independent model may rule on a test. A corrected test gives the rung its rounds back.
                 (TestRulingOutcome ruling, plan) = await ArbitrateRoundAsync(rulings, plan, step, attempt, tier, model, change.Files, result,
-                    rung, round, cancellationToken);
+                    ladder.Rung, round, cancellationToken);
 
                 if (ruling.TestCorrected)
                 {
                     // A checkpoint taken before the correction holds the old test, and undoing a later round would put it back.
-                    roundsInRung = 0;
+                    ladder.RoundsInRung = 0;
                     best = null;
                 }
 
@@ -387,14 +384,14 @@ internal sealed partial class PlanRunner
                 // A worker that ran out of time on a round is not given the step's remaining time again when the hub may take it
                 // over: the rescue starts at once (a worker-only plan keeps its worker, as before).
                 bool hubRung = HubRungAvailable(step, hub, hubAllowed, model.ModelNode);
-                bool tooSlow = model.TimedOut && hubRung && rung == RepairLadder.RequestedTierRung;
+                bool tooSlow = model.TimedOut && hubRung && ladder.Rung == RepairLadder.RequestedTierRung;
                 // A rewrite that changed nothing (an answer that held no whole file) does not end the stage: the next one is asked afresh.
-                RepairDecision decision = RepairLadder.Decide(rung, roundsInRung, RoundsAllowed(rewrite), !rewrite && (outcome.NoChange || tooSlow),
+                RepairDecision decision = RepairLadder.Decide(ladder.Rung, ladder.RoundsInRung, RoundsAllowed(rewrite), !rewrite && (outcome.NoChange || tooSlow),
                     tooSlow && !outcome.NoChange ? "the worker ran out of time on this round" : NoChangeReason(outcome), hubRung);
                 if (decision.Move != RepairMove.NextRound)
                 {
-                    (rung, roundsInRung, routing.ModelOverride, conversationOver, gaveUp, handover) = await MoveAsync(
-                        plan, step, decision, rung, attempt, tier, model, routing.ModelOverride, routing.WorkspaceOverride, hub, hubAllowed, cancellationToken);
+                    (ladder.Rung, ladder.RoundsInRung, routing.ModelOverride, conversationOver, gaveUp, handover) = await MoveAsync(
+                        plan, step, decision, ladder.Rung, attempt, tier, model, routing.ModelOverride, routing.WorkspaceOverride, hub, hubAllowed, cancellationToken);
                     if (conversationOver)
                     {
                         session = null;
@@ -421,7 +418,7 @@ internal sealed partial class PlanRunner
             }
         }
 
-        ParkExhaustedStep(plan, step, roundsTotal, best, lastUnverified, lastReviewFailed, lastCheckOutput);
+        ParkExhaustedStep(plan, step, ladder.RoundsTotal, best, lastUnverified, lastReviewFailed, lastCheckOutput);
         return false;
     }
 }
