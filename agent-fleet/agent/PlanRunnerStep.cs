@@ -651,20 +651,7 @@ internal sealed partial class PlanRunner
                     return true;
                 }
 
-                lastFailure = WithStrayNote(plan, step, result.Output ?? result.Message);
-                if (restoredNow.Count > 0) lastFailure = $"{RestoredNote(restoredNow)}\n\n{lastFailure}";
-                if (checkNote is not null)
-                {
-                    lastFailure = $"{lastFailure}\n\n{checkNote}";
-                }
-                if (typecheckNote is not null && !result.Done)
-                {
-                    lastFailure = $"{lastFailure}\n\n{typecheckNote}";
-                }
-                if (!result.Done && FailureHints.For(result.Output ?? result.Message, plan.WorkingDirectory) is { } failureHint)
-                {
-                    lastFailure = $"{lastFailure}\n\n{failureHint}";
-                }
+                lastFailure = ComposeRoundFailure(plan, step, result, restoredNow, checkNote, typecheckNote);
 
                 if (EnvironmentBlockReason(lastFailure) is { } environmentReason)
                 {

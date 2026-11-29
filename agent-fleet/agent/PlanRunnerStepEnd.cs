@@ -48,4 +48,26 @@ internal sealed partial class PlanRunner
         ParkStep(plan, step, $"Did not pass its check after {rounds}.{kept}", "check-kept-failing",
             reason: $"Step {step.Id} ({step.Title}) did not pass its check after {rounds}: every rung of the repair ladder had its rounds.{kept}");
     }
+
+    /// <summary>What the next round is told about a failed one: the check output, with the notes and hints that apply.</summary>
+    private string ComposeRoundFailure(PlanRecord plan, PlanStep step, StepCompletion result, List<string> restoredNow,
+        string? checkNote, string? typecheckNote)
+    {
+        string lastFailure = WithStrayNote(plan, step, result.Output ?? result.Message);
+        if (restoredNow.Count > 0) lastFailure = $"{RestoredNote(restoredNow)}\n\n{lastFailure}";
+        if (checkNote is not null)
+        {
+            lastFailure = $"{lastFailure}\n\n{checkNote}";
+        }
+        if (typecheckNote is not null && !result.Done)
+        {
+            lastFailure = $"{lastFailure}\n\n{typecheckNote}";
+        }
+        if (!result.Done && FailureHints.For(result.Output ?? result.Message, plan.WorkingDirectory) is { } failureHint)
+        {
+            lastFailure = $"{lastFailure}\n\n{failureHint}";
+        }
+
+        return lastFailure;
+    }
 }
