@@ -345,6 +345,8 @@ test.beforeEach(async ({ page }) => {
         hardware: { ramGb: 64, gpu: null, vramGb: 0, freeDiskGb: null },
       });
     }
+    if (pathname === "/api/setup/ollama-versions") return json({ latest: null, machines: [] });
+    if (pathname === "/api/setup/ollama-updates") return json([]);
     if (pathname === "/api/feedback" || pathname === "/api/plans" || pathname === "/api/sessions" || pathname === "/api/live/sessions") {
       return json([]);
     }
