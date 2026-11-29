@@ -73,4 +73,22 @@ internal sealed partial class PlanRunner
         RollbackNote? rollback = await RollBackAsync(plan, step, attempt, tier, model, rung, round, score, outcome, best, cancellationToken);
         return (best, rollback, rollback is null ? lastFailure : best.Output);
     }
+
+    /// <summary>The next feedback with the note of a streak of the same infrastructure outcome, when there is one.</summary>
+    private static string WithStuckNote(string lastFailure, StuckDecision stuck, bool endsConversation)
+    {
+        if (stuck.Action == StuckAction.Note)
+        {
+            return $"{lastFailure}\n\n{stuck.Note}";
+        }
+
+        if (stuck.Action != StuckAction.Stop)
+        {
+            return lastFailure;
+        }
+
+        // The sentence that says the conversation ends is left out when it does not.
+        string diagnosis = endsConversation ? stuck.Note! : stuck.Note!.Replace(" " + StuckStepGuard.StopSentence, string.Empty, StringComparison.Ordinal);
+        return $"{diagnosis}\n\n{lastFailure}";
+    }
 }

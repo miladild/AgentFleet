@@ -601,15 +601,7 @@ internal sealed partial class PlanRunner
                 // the next round (a new attempt) starts fresh with the diagnosis first. The step is not parked here: the last attempt keeps
                 // its conversation, and the ladder decides below, as always.
                 bool endsConversation = stuck.Action == StuckAction.Stop && attempt < MaxAttemptsPerStep;
-                if (stuck.Action == StuckAction.Note)
-                {
-                    lastFailure = $"{lastFailure}\n\n{stuck.Note}";
-                }
-                else if (stuck.Action == StuckAction.Stop)
-                {
-                    string diagnosis = endsConversation ? stuck.Note! : stuck.Note!.Replace(" " + StuckStepGuard.StopSentence, string.Empty, StringComparison.Ordinal);
-                    lastFailure = $"{diagnosis}\n\n{lastFailure}";
-                }
+                lastFailure = WithStuckNote(lastFailure, stuck, endsConversation);
 
                 // A worker that ran out of time on a round is not given the step's remaining time again when the hub may take it
                 // over: the rescue starts at once (a worker-only plan keeps its worker, as before).
