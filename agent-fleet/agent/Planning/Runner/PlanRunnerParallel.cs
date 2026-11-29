@@ -350,4 +350,71 @@ internal sealed partial class PlanRunner
 
         return false;
     }
+
+    private enum ParallelTurn
+    {
+        RunOneStep,
+        PickAgain,
+        EndRun
+    }
+
+    /// <summary>
+    /// Runs the ready steps of the next step's parallel group side by side, when they can. Otherwise the result is
+    /// RunOneStep with the step to run on its own.
+    /// </summary>
+    private async Task<(ParallelTurn Turn, PlanStep Step)> TryRunParallelGroupAsync(string planId, PlanRecord current, PlanStep step,
+        List<PlanStep> ready, CancellationToken cancellationToken)
+    {
+        int position = current.Steps.ToList().FindIndex(candidate => candidate.Id == step.Id);
+        if (step.ParallelGroup is not null)
+        {
+            int groupEnd = ParallelGroupEnd(current.Steps, position);
+            List<PlanStep> group = current.Steps
+                .Skip(position)
+                .Take(groupEnd - position)
+                .Where(candidate => ready.Any(waiting => waiting.Id == candidate.Id))
+                .ToList();
+            if (group.Count > 1)
+            {
+                await PreflightChecksAsync(planId, group.Select(candidate => candidate.Id).ToList(), cancellationToken);
+                current = _store.Get(planId)!;
+                group = group
+                    .Select(member => current.Steps.First(candidate => candidate.Id == member.Id))
+                    .Where(member => member.Status == StepStatus.Pending)
+                    .ToList();
+                if (group.Count == 0)
+                {
+                    return (ParallelTurn.PickAgain, step);
+                }
+
+                if (group.Count > 1)
+                {
+                    string? fallbackReason = await ParallelFallbackReasonAsync(current, group, cancellationToken);
+                    if (fallbackReason is null)
+                    {
+                        _store.AddEvent(planId, null, null, RunEventKind.ParallelStarted,
+                            detail: $"Steps {string.Join(", ", group.Select(candidate => candidate.Id))} are starting concurrently on distinct ready tiers.");
+                        if (!await RunParallelGroupAsync(current, group, cancellationToken))
+                        {
+                            await RecordChangedFilesAsync(planId);
+                            return (ParallelTurn.EndRun, step);
+                        }
+
+                        return (ParallelTurn.PickAgain, step);
+                    }
+
+                    bool firstInGroup = position == 0 || current.Steps[position - 1].ParallelGroup != step.ParallelGroup;
+                    if (firstInGroup)
+                    {
+                        _store.AddEvent(planId, null, null, RunEventKind.ParallelFallback,
+                            detail: $"Parallel group '{step.ParallelGroup}' will run in order because {fallbackReason}.");
+                    }
+                }
+
+                step = group[0];
+            }
+        }
+
+        return (ParallelTurn.RunOneStep, step);
+    }
 }

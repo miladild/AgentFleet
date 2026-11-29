@@ -338,54 +338,15 @@ internal sealed partial class PlanRunner
                     return;
                 }
 
-                int position = current.Steps.ToList().FindIndex(candidate => candidate.Id == step.Id);
-                if (step.ParallelGroup is not null)
+                (ParallelTurn turn, step) = await TryRunParallelGroupAsync(planId, current, step, ready, runCancellation.Token);
+                if (turn == ParallelTurn.PickAgain)
                 {
-                    int groupEnd = ParallelGroupEnd(current.Steps, position);
-                    List<PlanStep> group = current.Steps
-                        .Skip(position)
-                        .Take(groupEnd - position)
-                        .Where(candidate => ready.Any(waiting => waiting.Id == candidate.Id))
-                        .ToList();
-                    if (group.Count > 1)
-                    {
-                        await PreflightChecksAsync(planId, group.Select(candidate => candidate.Id).ToList(), runCancellation.Token);
-                        current = _store.Get(planId)!;
-                        group = group
-                            .Select(member => current.Steps.First(candidate => candidate.Id == member.Id))
-                            .Where(member => member.Status == StepStatus.Pending)
-                            .ToList();
-                        if (group.Count == 0)
-                        {
-                            continue;
-                        }
+                    continue;
+                }
 
-                        if (group.Count > 1)
-                        {
-                            string? fallbackReason = await ParallelFallbackReasonAsync(current, group, runCancellation.Token);
-                            if (fallbackReason is null)
-                            {
-                                _store.AddEvent(planId, null, null, RunEventKind.ParallelStarted,
-                                    detail: $"Steps {string.Join(", ", group.Select(candidate => candidate.Id))} are starting concurrently on distinct ready tiers.");
-                                if (!await RunParallelGroupAsync(current, group, runCancellation.Token))
-                                {
-                                    await RecordChangedFilesAsync(planId);
-                                    return;
-                                }
-
-                                continue;
-                            }
-
-                            bool firstInGroup = position == 0 || current.Steps[position - 1].ParallelGroup != step.ParallelGroup;
-                            if (firstInGroup)
-                            {
-                                _store.AddEvent(planId, null, null, RunEventKind.ParallelFallback,
-                                    detail: $"Parallel group '{step.ParallelGroup}' will run in order because {fallbackReason}.");
-                            }
-                        }
-
-                        step = group[0];
-                    }
+                if (turn == ParallelTurn.EndRun)
+                {
+                    return;
                 }
 
                 await PreflightChecksAsync(planId, [step.Id], runCancellation.Token);
