@@ -198,126 +198,170 @@ internal sealed partial class PlanRunner
             PlanStep step = steps.Single(candidate => candidate.Id == attempt.StepId);
             if (!attempt.ShouldVerify)
             {
-                FailureClass failureClass = (await RecordRoundClassifiedAsync(plan, step, 1, attempt, attempt.Failure ?? string.Empty,
-                    passed: false, (await ChangedFilesSinceAsync(plan, attempt.WorkBefore, cancellationToken)).Files, RepairLadder.RequestedTierRung)).Class;
-                if (attempt.WorkspaceFailure is { } workspaceFailure)
-                {
-                    if (!attempt.ReroutableWorkspaceFailure)
-                    {
-                        ParkForEnvironment(plan, step, 1, step.Tier, attempt.Machine, workspaceFailure,
-                            "the selected worker workspace is not configured or could not be staged");
-                        failedSteps.Add(step);
-                        continue;
-                    }
-
-                    _store.Update(plan.Id, current => FleetPlanStoreSteps.With(current, step.Id,
-                        currentStep => currentStep with { Attempts = Math.Min(currentStep.Attempts, 0) }));
-                    (string? alternate, string routeDetail) = await SelectRetryMachineAsync(plan, step, step.Tier, cancellationToken);
-                    if (alternate is not null)
-                    {
-                        if (step.Machine is not null)
-                        {
-                            step = step with { Machine = alternate };
-                            _store.Update(plan.Id, current => FleetPlanStoreSteps.With(current, step.Id,
-                                currentStep => currentStep with { Machine = alternate }));
-                        }
-                        _store.AddEvent(plan.Id, step.Id, 1, RunEventKind.RecoveryRouted, step.Tier,
-                            detail: $"Worker staging failed before model tools or edits. {routeDetail}", workspaceNode: alternate);
-                        retry.Add((step.Id, workspaceFailure, 1, null, alternate, attempt.Session));
-                    }
-                    else
-                    {
-                        int waitNumber = CountWaitingEvents(plan.Id, step.Id) + 1;
-                        TimeSpan delay = DelayWithinRunDeadline(plan, _transientDelay(waitNumber - 1));
-                        _store.AddEvent(plan.Id, step.Id, 1, RunEventKind.Waiting, step.Tier, node: attempt.Machine,
-                            detail: $"Worker staging failed before model tools or edits ({Summarize(workspaceFailure)}). Waiting {Duration(delay)} (wait {waitNumber}) before retrying; this does not count as an attempt.",
-                            workspaceNode: attempt.Machine);
-                        await DelayBeforeRetryAsync(delay, cancellationToken);
-                        retry.Add((step.Id, workspaceFailure, 1, null, null, attempt.Session));
-                    }
-                    continue;
-                }
-
-                if (failureClass == FailureClass.Environment)
-                {
-                    ParkForEnvironment(plan, step, 1, step.Tier, attempt.ModelNode, attempt.Failure ?? "The model route failed with an environment error.",
-                        "the selected model machine has a permission, security, or runtime problem");
-                    failedSteps.Add(step);
-                    continue;
-                }
-
-                bool noAttemptSpent = failureClass is FailureClass.Infra or FailureClass.Unknown;
-                string? modelOverride = null;
-                if (noAttemptSpent)
-                {
-                    _store.Update(plan.Id, current => FleetPlanStoreSteps.With(current, step.Id,
-                        currentStep => currentStep with { Attempts = Math.Min(currentStep.Attempts, 0) }));
-                    if (failureClass == FailureClass.Unknown)
-                    {
-                        int unknownFailures = CountClassifiedRounds(plan.Id, step.Id, FailureClass.Unknown);
-                        if (unknownFailures >= 5)
-                        {
-                            ParkForUnknown(plan, step, 1, attempt.FailureException, attempt.Failure);
-                            failedSteps.Add(step);
-                            continue;
-                        }
-
-                        TimeSpan delay = DelayWithinRunDeadline(plan, TimeSpan.FromSeconds(20 * unknownFailures));
-                        _store.AddEvent(plan.Id, step.Id, 1, RunEventKind.Waiting, step.Tier, node: attempt.ModelNode,
-                            detail: $"Unknown failure on {attempt.ModelNode ?? "the selected model machine"}: {Summarize(attempt.Failure ?? "unknown failure")}. Waiting at least {Duration(delay)} (unknown failure {unknownFailures} of 5) before retrying; this does not count as an attempt.",
-                            modelNode: attempt.ModelNode, workspaceNode: attempt.Machine);
-                        await DelayBeforeRetryAsync(delay, cancellationToken);
-                    }
-                    else
-                    {
-                        bool workerTransportFailure = IsWorkerTransportFailure(attempt.FailureException);
-                        modelOverride = workerTransportFailure
-                            ? null
-                            : await RouteFailedModelAsync(plan, step, step.Tier, attempt.ModelNode,
-                                attempt.Machine, 1, cancellationToken);
-                        if (modelOverride is null)
-                        {
-                            (modelOverride, _) = await WaitForInfrastructureRecoveryAsync(plan, step, step.Tier,
-                                attempt.ModelNode, attempt.Machine, 1, attempt.Failure,
-                                CountWaitingEvents(plan.Id, step.Id), cancellationToken, allowRoute: !workerTransportFailure);
-                        }
-                    }
-                }
-                retry.Add((step.Id, attempt.Failure ?? "The model call did not complete.", noAttemptSpent ? 1 : 2, modelOverride, null, attempt.Session));
+                await RecoverFailedFirstAttemptAsync(plan, step, attempt, retry, failedSteps, cancellationToken);
                 continue;
             }
 
-            StepCompletion check = await _tools.TryCompleteStepAsync(
-                plan.Id, step.Id, Summarize(attempt.Summary), cancellationToken, FilesToCreate(plan, step));
-            long? verification = RecordCheck(plan, step, 1, check, ViaNode(attempt.Summary));
-            await RecordRoundClassifiedAsync(plan, step, 1, attempt, check.Output ?? check.Message, check.Done,
-                (await ChangedFilesSinceAsync(plan, attempt.WorkBefore, cancellationToken)).Files, RepairLadder.RequestedTierRung, round: 1);
-            if (check.Done)
+            await VerifyFirstAttemptAsync(plan, step, attempt, retry, failedSteps, cancellationToken);
+        }
+
+        await RunParallelRetriesAsync(plan, retry, failedSteps, cancellationToken);
+        return FinishParallelGroup(plan, failedSteps);
+    }
+
+    // A first attempt that produced no work to check: classify the failure, then either park the step, wait for
+    // a machine to recover, or queue the step for a retry.
+    private async Task RecoverFailedFirstAttemptAsync(PlanRecord plan, PlanStep step, ModelAttemptResult attempt,
+        List<(int StepId, string Failure, int FirstAttempt, string? ModelOverride, string? WorkspaceOverride, IStepSession? Session)> retry,
+        List<PlanStep> failedSteps, CancellationToken cancellationToken)
+    {
+        FailureClass failureClass = (await RecordRoundClassifiedAsync(plan, step, 1, attempt, attempt.Failure ?? string.Empty,
+            passed: false, (await ChangedFilesSinceAsync(plan, attempt.WorkBefore, cancellationToken)).Files, RepairLadder.RequestedTierRung)).Class;
+        if (attempt.WorkspaceFailure is { } workspaceFailure)
+        {
+            await RecoverWorkspaceStagingFailureAsync(plan, step, attempt, workspaceFailure, retry, failedSteps, cancellationToken);
+            return;
+        }
+
+        if (failureClass == FailureClass.Environment)
+        {
+            ParkForEnvironment(plan, step, 1, step.Tier, attempt.ModelNode, attempt.Failure ?? "The model route failed with an environment error.",
+                "the selected model machine has a permission, security, or runtime problem");
+            failedSteps.Add(step);
+            return;
+        }
+
+        await RetryFailedModelCallAsync(plan, step, attempt, failureClass, retry, failedSteps, cancellationToken);
+    }
+
+    // The worker could not stage the step's workspace, so no model tools or edits ran. Move the step to another
+    // worker when one is available, or wait out the failure and try the same worker again.
+    private async Task RecoverWorkspaceStagingFailureAsync(PlanRecord plan, PlanStep step, ModelAttemptResult attempt, string workspaceFailure,
+        List<(int StepId, string Failure, int FirstAttempt, string? ModelOverride, string? WorkspaceOverride, IStepSession? Session)> retry,
+        List<PlanStep> failedSteps, CancellationToken cancellationToken)
+    {
+        if (!attempt.ReroutableWorkspaceFailure)
+        {
+            ParkForEnvironment(plan, step, 1, step.Tier, attempt.Machine, workspaceFailure,
+                "the selected worker workspace is not configured or could not be staged");
+            failedSteps.Add(step);
+            return;
+        }
+
+        _store.Update(plan.Id, current => FleetPlanStoreSteps.With(current, step.Id,
+            currentStep => currentStep with { Attempts = Math.Min(currentStep.Attempts, 0) }));
+        (string? alternate, string routeDetail) = await SelectRetryMachineAsync(plan, step, step.Tier, cancellationToken);
+        if (alternate is not null)
+        {
+            if (step.Machine is not null)
             {
-                _store.AddEvent(plan.Id, step.Id, 1, RunEventKind.CheckPassed, step.Tier,
-                    detail: step.Verify is null ? "No automatic check for this step." : $"`{step.Verify}` passed.");
-                _store.AddEvent(plan.Id, step.Id, 1, RunEventKind.StepDone, step.Tier,
-                    detail: StepDoneDetail(plan, step, 1, check.Restored, allowReview: false));
-                RecordStepDone(plan, step, verification, ViaNode(attempt.Summary));
+                step = step with { Machine = alternate };
+                _store.Update(plan.Id, current => FleetPlanStoreSteps.With(current, step.Id,
+                    currentStep => currentStep with { Machine = alternate }));
+            }
+            _store.AddEvent(plan.Id, step.Id, 1, RunEventKind.RecoveryRouted, step.Tier,
+                detail: $"Worker staging failed before model tools or edits. {routeDetail}", workspaceNode: alternate);
+            retry.Add((step.Id, workspaceFailure, 1, null, alternate, attempt.Session));
+        }
+        else
+        {
+            int waitNumber = CountWaitingEvents(plan.Id, step.Id) + 1;
+            TimeSpan delay = DelayWithinRunDeadline(plan, _transientDelay(waitNumber - 1));
+            _store.AddEvent(plan.Id, step.Id, 1, RunEventKind.Waiting, step.Tier, node: attempt.Machine,
+                detail: $"Worker staging failed before model tools or edits ({Summarize(workspaceFailure)}). Waiting {Duration(delay)} (wait {waitNumber}) before retrying; this does not count as an attempt.",
+                workspaceNode: attempt.Machine);
+            await DelayBeforeRetryAsync(delay, cancellationToken);
+            retry.Add((step.Id, workspaceFailure, 1, null, null, attempt.Session));
+        }
+    }
+
+    // The model call failed before it produced a result. Infrastructure and unknown failures do not spend an attempt:
+    // the step waits (or is moved to another model machine) and the attempt count is reset.
+    private async Task RetryFailedModelCallAsync(PlanRecord plan, PlanStep step, ModelAttemptResult attempt, FailureClass failureClass,
+        List<(int StepId, string Failure, int FirstAttempt, string? ModelOverride, string? WorkspaceOverride, IStepSession? Session)> retry,
+        List<PlanStep> failedSteps, CancellationToken cancellationToken)
+    {
+        bool noAttemptSpent = failureClass is FailureClass.Infra or FailureClass.Unknown;
+        string? modelOverride = null;
+        if (noAttemptSpent)
+        {
+            _store.Update(plan.Id, current => FleetPlanStoreSteps.With(current, step.Id,
+                currentStep => currentStep with { Attempts = Math.Min(currentStep.Attempts, 0) }));
+            if (failureClass == FailureClass.Unknown)
+            {
+                int unknownFailures = CountClassifiedRounds(plan.Id, step.Id, FailureClass.Unknown);
+                if (unknownFailures >= 5)
+                {
+                    ParkForUnknown(plan, step, 1, attempt.FailureException, attempt.Failure);
+                    failedSteps.Add(step);
+                    return;
+                }
+
+                TimeSpan delay = DelayWithinRunDeadline(plan, TimeSpan.FromSeconds(20 * unknownFailures));
+                _store.AddEvent(plan.Id, step.Id, 1, RunEventKind.Waiting, step.Tier, node: attempt.ModelNode,
+                    detail: $"Unknown failure on {attempt.ModelNode ?? "the selected model machine"}: {Summarize(attempt.Failure ?? "unknown failure")}. Waiting at least {Duration(delay)} (unknown failure {unknownFailures} of 5) before retrying; this does not count as an attempt.",
+                    modelNode: attempt.ModelNode, workspaceNode: attempt.Machine);
+                await DelayBeforeRetryAsync(delay, cancellationToken);
             }
             else
             {
-                string failure = WithStrayNote(plan, step, check.Output ?? check.Message);
-                if (EnvironmentBlockReason(failure) is { } environmentReason)
+                bool workerTransportFailure = IsWorkerTransportFailure(attempt.FailureException);
+                modelOverride = workerTransportFailure
+                    ? null
+                    : await RouteFailedModelAsync(plan, step, step.Tier, attempt.ModelNode,
+                        attempt.Machine, 1, cancellationToken);
+                if (modelOverride is null)
                 {
-                    ParkForEnvironment(plan, step, 1, step.Tier, ViaNode(attempt.Summary), failure, environmentReason);
-                    failedSteps.Add(step);
-                }
-                else
-                {
-                    _store.AddEvent(plan.Id, step.Id, 1, RunEventKind.CheckFailed, step.Tier, detail: failure,
-                        rung: RepairLadder.RequestedTierRung, round: 1);
-                    // The conversation that made the first attempt carries on: it is told what the check said.
-                    retry.Add((step.Id, failure, attempt.Session is { HasHistory: true } ? 1 : 2, null, null, attempt.Session));
+                    (modelOverride, _) = await WaitForInfrastructureRecoveryAsync(plan, step, step.Tier,
+                        attempt.ModelNode, attempt.Machine, 1, attempt.Failure,
+                        CountWaitingEvents(plan.Id, step.Id), cancellationToken, allowRoute: !workerTransportFailure);
                 }
             }
         }
+        retry.Add((step.Id, attempt.Failure ?? "The model call did not complete.", noAttemptSpent ? 1 : 2, modelOverride, null, attempt.Session));
+    }
 
+    // The first attempt produced work: run the step's check. A passing check completes the step. A failing check is
+    // queued for a retry in the same conversation, unless the failure is an environment problem that parks the step.
+    private async Task VerifyFirstAttemptAsync(PlanRecord plan, PlanStep step, ModelAttemptResult attempt,
+        List<(int StepId, string Failure, int FirstAttempt, string? ModelOverride, string? WorkspaceOverride, IStepSession? Session)> retry,
+        List<PlanStep> failedSteps, CancellationToken cancellationToken)
+    {
+        StepCompletion check = await _tools.TryCompleteStepAsync(
+            plan.Id, step.Id, Summarize(attempt.Summary), cancellationToken, FilesToCreate(plan, step));
+        long? verification = RecordCheck(plan, step, 1, check, ViaNode(attempt.Summary));
+        await RecordRoundClassifiedAsync(plan, step, 1, attempt, check.Output ?? check.Message, check.Done,
+            (await ChangedFilesSinceAsync(plan, attempt.WorkBefore, cancellationToken)).Files, RepairLadder.RequestedTierRung, round: 1);
+        if (check.Done)
+        {
+            _store.AddEvent(plan.Id, step.Id, 1, RunEventKind.CheckPassed, step.Tier,
+                detail: step.Verify is null ? "No automatic check for this step." : $"`{step.Verify}` passed.");
+            _store.AddEvent(plan.Id, step.Id, 1, RunEventKind.StepDone, step.Tier,
+                detail: StepDoneDetail(plan, step, 1, check.Restored, allowReview: false));
+            RecordStepDone(plan, step, verification, ViaNode(attempt.Summary));
+            return;
+        }
+
+        string failure = WithStrayNote(plan, step, check.Output ?? check.Message);
+        if (EnvironmentBlockReason(failure) is { } environmentReason)
+        {
+            ParkForEnvironment(plan, step, 1, step.Tier, ViaNode(attempt.Summary), failure, environmentReason);
+            failedSteps.Add(step);
+        }
+        else
+        {
+            _store.AddEvent(plan.Id, step.Id, 1, RunEventKind.CheckFailed, step.Tier, detail: failure,
+                rung: RepairLadder.RequestedTierRung, round: 1);
+            // The conversation that made the first attempt carries on: it is told what the check said.
+            retry.Add((step.Id, failure, attempt.Session is { HasHistory: true } ? 1 : 2, null, null, attempt.Session));
+        }
+    }
+
+    // Queued steps run one at a time, in step order, each from the current plan record.
+    private async Task RunParallelRetriesAsync(PlanRecord plan,
+        List<(int StepId, string Failure, int FirstAttempt, string? ModelOverride, string? WorkspaceOverride, IStepSession? Session)> retry,
+        List<PlanStep> failedSteps, CancellationToken cancellationToken)
+    {
         foreach ((int stepId, string failure, int firstAttempt, string? modelOverride, string? workspaceOverride, IStepSession? session) in retry.OrderBy(item => item.StepId))
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -330,8 +374,11 @@ internal sealed partial class PlanRunner
                 failedSteps.Add(step);
             }
         }
+    }
 
-        // A parked step is not the end of the plan: the rest goes on. Only a harder stop (the run deadline) ends it here.
+    // A parked step is not the end of the plan: the rest goes on. Only a harder stop (the run deadline) ends it here.
+    private bool FinishParallelGroup(PlanRecord plan, List<PlanStep> failedSteps)
+    {
         PlanRecord afterGroup = _store.Get(plan.Id)!;
         PlanStep[] hardStops = failedSteps
             .Select(failed => afterGroup.Steps.First(step => step.Id == failed.Id))
