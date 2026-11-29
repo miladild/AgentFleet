@@ -24,16 +24,10 @@ internal sealed partial class PlanRunner
         IStepSession? continuingSession = null)
     {
         string? lastFailure = previousFailure;
-        string? workspaceOverride = initialWorkspaceOverride;
-        string? modelOverride = initialModelOverride;
         PlanRunEvent[] earlierEvents = StepEventsSinceRetry(plan.Id, step.Id);
-        int waits = earlierEvents.Count(runEvent => runEvent.Kind == RunEventKind.Waiting);
 
-        // Machines that failed since the step last waited or got an answer. A failed call may move to another machine at
-        // once, but never to one that failed a moment ago: with the worker and the hub both down that would bounce between
-        // them as fast as the refusals come back, instead of waiting.
-        var failedModels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var failedWorkspaces = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var routing = new StepRouting(initialModelOverride, initialWorkspaceOverride,
+            earlierEvents.Count(runEvent => runEvent.Kind == RunEventKind.Waiting));
         RepairPosition position = RepairLadder.PositionFrom(earlierEvents);
         int rung = position.Rung;
         int roundsInRung = position.RoundsInRung;
@@ -47,9 +41,9 @@ internal sealed partial class PlanRunner
         bool hubAllowed = hub is not null && HubRescueAllowed(plan, step);
 
         // A restart loses the open conversation, but not the rung: a step that had climbed to the hub stays on it.
-        if (modelOverride is null && rung >= RepairLadder.HubRung && hubAllowed)
+        if (routing.ModelOverride is null && rung >= RepairLadder.HubRung && hubAllowed)
         {
-            modelOverride = hub;
+            routing.ModelOverride = hub;
         }
 
         IStepSession? session = continuingSession;
@@ -66,7 +60,7 @@ internal sealed partial class PlanRunner
         RollbackNote? rollback = null;
 
         // The restart landed after the last round of a rung and before the climb was written down.
-        int restartRounds = RoundsAllowed(Rewrites(plan, step, rung, modelOverride ?? workspaceOverride ?? step.Machine));
+        int restartRounds = RoundsAllowed(Rewrites(plan, step, rung, routing.ModelOverride ?? routing.WorkspaceOverride ?? step.Machine));
         if (roundsInRung >= restartRounds)
         {
             RepairDecision spent = RepairLadder.Decide(rung, roundsInRung, restartRounds, noChange: false, string.Empty, hubRungAvailable: false);
@@ -76,7 +70,7 @@ internal sealed partial class PlanRunner
             }
             else
             {
-                modelOverride = await ClimbAsync(plan, step, spent, rung, firstAttempt, step.Tier, modelOverride, workspaceOverride, null, hub, hubAllowed, cancellationToken);
+                routing.ModelOverride = await ClimbAsync(plan, step, spent, rung, firstAttempt, step.Tier, routing.ModelOverride, routing.WorkspaceOverride, null, hub, hubAllowed, cancellationToken);
                 rung = spent.ToRung;
                 roundsInRung = 0;
             }
@@ -111,7 +105,7 @@ internal sealed partial class PlanRunner
                 string tier = step.Tier;
                 int round = roundsInRung + 1;
                 // The machine that will answer, as far as it is known yet: what is sent to it is sized to its window.
-                string? answering = modelOverride ?? workspaceOverride ?? conversationWorkspace ?? step.Machine;
+                string? answering = routing.ModelOverride ?? routing.WorkspaceOverride ?? conversationWorkspace ?? step.Machine;
                 // A stuck step on small files starts afresh by asking for the files whole, one conversation for each round.
                 bool rewrite = lastFailure is not null && Rewrites(plan, step, rung, answering);
                 // A conversation asked for whole files has no tools, so any other round after it starts a new one.
@@ -136,10 +130,10 @@ internal sealed partial class PlanRunner
                 bool continuing = repairMessage is not null;
                 DateTimeOffset roundStarted = _utcNow();
                 using Activity? roundActivity = FleetTelemetry.StartPlanRound(plan.Id, step.Id, attempt, round, rung,
-                    workspaceOverride ?? conversationWorkspace ?? step.Machine, modelOverride);
+                    routing.WorkspaceOverride ?? conversationWorkspace ?? step.Machine, routing.ModelOverride);
                 ModelAttemptResult model = await RunModelAttemptAsync(
                     plan, step, attempt, lastFailure, tier, parallelGroup: false, cancellationToken: cancellationToken,
-                    workspaceOverride: workspaceOverride ?? (continuing ? conversationWorkspace : null), modelMachineOverride: modelOverride,
+                    workspaceOverride: routing.WorkspaceOverride ?? (continuing ? conversationWorkspace : null), modelMachineOverride: routing.ModelOverride,
                     round: new RoundContext(conversation, rung, round, repairMessage, brief, briefHasPacket, rewrite, verifyOnly),
                     limit: LimitFor(plan, worked));
                 roundActivity?.SetTag("fleet.model_node", model.ModelNode);
@@ -164,9 +158,9 @@ internal sealed partial class PlanRunner
                     {
                         if (model.ReroutableWorkspaceFailure)
                         {
-                            failedWorkspaces.Add(model.Machine ?? string.Empty);
+                            routing.FailedWorkspaces.Add(model.Machine ?? string.Empty);
                             (string? alternate, string detail) = await SelectRetryMachineAsync(plan, step, tier, cancellationToken);
-                            if (alternate is not null && failedWorkspaces.Contains(alternate))
+                            if (alternate is not null && routing.FailedWorkspaces.Contains(alternate))
                             {
                                 detail = $"{alternate} failed a moment ago too, so Fleet waits instead of moving between machines that are both down.";
                                 alternate = null;
@@ -174,7 +168,7 @@ internal sealed partial class PlanRunner
 
                             if (alternate is not null)
                             {
-                                workspaceOverride = alternate;
+                                routing.WorkspaceOverride = alternate;
                                 (plan, step) = KeepReplacementMachine(plan, step, alternate);
                                 _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.RecoveryRouted, tier,
                                     node: null,
@@ -184,14 +178,14 @@ internal sealed partial class PlanRunner
                             }
 
                             GiveBackAttempt(plan.Id, step.Id, attempt, conversation);
-                            int waitNumber = ++waits;
+                            int waitNumber = ++routing.Waits;
                             TimeSpan delay = _transientDelay(waitNumber - 1);
                             delay = DelayWithinRunDeadline(plan, delay);
                             _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.Waiting, tier, node: model.Machine,
                                 detail: $"Worker staging failed before model tools or edits ({Summarize(workspaceFailure)}). {detail} Waiting {Duration(delay)} (wait {waitNumber}) before retrying; this does not count as a model attempt.",
                                 modelNode: null, workspaceNode: model.Machine, rung: rung, round: round);
                             await DelayBeforeRetryAsync(delay, cancellationToken);
-                            failedWorkspaces.Clear();
+                            routing.FailedWorkspaces.Clear();
                             continue;
                         }
 
@@ -225,14 +219,14 @@ internal sealed partial class PlanRunner
 
                         if (roundClass == FailureClass.Infra)
                         {
-                            failedModels.Add(model.ModelNode ?? string.Empty);
+                            routing.FailedModels.Add(model.ModelNode ?? string.Empty);
                             string? route = IsWorkerTransportFailure(model.FailureException)
                                 ? null
                                 : await RouteFailedModelAsync(plan, step, tier, model.ModelNode, model.Machine,
-                                    attempt, cancellationToken, recentlyFailed: failedModels);
+                                    attempt, cancellationToken, recentlyFailed: routing.FailedModels);
                             if (route is not null)
                             {
-                                modelOverride = route;
+                                routing.ModelOverride = route;
                                 continue;
                             }
                         }
@@ -246,13 +240,13 @@ internal sealed partial class PlanRunner
                                 detail: $"Unknown failure on {failedNode}: {Summarize(model.Failure ?? "unknown failure")}. Waiting at least {Duration(delay)} (unknown failure {unknownFailures} of 5) before retrying; this does not count as an attempt.",
                                 modelNode: model.ModelNode, workspaceNode: model.Machine, rung: rung, round: round);
                             await DelayBeforeRetryAsync(delay, cancellationToken);
-                            failedModels.Clear();
+                            routing.FailedModels.Clear();
                             continue;
                         }
 
-                        failedModels.Clear();
-                        (modelOverride, waits) = await WaitForInfrastructureRecoveryAsync(plan, step, tier,
-                            model.ModelNode, model.Machine, attempt, model.Failure, waits, cancellationToken,
+                        routing.FailedModels.Clear();
+                        (routing.ModelOverride, routing.Waits) = await WaitForInfrastructureRecoveryAsync(plan, step, tier,
+                            model.ModelNode, model.Machine, attempt, model.Failure, routing.Waits, cancellationToken,
                             allowRoute: !IsWorkerTransportFailure(model.FailureException));
                         continue;
                     }
@@ -269,16 +263,16 @@ internal sealed partial class PlanRunner
                         HubRungAvailable(step, hub, hubAllowed, model.ModelNode));
                     if (failedDecision.Move != RepairMove.NextRound)
                     {
-                        (rung, roundsInRung, modelOverride, conversationOver, gaveUp, handover) = await MoveAsync(
-                            plan, step, failedDecision, rung, attempt, tier, model, modelOverride, workspaceOverride, hub, hubAllowed, cancellationToken);
+                        (rung, roundsInRung, routing.ModelOverride, conversationOver, gaveUp, handover) = await MoveAsync(
+                            plan, step, failedDecision, rung, attempt, tier, model, routing.ModelOverride, routing.WorkspaceOverride, hub, hubAllowed, cancellationToken);
                         if (conversationOver) session = null;
                     }
 
                     continue;
                 }
 
-                failedModels.Clear();
-                failedWorkspaces.Clear();
+                routing.FailedModels.Clear();
+                routing.FailedWorkspaces.Clear();
                 List<string> restoredNow = [];
                 List<string> frozenNow = [];
                 bool isFinalValidation = !IsTestsStep(step) && step.Id == plan.Steps.Max(candidate => candidate.Id);
@@ -370,7 +364,7 @@ internal sealed partial class PlanRunner
                         (string? alternate, string detail) = await SelectRetryMachineAsync(plan, step, tier, cancellationToken);
                         if (alternate is not null)
                         {
-                            workspaceOverride = alternate;
+                            routing.WorkspaceOverride = alternate;
                             (plan, step) = KeepReplacementMachine(plan, step, alternate);
                             _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.RecoveryRouted, tier,
                                 node: null,
@@ -463,8 +457,8 @@ internal sealed partial class PlanRunner
                     tooSlow && !outcome.NoChange ? "the worker ran out of time on this round" : NoChangeReason(outcome), hubRung);
                 if (decision.Move != RepairMove.NextRound)
                 {
-                    (rung, roundsInRung, modelOverride, conversationOver, gaveUp, handover) = await MoveAsync(
-                        plan, step, decision, rung, attempt, tier, model, modelOverride, workspaceOverride, hub, hubAllowed, cancellationToken);
+                    (rung, roundsInRung, routing.ModelOverride, conversationOver, gaveUp, handover) = await MoveAsync(
+                        plan, step, decision, rung, attempt, tier, model, routing.ModelOverride, routing.WorkspaceOverride, hub, hubAllowed, cancellationToken);
                     if (conversationOver)
                     {
                         session = null;

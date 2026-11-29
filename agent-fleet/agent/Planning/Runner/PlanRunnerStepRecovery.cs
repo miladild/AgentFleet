@@ -1,0 +1,22 @@
+namespace AgentFleet;
+
+// Which machines a step goes to next, and what happens to a round that a failing machine gave no verdict.
+internal sealed partial class PlanRunner
+{
+    /// <summary>Where the next call and the next workspace of a step go, and what failed lately.</summary>
+    private sealed class StepRouting(string? modelOverride, string? workspaceOverride, int waits)
+    {
+        public string? ModelOverride { get; set; } = modelOverride;
+
+        public string? WorkspaceOverride { get; set; } = workspaceOverride;
+
+        public int Waits { get; set; } = waits;
+
+        // Machines that failed since the step last waited or got an answer. A failed call may move to another machine at
+        // once, but never to one that failed a moment ago: with the worker and the hub both down that would bounce between
+        // them as fast as the refusals come back, instead of waiting.
+        public HashSet<string> FailedModels { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public HashSet<string> FailedWorkspaces { get; } = new(StringComparer.OrdinalIgnoreCase);
+    }
+}
