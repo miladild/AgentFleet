@@ -129,4 +129,53 @@ internal sealed partial class PlanRunner
             return null;
         }
     }
+
+    /// <summary>
+    /// The failure of a check on a worker that threw: a command killed at its time limit on a worker that still answers (its
+    /// files are synced all the same), or a worker that could not be reached.
+    /// </summary>
+    private async Task<(string Failure, bool TimedOut)> DescribeWorkerCheckExceptionAsync(PlanRecord plan, PlanStep step, int attempt,
+        string tier, ModelAttemptResult model, IWorkerWorkspaceSession workspace, Exception exception, CancellationToken cancellationToken)
+    {
+        bool timedOutCheck = false;
+        _logger.LogError(exception, "Worker verification or sync failed for plan {PlanId} step {StepId} on {Machine}.", plan.Id, step.Id, model.Machine);
+        bool commandTimedOut = false;
+        string? partialOutput = null;
+        for (Exception? cause = exception; cause is not null; cause = cause.InnerException)
+        {
+            if (cause is WorkerCommandTimeoutException timedOut)
+            {
+                commandTimedOut = true;
+                partialOutput = timedOut.PartialOutput;
+                break;
+            }
+        }
+
+        string failure;
+        if (commandTimedOut && await workspace.AnswersAsync(cancellationToken))
+        {
+            timedOutCheck = true;
+            string? rerun = await RerunKilledTestRunAsync(plan, step, workspace, partialOutput, cancellationToken);
+            failure = TimedOutCheckFailure(workspace.CommandTimeout, partialOutput, plan.WorkingDirectory, rerun);
+            // The killed run, and its rerun, may have written files into the worker project. The throw above skipped the
+            // sync that follows a check in the try block, so the files are synced here, as after any other check.
+            try
+            {
+                await SyncCheckedWorkspaceAsync(plan, step, attempt, tier, model, workspace, cancellationToken);
+            }
+            catch (Exception syncException) when (syncException is not OperationCanceledException)
+            {
+                _logger.LogError(syncException,
+                    "Plan {PlanId} step {StepId}: the worker project could not be synced to the hub after a killed check on {Machine}.",
+                    plan.Id, step.Id, model.Machine);
+                failure = $"Worker workspace unavailable: verification or sync failed on {model.Machine}: {syncException.Message}";
+            }
+        }
+        else
+        {
+            failure = $"Worker workspace unavailable: verification or sync failed on {model.Machine}: {exception.Message}";
+        }
+
+        return (failure, timedOutCheck);
+    }
 }
