@@ -65,4 +65,52 @@ internal sealed partial class PlanRunner
             "the selected worker workspace is not configured or could not be staged");
         return (false, plan, step);
     }
+
+    /// <summary>
+    /// A model call that failed because of a machine, or for a reason nobody knows: another model machine, or a wait,
+    /// without using an attempt. False when the step was parked after too many unknown failures.
+    /// </summary>
+    private async Task<bool> RecoverFailedCallAsync(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model,
+        FailureClass roundClass, StepRouting routing, IStepSession conversation, int rung, int round, CancellationToken cancellationToken)
+    {
+        int unknownFailures = CountClassifiedRounds(plan.Id, step.Id, FailureClass.Unknown);
+        if (roundClass == FailureClass.Unknown && unknownFailures >= 5)
+        {
+            ParkForUnknown(plan, step, attempt, model.FailureException, model.Failure);
+            return false;
+        }
+
+        if (roundClass == FailureClass.Infra)
+        {
+            routing.FailedModels.Add(model.ModelNode ?? string.Empty);
+            string? route = IsWorkerTransportFailure(model.FailureException)
+                ? null
+                : await RouteFailedModelAsync(plan, step, tier, model.ModelNode, model.Machine,
+                    attempt, cancellationToken, recentlyFailed: routing.FailedModels);
+            if (route is not null)
+            {
+                routing.ModelOverride = route;
+                return true;
+            }
+        }
+
+        GiveBackAttempt(plan.Id, step.Id, attempt, conversation);
+        if (roundClass == FailureClass.Unknown)
+        {
+            TimeSpan delay = DelayWithinRunDeadline(plan, TimeSpan.FromSeconds(20 * unknownFailures));
+            string failedNode = model.ModelNode ?? "the selected model machine";
+            _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.Waiting, tier, node: model.ModelNode,
+                detail: $"Unknown failure on {failedNode}: {Summarize(model.Failure ?? "unknown failure")}. Waiting at least {Duration(delay)} (unknown failure {unknownFailures} of 5) before retrying; this does not count as an attempt.",
+                modelNode: model.ModelNode, workspaceNode: model.Machine, rung: rung, round: round);
+            await DelayBeforeRetryAsync(delay, cancellationToken);
+            routing.FailedModels.Clear();
+            return true;
+        }
+
+        routing.FailedModels.Clear();
+        (routing.ModelOverride, routing.Waits) = await WaitForInfrastructureRecoveryAsync(plan, step, tier,
+            model.ModelNode, model.Machine, attempt, model.Failure, routing.Waits, cancellationToken,
+            allowRoute: !IsWorkerTransportFailure(model.FailureException));
+        return true;
+    }
 }
