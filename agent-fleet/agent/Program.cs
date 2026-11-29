@@ -195,12 +195,8 @@ FleetRoutingChatClient BuildRouter(FleetConfig config)
         contextJournal, testFirst: testFirstMode);
 }
 
-// What the current router was built from, to tell whether a save needs a new one.
-string RoutingFingerprint(FleetConfig config) => FleetRoutingChatClient.Fingerprint(config);
-
-var fleetClient = new SwappableChatClient(BuildRouter(fleetConfigStore.Current));
-string routedFingerprint = RoutingFingerprint(fleetConfigStore.Current);
-var routerLock = new object();
+var router = new ReloadableRouter(BuildRouter, fleetConfigStore.Current);
+SwappableChatClient fleetClient = router.Client;
 // The sandbox needs Docker somewhere; with none available the tool is simply not offered. Sandbox settings
 // saved in the web UI swap the executor in the holder, so they apply without a restart.
 Microsoft.Extensions.Logging.ILogger sandboxLogger = loggerFactory.CreateLogger("AgentFleet.Sandbox");
@@ -914,17 +910,7 @@ app.MapPut("/api/fleet-config", async (FleetConfigUpdateRequest request, Cancell
         // Everything here applies now: tools and MCP servers through the tool registry, machines and the
         // triage model by building a new router and swapping it in.
         await toolRegistry.ReloadAsync(cancellationToken);
-        bool machinesChanged = false;
-        lock (routerLock)
-        {
-            string fingerprint = RoutingFingerprint(saved);
-            if (fingerprint != routedFingerprint)
-            {
-                fleetClient.Swap(BuildRouter(saved));
-                routedFingerprint = fingerprint;
-                machinesChanged = true;
-            }
-        }
+        bool machinesChanged = router.ApplyIfMachinesChanged(saved);
 
         if (machinesChanged)
         {
@@ -969,15 +955,7 @@ app.MapPatch("/api/fleet-config/nodes/{name}/context", (string name, FleetConfig
     }
 
     FleetConfig saved = result.Config!;
-    lock (routerLock)
-    {
-        string fingerprint = RoutingFingerprint(saved);
-        if (fingerprint != routedFingerprint)
-        {
-            fleetClient.Swap(BuildRouter(saved));
-            routedFingerprint = fingerprint;
-        }
-    }
+    router.ApplyIfMachinesChanged(saved);
 
     return Results.Json(new { name, contextLength = request.ContextLength, version = result.Version });
 });
