@@ -41,6 +41,26 @@ flowchart TB
 | `vscode-fleet/` | The VS Code chat participant |
 | `scripts/` | Setup, deploy and health-check scripts |
 
+## Where the backend code is
+
+`agent-fleet/agent/` is one project and one namespace. `Program.cs` builds the services, the tools and the agent; the
+folders hold everything else. File names on this page are given without their folder.
+
+| Folder | What is in it |
+|---|---|
+| `Api/` | HTTP routes, one file per group (the configuration routes are still in `Program.cs`), and the request guard |
+| `Planning/` | Plans: the model, the store, the planning tools and the review before approval |
+| `Planning/Runner/` | `PlanRunner`, one class in several files, each named for what it handles |
+| `Planning/Checks/` | Judging a step's check: guards, hints and the check run after each edit |
+| `Planning/Repair/` | Repairing a failing step: the ladder, test rulings and whole-file rewrites |
+| `Workspace/` | A step's project copy on a worker machine |
+| `Context/` | The durable record and what is handed to a model from it |
+| `Chat/` | Routing, the chat client wrappers, context fitting and the tool-call harness |
+| `Tools/` | Tools a model can call, MCP servers and the code sandbox |
+| `Machines/` | Ollama, machine health and setup |
+| `Lab/` | Context-fit measurements and benchmark counts |
+| `Config/`, `Diagnostics/` | The saved configuration; activity log and telemetry |
+
 ## A request, end to end
 
 1. The client posts an AG-UI run to `POST /` with the conversation, any client-declared tools (VS Code sends its own; the

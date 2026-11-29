@@ -120,7 +120,7 @@ public sealed class SandboxOptionsTests
     {
         // Regression: the defaults used to be one specific LAN host, user name and key file. The file may name
         // no address and no home folder; the user and the key's folder come from the running account.
-        string source = File.ReadAllText(Path.Combine(FindAgentFolder(), "DockerSandboxOptions.cs"));
+        string source = File.ReadAllText(Path.Combine(FindAgentFolder(), "Tools", "DockerSandboxOptions.cs"));
 
         Assert.DoesNotMatch(@"\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b", source);
         Assert.DoesNotMatch(@"(?i)[a-z]:\\\\users\\\\|[a-z]:\\users\\|/home/|/Users/", source);
@@ -131,7 +131,7 @@ public sealed class SandboxOptionsTests
     private static string FindAgentFolder()
     {
         string? directory = AppContext.BaseDirectory;
-        while (directory is not null && !File.Exists(Path.Combine(directory, "agent", "DockerSandboxOptions.cs")))
+        while (directory is not null && !File.Exists(Path.Combine(directory, "agent", "Tools", "DockerSandboxOptions.cs")))
         {
             directory = Path.GetDirectoryName(directory);
         }

@@ -1,6 +1,6 @@
 import { isIP } from "node:net";
 
-// The web UI's copy of the rule in agent/RequestGuard.cs. The backend refuses a request whose Host is not an
+// The web UI's copy of the rule in agent/Api/RequestGuard.cs. The backend refuses a request whose Host is not an
 // address this machine answers to, and a browser request whose Origin names another site. The web UI needs the
 // same rule: its API routes call the backend from the server without the browser's Origin header, so the backend
 // cannot tell a page's request from the web UI's own. Keep the two in step.
