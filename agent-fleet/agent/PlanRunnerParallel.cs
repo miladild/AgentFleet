@@ -1,0 +1,353 @@
+namespace AgentFleet;
+
+// Steps of one parallel group: whether they can run side by side, and running them.
+internal sealed partial class PlanRunner
+{
+    // The morning question is "what did it change?". When the project is a git repository, the run
+    // log ends with git's own list of changed files. Best effort: never lets a failure here hide how
+    // the run ended.
+    private static int ParallelGroupEnd(IReadOnlyList<PlanStep> steps, int start)
+    {
+        string? group = steps[start].ParallelGroup;
+        if (group is null)
+        {
+            return start + 1;
+        }
+
+        int end = start + 1;
+        while (end < steps.Count && steps[end].ParallelGroup == group)
+        {
+            end++;
+        }
+
+        return end;
+    }
+
+    private async Task<string?> ParallelFallbackReasonAsync(PlanRecord plan, IReadOnlyList<PlanStep> steps, CancellationToken cancellationToken)
+    {
+        if (steps.Any(IsTestsStep)) return "tests steps need an isolated step-start change baseline";
+        if (_workerWorkspaces is not null)
+        {
+            return "worker workspaces sync each completed step to the shared project before the next one starts";
+        }
+
+        if (_fleetOptions is null || _healthMonitor is null)
+        {
+            return "fleet routing health is unavailable";
+        }
+
+        if (steps.Select(step => step.Tier).Distinct(StringComparer.Ordinal).Count() != steps.Count)
+        {
+            return "the steps do not use distinct model tiers";
+        }
+
+        string? fileReason = ParallelFileOverlapReason(plan, steps);
+        if (fileReason is not null)
+        {
+            return fileReason;
+        }
+
+        foreach (string tier in steps.Select(step => step.Tier).Distinct(StringComparer.Ordinal))
+        {
+            FleetNodeDefinition[] candidates = _fleetOptions.Nodes
+                .Where(node => !node.Vision && node.Tier == tier)
+                .ToArray();
+            if (candidates.Length == 0)
+            {
+                return $"tier '{tier}' has no configured node";
+            }
+
+            bool ready = await WaitOutShortRestAsync(
+                forceProbe => Task.WhenAll(candidates.Select(node => _healthMonitor.GetNodeAsync(node.Name, cancellationToken, forceProbe))),
+                ShortRestWait,
+                TimeSpan.FromSeconds(5),
+                cancellationToken);
+            if (!ready)
+            {
+                return $"no node in tier '{tier}' is ready";
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// A machine that fails one request rests for a minute (see ResilientChatClient). Measured: a worker dropped one
+    /// request as step 1 ended, and the group of three that started 18 s later ran one step at a time for its whole
+    /// length. So a tier that is out only for that short rest is waited for before the group gives up on running in
+    /// parallel; a machine that is slow or unreachable is not.
+    /// </summary>
+    internal static readonly TimeSpan ShortRestWait = TimeSpan.FromSeconds(75);
+
+    internal static async Task<bool> WaitOutShortRestAsync(
+        Func<bool, Task<NodeHealthSnapshot[]>> check,
+        TimeSpan wait,
+        TimeSpan poll,
+        CancellationToken cancellationToken)
+    {
+        DateTimeOffset giveUp = DateTimeOffset.UtcNow + wait;
+        for (bool again = false; ; again = true)
+        {
+            NodeHealthSnapshot[] health = await check(again);
+            if (health.Any(snapshot => snapshot.Ready))
+            {
+                return true;
+            }
+
+            if (!health.Any(snapshot => snapshot.Failure == "request_failed") || DateTimeOffset.UtcNow >= giveUp)
+            {
+                return false;
+            }
+
+            await Task.Delay(poll, cancellationToken);
+        }
+    }
+
+    private static string? ParallelFileOverlapReason(PlanRecord plan, IReadOnlyList<PlanStep> steps)
+    {
+        if (string.IsNullOrWhiteSpace(plan.WorkingDirectory) || !Directory.Exists(plan.WorkingDirectory))
+        {
+            return "the project folder is unavailable";
+        }
+
+        string root;
+        try
+        {
+            root = Path.GetFullPath(plan.WorkingDirectory);
+        }
+        catch (Exception exception) when (exception is ArgumentException or IOException or NotSupportedException)
+        {
+            return "the project folder path is invalid";
+        }
+
+        string rootPrefix = root.EndsWith(Path.DirectorySeparatorChar) || root.EndsWith(Path.AltDirectorySeparatorChar)
+            ? root
+            : root + Path.DirectorySeparatorChar;
+        StringComparison comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        StringComparer comparer = OperatingSystem.IsWindows()
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal;
+        var filesUsedByEarlierSteps = new HashSet<string>(comparer);
+
+        foreach (PlanStep step in steps)
+        {
+            if (step.Files.Count == 0)
+            {
+                return $"step {step.Id} does not name files, so independence cannot be checked";
+            }
+
+            var stepFiles = new HashSet<string>(comparer);
+            foreach (string requestedPath in step.Files)
+            {
+                string path;
+                try
+                {
+                    if (string.IsNullOrWhiteSpace(requestedPath) || requestedPath.IndexOfAny(['\0', '\r', '\n']) >= 0)
+                    {
+                        return $"step {step.Id} has an invalid file path";
+                    }
+
+                    path = Path.GetFullPath(Path.IsPathFullyQualified(requestedPath)
+                        ? requestedPath
+                        : Path.Combine(root, requestedPath));
+                }
+                catch (Exception exception) when (exception is ArgumentException or IOException or NotSupportedException)
+                {
+                    return $"step {step.Id} has an invalid file path";
+                }
+
+                // A whole folder could hold the other steps' files, so it cannot be shown to be separate from them.
+                if (Directory.Exists(path) || Path.EndsInDirectorySeparator(requestedPath))
+                {
+                    return $"step {step.Id} names a whole folder";
+                }
+
+                if (!path.StartsWith(rootPrefix, comparison) || HasLinkedPathComponent(root, path))
+                {
+                    return $"step {step.Id} names a path outside the project or through a link";
+                }
+
+                stepFiles.Add(path);
+            }
+
+            if (stepFiles.Overlaps(filesUsedByEarlierSteps))
+            {
+                return "two steps name the same file";
+            }
+
+            filesUsedByEarlierSteps.UnionWith(stepFiles);
+        }
+
+        return null;
+    }
+
+    private async Task<bool> RunParallelGroupAsync(PlanRecord plan, IReadOnlyList<PlanStep> steps, CancellationToken cancellationToken)
+    {
+        // Only the first model attempt runs concurrently. The runner waits for every edit to finish,
+        // then verifies each step in order. Any retries run sequentially, and project-wide checks
+        // cannot race ongoing edits.
+        ModelAttemptResult[] firstAttempts = await Task.WhenAll(steps.Select(step =>
+            RunModelAttemptAsync(plan, step, 1, LastFailure(plan.Id, step.Id), step.Tier, parallelGroup: true, cancellationToken: cancellationToken)));
+
+        var retry = new List<(int StepId, string Failure, int FirstAttempt, string? ModelOverride, string? WorkspaceOverride, IStepSession? Session)>();
+        var failedSteps = new List<PlanStep>();
+        foreach (ModelAttemptResult attempt in firstAttempts.OrderBy(result => result.StepId))
+        {
+            PlanStep step = steps.Single(candidate => candidate.Id == attempt.StepId);
+            if (!attempt.ShouldVerify)
+            {
+                FailureClass failureClass = (await RecordRoundClassifiedAsync(plan, step, 1, attempt, attempt.Failure ?? string.Empty,
+                    passed: false, (await ChangedFilesSinceAsync(plan, attempt.WorkBefore, cancellationToken)).Files, RepairLadder.RequestedTierRung)).Class;
+                if (attempt.WorkspaceFailure is { } workspaceFailure)
+                {
+                    if (!attempt.ReroutableWorkspaceFailure)
+                    {
+                        ParkForEnvironment(plan, step, 1, step.Tier, attempt.Machine, workspaceFailure,
+                            "the selected worker workspace is not configured or could not be staged");
+                        failedSteps.Add(step);
+                        continue;
+                    }
+
+                    _store.Update(plan.Id, current => FleetPlanStoreSteps.With(current, step.Id,
+                        currentStep => currentStep with { Attempts = Math.Min(currentStep.Attempts, 0) }));
+                    (string? alternate, string routeDetail) = await SelectRetryMachineAsync(plan, step, step.Tier, cancellationToken);
+                    if (alternate is not null)
+                    {
+                        if (step.Machine is not null)
+                        {
+                            step = step with { Machine = alternate };
+                            _store.Update(plan.Id, current => FleetPlanStoreSteps.With(current, step.Id,
+                                currentStep => currentStep with { Machine = alternate }));
+                        }
+                        _store.AddEvent(plan.Id, step.Id, 1, RunEventKind.RecoveryRouted, step.Tier,
+                            detail: $"Worker staging failed before model tools or edits. {routeDetail}", workspaceNode: alternate);
+                        retry.Add((step.Id, workspaceFailure, 1, null, alternate, attempt.Session));
+                    }
+                    else
+                    {
+                        int waitNumber = CountWaitingEvents(plan.Id, step.Id) + 1;
+                        TimeSpan delay = DelayWithinRunDeadline(plan, _transientDelay(waitNumber - 1));
+                        _store.AddEvent(plan.Id, step.Id, 1, RunEventKind.Waiting, step.Tier, node: attempt.Machine,
+                            detail: $"Worker staging failed before model tools or edits ({Summarize(workspaceFailure)}). Waiting {Duration(delay)} (wait {waitNumber}) before retrying; this does not count as an attempt.",
+                            workspaceNode: attempt.Machine);
+                        await DelayBeforeRetryAsync(delay, cancellationToken);
+                        retry.Add((step.Id, workspaceFailure, 1, null, null, attempt.Session));
+                    }
+                    continue;
+                }
+
+                if (failureClass == FailureClass.Environment)
+                {
+                    ParkForEnvironment(plan, step, 1, step.Tier, attempt.ModelNode, attempt.Failure ?? "The model route failed with an environment error.",
+                        "the selected model machine has a permission, security, or runtime problem");
+                    failedSteps.Add(step);
+                    continue;
+                }
+
+                bool noAttemptSpent = failureClass is FailureClass.Infra or FailureClass.Unknown;
+                string? modelOverride = null;
+                if (noAttemptSpent)
+                {
+                    _store.Update(plan.Id, current => FleetPlanStoreSteps.With(current, step.Id,
+                        currentStep => currentStep with { Attempts = Math.Min(currentStep.Attempts, 0) }));
+                    if (failureClass == FailureClass.Unknown)
+                    {
+                        int unknownFailures = CountClassifiedRounds(plan.Id, step.Id, FailureClass.Unknown);
+                        if (unknownFailures >= 5)
+                        {
+                            ParkForUnknown(plan, step, 1, attempt.FailureException, attempt.Failure);
+                            failedSteps.Add(step);
+                            continue;
+                        }
+
+                        TimeSpan delay = DelayWithinRunDeadline(plan, TimeSpan.FromSeconds(20 * unknownFailures));
+                        _store.AddEvent(plan.Id, step.Id, 1, RunEventKind.Waiting, step.Tier, node: attempt.ModelNode,
+                            detail: $"Unknown failure on {attempt.ModelNode ?? "the selected model machine"}: {Summarize(attempt.Failure ?? "unknown failure")}. Waiting at least {Duration(delay)} (unknown failure {unknownFailures} of 5) before retrying; this does not count as an attempt.",
+                            modelNode: attempt.ModelNode, workspaceNode: attempt.Machine);
+                        await DelayBeforeRetryAsync(delay, cancellationToken);
+                    }
+                    else
+                    {
+                        bool workerTransportFailure = IsWorkerTransportFailure(attempt.FailureException);
+                        modelOverride = workerTransportFailure
+                            ? null
+                            : await RouteFailedModelAsync(plan, step, step.Tier, attempt.ModelNode,
+                                attempt.Machine, 1, cancellationToken);
+                        if (modelOverride is null)
+                        {
+                            (modelOverride, _) = await WaitForInfrastructureRecoveryAsync(plan, step, step.Tier,
+                                attempt.ModelNode, attempt.Machine, 1, attempt.Failure,
+                                CountWaitingEvents(plan.Id, step.Id), cancellationToken, allowRoute: !workerTransportFailure);
+                        }
+                    }
+                }
+                retry.Add((step.Id, attempt.Failure ?? "The model call did not complete.", noAttemptSpent ? 1 : 2, modelOverride, null, attempt.Session));
+                continue;
+            }
+
+            StepCompletion check = await _tools.TryCompleteStepAsync(
+                plan.Id, step.Id, Summarize(attempt.Summary), cancellationToken, FilesToCreate(plan, step));
+            long? verification = RecordCheck(plan, step, 1, check, ViaNode(attempt.Summary));
+            await RecordRoundClassifiedAsync(plan, step, 1, attempt, check.Output ?? check.Message, check.Done,
+                (await ChangedFilesSinceAsync(plan, attempt.WorkBefore, cancellationToken)).Files, RepairLadder.RequestedTierRung, round: 1);
+            if (check.Done)
+            {
+                _store.AddEvent(plan.Id, step.Id, 1, RunEventKind.CheckPassed, step.Tier,
+                    detail: step.Verify is null ? "No automatic check for this step." : $"`{step.Verify}` passed.");
+                _store.AddEvent(plan.Id, step.Id, 1, RunEventKind.StepDone, step.Tier,
+                    detail: StepDoneDetail(plan, step, 1, check.Restored, allowReview: false));
+                RecordStepDone(plan, step, verification, ViaNode(attempt.Summary));
+            }
+            else
+            {
+                string failure = WithStrayNote(plan, step, check.Output ?? check.Message);
+                if (EnvironmentBlockReason(failure) is { } environmentReason)
+                {
+                    ParkForEnvironment(plan, step, 1, step.Tier, ViaNode(attempt.Summary), failure, environmentReason);
+                    failedSteps.Add(step);
+                }
+                else
+                {
+                    _store.AddEvent(plan.Id, step.Id, 1, RunEventKind.CheckFailed, step.Tier, detail: failure,
+                        rung: RepairLadder.RequestedTierRung, round: 1);
+                    // The conversation that made the first attempt carries on: it is told what the check said.
+                    retry.Add((step.Id, failure, attempt.Session is { HasHistory: true } ? 1 : 2, null, null, attempt.Session));
+                }
+            }
+        }
+
+        foreach ((int stepId, string failure, int firstAttempt, string? modelOverride, string? workspaceOverride, IStepSession? session) in retry.OrderBy(item => item.StepId))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            PlanRecord current = _store.Get(plan.Id)!;
+            PlanStep step = current.Steps.Single(candidate => candidate.Id == stepId);
+            if (!await RunStepAsync(current, step, cancellationToken, firstAttempt,
+                previousFailure: failure, deferPlanBlock: true, initialModelOverride: modelOverride,
+                initialWorkspaceOverride: workspaceOverride, continuingSession: session))
+            {
+                failedSteps.Add(step);
+            }
+        }
+
+        // A parked step is not the end of the plan: the rest goes on. Only a harder stop (the run deadline) ends it here.
+        PlanRecord afterGroup = _store.Get(plan.Id)!;
+        PlanStep[] hardStops = failedSteps
+            .Select(failed => afterGroup.Steps.First(step => step.Id == failed.Id))
+            .Where(failed => failed.Status == StepStatus.Failed)
+            .ToArray();
+        if (hardStops.Length == 0)
+        {
+            return true;
+        }
+
+        _store.Update(plan.Id, current => current with { Status = PlanStatus.Blocked });
+        foreach (PlanStep failed in hardStops)
+        {
+            AddBlockedEvent(plan.Id, failed, failed.Note);
+        }
+
+        return false;
+    }
+}
