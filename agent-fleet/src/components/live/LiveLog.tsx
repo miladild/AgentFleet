@@ -1,0 +1,130 @@
+import { useLayoutEffect,useMemo,useRef } from "react";
+import { type PlanStep } from "../PlanCard";
+import { type LogLine,type StepActivity } from "./useLiveFeed";
+import { hhmmss } from "./liveHelpers";
+
+export function HoverCard({ step, anchor, log, activity }: { step: PlanStep; anchor: DOMRect; log: LogLine[]; activity: StepActivity | undefined }) {
+  const lines = log.filter((line) => line.step === step.id).slice(-8);
+  const width = 380;
+  const left = anchor.right + 12 + width < window.innerWidth ? anchor.right + 12 : Math.max(10, anchor.left - width - 12);
+  const top = Math.min(anchor.top, window.innerHeight - 260);
+  return (
+    <div className="live-hover" style={{ left, top }}>
+      <div style={{ color: "var(--fg)", marginBottom: 6 }}>
+        #{step.id} {step.title}
+      </div>
+      <div style={{ color: "var(--muted)", fontSize: 11, marginBottom: 6 }}>
+        {step.status} · model {activity?.node ?? "not routed"}{activity?.workspaceNode ? ` · workspace ${activity.workspaceNode}` : ""} · {activity?.toolCalls ?? 0} tool calls
+      </div>
+      {lines.length === 0 ? (
+        <div style={{ color: "var(--muted)" }}>Nothing yet.</div>
+      ) : (
+        lines.map((line) => (
+          <div key={line.key} className="line">
+            <span className="t">{hhmmss(line.at)}</span>
+            <span className="x" style={{ color: line.tone === "bad" ? "var(--red)" : line.tone === "good" ? "var(--green)" : undefined }}>
+              {line.text}
+            </span>
+          </div>
+        ))
+      )}
+    </div>
+  );
+}
+
+export function LogPane({
+  log,
+  steps,
+  filter,
+  setFilter,
+  colorOf,
+  live,
+}: {
+  log: LogLine[];
+  steps: PlanStep[];
+  filter: number | "errors" | null;
+  setFilter: (value: number | "errors" | null) => void;
+  colorOf: (name: string | null | undefined) => string;
+  live: boolean;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const pinned = useRef(true);
+  const seen = useRef<Set<string> | null>(null);
+  const shown = useMemo(() => {
+    const filtered =
+      filter === null ? log : filter === "errors" ? log.filter((line) => line.tone === "bad" || line.tone === "warn") : log.filter((line) => line.step === filter);
+    return filtered.slice(-400);
+  }, [log, filter]);
+  const alerts = useMemo(() => log.filter((line) => line.tone === "bad" || line.tone === "warn").length, [log]);
+
+  // Lines that arrived since the last render slide in; the first screenful does not.
+  const fresh = useMemo(() => {
+    const result = new Set<string>();
+    if (seen.current === null) {
+      seen.current = new Set(log.map((line) => line.key));
+      return result;
+    }
+    for (const line of log) {
+      if (!seen.current.has(line.key)) {
+        result.add(line.key);
+        seen.current.add(line.key);
+      }
+    }
+    return result;
+  }, [log]);
+
+  useLayoutEffect(() => {
+    const element = box.current;
+    if (element && pinned.current) element.scrollTop = element.scrollHeight;
+  }, [shown]);
+
+  return (
+    <details className="live-tile live-logtile" open>
+      <summary className="live-log-summary">
+        <b>journalctl</b> <span>-f -u fleet</span>
+        <span className="spacer" />
+        <span>{log.length} events</span>
+        <span className={`live-log-alerts${alerts ? " has-alerts" : ""}`}>{alerts} alert{alerts === 1 ? "" : "s"}</span>
+        <span className="live-disclosure" aria-hidden="true">›</span>
+      </summary>
+      <div className="live-log-body">
+        <header className="live-log-tools">
+          <span className="live-filter">
+            <button type="button" className={filter === null ? "on" : ""} onClick={() => setFilter(null)}>
+              all
+            </button>
+            {steps.map((step) => (
+              <button key={step.id} type="button" className={filter === step.id ? "on" : ""} onClick={() => setFilter(filter === step.id ? null : step.id)}>
+                #{step.id}
+              </button>
+            ))}
+            <button type="button" className={filter === "errors" ? "on" : ""} onClick={() => setFilter(filter === "errors" ? null : "errors")}>
+              errors
+            </button>
+          </span>
+        </header>
+        <div
+          className="live-log"
+          ref={box}
+          onScroll={(event) => {
+            const element = event.currentTarget;
+            pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < 24;
+          }}
+        >
+          {shown.map((line) => (
+            <div key={line.key} className={`line ${line.tone}${fresh.has(line.key) ? " fresh" : ""}`} title={line.text}>
+              <span className="t">{hhmmss(line.at)}</span>
+              <span className="n" style={{ color: colorOf(line.node) }}>{line.node ?? "fleet"}</span>
+              <span className="s">{line.step === null ? "" : `#${line.step}`}</span>
+              <span className="x">{line.text}</span>
+            </div>
+          ))}
+          <div>
+            <span className="prompt">❯ </span>
+            {live ? <span className="cursor" /> : <span style={{ color: "var(--muted)" }}>the plan has stopped changing</span>}
+          </div>
+        </div>
+      </div>
+    </details>
+  );
+}
