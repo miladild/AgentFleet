@@ -39,16 +39,8 @@ internal sealed partial class PlanRunner
         int roundsInRung = position.RoundsInRung;
         int roundsTotal = position.RoundsTotal;
         int? bestFailing = RepairLadder.BestFailing(earlierEvents);
-        // Rounds in a row whose check failed only on tests the step wrote itself (see RuleOnOwnTestAsync).
-        int ownTestRounds = 0;
-        // A ruling is given once per step, so its note leads every later failure of the step, not only the next one: measured, a
-        // ruler named the exact fix, the next answer made no tool call, and the seven rounds after it never saw the ruling again.
-        // A code-wrong ruling from before the runner's own retry of this step is kept (see CarriedRulingOf), for as long as the check
-        // fails with the error it was made for (see RulingFailure).
-        CarriedRuling? carriedRuling = CarriedRulingOf(plan.Id, step.Id);
-        string? rulingNote = carriedRuling?.Note;
-        string? rulingLine = carriedRuling?.FailureLine;
-        if (rulingNote is not null && !string.IsNullOrWhiteSpace(lastFailure)) lastFailure = $"{rulingNote}\n\n{lastFailure}";
+        var rulings = new StepRulings(CarriedRulingOf(plan.Id, step.Id));
+        if (rulings.Note is not null && !string.IsNullOrWhiteSpace(lastFailure)) lastFailure = rulings.Lead(lastFailure);
         TimeSpan worked = TimeSpan.FromSeconds(earlierEvents
             .Where(runEvent => runEvent.Kind == RunEventKind.RoundClassified).Sum(runEvent => runEvent.DurationSeconds ?? 0));
         string? hub = _fleetOptions?.Nodes.SingleOrDefault(node => node.Fallback)?.Name;
@@ -533,30 +525,9 @@ internal sealed partial class PlanRunner
                 }
 
                 roundsTotal++;
-                // An independent model rules on a frozen test the step disputed. A corrected test gives the rung its rounds back.
-                TestRulingOutcome ruling = NoRuling;
-                if (_testFirstMode == TestFirstMode.On && model.Dispute is not null)
-                {
-                    ruling = await RuleOnDisputeAsync(plan, step, attempt, tier, model, change.Files, result.Output ?? result.Message,
-                        rung, round, cancellationToken);
-                    plan = _store.Get(plan.Id) ?? plan;
-                }
-
-                // A test the step wrote itself may be the wrong side: after rounds in a row failing only on such tests, an
-                // independent model rules on it. A step that only writes tests is left alone: its tests fail until the code exists.
-                if (_harness.EnableArbiter && ruling.Note is null && step.Kind != "tests")
-                {
-                    string checkText = result.Output ?? result.Message;
-                    IReadOnlyList<TestFileText> ownTests = ReadOwnTestFiles(plan, step);
-                    ownTestRounds = OnlyOwnTestsFail(checkText, ownTests) ? ownTestRounds + 1 : 0;
-                    if (ownTestRounds >= _harness.ArbiterAfterRounds)
-                    {
-                        ruling = await RuleOnOwnTestAsync(plan, step, attempt, tier, model, change.Files, checkText, ownTests, ownTestRounds,
-                            rung, round, cancellationToken);
-                        plan = _store.Get(plan.Id) ?? plan;
-                        ownTestRounds = 0;
-                    }
-                }
+                // An independent model may rule on a test. A corrected test gives the rung its rounds back.
+                (TestRulingOutcome ruling, plan) = await ArbitrateRoundAsync(rulings, plan, step, attempt, tier, model, change.Files, result,
+                    rung, round, cancellationToken);
 
                 if (ruling.TestCorrected)
                 {
@@ -567,22 +538,7 @@ internal sealed partial class PlanRunner
 
                 // A correction that passes the check is verified by the next round without asking the step's model anything.
                 verifyOnly = ruling.PassesNow;
-                string checkTextNow = result.Output ?? result.Message;
-                if (ruling.Note is not null)
-                {
-                    rulingNote = ruling.Note;
-                    rulingLine = RulingFailure.Line(checkTextNow);
-                }
-                else if (rulingNote is not null && !RulingFailure.StillApplies(rulingLine, checkTextNow))
-                {
-                    // The failure the ruling was made for is gone and the check fails with another error: the note would send the
-                    // worker after something that is no longer there (measured, 13 rounds). The ruling is not given again.
-                    RecordRulingDropped(plan, step, attempt, tier, model, rung, round, rulingLine, RulingFailure.Line(checkTextNow));
-                    rulingNote = null;
-                    rulingLine = null;
-                }
-
-                if (rulingNote is not null) lastFailure = $"{rulingNote}\n\n{lastFailure}";
+                if (rulings.Note is not null) lastFailure = rulings.Lead(lastFailure);
 
                 // The same infrastructure outcome again and again gets a note in the next feedback; on the third the conversation ends and
                 // the next round (a new attempt) starts fresh with the diagnosis first. The step is not parked here: the last attempt keeps
