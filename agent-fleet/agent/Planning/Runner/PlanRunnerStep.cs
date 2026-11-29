@@ -156,42 +156,10 @@ internal sealed partial class PlanRunner
                     FailureClass roundClass = failedRound.Class;
                     if (model.WorkspaceFailure is { } workspaceFailure)
                     {
-                        if (model.ReroutableWorkspaceFailure)
-                        {
-                            routing.FailedWorkspaces.Add(model.Machine ?? string.Empty);
-                            (string? alternate, string detail) = await SelectRetryMachineAsync(plan, step, tier, cancellationToken);
-                            if (alternate is not null && routing.FailedWorkspaces.Contains(alternate))
-                            {
-                                detail = $"{alternate} failed a moment ago too, so Fleet waits instead of moving between machines that are both down.";
-                                alternate = null;
-                            }
-
-                            if (alternate is not null)
-                            {
-                                routing.WorkspaceOverride = alternate;
-                                (plan, step) = KeepReplacementMachine(plan, step, alternate);
-                                _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.RecoveryRouted, tier,
-                                    node: null,
-                                    detail: $"Worker staging failed before model tools or edits. {detail}",
-                                    modelNode: null, workspaceNode: alternate, rung: rung, round: round);
-                                continue;
-                            }
-
-                            GiveBackAttempt(plan.Id, step.Id, attempt, conversation);
-                            int waitNumber = ++routing.Waits;
-                            TimeSpan delay = _transientDelay(waitNumber - 1);
-                            delay = DelayWithinRunDeadline(plan, delay);
-                            _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.Waiting, tier, node: model.Machine,
-                                detail: $"Worker staging failed before model tools or edits ({Summarize(workspaceFailure)}). {detail} Waiting {Duration(delay)} (wait {waitNumber}) before retrying; this does not count as a model attempt.",
-                                modelNode: null, workspaceNode: model.Machine, rung: rung, round: round);
-                            await DelayBeforeRetryAsync(delay, cancellationToken);
-                            routing.FailedWorkspaces.Clear();
-                            continue;
-                        }
-
-                        ParkForEnvironment(plan, step, attempt, tier, model.Machine, workspaceFailure,
-                            "the selected worker workspace is not configured or could not be staged");
-                        return false;
+                        (bool goesOn, plan, step) = await RecoverFailedStagingAsync(plan, step, attempt, tier, model, workspaceFailure, routing,
+                            conversation, rung, round, cancellationToken);
+                        if (!goesOn) return false;
+                        continue;
                     }
 
                     if (roundClass == FailureClass.Environment)
