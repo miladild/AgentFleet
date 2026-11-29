@@ -1,0 +1,120 @@
+using System.Diagnostics;
+
+namespace AgentFleet;
+
+// Running a step's check on what one round did.
+internal sealed partial class PlanRunner
+{
+    /// <summary>What running the check of one round gave. Step and Plan are new when the check itself was repaired.</summary>
+    private sealed record CheckedRound(StepCompletion Result, StepCompletion? CheckResult, string? Note, string? ParkReason,
+        FailFirstResult? FailFirst, FinalCheckFailure? FinalCheck, string? TypecheckNote, bool TimedOut, double Seconds,
+        PlanRecord Plan, PlanStep Step);
+
+    /// <summary>
+    /// Runs the step's check on what a round did, in the workspace the round ran in, and gives that workspace up: the
+    /// frozen tests are put back first, the work is synced to the hub afterwards, and a check that throws is a failure.
+    /// </summary>
+    private async Task<CheckedRound> CheckRoundAsync(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model,
+        int rung, int round, bool isFinalValidation, List<string> restoredNow, CancellationToken cancellationToken)
+    {
+        StepCompletion result;
+        string? checkNote = null;
+        string? parkReason = null;
+        FailFirstResult? failFirst = null;
+        FinalCheckFailure? finalCheckFailure = null;
+        string? typecheckNote = null;
+        // How long the check ran, and whether the runner's time limit ended it: the check's run-log event records both.
+        var checkClock = new Stopwatch();
+        bool checkTimedOut = false;
+        // The check's own result, before any rule below turns a passing check into a step sent back.
+        StepCompletion? checkResult = null;
+        try
+        {
+            using IDisposable? workerScope = model.Workspace?.Enter();
+            if (isFinalValidation)
+            {
+                string snapshot = model.Workspace?.SnapshotId() ?? "unavailable";
+                _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.FinalValidationStarted, tier,
+                    node: ViaNode(model.Summary), detail: $"Runner is executing the approved final check: `{step.Verify}` on source snapshot `{snapshot}`.",
+                    modelNode: model.ModelNode, workspaceNode: model.Machine, rung: rung, round: round);
+            }
+
+            // A check that cannot run or finish, or a machine without the project's own dependencies, is repaired here and
+            // the check runs again in the same workspace, so it costs no round.
+            using Activity? checkActivity = FleetTelemetry.StartPlanCheck(plan.Id, step.Id, attempt, round, rung,
+                model.Machine, model.ModelNode);
+            if (model.Workspace is not null) await RestoreFrozenTestsAsync(plan, model.Workspace, restoredNow, cancellationToken);
+            else RestoreHubFrozenTests(plan, restoredNow);
+            // The untracked files before the check: whatever the check's test run adds after it is removed (see RemoveCheckLeftoversAsync).
+            IReadOnlyList<string>? leftoversBefore = await _tools.UntrackedFilesAsync(plan.WorkingDirectory, cancellationToken);
+            checkClock.Start();
+            CheckRun run = model.Workspace is null
+                ? await RunCheckWithRepairsAsync(plan, step, attempt, tier, rung, round, model, cancellationToken)
+                : await RunWithReconnectsAsync(
+                    model.Workspace,
+                    token => RunCheckWithRepairsAsync(plan, step, attempt, tier, rung, round, model, token),
+                    "running the check", cancellationToken, cancellationToken,
+                    plan, step, attempt, tier,
+                    (exception, token) => IsWorkerCheckTransportFailureAsync(exception, model.Workspace, token));
+            checkClock.Stop();
+            await RemoveCheckLeftoversAsync(plan, step, leftoversBefore, attempt, tier, model, rung, round, cancellationToken);
+            result = run.Result;
+            checkResult = result;
+            checkNote = run.Note;
+            parkReason = run.ParkReason;
+            if (!ReferenceEquals(run.Step, step))
+            {
+                step = run.Step;
+                plan = _store.Get(plan.Id) ?? plan;
+            }
+
+            if (result.Done && ImplementationSetsFor(plan, step) is { Count: > 0 } frozenSets)
+            {
+                if (model.Workspace is not null) await RestoreFrozenTestsAsync(plan, model.Workspace, restoredNow, cancellationToken);
+                else RestoreHubFrozenTests(plan, restoredNow);
+                if (await FrozenTestsRefusalAsync(plan, frozenSets, cancellationToken) is { } frozenRefusal)
+                    result = new StepCompletion(false, frozenRefusal, frozenRefusal, result.Restored);
+            }
+
+            // The plan's whole-project check runs on this step's changes before they are synced back (see PlanRunnerRegression).
+            if (result.Done)
+            {
+                finalCheckFailure = await RunFinalCheckAsync(plan, step, isFinalValidation, attempt, tier, model, rung, round, cancellationToken);
+            }
+            else if (parkReason is null)
+            {
+                // The check failed: type errors in the step's files may be the reason (see PlanRunnerTypecheck).
+                typecheckNote = await TypecheckHintAsync(plan, step, attempt, tier, model, rung, round, result.Output ?? result.Message, cancellationToken);
+            }
+
+            if (model.Workspace is not null)
+            {
+                await SyncCheckedWorkspaceAsync(plan, step, attempt, tier, model, model.Workspace, cancellationToken);
+
+                failFirst = await CheckFailFirstAsync(plan, step, attempt, tier, model, model.Workspace, isFinalValidation, result, cancellationToken);
+            }
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException && model.Workspace is not null)
+        {
+            (string failure, checkTimedOut) = await DescribeWorkerCheckExceptionAsync(plan, step, attempt, tier, model, model.Workspace, exception,
+                cancellationToken);
+            result = new StepCompletion(false, failure, failure);
+            checkResult = result;
+        }
+        catch (FrozenTestsUnrestorableException exception) when (model.Workspace is null)
+        {
+            // A hub round whose fixed test cannot be put back fails at once: the check would otherwise judge the wrong test.
+            _logger.LogWarning("Plan {PlanId} step {StepId}: {Message}", plan.Id, step.Id, exception.Message);
+            result = new StepCompletion(false, exception.Message, exception.Message);
+        }
+        finally
+        {
+            // A check that threw (a timed-out command, a lost connection) still has its time stopped here.
+            checkClock.Stop();
+            model.Workspace?.Dispose();
+        }
+
+        return new CheckedRound(result, checkResult, checkNote, parkReason, failFirst, finalCheckFailure, typecheckNote, checkTimedOut,
+            checkClock.Elapsed.TotalSeconds, plan, step);
+    }
+}
