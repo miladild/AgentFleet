@@ -511,26 +511,8 @@ internal sealed partial class PlanRunner
                     outcomeClass: CheckOutcomeName(result, checkTimedOut), seconds: checkClock.Elapsed.TotalSeconds);
                 plan = _store.Get(plan.Id)!;
 
-                // The best state the project has been in so far is kept; a round that leaves it worse is undone before the
-                // next one, so a repair loop cannot end up further from passing than it has been. A round whose own check passed
-                // is left out: an extra round it was given (the whole-project check, debugging output) puts a message in its
-                // completion, and that message is not a check output, so its failures are not a score the round can be judged by.
-                rollback = null;
-                if (!checkPassed && change.After is { } after && RoundScore.Of(outcome.Signature, result.Output ?? result.Message) is { } score)
-                {
-                    if (best is null || !score.IsWorseThan(best.Score))
-                    {
-                        best = new StepCheckpoint(rung, round, score, outcome.Signature.Value, outcome.Signature.Items, lastFailure, after);
-                    }
-                    else
-                    {
-                        rollback = await RollBackAsync(plan, step, attempt, tier, model, rung, round, score, outcome, best, cancellationToken);
-                        if (rollback is not null)
-                        {
-                            lastFailure = best.Output;
-                        }
-                    }
-                }
+                (best, rollback, lastFailure) = await KeepBestOrRollBackAsync(plan, step, attempt, tier, model, rung, round, checkPassed, change,
+                    result, outcome, best, lastFailure, cancellationToken);
 
                 lastRound = outcome;
                 lastCheckOutput = result.Output ?? result.Message;

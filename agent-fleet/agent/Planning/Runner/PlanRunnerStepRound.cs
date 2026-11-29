@@ -50,4 +50,27 @@ internal sealed partial class PlanRunner
             currentStep => currentStep with { Machine = alternate }));
         return (_store.Get(plan.Id)!, moved);
     }
+
+    /// <summary>Keeps the best state of a step, or undoes a round that left it worse.</summary>
+    private async Task<(StepCheckpoint? Best, RollbackNote? Rollback, string LastFailure)> KeepBestOrRollBackAsync(PlanRecord plan,
+        PlanStep step, int attempt, string tier, ModelAttemptResult model, int rung, int round, bool checkPassed, WorkChange change,
+        StepCompletion result, RoundOutcome outcome, StepCheckpoint? best, string lastFailure, CancellationToken cancellationToken)
+    {
+        // The best state the project has been in so far is kept; a round that leaves it worse is undone before the
+        // next one, so a repair loop cannot end up further from passing than it has been. A round whose own check passed
+        // is left out: an extra round it was given (the whole-project check, debugging output) puts a message in its
+        // completion, and that message is not a check output, so its failures are not a score the round can be judged by.
+        if (checkPassed || change.After is not { } after || RoundScore.Of(outcome.Signature, result.Output ?? result.Message) is not { } score)
+        {
+            return (best, null, lastFailure);
+        }
+
+        if (best is null || !score.IsWorseThan(best.Score))
+        {
+            return (new StepCheckpoint(rung, round, score, outcome.Signature.Value, outcome.Signature.Items, lastFailure, after), null, lastFailure);
+        }
+
+        RollbackNote? rollback = await RollBackAsync(plan, step, attempt, tier, model, rung, round, score, outcome, best, cancellationToken);
+        return (best, rollback, rollback is null ? lastFailure : best.Output);
+    }
 }
