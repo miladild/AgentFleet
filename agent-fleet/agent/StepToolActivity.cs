@@ -1,0 +1,125 @@
+namespace AgentFleet;
+
+/// <summary>
+/// The tool calls one attempt has made so far, counted as they run. A reply is the only other place these come from, and an
+/// attempt that times out has no reply, so the runner reads this instead.
+/// </summary>
+internal sealed class StepToolActivity
+{
+    public const string Key = "fleet.runner.activity";
+
+    public int ToolCalls { get; private set; }
+
+    public bool EditToolCalled { get; private set; }
+
+    /// <summary>How many model calls the round made, and the sum of what Ollama reported for them (see OllamaTimings).</summary>
+    public int ModelCalls { get; private set; }
+
+    private OllamaCallTiming _total;
+    private string? _doneReason;
+
+    public void RecordModelCall(OllamaCallTiming timing)
+    {
+        lock (this)
+        {
+            ModelCalls++;
+            _doneReason = string.IsNullOrWhiteSpace(timing.DoneReason) ? _doneReason : timing.DoneReason;
+            _total = new OllamaCallTiming(_total.PromptTokens + timing.PromptTokens, _total.PromptEvalSeconds + timing.PromptEvalSeconds,
+                _total.EvalTokens + timing.EvalTokens, _total.EvalSeconds + timing.EvalSeconds, _total.LoadSeconds + timing.LoadSeconds, _total.TotalSeconds + timing.TotalSeconds);
+        }
+    }
+
+    /// <summary>One sentence for the run log: the calls, the prompt tokens and the time to read them, the answer tokens and the time to write them. Null when no call reported timings.</summary>
+    public string? DescribeModelCalls()
+    {
+        lock (this)
+        {
+            if (ModelCalls == 0)
+            {
+                return null;
+            }
+
+            static string Rate(long tokens, double seconds) => seconds > 0 ? $"{tokens / seconds:0.0} tokens/s" : "no time reported";
+            System.Globalization.CultureInfo c = System.Globalization.CultureInfo.InvariantCulture;
+            return string.Create(c, $"{ModelCalls} model call{(ModelCalls == 1 ? string.Empty : "s")}: prompt {_total.PromptTokens} tokens in {_total.PromptEvalSeconds:0.0} s ({Rate(_total.PromptTokens, _total.PromptEvalSeconds)}), " +
+                $"answer {_total.EvalTokens} tokens in {_total.EvalSeconds:0.0} s ({Rate(_total.EvalTokens, _total.EvalSeconds)}), model load {_total.LoadSeconds:0.0} s, total {_total.TotalSeconds:0.0} s.");
+        }
+    }
+
+    /// <summary>
+    /// How the last model call ended and what it held, as Ollama reports it: the prompt tokens, the answer tokens and the reason it
+    /// stopped ("stop" for a finished answer, "length" for one cut by its cap). Says so when no call reported anything, so a reply
+    /// with no text can be told from a call that never reached the machine.
+    /// </summary>
+    public string DescribeEnd()
+    {
+        lock (this)
+        {
+            return ModelCalls == 0
+                ? "the machine reported no model call"
+                : $"{ModelCalls} model call{(ModelCalls == 1 ? string.Empty : "s")}, prompt {_total.PromptTokens} tokens, answer {_total.EvalTokens} tokens, ended: {_doneReason ?? "no reason reported"}";
+        }
+    }
+
+    /// <summary>Told of each tool call as the model makes it, in order. The runner uses it to see that a model call is still working.</summary>
+    public Action<string, string?>? Observed { get; set; }
+
+    /// <summary>How much of a command the run log keeps.</summary>
+    private const int LoggedCommandCharacters = 200;
+
+    /// <summary>Told of each web lookup a stuck step's model makes, with its query or URL, so the run log shows what left the LAN.</summary>
+    public Action<string, string>? WebLookup { get; set; }
+
+    public void RecordWebLookup(string toolName, string target) => WebLookup?.Invoke(toolName, target);
+
+    /// <summary>
+    /// Told of each test command the model ran, with its family, outcome class and printed output; answers what the stuck-step guard
+    /// makes of it (see <see cref="StuckStepGuard"/>). Null when the guard is off.
+    /// </summary>
+    public Func<string, OutcomeClass, string?, StuckDecision>? StuckGuard { get; set; }
+
+    /// <param name="toolName">The tool the model called.</param>
+    /// <param name="command">For a command call, the command that runs (after any change the fleet made to it), so the run log shows what a round spent its time on.</param>
+    public void Record(string toolName, string? command = null)
+    {
+        ToolCalls++;
+        EditToolCalled |= IsEdit(toolName);
+        string? logged = command is null ? null
+            : command.Length <= LoggedCommandCharacters ? command : command[..LoggedCommandCharacters].TrimEnd() + "...";
+        Observed?.Invoke(toolName, logged);
+    }
+
+    public static bool IsEdit(string toolName) => toolName is "write_file" or "edit_file" or "move_file" or "delete_file";
+
+    /// <summary>Whether this is a repair round: one that starts with the step's files in its message (see HarnessOptions.EnableBudgetFilter).</summary>
+    public bool RepairRound { get; init; }
+
+    /// <summary>Whether the round was ended because the model kept reading without writing.</summary>
+    public bool EndedForReads { get; set; }
+
+    private int _consecutiveReads;
+
+    /// <summary>
+    /// Counts a finished call: a write that worked starts the count again, a call that only looks (a read, a search, a command) adds
+    /// one. Returns the reads in a row so far.
+    /// </summary>
+    public int CountRead(string toolName, bool worked)
+    {
+        lock (this)
+        {
+            if (IsEdit(toolName))
+            {
+                if (worked) _consecutiveReads = 0;
+            }
+            else if (IsLook(toolName))
+            {
+                _consecutiveReads++;
+            }
+
+            return _consecutiveReads;
+        }
+    }
+
+    private static bool IsLook(string toolName) =>
+        toolName is "read_file" or "list_directory" or "find_files" or "search_files" or "project_overview" or "run_command" or "run_git_command";
+}
