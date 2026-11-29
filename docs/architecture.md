@@ -48,7 +48,7 @@ folders hold everything else. File names on this page are given without their fo
 
 | Folder | What is in it |
 |---|---|
-| `Api/` | HTTP routes, one file per group (the configuration routes are still in `Program.cs`), and the request guard |
+| `Api/` | HTTP routes, one file per group, and the request guard |
 | `Planning/` | Plans: the model, the store, the planning tools and the review before approval |
 | `Planning/Runner/` | `PlanRunner`, one class in several files, each named for what it handles |
 | `Planning/Checks/` | Judging a step's check: guards, hints and the check run after each edit |
