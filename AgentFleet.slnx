@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="agent-fleet/agent.Tests/AgentFleet.Tests.csproj" />
+  <Project Path="agent-fleet/agent/AgentFleet.csproj" />
+</Solution>

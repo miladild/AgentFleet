@@ -256,6 +256,16 @@ See [context.md](context.md) for the user-facing description.
   [security.md](security.md)). `DockerSandboxExecutor.cs` is the one place with a real boundary.
 - Nothing here reads or stores credentials. MCP secrets come from environment variables through `${env:NAME}`.
 
+## Opening the backend in Visual Studio
+
+Open `AgentFleet.slnx` at the top of the repository. It holds the backend and its tests. Visual Studio 2026 and recent
+Visual Studio 2022 releases open it. The web UI (`agent-fleet/`) and the VS Code extension (`vscode-fleet/`) are Node projects
+and are not part of it.
+
+Without extra settings, a backend started from Visual Studio listens on `http://localhost:5000` and keeps its settings and
+data beside the built program, apart from an installed fleet. To use the same port and folders as `npm run dev`, set the
+variables listed in `agent-fleet/scripts/run-agent.bat` in the debug profile.
+
 ## Tests
 
 ```powershell
