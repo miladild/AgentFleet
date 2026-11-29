@@ -52,9 +52,9 @@ internal sealed partial class PlanRunner
     }
 
     /// <summary>Keeps the best state of a step, or undoes a round that left it worse.</summary>
-    private async Task<(StepCheckpoint? Best, RollbackNote? Rollback, string LastFailure)> KeepBestOrRollBackAsync(PlanRecord plan,
+    private async Task<(StepCheckpoint? Best, RollbackNote? Rollback, string? LastFailure)> KeepBestOrRollBackAsync(PlanRecord plan,
         PlanStep step, int attempt, string tier, ModelAttemptResult model, int rung, int round, bool checkPassed, WorkChange change,
-        StepCompletion result, RoundOutcome outcome, StepCheckpoint? best, string lastFailure, CancellationToken cancellationToken)
+        StepCompletion result, RoundOutcome outcome, StepCheckpoint? best, string? lastFailure, CancellationToken cancellationToken)
     {
         // The best state the project has been in so far is kept; a round that leaves it worse is undone before the
         // next one, so a repair loop cannot end up further from passing than it has been. A round whose own check passed
@@ -75,7 +75,7 @@ internal sealed partial class PlanRunner
     }
 
     /// <summary>The next feedback with the note of a streak of the same infrastructure outcome, when there is one.</summary>
-    private static string WithStuckNote(string lastFailure, StuckDecision stuck, bool endsConversation)
+    private static string? WithStuckNote(string? lastFailure, StuckDecision stuck, bool endsConversation)
     {
         if (stuck.Action == StuckAction.Note)
         {
