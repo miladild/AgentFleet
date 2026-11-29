@@ -298,60 +298,16 @@ internal sealed partial class PlanRunner
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            // Whatever the model managed to change is still worth checking below.
-            _logger.LogWarning("Plan {PlanId} step {StepId} attempt {Attempt} timed out.", plan.Id, step.Id, attempt);
-            // The attempt's own timer did not fire: one model call got no reply within the network timeout (a worker that
-            // makes 11 tokens a second is silent for minutes while it writes a file). It used to be reported as "ran out of
-            // time after 20 minutes" although it had run for 12 and 9, and answered with the hint about a hung command.
-            string failure = !attemptCancellation.IsCancellationRequested
-                ? $"A model call got no reply within {Duration(_fleetOptions?.NetworkTimeout ?? TimeSpan.FromMinutes(15))}: what it was writing was too long to finish, and is lost."
-                : limit is null
-                    ? $"The attempt ran out of time after {_attemptTimeout.TotalMinutes:0} minutes."
-                    : $"The attempt was stopped after {Duration(limit.Duration)} because {limit.Reason}.";
-            _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.TimedOut, tier, modelMachine ?? _journal?.ActualNode, failure,
-                modelNode: modelMachine, workspaceNode: machine, rung: conversation.Rung, round: conversation.Round);
-            result = new ModelAttemptResult(step.Id, string.Empty, failure, ShouldVerify: true, Workspace: worker, Machine: machine,
-                ModelNode: modelMachine ?? _journal?.ActualNode, WorkBefore: work, TimedOut: true,
-                ToolCalls: activity.ToolCalls, EditToolCalled: activity.EditToolCalled);
+            result = TimedOutAttempt(plan, step, attempt, tier, machine, modelMachine, conversation, attemptCancellation.IsCancellationRequested, limit, work,
+                worker, activity);
         }
         catch (ModelStalledException stalled)
         {
-            // A timed-out round like any other: its check runs and the ladder decides. The call that was left behind may still
-            // be running, so the conversation is not carried on (see the round loop).
-            _logger.LogWarning("Plan {PlanId} step {StepId} attempt {Attempt}: the model stopped answering for {Limit}.",
-                plan.Id, step.Id, attempt, stalled.Limit);
-            string failure = $"The model stopped answering for {Duration(stalled.Limit)}; this round is counted as failed.";
-            _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.TimedOut, tier, modelMachine ?? _journal?.ActualNode, failure,
-                modelNode: modelMachine, workspaceNode: machine, rung: conversation.Rung, round: conversation.Round);
-            result = new ModelAttemptResult(step.Id, string.Empty, failure, ShouldVerify: true, Workspace: worker, Machine: machine,
-                ModelNode: modelMachine ?? _journal?.ActualNode, WorkBefore: work, TimedOut: true, Stalled: true,
-                ToolCalls: activity.ToolCalls, EditToolCalled: activity.EditToolCalled);
+            result = StalledAttempt(plan, step, attempt, tier, machine, modelMachine, conversation, stalled, work, worker, activity);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            bool workspaceUnavailable = stagingWorkerWorkspace ||
-                exception.Message.StartsWith("Worker workspace unavailable:", StringComparison.OrdinalIgnoreCase);
-            string failure = workspaceUnavailable
-                ? exception.Message.StartsWith("Worker workspace unavailable:", StringComparison.OrdinalIgnoreCase)
-                    ? exception.Message
-                    : $"Worker workspace unavailable: staging on {machine ?? "the selected worker"} failed ({exception.GetType().Name}: {exception.Message})."
-                : $"The model call failed: {exception.Message}";
-            if (workspaceUnavailable)
-                _logger.LogWarning(exception, "Plan {PlanId} step {StepId} attempt {Attempt}: worker workspace staging failed on {Machine}.",
-                    plan.Id, step.Id, attempt, machine);
-            else
-                _logger.LogWarning(exception, "Plan {PlanId} step {StepId} attempt {Attempt}: the model call failed.",
-                    plan.Id, step.Id, attempt);
-            _store.AddEvent(plan.Id, step.Id, attempt,
-                workspaceUnavailable ? RunEventKind.WorkspaceFailed : RunEventKind.ModelFailed,
-                tier, workspaceUnavailable ? machine : _journal?.ActualNode, failure,
-                modelNode: modelMachine ?? _journal?.ActualNode, workspaceNode: machine,
-                rung: conversation.Rung, round: conversation.Round);
-            string? workspaceFailure = workspaceUnavailable ? failure : null;
-            result = new ModelAttemptResult(step.Id, string.Empty, failure, ShouldVerify: false, Transient: IsTransient(exception),
-                WorkspaceFailure: workspaceFailure, Machine: machine, ModelNode: modelMachine ?? _journal?.ActualNode,
-                ReroutableWorkspaceFailure: stagingWorkerWorkspace && IsWorkerTransportFailure(exception),
-                FailureException: exception, WorkBefore: work);
+            result = FailedAttempt(plan, step, attempt, tier, machine, modelMachine, conversation, exception, stagingWorkerWorkspace, work);
         }
         finally
         {
