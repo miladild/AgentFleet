@@ -118,9 +118,6 @@ internal sealed partial class PlanRunner
 
                 string tier = step.Tier;
                 int round = roundsInRung + 1;
-                string? repairMessage = null;
-                string? brief = null;
-                bool briefHasPacket = false;
                 // The machine that will answer, as far as it is known yet: what is sent to it is sized to its window.
                 string? answering = modelOverride ?? workspaceOverride ?? conversationWorkspace ?? step.Machine;
                 // A stuck step on small files starts afresh by asking for the files whole, one conversation for each round.
@@ -138,21 +135,10 @@ internal sealed partial class PlanRunner
                     session = rewriteSession = _agent.OpenSession(PlanRunnerToolPolicy.FileRewriteRole);
                     conversation = session;
                     conversationWorkspace = null;
-                    repairMessage = RewriteMessage(plan, step, lastFailure!);
                 }
-                else if (conversation.HasHistory)
-                {
-                    repairMessage = BuildRepairMessage(plan, step, lastFailure, round, lastRound, handover, rollback, answering);
-                    if (IsTestsStep(step)) repairMessage = PlanTestsStepPrompt.Append(repairMessage, plan.Requirements);
-                }
-                else if (RepairMessages.Brief(StepEventsSinceRetry(plan.Id, step.Id),
-                             SmallWindow(ContextWindowOf(answering, step.Tier)) ? RepairMessages.SmallWindowRounds : RepairMessages.BriefRounds)
-                         is { Length: > 0 } earlierRounds)
-                {
-                    string? packet = ContextPacketFor(plan, step, lastFailure, rollback, answering, fresh: true);
-                    briefHasPacket = packet is not null;
-                    brief = packet is null ? earlierRounds : packet + "\n" + earlierRounds;
-                }
+
+                (string? repairMessage, string? brief, bool briefHasPacket) = ComposeRoundMessage(plan, step, rewrite, conversation, lastFailure, round,
+                    lastRound, handover, rollback, answering);
 
                 handover = null;
                 bool continuing = repairMessage is not null;
