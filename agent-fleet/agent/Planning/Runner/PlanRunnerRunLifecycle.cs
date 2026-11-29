@@ -70,4 +70,24 @@ internal sealed partial class PlanRunner
             _recorder.RunStarted(contextId, _store.Get(planId) ?? plan, continuing);
         }
     }
+
+    /// <summary>Nothing more can run: says whether every step is done or which ones stopped.</summary>
+    private void ReportRunEnd(string planId)
+    {
+        PlanRecord finished = _store.Get(planId)!;
+        if (finished.Steps.All(candidate => candidate.Status == StepStatus.Done))
+        {
+            int reviewedSteps = finished.Steps.Count(step =>
+                finished.Events?.Where(e => e.Kind == RunEventKind.StepDone && e.StepId == step.Id)
+                    .LastOrDefault() is { Attempt: int attempt } && HasPassedReview(finished, step.Id, attempt));
+            _store.AddEvent(planId, null, null, RunEventKind.PlanDone,
+                detail: $"Every step passed its check. Independent review: {reviewedSteps} of {finished.Steps.Count} steps.");
+            FinishInContext(planId, PlanStatus.Done, "Every step passed its check.");
+            Notify(finished, "plan-done");
+        }
+        else
+        {
+            EndWithStoppedSteps(finished);
+        }
+    }
 }
