@@ -288,21 +288,7 @@ internal sealed partial class PlanRunner
             editCheck = null;
             string summary = reply.Text;
 
-            _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.AttemptEnded, tier, modelMachine ?? ViaNode(summary) ?? _journal?.ActualNode,
-                $"Model finished after {(int)stopwatch.Elapsed.TotalSeconds} s: {Summarize(summary)}{(editCheckNote is null ? string.Empty : " " + editCheckNote)}",
-                modelNode: modelMachine ?? ViaNode(summary), workspaceNode: machine, rung: conversation.Rung, round: conversation.Round);
-            if (activity.DescribeModelCalls() is { } modelTimings)
-            {
-                _store.AddEvent(plan.Id, step.Id, attempt, ModelTimingsKind, tier, modelMachine ?? ViaNode(summary) ?? _journal?.ActualNode, modelTimings,
-                    modelNode: modelMachine ?? ViaNode(summary), workspaceNode: machine, rung: conversation.Rung, round: conversation.Round);
-            }
-
-            if (activity.EndedForReads)
-            {
-                _store.AddEvent(plan.Id, step.Id, attempt, ReadBudgetKind, tier, modelMachine ?? ViaNode(summary),
-                    $"The round was ended after {_harness.EndAfterReads} read calls in a row without an edit.",
-                    modelNode: modelMachine ?? ViaNode(summary), workspaceNode: machine, rung: conversation.Rung, round: conversation.Round);
-            }
+            RecordModelEnded(plan, step, attempt, tier, machine, modelMachine, conversation, summary, stopwatch.Elapsed, editCheckNote, activity);
 
             result = new ModelAttemptResult(step.Id, summary, null, ShouldVerify: true, Workspace: worker, Machine: machine,
                 ModelNode: modelMachine ?? ViaNode(summary) ?? _journal?.ActualNode, ToolCalls: reply.ToolCalls,
