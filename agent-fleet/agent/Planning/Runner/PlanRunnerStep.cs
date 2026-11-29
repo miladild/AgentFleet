@@ -456,21 +456,8 @@ internal sealed partial class PlanRunner
 
                 if (result.Done)
                 {
-                    _tools.CommitStepDone(plan.Id, step.Id, Summarize(model.Summary));
-                    _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.CheckPassed, tier,
-                        node: model.ModelNode ?? model.Machine,
-                        detail: IsTestsStep(step) ? $"`{step.Verify}` failed on the new tests as required." : isFinalValidation ? $"Final validation passed: `{step.Verify}`." : $"`{step.Verify}` passed.",
-                        modelNode: model.ModelNode, workspaceNode: model.Machine, rung: rung, round: round,
-                        outcomeClass: CheckOutcomeName(result, checkTimedOut), seconds: checkClock.Elapsed.TotalSeconds);
-                    if (isFinalValidation)
-                    {
-                        _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.FinalValidationPassed, tier,
-                            node: model.ModelNode ?? model.Machine, detail: $"`{step.Verify}` passed on the final synced checkout.",
-                            modelNode: model.ModelNode, workspaceNode: model.Machine, rung: rung, round: round);
-                    }
-                    _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.StepDone, tier,
-                        detail: StepDoneDetail(plan, step, attempt, result.Restored));
-                    RecordStepDone(plan, step, verification, model.ModelNode ?? model.Machine);
+                    RecordPassedStep(plan, step, attempt, tier, model, rung, round, result, isFinalValidation, checkTimedOut,
+                        checkClock.Elapsed.TotalSeconds, verification);
                     return true;
                 }
 
