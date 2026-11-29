@@ -300,31 +300,7 @@ internal sealed partial class PlanRunner
 
             plan = recovered;
 
-            bool continuing = plan.Steps.Any(step => step.Status is StepStatus.Running or StepStatus.Failed or StepStatus.Parked or StepStatus.Done);
-            _lastFailures[planId] = LastFailures(plan);
-            _store.Update(planId, current => current with
-            {
-                Status = current.Steps.All(step => step.Status == StepStatus.Done) ? PlanStatus.Done : PlanStatus.Running,
-                Steps = current.Steps
-                    .Select(step => step.Status is StepStatus.Running or StepStatus.Failed ? step with { Status = StepStatus.Pending } : step)
-                    .ToList()
-            });
-            _store.AddEvent(
-                planId,
-                null,
-                null,
-                continuing ? RunEventKind.Resumed : RunEventKind.RunStarted,
-                detail: continuing
-                    ? $"Continuing after {plan.Steps.Count(step => step.Status == StepStatus.Done)} finished step(s)."
-                    : $"{plan.Steps.Count} step(s), working in {plan.WorkingDirectory ?? "the default folder"}. Run deadline: {plan.RunDeadlineUtc:O}.");
-            LogHarnessOptions(planId);
-
-            // The plan lives in one durable context; every step and handoff is written into it.
-            if (_recorder?.ResolveContext(_store.Get(planId) ?? plan) is { } contextId)
-            {
-                _contexts[planId] = contextId;
-                _recorder.RunStarted(contextId, _store.Get(planId) ?? plan, continuing);
-            }
+            BeginRun(planId, plan);
 
             // The plan is a graph, not a queue: the next step is the first one whose dependencies are done. A step that gets
             // stuck is parked, and only the steps that depend on it wait; everything else goes on.
