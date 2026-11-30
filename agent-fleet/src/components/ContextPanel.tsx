@@ -2,98 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useAgent } from "@copilotkit/react-core/v2";
-
-type ContextEvent = {
-  id: number;
-  taskId: string | null;
-  kind: string;
-  actor: string | null;
-  node: string | null;
-  atUtc: string;
-  payload: Record<string, unknown> & { message?: { content?: unknown }; role?: string };
-  pinned: boolean;
-};
-
-type Artifact = {
-  id: string;
-  path: string;
-  version: number;
-  sha256: string | null;
-  exists: boolean;
-  matchesRecordedHash: boolean;
-};
-
-type Handoff = {
-  id: string;
-  createdAtUtc: string;
-  envelope: {
-    fromAgent: string | null;
-    toAgent: string | null;
-    goal: string;
-    currentTask: string;
-    nextAction: string;
-    completionCondition: string;
-    completedWork: string[];
-    verificationEvidence: string[];
-  };
-};
-
-type Inspection = {
-  context: { id: string; title: string; eventCount: number; messageCount: number; updatedAtUtc: string };
-  recentEvents: ContextEvent[];
-  handoffs: Handoff[];
-  artifacts: Artifact[];
-  latestCheckpoint: { kind: string; sequence: number; createdAtUtc: string } | null;
-  latestSummary: { version: number; text: string; startSequence: number; endSequence: number } | null;
-  preview: { text: string; eventIds: number[]; artifactIds: string[]; wasTruncated: boolean };
-  pinned?: ContextEvent[] | null;
-};
-
-type Delivery = { id: number; node: string | null; atUtc: string; payload: { text?: string; eventIds?: number[]; taskId?: string | null; supplemental?: boolean } };
-
-const short = (text: unknown, limit = 140) => {
-  const value = String(text ?? "").replace(/\s+/g, " ").trim();
-  return value.length > limit ? `${value.slice(0, limit)}...` : value;
-};
-
-function describe(e: ContextEvent): string {
-  const p = e.payload;
-  switch (e.kind) {
-    case "message":
-    case "message-updated": {
-      const content = p.message?.content;
-      const text = typeof content === "string" ? content : Array.isArray(content) ? content.map((c) => (c as { text?: string }).text ?? "").join("") : "";
-      return `${p.role ?? "message"}: ${short(text)}`;
-    }
-    case "decision":
-      return short(p.text);
-    case "tool-call":
-      return `${p.name} ${short(p.arguments, 100)}`;
-    case "tool-result":
-      return `${p.name} -> ${short(p.result, 100)}`;
-    case "route":
-      return `sent to ${p.node} (${p.reason})`;
-    case "verification":
-      return `${p.passed ? "passed" : "FAILED"} ${short(p.command, 80)}`;
-    case "plan-transition":
-      return `${p.to}: ${short(p.note, 120)}`;
-    case "error":
-      return `${[p.source, p.tool].filter(Boolean).join(" / ") || "error"}: ${short(p.message)}${p.partialOutput ? ` (partial output: ${short(p.partialOutput, 120)})` : ""}`;
-    case "artifact-published":
-    case "artifact-diverged":
-      return short(p.path);
-    default:
-      return short(JSON.stringify(p), 100);
-  }
-}
-
-const KIND_STYLE: Record<string, string> = {
-  decision: "text-amber-300",
-  "artifact-diverged": "text-red-400",
-  error: "text-red-400",
-  verification: "text-emerald-300",
-  route: "text-sky-300",
-};
+import { DeliveriesSection, FilesSection, TimelineSection } from "./contextPanel/ContextSections";
+import { short, type Delivery, type Inspection } from "./contextPanel/contextModel";
 
 /** The durable record of the current chat: what is pinned, what the next agent would receive, what each
  * agent actually received, the files earlier work produced (and whether they still match), and the timeline. */
@@ -311,23 +221,7 @@ export function ContextPanel() {
                   </section>
                 )}
 
-                {data.artifacts.length > 0 && (
-                  <section>
-                    <h3 className="text-[10px] uppercase tracking-wide text-neutral-500 mb-1">Files earlier work recorded</h3>
-                    <ul className="space-y-0.5">
-                      {data.artifacts.map((a) => (
-                        <li key={a.id} className="text-[11px] font-mono flex gap-2">
-                          <span className={!a.exists ? "text-red-400" : a.matchesRecordedHash ? "text-emerald-400" : "text-amber-300"}>
-                            {!a.exists ? "missing" : a.matchesRecordedHash ? "same" : "CHANGED"}
-                          </span>
-                          <span className="text-neutral-400 break-all">
-                            {a.path} v{a.version}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                )}
+                {data.artifacts.length > 0 && <FilesSection artifacts={data.artifacts} />}
 
                 <section>
                   <h3 className="text-[10px] uppercase tracking-wide text-neutral-500 mb-1">
@@ -343,39 +237,9 @@ export function ContextPanel() {
                   )}
                 </section>
 
-                {deliveries.length > 0 && (
-                  <section>
-                    <h3 className="text-[10px] uppercase tracking-wide text-neutral-500 mb-1">What agents actually received</h3>
-                    <ul className="space-y-1">
-                      {[...deliveries].reverse().map((d) => (
-                        <li key={d.id}>
-                          <details>
-                            <summary className="cursor-pointer text-[11px] text-neutral-400">
-                              {new Date(d.atUtc).toLocaleTimeString()} - {d.node ?? "?"} - {d.payload.supplemental ? "additional note" : `${d.payload.eventIds?.length ?? 0} events`}
-                            </summary>
-                            <pre className="mt-1 text-[10px] text-neutral-400 whitespace-pre-wrap bg-neutral-950 border border-neutral-800 rounded p-2 max-h-40 overflow-y-auto">
-                              {d.payload.text}
-                            </pre>
-                          </details>
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                )}
+                {deliveries.length > 0 && <DeliveriesSection deliveries={deliveries} />}
 
-                <section>
-                  <h3 className="text-[10px] uppercase tracking-wide text-neutral-500 mb-1">Timeline (latest {data.recentEvents.length})</h3>
-                  <div className="max-h-64 overflow-y-auto space-y-0.5">
-                    {[...data.recentEvents].reverse().map((e) => (
-                      <div key={e.id} className="text-[11px] leading-snug">
-                        <span className="text-neutral-600">{new Date(e.atUtc).toLocaleTimeString()}</span>{" "}
-                        <span className={KIND_STYLE[e.kind] ?? "text-neutral-300"}>{e.kind}</span>
-                        {e.node && <span className="text-neutral-600"> [{e.node}]</span>}{" "}
-                        <span className="text-neutral-400 break-words">{describe(e)}</span>
-                      </div>
-                    ))}
-                  </div>
-                </section>
+                <TimelineSection recentEvents={data.recentEvents} />
 
                 <div className="flex items-center gap-3">
                   <button type="button" onClick={compact} className="text-xs px-3 py-1.5 rounded-md bg-neutral-800 border border-neutral-700 hover:bg-neutral-700">

@@ -1,0 +1,95 @@
+import { useEffect, useState } from "react";
+import { ProjectFolderBar } from "@/components/ProjectFolderBar";
+import { SessionPanel } from "@/components/SessionPanel";
+import { SetupBanner } from "@/components/SetupBanner";
+import type { FleetMode } from "./FleetToggles";
+
+type FleetStatus = {
+  mode: FleetMode;
+  planMode: boolean;
+  nodes: { name: string; model: string; ready: boolean; reachable: boolean; listsModels?: boolean; answers?: boolean }[];
+  recentActivity: { timestampUtc: string; node: string; reason: string }[];
+};
+
+function StatusDot({ ready }: { ready: boolean }) {
+  return (
+    <span
+      className={`inline-block w-2 h-2 rounded-full ${ready ? "bg-emerald-500" : "bg-red-500"}`}
+    />
+  );
+}
+
+export function StatusPanel() {
+  const [status, setStatus] = useState<FleetStatus | null>(null);
+
+  useEffect(() => {
+    function load() {
+      fetch("/api/fleet-status")
+        .then((res) => res.json())
+        .then(setStatus)
+        .catch(() => {});
+    }
+    load();
+    const interval = setInterval(load, 4000);
+    return () => clearInterval(interval);
+  }, []);
+
+  return (
+    <div className="w-full max-w-md space-y-6 text-left">
+      <div className="text-center space-y-2">
+        <h1 className="text-2xl font-semibold">Agent Fleet</h1>
+        <p className="text-neutral-400">
+          {status && status.nodes.length > 0
+            ? `Coding agents routed across ${status.nodes.map((node) => node.name).join(", ")}.`
+            : "Coding agents routed across your machines."}
+        </p>
+      </div>
+
+      <SetupBanner />
+
+      <ProjectFolderBar />
+
+      <SessionPanel />
+
+      {status && (
+        <>
+          <div className="space-y-2">
+            <h2 className="text-xs uppercase tracking-wide text-neutral-500">Nodes</h2>
+            {status.nodes.map((node) => (
+              <div
+                key={node.name}
+                className="flex items-center justify-between bg-neutral-900 border border-neutral-800 rounded-md px-3 py-2 text-sm"
+                title={node.ready ? "Ready to answer" : node.listsModels ? "Model listed, but not answering" : node.reachable ? "Reachable, but model not listed" : "Not reachable"}
+              >
+                <span className="flex items-center gap-2">
+                  <StatusDot ready={node.ready} />
+                  <span className="font-medium capitalize">{node.name}</span>
+                </span>
+                <span className="text-neutral-500">{node.model}</span>
+              </div>
+            ))}
+          </div>
+
+          <div className="space-y-2">
+            <h2 className="text-xs uppercase tracking-wide text-neutral-500">Recent activity</h2>
+            {status.recentActivity.length === 0 ? (
+              <p className="text-sm text-neutral-600">Nothing yet.</p>
+            ) : (
+              <div className="space-y-1 max-h-64 overflow-y-auto">
+                {status.recentActivity.map((entry, i) => (
+                  <div key={i} className="text-xs text-neutral-500 flex justify-between gap-2">
+                    <span className="capitalize text-neutral-300">{entry.node}</span>
+                    <span className="truncate">{entry.reason}</span>
+                    <span>
+                      {new Date(entry.timestampUtc).toLocaleTimeString()}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
