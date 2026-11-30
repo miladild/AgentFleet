@@ -1,12 +1,14 @@
 import { useState } from "react";
-import { CopyCommand,DownloadButton } from "../setupApi";
+import { DownloadButton } from "../setupApi";
 import { FitProbe } from "../FitProbe";
 import { formatFitSize } from "../fitPresentation";
-import { TURNED_OFF_HINT,VISION_MODES,effectiveVisionMode,normalizeVisionMode,roleOf,statusTone,withRole,type StatusTone } from "../visionPresentation";
-import { type FeedbackCount,type FetchedModel,type FleetConfigNode,type NodeStatus } from "./configTypes";
-import { fetchModels,normalizeNodeAddress } from "./configApi";
-import { NODE_ROLES,STYLE_LEVELS,unreachableHint } from "./configConstants";
+import { TURNED_OFF_HINT, roleOf, statusTone, withRole, type StatusTone } from "../visionPresentation";
+import { type FeedbackCount, type FetchedModel, type FleetConfigNode, type NodeStatus } from "./configTypes";
+import { fetchModels, normalizeNodeAddress } from "./configApi";
+import { NODE_ROLES, unreachableHint } from "./configConstants";
 import { ModelChips } from "./ModelChips";
+import { MachineStyleSettings } from "./MachineStyleSettings";
+import { MachineWorkspace } from "./MachineWorkspace";
 
 export function MachineCard({
   node,
@@ -216,118 +218,11 @@ export function MachineCard({
               </span>
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[10px] uppercase tracking-wide text-neutral-500 mb-0.5">Caveman response style</label>
-              <select
-                value={node.caveman ?? "off"}
-                onChange={(e) => onChange({ ...node, caveman: e.target.value })}
-                aria-label="Caveman response style"
-                className="text-xs px-2 py-1 rounded bg-neutral-900 border border-neutral-700 text-neutral-200"
-              >
-                {STYLE_LEVELS.map((level) => <option key={level} value={level}>{level[0].toUpperCase() + level.slice(1)}</option>)}
-              </select>
-            </div>
-            <div>
-              <label className="block text-[10px] uppercase tracking-wide text-neutral-500 mb-0.5">Ponytail coding style</label>
-              <select
-                value={node.ponytail ?? "off"}
-                onChange={(e) => onChange({ ...node, ponytail: e.target.value })}
-                aria-label="Ponytail coding style"
-                className="text-xs px-2 py-1 rounded bg-neutral-900 border border-neutral-700 text-neutral-200"
-              >
-                {STYLE_LEVELS.map((level) => <option key={level} value={level}>{level[0].toUpperCase() + level.slice(1)}</option>)}
-              </select>
-            </div>
-            {node.vision && (
-              <div>
-                <label className="block text-[10px] uppercase tracking-wide text-neutral-500 mb-0.5">Vision machine</label>
-                <select
-                  value={effectiveVisionMode(node)}
-                  onChange={(e) => onChange({ ...node, visionMode: normalizeVisionMode(e.target.value) ?? "ondemand" })}
-                  aria-label="Vision machine"
-                  className="text-xs px-2 py-1 rounded bg-neutral-900 border border-neutral-700 text-neutral-200"
-                >
-                  {VISION_MODES.map((mode) => (
-                    <option key={mode.value} value={mode.value}>
-                      {mode.label} - {mode.hint}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-            <div>
-              <label className="block text-[10px] uppercase tracking-wide text-neutral-500 mb-0.5">Thinking</label>
-              <select
-                value={node.thinking ?? "off"}
-                onChange={(e) => onChange({ ...node, thinking: e.target.value })}
-                aria-label="Thinking"
-                className="text-xs px-2 py-1 rounded bg-neutral-900 border border-neutral-700 text-neutral-200"
-              >
-                <option value="off">Off (recommended)</option>
-                <option value="model">Model&apos;s own</option>
-              </select>
-            </div>
-            <p className="col-span-2 text-[10px] text-neutral-600">Thinking: a small model that thinks before it answers can spend its whole answer on it and write nothing (measured on a 9B worker: one turn in three). Off tells it to answer directly. Choose Model&apos;s own only for a machine whose model works better thinking.</p>
-            <p className="col-span-2 text-[10px] text-neutral-600">Caveman controls reply brevity; Ponytail controls coding minimalism. Lite is light, Full is stronger, and Ultra is strongest. The selected style follows a request through fallback, so match levels across machines for consistent handoffs.</p>
-          </div>
-          <div className="border-t border-neutral-700 pt-2 space-y-2">
-            <label className="flex items-center gap-2 text-xs text-neutral-300">
-              <input
-                type="checkbox"
-                checked={!!node.workspace}
-                disabled={node.name === "hub" || node.vision}
-                onChange={(event) => onChange(event.target.checked
-                  ? { ...node, workspace: { host: "", user: "", keyPath: "", hostKey: "", root: "", platform: "", port: 22 }, clearWorkspace: false }
-                  : { ...node, workspace: null, clearWorkspace: true })}
-              />
-              Enable worker-side plan workspace
-            </label>
-            {(node.name === "hub" || node.vision) && <p className="text-[10px] text-neutral-600">Plan workspaces are only available on text workers, never on the hub or vision machine.</p>}
-            {node.workspace && <>
-              <p className="text-[10px] text-amber-300">Use a dedicated non-admin account limited to its workspace. SSH host fingerprint is required and must be verified out of band. Plan files are staged here (excluding credentials/build caches) and synced to the hub after each attempt.</p>
-              <details className="text-[10px] text-neutral-400">
-                <summary className="cursor-pointer text-sky-400">Set up the worker account and SSH key</summary>
-                <div className="mt-1 space-y-1.5">
-                  <p>On the hub, make a dedicated key with no passphrase so Fleet can use it while you are signed in. Keep the private file here and give only the matching .pub contents to the worker setup script:</p>
-                  <CopyCommand command={'ssh-keygen -t ed25519 -N "" -f "$env:USERPROFILE\\.ssh\\agentfleet-worker"'} />
-                  <CopyCommand command={'Get-Content "$env:USERPROFILE\\.ssh\\agentfleet-worker.pub" -Raw'} />
-                  <p>Run <code>Setup-WorkerWorkspace.ps1 -PublicKey &apos;&lt;public key&gt;&apos;</code> in elevated PowerShell on a Windows worker, or <code>sudo bash scripts/setup-worker-workspace.sh agentfleet &apos;&lt;public key&gt;&apos; /home/agentfleet/workspaces</code> on Linux.</p>
-                  <p>Get the SSH host fingerprint directly on the worker, then copy its SHA256 value into the pinned host key field:</p>
-                  <p>Windows worker:</p>
-                  <CopyCommand command="ssh-keygen -lf C:\\ProgramData\\ssh\\ssh_host_ed25519_key.pub" />
-                  <p>Linux worker:</p>
-                  <CopyCommand command="sudo ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub" />
-                </div>
-              </details>
-              <div className="grid grid-cols-2 gap-2">
-                <WorkspaceField label="SSH host" value={node.workspace.host} onChange={(host) => onChange({ ...node, workspace: { ...node.workspace!, host } })} placeholder="LAN hostname or address" />
-                <WorkspaceField label="SSH user (dedicated low-privilege account)" value={node.workspace.user} onChange={(user) => onChange({ ...node, workspace: { ...node.workspace!, user } })} placeholder="agentfleet" />
-                <WorkspaceField label="SSH private key path (on hub)" value={node.workspace.keyPath} onChange={(keyPath) => onChange({ ...node, workspace: { ...node.workspace!, keyPath } })} placeholder="C:\\Users\\...\\worker_ed25519" />
-                <WorkspaceField label="Pinned SSH host key (SHA256:...)" value={node.workspace.hostKey} onChange={(hostKey) => onChange({ ...node, workspace: { ...node.workspace!, hostKey } })} placeholder="SHA256:..." />
-                <WorkspaceField label="Workspace root (on worker)" value={node.workspace.root} onChange={(root) => onChange({ ...node, workspace: { ...node.workspace!, root } })} placeholder={node.workspace.platform === "windows" ? "/C:/fleet-test/workspaces" : node.workspace.platform === "linux" ? "/home/agentfleet/workspaces" : "/C:/fleet-test/workspaces or /home/agentfleet/workspaces"} />
-                <div className="flex gap-2">
-                  <label className="flex-1 block text-[10px] uppercase text-neutral-500">Platform
-                    <select value={node.workspace.platform} onChange={(event) => onChange({ ...node, workspace: { ...node.workspace!, platform: event.target.value as "linux" | "windows" | "" } })} className="mt-0.5 block w-full text-xs px-2 py-1 rounded bg-neutral-900 border border-neutral-700 text-neutral-200">
-                      <option value="" disabled>Select…</option><option value="linux">Linux</option><option value="windows">Windows</option>
-                    </select>
-                  </label>
-                  <label className="w-24 block text-[10px] uppercase text-neutral-500">SSH port
-                    <input type="number" min={1} max={65535} value={node.workspace.port} onChange={(event) => onChange({ ...node, workspace: { ...node.workspace!, port: Number(event.target.value) || 22 } })} className="mt-0.5 block w-full text-xs px-2 py-1 rounded bg-neutral-900 border border-neutral-700 text-neutral-200" />
-                  </label>
-                </div>
-              </div>
-            </>}
-          </div>
+          <MachineStyleSettings node={node} onChange={onChange} />
+          <MachineWorkspace node={node} onChange={onChange} />
           <p className="text-[10px] text-neutral-600">Machine {index + 1}</p>
         </div>
       )}
     </div>
   );
-}
-
-function WorkspaceField({ label, value, onChange, placeholder }: { label: string; value: string; onChange: (value: string) => void; placeholder: string }) {
-  return <label className="block text-[10px] uppercase text-neutral-500">{label}
-    <input value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} className="mt-0.5 block w-full text-xs px-2 py-1 rounded bg-neutral-900 border border-neutral-700 text-neutral-200 font-mono" />
-  </label>;
 }
