@@ -333,71 +333,7 @@ internal sealed partial class PlanRunner
 
             // The plan is a graph, not a queue: the next step is the first one whose dependencies are done. A step that gets
             // stuck is parked, and only the steps that depend on it wait; everything else goes on.
-            while (true)
-            {
-                runCancellation.Token.ThrowIfCancellationRequested();
-                PlanRecord current = _store.Get(planId)!;
-                List<PlanStep> ready = current.Steps
-                    .Where(candidate => candidate.Status == StepStatus.Pending && PlanGraph.IsReady(current, candidate))
-                    .ToList();
-                if (ready.Count == 0)
-                {
-                    // Nothing can run now. The run is closed in one update, so a step the user retried a moment ago is not missed.
-                    bool nothingElse = false;
-                    _store.Update(planId, latest =>
-                    {
-                        nothingElse = !latest.Steps.Any(candidate => candidate.Status == StepStatus.Pending && PlanGraph.IsReady(latest, candidate));
-                        return nothingElse && latest.Steps.Any(candidate => candidate.Status != StepStatus.Done)
-                            ? latest with { Status = PlanStatus.Blocked }
-                            : latest;
-                    });
-                    if (nothingElse)
-                    {
-                        break;
-                    }
-
-                    continue;
-                }
-
-                PlanStep step = ready[0];
-                if (current.RunDeadlineUtc is { } runDeadline && _utcNow() >= runDeadline)
-                {
-                    BlockForDeadline(current, step, step.Attempts + 1, deferPlanBlock: false);
-                    await RecordChangedFilesAsync(planId);
-                    return;
-                }
-
-                (ParallelTurn turn, step) = await TryRunParallelGroupAsync(planId, current, step, ready, runCancellation.Token);
-                if (turn == ParallelTurn.PickAgain)
-                {
-                    continue;
-                }
-
-                if (turn == ParallelTurn.EndRun)
-                {
-                    return;
-                }
-
-                await PreflightChecksAsync(planId, [step.Id], runCancellation.Token);
-                current = _store.Get(planId)!;
-                step = current.Steps.First(candidate => candidate.Id == step.Id);
-                if (step.Status != StepStatus.Pending)
-                {
-                    continue;
-                }
-
-                runCancellation.Token.ThrowIfCancellationRequested();
-
-                // A step the user retried while the run went on starts from what the log says went wrong, as one retried at approval does.
-                _lastFailures[planId] = LastFailures(current);
-                if (!await RunStepAsync(current, step, runCancellation.Token, firstAttempt: step.Attempts + 1,
-                        previousFailure: LastFailure(planId, step.Id)) &&
-                    _store.Get(planId)!.Status == PlanStatus.Blocked)
-                {
-                    await RecordChangedFilesAsync(planId);
-                    return;
-                }
-            }
+            if (!await RunReadyStepsAsync(planId, runCancellation)) return;
 
             ReportRunEnd(planId);
 
@@ -426,6 +362,77 @@ internal sealed partial class PlanRunner
             _stuckGuard.ForgetPlan(planId);
             _queue.Release(planId);
             _contexts.TryRemove(planId, out _);
+        }
+    }
+
+    // Runs the ready steps until none is left or the run has to end here. Returns false when the run must end (a step blocked
+    // the plan, or the run deadline has passed) and true when nothing is left to run.
+    private async Task<bool> RunReadyStepsAsync(string planId, CancellationTokenSource runCancellation)
+    {
+        while (true)
+        {
+            runCancellation.Token.ThrowIfCancellationRequested();
+            PlanRecord current = _store.Get(planId)!;
+            List<PlanStep> ready = current.Steps
+                .Where(candidate => candidate.Status == StepStatus.Pending && PlanGraph.IsReady(current, candidate))
+                .ToList();
+            if (ready.Count == 0)
+            {
+                // Nothing can run now. The run is closed in one update, so a step the user retried a moment ago is not missed.
+                bool nothingElse = false;
+                _store.Update(planId, latest =>
+                {
+                    nothingElse = !latest.Steps.Any(candidate => candidate.Status == StepStatus.Pending && PlanGraph.IsReady(latest, candidate));
+                    return nothingElse && latest.Steps.Any(candidate => candidate.Status != StepStatus.Done)
+                        ? latest with { Status = PlanStatus.Blocked }
+                        : latest;
+                });
+                if (nothingElse)
+                {
+                    return true;
+                }
+
+                continue;
+            }
+
+            PlanStep step = ready[0];
+            if (current.RunDeadlineUtc is { } runDeadline && _utcNow() >= runDeadline)
+            {
+                BlockForDeadline(current, step, step.Attempts + 1, deferPlanBlock: false);
+                await RecordChangedFilesAsync(planId);
+                return false;
+            }
+
+            (ParallelTurn turn, step) = await TryRunParallelGroupAsync(planId, current, step, ready, runCancellation.Token);
+            if (turn == ParallelTurn.PickAgain)
+            {
+                continue;
+            }
+
+            if (turn == ParallelTurn.EndRun)
+            {
+                return false;
+            }
+
+            await PreflightChecksAsync(planId, [step.Id], runCancellation.Token);
+            current = _store.Get(planId)!;
+            step = current.Steps.First(candidate => candidate.Id == step.Id);
+            if (step.Status != StepStatus.Pending)
+            {
+                continue;
+            }
+
+            runCancellation.Token.ThrowIfCancellationRequested();
+
+            // A step the user retried while the run went on starts from what the log says went wrong, as one retried at approval does.
+            _lastFailures[planId] = LastFailures(current);
+            if (!await RunStepAsync(current, step, runCancellation.Token, firstAttempt: step.Attempts + 1,
+                    previousFailure: LastFailure(planId, step.Id)) &&
+                _store.Get(planId)!.Status == PlanStatus.Blocked)
+            {
+                await RecordChangedFilesAsync(planId);
+                return false;
+            }
         }
     }
 
