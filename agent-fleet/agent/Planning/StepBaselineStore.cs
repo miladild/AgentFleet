@@ -260,7 +260,9 @@ internal sealed class StepBaselineStore(string plansDirectory, ILogger logger)
 
                 // Each stored path must read back: a path that a load would refuse (for example one through a link) is not saved.
                 if (!AllReadBack(root, filesAtStart) || !AllReadBack(root, filesToCreate) ||
-                    !AllReadBack(root, contentAtStart?.Keys) || (storedWork is not null && !AllReadBack(root, storedWork.Files?.Keys)))
+                    !AllReadBack(root, contentAtStart?.Keys) ||
+                    (storedWork is not null && (!AllReadBack(root, storedWork.Files?.Keys) || !AllReadBack(root, storedWork.Untracked) ||
+                        !AllReadBack(root, storedWork.Deleted) || !AllReadBack(root, storedWork.Uncaptured))))
                 {
                     logger.LogWarning("A step baseline was not saved because a path passes through a link.");
                     return false;
