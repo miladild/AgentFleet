@@ -384,6 +384,26 @@ internal sealed class StepBaselineStore(string plansDirectory, ILogger logger)
         }
     }
 
+    /// <summary>
+    /// True when a baseline file is on disk for the step, even a damaged one. A stop mark alone does not count, and the check never throws.
+    /// </summary>
+    internal bool HasBaseline(string planId, int stepId)
+    {
+        if (!ValidIds(planId, stepId))
+        {
+            return false;
+        }
+
+        try
+        {
+            return File.Exists(Path.Combine(StepFolder(planId, stepId), BaselineFile));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>Removes one step's folder: its baseline, blobs and stop mark. A failure is logged and the next sweep retries it.</summary>
     internal void Delete(string planId, int stepId)
     {
