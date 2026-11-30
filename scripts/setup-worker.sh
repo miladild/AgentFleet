@@ -41,7 +41,7 @@ while [ $# -gt 0 ]; do
     --wifi-powersave-off) wifi_off=1; shift ;;
     --dry-run) dry_run=1; shift ;;
     --yes|-y) assume_yes=1; shift ;;
-  -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
     *) echo "Unknown option: $1 (see --help)" >&2; exit 2 ;;
   esac
 done

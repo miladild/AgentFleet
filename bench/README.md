@@ -86,6 +86,7 @@ Where the arm shows: `run.json` in the batch folder holds `arm` (the `-Arm` labe
 
 Each arm keeps the machines busy for about three hours. Run only one arm at a time on a machine: two arms on the same machine
 share its model and distort both. Starting an arm stops the backend of the previous one and replaces its settings file.
+
 ## Trying a candidate model
 
 `scripts\Test-CandidateModel.ps1` runs the benchmark tasks with one model on one worker, without changing your fleet:

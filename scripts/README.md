@@ -1,6 +1,6 @@
 # Scripts
 
-Windows scripts are PowerShell and run in Windows PowerShell 5.1 or PowerShell 7. Scripts that change something have a
+Windows scripts are PowerShell and run in Windows PowerShell 5.1 or PowerShell 7. Many scripts that change something have a
 dry-run option (`-DryRun` in PowerShell, `--dry-run` in shell scripts). Get PowerShell help with
 `Get-Help .\scripts\<name>.ps1 -Full`, or use `--help` for shell scripts.
 
@@ -25,7 +25,7 @@ dry-run option (`-DryRun` in PowerShell, `--dry-run` in shell scripts). Get Powe
 | `Install-Autostart.ps1` | on the hub | Default Task mode: run from a normal PowerShell; builds, publishes and registers limited logon tasks. Service registration needs elevation and `-SkipBuild`, so project code is never built elevated. Both modes restrict the install folder to the Fleet user, SYSTEM and local Administrators |
 | `Deploy-Fleet.ps1` | on the hub, after changing code | Rebuilds and restarts what `Install-Autostart.ps1` installed |
 | `Start-Fleet.ps1`, `start-fleet.sh` | in a release download | Starts the downloaded backend and web UI until Ctrl+C and opens the web UI when it is ready (`-NoBrowser` / `--no-browser` to skip). `Start Agent Fleet.cmd` in a Windows download runs it with a double-click. `Install-Autostart` runs a download in place too |
-| `Build-Release.ps1` | when making a release (PowerShell 7) | Builds the downloads: the fleet for one platform, and the VS Code extension. GitHub Actions publishes when `agent-fleet/package.json` gets a new version on `main`; pushing a matching `v*` tag also publishes. Manual workflow runs build without publishing |
+| `Build-Release.ps1` | when making a release (PowerShell 7) | Builds the downloads: the fleet for one platform, and the VS Code extension. The GitHub Release workflow runs it only when someone starts it by hand; nothing starts it on a push or a tag |
 | `install-autostart.sh` | on a Linux or macOS hub, as yourself | Builds, publishes and registers the fleet as user services that start at login (systemd user units, launchd agents); run again to update, `--uninstall` to remove |
 | `FleetCommon.ps1` | not run directly | Helpers the other scripts share |
 | `Install-FleetTray.ps1` | Windows, for an existing install | Adds the tray, Start Menu shortcut and logon task; supports `-DesktopShortcut`, `-DryRun` and `-Uninstall` |

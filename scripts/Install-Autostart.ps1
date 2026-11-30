@@ -91,11 +91,6 @@ if ($bundle) {
 }
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 
-function Do-Step([string]$What, [scriptblock]$Block) {
-    if ($DryRun) { Write-Info "would: $What"; return }
-    & $Block
-}
-
 if (($Mode -eq 'Service' -or $ListenOnLan -or $WebOnLan) -and -not $isAdmin -and -not $DryRun) {
     throw 'This needs an elevated PowerShell (Run as administrator): services and firewall rules cannot be changed otherwise. Or use the default -Mode Task without -ListenOnLan.'
 }
@@ -115,8 +110,6 @@ function Protect-InstallRoot {
     if (-not (Test-Path -LiteralPath $fullPath)) { $null = New-Item -ItemType Directory -Path $fullPath }
 
     $userSid = [Security.Principal.WindowsIdentity]::GetCurrent().User
-    $systemSid = [Security.Principal.SecurityIdentifier]::new('S-1-5-18')
-    $adminsSid = [Security.Principal.SecurityIdentifier]::new('S-1-5-32-544')
     $icacls = Join-Path $env:WINDIR 'System32\icacls.exe'
     & $icacls $fullPath /inheritance:r | Out-Null
     if ($LASTEXITCODE) { throw "Cannot remove inherited permissions from $fullPath. Have its owner or an administrator fix the folder permissions, then rerun this script." }
@@ -138,9 +131,7 @@ function Protect-InstallRoot {
 # `next start`), so a `npm run dev` in the same checkout is left alone.
 function Stop-FleetProcesses {
     Get-Process -Name AgentFleet -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } | Stop-Process -Force -ErrorAction SilentlyContinue
-    Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction SilentlyContinue |
-        Where-Object { $_.CommandLine -and $_.CommandLine.Contains($web) -and ($_.CommandLine -match 'server\.js|next(\.js)?"?\s+start|serve\.mjs"?\s+start') } |
-        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    Stop-WebUiProcesses $web
 }
 
 $existingService = Get-Service -Name $BackendName -ErrorAction SilentlyContinue

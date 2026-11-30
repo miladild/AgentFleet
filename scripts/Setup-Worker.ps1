@@ -54,11 +54,6 @@ $ErrorActionPreference = 'Stop'
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $isAdmin -and -not $DryRun) { throw 'Run this in an elevated PowerShell (Run as administrator), or add -DryRun to see what it would do.' }
 
-function Do-Step([string]$What, [scriptblock]$Block) {
-    if ($DryRun) { Write-Info "would: $What"; return }
-    & $Block
-}
-
 $remote = @($AllowFrom -split '[,\s]+' | Where-Object { $_ })
 if ($remote.Count -eq 0) { throw 'Pass -AllowFrom with the hub RFC1918 IPv4 address. Do not use a subnet or hostname.' }
 

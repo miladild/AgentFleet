@@ -9,6 +9,12 @@ function Write-Bad($text)  { Write-Host "  [FAIL] $text" -ForegroundColor Red }
 function Write-Info($text) { Write-Host "         $text" -ForegroundColor DarkGray }
 function Write-Step($text) { Write-Host "`n== $text" -ForegroundColor Cyan }
 
+# Runs a step, or, with -DryRun in the calling script, only says what it would do. The calling script's $DryRun is read.
+function Do-Step([string]$What, [scriptblock]$Block) {
+    if ($DryRun) { Write-Info "would: $What"; return }
+    & $Block
+}
+
 # Asks a yes/no question. -Yes (or a non-interactive session) answers for you with the default.
 function Confirm-Action([string]$Question, [bool]$Default = $true, [switch]$Yes) {
     if ($Yes) { return $true }
@@ -85,6 +91,14 @@ function Hide-LocalDetail([string]$Text, [string[]]$Extra = @()) {
     return ($clean -replace '(\\\\|[A-Za-z]:\\)[^\s"''<>]*', '<path>')
 }
 
+# Stops the web UI's production processes that run from a folder: matched by the folder and by the production command
+# (server.js or `next start`), so a `npm run dev` in the same checkout is left alone.
+function Stop-WebUiProcesses([string]$WebFolder) {
+    Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction SilentlyContinue |
+        Where-Object { $_.CommandLine -and $_.CommandLine.Contains($WebFolder) -and ($_.CommandLine -match 'server\.js|next(\.js)?"?\s+start|serve\.mjs"?\s+start') } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+}
+
 # A node's chat URL ends in /v1; Ollama's own API (model list, pull) lives at the address without it.
 function Get-OllamaBase([string]$NodeUrl) {
     return ($NodeUrl.TrimEnd('/') -replace '/v1$', '')
@@ -146,4 +160,3 @@ function Invoke-OllamaPull([string]$NodeUrl, [string]$Model) {
 }
 
 $script:NodeNamePattern = '^[a-z0-9][a-z0-9-]{0,31}$'
-$script:Tiers = @('heavy', 'standard', 'light')

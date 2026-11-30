@@ -50,10 +50,6 @@ $desktopLink = Join-Path $DesktopFolder 'Agent Fleet.lnk'
 $taskArguments = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -STA -File "' + $launcher + '"'
 $arguments = $taskArguments + ' --open'
 $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
-function Do-Step([string]$What, [scriptblock]$Block) {
-    if ($DryRun) { Write-Info "would: $What"; return }
-    & $Block
-}
 function Get-Link([string]$Path) {
     if (-not (Test-Path -LiteralPath $Path)) { return $null }
     $shell = New-Object -ComObject WScript.Shell

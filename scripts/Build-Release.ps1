@@ -13,7 +13,7 @@
       SHA256SUMS-<runtime>.txt
 
     Only files tracked by git are copied from the repository, so notes kept out of the repository never end
-    up in a download. The GitHub workflow .github/workflows/release.yml runs this for every version tag.
+    up in a download. The GitHub workflow .github/workflows/release.yml runs this when someone starts it by hand.
     Needs PowerShell 7, the .NET 9 SDK, Node.js 20+ and git.
 
 .PARAMETER Runtime

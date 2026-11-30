@@ -48,11 +48,6 @@ if (-not $DryRun -and ([Security.Principal.WindowsPrincipal][Security.Principal.
 $web = Join-Path $script:RepoRoot 'agent-fleet'
 $backend = Join-Path $web 'agent'
 
-function Do-Step([string]$What, [scriptblock]$Block) {
-    if ($DryRun) { Write-Info "would: $What"; return }
-    & $Block
-}
-
 # A tool installed a moment ago is not on PATH in this window yet.
 function Update-Path {
     $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')

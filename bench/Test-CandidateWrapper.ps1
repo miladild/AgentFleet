@@ -119,7 +119,6 @@ try {
     Assert-Check (($wrapperAst.Extent.Text -match 'New-CandidateBenchArguments' -and $wrapperAst.Extent.Text -match '& \$benchScript @benchArgs') -and
         (($wrapperAst.FindAll({ param($node) $node -is [Management.Automation.Language.CommandAst] -and $node.GetCommandName() -eq 'New-CandidateBenchArguments' }, $true)).Count -ge 1)) `
         'the candidate run splats the timeout options returned by its bench argument builder'
-    $startText = [IO.File]::ReadAllText($startScript)
     $skipSwitchUses = @($startAst.FindAll({ param($node) $node -is [Management.Automation.Language.CommandParameterAst] -and $node.ParameterName -eq 'SkipHttpErrorCheck' }, $true))
     Assert-Check ($skipSwitchUses.Count -eq 0) 'Start-BenchBackend.ps1 no longer uses a switch that Windows PowerShell 5.1 lacks'
     $wrapperText = [IO.File]::ReadAllText($wrapper)

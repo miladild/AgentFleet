@@ -64,9 +64,7 @@ function Stop-One([string]$Name) {
 # command, so a `npm run dev` in the same checkout is left alone.
 function Stop-LeftoverWebUi {
     if ($mode -eq 'service') { return }
-    Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction SilentlyContinue |
-        Where-Object { $_.CommandLine -and $_.CommandLine.Contains($web) -and ($_.CommandLine -match 'server\.js|next(\.js)?"?\s+start|serve\.mjs"?\s+start') } |
-        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    Stop-WebUiProcesses $web
 }
 
 # Whatever happens below, the tasks end up enabled, so a failed deploy does not leave the fleet switched off.
