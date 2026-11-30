@@ -132,6 +132,7 @@ const vscode = {
   LanguageModelChatMessageRole: { User: 1, Assistant: 2 },
   LanguageModelChatToolMode: { Auto: 1, Required: 2 },
   StatusBarAlignment: { Left: 1, Right: 2 },
+  ProgressLocation: { Notification: 15 },
   workspace: {
     getConfiguration: (section) => ({
       get: (key, fallback) => {
@@ -169,6 +170,7 @@ const vscode = {
       state.quickPickLog.push({ items, options });
       return state.quickPick(items, options);
     },
+    withProgress: (options, task) => task({ report: (value) => state.progressReports.push(value) }),
     createStatusBarItem: () => {
       const item = {
         text: "",
@@ -433,6 +435,7 @@ function resetState() {
   state.quickPickLog = [];
   state.infos = [];
   state.errors = [];
+  state.progressReports = [];
   state.commands = new Map();
   state.commandLog = [];
   state.statusItems = [];

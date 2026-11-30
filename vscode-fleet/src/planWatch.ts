@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { plansUrl, webBase } from "./backend";
+import { backendFetch, plansUrl, webBase } from "./backend";
 import { parkedNotice } from "./planNotices";
 import { type PlanSummaryWire, planReport, showPlanStatus } from "./planApi";
 import { clip, errorText } from "./text";
@@ -52,7 +52,7 @@ function monitorPlan(planId: string): void {
         while (true) {
           let plan: PlanSummaryWire | undefined;
           try {
-            const response = await fetch(plansUrl());
+            const response = await backendFetch(plansUrl());
             if (!response.ok) throw new Error(`Fleet backend returned HTTP ${response.status}.`);
             const plans = (await response.json()) as PlanSummaryWire[];
             plan = plans.find((candidate) => candidate.id === planId);

@@ -1,11 +1,11 @@
 import * as vscode from "vscode";
-import { backendBase,plansUrl } from "./backend";
+import { LONG_TIMEOUT_MS,backendBase,backendFetch,plansUrl } from "./backend";
 
 export const PLAN_MARKER = /\[plan:([0-9a-f]{32})\]/;
 
 export async function planAction(planId: string, action: "approve" | "reject" | "stop"): Promise<Response | null> {
   try {
-    return await fetch(`${plansUrl()}/${planId}/${action}`, { method: "POST" });
+    return await backendFetch(`${plansUrl()}/${planId}/${action}`, { method: "POST" }, LONG_TIMEOUT_MS);
   } catch (error) {
     void vscode.window.showErrorMessage(`Could not reach the fleet backend at ${backendBase()}: ${error}`);
     return null;
@@ -74,7 +74,7 @@ export async function showStatusInChat(stream: vscode.ChatResponseStream): Promi
 // The run report: how far the plan got, per-step attempts, the timeline and the files changed.
 export async function showPlanStatus(planId: string): Promise<void> {
   try {
-    const res = await fetch(`${plansUrl()}/${planId}/report`);
+    const res = await backendFetch(`${plansUrl()}/${planId}/report`, {}, LONG_TIMEOUT_MS);
     if (!res.ok) {
       void vscode.window.showErrorMessage("That plan no longer exists.");
       return;
@@ -88,12 +88,12 @@ export async function showPlanStatus(planId: string): Promise<void> {
 
 // The run report of the plan that matters now (or of a given plan), as text.
 export async function planReport(planId?: string): Promise<{ plan?: PlanSummaryWire; report: string; others: PlanSummaryWire[] }> {
-  const res = await fetch(plansUrl());
+  const res = await backendFetch(plansUrl());
   if (!res.ok) throw new Error(`Fleet backend returned HTTP ${res.status}.`);
   const plans = (await res.json()) as PlanSummaryWire[];
   const plan = planId ? plans.find((candidate) => candidate.id === planId.trim()) : pickPlan(plans);
   if (!plan) return { report: "There are no plans yet.", others: [] };
-  const reportRes = await fetch(`${plansUrl()}/${plan.id}/report`);
+  const reportRes = await backendFetch(`${plansUrl()}/${plan.id}/report`, {}, LONG_TIMEOUT_MS);
   const report = reportRes.ok
     ? (await reportRes.text()).replace(new RegExp(PLAN_MARKER.source, "g"), "").trim()
     : `# ${plan.title}\n\nStatus: ${plan.status}.`;

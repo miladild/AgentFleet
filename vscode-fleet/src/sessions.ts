@@ -2,7 +2,7 @@ import * as vscode from "vscode";
 import {
 type WireMessage
 } from "./fleetLink";
-import { sessionsUrl } from "./backend";
+import { backendFetch, sessionsUrl } from "./backend";
 
 export function deriveTitle(messages: readonly WireMessage[]): string {
   const firstUser = messages.find((m) => m.role === "user" && typeof m.content === "string");
@@ -75,7 +75,7 @@ export function stableMessageIds(contextId: string, messages: WireMessage[]): vo
 // shows up in, and can be resumed from, the web UI's "Sessions" panel. A null title keeps the saved one.
 export async function saveSession(contextId: string, messages: readonly WireMessage[], title: string | null): Promise<void> {
   try {
-    await fetch(`${sessionsUrl()}/${contextId}`, {
+    await backendFetch(`${sessionsUrl()}/${contextId}`, {
       method: "PUT",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ title, messages }),
@@ -95,7 +95,7 @@ export interface SessionSummary {
 // The saved transcript of a fleet conversation, or null when it cannot be read (deleted, or no backend).
 export async function loadTranscript(contextId: string): Promise<unknown | null> {
   try {
-    const res = await fetch(`${sessionsUrl()}/${contextId}`);
+    const res = await backendFetch(`${sessionsUrl()}/${contextId}`);
     if (!res.ok) return null;
     return ((await res.json()) as { messages?: unknown }).messages ?? null;
   } catch {

@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { sessionsUrl } from "./backend";
+import { backendFetch, sessionsUrl } from "./backend";
 import { describeSession } from "./fleetLink";
 import { type SessionSummary, isContextId } from "./sessions";
 
@@ -50,7 +50,7 @@ async function unlinkModelPicker(): Promise<void> {
 async function continueChat(): Promise<void> {
   let sessions: SessionSummary[];
   try {
-    const res = await fetch(sessionsUrl());
+    const res = await backendFetch(sessionsUrl());
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     sessions = ((await res.json()) as SessionSummary[]).filter((session) => isContextId(session.id));
   } catch (error) {
