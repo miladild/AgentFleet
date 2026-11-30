@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Threading.Channels;
 using Renci.SshNet.Common;
 
 namespace AgentFleet;
@@ -110,9 +109,7 @@ internal sealed partial class PlanRunner
     private readonly ConcurrentDictionary<string, Dictionary<int, string>> _lastFailures = new(StringComparer.Ordinal);
     // What each step looked like when it first started: its files, their text, the files it must create and its work snapshot.
     private readonly StepStartSnapshots _startSnapshots = new();
-    private readonly Channel<string> _queue = Channel.CreateUnbounded<string>();
-    private readonly ConcurrentDictionary<string, CancellationTokenSource> _active = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, bool> _stopRequested = new(StringComparer.Ordinal);
+    private readonly PlanRunQueue _queue = new();
     private readonly Func<int, TimeSpan> _transientDelay;
     private readonly Func<TimeSpan, CancellationToken, Task> _delayAsync;
     private readonly Func<DateTimeOffset> _utcNow;
@@ -226,7 +223,7 @@ internal sealed partial class PlanRunner
         _healthMonitor = healthMonitor;
     }
 
-    public void Enqueue(string planId) => _queue.Writer.TryWrite(planId);
+    public void Enqueue(string planId) => _queue.Enqueue(planId);
 
     // Starts the worker and picks up anything that was in flight: a plan approved or running when
     // the backend last stopped (a reboot overnight, say) carries on instead of being forgotten.
@@ -245,7 +242,7 @@ internal sealed partial class PlanRunner
         {
             try
             {
-                await foreach (string planId in _queue.Reader.ReadAllAsync(stopping))
+                await foreach (string planId in _queue.ReadAll(stopping))
                 {
                     try
                     {
@@ -256,7 +253,7 @@ internal sealed partial class PlanRunner
                     {
                         _logger.LogError(exception, "Plan {PlanId} stopped unexpectedly.", planId);
                         // A failure before the run's own clean-up would otherwise leave the plan marked as running here.
-                        _active.TryRemove(planId, out _);
+                        _queue.Release(planId);
                         PlanRecord? failed = _store.Update(planId, plan => plan.Status is PlanStatus.Done
                             ? plan
                             : plan with
@@ -289,10 +286,8 @@ internal sealed partial class PlanRunner
     // Cancels a run in progress, or blocks a plan that is queued but not started.
     public bool Stop(string planId)
     {
-        if (_active.TryGetValue(planId, out CancellationTokenSource? active))
+        if (_queue.TryCancelActive(planId))
         {
-            _stopRequested[planId] = true;
-            active.Cancel();
             return true;
         }
 
@@ -316,16 +311,14 @@ internal sealed partial class PlanRunner
         }
 
         using var runCancellation = CancellationTokenSource.CreateLinkedTokenSource(stopping);
-        // A request left over from an earlier run is dropped before Stop can reach this one, so none that is meant for it is lost.
-        _stopRequested.TryRemove(planId, out _);
-        if (!_active.TryAdd(planId, runCancellation)) return;
+        if (!_queue.TryClaim(planId, runCancellation)) return;
         RunClaimed?.Invoke(planId);
         using FileStream? runLease = _store.TryAcquireRunLease(planId);
         if (runLease is null)
         {
             _store.AddEvent(planId, null, null, RunEventKind.RunLeaseBusy,
                 detail: "No run lease was available (another backend may own it, or this backend may lack access). This instance did not start duplicate work.");
-            _active.TryRemove(planId, out _);
+            _queue.Release(planId);
             return;
         }
         _fitProbes?.CancelAll("Stopped: a plan needed this machine. Nothing changed.");
@@ -420,7 +413,7 @@ internal sealed partial class PlanRunner
 
             await RecordChangedFilesAsync(planId);
         }
-        catch (OperationCanceledException) when (_stopRequested.TryRemove(planId, out bool userStop) && userStop)
+        catch (OperationCanceledException) when (_queue.TakeUserStop(planId))
         {
             _store.Update(planId, current => current with
             {
@@ -440,7 +433,7 @@ internal sealed partial class PlanRunner
         {
             _lastFailures.TryRemove(planId, out _);
             RemoveFailFirstSnapshots(planId);
-            _active.TryRemove(planId, out _);
+            _queue.Release(planId);
             _contexts.TryRemove(planId, out _);
         }
     }
