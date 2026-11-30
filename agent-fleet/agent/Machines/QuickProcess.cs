@@ -1,0 +1,104 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json;
+
+namespace AgentFleet;
+
+/// <summary>Runs a small command and waits for it, for checks such as "is git installed".</summary>
+internal static class QuickProcess
+{
+    public sealed record Result(int ExitCode, string Output, string Error, bool TimedOut);
+
+    /// <returns>Null when the program could not be started at all (usually: it is not installed).</returns>
+    public static async Task<Result?> RunAsync(
+        string fileName,
+        IEnumerable<string> arguments,
+        TimeSpan timeout,
+        CancellationToken cancellationToken = default,
+        string? workingDirectory = null)
+    {
+        var startInfo = new ProcessStartInfo(fileName)
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        if (!string.IsNullOrWhiteSpace(workingDirectory))
+        {
+            startInfo.WorkingDirectory = workingDirectory;
+        }
+
+        foreach (string argument in arguments)
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+
+        Process process;
+        try
+        {
+            process = Process.Start(startInfo) ?? throw new InvalidOperationException();
+        }
+        catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException or FileNotFoundException)
+        {
+            return null;
+        }
+
+        using (process)
+        {
+            Task<string> output = process.StandardOutput.ReadToEndAsync(cancellationToken);
+            Task<string> error = process.StandardError.ReadToEndAsync(cancellationToken);
+            using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeoutSource.CancelAfter(timeout);
+            try
+            {
+                await process.WaitForExitAsync(timeoutSource.Token);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                try
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+                catch (Exception)
+                {
+                    // Already gone.
+                }
+
+                return new Result(-1, string.Empty, string.Empty, TimedOut: true);
+            }
+
+            return new Result(process.ExitCode, (await output).Trim(), (await error).Trim(), TimedOut: false);
+        }
+    }
+
+    /// <summary>The full path of a program on PATH, or null. On Windows .exe and .cmd are tried.</summary>
+    public static string? FindOnPath(string name)
+    {
+        string[] candidates = OperatingSystem.IsWindows() ? [$"{name}.exe", $"{name}.cmd", $"{name}.bat"] : [name];
+        foreach (string directory in (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            foreach (string candidate in candidates)
+            {
+                try
+                {
+                    string path = Path.Combine(directory.Trim('"'), candidate);
+                    if (File.Exists(path))
+                    {
+                        return path;
+                    }
+                }
+                catch (ArgumentException)
+                {
+                    // A malformed PATH entry.
+                }
+            }
+        }
+
+        return null;
+    }
+}
