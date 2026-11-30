@@ -119,7 +119,7 @@ internal static partial class FailureLocation
         foreach ((string path, int start, int last, string[] lines) in groups)
         {
             // A test file the step wrote may be the wrong part even when only its failing line can be shown.
-            string? own = writtenHere?.Invoke(path) == true && PlanRunner.IsTestPath(path) ? path : null;
+            string? own = writtenHere?.Invoke(path) == true && TestPaths.IsTestPath(path) ? path : null;
             var single = new Entry($"- {path} line {last}: {SourceLine(lines, last)}", false, own);
             if (start == 0)
             {

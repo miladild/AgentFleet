@@ -250,9 +250,9 @@ public sealed class PlanPromptTests : PlanTestBase
     {
         PlanRecord plan = NewApproved();
 
-        Assert.Contains(PlanRunner.ActFirst, PlanPromptComposition.BuildPrompt(plan, plan.Steps[0], 1, null));
-        Assert.Contains(PlanRunner.ActFirst, PlanPromptComposition.BuildPrompt(plan, plan.Steps[0], 2, "Exit code: 1"));
-        Assert.Contains(PlanRunner.ActFirst, FleetStepAgent.Nudge);
+        Assert.Contains(PlanStepPromptProvider.ActFirst, PlanPromptComposition.BuildPrompt(plan, plan.Steps[0], 1, null));
+        Assert.Contains(PlanStepPromptProvider.ActFirst, PlanPromptComposition.BuildPrompt(plan, plan.Steps[0], 2, "Exit code: 1"));
+        Assert.Contains(PlanStepPromptProvider.ActFirst, FleetStepAgent.Nudge);
     }
 
     [Fact]

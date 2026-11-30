@@ -15,7 +15,7 @@ internal sealed partial class PlanTools
     /// </summary>
     internal async Task<string> RunStepCheckAsync(PlanRecord plan, string command, CancellationToken cancellationToken)
     {
-        if (PlanRunner.ForcedExitCommand(command, PlanRunner.FirstRunForcedExitFlags) is { } forced)
+        if (ForcedExitCrash.ForcedExitCommand(command, ForcedExitCrash.FirstRunForcedExitFlags) is { } forced)
         {
             string forcedResult = await _runCommand(forced, plan.WorkingDirectory, cancellationToken);
             if (!forcedResult.StartsWith("Exit code: 0", StringComparison.Ordinal) && !ForcedExitCrash.ForcedExitCrashed(forcedResult))

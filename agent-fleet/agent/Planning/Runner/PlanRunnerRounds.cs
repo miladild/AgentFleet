@@ -361,29 +361,4 @@ internal sealed partial class PlanRunner
 
         return failure + "The check never finished. " + InfiniteLoopSentence + printed;
     }
-
-    /// <summary>
-    /// What is worth saying again to a model whose step failed, from the step and the failure: used by the first prompt of
-    /// a fresh conversation and by every follow-up message of a round.
-    /// </summary>
-    internal static IEnumerable<string> RetryHints(PlanStep step, string failure) =>
-        PlanStepPromptProvider.RetryHints(step, failure);
-
-    internal static string BuildPrompt(
-        PlanRecord plan,
-        PlanStep step,
-        bool parallelGroup = false,
-        bool workerWorkspace = false,
-        string? workerMachine = null)
-    {
-        return PlanStepPromptParts.Create(plan, step, parallelGroup, workerWorkspace, workerMachine).Text;
-    }
-
-    /// <summary>
-    /// Said to a model carrying out a step, in the first prompt, every repair message and the nudge. Measured on a 9B worker
-    /// that was shown its failing tests: half of its turns wrote an analysis ("let me recount... wait...") until the 4096-token
-    /// limit and called no tool (one to two minutes lost each time, then a round that changed nothing); with this sentence none
-    /// did, and every turn began with a tool call within seconds.
-    /// </summary>
-    internal const string ActFirst = PlanStepPromptProvider.ActFirst;
 }

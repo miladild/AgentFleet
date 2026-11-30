@@ -36,7 +36,7 @@ internal sealed partial class PlanRunner
         var found = new List<DebugLine>();
         var withoutBaseline = new List<string>();
         foreach (string file in changedFiles
-                     .Where(file => !IsTestPath(file) && !DebugOutputRules.DocumentExtensions.Contains(Path.GetExtension(file)) &&
+                     .Where(file => !TestPaths.IsTestPath(file) && !DebugOutputRules.DocumentExtensions.Contains(Path.GetExtension(file)) &&
                          !RepairLadder.IsIncidentalFile(file) && !UnlistedFileRules.IsFleetOrDependencyPath(file))
                      .Take(DebugOutputRules.DebugScanFiles))
         {

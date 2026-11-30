@@ -70,7 +70,7 @@ internal sealed record StepAgentReply(string Text, int ToolCalls, bool EditToolC
 internal sealed class FleetStepAgent(AIAgent agent) : IStepAgent
 {
     internal const string Nudge =
-        "Your last turn only inspected files or gave no usable result. Finish this step now: make the change it asks for with your tools. The fleet runs the approved check afterwards, and a step that names files to change is not done until the work has changed at least one of them. " + PlanRunner.ActFirst;
+        "Your last turn only inspected files or gave no usable result. Finish this step now: make the change it asks for with your tools. The fleet runs the approved check afterwards, and a step that names files to change is not done until the work has changed at least one of them. " + PlanStepPromptProvider.ActFirst;
 
     public Task<StepAgentReply> RunStepAsync(string prompt, string tier, CancellationToken cancellationToken) =>
         RunStepAsync(prompt, tier, null, cancellationToken);

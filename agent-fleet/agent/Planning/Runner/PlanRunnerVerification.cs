@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using Renci.SshNet.Common;
 
 namespace AgentFleet;
@@ -54,11 +53,11 @@ internal sealed partial class PlanRunner
         }
 
         // The test files the step names must change too, where git can say what changed.
-        if (model.WorkBefore is not null && step.Files.Any(IsTestPath))
+        if (model.WorkBefore is not null && step.Files.Any(TestPaths.IsTestPath))
         {
             bool testChanged = meaningful
                 .Concat(earlier.SelectMany(runEvent => runEvent.ChangedFiles ?? []))
-                .Any(file => IsTestPath(file) && StepNames(plan, step, file));
+                .Any(file => TestPaths.IsTestPath(file) && StepNames(plan, step, file));
             if (!testChanged)
             {
                 return UnverifiedNoTest;
@@ -68,18 +67,12 @@ internal sealed partial class PlanRunner
         return null;
     }
 
-    // A test file by where it lives or how it is named (tests/, __tests__, foo.test.ts, foo_spec.rb, FooTests.cs, test_foo.py).
-    internal static bool IsTestPath(string path) => TestPath().IsMatch(path.Replace('\\', '/'));
-
-    [GeneratedRegex(@"(^|/)(tests?|__tests__|specs?)(/|$)|[._-](test|spec)s?\.[^/.]+$|(?-i:[a-z0-9](Test|Tests|Spec)\.[^/.]+$)|(^|/)test[_-][^/]*$", RegexOptions.IgnoreCase)]
-    private static partial Regex TestPath();
-
     private static string UnverifiedPassMessage(PlanStep step, string reason) => reason == UnverifiedNoTestsRan
         ? "Not accepted: the check passed, but it ran no test. The test runner counted only a file as a test, which happens when the test file does not " +
           "register any test with it: a script that prints its results does not fail when a result is wrong. Write the tests as test('name', () => { ... }) " +
           "(or it(...)) from the test runner the project uses, each asserting with its assert module, in the test file the step names, and make the whole check pass."
         : reason == UnverifiedNoTest
-            ? $"Not accepted: this step names test files ({string.Join(", ", step.Files.Where(IsTestPath).Take(6))}), but none of them was changed. " +
+            ? $"Not accepted: this step names test files ({string.Join(", ", step.Files.Where(TestPaths.IsTestPath).Take(6))}), but none of them was changed. " +
           "Its check passes on the tests as they were, so it cannot show that the new work behaves as the step asks. " +
           "Add or extend a test in one of those files that fails without your change and passes with it, and make the whole check pass."
         : $"Not accepted: this step names files to change ({string.Join(", ", step.Files.Take(6))}), but nothing was changed in them or anywhere else, " +

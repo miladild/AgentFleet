@@ -12,8 +12,8 @@ internal sealed partial class PlanRunner
             _startSnapshots.WorkSnapshotAt(plan.Id, step.Id) is { } stepStart)
         {
             WorkChange current = await ChangedFilesSinceAsync(plan, stepStart, cancellationToken);
-            string[] tests = current.Files.Where(IsTestPath).ToArray();
-            string[] code = current.Files.Where(path => !IsTestPath(path)).ToArray();
+            string[] tests = current.Files.Where(TestPaths.IsTestPath).ToArray();
+            string[] code = current.Files.Where(path => !TestPaths.IsTestPath(path)).ToArray();
             if (tests.Length == 0)
                 failFirst = new FailFirstResult("no-test-changes", [] , null);
             else if (code.Length == 0)

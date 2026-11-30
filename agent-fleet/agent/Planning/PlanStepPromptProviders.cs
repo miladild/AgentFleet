@@ -55,6 +55,12 @@ internal sealed record PlanStepPromptData(
 internal abstract class PlanStepPromptProvider(bool consumesContext = false) : MessageAIContextProvider
 {
     internal const string StateKey = "fleet:initial-step-prompt";
+    /// <summary>
+    /// Said to a model carrying out a step, in the first prompt, every repair message and the nudge. Measured on a 9B worker
+    /// that was shown its failing tests: half of its turns wrote an analysis ("let me recount... wait...") until the 4096-token
+    /// limit and called no tool (one to two minutes lost each time, then a round that changed nothing); with this sentence none
+    /// did, and every turn began with a tool call within seconds.
+    /// </summary>
     internal const string ActFirst =
         "Act with tool calls. Do not write out analysis, a plan or a list of cases first: if you must reason, use at most two short sentences, then call a tool.";
 
@@ -89,6 +95,10 @@ internal abstract class PlanStepPromptProvider(bool consumesContext = false) : M
         return ValueTask.FromResult<IEnumerable<ChatMessage>>(messages);
     }
 
+    /// <summary>
+    /// What is worth saying again to a model whose step failed, from the step and the failure: used by the first prompt of
+    /// a fresh conversation and by every follow-up message of a round.
+    /// </summary>
     internal static IEnumerable<string> RetryHints(PlanStep step, string failure)
     {
         // Measured: the hub's own test built "10:00 New York" as 10:00 UTC and expected "open"; two retries changed

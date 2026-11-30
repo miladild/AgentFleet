@@ -49,7 +49,7 @@ internal static class RepairPacket
         var failing = new List<PacketFile>();
         foreach (IGrouping<string, (string Path, int Line)> group in FailureLocation.ProjectFrames(failure, root).GroupBy(frame => frame.Path, PathComparer))
         {
-            if (PlanRunner.IsTestPath(group.Key) && TryRead(root, Full(root, group.Key)) is { } text)
+            if (TestPaths.IsTestPath(group.Key) && TryRead(root, Full(root, group.Key)) is { } text)
             {
                 failing.Add(new PacketFile(group.Key, text, group.Select(frame => frame.Line).ToHashSet()));
             }
@@ -71,7 +71,7 @@ internal static class RepairPacket
 
         var testFiles = new List<(string Path, string Content)>();
         var existedAtStart = new HashSet<string>(PathComparer);
-        foreach (string file in FleetPlanContext.SnapshotFiles(root).Where(file => PlanRunner.IsTestPath(Relative(root, file))).Take(MaxTestFiles))
+        foreach (string file in FleetPlanContext.SnapshotFiles(root).Where(file => TestPaths.IsTestPath(Relative(root, file))).Take(MaxTestFiles))
         {
             if (TryRead(root, file) is { } text)
             {

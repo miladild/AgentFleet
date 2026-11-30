@@ -62,7 +62,7 @@ internal static partial class TestFirst
 
         if (changedFiles is null) return Decision("unreadable", "the changed files could not be checked; report_blocker before continuing");
         if (changedFiles.Count == 0) return Decision("no-test-changes", "no test file was written or changed in this step: write the tests this step names");
-        if (changedFiles.FirstOrDefault(path => !PlanRunner.IsTestPath(path)) is { } implementation)
+        if (changedFiles.FirstOrDefault(path => !TestPaths.IsTestPath(path)) is { } implementation)
             return Decision("non-test-changed", $"a non-test file changed: {implementation}; restore it and write only tests");
         if (PlanFailure.BuildBroken(text) || signature.Items.Any(PlanFailure.IsBuildErrorCode))
             return Decision("build-error", "the check has a build or syntax error, not a failing behaviour test; fix the test setup or use report_blocker");
@@ -126,12 +126,12 @@ internal static partial class TestFirst
             {
                 if (step.Files is not { Length: > 0 }) yield return $"{label} is a tests step with no files.";
                 foreach (string path in step.Files ?? [])
-                    if (!PlanRunner.IsTestPath(path)) yield return $"{label}: {path} is not a test path.";
+                    if (!TestPaths.IsTestPath(path)) yield return $"{label}: {path} is not a test path.";
                 if (string.IsNullOrWhiteSpace(step.Verify)) yield return $"{label} is a tests step with no verify command.";
                 if (index == steps.Count - 1) yield return $"{label}: the last step must run the whole project's checks and cannot be a tests step.";
                 earlierTests = true;
             }
-            else if (!earlierTests && (step.Files ?? []).Any(path => !PlanRunner.IsTestPath(path) && CodeExtensions.Contains(Path.GetExtension(path))) && !IsSkeleton(step))
+            else if (!earlierTests && (step.Files ?? []).Any(path => !TestPaths.IsTestPath(path) && CodeExtensions.Contains(Path.GetExtension(path))) && !IsSkeleton(step))
                 yield return $"{label} changes behaviour and needs an earlier tests step: add a step before it whose \"kind\" field is the string \"tests\", whose files are only test files, and whose verify command runs just those tests.";
         }
     }

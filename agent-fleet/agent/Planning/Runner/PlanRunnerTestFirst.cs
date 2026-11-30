@@ -71,10 +71,10 @@ internal sealed partial class PlanRunner
         StringComparison comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         foreach (PlanStep step in plan.Steps.Where(candidate => candidate.Kind == "tests"))
         {
-            IEnumerable<string> paths = step.Files.Where(IsTestPath);
+            IEnumerable<string> paths = step.Files.Where(TestPaths.IsTestPath);
             if (step.Id == decided.Id && changedFiles is not null)
             {
-                paths = paths.Concat(changedFiles.Where(IsTestPath));
+                paths = paths.Concat(changedFiles.Where(TestPaths.IsTestPath));
             }
 
             StringComparer pathComparer = comparison == StringComparison.OrdinalIgnoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
@@ -112,7 +112,7 @@ internal sealed partial class PlanRunner
     internal static PlanStep? ImplementationStepFor(IReadOnlyList<PlanStep> steps, PlanFrozenTestSet set)
     {
         List<PlanStep> candidates = steps.Where(candidate => candidate.Id > set.StepId && candidate.Kind != "tests" &&
-            candidate.Files.Any(path => !IsTestPath(path) && TestFirst.IsCodeFile(path))).ToList();
+            candidate.Files.Any(path => !TestPaths.IsTestPath(path) && TestFirst.IsCodeFile(path))).ToList();
         string command = set.Command.Trim();
         return candidates.FirstOrDefault(candidate => string.Equals(candidate.Verify?.Trim(), command, StringComparison.Ordinal))
             ?? candidates.FirstOrDefault();

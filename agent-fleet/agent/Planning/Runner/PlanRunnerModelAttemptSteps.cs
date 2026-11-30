@@ -121,7 +121,7 @@ internal sealed partial class PlanRunner
             : null);
         string message = conversation.RepairMessage is { } repair
             ? webOffered ? $"{repair}\n\n{WebLookupNote}" : repair
-            : BuildPrompt(plan, step, parallelGroup, workerWorkspace: worker is not null, workerMachine: machine);
+            : PlanStepPromptParts.Create(plan, step, parallelGroup, workerWorkspace: worker is not null, workerMachine: machine).Text;
         if (conversation.Rewrite)
         {
             conversation.Session.CapAnswer(FileRewrite.AnswerTokens);

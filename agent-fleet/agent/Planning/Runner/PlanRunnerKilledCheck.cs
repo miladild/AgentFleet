@@ -8,29 +8,6 @@ namespace AgentFleet;
 /// </summary>
 internal sealed partial class PlanRunner
 {
-    /// <summary>The flags added to a node test command for the rerun: exit when the tests are done, and stop a test that never ends.</summary>
-    private const string ForcedExitFlags = "--test-force-exit --test-timeout=20000";
-
-    /// <summary>
-    /// The flag a step's own check is tried with first: exit when the tests are done. No per-test limit is added, so a test that
-    /// legitimately takes long is not failed by it.
-    /// </summary>
-    internal const string FirstRunForcedExitFlags = "--test-force-exit";
-
-    /// <summary>
-    /// The command with the runner's force-exit flags added, or null when it is not a plain node test command or already carries
-    /// them. A command that pipes or chains others is left alone: a rerun of part of it would not be the check.
-    /// </summary>
-    internal static string? ForcedExitCommand(string? command, string flags = ForcedExitFlags)
-    {
-        if (command?.Contains("--test-force-exit", StringComparison.Ordinal) == true)
-        {
-            return null;
-        }
-
-        return WorkerTestCommands.WithFlagsAfterTest(command, flags);
-    }
-
     /// <summary>
     /// What the check's command prints when run again with the runner forced to exit, for a check that was killed after it printed
     /// failing tests. Null when the rerun does not apply or cannot run: it only adds evidence and never fails a step.
@@ -38,7 +15,7 @@ internal sealed partial class PlanRunner
     private async Task<string?> RerunKilledTestRunAsync(PlanRecord plan, PlanStep step, IWorkerWorkspaceSession workspace,
         string? partialOutput, CancellationToken cancellationToken)
     {
-        if (ForcedExitCommand(step.Verify) is not { } command || !PlanFailure.IsTestRunOutput(partialOutput) ||
+        if (ForcedExitCrash.ForcedExitCommand(step.Verify) is not { } command || !PlanFailure.IsTestRunOutput(partialOutput) ||
             PlanFailure.FailureSignature(partialOutput).Items.Count == 0)
         {
             return null;

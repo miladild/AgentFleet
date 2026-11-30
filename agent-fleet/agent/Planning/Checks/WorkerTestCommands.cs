@@ -29,7 +29,7 @@ internal static partial class WorkerTestCommands
     /// force-exit flag too when the worker did not add it. A piped or chained command gets the flags in its first node test command
     /// (wherever it stands in the line, so after "cd app &amp;&amp;" too); the rest of the text is kept as the worker wrote it. Null when
     /// the command already sets a per-test limit, or when none of its commands is a node test command. A step's own check is not
-    /// changed by this (see PlanRunner.FirstRunForcedExitFlags).
+    /// changed by this (see ForcedExitCrash.FirstRunForcedExitFlags).
     /// </summary>
     internal static string? WorkerTestCommand(string? command)
     {

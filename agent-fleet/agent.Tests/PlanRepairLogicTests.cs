@@ -131,8 +131,8 @@ public sealed class PlanRepairLogicTests
         string message = RepairMessages.Build(plan, step, "FAILED widget::a", 2, previousFailing: [], currentFailing: ["widget::a"],
             sameOutput: false, changedFiles: null);
 
-        Assert.Contains(PlanRunner.ActFirst, message);
-        Assert.True(message.IndexOf(PlanRunner.ActFirst, StringComparison.Ordinal) > message.IndexOf("FAILED widget::a", StringComparison.Ordinal),
+        Assert.Contains(PlanStepPromptProvider.ActFirst, message);
+        Assert.True(message.IndexOf(PlanStepPromptProvider.ActFirst, StringComparison.Ordinal) > message.IndexOf("FAILED widget::a", StringComparison.Ordinal),
             "the instruction comes after the failure it is about");
     }
 

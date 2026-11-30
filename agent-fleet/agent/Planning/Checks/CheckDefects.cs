@@ -76,6 +76,17 @@ internal static partial class CheckDefects
             ? new CheckDefect(CheckDefectKind.NeverFinishes, $"`{verify}` runs {what}, which does not exit on its own.")
             : null;
 
+    internal static bool IsRuntimeProgram(string program) =>
+        program.Equals("dotnet", StringComparison.OrdinalIgnoreCase) ||
+        program.Equals("node", StringComparison.OrdinalIgnoreCase) ||
+        program.Equals("npm", StringComparison.OrdinalIgnoreCase) ||
+        program.Equals("npx", StringComparison.OrdinalIgnoreCase) ||
+        program.Equals("yarn", StringComparison.OrdinalIgnoreCase) ||
+        program.Equals("pnpm", StringComparison.OrdinalIgnoreCase) ||
+        program.Equals("python", StringComparison.OrdinalIgnoreCase) ||
+        program.Equals("python3", StringComparison.OrdinalIgnoreCase) ||
+        program.Equals("py", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>What the output of a check that failed gives away about the check itself, or null when it reads as a verdict.</summary>
     public static CheckDefect? FromOutput(string verify, string output, string? root, IReadOnlyList<PlanStep> steps)
     {
@@ -89,7 +100,7 @@ internal static partial class CheckDefects
         {
             string name = Path.GetFileNameWithoutExtension(match.Groups["p"].Value.Trim().Replace('\\', '/'));
             // A missing runtime (node, dotnet, python) is a machine problem with its own handling: another worker.
-            if (name.Length > 0 && programs.Contains(name) && !PlanRunner.IsRuntimeProgram(name))
+            if (name.Length > 0 && programs.Contains(name) && !CheckDefects.IsRuntimeProgram(name))
             {
                 return new CheckDefect(CheckDefectKind.ProgramMissing, LineAround(output, match.Index));
             }

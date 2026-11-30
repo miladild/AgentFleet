@@ -135,7 +135,7 @@ internal sealed partial class PlanRunner
             }
 
             string relative = Path.GetRelativePath(root, full).Replace('\\', '/');
-            if (IsTestPath(relative) && TypecheckPlainPath().IsMatch(relative) && !UnlistedFileRules.IsFleetOrDependencyPath(relative) &&
+            if (TestPaths.IsTestPath(relative) && TypecheckPlainPath().IsMatch(relative) && !UnlistedFileRules.IsFleetOrDependencyPath(relative) &&
                 !declared.Any(path => FleetPlanContext.Names(path, full)))
             {
                 found.Add((full, relative));
@@ -155,7 +155,7 @@ internal sealed partial class PlanRunner
             .Where(File.Exists)
             .Select(full => (Full: full, Relative: Path.GetRelativePath(root, full).Replace('\\', '/')))
             .Where(file => TypeScriptFileEndings.Any(ending => file.Relative.EndsWith(ending, StringComparison.Ordinal)) &&
-                           IsTestPath(file.Relative) && TypecheckPlainPath().IsMatch(file.Relative))
+                           TestPaths.IsTestPath(file.Relative) && TypecheckPlainPath().IsMatch(file.Relative))
             .DistinctBy(file => file.Relative, StringComparer.OrdinalIgnoreCase)
             .Take(TypecheckTestFilesMax)
             .ToArray();

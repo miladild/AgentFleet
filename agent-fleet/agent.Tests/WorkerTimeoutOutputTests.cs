@@ -115,7 +115,7 @@ public sealed partial class PlanRunnerTests
     [InlineData("", null)]
     [InlineData(null, null)]
     public void A_node_test_command_gets_the_force_exit_flags_and_anything_else_is_left_alone(string? command, string? expected) =>
-        Assert.Equal(expected, PlanRunner.ForcedExitCommand(command));
+        Assert.Equal(expected, ForcedExitCrash.ForcedExitCommand(command));
 
     // A worker's own plain node test command gets a per-test limit, so one test that hangs fails by itself after 30 seconds.
     [Theory]
@@ -136,7 +136,7 @@ public sealed partial class PlanRunnerTests
 
     [Fact]
     public void The_step_check_gets_the_force_exit_flag_and_no_per_test_limit_on_its_first_run() =>
-        Assert.Equal("node --test --test-force-exit test/a.test.js", PlanRunner.ForcedExitCommand(NodeTestCheck, PlanRunner.FirstRunForcedExitFlags));
+        Assert.Equal("node --test --test-force-exit test/a.test.js", ForcedExitCrash.ForcedExitCommand(NodeTestCheck, ForcedExitCrash.FirstRunForcedExitFlags));
 
     [Fact]
     public void A_killed_test_run_shows_the_errors_the_forced_exit_rerun_printed()

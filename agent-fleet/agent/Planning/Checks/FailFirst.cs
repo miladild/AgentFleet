@@ -69,7 +69,7 @@ internal static class FailFirst
         Func<string, string, HeadFile> readHead)
     {
         var overlay = new Dictionary<string, byte[]?>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-        foreach (string changedPath in changedFiles.Where(path => !PlanRunner.IsTestPath(path)))
+        foreach (string changedPath in changedFiles.Where(path => !TestPaths.IsTestPath(path)))
         {
             string path = Path.GetFullPath(Path.IsPathRooted(changedPath) ? changedPath : Path.Combine(projectDirectory, changedPath));
             if (snapshot.Uncaptured.Contains(path)) return null;

@@ -52,7 +52,7 @@ internal sealed partial class PlanRunner
         foreach (string full in FleetPlanContext.SnapshotFiles(root).Order(StringComparer.OrdinalIgnoreCase))
         {
             string relative = Path.GetRelativePath(root, full).Replace('\\', '/');
-            if (before.Contains(full) || !IsTestPath(relative) || !declared.Any(path => FleetPlanContext.Names(path, full)))
+            if (before.Contains(full) || !TestPaths.IsTestPath(relative) || !declared.Any(path => FleetPlanContext.Names(path, full)))
             {
                 continue;
             }

@@ -361,6 +361,6 @@ public sealed class PlanAutoRetryTests : PlanTestBase
     [InlineData("src/attest/x.ts", false)]
     public void IsTestPath_identifies_test_files_correctly(string path, bool isTest)
     {
-        Assert.Equal(isTest, PlanRunner.IsTestPath(path));
+        Assert.Equal(isTest, TestPaths.IsTestPath(path));
     }
 }

@@ -82,24 +82,13 @@ internal sealed partial class PlanRunner
         string? program = missing.Success
             ? missing.Groups["program"].Success ? missing.Groups["program"].Value : missing.Groups["unix"].Value
             : null;
-        if (program is not null && IsRuntimeProgram(program))
+        if (program is not null && CheckDefects.IsRuntimeProgram(program))
         {
             return $"the required {program} executable is missing from the selected worker's PATH.";
         }
 
         return null;
     }
-
-    internal static bool IsRuntimeProgram(string program) =>
-        program.Equals("dotnet", StringComparison.OrdinalIgnoreCase) ||
-        program.Equals("node", StringComparison.OrdinalIgnoreCase) ||
-        program.Equals("npm", StringComparison.OrdinalIgnoreCase) ||
-        program.Equals("npx", StringComparison.OrdinalIgnoreCase) ||
-        program.Equals("yarn", StringComparison.OrdinalIgnoreCase) ||
-        program.Equals("pnpm", StringComparison.OrdinalIgnoreCase) ||
-        program.Equals("python", StringComparison.OrdinalIgnoreCase) ||
-        program.Equals("python3", StringComparison.OrdinalIgnoreCase) ||
-        program.Equals("py", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsToolchainEnvironmentIssue(string reason) =>
         reason.StartsWith("the required .NET SDK", StringComparison.OrdinalIgnoreCase) ||

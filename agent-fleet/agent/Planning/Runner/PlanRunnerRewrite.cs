@@ -56,7 +56,7 @@ internal sealed partial class PlanRunner
         // What the step does not list but needs to be seen: the failing test files (a test of an earlier step) and the project's
         // files the step's files import. Measured: a model rewrote a store it had never been shown while its own test was wrong.
         IEnumerable<string> failingTests = FailureLocation.ProjectFrames(failure, root).Select(frame => frame.Path)
-            .Where(IsTestPath).Take(2);
+            .Where(TestPaths.IsTestPath).Take(2);
         var readOnly = new List<RewriteFile>();
         long left = RewriteFileRules.MaxReadOnlyCharacters;
         foreach (string path in failingTests.Concat(RewriteFileRules.Imported(root, files)).Distinct(StringComparer.OrdinalIgnoreCase))

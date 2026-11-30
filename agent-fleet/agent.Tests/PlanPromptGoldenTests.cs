@@ -56,7 +56,7 @@ public sealed class PlanPromptGoldenTests
     {
         public PlanStepPromptData Data() => new(Plan, Step, Attempt, LastFailure, FileContext,
             ParallelGroup, DurableContext, RetryRoute, WorkerWorkspace, WorkerMachine, WorkerPlatform, Brief, StepGuidance);
-        public string Prompt() => PlanRunner.BuildPrompt(Plan, Step, ParallelGroup, WorkerWorkspace, WorkerMachine);
+        public string Prompt() => PlanStepPromptParts.Create(Plan, Step, ParallelGroup, WorkerWorkspace, WorkerMachine).Text;
     }
 
     internal static Input Scenario(string name)

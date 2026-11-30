@@ -382,7 +382,7 @@ internal static class RepairMessages
     /// <summary>The retry hints the runner gives for this failure, then the hints about undefined names and shared temp files.</summary>
     private static void AppendHints(StringBuilder text, PlanRecord plan, PlanStep step, string failure)
     {
-        foreach (string hint in PlanRunner.RetryHints(step, failure))
+        foreach (string hint in PlanStepPromptProvider.RetryHints(step, failure))
         {
             text.AppendLine();
             text.AppendLine(hint);
@@ -410,7 +410,7 @@ internal static class RepairMessages
                             ? "When you are finished, reply with one short sentence saying what you did."
                             : "Run the check yourself with run_command before you finish, and as soon as it passes, stop: reply with one short sentence saying what you did."));
         text.AppendLine();
-        text.AppendLine(PlanRunner.ActFirst);
+        text.AppendLine(PlanStepPromptProvider.ActFirst);
         text.AppendLine(FleetPlanStore.Marker(plan.Id));
     }
 
@@ -499,7 +499,7 @@ internal static class RepairMessages
     // Measured: workers bent the code through ten and more rounds to satisfy a wrong assertion they had written themselves.
     private static bool OnlyCodeChangedWhileTheSameTestsFailed(PlanRunEvent[] rounds)
     {
-        if (rounds.Length < 3 || rounds.Any(round => round.ChangedFiles?.Any(PlanRunner.IsTestPath) == true))
+        if (rounds.Length < 3 || rounds.Any(round => round.ChangedFiles?.Any(TestPaths.IsTestPath) == true))
         {
             return false;
         }

@@ -62,7 +62,7 @@ public sealed class WorkerPipedTestCommandTests
     [InlineData("node --test test/a.test.js; echo done")]
     public void The_step_check_rerun_is_still_never_given_a_piped_or_chained_command(string command)
     {
-        Assert.Null(PlanRunner.ForcedExitCommand(command));
-        Assert.Null(PlanRunner.ForcedExitCommand(command, PlanRunner.FirstRunForcedExitFlags));
+        Assert.Null(ForcedExitCrash.ForcedExitCommand(command));
+        Assert.Null(ForcedExitCrash.ForcedExitCommand(command, ForcedExitCrash.FirstRunForcedExitFlags));
     }
 }
