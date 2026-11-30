@@ -53,7 +53,7 @@ internal sealed partial class PlanRunner
             }
 
             _runner._frozenTests.RecordFrozenTests(_plan, _step, start.Attempt, start.Tier, model, _ladder.Rung, start.Round, frozenNow, check.RestoredNow);
-            long? verification = _runner.RecordCheck(_plan, _step, start.Attempt, result, model.ModelNode);
+            long? verification = _runner._contexts.CheckResult(_plan, _step, start.Attempt, result, model.ModelNode);
             TimeSpan roundTime = _runner._clock.UtcNow() - start.StartedAt;
             _worked += roundTime;
             RoundOutcome outcome = await _runner._rounds.RecordClassifiedAsync(_plan, _step, start.Attempt, model,

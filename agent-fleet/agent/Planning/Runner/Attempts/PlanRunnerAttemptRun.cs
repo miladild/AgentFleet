@@ -125,7 +125,7 @@ internal sealed partial class PlanRunner
             string? fallbackHub = _runner._services.Fleet?.Nodes.SingleOrDefault(node => node.Fallback)?.Name;
 
             // Climbing to the hub is the decision of the repair ladder (see RunStepAsync), passed in as the model machine.
-            _modelMachine = _modelMachineOverride ?? ModelMachineFor(_runner._services.Mode?.Mode, _step.Machine, _machine, fallbackHub);
+            _modelMachine = _modelMachineOverride ?? MachineAssignment.ModelMachineFor(_runner._services.Mode?.Mode, _step.Machine, _machine, fallbackHub);
             if (_runner._options.IsTestsStep(_step))
             {
                 TestsWriterRoute writer = _runner.RouteTestsWriter(_plan, _step, fallbackHub);

@@ -35,7 +35,7 @@ internal sealed partial class PlanRunner
         string? retryRoute = null;
         if (machine is null && !continuing && _recovery.HasPriorAttempt(plan.Id, step.Id))
         {
-            (machine, retryRoute) = await SelectRetryMachineAsync(plan, step, tier, cancellationToken);
+            (machine, retryRoute) = await _machines.SelectRetryMachineAsync(plan, step, tier, cancellationToken);
 
             // "Could not move off this machine" is true of most retries (a fleet has one worker per tier) and means
             // nothing to the model; the note is for the log and the prompt only when the workspace really moved.

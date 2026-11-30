@@ -8,9 +8,9 @@ public sealed partial class PlanRunnerTests
     [Fact]
     public void Aggressive_mode_routes_unpinned_models_to_hub_without_changing_the_worker_workspace()
     {
-        Assert.Equal("primary", PlanRunner.ModelMachineFor(FleetMode.Aggressive, null, "worker-a", "primary"));
-        Assert.Equal("worker-a", PlanRunner.ModelMachineFor(FleetMode.Conservative, null, "worker-a", "primary"));
-        Assert.Equal("worker-b", PlanRunner.ModelMachineFor(FleetMode.Aggressive, "worker-b", "worker-a", "primary"));
+        Assert.Equal("primary", MachineAssignment.ModelMachineFor(FleetMode.Aggressive, null, "worker-a", "primary"));
+        Assert.Equal("worker-a", MachineAssignment.ModelMachineFor(FleetMode.Conservative, null, "worker-a", "primary"));
+        Assert.Equal("worker-b", MachineAssignment.ModelMachineFor(FleetMode.Aggressive, "worker-b", "worker-a", "primary"));
     }
 
     [Fact]

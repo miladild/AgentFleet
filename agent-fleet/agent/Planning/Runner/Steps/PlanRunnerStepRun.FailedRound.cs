@@ -20,7 +20,7 @@ internal sealed partial class PlanRunner
             {
                 if (EnvironmentProblems.IsToolchainIssue(environmentReason))
                 {
-                    (string? alternate, string detail) = await _runner.SelectRetryMachineAsync(_plan, _step, start.Tier, _cancellationToken);
+                    (string? alternate, string detail) = await _runner._machines.SelectRetryMachineAsync(_plan, _step, start.Tier, _cancellationToken);
                     if (alternate is not null)
                     {
                         _routing.WorkspaceOverride = alternate;

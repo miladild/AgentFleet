@@ -64,7 +64,7 @@ internal sealed partial class PlanRunner
 
             _runner._store.Update(_plan.Id, current => current.WithStep(step.Id,
                 currentStep => currentStep with { Attempts = Math.Min(currentStep.Attempts, 0) }));
-            (string? alternate, string routeDetail) = await _runner.SelectRetryMachineAsync(_plan, step, step.Tier, _cancellationToken);
+            (string? alternate, string routeDetail) = await _runner._machines.SelectRetryMachineAsync(_plan, step, step.Tier, _cancellationToken);
             if (alternate is not null)
             {
                 if (step.Machine is not null)
@@ -80,11 +80,11 @@ internal sealed partial class PlanRunner
             else
             {
                 int waitNumber = _runner._store.CountWaitingEvents(_plan.Id, step.Id) + 1;
-                TimeSpan delay = _runner.DelayWithinRunDeadline(_plan, _runner._clock.TransientDelay(waitNumber - 1));
+                TimeSpan delay = _runner._machines.DelayWithinRunDeadline(_plan, _runner._clock.TransientDelay(waitNumber - 1));
                 _runner._store.AddEvent(_plan.Id, step.Id, 1, RunEventKind.Waiting, step.Tier, node: attempt.Machine,
-                    detail: $"Worker staging failed before model tools or edits ({RunText.Summarize(workspaceFailure)}). Waiting {Duration(delay)} (wait {waitNumber}) before retrying; this does not count as an attempt.",
+                    detail: $"Worker staging failed before model tools or edits ({RunText.Summarize(workspaceFailure)}). Waiting {MachineAssignment.Duration(delay)} (wait {waitNumber}) before retrying; this does not count as an attempt.",
                     workspaceNode: attempt.Machine);
-                await _runner.DelayBeforeRetryAsync(delay, _cancellationToken);
+                await _runner._machines.DelayBeforeRetryAsync(delay, _cancellationToken);
                 _retry.Add((step.Id, workspaceFailure, 1, null, null, attempt.Session));
             }
         }
@@ -109,22 +109,22 @@ internal sealed partial class PlanRunner
                         return;
                     }
 
-                    TimeSpan delay = _runner.DelayWithinRunDeadline(_plan, TimeSpan.FromSeconds(20 * unknownFailures));
+                    TimeSpan delay = _runner._machines.DelayWithinRunDeadline(_plan, TimeSpan.FromSeconds(20 * unknownFailures));
                     _runner._store.AddEvent(_plan.Id, step.Id, 1, RunEventKind.Waiting, step.Tier, node: attempt.ModelNode,
-                        detail: $"Unknown failure on {attempt.ModelNode ?? "the selected model machine"}: {RunText.Summarize(attempt.Failure ?? "unknown failure")}. Waiting at least {Duration(delay)} (unknown failure {unknownFailures} of 5) before retrying; this does not count as an attempt.",
+                        detail: $"Unknown failure on {attempt.ModelNode ?? "the selected model machine"}: {RunText.Summarize(attempt.Failure ?? "unknown failure")}. Waiting at least {MachineAssignment.Duration(delay)} (unknown failure {unknownFailures} of 5) before retrying; this does not count as an attempt.",
                         modelNode: attempt.ModelNode, workspaceNode: attempt.Machine);
-                    await _runner.DelayBeforeRetryAsync(delay, _cancellationToken);
+                    await _runner._machines.DelayBeforeRetryAsync(delay, _cancellationToken);
                 }
                 else
                 {
-                    bool workerTransportFailure = IsWorkerTransportFailure(attempt.FailureException);
+                    bool workerTransportFailure = MachineAssignment.IsWorkerTransportFailure(attempt.FailureException);
                     modelOverride = workerTransportFailure
                         ? null
-                        : await _runner.RouteFailedModelAsync(_plan, step, step.Tier, attempt.ModelNode,
+                        : await _runner._machines.RouteFailedModelAsync(_plan, step, step.Tier, attempt.ModelNode,
                             attempt.Machine, 1, _cancellationToken);
                     if (modelOverride is null)
                     {
-                        (modelOverride, _) = await _runner.WaitForInfrastructureRecoveryAsync(_plan, step, step.Tier,
+                        (modelOverride, _) = await _runner._machines.WaitForInfrastructureRecoveryAsync(_plan, step, step.Tier,
                             attempt.ModelNode, attempt.Machine, 1, attempt.Failure,
                             _runner._store.CountWaitingEvents(_plan.Id, step.Id), _cancellationToken, allowRoute: !workerTransportFailure);
                     }
@@ -140,7 +140,7 @@ internal sealed partial class PlanRunner
         {
             StepCompletion check = await _runner._tools.TryCompleteStepAsync(
                 _plan.Id, step.Id, RunText.Summarize(attempt.Summary), _cancellationToken, _runner._startingState.FilesToCreate(_plan, step));
-            long? verification = _runner.RecordCheck(_plan, step, 1, check, RunText.ViaNode(attempt.Summary));
+            long? verification = _runner._contexts.CheckResult(_plan, step, 1, check, RunText.ViaNode(attempt.Summary));
             await _runner._rounds.RecordClassifiedAsync(_plan, step, 1, attempt, check.Output ?? check.Message, check.Done,
                 (await _runner._tools.ChangedFilesSinceAsync(_plan, attempt.WorkBefore, _cancellationToken)).Files, RepairLadder.RequestedTierRung, round: 1);
             if (check.Done)
@@ -149,7 +149,7 @@ internal sealed partial class PlanRunner
                     detail: step.Verify is null ? "No automatic check for this step." : $"`{step.Verify}` passed.");
                 _runner._store.AddEvent(_plan.Id, step.Id, 1, RunEventKind.StepDone, step.Tier,
                     detail: _runner._startingState.StepDoneDetail(_plan, step, 1, check.Restored, allowReview: false));
-                _runner.RecordStepDone(_plan, step, verification, RunText.ViaNode(attempt.Summary));
+                _runner._contexts.StepDone(_plan, step, verification, RunText.ViaNode(attempt.Summary));
                 // After the step-done note: the note reads the stray files from the starting state.
                 _runner._baselines.Forget(_plan.Id, step.Id);
                 return;

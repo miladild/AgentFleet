@@ -63,7 +63,7 @@ internal sealed partial class PlanRunner
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             string detail = exception is OperationCanceledException
-                ? $"The reviewer ({reviewer}) did not answer within {Duration(ReviewTimeLimit)}; the step is accepted on its check."
+                ? $"The reviewer ({reviewer}) did not answer within {MachineAssignment.Duration(ReviewTimeLimit)}; the step is accepted on its check."
                 : $"The reviewer ({reviewer}) could not be reached: {exception.Message} The step is accepted on its check.";
             _logger.LogWarning(exception, "Plan {PlanId} step {StepId}: the step review failed.", plan.Id, step.Id);
             Note(detail, "Unavailable", reviewer);

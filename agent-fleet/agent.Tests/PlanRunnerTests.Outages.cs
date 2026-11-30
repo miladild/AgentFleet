@@ -430,7 +430,7 @@ public sealed partial class PlanRunnerTests
             SyncFailuresRemaining = 2
         };
 
-        await Runner(Agent(), Pass, delayAsync: (delay, _) => { delays.Add(delay); return Task.CompletedTask; })
+        await new MachineAssignment(Store, NullLogger.Instance, new PlanRunnerServices(), new PlanRunnerClock { DelayAsync = (delay, _) => { delays.Add(delay); return Task.CompletedTask; } })
             .SyncToHubWithReconnectAsync(worker, default);
 
         Assert.Equal(3, worker.SyncCalls);
@@ -476,7 +476,7 @@ public sealed partial class PlanRunnerTests
             ReconnectFailuresRemaining = 1
         };
 
-        await Runner(Agent(), Pass, delayAsync: (delay, _) => { delays.Add(delay); return Task.CompletedTask; })
+        await new MachineAssignment(Store, NullLogger.Instance, new PlanRunnerServices(), new PlanRunnerClock { DelayAsync = (delay, _) => { delays.Add(delay); return Task.CompletedTask; } })
             .SyncToHubWithReconnectAsync(worker, default);
 
         Assert.Equal(2, worker.SyncCalls);
@@ -618,9 +618,9 @@ public sealed partial class PlanRunnerTests
     [InlineData(typeof(InvalidOperationException), false)]
     [InlineData(typeof(ArgumentException), false)]
     public void Outages_are_told_apart_from_other_failures(Type type, bool transient) =>
-        Assert.Equal(transient, PlanRunner.IsTransient((Exception)Activator.CreateInstance(type)!));
+        Assert.Equal(transient, MachineAssignment.IsTransient((Exception)Activator.CreateInstance(type)!));
 
     [Fact]
     public void An_outage_wrapped_in_another_exception_is_still_an_outage() =>
-        Assert.True(PlanRunner.IsTransient(new InvalidOperationException("wrapper", new HttpRequestException("refused"))));
+        Assert.True(MachineAssignment.IsTransient(new InvalidOperationException("wrapper", new HttpRequestException("refused"))));
 }

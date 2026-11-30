@@ -17,7 +17,7 @@ internal sealed partial class PlanRunner
             // verification and any retry see the same project state as the canonical checkout.
             if (worker is not null)
             {
-                await SyncToHubWithReconnectAsync(plan, step, attempt, worker, CancellationToken.None, cancellationToken);
+                await _machines.SyncToHubWithReconnectAsync(plan, step, attempt, worker, CancellationToken.None, cancellationToken);
                 _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.WorkspaceSynced, tier, machine,
                     "Synced worker file changes to the hub checkout before verification.",
                     modelNode: result.ModelNode ?? modelMachine, workspaceNode: machine);
@@ -38,7 +38,7 @@ internal sealed partial class PlanRunner
 
             if (worker is not null)
             {
-                await RefreshFromHubWithReconnectAsync(plan, step, attempt, worker, CancellationToken.None, cancellationToken);
+                await _machines.RefreshFromHubWithReconnectAsync(plan, step, attempt, worker, CancellationToken.None, cancellationToken);
                 result = result with { Workspace = worker };
             }
         }

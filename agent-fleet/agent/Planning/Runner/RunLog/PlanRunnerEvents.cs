@@ -40,10 +40,4 @@ internal sealed partial class PlanRunner
 
         return decision;
     }
-
-    private long? RecordCheck(PlanRecord plan, PlanStep step, int attempt, StepCompletion result, string? node) =>
-        _contexts.CheckResult(plan, step, attempt, result, node);
-
-    private void RecordStepDone(PlanRecord plan, PlanStep step, long? verificationEventId, string? node) =>
-        _contexts.StepDone(plan, step, verificationEventId, node);
 }

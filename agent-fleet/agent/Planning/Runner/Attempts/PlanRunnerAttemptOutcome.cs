@@ -51,10 +51,10 @@ internal sealed partial class PlanRunner
         // makes 11 tokens a second is silent for minutes while it writes a file). It used to be reported as "ran out of
         // time after 20 minutes" although it had run for 12 and 9, and answered with the hint about a hung command.
         string failure = !attemptCancelled
-            ? $"A model call got no reply within {Duration(_services.Fleet?.NetworkTimeout ?? TimeSpan.FromMinutes(15))}: what it was writing was too long to finish, and is lost."
+            ? $"A model call got no reply within {MachineAssignment.Duration(_services.Fleet?.NetworkTimeout ?? TimeSpan.FromMinutes(15))}: what it was writing was too long to finish, and is lost."
             : limit is null
                 ? $"The attempt ran out of time after {_options.AttemptTimeout.TotalMinutes:0} minutes."
-                : $"The attempt was stopped after {Duration(limit.Duration)} because {limit.Reason}.";
+                : $"The attempt was stopped after {MachineAssignment.Duration(limit.Duration)} because {limit.Reason}.";
         StepEventScope at = StepEventScope.For(plan, step, attempt, tier, modelMachine, machine, conversation.Rung, conversation.Round);
         _store.AddEvent(at.PlanId, at.Event(RunEventKind.TimedOut, failure) with { Node = modelMachine ?? _services.Journal?.ActualNode });
         return new ModelAttemptResult(step.Id, string.Empty, failure, ShouldVerify: true, Workspace: worker, Machine: machine,
@@ -71,7 +71,7 @@ internal sealed partial class PlanRunner
         // be running, so the conversation is not carried on (see the round loop).
         _logger.LogWarning("Plan {PlanId} step {StepId} attempt {Attempt}: the model stopped answering for {Limit}.",
             plan.Id, step.Id, attempt, stalled.Limit);
-        string failure = $"The model stopped answering for {Duration(stalled.Limit)}; this round is counted as failed.";
+        string failure = $"The model stopped answering for {MachineAssignment.Duration(stalled.Limit)}; this round is counted as failed.";
         StepEventScope at = StepEventScope.For(plan, step, attempt, tier, modelMachine, machine, conversation.Rung, conversation.Round);
         _store.AddEvent(at.PlanId, at.Event(RunEventKind.TimedOut, failure) with { Node = modelMachine ?? _services.Journal?.ActualNode });
         return new ModelAttemptResult(step.Id, string.Empty, failure, ShouldVerify: true, Workspace: worker, Machine: machine,
@@ -101,9 +101,9 @@ internal sealed partial class PlanRunner
         _store.AddEvent(at.PlanId, at.Event(workspaceUnavailable ? RunEventKind.WorkspaceFailed : RunEventKind.ModelFailed, failure)
             with { Node = workspaceUnavailable ? machine : journalNode });
         string? workspaceFailure = workspaceUnavailable ? failure : null;
-        return new ModelAttemptResult(step.Id, string.Empty, failure, ShouldVerify: false, Transient: IsTransient(exception),
+        return new ModelAttemptResult(step.Id, string.Empty, failure, ShouldVerify: false, Transient: MachineAssignment.IsTransient(exception),
             WorkspaceFailure: workspaceFailure, Machine: machine, ModelNode: modelMachine ?? _services.Journal?.ActualNode,
-            ReroutableWorkspaceFailure: stagingWorkerWorkspace && IsWorkerTransportFailure(exception),
+            ReroutableWorkspaceFailure: stagingWorkerWorkspace && MachineAssignment.IsWorkerTransportFailure(exception),
             FailureException: exception, WorkBefore: work);
     }
 }

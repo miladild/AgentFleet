@@ -717,7 +717,7 @@ public sealed class ContextSizeTests
     [Fact]
     public void An_ollama_failure_is_an_outage_but_a_model_without_tools_is_not()
     {
-        Assert.True(PlanRunner.IsTransient(new OllamaSharp.Models.Exceptions.OllamaException("llama runner process has terminated")));
-        Assert.False(PlanRunner.IsTransient(new OllamaSharp.Models.Exceptions.ModelDoesNotSupportToolsException("does not support tools")));
+        Assert.True(MachineAssignment.IsTransient(new OllamaSharp.Models.Exceptions.OllamaException("llama runner process has terminated")));
+        Assert.False(MachineAssignment.IsTransient(new OllamaSharp.Models.Exceptions.ModelDoesNotSupportToolsException("does not support tools")));
     }
 }

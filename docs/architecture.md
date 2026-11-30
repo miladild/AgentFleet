@@ -55,19 +55,19 @@ folders hold everything else. File names on this page are given without their fo
 | `Planning/PlanTools/` | The planning tools: arguments, completion, git queries, review, snapshots and running a step |
 | `Planning/Proposing/` | Proposing a plan: the planning gate, plan review, existing tests, project documents and the diagram check |
 | `Planning/Prompts/` | The prompts and context packet given to a model for a plan step |
-| `Planning/Runner/` | `PlanRunner`, one class in several files, each named for what it handles |
-| `Planning/Runner/Run/` | The plan queue and the run lifecycle and harness |
-| `Planning/Runner/Steps/` | A step's rounds, conversation, ladder, end and stuck-step guard |
-| `Planning/Runner/Attempts/` | One model attempt at a step: its files, its output, rewrites, stalls and tool policy |
-| `Planning/Runner/Verification/` | The checks run after a step's edits: typecheck, test first and fail first, healing and blocking |
-| `Planning/Runner/Acceptance/` | Accepting a step's work: unlisted and untouched files, debug output, regression and review |
-| `Planning/Runner/Rulings/` | Disputes over failing tests and the rulings made on them |
-| `Planning/Runner/Routing/` | Choosing and reconnecting the machine that runs a step |
-| `Planning/Runner/Recovery/` | Carrying on a step that was interrupted |
-| `Planning/Runner/Parallel/` | Running the steps of one parallel group side by side |
-| `Planning/Runner/Parking/` | Parking a step that cannot be finished |
-| `Planning/Runner/StartingState/` | A step's starting state: its files, baselines and the project fingerprint |
-| `Planning/Runner/RunLog/` | The run-log scope and events of one step round |
+| `Planning/Runner/` | `PlanRunner`, the runner itself: its settings, clock and services, and the wiring of the parts below |
+| `Planning/Runner/Run/` | `PlanRunQueue` (the plan queue), `HubModeLog` (the hub mode of each run), and the run lifecycle and harness parts of `PlanRunner` |
+| `Planning/Runner/Steps/` | `StepRun` (one step's rounds and judging), `StepLadder` (the repair ladder), `StuckStepGuard` (notes or stops a step that keeps failing the same way) |
+| `Planning/Runner/Attempts/` | `AttemptRun` (one model attempt at a step), `ModelStallWatch` (notices when a model call stops answering), `PlanRunnerToolPolicy` (which tools a call may use) |
+| `Planning/Runner/Verification/` | `StepChecks` (runs a step's check, with its repairs), `CheckHealer` (heals a check that cannot run or finish), `EnvironmentRepairer` (installs what the machine lacks), `FrozenTestKeeper` (the frozen test files), `TypecheckAdvisor` (type-check advice for a failed check), `RoundRecorder` (classifies each round) |
+| `Planning/Runner/Acceptance/` | `StepAcceptance` (accepts a step's work, with its file rules and review), `IndependentReviewers` (picks the model that reviews a step) |
+| `Planning/Runner/Rulings/` | `TestRulingCoordinator` (disputes over failing tests and their rulings), `StepRulings` (what a step keeps about rulings between rounds) |
+| `Planning/Runner/Routing/` | `MachineAssignment` (picks the machine for a step, reroutes it after a failure, and copies its work to a worker, reconnecting if the link drops) |
+| `Planning/Runner/Recovery/` | `InterruptedStepRecovery` (carries on a step that a restart interrupted) |
+| `Planning/Runner/Parallel/` | `ParallelGroupRun` (runs the steps of one parallel group side by side) |
+| `Planning/Runner/Parking/` | `StepParking` (parks a step that cannot be finished and ends a run with stopped steps), `EnvironmentProblems` (spots a broken worker setup in a failed check's output) |
+| `Planning/Runner/StartingState/` | `StepStartingState` (records and leaves a step's starting state), `StepBaselines` (the saved baselines), `ProjectFingerprint` (a cheap fingerprint of the project) |
+| `Planning/Runner/RunLog/` | `PlanRunContexts` (the durable context of each run), `StepRoundLog` (round events in the store), `ChangedFilesLog` (git's list of changed files), `RunText` (text helpers for run-log details) |
 | `Planning/Checks/` | Judging a step's check: guards, hints and the check run after each edit |
 | `Planning/Repair/` | Repairing a failing step: the ladder, test rulings and whole-file rewrites |
 | `Workspace/` | A step's project copy on a worker machine |
@@ -204,7 +204,7 @@ without server-side conversation state.
 - **Execution is code, not conversation.** `PlanRunner` takes approved plans from a queue, one plan at a time. The plan is a
   graph (`PlanGraph`: `PlanStep.DependsOn`, read as the straight chain when a saved plan has none, the last step always
   depending on all): `RunPlanAsync` runs the next step whose dependencies are done, a step that cannot be finished is
-  parked (`StepStatus.Parked`, `ParkStep` in `PlanRunnerParking.cs`, event `step-parked`) and only its dependents wait, and
+  parked (`StepStatus.Parked`, `ParkStep` in `Parking/StepParking.cs`, event `step-parked`) and only its dependents wait, and
   the run ends partial (`EndWithStoppedSteps`, events `plan-needs-attention` and `plan-blocked`) when nothing can run.
   The run deadline and a restart that is unsafe to repeat still end the whole run. `IPlanNotifier` (`PlanNotices.cs`)
   gets one notice per transition; `WebhookPlanNotifier` posts it to the optional private-network `notifyUrl`. Steps are
@@ -225,13 +225,13 @@ without server-side conversation state.
   the changed files (`PlanTools.RestoreToSnapshotAsync`); a step also has a working-time limit and a loop guard stops a model
   turn that repeats one failing call (`ToolLoopGuard`); climbing changes only the model route, never the workspace or the
   tier, and the rung survives a restart through the run log. A check that is broken rather than failing is not a round:
-  `PlanRunner.RunCheckWithRepairsAsync` (in `PlanRunnerHealing.cs`) runs the check inside the worker scope and, on a defect
+  `StepChecks.RunCheckWithRepairsAsync` (in `Verification/StepChecks.Repairs.cs`) runs the check inside the worker scope and, on a defect
   (`CheckDefects`: never exits, shell parse error, missing program or file, two identical timeouts, a model's
   `report_blocker` backed by the output), asks an auditor session (`IStepAgent.OpenSession(role)` with
   `PlanRunnerToolPolicy.CheckAuditRole`: read-only tools and `propose_check`, nothing else) for one replacement that
   `CheckGuard` accepts or refuses; an accepted one is stored (`PlanStep.OriginalVerify` keeps the saved check), logged as
   `check-healed` and run again in the same workspace. `EnvironmentDoctor` does the same for a project dependency the
-  machine lacks, from a fixed list of project-local commands. Before a step starts, `PreflightChecksAsync` heals a check
+  machine lacks, from a fixed list of project-local commands. Before a step starts, `CheckHealer.PreflightChecksAsync` heals a check
   that can never finish. The plan's `HealChecks` (`auto` or `ask`) decides whether a proposal is applied or parks the step.
   Before model tools run, a worker
   staging transport failure may move to a ready same-tier workspace; a workspace conflict or sync failure blocks. The route
