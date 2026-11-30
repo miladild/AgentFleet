@@ -12,7 +12,7 @@ flowchart TB
   end
   subgraph Backend[".NET backend"]
     AGUI["AG-UI endpoint (POST /)"]
-    Agent["ChatClientAgent + function invocation"]
+    Agent["HarnessAgent + function invocation"]
     Router["FleetRoutingChatClient<br/>plan gate, triage, node choice"]
     Runner["PlanRunner (background)"]
     Tools["Tools: files, shell, git, web, sandbox, MCP"]
@@ -34,11 +34,11 @@ flowchart TB
 
 | Folder | What |
 |---|---|
-| `agent-fleet/agent/` | The backend: ASP.NET Core minimal API, Microsoft Agent Framework (`ChatClientAgent`), AG-UI server |
+| `agent-fleet/agent/` | The backend: ASP.NET Core minimal API, Microsoft Agent Framework (`HarnessAgent`), AG-UI server |
 | `agent-fleet/agent.Tests/` | xUnit tests |
-| `agent-fleet/src/` | The web UI: Next.js App Router, CopilotKit sidebar, a few API proxy routes |
+| `agent-fleet/src/` | The web UI: Next.js App Router, CopilotKit sidebar, the API proxy routes |
 | `agent-fleet/scripts/` | Dev run scripts, the UI launcher, the headless Mermaid checker |
-| `vscode-fleet/` | The VS Code chat participant |
+| `vscode-fleet/` | The VS Code extension: the `@fleet` chat participant and the Fleet Router chat model |
 | `scripts/` | Setup, deploy and health-check scripts |
 
 ## Where the backend code is
@@ -56,10 +56,34 @@ folders hold everything else. File names on this page are given without their fo
 | `Workspace/` | A step's project copy on a worker machine |
 | `Context/` | The durable record and what is handed to a model from it |
 | `Chat/` | Routing, the chat client wrappers, context fitting and the tool-call harness |
-| `Tools/` | Tools a model can call, MCP servers and the code sandbox |
+| `Tools/` | Tools a model can call (the built-in list is in `BuiltInTools.cs`, its parts in `BuiltInTools.*.cs`), MCP servers and the code sandbox |
 | `Machines/` | Ollama, machine health and setup |
 | `Lab/` | Context-fit measurements and benchmark counts |
 | `Config/`, `Diagnostics/` | The saved configuration; activity log and telemetry |
+
+## Where the web UI code is
+
+`agent-fleet/src/` is the Next.js app. Its pages are in `src/app/`, and the panels and their helpers in `src/components/`:
+
+| Folder | What is in it |
+|---|---|
+| `src/app/` | `(chat)/page.tsx` (the chat page), `live/` (the live plan view) and `api/` (proxy routes to the backend) |
+| `src/components/` | The top-level panels, such as `PlansPanel.tsx`, `ContextPanel.tsx` and `ConfigPanel.tsx` |
+| `src/components/chatPage/` | The chat page's sidebar, toggles, status, log and help panels |
+| `src/components/toolRenderers/` | How each tool call looks in the chat |
+| `src/components/plan/` | The plan card: steps, action buttons, run log and the plan model |
+| `src/components/live/` | The live view: pipeline, machines, planning feed and log |
+| `src/components/config/` | The Config panel's machine cards, the add-machine flow and its API helpers |
+| `src/components/contextPanel/` | The sections of the Context panel |
+| `src/components/tools/` | The Config panel's built-in tools and MCP server tabs |
+
+## Where the VS Code extension code is
+
+`vscode-fleet/src/` has one file per concern: `extension.ts` (activation and commands), `chatParticipant.ts` (the `@fleet`
+handler, with its turn steps in `chatTurnSetup.ts` and its tool rounds in `chatToolRounds.ts`), `languageModelProvider.ts`
+(Fleet Router), `backend.ts` (the calls to the backend), `chatApprovals.ts` (approval prompts), `planWatch.ts` (plan progress
+and notices) and `chatContinuation.ts` (continuing a fleet chat in VS Code). Logic that the tests run without VS Code is kept
+in files such as `fleetLink.ts`, `planNotices.ts` and `approvalPrompts.ts`.
 
 ## A request, end to end
 
@@ -67,7 +91,7 @@ folders hold everything else. File names on this page are given without their fo
    web UI declares `open_fleet_settings` and `set_project_folder`, which run in the browser) and AG-UI `context` (the web
    UI's project folder). The AG-UI endpoint drops `context`, so `FleetRequestContext` reads it (bounded: 8 entries of 2000
    characters) and the router hands it to the model with the durable-record block.
-2. `ChatClientAgent` calls its chat client: the outer layers of the harness (see [Agent Framework harness](#agent-framework-harness)),
+2. The agent (a `HarnessAgent`) calls its chat client: the outer layers of the harness (see [Agent Framework harness](#agent-framework-harness)),
    ending in `FleetRoutingChatClient`. The function-invocation layer runs tool calls by name, with a per-request cap of 200
    iterations and detailed errors (small models need to see the real error to correct themselves).
 3. `FleetRoutingChatClient` decides where the call goes:
@@ -81,7 +105,7 @@ folders hold everything else. File names on this page are given without their fo
      tool call as text) around a `ContextSizeChatClient` (fits the conversation to that machine's context window, once per
      machine) around the Ollama client. A node with `"api": "openai"` gets the OpenAI-compatible client in its place, with
      no context sizing.
-4. Streamed updates pass back through `GuardCalls`, which rewrites any disallowed tool call while planning.
+4. Streamed updates pass back through `PlanGate.GuardCalls`, which rewrites any disallowed tool call while planning.
 5. Routes, outputs, tool calls, errors and partial streamed output are journaled against the conversation context. The
    route is also identified in the response and Context timeline.
 
@@ -97,15 +121,15 @@ detection; it does not return MCP URLs, headers or the full config.
 
 ## Agent Framework harness
 
-The agent is a `ChatClientAgent` from Microsoft Agent Framework, served over AG-UI. Plan steps call the same agent
+The agent is a `HarnessAgent` from Microsoft Agent Framework, built by `FleetHarness.BuildAgent` and served over AG-UI. Plan steps call the same agent
 through its session API (`FleetStepSession`), so a step and a chat turn share one composition. The chat client is built
 in one place, `FleetHarness.BuildAgentClient`. From outermost to innermost, a request passes these layers:
 
-1. `ChatClientAgent`: the agent, its sessions, and the AG-UI endpoint.
-2. `WorkerPlatformChatClient`: during a plan step on a worker, tells the model about the worker's platform instead of the hub's.
-3. `DynamicToolsChatClient`: offers the tools the registry allows for this request (`FleetToolRegistry`).
+1. `HarnessAgent`: the agent, its sessions, and the AG-UI endpoint.
+2. `ChatRecoveryNoteClient`: only when `FLEET_CHAT_RECOVERY_NOTE` is `on`. It reminds the model about recorded tool calls that are missing from the transcript.
+3. `DynamicToolsChatClient`: offers the tools that the registry and the tool policies allow for this request (`FleetToolRegistry`).
 4. `FunctionInvokingChatClient`: the framework's tool-call loop, with the `FleetFunctionInvoker` hook (runner policy,
-   plan gate, loop guard, journal). It runs inside the tools and platform layers and calls the router on every round.
+   plan gate, loop guard, journal). It sits above the router and calls it on every round.
 5. `SwappableChatClient`: holds the current router, so a saved configuration takes effect on the next request.
 6. `FleetRoutingChatClient`: chooses a machine for each request.
 7. Per machine: `ResilientChatClient` (fails over to the hub fallback when a node fails before it answers), then
@@ -152,7 +176,7 @@ Context-fit measurement is handled by `FitProbe` and `FitProbeService`: the serv
   tool result or the approval message) and combines it with the stored plan status: `Planning`,
   `Executing` (`Off` when plan mode is off). While a plan awaits approval the phase is still `Planning`. Any client works
 without server-side conversation state.
-- **Three layers stop writes while planning.** The tool list offered to the model is filtered; `GuardCalls` rewrites a call
+- **Three layers stop writes while planning.** The tool list offered to the model is filtered; `PlanGate.GuardCalls` rewrites a call
   to a disallowed tool into `blocked_by_plan_mode`; and the function-invocation layer re-checks at execution time with the
   whole conversation. The first layer alone leaked in testing, because the invocation layer runs any call by name.
 - **Execution is code, not conversation.** `PlanRunner` takes approved plans from a queue, one plan at a time. The plan is a
@@ -220,7 +244,7 @@ small projection of it.
   chat") sends `forwardedProps.fleetTranscript: "journal"`: its messages are journaled without replacing the visible
   transcript, and the assembled block then includes the conversation's latest turns.
 - **Writing.** `FleetContextJournal` records routes and assistant output (from `FleetRoutingChatClient`), executed tool calls
-  and results (from the function invoker in `Program.cs`), and pinned decisions. The run's transcript is upserted by the
+  and results (from `FleetFunctionInvoker`), and pinned decisions. The run's transcript is upserted by the
   middleware (idempotent by message id and content hash). Every method is best effort and never throws.
 - **Reading.** `ContextAssembler` builds the block (pinned facts, handoff, artifact status, summary, recent failures) in a
   fixed order with a size budget; `FleetRoutingChatClient` inserts it after the leading system messages
@@ -287,7 +311,7 @@ local model runs and recorded in the plan documentation.
   every server tool call of a run once the chat had used a browser-side tool. The web UI uses CopilotKit's `useRenderTool`
   (tool cards, with `useDefaultRenderTool` for MCP and command tools), `useFrontendTool`, `useAgentContext`,
   `useConfigureSuggestions` and the assistant message's thumbs callbacks.
-- **Microsoft Agent Framework** provides `ChatClientAgent` and the AG-UI hosting package.
+- **Microsoft Agent Framework** provides `HarnessAgent` and the AG-UI hosting package.
 - **`Microsoft.Extensions.AI`** provides `IChatClient`, `FunctionInvokingChatClient` and `AIFunctionFactory`. Most of the
   routing and guarding logic is `DelegatingChatClient` layers around it.
 - **ModelContextProtocol** (the official C# SDK) is the MCP client.

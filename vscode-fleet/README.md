@@ -133,7 +133,7 @@ third is VS Code's own configuration.
 | | Built-in tools | Fleet MCP servers | VS Code tools |
 |---|---|---|---|
 | Examples | `read_file`, `edit_file`, `search_files`, `find_files`, `write_file`, `run_command`, `run_git_command`, `web_search`, `web_fetch` | Any MCP server you add to the fleet | Tools from VS Code's `mcp.json`, and other extensions' language model tools |
-| Defined in | C# in `agent-fleet/agent/Program.cs` | `mcpServers` in `fleet.config.json`, or the web UI's Config panel | `.vscode/mcp.json`, or the user-level `mcp.json` |
+| Defined in | C# in `agent-fleet/agent/Tools/BuiltInTools.cs` | `mcpServers` in `fleet.config.json`, or the web UI's Config panel | `.vscode/mcp.json`, or the user-level `mcp.json` |
 | Turned on or off in | `fleet.config.json` or the Config panel | The same, per server and per tool | `mcp.json` (add or remove the server) |
 | Runs | On the hub, inside the backend | On the hub, started by the backend | Through VS Code: a local process it launches, or a remote server it calls |
 | In the web UI at `localhost:3000` | Yes | Yes | **No** |
