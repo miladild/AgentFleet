@@ -114,6 +114,10 @@ internal sealed partial class PlanRunner
     private readonly UnverifiedPass _unverified;
     // Repairs what the machine lacks: the environment doctor's install and a worker's dependencies (see EnvironmentRepairer).
     private readonly EnvironmentRepairer _environment;
+    // Writes git's list of changed files into the run log (see ChangedFilesLog).
+    private readonly ChangedFilesLog _changedFiles;
+    // Recovers the steps a restart interrupted (see InterruptedStepRecovery).
+    private readonly InterruptedStepRecovery _recovery;
 
     /// <summary>
     /// The runner. <paramref name="options"/> holds its plain settings (attempt timeout, repair rounds, step clock, switches,
@@ -155,6 +159,9 @@ internal sealed partial class PlanRunner
         _environment = new EnvironmentRepairer(_store, _tools, _options);
         _checks = new StepChecks(_store, _tools, _logger, _options, _services, _baselines, _unverified, _machines, _acceptance,
             _typecheck, _frozenTests, _healer, _environment, _startingState);
+        _changedFiles = new ChangedFilesLog(store, tools, logger);
+        _recovery = new InterruptedStepRecovery(store, tools, logger, _options, _services, _contexts, _machines, _startingState,
+            _baselines, _rounds, _parking, _changedFiles);
     }
 
     public void Enqueue(string planId) => _queue.Enqueue(planId);
@@ -206,7 +213,7 @@ internal sealed partial class PlanRunner
                             _store.AddEvent(planId, stepId, null, RunEventKind.PlanBlocked,
                                 detail: reason);
                             _contexts.PlanFinished(planId, PlanStatus.Blocked, reason);
-                            await RecordChangedFilesAsync(planId);
+                            await _changedFiles.RecordAsync(planId);
                         }
                     }
                 }
@@ -267,7 +274,7 @@ internal sealed partial class PlanRunner
                 ? current with { RunDeadlineUtc = _clock.UtcNow() + FleetPlanStore.DefaultRunDuration }
                 : current)!;
 
-            if (await RecoverInterruptedStepsAsync(planId, plan, runCancellation.Token) is not { } recovered)
+            if (await _recovery.RecoverAsync(planId, plan, runCancellation.Token) is not { } recovered)
             {
                 return;
             }
@@ -282,7 +289,7 @@ internal sealed partial class PlanRunner
 
             ReportRunEnd(planId);
 
-            await RecordChangedFilesAsync(planId);
+            await _changedFiles.RecordAsync(planId);
         }
         catch (OperationCanceledException) when (_queue.TakeUserStop(planId))
         {
@@ -297,7 +304,7 @@ internal sealed partial class PlanRunner
             });
             _store.AddEvent(planId, null, null, RunEventKind.Stopped, detail: "Stopped by the user.");
             _contexts.PlanFinished(planId, PlanStatus.Blocked, "Stopped by the user.");
-            await RecordChangedFilesAsync(planId);
+            await _changedFiles.RecordAsync(planId);
             _logger.LogInformation("Plan {PlanId} was stopped by the user.", planId);
         }
         finally
@@ -343,7 +350,7 @@ internal sealed partial class PlanRunner
             if (current.RunDeadlineUtc is { } runDeadline && _clock.UtcNow() >= runDeadline)
             {
                 _parking.BlockForDeadline(current, step, step.Attempts + 1, deferPlanBlock: false);
-                await RecordChangedFilesAsync(planId);
+                await _changedFiles.RecordAsync(planId);
                 return false;
             }
 
@@ -373,7 +380,7 @@ internal sealed partial class PlanRunner
                     previousFailure: LastFailures(current).GetValueOrDefault(step.Id)) &&
                 _store.Get(planId)!.Status == PlanStatus.Blocked)
             {
-                await RecordChangedFilesAsync(planId);
+                await _changedFiles.RecordAsync(planId);
                 return false;
             }
         }

@@ -33,7 +33,7 @@ internal sealed partial class PlanRunner
     {
         string? machine = workspaceOverride ?? step.Machine;
         string? retryRoute = null;
-        if (machine is null && !continuing && HasPriorAttempt(plan.Id, step.Id))
+        if (machine is null && !continuing && _recovery.HasPriorAttempt(plan.Id, step.Id))
         {
             (machine, retryRoute) = await SelectRetryMachineAsync(plan, step, tier, cancellationToken);
 

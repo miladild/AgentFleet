@@ -3,27 +3,6 @@ namespace AgentFleet;
 // What the runner writes down about checks, steps and finished runs.
 internal sealed partial class PlanRunner
 {
-    // The morning question is "what did it change?". When the project is a git repository, the run
-    // log ends with git's own list of changed files. Best effort: never lets a failure here hide how
-    // the run ended.
-    private async Task RecordChangedFilesAsync(string planId)
-    {
-        try
-        {
-            PlanRecord? plan = _store.Get(planId);
-            string? changed = await _tools.ChangedFilesAsync(plan?.WorkingDirectory, CancellationToken.None);
-            if (changed is not null)
-            {
-                _store.AddEvent(planId, null, null, RunEventKind.FilesChanged,
-                    detail: changed.Length == 0 ? "git reports no changed files." : changed);
-            }
-        }
-        catch (Exception exception)
-        {
-            _logger.LogWarning(exception, "Could not list the files changed by plan {PlanId}.", planId);
-        }
-    }
-
     // The outcome class of a check's run, by name, for the check's run-log event. A check that passed without reporting an exit code counts as exit 0.
     private static string CheckOutcomeName(StepCompletion result, bool timedOut) =>
         OutcomeClassifier.Name(CheckOutcomeClass(result, timedOut, textMayTellTimeLimit: false));

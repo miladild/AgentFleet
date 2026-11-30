@@ -1,67 +1,8 @@
 namespace AgentFleet;
 
-// How a run starts, picks up after a restart and ends.
+// How a run starts and ends. Recovery after a restart is in Recovery/InterruptedStepRecovery.cs.
 internal sealed partial class PlanRunner
 {
-    /// <summary>
-    /// What a restart left behind. Returns the plan to carry on with, or null when it is now blocked because a step cannot
-    /// safely be run again.
-    /// </summary>
-    private async Task<PlanRecord?> RecoverInterruptedStepsAsync(string planId, PlanRecord plan, CancellationToken cancellationToken)
-    {
-        // An interrupted worker attempt is reconciled against the hashes captured at staging. Never infer
-        // that an edit is safe from event ordering alone, and never overwrite a conflicting worker copy.
-        PlanStep? unsafeInterrupted = plan.Steps.FirstOrDefault(step => step.Status == StepStatus.Running &&
-            HasUnsyncedInterruptedWorkspace(plan, step));
-        string? recoveryBlock = null;
-        if (unsafeInterrupted is not null)
-        {
-            // The interrupted step's starting state is checked before its worker edits are reconciled, and marked as stopped after.
-            await _startingState.EnterStepAsync(plan, unsafeInterrupted, Math.Max(1, unsafeInterrupted.Attempts), cancellationToken);
-            try
-            {
-                recoveryBlock = await ReconcileInterruptedWorkspaceAsync(plan, unsafeInterrupted, cancellationToken);
-            }
-            finally
-            {
-                _startingState.LeaveStep(planId, unsafeInterrupted.Id);
-            }
-            plan = _store.Get(planId)!;
-        }
-        PlanStep? unsafeReplay = plan.Steps.FirstOrDefault(step => step.Status == StepStatus.Running && (!step.RetrySafe || _options.IsTestsStep(step)) &&
-            HasInterruptedAttempt(plan, step));
-
-        if (recoveryBlock is not null || unsafeReplay is not null)
-        {
-            PlanStep blockedStep = recoveryBlock is not null ? unsafeInterrupted! : unsafeReplay!;
-            string reason = recoveryBlock ?? (_options.IsTestsStep(blockedStep)
-                ? "The tests step was interrupted and its original change baseline is unavailable; review it before retrying."
-                : $"Step {blockedStep.Id} is not marked safe to replay after a backend restart. Its workspace was preserved; review the changes, then approve the plan to continue.");
-            // A step blocked here was not entered by the reconcile above, so its starting state is checked and marked now: a change made
-            // while it is blocked is then noticed when it is retried, and a change made while the runner was down is not charged to it.
-            bool enteredNow = recoveryBlock is null;
-            if (enteredNow)
-            {
-                await _startingState.EnterStepAsync(plan, blockedStep, Math.Max(1, blockedStep.Attempts), cancellationToken);
-            }
-
-            _store.Update(planId, current => current.WithStep(blockedStep.Id, step => step with
-            {
-                Status = StepStatus.Failed,
-                Note = reason
-            }) with { Status = PlanStatus.Blocked });
-            if (enteredNow)
-            {
-                _startingState.LeaveStep(planId, blockedStep.Id);
-            }
-            _parking.AddBlockedEvent(planId, blockedStep, reason);
-            await RecordChangedFilesAsync(planId);
-            return null;
-        }
-
-        return plan;
-    }
-
     /// <summary>Marks the plan running, or resumed, and opens its durable context.</summary>
     private void BeginRun(string planId, PlanRecord plan)
     {

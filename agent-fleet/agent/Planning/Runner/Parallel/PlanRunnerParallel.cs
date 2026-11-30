@@ -130,7 +130,7 @@ internal sealed partial class PlanRunner
                             detail: $"Steps {string.Join(", ", group.Select(candidate => candidate.Id))} are starting concurrently on distinct ready tiers.");
                         if (!await RunParallelGroupAsync(current, group, cancellationToken))
                         {
-                            await RecordChangedFilesAsync(planId);
+                            await _changedFiles.RecordAsync(planId);
                             return (ParallelTurn.EndRun, step);
                         }
 
