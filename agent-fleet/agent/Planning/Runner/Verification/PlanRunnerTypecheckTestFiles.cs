@@ -88,7 +88,7 @@ internal sealed partial class PlanRunner
             string errors = string.Join('\n', lines);
             bool onlyNamed = tests.All(test => named.Any(file => file.Relative.Equals(test.Relative, StringComparison.OrdinalIgnoreCase)) &&
                                                !own.Any(file => file.Relative.Equals(test.Relative, StringComparison.OrdinalIgnoreCase)));
-            StepEventScope testFilesAt = ScopeOf(plan, step, attempt, tier, model, rung, round);
+            StepEventScope testFilesAt = StepEventScope.Of(plan, step, attempt, tier, model, rung, round);
             _store.AddEvent(testFilesAt.PlanId, testFilesAt.Event(TypecheckHintKind,
                 (onlyNamed
                     ? "The failing check names test files this step does not list; type-checked with the project's own compiler options, they report errors:"

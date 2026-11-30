@@ -148,7 +148,7 @@ internal sealed partial class PlanRunner
             return hint;
         }
 
-        StepEventScope repeatAt = ScopeOf(plan, step, attempt, tier, model, rung, round);
+        StepEventScope repeatAt = StepEventScope.Of(plan, step, attempt, tier, model, rung, round);
         _store.AddEvent(repeatAt.PlanId, repeatAt.Event(TypecheckHintKind,
             $"The same type errors were already sent {decision.SentBefore} times in a row and did not change, so they are repeated, not sent again."));
         return null;
@@ -184,7 +184,7 @@ internal sealed partial class PlanRunner
 
             string errors = string.Join('\n', lines);
             string advice = DuplicateMemberAdvice(lines);
-            StepEventScope errorsAt = ScopeOf(plan, step, attempt, tier, model, rung, round);
+            StepEventScope errorsAt = StepEventScope.Of(plan, step, attempt, tier, model, rung, round);
             _store.AddEvent(errorsAt.PlanId, errorsAt.Event(TypecheckHintKind,
                 $"`{TypecheckScriptCommand}` reports errors in this step's files:\n{errors}{advice}"));
             return $"The project's type check (`{TypecheckScriptCommand}`) rejects this step's files. The test run does not type check, " +

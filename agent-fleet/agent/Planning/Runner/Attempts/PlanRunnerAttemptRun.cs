@@ -112,7 +112,7 @@ internal sealed partial class PlanRunner
                 }
                 catch (InvalidOperationException exception) when (exception.Message.StartsWith("Worker workspace unavailable:", StringComparison.OrdinalIgnoreCase))
                 {
-                    StepEventScope failed = ScopeFor(_plan, _step, _attempt, _tier, null, null, _conversation.Rung, _conversation.Round);
+                    StepEventScope failed = StepEventScope.For(_plan, _step, _attempt, _tier, null, null, _conversation.Rung, _conversation.Round);
                     _runner._store.AddEvent(failed.PlanId, failed.Event(RunEventKind.AttemptStarted, exception.Message));
                     return new ModelAttemptResult(_step.Id, string.Empty, exception.Message, ShouldVerify: false,
                         WorkspaceFailure: exception.Message,
@@ -126,7 +126,7 @@ internal sealed partial class PlanRunner
 
             // Climbing to the hub is the decision of the repair ladder (see RunStepAsync), passed in as the model machine.
             _modelMachine = _modelMachineOverride ?? ModelMachineFor(_runner._services.Mode?.Mode, _step.Machine, _machine, fallbackHub);
-            if (_runner.IsTestsStep(_step))
+            if (_runner._options.IsTestsStep(_step))
             {
                 TestsWriterRoute writer = _runner.RouteTestsWriter(_plan, _step, fallbackHub);
                 _modelMachine = writer.ModelMachine;
@@ -146,7 +146,7 @@ internal sealed partial class PlanRunner
         private void RecordStart()
         {
             _runner._hubMode.BeforeAttempt(_plan.Id, _step.Id, _attempt);
-            _at = ScopeFor(_plan, _step, _attempt, _tier, _modelMachine, _machine, _conversation.Rung, _conversation.Round);
+            _at = StepEventScope.For(_plan, _step, _attempt, _tier, _modelMachine, _machine, _conversation.Rung, _conversation.Round);
             _runner._store.AddEvent(_at.PlanId, _at.Event(RunEventKind.AttemptStarted, _attemptDetail) with { Node = _modelMachine });
 
             _stopwatch = System.Diagnostics.Stopwatch.StartNew();

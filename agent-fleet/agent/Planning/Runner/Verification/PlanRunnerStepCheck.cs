@@ -34,10 +34,10 @@ internal sealed partial class PlanRunner
             if (isFinalValidation)
             {
                 string snapshot = model.Workspace?.SnapshotId() ?? "unavailable";
-                StepEventScope finalAt = ScopeOf(plan, step, attempt, tier, model, rung, round);
+                StepEventScope finalAt = StepEventScope.Of(plan, step, attempt, tier, model, rung, round);
                 _store.AddEvent(finalAt.PlanId, finalAt.Event(RunEventKind.FinalValidationStarted,
                         $"Runner is executing the approved final check: `{step.Verify}` on source snapshot `{snapshot}`.")
-                    with { Node = ViaNode(model.Summary) });
+                    with { Node = RunText.ViaNode(model.Summary) });
             }
 
             // A check that cannot run or finish, or a machine without the project's own dependencies, is repaired here and

@@ -162,13 +162,4 @@ internal sealed partial class PlanRunner
             _logger.LogWarning(exception, "A plan notice could not be handed over.");
         }
     }
-
-    /// <summary>
-    /// The events that count for a step since it was last retried: the user's approval of the plan again (every step starts
-    /// afresh) or a retry of this step alone (see FleetPlanStore.RetryStep). A retry of another step leaves it alone.
-    /// </summary>
-    private static int RetryBoundary(PlanRunEvent[] events, int stepId) =>
-        Array.FindLastIndex(events, runEvent =>
-            (runEvent.Kind == RunEventKind.RetryApproved && (runEvent.StepId is null || runEvent.StepId == stepId)) ||
-            (runEvent.Kind == RunEventKind.StepRetried && runEvent.StepId == stepId));
 }

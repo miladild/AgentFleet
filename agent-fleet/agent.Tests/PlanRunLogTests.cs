@@ -296,7 +296,7 @@ public sealed class PlanRunLogTests : PlanTestBase
     [Fact]
     public void The_router_footer_names_the_machine()
     {
-        Assert.Equal("worker1", PlanRunner.ViaNode("Done.\n\n_— via worker1_"));
-        Assert.Null(PlanRunner.ViaNode("Done."));
+        Assert.Equal("worker1", RunText.ViaNode("Done.\n\n_— via worker1_"));
+        Assert.Null(RunText.ViaNode("Done."));
     }
 }

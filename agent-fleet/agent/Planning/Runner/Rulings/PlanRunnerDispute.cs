@@ -34,15 +34,15 @@ internal sealed partial class PlanRunner
     private void RecordDispute(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model, int rung, int round,
         TestDisputeCall dispute)
     {
-        StepEventScope at = ScopeOf(plan, step, attempt, tier, model, rung, round);
-        _store.AddEvent(at.PlanId, at.Event(RunEventKind.TestDisputed, Cut($"Tests: {dispute.Tests}. Reason: {dispute.Reason}", 1000)));
+        StepEventScope at = StepEventScope.Of(plan, step, attempt, tier, model, rung, round);
+        _store.AddEvent(at.PlanId, at.Event(RunEventKind.TestDisputed, RunText.Cut($"Tests: {dispute.Tests}. Reason: {dispute.Reason}", 1000)));
     }
 
     private void RecordRuling(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model, int rung, int round,
         string verdict, string detail, string? node = null)
     {
-        StepEventScope at = ScopeOf(plan, step, attempt, tier, model, rung, round);
-        _store.AddEvent(at.PlanId, at.Event(RunEventKind.TestRuling, Cut(detail, FleetPlanStore.MaxRulingDetailCharacters))
+        StepEventScope at = StepEventScope.Of(plan, step, attempt, tier, model, rung, round);
+        _store.AddEvent(at.PlanId, at.Event(RunEventKind.TestRuling, RunText.Cut(detail, FleetPlanStore.MaxRulingDetailCharacters))
             with { Node = node ?? model.ModelNode ?? model.Machine, FailureClass = verdict });
     }
 
@@ -51,12 +51,12 @@ internal sealed partial class PlanRunner
     {
         PlanRecord latest = _store.Get(plan.Id) ?? plan;
         IReadOnlyList<TestFileText> frozen = ReadFrozenTestFiles(latest);
-        PlanRunEvent[] earlierRulings = StepEventsSinceRetry(plan.Id, step.Id).Where(runEvent => runEvent.Kind == RunEventKind.TestRuling).ToArray();
+        PlanRunEvent[] earlierRulings = _store.StepEventsSinceRetry(plan.Id, step.Id).Where(runEvent => runEvent.Kind == RunEventKind.TestRuling).ToArray();
         int rulingsMade = earlierRulings.Count(runEvent => runEvent.FailureClass is TestWrongClass or CodeWrongClass) +
             (CarriedRulingNote(plan.Id, step.Id) is not null && !earlierRulings.Any(runEvent => runEvent.FailureClass is CodeWrongClass) ? 1 : 0);
         TestDisputeCall? dispute = model.Dispute;
         int unresolvedAsks = earlierRulings.Count(runEvent => runEvent.FailureClass is NoVerdictClass or RefusedClass);
-        TestRulingDue due = TestDispute.Evaluate(_options.TestFirst == TestFirstMode.On, !IsTestsStep(step), latest.FrozenTests is { Count: > 0 },
+        TestRulingDue due = TestDispute.Evaluate(_options.TestFirst == TestFirstMode.On, !_options.IsTestsStep(step), latest.FrozenTests is { Count: > 0 },
             dispute is not null, rulingsMade, unresolvedAsks, checkOutput, frozen);
         if (dispute is null || !due.Due)
         {
@@ -114,7 +114,7 @@ internal sealed partial class PlanRunner
             case TestRulingKind.CodeWrong:
                 string note = $"An independent model read the disputed test and found it right: {verdict.Paragraph}";
                 RecordRuling(plan, step, attempt, tier, model, rung, round, CodeWrongClass,
-                    $"The ruler ({ruler}) found the test right: {Summarize(verdict.Paragraph)}{RulingFailureText(checkOutput)}{RulingNoteMarker}{note}", ruler);
+                    $"The ruler ({ruler}) found the test right: {RunText.Summarize(verdict.Paragraph)}{RulingFailureText(checkOutput)}{RulingNoteMarker}{note}", ruler);
                 return new TestRulingOutcome(note, false);
             case TestRulingKind.TestWrong:
                 return ApplyCorrection(latest, step, attempt, tier, model, rung, round, verdict, frozen, items, ruler);
@@ -191,7 +191,7 @@ internal sealed partial class PlanRunner
     private void RecordRulerTiming(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model, int rung, int round,
         string ruler, string text)
     {
-        StepEventScope at = ScopeOf(plan, step, attempt, tier, model, rung, round);
+        StepEventScope at = StepEventScope.Of(plan, step, attempt, tier, model, rung, round);
         _store.AddEvent(at.PlanId, at.Event(RulerTimingEvent, text) with { Node = ruler });
     }
 
@@ -355,7 +355,7 @@ internal sealed partial class PlanRunner
 
         // The hashes come first in the detail, so a cut for length takes only the diff at its end.
         // The relaxed encoder keeps the changed lines readable in the log (a plus sign is not written as an escape).
-        string detail = JsonSerializer.Serialize(new { verdict = TestWrongClass, ruler, files = amended, diff = Cut(diff.ToString().TrimEnd(), 3000) },
+        string detail = JsonSerializer.Serialize(new { verdict = TestWrongClass, ruler, files = amended, diff = RunText.Cut(diff.ToString().TrimEnd(), 3000) },
             new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
         RecordRuling(plan, step, attempt, tier, model, rung, round, TestWrongClass, detail, ruler);
         string names = string.Join(", ", verdict.Files.Select(file => file.Path));
@@ -412,7 +412,7 @@ internal sealed partial class PlanRunner
     // null. Same evaluation as a ruling, without the setting and the ruling count, which are the caller's concern.
     private string? SuspectTestNames(PlanRecord plan, PlanStep step, string? lastCheckOutput)
     {
-        PlanRunEvent[] earlier = StepEventsSinceRetry(plan.Id, step.Id);
+        PlanRunEvent[] earlier = _store.StepEventsSinceRetry(plan.Id, step.Id);
         if (!earlier.Any(runEvent => runEvent.Kind == RunEventKind.TestDisputed) ||
             earlier.Any(runEvent => runEvent.Kind == RunEventKind.TestRuling && runEvent.FailureClass is TestWrongClass or CodeWrongClass))
         {
@@ -429,6 +429,4 @@ internal sealed partial class PlanRunner
 
         return string.Join(", ", TestDispute.FailingItems(lastCheckOutput).Take(5));
     }
-
-    internal static string Cut(string text, int limit) => text.Length <= limit ? text : text[..limit];
 }

@@ -133,47 +133,15 @@ internal sealed partial class PlanRunner
             FilesKnown: model.WorkBefore is not null, model.EditToolCalled));
     }
 
-    /// <summary>The project files a model call changed (paths inside the project) and the project as it stands after it.</summary>
-    /// <param name="After">The changed and new files now, for a checkpoint; null when git could not tell.</param>
-    internal sealed record WorkChange(IReadOnlyList<string> Files, PlanTools.WorkSnapshot? After);
-
-    // The files git sees as changed or new before the call against the same files after it, and the ones it deleted. Empty
-    // when git could not tell (see PlanTools.SnapshotWorkAsync).
-    private async Task<WorkChange> ChangedFilesSinceAsync(PlanRecord plan, PlanTools.WorkSnapshot? before, CancellationToken cancellationToken)
-    {
-        if (before is null) return new WorkChange([], null);
-        PlanRecord fresh = _store.Get(plan.Id) ?? plan;
-        PlanTools.WorkSnapshot? after = await _tools.SnapshotWorkAsync(fresh, cancellationToken);
-        if (after is null) return new WorkChange([], null);
-
-        StringComparer comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-        string[] paths = before.Files.Keys.Concat(after.Files.Keys).Distinct(comparer).ToArray();
-        string[] files = paths
-            .Where(path =>
-                !before.Files.TryGetValue(path, out byte[]? previous) ||
-                !after.Files.TryGetValue(path, out byte[]? current) ||
-                !previous.AsSpan().SequenceEqual(current))
-            .Concat(after.Deleted.Where(path => !before.Deleted.Contains(path)))
-            .Distinct(comparer)
-            .Select(path => string.IsNullOrWhiteSpace(fresh.WorkingDirectory)
-                ? path
-                : Path.GetRelativePath(fresh.WorkingDirectory, path).Replace('\\', '/'))
-            .Order(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-        return new WorkChange(files, after);
-    }
-
     private int CountClassifiedRounds(string planId, int stepId, FailureClass failureClass)
     {
-        PlanRunEvent[] events = (_store.Get(planId)?.Events ?? []).ToArray();
-        return events.Skip(RetryBoundary(events, stepId) + 1).Count(runEvent => runEvent.StepId == stepId &&
+        return _store.StepEventsSinceRetry(planId, stepId).Count(runEvent => runEvent.StepId == stepId &&
             runEvent.Kind == RunEventKind.RoundClassified &&
             string.Equals(runEvent.FailureClass, failureClass.ToString(), StringComparison.Ordinal));
     }
 
     private int CountWaitingEvents(string planId, int stepId)
     {
-        PlanRunEvent[] events = (_store.Get(planId)?.Events ?? []).ToArray();
-        return events.Skip(RetryBoundary(events, stepId) + 1).Count(runEvent => runEvent.StepId == stepId && runEvent.Kind == RunEventKind.Waiting);
+        return _store.StepEventsSinceRetry(planId, stepId).Count(runEvent => runEvent.StepId == stepId && runEvent.Kind == RunEventKind.Waiting);
     }
 }

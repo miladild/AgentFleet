@@ -336,10 +336,10 @@ public sealed partial class PlanRunnerTests : PlanTestBase
     [Fact]
     public void The_closing_sentence_becomes_the_note_without_the_via_footer_on_one_line_and_capped()
     {
-        Assert.Equal("Made it.", PlanRunner.Summarize("Made it.\n\n_— via hub_"));
-        Assert.Equal("a b", PlanRunner.Summarize("a\nb"));
-        Assert.Equal(string.Empty, PlanRunner.Summarize(string.Empty));
-        string capped = PlanRunner.Summarize(new string('x', 500));
+        Assert.Equal("Made it.", RunText.Summarize("Made it.\n\n_— via hub_"));
+        Assert.Equal("a b", RunText.Summarize("a\nb"));
+        Assert.Equal(string.Empty, RunText.Summarize(string.Empty));
+        string capped = RunText.Summarize(new string('x', 500));
         Assert.True(capped.Length <= 303);
         Assert.EndsWith("...", capped);
     }

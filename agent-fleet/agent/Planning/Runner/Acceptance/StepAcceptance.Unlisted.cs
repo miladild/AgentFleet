@@ -25,7 +25,7 @@ internal sealed partial class StepAcceptance
     /// </summary>
     private IReadOnlyList<string> UnlistedNewFiles(PlanRecord plan, PlanStep step, bool isFinalValidation)
     {
-        if (IsTestsStep(step) || string.IsNullOrWhiteSpace(plan.WorkingDirectory))
+        if (_options.IsTestsStep(step) || string.IsNullOrWhiteSpace(plan.WorkingDirectory))
         {
             return [];
         }
@@ -33,7 +33,7 @@ internal sealed partial class StepAcceptance
         // The final check of a longer plan only validates, and running it may leave files of its own, so it is asked about nothing
         // except a file no check or tool writes on purpose.
         bool onlyShellArtifacts = isFinalValidation && plan.Steps.Count > 1;
-        return StrayFiles(plan, step, int.MaxValue)
+        return _baselines.StrayFiles(plan, step, int.MaxValue)
             .Where(file => !RepairLadder.IsIncidentalFile(file) && !UnlistedFileRules.IsFleetOrDependencyPath(file) && (!onlyShellArtifacts || UnlistedFileRules.IsShellRedirectArtifact(file)))
             .Select(file => file.Replace('\\', '/'))
             .ToArray();
@@ -73,14 +73,14 @@ internal sealed partial class StepAcceptance
     /// passing check is not sent back for them. It runs where the check ran: the worker's copy when the step had a worker.
     /// </summary>
     internal async Task RemoveCheckLeftoversAsync(PlanRecord plan, PlanStep step, IReadOnlyList<string>? before, int attempt, string tier,
-        PlanRunner.ModelAttemptResult model, int rung, int round, CancellationToken cancellationToken)
+        ModelAttemptResult model, int rung, int round, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(plan.WorkingDirectory))
         {
             return;
         }
 
-        StepEventScope at = PlanRunner.ScopeOf(plan, step, attempt, tier, model, rung, round);
+        StepEventScope at = StepEventScope.Of(plan, step, attempt, tier, model, rung, round);
         LeftoverRemoval removal = await _tools.RemoveTestRunLeftoversAsync(plan.WorkingDirectory, before, _baselines.FilesToCreate(plan, step) ?? [], cancellationToken);
         if (removal.Removed.Count == 0)
         {
@@ -88,14 +88,14 @@ internal sealed partial class StepAcceptance
             if (removal.Skipped is { } reason && (before is not null || Directory.Exists(Path.Combine(plan.WorkingDirectory, ".git"))))
             {
                 // Said in the run log, so files left in the project can be explained afterwards.
-                Record(at, RunEventKind.LeftoversSkipped, $"The runner did not remove any files a test run created: {reason}");
+                _events.Record(at, RunEventKind.LeftoversSkipped, $"The runner did not remove any files a test run created: {reason}");
             }
 
             return;
         }
 
         _leftoversRemoved.AddOrUpdate($"{plan.Id}:{step.Id}", removal.Removed, (_, earlier) => [.. earlier, .. removal.Removed]);
-        Record(at, RunEventKind.LeftoversRemoved,
+        _events.Record(at, RunEventKind.LeftoversRemoved,
             $"A test run created files the plan does not name, and the runner removed them: {UnlistedNames(removal.Removed)}.", removal.Removed);
     }
 

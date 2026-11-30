@@ -286,4 +286,30 @@ internal sealed partial class PlanTools
 
     // A path as the restore report shows it: relative to the project, with forward slashes.
     private static string ShownPath(string workingDirectory, string path) => RelativeTo(workingDirectory, path).Replace('\\', '/');
+
+    // The files git sees as changed or new before the call against the same files after it, and the ones it deleted. Empty
+    // when git could not tell (see PlanTools.SnapshotWorkAsync).
+    internal async Task<WorkChange> ChangedFilesSinceAsync(PlanRecord plan, PlanTools.WorkSnapshot? before, CancellationToken cancellationToken)
+    {
+        if (before is null) return new WorkChange([], null);
+        PlanRecord fresh = _store.Get(plan.Id) ?? plan;
+        PlanTools.WorkSnapshot? after = await SnapshotWorkAsync(fresh, cancellationToken);
+        if (after is null) return new WorkChange([], null);
+
+        StringComparer comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        string[] paths = before.Files.Keys.Concat(after.Files.Keys).Distinct(comparer).ToArray();
+        string[] files = paths
+            .Where(path =>
+                !before.Files.TryGetValue(path, out byte[]? previous) ||
+                !after.Files.TryGetValue(path, out byte[]? current) ||
+                !previous.AsSpan().SequenceEqual(current))
+            .Concat(after.Deleted.Where(path => !before.Deleted.Contains(path)))
+            .Distinct(comparer)
+            .Select(path => string.IsNullOrWhiteSpace(fresh.WorkingDirectory)
+                ? path
+                : Path.GetRelativePath(fresh.WorkingDirectory, path).Replace('\\', '/'))
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        return new WorkChange(files, after);
+    }
 }

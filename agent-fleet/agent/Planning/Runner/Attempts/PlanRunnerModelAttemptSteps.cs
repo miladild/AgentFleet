@@ -81,7 +81,7 @@ internal sealed partial class PlanRunner
         if (!(_store.Get(plan.Id)?.Events ?? []).Any(runEvent =>
                 runEvent.Kind == WebLookupOfferedEvent && runEvent.StepId == step.Id && runEvent.Attempt == attempt))
         {
-            StepEventScope offeredAt = ScopeFor(plan, step, attempt, tier, modelMachine, machine, conversation.Rung, conversation.Round);
+            StepEventScope offeredAt = StepEventScope.For(plan, step, attempt, tier, modelMachine, machine, conversation.Rung, conversation.Round);
             _store.AddEvent(offeredAt.PlanId, offeredAt.Event(WebLookupOfferedEvent,
                     "web_search and web_fetch are offered to the step's model from this round, because its check keeps failing.")
                 with { Node = machine });
@@ -102,7 +102,7 @@ internal sealed partial class PlanRunner
         }
 
         // The brief is read by the prompt providers, so what a tests step adds to it has to be in the data they get.
-        string? stepBrief = IsTestsStep(step) ? PlanTestsStepPrompt.Append(conversation.Brief, plan.Requirements) : conversation.Brief;
+        string? stepBrief = _options.IsTestsStep(step) ? PlanTestsStepPrompt.Append(conversation.Brief, plan.Requirements) : conversation.Brief;
         // A brief with the packet shows what the check printed, so the prompt does not print it above the brief as well.
         if (conversation.BriefIsPacket && webOffered)
         {
@@ -135,7 +135,7 @@ internal sealed partial class PlanRunner
     private ModelAttemptResult SucceededAttempt(PlanStep step, StepAgentReply reply, string summary, string? machine, string? modelMachine,
         IWorkerWorkspaceSession? worker, PlanTools.WorkSnapshot? work, bool disputeOffered) =>
         new(step.Id, summary, null, ShouldVerify: true, Workspace: worker, Machine: machine,
-            ModelNode: modelMachine ?? ViaNode(summary) ?? _services.Journal?.ActualNode, ToolCalls: reply.ToolCalls,
+            ModelNode: modelMachine ?? RunText.ViaNode(summary) ?? _services.Journal?.ActualNode, ToolCalls: reply.ToolCalls,
             EditToolCalled: reply.EditToolCalled, LoopGuardNotes: reply.LoopGuardNotes, WorkBefore: work,
             Blocker: CheckAudit.BlockerFrom(reply),
             Dispute: disputeOffered ? TestDispute.DisputeFrom(reply) : null);

@@ -25,7 +25,7 @@ internal sealed partial class PlanRunner
 
     private async Task<string?> ParallelFallbackReasonAsync(PlanRecord plan, IReadOnlyList<PlanStep> steps, CancellationToken cancellationToken)
     {
-        if (steps.Any(IsTestsStep)) return "tests steps need an isolated step-start change baseline";
+        if (steps.Any(_options.IsTestsStep)) return "tests steps need an isolated step-start change baseline";
         if (_services.Workers is not null)
         {
             return "worker workspaces sync each completed step to the shared project before the next one starts";
@@ -282,7 +282,7 @@ internal sealed partial class PlanRunner
         List<PlanStep> failedSteps, CancellationToken cancellationToken)
     {
         FailureClass failureClass = (await RecordRoundClassifiedAsync(plan, step, 1, attempt, attempt.Failure ?? string.Empty,
-            passed: false, (await ChangedFilesSinceAsync(plan, attempt.WorkBefore, cancellationToken)).Files, RepairLadder.RequestedTierRung)).Class;
+            passed: false, (await _tools.ChangedFilesSinceAsync(plan, attempt.WorkBefore, cancellationToken)).Files, RepairLadder.RequestedTierRung)).Class;
         if (attempt.WorkspaceFailure is { } workspaceFailure)
         {
             await RecoverWorkspaceStagingFailureAsync(plan, step, attempt, workspaceFailure, retry, failedSteps, cancellationToken);
@@ -334,7 +334,7 @@ internal sealed partial class PlanRunner
             int waitNumber = CountWaitingEvents(plan.Id, step.Id) + 1;
             TimeSpan delay = DelayWithinRunDeadline(plan, _clock.TransientDelay(waitNumber - 1));
             _store.AddEvent(plan.Id, step.Id, 1, RunEventKind.Waiting, step.Tier, node: attempt.Machine,
-                detail: $"Worker staging failed before model tools or edits ({Summarize(workspaceFailure)}). Waiting {Duration(delay)} (wait {waitNumber}) before retrying; this does not count as an attempt.",
+                detail: $"Worker staging failed before model tools or edits ({RunText.Summarize(workspaceFailure)}). Waiting {Duration(delay)} (wait {waitNumber}) before retrying; this does not count as an attempt.",
                 workspaceNode: attempt.Machine);
             await DelayBeforeRetryAsync(delay, cancellationToken);
             retry.Add((step.Id, workspaceFailure, 1, null, null, attempt.Session));
@@ -365,7 +365,7 @@ internal sealed partial class PlanRunner
 
                 TimeSpan delay = DelayWithinRunDeadline(plan, TimeSpan.FromSeconds(20 * unknownFailures));
                 _store.AddEvent(plan.Id, step.Id, 1, RunEventKind.Waiting, step.Tier, node: attempt.ModelNode,
-                    detail: $"Unknown failure on {attempt.ModelNode ?? "the selected model machine"}: {Summarize(attempt.Failure ?? "unknown failure")}. Waiting at least {Duration(delay)} (unknown failure {unknownFailures} of 5) before retrying; this does not count as an attempt.",
+                    detail: $"Unknown failure on {attempt.ModelNode ?? "the selected model machine"}: {RunText.Summarize(attempt.Failure ?? "unknown failure")}. Waiting at least {Duration(delay)} (unknown failure {unknownFailures} of 5) before retrying; this does not count as an attempt.",
                     modelNode: attempt.ModelNode, workspaceNode: attempt.Machine);
                 await DelayBeforeRetryAsync(delay, cancellationToken);
             }
@@ -394,17 +394,17 @@ internal sealed partial class PlanRunner
         List<PlanStep> failedSteps, CancellationToken cancellationToken)
     {
         StepCompletion check = await _tools.TryCompleteStepAsync(
-            plan.Id, step.Id, Summarize(attempt.Summary), cancellationToken, FilesToCreate(plan, step));
-        long? verification = RecordCheck(plan, step, 1, check, ViaNode(attempt.Summary));
+            plan.Id, step.Id, RunText.Summarize(attempt.Summary), cancellationToken, FilesToCreate(plan, step));
+        long? verification = RecordCheck(plan, step, 1, check, RunText.ViaNode(attempt.Summary));
         await RecordRoundClassifiedAsync(plan, step, 1, attempt, check.Output ?? check.Message, check.Done,
-            (await ChangedFilesSinceAsync(plan, attempt.WorkBefore, cancellationToken)).Files, RepairLadder.RequestedTierRung, round: 1);
+            (await _tools.ChangedFilesSinceAsync(plan, attempt.WorkBefore, cancellationToken)).Files, RepairLadder.RequestedTierRung, round: 1);
         if (check.Done)
         {
             _store.AddEvent(plan.Id, step.Id, 1, RunEventKind.CheckPassed, step.Tier,
                 detail: step.Verify is null ? "No automatic check for this step." : $"`{step.Verify}` passed.");
             _store.AddEvent(plan.Id, step.Id, 1, RunEventKind.StepDone, step.Tier,
                 detail: StepDoneDetail(plan, step, 1, check.Restored, allowReview: false));
-            RecordStepDone(plan, step, verification, ViaNode(attempt.Summary));
+            RecordStepDone(plan, step, verification, RunText.ViaNode(attempt.Summary));
             // After the step-done note: the note reads the stray files from the starting state.
             _baselines.Forget(plan.Id, step.Id);
             return;
@@ -413,7 +413,7 @@ internal sealed partial class PlanRunner
         string failure = WithStrayNote(plan, step, check.Output ?? check.Message);
         if (EnvironmentBlockReason(failure) is { } environmentReason)
         {
-            ParkForEnvironment(plan, step, 1, step.Tier, ViaNode(attempt.Summary), failure, environmentReason);
+            ParkForEnvironment(plan, step, 1, step.Tier, RunText.ViaNode(attempt.Summary), failure, environmentReason);
             failedSteps.Add(step);
         }
         else

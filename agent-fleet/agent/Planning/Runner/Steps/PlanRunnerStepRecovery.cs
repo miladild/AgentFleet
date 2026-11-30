@@ -42,7 +42,7 @@ internal sealed partial class PlanRunner
             {
                 routing.WorkspaceOverride = alternate;
                 (plan, step) = KeepReplacementMachine(plan, step, alternate);
-                StepEventScope routedAt = ScopeFor(plan, step, attempt, tier, null, alternate, rung, round);
+                StepEventScope routedAt = StepEventScope.For(plan, step, attempt, tier, null, alternate, rung, round);
                 _store.AddEvent(routedAt.PlanId, routedAt.Event(RunEventKind.RecoveryRouted, $"Worker staging failed before model tools or edits. {detail}")
                     with { Node = null });
                 return (true, plan, step);
@@ -52,9 +52,9 @@ internal sealed partial class PlanRunner
             int waitNumber = ++routing.Waits;
             TimeSpan delay = _clock.TransientDelay(waitNumber - 1);
             delay = DelayWithinRunDeadline(plan, delay);
-            StepEventScope waitAt = ScopeFor(plan, step, attempt, tier, null, model.Machine, rung, round);
+            StepEventScope waitAt = StepEventScope.For(plan, step, attempt, tier, null, model.Machine, rung, round);
             _store.AddEvent(waitAt.PlanId, waitAt.Event(RunEventKind.Waiting,
-                $"Worker staging failed before model tools or edits ({Summarize(workspaceFailure)}). {detail} Waiting {Duration(delay)} (wait {waitNumber}) before retrying; this does not count as a model attempt."));
+                $"Worker staging failed before model tools or edits ({RunText.Summarize(workspaceFailure)}). {detail} Waiting {Duration(delay)} (wait {waitNumber}) before retrying; this does not count as a model attempt."));
             await DelayBeforeRetryAsync(delay, cancellationToken);
             routing.FailedWorkspaces.Clear();
             return (true, plan, step);
@@ -98,9 +98,9 @@ internal sealed partial class PlanRunner
         {
             TimeSpan delay = DelayWithinRunDeadline(plan, TimeSpan.FromSeconds(20 * unknownFailures));
             string failedNode = model.ModelNode ?? "the selected model machine";
-            StepEventScope unknownAt = ScopeOf(plan, step, attempt, tier, model, rung, round);
+            StepEventScope unknownAt = StepEventScope.Of(plan, step, attempt, tier, model, rung, round);
             _store.AddEvent(unknownAt.PlanId, unknownAt.Event(RunEventKind.Waiting,
-                    $"Unknown failure on {failedNode}: {Summarize(model.Failure ?? "unknown failure")}. Waiting at least {Duration(delay)} (unknown failure {unknownFailures} of 5) before retrying; this does not count as an attempt.")
+                    $"Unknown failure on {failedNode}: {RunText.Summarize(model.Failure ?? "unknown failure")}. Waiting at least {Duration(delay)} (unknown failure {unknownFailures} of 5) before retrying; this does not count as an attempt.")
                 with { Node = model.ModelNode });
             await DelayBeforeRetryAsync(delay, cancellationToken);
             routing.FailedModels.Clear();

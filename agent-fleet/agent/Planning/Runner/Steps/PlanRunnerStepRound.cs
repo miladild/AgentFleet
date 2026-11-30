@@ -19,11 +19,11 @@ internal sealed partial class PlanRunner
         if (conversation.HasHistory)
         {
             string repairMessage = BuildRepairMessage(plan, step, lastFailure, round, lastRound, handover, rollback, answering);
-            if (IsTestsStep(step)) repairMessage = PlanTestsStepPrompt.Append(repairMessage, plan.Requirements);
+            if (_options.IsTestsStep(step)) repairMessage = PlanTestsStepPrompt.Append(repairMessage, plan.Requirements);
             return (repairMessage, null, false);
         }
 
-        if (RepairMessages.Brief(StepEventsSinceRetry(plan.Id, step.Id),
+        if (RepairMessages.Brief(_store.StepEventsSinceRetry(plan.Id, step.Id),
                 SmallWindow(ContextWindowOf(answering, step.Tier)) ? RepairMessages.SmallWindowRounds : RepairMessages.BriefRounds)
             is not { Length: > 0 } earlierRounds)
         {

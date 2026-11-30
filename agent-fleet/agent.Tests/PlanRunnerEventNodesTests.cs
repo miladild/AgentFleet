@@ -1,5 +1,3 @@
-using System.Reflection;
-
 namespace AgentFleet.Tests;
 
 // Pins the node fields of a step round's run-log event when the model has no machine of its own: the node is the workspace's
@@ -10,11 +8,8 @@ public sealed partial class PlanRunnerTests
     public void A_round_event_with_no_model_node_logs_the_workspace_worker_as_its_node_and_workspace_node()
     {
         PlanRecord plan = NewPlan(Step("build the feature"));
-        PlanRunner runner = Runner(Agent(), Pass);
         var scope = new StepEventScope(plan.Id, plan.Steps[0].Id, 2, "standard", ModelNode: null, WorkspaceNode: "worker-a", Rung: 1, Round: 1);
-        MethodInfo record = typeof(PlanRunner).GetMethod("Record", BindingFlags.Instance | BindingFlags.NonPublic)!;
-
-        record.Invoke(runner, [scope, RunEventKind.RecoveryRouted, "Worker staging failed before model tools or edits.", null]);
+        new StepRoundLog(Store).Record(scope, RunEventKind.RecoveryRouted, "Worker staging failed before model tools or edits.");
 
         PlanRunEvent logged = Assert.Single(Store.Get(plan.Id)!.Events!, runEvent => runEvent.Kind == RunEventKind.RecoveryRouted);
         Assert.Equal(plan.Steps[0].Id, logged.StepId);

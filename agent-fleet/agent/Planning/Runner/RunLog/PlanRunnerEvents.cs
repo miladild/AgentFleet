@@ -1,5 +1,3 @@
-using System.Text.RegularExpressions;
-
 namespace AgentFleet;
 
 // What the runner writes down about checks, steps and finished runs.
@@ -75,41 +73,4 @@ internal sealed partial class PlanRunner
 
     private void RecordStepDone(PlanRecord plan, PlanStep step, long? verificationEventId, string? node) =>
         _contexts.StepDone(plan, step, verificationEventId, node);
-
-    // The run-log scope of a step round, from the attempt's model result: its model node and the workspace's machine.
-    internal static StepEventScope ScopeOf(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model, int rung, int round) =>
-        ScopeFor(plan, step, attempt, tier, model.ModelNode, model.Machine, rung, round);
-
-    // The run-log scope of a step round from its two nodes: the model's machine and the workspace's machine, either of which may be null.
-    private static StepEventScope ScopeFor(PlanRecord plan, PlanStep step, int attempt, string tier, string? modelNode, string? workspaceNode,
-        int rung, int round) =>
-        new(plan.Id, step.Id, attempt, tier, modelNode, workspaceNode, rung, round);
-
-    // Appends a run-log event for a step round. The node is the model's machine, else the workspace's.
-    private void Record(StepEventScope at, string kind, string detail, IReadOnlyList<string>? changedFiles = null) =>
-        _store.AddEvent(at.PlanId, at.Event(kind, detail) with { ChangedFiles = changedFiles });
-
-    // Whether the one extra round of this kind already ran for the step in this attempt.
-    private bool Written(PlanRecord plan, PlanStep step, int attempt, string kind) =>
-        (_store.Get(plan.Id)?.Events ?? []).Any(runEvent =>
-            runEvent.Kind == kind && runEvent.StepId == step.Id && runEvent.Attempt == attempt);
-
-    // The model's closing sentence becomes the step's note. The router appends a "via <node>"
-    // footer to every answer; that is not part of what was done.
-    internal static string Summarize(string text)
-    {
-        string cleaned = ViaFooter().Replace(text ?? string.Empty, string.Empty).Trim();
-        string oneLine = string.Join(' ', cleaned.Split(LineBreaks, StringSplitOptions.RemoveEmptyEntries)).Trim();
-        return oneLine.Length <= 300 ? oneLine : oneLine[..300].TrimEnd() + "...";
-    }
-
-    // The machine that answered, from the router's "via <node>" footer.
-    internal static string? ViaNode(string? text)
-    {
-        Match match = ViaFooter().Match(text ?? string.Empty);
-        return match.Success ? match.Groups["node"].Value : null;
-    }
-
-    [GeneratedRegex(@"\s*_?[—-]\s*via (?<node>[a-z0-9-]+)_?\s*$", RegexOptions.IgnoreCase)]
-    private static partial Regex ViaFooter();
 }

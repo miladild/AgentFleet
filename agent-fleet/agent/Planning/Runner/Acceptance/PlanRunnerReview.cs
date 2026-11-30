@@ -26,7 +26,7 @@ internal sealed partial class PlanRunner
         {
             if (hubModeReason is not null)
                 detail = $"{detail} {hubModeReason}";
-            StepEventScope reviewAt = ScopeFor(plan, step, attempt, tier, null, null, rung, round);
+            StepEventScope reviewAt = StepEventScope.For(plan, step, attempt, tier, null, null, rung, round);
             _store.AddEvent(reviewAt.PlanId, reviewAt.Event(RunEventKind.StepReview, detail) with { Node = node, FailureClass = failureClass });
         }
 
@@ -74,13 +74,13 @@ internal sealed partial class PlanRunner
         switch (verdict.Kind)
         {
             case ReviewKind.Pass:
-                Note($"Reviewed by {reviewer}, which did not write the code: passed. {Summarize(verdict.Text)}".TrimEnd(), "Passed", reviewer);
+                Note($"Reviewed by {reviewer}, which did not write the code: passed. {RunText.Summarize(verdict.Text)}".TrimEnd(), "Passed", reviewer);
                 return null;
             case ReviewKind.Fail:
-                Note($"Reviewed by {reviewer}, which did not write the code: the step's requirements are not met. {Summarize(verdict.Text)}", "Failed", reviewer);
+                Note($"Reviewed by {reviewer}, which did not write the code: the step's requirements are not met. {RunText.Summarize(verdict.Text)}", "Failed", reviewer);
                 return verdict.Text.Length > 0 ? verdict.Text : "The reviewer did not say what is missing; read the step's text again and check each requirement against the code and the tests.";
             default:
-                Note($"The reviewer ({reviewer}) gave no PASS or FAIL: {Summarize(reply.Text)} The step is accepted on its check.", "NoVerdict", reviewer);
+                Note($"The reviewer ({reviewer}) gave no PASS or FAIL: {RunText.Summarize(reply.Text)} The step is accepted on its check.", "NoVerdict", reviewer);
                 return null;
         }
     }

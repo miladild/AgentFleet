@@ -95,31 +95,6 @@ internal sealed partial class PlanRunner
         return new StepBaseline(StepBaselines.FingerprintOf(step), _clock.UtcNow(), filesAtStart, contentAtStart, filesToCreate, work);
     }
 
-    // Files a step created that no step of the plan names. Small models leave scratch files behind ("test-slug.js"
-    // next to the real test) and a check such as `node --test` then picks them up. Reported, never deleted: the
-    // fleet does not remove files it did not write.
-    // The notes name the first ten; the extra round for unnamed files asks for all of them, so it can say how many more there are.
-    private string[] StrayFiles(PlanRecord plan, PlanStep step, int limit = 10)
-    {
-        if (_baselines.FilesAtStart(plan, step) is not { } before || before.Count == 0 && !Directory.Exists(plan.WorkingDirectory ?? string.Empty))
-        {
-            return [];
-        }
-
-        // A step that names a folder ("test/") or a pattern ("test/*.test.ts") names what it puts there.
-        string[] named = plan.Steps.SelectMany(other => FleetPlanContext.DeclaredPaths(plan, other)).ToArray();
-        string root = plan.WorkingDirectory ?? string.Empty;
-        return FleetPlanContext.SnapshotFiles(plan.WorkingDirectory)
-            .Where(file => !before.Contains(file) && !named.Any(declared => FleetPlanContext.Names(declared, file)))
-            .OrderBy(file => file, StringComparer.OrdinalIgnoreCase)
-            .Take(limit)
-            .Select(file => Path.GetRelativePath(root, file))
-            .ToArray();
-    }
-
-    internal static string JoinNotes(string first, string? second) =>
-        string.IsNullOrWhiteSpace(second) ? first : string.IsNullOrWhiteSpace(first) ? second : $"{first} {second}";
-
     private string StepDoneDetail(PlanRecord plan, PlanStep step, int attempt, string? restored, bool allowReview = true)
     {
         PlanEvidence evidence = allowReview && HasPassedReview(_store.Get(plan.Id)!, step.Id, attempt)
@@ -131,7 +106,7 @@ internal sealed partial class PlanRunner
                 .Select(candidate => candidate.Id == step.Id ? candidate with { Evidence = evidence } : candidate)
                 .ToArray()
         });
-        return JoinNotes(JoinNotes(JoinNotes(StrayDetail(plan, step), _acceptance.LeftoversDetail(plan, step)), restored), PlanEvidenceRules.Detail(evidence));
+        return RunText.JoinNotes(RunText.JoinNotes(RunText.JoinNotes(StrayDetail(plan, step), _acceptance.LeftoversDetail(plan, step)), restored), PlanEvidenceRules.Detail(evidence));
     }
 
     private static bool HasPassedReview(PlanRecord plan, int stepId, int attempt) =>
@@ -140,13 +115,13 @@ internal sealed partial class PlanRunner
 
     private string StrayDetail(PlanRecord plan, PlanStep step)
     {
-        string[] strays = StrayFiles(plan, step);
+        string[] strays = _baselines.StrayFiles(plan, step);
         return strays.Length == 0 ? string.Empty : $"Also created files the plan does not name: {string.Join(", ", strays)}.";
     }
 
     private string WithStrayNote(PlanRecord plan, PlanStep step, string failure)
     {
-        string[] strays = StrayFiles(plan, step);
+        string[] strays = _baselines.StrayFiles(plan, step);
         return strays.Length == 0
             ? failure
             : failure + $"\n\nNote: this step also created files that the plan does not name: {string.Join(", ", strays)}. " +

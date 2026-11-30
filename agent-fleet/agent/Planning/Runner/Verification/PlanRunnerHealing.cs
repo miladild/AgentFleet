@@ -37,8 +37,8 @@ internal sealed partial class PlanRunner
     private async Task<CheckRun> RunCheckWithRepairsAsync(
         PlanRecord plan, PlanStep step, int attempt, string tier, int rung, int round, ModelAttemptResult model, CancellationToken cancellationToken)
     {
-        if (IsTestsStep(step))
-            return new CheckRun(await _tools.TryCompleteStepAsync(plan.Id, step.Id, Summarize(model.Summary),
+        if (_options.IsTestsStep(step))
+            return new CheckRun(await _tools.TryCompleteStepAsync(plan.Id, step.Id, RunText.Summarize(model.Summary),
                 cancellationToken, deferCommit: true, fullCheckOutput: true), step, null, null);
 
         string? note = null;
@@ -47,7 +47,7 @@ internal sealed partial class PlanRunner
         for (int pass = 0; pass < 5; pass++)
         {
             result = await _tools.TryCompleteStepAsync(
-                plan.Id, step.Id, Summarize(model.Summary), cancellationToken, FilesToCreate(plan, step), deferCommit: true);
+                plan.Id, step.Id, RunText.Summarize(model.Summary), cancellationToken, FilesToCreate(plan, step), deferCommit: true);
             if (result.Done)
             {
                 return new CheckRun(result, step, null, note);
@@ -80,9 +80,9 @@ internal sealed partial class PlanRunner
             if (model.Blocker is { } reported && !blockerNoted)
             {
                 blockerNoted = true;
-                StepEventScope blockerAt = ScopeOf(plan, step, attempt, tier, model, rung, round);
+                StepEventScope blockerAt = StepEventScope.Of(plan, step, attempt, tier, model, rung, round);
                 _store.AddEvent(blockerAt.PlanId, blockerAt.Event(RunEventKind.BlockerReported,
-                        $"The model reported {reported.Kind}: {Summarize(reported.Evidence)}. " +
+                        $"The model reported {reported.Kind}: {RunText.Summarize(reported.Evidence)}. " +
                         (matches ? "The check's own output says the same, so it counts as a hint." : "The check's own output does not say that, so it was not acted on."))
                     with { Node = model.ModelNode });
             }
@@ -118,7 +118,7 @@ internal sealed partial class PlanRunner
             return fromOutput;
         }
 
-        IEnumerable<string> earlier = StepEventsSinceRetry(plan.Id, step.Id)
+        IEnumerable<string> earlier = _store.StepEventsSinceRetry(plan.Id, step.Id)
             .Where(runEvent => runEvent.Kind is RunEventKind.CheckFailed or RunEventKind.FinalValidationFailed)
             .Select(runEvent => runEvent.Detail);
         if (CheckDefects.TimedOutTwice(output, earlier) is { } timedOut)
@@ -146,7 +146,7 @@ internal sealed partial class PlanRunner
             return (false, null);
         }
 
-        if (StepEventsSinceRetry(plan.Id, step.Id).Any(runEvent => runEvent.Kind == RunEventKind.EnvironmentRepaired &&
+        if (_store.StepEventsSinceRetry(plan.Id, step.Id).Any(runEvent => runEvent.Kind == RunEventKind.EnvironmentRepaired &&
                 string.Equals(runEvent.FailureSignature, repair.Cause, StringComparison.Ordinal)))
         {
             return (false, null);
@@ -154,20 +154,20 @@ internal sealed partial class PlanRunner
 
         if (repair.Command is null)
         {
-            StepEventScope refusedAt = ScopeFor(plan, step, attempt, tier, null, model.Machine, rung, round);
+            StepEventScope refusedAt = StepEventScope.For(plan, step, attempt, tier, null, model.Machine, rung, round);
             _store.AddEvent(refusedAt.PlanId, refusedAt.Event(RunEventKind.EnvironmentRepaired, $"The fleet does not repair this by itself. {repair.Advice}")
                 with { FailureClass = "NotRepaired", FailureSignature = repair.Cause });
             return (false, $"Fleet note: {repair.Advice}");
         }
 
         (bool succeeded, string result) = await _tools.RunRepairCommandAsync(plan, repair.Command, cancellationToken);
-        StepEventScope repairAt = ScopeFor(plan, step, attempt, tier, null, model.Machine, rung, round);
+        StepEventScope repairAt = StepEventScope.For(plan, step, attempt, tier, null, model.Machine, rung, round);
         _store.AddEvent(repairAt.PlanId, repairAt.Event(RunEventKind.EnvironmentRepaired,
-                $"{repair.Advice} `{repair.Command}` {(succeeded ? "succeeded" : "failed")}: {Summarize(result)}")
+                $"{repair.Advice} `{repair.Command}` {(succeeded ? "succeeded" : "failed")}: {RunText.Summarize(result)}")
             with { FailureClass = succeeded ? "Repaired" : "RepairFailed", FailureSignature = repair.Cause });
         return succeeded
             ? (true, null)
-            : (false, $"Fleet note: `{repair.Command}` was run to install what the project declares and failed: {Summarize(result)}");
+            : (false, $"Fleet note: `{repair.Command}` was run to install what the project declares and failed: {RunText.Summarize(result)}");
     }
 
     // A fresh worker copy has no installed packages: the model's first test run then fails on a missing package and the model
@@ -193,9 +193,9 @@ internal sealed partial class PlanRunner
             (succeeded, result) = await _tools.RunRepairCommandAsync(plan, command, cancellationToken);
         }
 
-        StepEventScope setupAt = ScopeFor(plan, step, attempt, tier, modelMachine, machine, rung, round);
+        StepEventScope setupAt = StepEventScope.For(plan, step, attempt, tier, modelMachine, machine, rung, round);
         _store.AddEvent(setupAt.PlanId, setupAt.Event(RunEventKind.EnvironmentRepaired,
-                $"{setup.Advice} `{command}` {(succeeded ? "succeeded" : "failed")}: {Summarize(result)}")
+                $"{setup.Advice} `{command}` {(succeeded ? "succeeded" : "failed")}: {RunText.Summarize(result)}")
             with { Node = machine, FailureClass = succeeded ? "Repaired" : "RepairFailed", FailureSignature = succeeded ? setup.Cause : failed });
     }
 
@@ -210,7 +210,7 @@ internal sealed partial class PlanRunner
         CheckDefect defect, string? output, ModelBlocker? hint, CancellationToken cancellationToken)
     {
         string original = step.Verify!;
-        PlanRunEvent[] events = StepEventsSinceRetry(plan.Id, step.Id);
+        PlanRunEvent[] events = _store.StepEventsSinceRetry(plan.Id, step.Id);
         bool hard = defect.Kind is not (CheckDefectKind.TimedOut or CheckDefectKind.ReportedByModel);
         int heals = events.Count(runEvent => runEvent.Kind == RunEventKind.CheckHealed);
 
@@ -269,7 +269,7 @@ internal sealed partial class PlanRunner
                     return hard ? Park(step, defect, refused) : new HealOutcome(HealKind.Continue);
                 }
 
-                string none = $"The audit found no defect in the check: {Summarize(reply.Text)}";
+                string none = $"The audit found no defect in the check: {RunText.Summarize(reply.Text)}";
                 Note(none, "NoDefect");
 
                 // A check that can never finish cannot pass, whatever the auditor thinks of it.
@@ -329,7 +329,7 @@ internal sealed partial class PlanRunner
         {
             PlanRecord plan = _store.Get(planId)!;
             PlanStep? step = plan.Steps.FirstOrDefault(candidate => candidate.Id == stepId);
-            if (step is null || IsTestsStep(step) || step.Status != StepStatus.Pending || string.IsNullOrWhiteSpace(step.Verify) ||
+            if (step is null || _options.IsTestsStep(step) || step.Status != StepStatus.Pending || string.IsNullOrWhiteSpace(step.Verify) ||
                 CheckDefects.FromCommand(step.Verify, plan.WorkingDirectory) is not { } defect)
             {
                 continue;

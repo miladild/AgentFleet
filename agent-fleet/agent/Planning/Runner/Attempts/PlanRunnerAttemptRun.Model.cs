@@ -14,7 +14,7 @@ internal sealed partial class PlanRunner
                 ? _runner._services.Journal.Push(new FleetRequestIdentity(_contextId, _runId, "plan-runner", FleetPlanContext.StepTaskId(_plan.Id, _step.Id)))
                 : null;
             // dispute_test is offered to an ordinary step while frozen tests are in play, and a dispute from any other reply is not read.
-            bool disputeOffered = !_runner.IsTestsStep(_step) && _runner._options.TestFirst == TestFirstMode.On && _plan.FrozenTests is { Count: > 0 };
+            bool disputeOffered = !_runner._options.IsTestsStep(_step) && _runner._options.TestFirst == TestFirstMode.On && _plan.FrozenTests is { Count: > 0 };
             bool webOffered = !_conversation.Rewrite && _runner.WebLookupOffered(_plan, _step);
             if (webOffered)
             {
@@ -22,7 +22,7 @@ internal sealed partial class PlanRunner
             }
 
             _activity.WebLookup = (toolName, target) => _runner._store.AddEvent(_at.PlanId,
-                _at.Event(WebLookupEvent, $"{toolName}: {Cut(target, WebLookupDetailCharacters)}") with { Node = _machine });
+                _at.Event(WebLookupEvent, $"{toolName}: {RunText.Cut(target, WebLookupDetailCharacters)}") with { Node = _machine });
             StepAgentReply reply;
             using IDisposable? hubScope = _worker is null ? _runner.HubFrozenScopeFor(_plan) : null;
             using (IDisposable? workerScope = _worker?.Enter())

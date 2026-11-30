@@ -23,7 +23,7 @@ internal sealed partial class StepAcceptance
     private async Task<IReadOnlyList<string>> UntouchedListedFilesAsync(
         PlanRecord plan, PlanStep step, bool isFinalValidation, CancellationToken cancellationToken)
     {
-        if (IsTestsStep(step) || (isFinalValidation && plan.Steps.Count > 1) || string.IsNullOrWhiteSpace(plan.WorkingDirectory))
+        if (_options.IsTestsStep(step) || (isFinalValidation && plan.Steps.Count > 1) || string.IsNullOrWhiteSpace(plan.WorkingDirectory))
         {
             return [];
         }
@@ -38,7 +38,7 @@ internal sealed partial class StepAcceptance
         PlanRunEvent[] events = (_store.Get(plan.Id)?.Events ?? []).ToArray();
 
         // The start snapshot is the one the fail-first check keeps: the state before the step's first model call, kept across restarts.
-        PlanRunner.WorkChange since = await ChangedFilesSinceAsync(plan, start, cancellationToken);
+        WorkChange since = await _tools.ChangedFilesSinceAsync(plan, start, cancellationToken);
         if (since.After is not { } after)
         {
             return [];
@@ -89,7 +89,7 @@ internal sealed partial class StepAcceptance
 
     /// <summary>How many times the step was sent back for still-untouched listed files since it was last retried by hand.</summary>
     private int UntouchedSendBacksGiven(PlanRecord plan, PlanStep step) =>
-        StepEventsSinceRetry(plan.Id, step.Id).Count(runEvent => runEvent.Kind == UntouchedSentBackKind);
+        _store.StepEventsSinceRetry(plan.Id, step.Id).Count(runEvent => runEvent.Kind == UntouchedSentBackKind);
 
     /// <summary>
     /// The files that a report_blocker of the same round does not name. Its evidence is the file's name, as the tool asks, so a

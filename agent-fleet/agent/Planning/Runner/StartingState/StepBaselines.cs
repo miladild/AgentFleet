@@ -15,7 +15,7 @@ internal sealed record BaselineRecording(StepBaseline Baseline, string? RetakenR
 /// or damaged mark takes the state again, carrying the files the step had to create, so files that someone else added while the step
 /// was stopped are not charged to it. The files a step must create never change.
 /// </summary>
-internal sealed class StepBaselines(StepBaselineStore store)
+internal sealed partial class StepBaselines(StepBaselineStore store)
 {
     private sealed record Entry(StepBaseline Baseline, bool Saved);
 

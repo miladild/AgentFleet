@@ -9,7 +9,7 @@ internal sealed partial class PlanRunner
     {
         string exceptionName = exception?.GetType().Name ?? "unclassified failure";
         string message = string.IsNullOrWhiteSpace(exception?.Message) ? failure ?? "No failure message was recorded." : exception.Message;
-        string reason = $"Automatic retries stopped after five unknown failures ({exceptionName}: {Summarize(message)}). Review the run log before approving another attempt.";
+        string reason = $"Automatic retries stopped after five unknown failures ({exceptionName}: {RunText.Summarize(message)}). Review the run log before approving another attempt.";
         _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.ModelFailed, step.Tier,
             detail: reason);
         ParkStep(plan, step, reason, "unknown-failure");

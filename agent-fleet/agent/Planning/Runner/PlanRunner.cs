@@ -58,7 +58,7 @@ internal sealed partial class PlanRunner
     /// model knows; a step that is going well is not shown tools it does not need.
     /// </summary>
     private bool WebLookupOffered(PlanRecord plan, PlanStep step) =>
-        _options.Harness.EnableWebLookup && !IsTestsStep(step) &&
+        _options.Harness.EnableWebLookup && !_options.IsTestsStep(step) &&
         (_store.Get(plan.Id)?.Events ?? []).Count(runEvent => runEvent.StepId == step.Id &&
             runEvent.Kind is RunEventKind.CheckFailed or RunEventKind.FinalValidationFailed) >= _options.Harness.WebLookupAfterFailures;
 
@@ -76,8 +76,6 @@ internal sealed partial class PlanRunner
 
     /// <summary>Called as soon as a run can be stopped. Tests press Stop here.</summary>
     internal Action<string>? RunClaimed { get; set; }
-
-    private static readonly char[] LineBreaks = ['\r', '\n'];
 
     private readonly FleetPlanStore _store;
     private readonly PlanTools _tools;
@@ -126,8 +124,7 @@ internal sealed partial class PlanRunner
         _agent = agent;
         _logger = logger;
         _machines = new MachineAssignment(_store, _logger, _services, _clock, HubRescueAllowed, HubModeDeclineReason);
-        _acceptance = new StepAcceptance(_store, _tools, _options.Harness, _logger, _baselines, Record, Written, IsTestsStep,
-            StepEventsSinceRetry, ChangedFilesSinceAsync, StrayFiles);
+        _acceptance = new StepAcceptance(_store, _tools, _options, _logger, _baselines, new StepRoundLog(_store));
     }
 
     public void Enqueue(string planId) => _queue.Enqueue(planId);

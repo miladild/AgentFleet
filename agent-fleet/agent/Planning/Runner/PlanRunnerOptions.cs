@@ -57,4 +57,7 @@ internal sealed record PlanRunnerOptions
 
     /// <summary>The repair-loop switches. Defaults to a new set of default switches.</summary>
     public HarnessOptions Harness { get; init; } = new();
+
+    /// <summary>Whether the step is the tests step of test-first mode: a step of kind "tests" while test-first is on.</summary>
+    public bool IsTestsStep(PlanStep step) => TestFirst == TestFirstMode.On && step.Kind == "tests";
 }

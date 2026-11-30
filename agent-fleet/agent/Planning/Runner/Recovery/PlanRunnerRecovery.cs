@@ -7,7 +7,7 @@ internal sealed partial class PlanRunner
 {
     private async Task<string?> ReconcileInterruptedWorkspaceAsync(PlanRecord plan, PlanStep step, CancellationToken cancellationToken)
     {
-        if (IsTestsStep(step))
+        if (_options.IsTestsStep(step))
             return $"Step {step.Id} was interrupted while writing tests. The original change baseline is unavailable; review it before retrying.";
 
         PlanRunEvent? staged = (plan.Events ?? [])
@@ -88,7 +88,7 @@ internal sealed partial class PlanRunner
                 EditToolCalled: true);
             long? verification = RecordCheck(plan, step, attempt, check, staged.ModelNode);
             // The recovered edits are a round of the step's current rung: a failed check counts against its budget.
-            RepairPosition position = RepairLadder.PositionFrom(StepEventsSinceRetry(plan.Id, step.Id));
+            RepairPosition position = RepairLadder.PositionFrom(_store.StepEventsSinceRetry(plan.Id, step.Id));
             await RecordRoundClassifiedAsync(plan, step, attempt, recoveredAttempt,
                 check.Output ?? check.Message, check.Done, analysis.ChangedFiles, position.Rung, position.RoundsInRung + 1);
             if (check.Done)

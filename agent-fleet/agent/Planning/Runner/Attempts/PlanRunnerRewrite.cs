@@ -15,7 +15,7 @@ internal sealed partial class PlanRunner
     // Only the fresh rung, only a step with a check whose listed files are plain files, small enough for the answering machine's window.
     private bool Rewrites(PlanRecord plan, PlanStep step, int rung, string? node)
     {
-        if (rung != RepairLadder.FreshRung || !_options.Harness.EnableFileRewrite || step.Verify is null || IsTestsStep(step) ||
+        if (rung != RepairLadder.FreshRung || !_options.Harness.EnableFileRewrite || step.Verify is null || _options.IsTestsStep(step) ||
             string.IsNullOrWhiteSpace(plan.WorkingDirectory) || step.Files.Count is 0 or > RewriteFileRules.MaxRewriteFiles)
         {
             return false;
@@ -71,8 +71,8 @@ internal sealed partial class PlanRunner
             readOnly.Add(new RewriteFile(path, text));
         }
 
-        return FileRewrite.Prompt(step, files, readOnly, failure, RepairMessages.TriedLines(StepEventsSinceRetry(plan.Id, step.Id)),
-            step.Files.Count > 1 ? RewriteFileRules.OnlyRewritten(StepEventsSinceRetry(plan.Id, step.Id)) : null);
+        return FileRewrite.Prompt(step, files, readOnly, failure, RepairMessages.TriedLines(_store.StepEventsSinceRetry(plan.Id, step.Id)),
+            step.Files.Count > 1 ? RewriteFileRules.OnlyRewritten(_store.StepEventsSinceRetry(plan.Id, step.Id)) : null);
     }
 
     // Writes the whole files of a reply where the step's work happens (the worker's copy, or the project on the hub). A file the step
@@ -97,12 +97,12 @@ internal sealed partial class PlanRunner
             if (result.StartsWith("Wrote", StringComparison.Ordinal))
             {
                 written.Add(path);
-                StepEventScope writeAt = ScopeFor(plan, step, attempt, tier, modelMachine, machine, rung, round);
+                StepEventScope writeAt = StepEventScope.For(plan, step, attempt, tier, modelMachine, machine, rung, round);
                 _store.AddEvent(writeAt.PlanId, writeAt.Event(ChangingToolEvent, "write_file") with { Node = machine });
             }
             else
             {
-                left.Add($"{path} ({Cut(result, 120)})");
+                left.Add($"{path} ({RunText.Cut(result, 120)})");
             }
         }
 
@@ -112,7 +112,7 @@ internal sealed partial class PlanRunner
             summary += $" Not written: {string.Join(", ", left)}.";
         }
 
-        StepEventScope rewriteAt = ScopeFor(plan, step, attempt, tier, modelMachine, machine, rung, round);
+        StepEventScope rewriteAt = StepEventScope.For(plan, step, attempt, tier, modelMachine, machine, rung, round);
         _store.AddEvent(rewriteAt.PlanId, rewriteAt.Event(FileRewriteEvent, summary) with { Node = machine });
         return reply with { Text = summary, ToolCalls = written.Count, EditToolCalled = written.Count > 0 };
     }

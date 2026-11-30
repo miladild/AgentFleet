@@ -20,12 +20,6 @@ internal sealed partial class PlanRunner
         }));
     }
 
-    private PlanRunEvent[] StepEventsSinceRetry(string planId, int stepId)
-    {
-        PlanRunEvent[] events = (_store.Get(planId)?.Events ?? []).ToArray();
-        return events.Skip(RetryBoundary(events, stepId) + 1).Where(runEvent => runEvent.StepId == stepId).ToArray();
-    }
-
     private bool HubRescueAllowed(PlanRecord plan, PlanStep step) =>
         PlanRecoveryScope.AllowsHubRescue(plan, step) && (_services.Mode is null || _services.Mode.Mode == FleetMode.Aggressive);
 
@@ -189,7 +183,7 @@ internal sealed partial class PlanRunner
         {
             return RepairPacket.Build(plan, step, failure, _baselines.FilesAtStart(plan, step) ?? new HashSet<string>(),
                 _baselines.ContentAtStart(plan, step) ?? new Dictionary<string, string>(), _options.Harness.EnableRevertNotes ? rollback : null,
-                fresh ? [] : RepairMessages.TriedLines(StepEventsSinceRetry(plan.Id, step.Id)),
+                fresh ? [] : RepairMessages.TriedLines(_store.StepEventsSinceRetry(plan.Id, step.Id)),
                 MachineProfile.PacketTokenBudget(window, _options.Harness.MaxPacketTokens), showStep: !fresh);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -240,7 +234,7 @@ internal sealed partial class PlanRunner
         {
             _logger.LogWarning("Plan {PlanId} step {StepId}: round {Round} left the step worse but could not be undone: {Reason}.",
                 plan.Id, step.Id, round, restored.Refusal);
-            StepEventScope refusedAt = ScopeOf(plan, step, attempt, tier, model, rung, round);
+            StepEventScope refusedAt = StepEventScope.Of(plan, step, attempt, tier, model, rung, round);
             _store.AddEvent(refusedAt.PlanId, refusedAt.Event(RunEventKind.RoundRolledBack,
                     $"Round {round} left {worse.Describe()}, worse than round {best.Round}'s {best.Score.Describe()}, but it could not be undone ({restored.Refusal}). The step goes on from the files as they are.")
                 with { Node = model.ModelNode, FailureClass = "Refused" });
@@ -255,7 +249,7 @@ internal sealed partial class PlanRunner
         string detail = $"Round {round} (rung {rung}) left {worse.Describe()} where round {best.Round} had {best.Score.Describe()}, so it was undone: " +
                         $"{files}, as they were after round {best.Round}.{left}";
         _logger.LogInformation("Plan {PlanId} step {StepId}: {Detail}", plan.Id, step.Id, detail);
-        StepEventScope rolledBackAt = ScopeOf(plan, step, attempt, tier, model, rung, round);
+        StepEventScope rolledBackAt = StepEventScope.Of(plan, step, attempt, tier, model, rung, round);
         _store.AddEvent(rolledBackAt.PlanId, rolledBackAt.Event(RunEventKind.RoundRolledBack, detail)
             with
             {

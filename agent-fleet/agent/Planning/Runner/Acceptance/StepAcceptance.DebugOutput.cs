@@ -26,13 +26,13 @@ internal sealed partial class StepAcceptance
     private async Task<IReadOnlyList<DebugLine>> DebugOutputLinesAsync(PlanRecord plan, PlanStep step, int attempt,
         IReadOnlyList<string> changedFiles, CancellationToken cancellationToken)
     {
-        if (IsTestsStep(step) || string.IsNullOrWhiteSpace(plan.WorkingDirectory))
+        if (_options.IsTestsStep(step) || string.IsNullOrWhiteSpace(plan.WorkingDirectory))
         {
             return [];
         }
 
         // A print call the step added to a file that existed before it counts too, unless the step asks for logging or printing.
-        bool newPrints = _harness.EnableNewPrintCheck && !DebugOutputRules.StepAsksForLogging(step);
+        bool newPrints = _options.Harness.EnableNewPrintCheck && !DebugOutputRules.StepAsksForLogging(step);
         var found = new List<DebugLine>();
         var withoutBaseline = new List<string>();
         foreach (string file in changedFiles
@@ -118,7 +118,7 @@ internal sealed partial class StepAcceptance
     }
 
     /// <summary>Whether the extra round for debugging output already ran in this attempt.</summary>
-    private bool DebugRoundGiven(PlanRecord plan, PlanStep step, int attempt) => Written(plan, step, attempt, DebugOutputRoundKind);
+    private bool DebugRoundGiven(PlanRecord plan, PlanStep step, int attempt) => _store.RoundWritten(plan.Id, step.Id, attempt, DebugOutputRoundKind);
 
     /// <summary>The file and line references, as the run log and the step-done note show them: the first few, then how many more.</summary>
     private static string DebugLocations(IReadOnlyList<DebugLine> lines)

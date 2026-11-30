@@ -28,13 +28,13 @@ internal sealed partial class PlanRunner
             }
             plan = _store.Get(planId)!;
         }
-        PlanStep? unsafeReplay = plan.Steps.FirstOrDefault(step => step.Status == StepStatus.Running && (!step.RetrySafe || IsTestsStep(step)) &&
+        PlanStep? unsafeReplay = plan.Steps.FirstOrDefault(step => step.Status == StepStatus.Running && (!step.RetrySafe || _options.IsTestsStep(step)) &&
             HasInterruptedAttempt(plan, step));
 
         if (recoveryBlock is not null || unsafeReplay is not null)
         {
             PlanStep blockedStep = recoveryBlock is not null ? unsafeInterrupted! : unsafeReplay!;
-            string reason = recoveryBlock ?? (IsTestsStep(blockedStep)
+            string reason = recoveryBlock ?? (_options.IsTestsStep(blockedStep)
                 ? "The tests step was interrupted and its original change baseline is unavailable; review it before retrying."
                 : $"Step {blockedStep.Id} is not marked safe to replay after a backend restart. Its workspace was preserved; review the changes, then approve the plan to continue.");
             // A step blocked here was not entered by the reconcile above, so its starting state is checked and marked now: a change made

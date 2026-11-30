@@ -75,10 +75,10 @@ internal sealed partial class PlanRunner
     private void RecordPassedStep(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model, int rung, int round,
         StepCompletion result, bool isFinalValidation, bool checkTimedOut, double checkSeconds, long? verification)
     {
-        _tools.CommitStepDone(plan.Id, step.Id, Summarize(model.Summary));
-        StepEventScope passedAt = ScopeOf(plan, step, attempt, tier, model, rung, round);
+        _tools.CommitStepDone(plan.Id, step.Id, RunText.Summarize(model.Summary));
+        StepEventScope passedAt = StepEventScope.Of(plan, step, attempt, tier, model, rung, round);
         _store.AddEvent(passedAt.PlanId, passedAt.Event(RunEventKind.CheckPassed,
-                IsTestsStep(step) ? $"`{step.Verify}` failed on the new tests as required." : isFinalValidation ? $"Final validation passed: `{step.Verify}`." : $"`{step.Verify}` passed.")
+                _options.IsTestsStep(step) ? $"`{step.Verify}` failed on the new tests as required." : isFinalValidation ? $"Final validation passed: `{step.Verify}`." : $"`{step.Verify}` passed.")
             with { OutcomeClass = CheckOutcomeName(result, checkTimedOut), Seconds = checkSeconds });
         if (isFinalValidation)
         {

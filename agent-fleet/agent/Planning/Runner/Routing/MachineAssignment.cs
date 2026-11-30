@@ -129,7 +129,7 @@ internal sealed class MachineAssignment
             _logger.LogWarning("Plan {PlanId} step {StepId}: infrastructure failure on {Machine}; waiting {Delay} without spending an attempt.",
                 plan.Id, step.Id, failedNode, delay);
             _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.Waiting, tier, node: failedModel,
-                detail: $"Infra failure on {failedNode}: {Summarize(failure ?? "unknown failure")}. Waiting {Duration(delay)} (wait {waitNumber}) before probing and retrying; this does not count as an attempt.",
+                detail: $"Infra failure on {failedNode}: {RunText.Summarize(failure ?? "unknown failure")}. Waiting {Duration(delay)} (wait {waitNumber}) before probing and retrying; this does not count as an attempt.",
                 modelNode: failedModel, workspaceNode: workspace);
             NodeHealthSnapshot? early = await WaitUnlessItAnswersAsync(delay, failedModel, cancellationToken);
 
@@ -362,8 +362,6 @@ internal sealed class MachineAssignment
     internal static string Duration(TimeSpan delay) =>
         delay.TotalMinutes >= 1 ? $"{delay.TotalMinutes:0} minute{(delay.TotalMinutes >= 1.5 ? "s" : string.Empty)}" : $"{delay.TotalSeconds:0} seconds";
 
-    private static string Summarize(string text) => PlanRunner.Summarize(text);
-
     // The worker project's files go back to the hub after a check, whether it passed or failed (or was killed).
     internal async Task SyncCheckedWorkspaceAsync(PlanRecord plan, PlanStep step, int attempt, string tier, string? machine,
         string? modelNode, IWorkerWorkspaceSession workspace, CancellationToken cancellationToken)
@@ -434,7 +432,7 @@ internal sealed class MachineAssignment
             if (pause >= TimeSpan.FromMinutes(1) && plan is not null && step is not null)
             {
                 _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.Waiting, tier, node: worker.Machine,
-                    detail: $"Worker {worker.Machine} is unreachable ({Summarize(lastFailure.Message)}); waiting {Duration(pause)} before reconnecting. The worker keeps this step's edits; nothing is lost.",
+                    detail: $"Worker {worker.Machine} is unreachable ({RunText.Summarize(lastFailure.Message)}); waiting {Duration(pause)} before reconnecting. The worker keeps this step's edits; nothing is lost.",
                     modelNode: worker.Machine, workspaceNode: worker.Machine);
             }
 

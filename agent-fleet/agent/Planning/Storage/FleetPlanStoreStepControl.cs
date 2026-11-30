@@ -109,4 +109,11 @@ internal sealed partial class FleetPlanStore
 
     public PlanRecord? Reject(string id) =>
         Update(id, plan => PlanTransitions.Reject(plan).Plan);
+
+    /// <summary>The run-log events of a step since its last retry by hand, from the plan as it is stored now.</summary>
+    public PlanRunEvent[] StepEventsSinceRetry(string planId, int stepId) => Get(planId)?.StepEventsSinceRetry(stepId) ?? [];
+
+    /// <summary>Whether the one extra round of this kind already ran for the step in this attempt, from the plan as it is stored now.</summary>
+    public bool RoundWritten(string planId, int stepId, int attempt, string kind) =>
+        (Get(planId)?.Events ?? []).Any(runEvent => runEvent.Kind == kind && runEvent.StepId == stepId && runEvent.Attempt == attempt);
 }

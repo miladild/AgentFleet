@@ -75,7 +75,7 @@ internal sealed partial class PlanRunner
         CancellationToken cancellationToken)
     {
         PlanRecord latest = _store.Get(plan.Id) ?? plan;
-        PlanRunEvent[] earlierEvents = StepEventsSinceRetry(plan.Id, step.Id);
+        PlanRunEvent[] earlierEvents = _store.StepEventsSinceRetry(plan.Id, step.Id);
         PlanRunEvent[] earlierRulings = earlierEvents.Where(runEvent => runEvent.Kind == RunEventKind.TestRuling).ToArray();
         if (earlierRulings.Any(runEvent => runEvent.FailureClass is TestWrongClass or CodeWrongClass) ||
             CarriedRulingNote(plan.Id, step.Id) is not null ||
@@ -100,7 +100,7 @@ internal sealed partial class PlanRunner
         IReadOnlyList<TestFileText> changed = ReadFilesToReview(latest, step, changedFiles)
             .Where(file => !testPaths.Contains(file.Path, StringComparer.OrdinalIgnoreCase))
             .Select(file => new TestFileText(file.Path, file.Content)).ToArray();
-        string said = string.IsNullOrWhiteSpace(model.Summary) ? "(nothing)" : Cut(model.Summary.Trim(), MaxRulerReplyCharacters);
+        string said = string.IsNullOrWhiteSpace(model.Summary) ? "(nothing)" : RunText.Cut(model.Summary.Trim(), MaxRulerReplyCharacters);
         string prompt = TestRuling.BuildPrompt(latest, step, holding, checkOutput, said, changed, ownTest: true, maxCharacters: RulerProfile(ruler).RulerPromptCharacters);
         IStepSession session = _agent.OpenSession(RulerRoleFor(ruler));
         RulerAnswer answer;
@@ -135,7 +135,7 @@ internal sealed partial class PlanRunner
             case TestRulingKind.CodeWrong:
                 string note = $"An independent model read the failing test this step wrote and found it right, so the code must change: {verdict.Paragraph}";
                 RecordRuling(plan, step, attempt, tier, model, rung, round, CodeWrongClass,
-                    $"{why} The ruler ({ruler}) found the test right: {Summarize(verdict.Paragraph)}{RulingFailureText(checkOutput)}{RulingNoteMarker}{note}", ruler);
+                    $"{why} The ruler ({ruler}) found the test right: {RunText.Summarize(verdict.Paragraph)}{RulingFailureText(checkOutput)}{RulingNoteMarker}{note}", ruler);
                 return new TestRulingOutcome(note, false);
             case TestRulingKind.TestWrong:
                 return await ApplyOwnTestCorrectionAsync(latest, step, attempt, tier, model, rung, round, verdict, holding, items, ruler, why,
@@ -237,7 +237,7 @@ internal sealed partial class PlanRunner
         }
 
         string names = string.Join(", ", verdict.Files.Select(file => file.Path));
-        string detail = JsonSerializer.Serialize(new { verdict = TestWrongClass, ruler, ownTest = true, why, files = names, diff = Cut(diff.ToString().TrimEnd(), 3000) },
+        string detail = JsonSerializer.Serialize(new { verdict = TestWrongClass, ruler, ownTest = true, why, files = names, diff = RunText.Cut(diff.ToString().TrimEnd(), 3000) },
             new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
         RecordRuling(plan, step, attempt, tier, model, rung, round, TestWrongClass, detail, ruler);
         string then = passesNow
@@ -295,6 +295,6 @@ internal sealed partial class PlanRunner
 
         return after.Count > 0 && after.Count < before.Count
             ? (false, null)
-            : (false, $"with its correction the check still fails: {Cut(output, StepAcceptance.FinalCheckDetailCharacters)}");
+            : (false, $"with its correction the check still fails: {RunText.Cut(output, StepAcceptance.FinalCheckDetailCharacters)}");
     }
 }

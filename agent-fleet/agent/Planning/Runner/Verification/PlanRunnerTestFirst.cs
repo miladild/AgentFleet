@@ -5,8 +5,6 @@ namespace AgentFleet;
 
 internal sealed partial class PlanRunner
 {
-    private bool IsTestsStep(PlanStep step) => _options.TestFirst == TestFirstMode.On && step.Kind == "tests";
-
     private StepCompletion DecideTestsStep(PlanRecord plan, PlanStep step, int attempt, string tier, int rung, int round,
         ModelAttemptResult model, StepCompletion check, IReadOnlyList<string>? changedFiles)
     {
@@ -33,7 +31,7 @@ internal sealed partial class PlanRunner
             }
         }
 
-        StepEventScope testFirstAt = ScopeOf(plan, step, attempt, tier, model, rung, round);
+        StepEventScope testFirstAt = StepEventScope.Of(plan, step, attempt, tier, model, rung, round);
         _store.AddEvent(testFirstAt.PlanId, testFirstAt.Event(RunEventKind.TestFirst,
                 JsonSerializer.Serialize(new { outcome = decision.Outcome, executed = decision.Executed, failing = decision.Failing,
                     changedFiles = changedFiles?.Count }))
@@ -272,7 +270,7 @@ internal sealed partial class PlanRunner
         IReadOnlyList<string> frozenNow, IReadOnlyList<string> restoredNow)
     {
         if (frozenNow.Count == 0 && restoredNow.Count == 0) return;
-        StepEventScope frozenAt = ScopeOf(plan, step, attempt, tier, model, rung, round);
+        StepEventScope frozenAt = StepEventScope.Of(plan, step, attempt, tier, model, rung, round);
         _store.AddEvent(frozenAt.PlanId, frozenAt.Event(RunEventKind.FrozenTests,
                 JsonSerializer.Serialize(new { frozen = frozenNow.Count, restored = restoredNow.Count,
                     files = frozenNow.Concat(restoredNow).Distinct(StringComparer.Ordinal).ToArray() }))
