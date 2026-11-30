@@ -13,12 +13,50 @@ import {
   updateAllBlockedReason,
   updatableMachines,
   versionLine,
+  type OllamaLatest,
   type OllamaMachine,
   type OllamaUpdateJob,
   type OllamaVersionsReport,
 } from "./ollamaUpdatePresentation";
 
 const BUTTON = "text-xs px-3 py-1 rounded-md bg-sky-600/20 text-sky-200 border border-sky-600/40 hover:bg-sky-600/30 disabled:opacity-50 disabled:cursor-not-allowed";
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function strings(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+}
+
+/** The machines answer, checked before the panel reads it. An answer without a machines list is refused; a machine
+ * or step with a missing or wrong-typed list gets an empty one, so its row still shows. */
+function readReport(raw: unknown): OllamaVersionsReport | null {
+  if (!isRecord(raw) || !Array.isArray(raw.machines)) return null;
+  const machines = raw.machines.filter(isRecord).map((machine) => ({
+    ...machine,
+    url: typeof machine.url === "string" ? machine.url : "",
+    nodes: strings(machine.nodes),
+    manualSteps: Array.isArray(machine.manualSteps)
+      ? machine.manualSteps.filter(isRecord).map((step) => ({ ...step, commands: strings(step.commands) }))
+      : [],
+  }));
+  return {
+    machines: machines as OllamaMachine[],
+    latest: isRecord(raw.latest) ? (raw.latest as OllamaLatest) : null,
+    planRunning: raw.planRunning === true,
+    updateRunning: raw.updateRunning === true,
+  };
+}
+
+/** The update jobs answer; anything that is not a list of jobs is treated as no jobs. */
+function readJobs(raw: unknown): OllamaUpdateJob[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(isRecord)
+    .filter((job) => typeof job.url === "string" && typeof job.state === "string")
+    .map((job) => ({ ...job, nodes: strings(job.nodes), status: typeof job.status === "string" ? job.status : "" })) as OllamaUpdateJob[];
+}
 
 function ManualSteps({ machine }: { machine: OllamaMachine }) {
   if (machine.manualSteps.length === 0) return null;
@@ -67,7 +105,9 @@ export function OllamaVersions() {
     try {
       const res = await fetch("/api/setup/ollama-versions", { cache: "no-store" });
       if (!res.ok) throw new Error();
-      setReport(await res.json());
+      const answer = readReport(await res.json());
+      if (!answer) throw new Error();
+      setReport(answer);
       setError(null);
     } catch {
       setError("Could not read the Ollama versions from the backend.");
@@ -79,7 +119,7 @@ export function OllamaVersions() {
   const loadJobs = useCallback(async () => {
     try {
       const res = await fetch("/api/setup/ollama-updates", { cache: "no-store" });
-      if (res.ok) setJobs(await res.json());
+      if (res.ok) setJobs(readJobs(await res.json()));
     } catch {
       // The backend is restarting; the next tick tries again.
     }
@@ -112,7 +152,7 @@ export function OllamaVersions() {
     try {
       const res = await fetch("/api/setup/ollama-versions/check", { method: "POST" });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) setError(data.error ?? `HTTP ${res.status}`);
+      if (!res.ok) setError(data?.error ?? `HTTP ${res.status}`);
       await load();
     } catch {
       setError("Could not reach the backend.");
@@ -133,7 +173,7 @@ export function OllamaVersions() {
         body: JSON.stringify(all ? { all: true } : { url: machines[0].url }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) setError(data.error ?? `HTTP ${res.status}`);
+      if (!res.ok) setError(data?.error ?? `HTTP ${res.status}`);
       await loadJobs();
       await load();
     } catch {

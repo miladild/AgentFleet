@@ -392,11 +392,70 @@ test("notifies when a step parks while its plan keeps running", async ({ page })
   }));
 
   await page.goto("/");
+  await page.getByRole("button", { name: "Notifications, 1 new" }).click();
 
   const notice = page.getByRole("complementary", { name: "Recent plan results" });
   await expect(notice).toContainText("Step parked");
   await expect(notice).toContainText("Step 2 (Feature A) needs attention · check-kept-failing. The plan continues.");
   await expect(notice.getByRole("button", { name: "Open plan" })).toBeVisible();
+});
+
+async function openOllamaVersionsWith(page: import("@playwright/test").Page, answers: { versions?: unknown; updates?: unknown }) {
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  if (answers.versions !== undefined) {
+    await page.route("**/api/setup/ollama-versions", (route) => route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(answers.versions),
+    }));
+  }
+  if (answers.updates !== undefined) {
+    await page.route("**/api/setup/ollama-updates", (route) => route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(answers.updates),
+    }));
+  }
+  await page.goto("/");
+  await page.getByRole("button", { name: "Config", exact: true }).click();
+  await page.getByRole("button", { name: /^Setup/ }).click();
+  await expect(page.getByText("Ollama versions", { exact: true })).toBeVisible();
+  return pageErrors;
+}
+
+test("shows an error state, not a crash, when the Ollama versions answer has no machines list", async ({ page }) => {
+  const pageErrors = await openOllamaVersionsWith(page, {
+    versions: { latest: null, planRunning: false, updateRunning: false },
+  });
+
+  await expect(page.getByText("Could not read the Ollama versions from the backend.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Update all" })).toBeDisabled();
+  expect(pageErrors).toEqual([]);
+});
+
+test("a machine with missing list fields still renders its row", async ({ page }) => {
+  const pageErrors = await openOllamaVersionsWith(page, {
+    versions: {
+      latest: { version: "0.13.0", publishedAtUtc: null, checkedAtUtc: "2026-11-25T10:00:00Z" },
+      machines: [{ url: "http://192.0.2.10:11434/", answers: true, version: "0.12.0", canUpdate: false, upToDate: false, blockedReason: null }],
+      planRunning: false,
+      updateRunning: false,
+    },
+  });
+
+  await expect(page.getByText("Version 0.12.0", { exact: true })).toBeVisible();
+  expect(pageErrors).toEqual([]);
+});
+
+test("a jobs answer that is not a list does not crash the Ollama versions panel", async ({ page }) => {
+  const pageErrors = await openOllamaVersionsWith(page, {
+    versions: { latest: null, machines: [], planRunning: false, updateRunning: false },
+    updates: { error: "not a list" },
+  });
+
+  await expect(page.getByText("No Ollama machine is configured.", { exact: true })).toBeVisible();
+  expect(pageErrors).toEqual([]);
 });
 
 test("keeps new errors visible while the Live view panels are collapsed", async ({ page }) => {
