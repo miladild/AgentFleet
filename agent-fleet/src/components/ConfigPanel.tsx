@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback,useEffect,useState } from "react";
+import { getJson } from "./apiClient";
 import { ApprovalSettings } from "./ApprovalSettings";
 import { DEFAULT_APPROVAL_CONFIG } from "./approvalPresentation";
 import { HistorySettings } from "./HistorySettings";
@@ -124,9 +125,9 @@ export function ConfigPanel() {
 
   async function reloadConfig() {
     try {
-      const res = await fetch("/api/fleet-config", { cache: "no-store" });
+      const res = await getJson<FleetConfigData>("/api/fleet-config");
       if (!res.ok) throw new Error("Could not reload the configuration.");
-      const data: FleetConfigData = await res.json();
+      const data = res.data;
       setDraft(data);
       setSaved(snapshot(data));
       setMessage({ text: "Settings reloaded.", error: false });

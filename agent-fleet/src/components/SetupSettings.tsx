@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { getJson } from "./apiClient";
 import { announceFleetChanged, type SetupReport } from "./setupApi";
 import type { FitLatestResult } from "./fitPresentation";
 import type { WeeklyProbeConfig } from "./weeklyPresentation";
@@ -36,9 +37,9 @@ export function SetupSettings({
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/setup", { cache: "no-store" });
+      const res = await getJson<SetupReport>("/api/setup");
       if (!res.ok) throw new Error();
-      const data: SetupReport = await res.json();
+      const data = res.data;
       setReport(data);
       setError(null);
     } catch {
@@ -64,10 +65,8 @@ export function SetupSettings({
       return;
     }
     let cancelled = false;
-    fetch(`/api/lab/fit/latest?node=${encodeURIComponent(localNode.name)}`, { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((result: FitLatestResult | null) => !cancelled && setMeasuredFit(result))
-      .catch(() => !cancelled && setMeasuredFit(null));
+    getJson<FitLatestResult>(`/api/lab/fit/latest?node=${encodeURIComponent(localNode.name)}`)
+      .then((res) => !cancelled && setMeasuredFit(res.ok ? res.data : null));
     return () => {
       cancelled = true;
     };

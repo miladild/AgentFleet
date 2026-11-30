@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { getJson } from "./apiClient";
 import { announceFleetChanged } from "./setupApi";
 import {
   lastRunLine,
@@ -49,9 +50,9 @@ export function WeeklyProbeSettings({
 
   const loadStatus = useCallback(async () => {
     try {
-      const res = await fetch("/api/lab/weekly", { cache: "no-store" });
+      const res = await getJson<WeeklyStatus>("/api/lab/weekly");
       if (!res.ok) throw new Error();
-      setStatus(await res.json());
+      setStatus(res.data);
       setStatusError(null);
     } catch {
       setStatusError("Could not load the weekly measurement status from the backend.");

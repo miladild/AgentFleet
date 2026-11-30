@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { getJson } from "./apiClient";
 import { CopyCommand, announceFleetChanged } from "./setupApi";
 import { usePolling } from "./usePolling";
 import {
@@ -104,9 +105,9 @@ export function OllamaVersions() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/setup/ollama-versions", { cache: "no-store" });
+      const res = await getJson<unknown>("/api/setup/ollama-versions");
       if (!res.ok) throw new Error();
-      const answer = readReport(await res.json());
+      const answer = readReport(res.data);
       if (!answer) throw new Error();
       setReport(answer);
       setError(null);
@@ -119,8 +120,8 @@ export function OllamaVersions() {
 
   const loadJobs = useCallback(async () => {
     try {
-      const res = await fetch("/api/setup/ollama-updates", { cache: "no-store" });
-      if (res.ok) setJobs(readJobs(await res.json()));
+      const res = await getJson<unknown>("/api/setup/ollama-updates");
+      if (res.ok) setJobs(readJobs(res.data));
     } catch {
       // The backend is restarting; the next tick tries again.
     }

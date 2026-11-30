@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { getJson } from "./apiClient";
 
 type ModelPull = {
   id: string;
@@ -79,9 +80,9 @@ let timer: ReturnType<typeof setTimeout> | null = null;
 
 async function refreshPulls() {
   try {
-    const res = await fetch("/api/setup/pulls", { cache: "no-store" });
+    const res = await getJson<ModelPull[]>("/api/setup/pulls");
     if (res.ok) {
-      const next: ModelPull[] = await res.json();
+      const next = res.data;
       const finished = next.some((p) => p.state === "done" && !pulls.some((old) => old.id === p.id && old.state === "done"));
       pulls = next;
       listeners.forEach((listener) => listener());
