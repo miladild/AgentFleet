@@ -53,7 +53,7 @@ internal sealed partial class PlanRunner
     private string ComposeRoundFailure(PlanRecord plan, PlanStep step, StepCompletion result, List<string> restoredNow,
         string? checkNote, string? typecheckNote)
     {
-        string lastFailure = WithStrayNote(plan, step, result.Output ?? result.Message);
+        string lastFailure = _startingState.WithStrayNote(plan, step, result.Output ?? result.Message);
         if (restoredNow.Count > 0) lastFailure = $"{FrozenTestKeeper.RestoredNote(restoredNow)}\n\n{lastFailure}";
         if (checkNote is not null)
         {
@@ -85,7 +85,7 @@ internal sealed partial class PlanRunner
             _store.AddEvent(passedAt.PlanId, passedAt.Event(RunEventKind.FinalValidationPassed, $"`{step.Verify}` passed on the final synced checkout."));
         }
         _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.StepDone, tier,
-            detail: StepDoneDetail(plan, step, attempt, result.Restored));
+            detail: _startingState.StepDoneDetail(plan, step, attempt, result.Restored));
         RecordStepDone(plan, step, verification, model.ModelNode ?? model.Machine);
         // After the step-done note: the note reads the stray files from the starting state.
         _baselines.Forget(plan.Id, step.Id);

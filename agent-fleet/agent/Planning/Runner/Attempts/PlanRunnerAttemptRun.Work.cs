@@ -10,7 +10,7 @@ internal sealed partial class PlanRunner
         {
             _work = await _runner._tools.SnapshotWorkAsync(_plan, _attemptCancellation.Token);
             // The starting state is recorded before the model is called and before the worker copy is staged (which heals the hub).
-            _runner.RecordStartingState(_plan, _step, _attempt, _tier, _machine, _modelMachine, _conversation.Rung, _conversation.Round, _work);
+            _runner._startingState.RecordStartingState(_plan, _step, _attempt, _tier, _machine, _modelMachine, _conversation.Rung, _conversation.Round, _work);
             _fileContext = await _runner.LoadAttemptFileContextAsync(_plan, _step, _machine, _modelMachine, _tier, _continuing, _conversation,
                 _lastFailure, _attemptCancellation.Token);
 

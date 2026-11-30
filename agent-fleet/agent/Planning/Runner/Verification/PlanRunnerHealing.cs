@@ -47,7 +47,7 @@ internal sealed partial class PlanRunner
         for (int pass = 0; pass < 5; pass++)
         {
             result = await _tools.TryCompleteStepAsync(
-                plan.Id, step.Id, RunText.Summarize(model.Summary), cancellationToken, FilesToCreate(plan, step), deferCommit: true);
+                plan.Id, step.Id, RunText.Summarize(model.Summary), cancellationToken, _startingState.FilesToCreate(plan, step), deferCommit: true);
             if (result.Done)
             {
                 return new CheckRun(result, step, null, note);

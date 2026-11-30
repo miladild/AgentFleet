@@ -94,6 +94,8 @@ internal sealed partial class PlanRunner
     private readonly TypecheckAdvisor _typecheck;
     // Each step's starting state (its files, their text, the files it must create and its work snapshot), kept on disk until the step is done.
     private readonly StepBaselines _baselines;
+    // A step's starting state and its files: recording, entering and leaving a step, the files it must create and its notes (see StepStartingState).
+    private readonly StepStartingState _startingState;
     private readonly PlanRunQueue _queue = new();
     private readonly StuckStepGuard _stuckGuard;
     private readonly MachineAssignment _machines;
@@ -138,6 +140,7 @@ internal sealed partial class PlanRunner
         _logger = logger;
         _machines = new MachineAssignment(_store, _logger, _services, _clock);
         _acceptance = new StepAcceptance(_store, _tools, _options, _logger, _baselines, new StepRoundLog(_store));
+        _startingState = new StepStartingState(_store, _tools, _logger, _options, _clock, _baselines, _acceptance);
         _reviewers = new IndependentReviewers(_services);
         _typecheck = new TypecheckAdvisor(store, tools, logger);
         _testRulings = new TestRulingCoordinator(_store, _tools, _agent, _logger, _options, _services, _baselines, _reviewers);

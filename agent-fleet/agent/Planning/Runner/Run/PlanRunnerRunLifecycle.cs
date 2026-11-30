@@ -17,14 +17,14 @@ internal sealed partial class PlanRunner
         if (unsafeInterrupted is not null)
         {
             // The interrupted step's starting state is checked before its worker edits are reconciled, and marked as stopped after.
-            await EnterStepAsync(plan, unsafeInterrupted, Math.Max(1, unsafeInterrupted.Attempts), cancellationToken);
+            await _startingState.EnterStepAsync(plan, unsafeInterrupted, Math.Max(1, unsafeInterrupted.Attempts), cancellationToken);
             try
             {
                 recoveryBlock = await ReconcileInterruptedWorkspaceAsync(plan, unsafeInterrupted, cancellationToken);
             }
             finally
             {
-                LeaveStep(planId, unsafeInterrupted.Id);
+                _startingState.LeaveStep(planId, unsafeInterrupted.Id);
             }
             plan = _store.Get(planId)!;
         }
@@ -42,7 +42,7 @@ internal sealed partial class PlanRunner
             bool enteredNow = recoveryBlock is null;
             if (enteredNow)
             {
-                await EnterStepAsync(plan, blockedStep, Math.Max(1, blockedStep.Attempts), cancellationToken);
+                await _startingState.EnterStepAsync(plan, blockedStep, Math.Max(1, blockedStep.Attempts), cancellationToken);
             }
 
             _store.Update(planId, current => current.WithStep(blockedStep.Id, step => step with
@@ -52,7 +52,7 @@ internal sealed partial class PlanRunner
             }) with { Status = PlanStatus.Blocked });
             if (enteredNow)
             {
-                LeaveStep(planId, blockedStep.Id);
+                _startingState.LeaveStep(planId, blockedStep.Id);
             }
             _parking.AddBlockedEvent(planId, blockedStep, reason);
             await RecordChangedFilesAsync(planId);
@@ -95,7 +95,7 @@ internal sealed partial class PlanRunner
         {
             int reviewedSteps = finished.Steps.Count(step =>
                 finished.Events?.Where(e => e.Kind == RunEventKind.StepDone && e.StepId == step.Id)
-                    .LastOrDefault() is { Attempt: int attempt } && HasPassedReview(finished, step.Id, attempt));
+                    .LastOrDefault() is { Attempt: int attempt } && StepReview.PassedIn(finished, step.Id, attempt));
             _store.AddEvent(planId, null, null, RunEventKind.PlanDone,
                 detail: $"Every step passed its check. Independent review: {reviewedSteps} of {finished.Steps.Count} steps.");
             _contexts.PlanFinished(planId, PlanStatus.Done, "Every step passed its check.");

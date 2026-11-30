@@ -3,13 +3,45 @@ using Renci.SshNet.Common;
 
 namespace AgentFleet;
 
-// A step's files: what it must create, what it left behind and what the model is shown of them.
-internal sealed partial class PlanRunner
+/// <summary>
+/// A step's starting state and its files: what the runner records before a step's first model call (see StepBaselines), the run-log
+/// events about it, the files the step must create, and the notes that say which files it left behind or finished with.
+/// </summary>
+internal sealed partial class StepStartingState
 {
+    /// <summary>The run-log kind written when a step's starting state is recorded for the first time.</summary>
+    internal const string StepBaselineTakenEvent = "step-baseline-taken";
+
+    /// <summary>The run-log kind written when a stored starting state was unusable and is recorded again; the detail gives the reason.</summary>
+    internal const string StepBaselineRetakenEvent = "step-baseline-retaken";
+
+    /// <summary>The run-log kind written when a step's starting state could not be saved to disk.</summary>
+    internal const string StepBaselineUnsavedEvent = "step-baseline-unsaved";
+
+    private readonly FleetPlanStore _store;
+    private readonly PlanTools _tools;
+    private readonly ILogger _logger;
+    private readonly PlanRunnerOptions _options;
+    private readonly PlanRunnerClock _clock;
+    private readonly StepBaselines _baselines;
+    private readonly StepAcceptance _acceptance;
+
+    public StepStartingState(FleetPlanStore store, PlanTools tools, ILogger logger, PlanRunnerOptions options, PlanRunnerClock clock,
+        StepBaselines baselines, StepAcceptance acceptance)
+    {
+        _store = store;
+        _tools = tools;
+        _logger = logger;
+        _options = options;
+        _clock = clock;
+        _baselines = baselines;
+        _acceptance = acceptance;
+    }
+
     // The starting state of a step (see StepBaselines): the files the project held, the text of the files it lists, the files it
     // must create and the work snapshot. It is recorded once, before the step's first model call, and kept on disk until the step is
     // done, so a retry, a re-approval or a restart reads the same state. Nothing is walked when a state is already recorded.
-    private void RecordStartingState(PlanRecord plan, PlanStep step, int attempt, string tier, string? machine, string? modelMachine,
+    internal void RecordStartingState(PlanRecord plan, PlanStep step, int attempt, string tier, string? machine, string? modelMachine,
         int rung, int round, PlanTools.WorkSnapshot? work)
     {
         BaselineRecording? recording = _baselines.Ensure(plan, step, () => TakeStartingState(plan, step, work));
@@ -19,7 +51,7 @@ internal sealed partial class PlanRunner
     // A step that starts again after it stopped: its starting state is kept, or taken again when the project changed while the step
     // was stopped (see StepBaselines.EnterAsync). It runs before the step writes anything into the project. Nothing is taken again
     // with the files the step had to create changed: they are carried over.
-    private async Task EnterStepAsync(PlanRecord plan, PlanStep step, int attempt, CancellationToken cancellationToken)
+    internal async Task EnterStepAsync(PlanRecord plan, PlanStep step, int attempt, CancellationToken cancellationToken)
     {
         BaselineRecording? recording = await _baselines.EnterAsync(plan, step, async carried =>
         {
@@ -31,7 +63,7 @@ internal sealed partial class PlanRunner
 
     // Marks a step that stopped (see StepBaselines.Leave). It runs in finally blocks, so a failure to read or write the store is logged
     // and not thrown: the step's own outcome is what the caller reports.
-    private void LeaveStep(string planId, int stepId)
+    internal void LeaveStep(string planId, int stepId)
     {
         try
         {
@@ -95,9 +127,9 @@ internal sealed partial class PlanRunner
         return new StepBaseline(StepBaselines.FingerprintOf(step), _clock.UtcNow(), filesAtStart, contentAtStart, filesToCreate, work);
     }
 
-    private string StepDoneDetail(PlanRecord plan, PlanStep step, int attempt, string? restored, bool allowReview = true)
+    internal string StepDoneDetail(PlanRecord plan, PlanStep step, int attempt, string? restored, bool allowReview = true)
     {
-        PlanEvidence evidence = allowReview && HasPassedReview(_store.Get(plan.Id)!, step.Id, attempt)
+        PlanEvidence evidence = allowReview && StepReview.PassedIn(_store.Get(plan.Id)!, step.Id, attempt)
             ? PlanEvidence.SecondOpinionAgreed
             : PlanEvidence.OwnCheckOnly;
         _store.Update(plan.Id, current => current with
@@ -109,9 +141,7 @@ internal sealed partial class PlanRunner
         return RunText.JoinNotes(RunText.JoinNotes(RunText.JoinNotes(StrayDetail(plan, step), _acceptance.LeftoversDetail(plan, step)), restored), PlanEvidenceRules.Detail(evidence));
     }
 
-    private static bool HasPassedReview(PlanRecord plan, int stepId, int attempt) =>
-        plan.Events?.Any(e => e.Kind == RunEventKind.StepReview && e.StepId == stepId &&
-            e.Attempt == attempt && e.FailureClass == "Passed") == true;
+    internal IReadOnlyList<string>? FilesToCreate(PlanRecord plan, PlanStep step) => _baselines.FilesToCreate(plan, step);
 
     private string StrayDetail(PlanRecord plan, PlanStep step)
     {
@@ -119,7 +149,7 @@ internal sealed partial class PlanRunner
         return strays.Length == 0 ? string.Empty : $"Also created files the plan does not name: {string.Join(", ", strays)}.";
     }
 
-    private string WithStrayNote(PlanRecord plan, PlanStep step, string failure)
+    internal string WithStrayNote(PlanRecord plan, PlanStep step, string failure)
     {
         string[] strays = _baselines.StrayFiles(plan, step);
         return strays.Length == 0
@@ -127,7 +157,4 @@ internal sealed partial class PlanRunner
             : failure + $"\n\nNote: this step also created files that the plan does not name: {string.Join(", ", strays)}. " +
               "If they are leftovers from experiments, delete them (a check can pick them up); if they are needed, keep them.";
     }
-
-    private IReadOnlyList<string>? FilesToCreate(PlanRecord plan, PlanStep step) => _baselines.FilesToCreate(plan, step);
-
 }

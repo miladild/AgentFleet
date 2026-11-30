@@ -121,7 +121,7 @@ internal sealed partial class PlanRunner
                     detail: $"Runner is rechecking `{step.Verify}` on reconciled worker edits.",
                     modelNode: staged.ModelNode, workspaceNode: baseline.Machine);
             StepCompletion check = await _tools.TryCompleteStepAsync(plan.Id, step.Id,
-                "Recovered worker edits after a backend restart.", cancellationToken, FilesToCreate(plan, step), deferCommit: true);
+                "Recovered worker edits after a backend restart.", cancellationToken, _startingState.FilesToCreate(plan, step), deferCommit: true);
             await SyncToHubWithReconnectAsync(plan, step, attempt, session, cancellationToken, cancellationToken);
             return check;
         }
@@ -139,7 +139,7 @@ internal sealed partial class PlanRunner
                 detail: $"`{step.Verify}` passed on the reconciled worker snapshot.",
                 modelNode: staged.ModelNode, workspaceNode: baseline.Machine);
         _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.StepDone, step.Tier,
-            detail: StepDoneDetail(plan, step, attempt, check.Restored));
+            detail: _startingState.StepDoneDetail(plan, step, attempt, check.Restored));
         RecordStepDone(plan, step, verification, staged.ModelNode ?? baseline.Machine);
         // After the step-done note: the note reads the stray files from the starting state.
         _baselines.Forget(plan.Id, step.Id);
@@ -148,7 +148,7 @@ internal sealed partial class PlanRunner
     private string? HandleFailedRecoveredCheck(PlanRecord plan, PlanStep step, int attempt, StepCompletion check, PlanRunEvent staged,
         WorkerWorkspaceBaseline baseline, bool final)
     {
-        string failure = WithStrayNote(plan, step, check.Output ?? check.Message);
+        string failure = _startingState.WithStrayNote(plan, step, check.Output ?? check.Message);
         if (EnvironmentProblems.BlockReason(failure) is { } environmentReason)
         {
             return $"Environment issue: {environmentReason} Automatic retries stopped because the selected worker workspace cannot execute or verify this step. Configure or repair that worker, then retry the step.\n\nCheck output:\n{failure}";

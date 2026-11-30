@@ -61,7 +61,7 @@ internal sealed partial class PlanRunner
         {
             foreach (PlanStep groupStep in _steps)
             {
-                await _runner.EnterStepAsync(_plan, groupStep, 1, _cancellationToken);
+                await _runner._startingState.EnterStepAsync(_plan, groupStep, 1, _cancellationToken);
                 _entered.Add(groupStep);
             }
         }
@@ -124,7 +124,7 @@ internal sealed partial class PlanRunner
         {
             foreach (PlanStep groupStep in _entered)
             {
-                _runner.LeaveStep(_plan.Id, groupStep.Id);
+                _runner._startingState.LeaveStep(_plan.Id, groupStep.Id);
             }
         }
 

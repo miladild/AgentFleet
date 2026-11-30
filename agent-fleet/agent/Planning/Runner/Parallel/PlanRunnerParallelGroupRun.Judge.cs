@@ -139,7 +139,7 @@ internal sealed partial class PlanRunner
         private async Task VerifyFirstAttemptAsync(PlanStep step, ModelAttemptResult attempt)
         {
             StepCompletion check = await _runner._tools.TryCompleteStepAsync(
-                _plan.Id, step.Id, RunText.Summarize(attempt.Summary), _cancellationToken, _runner.FilesToCreate(_plan, step));
+                _plan.Id, step.Id, RunText.Summarize(attempt.Summary), _cancellationToken, _runner._startingState.FilesToCreate(_plan, step));
             long? verification = _runner.RecordCheck(_plan, step, 1, check, RunText.ViaNode(attempt.Summary));
             await _runner._rounds.RecordClassifiedAsync(_plan, step, 1, attempt, check.Output ?? check.Message, check.Done,
                 (await _runner._tools.ChangedFilesSinceAsync(_plan, attempt.WorkBefore, _cancellationToken)).Files, RepairLadder.RequestedTierRung, round: 1);
@@ -148,14 +148,14 @@ internal sealed partial class PlanRunner
                 _runner._store.AddEvent(_plan.Id, step.Id, 1, RunEventKind.CheckPassed, step.Tier,
                     detail: step.Verify is null ? "No automatic check for this step." : $"`{step.Verify}` passed.");
                 _runner._store.AddEvent(_plan.Id, step.Id, 1, RunEventKind.StepDone, step.Tier,
-                    detail: _runner.StepDoneDetail(_plan, step, 1, check.Restored, allowReview: false));
+                    detail: _runner._startingState.StepDoneDetail(_plan, step, 1, check.Restored, allowReview: false));
                 _runner.RecordStepDone(_plan, step, verification, RunText.ViaNode(attempt.Summary));
                 // After the step-done note: the note reads the stray files from the starting state.
                 _runner._baselines.Forget(_plan.Id, step.Id);
                 return;
             }
 
-            string failure = _runner.WithStrayNote(_plan, step, check.Output ?? check.Message);
+            string failure = _runner._startingState.WithStrayNote(_plan, step, check.Output ?? check.Message);
             if (EnvironmentProblems.BlockReason(failure) is { } environmentReason)
             {
                 _runner._parking.ParkForEnvironment(_plan, step, 1, step.Tier, RunText.ViaNode(attempt.Summary), failure, environmentReason);

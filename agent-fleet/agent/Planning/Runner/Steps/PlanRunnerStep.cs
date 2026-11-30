@@ -22,7 +22,7 @@ internal sealed partial class PlanRunner
         IStepSession? continuingSession = null)
     {
         // The starting state is checked before the step writes into the project, and marked as stopped when the step stops.
-        await EnterStepAsync(plan, step, firstAttempt, cancellationToken);
+        await _startingState.EnterStepAsync(plan, step, firstAttempt, cancellationToken);
         try
         {
             // The rounds of one step (the loop's state and phases are in StepRun), bracketed by the enter and leave of the starting state.
@@ -31,7 +31,7 @@ internal sealed partial class PlanRunner
         }
         finally
         {
-            LeaveStep(plan.Id, step.Id);
+            _startingState.LeaveStep(plan.Id, step.Id);
         }
     }
 }
