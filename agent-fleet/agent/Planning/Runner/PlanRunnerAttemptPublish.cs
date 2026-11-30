@@ -42,6 +42,13 @@ internal sealed partial class PlanRunner
                 result = result with { Workspace = worker };
             }
         }
+        catch (OperationCanceledException)
+        {
+            // A stop during a sync or a reconnect wait ends the publish here. The sync has finished by now (it was awaited), and the
+            // result that would have handed the session on is not returned, so the session is given up here, and only here.
+            worker?.Dispose();
+            throw;
+        }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             _logger.LogError(exception, "Could not sync worker workspace for plan {PlanId} step {StepId}.", plan.Id, step.Id);
