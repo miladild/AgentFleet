@@ -283,6 +283,39 @@ internal static class RepairMessages
             text.AppendLine();
         }
 
+        AppendFailure(text, step, round, failure, packet);
+
+        if (FailureLocation.Describe(failure, plan, step) is { } where)
+        {
+            text.AppendLine();
+            text.AppendLine(where);
+        }
+
+        if (rollback is not null)
+        {
+            text.AppendLine();
+            text.AppendLine(RollbackSentence(rollback));
+        }
+
+        List<string> changes = ChangesSinceLastRound(previousFailing, currentFailing, sameOutput, changedFiles, rollback);
+        if (changes.Count > 0)
+        {
+            text.AppendLine();
+            text.AppendLine("Since your last round:");
+            foreach (string change in changes)
+            {
+                text.AppendLine($"- {change}");
+            }
+        }
+
+        AppendHints(text, plan, step, failure);
+        AppendClosing(text, plan, step);
+        return text.ToString();
+    }
+
+    /// <summary>The check's output (or the context packet that holds it) and what the round has to do about it.</summary>
+    private static void AppendFailure(StringBuilder text, PlanStep step, int round, string failure, string? packet)
+    {
         if (!string.IsNullOrWhiteSpace(packet))
         {
             text.AppendLine(packet.TrimEnd());
@@ -298,57 +331,57 @@ internal static class RepairMessages
                 : $"Round {round}: the approved check did not pass yet. The fleet runs it for you with `{step.Verify}`. What it printed:");
             text.AppendLine(string.IsNullOrWhiteSpace(failure) ? "(no output)" : failure);
         }
+    }
 
-        if (FailureLocation.Describe(failure, plan, step) is { } where)
-        {
-            text.AppendLine();
-            text.AppendLine(where);
-        }
-
+    /// <summary>
+    /// What changed since the round before, in the order the model is told it. A round that was undone is described by its own
+    /// sentence instead, so nothing is listed for it.
+    /// </summary>
+    private static List<string> ChangesSinceLastRound(
+        IReadOnlyList<string> previousFailing,
+        IReadOnlyList<string> currentFailing,
+        bool sameOutput,
+        IReadOnlyList<string>? changedFiles,
+        RollbackNote? rollback)
+    {
         var changes = new List<string>();
-        if (rollback is not null)
+        if (rollback is null)
         {
-            text.AppendLine();
-            text.AppendLine(RollbackSentence(rollback));
-        }
-        else if (currentFailing.Count > 0)
-        {
-            if (previousFailing.Count > 0)
+            if (currentFailing.Count > 0)
             {
-                string[] fixedNow = previousFailing.Except(currentFailing, StringComparer.OrdinalIgnoreCase).ToArray();
-                string[] added = currentFailing.Except(previousFailing, StringComparer.OrdinalIgnoreCase).ToArray();
-                string[] still = currentFailing.Intersect(previousFailing, StringComparer.OrdinalIgnoreCase).ToArray();
-                if (fixedNow.Length > 0) changes.Add($"fixed since the round before: {List(fixedNow)}");
-                if (added.Length > 0) changes.Add($"new failures: {List(added)}");
-                if (still.Length > 0) changes.Add($"still failing: {List(still)}");
+                if (previousFailing.Count > 0)
+                {
+                    string[] fixedNow = previousFailing.Except(currentFailing, StringComparer.OrdinalIgnoreCase).ToArray();
+                    string[] added = currentFailing.Except(previousFailing, StringComparer.OrdinalIgnoreCase).ToArray();
+                    string[] still = currentFailing.Intersect(previousFailing, StringComparer.OrdinalIgnoreCase).ToArray();
+                    if (fixedNow.Length > 0) changes.Add($"fixed since the round before: {List(fixedNow)}");
+                    if (added.Length > 0) changes.Add($"new failures: {List(added)}");
+                    if (still.Length > 0) changes.Add($"still failing: {List(still)}");
+                }
+                else
+                {
+                    changes.Add($"failing: {List(currentFailing)}");
+                }
             }
-            else
+            else if (sameOutput)
             {
-                changes.Add($"failing: {List(currentFailing)}");
+                changes.Add("the check printed the same as after the round before");
             }
-        }
-        else if (sameOutput)
-        {
-            changes.Add("the check printed the same as after the round before");
-        }
 
-        if (changedFiles is not null && rollback is null)
-        {
-            changes.Add(changedFiles.Count == 0
-                ? "you changed no file in the last round, so nothing could have changed the result"
-                : $"files you changed in the last round: {List(changedFiles)}");
-        }
-
-        if (changes.Count > 0)
-        {
-            text.AppendLine();
-            text.AppendLine("Since your last round:");
-            foreach (string change in changes)
+            if (changedFiles is not null)
             {
-                text.AppendLine($"- {change}");
+                changes.Add(changedFiles.Count == 0
+                    ? "you changed no file in the last round, so nothing could have changed the result"
+                    : $"files you changed in the last round: {List(changedFiles)}");
             }
         }
 
+        return changes;
+    }
+
+    /// <summary>The retry hints the runner gives for this failure, then the hints about undefined names and shared temp files.</summary>
+    private static void AppendHints(StringBuilder text, PlanRecord plan, PlanStep step, string failure)
+    {
         foreach (string hint in PlanRunner.RetryHints(step, failure))
         {
             text.AppendLine();
@@ -366,7 +399,11 @@ internal static class RepairMessages
             text.AppendLine();
             text.AppendLine(shared);
         }
+    }
 
+    /// <summary>The last lines of the message: act now, and the plan marker the runner uses to find the conversation again.</summary>
+    private static void AppendClosing(StringBuilder text, PlanRecord plan, PlanStep step)
+    {
         text.AppendLine();
         text.AppendLine("Look at what is on disk (read_file, list_directory), fix the cause this output shows, and change a file: a round that changes nothing cannot make the check pass. " +
                         (step.Verify is null
@@ -375,8 +412,8 @@ internal static class RepairMessages
         text.AppendLine();
         text.AppendLine(PlanRunner.ActFirst);
         text.AppendLine(FleetPlanStore.Marker(plan.Id));
-        return text.ToString();
     }
+
 
     /// <summary>
     /// What a fresh conversation is told about the rounds before it, from the step's events (oldest first, since the user

@@ -230,9 +230,7 @@ internal sealed class FleetHealthMonitor
 
             OllamaTagsResponse? tags = await response.Content.ReadFromJsonAsync<OllamaTagsResponse>(
                 cancellationToken: probeCancellation.Token);
-            string expectedModel = NormalizeModelTag(node.Model);
-            modelListed = tags?.Models?.Any(model =>
-                string.Equals(NormalizeModelTag(model.Name), expectedModel, StringComparison.Ordinal)) == true;
+            modelListed = ListsModel(tags, node);
             if (!modelListed)
             {
                 _inference.TryRemove(node.Name, out _);
@@ -240,15 +238,10 @@ internal sealed class FleetHealthMonitor
             }
 
             DateTimeOffset now = DateTimeOffset.UtcNow;
-            if (IsBeingMeasured(node, forceInferenceProbe))
+            NodeHealthSnapshot? measuredOrRecent = MeasuredOrRecentSnapshot(node, forceInferenceProbe, now);
+            if (measuredOrRecent is not null)
             {
-                return SnapshotWhileMeasured(node);
-            }
-
-            if (!forceInferenceProbe && _inference.TryGetValue(node.Name, out var recent) &&
-                now - recent.AtUtc < InferenceProbeInterval)
-            {
-                return new NodeHealthSnapshot(node.Name, node.Model, true, true, recent.Answers, now, recent.Failure);
+                return measuredOrRecent;
             }
 
             using var inferenceCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -278,18 +271,7 @@ internal sealed class FleetHealthMonitor
 
             using JsonDocument? completion = await inferenceResponse.Content.ReadFromJsonAsync<JsonDocument>(
                 cancellationToken: inferenceCancellation.Token);
-            JsonElement choices = default;
-            bool hasChoice = completion is not null && completion.RootElement.TryGetProperty("choices", out choices) &&
-                choices.ValueKind == JsonValueKind.Array && choices.GetArrayLength() > 0;
-            bool hasFinishReason = hasChoice && choices[0].TryGetProperty("finish_reason", out JsonElement finishReason) &&
-                finishReason.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(finishReason.GetString());
-            bool hasMessage = hasChoice && choices[0].TryGetProperty("message", out JsonElement message) &&
-                (message.TryGetProperty("content", out JsonElement content) && content.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(content.GetString()) ||
-                 message.TryGetProperty("reasoning", out JsonElement reasoning) && reasoning.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(reasoning.GetString()));
-            // Ollama's native API ends its answer with "done": true; an OpenAI-compatible server answers with choices.
-            bool nativeAnswer = completion is not null && completion.RootElement.TryGetProperty("done", out JsonElement done) &&
-                done.ValueKind == JsonValueKind.True;
-            bool answered = nativeAnswer || hasChoice && (hasFinishReason || hasMessage);
+            bool answered = GaveAnswer(completion);
             string? inferenceFailure = answered ? null : "inference_empty";
             DateTimeOffset checkedAt = DateTimeOffset.UtcNow;
             _inference[node.Name] = (checkedAt, answered, inferenceFailure);
@@ -315,6 +297,49 @@ internal sealed class FleetHealthMonitor
             else _inference.TryRemove(node.Name, out _);
             return Unavailable(node, failure, reachable: true, modelAvailable: modelListed);
         }
+    }
+
+    private static bool ListsModel(OllamaTagsResponse? tags, FleetNodeDefinition node)
+    {
+        string expectedModel = NormalizeModelTag(node.Model);
+        return tags?.Models?.Any(model =>
+            string.Equals(NormalizeModelTag(model.Name), expectedModel, StringComparison.Ordinal)) == true;
+    }
+
+    // A snapshot that needs no new question: the machine is being measured, or it answered within the inference interval.
+    private NodeHealthSnapshot? MeasuredOrRecentSnapshot(FleetNodeDefinition node, bool forceInferenceProbe, DateTimeOffset now)
+    {
+        if (IsBeingMeasured(node, forceInferenceProbe))
+        {
+            return SnapshotWhileMeasured(node);
+        }
+
+        if (!forceInferenceProbe && _inference.TryGetValue(node.Name, out var recent) &&
+            now - recent.AtUtc < InferenceProbeInterval)
+        {
+            return new NodeHealthSnapshot(node.Name, node.Model, true, true, recent.Answers, now, recent.Failure);
+        }
+
+        return null;
+    }
+
+    // Whether a completion answered: Ollama's native API ends its answer with "done": true, an OpenAI-compatible server answers with choices.
+    private static bool GaveAnswer(JsonDocument? completion)
+    {
+        JsonElement choices = default;
+        bool hasChoice = completion is not null && completion.RootElement.TryGetProperty("choices", out choices) &&
+            choices.ValueKind == JsonValueKind.Array && choices.GetArrayLength() > 0;
+        bool hasFinishReason = hasChoice && choices[0].TryGetProperty("finish_reason", out JsonElement finishReason) &&
+            finishReason.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(finishReason.GetString());
+        bool hasMessage = hasChoice && choices[0].TryGetProperty("message", out JsonElement message) &&
+            (message.TryGetProperty("content", out JsonElement content) && content.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(content.GetString()) ||
+             message.TryGetProperty("reasoning", out JsonElement reasoning) && reasoning.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(reasoning.GetString()));
+        // Ollama's native API ends its answer with "done": true; an OpenAI-compatible server answers with choices.
+        bool nativeAnswer = completion is not null && completion.RootElement.TryGetProperty("done", out JsonElement done) &&
+            done.ValueKind == JsonValueKind.True;
+        bool answered = nativeAnswer || hasChoice && (hasFinishReason || hasMessage);
+
+        return answered;
     }
 
     private bool IsBeingMeasured(FleetNodeDefinition node, bool forceInferenceProbe) =>
