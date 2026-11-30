@@ -190,39 +190,68 @@ internal sealed partial class PlanRunner
         // cannot race ongoing edits.
         // An attempt that throws outside its own handling does not cost the others their results: they are still checked
         // and recorded, and only then is the exception raised again.
+        // Each first attempt holds a worker session (see ModelAttemptResult.Workspace). A session is disposed once its
+        // attempt has been handled, and any session still held when the group ends early (an exception or a cancellation)
+        // is disposed in the finally. A retry stages a session of its own, so it never receives one of these.
         Exception? escaped = null;
-        ModelAttemptResult?[] firstAttempts = await Task.WhenAll(steps.Select(async step =>
-        {
-            try
-            {
-                return await RunModelAttemptAsync(plan, step, 1, LastFailure(plan.Id, step.Id), step.Tier, parallelGroup: true, cancellationToken: cancellationToken);
-            }
-            catch (Exception exception) when (exception is not OperationCanceledException)
-            {
-                Interlocked.CompareExchange(ref escaped, exception, null);
-                return (ModelAttemptResult?)null;
-            }
-        }));
-
+        var firstAttempts = new ModelAttemptResult?[steps.Count];
         var retry = new List<(int StepId, string Failure, int FirstAttempt, string? ModelOverride, string? WorkspaceOverride, IStepSession? Session)>();
         var failedSteps = new List<PlanStep>();
-        foreach (ModelAttemptResult attempt in firstAttempts.OfType<ModelAttemptResult>().OrderBy(result => result.StepId))
+        try
         {
-            PlanStep step = steps.Single(candidate => candidate.Id == attempt.StepId);
-            if (!attempt.ShouldVerify)
+            await Task.WhenAll(steps.Select(async (step, index) =>
             {
-                await RecoverFailedFirstAttemptAsync(plan, step, attempt, retry, failedSteps, cancellationToken);
-                continue;
+                try
+                {
+                    firstAttempts[index] = await RunModelAttemptAsync(plan, step, 1, LastFailure(plan.Id, step.Id), step.Tier, parallelGroup: true, cancellationToken: cancellationToken);
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    Interlocked.CompareExchange(ref escaped, exception, null);
+                }
+            }));
+
+            foreach (int index in Enumerable.Range(0, steps.Count).OrderBy(i => steps[i].Id))
+            {
+                ModelAttemptResult? attempt = firstAttempts[index];
+                if (attempt is null)
+                {
+                    continue;
+                }
+
+                PlanStep step = steps[index];
+                try
+                {
+                    if (!attempt.ShouldVerify)
+                    {
+                        await RecoverFailedFirstAttemptAsync(plan, step, attempt, retry, failedSteps, cancellationToken);
+                    }
+                    else
+                    {
+                        await VerifyFirstAttemptAsync(plan, step, attempt, retry, failedSteps, cancellationToken);
+                    }
+                }
+                finally
+                {
+                    attempt.Workspace?.Dispose();
+                    firstAttempts[index] = null;
+                }
             }
 
-            await VerifyFirstAttemptAsync(plan, step, attempt, retry, failedSteps, cancellationToken);
+            // No retry is started after an unexpected failure. The step whose attempt threw is still running, and the plan queue
+            // marks it failed as it does for any other unexpected stop.
+            if (escaped is not null)
+            {
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(escaped);
+            }
         }
-
-        // No retry is started after an unexpected failure. The step whose attempt threw is still running, and the plan queue
-        // marks it failed as it does for any other unexpected stop.
-        if (escaped is not null)
+        finally
         {
-            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(escaped);
+            // Attempts whose results were never handled (the group ended first) still hold their sessions.
+            foreach (ModelAttemptResult? attempt in firstAttempts)
+            {
+                attempt?.Workspace?.Dispose();
+            }
         }
 
         await RunParallelRetriesAsync(plan, retry, failedSteps, cancellationToken);
