@@ -188,12 +188,25 @@ internal sealed partial class PlanRunner
         // Only the first model attempt runs concurrently. The runner waits for every edit to finish,
         // then verifies each step in order. Any retries run sequentially, and project-wide checks
         // cannot race ongoing edits.
-        ModelAttemptResult[] firstAttempts = await Task.WhenAll(steps.Select(step =>
-            RunModelAttemptAsync(plan, step, 1, LastFailure(plan.Id, step.Id), step.Tier, parallelGroup: true, cancellationToken: cancellationToken)));
+        // An attempt that throws outside its own handling does not cost the others their results: they are still checked
+        // and recorded, and only then is the exception raised again.
+        Exception? escaped = null;
+        ModelAttemptResult?[] firstAttempts = await Task.WhenAll(steps.Select(async step =>
+        {
+            try
+            {
+                return await RunModelAttemptAsync(plan, step, 1, LastFailure(plan.Id, step.Id), step.Tier, parallelGroup: true, cancellationToken: cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                Interlocked.CompareExchange(ref escaped, exception, null);
+                return (ModelAttemptResult?)null;
+            }
+        }));
 
         var retry = new List<(int StepId, string Failure, int FirstAttempt, string? ModelOverride, string? WorkspaceOverride, IStepSession? Session)>();
         var failedSteps = new List<PlanStep>();
-        foreach (ModelAttemptResult attempt in firstAttempts.OrderBy(result => result.StepId))
+        foreach (ModelAttemptResult attempt in firstAttempts.OfType<ModelAttemptResult>().OrderBy(result => result.StepId))
         {
             PlanStep step = steps.Single(candidate => candidate.Id == attempt.StepId);
             if (!attempt.ShouldVerify)
@@ -203,6 +216,13 @@ internal sealed partial class PlanRunner
             }
 
             await VerifyFirstAttemptAsync(plan, step, attempt, retry, failedSteps, cancellationToken);
+        }
+
+        // No retry is started after an unexpected failure. The step whose attempt threw is still running, and the plan queue
+        // marks it failed as it does for any other unexpected stop.
+        if (escaped is not null)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(escaped);
         }
 
         await RunParallelRetriesAsync(plan, retry, failedSteps, cancellationToken);
