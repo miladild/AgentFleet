@@ -56,6 +56,56 @@ internal static class HubShellTools
         CancellationToken cancellationToken,
         Func<string, bool>? stopWhenLine = null)
     {
+        using var process = new Process { StartInfo = CreateStartInfo(fileName, arguments, argumentList, workingDirectory), EnableRaisingEvents = true };
+        var stdout = new StringBuilder();
+        var stderr = new StringBuilder();
+        var stopLineSeen = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        AttachOutputCollectors(process, stdout, stderr, stopWhenLine, stopLineSeen);
+
+        string? startError = TryStartProcess(process, fileName);
+        if (startError is not null)
+        {
+            return startError;
+        }
+
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+
+        using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutSource.CancelAfter(options.ExecutionTimeout);
+
+        bool endedEarly = false;
+        try
+        {
+            Task exited = process.WaitForExitAsync(timeoutSource.Token);
+            if (stopWhenLine is not null)
+            {
+                endedEarly = await ShowedStopLineBeforeExitAsync(exited, stopLineSeen.Task, timeoutSource);
+            }
+
+            if (!endedEarly)
+            {
+                await exited;
+            }
+        }
+        catch (OperationCanceledException) when (timeoutSource.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            return KillAndReportTimeout(process, fileName, arguments, argumentList, options, logger, stdout, stderr);
+        }
+
+        if (endedEarly)
+        {
+            logger.LogInformation("Command '{FileName} {Arguments}' showed its stop line; ending it.",
+                fileName, DescribeArguments(arguments, argumentList));
+            await EndProcessTreeAsync(process);
+            return EndedEarlyResult(stdout, stderr);
+        }
+
+        return CompletedResult(process, stdout, stderr);
+    }
+
+    private static ProcessStartInfo CreateStartInfo(string fileName, string? arguments, IReadOnlyList<string>? argumentList, string? workingDirectory)
+    {
         var startInfo = new ProcessStartInfo
         {
             FileName = fileName,
@@ -81,10 +131,16 @@ internal static class HubShellTools
             startInfo.Arguments = arguments ?? string.Empty;
         }
 
-        using var process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
-        var stdout = new StringBuilder();
-        var stderr = new StringBuilder();
-        var stopLineSeen = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        return startInfo;
+    }
+
+    private static void AttachOutputCollectors(
+        Process process,
+        StringBuilder stdout,
+        StringBuilder stderr,
+        Func<string, bool>? stopWhenLine,
+        TaskCompletionSource stopLineSeen)
+    {
         void Collect(StringBuilder into, string? line)
         {
             if (line is null)
@@ -105,69 +161,73 @@ internal static class HubShellTools
 
         process.OutputDataReceived += (_, e) => Collect(stdout, e.Data);
         process.ErrorDataReceived += (_, e) => Collect(stderr, e.Data);
+    }
 
+    // Returns the error text when the process could not start, or null when it did.
+    private static string? TryStartProcess(Process process, string fileName)
+    {
         try
         {
             process.Start();
+            return null;
         }
         catch (Exception exception)
         {
             return $"Error: failed to start '{fileName}': {exception.Message}";
         }
+    }
 
-        process.BeginOutputReadLine();
-        process.BeginErrorReadLine();
+    // True when the stop line was printed while the command was still running and the command is then ended by hand. It may still
+    // end by itself within the grace; the answer is false when it exits first or the runner's own limit comes first.
+    private static async Task<bool> ShowedStopLineBeforeExitAsync(Task exited, Task stopLineSeen, CancellationTokenSource timeoutSource)
+    {
+        if (await Task.WhenAny(exited, stopLineSeen) != stopLineSeen || exited.IsCompleted)
+        {
+            return false;
+        }
 
-        using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeoutSource.CancelAfter(options.ExecutionTimeout);
-
-        bool endedEarly = false;
         try
         {
-            Task exited = process.WaitForExitAsync(timeoutSource.Token);
-            if (stopWhenLine is not null && await Task.WhenAny(exited, stopLineSeen.Task) == stopLineSeen.Task && !exited.IsCompleted)
-            {
-                // The command shows what it was watched for. It may still end by itself within the grace; if not, it is ended here.
-                try
-                {
-                    await Task.WhenAny(exited, Task.Delay(EarlyEndGrace, timeoutSource.Token));
-                }
-                catch (OperationCanceledException)
-                {
-                    // The runner's own limit came first: the wait below reports it.
-                }
-
-                endedEarly = !exited.IsCompleted && !timeoutSource.IsCancellationRequested;
-            }
-
-            if (!endedEarly)
-            {
-                await exited;
-            }
+            await Task.WhenAny(exited, Task.Delay(EarlyEndGrace, timeoutSource.Token));
         }
-        catch (OperationCanceledException) when (timeoutSource.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException)
         {
-            logger.LogWarning("Command '{FileName} {Arguments}' exceeded {Timeout}s; killing it.",
-                fileName, arguments ?? string.Join(' ', argumentList ?? []), options.ExecutionTimeout.TotalSeconds);
-            TryKill(process);
-            return $"Error: command exceeded the {options.ExecutionTimeout.TotalSeconds}s timeout and was killed.\n" +
-                   $"--- partial stdout ---\n{stdout}\n--- partial stderr ---\n{stderr}";
+            // The runner's own limit came first: the wait below reports it.
         }
 
-        if (endedEarly)
+        return !exited.IsCompleted && !timeoutSource.IsCancellationRequested;
+    }
+
+    private static string KillAndReportTimeout(
+        Process process,
+        string fileName,
+        string? arguments,
+        IReadOnlyList<string>? argumentList,
+        HubShellOptions options,
+        ILogger logger,
+        StringBuilder stdout,
+        StringBuilder stderr)
+    {
+        logger.LogWarning("Command '{FileName} {Arguments}' exceeded {Timeout}s; killing it.",
+            fileName, DescribeArguments(arguments, argumentList), options.ExecutionTimeout.TotalSeconds);
+        TryKill(process);
+        return $"Error: command exceeded the {options.ExecutionTimeout.TotalSeconds}s timeout and was killed.\n" +
+               $"--- partial stdout ---\n{stdout}\n--- partial stderr ---\n{stderr}";
+    }
+
+    private static string EndedEarlyResult(StringBuilder stdout, StringBuilder stderr)
+    {
+        lock (stdout)
         {
-            logger.LogInformation("Command '{FileName} {Arguments}' showed its stop line; ending it.",
-                fileName, arguments ?? string.Join(' ', argumentList ?? []));
-            await EndProcessTreeAsync(process);
-            lock (stdout)
+            lock (stderr)
             {
-                lock (stderr)
-                {
-                    return EndedEarlyText(stdout.ToString(), stderr.ToString());
-                }
+                return EndedEarlyText(stdout.ToString(), stderr.ToString());
             }
         }
+    }
 
+    private static string CompletedResult(Process process, StringBuilder stdout, StringBuilder stderr)
+    {
         string result = $"Exit code: {process.ExitCode}\n--- stdout ---\n{stdout}";
         if (stderr.Length > 0)
         {
@@ -176,6 +236,9 @@ internal static class HubShellTools
 
         return result;
     }
+
+    private static string DescribeArguments(string? arguments, IReadOnlyList<string>? argumentList) =>
+        arguments ?? string.Join(' ', argumentList ?? []);
 
     // What a command that was ended because it showed its stop line returns: its output so far, laid out like the text for a command
     // killed at the time limit but with a first line of its own, so it is never read as a time limit.

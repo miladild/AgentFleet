@@ -95,108 +95,163 @@ internal sealed partial class WorkerWorkspaceSession
         await _gate.WaitAsync(cancellationToken);
         try
         {
-            RemoteRoot = JoinRemote(_config.Root.TrimEnd('/'), "agentfleet", "plans", plan.Id.ToLowerInvariant(), SafePart(Machine), "project");
-            EnsureNoLinkComponents(RemoteRoot);
-            if (!_sftp!.Exists(RemoteRoot)) throw new IOException($"Worker workspace on {Machine} is missing; its staged baseline could not be checked.");
+            UseRecoveryRoot(plan);
+            SetRecoveryStepFiles(step);
+            RecoverySnapshot snapshot = ReadRecoveryWorkerFiles();
+            WorkerWorkspaceRecoveryAnalysis? blocked = ConflictsBlockingRecovery(snapshot);
+            if (blocked is not null) return blocked;
 
-            _stepFiles.Clear();
-            foreach (string requested in step.Files)
-            {
-                string relative = LocalRelativePath(requested);
-                if (!string.IsNullOrWhiteSpace(relative)) _stepFiles.Add(relative);
-            }
-
-            var remoteBytes = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
-            var remoteHashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            var sizeConflicts = new List<string>();
-            var linkConflicts = new List<string>();
-            foreach (string remote in EnumerateRemoteFilesForRecovery(RemoteRoot, linkConflicts))
-            {
-                string relative = RelativeRemote(RemoteRoot, remote);
-                if (_sftp.GetAttributes(remote).Size > 20 * 1024 * 1024)
-                {
-                    sizeConflicts.Add(relative);
-                    continue;
-                }
-
-                using var content = new MemoryStream();
-                _sftp.DownloadFile(remote, content);
-                byte[] bytes = content.ToArray();
-                remoteBytes.Add(relative, bytes);
-                remoteHashes.Add(relative, HashBytes(bytes));
-            }
-
-            if (linkConflicts.Count > 0)
-                return new WorkerWorkspaceRecoveryAnalysis([], [], linkConflicts.Order(StringComparer.OrdinalIgnoreCase).ToArray());
-            if (sizeConflicts.Count > 0)
-                return new WorkerWorkspaceRecoveryAnalysis([], [], sizeConflicts.Order(StringComparer.OrdinalIgnoreCase).ToArray());
-
-            string[] hubFiles = EnumerateStageFiles(_hubRoot)
-                .Where(file => new FileInfo(file).Length <= 20 * 1024 * 1024)
-                .ToArray();
-            var hubHashes = hubFiles.ToDictionary(
-                file => Path.GetRelativePath(_hubRoot, file).Replace('\\', '/'),
-                HashFile,
-                StringComparer.OrdinalIgnoreCase);
             WorkerWorkspaceRecoveryAnalysis analysis = AnalyzeInterruptedFiles(
-                plan, step, baseline, remoteHashes, hubHashes);
+                plan, step, baseline, snapshot.Hashes, HashHubFilesForRecovery());
             if (!analysis.Safe) return analysis;
 
-            foreach (string relative in analysis.FilesToApply)
-            {
-                string local = SafeHubPath(relative);
-                if (LinkedPaths.HasLinkedPathComponent(_hubRoot, local))
-                    throw new UnauthorizedAccessException($"Worker recovery refused a linked hub path: {relative}.");
-                if (!remoteBytes.TryGetValue(relative, out byte[]? bytes))
-                {
-                    if (File.Exists(local)) File.Delete(local);
-                    continue;
-                }
-
-                Directory.CreateDirectory(Path.GetDirectoryName(local)!);
-                string temporary = local + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                try
-                {
-                    await File.WriteAllBytesAsync(temporary, bytes, cancellationToken);
-                    File.Move(temporary, local, overwrite: true);
-                }
-                finally
-                {
-                    if (File.Exists(temporary)) File.Delete(temporary);
-                }
-            }
+            await ApplyRecoveredFilesAsync(analysis.FilesToApply, snapshot.Bytes, cancellationToken);
 
             // The comparison proved every worker-only change is either already in the hub or named by this step
             // and uncontested. Re-stage the hub snapshot so future tools and checks see one consistent copy.
-            var currentHub = EnumerateStageFiles(_hubRoot)
-                .Where(file => new FileInfo(file).Length <= 20 * 1024 * 1024)
-                .ToDictionary(file => Path.GetRelativePath(_hubRoot, file).Replace('\\', '/'), StringComparer.OrdinalIgnoreCase);
-            foreach (string remote in EnumerateRemoteFiles(RemoteRoot).ToArray())
-            {
-                string relative = RelativeRemote(RemoteRoot, remote);
-                if (!currentHub.ContainsKey(relative)) _sftp.DeleteFile(remote);
-            }
-            foreach ((string relative, string source) in currentHub)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                string destination = JoinRemote(RemoteRoot, relative);
-                EnsureNoLinkComponents(destination);
-                CreateDirectoryTree(Parent(destination));
-                UploadHubFile(source, destination);
-            }
-
-            _stagedFiles.Clear();
-            _baselineHashes.Clear();
-            foreach ((string relative, string source) in currentHub)
-            {
-                _stagedFiles.Add(relative);
-                _baselineHashes[relative] = HashFile(source);
-            }
+            Dictionary<string, string> currentHub = CurrentHubStageFiles();
+            RestageRemoteFromHub(currentHub, cancellationToken);
+            RecordStagedSnapshot(currentHub);
             return analysis;
         }
         finally
         {
             _gate.Release();
+        }
+    }
+
+    // What the worker holds for the recovered project: the bytes and hashes of every readable file, and the files that
+    // could not be read safely (links, or files over the size limit).
+    private sealed record RecoverySnapshot(
+        Dictionary<string, byte[]> Bytes,
+        Dictionary<string, string> Hashes,
+        List<string> LinkConflicts,
+        List<string> SizeConflicts);
+
+    private void UseRecoveryRoot(PlanRecord plan)
+    {
+        RemoteRoot = JoinRemote(_config.Root.TrimEnd('/'), "agentfleet", "plans", plan.Id.ToLowerInvariant(), SafePart(Machine), "project");
+        EnsureNoLinkComponents(RemoteRoot);
+        if (!_sftp!.Exists(RemoteRoot)) throw new IOException($"Worker workspace on {Machine} is missing; its staged baseline could not be checked.");
+    }
+
+    private void SetRecoveryStepFiles(PlanStep step)
+    {
+        _stepFiles.Clear();
+        foreach (string requested in step.Files)
+        {
+            string relative = LocalRelativePath(requested);
+            if (!string.IsNullOrWhiteSpace(relative)) _stepFiles.Add(relative);
+        }
+    }
+
+    private RecoverySnapshot ReadRecoveryWorkerFiles()
+    {
+        var remoteBytes = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+        var remoteHashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var sizeConflicts = new List<string>();
+        var linkConflicts = new List<string>();
+        foreach (string remote in EnumerateRemoteFilesForRecovery(RemoteRoot, linkConflicts))
+        {
+            string relative = RelativeRemote(RemoteRoot, remote);
+            if (_sftp!.GetAttributes(remote).Size > 20 * 1024 * 1024)
+            {
+                sizeConflicts.Add(relative);
+                continue;
+            }
+
+            using var content = new MemoryStream();
+            _sftp.DownloadFile(remote, content);
+            byte[] bytes = content.ToArray();
+            remoteBytes.Add(relative, bytes);
+            remoteHashes.Add(relative, HashBytes(bytes));
+        }
+
+        return new RecoverySnapshot(remoteBytes, remoteHashes, linkConflicts, sizeConflicts);
+    }
+
+    // Link conflicts are reported before size conflicts; with neither, recovery goes on and this returns null.
+    private static WorkerWorkspaceRecoveryAnalysis? ConflictsBlockingRecovery(RecoverySnapshot snapshot)
+    {
+        if (snapshot.LinkConflicts.Count > 0)
+            return new WorkerWorkspaceRecoveryAnalysis([], [], snapshot.LinkConflicts.Order(StringComparer.OrdinalIgnoreCase).ToArray());
+        if (snapshot.SizeConflicts.Count > 0)
+            return new WorkerWorkspaceRecoveryAnalysis([], [], snapshot.SizeConflicts.Order(StringComparer.OrdinalIgnoreCase).ToArray());
+        return null;
+    }
+
+    private Dictionary<string, string> HashHubFilesForRecovery()
+    {
+        string[] hubFiles = EnumerateStageFiles(_hubRoot)
+            .Where(file => new FileInfo(file).Length <= 20 * 1024 * 1024)
+            .ToArray();
+        return hubFiles.ToDictionary(
+            file => Path.GetRelativePath(_hubRoot, file).Replace('\\', '/'),
+            HashFile,
+            StringComparer.OrdinalIgnoreCase);
+    }
+
+    private async Task ApplyRecoveredFilesAsync(
+        IReadOnlyList<string> filesToApply,
+        Dictionary<string, byte[]> remoteBytes,
+        CancellationToken cancellationToken)
+    {
+        foreach (string relative in filesToApply)
+        {
+            string local = SafeHubPath(relative);
+            if (LinkedPaths.HasLinkedPathComponent(_hubRoot, local))
+                throw new UnauthorizedAccessException($"Worker recovery refused a linked hub path: {relative}.");
+            if (!remoteBytes.TryGetValue(relative, out byte[]? bytes))
+            {
+                if (File.Exists(local)) File.Delete(local);
+                continue;
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(local)!);
+            string temporary = local + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                await File.WriteAllBytesAsync(temporary, bytes, cancellationToken);
+                File.Move(temporary, local, overwrite: true);
+            }
+            finally
+            {
+                if (File.Exists(temporary)) File.Delete(temporary);
+            }
+        }
+    }
+
+    private Dictionary<string, string> CurrentHubStageFiles() =>
+        EnumerateStageFiles(_hubRoot)
+            .Where(file => new FileInfo(file).Length <= 20 * 1024 * 1024)
+            .ToDictionary(file => Path.GetRelativePath(_hubRoot, file).Replace('\\', '/'), StringComparer.OrdinalIgnoreCase);
+
+    private void RestageRemoteFromHub(Dictionary<string, string> currentHub, CancellationToken cancellationToken)
+    {
+        foreach (string remote in EnumerateRemoteFiles(RemoteRoot).ToArray())
+        {
+            string relative = RelativeRemote(RemoteRoot, remote);
+            if (!currentHub.ContainsKey(relative)) _sftp!.DeleteFile(remote);
+        }
+
+        foreach ((string relative, string source) in currentHub)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            string destination = JoinRemote(RemoteRoot, relative);
+            EnsureNoLinkComponents(destination);
+            CreateDirectoryTree(Parent(destination));
+            UploadHubFile(source, destination);
+        }
+    }
+
+    private void RecordStagedSnapshot(Dictionary<string, string> currentHub)
+    {
+        _stagedFiles.Clear();
+        _baselineHashes.Clear();
+        foreach ((string relative, string source) in currentHub)
+        {
+            _stagedFiles.Add(relative);
+            _baselineHashes[relative] = HashFile(source);
         }
     }
 
