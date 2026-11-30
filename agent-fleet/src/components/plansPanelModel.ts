@@ -11,7 +11,7 @@ export type PlanSummary = {
   parkedSteps?: ParkedStepSummary[] | null;
 };
 
-export type ParkedStepSummary = {
+type ParkedStepSummary = {
   stepId: number;
   title: string;
   parkedAtUtc: string | null;

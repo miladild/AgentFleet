@@ -73,7 +73,7 @@ export function announcePlanning(stream: vscode.ChatResponseStream, command: str
   }
 }
 
-export interface ClientTools {
+interface ClientTools {
   clientTools: vscode.LanguageModelToolInformation[];
   clientToolNames: Set<string>;
 }

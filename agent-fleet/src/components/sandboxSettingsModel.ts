@@ -9,7 +9,7 @@ export type SandboxConfig = {
   hostKey: string | null;
 };
 
-export type PrepareStatus = { state: "running" | "done" | "failed"; step: string; output: string | null; error: string | null } | null;
+type PrepareStatus = { state: "running" | "done" | "failed"; step: string; output: string | null; error: string | null } | null;
 
 export type SandboxPayload = {
   saved: SandboxConfig;
@@ -22,7 +22,7 @@ export type SandboxPayload = {
   message: string | null;
 };
 
-export type TestStep = { name: string; ok: boolean; detail: string; hint: string | null };
+type TestStep = { name: string; ok: boolean; detail: string; hint: string | null };
 export type TestResult = { ok: boolean; steps: TestStep[]; hostKey: string | null; missingImages: string[] };
 
 export type Form = { mode: "auto" | "off" | "local" | "ssh"; host: string; port: string; user: string; keyPath: string; sudo: boolean; timeoutSeconds: string };

@@ -1,6 +1,6 @@
 export type PlanRequirement = { id: string; text: string; coveredBy: string[] };
 
-export type RequirementRow = { id: string; text: string; coverage: string };
+type RequirementRow = { id: string; text: string; coverage: string };
 
 /** What covers a requirement: the names of the tests that carry its id, or that no test does yet. */
 export function requirementCoverage(requirement: PlanRequirement): string {

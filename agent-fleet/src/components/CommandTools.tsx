@@ -5,8 +5,6 @@ import { CommandToolCard } from "./CommandToolCard";
 import { CommandToolForm } from "./CommandToolForm";
 import { EMPTY, TEMPLATES, placeholders, toForm, toTool, type CommandToolConfig, type CommandToolStatus, type Form } from "./commandToolModel";
 
-export type { CommandToolConfig, CommandToolParameter, CommandToolStatus } from "./commandToolModel";
-
 /**
  * Tools made from a command, in the Tools tab. The command runs as a program with separate arguments, never through a
  * shell, so what the model fills in is always one argument.

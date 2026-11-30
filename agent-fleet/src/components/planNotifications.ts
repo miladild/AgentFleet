@@ -1,5 +1,5 @@
 /** How many dismissed notice keys the browser remembers. */
-export const SEEN_NOTIFICATIONS_LIMIT = 100;
+const SEEN_NOTIFICATIONS_LIMIT = 100;
 
 /** The current notices plus the incoming ones that are not in it yet; the same list back when nothing is new. */
 export function mergeNotifications<T extends { notificationKey: string }>(current: T[], incoming: T[]): T[] {

@@ -1,7 +1,7 @@
 // Words and rules for a vision machine's mode (off, on demand, always ready), the role a machine is given, and the
 // tone of a machine's status. Pure functions, so the Config panel and the live view agree and the unit tests can pin them.
 
-export type VisionMode = "off" | "ondemand" | "always";
+type VisionMode = "off" | "ondemand" | "always";
 
 export const VISION_MODES: { value: VisionMode; label: string; hint: string }[] = [
   { value: "off", label: "Off", hint: "not contacted; images get a note" },
@@ -30,7 +30,7 @@ export function effectiveVisionMode(node: { visionMode?: string | null }): Visio
   return normalizeVisionMode(node.visionMode) ?? DEFAULT_VISION_MODE;
 }
 
-export type RoleNode = { vision: boolean; tier?: string | null; fallback?: boolean; visionMode?: string | null };
+type RoleNode = { vision: boolean; tier?: string | null; fallback?: boolean; visionMode?: string | null };
 
 // One dropdown covers both fields the backend stores: vision nodes have no tier.
 export function roleOf(node: RoleNode): string {

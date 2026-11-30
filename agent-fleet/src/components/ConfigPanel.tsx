@@ -16,7 +16,6 @@ import { MachineCard } from "./config/MachineCard";
 import { AddMachine } from "./config/AddMachine";
 import { fetchModels } from "./config/configApi";
 import { ModelChips } from "./config/ModelChips";
-export { normalizeNodeAddress } from "./config/configApi";
 
 /** Fleet configuration: machines, tools and routing. Everything applies when saved; nothing needs a restart. */
 export function ConfigPanel() {

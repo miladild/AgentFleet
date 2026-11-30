@@ -2,7 +2,7 @@
 // (see test/planNotices.test.js).
 
 /** What the backend's plan list says about a plan. */
-export interface PlanProgress {
+interface PlanProgress {
   title: string;
   stepsDone: number;
   stepsTotal: number;
@@ -10,7 +10,7 @@ export interface PlanProgress {
   stepsParked?: number;
 }
 
-export interface ParkedNotice {
+interface ParkedNotice {
   /** How many parked steps the user has now been told about. Keep it, and give it back with the next poll. */
   announced: number;
   /** The one message to show, or undefined when there is nothing new. */

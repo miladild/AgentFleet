@@ -1,6 +1,6 @@
 import { backend, isActive, planningTurn, TURN_KINDS, type ContextSummary, type PlanSummary, type RecordEvent } from "../record";
 
-export type LiveCurrent =
+type LiveCurrent =
   | { kind: "plan"; planId: string; status: string; title: string; contextId: string | null }
   | { kind: "planning"; contextId: string; title: string; ended: boolean }
   | { kind: "none" };

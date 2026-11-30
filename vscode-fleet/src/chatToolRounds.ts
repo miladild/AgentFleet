@@ -12,7 +12,7 @@ import { type ToolCallState, clip, errorText, randomId, toolResultText } from ".
 
 // The most rounds one turn may take. The tool of the last round still runs, but its result is only sent on if another
 // round follows, so it is kept in the saved conversation and never reaches the fleet.
-export const MAX_TOOL_ROUNDS = 6;
+const MAX_TOOL_ROUNDS = 6;
 
 type ReplyBody = NonNullable<globalThis.Response["body"]>;
 
@@ -32,7 +32,7 @@ export interface TurnRun {
 
 // "stopped": the reply ended in the chat (a failure, a cancellation or a run error is already written), and the turn is
 // not saved. "finished": the fleet has answered, and the turn can be saved.
-export type RoundsEnd = "stopped" | "finished";
+type RoundsEnd = "stopped" | "finished";
 
 export async function runToolRounds(run: TurnRun): Promise<RoundsEnd> {
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {

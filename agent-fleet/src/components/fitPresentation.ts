@@ -9,7 +9,7 @@ export type FitSizeResult = {
   reused?: boolean;
 };
 
-export type FitRecommendation = {
+type FitRecommendation = {
   context: number | null;
   doesNotFullyFit: boolean;
   reason: string;
@@ -28,7 +28,7 @@ export type FitLatestResult = {
   fullFitShare?: number;
 };
 
-export type SetupFitSummary = {
+type SetupFitSummary = {
   line: string;
   replacesStaticReason: boolean;
 };
@@ -44,7 +44,7 @@ function measuredDate(value: string): string {
     : new Intl.DateTimeFormat("en-NZ", { day: "numeric", month: "short", timeZone: "UTC" }).format(date);
 }
 
-export const DEFAULT_FULL_CARD_SHARE = 0.9;
+const DEFAULT_FULL_CARD_SHARE = 0.9;
 
 function fullCardShare(result: FitLatestResult): number {
   const share = result.fullFitShare;

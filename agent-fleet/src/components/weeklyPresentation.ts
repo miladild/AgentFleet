@@ -7,9 +7,9 @@ export type WeeklyProbeConfig = {
 };
 
 /** A regression still open for a machine: when it began, and the reasons in the words the backend uses. */
-export type WeeklyRegression = { since: string; summary: string };
+type WeeklyRegression = { since: string; summary: string };
 
-export type WeeklyNodeStatus = {
+type WeeklyNodeStatus = {
   name: string;
   model: string;
   lastMeasuredUtc: string | null;
@@ -24,7 +24,7 @@ export type WeeklyStatus = WeeklyProbeConfig & {
 };
 
 /** The moment the dates are read against, and the zone they are shown in. Without a zone, the viewer's own. */
-export type WeeklyClock = { now: Date; timeZone?: string };
+type WeeklyClock = { now: Date; timeZone?: string };
 
 const DAY_MS = 86_400_000;
 

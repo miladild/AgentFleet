@@ -2,7 +2,7 @@
 // tested with plain Node (see test/approvalPrompts.test.js).
 
 /** A chat tool call that the backend holds until someone answers, as its approval list describes it. */
-export interface PendingApproval {
+interface PendingApproval {
   id: string;
   /** The chat the call belongs to; empty when the backend could not tie the call to a chat. */
   contextId: string;
@@ -14,9 +14,9 @@ export interface PendingApproval {
 }
 
 /** What the user chose in the prompt. Anything else (the prompt was dismissed) decides nothing. */
-export type ApprovalChoice = "approve" | "reject";
+type ApprovalChoice = "approve" | "reject";
 
-export interface WatchApprovalsOptions {
+interface WatchApprovalsOptions {
   /** The chat's thread id. Only this chat's calls are shown. */
   threadId: string;
   /** Also shows the calls the backend could not tie to a chat. Only a chat without a durable context needs it. */

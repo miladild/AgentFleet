@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Clock, hhmmss, LogPane, useMachineColors, useReducedMotion } from "./LiveRun";
+import { hhmmss, useMachineColors, useReducedMotion } from "./liveHelpers";
+import { Clock } from "./LiveTopBar";
+import { LogPane } from "./LiveLog";
 import type { LogLine } from "./useLiveFeed";
 import { ScanMap } from "./PlanningScanMap";
 import { targetsOf } from "./planningTargets";

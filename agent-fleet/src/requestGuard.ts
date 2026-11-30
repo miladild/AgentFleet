@@ -5,7 +5,7 @@ import { isIP } from "node:net";
 // same rule: its API routes call the backend from the server without the browser's Origin header, so the backend
 // cannot tell a page's request from the web UI's own. Keep the two in step.
 
-export type GuardRequest = {
+type GuardRequest = {
   /** The Host header, or null when the request has none. */
   host: string | null;
   /** The Origin header, or null when there is none (only browsers send one). */
@@ -16,7 +16,7 @@ export type GuardRequest = {
   allowedHosts: string | undefined;
 };
 
-export type GuardVerdict = "allowed" | "refused";
+type GuardVerdict = "allowed" | "refused";
 
 export function decideRequest(request: GuardRequest): GuardVerdict {
   const names = parseAllowedNames(request.allowedHosts);

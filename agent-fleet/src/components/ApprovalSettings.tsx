@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { APPROVAL_LEVEL_TEXT, type ApprovalLevel } from "./approvalPresentation";
 
-export type ApprovalConfig = { mode: ApprovalLevel; enabled: boolean; timeoutSeconds: number };
+type ApprovalConfig = { mode: ApprovalLevel; enabled: boolean; timeoutSeconds: number };
 
 const WAIT_CHOICES: [number, string][] = [
   [60, "1 minute"],

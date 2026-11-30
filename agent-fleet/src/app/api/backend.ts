@@ -3,7 +3,7 @@
 // route handlers and the helpers they use import this module.
 
 /** The backend's address: AGENT_URL, or the local default, with no trailing slash. */
-export const BACKEND_URL = (process.env.AGENT_URL || "http://localhost:8000/").replace(/\/$/, "");
+const BACKEND_URL = (process.env.AGENT_URL || "http://localhost:8000/").replace(/\/$/, "");
 
 /** Sends a request to one path on the backend. The path starts with a slash and may carry a query string. */
 export function backendRequest(path: string, init?: RequestInit): Promise<Response> {

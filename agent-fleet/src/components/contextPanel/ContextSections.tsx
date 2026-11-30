@@ -1,4 +1,4 @@
-import { describe, KIND_STYLE, short, type Artifact, type ContextEvent, type Delivery } from "./contextModel";
+import { describe, KIND_STYLE, type Artifact, type ContextEvent, type Delivery } from "./contextModel";
 
 export function FilesSection({ artifacts }: { artifacts: Artifact[] }) {
   return (

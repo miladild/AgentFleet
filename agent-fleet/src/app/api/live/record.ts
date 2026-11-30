@@ -52,14 +52,14 @@ export const nodesOf = () =>
 
 const MAX_TEXT = 220;
 
-export function clip(value: unknown, length = MAX_TEXT): string {
+function clip(value: unknown, length = MAX_TEXT): string {
   const text = typeof value === "string" ? value : value == null ? "" : JSON.stringify(value);
   const flat = text.replace(/\s+/g, " ").trim();
   return flat.length > length ? `${flat.slice(0, length - 1)}…` : flat;
 }
 
 // Paths shown relative to the project, so a log line says "src/app.ts" rather than the whole folder.
-export function relative(path: string, root: string | null): string {
+function relative(path: string, root: string | null): string {
   if (!root) return path;
   const normalized = path.replace(/\\/g, "/");
   const base = root.replace(/\\/g, "/").replace(/\/$/, "");
@@ -69,7 +69,7 @@ export function relative(path: string, root: string | null): string {
 const TARGET_KEYS = ["path", "file", "command", "directory", "pattern", "query", "url", "repositoryPath"];
 
 // A tool call as one short line: its name and the argument that says what it touched.
-export function describeCall(name: string, rawArguments: unknown, root: string | null): { text: string; target?: string } {
+function describeCall(name: string, rawArguments: unknown, root: string | null): { text: string; target?: string } {
   let args: Record<string, unknown> = {};
   try {
     args = typeof rawArguments === "string" ? JSON.parse(rawArguments) : ((rawArguments as Record<string, unknown>) ?? {});
@@ -170,7 +170,7 @@ export function projectRoot(events: RecordEvent[]): string | null {
 }
 
 /** The latest turn of a conversation: what was asked, whether the strongest machine is planning, and how it ended. */
-export type PlanningTurn = {
+type PlanningTurn = {
   startId: number;
   startedAt: string;
   lastAt: string;

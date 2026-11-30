@@ -2,8 +2,6 @@ import { demoPayload } from "./demo";
 import { backend, nodesOf, toLive, type LiveEvent, type RecordEvent } from "../record";
 import { backendRequest } from "../../backend";
 
-export type { LiveEvent } from "../record";
-
 type Plan = {
   contextId?: string | null;
   workingDirectory?: string | null;

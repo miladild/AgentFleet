@@ -13,7 +13,7 @@ export interface WireMessage {
 export const INSTRUCTIONS_PREFIX = "Workspace custom instructions";
 
 /** Which durable context a model-picker request belongs to, and how the backend should record it. */
-export interface PickerRouting {
+interface PickerRouting {
   /** A hyphenated GUID when the request is journaled; a GUID without hyphens opts out. */
   threadId: string;
   contextId: string | null;
@@ -86,7 +86,7 @@ export function describeSession(messageCount: number, updatedAtUtc: string, now:
 }
 
 /** One AG-UI context entry: what it is, and its value. */
-export interface ContextEntry {
+interface ContextEntry {
   description: string;
   value: string;
 }

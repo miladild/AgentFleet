@@ -1,7 +1,7 @@
 // Words and counts for the Models tab. Nothing here ranks models, orders them by how well they did, or shows speed:
 // the table keeps the order the backend sends, and every number is a count of runs.
 
-export type BenchModelGroup = {
+type BenchModelGroup = {
   node: string;
   model: string;
   runs: number;
@@ -35,14 +35,14 @@ export type BenchImportResult = {
   models: string[];
 };
 
-export type ImportBody = {
+type ImportBody = {
   resultsJsonl: string;
   run?: string;
   models?: Record<string, string>;
   label?: string;
 };
 
-export type GroupRowText = {
+type GroupRowText = {
   machine: string;
   model: string;
   runs: string;
@@ -60,11 +60,11 @@ export type GroupRowText = {
 export const MAX_IMPORT_FILE_BYTES = 2 * 1024 * 1024;
 
 /** Fewer runs than this and a machine and model cannot be judged. The backend counts the same way. */
-export const MINIMUM_RUNS_TO_JUDGE = 5;
+const MINIMUM_RUNS_TO_JUDGE = 5;
 
-export const MAX_LABEL_LENGTH = 80;
+const MAX_LABEL_LENGTH = 80;
 
-export const TOO_FEW_TAG = "too few to judge";
+const TOO_FEW_TAG = "too few to judge";
 
 const utcDateTime = new Intl.DateTimeFormat("en-NZ", {
   day: "numeric",
@@ -86,7 +86,7 @@ export function formatUtcDateTime(value: string): string {
 }
 
 // Fewer than five runs is too few to judge even when the flag from the backend says otherwise.
-export function isTooFew(group: Pick<BenchModelGroup, "runs" | "tooFew">): boolean {
+function isTooFew(group: Pick<BenchModelGroup, "runs" | "tooFew">): boolean {
   return group.tooFew || group.runs < MINIMUM_RUNS_TO_JUDGE;
 }
 

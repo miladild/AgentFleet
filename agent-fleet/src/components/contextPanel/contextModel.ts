@@ -18,7 +18,7 @@ export type Artifact = {
   matchesRecordedHash: boolean;
 };
 
-export type Handoff = {
+type Handoff = {
   id: string;
   createdAtUtc: string;
   envelope: {

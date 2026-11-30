@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { LivePlanning } from "./LivePlanning";
-import { LiveRun, type LiveCurrent } from "./LiveRun";
+import { LiveRun } from "./LiveRun";
+import { type LiveCurrent } from "./liveCurrent";
 
 type PlanSummary = { id: string; title: string; status: string; stepsDone: number; stepsTotal: number; updatedUtc: string };
 

@@ -1,5 +1,5 @@
 /** What GET /api/setup/ollama-versions returns, and the jobs GET /api/setup/ollama-updates returns. */
-export type OllamaManualStep = {
+type OllamaManualStep = {
   platform: "windows" | "linux" | "macos";
   asset: string;
   url: string;

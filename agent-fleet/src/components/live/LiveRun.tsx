@@ -12,10 +12,6 @@ import { Pipeline } from "./PipelineGraph";
 import { Machines } from "./LiveMachines";
 import { Inspector } from "./LiveInspector";
 import { HoverCard,LogPane } from "./LiveLog";
-export { useMachineColors, TierMeter, hhmmss, useReducedMotion } from "./liveHelpers";
-export { Clock } from "./LiveTopBar";
-export { LogPane } from "./LiveLog";
-export { type LiveCurrent } from "./liveCurrent";
 
 // ---------- the page ----------
 

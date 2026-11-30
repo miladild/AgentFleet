@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CommandTools, type CommandToolConfig, type CommandToolStatus } from "./CommandTools";
+import { CommandTools } from "./CommandTools";
+import { type CommandToolConfig, type CommandToolStatus } from "./commandToolModel";
 import { McpImportPanel } from "./McpImportPanel";
 import { type CatalogEntry, type McpServerConfig, parsePastedServers } from "./mcpCatalog";
 import { BuiltInTools } from "./tools/BuiltInTools";
@@ -10,8 +11,6 @@ import { McpCustomTab } from "./tools/McpCustomTab";
 import { McpPasteTab } from "./tools/McpPasteTab";
 import { McpServerList } from "./tools/McpServerList";
 import { EMPTY_FORM, NAME_PATTERN, formPlaceholders, formToServer, serverToForm, type Form, type McpStatus, type Prerequisites, type TestResult, type ToolConfig } from "./tools/toolsForm";
-
-export type { McpStatus, ToolConfig } from "./tools/toolsForm";
 
 type Props = {
   servers: Record<string, McpServerConfig>;

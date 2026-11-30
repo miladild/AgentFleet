@@ -15,9 +15,9 @@ export function failureLine(detail: string): string {
 }
 
 /** What the repair ladder did for a step, from its events: rounds whose check ran and failed, and the highest rung. */
-export type Ladder = { rounds: number; rung: number };
+type Ladder = { rounds: number; rung: number };
 
-export function explain(detail: string | null | undefined, step: PlanStep | null, ladder?: Ladder): Why {
+function explain(detail: string | null | undefined, step: PlanStep | null, ladder?: Ladder): Why {
   const text = detail ?? "";
   if (/^Environment issue:/im.test(text)) {
     const cause = text.split("\n", 1)[0].replace(/^Environment issue:\s*/i, "").trim();
@@ -96,7 +96,7 @@ export function explain(detail: string | null | undefined, step: PlanStep | null
 }
 
 /** What the repair ladder did for a step since its run last started or was approved again. */
-export function ladderOf(plan: LivePlan, stepId: number | undefined): Ladder {
+function ladderOf(plan: LivePlan, stepId: number | undefined): Ladder {
   const events = plan.events ?? [];
   const boundary = events.findLastIndex((event) =>
     event.kind === "run-started" || event.kind === "resumed" || event.kind === "retry-approved" ||
@@ -143,7 +143,7 @@ export function withRunAttempts(plan: LivePlan): LivePlan {
   };
 }
 
-export type Block = {
+type Block = {
   step: PlanStep | null;
   stopped: boolean;
   why: Why;
