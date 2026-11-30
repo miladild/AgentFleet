@@ -34,8 +34,6 @@ frontend-service.log
 *.vsix
 
 # ---- Editor and agent tooling state ---------------------------------------
-.claude/
-.cursor/
 .idea/
 .vs/
 
