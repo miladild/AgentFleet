@@ -130,19 +130,18 @@ internal sealed partial class PlanRunner
     // a file that was already changed then, and the commit's copy for any other (git says a file the snapshot lacks was unchanged).
     private async Task<DebugBaseline> DebugBaselineAsync(PlanRecord plan, PlanStep step, string file, CancellationToken cancellationToken)
     {
-        string key = $"{plan.Id}:{step.Id}";
         string full = Path.GetFullPath(Path.Combine(plan.WorkingDirectory!, file));
-        if (_filesAtStart.TryGetValue(key, out HashSet<string>? before) && !before.Contains(full))
+        if (_startSnapshots.FilesAtStart(plan.Id, step.Id) is { } before && !before.Contains(full))
         {
             return new DebugBaseline(null, CreatedByStep: true);
         }
 
         string? text = null;
-        if (_contentAtStart.TryGetValue(key, out IReadOnlyDictionary<string, string>? atStart) && atStart.TryGetValue(file, out string? held))
+        if (_startSnapshots.ContentAtStart(plan.Id, step.Id) is { } atStart && atStart.TryGetValue(file, out string? held))
         {
             text = held;
         }
-        else if (_failFirstSnapshots.TryGetValue(key, out PlanTools.WorkSnapshot? snapshot))
+        else if (_startSnapshots.WorkSnapshotAt(plan.Id, step.Id) is { } snapshot)
         {
             text = snapshot.Files.TryGetValue(full, out byte[]? bytes)
                 ? Encoding.UTF8.GetString(bytes)

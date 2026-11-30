@@ -95,9 +95,8 @@ public sealed partial class PlanRunnerTests
 
     private static string[] FailFirstKeys(PlanRunner runner, string planId)
     {
-        FieldInfo field = typeof(PlanRunner).GetField("_failFirstSnapshots", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        var snapshots = (System.Collections.IDictionary)field.GetValue(runner)!;
-        return snapshots.Keys.Cast<string>().Where(key => key.StartsWith(planId + ":", StringComparison.Ordinal)).ToArray();
+        FieldInfo field = typeof(PlanRunner).GetField("_startSnapshots", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        return ((StepStartSnapshots)field.GetValue(runner)!).WorkSnapshotKeys(planId);
     }
 
     [Fact]

@@ -9,7 +9,7 @@ internal sealed partial class PlanRunner
     {
         FailFirstResult? failFirst = null;
         if (!IsTestsStep(step) && result.Done && !(isFinalValidation && plan.Steps.Count > 1) && _failFirstMode != FailFirstMode.Off &&
-            _failFirstSnapshots.TryGetValue($"{plan.Id}:{step.Id}", out PlanTools.WorkSnapshot? stepStart))
+            _startSnapshots.WorkSnapshotAt(plan.Id, step.Id) is { } stepStart)
         {
             WorkChange current = await ChangedFilesSinceAsync(plan, stepStart, cancellationToken);
             string[] tests = current.Files.Where(IsTestPath).ToArray();

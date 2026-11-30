@@ -17,10 +17,10 @@ internal sealed partial class PlanRunner
     // is not done until they exist. Taken once, on the first attempt, so a retry cannot move the goalposts.
     private void SnapshotFilesToCreate(PlanRecord plan, PlanStep step)
     {
-        _filesAtStart.TryAdd($"{plan.Id}:{step.Id}", FleetPlanContext.SnapshotFiles(plan.WorkingDirectory));
+        _startSnapshots.AddFilesAtStart(plan.Id, step.Id, FleetPlanContext.SnapshotFiles(plan.WorkingDirectory));
         if (_harness.EnableContextPacket)
         {
-            _contentAtStart.TryAdd($"{plan.Id}:{step.Id}", RepairPacket.ReadStepFiles(plan, step));
+            _startSnapshots.AddContentAtStart(plan.Id, step.Id, RepairPacket.ReadStepFiles(plan, step));
         }
 
         SnapshotRequiredFiles(plan, step);
@@ -32,7 +32,7 @@ internal sealed partial class PlanRunner
     // The notes name the first ten; the extra round for unnamed files asks for all of them, so it can say how many more there are.
     private string[] StrayFiles(PlanRecord plan, PlanStep step, int limit = 10)
     {
-        if (!_filesAtStart.TryGetValue($"{plan.Id}:{step.Id}", out HashSet<string>? before) || before.Count == 0 && !Directory.Exists(plan.WorkingDirectory ?? string.Empty))
+        if (_startSnapshots.FilesAtStart(plan.Id, step.Id) is not { } before || before.Count == 0 && !Directory.Exists(plan.WorkingDirectory ?? string.Empty))
         {
             return [];
         }
@@ -85,15 +85,15 @@ internal sealed partial class PlanRunner
     }
 
     private void SnapshotRequiredFiles(PlanRecord plan, PlanStep step) =>
-        _filesToCreate.TryAdd(
-            $"{plan.Id}:{step.Id}",
+        _startSnapshots.AddFilesToCreate(
+            plan.Id,
+            step.Id,
             // Without a project folder on disk there is nothing to check against (and nowhere the model could create files).
             !string.IsNullOrWhiteSpace(plan.WorkingDirectory) && Directory.Exists(plan.WorkingDirectory)
                 ? FleetPlanContext.DeclaredPaths(plan, step).Where(path => !FleetPlanContext.DeclaredExists(path)).ToArray()
                 : []);
 
-    private string[]? FilesToCreate(PlanRecord plan, PlanStep step) =>
-        _filesToCreate.TryGetValue($"{plan.Id}:{step.Id}", out string[]? files) ? files : null;
+    private string[]? FilesToCreate(PlanRecord plan, PlanStep step) => _startSnapshots.FilesToCreate(plan.Id, step.Id);
 
     private static async Task<string> LoadStepFileContextAsync(PlanRecord plan, PlanStep step, int maxCharacters,
         CancellationToken cancellationToken)

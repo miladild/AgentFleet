@@ -108,11 +108,8 @@ internal sealed partial class PlanRunner
     private readonly FleetContextJournal? _journal;
     private readonly ConcurrentDictionary<string, string> _contexts = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, Dictionary<int, string>> _lastFailures = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, string[]> _filesToCreate = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, HashSet<string>> _filesAtStart = new(StringComparer.Ordinal);
-    // The text of the files a step lists, as they were when it first started: the repair packet says what changed since.
-    private readonly ConcurrentDictionary<string, IReadOnlyDictionary<string, string>> _contentAtStart = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, PlanTools.WorkSnapshot> _failFirstSnapshots = new(StringComparer.Ordinal);
+    // What each step looked like when it first started: its files, their text, the files it must create and its work snapshot.
+    private readonly StepStartSnapshots _startSnapshots = new();
     private readonly Channel<string> _queue = Channel.CreateUnbounded<string>();
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _active = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, bool> _stopRequested = new(StringComparer.Ordinal);
@@ -415,8 +412,7 @@ internal sealed partial class PlanRunner
         string prefix = planId + ":";
         foreach (string key in _testFirstSnapshotAttempts.Keys.Where(key => key.StartsWith(prefix, StringComparison.Ordinal)))
             _testFirstSnapshotAttempts.TryRemove(key, out _);
-        foreach (string key in _failFirstSnapshots.Keys.Where(key => key.StartsWith(prefix, StringComparison.Ordinal)))
-            _failFirstSnapshots.TryRemove(key, out _);
+        _startSnapshots.RemoveWorkSnapshots(planId);
     }
 
     // What last went wrong with each unfinished step, from the run log, which survives a restart. Measured: a step

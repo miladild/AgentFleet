@@ -179,7 +179,6 @@ internal sealed partial class PlanRunner
             return null;
         }
 
-        string key = $"{plan.Id}:{step.Id}";
         int? window = ContextWindowOf(node, step.Tier);
         if (SmallWindow(window))
         {
@@ -188,8 +187,8 @@ internal sealed partial class PlanRunner
 
         try
         {
-            return RepairPacket.Build(plan, step, failure, _filesAtStart.GetValueOrDefault(key) ?? [],
-                _contentAtStart.GetValueOrDefault(key) ?? new Dictionary<string, string>(), _harness.EnableRevertNotes ? rollback : null,
+            return RepairPacket.Build(plan, step, failure, _startSnapshots.FilesAtStart(plan.Id, step.Id) ?? [],
+                _startSnapshots.ContentAtStart(plan.Id, step.Id) ?? new Dictionary<string, string>(), _harness.EnableRevertNotes ? rollback : null,
                 fresh ? [] : RepairMessages.TriedLines(StepEventsSinceRetry(plan.Id, step.Id)),
                 MachineProfile.PacketTokenBudget(window, _harness.MaxPacketTokens), showStep: !fresh);
         }

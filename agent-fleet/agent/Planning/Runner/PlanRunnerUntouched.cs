@@ -31,7 +31,7 @@ internal sealed partial class PlanRunner
 
         string root = plan.WorkingDirectory;
         string[] listed = FleetPlanContext.DeclaredPaths(plan, step).Where(path => !FleetPlanContext.IsPattern(path)).ToArray();
-        if (listed.Length == 0 || !_failFirstSnapshots.TryGetValue($"{plan.Id}:{step.Id}", out PlanTools.WorkSnapshot? start))
+        if (listed.Length == 0 || _startSnapshots.WorkSnapshotAt(plan.Id, step.Id) is not { } start)
         {
             return [];
         }
