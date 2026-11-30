@@ -8,9 +8,9 @@ namespace AgentFleet;
 /// service under test caught the call error inside its own try block, the test died later on a missing property, and the worker spent
 /// fifteen rounds looking at the wrong code. When a step's check fails with a TypeError or a ReferenceError, the step's own TypeScript
 /// test files are type-checked with the compiler options of the project's tsconfig.json (see TypecheckFlags), and the errors that name
-/// those files go back with the failure, as the typecheck script's errors do (see PlanRunnerTypecheck).
+/// those files go back with the failure, as the typecheck script's errors do (see TypecheckAdvisor).
 /// </summary>
-internal sealed partial class PlanRunner
+internal sealed partial class TypecheckAdvisor
 {
     // The compiler is the project's own copy, run directly: no package manager, no script, and nothing written (a check never emits).
     private const string TypecheckCompilerCommand = "node node_modules/typescript/bin/tsc --noEmit --incremental false";
@@ -35,10 +35,10 @@ internal sealed partial class PlanRunner
     /// reproduced, the step lists no existing TypeScript test file, or the compiler passes, cannot run or prints nothing about them. Only
     /// errors in those files are kept: the errors in the step's other files are the typecheck script's to report. It only adds evidence:
     /// a command that cannot run is logged and never fails or holds a step. The caller has already left out a step whose own check is a
-    /// type check (see TypecheckHintAsync). A test file whose errors the typecheck script's hint already names is not checked again: the
+    /// type check (see HintAsync). A test file whose errors the typecheck script's hint already names is not checked again: the
     /// script reads it, so its errors are not sent twice.
     /// </summary>
-    private async Task<string?> TypecheckTestFilesHintAsync(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model,
+    private async Task<string?> TestFilesHintAsync(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model,
         int rung, int round, string? checkOutput, string? scriptHint, CancellationToken cancellationToken)
     {
         if (string.IsNullOrEmpty(checkOutput))

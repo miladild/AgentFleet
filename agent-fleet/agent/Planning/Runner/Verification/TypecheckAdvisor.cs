@@ -9,7 +9,7 @@ namespace AgentFleet;
 /// the project has a typecheck script, the script runs in the same workspace and the errors it prints for the files the step
 /// lists go back to the worker with the failure. Errors in other files are left out: they usually belong to a later step.
 /// </summary>
-internal sealed partial class PlanRunner
+internal sealed partial class TypecheckAdvisor
 {
     /// <summary>The run-log kind of the type errors sent back with a failed check.</summary>
     private const string TypecheckHintKind = "typecheck-hint";
@@ -18,6 +18,23 @@ internal sealed partial class PlanRunner
 
     /// <summary>How many type error lines a failed check carries.</summary>
     private const int TypecheckLinesShown = 20;
+
+    private readonly FleetPlanStore _store;
+    private readonly PlanTools _tools;
+    private readonly ILogger _logger;
+    // What type errors each step was last sent, so the same ones are not sent for ever.
+    private readonly RepeatedHintLimiter _hints = new();
+
+    /// <summary>
+    /// The advisor of one runner. It writes the run log, runs the type checks through the tools and logs the ones it cannot run.
+    /// It holds the repeated-hint memory, which lives as long as the runner and is not cleared at the end of a run.
+    /// </summary>
+    internal TypecheckAdvisor(FleetPlanStore store, PlanTools tools, ILogger logger)
+    {
+        _store = store;
+        _tools = tools;
+        _logger = logger;
+    }
 
     // A compiler error line as tsc prints it without colour: "src/a.ts(3,11): error TS2300: Duplicate identifier 'x'."
     [GeneratedRegex(@"^(?<path>[^\s(][^(]*)\(\d+,\d+\): error TS\d+:", RegexOptions.CultureInvariant)]
@@ -73,10 +90,10 @@ internal sealed partial class PlanRunner
     /// <summary>
     /// What a type check says about a failed check, or null when the step's own check is a type check or there is nothing to say: the
     /// errors the project's typecheck script prints for the files the step lists, then the errors the compiler prints for the step's own
-    /// test files, which the script may not read (see PlanRunnerTypecheckTestFiles). Each part only adds evidence: a command that cannot
+    /// test files, which the script may not read (see TypecheckAdvisor.TestFiles). Each part only adds evidence: a command that cannot
     /// run is logged and never fails or holds a step.
     /// </summary>
-    private async Task<string?> TypecheckHintAsync(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model,
+    internal async Task<string?> HintAsync(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model,
         int rung, int round, string? checkOutput, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(plan.WorkingDirectory) || (step.Verify ?? string.Empty).Contains("typecheck", StringComparison.OrdinalIgnoreCase) ||
@@ -85,8 +102,8 @@ internal sealed partial class PlanRunner
             return null;
         }
 
-        string? scriptHint = await TypecheckScriptHintAsync(plan, step, attempt, tier, model, rung, round, cancellationToken);
-        string? testFilesHint = await TypecheckTestFilesHintAsync(plan, step, attempt, tier, model, rung, round, checkOutput, scriptHint, cancellationToken);
+        string? scriptHint = await ScriptHintAsync(plan, step, attempt, tier, model, rung, round, cancellationToken);
+        string? testFilesHint = await TestFilesHintAsync(plan, step, attempt, tier, model, rung, round, checkOutput, scriptHint, cancellationToken);
         string? hint = scriptHint is null ? testFilesHint : testFilesHint is null ? scriptHint : $"{scriptHint}\n\n{testFilesHint}";
         return LimitRepeatedHint(plan, step, attempt, tier, model, rung, round, hint);
     }
@@ -130,7 +147,7 @@ internal sealed partial class PlanRunner
     private const string DeclaredTwice = " is declared twice in ";
 
     // Whether the last type-check hint of the step told the worker to rename a name that is declared twice.
-    private bool RenameDue(PlanRecord plan, PlanStep step) => _hints.LastHintContains(plan.Id, step.Id, DeclaredTwice);
+    internal bool RenameDue(PlanRecord plan, PlanStep step) => _hints.LastHintContains(plan.Id, step.Id, DeclaredTwice);
 
     // The hint, or null when the same type errors already went out as often as RepeatedHintLimiter allows. A round with no hint
     // starts the count again. The run log says when a hint was left out.
@@ -158,7 +175,7 @@ internal sealed partial class PlanRunner
     /// The type errors in the files the step lists, or null when the project has no typecheck script, the type check passes, or it
     /// prints nothing about those files.
     /// </summary>
-    private async Task<string?> TypecheckScriptHintAsync(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model,
+    private async Task<string?> ScriptHintAsync(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model,
         int rung, int round, CancellationToken cancellationToken)
     {
         try

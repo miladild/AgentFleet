@@ -90,8 +90,8 @@ internal sealed partial class PlanRunner
     private readonly StepParking _parking;
     // Logs the hub mode at the start of each run and when it changes during one.
     private readonly HubModeLog _hubMode;
-    // What type errors each step was last sent, so the same ones are not sent for ever.
-    private readonly RepeatedHintLimiter _hints = new();
+    // Type-check advice for a failed check: the errors the typecheck script and the compiler print (see TypecheckAdvisor).
+    private readonly TypecheckAdvisor _typecheck;
     // Each step's starting state (its files, their text, the files it must create and its work snapshot), kept on disk until the step is done.
     private readonly StepBaselines _baselines;
     private readonly PlanRunQueue _queue = new();
@@ -133,6 +133,7 @@ internal sealed partial class PlanRunner
         _machines = new MachineAssignment(_store, _logger, _services, _clock);
         _acceptance = new StepAcceptance(_store, _tools, _options, _logger, _baselines, new StepRoundLog(_store));
         _reviewers = new IndependentReviewers(_services);
+        _typecheck = new TypecheckAdvisor(store, tools, logger);
         _testRulings = new TestRulingCoordinator(_store, _tools, _agent, _logger, _options, _services, _baselines, _reviewers);
     }
 

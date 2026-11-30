@@ -180,12 +180,12 @@ public sealed partial class PlanNoChangeTests
     [InlineData("not json", false)]
     [InlineData("", false)]
     public void A_typecheck_script_is_found_in_the_package_file(string packageJson, bool expected) =>
-        Assert.Equal(expected, PlanRunner.HasTypecheckScript(packageJson));
+        Assert.Equal(expected, TypecheckAdvisor.HasTypecheckScript(packageJson));
 
     [Fact]
     public void A_name_declared_twice_in_one_file_is_explained_with_what_to_rename()
     {
-        string advice = PlanRunner.DuplicateMemberAdvice(
+        string advice = TypecheckAdvisor.DuplicateMemberAdvice(
         [
             "src/server/alerts.ts(28,11): error TS2300: Duplicate identifier 'history'.",
             "src/server/alerts.ts(129,3): error TS2300: Duplicate identifier 'history'."
@@ -206,12 +206,12 @@ public sealed partial class PlanNoChangeTests
     [InlineData("src/a.ts(3,11): error TS2322: Type 'a' is not assignable to type 'b'.|src/a.ts(9,3): error TS2322: Type 'a' is not assignable to type 'b'.")]
     [InlineData("")]
     public void No_advice_is_given_when_no_name_is_declared_twice_in_the_same_file(string errors) =>
-        Assert.Equal(string.Empty, PlanRunner.DuplicateMemberAdvice(errors.Split('|')));
+        Assert.Equal(string.Empty, TypecheckAdvisor.DuplicateMemberAdvice(errors.Split('|')));
 
     [Fact]
     public void Only_the_type_errors_in_the_listed_files_are_kept_with_their_continuation_lines()
     {
-        string[] kept = PlanRunner.TypecheckErrorLines(TypecheckErrors, path => path == "src/a.ts").ToArray();
+        string[] kept = TypecheckAdvisor.TypecheckErrorLines(TypecheckErrors, path => path == "src/a.ts").ToArray();
 
         Assert.Equal(
         [
