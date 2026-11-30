@@ -26,6 +26,44 @@ internal static partial class HubFileSystemTools
             return "Error: oldText must not be empty. Use write_file to create or fully replace a file.";
         }
 
+        (string content, Encoding encoding) = await ReadTextFileAsync(resolved, cancellationToken);
+
+        // Models write \n; a Windows file is usually \r\n, and an exact match would
+        // otherwise fail on every multi-line edit.
+        if (content.Contains("\r\n", StringComparison.Ordinal))
+        {
+            oldText = NormalizeToCrLf(oldText);
+            newText = NormalizeToCrLf(newText);
+        }
+
+        (PlannedEdit? edit, string? reply) = PlanEdit(content, oldText, newText, replaceAll, resolved, path);
+        if (edit is null)
+        {
+            return reply!;
+        }
+
+        int firstLine = content.AsSpan(0, edit.FirstIndex).Count('\n') + 1;
+
+        if (edit.Updated == content)
+        {
+            return $"Unchanged: this edit changes nothing in {path} (oldText and newText are the same, or the file already contains the new text). The file is as it was. Run the tests with run_command to see what actually fails, or read the file and change something else.";
+        }
+
+        if (edit.Count > 1 && replaceAll != true)
+        {
+            return $"Error: oldText matches {edit.Count} places in {resolved}. Include more surrounding lines so it is " +
+                "unique, or set replaceAll to true to change every match.";
+        }
+
+        await File.WriteAllTextAsync(resolved, edit.Updated, encoding, cancellationToken);
+        return edit.Count == 1
+            ? $"Edited {resolved}: replaced 1 occurrence at line {firstLine}{edit.Note}."
+            : $"Edited {resolved}: replaced {edit.Count} occurrences, the first at line {firstLine}.";
+    }
+
+    // The new text of a file, with the encoding to write it back in: the file's own byte order mark, if it had one.
+    private static async Task<(string Content, Encoding Encoding)> ReadTextFileAsync(string resolved, CancellationToken cancellationToken)
+    {
         byte[] bytes = await File.ReadAllBytesAsync(resolved, cancellationToken);
         Encoding encoding;
         string content;
@@ -42,62 +80,39 @@ internal static partial class HubFileSystemTools
             encoding = new UTF8Encoding(false);
         }
 
-        // Models write \n; a Windows file is usually \r\n, and an exact match would
-        // otherwise fail on every multi-line edit.
-        if (content.Contains("\r\n", StringComparison.Ordinal))
-        {
-            oldText = NormalizeToCrLf(oldText);
-            newText = NormalizeToCrLf(newText);
-        }
+        return (content, encoding);
+    }
 
+    // What an edit will write: how many places it changes, where the first one starts and the whole new file text.
+    private sealed record PlannedEdit(int Count, int FirstIndex, string Updated, string Note);
+
+    // Finds where the edit goes. Returns the edit, or the reply to give instead when the text is not there or is ambiguous.
+    private static (PlannedEdit? Edit, string? Reply) PlanEdit(string content, string oldText, string newText, bool? replaceAll, string resolved, string path)
+    {
         int count = CountOccurrences(content, oldText);
-        string note = string.Empty;
-        int firstIndex;
-        string updated;
         if (count == 0)
         {
             // Only when the exact text is absent: a lenient match applies if it is the one place, and otherwise says where the text is.
             (int lenient, int start, int end) = EditMatching.FindLenient(content, oldText);
             if (lenient == 0)
             {
-                return EditMatching.NotFoundReply(resolved, path, content, oldText);
+                return (null, EditMatching.NotFoundReply(resolved, path, content, oldText));
             }
 
             if (lenient > 1)
             {
-                return EditMatching.AmbiguousReply(resolved, lenient);
+                return (null, EditMatching.AmbiguousReply(resolved, lenient));
             }
 
-            count = 1;
-            firstIndex = start;
-            updated = string.Concat(content.AsSpan(0, start), newText, content.AsSpan(end));
-            note = ", " + EditMatching.LenientNote;
-        }
-        else
-        {
-            firstIndex = content.IndexOf(oldText, StringComparison.Ordinal);
-            updated = replaceAll == true
-                ? content.Replace(oldText, newText, StringComparison.Ordinal)
-                : string.Concat(content.AsSpan(0, firstIndex), newText, content.AsSpan(firstIndex + oldText.Length));
+            string lenientUpdated = string.Concat(content.AsSpan(0, start), newText, content.AsSpan(end));
+            return (new PlannedEdit(1, start, lenientUpdated, ", " + EditMatching.LenientNote), null);
         }
 
-        int firstLine = content.AsSpan(0, firstIndex).Count('\n') + 1;
-
-        if (updated == content)
-        {
-            return $"Unchanged: this edit changes nothing in {path} (oldText and newText are the same, or the file already contains the new text). The file is as it was. Run the tests with run_command to see what actually fails, or read the file and change something else.";
-        }
-
-        if (count > 1 && replaceAll != true)
-        {
-            return $"Error: oldText matches {count} places in {resolved}. Include more surrounding lines so it is " +
-                "unique, or set replaceAll to true to change every match.";
-        }
-
-        await File.WriteAllTextAsync(resolved, updated, encoding, cancellationToken);
-        return count == 1
-            ? $"Edited {resolved}: replaced 1 occurrence at line {firstLine}{note}."
-            : $"Edited {resolved}: replaced {count} occurrences, the first at line {firstLine}.";
+        int firstIndex = content.IndexOf(oldText, StringComparison.Ordinal);
+        string updated = replaceAll == true
+            ? content.Replace(oldText, newText, StringComparison.Ordinal)
+            : string.Concat(content.AsSpan(0, firstIndex), newText, content.AsSpan(firstIndex + oldText.Length));
+        return (new PlannedEdit(count, firstIndex, updated, string.Empty), null);
     }
 
     private static string NormalizeToCrLf(string text) =>

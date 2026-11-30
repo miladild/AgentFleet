@@ -210,12 +210,12 @@ internal sealed class FleetHealthMonitor
         return false;
     }
 
+    // Asks one machine whether it is up, has its model and answers a question, and records what it found.
     private async Task<NodeHealthSnapshot> ProbeAsync(FleetNodeDefinition node, bool forceInferenceProbe, CancellationToken cancellationToken)
     {
         using var probeCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         probeCancellation.CancelAfter(_options.HealthProbeTimeout);
-        bool inferenceStarted = false;
-        bool modelListed = false;
+        var progress = new ProbeProgress();
 
         try
         {
@@ -229,73 +229,87 @@ internal sealed class FleetHealthMonitor
 
             OllamaTagsResponse? tags = await response.Content.ReadFromJsonAsync<OllamaTagsResponse>(
                 cancellationToken: probeCancellation.Token);
-            modelListed = ListsModel(tags, node);
-            if (!modelListed)
+            progress.ModelListed = ListsModel(tags, node);
+            if (!progress.ModelListed)
             {
                 _inference.TryRemove(node.Name, out _);
                 return new NodeHealthSnapshot(node.Name, node.Model, true, false, false, DateTimeOffset.UtcNow, "model_missing");
             }
 
-            DateTimeOffset now = DateTimeOffset.UtcNow;
-            NodeHealthSnapshot? measuredOrRecent = MeasuredOrRecentSnapshot(node, forceInferenceProbe, now);
-            if (measuredOrRecent is not null)
-            {
-                return measuredOrRecent;
-            }
-
-            using var inferenceCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            inferenceCancellation.CancelAfter(InferenceProbeTimeout);
-            using HttpRequestMessage? request = await InferenceProbeRequestAsync(client, node, forceInferenceProbe, inferenceCancellation.Token);
-            if (IsBeingMeasured(node, forceInferenceProbe))
-            {
-                return SnapshotWhileMeasured(node);
-            }
-
-            if (request is null)
-            {
-                // Loading this model just to ask is not worth it (another model is working on this machine, or this is the hub's model: see
-                // InferenceProbeRequestAsync): the node is taken to answer until a real request or a forced probe says it does not.
-                _inference[node.Name] = (now, true, null);
-                return new NodeHealthSnapshot(node.Name, node.Model, true, true, true, now, null);
-            }
-
-            inferenceStarted = true;
-            using HttpResponseMessage inferenceResponse = await client.SendAsync(request, inferenceCancellation.Token);
-            if (!inferenceResponse.IsSuccessStatusCode)
-            {
-                string failure = $"inference_http_{(int)inferenceResponse.StatusCode}";
-                _inference[node.Name] = (DateTimeOffset.UtcNow, false, failure);
-                return new NodeHealthSnapshot(node.Name, node.Model, true, true, false, DateTimeOffset.UtcNow, failure);
-            }
-
-            using JsonDocument? completion = await inferenceResponse.Content.ReadFromJsonAsync<JsonDocument>(
-                cancellationToken: inferenceCancellation.Token);
-            bool answered = GaveAnswer(completion);
-            string? inferenceFailure = answered ? null : "inference_empty";
-            DateTimeOffset checkedAt = DateTimeOffset.UtcNow;
-            _inference[node.Name] = (checkedAt, answered, inferenceFailure);
-            return new NodeHealthSnapshot(node.Name, node.Model, true, true, answered, checkedAt, inferenceFailure);
+            return await ProbeInferenceAsync(client, node, forceInferenceProbe, progress, cancellationToken);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            string failure = inferenceStarted ? "inference_timeout" : "timeout";
-            if (inferenceStarted) _inference[node.Name] = (DateTimeOffset.UtcNow, false, failure);
+            string failure = progress.InferenceStarted ? "inference_timeout" : "timeout";
+            if (progress.InferenceStarted) _inference[node.Name] = (DateTimeOffset.UtcNow, false, failure);
             else _inference.TryRemove(node.Name, out _);
-            return Unavailable(node, failure, reachable: inferenceStarted, modelAvailable: modelListed);
+            return Unavailable(node, failure, reachable: progress.InferenceStarted, modelAvailable: progress.ModelListed);
         }
         catch (HttpRequestException)
         {
-            if (inferenceStarted) _inference[node.Name] = (DateTimeOffset.UtcNow, false, "unreachable");
+            if (progress.InferenceStarted) _inference[node.Name] = (DateTimeOffset.UtcNow, false, "unreachable");
             else _inference.TryRemove(node.Name, out _);
-            return Unavailable(node, "unreachable", modelAvailable: modelListed);
+            return Unavailable(node, "unreachable", modelAvailable: progress.ModelListed);
         }
         catch (JsonException)
         {
-            string failure = inferenceStarted ? "inference_invalid_response" : "invalid_response";
-            if (inferenceStarted) _inference[node.Name] = (DateTimeOffset.UtcNow, false, failure);
+            string failure = progress.InferenceStarted ? "inference_invalid_response" : "invalid_response";
+            if (progress.InferenceStarted) _inference[node.Name] = (DateTimeOffset.UtcNow, false, failure);
             else _inference.TryRemove(node.Name, out _);
-            return Unavailable(node, failure, reachable: true, modelAvailable: modelListed);
+            return Unavailable(node, failure, reachable: true, modelAvailable: progress.ModelListed);
         }
+    }
+
+    // How far a probe got, so that a failure is recorded as the step it happened in.
+    private sealed class ProbeProgress
+    {
+        public bool InferenceStarted { get; set; }
+        public bool ModelListed { get; set; }
+    }
+
+    // The inference question, unless a recent answer or a measurement already says what it would: then the machine's known state is used.
+    private async Task<NodeHealthSnapshot> ProbeInferenceAsync(HttpClient client, FleetNodeDefinition node, bool forceInferenceProbe,
+        ProbeProgress progress, CancellationToken cancellationToken)
+    {
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        NodeHealthSnapshot? measuredOrRecent = MeasuredOrRecentSnapshot(node, forceInferenceProbe, now);
+        if (measuredOrRecent is not null)
+        {
+            return measuredOrRecent;
+        }
+
+        using var inferenceCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        inferenceCancellation.CancelAfter(InferenceProbeTimeout);
+        using HttpRequestMessage? request = await InferenceProbeRequestAsync(client, node, forceInferenceProbe, inferenceCancellation.Token);
+        if (IsBeingMeasured(node, forceInferenceProbe))
+        {
+            return SnapshotWhileMeasured(node);
+        }
+
+        if (request is null)
+        {
+            // Loading this model just to ask is not worth it (another model is working on this machine, or this is the hub's model: see
+            // InferenceProbeRequestAsync): the node is taken to answer until a real request or a forced probe says it does not.
+            _inference[node.Name] = (now, true, null);
+            return new NodeHealthSnapshot(node.Name, node.Model, true, true, true, now, null);
+        }
+
+        progress.InferenceStarted = true;
+        using HttpResponseMessage inferenceResponse = await client.SendAsync(request, inferenceCancellation.Token);
+        if (!inferenceResponse.IsSuccessStatusCode)
+        {
+            string failure = $"inference_http_{(int)inferenceResponse.StatusCode}";
+            _inference[node.Name] = (DateTimeOffset.UtcNow, false, failure);
+            return new NodeHealthSnapshot(node.Name, node.Model, true, true, false, DateTimeOffset.UtcNow, failure);
+        }
+
+        using JsonDocument? completion = await inferenceResponse.Content.ReadFromJsonAsync<JsonDocument>(
+            cancellationToken: inferenceCancellation.Token);
+        bool answered = GaveAnswer(completion);
+        string? inferenceFailure = answered ? null : "inference_empty";
+        DateTimeOffset checkedAt = DateTimeOffset.UtcNow;
+        _inference[node.Name] = (checkedAt, answered, inferenceFailure);
+        return new NodeHealthSnapshot(node.Name, node.Model, true, true, answered, checkedAt, inferenceFailure);
     }
 
     private static bool ListsModel(OllamaTagsResponse? tags, FleetNodeDefinition node)

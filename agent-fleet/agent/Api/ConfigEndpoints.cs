@@ -144,6 +144,15 @@ internal static class ConfigEndpoints
         FleetToolRegistry toolRegistry, IReadOnlyDictionary<string, string> toolDescriptions, (string Name, AITool Tool)[] builtInTools,
         SandboxHolder sandbox, ReloadableRouter router, ILoggerFactory loggerFactory)
     {
+        MapSaveConfigRoute(app, fleetConfigStore, defaultContextLength, toolRegistry, toolDescriptions, builtInTools, sandbox, router, loggerFactory);
+        MapNodeContextRoute(app, fleetConfigStore, router);
+    }
+
+    // Saves the whole config from the Config panel and applies it: tools and MCP servers first, then machines and the triage model.
+    private static void MapSaveConfigRoute(WebApplication app, FleetConfigStore fleetConfigStore, int defaultContextLength,
+        FleetToolRegistry toolRegistry, IReadOnlyDictionary<string, string> toolDescriptions, (string Name, AITool Tool)[] builtInTools,
+        SandboxHolder sandbox, ReloadableRouter router, ILoggerFactory loggerFactory)
+    {
         app.MapPut("/api/fleet-config", async (FleetConfigUpdateRequest request, CancellationToken cancellationToken) =>
         {
             try
@@ -151,27 +160,7 @@ internal static class ConfigEndpoints
                 FleetConfig current = fleetConfigStore.Current;
                 Dictionary<string, FleetToolConfig>? updatedTools = FleetConfigStore.MergeToolSwitches(current.Tools, request.Tools);
 
-                FleetConfig updated = current with
-                {
-                    TriageModel = request.TriageModel?.Trim() is { Length: > 0 } triageModel ? triageModel : current.TriageModel,
-                    Nodes = request.Nodes is { Count: > 0 }
-                        ? request.Nodes.Select(node =>
-                            FleetConfigStore.MergeNode(node, current.Nodes.FirstOrDefault(candidate => candidate.Name == node.Name.Trim()))).ToList()
-                        : current.Nodes,
-                    Tools = updatedTools ?? current.Tools,
-                    // Unlike nodes and tools, an empty object here is meaningful: it removes every server.
-                    McpServers = request.McpServers is not null
-                        ? request.McpServers.ToDictionary(kv => kv.Key.Trim(), kv => kv.Value, StringComparer.Ordinal)
-                        : current.McpServers,
-                    History = request.History ?? current.History,
-                    ChatApprovals = request.ChatApprovals ?? current.ChatApprovals,
-                    WeeklyProbe = request.WeeklyProbe ?? current.WeeklyProbe,
-                    Plan = request.Plan ?? current.Plan,
-                    // Like MCP servers, an empty object is meaningful: it removes every command tool.
-                    CustomTools = request.CustomTools is not null
-                        ? request.CustomTools.ToDictionary(kv => kv.Key.Trim(), kv => kv.Value, StringComparer.Ordinal)
-                        : current.CustomTools
-                };
+                FleetConfig updated = BuildUpdatedConfig(request, current, updatedTools);
 
                 if (updated.CustomToolMap.Keys.FirstOrDefault(name => toolDescriptions.ContainsKey(name) || name == PlanGate.BlockedToolName) is { } clash)
                 {
@@ -190,38 +179,77 @@ internal static class ConfigEndpoints
 
                 if (machinesChanged)
                 {
-                    loggerFactory.CreateLogger("AgentFleet.Router").LogInformation(
-                        "Machines reloaded from the config: {Nodes}.", string.Join(", ", saved.Nodes.Select(node => $"{node.Name} ({node.Model})")));
+                    LogMachineReload(loggerFactory, saved);
                 }
 
-                const bool restartRequired = false;
-                return Results.Json(new
-                {
-                    version,
-                    defaultContextLength,
-                    triageModel = saved.TriageModel,
-                    nodes = saved.Nodes.Select(node => new { node.Name, node.Url, node.Model, node.Purpose, node.Tier, node.Vision, node.Fallback, node.ContextLength, node.Api, node.Caveman, node.Ponytail, node.Workspace, node.Thinking, node.VisionMode, node.OllamaUpdate }),
-                    tools = ToolsPayload(saved, toolRegistry, toolDescriptions, builtInTools, sandbox),
-                    mcpServers = saved.McpServerMap,
-                    mcpStatus = toolRegistry.Mcp.Statuses,
-                    history = new { deleteAfterDays = saved.History?.DeleteAfterDays ?? 0 },
-                    customTools = saved.CustomToolMap,
-                    chatApprovals = saved.ChatApprovalSettings,
-                    weeklyProbe = saved.WeeklyProbeSettings,
-                    plan = saved.Plan,
-                    customStatus = toolRegistry.CustomStatuses,
-                    restartRequired,
-                    message = machinesChanged
-                        ? "Saved and applied. The machines are live now; their status updates within a few seconds."
-                        : "Saved and applied."
-                });
+                return Results.Json(SavedConfigPayload(saved, version, machinesChanged, defaultContextLength, toolRegistry, toolDescriptions, builtInTools, sandbox));
             }
             catch (InvalidOperationException exception)
             {
                 return Results.BadRequest(new { error = exception.Message });
             }
         });
+    }
 
+    // Builds the config the panel asked for from the current one; a section the request leaves out keeps what it had.
+    private static FleetConfig BuildUpdatedConfig(FleetConfigUpdateRequest request, FleetConfig current, Dictionary<string, FleetToolConfig>? updatedTools) =>
+        current with
+        {
+            TriageModel = request.TriageModel?.Trim() is { Length: > 0 } triageModel ? triageModel : current.TriageModel,
+            Nodes = request.Nodes is { Count: > 0 }
+                ? request.Nodes.Select(node =>
+                    FleetConfigStore.MergeNode(node, current.Nodes.FirstOrDefault(candidate => candidate.Name == node.Name.Trim()))).ToList()
+                : current.Nodes,
+            Tools = updatedTools ?? current.Tools,
+            // Unlike nodes and tools, an empty object here is meaningful: it removes every server.
+            McpServers = request.McpServers is not null
+                ? request.McpServers.ToDictionary(kv => kv.Key.Trim(), kv => kv.Value, StringComparer.Ordinal)
+                : current.McpServers,
+            History = request.History ?? current.History,
+            ChatApprovals = request.ChatApprovals ?? current.ChatApprovals,
+            WeeklyProbe = request.WeeklyProbe ?? current.WeeklyProbe,
+            Plan = request.Plan ?? current.Plan,
+            // Like MCP servers, an empty object is meaningful: it removes every command tool.
+            CustomTools = request.CustomTools is not null
+                ? request.CustomTools.ToDictionary(kv => kv.Key.Trim(), kv => kv.Value, StringComparer.Ordinal)
+                : current.CustomTools
+        };
+
+    // Logs which machines were just reloaded from the saved config.
+    private static void LogMachineReload(ILoggerFactory loggerFactory, FleetConfig saved) =>
+        loggerFactory.CreateLogger("AgentFleet.Router").LogInformation(
+            "Machines reloaded from the config: {Nodes}.", string.Join(", ", saved.Nodes.Select(node => $"{node.Name} ({node.Model})")));
+
+    // The response to a save: the config as it was saved, with whether the machines went live at once.
+    private static object SavedConfigPayload(FleetConfig saved, string version, bool machinesChanged, int defaultContextLength,
+        FleetToolRegistry toolRegistry, IReadOnlyDictionary<string, string> toolDescriptions, (string Name, AITool Tool)[] builtInTools, SandboxHolder sandbox)
+    {
+        const bool restartRequired = false;
+        return new
+        {
+            version,
+            defaultContextLength,
+            triageModel = saved.TriageModel,
+            nodes = saved.Nodes.Select(node => new { node.Name, node.Url, node.Model, node.Purpose, node.Tier, node.Vision, node.Fallback, node.ContextLength, node.Api, node.Caveman, node.Ponytail, node.Workspace, node.Thinking, node.VisionMode, node.OllamaUpdate }),
+            tools = ToolsPayload(saved, toolRegistry, toolDescriptions, builtInTools, sandbox),
+            mcpServers = saved.McpServerMap,
+            mcpStatus = toolRegistry.Mcp.Statuses,
+            history = new { deleteAfterDays = saved.History?.DeleteAfterDays ?? 0 },
+            customTools = saved.CustomToolMap,
+            chatApprovals = saved.ChatApprovalSettings,
+            weeklyProbe = saved.WeeklyProbeSettings,
+            plan = saved.Plan,
+            customStatus = toolRegistry.CustomStatuses,
+            restartRequired,
+            message = machinesChanged
+                ? "Saved and applied. The machines are live now; their status updates within a few seconds."
+                : "Saved and applied."
+        };
+    }
+
+    // Changes one node's context length in place, without saving the whole config.
+    private static void MapNodeContextRoute(WebApplication app, FleetConfigStore fleetConfigStore, ReloadableRouter router)
+    {
         app.MapPatch("/api/fleet-config/nodes/{name}/context", (string name, FleetConfigContextUpdateRequest request) =>
         {
             FleetContextPatchResult result = fleetConfigStore.PatchNodeContext(name, request.ContextLength, request.IfVersion);

@@ -137,6 +137,7 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
         return response;
     }
 
+    // Streams the answer from the chosen node: each update is guarded against plan-mode calls, then the answer is tagged with the node that served it.
     public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
         IEnumerable<ChatMessage> messages,
         ChatOptions? options = null,
@@ -159,28 +160,13 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
 
             while (true)
             {
-                ChatResponseUpdate update = null!;
-                Exception? streamError = null;
-                try
+                StreamRead read = await ReadStreamUpdateAsync(stream, routed.Carried, route, outputText, request.Messages.Count, cancellationToken);
+                if (read.Ended)
                 {
-                    using (RunnerCallContext.EnterTelemetry(routed.Carried))
-                    {
-                        if (!await stream.MoveNextAsync())
-                        {
-                            break;
-                        }
-                    }
-
-                    update = stream.Current;
-                    timing = OllamaTimings.From(update.RawRepresentation) ?? timing;
-                }
-                catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
-                {
-                    RecordStreamFailure(exception, route, outputText.ToString(), request.Messages.Count);
-                    streamError = exception;
+                    break;
                 }
 
-                if (streamError is not null)
+                if (read.Error is not null)
                 {
                     responseFailed = true;
                     string notice = PartialAnswerNotice(_journal?.ActualNode ?? route);
@@ -189,7 +175,8 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
                     break;
                 }
 
-                ChatResponseUpdate guarded = GuardStreamUpdate(update, request.Gate, route);
+                timing = read.Timing ?? timing;
+                ChatResponseUpdate guarded = GuardStreamUpdate(read.Update!, request.Gate, route);
                 sawToolCall |= guarded.Contents.Any(content => content is FunctionCallContent);
                 toolCallCount += guarded.Contents.Count(content => content is FunctionCallContent);
                 if (_journal is not null && guarded.Text is { Length: > 0 } piece)
@@ -202,18 +189,7 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
         }
         finally
         {
-            if (stream is not null)
-            {
-                try
-                {
-                    await stream.DisposeAsync();
-                }
-                catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
-                {
-                    _journal?.RecordError(_journal?.ActualNode ?? route, "stream cleanup", exception.Message, outputText.ToString());
-                    throw;
-                }
-            }
+            await DisposeStreamAsync(stream, route, outputText, cancellationToken);
         }
 
         string servedBy = RecordStreamedAnswer(routed.StepRound, timing, route, outputText.ToString(), toolCallCount);
@@ -227,6 +203,53 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
 
         LogStreamCompleted(responseFailed, servedBy);
     }
+
+    // Moves the stream on by one update, inside the runner's telemetry scope. A failure is recorded and returned to the caller
+    // unless the caller cancelled, in which case it propagates as it always did.
+    private async Task<StreamRead> ReadStreamUpdateAsync(IAsyncEnumerator<ChatResponseUpdate> stream, RunnerCallContext.Telemetry? carried,
+        string route, System.Text.StringBuilder outputText, int messageCount, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using (RunnerCallContext.EnterTelemetry(carried))
+            {
+                if (!await stream.MoveNextAsync())
+                {
+                    return new StreamRead(true, null, null, null);
+                }
+            }
+
+            ChatResponseUpdate update = stream.Current;
+            return new StreamRead(false, update, OllamaTimings.From(update.RawRepresentation), null);
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            RecordStreamFailure(exception, route, outputText.ToString(), messageCount);
+            return new StreamRead(false, null, null, exception);
+        }
+    }
+
+    // Disposes the model's stream when the answer ends, early or not. A failure while disposing is recorded and rethrown.
+    private async Task DisposeStreamAsync(IAsyncEnumerator<ChatResponseUpdate>? stream, string route, System.Text.StringBuilder outputText, CancellationToken cancellationToken)
+    {
+        if (stream is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await stream.DisposeAsync();
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            _journal?.RecordError(_journal?.ActualNode ?? route, "stream cleanup", exception.Message, outputText.ToString());
+            throw;
+        }
+    }
+
+    // One step of the model's stream: the end of it, the update read, its timing, or the error that stopped it.
+    private sealed record StreamRead(bool Ended, ChatResponseUpdate? Update, OllamaCallTiming? Timing, Exception? Error);
 
     // Opens the model's stream inside the runner's telemetry scope. A failure here is recorded before it escapes.
     private IAsyncEnumerator<ChatResponseUpdate> OpenStream(RoutedStream routed, FleetRouteTarget target, string route, CancellationToken cancellationToken)

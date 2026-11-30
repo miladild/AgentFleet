@@ -55,6 +55,7 @@ internal sealed partial class FleetRoutingChatClient
         }
     }
 
+    // Picks the node for one model call: plan mode first, then a continued tool round, then an image, then the triage classifier.
     private async Task<FleetRouteTarget> SelectTargetAsync(
         IReadOnlyList<ChatMessage> messages,
         PlanGateResult gate,
@@ -68,12 +69,7 @@ internal sealed partial class FleetRoutingChatClient
         // Aggressive mode sends unpinned plan steps to the hub.
         if (gate.Phase != PlanPhase.Off)
         {
-            FleetRouteTarget planned = await PickForPlanAsync(gate, cancellationToken);
-            _logger.LogInformation(
-                "Fleet router selected {FleetNode} (plan mode, {PlanPhase}).",
-                planned.Node.Name,
-                gate.Phase);
-            return planned;
+            return await SelectPlanTargetAsync(gate, cancellationToken);
         }
 
         // Once a tool result is already in the history, this call is a continuation
@@ -102,10 +98,7 @@ internal sealed partial class FleetRoutingChatClient
         // configured, PrepareMessages has already replaced the images with a note.
         if (_visionTargets.Count > 0 && messages.Any(FleetVisionImages.ContainsImage))
         {
-            FleetRouteTarget vision = await PickReadyAsync(_visionTargets, cancellationToken) ?? _visionTargets[0];
-            _logger.LogInformation("Fleet router selected {FleetNode} (image attachment present).", vision.Node.Name);
-            _activityLog.Record(vision.Node.Name, "image attachment");
-            return vision;
+            return await SelectVisionTargetAsync(cancellationToken);
         }
 
         List<FleetRouteTarget> candidates = await ChooseRepresentativesAsync(cancellationToken);
@@ -115,6 +108,35 @@ internal sealed partial class FleetRoutingChatClient
             return candidates[0];
         }
 
+        return await RouteByTriageAsync(messages, candidates, cancellationToken);
+    }
+
+    // Routes a call made in plan mode, and logs which node it went to.
+    private async Task<FleetRouteTarget> SelectPlanTargetAsync(PlanGateResult gate, CancellationToken cancellationToken)
+    {
+        FleetRouteTarget planned = await PickForPlanAsync(gate, cancellationToken);
+        _logger.LogInformation(
+            "Fleet router selected {FleetNode} (plan mode, {PlanPhase}).",
+            planned.Node.Name,
+            gate.Phase);
+        return planned;
+    }
+
+    // Routes a message that carries an image to a ready vision node, or to the first one if none is ready.
+    private async Task<FleetRouteTarget> SelectVisionTargetAsync(CancellationToken cancellationToken)
+    {
+        FleetRouteTarget vision = await PickReadyAsync(_visionTargets, cancellationToken) ?? _visionTargets[0];
+        _logger.LogInformation("Fleet router selected {FleetNode} (image attachment present).", vision.Node.Name);
+        _activityLog.Record(vision.Node.Name, "image attachment");
+        return vision;
+    }
+
+    // Asks the triage classifier which candidate node should take the request; if it fails, the fallback node takes it.
+    private async Task<FleetRouteTarget> RouteByTriageAsync(
+        IReadOnlyList<ChatMessage> messages,
+        List<FleetRouteTarget> candidates,
+        CancellationToken cancellationToken)
+    {
         FleetMode mode = _modeService.Mode;
         Dictionary<string, string> nodeByTier = candidates.ToDictionary(
             candidate => candidate.Node.Tier!,
