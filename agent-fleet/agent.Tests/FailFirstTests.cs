@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using AgentFleet;
 using Microsoft.Extensions.Logging;
 
 namespace AgentFleet.Tests;

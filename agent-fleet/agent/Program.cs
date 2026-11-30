@@ -1,12 +1,7 @@
-using System.ClientModel;
-using System.ComponentModel;
-using System.Net.Http.Json;
 using AgentFleet;
 using Microsoft.Agents.AI;
 using Microsoft.Agents.AI.Hosting.AGUI.AspNetCore;
 using Microsoft.Extensions.AI;
-using Microsoft.Extensions.Logging;
-using OpenAI;
 using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);

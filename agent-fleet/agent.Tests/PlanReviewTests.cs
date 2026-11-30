@@ -1,4 +1,3 @@
-using System.Text.Json;
 
 namespace AgentFleet.Tests;
 

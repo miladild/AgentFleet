@@ -1,6 +1,5 @@
 #pragma warning disable MAAI001
 
-using System.Text.Json;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 
