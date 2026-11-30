@@ -169,7 +169,7 @@ internal sealed partial class PlanRunner
             }
 
             // A link at the test's path would take the write to a file outside the project, so the round fails instead.
-            if (HasLinkedPathComponent(Path.GetFullPath(plan.WorkingDirectory!), full))
+            if (LinkedPaths.HasLinkedPathComponent(Path.GetFullPath(plan.WorkingDirectory!), full))
                 throw new FrozenTestsUnrestorableException($"The fixed test file {frozen.Path} was changed and could not be put back, " +
                     "because the project holds a link at its path. Change the code, not the test.");
 
@@ -197,7 +197,7 @@ internal sealed partial class PlanRunner
         {
             if (FrozenFileMatches(full, frozen.Sha256)) continue;
             byte[]? accepted = _store.ReadFrozenContent(plan.Id, frozen.Sha256);
-            if (accepted is null || HasLinkedPathComponent(Path.GetFullPath(plan.WorkingDirectory!), full)) continue;
+            if (accepted is null || LinkedPaths.HasLinkedPathComponent(Path.GetFullPath(plan.WorkingDirectory!), full)) continue;
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(full)!);

@@ -196,7 +196,7 @@ internal sealed partial class PlanTools
             // What the snapshot held, as it held it.
             foreach ((string path, byte[] contents) in target.Files)
             {
-                if (PlanRunner.HasLinkedPathComponent(state.Root, path))
+                if (LinkedPaths.HasLinkedPathComponent(state.Root, path))
                 {
                     left.Add(Shown(path));
                     continue;
@@ -221,7 +221,7 @@ internal sealed partial class PlanTools
                     continue;
                 }
 
-                if (target.Uncaptured.Contains(entry.FullPath) || PlanRunner.HasLinkedPathComponent(state.Root, entry.FullPath))
+                if (target.Uncaptured.Contains(entry.FullPath) || LinkedPaths.HasLinkedPathComponent(state.Root, entry.FullPath))
                 {
                     left.Add(Shown(entry.FullPath));
                     continue;
@@ -254,7 +254,7 @@ internal sealed partial class PlanTools
             // A tracked file the snapshot had deleted and that is back since.
             foreach (string path in target.Deleted)
             {
-                if (File.Exists(path) && !PlanRunner.HasLinkedPathComponent(state.Root, path))
+                if (File.Exists(path) && !LinkedPaths.HasLinkedPathComponent(state.Root, path))
                 {
                     File.Delete(path);
                     restored.Add(Shown(path));

@@ -132,7 +132,7 @@ public sealed partial class PlanRunnerTests
     [InlineData("", null)]
     [InlineData(null, null)]
     public void A_workers_node_test_command_gets_a_per_test_limit_and_the_force_exit_flag_only_when_it_is_missing(string? command, string? expected) =>
-        Assert.Equal(expected, PlanRunner.WorkerTestCommand(command));
+        Assert.Equal(expected, WorkerTestCommands.WorkerTestCommand(command));
 
     [Fact]
     public void The_step_check_gets_the_force_exit_flag_and_no_per_test_limit_on_its_first_run() =>

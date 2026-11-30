@@ -98,7 +98,7 @@ internal static class FleetPlanContext
                 path = null;
             }
 
-            if (path is not null && path.StartsWith(prefix, comparison) && !PlanRunner.HasLinkedPathComponent(root, path))
+            if (path is not null && path.StartsWith(prefix, comparison) && !LinkedPaths.HasLinkedPathComponent(root, path))
             {
                 yield return path;
             }

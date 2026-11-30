@@ -300,7 +300,7 @@ internal static partial class FailureLocation
             }
 
             if (!full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) || !File.Exists(full) ||
-                PlanRunner.HasLinkedPathComponent(root, full))
+                LinkedPaths.HasLinkedPathComponent(root, full))
             {
                 continue;
             }

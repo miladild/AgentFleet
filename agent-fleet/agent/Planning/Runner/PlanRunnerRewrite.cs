@@ -58,7 +58,7 @@ internal sealed partial class PlanRunner
         }
 
         string full = Path.GetFullPath(Path.Combine(root, normal));
-        return HasLinkedPathComponent(Path.GetFullPath(root), full) ? null : full;
+        return LinkedPaths.HasLinkedPathComponent(Path.GetFullPath(root), full) ? null : full;
     }
 
     private string RewriteMessage(PlanRecord plan, PlanStep step, string failure)

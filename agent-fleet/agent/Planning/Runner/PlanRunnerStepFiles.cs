@@ -157,7 +157,7 @@ internal sealed partial class PlanRunner
             }
 
             string relativePath = Path.GetRelativePath(root, path).Replace('\\', '/');
-            if (!path.StartsWith(rootPrefix, pathComparison) || !File.Exists(path) || HasLinkedPathComponent(root, path) ||
+            if (!path.StartsWith(rootPrefix, pathComparison) || !File.Exists(path) || LinkedPaths.HasLinkedPathComponent(root, path) ||
                 !WorkerWorkspaceSession.IsAllowedProjectFile(relativePath))
             {
                 skipped++;
@@ -232,38 +232,5 @@ internal sealed partial class PlanRunner
         }
 
         return result.ToString().TrimEnd();
-    }
-
-    internal static bool HasLinkedPathComponent(string root, string filePath)
-    {
-        try
-        {
-            if (new FileInfo(filePath).LinkTarget is not null || new DirectoryInfo(filePath).LinkTarget is not null ||
-                ((File.Exists(filePath) || Directory.Exists(filePath)) &&
-                 (File.GetAttributes(filePath) & FileAttributes.ReparsePoint) != 0))
-            {
-                return true;
-            }
-
-            string? directory = Path.GetDirectoryName(filePath);
-            while (directory is not null && !string.Equals(directory, root, OperatingSystem.IsWindows()
-                       ? StringComparison.OrdinalIgnoreCase
-                       : StringComparison.Ordinal))
-            {
-                if (new DirectoryInfo(directory).LinkTarget is not null ||
-                    (Directory.Exists(directory) && (File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0))
-                {
-                    return true;
-                }
-
-                directory = Path.GetDirectoryName(directory);
-            }
-
-            return false;
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            return true;
-        }
     }
 }

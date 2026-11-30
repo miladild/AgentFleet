@@ -14,15 +14,15 @@ public sealed class ForcedExitCrashTests : PlanTestBase
     [InlineData("Assertion failed: !(handle->flags & UV_HANDLE_CLOSING), file src/win/async.c, line 94")]
     [InlineData("Assertion failed at src/win/async.c:94")]
     public void Node_exiting_on_windows_while_a_connection_closes_is_recognised_as_the_crash(string output) =>
-        Assert.True(PlanRunner.ForcedExitCrashed(output));
+        Assert.True(ForcedExitCrash.ForcedExitCrashed(output));
 
     [Fact]
     public void An_ordinary_test_failure_is_not_the_crash() =>
-        Assert.False(PlanRunner.ForcedExitCrashed(AssertionFailure));
+        Assert.False(ForcedExitCrash.ForcedExitCrashed(AssertionFailure));
 
     [Fact]
     public void No_output_is_not_the_crash() =>
-        Assert.False(PlanRunner.ForcedExitCrashed(null));
+        Assert.False(ForcedExitCrash.ForcedExitCrashed(null));
 
     private PlanTools Tools(List<string> ran, Func<string, string> output) =>
         new(Store, new FakeValidator(code => new DiagramCheck(true, true, code, null)), (command, _, _) =>

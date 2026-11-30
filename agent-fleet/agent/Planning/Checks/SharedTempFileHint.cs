@@ -101,7 +101,7 @@ internal static partial class SharedTempFileHint
         foreach (string directory in Directory.EnumerateDirectories(root))
         {
             if (!FolderNames.Contains(Path.GetFileName(directory), StringComparer.OrdinalIgnoreCase) ||
-                PlanRunner.HasLinkedPathComponent(root, directory))
+                LinkedPaths.HasLinkedPathComponent(root, directory))
             {
                 continue;
             }
@@ -127,7 +127,7 @@ internal static partial class SharedTempFileHint
 
     private static void AddIfUsable(string root, string file, List<(string Relative, string Full)> files)
     {
-        if (PlanRunner.HasLinkedPathComponent(root, file))
+        if (LinkedPaths.HasLinkedPathComponent(root, file))
         {
             return;
         }

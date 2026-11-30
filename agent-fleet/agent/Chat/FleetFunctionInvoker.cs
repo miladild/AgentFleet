@@ -109,7 +109,7 @@ internal sealed class FleetFunctionInvoker(
         // The plan runner is the executor: its requests carry the runner key and are exempt.
         bool fromRunner = context.Options?.AdditionalProperties?.ContainsKey(FleetRoutingChatClient.RunnerTierKey) == true;
         // The command a worker's plain node test call runs instead: the same with the runner told to exit when the tests are done
-        // and a per-test limit set (see PlanRunner.WorkerTestCommand).
+        // and a per-test limit set (see WorkerTestCommands.WorkerTestCommand).
         string? forcedExitCommand = null;
         if (fromRunner)
         {
@@ -121,7 +121,7 @@ internal sealed class FleetFunctionInvoker(
             if (toolName == "run_command" && context.Arguments.TryGetValue("command", out object? commandValue))
             {
                 command = commandValue?.ToString();
-                forcedExitCommand = PlanRunner.WorkerTestCommand(command);
+                forcedExitCommand = WorkerTestCommands.WorkerTestCommand(command);
             }
             else if (toolName == "run_git_command" && context.Arguments.TryGetValue("arguments", out object? gitArguments))
                 command = gitArguments?.ToString();
@@ -247,7 +247,7 @@ internal sealed class FleetFunctionInvoker(
             {
                 result = await ToolLoopGuard.InvokeAsync(context, fromRunner, cancellationToken);
                 // A forced run that crashed at node's exit on Windows says nothing about the tests, so the worker's command runs once more as written.
-                if (workerCommand is not null && PlanRunner.ForcedExitCrashed(result?.ToString()))
+                if (workerCommand is not null && ForcedExitCrash.ForcedExitCrashed(result?.ToString()))
                 {
                     context.Arguments["command"] = OpenHandlePreload.WithPreload(workerCommand) ?? workerCommand;
                     result = await ToolLoopGuard.InvokeAsync(context, fromRunner, cancellationToken);

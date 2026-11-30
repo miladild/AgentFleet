@@ -126,7 +126,7 @@ internal sealed partial class PlanRunner
         foreach (string relative in ordered)
         {
             string full = Path.GetFullPath(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)));
-            if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase) || !File.Exists(full) || HasLinkedPathComponent(root, full))
+            if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase) || !File.Exists(full) || LinkedPaths.HasLinkedPathComponent(root, full))
             {
                 continue;
             }

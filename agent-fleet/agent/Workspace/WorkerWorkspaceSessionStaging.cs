@@ -145,7 +145,7 @@ internal sealed partial class WorkerWorkspaceSession
             foreach (string relative in analysis.FilesToApply)
             {
                 string local = SafeHubPath(relative);
-                if (PlanRunner.HasLinkedPathComponent(_hubRoot, local))
+                if (LinkedPaths.HasLinkedPathComponent(_hubRoot, local))
                     throw new UnauthorizedAccessException($"Worker recovery refused a linked hub path: {relative}.");
                 if (!remoteBytes.TryGetValue(relative, out byte[]? bytes))
                 {

@@ -149,7 +149,7 @@ internal static class RepairPacket
         try
         {
             var info = new FileInfo(full);
-            if (string.IsNullOrWhiteSpace(root) || !info.Exists || info.Length > MaxFileBytes || PlanRunner.HasLinkedPathComponent(Path.GetFullPath(root), full))
+            if (string.IsNullOrWhiteSpace(root) || !info.Exists || info.Length > MaxFileBytes || LinkedPaths.HasLinkedPathComponent(Path.GetFullPath(root), full))
             {
                 return null;
             }

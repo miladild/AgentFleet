@@ -21,7 +21,7 @@ internal static class PlanProjectDocuments
             var present = new List<string>();
             foreach (string path in Directory.EnumerateFiles(folder))
             {
-                if (new FileInfo(path).Length <= MaxBytes && !PlanRunner.HasLinkedPathComponent(folder, path))
+                if (new FileInfo(path).Length <= MaxBytes && !LinkedPaths.HasLinkedPathComponent(folder, path))
                 {
                     present.Add(Path.GetFileName(path));
                 }

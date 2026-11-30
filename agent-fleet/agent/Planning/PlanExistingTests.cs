@@ -33,7 +33,7 @@ internal static class PlanExistingTests
             foreach (string directory in Directory.EnumerateDirectories(root))
             {
                 string folderName = Path.GetFileName(directory);
-                if (!FolderNames.Contains(folderName, StringComparer.OrdinalIgnoreCase) || PlanRunner.HasLinkedPathComponent(root, directory))
+                if (!FolderNames.Contains(folderName, StringComparer.OrdinalIgnoreCase) || LinkedPaths.HasLinkedPathComponent(root, directory))
                 {
                     continue;
                 }
@@ -70,7 +70,7 @@ internal static class PlanExistingTests
 
     private static void AddIfUsable(string root, string file, string relative, HashSet<string> excluded, List<string> candidates)
     {
-        if (excluded.Contains(relative) || PlanRunner.HasLinkedPathComponent(root, file) || new FileInfo(file).Length > MaxBytes)
+        if (excluded.Contains(relative) || LinkedPaths.HasLinkedPathComponent(root, file) || new FileInfo(file).Length > MaxBytes)
         {
             return;
         }

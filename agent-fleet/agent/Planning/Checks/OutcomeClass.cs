@@ -58,7 +58,7 @@ internal static partial class OutcomeClassifier
         }
 
         // Negative exit codes are the Windows crash statuses, read as signed numbers; 134 and 139 are the Unix abort and segfault.
-        if (PlanRunner.ForcedExitCrashed(output) || exitCode is < 0 or 134 or 139)
+        if (ForcedExitCrash.ForcedExitCrashed(output) || exitCode is < 0 or 134 or 139)
         {
             return OutcomeClass.Crash;
         }

@@ -164,7 +164,7 @@ internal sealed partial class PlanRunner
                     return $"step {step.Id} names a whole folder";
                 }
 
-                if (!path.StartsWith(rootPrefix, comparison) || HasLinkedPathComponent(root, path))
+                if (!path.StartsWith(rootPrefix, comparison) || LinkedPaths.HasLinkedPathComponent(root, path))
                 {
                     return $"step {step.Id} names a path outside the project or through a link";
                 }

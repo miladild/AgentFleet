@@ -954,7 +954,7 @@ public sealed class FleetFunctionInvokerTests : ContextTestBase
     private static ScriptedModel CallOnce(string toolName, Dictionary<string, object?> arguments) =>
         new(round => round == 0 ? new FunctionCallContent("c" + round, toolName, arguments) : null);
 
-    // A worker's plain node test command runs with a per-test limit (see PlanRunner.WorkerTestCommand). The tool receives that
+    // A worker's plain node test command runs with a per-test limit (see WorkerTestCommands.WorkerTestCommand). The tool receives that
     // command, and the attempt's counter logs the same one.
     [Theory]
     [InlineData("node --test test/a.test.js", "node --test --test-force-exit --test-timeout=30000 test/a.test.js")]
