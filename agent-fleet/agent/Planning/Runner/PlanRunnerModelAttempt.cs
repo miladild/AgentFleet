@@ -129,6 +129,7 @@ internal sealed partial class PlanRunner
 
         EditCheckGate? editCheck = null;
         string? editCheckNote = null;
+        bool cancelledAttempt = false;
         try
         {
             SnapshotFilesToCreate(plan, step);
@@ -228,6 +229,12 @@ internal sealed partial class PlanRunner
             result = TimedOutAttempt(plan, step, attempt, tier, machine, modelMachine, conversation, attemptCancellation.IsCancellationRequested, limit, work,
                 worker, activity);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The run was stopped: this attempt throws and returns nothing, so the session is disposed in the finally below.
+            cancelledAttempt = true;
+            throw;
+        }
         catch (ModelStalledException stalled)
         {
             result = StalledAttempt(plan, step, attempt, tier, machine, modelMachine, conversation, stalled, work, worker, activity);
@@ -246,7 +253,15 @@ internal sealed partial class PlanRunner
                 editCheck = null;
             }
 
-            result = await PublishAttemptWorkAsync(plan, step, attempt, tier, machine, modelMachine, worker, work, result, cancellationToken);
+            try
+            {
+                result = await PublishAttemptWorkAsync(plan, step, attempt, tier, machine, modelMachine, worker, work, result, cancellationToken);
+            }
+            finally
+            {
+                // Publishing needs the session, so it is disposed only after it; a stopped attempt gives no result to dispose it.
+                if (cancelledAttempt) worker?.Dispose();
+            }
         }
 
         // A stalled round gives up its conversation: the call left behind must not be sent another message.
