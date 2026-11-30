@@ -1,6 +1,5 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
@@ -13,17 +12,10 @@ internal sealed record FleetRouteTarget(FleetNodeDefinition Node, IChatClient Cl
 /// serves, which one handles images and which one is the fallback all come from
 /// fleet.config.json - nothing here knows a machine's name.
 /// </summary>
-internal sealed class FleetRoutingChatClient : IChatClient
+internal sealed partial class FleetRoutingChatClient : IChatClient
 {
     /// <summary>What a router is built from. A change in any machine, its vision mode included, or in the triage model needs a new router.</summary>
     internal static string Fingerprint(FleetConfig config) => JsonSerializer.Serialize(new { config.Nodes, config.TriageModel });
-
-    // Matches the marker the Next.js proxy (src/app/api/copilotkit/[[...slug]]/route.ts)
-    // repacks an image attachment into, working around the AG-UI hosting library
-    // dropping the protocol's native "image" message part during deserialization.
-    private static readonly Regex ImageMarker = new(
-        @"\[\[FLEET_IMAGE:(?<mime>[\w/+.-]+):(?<data>[A-Za-z0-9+/=]+)\]\]",
-        RegexOptions.Compiled);
 
     /// <summary>
     /// Set by the plan runner to preserve the step's requested tier. Conservative mode routes by tier;
@@ -113,14 +105,14 @@ internal sealed class FleetRoutingChatClient : IChatClient
         StepToolActivity? stepRound = StepRound(options);
         string? runnerRole = RunnerRole(options);
         options = StripRunnerKey(options);
-        (IReadOnlyList<ChatMessage> sendMessages, ChatOptions? sendOptions) = ApplyPlanMode(messageList, options, gate);
+        (IReadOnlyList<ChatMessage> sendMessages, ChatOptions? sendOptions) = FleetPlanModeInjection.ApplyPlanMode(messageList, options, gate, _readOnlyTools, _testFirst, _textTargets);
         sendOptions = ForRole(runnerRole, sendOptions);
         RecordRoute(target, gate, runnerTier, routeReason);
         sendMessages = StartAnswer(runnerRole, InjectContext(sendMessages, target.Node));
         ChatResponse response;
         try
         {
-            response = await target.Client.GetResponseAsync(sendMessages, StripToolsIfVision(target, sendOptions), cancellationToken);
+            response = await target.Client.GetResponseAsync(sendMessages, FleetVisionImages.StripToolsIfVision(target, sendOptions), cancellationToken);
             RecordTiming(stepRound, OllamaTimings.From(response.RawRepresentation));
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
@@ -167,7 +159,7 @@ internal sealed class FleetRoutingChatClient : IChatClient
         string? runnerRole = RunnerRole(options);
         options = StripRunnerKey(options);
 
-        (IReadOnlyList<ChatMessage> sendMessages, ChatOptions? sendOptions) = ApplyPlanMode(messageList, options, gate);
+        (IReadOnlyList<ChatMessage> sendMessages, ChatOptions? sendOptions) = FleetPlanModeInjection.ApplyPlanMode(messageList, options, gate, _readOnlyTools, _testFirst, _textTargets);
         sendOptions = ForRole(runnerRole, sendOptions);
         RecordRoute(target, gate, runnerTier, routeReason);
         sendMessages = StartAnswer(runnerRole, InjectContext(sendMessages, target.Node));
@@ -184,7 +176,7 @@ internal sealed class FleetRoutingChatClient : IChatClient
             {
                 stream = target.Client.GetStreamingResponseAsync(
                     sendMessages,
-                    StripToolsIfVision(target, sendOptions),
+                    FleetVisionImages.StripToolsIfVision(target, sendOptions),
                     cancellationToken).GetAsyncEnumerator(cancellationToken);
             }
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
@@ -278,56 +270,6 @@ internal sealed class FleetRoutingChatClient : IChatClient
         _logger.LogInformation("Fleet request {CompletionState} via {FleetNode}.", responseFailed ? "stopped early" : "completed", servedBy);
     }
 
-    private void RecordRoute(FleetRouteTarget target, PlanGateResult gate, string? runnerTier, string routeReason) =>
-        _journal?.RecordRoute(
-            target.Node.Name,
-            runnerTier ?? target.Node.Tier,
-            gate.Phase.ToString(),
-            routeReason);
-
-    private async Task<(FleetRouteTarget Target, string Reason)> SelectTargetWithJournalAsync(
-        IReadOnlyList<ChatMessage> messages,
-        PlanGateResult gate,
-        string? runnerTier,
-        string? runnerMachine,
-        CancellationToken cancellationToken)
-    {
-        try
-        {
-            if (runnerTier is null)
-            {
-                FleetRouteTarget target = await SelectTargetAsync(messages, gate, cancellationToken);
-                return (target, gate.Phase == PlanPhase.Planning ? "planning" : "routed");
-            }
-
-            if (runnerMachine is null)
-            {
-                if (_modeService.Mode == FleetMode.Aggressive)
-                {
-                    string reason = $"plan step ({runnerTier}), aggressive hub mode";
-                    _activityLog.Record(_fallback.Node.Name, reason);
-                    return (_fallback, reason);
-                }
-
-                return (await PickForTierAsync(runnerTier, cancellationToken), $"plan step ({runnerTier})");
-            }
-
-            if (!_byName.TryGetValue(runnerMachine, out FleetRouteTarget? selected) || selected.Node.Vision)
-            {
-                throw new InvalidOperationException($"Plan step machine '{runnerMachine}' is not a configured text machine.");
-            }
-
-            string selectedReason = $"plan step ({runnerTier}), selected machine ({runnerMachine})";
-            _activityLog.Record(selected.Node.Name, selectedReason);
-            return (selected, selectedReason);
-        }
-        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
-        {
-            _journal?.RecordError(null, "route selection", exception.Message);
-            throw;
-        }
-    }
-
     public object? GetService(Type serviceType, object? serviceKey = null)
     {
         ArgumentNullException.ThrowIfNull(serviceType);
@@ -351,132 +293,11 @@ internal sealed class FleetRoutingChatClient : IChatClient
         }
     }
 
-    private async Task<FleetRouteTarget> SelectTargetAsync(
-        IReadOnlyList<ChatMessage> messages,
-        PlanGateResult gate,
-        CancellationToken cancellationToken)
-    {
-        // Plan mode decides the route itself, from the plan's own state, so it holds for every
-        // model call in a tool loop and needs no memory between calls. Planning always goes to
-        // the heavy tier: the plan is the most consequential thing the fleet writes, so it is not
-        // left to a triage guess. While a plan runs, each call goes to the tier the plan gave the
-        // step currently in progress, so a trivial edit does not occupy the big machine in Conservative mode.
-        // Aggressive mode sends unpinned plan steps to the hub.
-        if (gate.Phase != PlanPhase.Off)
-        {
-            FleetRouteTarget planned = await PickForPlanAsync(gate, cancellationToken);
-            _logger.LogInformation(
-                "Fleet router selected {FleetNode} (plan mode, {PlanPhase}).",
-                planned.Node.Name,
-                gate.Phase);
-            return planned;
-        }
-
-        // Once a tool result is already in the history, this call is a continuation
-        // of an in-progress tool round (the auto function-invocation loop re-invokes
-        // this same IChatClient with the grown message list to get the final answer),
-        // not a fresh user request. Re-running the triage classifier on that history
-        // breaks it - the classifier's prompt only expects a plain question and has
-        // no instructions for tool-call/tool-result messages, and re-classifying here
-        // also can't recover which specialist actually made the pending tool call,
-        // since this client is stateless across calls. Going straight to the fallback
-        // node avoids both problems: it's the fleet's designated safe/capable node and
-        // can synthesize a final answer from the tool result regardless of which node
-        // originally ran it.
-        if (messages.Any(message => message.Role == ChatRole.Tool))
-        {
-            _logger.LogInformation(
-                "Fleet router: continuing an in-progress tool round on {FleetNode}.",
-                _fallback.Node.Name);
-            _activityLog.Record(_fallback.Node.Name, "continuing tool round");
-            return _fallback;
-        }
-
-        // Deterministic, not classified: no text node can see images, so any message
-        // carrying one (this turn or an earlier one still in history, e.g. a follow-up
-        // question about a screenshot) always goes to a vision node. With no vision node
-        // configured, PrepareMessages has already replaced the images with a note.
-        if (_visionTargets.Count > 0 && messages.Any(ContainsImage))
-        {
-            FleetRouteTarget vision = await PickReadyAsync(_visionTargets, cancellationToken) ?? _visionTargets[0];
-            _logger.LogInformation("Fleet router selected {FleetNode} (image attachment present).", vision.Node.Name);
-            _activityLog.Record(vision.Node.Name, "image attachment");
-            return vision;
-        }
-
-        List<FleetRouteTarget> candidates = await ChooseRepresentativesAsync(cancellationToken);
-        if (candidates.Count == 1)
-        {
-            _activityLog.Record(candidates[0].Node.Name, "only one tier configured");
-            return candidates[0];
-        }
-
-        FleetMode mode = _modeService.Mode;
-        Dictionary<string, string> nodeByTier = candidates.ToDictionary(
-            candidate => candidate.Node.Tier!,
-            candidate => candidate.Node.Name,
-            StringComparer.Ordinal);
-        var routingOptions = new ChatOptions
-        {
-            Instructions = FleetRoutingPrompt.BuildInstructions(mode, nodeByTier),
-            Temperature = 0,
-            MaxOutputTokens = 40,
-            ResponseFormat = ChatResponseFormat.ForJsonSchema(
-                FleetRoutingPrompt.BuildSchema(candidates.Select(candidate => candidate.Node.Name)),
-                "route",
-                "Which fleet node should handle this request")
-        };
-
-        string route = _fallback.Node.Name;
-        try
-        {
-            ChatResponse triageResponse = await _triageClient.GetResponseAsync(
-                messages,
-                routingOptions,
-                cancellationToken);
-            route = ParseRoute(
-                triageResponse.Text,
-                candidates.Select(candidate => candidate.Node.Name).ToHashSet(StringComparer.Ordinal),
-                route);
-        }
-        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
-        {
-            _journal?.RecordError(route, "routing", exception.Message);
-            _logger.LogWarning(
-                exception,
-                "Fleet triage failed; routing the request to {FleetNode} as a safe fallback.",
-                route);
-        }
-
-        _logger.LogInformation("Fleet router selected {FleetNode} ({FleetMode} mode).", route, mode);
-        _activityLog.Record(route, $"{mode} mode");
-        return _byName[route];
-    }
-
     private IReadOnlyList<ChatMessage> InjectContext(IReadOnlyList<ChatMessage> messages, FleetNodeDefinition node)
     {
         string? style = AgentStylePrompt.Build(node);
         string? injection = _journal?.BuildInjection(node.Name, style) ?? style;
         return ContextInjection.Apply(messages, injection);
-    }
-
-    // Planning always goes to the heavy tier. Once a plan runs, chat is only a monitor: the fallback
-    // node answers, while the runner sends each step to its own tier.
-    private async Task<FleetRouteTarget> PickForPlanAsync(PlanGateResult gate, CancellationToken cancellationToken) =>
-        gate.Phase == PlanPhase.Planning
-            ? await PickForTierAsync(FleetTiers.Heavy, cancellationToken)
-            : _fallback;
-
-    private async Task<FleetRouteTarget> PickForTierAsync(string tier, CancellationToken cancellationToken)
-    {
-        List<FleetRouteTarget> representatives = await ChooseRepresentativesAsync(cancellationToken);
-        Dictionary<string, string> nodeByTier = representatives.ToDictionary(
-            target => target.Node.Tier!,
-            target => target.Node.Name,
-            StringComparer.Ordinal);
-        FleetRouteTarget target = _byName[FleetRoutingPrompt.ResolveTier(tier, nodeByTier)];
-        _activityLog.Record(target.Node.Name, $"plan step ({tier})");
-        return target;
     }
 
     private static string? RunnerTier(ChatOptions? options) =>
@@ -546,139 +367,15 @@ internal sealed class FleetRoutingChatClient : IChatClient
         return cleaned;
     }
 
-    // One node per tier for the classifier to choose between: the first ready node in
-    // each tier, or the first configured one if none is ready (its own client then
-    // falls back to the fallback node).
-    private async Task<List<FleetRouteTarget>> ChooseRepresentativesAsync(CancellationToken cancellationToken)
-    {
-        var chosen = new List<FleetRouteTarget>();
-        foreach (string tier in FleetTiers.All)
-        {
-            List<FleetRouteTarget> group = _textTargets.Where(target => target.Node.Tier == tier).ToList();
-            if (group.Count == 0)
-            {
-                continue;
-            }
-
-            chosen.Add(await PickReadyAsync(group, cancellationToken) ?? group[0]);
-        }
-
-        return chosen;
-    }
-
-    private async Task<FleetRouteTarget?> PickReadyAsync(
-        IReadOnlyList<FleetRouteTarget> group,
-        CancellationToken cancellationToken)
-    {
-        if (group.Count == 1)
-        {
-            return group[0];
-        }
-
-        foreach (FleetRouteTarget target in group)
-        {
-            NodeHealthSnapshot snapshot = await _healthMonitor.GetNodeAsync(target.Node.Name, cancellationToken);
-            if (snapshot.Ready)
-            {
-                return target;
-            }
-        }
-
-        return null;
-    }
-
-    internal static string ParseRoute(string? responseText, IReadOnlySet<string> allowed, string fallbackName)
-    {
-        if (!string.IsNullOrWhiteSpace(responseText))
-        {
-            try
-            {
-                using JsonDocument document = JsonDocument.Parse(responseText);
-                if (document.RootElement.TryGetProperty("node", out JsonElement nodeElement) &&
-                    nodeElement.ValueKind == JsonValueKind.String)
-                {
-                    string? fromJson = nodeElement.GetString()?.Trim();
-                    if (fromJson is not null && allowed.Contains(fromJson))
-                    {
-                        return fromJson;
-                    }
-                }
-            }
-            catch (JsonException)
-            {
-                // Not valid JSON - fall through to the plain-text fallback below. This
-                // should be rare given the schema-constrained ResponseFormat, but
-                // keeps behavior safe if that constraint is ever relaxed or unsupported.
-            }
-        }
-
-        string candidate = responseText?.Trim() ?? string.Empty;
-        return allowed.Contains(candidate) ? candidate : fallbackName;
-    }
-
     private IReadOnlyList<ChatMessage> PrepareMessages(IEnumerable<ChatMessage> messages)
     {
-        IReadOnlyList<ChatMessage> messageList = ReconstructImages(Materialize(messages));
+        IReadOnlyList<ChatMessage> messageList = FleetVisionImages.ReconstructImages(Materialize(messages));
         if (_visionTargets.Count > 0)
         {
             return messageList;
         }
 
-        return StripImages(messageList, _visionTurnedOff ? TurnedOffImageNote : NoVisionImageNote);
-    }
-
-    // Undoes the Next.js proxy's marker-based repacking (see ImageMarker above),
-    // turning the marked text back into real image content the vision model can use.
-    private static IReadOnlyList<ChatMessage> ReconstructImages(IReadOnlyList<ChatMessage> messages)
-    {
-        List<ChatMessage>? rebuilt = null;
-
-        for (int messageIndex = 0; messageIndex < messages.Count; messageIndex++)
-        {
-            ChatMessage message = messages[messageIndex];
-            List<AIContent>? newContents = null;
-
-            for (int contentIndex = 0; contentIndex < message.Contents.Count; contentIndex++)
-            {
-                if (message.Contents[contentIndex] is not TextContent text)
-                {
-                    continue;
-                }
-
-                Match match = ImageMarker.Match(text.Text);
-                if (!match.Success)
-                {
-                    continue;
-                }
-
-                newContents ??= new List<AIContent>(message.Contents);
-                string remainingText = ImageMarker.Replace(text.Text, string.Empty).Trim();
-                var replacement = new List<AIContent>();
-                if (remainingText.Length > 0)
-                {
-                    replacement.Add(new TextContent(remainingText));
-                }
-                replacement.Add(new DataContent(
-                    Convert.FromBase64String(match.Groups["data"].Value),
-                    match.Groups["mime"].Value));
-
-                int indexInNewContents = newContents.IndexOf(text);
-                newContents.RemoveAt(indexInNewContents);
-                newContents.InsertRange(indexInNewContents, replacement);
-            }
-
-            if (newContents is not null)
-            {
-                rebuilt ??= new List<ChatMessage>(messages.Take(messageIndex));
-                rebuilt.Add(new ChatMessage(message.Role, newContents));
-            }
-            else
-            {
-                rebuilt?.Add(message);
-            }
-        }
-
-        return rebuilt ?? messages;
+        return FleetVisionImages.StripImages(messageList, _visionTurnedOff ? TurnedOffImageNote : NoVisionImageNote);
     }
 
     // With no vision node configured, a text model would either error on the image or
@@ -689,53 +386,6 @@ internal sealed class FleetRoutingChatClient : IChatClient
     // Said when the vision machine exists but is turned off: it is not contacted, and the owner can switch it on from Machines or the script.
     private const string TurnedOffImageNote =
         "[An image was attached, but the vision machine is turned off, so it could not be read. To use it, set its visionMode to ondemand under Machines, or run Set-FleetVision.ps1.]";
-
-    private static IReadOnlyList<ChatMessage> StripImages(IReadOnlyList<ChatMessage> messages, string note)
-    {
-        if (!messages.Any(ContainsImage))
-        {
-            return messages;
-        }
-
-        return messages
-            .Select(message => !ContainsImage(message)
-                ? message
-                : new ChatMessage(
-                    message.Role,
-                    message.Contents
-                        .Select(content => IsImage(content)
-                            ? new TextContent(note)
-                            : content)
-                        .ToList()))
-            .ToList();
-    }
-
-    // Vision models such as qwen2.5vl return HTTP 400 "does not support tools" if the
-    // request carries any tools at all - unlike the text specialists, they can't just
-    // ignore them. The agent attaches all its tools uniformly via ChatOptions, so this
-    // strips them for vision nodes; Clone() shallow-copies collections, so this doesn't
-    // touch the shared options object other routes use.
-    private static ChatOptions? StripToolsIfVision(FleetRouteTarget target, ChatOptions? options)
-    {
-        if (!target.Node.Vision || options is null || options.Tools is null or { Count: 0 })
-        {
-            return options;
-        }
-
-        ChatOptions stripped = options.Clone();
-        stripped.Tools = null;
-        return stripped;
-    }
-
-    private static bool ContainsImage(ChatMessage message) => message.Contents.Any(IsImage);
-
-    private static bool IsImage(AIContent content) =>
-        content switch
-        {
-            DataContent data => data.MediaType?.StartsWith("image/", StringComparison.OrdinalIgnoreCase) == true,
-            UriContent uri => uri.MediaType?.StartsWith("image/", StringComparison.OrdinalIgnoreCase) == true,
-            _ => false
-        };
 
     // A rewrite's answer is started for it (see FileRewrite.AnswerStart).
     internal static IReadOnlyList<ChatMessage> StartAnswer(string? role, IReadOnlyList<ChatMessage> messages) =>
@@ -755,52 +405,6 @@ internal sealed class FleetRoutingChatClient : IChatClient
         rewrite.Instructions = FileRewrite.Instructions;
         return rewrite;
     }
-
-    // Plan-first is enforced here, in code: while there is no approved plan the model is only
-    // offered read-only tools (plus propose_plan), so no prompt wording can get it to write.
-    // With plan mode off nothing changes except that the plan tools are hidden.
-    private (IReadOnlyList<ChatMessage> Messages, ChatOptions? Options) ApplyPlanMode(
-        IReadOnlyList<ChatMessage> messages,
-        ChatOptions? options,
-        PlanGateResult gate)
-    {
-        ChatOptions? filtered = PlanGate.FilterTools(options, gate.Phase, _readOnlyTools);
-
-        switch (gate.Phase)
-        {
-            case PlanPhase.Planning:
-                string instructions = PlanGate.PlanningInstructions(gate.Plan, MachinesByTier(), _testFirst);
-                if (PlanFile.NamedInLatestRequest(messages) is { } named)
-                {
-                    instructions += "\n\n" + PlanGate.PlanFileNote(named.Path, named.Steps);
-                }
-
-                if (filtered?.Instructions is null)
-                {
-                    return (Prepend(instructions, messages), filtered);
-                }
-
-                // Swap the agent's instructions out rather than adding to them (see PlanningInstructions).
-                // Clone first: with no tools the filter hands back the caller's own options object.
-                ChatOptions planning = filtered.Clone();
-                planning.Instructions = instructions;
-                return (messages, planning);
-            case PlanPhase.Executing:
-                return (Prepend(PlanGate.MonitorDirective(gate.Plan!), messages), filtered);
-            default:
-                return (messages, filtered);
-        }
-    }
-
-    // "heavy: hub (qwen3-coder:30b); standard: worker1 (qwen2.5-coder:7b)": what the planner can spread steps over.
-    private string MachinesByTier() =>
-        string.Join("; ", FleetTiers.All
-            .Select(tier => (Tier: tier, Nodes: _textTargets.Where(target => target.Node.Tier == tier).Select(target => $"{target.Node.Name} ({target.Node.Model})").ToList()))
-            .Where(entry => entry.Nodes.Count > 0)
-            .Select(entry => $"{entry.Tier}: {string.Join(", ", entry.Nodes)}"));
-
-    private static IReadOnlyList<ChatMessage> Prepend(string directive, IReadOnlyList<ChatMessage> messages) =>
-        new List<ChatMessage> { new(ChatRole.System, directive) }.Concat(messages).ToList();
 
     private static IReadOnlyList<ChatMessage> Materialize(IEnumerable<ChatMessage> messages) =>
         messages as IReadOnlyList<ChatMessage> ?? messages.ToArray();

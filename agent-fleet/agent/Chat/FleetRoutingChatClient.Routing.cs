@@ -1,0 +1,249 @@
+using System.Text.Json;
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
+
+namespace AgentFleet;
+
+internal sealed partial class FleetRoutingChatClient
+{
+    private void RecordRoute(FleetRouteTarget target, PlanGateResult gate, string? runnerTier, string routeReason) =>
+        _journal?.RecordRoute(
+            target.Node.Name,
+            runnerTier ?? target.Node.Tier,
+            gate.Phase.ToString(),
+            routeReason);
+
+    private async Task<(FleetRouteTarget Target, string Reason)> SelectTargetWithJournalAsync(
+        IReadOnlyList<ChatMessage> messages,
+        PlanGateResult gate,
+        string? runnerTier,
+        string? runnerMachine,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (runnerTier is null)
+            {
+                FleetRouteTarget target = await SelectTargetAsync(messages, gate, cancellationToken);
+                return (target, gate.Phase == PlanPhase.Planning ? "planning" : "routed");
+            }
+
+            if (runnerMachine is null)
+            {
+                if (_modeService.Mode == FleetMode.Aggressive)
+                {
+                    string reason = $"plan step ({runnerTier}), aggressive hub mode";
+                    _activityLog.Record(_fallback.Node.Name, reason);
+                    return (_fallback, reason);
+                }
+
+                return (await PickForTierAsync(runnerTier, cancellationToken), $"plan step ({runnerTier})");
+            }
+
+            if (!_byName.TryGetValue(runnerMachine, out FleetRouteTarget? selected) || selected.Node.Vision)
+            {
+                throw new InvalidOperationException($"Plan step machine '{runnerMachine}' is not a configured text machine.");
+            }
+
+            string selectedReason = $"plan step ({runnerTier}), selected machine ({runnerMachine})";
+            _activityLog.Record(selected.Node.Name, selectedReason);
+            return (selected, selectedReason);
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            _journal?.RecordError(null, "route selection", exception.Message);
+            throw;
+        }
+    }
+
+    private async Task<FleetRouteTarget> SelectTargetAsync(
+        IReadOnlyList<ChatMessage> messages,
+        PlanGateResult gate,
+        CancellationToken cancellationToken)
+    {
+        // Plan mode decides the route itself, from the plan's own state, so it holds for every
+        // model call in a tool loop and needs no memory between calls. Planning always goes to
+        // the heavy tier: the plan is the most consequential thing the fleet writes, so it is not
+        // left to a triage guess. While a plan runs, each call goes to the tier the plan gave the
+        // step currently in progress, so a trivial edit does not occupy the big machine in Conservative mode.
+        // Aggressive mode sends unpinned plan steps to the hub.
+        if (gate.Phase != PlanPhase.Off)
+        {
+            FleetRouteTarget planned = await PickForPlanAsync(gate, cancellationToken);
+            _logger.LogInformation(
+                "Fleet router selected {FleetNode} (plan mode, {PlanPhase}).",
+                planned.Node.Name,
+                gate.Phase);
+            return planned;
+        }
+
+        // Once a tool result is already in the history, this call is a continuation
+        // of an in-progress tool round (the auto function-invocation loop re-invokes
+        // this same IChatClient with the grown message list to get the final answer),
+        // not a fresh user request. Re-running the triage classifier on that history
+        // breaks it - the classifier's prompt only expects a plain question and has
+        // no instructions for tool-call/tool-result messages, and re-classifying here
+        // also can't recover which specialist actually made the pending tool call,
+        // since this client is stateless across calls. Going straight to the fallback
+        // node avoids both problems: it's the fleet's designated safe/capable node and
+        // can synthesize a final answer from the tool result regardless of which node
+        // originally ran it.
+        if (messages.Any(message => message.Role == ChatRole.Tool))
+        {
+            _logger.LogInformation(
+                "Fleet router: continuing an in-progress tool round on {FleetNode}.",
+                _fallback.Node.Name);
+            _activityLog.Record(_fallback.Node.Name, "continuing tool round");
+            return _fallback;
+        }
+
+        // Deterministic, not classified: no text node can see images, so any message
+        // carrying one (this turn or an earlier one still in history, e.g. a follow-up
+        // question about a screenshot) always goes to a vision node. With no vision node
+        // configured, PrepareMessages has already replaced the images with a note.
+        if (_visionTargets.Count > 0 && messages.Any(FleetVisionImages.ContainsImage))
+        {
+            FleetRouteTarget vision = await PickReadyAsync(_visionTargets, cancellationToken) ?? _visionTargets[0];
+            _logger.LogInformation("Fleet router selected {FleetNode} (image attachment present).", vision.Node.Name);
+            _activityLog.Record(vision.Node.Name, "image attachment");
+            return vision;
+        }
+
+        List<FleetRouteTarget> candidates = await ChooseRepresentativesAsync(cancellationToken);
+        if (candidates.Count == 1)
+        {
+            _activityLog.Record(candidates[0].Node.Name, "only one tier configured");
+            return candidates[0];
+        }
+
+        FleetMode mode = _modeService.Mode;
+        Dictionary<string, string> nodeByTier = candidates.ToDictionary(
+            candidate => candidate.Node.Tier!,
+            candidate => candidate.Node.Name,
+            StringComparer.Ordinal);
+        var routingOptions = new ChatOptions
+        {
+            Instructions = FleetRoutingPrompt.BuildInstructions(mode, nodeByTier),
+            Temperature = 0,
+            MaxOutputTokens = 40,
+            ResponseFormat = ChatResponseFormat.ForJsonSchema(
+                FleetRoutingPrompt.BuildSchema(candidates.Select(candidate => candidate.Node.Name)),
+                "route",
+                "Which fleet node should handle this request")
+        };
+
+        string route = _fallback.Node.Name;
+        try
+        {
+            ChatResponse triageResponse = await _triageClient.GetResponseAsync(
+                messages,
+                routingOptions,
+                cancellationToken);
+            route = ParseRoute(
+                triageResponse.Text,
+                candidates.Select(candidate => candidate.Node.Name).ToHashSet(StringComparer.Ordinal),
+                route);
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            _journal?.RecordError(route, "routing", exception.Message);
+            _logger.LogWarning(
+                exception,
+                "Fleet triage failed; routing the request to {FleetNode} as a safe fallback.",
+                route);
+        }
+
+        _logger.LogInformation("Fleet router selected {FleetNode} ({FleetMode} mode).", route, mode);
+        _activityLog.Record(route, $"{mode} mode");
+        return _byName[route];
+    }
+
+    // Planning always goes to the heavy tier. Once a plan runs, chat is only a monitor: the fallback
+    // node answers, while the runner sends each step to its own tier.
+    private async Task<FleetRouteTarget> PickForPlanAsync(PlanGateResult gate, CancellationToken cancellationToken) =>
+        gate.Phase == PlanPhase.Planning
+            ? await PickForTierAsync(FleetTiers.Heavy, cancellationToken)
+            : _fallback;
+
+    private async Task<FleetRouteTarget> PickForTierAsync(string tier, CancellationToken cancellationToken)
+    {
+        List<FleetRouteTarget> representatives = await ChooseRepresentativesAsync(cancellationToken);
+        Dictionary<string, string> nodeByTier = representatives.ToDictionary(
+            target => target.Node.Tier!,
+            target => target.Node.Name,
+            StringComparer.Ordinal);
+        FleetRouteTarget target = _byName[FleetRoutingPrompt.ResolveTier(tier, nodeByTier)];
+        _activityLog.Record(target.Node.Name, $"plan step ({tier})");
+        return target;
+    }
+
+    // One node per tier for the classifier to choose between: the first ready node in
+    // each tier, or the first configured one if none is ready (its own client then
+    // falls back to the fallback node).
+    private async Task<List<FleetRouteTarget>> ChooseRepresentativesAsync(CancellationToken cancellationToken)
+    {
+        var chosen = new List<FleetRouteTarget>();
+        foreach (string tier in FleetTiers.All)
+        {
+            List<FleetRouteTarget> group = _textTargets.Where(target => target.Node.Tier == tier).ToList();
+            if (group.Count == 0)
+            {
+                continue;
+            }
+
+            chosen.Add(await PickReadyAsync(group, cancellationToken) ?? group[0]);
+        }
+
+        return chosen;
+    }
+
+    private async Task<FleetRouteTarget?> PickReadyAsync(
+        IReadOnlyList<FleetRouteTarget> group,
+        CancellationToken cancellationToken)
+    {
+        if (group.Count == 1)
+        {
+            return group[0];
+        }
+
+        foreach (FleetRouteTarget target in group)
+        {
+            NodeHealthSnapshot snapshot = await _healthMonitor.GetNodeAsync(target.Node.Name, cancellationToken);
+            if (snapshot.Ready)
+            {
+                return target;
+            }
+        }
+
+        return null;
+    }
+
+    internal static string ParseRoute(string? responseText, IReadOnlySet<string> allowed, string fallbackName)
+    {
+        if (!string.IsNullOrWhiteSpace(responseText))
+        {
+            try
+            {
+                using JsonDocument document = JsonDocument.Parse(responseText);
+                if (document.RootElement.TryGetProperty("node", out JsonElement nodeElement) &&
+                    nodeElement.ValueKind == JsonValueKind.String)
+                {
+                    string? fromJson = nodeElement.GetString()?.Trim();
+                    if (fromJson is not null && allowed.Contains(fromJson))
+                    {
+                        return fromJson;
+                    }
+                }
+            }
+            catch (JsonException)
+            {
+                // Not valid JSON - fall through to the plain-text fallback below. This
+                // should be rare given the schema-constrained ResponseFormat, but
+                // keeps behavior safe if that constraint is ever relaxed or unsupported.
+            }
+        }
+
+        string candidate = responseText?.Trim() ?? string.Empty;
+        return allowed.Contains(candidate) ? candidate : fallbackName;
+    }
+}
