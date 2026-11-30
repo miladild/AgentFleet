@@ -54,8 +54,6 @@ internal static class FleetHarness
                 invocation.MaximumConsecutiveErrorsPerRequest = 6;
                 invocation.FunctionInvoker = invoker.InvokeAsync;
             })
-            // Inside the function-invocation layer, so it sees each model answer of a request (see UnofferedToolCallGuard).
-            .Use(inner => new UnofferedToolCallGuard(inner))
             .Build();
     }
 
@@ -85,61 +83,4 @@ internal static class FleetHarness
             DisableToolAutoApproval = true,
             DisableOpenTelemetry = true,
         }, loggerFactory);
-}
-
-/// <summary>
-/// A plan runner's request (ruler, reviewer, auditor, step worker) is offered a set of tools. A call to any other name is not
-/// something the function invoker can run: the framework answers it with "not found" and goes on asking, up to its iteration cap.
-/// The first such call gets a note, in the model's own answer, listing the tools the request has. A further such call after
-/// the note ends the turn. Chat requests pass through untouched, because a client's own tools must come back to the client.
-/// </summary>
-internal sealed class UnofferedToolCallGuard(IChatClient inner) : DelegatingChatClient(inner)
-{
-    private const string NotePrefix = "Fleet note:";
-
-    public override async Task<ChatResponse> GetResponseAsync(
-        IEnumerable<ChatMessage> messages,
-        ChatOptions? options = null,
-        CancellationToken cancellationToken = default)
-    {
-        IList<ChatMessage> history = messages as IList<ChatMessage> ?? messages.ToList();
-        ChatResponse response = await base.GetResponseAsync(history, options, cancellationToken);
-        if (options?.AdditionalProperties?.ContainsKey(FleetRoutingChatClient.RunnerTierKey) != true)
-        {
-            return response;
-        }
-
-        HashSet<string> offered = (options.Tools ?? []).Select(tool => tool.Name).ToHashSet(StringComparer.Ordinal);
-        bool Unoffered(AIContent content) => content is FunctionCallContent call && !offered.Contains(call.Name);
-        ChatMessage? carrier = response.Messages.FirstOrDefault(message => message.Contents.Any(Unoffered));
-        if (carrier is null)
-        {
-            return response;
-        }
-
-        bool noted = history.Any(message => message.Contents.OfType<TextContent>().Any(text => text.Text.StartsWith(NotePrefix, StringComparison.Ordinal)));
-        if (!noted)
-        {
-            string names = offered.Count == 0 ? "none" : string.Join(", ", offered.Order(StringComparer.Ordinal));
-            string tool = carrier.Contents.OfType<FunctionCallContent>().First(call => !offered.Contains(call.Name)).Name;
-            // The line break keeps the model's own words off the note's line: a ruling is read line by line.
-            carrier.Contents.Insert(0, new TextContent($"{NotePrefix} the tool '{tool}' is not offered in this request. The tools you may call here are: {names}.\n"));
-            return response;
-        }
-
-        // Repeated after the note: the unknown calls are dropped, and when nothing else was asked for the turn ends here.
-        foreach (ChatMessage message in response.Messages)
-        {
-            message.Contents = message.Contents.Where(content => !Unoffered(content)).ToList();
-        }
-
-        if (!response.Messages.Any(message => message.Contents.OfType<FunctionCallContent>().Any()))
-        {
-            ChatMessage last = response.Messages.Last();
-            string separator = last.Contents.OfType<TextContent>().Any(text => text.Text.Length > 0) ? "\n" : string.Empty;
-            last.Contents.Add(new TextContent($"{separator}{NotePrefix} the turn ended: the model called a tool that is not offered in this request after the note."));
-        }
-
-        return response;
-    }
 }
