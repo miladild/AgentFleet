@@ -204,37 +204,18 @@ AITool[] agentTools = builtInTools
 // fifth (see ToolLoopGuard).
 Microsoft.Extensions.Logging.ILogger toolLoopLogger = loggerFactory.CreateLogger("AgentFleet.ToolLoop");
 
-// How many tool rounds one attempt at a plan step gets. Measured: a small worker wrote and ran the same test file for more
-// than ten minutes, and the hub once spent 34 rounds on one step. After the budget the model's turn ends and the step's own
-// check decides; a failure goes back into the same conversation as the next round (see RepairLadder).
-int planStepToolRounds = int.TryParse(builder.Configuration["FLEET_PLAN_STEP_TOOL_ROUNDS"], out int stepRounds) && stepRounds is >= 5 and <= 200
-    ? stepRounds
-    : 25;
-
-// How long one plan step may work (model calls and checks, not waiting for a machine) before it stops with what it tried.
-int planStepMinutes = int.TryParse(builder.Configuration["FLEET_PLAN_STEP_MINUTES"], out int stepMinutes) && stepMinutes is >= 5 and <= 1440
-    ? stepMinutes
-    : (int)PlanRunner.DefaultStepClock.TotalMinutes;
-
-// The longest one round of model work may run: a machine that makes 11 tokens a second needs most of 20 minutes to write a test file.
-int planAttemptMinutes = int.TryParse(builder.Configuration["FLEET_PLAN_ATTEMPT_MINUTES"], out int attemptMinutes) && attemptMinutes is >= 5 and <= 240
-    ? attemptMinutes
-    : (int)PlanRunner.DefaultAttemptTimeout.TotalMinutes;
+// The plan-run limits (FLEET_PLAN_STEP_TOOL_ROUNDS, FLEET_PLAN_STEP_MINUTES, FLEET_PLAN_ATTEMPT_MINUTES and
+// FLEET_PLAN_ROUNDS_PER_RUNG), read once here. See FleetSettings for the ranges and defaults.
+FleetSettings planSettings = FleetSettings.FromConfiguration(builder.Configuration);
 
 // The edit check runs a step's check after each file edit a worker model makes, and undoes an edit that stops the project
 // loading (see EditCheckGate). On by default; FLEET_PLAN_EDIT_CHECK=off, false or 0 switches it off.
 var editCheckSettings = EditCheckSettings.Parse(builder.Configuration["FLEET_PLAN_EDIT_CHECK"],
     builder.Configuration["FLEET_PLAN_EDIT_CHECK_SECONDS"], builder.Configuration["FLEET_PLAN_EDIT_CHECK_PATIENCE"]);
 
-// How many rounds (model works, then the approved check runs) a step gets on each rung of the repair ladder before it
-// climbs to the next one.
-int planRoundsPerRung = int.TryParse(builder.Configuration["FLEET_PLAN_ROUNDS_PER_RUNG"], out int roundsPerRung) && roundsPerRung is >= 1 and <= 10
-    ? roundsPerRung
-    : RepairLadder.DefaultRoundsPerRung;
-
 // The switches of the repair-loop hardening (FLEET_HARNESS_*): each part is on unless a setting turns it off, and a run's log names them.
 var harnessOptions = HarnessOptions.FromSettings(name => builder.Configuration[name]);
-var invoker = new FleetFunctionInvoker(contextJournal, planModeService, planStore, readOnlyTools, planTools, toolLoopLogger, planStepToolRounds,
+var invoker = new FleetFunctionInvoker(contextJournal, planModeService, planStore, readOnlyTools, planTools, toolLoopLogger, planSettings.PlanStepToolRounds,
     chatApprovals, () => fleetConfigStore.Current.ChatApprovalSettings.Mode!, harnessOptions);
 IChatClient agentClient = FleetHarness.BuildAgentClient(fleetClient, toolRegistry, contextJournal, planModeService, invoker, loggerFactory,
     string.Equals(builder.Configuration["FLEET_CHAT_RECOVERY_NOTE"], "on", StringComparison.OrdinalIgnoreCase));
@@ -349,9 +330,9 @@ var planRunner = new PlanRunner(
     recorder: new PlanContextRecorder(contextStore, planStore, loggerFactory.CreateLogger("AgentFleet.PlanContext")),
     journal: contextJournal,
     sleepGuard: new SystemSleepGuard(loggerFactory.CreateLogger("AgentFleet.Power")),
-    roundsPerRung: planRoundsPerRung,
-    stepClock: TimeSpan.FromMinutes(planStepMinutes),
-    attemptTimeout: TimeSpan.FromMinutes(planAttemptMinutes),
+    roundsPerRung: planSettings.PlanRoundsPerRung,
+    stepClock: TimeSpan.FromMinutes(planSettings.PlanStepMinutes),
+    attemptTimeout: TimeSpan.FromMinutes(planSettings.PlanAttemptMinutes),
     notifier: planNotifier,
     stepGuidance: stepGuidanceEnabled,
     fitProbes: fitProbeService,
