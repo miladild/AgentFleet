@@ -229,28 +229,9 @@ internal static partial class CustomToolRunner
             CreateNoWindow = true,
             WorkingDirectory = workingDirectory ?? Environment.CurrentDirectory,
         };
-
-        // A Windows batch file (npm, npx, yarn are .cmd files) is always run by cmd.exe, which would read & | < > ^ %
-        // in an argument as its own syntax. Those characters are refused for batch files, and every argument is quoted.
-        if (OperatingSystem.IsWindows() && Path.GetExtension(resolved).ToLowerInvariant() is ".cmd" or ".bat")
+        if (ConfigureStartInfo(startInfo, resolved, arguments) is { } unsafeArgumentError)
         {
-            if (arguments.FirstOrDefault(argument => argument.IndexOfAny(['"', '%', '!', '&', '|', '<', '>', '^', '\r', '\n']) >= 0) is { } unsafeValue)
-            {
-                return new CustomToolResult(false,
-                    $"Error: {Path.GetFileName(resolved)} is a batch file, so a value may not contain \" % ! & | < > ^ or line breaks ({Clip(unsafeValue, 80)}).",
-                    stopwatch.ElapsedMilliseconds);
-            }
-
-            startInfo.FileName = "cmd.exe";
-            startInfo.Arguments = "/d /s /c \"" + string.Join(' ', new[] { resolved }.Concat(arguments).Select(part => $"\"{part}\"")) + "\"";
-        }
-        else
-        {
-            startInfo.FileName = resolved;
-            foreach (string argument in arguments)
-            {
-                startInfo.ArgumentList.Add(argument);
-            }
+            return new CustomToolResult(false, unsafeArgumentError, stopwatch.ElapsedMilliseconds);
         }
 
         using var process = new Process { StartInfo = startInfo };
@@ -270,6 +251,39 @@ internal static partial class CustomToolRunner
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
         TimeSpan timeout = TimeSpan.FromSeconds(tool.TimeoutSeconds ?? DefaultTimeoutSeconds);
+        return await WaitForToolExitAsync(process, timeout, stdout, stderr, cancellationToken, stopwatch);
+    }
+
+    // Sets how the process is started. A Windows batch file (npm, npx, yarn are .cmd files) is always run by cmd.exe, which would read & | < > ^ %
+    // in an argument as its own syntax. Those characters are refused for batch files, and every argument is quoted.
+    // Returns the refusal message for an unsafe argument, or null when the process can be started.
+    private static string? ConfigureStartInfo(ProcessStartInfo startInfo, string resolved, IReadOnlyList<string> arguments)
+    {
+        if (OperatingSystem.IsWindows() && Path.GetExtension(resolved).ToLowerInvariant() is ".cmd" or ".bat")
+        {
+            if (arguments.FirstOrDefault(argument => argument.IndexOfAny(['"', '%', '!', '&', '|', '<', '>', '^', '\r', '\n']) >= 0) is { } unsafeValue)
+            {
+                return $"Error: {Path.GetFileName(resolved)} is a batch file, so a value may not contain \" % ! & | < > ^ or line breaks ({Clip(unsafeValue, 80)}).";
+            }
+
+            startInfo.FileName = "cmd.exe";
+            startInfo.Arguments = "/d /s /c \"" + string.Join(' ', new[] { resolved }.Concat(arguments).Select(part => $"\"{part}\"")) + "\"";
+        }
+        else
+        {
+            startInfo.FileName = resolved;
+            foreach (string argument in arguments)
+            {
+                startInfo.ArgumentList.Add(argument);
+            }
+        }
+
+        return null;
+    }
+
+    private static async Task<CustomToolResult> WaitForToolExitAsync(Process process, TimeSpan timeout, StringBuilder stdout, StringBuilder stderr,
+        CancellationToken cancellationToken, Stopwatch stopwatch)
+    {
         using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutSource.CancelAfter(timeout);
         try

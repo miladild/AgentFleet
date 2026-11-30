@@ -29,91 +29,111 @@ internal sealed partial class WorkerWorkspaceSession
             var remoteHashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var pendingDeletes = new List<string>();
             var conflicts = new List<string>();
-            // A frozen test file is never carried to the hub, so the hub copy stays the accepted one (no write, no conflict).
-            foreach (string relative in FilesToCompareOnSync(remoteFiles.Select(file => RelativeRemote(RemoteRoot, file)), _frozenFiles, _config.Platform))
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                string path = JoinRemote(RemoteRoot, relative);
-                if (_sftp.GetAttributes(path).Size > 20 * 1024 * 1024)
-                    throw new IOException($"Worker sync refused an output larger than 20 MiB: {relative}.");
-                string local = SafeHubPath(relative);
-                using var content = new MemoryStream();
-                _sftp.DownloadFile(path, content);
-                byte[] bytes = content.ToArray();
-                string remoteHash = HashBytes(bytes);
-                remoteHashes[relative] = remoteHash;
-
-                _baselineHashes.TryGetValue(relative, out string? baseline);
-                string? localHash = File.Exists(local) ? HashFile(local) : null;
-                if (baseline == remoteHash)
-                {
-                    // This worker copy did not change the file. Keep any new hub-side edit/deletion;
-                    // RefreshFromHubAsync below will bring it back to the worker.
-                    continue;
-                }
-
-                if (baseline is not null && localHash is null)
-                {
-                    conflicts.Add(relative);
-                    continue;
-                }
-
-                if (localHash is not null && localHash != baseline && localHash != remoteHash)
-                {
-                    conflicts.Add(relative);
-                    continue;
-                }
-
-                if (baseline is null && localHash is not null && localHash != remoteHash)
-                {
-                    conflicts.Add(relative);
-                    continue;
-                }
-
-                if (localHash != remoteHash) pendingWrites[relative] = bytes;
-            }
-
-            // Propagate intentional workspace deletions, but only for files this manager staged and only inside
-            // the original project. If SFTP could not enumerate the workspace, the guard above prevents deletion.
-            foreach (string relative in DeletionCandidates(_stagedFiles, remaining, _frozenFiles, _config.Platform, MayDeleteOnHub))
-            {
-                string local = SafeHubPath(relative);
-                string? baseline = _baselineHashes.GetValueOrDefault(relative);
-                string? localHash = File.Exists(local) ? HashFile(local) : null;
-                if (localHash is not null && localHash != baseline)
-                {
-                    conflicts.Add(relative);
-                }
-                else if (localHash is not null)
-                {
-                    pendingDeletes.Add(local);
-                }
-            }
+            CompareWorkerFilesWithHub(remoteFiles, pendingWrites, remoteHashes, conflicts, cancellationToken);
+            CollectWorkerDeletions(remaining, pendingDeletes, conflicts);
 
             if (conflicts.Count > 0)
             {
                 throw new IOException($"Worker sync on {Machine} found hub-side edits made during this attempt in: {string.Join(", ", conflicts.Take(10))}. Nothing from this sync was applied; review the conflicting files before retrying.");
             }
 
-            foreach ((string relative, byte[] bytes) in pendingWrites)
-            {
-                string local = SafeHubPath(relative);
-                Directory.CreateDirectory(Path.GetDirectoryName(local)!);
-                await File.WriteAllBytesAsync(local, bytes, cancellationToken);
-            }
-            foreach (string local in pendingDeletes) File.Delete(local);
-
-            _stagedFiles.Clear();
-            foreach (string relative in remaining.Where(AllowedRelative)) _stagedFiles.Add(relative);
-            _baselineHashes.Clear();
-            foreach ((string relative, string hash) in remoteHashes) _baselineHashes[relative] = hash;
-            _onSynced?.Invoke(new Dictionary<string, string>(remoteHashes, StringComparer.OrdinalIgnoreCase));
+            await ApplySyncToHubAsync(pendingWrites, pendingDeletes, cancellationToken);
+            RecordSyncedState(remaining, remoteHashes);
             _logger.LogInformation("Synced worker {Machine} workspace back to the plan project ({FileCount} files).", Machine, remaining.Count);
         }
         finally
         {
             _gate.Release();
         }
+    }
+
+    // Decides, for each worker file, whether it is a hub write or a conflict. Nothing is written here.
+    private void CompareWorkerFilesWithHub(string[] remoteFiles, Dictionary<string, byte[]> pendingWrites,
+        Dictionary<string, string> remoteHashes, List<string> conflicts, CancellationToken cancellationToken)
+    {
+        // A frozen test file is never carried to the hub, so the hub copy stays the accepted one (no write, no conflict).
+        foreach (string relative in FilesToCompareOnSync(remoteFiles.Select(file => RelativeRemote(RemoteRoot, file)), _frozenFiles, _config.Platform))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            string path = JoinRemote(RemoteRoot, relative);
+            if (_sftp!.GetAttributes(path).Size > 20 * 1024 * 1024)
+                throw new IOException($"Worker sync refused an output larger than 20 MiB: {relative}.");
+            string local = SafeHubPath(relative);
+            using var content = new MemoryStream();
+            _sftp!.DownloadFile(path, content);
+            byte[] bytes = content.ToArray();
+            string remoteHash = HashBytes(bytes);
+            remoteHashes[relative] = remoteHash;
+
+            _baselineHashes.TryGetValue(relative, out string? baseline);
+            string? localHash = File.Exists(local) ? HashFile(local) : null;
+            if (baseline == remoteHash)
+            {
+                // This worker copy did not change the file. Keep any new hub-side edit/deletion;
+                // RefreshFromHubAsync below will bring it back to the worker.
+                continue;
+            }
+
+            if (baseline is not null && localHash is null)
+            {
+                conflicts.Add(relative);
+                continue;
+            }
+
+            if (localHash is not null && localHash != baseline && localHash != remoteHash)
+            {
+                conflicts.Add(relative);
+                continue;
+            }
+
+            if (baseline is null && localHash is not null && localHash != remoteHash)
+            {
+                conflicts.Add(relative);
+                continue;
+            }
+
+            if (localHash != remoteHash) pendingWrites[relative] = bytes;
+        }
+    }
+
+    // Propagate intentional workspace deletions, but only for files this manager staged and only inside
+    // the original project. If SFTP could not enumerate the workspace, the guard above prevents deletion.
+    private void CollectWorkerDeletions(HashSet<string> remaining, List<string> pendingDeletes, List<string> conflicts)
+    {
+        foreach (string relative in DeletionCandidates(_stagedFiles, remaining, _frozenFiles, _config.Platform, MayDeleteOnHub))
+        {
+            string local = SafeHubPath(relative);
+            string? baseline = _baselineHashes.GetValueOrDefault(relative);
+            string? localHash = File.Exists(local) ? HashFile(local) : null;
+            if (localHash is not null && localHash != baseline)
+            {
+                conflicts.Add(relative);
+            }
+            else if (localHash is not null)
+            {
+                pendingDeletes.Add(local);
+            }
+        }
+    }
+
+    private async Task ApplySyncToHubAsync(Dictionary<string, byte[]> pendingWrites, List<string> pendingDeletes, CancellationToken cancellationToken)
+    {
+        foreach ((string relative, byte[] bytes) in pendingWrites)
+        {
+            string local = SafeHubPath(relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(local)!);
+            await File.WriteAllBytesAsync(local, bytes, cancellationToken);
+        }
+        foreach (string local in pendingDeletes) File.Delete(local);
+    }
+
+    private void RecordSyncedState(HashSet<string> remaining, Dictionary<string, string> remoteHashes)
+    {
+        _stagedFiles.Clear();
+        foreach (string relative in remaining.Where(AllowedRelative)) _stagedFiles.Add(relative);
+        _baselineHashes.Clear();
+        foreach ((string relative, string hash) in remoteHashes) _baselineHashes[relative] = hash;
+        _onSynced?.Invoke(new Dictionary<string, string>(remoteHashes, StringComparer.OrdinalIgnoreCase));
     }
 
     public async Task RefreshFromHubAsync(CancellationToken cancellationToken)

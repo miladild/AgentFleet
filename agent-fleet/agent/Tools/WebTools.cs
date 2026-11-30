@@ -131,25 +131,16 @@ internal static class WebTools
             }
 
             fleetNodeAddresses ??= await WebFetchPolicy.FleetNodeAddressesAsync(config, resolve, fetchToken);
-            if (WebFetchPolicy.Problem(current, config) is { } blockedHost)
+            (string? refusal, IPAddress[] addresses) = await CheckDestinationAsync(
+                current,
+                config,
+                resolve,
+                fleetNodeAddresses,
+                logger,
+                fetchToken);
+            if (refusal is not null)
             {
-                return Refused(blockedHost);
-            }
-
-            IPAddress[] addresses;
-            try
-            {
-                addresses = await resolve(current.IdnHost, fetchToken);
-            }
-            catch (Exception exception) when (exception is HttpRequestException or SocketException or ArgumentException or OperationCanceledException)
-            {
-                logger.LogWarning(exception, "web_fetch failed for url '{Url}'.", current);
-                return $"Error: could not reach {current}: {exception.Message}";
-            }
-
-            if (addresses.Length == 0 || addresses.Any(address => WebFetchPolicy.IsBlockedAddress(address, current, config, fleetNodeAddresses)))
-            {
-                return Refused(current.Host.Trim('[', ']'));
+                return refusal;
             }
 
             using var handler = handlerFactory(current, addresses);
@@ -175,34 +166,7 @@ internal static class WebTools
                     continue;
                 }
 
-                if (!response.IsSuccessStatusCode)
-                {
-                    return $"Error: {current} returned HTTP {(int)response.StatusCode}.";
-                }
-
-                string contentType = response.Content.Headers.ContentType?.MediaType ?? "";
-                string body = await ReadBoundedBodyAsync(response.Content, fetchToken);
-
-                if (!contentType.Contains("html", StringComparison.OrdinalIgnoreCase))
-                {
-                    return Truncate(body, current.ToString());
-                }
-
-                var doc = new HtmlDocument();
-                doc.LoadHtml(body);
-
-                foreach (HtmlNode node in (doc.DocumentNode.SelectNodes("//script|//style|//nav|//footer|//noscript|//header")
-                    ?? Enumerable.Empty<HtmlNode>()).ToList())
-                {
-                    node.Remove();
-                }
-
-                string text = WebUtility.HtmlDecode(doc.DocumentNode.InnerText);
-                text = Regex.Replace(text, @"[ \t]+", " ");
-                text = Regex.Replace(text, @"[ \t]*\n[ \t]*", "\n");
-                text = Regex.Replace(text, @"\n{3,}", "\n\n").Trim();
-
-                return Truncate(text, current.ToString());
+                return await ReadPageTextAsync(response, current, fetchToken);
             }
             catch (Exception exception) when (exception is HttpRequestException or OperationCanceledException)
             {
@@ -210,6 +174,73 @@ internal static class WebTools
                 return $"Error: could not reach {current}: {exception.Message}";
             }
         }
+    }
+
+    private static async Task<(string? Refusal, IPAddress[] Addresses)> CheckDestinationAsync(
+        Uri current,
+        FleetConfig config,
+        Func<string, CancellationToken, Task<IPAddress[]>> resolve,
+        IReadOnlySet<string> fleetNodeAddresses,
+        ILogger logger,
+        CancellationToken fetchToken)
+    {
+        if (WebFetchPolicy.Problem(current, config) is { } blockedHost)
+        {
+            return (Refused(blockedHost), Array.Empty<IPAddress>());
+        }
+
+        IPAddress[] addresses;
+        try
+        {
+            addresses = await resolve(current.IdnHost, fetchToken);
+        }
+        catch (Exception exception) when (exception is HttpRequestException or SocketException or ArgumentException or OperationCanceledException)
+        {
+            logger.LogWarning(exception, "web_fetch failed for url '{Url}'.", current);
+            return ($"Error: could not reach {current}: {exception.Message}", Array.Empty<IPAddress>());
+        }
+
+        if (addresses.Length == 0 || addresses.Any(address => WebFetchPolicy.IsBlockedAddress(address, current, config, fleetNodeAddresses)))
+        {
+            return (Refused(current.Host.Trim('[', ']')), Array.Empty<IPAddress>());
+        }
+
+        return (null, addresses);
+    }
+
+    private static async Task<string> ReadPageTextAsync(HttpResponseMessage response, Uri current, CancellationToken fetchToken)
+    {
+        if (!response.IsSuccessStatusCode)
+        {
+            return $"Error: {current} returned HTTP {(int)response.StatusCode}.";
+        }
+
+        string contentType = response.Content.Headers.ContentType?.MediaType ?? "";
+        string body = await ReadBoundedBodyAsync(response.Content, fetchToken);
+
+        if (!contentType.Contains("html", StringComparison.OrdinalIgnoreCase))
+        {
+            return Truncate(body, current.ToString());
+        }
+
+        return Truncate(HtmlToReadableText(body), current.ToString());
+    }
+
+    private static string HtmlToReadableText(string html)
+    {
+        var doc = new HtmlDocument();
+        doc.LoadHtml(html);
+
+        foreach (HtmlNode node in (doc.DocumentNode.SelectNodes("//script|//style|//nav|//footer|//noscript|//header")
+            ?? Enumerable.Empty<HtmlNode>()).ToList())
+        {
+            node.Remove();
+        }
+
+        string text = WebUtility.HtmlDecode(doc.DocumentNode.InnerText);
+        text = Regex.Replace(text, @"[ \t]+", " ");
+        text = Regex.Replace(text, @"[ \t]*\n[ \t]*", "\n");
+        return Regex.Replace(text, @"\n{3,}", "\n\n").Trim();
     }
 
     private static string Refused(string host) =>

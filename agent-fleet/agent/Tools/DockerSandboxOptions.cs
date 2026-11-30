@@ -83,37 +83,10 @@ internal sealed class DockerSandboxOptions
         string? host = Clean(config?.Host) ?? Clean(configuration["SANDBOX_SSH_HOST"]);
         TimeSpan timeout = ResolveTimeout(config, configuration);
 
-        SandboxMode mode;
-        string reason;
-        switch (requested)
+        (SandboxMode? chosen, string reason) = ChooseMode(requested, host, dockerOnPath);
+        if (chosen is not { } mode)
         {
-            case "off":
-                return Off("sandbox is switched off in the configuration", timeout);
-            case "local":
-                mode = SandboxMode.Local;
-                reason = "configured as local";
-                break;
-            case "ssh":
-                mode = SandboxMode.Ssh;
-                reason = "configured as ssh";
-                break;
-            default:
-                if (host is not null)
-                {
-                    mode = SandboxMode.Ssh;
-                    reason = "an ssh host is configured";
-                }
-                else if ((dockerOnPath ?? DockerIsOnPath)())
-                {
-                    mode = SandboxMode.Local;
-                    reason = "Docker was found on this machine";
-                }
-                else
-                {
-                    return Off("no ssh host is configured and Docker was not found on this machine", timeout);
-                }
-
-                break;
+            return Off(reason, timeout);
         }
 
         if (mode == SandboxMode.Local)
@@ -127,6 +100,40 @@ internal sealed class DockerSandboxOptions
                 "The sandbox is set to ssh but has no host. Set sandbox.host in fleet.config.json (or SANDBOX_SSH_HOST).");
         }
 
+        (int port, string user, string keyPath, bool useSudo) = ResolveSshSettings(config, configuration);
+        return new DockerSandboxOptions(
+            mode, $"Docker over ssh to {user}@{host}:{port} ({reason})", host, port, user, keyPath, useSudo, timeout, Clean(config?.HostKey));
+    }
+
+    // Picks the mode from the requested setting and the configured host. A null mode means the sandbox is switched off, for the reason returned.
+    private static (SandboxMode? Mode, string Reason) ChooseMode(string? requested, string? host, Func<bool>? dockerOnPath)
+    {
+        switch (requested)
+        {
+            case "off":
+                return (null, "sandbox is switched off in the configuration");
+            case "local":
+                return (SandboxMode.Local, "configured as local");
+            case "ssh":
+                return (SandboxMode.Ssh, "configured as ssh");
+            default:
+                if (host is not null)
+                {
+                    return (SandboxMode.Ssh, "an ssh host is configured");
+                }
+
+                if ((dockerOnPath ?? DockerIsOnPath)())
+                {
+                    return (SandboxMode.Local, "Docker was found on this machine");
+                }
+
+                return (null, "no ssh host is configured and Docker was not found on this machine");
+        }
+    }
+
+    // The port, user, key file and sudo flag for the ssh sandbox. The key file must exist.
+    private static (int Port, string User, string KeyPath, bool UseSudo) ResolveSshSettings(FleetSandboxConfig? config, IConfiguration configuration)
+    {
         int port = config?.Port ?? ParsePort(configuration["SANDBOX_SSH_PORT"]);
         if (port is < 1 or > 65535)
         {
@@ -147,8 +154,7 @@ internal sealed class DockerSandboxOptions
 
         bool useSudo = config?.Sudo ?? bool.TryParse(configuration["SANDBOX_SSH_SUDO"], out bool parsed) && parsed;
 
-        return new DockerSandboxOptions(
-            mode, $"Docker over ssh to {user}@{host}:{port} ({reason})", host, port, user, keyPath, useSudo, timeout, Clean(config?.HostKey));
+        return (port, user, keyPath, useSudo);
     }
 
     private static DockerSandboxOptions Off(string reason, TimeSpan timeout) =>

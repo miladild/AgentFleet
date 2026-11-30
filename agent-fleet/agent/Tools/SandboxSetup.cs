@@ -322,21 +322,7 @@ internal static partial class SandboxSetup
 
         if (options.Mode == SandboxMode.Local)
         {
-            SandboxProbe probe = await ProbeLocalDockerAsync(cancellationToken);
-            steps.Add(new SandboxTestStep("Docker on this computer", probe.Ok, probe.Ok ? $"Docker {probe.Detail} is running." : probe.Detail, probe.Hint));
-            if (probe.Ok)
-            {
-                foreach (string image in Images)
-                {
-                    QuickProcess.Result? inspect = await QuickProcess.RunAsync("docker", ["image", "inspect", image, "--format", "{{.Id}}"], TimeSpan.FromSeconds(10), cancellationToken);
-                    if (inspect is not { ExitCode: 0 })
-                    {
-                        missing.Add(image);
-                    }
-                }
-            }
-
-            return new SandboxTestResult(steps.All(step => step.Ok), steps, null, missing);
+            return await TestLocalDockerAsync(cancellationToken);
         }
 
         string? seen = null;
@@ -376,30 +362,57 @@ internal static partial class SandboxSetup
                 return new SandboxTestResult(false, steps, seen, missing);
             }
 
-            string docker = options.UseSudo ? "sudo -n docker" : "docker";
-            (int exit, string output, string error) = await RunRemoteAsync(client, $"{docker} version --format {{{{.Server.Version}}}}", TimeSpan.FromSeconds(20), cancellationToken);
-            if (exit != 0 || output.Length == 0)
-            {
-                (string detail, string? hint) = ExplainDocker(error.Length > 0 ? error : output, remote: true, options.User);
-                steps.Add(new SandboxTestStep("Docker", false, detail, hint));
-            }
-            else
-            {
-                steps.Add(new SandboxTestStep("Docker", true, $"Docker {output} is running on {options.Host}."));
-                foreach (string image in Images)
-                {
-                    (int found, _, _) = await RunRemoteAsync(client, $"{docker} image inspect {image} --format {{{{.Id}}}}", TimeSpan.FromSeconds(20), cancellationToken);
-                    if (found != 0)
-                    {
-                        missing.Add(image);
-                    }
-                }
-            }
-
+            await CheckRemoteDockerAsync(client, options, steps, missing, cancellationToken);
             client.Disconnect();
         }
 
         return new SandboxTestResult(steps.All(step => step.Ok), steps, seen, missing);
+    }
+
+    // Checks Docker on this computer and which sandbox images it already has.
+    private static async Task<SandboxTestResult> TestLocalDockerAsync(CancellationToken cancellationToken)
+    {
+        var steps = new List<SandboxTestStep>();
+        var missing = new List<string>();
+        SandboxProbe probe = await ProbeLocalDockerAsync(cancellationToken);
+        steps.Add(new SandboxTestStep("Docker on this computer", probe.Ok, probe.Ok ? $"Docker {probe.Detail} is running." : probe.Detail, probe.Hint));
+        if (probe.Ok)
+        {
+            foreach (string image in Images)
+            {
+                QuickProcess.Result? inspect = await QuickProcess.RunAsync("docker", ["image", "inspect", image, "--format", "{{.Id}}"], TimeSpan.FromSeconds(10), cancellationToken);
+                if (inspect is not { ExitCode: 0 })
+                {
+                    missing.Add(image);
+                }
+            }
+        }
+
+        return new SandboxTestResult(steps.All(step => step.Ok), steps, null, missing);
+    }
+
+    // Checks Docker on the remote machine over the signed-in connection, then which sandbox images it already has.
+    private static async Task CheckRemoteDockerAsync(SshClient client, DockerSandboxOptions options, List<SandboxTestStep> steps, List<string> missing,
+        CancellationToken cancellationToken)
+    {
+        string docker = options.UseSudo ? "sudo -n docker" : "docker";
+        (int exit, string output, string error) = await RunRemoteAsync(client, $"{docker} version --format {{{{.Server.Version}}}}", TimeSpan.FromSeconds(20), cancellationToken);
+        if (exit != 0 || output.Length == 0)
+        {
+            (string detail, string? hint) = ExplainDocker(error.Length > 0 ? error : output, remote: true, options.User);
+            steps.Add(new SandboxTestStep("Docker", false, detail, hint));
+            return;
+        }
+
+        steps.Add(new SandboxTestStep("Docker", true, $"Docker {output} is running on {options.Host}."));
+        foreach (string image in Images)
+        {
+            (int found, _, _) = await RunRemoteAsync(client, $"{docker} image inspect {image} --format {{{{.Id}}}}", TimeSpan.FromSeconds(20), cancellationToken);
+            if (found != 0)
+            {
+                missing.Add(image);
+            }
+        }
     }
 
     /// <summary>
