@@ -44,8 +44,8 @@ internal sealed partial class PlanRunner
             // the check runs again in the same workspace, so it costs no round.
             using Activity? checkActivity = FleetTelemetry.StartPlanCheck(plan.Id, step.Id, attempt, round, rung,
                 model.Machine, model.ModelNode);
-            if (model.Workspace is not null) await RestoreFrozenTestsAsync(plan, model.Workspace, restoredNow, cancellationToken);
-            else RestoreHubFrozenTests(plan, restoredNow);
+            if (model.Workspace is not null) await _frozenTests.RestoreFrozenTestsAsync(plan, model.Workspace, restoredNow, cancellationToken);
+            else _frozenTests.RestoreHubFrozenTests(plan, restoredNow);
             // The untracked files before the check: whatever the check's test run adds after it is removed (see RemoveCheckLeftoversAsync).
             IReadOnlyList<string>? leftoversBefore = await _tools.UntrackedFilesAsync(plan.WorkingDirectory, cancellationToken);
             checkClock.Start();
@@ -69,11 +69,11 @@ internal sealed partial class PlanRunner
                 plan = _store.Get(plan.Id) ?? plan;
             }
 
-            if (result.Done && ImplementationSetsFor(plan, step) is { Count: > 0 } frozenSets)
+            if (result.Done && _frozenTests.ImplementationSetsFor(plan, step) is { Count: > 0 } frozenSets)
             {
-                if (model.Workspace is not null) await RestoreFrozenTestsAsync(plan, model.Workspace, restoredNow, cancellationToken);
-                else RestoreHubFrozenTests(plan, restoredNow);
-                if (await FrozenTestsRefusalAsync(plan, frozenSets, cancellationToken) is { } frozenRefusal)
+                if (model.Workspace is not null) await _frozenTests.RestoreFrozenTestsAsync(plan, model.Workspace, restoredNow, cancellationToken);
+                else _frozenTests.RestoreHubFrozenTests(plan, restoredNow);
+                if (await _frozenTests.FrozenTestsRefusalAsync(plan, frozenSets, cancellationToken) is { } frozenRefusal)
                     result = new StepCompletion(false, frozenRefusal, frozenRefusal, result.Restored);
             }
 

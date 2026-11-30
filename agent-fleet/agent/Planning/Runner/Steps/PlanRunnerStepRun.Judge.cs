@@ -52,7 +52,7 @@ internal sealed partial class PlanRunner
                 result = new StepCompletion(false, rejected, rejected, result.Restored);
             }
 
-            _runner.RecordFrozenTests(_plan, _step, start.Attempt, start.Tier, model, _ladder.Rung, start.Round, frozenNow, check.RestoredNow);
+            _runner._frozenTests.RecordFrozenTests(_plan, _step, start.Attempt, start.Tier, model, _ladder.Rung, start.Round, frozenNow, check.RestoredNow);
             long? verification = _runner.RecordCheck(_plan, _step, start.Attempt, result, model.ModelNode);
             TimeSpan roundTime = _runner._clock.UtcNow() - start.StartedAt;
             _worked += roundTime;
@@ -79,8 +79,8 @@ internal sealed partial class PlanRunner
                 bool known = baseline is not null && total.After is not null && baseline.Uncaptured.Count == 0 &&
                     total.After.Uncaptured.Count == 0 && baseline.Head == total.After.Head;
                 IReadOnlyList<string>? accepted = known ? total.Files : null;
-                result = _runner.DecideTestsStep(_plan, _step, start.Attempt, start.Tier, _ladder.Rung, start.Round, model, result, accepted);
-                if (result.Done && accepted is not null) _runner.FreezeAcceptedTests(_plan, _step, accepted, frozenNow);
+                result = _runner._frozenTests.DecideTestsStep(_plan, _step, start.Attempt, start.Tier, _ladder.Rung, start.Round, model, result, accepted);
+                if (result.Done && accepted is not null) _runner._frozenTests.FreezeAcceptedTests(_plan, _step, accepted, frozenNow);
             }
 
             // A check that passes although the step changed nothing it names cannot show that the step's work is done.

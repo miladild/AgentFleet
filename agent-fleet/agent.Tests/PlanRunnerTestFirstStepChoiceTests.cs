@@ -1,6 +1,8 @@
 
 namespace AgentFleet.Tests;
 
+using Microsoft.Extensions.Logging.Abstractions;
+
 // The caller of the implementation-step choice: which frozen set each step is held to, through the runner's own mode and plan.
 public sealed partial class PlanRunnerTests
 {
@@ -17,15 +19,9 @@ public sealed partial class PlanRunnerTests
     private static PlanFrozenTestSet XFrozenSet(int stepId) =>
         new(stepId, FrozenCommand, [new PlanFrozenTestFile("test/x.test.ts", "00")]);
 
-    private PlanRunner ImplementationRunner(bool enabled)
-    {
-        var worker = new FleetNodeConfig("worker-a", "http://worker.example.test/v1", "m", "worker", "standard",
-            Workspace: new FleetWorkerWorkspaceConfig("worker.example.test", "worker", "C:/fleet-test/worker-key.pem",
-                "SHA256:synthetic-host-key", "/tmp/fleet-test/workspaces", "linux"));
-        FleetOptions options = OptionsWithNodes(worker);
-        var health = new FleetHealthMonitor(options, new HealthyNodeFactory());
-        return TestFirstRunner(new FakeStepAgent((_, _, _) => Task.FromResult("")), null, options, health, () => TestsPassOutput, enabled);
-    }
+    private FrozenTestKeeper ImplementationKeeper(bool enabled) =>
+        new(Store, new PlanTools(Store, TestDoubles.Valid, (_, _, _) => Task.FromResult("")), NullLogger.Instance,
+            new PlanRunnerOptions { TestFirst = enabled ? TestFirstMode.On : TestFirstMode.Off });
 
     [Fact]
     public void Test_first_Only_the_step_whose_check_runs_the_frozen_tests_is_held_to_them()
@@ -34,12 +30,12 @@ public sealed partial class PlanRunnerTests
             FinalStep());
         PlanFrozenTestSet set = XFrozenSet(plan.Steps[0].Id);
         plan = plan with { FrozenTests = [set] };
-        PlanRunner runner = ImplementationRunner(enabled: true);
+        FrozenTestKeeper keeper = ImplementationKeeper(enabled: true);
 
-        Assert.Same(set, Assert.Single(runner.ImplementationSetsFor(plan, plan.Steps[2])));
-        Assert.Empty(runner.ImplementationSetsFor(plan, plan.Steps[1]));
-        Assert.Empty(runner.ImplementationSetsFor(plan, plan.Steps[0]));
-        Assert.Empty(runner.ImplementationSetsFor(plan, plan.Steps[3]));
+        Assert.Same(set, Assert.Single(keeper.ImplementationSetsFor(plan, plan.Steps[2])));
+        Assert.Empty(keeper.ImplementationSetsFor(plan, plan.Steps[1]));
+        Assert.Empty(keeper.ImplementationSetsFor(plan, plan.Steps[0]));
+        Assert.Empty(keeper.ImplementationSetsFor(plan, plan.Steps[3]));
     }
 
     [Fact]
@@ -48,11 +44,11 @@ public sealed partial class PlanRunnerTests
         PlanRecord plan = NewPlan(FrozenTestsStep(), CodeStep("src/app.ts", FrozenCommand), FinalStep());
         PlanFrozenTestSet set = XFrozenSet(plan.Steps[0].Id);
         plan = plan with { FrozenTests = [set] };
-        PlanRunner runner = ImplementationRunner(enabled: false);
+        FrozenTestKeeper keeper = ImplementationKeeper(enabled: false);
 
         foreach (PlanStep step in plan.Steps)
         {
-            Assert.Empty(runner.ImplementationSetsFor(plan, step));
+            Assert.Empty(keeper.ImplementationSetsFor(plan, step));
         }
     }
 
@@ -60,12 +56,12 @@ public sealed partial class PlanRunnerTests
     public void Test_first_A_plan_without_frozen_tests_holds_no_step_to_them()
     {
         PlanRecord plan = NewPlan(FrozenTestsStep(), CodeStep("src/app.ts", FrozenCommand), FinalStep());
-        PlanRunner runner = ImplementationRunner(enabled: true);
+        FrozenTestKeeper keeper = ImplementationKeeper(enabled: true);
 
         Assert.Null(plan.FrozenTests);
         foreach (PlanStep step in plan.Steps)
         {
-            Assert.Empty(runner.ImplementationSetsFor(plan, step));
+            Assert.Empty(keeper.ImplementationSetsFor(plan, step));
         }
     }
 
@@ -76,10 +72,10 @@ public sealed partial class PlanRunnerTests
             FinalStep());
         PlanFrozenTestSet set = XFrozenSet(plan.Steps[0].Id);
         plan = plan with { FrozenTests = [set] };
-        PlanRunner runner = ImplementationRunner(enabled: true);
+        FrozenTestKeeper keeper = ImplementationKeeper(enabled: true);
 
-        Assert.Same(set, Assert.Single(runner.ImplementationSetsFor(plan, plan.Steps[1])));
-        Assert.Empty(runner.ImplementationSetsFor(plan, plan.Steps[2]));
-        Assert.Empty(runner.ImplementationSetsFor(plan, plan.Steps[3]));
+        Assert.Same(set, Assert.Single(keeper.ImplementationSetsFor(plan, plan.Steps[1])));
+        Assert.Empty(keeper.ImplementationSetsFor(plan, plan.Steps[2]));
+        Assert.Empty(keeper.ImplementationSetsFor(plan, plan.Steps[3]));
     }
 }

@@ -24,7 +24,7 @@ internal sealed partial class PlanRunner
             _activity.WebLookup = (toolName, target) => _runner._store.AddEvent(_at.PlanId,
                 _at.Event(WebLookupEvent, $"{toolName}: {RunText.Cut(target, WebLookupDetailCharacters)}") with { Node = _machine });
             StepAgentReply reply;
-            using IDisposable? hubScope = _worker is null ? _runner.HubFrozenScopeFor(_plan) : null;
+            using IDisposable? hubScope = _worker is null ? _runner._frozenTests.HubFrozenScopeFor(_plan) : null;
             using (IDisposable? workerScope = _worker?.Enter())
             {
                 // The edit check looks at each file edit the model makes; the context is ambient for the model call only.

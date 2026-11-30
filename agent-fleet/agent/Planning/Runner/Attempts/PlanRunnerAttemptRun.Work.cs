@@ -23,7 +23,7 @@ internal sealed partial class PlanRunner
                 }
 
                 _stagingWorkerWorkspace = true;
-                _runner.HealFrozenHubCopies(_plan);
+                _runner._frozenTests.HealFrozenHubCopies(_plan);
                 _worker = await _runner._services.Workers.StageAsync(_plan, _step, _machine, _attemptCancellation.Token);
                 _stagingWorkerWorkspace = false;
                 try

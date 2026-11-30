@@ -1,0 +1,119 @@
+using System.Text.Json;
+
+namespace AgentFleet;
+
+// The test-first decision of a plan run and the frozen tests: the tests step decides what it accepts, and the test files it accepts
+// are frozen. The freezing, putting back and healing of those files is in FrozenTestKeeper.Freeze.cs.
+internal sealed partial class FrozenTestKeeper
+{
+    private readonly FleetPlanStore _store;
+    private readonly PlanTools _tools;
+    private readonly ILogger _logger;
+    private readonly PlanRunnerOptions _options;
+
+    /// <summary>
+    /// The test-first and frozen-test rules of one runner. They read and write the store, run the frozen tests through the plan tools,
+    /// and log a copy that cannot be put back. The runner passes its own options, so the test-first mode is the runner's.
+    /// </summary>
+    internal FrozenTestKeeper(FleetPlanStore store, PlanTools tools, ILogger logger, PlanRunnerOptions options)
+    {
+        _store = store;
+        _tools = tools;
+        _logger = logger;
+        _options = options;
+    }
+
+    internal StepCompletion DecideTestsStep(PlanRecord plan, PlanStep step, int attempt, string tier, int rung, int round,
+        ModelAttemptResult model, StepCompletion check, IReadOnlyList<string>? changedFiles)
+    {
+        TestFirstDecision decision = TestFirst.Evaluate(check.Output, changedFiles);
+        // A placeholder file is refused before the requirement check, so a refused step is never marked as covering a requirement.
+        if (decision.Accepted && changedFiles is not null)
+        {
+            IReadOnlyList<string> placeholders = TestFilesOf(plan, step, changedFiles)
+                .SelectMany(file => PlaceholderTests.Find(file.Path, file.Text)).ToArray();
+            if (placeholders.Count > 0)
+            {
+                decision = new TestFirstDecision("placeholder", decision.Executed, decision.Failing, PlaceholderFeedback(placeholders));
+            }
+        }
+
+        IReadOnlyList<PlanRequirement>? covered = null;
+        if (decision.Accepted && plan.Requirements is { Count: > 0 } requirements && IsLastTestsStep(plan, step))
+        {
+            covered = RequirementCoverage.Apply(requirements, TestFilesOf(plan, step, changedFiles));
+            IReadOnlyList<PlanRequirement> uncovered = covered.Where(requirement => requirement.CoveredBy.Count == 0).ToArray();
+            if (uncovered.Count > 0)
+            {
+                decision = new TestFirstDecision("uncovered", decision.Executed, decision.Failing, RequirementCoverage.UncoveredFeedback(uncovered));
+            }
+        }
+
+        StepEventScope testFirstAt = StepEventScope.Of(plan, step, attempt, tier, model, rung, round);
+        _store.AddEvent(testFirstAt.PlanId, testFirstAt.Event(RunEventKind.TestFirst,
+                JsonSerializer.Serialize(new { outcome = decision.Outcome, executed = decision.Executed, failing = decision.Failing,
+                    changedFiles = changedFiles?.Count }))
+            with { Node = model.ModelNode });
+        if (decision.Accepted && covered is not null)
+        {
+            _store.Update(plan.Id, current => current with { Requirements = covered });
+        }
+
+        return new StepCompletion(decision.Accepted, decision.Feedback,
+            decision.Accepted ? check.Output : decision.Feedback + "\n\n" + check.Output, check.Restored, check.ExitCode);
+    }
+
+    private static string PlaceholderFeedback(IReadOnlyList<string> placeholders) =>
+        "These tests fail by construction and check nothing: " + string.Join("\n", placeholders.Take(5)) + ". " +
+        "Write each test so that it calls the code the step will add and checks its real result (the inputs it passes and the value it expects); " +
+        "it must fail now only because that behaviour is missing, and pass once it exists.";
+
+    // Only the last tests step is held to the whole list: the tests of every tests step count toward it, and an earlier
+    // tests step may cover a part of it.
+    private static bool IsLastTestsStep(PlanRecord plan, PlanStep step) =>
+        plan.Steps.Where(candidate => candidate.Kind == "tests").Select(candidate => candidate.Id).DefaultIfEmpty(0).Max() == step.Id;
+
+    // The test files of every tests step, as the hub checkout holds them: a worker's edits are synced there before the check's
+    // result is decided. The step being decided also counts the test files it changed, because a model may write its named
+    // tests into a file the plan did not declare. A file that cannot be read is left out, so its requirements show as uncovered.
+    private static IReadOnlyList<TestFileText> TestFilesOf(PlanRecord plan, PlanStep decided, IReadOnlyList<string>? changedFiles)
+    {
+        var files = new List<TestFileText>();
+        if (string.IsNullOrWhiteSpace(plan.WorkingDirectory))
+        {
+            return files;
+        }
+
+        string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(plan.WorkingDirectory));
+        StringComparison comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        foreach (PlanStep step in plan.Steps.Where(candidate => candidate.Kind == "tests"))
+        {
+            IEnumerable<string> paths = step.Files.Where(TestPaths.IsTestPath);
+            if (step.Id == decided.Id && changedFiles is not null)
+            {
+                paths = paths.Concat(changedFiles.Where(TestPaths.IsTestPath));
+            }
+
+            StringComparer pathComparer = comparison == StringComparison.OrdinalIgnoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+            foreach (string relative in paths.Select(path => path.Replace('\\', '/')).Distinct(pathComparer))
+            {
+                string path = Path.GetFullPath(Path.Combine(root, relative));
+                if (!path.StartsWith(root + Path.DirectorySeparatorChar, comparison))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    files.Add(new TestFileText(relative, File.ReadAllText(path)));
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    continue;
+                }
+            }
+        }
+
+        return files;
+    }
+}

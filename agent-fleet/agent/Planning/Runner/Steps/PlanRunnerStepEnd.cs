@@ -54,7 +54,7 @@ internal sealed partial class PlanRunner
         string? checkNote, string? typecheckNote)
     {
         string lastFailure = WithStrayNote(plan, step, result.Output ?? result.Message);
-        if (restoredNow.Count > 0) lastFailure = $"{RestoredNote(restoredNow)}\n\n{lastFailure}";
+        if (restoredNow.Count > 0) lastFailure = $"{FrozenTestKeeper.RestoredNote(restoredNow)}\n\n{lastFailure}";
         if (checkNote is not null)
         {
             lastFailure = $"{lastFailure}\n\n{checkNote}";

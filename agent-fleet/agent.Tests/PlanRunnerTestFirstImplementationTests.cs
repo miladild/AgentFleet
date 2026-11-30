@@ -25,7 +25,7 @@ public sealed class TestFirstImplementationStepTests
             Step(4, null, [], "npm test && npm run typecheck"),
         ];
 
-        PlanStep? implementation = PlanRunner.ImplementationStepFor(steps, SetFor(1, TestCommand));
+        PlanStep? implementation = FrozenTestKeeper.ImplementationStepFor(steps, SetFor(1, TestCommand));
 
         Assert.Equal(3, implementation?.Id);
     }
@@ -40,7 +40,7 @@ public sealed class TestFirstImplementationStepTests
             Step(3, null, ["src/b.ts"], "node --test test/b.test.ts"),
         ];
 
-        PlanStep? implementation = PlanRunner.ImplementationStepFor(steps, SetFor(1, TestCommand));
+        PlanStep? implementation = FrozenTestKeeper.ImplementationStepFor(steps, SetFor(1, TestCommand));
 
         Assert.Equal(2, implementation?.Id);
     }
@@ -55,7 +55,7 @@ public sealed class TestFirstImplementationStepTests
             Step(3, null, ["test/other.test.ts"], "npm test"),
         ];
 
-        Assert.Null(PlanRunner.ImplementationStepFor(steps, SetFor(1, TestCommand)));
+        Assert.Null(FrozenTestKeeper.ImplementationStepFor(steps, SetFor(1, TestCommand)));
     }
 
     [Fact]
@@ -70,8 +70,8 @@ public sealed class TestFirstImplementationStepTests
             Step(4, null, ["src/b.ts"], secondCommand),
         ];
 
-        Assert.Equal(3, PlanRunner.ImplementationStepFor(steps, SetFor(1, TestCommand))?.Id);
-        Assert.Equal(4, PlanRunner.ImplementationStepFor(steps, SetFor(2, secondCommand))?.Id);
+        Assert.Equal(3, FrozenTestKeeper.ImplementationStepFor(steps, SetFor(1, TestCommand))?.Id);
+        Assert.Equal(4, FrozenTestKeeper.ImplementationStepFor(steps, SetFor(2, secondCommand))?.Id);
     }
 
     [Fact]
@@ -84,7 +84,7 @@ public sealed class TestFirstImplementationStepTests
             Step(3, null, ["src/b.ts"], "npm test"),
         ];
 
-        Assert.Equal(2, PlanRunner.ImplementationStepFor(steps, SetFor(1, TestCommand))?.Id);
+        Assert.Equal(2, FrozenTestKeeper.ImplementationStepFor(steps, SetFor(1, TestCommand))?.Id);
     }
 
     [Fact]
@@ -98,7 +98,7 @@ public sealed class TestFirstImplementationStepTests
             Step(4, null, ["src/c.ts"], TestCommand),
         ];
 
-        Assert.Equal(3, PlanRunner.ImplementationStepFor(steps, SetFor(1, TestCommand))?.Id);
+        Assert.Equal(3, FrozenTestKeeper.ImplementationStepFor(steps, SetFor(1, TestCommand))?.Id);
     }
 
     [Fact]
@@ -111,7 +111,7 @@ public sealed class TestFirstImplementationStepTests
             Step(3, null, ["src/b.ts"], $"\t{TestCommand} "),
         ];
 
-        Assert.Equal(3, PlanRunner.ImplementationStepFor(steps, SetFor(1, TestCommand))?.Id);
+        Assert.Equal(3, FrozenTestKeeper.ImplementationStepFor(steps, SetFor(1, TestCommand))?.Id);
     }
 
     [Fact]
@@ -124,7 +124,7 @@ public sealed class TestFirstImplementationStepTests
             Step(3, null, ["src/b.ts"], TestCommand),
         ];
 
-        Assert.Equal(3, PlanRunner.ImplementationStepFor(steps, SetFor(1, TestCommand))?.Id);
+        Assert.Equal(3, FrozenTestKeeper.ImplementationStepFor(steps, SetFor(1, TestCommand))?.Id);
     }
 
     [Fact]
@@ -137,6 +137,6 @@ public sealed class TestFirstImplementationStepTests
             Step(3, null, ["src/b.ts"], "npm run lint"),
         ];
 
-        Assert.Equal(3, PlanRunner.ImplementationStepFor(steps, SetFor(2, TestCommand))?.Id);
+        Assert.Equal(3, FrozenTestKeeper.ImplementationStepFor(steps, SetFor(2, TestCommand))?.Id);
     }
 }

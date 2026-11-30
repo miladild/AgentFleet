@@ -102,6 +102,8 @@ internal sealed partial class PlanRunner
     private readonly IndependentReviewers _reviewers;
     // The test rulings of this runner (see TestRulingCoordinator).
     private readonly TestRulingCoordinator _testRulings;
+    // The test-first and frozen-test rules: the tests step's decision and the frozen test files (see FrozenTestKeeper).
+    private readonly FrozenTestKeeper _frozenTests;
 
     /// <summary>
     /// The runner. <paramref name="options"/> holds its plain settings (attempt timeout, repair rounds, step clock, switches,
@@ -135,6 +137,7 @@ internal sealed partial class PlanRunner
         _reviewers = new IndependentReviewers(_services);
         _typecheck = new TypecheckAdvisor(store, tools, logger);
         _testRulings = new TestRulingCoordinator(_store, _tools, _agent, _logger, _options, _services, _baselines, _reviewers);
+        _frozenTests = new FrozenTestKeeper(_store, _tools, _logger, _options);
     }
 
     public void Enqueue(string planId) => _queue.Enqueue(planId);
