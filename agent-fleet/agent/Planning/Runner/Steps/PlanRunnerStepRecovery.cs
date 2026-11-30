@@ -60,7 +60,7 @@ internal sealed partial class PlanRunner
             return (true, plan, step);
         }
 
-        ParkForEnvironment(plan, step, attempt, tier, model.Machine, workspaceFailure,
+        _parking.ParkForEnvironment(plan, step, attempt, tier, model.Machine, workspaceFailure,
             "the selected worker workspace is not configured or could not be staged");
         return (false, plan, step);
     }
@@ -75,7 +75,7 @@ internal sealed partial class PlanRunner
         int unknownFailures = CountClassifiedRounds(plan.Id, step.Id, FailureClass.Unknown);
         if (roundClass == FailureClass.Unknown && unknownFailures >= 5)
         {
-            ParkForUnknown(plan, step, attempt, model.FailureException, model.Failure);
+            _parking.ParkForUnknown(plan, step, attempt, model.FailureException, model.Failure);
             return false;
         }
 

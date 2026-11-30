@@ -86,6 +86,8 @@ internal sealed partial class PlanRunner
     private readonly PlanRunnerClock _clock;
     // The durable context each plan's run writes into, and the calls to the context recorder.
     private readonly PlanRunContexts _contexts;
+    // Parks and blocks steps and ends runs with stopped steps: see StepParking.
+    private readonly StepParking _parking;
     // Logs the hub mode at the start of each run and when it changes during one.
     private readonly HubModeLog _hubMode;
     // What type errors each step was last sent, so the same ones are not sent for ever.
@@ -118,6 +120,7 @@ internal sealed partial class PlanRunner
         _stuckGuard = new StuckStepGuard(_options.Harness);
         _store = store;
         _contexts = new PlanRunContexts(store, _services.Recorder);
+        _parking = new StepParking(store, logger, _services, _clock, _contexts, _options);
         _hubMode = new HubModeLog(store, _services.Mode);
         _baselines = new StepBaselines(new StepBaselineStore(store.PlansDirectory, logger));
         _tools = tools;
@@ -312,7 +315,7 @@ internal sealed partial class PlanRunner
             PlanStep step = ready[0];
             if (current.RunDeadlineUtc is { } runDeadline && _clock.UtcNow() >= runDeadline)
             {
-                BlockForDeadline(current, step, step.Attempts + 1, deferPlanBlock: false);
+                _parking.BlockForDeadline(current, step, step.Attempts + 1, deferPlanBlock: false);
                 await RecordChangedFilesAsync(planId);
                 return false;
             }

@@ -291,7 +291,7 @@ internal sealed partial class PlanRunner
 
         if (failureClass == FailureClass.Environment)
         {
-            ParkForEnvironment(plan, step, 1, step.Tier, attempt.ModelNode, attempt.Failure ?? "The model route failed with an environment error.",
+            _parking.ParkForEnvironment(plan, step, 1, step.Tier, attempt.ModelNode, attempt.Failure ?? "The model route failed with an environment error.",
                 "the selected model machine has a permission, security, or runtime problem");
             failedSteps.Add(step);
             return;
@@ -308,7 +308,7 @@ internal sealed partial class PlanRunner
     {
         if (!attempt.ReroutableWorkspaceFailure)
         {
-            ParkForEnvironment(plan, step, 1, step.Tier, attempt.Machine, workspaceFailure,
+            _parking.ParkForEnvironment(plan, step, 1, step.Tier, attempt.Machine, workspaceFailure,
                 "the selected worker workspace is not configured or could not be staged");
             failedSteps.Add(step);
             return;
@@ -358,7 +358,7 @@ internal sealed partial class PlanRunner
                 int unknownFailures = CountClassifiedRounds(plan.Id, step.Id, FailureClass.Unknown);
                 if (unknownFailures >= 5)
                 {
-                    ParkForUnknown(plan, step, 1, attempt.FailureException, attempt.Failure);
+                    _parking.ParkForUnknown(plan, step, 1, attempt.FailureException, attempt.Failure);
                     failedSteps.Add(step);
                     return;
                 }
@@ -411,9 +411,9 @@ internal sealed partial class PlanRunner
         }
 
         string failure = WithStrayNote(plan, step, check.Output ?? check.Message);
-        if (EnvironmentBlockReason(failure) is { } environmentReason)
+        if (EnvironmentProblems.BlockReason(failure) is { } environmentReason)
         {
-            ParkForEnvironment(plan, step, 1, step.Tier, RunText.ViaNode(attempt.Summary), failure, environmentReason);
+            _parking.ParkForEnvironment(plan, step, 1, step.Tier, RunText.ViaNode(attempt.Summary), failure, environmentReason);
             failedSteps.Add(step);
         }
         else
@@ -460,7 +460,7 @@ internal sealed partial class PlanRunner
         _store.Update(plan.Id, current => current with { Status = PlanStatus.Blocked });
         foreach (PlanStep failed in hardStops)
         {
-            AddBlockedEvent(plan.Id, failed, failed.Note);
+            _parking.AddBlockedEvent(plan.Id, failed, failed.Note);
         }
 
         return false;

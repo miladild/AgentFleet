@@ -141,13 +141,13 @@ internal sealed partial class PlanRunner
         {
             if (_plan.RunDeadlineUtc is { } deadline && _runner._clock.UtcNow() >= deadline)
             {
-                _runner.BlockForDeadline(_plan, _step, attempt, _deferPlanBlock);
+                _runner._parking.BlockForDeadline(_plan, _step, attempt, _deferPlanBlock);
                 return RoundResult.StepStopped;
             }
 
             if (_worked >= _runner._options.StepClock)
             {
-                _runner.ParkForStepClock(_plan, _step, attempt, _worked, _best);
+                _runner._parking.ParkForStepClock(_plan, _step, attempt, _worked, _best);
                 return RoundResult.StepStopped;
             }
 
@@ -175,7 +175,7 @@ internal sealed partial class PlanRunner
             RoundCheck check = await RunCheckAsync(start, model);
             if (check.Checked.ParkReason is not null)
             {
-                _runner.ParkForCheck(_plan, _step, check.Checked.ParkReason);
+                _runner._parking.ParkForCheck(_plan, _step, check.Checked.ParkReason);
                 return RoundResult.StepStopped;
             }
 

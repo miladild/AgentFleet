@@ -16,9 +16,9 @@ internal sealed partial class PlanRunner
             CheckedRound checkedRound = judged.Check.Checked;
             _lastFailure = _runner.ComposeRoundFailure(_plan, _step, result, judged.Check.RestoredNow, checkedRound.Note, checkedRound.TypecheckNote);
 
-            if (EnvironmentBlockReason(_lastFailure) is { } environmentReason)
+            if (EnvironmentProblems.BlockReason(_lastFailure) is { } environmentReason)
             {
-                if (IsToolchainEnvironmentIssue(environmentReason))
+                if (EnvironmentProblems.IsToolchainIssue(environmentReason))
                 {
                     (string? alternate, string detail) = await _runner.SelectRetryMachineAsync(_plan, _step, start.Tier, _cancellationToken);
                     if (alternate is not null)
@@ -40,7 +40,7 @@ internal sealed partial class PlanRunner
                     }
                 }
 
-                _runner.ParkForEnvironment(_plan, _step, start.Attempt, start.Tier, model.ModelNode, _lastFailure, environmentReason);
+                _runner._parking.ParkForEnvironment(_plan, _step, start.Attempt, start.Tier, model.ModelNode, _lastFailure, environmentReason);
                 return RoundResult.StepStopped;
             }
 

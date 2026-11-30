@@ -149,7 +149,7 @@ internal sealed partial class PlanRunner
         WorkerWorkspaceBaseline baseline, bool final)
     {
         string failure = WithStrayNote(plan, step, check.Output ?? check.Message);
-        if (EnvironmentBlockReason(failure) is { } environmentReason)
+        if (EnvironmentProblems.BlockReason(failure) is { } environmentReason)
         {
             return $"Environment issue: {environmentReason} Automatic retries stopped because the selected worker workspace cannot execute or verify this step. Configure or repair that worker, then retry the step.\n\nCheck output:\n{failure}";
         }

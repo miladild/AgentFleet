@@ -54,7 +54,7 @@ internal sealed partial class PlanRunner
             {
                 LeaveStep(planId, blockedStep.Id);
             }
-            AddBlockedEvent(planId, blockedStep, reason);
+            _parking.AddBlockedEvent(planId, blockedStep, reason);
             await RecordChangedFilesAsync(planId);
             return null;
         }
@@ -99,11 +99,11 @@ internal sealed partial class PlanRunner
             _store.AddEvent(planId, null, null, RunEventKind.PlanDone,
                 detail: $"Every step passed its check. Independent review: {reviewedSteps} of {finished.Steps.Count} steps.");
             _contexts.PlanFinished(planId, PlanStatus.Done, "Every step passed its check.");
-            Notify(finished, "plan-done");
+            _parking.Notify(finished, "plan-done");
         }
         else
         {
-            EndWithStoppedSteps(finished);
+            _parking.EndWithStoppedSteps(finished);
         }
     }
 }

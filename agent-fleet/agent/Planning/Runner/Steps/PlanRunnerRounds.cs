@@ -204,16 +204,6 @@ internal sealed partial class PlanRunner
                 : string.Equals(candidate.Name, node, StringComparison.OrdinalIgnoreCase))
             .Min(candidate => candidate.ContextLength);
 
-    /// <summary>The best state the step's project has been in, as the approved check saw it, and the files as they were then.</summary>
-    private sealed record StepCheckpoint(
-        int Rung,
-        int Round,
-        RoundScore Score,
-        string Signature,
-        IReadOnlyList<string> Names,
-        string? Output,
-        PlanTools.WorkSnapshot Snapshot);
-
     // Puts the project back to the best round's files after a round that left it worse, and writes that into the run log.
     // Null when the files could not be put back (the log then says why); the step goes on from the files as they are.
     private async Task<RollbackNote?> RollBackAsync(

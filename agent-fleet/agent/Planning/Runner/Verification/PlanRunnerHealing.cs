@@ -56,7 +56,7 @@ internal sealed partial class PlanRunner
             string output = result.Output ?? result.Message;
 
             // A missing runtime, a policy refusal or an unavailable worker have their own handling after the check.
-            if (EnvironmentBlockReason(output) is not null)
+            if (EnvironmentProblems.BlockReason(output) is not null)
             {
                 return new CheckRun(result, step, null, note);
             }
@@ -338,10 +338,8 @@ internal sealed partial class PlanRunner
             HealOutcome outcome = await HealCheckAsync(plan, step, null, step.Tier, null, null, null, step.Machine, defect, null, null, cancellationToken);
             if (outcome.Kind != HealKind.Healed)
             {
-                ParkForCheck(plan, step, outcome.Reason ?? Park(step, defect, "No replacement was proposed.").Reason!);
+                _parking.ParkForCheck(plan, step, outcome.Reason ?? Park(step, defect, "No replacement was proposed.").Reason!);
             }
         }
     }
-
-    private void ParkForCheck(PlanRecord plan, PlanStep step, string reason) => ParkStep(plan, step, reason, "check");
 }

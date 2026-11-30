@@ -31,7 +31,7 @@ internal sealed partial class PlanRunner
                         FailFirstCheckResult scratch = await _services.Workers!.RunScratchCheckAsync(plan, step, model.Machine!, workspace,
                             overlay, step.Verify ?? string.Empty, cancellationToken);
                         string output = scratch.Output;
-                        string failOutcome = scratch.TimedOut ? "timed-out" : EnvironmentBlockReason(output) is not null ? "unavailable" : scratch.ExitCode == 0 ? "passed-before" : "failed-before";
+                        string failOutcome = scratch.TimedOut ? "timed-out" : EnvironmentProblems.BlockReason(output) is not null ? "unavailable" : scratch.ExitCode == 0 ? "passed-before" : "failed-before";
                         failFirst = new FailFirstResult(failOutcome, tests, scratch.ExitCode, scratch.DurationSeconds);
                     }
                     catch (WorkerCommandTimeoutException)

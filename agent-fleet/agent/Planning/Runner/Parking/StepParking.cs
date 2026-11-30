@@ -8,14 +8,38 @@ namespace AgentFleet;
 /// wait. The plan stays running while anything else can progress and is blocked only when nothing can. Waiting for a
 /// machine to come back is not parking (that is the outage logic of the repair loop).
 /// </summary>
-internal sealed partial class PlanRunner
+internal sealed partial class StepParking
 {
+    private readonly FleetPlanStore _store;
+    private readonly ILogger _logger;
+    private readonly PlanRunnerServices _services;
+    private readonly PlanRunnerClock _clock;
+    // The durable context each plan's run writes into, and the calls to the context recorder.
+    private readonly PlanRunContexts _contexts;
+    // The runner's settings; the step clock is read from them.
+    private readonly PlanRunnerOptions _options;
+
+    /// <summary>
+    /// Parks and blocks the steps of one runner. It writes the store and the run log, logs, hands the owner its notices, and
+    /// reads the clock for the run deadline and the automatic retries. It holds only what the runner gives it.
+    /// </summary>
+    internal StepParking(FleetPlanStore store, ILogger logger, PlanRunnerServices services, PlanRunnerClock clock,
+        PlanRunContexts contexts, PlanRunnerOptions options)
+    {
+        _store = store;
+        _logger = logger;
+        _services = services;
+        _clock = clock;
+        _contexts = contexts;
+        _options = options;
+    }
+
     /// <summary>
     /// Parks the step: it keeps its reason, the plan goes on, and the user is told once. Unless the plan's automatic retries
     /// (see TryRetryAutomatically) give it another go first, the step is then the user's to retry or skip. Cause is a few
     /// fixed words for the notice, never output.
     /// </summary>
-    private void ParkStep(PlanRecord plan, PlanStep step, string note, string cause, string? reason = null)
+    internal void ParkStep(PlanRecord plan, PlanStep step, string note, string cause, string? reason = null)
     {
         reason ??= note;
         if (TryRetryAutomatically(plan, step, cause, reason))
@@ -100,7 +124,7 @@ internal sealed partial class PlanRunner
     /// Nothing more can run and some steps did not finish: the plan is blocked, with the first parked step's reason, the
     /// steps that were not run because they wait for it, and one notice. The steps that did finish stay done.
     /// </summary>
-    private void EndWithStoppedSteps(PlanRecord plan)
+    internal void EndWithStoppedSteps(PlanRecord plan)
     {
         PlanStep[] stopped = plan.Steps.Where(step => step.IsStopped).ToArray();
         PlanStep[] waiting = plan.Steps.Where(step => step.Status == StepStatus.Pending).ToArray();
@@ -142,7 +166,7 @@ internal sealed partial class PlanRunner
         string.Join(", ", steps.Select(step => $"#{step.Id} ({step.Title})"));
 
     // A told-once moment of the run. The notifier never blocks and never throws into the run.
-    private void Notify(PlanRecord plan, string kind, PlanStep? step = null, string? cause = null)
+    internal void Notify(PlanRecord plan, string kind, PlanStep? step = null, string? cause = null)
     {
         if (_services.Notifier is null)
         {

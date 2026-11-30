@@ -25,7 +25,7 @@ internal sealed partial class PlanRunner
 
             if (roundClass == FailureClass.Environment)
             {
-                _runner.ParkForEnvironment(_plan, _step, start.Attempt, start.Tier, model.ModelNode, model.Failure ?? "The model route failed with an environment error.",
+                _runner._parking.ParkForEnvironment(_plan, _step, start.Attempt, start.Tier, model.ModelNode, model.Failure ?? "The model route failed with an environment error.",
                     "the selected model machine has a permission, security, or runtime problem");
                 return RoundResult.StepStopped;
             }
