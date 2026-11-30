@@ -287,7 +287,7 @@ you: a step was parked, the run ended with steps waiting, the plan is done, the 
 Tailscale address, or a name that resolves to one; a public address is refused when the file loads. Redirects are not
 followed, and there is no way to put a user name or password in the address. The message carries the event, the plan's id
 and title, the step's number and title, the counts of done, parked and total steps and a cause word, never a file's
-contents or a check's output. It is edited in the file; a save from the Config panel keeps it.
+contents or a check's output. It is edited in the file; a save from the Config panel keeps it. A changed address takes effect after the backend restarts, because the notifier is built once, at startup.
 
 ### `weeklyProbe`
 

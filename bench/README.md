@@ -13,6 +13,8 @@ those tests, not by the plan saying "done".
 .\bench\Start-BenchBackend.ps1 -Stop
 ```
 
+Offline self-tests of the bench scripts (no model, no backend, nothing started): `.\bench\Test-BenchHarness.ps1`, `.\bench\Test-CandidateWrapper.ps1` and `.\bench\Test-BenchEvidence.ps1`. Each prints PASS lines and stops with an error at the first failed check.
+
 The benchmark uses the machines in your fleet configuration, so they are busy while it runs. `Invoke-Bench.ps1` writes
 `results.jsonl`, `results.json` and `summary.md` under `bench\results\<time>`, and `run.json` describing the batch
 (see [Importing results](#importing-results)). Useful options: `-Tasks early-close,slugify`,

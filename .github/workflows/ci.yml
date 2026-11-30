@@ -35,6 +35,10 @@ jobs:
           npm run typecheck
           npm run build
 
+      - name: Web UI unit tests
+        working-directory: agent-fleet
+        run: npm run test:unit
+
       - name: Web UI browser tests
         working-directory: agent-fleet
         env:

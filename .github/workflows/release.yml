@@ -50,23 +50,6 @@ jobs:
             workflow_dispatch)
               build=true
               ;;
-            push)
-              if [[ "$EVENT_REF" == refs/tags/v* ]]; then
-                [[ "$REF_NAME" == "$tag" ]] || { echo "Tag $REF_NAME does not match package version $version." >&2; exit 1; }
-                should_publish=true
-              elif [[ "$EVENT_REF" == refs/heads/main ]]; then
-                if [[ "$PUSH_BEFORE" =~ ^0+$ ]]; then
-                  echo 'No previous main version to compare; skipping release.'
-                else
-                  previous_version="$(git show "$PUSH_BEFORE:agent-fleet/package.json" | jq -r .version)"
-                  if [[ "$previous_version" == "$version" ]]; then
-                    echo "Fleet version remains $version; no release needed."
-                  else
-                    should_publish=true
-                  fi
-                fi
-              fi
-              ;;
           esac
 
           if [[ "${should_publish:-false}" == true ]]; then
