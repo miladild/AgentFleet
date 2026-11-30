@@ -38,6 +38,7 @@ frontend-service.log
 .cursor/
 .idea/
 .vs/
+TestResults/
 
 # Files private to your own copy (notes, local editor setup) belong in .git/info/exclude,
 # which is never committed.
