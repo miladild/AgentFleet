@@ -1,6 +1,5 @@
 import { setupPathAllowed } from "../setupPaths";
-
-const BACKEND_URL = (process.env.AGENT_URL || "http://localhost:8000/").replace(/\/$/, "");
+import { backendRequest, backendUnreachable, relayPassThrough } from "../../backend";
 
 // The setup checklist and the fixes it can make: model downloads, starting Ollama, Ollama updates, and the sandbox settings.
 
@@ -10,18 +9,15 @@ async function forward(request: Request, path: string[] | undefined, method: "GE
   const search = new URL(request.url).search;
   try {
     // Nothing here is logged: the key install request carries a password for one SSH sign-in.
-    const upstream = await fetch(`${BACKEND_URL}/api/setup${joined ? `/${joined}` : ""}${search}`, {
+    const upstream = await backendRequest(`/api/setup${joined ? `/${joined}` : ""}${search}`, {
       method,
       headers: method === "GET" ? undefined : { "content-type": "application/json" },
       body: method === "GET" ? undefined : await request.text(),
       cache: "no-store",
     });
-    return new Response(await upstream.text(), {
-      status: upstream.status,
-      headers: { "content-type": upstream.headers.get("content-type") ?? "application/json" },
-    });
+    return await relayPassThrough(upstream);
   } catch {
-    return Response.json({ error: "Could not reach the backend. Is it running?" }, { status: 502 });
+    return backendUnreachable();
   }
 }
 

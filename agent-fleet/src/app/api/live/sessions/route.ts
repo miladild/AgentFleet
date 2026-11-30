@@ -1,4 +1,4 @@
-const BACKEND_URL = (process.env.AGENT_URL || "http://localhost:8000/").replace(/\/$/, "");
+import { backendRequest } from "../../backend";
 
 type Summary = { id: string; title: string; status: string; stepsDone: number; stepsTotal: number; updatedUtc: string; contextId?: string | null };
 
@@ -9,13 +9,13 @@ type Summary = { id: string; title: string; status: string; stepsDone: number; s
  */
 export async function GET() {
   try {
-    const res = await fetch(`${BACKEND_URL}/api/plans`, { cache: "no-store" });
+    const res = await backendRequest("/api/plans", { cache: "no-store" });
     if (!res.ok) return Response.json([], { status: 200 });
     const plans = ((await res.json()) as Summary[]).slice(0, 25);
     const withContext = await Promise.all(
       plans.map(async (plan) => {
         if (plan.contextId !== undefined) return plan;
-        const detail = await fetch(`${BACKEND_URL}/api/plans/${plan.id}`, { cache: "no-store" })
+        const detail = await backendRequest(`/api/plans/${plan.id}`, { cache: "no-store" })
           .then((r) => (r.ok ? r.json() : null))
           .catch(() => null);
         return { ...plan, contextId: (detail?.contextId as string | null) ?? null };

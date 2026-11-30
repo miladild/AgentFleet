@@ -1,5 +1,6 @@
 import { demoPayload } from "./demo";
-import { BACKEND_URL, backend, nodesOf, toLive, type LiveEvent, type RecordEvent } from "../record";
+import { backend, nodesOf, toLive, type LiveEvent, type RecordEvent } from "../record";
+import { backendRequest } from "../../backend";
 
 export type { LiveEvent } from "../record";
 
@@ -23,7 +24,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
   let plan: Plan;
   try {
-    const upstream = await fetch(`${BACKEND_URL}/api/plans/${id}`, { cache: "no-store" });
+    const upstream = await backendRequest(`/api/plans/${id}`, { cache: "no-store" });
     if (!upstream.ok) {
       return Response.json({ error: upstream.status === 404 ? "This plan no longer exists." : "Could not load the plan." }, { status: upstream.status });
     }

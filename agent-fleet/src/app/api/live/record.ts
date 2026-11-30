@@ -1,7 +1,7 @@
 // Reading the fleet's durable record for the live view: the events of a plan's steps, and of a conversation's latest
 // turn while the strongest machine works out a plan. Shared by the live routes; nothing here reaches the browser as is.
 
-export const BACKEND_URL = (process.env.AGENT_URL || "http://localhost:8000/").replace(/\/$/, "");
+import { backendRequest } from "../backend";
 
 /** One line of the live view's log, cut down from an event of the durable record. */
 export type LiveEvent = {
@@ -40,7 +40,7 @@ export type PlanSummary = {
 
 export async function backend<T>(path: string): Promise<T | null> {
   try {
-    const res = await fetch(`${BACKEND_URL}${path}`, { cache: "no-store" });
+    const res = await backendRequest(path, { cache: "no-store" });
     return res.ok ? ((await res.json()) as T) : null;
   } catch {
     return null;

@@ -1,9 +1,6 @@
-const BACKEND_URL = (process.env.AGENT_URL || "http://localhost:8000/").replace(/\/$/, "");
+import { backendRequest, relayJson } from "../backend";
 
 export async function GET() {
-  const upstream = await fetch(`${BACKEND_URL}/api/plans`, { cache: "no-store" });
-  return new Response(await upstream.text(), {
-    status: upstream.status,
-    headers: { "content-type": "application/json" },
-  });
+  const upstream = await backendRequest("/api/plans", { cache: "no-store" });
+  return relayJson(upstream);
 }
