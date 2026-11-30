@@ -135,7 +135,7 @@ internal sealed partial class PlanRunner
 
     /// <summary>The project files a model call changed (paths inside the project) and the project as it stands after it.</summary>
     /// <param name="After">The changed and new files now, for a checkpoint; null when git could not tell.</param>
-    private sealed record WorkChange(IReadOnlyList<string> Files, PlanTools.WorkSnapshot? After);
+    internal sealed record WorkChange(IReadOnlyList<string> Files, PlanTools.WorkSnapshot? After);
 
     // The files git sees as changed or new before the call against the same files after it, and the ones it deleted. Empty
     // when git could not tell (see PlanTools.SnapshotWorkAsync).

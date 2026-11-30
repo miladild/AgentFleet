@@ -251,7 +251,7 @@ internal sealed partial class PlanRunner
                 }
 
                 bool checkPassed = result.Done;
-                (result, bool chargedSendBack) = await ApplyAcceptanceRulesAsync(plan, step, attempt, tier, model, ladder.Rung, round, isFinalValidation,
+                (result, bool chargedSendBack) = await _acceptance.ApplyAcceptanceRulesAsync(plan, step, attempt, tier, model, ladder.Rung, round, isFinalValidation,
                     change.Files, checkedRound.FinalCheck, result, cancellationToken);
 
                 bool extraRound = checkPassed && !result.Done && !chargedSendBack;

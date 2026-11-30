@@ -26,7 +26,7 @@ internal sealed partial class PlanRunner
 
             if (work is not null)
             {
-                IReadOnlyList<string> restored = await _tools.RestoreDiscardedWorkAsync(_store.Get(plan.Id) ?? plan, EarlierWorkOnly(plan, step, work), CancellationToken.None);
+                IReadOnlyList<string> restored = await _tools.RestoreDiscardedWorkAsync(_store.Get(plan.Id) ?? plan, _acceptance.EarlierWorkOnly(plan, step, work), CancellationToken.None);
                 if (restored.Count > 0)
                 {
                     string files = string.Join(", ", restored);

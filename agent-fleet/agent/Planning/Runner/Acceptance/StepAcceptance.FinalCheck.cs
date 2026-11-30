@@ -8,7 +8,7 @@ namespace AgentFleet;
 /// Verify) runs in the same workspace, before the step's changes are synced back. If it fails, the worker gets one more round in
 /// the same conversation, once per attempt, so the break is fixed where it happened.
 /// </summary>
-internal sealed partial class PlanRunner
+internal sealed partial class StepAcceptance
 {
     /// <summary>The run-log kind of the one extra round a passing step is given when the whole-project check fails.</summary>
     private const string FinalCheckRoundKind = "final-check-round";
@@ -20,10 +20,10 @@ internal sealed partial class PlanRunner
     private const string FinalCheckUnavailableKind = "final-check-unavailable";
 
     /// <summary>How many failing test names the run log names.</summary>
-    private const int FinalCheckNamesShown = 5;
+    internal const int FinalCheckNamesShown = 5;
 
     /// <summary>How much of a check's output the moved and unavailable events keep.</summary>
-    private const int FinalCheckDetailCharacters = 400;
+    internal const int FinalCheckDetailCharacters = 400;
 
     // The shell's word for a program it cannot find: 127 from sh and bash, 9009 from cmd, and cmd's own sentence.
     [GeneratedRegex(@"\AExit code: (?:127|9009)\b|is not recognized as an internal or external command")]
@@ -36,7 +36,7 @@ internal sealed partial class PlanRunner
     /// A failing whole-project check: the command, its trimmed output, the failing item names the output printed, and the files this
     /// step lists that the output names (relative paths).
     /// </summary>
-    private sealed record FinalCheckFailure(string Command, string Output, IReadOnlyList<string> FailingItems, IReadOnlyList<string> OwnFiles);
+    internal sealed record FinalCheckFailure(string Command, string Output, IReadOnlyList<string> FailingItems, IReadOnlyList<string> OwnFiles);
 
     // A path-like token with a source or test extension, as a check prints it (for example "test/old.test.ts:12:3").
     [GeneratedRegex(@"(?<![\w./\\-])[\w./\\-]+\.(?:cjs|cs|cts|c|cpp|go|h|java|jsx|js|kt|mjs|mts|php|py|rb|rs|tsx|ts)(?![\w-])", RegexOptions.IgnoreCase)]
@@ -52,10 +52,10 @@ internal sealed partial class PlanRunner
     /// (measured: "tsc: not found" on one worker, so a step that broke an old test was taken and the plan blocked at its last step)
     /// runs again on the hub's copy, which holds the step's changes; missing there too, it is logged and treated as a pass.
     /// </summary>
-    private async Task<FinalCheckFailure?> RunFinalCheckAsync(PlanRecord plan, PlanStep step, bool isFinalValidation, int attempt, string tier,
-        ModelAttemptResult model, int rung, int round, CancellationToken cancellationToken)
+    internal async Task<FinalCheckFailure?> RunFinalCheckAsync(PlanRecord plan, PlanStep step, bool isFinalValidation, int attempt, string tier,
+        PlanRunner.ModelAttemptResult model, int rung, int round, CancellationToken cancellationToken)
     {
-        StepEventScope at = ScopeOf(plan, step, attempt, tier, model, rung, round);
+        StepEventScope at = PlanRunner.ScopeOf(plan, step, attempt, tier, model, rung, round);
         if (!FinalCheckRuleApplies(plan, step, isFinalValidation))
         {
             return null;
@@ -68,7 +68,7 @@ internal sealed partial class PlanRunner
             if (!passed && CommandMissing(output) && WorkerWorkspaceContext.Current is { } worker)
             {
                 Record(at, FinalCheckMovedKind,
-                    $"`{command}` cannot run on {worker.Machine}, so it runs on the hub's copy of the project: {Cut(output, FinalCheckDetailCharacters)}");
+                    $"`{command}` cannot run on {worker.Machine}, so it runs on the hub's copy of the project: {PlanRunner.Cut(output, FinalCheckDetailCharacters)}");
                 using (WorkerWorkspaceContext.Suspend())
                 {
                     (passed, output) = await _tools.RunRepairCommandAsync(plan, command, cancellationToken);
@@ -78,7 +78,7 @@ internal sealed partial class PlanRunner
             if (!passed && CommandMissing(output))
             {
                 Record(at, FinalCheckUnavailableKind,
-                    $"`{command}` cannot run, so the whole project was not checked after this step: {Cut(output, FinalCheckDetailCharacters)}");
+                    $"`{command}` cannot run, so the whole project was not checked after this step: {PlanRunner.Cut(output, FinalCheckDetailCharacters)}");
                 return null;
             }
 
@@ -163,7 +163,7 @@ internal sealed partial class PlanRunner
     /// accepted: a step another rule already sent back in this round is not given this message, and the rule applies on its next
     /// passing check. Returns the completion with the round's message, or the completion unchanged.
     /// </summary>
-    private StepCompletion WithFinalCheckRound(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model,
+    private StepCompletion WithFinalCheckRound(PlanRecord plan, PlanStep step, int attempt, string tier, PlanRunner.ModelAttemptResult model,
         int rung, int round, StepCompletion result, FinalCheckFailure failure)
     {
         if (!result.Done || Written(plan, step, attempt, FinalCheckRoundKind))
@@ -171,7 +171,7 @@ internal sealed partial class PlanRunner
             return result;
         }
 
-        StepEventScope at = ScopeOf(plan, step, attempt, tier, model, rung, round);
+        StepEventScope at = PlanRunner.ScopeOf(plan, step, attempt, tier, model, rung, round);
         string named = failure.FailingItems.Count == 0
             ? "no failing test name was printed"
             : $"first failing: {string.Join(", ", failure.FailingItems.Take(FinalCheckNamesShown))}";

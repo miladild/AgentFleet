@@ -6,7 +6,7 @@ namespace AgentFleet;
 /// that was only half done: the model edits one of the two files it was asked to change, and a syntax check passes on the
 /// project as it is.
 /// </summary>
-internal sealed partial class PlanRunner
+internal sealed partial class StepAcceptance
 {
     /// <summary>The run-log kind of the one extra round a passing step is given for the listed files it left untouched.</summary>
     private const string UntouchedRoundKind = "untouched-files";
@@ -38,7 +38,7 @@ internal sealed partial class PlanRunner
         PlanRunEvent[] events = (_store.Get(plan.Id)?.Events ?? []).ToArray();
 
         // The start snapshot is the one the fail-first check keeps: the state before the step's first model call, kept across restarts.
-        WorkChange since = await ChangedFilesSinceAsync(plan, start, cancellationToken);
+        PlanRunner.WorkChange since = await ChangedFilesSinceAsync(plan, start, cancellationToken);
         if (since.After is not { } after)
         {
             return [];

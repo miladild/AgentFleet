@@ -9,7 +9,7 @@ namespace AgentFleet;
 /// the same conversation to remove those lines, once per attempt. After that round the step is accepted even if lines remain, and
 /// the step-done note names them.
 /// </summary>
-internal sealed partial class PlanRunner
+internal sealed partial class StepAcceptance
 {
     /// <summary>The run-log kind of the one extra round a passing step is given for the debugging output it left.</summary>
     private const string DebugOutputRoundKind = "debug-output";

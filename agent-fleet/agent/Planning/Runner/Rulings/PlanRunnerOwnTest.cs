@@ -281,7 +281,7 @@ internal sealed partial class PlanRunner
             return (true, null);
         }
 
-        if (CommandMissing(output))
+        if (StepAcceptance.CommandMissing(output))
         {
             return (false, null);
         }
@@ -290,11 +290,11 @@ internal sealed partial class PlanRunner
         string[] added = after.Where(item => !before.Contains(item, StringComparer.Ordinal)).ToArray();
         if (added.Length > 0)
         {
-            return (false, $"with its correction the check fails on tests that did not fail before ({string.Join(", ", added.Take(FinalCheckNamesShown))})");
+            return (false, $"with its correction the check fails on tests that did not fail before ({string.Join(", ", added.Take(StepAcceptance.FinalCheckNamesShown))})");
         }
 
         return after.Count > 0 && after.Count < before.Count
             ? (false, null)
-            : (false, $"with its correction the check still fails: {Cut(output, FinalCheckDetailCharacters)}");
+            : (false, $"with its correction the check still fails: {Cut(output, StepAcceptance.FinalCheckDetailCharacters)}");
     }
 }

@@ -430,5 +430,5 @@ internal sealed partial class PlanRunner
         return string.Join(", ", TestDispute.FailingItems(lastCheckOutput).Take(5));
     }
 
-    private static string Cut(string text, int limit) => text.Length <= limit ? text : text[..limit];
+    internal static string Cut(string text, int limit) => text.Length <= limit ? text : text[..limit];
 }

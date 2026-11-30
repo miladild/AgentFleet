@@ -8,7 +8,7 @@ internal sealed record LeftoverRemoval(IReadOnlyList<string> Removed, string? Sk
 
 /// <summary>
 /// The files a test run creates in the project folder and that nothing in the plan wants: data files, reports and caches a test
-/// writes next to the code. A test run that leaves them behind would have a passing check sent back for them (see PlanRunnerUnlisted).
+/// writes next to the code. A test run that leaves them behind would have a passing check sent back for them (see StepAcceptance.Unlisted).
 /// The runner lists the untracked files git sees before the run and after it; the files only in the second list are the run's.
 /// Anything doubtful removes nothing, and the existing rule for unlisted files applies.
 /// </summary>

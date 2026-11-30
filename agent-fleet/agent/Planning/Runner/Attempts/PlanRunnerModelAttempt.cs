@@ -267,7 +267,7 @@ internal sealed partial class PlanRunner
         return result.Stalled ? result : result with { Session = conversation.Session };
     }
 
-    private sealed record ModelAttemptResult(
+    internal sealed record ModelAttemptResult(
         int StepId,
         string Summary,
         string? Failure,

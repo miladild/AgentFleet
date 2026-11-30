@@ -7,7 +7,7 @@ namespace AgentFleet;
 /// and test data written next to the code. The worker gets one extra round in the same conversation to delete what it only used
 /// for trying things. The step is accepted after that round even if files remain; the step-done note still names them.
 /// </summary>
-internal sealed partial class PlanRunner
+internal sealed partial class StepAcceptance
 {
     /// <summary>The run-log kind of the one extra round a passing step is given for the files it created that the plan does not name.</summary>
     private const string UnlistedRoundKind = "unlisted-files";
@@ -58,7 +58,7 @@ internal sealed partial class PlanRunner
     /// it started. Restoring is for earlier work. A file this step created in an earlier round is not that, so a worker that deletes it
     /// as a leftover (the extra round asks for this) is not overruled. Without a start record the snapshot is used as it is.
     /// </summary>
-    private PlanTools.WorkSnapshot? EarlierWorkOnly(PlanRecord plan, PlanStep step, PlanTools.WorkSnapshot? work)
+    internal PlanTools.WorkSnapshot? EarlierWorkOnly(PlanRecord plan, PlanStep step, PlanTools.WorkSnapshot? work)
     {
         if (work is null || _baselines.FilesAtStart(plan, step) is not { } atStart)
         {
@@ -72,16 +72,16 @@ internal sealed partial class PlanRunner
     /// Removes the files a step's check run created in the project folder, right after the check (see TestRunLeftovers), so the
     /// passing check is not sent back for them. It runs where the check ran: the worker's copy when the step had a worker.
     /// </summary>
-    private async Task RemoveCheckLeftoversAsync(PlanRecord plan, PlanStep step, IReadOnlyList<string>? before, int attempt, string tier,
-        ModelAttemptResult model, int rung, int round, CancellationToken cancellationToken)
+    internal async Task RemoveCheckLeftoversAsync(PlanRecord plan, PlanStep step, IReadOnlyList<string>? before, int attempt, string tier,
+        PlanRunner.ModelAttemptResult model, int rung, int round, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(plan.WorkingDirectory))
         {
             return;
         }
 
-        StepEventScope at = ScopeOf(plan, step, attempt, tier, model, rung, round);
-        LeftoverRemoval removal = await _tools.RemoveTestRunLeftoversAsync(plan.WorkingDirectory, before, FilesToCreate(plan, step) ?? [], cancellationToken);
+        StepEventScope at = PlanRunner.ScopeOf(plan, step, attempt, tier, model, rung, round);
+        LeftoverRemoval removal = await _tools.RemoveTestRunLeftoversAsync(plan.WorkingDirectory, before, _baselines.FilesToCreate(plan, step) ?? [], cancellationToken);
         if (removal.Removed.Count == 0)
         {
             // A folder that is not a git repository has no listing by nature, and saying so on every run would be noise.
@@ -100,7 +100,7 @@ internal sealed partial class PlanRunner
     }
 
     /// <summary>The sentence the step-done note carries for the files the step's check runs removed, or nothing when none were.</summary>
-    private string LeftoversDetail(PlanRecord plan, PlanStep step) =>
+    internal string LeftoversDetail(PlanRecord plan, PlanStep step) =>
         _leftoversRemoved.TryGetValue($"{plan.Id}:{step.Id}", out IReadOnlyList<string>? removed)
             ? $"Test runs created files the plan does not name, and the runner removed them: {UnlistedNames(removed)}."
             : string.Empty;

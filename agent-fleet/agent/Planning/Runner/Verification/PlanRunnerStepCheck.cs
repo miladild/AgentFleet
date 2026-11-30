@@ -7,7 +7,7 @@ internal sealed partial class PlanRunner
 {
     /// <summary>What running the check of one round gave. Step and Plan are new when the check itself was repaired.</summary>
     private sealed record CheckedRound(StepCompletion Result, StepCompletion? CheckResult, string? Note, string? ParkReason,
-        FailFirstResult? FailFirst, FinalCheckFailure? FinalCheck, string? TypecheckNote, bool TimedOut, double Seconds,
+        FailFirstResult? FailFirst, StepAcceptance.FinalCheckFailure? FinalCheck, string? TypecheckNote, bool TimedOut, double Seconds,
         PlanRecord Plan, PlanStep Step);
 
     /// <summary>
@@ -21,7 +21,7 @@ internal sealed partial class PlanRunner
         string? checkNote = null;
         string? parkReason = null;
         FailFirstResult? failFirst = null;
-        FinalCheckFailure? finalCheckFailure = null;
+        StepAcceptance.FinalCheckFailure? finalCheckFailure = null;
         string? typecheckNote = null;
         // How long the check ran, and whether the runner's time limit ended it: the check's run-log event records both.
         var checkClock = new Stopwatch();
@@ -58,7 +58,7 @@ internal sealed partial class PlanRunner
                     plan, step, attempt, tier,
                     (exception, token) => MachineAssignment.IsWorkerCheckTransportFailureAsync(exception, model.Workspace, token));
             checkClock.Stop();
-            await RemoveCheckLeftoversAsync(plan, step, leftoversBefore, attempt, tier, model, rung, round, cancellationToken);
+            await _acceptance.RemoveCheckLeftoversAsync(plan, step, leftoversBefore, attempt, tier, model, rung, round, cancellationToken);
             result = run.Result;
             checkResult = result;
             checkNote = run.Note;
@@ -77,10 +77,10 @@ internal sealed partial class PlanRunner
                     result = new StepCompletion(false, frozenRefusal, frozenRefusal, result.Restored);
             }
 
-            // The plan's whole-project check runs on this step's changes before they are synced back (see PlanRunnerRegression).
+            // The plan's whole-project check runs on this step's changes before they are synced back (see StepAcceptance.FinalCheck).
             if (result.Done)
             {
-                finalCheckFailure = await RunFinalCheckAsync(plan, step, isFinalValidation, attempt, tier, model, rung, round, cancellationToken);
+                finalCheckFailure = await _acceptance.RunFinalCheckAsync(plan, step, isFinalValidation, attempt, tier, model, rung, round, cancellationToken);
             }
             else if (parkReason is null)
             {

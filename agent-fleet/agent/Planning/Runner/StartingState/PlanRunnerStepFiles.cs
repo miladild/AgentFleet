@@ -117,7 +117,7 @@ internal sealed partial class PlanRunner
             .ToArray();
     }
 
-    private static string JoinNotes(string first, string? second) =>
+    internal static string JoinNotes(string first, string? second) =>
         string.IsNullOrWhiteSpace(second) ? first : string.IsNullOrWhiteSpace(first) ? second : $"{first} {second}";
 
     private string StepDoneDetail(PlanRecord plan, PlanStep step, int attempt, string? restored, bool allowReview = true)
@@ -131,7 +131,7 @@ internal sealed partial class PlanRunner
                 .Select(candidate => candidate.Id == step.Id ? candidate with { Evidence = evidence } : candidate)
                 .ToArray()
         });
-        return JoinNotes(JoinNotes(JoinNotes(StrayDetail(plan, step), LeftoversDetail(plan, step)), restored), PlanEvidenceRules.Detail(evidence));
+        return JoinNotes(JoinNotes(JoinNotes(StrayDetail(plan, step), _acceptance.LeftoversDetail(plan, step)), restored), PlanEvidenceRules.Detail(evidence));
     }
 
     private static bool HasPassedReview(PlanRecord plan, int stepId, int attempt) =>

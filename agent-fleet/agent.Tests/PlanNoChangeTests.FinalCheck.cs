@@ -409,7 +409,7 @@ public sealed partial class PlanNoChangeTests
     [InlineData(BrokenOldTest, false)]
     [InlineData("Exit code: 1\n--- stdout ---\n✖ reports not found for an unknown symbol (2ms)", false)]
     public void A_check_whose_command_is_missing_is_told_apart_from_a_failing_one(string output, bool missing) =>
-        Assert.Equal(missing, PlanRunner.CommandMissing(output));
+        Assert.Equal(missing, StepAcceptance.CommandMissing(output));
 
     [Fact]
     public async Task A_whole_project_check_whose_tool_is_missing_on_the_worker_runs_again_on_the_hub_copy()

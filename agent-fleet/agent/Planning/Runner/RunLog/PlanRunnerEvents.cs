@@ -92,7 +92,7 @@ internal sealed partial class PlanRunner
     }
 
     // The run-log scope of a step round, from the attempt's model result: its model node and the workspace's machine.
-    private static StepEventScope ScopeOf(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model, int rung, int round) =>
+    internal static StepEventScope ScopeOf(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model, int rung, int round) =>
         ScopeFor(plan, step, attempt, tier, model.ModelNode, model.Machine, rung, round);
 
     // The run-log scope of a step round from its two nodes: the model's machine and the workspace's machine, either of which may be null.
