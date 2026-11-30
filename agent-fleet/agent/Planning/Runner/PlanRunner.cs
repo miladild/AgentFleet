@@ -126,6 +126,7 @@ internal sealed partial class PlanRunner
     private readonly EditCheckSettings _editCheck;
     private readonly HarnessOptions _harness;
     private readonly StuckStepGuard _stuckGuard;
+    private readonly MachineAssignment _machines;
 
     public PlanRunner(
         FleetPlanStore store,
@@ -221,6 +222,8 @@ internal sealed partial class PlanRunner
         _workerWorkspaces = workerWorkspaces;
         _modeService = modeService;
         _healthMonitor = healthMonitor;
+        _machines = new MachineAssignment(_store, _logger, _fleetOptions, _healthMonitor, _workerWorkspaces,
+            _transientDelay, _delayAsync, _utcNow, HubRescueAllowed, HubModeDeclineReason);
     }
 
     public void Enqueue(string planId) => _queue.Enqueue(planId);
