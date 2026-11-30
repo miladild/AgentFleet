@@ -142,32 +142,11 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
         ChatOptions? options = null,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        IReadOnlyList<ChatMessage> messageList = PrepareMessages(messages);
-        _logger.LogInformation(
-            "Fleet request received: {MessageCount} messages, last role {LastRole}.",
-            messageList.Count,
-            messageList.Count > 0 ? messageList[^1].Role.ToString() : "none");
-
-        // Worked out once per request: it can approve a plan (an approval word from the user), so
-        // routing and the tool filter must both see the same result.
-        string? runnerTier = RunnerCallContext.Tier(options);
-        string? runnerMachine = RunnerCallContext.Machine(options);
-        PlanGateResult gate = runnerTier is null
-            ? PlanGate.Evaluate(_planModeService.Effective, messageList, _planStore)
-            : new PlanGateResult(PlanPhase.Off, null);
-        (FleetRouteTarget target, string routeReason) = await SelectTargetWithJournalAsync(messageList, gate, runnerTier, runnerMachine, cancellationToken);
-        string route = target.Node.Name;
-        StepToolActivity? stepRound = RunnerCallContext.Activity(options);
+        StreamRequest request = ReadStreamRequest(messages, options);
+        (FleetRouteTarget target, string routeReason) = await SelectTargetWithJournalAsync(request.Messages, request.Gate, request.Tier, request.Machine, cancellationToken);
+        RoutedStream routed = RouteStreamRequest(request, target, routeReason, options);
+        string route = routed.Route;
         OllamaCallTiming? timing = null;
-        string? runnerRole = RunnerCallContext.Role(options);
-        var carried = RunnerCallContext.TelemetryOf(options);
-        options = RunnerCallContext.Strip(options);
-
-        (IReadOnlyList<ChatMessage> sendMessages, ChatOptions? sendOptions) = FleetPlanModeInjection.ApplyPlanMode(messageList, options, gate, _readOnlyTools, _testFirst, _textTargets);
-        sendOptions = ForRole(runnerRole, sendOptions);
-        RecordRoute(target, gate, runnerTier, routeReason);
-        sendMessages = StartAnswer(runnerRole, InjectContext(sendMessages, target.Node));
-
         bool sawToolCall = false;
         bool responseFailed = false;
         int toolCallCount = 0;
@@ -176,21 +155,7 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
 
         try
         {
-            try
-            {
-                using (RunnerCallContext.EnterTelemetry(carried))
-                {
-                    stream = target.Client.GetStreamingResponseAsync(
-                        sendMessages,
-                        FleetVisionImages.StripToolsIfVision(target, sendOptions),
-                        cancellationToken).GetAsyncEnumerator(cancellationToken);
-                }
-            }
-            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
-            {
-                _journal?.RecordError(_journal?.ActualNode ?? route, "stream setup", exception.Message);
-                throw;
-            }
+            stream = OpenStream(routed, target, route, cancellationToken);
 
             while (true)
             {
@@ -198,7 +163,7 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
                 Exception? streamError = null;
                 try
                 {
-                    using (RunnerCallContext.EnterTelemetry(carried))
+                    using (RunnerCallContext.EnterTelemetry(routed.Carried))
                     {
                         if (!await stream.MoveNextAsync())
                         {
@@ -211,35 +176,20 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
                 }
                 catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
                 {
-                    string failedNode = _journal?.ActualNode ?? route;
-                    _journal?.RecordError(failedNode, "stream", exception.Message, outputText.ToString());
-                    _logger.LogError(
-                        exception,
-                        "Fleet request to {FleetNode} failed mid-stream after {MessageCount} messages.",
-                        failedNode,
-                        messageList.Count);
+                    RecordStreamFailure(exception, route, outputText.ToString(), request.Messages.Count);
                     streamError = exception;
                 }
 
                 if (streamError is not null)
                 {
                     responseFailed = true;
-                    string failedNode = _journal?.ActualNode ?? route;
-                    string notice = $"\n\n[Fleet stopped while {failedNode} was answering. The text above is partial, not a complete answer. Open Context for the error details, then retry.]";
+                    string notice = PartialAnswerNotice(_journal?.ActualNode ?? route);
                     outputText.Append(notice);
                     yield return new ChatResponseUpdate(ChatRole.Assistant, notice);
                     break;
                 }
 
-                ChatResponseUpdate guarded = PlanGate.GuardCalls(
-                    update,
-                    gate,
-                    _readOnlyTools,
-                    tool => _logger.LogWarning(
-                        "Plan mode blocked a call to {Tool} from {FleetNode} ({PlanPhase} phase).",
-                        tool,
-                        route,
-                        gate.Phase));
+                ChatResponseUpdate guarded = GuardStreamUpdate(update, request.Gate, route);
                 sawToolCall |= guarded.Contents.Any(content => content is FunctionCallContent);
                 toolCallCount += guarded.Contents.Count(content => content is FunctionCallContent);
                 if (_journal is not null && guarded.Text is { Length: > 0 } piece)
@@ -266,9 +216,7 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
             }
         }
 
-        RecordTiming(stepRound, timing);
-        string servedBy = _journal?.ActualNode ?? route;
-        _journal?.RecordAssistantOutput(servedBy, outputText.ToString(), toolCallCount);
+        string servedBy = RecordStreamedAnswer(routed.StepRound, timing, route, outputText.ToString(), toolCallCount);
 
         // Only tag the response actually shown to the user as final text, not a round
         // that's about to be followed by a tool call and another round of this loop.
@@ -277,8 +225,107 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
             yield return new ChatResponseUpdate(ChatRole.Assistant, $"\n\n_— via {servedBy}_");
         }
 
-        _logger.LogInformation("Fleet request {CompletionState} via {FleetNode}.", responseFailed ? "stopped early" : "completed", servedBy);
+        LogStreamCompleted(responseFailed, servedBy);
     }
+
+    // Opens the model's stream inside the runner's telemetry scope. A failure here is recorded before it escapes.
+    private IAsyncEnumerator<ChatResponseUpdate> OpenStream(RoutedStream routed, FleetRouteTarget target, string route, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using (RunnerCallContext.EnterTelemetry(routed.Carried))
+            {
+                return target.Client.GetStreamingResponseAsync(
+                    routed.SendMessages,
+                    FleetVisionImages.StripToolsIfVision(target, routed.SendOptions),
+                    cancellationToken).GetAsyncEnumerator(cancellationToken);
+            }
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            _journal?.RecordError(_journal?.ActualNode ?? route, "stream setup", exception.Message);
+            throw;
+        }
+    }
+
+    private sealed record StreamRequest(IReadOnlyList<ChatMessage> Messages, string? Tier, string? Machine, PlanGateResult Gate);
+
+    private sealed record RoutedStream(
+        string Route,
+        StepToolActivity? StepRound,
+        RunnerCallContext.Telemetry? Carried,
+        IReadOnlyList<ChatMessage> SendMessages,
+        ChatOptions? SendOptions);
+
+    // Runs before the target is chosen: the messages, the runner values and the plan gate. The gate can approve a plan,
+    // so it is worked out once per request and routing and the tool filter must both see the same result.
+    private StreamRequest ReadStreamRequest(IEnumerable<ChatMessage> messages, ChatOptions? options)
+    {
+        IReadOnlyList<ChatMessage> messageList = PrepareMessages(messages);
+        _logger.LogInformation(
+            "Fleet request received: {MessageCount} messages, last role {LastRole}.",
+            messageList.Count,
+            messageList.Count > 0 ? messageList[^1].Role.ToString() : "none");
+
+        string? runnerTier = RunnerCallContext.Tier(options);
+        string? runnerMachine = RunnerCallContext.Machine(options);
+        PlanGateResult gate = runnerTier is null
+            ? PlanGate.Evaluate(_planModeService.Effective, messageList, _planStore)
+            : new PlanGateResult(PlanPhase.Off, null);
+        return new StreamRequest(messageList, runnerTier, runnerMachine, gate);
+    }
+
+    // Runs once the target is chosen: reads the runner values, applies plan mode, records the route and injects the context.
+    private RoutedStream RouteStreamRequest(StreamRequest request, FleetRouteTarget target, string routeReason, ChatOptions? options)
+    {
+        StepToolActivity? stepRound = RunnerCallContext.Activity(options);
+        string? runnerRole = RunnerCallContext.Role(options);
+        RunnerCallContext.Telemetry? carried = RunnerCallContext.TelemetryOf(options);
+        ChatOptions? strippedOptions = RunnerCallContext.Strip(options);
+
+        (IReadOnlyList<ChatMessage> sendMessages, ChatOptions? sendOptions) = FleetPlanModeInjection.ApplyPlanMode(request.Messages, strippedOptions, request.Gate, _readOnlyTools, _testFirst, _textTargets);
+        sendOptions = ForRole(runnerRole, sendOptions);
+        RecordRoute(target, request.Gate, request.Tier, routeReason);
+        sendMessages = StartAnswer(runnerRole, InjectContext(sendMessages, target.Node));
+        return new RoutedStream(target.Node.Name, stepRound, carried, sendMessages, sendOptions);
+    }
+
+    private ChatResponseUpdate GuardStreamUpdate(ChatResponseUpdate update, PlanGateResult gate, string route) =>
+        PlanGate.GuardCalls(
+            update,
+            gate,
+            _readOnlyTools,
+            tool => _logger.LogWarning(
+                "Plan mode blocked a call to {Tool} from {FleetNode} ({PlanPhase} phase).",
+                tool,
+                route,
+                gate.Phase));
+
+    private void RecordStreamFailure(Exception exception, string route, string outputText, int messageCount)
+    {
+        string failedNode = _journal?.ActualNode ?? route;
+        _journal?.RecordError(failedNode, "stream", exception.Message, outputText);
+        _logger.LogError(
+            exception,
+            "Fleet request to {FleetNode} failed mid-stream after {MessageCount} messages.",
+            failedNode,
+            messageCount);
+    }
+
+    private static string PartialAnswerNotice(string failedNode) =>
+        $"\n\n[Fleet stopped while {failedNode} was answering. The text above is partial, not a complete answer. Open Context for the error details, then retry.]";
+
+    // Records the timing and the full answer text once the stream has ended, and returns the node that served it.
+    private string RecordStreamedAnswer(StepToolActivity? stepRound, OllamaCallTiming? timing, string route, string outputText, int toolCallCount)
+    {
+        RecordTiming(stepRound, timing);
+        string servedBy = _journal?.ActualNode ?? route;
+        _journal?.RecordAssistantOutput(servedBy, outputText, toolCallCount);
+        return servedBy;
+    }
+
+    private void LogStreamCompleted(bool responseFailed, string servedBy) =>
+        _logger.LogInformation("Fleet request {CompletionState} via {FleetNode}.", responseFailed ? "stopped early" : "completed", servedBy);
 
     public object? GetService(Type serviceType, object? serviceKey = null)
     {
