@@ -60,6 +60,7 @@ export async function runToolRounds(run: TurnRun): Promise<RoundsEnd> {
 }
 
 // Posts one round. Returns the reply's stream, or null after the failure has been written to the chat.
+// No time limit on purpose: a turn can wait many minutes for a model, so this call does not use backendFetch's limit.
 async function postRound(run: TurnRun, runId: string, stopApprovals: () => void): Promise<ReplyBody | null> {
   let response: globalThis.Response;
   try {

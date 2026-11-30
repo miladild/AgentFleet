@@ -11,6 +11,7 @@ const { loadTranscript, saveSession } = require("../out/sessions.js");
 const { planAction, planReport, showPlanStatus } = require("../out/planApi.js");
 const { followPlan } = require("../out/planWatch.js");
 const { registerChatContinuation } = require("../out/chatContinuation.js");
+const { RunPlanTool } = require("../out/extension.js");
 
 const QUICK = 15000;
 const LONG = 60000;
@@ -133,6 +134,15 @@ test("the watch reports the timeout, then tries the plan list again after five s
   await flush();
   assert.equal(calls.length, 2, "the list was asked again");
   assert.equal(calls[1].url, `${BACKEND}/api/plans`);
+});
+
+test("preparing a run-plan call gives up after 15 seconds and says the plan is being sent", async () => {
+  const calls = serve();
+  const input = { title: "A plan", goal: "Do the thing", steps: [{ title: "Step one", verify: "npm test" }] };
+  const outcome = await endsAt(QUICK, new RunPlanTool().prepareInvocation({ input }));
+  assert.deepEqual(outcome, { value: { invocationMessage: "Sending the plan to Agent Fleet" } });
+  assert.equal(calls[0].method, "POST");
+  assert.equal(calls[0].url, `${BACKEND}/api/plans`);
 });
 
 test("continue a fleet chat: the chat list gives up after 15 seconds and says so", async () => {

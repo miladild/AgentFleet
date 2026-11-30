@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { backendBase,backendIsOnThisMachine,plansUrl } from "./backend";
+import { backendBase,backendFetch,backendIsOnThisMachine,plansUrl,QUICK_TIMEOUT_MS } from "./backend";
 import { canonicalJson,escapeMarkdown,inlineCode } from "./text";
 import { planAction,planReport,showPlanStatus } from "./planApi";
 import { followPlan,resumePlanWatches,watchPlanLive } from "./planWatch";
@@ -54,12 +54,15 @@ async function submitPlan(
   mode: { dryRun?: boolean; approve?: boolean },
   signal?: AbortSignal,
 ): Promise<{ ok: boolean; body: PlanSubmitResult }> {
-  const res = await fetch(plansUrl(), {
+  const init: RequestInit = {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ ...payload, ...mode }),
     signal,
-  });
+  };
+  // The dry run is a quick check made while VS Code prepares the call, so it gets the quick limit. The approve call
+  // (made in invoke, with the user's cancel signal) has no time limit of its own.
+  const res = mode.dryRun ? await backendFetch(plansUrl(), init, QUICK_TIMEOUT_MS) : await fetch(plansUrl(), init);
   const body = (await res.json().catch(() => ({ error: `Fleet backend returned HTTP ${res.status}.` }))) as PlanSubmitResult;
   return { ok: res.ok, body };
 }
@@ -85,7 +88,7 @@ function planConfirmation(payload: ReturnType<typeof planPayload>, machines?: st
 // prepared the call, or the plan had problems) is at most saved to wait for approval, never started.
 const confirmedPlans = new Set<string>();
 
-class RunPlanTool implements vscode.LanguageModelTool<PlanToolInput> {
+export class RunPlanTool implements vscode.LanguageModelTool<PlanToolInput> {
   async prepareInvocation(
     options: vscode.LanguageModelToolInvocationPrepareOptions<PlanToolInput>,
   ): Promise<vscode.PreparedToolInvocation> {
