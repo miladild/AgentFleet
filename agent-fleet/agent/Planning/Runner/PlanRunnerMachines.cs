@@ -49,10 +49,4 @@ internal sealed partial class PlanRunner
         CancellationToken cancellationToken,
         bool modelRoute = false) =>
         _machines.SelectRetryMachineAsync(plan, step, tier, cancellationToken, modelRoute);
-
-    private Task<string> SelectWorkspaceMachineAsync(PlanRecord plan, PlanStep step, string tier, CancellationToken cancellationToken) =>
-        _machines.SelectWorkspaceMachineAsync(plan, step, tier, cancellationToken);
-
-    private static bool IsWorkerSelectionTemporarilyUnavailable(string message) =>
-        MachineAssignment.IsWorkerSelectionTemporarilyUnavailable(message);
 }

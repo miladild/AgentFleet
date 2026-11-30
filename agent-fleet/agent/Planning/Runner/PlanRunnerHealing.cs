@@ -220,7 +220,7 @@ internal sealed partial class PlanRunner
         {
             string limit = $"The check of step {step.Id} was already changed {heals} times by the fleet, so it is not changed again.";
             Note(limit, "Limit");
-            return hard ? Park(plan, step, defect, limit) : new HealOutcome(HealKind.Continue);
+            return hard ? Park(step, defect, limit) : new HealOutcome(HealKind.Continue);
         }
 
         int audits = events.Count(runEvent => runEvent.Kind == RunEventKind.CheckAudit && runEvent.FailureClass == "Started");
@@ -258,14 +258,14 @@ internal sealed partial class PlanRunner
                     : $"The audit of the check could not run: {exception.Message}";
                 _logger.LogWarning(exception, "Plan {PlanId} step {StepId}: the check audit failed.", plan.Id, step.Id);
                 Note(unavailable, "Unavailable");
-                return hard ? Park(plan, step, defect, unavailable) : new HealOutcome(HealKind.Continue);
+                return hard ? Park(step, defect, unavailable) : new HealOutcome(HealKind.Continue);
             }
 
             if (CheckAudit.ProposalFrom(reply) is not { } proposed)
             {
                 if (refused is not null)
                 {
-                    return hard ? Park(plan, step, defect, refused) : new HealOutcome(HealKind.Continue);
+                    return hard ? Park(step, defect, refused) : new HealOutcome(HealKind.Continue);
                 }
 
                 string none = $"The audit found no defect in the check: {Summarize(reply.Text)}";
@@ -273,7 +273,7 @@ internal sealed partial class PlanRunner
 
                 // A check that can never finish cannot pass, whatever the auditor thinks of it.
                 return defect.Kind == CheckDefectKind.NeverFinishes
-                    ? Park(plan, step, defect, "The audit proposed no replacement.")
+                    ? Park(step, defect, "The audit proposed no replacement.")
                     : new HealOutcome(HealKind.Continue);
             }
 
@@ -290,7 +290,7 @@ internal sealed partial class PlanRunner
             {
                 string ask = $"The fleet proposes changing the check from `{original}` to `{proposed.Check}` ({proposed.Why}). This plan is set to ask first, so the step waits.";
                 Note(ask, "Asked");
-                return Park(plan, step, defect, ask + " Approve the plan again with \"Broken checks: fix automatically\" to let the fleet apply it, change the check yourself, or skip the step.", asked: true);
+                return Park(step, defect, ask + " Approve the plan again with \"Broken checks: fix automatically\" to let the fleet apply it, change the check yourself, or skip the step.", asked: true);
             }
 
             _store.Update(plan.Id, current => FleetPlanStoreSteps.With(current, step.Id, planStep => planStep with
@@ -305,10 +305,10 @@ internal sealed partial class PlanRunner
             return new HealOutcome(HealKind.Healed);
         }
 
-        return hard ? Park(plan, step, defect, refused ?? "The audit proposed no usable replacement.") : new HealOutcome(HealKind.Continue);
+        return hard ? Park(step, defect, refused ?? "The audit proposed no usable replacement.") : new HealOutcome(HealKind.Continue);
     }
 
-    private static HealOutcome Park(PlanRecord plan, PlanStep step, CheckDefect defect, string detail, bool asked = false)
+    private static HealOutcome Park(PlanStep step, CheckDefect defect, string detail, bool asked = false)
     {
         // A step set to ask first is waiting for an answer, not stuck.
         string reason = asked
@@ -337,7 +337,7 @@ internal sealed partial class PlanRunner
             HealOutcome outcome = await HealCheckAsync(plan, step, null, step.Tier, null, null, null, step.Machine, defect, null, null, cancellationToken);
             if (outcome.Kind != HealKind.Healed)
             {
-                ParkForCheck(plan, step, outcome.Reason ?? Park(plan, step, defect, "No replacement was proposed.").Reason!);
+                ParkForCheck(plan, step, outcome.Reason ?? Park(step, defect, "No replacement was proposed.").Reason!);
             }
         }
     }

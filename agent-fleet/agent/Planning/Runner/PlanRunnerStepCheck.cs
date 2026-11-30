@@ -50,12 +50,12 @@ internal sealed partial class PlanRunner
             checkClock.Start();
             CheckRun run = model.Workspace is null
                 ? await RunCheckWithRepairsAsync(plan, step, attempt, tier, rung, round, model, cancellationToken)
-                : await RunWithReconnectsAsync(
+                : await _machines.RunWithReconnectsAsync(
                     model.Workspace,
                     token => RunCheckWithRepairsAsync(plan, step, attempt, tier, rung, round, model, token),
                     "running the check", cancellationToken, cancellationToken,
                     plan, step, attempt, tier,
-                    (exception, token) => IsWorkerCheckTransportFailureAsync(exception, model.Workspace, token));
+                    (exception, token) => MachineAssignment.IsWorkerCheckTransportFailureAsync(exception, model.Workspace, token));
             checkClock.Stop();
             await RemoveCheckLeftoversAsync(plan, step, leftoversBefore, attempt, tier, model, rung, round, cancellationToken);
             result = run.Result;

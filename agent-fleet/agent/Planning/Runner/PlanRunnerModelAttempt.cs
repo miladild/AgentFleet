@@ -66,7 +66,7 @@ internal sealed partial class PlanRunner
         {
             try
             {
-                machine = await SelectWorkspaceMachineAsync(plan, step, tier, cancellationToken);
+                machine = await _machines.SelectWorkspaceMachineAsync(plan, step, tier, cancellationToken);
             }
             catch (InvalidOperationException exception) when (exception.Message.StartsWith("Worker workspace unavailable:", StringComparison.OrdinalIgnoreCase))
             {
@@ -74,7 +74,7 @@ internal sealed partial class PlanRunner
                     rung: conversation.Rung, round: conversation.Round);
                 return new ModelAttemptResult(step.Id, string.Empty, exception.Message, ShouldVerify: false,
                     WorkspaceFailure: exception.Message,
-                    ReroutableWorkspaceFailure: IsWorkerSelectionTemporarilyUnavailable(exception.Message),
+                    ReroutableWorkspaceFailure: MachineAssignment.IsWorkerSelectionTemporarilyUnavailable(exception.Message),
                     Session: conversation.Session);
             }
         }

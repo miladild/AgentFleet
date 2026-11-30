@@ -11,8 +11,6 @@ internal sealed class ModelStallWatch(TimeSpan limit, TimeSpan grace)
 {
     private long _lastProgress = Stopwatch.GetTimestamp();
 
-    public TimeSpan Limit => limit;
-
     public void Progress() => Interlocked.Exchange(ref _lastProgress, Stopwatch.GetTimestamp());
 
     /// <summary>

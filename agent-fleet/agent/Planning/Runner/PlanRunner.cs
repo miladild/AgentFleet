@@ -207,7 +207,7 @@ internal sealed partial class PlanRunner
         _stuckGuard = new StuckStepGuard(_harness);
         _roundsPerRung = Math.Max(1, options.RoundsPerRung);
         _stepClock = options.StepClock is { } clock && clock > TimeSpan.Zero ? clock : DefaultStepClock;
-        _transientDelay = transientDelay ?? DefaultTransientDelay;
+        _transientDelay = transientDelay ?? MachineAssignment.DefaultTransientDelay;
         _delayAsync = delayAsync ?? Task.Delay;
         _utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
         _sleepGuard = sleepGuard ?? NoSleepGuard.Instance;

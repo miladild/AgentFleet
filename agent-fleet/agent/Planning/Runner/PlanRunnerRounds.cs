@@ -372,17 +372,9 @@ internal sealed partial class PlanRunner
     internal static string BuildPrompt(
         PlanRecord plan,
         PlanStep step,
-        int attempt,
-        string? lastFailure,
-        string? fileContext = null,
         bool parallelGroup = false,
-        bool durableContext = false,
-        string? retryRoute = null,
         bool workerWorkspace = false,
-        string? workerMachine = null,
-        string? workerPlatform = null,
-        string? brief = null,
-        bool stepGuidance = false)
+        string? workerMachine = null)
     {
         return PlanStepPromptParts.Create(plan, step, parallelGroup, workerWorkspace, workerMachine).Text;
     }
