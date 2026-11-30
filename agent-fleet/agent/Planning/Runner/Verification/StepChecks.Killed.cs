@@ -6,7 +6,7 @@ namespace AgentFleet;
 /// a killed check printed failing tests, the same command is run once more with the runner told to exit when the tests are done,
 /// so the errors print and the next round can fix them.
 /// </summary>
-internal sealed partial class PlanRunner
+internal sealed partial class StepChecks
 {
     /// <summary>
     /// What the check's command prints when run again with the runner forced to exit, for a check that was killed after it printed
@@ -65,7 +65,7 @@ internal sealed partial class PlanRunner
             // sync that follows a check in the try block, so the files are synced here, as after any other check.
             try
             {
-                await SyncCheckedWorkspaceAsync(plan, step, attempt, tier, model, workspace, cancellationToken);
+                await _machines.SyncCheckedWorkspaceAsync(plan, step, attempt, tier, model.Machine, model.ModelNode, workspace, cancellationToken);
             }
             catch (Exception syncException) when (syncException is not OperationCanceledException)
             {
@@ -81,5 +81,33 @@ internal sealed partial class PlanRunner
         }
 
         return (failure, timedOutCheck);
+    }
+
+    private const string InfiniteLoopSentence = "A program or test that never ends is usually an infinite loop " +
+        "(for example while (true) without a limit) or a wait that never completes. Make it finish.";
+
+    private const string TestRunHint = "The test run did not end. A test that starts a server, a timer or a connection must close it in a finally block " +
+        "(or an after hook): when an assertion fails before the close, the open handle keeps the process alive and hides the failure. " +
+        "Close everything in finally, then fix the failing assertion shown above.";
+
+    // The failure of a check whose command was killed at the timeout. What it printed before the kill is the evidence: a test run
+    // prints its failing assertion before the process hangs, and the retry cannot see that unless the failure carries it.
+    internal static string TimedOutCheckFailure(TimeSpan timeout, string? partialOutput, string? projectRoot, string? rerunOutput = null)
+    {
+        string failure = $"Error: command exceeded the {timeout.TotalSeconds:0}s timeout and was killed.\n\n";
+        if (string.IsNullOrWhiteSpace(partialOutput)) return failure + "The check never finished. " + InfiniteLoopSentence;
+
+        string printed = "\n\n--- output before it was killed ---\n" +
+            PlanTools.ShortenCheckOutput(FailureLocation.ProjectRelative(partialOutput, projectRoot));
+        if (PlanFailure.IsTestRunOutput(partialOutput))
+        {
+            string again = string.IsNullOrWhiteSpace(rerunOutput)
+                ? string.Empty
+                : "\n\n--- the same command run again with the test runner forced to exit, so the errors print ---\n" +
+                  PlanTools.ShortenCheckOutput(FailureLocation.ProjectRelative(rerunOutput, projectRoot));
+            return failure + "The check never finished." + printed + again + "\n\n" + TestRunHint;
+        }
+
+        return failure + "The check never finished. " + InfiniteLoopSentence + printed;
     }
 }

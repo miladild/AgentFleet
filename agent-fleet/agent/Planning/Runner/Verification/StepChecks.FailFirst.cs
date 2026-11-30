@@ -1,7 +1,7 @@
 namespace AgentFleet;
 
 // Running a step's new tests against the code from before the step.
-internal sealed partial class PlanRunner
+internal sealed partial class StepChecks
 {
     /// <summary>Whether the step's new tests fail on the code as it was before the step; null when that is not asked.</summary>
     private async Task<FailFirstResult?> CheckFailFirstAsync(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model,

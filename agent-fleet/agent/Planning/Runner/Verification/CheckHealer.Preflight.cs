@@ -1,0 +1,28 @@
+namespace AgentFleet;
+
+internal sealed partial class CheckHealer
+{
+    /// <summary>
+    /// Before a step starts: a check that can never finish is healed, or the step is parked with the reason, instead of
+    /// spending every attempt on a step that cannot pass. Replaces the older rule that always stopped such a plan.
+    /// </summary>
+    internal async Task PreflightChecksAsync(string planId, IReadOnlyList<int> stepIds, CancellationToken cancellationToken)
+    {
+        foreach (int stepId in stepIds)
+        {
+            PlanRecord plan = _store.Get(planId)!;
+            PlanStep? step = plan.Steps.FirstOrDefault(candidate => candidate.Id == stepId);
+            if (step is null || _options.IsTestsStep(step) || step.Status != StepStatus.Pending || string.IsNullOrWhiteSpace(step.Verify) ||
+                CheckDefects.FromCommand(step.Verify, plan.WorkingDirectory) is not { } defect)
+            {
+                continue;
+            }
+
+            HealOutcome outcome = await HealCheckAsync(plan, step, null, step.Tier, null, null, null, step.Machine, defect, null, null, cancellationToken);
+            if (outcome.Kind != HealKind.Healed)
+            {
+                _parking.ParkForCheck(plan, step, outcome.Reason ?? Park(step, defect, "No replacement was proposed.").Reason!);
+            }
+        }
+    }
+}

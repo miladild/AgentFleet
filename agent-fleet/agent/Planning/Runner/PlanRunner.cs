@@ -106,8 +106,14 @@ internal sealed partial class PlanRunner
     private readonly FrozenTestKeeper _frozenTests;
     // Classifies each round and writes the classification into the run log (see RoundRecorder).
     private readonly RoundRecorder _rounds;
+    // Runs a step's check, with its fail-first check and its killed-check handling (see StepChecks).
+    private readonly StepChecks _checks;
+    // Heals a check that cannot run or finish, and preflights the checks before a step (see CheckHealer).
+    private readonly CheckHealer _healer;
     // Whether a passed check proves anything, and why not (see UnverifiedPass).
     private readonly UnverifiedPass _unverified;
+    // Repairs what the machine lacks: the environment doctor's install and a worker's dependencies (see EnvironmentRepairer).
+    private readonly EnvironmentRepairer _environment;
 
     /// <summary>
     /// The runner. <paramref name="options"/> holds its plain settings (attempt timeout, repair rounds, step clock, switches,
@@ -145,6 +151,10 @@ internal sealed partial class PlanRunner
         _frozenTests = new FrozenTestKeeper(_store, _tools, _logger, _options);
         _rounds = new RoundRecorder(store, _services.Fleet);
         _unverified = new UnverifiedPass(store);
+        _healer = new CheckHealer(_store, _agent, _logger, _options, _services, _parking);
+        _environment = new EnvironmentRepairer(_store, _tools, _options);
+        _checks = new StepChecks(_store, _tools, _logger, _options, _services, _baselines, _unverified, _machines, _acceptance,
+            _typecheck, _frozenTests, _healer, _environment, _startingState);
     }
 
     public void Enqueue(string planId) => _queue.Enqueue(planId);
@@ -348,7 +358,7 @@ internal sealed partial class PlanRunner
                 return false;
             }
 
-            await PreflightChecksAsync(planId, [step.Id], runCancellation.Token);
+            await _healer.PreflightChecksAsync(planId, [step.Id], runCancellation.Token);
             current = _store.Get(planId)!;
             step = current.Steps.First(candidate => candidate.Id == step.Id);
             if (step.Status != StepStatus.Pending)

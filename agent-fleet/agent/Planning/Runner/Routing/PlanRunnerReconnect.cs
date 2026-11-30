@@ -7,11 +7,6 @@ internal sealed partial class PlanRunner
     private static bool IsWorkerTransportFailure(Exception? exception) =>
         MachineAssignment.IsWorkerTransportFailure(exception);
 
-    // The worker project's files go back to the hub after a check, whether it passed or failed (or was killed).
-    private Task SyncCheckedWorkspaceAsync(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model,
-        IWorkerWorkspaceSession workspace, CancellationToken cancellationToken) =>
-        _machines.SyncCheckedWorkspaceAsync(plan, step, attempt, tier, model.Machine, model.ModelNode, workspace, cancellationToken);
-
     internal Task SyncToHubWithReconnectAsync(IWorkerWorkspaceSession worker, CancellationToken cancellationToken) =>
         _machines.SyncToHubWithReconnectAsync(worker, cancellationToken);
 

@@ -141,7 +141,7 @@ public sealed partial class PlanRunnerTests
     [Fact]
     public void A_killed_test_run_shows_the_errors_the_forced_exit_rerun_printed()
     {
-        string failure = PlanRunner.TimedOutCheckFailure(TimeSpan.FromSeconds(120), "✖ create an alert (4 ms)\n",
+        string failure = StepChecks.TimedOutCheckFailure(TimeSpan.FromSeconds(120), "✖ create an alert (4 ms)\n",
             null, "✖ create an alert (4 ms)\n  TypeError: fetch failed\n");
 
         Assert.Contains("--- the same command run again with the test runner forced to exit, so the errors print ---\n", failure, StringComparison.Ordinal);

@@ -110,7 +110,7 @@ internal sealed partial class PlanRunner
                 .ToList();
             if (group.Count > 1)
             {
-                await PreflightChecksAsync(planId, group.Select(candidate => candidate.Id).ToList(), cancellationToken);
+                await _healer.PreflightChecksAsync(planId, group.Select(candidate => candidate.Id).ToList(), cancellationToken);
                 current = _store.Get(planId)!;
                 group = group
                     .Select(member => current.Steps.First(candidate => candidate.Id == member.Id))

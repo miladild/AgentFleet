@@ -19,7 +19,7 @@ internal sealed partial class PlanRunner
             _routing.FailedWorkspaces.Clear();
             List<string> restoredNow = [];
             bool isFinalValidation = !_runner._options.IsTestsStep(_step) && _step.Id == _plan.Steps.Max(candidate => candidate.Id);
-            CheckedRound checkedRound = await _runner.CheckRoundAsync(_plan, _step, start.Attempt, start.Tier, model, _ladder.Rung, start.Round,
+            CheckedRound checkedRound = await _runner._checks.CheckRoundAsync(_plan, _step, start.Attempt, start.Tier, model, _ladder.Rung, start.Round,
                 isFinalValidation, restoredNow, _cancellationToken);
             (_plan, _step) = (checkedRound.Plan, checkedRound.Step);
             return new RoundCheck(checkedRound, isFinalValidation, restoredNow);

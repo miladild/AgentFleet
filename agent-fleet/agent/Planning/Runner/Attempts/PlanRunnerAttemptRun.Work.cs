@@ -41,7 +41,7 @@ internal sealed partial class PlanRunner
                 _runner._store.AddEvent(_plan.Id, _step.Id, _attempt, ToolLoggedEvent, _tier, _machine,
                     "Tool calls of this round are logged from here on, so a restart can tell whether the round changed anything.",
                     modelNode: _modelMachine, workspaceNode: _machine);
-                await _runner.PrepareWorkerDependenciesAsync(_plan, _step, _attempt, _tier, _conversation.Rung, _conversation.Round, _machine!,
+                await _runner._environment.PrepareWorkerDependenciesAsync(_plan, _step, _attempt, _tier, _conversation.Rung, _conversation.Round, _machine!,
                     _modelMachine, _worker, _attemptCancellation.Token);
                 _editCheck = _conversation.Rewrite ? null : _runner.CreateEditCheck(_plan, _step, _worker);
             }

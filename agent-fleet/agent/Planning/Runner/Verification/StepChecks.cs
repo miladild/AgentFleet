@@ -3,18 +3,60 @@ using System.Diagnostics;
 namespace AgentFleet;
 
 // Running a step's check on what one round did.
-internal sealed partial class PlanRunner
+internal sealed partial class StepChecks
 {
-    /// <summary>What running the check of one round gave. Step and Plan are new when the check itself was repaired.</summary>
-    private sealed record CheckedRound(StepCompletion Result, StepCompletion? CheckResult, string? Note, string? ParkReason,
-        FailFirstResult? FailFirst, StepAcceptance.FinalCheckFailure? FinalCheck, string? TypecheckNote, bool TimedOut, double Seconds,
-        PlanRecord Plan, PlanStep Step);
+    private readonly FleetPlanStore _store;
+    private readonly PlanTools _tools;
+    private readonly ILogger _logger;
+    private readonly PlanRunnerOptions _options;
+    private readonly PlanRunnerServices _services;
+    private readonly StepBaselines _baselines;
+    private readonly UnverifiedPass _unverified;
+    private readonly MachineAssignment _machines;
+    private readonly StepAcceptance _acceptance;
+    private readonly TypecheckAdvisor _typecheck;
+    private readonly FrozenTestKeeper _frozenTests;
+    private readonly CheckHealer _healer;
+    private readonly EnvironmentRepairer _environment;
+    private readonly StepStartingState _startingState;
+
+    public StepChecks(
+        FleetPlanStore store,
+        PlanTools tools,
+        ILogger logger,
+        PlanRunnerOptions options,
+        PlanRunnerServices services,
+        StepBaselines baselines,
+        UnverifiedPass unverified,
+        MachineAssignment machines,
+        StepAcceptance acceptance,
+        TypecheckAdvisor typecheck,
+        FrozenTestKeeper frozenTests,
+        CheckHealer healer,
+        EnvironmentRepairer environment,
+        StepStartingState startingState)
+    {
+        _store = store;
+        _tools = tools;
+        _logger = logger;
+        _options = options;
+        _services = services;
+        _baselines = baselines;
+        _unverified = unverified;
+        _machines = machines;
+        _acceptance = acceptance;
+        _typecheck = typecheck;
+        _frozenTests = frozenTests;
+        _healer = healer;
+        _environment = environment;
+        _startingState = startingState;
+    }
 
     /// <summary>
     /// Runs the step's check on what a round did, in the workspace the round ran in, and gives that workspace up: the
     /// frozen tests are put back first, the work is synced to the hub afterwards, and a check that throws is a failure.
     /// </summary>
-    private async Task<CheckedRound> CheckRoundAsync(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model,
+    internal async Task<CheckedRound> CheckRoundAsync(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model,
         int rung, int round, bool isFinalValidation, List<string> restoredNow, CancellationToken cancellationToken)
     {
         StepCompletion result;
@@ -90,7 +132,7 @@ internal sealed partial class PlanRunner
 
             if (model.Workspace is not null)
             {
-                await SyncCheckedWorkspaceAsync(plan, step, attempt, tier, model, model.Workspace, cancellationToken);
+                await _machines.SyncCheckedWorkspaceAsync(plan, step, attempt, tier, model.Machine, model.ModelNode, model.Workspace, cancellationToken);
 
                 failFirst = await CheckFailFirstAsync(plan, step, attempt, tier, model, model.Workspace, isFinalValidation, result, cancellationToken);
             }
