@@ -69,8 +69,8 @@ internal sealed partial class PlanRunner
         int? answerWindow = ContextWindowOf(modelMachine ?? machine, tier);
         return continuing || conversation.BriefIsPacket || lastFailure is not null && SmallWindow(answerWindow)
             ? string.Empty
-            : await LoadStepFileContextAsync(plan, step,
-                MachineProfile.StepFileCharacterBudget(answerWindow, MaxStepContextCharacters),
+            : await StepFileContext.LoadAsync(plan, step,
+                MachineProfile.StepFileCharacterBudget(answerWindow, StepFileContext.MaxStepContextCharacters),
                 cancellationToken);
     }
 
