@@ -14,7 +14,7 @@ internal sealed class ChatRecoveryNoteClient(IChatClient inner, FleetContextJour
     private IEnumerable<ChatMessage> Prepare(IEnumerable<ChatMessage> messages, ChatOptions? options)
     {
         ChatMessage[] transcript = messages.ToArray();
-        if (!enabled || journal.Current is not { } identity || options?.AdditionalProperties?.ContainsKey(FleetRoutingChatClient.RunnerTierKey) == true)
+        if (!enabled || journal.Current is not { } identity || RunnerCallContext.IsRunnerCall(options))
         {
             return transcript;
         }

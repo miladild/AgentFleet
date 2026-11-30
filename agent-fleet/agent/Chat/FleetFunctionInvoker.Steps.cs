@@ -23,8 +23,8 @@ internal sealed partial class FleetFunctionInvoker
             command = gitArguments?.ToString();
 
         counter?.Record(toolName, toolName == "run_command" ? forcedExitCommand ?? command : null);
-        bool webOffered = FleetRoutingChatClient.WebOffered(context.Options);
-        string? refusal = PlanRunnerToolPolicy.Refusal(toolName, command, FleetRoutingChatClient.RunnerRole(context.Options), webOffered);
+        bool webOffered = RunnerCallContext.WebOffered(context.Options);
+        string? refusal = PlanRunnerToolPolicy.Refusal(toolName, command, RunnerCallContext.Role(context.Options), webOffered);
         if (refusal is null && webOffered && PlanRunnerToolPolicy.IsWebLookup(toolName))
         {
             // What leaves the LAN is logged: the query or the URL.
@@ -46,7 +46,7 @@ internal sealed partial class FleetFunctionInvoker
         // Only a run_command carries a command text for the file guard to read.
         string? command = toolName == "run_command" && context.Arguments.TryGetValue("command", out object? commandValue) ? commandValue?.ToString() : null;
         // A denial from the file guard goes back as the tool's result and the round goes on (the model can do something else).
-        if ((harness ?? DefaultHarness).EnableFileGuard && (FleetRoutingChatClient.RunnerRole(context.Options) is null or PlanRunnerToolPolicy.TestWriterRole) &&
+        if ((harness ?? DefaultHarness).EnableFileGuard && (RunnerCallContext.Role(context.Options) is null or PlanRunnerToolPolicy.TestWriterRole) &&
             GuardDenial(context, toolName, command) is { } denial)
         {
             RecordToolCall(context, toolName, denial, isError: true);
@@ -56,7 +56,7 @@ internal sealed partial class FleetFunctionInvoker
         // A whole-file write to a test file that registers no tests is refused the same way: nothing is written and the round goes on.
         if (toolName == "write_file" &&
             PlanRunnerToolPolicy.UnregisteredTestFileRefusal(toolName, ArgumentText(context.Arguments, "path"), ArgumentText(context.Arguments, "content"),
-                FleetRoutingChatClient.RunnerRole(context.Options)) is { } testFileRefusal)
+                RunnerCallContext.Role(context.Options)) is { } testFileRefusal)
         {
             RecordToolCall(context, toolName, testFileRefusal, isError: true);
             return (testFileRefusal, "refused");

@@ -67,8 +67,7 @@ internal sealed partial class FleetFunctionInvoker(
     // The counter of a repair round when the read budget is on, or null.
     private StepToolActivity? RepairRound(FunctionInvocationContext context) =>
         (harness ?? DefaultHarness).EnableBudgetFilter &&
-        context.Options?.AdditionalProperties?.TryGetValue(StepToolActivity.Key, out object? activity) == true &&
-        activity is StepToolActivity { RepairRound: true } round
+        RunnerCallContext.Activity(context.Options) is { RepairRound: true } round
             ? round
             : null;
 
@@ -107,7 +106,7 @@ internal sealed partial class FleetFunctionInvoker(
     {
         string toolName = context.Function.Name;
         // The plan runner is the executor: its requests carry the runner key and are exempt.
-        bool fromRunner = context.Options?.AdditionalProperties?.ContainsKey(FleetRoutingChatClient.RunnerTierKey) == true;
+        bool fromRunner = RunnerCallContext.IsRunnerCall(context.Options);
 
         // The checks below run in this order, and that order is part of the safety behaviour. A refusal returned by a check ends the
         // whole call at once: the refusal is the tool's result, and the turn goes on unless the check also ends it.
@@ -173,7 +172,7 @@ internal sealed partial class FleetFunctionInvoker(
     }
 
     private static StepToolActivity? ActivityOf(FunctionInvocationContext context) =>
-        context.Options?.AdditionalProperties?.TryGetValue(StepToolActivity.Key, out object? activity) == true ? activity as StepToolActivity : null;
+        RunnerCallContext.Activity(context.Options);
 
     // What the stuck-step guard makes of a test command's result. A command the runner killed at its time limit says so at the start
     // of its result (on a worker it is the exception that was turned into one), and the exit code is the result's leading line.

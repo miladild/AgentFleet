@@ -116,30 +116,7 @@ internal sealed class FleetStepSession(AIAgent agent, string? role = null) : ISt
         int? answerCap = _answerCap;
         _answerCap = null;
         _session ??= await _agent.CreateSessionAsync(cancellationToken);
-        var properties = new AdditionalPropertiesDictionary { [FleetRoutingChatClient.RunnerTierKey] = tier };
-        if (_activity is not null)
-        {
-            properties[StepToolActivity.Key] = _activity;
-        }
-        if (!string.IsNullOrWhiteSpace(machine))
-        {
-            properties[FleetRoutingChatClient.RunnerMachineKey] = machine;
-        }
-
-        if (!string.IsNullOrWhiteSpace(role))
-        {
-            properties[FleetRoutingChatClient.RunnerRoleKey] = role;
-        }
-
-        if (_offerDispute && string.IsNullOrWhiteSpace(role))
-        {
-            properties[FleetRoutingChatClient.RunnerDisputeKey] = true;
-        }
-
-        if (_offerWebLookup && string.IsNullOrWhiteSpace(role))
-        {
-            properties[FleetRoutingChatClient.RunnerWebKey] = true;
-        }
+        AdditionalPropertiesDictionary properties = RunnerCallContext.Write(tier, machine, role, _offerDispute, _offerWebLookup, _activity);
 
         var options = new ChatClientAgentRunOptions(new ChatOptions
         {

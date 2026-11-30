@@ -37,15 +37,15 @@ internal static class FleetHarness
             .Use(inner => new DynamicToolsChatClient(inner, toolRegistry, (messages, options, toolName) =>
                 PlanRunnerToolPolicy.Offers(
                     toolName,
-                    fromRunner: options?.AdditionalProperties?.ContainsKey(FleetRoutingChatClient.RunnerTierKey) == true,
-                    role: FleetRoutingChatClient.RunnerRole(options),
-                    disputeOffered: FleetRoutingChatClient.DisputeOffered(options),
-                    webOffered: FleetRoutingChatClient.WebOffered(options)) &&
+                    fromRunner: RunnerCallContext.IsRunnerCall(options),
+                    role: RunnerCallContext.Role(options),
+                    disputeOffered: RunnerCallContext.DisputeOffered(options),
+                    webOffered: RunnerCallContext.WebOffered(options)) &&
                 ContextTools.ShouldOffer(
                     toolName,
                     hasContext: journal.Current is not null,
                     planModeOn: planModeService.Effective,
-                    fromPlanRunner: options?.AdditionalProperties?.ContainsKey(FleetRoutingChatClient.RunnerTierKey) == true,
+                    fromPlanRunner: RunnerCallContext.IsRunnerCall(options),
                     lastUserText: messages.LastOrDefault(message => message.Role == ChatRole.User)?.Text)))
             .UseFunctionInvocation(loggerFactory, invocation =>
             {

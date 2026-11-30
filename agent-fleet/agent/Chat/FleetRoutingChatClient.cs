@@ -94,17 +94,17 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
         CancellationToken cancellationToken = default)
     {
         IReadOnlyList<ChatMessage> messageList = PrepareMessages(messages);
-        string? runnerTier = RunnerTier(options);
-        string? runnerMachine = RunnerMachine(options);
+        string? runnerTier = RunnerCallContext.Tier(options);
+        string? runnerMachine = RunnerCallContext.Machine(options);
         PlanGateResult gate = runnerTier is null
             ? PlanGate.Evaluate(_planModeService.Effective, messageList, _planStore)
             : new PlanGateResult(PlanPhase.Off, null);
         // Non-streaming path isn't used by the AG-UI chat flow today, so it doesn't get
         // the "answered by" footer that GetStreamingResponseAsync appends.
         (FleetRouteTarget target, string routeReason) = await SelectTargetWithJournalAsync(messageList, gate, runnerTier, runnerMachine, cancellationToken);
-        StepToolActivity? stepRound = StepRound(options);
-        string? runnerRole = RunnerRole(options);
-        options = StripRunnerKey(options);
+        StepToolActivity? stepRound = RunnerCallContext.Activity(options);
+        string? runnerRole = RunnerCallContext.Role(options);
+        options = RunnerCallContext.Strip(options);
         (IReadOnlyList<ChatMessage> sendMessages, ChatOptions? sendOptions) = FleetPlanModeInjection.ApplyPlanMode(messageList, options, gate, _readOnlyTools, _testFirst, _textTargets);
         sendOptions = ForRole(runnerRole, sendOptions);
         RecordRoute(target, gate, runnerTier, routeReason);
@@ -147,17 +147,17 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
 
         // Worked out once per request: it can approve a plan (an approval word from the user), so
         // routing and the tool filter must both see the same result.
-        string? runnerTier = RunnerTier(options);
-        string? runnerMachine = RunnerMachine(options);
+        string? runnerTier = RunnerCallContext.Tier(options);
+        string? runnerMachine = RunnerCallContext.Machine(options);
         PlanGateResult gate = runnerTier is null
             ? PlanGate.Evaluate(_planModeService.Effective, messageList, _planStore)
             : new PlanGateResult(PlanPhase.Off, null);
         (FleetRouteTarget target, string routeReason) = await SelectTargetWithJournalAsync(messageList, gate, runnerTier, runnerMachine, cancellationToken);
         string route = target.Node.Name;
-        StepToolActivity? stepRound = StepRound(options);
+        StepToolActivity? stepRound = RunnerCallContext.Activity(options);
         OllamaCallTiming? timing = null;
-        string? runnerRole = RunnerRole(options);
-        options = StripRunnerKey(options);
+        string? runnerRole = RunnerCallContext.Role(options);
+        options = RunnerCallContext.Strip(options);
 
         (IReadOnlyList<ChatMessage> sendMessages, ChatOptions? sendOptions) = FleetPlanModeInjection.ApplyPlanMode(messageList, options, gate, _readOnlyTools, _testFirst, _textTargets);
         sendOptions = ForRole(runnerRole, sendOptions);
@@ -300,71 +300,12 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
         return ContextInjection.Apply(messages, injection);
     }
 
-    private static string? RunnerTier(ChatOptions? options) =>
-        options?.AdditionalProperties is { } properties &&
-        properties.TryGetValue(RunnerTierKey, out object? value) &&
-        value is string tier
-            ? tier
-            : null;
-
-    private static string? RunnerMachine(ChatOptions? options) =>
-        options?.AdditionalProperties is { } properties &&
-        properties.TryGetValue(RunnerMachineKey, out object? value) &&
-        value is string machine &&
-        !string.IsNullOrWhiteSpace(machine)
-            ? machine
-            : null;
-
-    internal static string? RunnerRole(ChatOptions? options) =>
-        options?.AdditionalProperties is { } properties &&
-        properties.TryGetValue(RunnerRoleKey, out object? value) &&
-        value is string role &&
-        !string.IsNullOrWhiteSpace(role)
-            ? role
-            : null;
-
-    internal static bool WebOffered(ChatOptions? options) =>
-        options?.AdditionalProperties is { } properties &&
-        properties.TryGetValue(RunnerWebKey, out object? value) &&
-        value is true;
-
-    internal static bool DisputeOffered(ChatOptions? options) =>
-        options?.AdditionalProperties is { } properties &&
-        properties.TryGetValue(RunnerDisputeKey, out object? value) &&
-        value is true;
-
-    // The plan step's round, if this call is part of one: it adds up what Ollama reports for each call (see StepToolActivity.DescribeModelCalls).
-    // Read here because the key is taken off the options before the node sees them.
-    private static StepToolActivity? StepRound(ChatOptions? options) =>
-        options?.AdditionalProperties?.TryGetValue(StepToolActivity.Key, out object? activity) == true ? activity as StepToolActivity : null;
-
     private static void RecordTiming(StepToolActivity? stepRound, OllamaCallTiming? timing)
     {
         if (stepRound is not null && timing is { } reported)
         {
             stepRound.RecordModelCall(reported);
         }
-    }
-
-    // The key is for this class only; do not pass it on to the model's API.
-    private static ChatOptions? StripRunnerKey(ChatOptions? options)
-    {
-        if (options?.AdditionalProperties is null ||
-            (!options.AdditionalProperties.ContainsKey(RunnerTierKey) && !options.AdditionalProperties.ContainsKey(RunnerMachineKey) &&
-             !options.AdditionalProperties.ContainsKey(RunnerRoleKey) && !options.AdditionalProperties.ContainsKey(RunnerDisputeKey) &&
-             !options.AdditionalProperties.ContainsKey(RunnerWebKey) && !options.AdditionalProperties.ContainsKey(StepToolActivity.Key)))
-        {
-            return options;
-        }
-
-        ChatOptions cleaned = options.Clone();
-        cleaned.AdditionalProperties!.Remove(RunnerTierKey);
-        cleaned.AdditionalProperties.Remove(RunnerMachineKey);
-        cleaned.AdditionalProperties.Remove(RunnerRoleKey);
-        cleaned.AdditionalProperties.Remove(RunnerDisputeKey);
-        cleaned.AdditionalProperties.Remove(RunnerWebKey);
-        cleaned.AdditionalProperties.Remove(StepToolActivity.Key);
-        return cleaned;
     }
 
     private IReadOnlyList<ChatMessage> PrepareMessages(IEnumerable<ChatMessage> messages)
