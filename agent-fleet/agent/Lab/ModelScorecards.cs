@@ -29,117 +29,139 @@ internal static class ModelScorecards
 {
     public static ModelScorecardsResult Build(IReadOnlyList<PlanRecord> plans, DateTimeOffset sinceUtc, DateTimeOffset? untilUtc = null)
     {
-        var models = new Dictionary<ModelKey, Counts>();
-        var unattributedParks = new Dictionary<string, int>(StringComparer.Ordinal);
-        var infrastructureByNode = new Dictionary<string, int>(StringComparer.Ordinal);
-        var unknownByNode = new Dictionary<string, int>(StringComparer.Ordinal);
-        var skippedByNode = new Dictionary<string, int>(StringComparer.Ordinal);
-        int infrastructureRounds = 0;
-        int unknownRounds = 0;
-        int skippedButCountedDone = 0;
-        int truncatedPlans = plans.Count(plan => (plan.Events?.Count ?? 0) >= FleetPlanStore.MaxEvents);
+        var tally = new BuildTally
+        {
+            TruncatedPlans = plans.Count(plan => (plan.Events?.Count ?? 0) >= FleetPlanStore.MaxEvents),
+        };
 
         foreach (PlanRecord plan in plans)
         {
             PlanRunEvent[] events = [.. plan.Events ?? []];
-            foreach (PlanRunEvent round in events.Where(runEvent => runEvent.Kind == RunEventKind.RoundClassified && InWindow(runEvent.AtUtc, sinceUtc, untilUtc)))
-            {
-                if (string.Equals(round.FailureClass, nameof(FailureClass.Infra), StringComparison.Ordinal))
-                {
-                    infrastructureRounds++;
-                    Increment(infrastructureByNode, NodeName(round.ModelNode ?? round.Node));
-                    continue;
-                }
-                if (string.Equals(round.FailureClass, nameof(FailureClass.Unknown), StringComparison.Ordinal))
-                {
-                    unknownRounds++;
-                    Increment(unknownByNode, NodeName(round.ModelNode ?? round.Node));
-                    continue;
-                }
-
-                Counts counts = Get(models, Key(round));
-                counts.Rounds++;
-                if (round.StepId is int stepId) counts.WorkedSteps.Add((plan.Id, stepId));
-                if (round.ToolCalls == 0) counts.ZeroToolCallRounds++;
-                counts.LoopGuardNotes += Math.Max(0, round.LoopGuardNotes ?? 0);
-                if (round.DurationSeconds is int seconds) counts.RoundSeconds.Add(seconds);
-            }
-
-            for (int index = 0; index < events.Length; index++)
-            {
-                PlanRunEvent parked = events[index];
-                if (parked.Kind != RunEventKind.StepParked || !InWindow(parked.AtUtc, sinceUtc, untilUtc)) continue;
-
-                string signature = Signature(parked.FailureSignature);
-                PlanRunEvent? lastRound = events
-                    .Take(index)
-                    .LastOrDefault(runEvent => runEvent.StepId == parked.StepId && runEvent.Kind == RunEventKind.RoundClassified);
-                if (lastRound is null || IsApart(lastRound))
-                {
-                    Increment(unattributedParks, signature);
-                }
-                else
-                {
-                    Increment(Get(models, Key(lastRound)).ParksByFailureSignature, signature);
-                }
-            }
-
-            foreach (PlanStep step in plan.Steps.Where(candidate => candidate.Status == StepStatus.Done))
-            {
-                PlanRunEvent[] stepEvents = events.Where(runEvent => runEvent.StepId == step.Id).ToArray();
-                PlanRunEvent? completionEvent = stepEvents.LastOrDefault(runEvent =>
-                    runEvent.Kind is RunEventKind.StepDone or RunEventKind.StepSkipped);
-                DateTimeOffset? completedAt = step.CompletedUtc ?? completionEvent?.AtUtc;
-                if (completedAt is null || !InWindow(completedAt.Value, sinceUtc, untilUtc)) continue;
-
-                bool skipped = stepEvents.Any(runEvent => runEvent.Kind == RunEventKind.StepSkipped) ||
-                    step.Note?.StartsWith("Skipped by the user", StringComparison.Ordinal) == true;
-                if (skipped)
-                {
-                    skippedButCountedDone++;
-                    int skippedAt = Array.FindLastIndex(events, runEvent =>
-                        runEvent.StepId == step.Id && runEvent.Kind == RunEventKind.StepSkipped);
-                    PlanRunEvent? lastAttempt = events
-                        .Take(skippedAt >= 0 ? skippedAt : events.Length)
-                        .LastOrDefault(runEvent => runEvent.StepId == step.Id && runEvent.Kind == RunEventKind.RoundClassified);
-                    Increment(skippedByNode, NodeName(lastAttempt?.ModelNode ?? lastAttempt?.Node));
-                    continue;
-                }
-
-                int winningIndex = Array.FindLastIndex(events, runEvent =>
-                    runEvent.StepId == step.Id && runEvent.Kind == RunEventKind.RoundClassified &&
-                    string.Equals(runEvent.FailureClass, "Passed", StringComparison.Ordinal));
-                if (winningIndex < 0) continue;
-
-                PlanRunEvent winner = events[winningIndex];
-                ModelKey winningKey = Key(winner);
-                Counts winningCounts = Get(models, winningKey);
-                winningCounts.WorkedSteps.Add((plan.Id, step.Id));
-                winningCounts.StepsDoneOnOwn++;
-
-                HashSet<ModelKey> otherKeys = events
-                    .Take(winningIndex)
-                    .Where(runEvent => runEvent.StepId == step.Id && runEvent.Kind == RunEventKind.RoundClassified && !IsApart(runEvent))
-                    .Select(Key)
-                    .Where(key => key != winningKey)
-                    .ToHashSet();
-                foreach (ModelKey otherKey in otherKeys)
-                {
-                    Counts otherCounts = Get(models, otherKey);
-                    otherCounts.RescuedElsewhere++;
-                    Increment(otherCounts.RescuedByNode, NodeName(winningKey.Node));
-                }
-            }
+            CountRounds(plan, events, tally, sinceUtc, untilUtc);
+            CountParks(events, tally, sinceUtc, untilUtc);
+            CountDoneSteps(plan, events, tally, sinceUtc, untilUtc);
         }
 
-        ModelScorecard[] scorecards = models
+        ModelScorecard[] scorecards = tally.Models
             .OrderBy(pair => pair.Key.Node, StringComparer.Ordinal)
             .ThenBy(pair => pair.Key.Model, StringComparer.Ordinal)
             .Select(pair => pair.Value.ToScorecard(pair.Key))
             .ToArray();
-        return new ModelScorecardsResult(scorecards, infrastructureRounds, SortedCounts(infrastructureByNode),
-            unknownRounds, SortedCounts(unknownByNode), SortedCounts(unattributedParks),
-            skippedButCountedDone, SortedCounts(skippedByNode), truncatedPlans);
+        return new ModelScorecardsResult(scorecards, tally.InfrastructureRounds, SortedCounts(tally.InfrastructureByNode),
+            tally.UnknownRounds, SortedCounts(tally.UnknownByNode), SortedCounts(tally.UnattributedParks),
+            tally.SkippedButCountedDone, SortedCounts(tally.SkippedByNode), tally.TruncatedPlans);
+    }
+
+    // Every classified round in the window: infrastructure and unknown failures are counted apart, the rest by model.
+    private static void CountRounds(PlanRecord plan, PlanRunEvent[] events, BuildTally tally, DateTimeOffset sinceUtc, DateTimeOffset? untilUtc)
+    {
+        foreach (PlanRunEvent round in events.Where(runEvent => runEvent.Kind == RunEventKind.RoundClassified && InWindow(runEvent.AtUtc, sinceUtc, untilUtc)))
+        {
+            if (string.Equals(round.FailureClass, nameof(FailureClass.Infra), StringComparison.Ordinal))
+            {
+                tally.InfrastructureRounds++;
+                Increment(tally.InfrastructureByNode, NodeName(round.ModelNode ?? round.Node));
+                continue;
+            }
+            if (string.Equals(round.FailureClass, nameof(FailureClass.Unknown), StringComparison.Ordinal))
+            {
+                tally.UnknownRounds++;
+                Increment(tally.UnknownByNode, NodeName(round.ModelNode ?? round.Node));
+                continue;
+            }
+
+            Counts counts = Get(tally.Models, Key(round));
+            counts.Rounds++;
+            if (round.StepId is int stepId) counts.WorkedSteps.Add((plan.Id, stepId));
+            if (round.ToolCalls == 0) counts.ZeroToolCallRounds++;
+            counts.LoopGuardNotes += Math.Max(0, round.LoopGuardNotes ?? 0);
+            if (round.DurationSeconds is int seconds) counts.RoundSeconds.Add(seconds);
+        }
+    }
+
+    // A park is charged to the model of the last round that ran its step, unless that round was infrastructure or unknown.
+    private static void CountParks(PlanRunEvent[] events, BuildTally tally, DateTimeOffset sinceUtc, DateTimeOffset? untilUtc)
+    {
+        for (int index = 0; index < events.Length; index++)
+        {
+            PlanRunEvent parked = events[index];
+            if (parked.Kind != RunEventKind.StepParked || !InWindow(parked.AtUtc, sinceUtc, untilUtc)) continue;
+
+            string signature = Signature(parked.FailureSignature);
+            PlanRunEvent? lastRound = events
+                .Take(index)
+                .LastOrDefault(runEvent => runEvent.StepId == parked.StepId && runEvent.Kind == RunEventKind.RoundClassified);
+            if (lastRound is null || IsApart(lastRound))
+            {
+                Increment(tally.UnattributedParks, signature);
+            }
+            else
+            {
+                Increment(Get(tally.Models, Key(lastRound)).ParksByFailureSignature, signature);
+            }
+        }
+    }
+
+    private static void CountDoneSteps(PlanRecord plan, PlanRunEvent[] events, BuildTally tally, DateTimeOffset sinceUtc, DateTimeOffset? untilUtc)
+    {
+        foreach (PlanStep step in plan.Steps.Where(candidate => candidate.Status == StepStatus.Done))
+        {
+            PlanRunEvent[] stepEvents = events.Where(runEvent => runEvent.StepId == step.Id).ToArray();
+            PlanRunEvent? completionEvent = stepEvents.LastOrDefault(runEvent =>
+                runEvent.Kind is RunEventKind.StepDone or RunEventKind.StepSkipped);
+            DateTimeOffset? completedAt = step.CompletedUtc ?? completionEvent?.AtUtc;
+            if (completedAt is null || !InWindow(completedAt.Value, sinceUtc, untilUtc)) continue;
+
+            bool skipped = stepEvents.Any(runEvent => runEvent.Kind == RunEventKind.StepSkipped) ||
+                step.Note?.StartsWith("Skipped by the user", StringComparison.Ordinal) == true;
+            if (skipped)
+            {
+                CountSkippedStep(step, events, tally);
+                continue;
+            }
+
+            int winningIndex = Array.FindLastIndex(events, runEvent =>
+                runEvent.StepId == step.Id && runEvent.Kind == RunEventKind.RoundClassified &&
+                string.Equals(runEvent.FailureClass, "Passed", StringComparison.Ordinal));
+            if (winningIndex < 0) continue;
+
+            CountWinningStep(plan.Id, step.Id, events, winningIndex, tally);
+        }
+    }
+
+    // A step the user skipped still counts as done, and is charged to the model of its last attempt.
+    private static void CountSkippedStep(PlanStep step, PlanRunEvent[] events, BuildTally tally)
+    {
+        tally.SkippedButCountedDone++;
+        int skippedAt = Array.FindLastIndex(events, runEvent =>
+            runEvent.StepId == step.Id && runEvent.Kind == RunEventKind.StepSkipped);
+        PlanRunEvent? lastAttempt = events
+            .Take(skippedAt >= 0 ? skippedAt : events.Length)
+            .LastOrDefault(runEvent => runEvent.StepId == step.Id && runEvent.Kind == RunEventKind.RoundClassified);
+        Increment(tally.SkippedByNode, NodeName(lastAttempt?.ModelNode ?? lastAttempt?.Node));
+    }
+
+    // The model whose passing round finished a step owns it; every other model that tried the step earlier was rescued by it.
+    private static void CountWinningStep(string planId, int stepId, PlanRunEvent[] events, int winningIndex, BuildTally tally)
+    {
+        PlanRunEvent winner = events[winningIndex];
+        ModelKey winningKey = Key(winner);
+        Counts winningCounts = Get(tally.Models, winningKey);
+        winningCounts.WorkedSteps.Add((planId, stepId));
+        winningCounts.StepsDoneOnOwn++;
+
+        HashSet<ModelKey> otherKeys = events
+            .Take(winningIndex)
+            .Where(runEvent => runEvent.StepId == stepId && runEvent.Kind == RunEventKind.RoundClassified && !IsApart(runEvent))
+            .Select(Key)
+            .Where(key => key != winningKey)
+            .ToHashSet();
+        foreach (ModelKey otherKey in otherKeys)
+        {
+            Counts otherCounts = Get(tally.Models, otherKey);
+            otherCounts.RescuedElsewhere++;
+            Increment(otherCounts.RescuedByNode, NodeName(winningKey.Node));
+        }
     }
 
     public static bool TrySinceUtc(int? days, DateTimeOffset nowUtc, out DateTimeOffset sinceUtc)
@@ -182,6 +204,20 @@ internal static class ModelScorecards
     private static IReadOnlyDictionary<string, int> SortedCounts(Dictionary<string, int> counts) =>
         counts.OrderBy(pair => pair.Key, StringComparer.Ordinal)
             .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+
+    // The running totals of one Build call, shared by the passes over each plan.
+    private sealed class BuildTally
+    {
+        public Dictionary<ModelKey, Counts> Models { get; } = new();
+        public Dictionary<string, int> UnattributedParks { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, int> InfrastructureByNode { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, int> UnknownByNode { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, int> SkippedByNode { get; } = new(StringComparer.Ordinal);
+        public int InfrastructureRounds { get; set; }
+        public int UnknownRounds { get; set; }
+        public int SkippedButCountedDone { get; set; }
+        public int TruncatedPlans { get; set; }
+    }
 
     private readonly record struct ModelKey(string? Node, string Model);
 

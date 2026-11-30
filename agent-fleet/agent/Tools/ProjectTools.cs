@@ -47,8 +47,90 @@ internal static partial class ProjectTools
         int maxDepth = Math.Clamp(depth ?? 3, 1, 6);
         var lines = new List<string> { $"{root} (folders {maxDepth} deep; {string.Join(", ", HubFileSystemTools.SkippedFolderNames.Order().Take(8))} and similar are skipped)" };
         bool truncated = false;
-        Walk(root, 0);
+        WalkFolders(root, 0, maxDepth, lines, ref truncated);
 
+        List<string> hints = BuildHints(root);
+        string? readme = new[] { "README.md", "README", "readme.md", "README.txt" }.Select(name => Path.Combine(root, name)).FirstOrDefault(File.Exists);
+        var result = new StringBuilder(string.Join('\n', lines));
+        if (truncated)
+        {
+            result.Append($"\n[tree cut at {MaxOverviewLines} lines: use a smaller depth or look inside one folder]");
+        }
+
+        result.Append("\n\nHow to build and test, from the project files:\n");
+        result.Append(hints.Count > 0 ? string.Join('\n', hints) : "- nothing recognised (no package.json, .csproj, pyproject.toml, Cargo.toml, go.mod, pom.xml, Makefile...)");
+        if (readme is not null)
+        {
+            result.Append(ReadmeIntro(readme));
+        }
+
+        return result.ToString();
+    }
+
+    // Folders before files, each level sorted, dependency and build folders skipped. Stops at the line cap.
+    private static void WalkFolders(string directory, int level, int maxDepth, List<string> lines, ref bool truncated)
+    {
+        if (truncated)
+        {
+            return;
+        }
+
+        string[] folders;
+        string[] files;
+        try
+        {
+            folders = Directory.GetDirectories(directory).OrderBy(d => d, StringComparer.OrdinalIgnoreCase).ToArray();
+            files = Directory.GetFiles(directory).OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToArray();
+        }
+        catch (Exception exception) when (exception is UnauthorizedAccessException or IOException)
+        {
+            return;
+        }
+
+        string indent = new(' ', level * 2);
+        foreach (string folder in folders)
+        {
+            string name = Path.GetFileName(folder);
+            if (HubFileSystemTools.SkippedFolderNames.Contains(name))
+            {
+                continue;
+            }
+
+            if (!AddTreeLine(lines, ref truncated, $"{indent}{name}/" + (level + 1 >= maxDepth ? $" ({CountEntries(folder)})" : string.Empty)))
+            {
+                return;
+            }
+
+            if (level + 1 < maxDepth)
+            {
+                WalkFolders(folder, level + 1, maxDepth, lines, ref truncated);
+            }
+        }
+
+        foreach (string file in files)
+        {
+            if (!AddTreeLine(lines, ref truncated, $"{indent}{Path.GetFileName(file)}"))
+            {
+                return;
+            }
+        }
+    }
+
+    private static bool AddTreeLine(List<string> lines, ref bool truncated, string line)
+    {
+        if (lines.Count >= MaxOverviewLines)
+        {
+            truncated = true;
+            return false;
+        }
+
+        lines.Add(line);
+        return true;
+    }
+
+    // What the project files say about building and testing, in the order worth reading.
+    private static List<string> BuildHints(string root)
+    {
         var hints = new List<string>();
         foreach ((string pattern, string how) in ProjectFiles)
         {
@@ -68,89 +150,26 @@ internal static partial class ProjectTools
         string makefile = Path.Combine(root, "Makefile");
         if (File.Exists(makefile))
         {
-            string[] targets = SafeReadLines(makefile)
-                .Select(line => MakeTargetPattern().Match(line))
-                .Where(match => match.Success && !match.Groups[1].Value.StartsWith('.'))
-                .Select(match => match.Groups[1].Value).Distinct().Take(12).ToArray();
-            hints.Add($"- Makefile: make {(targets.Length > 0 ? string.Join(", make ", targets) : "(no targets found)")}");
+            hints.Add(MakefileHint(makefile));
         }
 
-        string? readme = new[] { "README.md", "README", "readme.md", "README.txt" }.Select(name => Path.Combine(root, name)).FirstOrDefault(File.Exists);
-        var result = new StringBuilder(string.Join('\n', lines));
-        if (truncated)
-        {
-            result.Append($"\n[tree cut at {MaxOverviewLines} lines: use a smaller depth or look inside one folder]");
-        }
+        return hints;
+    }
 
-        result.Append("\n\nHow to build and test, from the project files:\n");
-        result.Append(hints.Count > 0 ? string.Join('\n', hints) : "- nothing recognised (no package.json, .csproj, pyproject.toml, Cargo.toml, go.mod, pom.xml, Makefile...)");
-        if (readme is not null)
-        {
-            string intro = string.Join(' ', SafeReadLines(readme).Where(line => !string.IsNullOrWhiteSpace(line)).Take(6)).Trim();
-            result.Append($"\n\n{Path.GetFileName(readme)} begins: {(intro.Length > 500 ? intro[..500] + "..." : intro)}");
-        }
+    private static string MakefileHint(string makefile)
+    {
+        string[] targets = SafeReadLines(makefile)
+            .Select(line => MakeTargetPattern().Match(line))
+            .Where(match => match.Success && !match.Groups[1].Value.StartsWith('.'))
+            .Select(match => match.Groups[1].Value).Distinct().Take(12).ToArray();
+        return $"- Makefile: make {(targets.Length > 0 ? string.Join(", make ", targets) : "(no targets found)")}";
+    }
 
-        return result.ToString();
-
-        void Walk(string directory, int level)
-        {
-            if (truncated)
-            {
-                return;
-            }
-
-            string[] folders;
-            string[] files;
-            try
-            {
-                folders = Directory.GetDirectories(directory).OrderBy(d => d, StringComparer.OrdinalIgnoreCase).ToArray();
-                files = Directory.GetFiles(directory).OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToArray();
-            }
-            catch (Exception exception) when (exception is UnauthorizedAccessException or IOException)
-            {
-                return;
-            }
-
-            string indent = new(' ', level * 2);
-            foreach (string folder in folders)
-            {
-                string name = Path.GetFileName(folder);
-                if (HubFileSystemTools.SkippedFolderNames.Contains(name))
-                {
-                    continue;
-                }
-
-                if (!Add($"{indent}{name}/" + (level + 1 >= maxDepth ? $" ({CountEntries(folder)})" : string.Empty)))
-                {
-                    return;
-                }
-
-                if (level + 1 < maxDepth)
-                {
-                    Walk(folder, level + 1);
-                }
-            }
-
-            foreach (string file in files)
-            {
-                if (!Add($"{indent}{Path.GetFileName(file)}"))
-                {
-                    return;
-                }
-            }
-        }
-
-        bool Add(string line)
-        {
-            if (lines.Count >= MaxOverviewLines)
-            {
-                truncated = true;
-                return false;
-            }
-
-            lines.Add(line);
-            return true;
-        }
+    // The first few non-blank lines of the readme, cut to 500 characters, as a paragraph that follows the hints.
+    private static string ReadmeIntro(string readme)
+    {
+        string intro = string.Join(' ', SafeReadLines(readme).Where(line => !string.IsNullOrWhiteSpace(line)).Take(6)).Trim();
+        return $"\n\n{Path.GetFileName(readme)} begins: {(intro.Length > 500 ? intro[..500] + "..." : intro)}";
     }
 
     private static string CountEntries(string folder)

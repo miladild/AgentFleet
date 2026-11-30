@@ -295,10 +295,7 @@ internal static class HubFileSystemTools
         Regex regex;
         try
         {
-            regex = new Regex(
-                pattern,
-                (ignoreCase == true ? RegexOptions.IgnoreCase : RegexOptions.None) | RegexOptions.CultureInvariant,
-                TimeSpan.FromSeconds(2));
+            regex = CompileSearchRegex(pattern, ignoreCase);
         }
         catch (ArgumentException exception)
         {
@@ -306,19 +303,7 @@ internal static class HubFileSystemTools
         }
 
         string resolved = ResolvePath(string.IsNullOrWhiteSpace(path) ? "." : path);
-        IEnumerable<string> files;
-        string displayRoot;
-        if (File.Exists(resolved))
-        {
-            files = [resolved];
-            displayRoot = Path.GetDirectoryName(resolved) ?? resolved;
-        }
-        else if (Directory.Exists(resolved))
-        {
-            files = EnumerateFiles(resolved);
-            displayRoot = resolved;
-        }
-        else
+        if (!TryGetSearchFiles(resolved, out IEnumerable<string> files, out string displayRoot))
         {
             return $"Error: path not found: {resolved}";
         }
@@ -340,38 +325,9 @@ internal static class HubFileSystemTools
                 continue;
             }
 
-            bool fileHit = false;
-            for (int i = 0; i < lines!.Length; i++)
+            if (!AppendFileMatches(file, lines!, regex, displayRoot, matches, ref truncated, out bool fileHit))
             {
-                bool hit;
-                try
-                {
-                    hit = regex.IsMatch(lines[i]);
-                }
-                catch (RegexMatchTimeoutException)
-                {
-                    return "Error: the pattern took too long to match. Use a simpler regular expression.";
-                }
-
-                if (!hit)
-                {
-                    continue;
-                }
-
-                if (matches.Count >= MaxSearchMatches)
-                {
-                    truncated = true;
-                    break;
-                }
-
-                fileHit = true;
-                string text = lines[i].TrimEnd('\r');
-                if (text.Length > MaxSearchLineLength)
-                {
-                    text = text[..MaxSearchLineLength] + "...";
-                }
-
-                matches.Add($"{Path.GetRelativePath(displayRoot, file).Replace('\\', '/')}:{i + 1}: {text.Trim()}");
+                return "Error: the pattern took too long to match. Use a simpler regular expression.";
             }
 
             if (fileHit)
@@ -385,6 +341,92 @@ internal static class HubFileSystemTools
             }
         }
 
+        return FormatSearchResult(pattern, resolved, displayRoot, matches, filesWithMatches, truncated);
+    }
+
+    private static Regex CompileSearchRegex(string pattern, bool? ignoreCase) => new Regex(
+        pattern,
+        (ignoreCase == true ? RegexOptions.IgnoreCase : RegexOptions.None) | RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(2));
+
+    // A single file, or every readable file under a folder (enumerated lazily), and the folder the result paths are shown relative to.
+    private static bool TryGetSearchFiles(string resolved, out IEnumerable<string> files, out string displayRoot)
+    {
+        if (File.Exists(resolved))
+        {
+            files = [resolved];
+            displayRoot = Path.GetDirectoryName(resolved) ?? resolved;
+            return true;
+        }
+
+        if (Directory.Exists(resolved))
+        {
+            files = EnumerateFiles(resolved);
+            displayRoot = resolved;
+            return true;
+        }
+
+        files = [];
+        displayRoot = string.Empty;
+        return false;
+    }
+
+    // Adds the matching lines of one file to matches, each as "path:line: text". Sets truncated when the match cap is
+    // reached and reports fileHit when this file contributed a match. Returns false when the regex times out.
+    private static bool AppendFileMatches(
+        string file,
+        string[] lines,
+        Regex regex,
+        string displayRoot,
+        List<string> matches,
+        ref bool truncated,
+        out bool fileHit)
+    {
+        fileHit = false;
+        for (int i = 0; i < lines.Length; i++)
+        {
+            bool hit;
+            try
+            {
+                hit = regex.IsMatch(lines[i]);
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                return false;
+            }
+
+            if (!hit)
+            {
+                continue;
+            }
+
+            if (matches.Count >= MaxSearchMatches)
+            {
+                truncated = true;
+                break;
+            }
+
+            fileHit = true;
+            string text = lines[i].TrimEnd('\r');
+            if (text.Length > MaxSearchLineLength)
+            {
+                text = text[..MaxSearchLineLength] + "...";
+            }
+
+            matches.Add($"{Path.GetRelativePath(displayRoot, file).Replace('\\', '/')}:{i + 1}: {text.Trim()}");
+        }
+
+        return true;
+    }
+
+    private static string FormatSearchResult(
+        string pattern,
+        string resolved,
+        string displayRoot,
+        List<string> matches,
+        int filesWithMatches,
+        bool truncated)
+    {
         if (matches.Count == 0)
         {
             return $"No matches for /{pattern}/ under {resolved}.";
