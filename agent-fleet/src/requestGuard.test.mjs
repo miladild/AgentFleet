@@ -49,7 +49,6 @@ const allowedOriginCases = [
   ["HTTP://LOCALHOST:3000", "scheme and host in capitals"],
   ["http://127.0.0.1:3000", "an IPv4 address"],
   ["http://[::1]:3000", "an IPv6 address"],
-  ["http://192.0.2.10:3000", "an address on the network"],
   ["http://lab.example:3000", "a name from FLEET_ALLOWED_HOSTS"],
   ["http://example-pc:3000", "this computer's name"],
 ];
@@ -65,6 +64,10 @@ const refusedOriginCases = [
   ["ftp://localhost:3000", "a scheme other than http or https"],
   ["not a web address", "text that is not a URL"],
   ["http://", "a scheme with no host"],
+  ["http://203.0.113.5", "a page served from a public address"],
+  ["https://[2001:db8::5]", "a page served from a public IPv6 address"],
+  ["http://192.0.2.10:3000", "another device's address when the request was sent to localhost"],
+  ["http://127.evil.example", "a name that only starts like a loopback address"],
 ];
 
 for (const [host, why] of allowedHostCases) {
@@ -110,4 +113,21 @@ test("FLEET_ALLOWED_HOSTS takes names separated by commas, semicolons or spaces"
 test("an unset or blank FLEET_ALLOWED_HOSTS adds no names", () => {
   assert.equal(decideRequest({ host: "lab.example", origin: null, machineName, allowedHosts: undefined }), "refused");
   assert.equal(verdict("lab.example", null, " , ; "), "refused");
+});
+
+const sameAddressCases = [
+  ["192.0.2.10:3000", "http://192.0.2.10:3000", "the hub opened by its network address"],
+  ["[2001:db8::10]:3000", "http://[2001:db8::10]:3000", "the hub opened by its IPv6 address"],
+  ["192.0.2.10:8000", "http://192.0.2.10:3000", "the web UI and the backend on one address, two ports"],
+  ["192.0.2.10:3000", "http://localhost:3000", "a page on this computer calling the network address"],
+];
+
+for (const [host, origin, why] of sameAddressCases) {
+  test(`an Origin of ${JSON.stringify(origin)} is allowed with a Host of ${JSON.stringify(host)}: ${why}`, () => {
+    assert.equal(verdict(host, origin), "allowed");
+  });
+}
+
+test("an address listed in FLEET_ALLOWED_HOSTS is trusted as an Origin", () => {
+  assert.equal(verdict("localhost:3000", "http://192.0.2.99", "192.0.2.99"), "allowed");
 });

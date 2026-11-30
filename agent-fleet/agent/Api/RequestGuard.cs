@@ -9,8 +9,10 @@ namespace AgentFleet;
 /// by insisting that the address the request was sent to is one this machine is meant to answer to.
 ///
 /// Allowed: localhost, any IP address written out as digits (an attacker cannot rebind those),
-/// this machine's own name, and names listed in FLEET_ALLOWED_HOSTS. Requests carrying an Origin
-/// header (which only browsers add) must name an allowed host as well.
+/// this machine's own name, and names listed in FLEET_ALLOWED_HOSTS. A request carrying an Origin
+/// header (which only browsers add) is held to a narrower rule, because the Origin names the page that
+/// sent it and anyone can serve a page from an IP address: it must be this computer, the very address
+/// the request was sent to, this machine's name, or a listed name.
 /// </summary>
 internal static class RequestGuard
 {
@@ -43,20 +45,44 @@ internal static class RequestGuard
             return true;
         }
 
-        string machine = Environment.MachineName;
-        if (host.Equals(machine, StringComparison.OrdinalIgnoreCase) ||
-            host.Equals(machine + ".local", StringComparison.OrdinalIgnoreCase))
+        return IsMachineName(host) || extraNames.Contains(host, StringComparer.OrdinalIgnoreCase);
+    }
+
+    public static bool IsAllowedOrigin(string? origin, string? hostHeader, IReadOnlyCollection<string> extraNames)
+    {
+        if (!Uri.TryCreate(origin, UriKind.Absolute, out Uri? uri) || uri.Scheme is not ("http" or "https"))
+        {
+            return false;
+        }
+
+        string page = HostOnly(uri.Host);
+        if (page.Length == 0)
+        {
+            return false;
+        }
+
+        if (IsThisComputer(page) || IsMachineName(page) || extraNames.Contains(page, StringComparer.OrdinalIgnoreCase))
         {
             return true;
         }
 
-        return extraNames.Contains(host, StringComparer.OrdinalIgnoreCase);
+        return !string.IsNullOrWhiteSpace(hostHeader) && IsSameHost(page, HostOnly(hostHeader.Trim()));
     }
 
-    public static bool IsAllowedOrigin(string? origin, IReadOnlyCollection<string> extraNames) =>
-        Uri.TryCreate(origin, UriKind.Absolute, out Uri? uri) &&
-        uri.Scheme is "http" or "https" &&
-        IsAllowedHost(uri.Host, extraNames);
+    // localhost and the loopback addresses. A name such as "127.example.com" is not one of them.
+    private static bool IsThisComputer(string host) =>
+        host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
+        host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase) ||
+        (IPAddress.TryParse(host, out IPAddress? address) && IPAddress.IsLoopback(address));
+
+    private static bool IsMachineName(string host) =>
+        host.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase) ||
+        host.Equals(Environment.MachineName + ".local", StringComparison.OrdinalIgnoreCase);
+
+    // Two spellings of one IP address are the same host.
+    private static bool IsSameHost(string first, string second) =>
+        first.Equals(second, StringComparison.OrdinalIgnoreCase) ||
+        (IPAddress.TryParse(first, out IPAddress? a) && IPAddress.TryParse(second, out IPAddress? b) && a.Equals(b));
 
     // "host", "host:8000", "[::1]" and "[::1]:8000" all reduce to the host alone.
     private static string HostOnly(string hostHeader)
@@ -77,7 +103,7 @@ internal static class RequestGuard
         {
             bool hostOk = IsAllowedHost(context.Request.Host.Value, extraNames);
             bool originOk = !context.Request.Headers.TryGetValue("Origin", out var origin) ||
-                            IsAllowedOrigin(origin.ToString(), extraNames);
+                            IsAllowedOrigin(origin.ToString(), context.Request.Host.Value, extraNames);
             if (hostOk && originOk)
             {
                 await next();

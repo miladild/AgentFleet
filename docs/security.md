@@ -44,11 +44,17 @@ You only need this for `@fleet` in VS Code on a different computer. Either:
 ## Protection against web pages
 
 A page you open in a browser can make your browser send requests to `localhost`. With a trick called DNS rebinding a
-hostile site can even make those requests look like they come from the same place. The backend blocks both: it only
-answers requests addressed to `localhost`, an IP address, or the machine's own name, and it refuses any request that
-carries a browser `Origin` from another site. If you reach the hub by another name, list it in `FLEET_ALLOWED_HOSTS`
-(comma separated). This protects against browsers. It is not a login, and it does not stop another program on your
-network.
+hostile site can even make those requests look like they come from the same place. The backend guards against both:
+
+- It only answers requests addressed to `localhost`, an IP address, or the machine's own name.
+- A request that carries a browser `Origin` (the address of the page that sent it) is held to a narrower rule. The page
+  must be on this computer (`localhost` or a loopback address), on the very address the request was sent to, on the
+  machine's own name, or on a name listed in `FLEET_ALLOWED_HOSTS`. An IP address alone is not enough, because anyone
+  can serve a web page from one.
+
+If you reach the hub by another name, list it in `FLEET_ALLOWED_HOSTS` (comma separated). The same applies if a reverse
+proxy of your own changes the `Host` header: list the address people open in their browser. This protects against
+browsers. It is not a login, and it does not stop another program on your network.
 
 The web UI on port 3000 applies the same rule to its pages and API routes. It has to: its API routes forward requests to the backend without the browser's `Origin` header, so the backend cannot tell a page's request from the web UI's own. If you reach the web UI by another name, list that name in `FLEET_ALLOWED_HOSTS` for the web UI as well, in `agent-fleet/.env.local` or in the environment it starts with. Until you do, it answers 403 to that name.
 

@@ -52,12 +52,14 @@ public sealed class RequestGuardTests
 
     [Theory]
     [InlineData("http://localhost:3000", true)]
-    [InlineData("http://192.168.1.10:3000", true)]
+    [InlineData("http://192.168.1.10:3000", false)]
+    [InlineData("http://203.0.113.5", false)]
+    [InlineData("http://127.0.0.1:3000", true)]
     [InlineData("https://evil.example.com", false)]
     [InlineData("null", false)]
     [InlineData("file://", false)]
     public void An_origin_must_name_an_allowed_host(string origin, bool expected) =>
-        Assert.Equal(expected, RequestGuard.IsAllowedOrigin(origin, None));
+        Assert.Equal(expected, RequestGuard.IsAllowedOrigin(origin, "localhost:8000", None));
 
     private static async Task<HttpResponseMessage> Send(string host, string? origin)
     {
@@ -81,6 +83,31 @@ public sealed class RequestGuardTests
         }
 
         return await client.SendAsync(request);
+    }
+
+    [Theory]
+    [InlineData("localhost:8000", "http://203.0.113.5")]
+    [InlineData("localhost:8000", "https://[2001:db8::5]")]
+    [InlineData("localhost:8000", "http://192.0.2.10:3000")]
+    [InlineData("192.0.2.10:8000", "http://192.0.2.11:3000")]
+    public async Task The_middleware_refuses_a_page_served_from_another_address(string host, string origin)
+    {
+        HttpResponseMessage response = await Send(host, origin);
+
+        Assert.Equal(System.Net.HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("192.0.2.10:8000", "http://192.0.2.10:3000")]
+    [InlineData("[2001:db8::10]:8000", "http://[2001:db8::10]:3000")]
+    [InlineData("localhost:8000", "http://127.0.0.1:3000")]
+    [InlineData("127.0.0.1:8000", "http://[::1]:3000")]
+    [InlineData("192.0.2.10:8000", "http://localhost:3000")]
+    public async Task The_middleware_lets_a_page_on_this_computer_or_the_same_address_through(string host, string origin)
+    {
+        HttpResponseMessage response = await Send(host, origin);
+
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]
