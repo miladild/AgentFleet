@@ -80,10 +80,11 @@ internal sealed partial class PlanRunner
             if (model.Blocker is { } reported && !blockerNoted)
             {
                 blockerNoted = true;
-                _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.BlockerReported, tier, node: model.ModelNode,
-                    detail: $"The model reported {reported.Kind}: {Summarize(reported.Evidence)}. " +
-                            (matches ? "The check's own output says the same, so it counts as a hint." : "The check's own output does not say that, so it was not acted on."),
-                    modelNode: model.ModelNode, workspaceNode: model.Machine, rung: rung, round: round);
+                StepEventScope blockerAt = ScopeOf(plan, step, attempt, tier, model, rung, round);
+                _store.AddEvent(blockerAt.PlanId, blockerAt.Event(RunEventKind.BlockerReported,
+                        $"The model reported {reported.Kind}: {Summarize(reported.Evidence)}. " +
+                        (matches ? "The check's own output says the same, so it counts as a hint." : "The check's own output does not say that, so it was not acted on."))
+                    with { Node = model.ModelNode });
             }
 
             CheckDefect? defect = string.IsNullOrWhiteSpace(step.Verify) ? null : FindDefect(plan, step, output, model.Blocker, matches);
@@ -153,17 +154,17 @@ internal sealed partial class PlanRunner
 
         if (repair.Command is null)
         {
-            _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.EnvironmentRepaired, tier, node: model.Machine,
-                detail: $"The fleet does not repair this by itself. {repair.Advice}", workspaceNode: model.Machine,
-                failureClass: "NotRepaired", failureSignature: repair.Cause, rung: rung, round: round);
+            StepEventScope refusedAt = ScopeFor(plan, step, attempt, tier, null, model.Machine, rung, round);
+            _store.AddEvent(refusedAt.PlanId, refusedAt.Event(RunEventKind.EnvironmentRepaired, $"The fleet does not repair this by itself. {repair.Advice}")
+                with { FailureClass = "NotRepaired", FailureSignature = repair.Cause });
             return (false, $"Fleet note: {repair.Advice}");
         }
 
         (bool succeeded, string result) = await _tools.RunRepairCommandAsync(plan, repair.Command, cancellationToken);
-        _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.EnvironmentRepaired, tier, node: model.Machine,
-            detail: $"{repair.Advice} `{repair.Command}` {(succeeded ? "succeeded" : "failed")}: {Summarize(result)}",
-            workspaceNode: model.Machine, failureClass: succeeded ? "Repaired" : "RepairFailed", failureSignature: repair.Cause,
-            rung: rung, round: round);
+        StepEventScope repairAt = ScopeFor(plan, step, attempt, tier, null, model.Machine, rung, round);
+        _store.AddEvent(repairAt.PlanId, repairAt.Event(RunEventKind.EnvironmentRepaired,
+                $"{repair.Advice} `{repair.Command}` {(succeeded ? "succeeded" : "failed")}: {Summarize(result)}")
+            with { FailureClass = succeeded ? "Repaired" : "RepairFailed", FailureSignature = repair.Cause });
         return succeeded
             ? (true, null)
             : (false, $"Fleet note: `{repair.Command}` was run to install what the project declares and failed: {Summarize(result)}");
@@ -192,10 +193,10 @@ internal sealed partial class PlanRunner
             (succeeded, result) = await _tools.RunRepairCommandAsync(plan, command, cancellationToken);
         }
 
-        _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.EnvironmentRepaired, tier, node: machine,
-            detail: $"{setup.Advice} `{command}` {(succeeded ? "succeeded" : "failed")}: {Summarize(result)}",
-            modelNode: modelMachine, workspaceNode: machine, failureClass: succeeded ? "Repaired" : "RepairFailed",
-            failureSignature: succeeded ? setup.Cause : failed, rung: rung, round: round);
+        StepEventScope setupAt = ScopeFor(plan, step, attempt, tier, modelMachine, machine, rung, round);
+        _store.AddEvent(setupAt.PlanId, setupAt.Event(RunEventKind.EnvironmentRepaired,
+                $"{setup.Advice} `{command}` {(succeeded ? "succeeded" : "failed")}: {Summarize(result)}")
+            with { Node = machine, FailureClass = succeeded ? "Repaired" : "RepairFailed", FailureSignature = succeeded ? setup.Cause : failed });
     }
 
     /// <summary>

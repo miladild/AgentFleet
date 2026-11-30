@@ -34,17 +34,16 @@ internal sealed partial class PlanRunner
     private void RecordDispute(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model, int rung, int round,
         TestDisputeCall dispute)
     {
-        _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.TestDisputed, tier, node: model.ModelNode ?? model.Machine,
-            detail: Cut($"Tests: {dispute.Tests}. Reason: {dispute.Reason}", 1000),
-            modelNode: model.ModelNode, workspaceNode: model.Machine, rung: rung, round: round);
+        StepEventScope at = ScopeOf(plan, step, attempt, tier, model, rung, round);
+        _store.AddEvent(at.PlanId, at.Event(RunEventKind.TestDisputed, Cut($"Tests: {dispute.Tests}. Reason: {dispute.Reason}", 1000)));
     }
 
     private void RecordRuling(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model, int rung, int round,
         string verdict, string detail, string? node = null)
     {
-        _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.TestRuling, tier, node: node ?? model.ModelNode ?? model.Machine,
-            detail: Cut(detail, FleetPlanStore.MaxRulingDetailCharacters), failureClass: verdict,
-            modelNode: model.ModelNode, workspaceNode: model.Machine, rung: rung, round: round);
+        StepEventScope at = ScopeOf(plan, step, attempt, tier, model, rung, round);
+        _store.AddEvent(at.PlanId, at.Event(RunEventKind.TestRuling, Cut(detail, FleetPlanStore.MaxRulingDetailCharacters))
+            with { Node = node ?? model.ModelNode ?? model.Machine, FailureClass = verdict });
     }
 
     private async Task<TestRulingOutcome> RuleOnDisputeAsync(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model,
@@ -190,9 +189,11 @@ internal sealed partial class PlanRunner
     private static string AskEnd(StepToolActivity? ask) => ask is null ? string.Empty : $" ({ask.DescribeEnd()})";
 
     private void RecordRulerTiming(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model, int rung, int round,
-        string ruler, string text) =>
-        _store.AddEvent(plan.Id, step.Id, attempt, RulerTimingEvent, tier, node: ruler, detail: text, modelNode: model.ModelNode,
-            workspaceNode: model.Machine, rung: rung, round: round);
+        string ruler, string text)
+    {
+        StepEventScope at = ScopeOf(plan, step, attempt, tier, model, rung, round);
+        _store.AddEvent(at.PlanId, at.Event(RulerTimingEvent, text) with { Node = ruler });
+    }
 
     // A reply with no verdict is answered once, in the same conversation, with a request for the verdict alone, which is short. Only a
     // test-wrong verdict gets a further ask, for the complete corrected files. Measured: three of three rulings in a live run opened with

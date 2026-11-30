@@ -33,10 +33,11 @@ internal sealed partial class PlanRunner
             }
         }
 
-        _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.TestFirst, tier, node: model.ModelNode,
-            detail: JsonSerializer.Serialize(new { outcome = decision.Outcome, executed = decision.Executed, failing = decision.Failing,
-                changedFiles = changedFiles?.Count }),
-            modelNode: model.ModelNode, workspaceNode: model.Machine, rung: rung, round: round);
+        StepEventScope testFirstAt = ScopeOf(plan, step, attempt, tier, model, rung, round);
+        _store.AddEvent(testFirstAt.PlanId, testFirstAt.Event(RunEventKind.TestFirst,
+                JsonSerializer.Serialize(new { outcome = decision.Outcome, executed = decision.Executed, failing = decision.Failing,
+                    changedFiles = changedFiles?.Count }))
+            with { Node = model.ModelNode });
         if (decision.Accepted && covered is not null)
         {
             _store.Update(plan.Id, current => current with { Requirements = covered });
@@ -271,9 +272,10 @@ internal sealed partial class PlanRunner
         IReadOnlyList<string> frozenNow, IReadOnlyList<string> restoredNow)
     {
         if (frozenNow.Count == 0 && restoredNow.Count == 0) return;
-        _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.FrozenTests, tier, node: model.ModelNode,
-            detail: JsonSerializer.Serialize(new { frozen = frozenNow.Count, restored = restoredNow.Count,
-                files = frozenNow.Concat(restoredNow).Distinct(StringComparer.Ordinal).ToArray() }),
-            modelNode: model.ModelNode, workspaceNode: model.Machine, rung: rung, round: round);
+        StepEventScope frozenAt = ScopeOf(plan, step, attempt, tier, model, rung, round);
+        _store.AddEvent(frozenAt.PlanId, frozenAt.Event(RunEventKind.FrozenTests,
+                JsonSerializer.Serialize(new { frozen = frozenNow.Count, restored = restoredNow.Count,
+                    files = frozenNow.Concat(restoredNow).Distinct(StringComparer.Ordinal).ToArray() }))
+            with { Node = model.ModelNode });
     }
 }

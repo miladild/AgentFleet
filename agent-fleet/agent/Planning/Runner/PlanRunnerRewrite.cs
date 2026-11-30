@@ -97,8 +97,8 @@ internal sealed partial class PlanRunner
             if (result.StartsWith("Wrote", StringComparison.Ordinal))
             {
                 written.Add(path);
-                _store.AddEvent(plan.Id, step.Id, attempt, ChangingToolEvent, tier, machine, "write_file", modelNode: modelMachine,
-                    workspaceNode: machine, rung: rung, round: round);
+                StepEventScope writeAt = ScopeFor(plan, step, attempt, tier, modelMachine, machine, rung, round);
+                _store.AddEvent(writeAt.PlanId, writeAt.Event(ChangingToolEvent, "write_file") with { Node = machine });
             }
             else
             {
@@ -112,8 +112,8 @@ internal sealed partial class PlanRunner
             summary += $" Not written: {string.Join(", ", left)}.";
         }
 
-        _store.AddEvent(plan.Id, step.Id, attempt, FileRewriteEvent, tier, machine, summary, modelNode: modelMachine,
-            workspaceNode: machine, rung: rung, round: round);
+        StepEventScope rewriteAt = ScopeFor(plan, step, attempt, tier, modelMachine, machine, rung, round);
+        _store.AddEvent(rewriteAt.PlanId, rewriteAt.Event(FileRewriteEvent, summary) with { Node = machine });
         return reply with { Text = summary, ToolCalls = written.Count, EditToolCalled = written.Count > 0 };
     }
 }

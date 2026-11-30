@@ -118,9 +118,7 @@ internal sealed partial class PlanRunner
     }
 
     /// <summary>Whether the extra round for debugging output already ran in this attempt.</summary>
-    private bool DebugRoundGiven(PlanRecord plan, PlanStep step, int attempt) =>
-        (_store.Get(plan.Id)?.Events ?? []).Any(runEvent =>
-            runEvent.Kind == DebugOutputRoundKind && runEvent.StepId == step.Id && runEvent.Attempt == attempt);
+    private bool DebugRoundGiven(PlanRecord plan, PlanStep step, int attempt) => Written(plan, step, attempt, DebugOutputRoundKind);
 
     /// <summary>The file and line references, as the run log and the step-done note show them: the first few, then how many more.</summary>
     private static string DebugLocations(IReadOnlyList<DebugLine> lines)

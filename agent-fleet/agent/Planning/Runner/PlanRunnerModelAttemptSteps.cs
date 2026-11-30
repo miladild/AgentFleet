@@ -81,9 +81,10 @@ internal sealed partial class PlanRunner
         if (!(_store.Get(plan.Id)?.Events ?? []).Any(runEvent =>
                 runEvent.Kind == WebLookupOfferedEvent && runEvent.StepId == step.Id && runEvent.Attempt == attempt))
         {
-            _store.AddEvent(plan.Id, step.Id, attempt, WebLookupOfferedEvent, tier, machine,
-                "web_search and web_fetch are offered to the step's model from this round, because its check keeps failing.",
-                modelNode: modelMachine, workspaceNode: machine, rung: conversation.Rung, round: conversation.Round);
+            StepEventScope offeredAt = ScopeFor(plan, step, attempt, tier, modelMachine, machine, conversation.Rung, conversation.Round);
+            _store.AddEvent(offeredAt.PlanId, offeredAt.Event(WebLookupOfferedEvent,
+                    "web_search and web_fetch are offered to the step's model from this round, because its check keeps failing.")
+                with { Node = machine });
         }
     }
 

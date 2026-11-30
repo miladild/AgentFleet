@@ -13,7 +13,7 @@ internal sealed partial class PlanRunner
     /// <returns>The reviewer's findings when it rejected the step; null when the step may be accepted.</returns>
     private async Task<string?> ReviewAcceptedStepAsync(
         PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model, IReadOnlyList<string> changedFiles,
-        int? rung, int? round, CancellationToken cancellationToken)
+        int rung, int round, CancellationToken cancellationToken)
     {
         PlanRecord latest = _store.Get(plan.Id) ?? plan;
         if (!PlanSecondOpinion.IsOn(latest, step) || step.Files.Count == 0)
@@ -26,8 +26,8 @@ internal sealed partial class PlanRunner
         {
             if (hubModeReason is not null)
                 detail = $"{detail} {hubModeReason}";
-            _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.StepReview, tier, node: node, detail: detail,
-                failureClass: failureClass, rung: rung, round: round);
+            StepEventScope reviewAt = ScopeFor(plan, step, attempt, tier, null, null, rung, round);
+            _store.AddEvent(reviewAt.PlanId, reviewAt.Event(RunEventKind.StepReview, detail) with { Node = node, FailureClass = failureClass });
         }
 
         List<(string Path, string Content)> files = ReadFilesToReview(latest, step, changedFiles);

@@ -76,16 +76,13 @@ internal sealed partial class PlanRunner
         StepCompletion result, bool isFinalValidation, bool checkTimedOut, double checkSeconds, long? verification)
     {
         _tools.CommitStepDone(plan.Id, step.Id, Summarize(model.Summary));
-        _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.CheckPassed, tier,
-            node: model.ModelNode ?? model.Machine,
-            detail: IsTestsStep(step) ? $"`{step.Verify}` failed on the new tests as required." : isFinalValidation ? $"Final validation passed: `{step.Verify}`." : $"`{step.Verify}` passed.",
-            modelNode: model.ModelNode, workspaceNode: model.Machine, rung: rung, round: round,
-            outcomeClass: CheckOutcomeName(result, checkTimedOut), seconds: checkSeconds);
+        StepEventScope passedAt = ScopeOf(plan, step, attempt, tier, model, rung, round);
+        _store.AddEvent(passedAt.PlanId, passedAt.Event(RunEventKind.CheckPassed,
+                IsTestsStep(step) ? $"`{step.Verify}` failed on the new tests as required." : isFinalValidation ? $"Final validation passed: `{step.Verify}`." : $"`{step.Verify}` passed.")
+            with { OutcomeClass = CheckOutcomeName(result, checkTimedOut), Seconds = checkSeconds });
         if (isFinalValidation)
         {
-            _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.FinalValidationPassed, tier,
-                node: model.ModelNode ?? model.Machine, detail: $"`{step.Verify}` passed on the final synced checkout.",
-                modelNode: model.ModelNode, workspaceNode: model.Machine, rung: rung, round: round);
+            _store.AddEvent(passedAt.PlanId, passedAt.Event(RunEventKind.FinalValidationPassed, $"`{step.Verify}` passed on the final synced checkout."));
         }
         _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.StepDone, tier,
             detail: StepDoneDetail(plan, step, attempt, result.Restored));

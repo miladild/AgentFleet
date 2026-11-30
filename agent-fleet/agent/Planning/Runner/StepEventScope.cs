@@ -6,4 +6,8 @@ internal readonly record struct StepEventScope(string PlanId, int StepId, int At
 {
     // The node most round events name: the model's machine, else the workspace's.
     public string? Node => ModelNode ?? WorkspaceNode;
+
+    // The run-log event of this round with the given kind and detail, carrying the scope's nodes. The store stamps its time.
+    public PlanRunEvent Event(string kind, string detail) =>
+        new(default, StepId, Attempt, kind, Tier, Node, detail, ModelNode, WorkspaceNode, Rung: Rung, Round: Round);
 }

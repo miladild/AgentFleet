@@ -240,9 +240,10 @@ internal sealed partial class PlanRunner
         {
             _logger.LogWarning("Plan {PlanId} step {StepId}: round {Round} left the step worse but could not be undone: {Reason}.",
                 plan.Id, step.Id, round, restored.Refusal);
-            _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.RoundRolledBack, tier, node: model.ModelNode,
-                detail: $"Round {round} left {worse.Describe()}, worse than round {best.Round}'s {best.Score.Describe()}, but it could not be undone ({restored.Refusal}). The step goes on from the files as they are.",
-                modelNode: model.ModelNode, workspaceNode: model.Machine, failureClass: "Refused", rung: rung, round: round);
+            StepEventScope refusedAt = ScopeOf(plan, step, attempt, tier, model, rung, round);
+            _store.AddEvent(refusedAt.PlanId, refusedAt.Event(RunEventKind.RoundRolledBack,
+                    $"Round {round} left {worse.Describe()}, worse than round {best.Round}'s {best.Score.Describe()}, but it could not be undone ({restored.Refusal}). The step goes on from the files as they are.")
+                with { Node = model.ModelNode, FailureClass = "Refused" });
             return null;
         }
 
@@ -254,10 +255,17 @@ internal sealed partial class PlanRunner
         string detail = $"Round {round} (rung {rung}) left {worse.Describe()} where round {best.Round} had {best.Score.Describe()}, so it was undone: " +
                         $"{files}, as they were after round {best.Round}.{left}";
         _logger.LogInformation("Plan {PlanId} step {StepId}: {Detail}", plan.Id, step.Id, detail);
-        _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.RoundRolledBack, tier, node: model.ModelNode, detail: detail,
-            modelNode: model.ModelNode, workspaceNode: model.Machine, failureClass: "RolledBack", failureSignature: best.Signature,
-            failureSignatureSize: best.Score.Failures, filesChanged: restored.Restored.Count, rung: rung, round: round,
-            changedFiles: restored.Restored);
+        StepEventScope rolledBackAt = ScopeOf(plan, step, attempt, tier, model, rung, round);
+        _store.AddEvent(rolledBackAt.PlanId, rolledBackAt.Event(RunEventKind.RoundRolledBack, detail)
+            with
+            {
+                Node = model.ModelNode,
+                FailureClass = "RolledBack",
+                FailureSignature = best.Signature,
+                FailureSignatureSize = best.Score.Failures,
+                FilesChanged = restored.Restored.Count,
+                ChangedFiles = restored.Restored,
+            });
         return new RollbackNote(round, worse, best.Round, best.Score, newFailures, restored.Restored);
     }
 

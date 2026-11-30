@@ -129,21 +129,34 @@ internal sealed partial class FleetPlanStore
         string? outcomeClass = null,
         double? seconds = null)
     {
-        string text = detail ?? string.Empty;
-        int limit = kind == RunEventKind.FilesChanged ? MaxFilesChangedCharacters
-            : kind == RunEventKind.TestRuling ? MaxRulingDetailCharacters : MaxEventDetailCharacters;
+        return AddEvent(id, new PlanRunEvent(default, stepId, attempt, kind, tier, node, detail ?? string.Empty, modelNode, workspaceNode,
+            failureClass, failureSignature, failureSignatureSize, filesChanged, toolCalls, editToolCalled, rung, round,
+            changedFiles, durationSeconds, checkBefore, checkAfter, model, contextCeiling, loopGuardNotes, outcomeClass, seconds));
+    }
+
+    // Appends a run-log event to a plan, with the same bounds as the parameter form above. The detail is cut to its kind's limit,
+    // the changed files are capped (an empty list is stored as none), the two check texts are shortened, and the time is stamped now.
+    public PlanRecord? AddEvent(string id, PlanRunEvent entry)
+    {
+        string text = entry.Detail ?? string.Empty;
+        int limit = entry.Kind == RunEventKind.FilesChanged ? MaxFilesChangedCharacters
+            : entry.Kind == RunEventKind.TestRuling ? MaxRulingDetailCharacters : MaxEventDetailCharacters;
         if (text.Length > limit)
         {
             text = text[..limit].TrimEnd() + "...";
         }
 
-        var entry = new PlanRunEvent(DateTimeOffset.UtcNow, stepId, attempt, kind, tier, node, text, modelNode, workspaceNode,
-            failureClass, failureSignature, failureSignatureSize, filesChanged, toolCalls, editToolCalled, rung, round,
-            changedFiles is { Count: > 0 } ? changedFiles.Take(MaxChangedFilesPerEvent).ToList() : null, durationSeconds,
-            Shorten(checkBefore), Shorten(checkAfter), model, contextCeiling, loopGuardNotes, outcomeClass, seconds);
+        PlanRunEvent stored = entry with
+        {
+            AtUtc = DateTimeOffset.UtcNow,
+            Detail = text,
+            ChangedFiles = entry.ChangedFiles is { Count: > 0 } ? entry.ChangedFiles.Take(MaxChangedFilesPerEvent).ToList() : null,
+            CheckBefore = Shorten(entry.CheckBefore),
+            CheckAfter = Shorten(entry.CheckAfter),
+        };
         return Update(id, plan =>
         {
-            List<PlanRunEvent> events = [.. plan.Events ?? [], entry];
+            List<PlanRunEvent> events = [.. plan.Events ?? [], stored];
             if (events.Count > MaxEvents)
             {
                 events = [events[0], .. events.Skip(events.Count - (MaxEvents - 1))];

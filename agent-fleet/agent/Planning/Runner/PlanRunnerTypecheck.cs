@@ -153,9 +153,9 @@ internal sealed partial class PlanRunner
         int sent = _lastTypecheckHints.TryGetValue(key, out (string Text, int Sent) last) && string.Equals(last.Text, hint, StringComparison.Ordinal) ? last.Sent : 0;
         if (sent >= MaxIdenticalHints)
         {
-            _store.AddEvent(plan.Id, step.Id, attempt, TypecheckHintKind, tier, node: model.ModelNode ?? model.Machine,
-                detail: $"The same type errors were already sent {sent} times in a row and did not change, so they are repeated, not sent again.",
-                modelNode: model.ModelNode, workspaceNode: model.Machine, rung: rung, round: round);
+            StepEventScope repeatAt = ScopeOf(plan, step, attempt, tier, model, rung, round);
+            _store.AddEvent(repeatAt.PlanId, repeatAt.Event(TypecheckHintKind,
+                $"The same type errors were already sent {sent} times in a row and did not change, so they are repeated, not sent again."));
             return null;
         }
 
@@ -193,9 +193,9 @@ internal sealed partial class PlanRunner
 
             string errors = string.Join('\n', lines);
             string advice = DuplicateMemberAdvice(lines);
-            _store.AddEvent(plan.Id, step.Id, attempt, TypecheckHintKind, tier, node: model.ModelNode ?? model.Machine,
-                detail: $"`{TypecheckScriptCommand}` reports errors in this step's files:\n{errors}{advice}",
-                modelNode: model.ModelNode, workspaceNode: model.Machine, rung: rung, round: round);
+            StepEventScope errorsAt = ScopeOf(plan, step, attempt, tier, model, rung, round);
+            _store.AddEvent(errorsAt.PlanId, errorsAt.Event(TypecheckHintKind,
+                $"`{TypecheckScriptCommand}` reports errors in this step's files:\n{errors}{advice}"));
             return $"The project's type check (`{TypecheckScriptCommand}`) rejects this step's files. The test run does not type check, " +
                    $"so these errors may be the real reason the tests fail:\n{errors}{advice}";
         }

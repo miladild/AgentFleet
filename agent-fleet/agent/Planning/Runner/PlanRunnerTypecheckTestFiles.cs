@@ -88,11 +88,11 @@ internal sealed partial class PlanRunner
             string errors = string.Join('\n', lines);
             bool onlyNamed = tests.All(test => named.Any(file => file.Relative.Equals(test.Relative, StringComparison.OrdinalIgnoreCase)) &&
                                                !own.Any(file => file.Relative.Equals(test.Relative, StringComparison.OrdinalIgnoreCase)));
-            _store.AddEvent(plan.Id, step.Id, attempt, TypecheckHintKind, tier, node: model.ModelNode ?? model.Machine,
-                detail: (onlyNamed
+            StepEventScope testFilesAt = ScopeOf(plan, step, attempt, tier, model, rung, round);
+            _store.AddEvent(testFilesAt.PlanId, testFilesAt.Event(TypecheckHintKind,
+                (onlyNamed
                     ? "The failing check names test files this step does not list; type-checked with the project's own compiler options, they report errors:"
-                    : "The step's test files, type-checked with the project's own compiler options, report errors:") + $"\n{errors}",
-                modelNode: model.ModelNode, workspaceNode: model.Machine, rung: rung, round: round);
+                    : "The step's test files, type-checked with the project's own compiler options, report errors:") + $"\n{errors}"));
             return onlyNamed
                 ? "The failing check names test files that this step does not list and that already existed. The test run does not type check. " +
                   "The compiler, run on them with the project's own options, reports these errors: the code they call no longer matches them, " +

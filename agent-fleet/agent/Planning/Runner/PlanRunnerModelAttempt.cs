@@ -70,8 +70,8 @@ internal sealed partial class PlanRunner
             }
             catch (InvalidOperationException exception) when (exception.Message.StartsWith("Worker workspace unavailable:", StringComparison.OrdinalIgnoreCase))
             {
-                _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.AttemptStarted, tier, detail: exception.Message,
-                    rung: conversation.Rung, round: conversation.Round);
+                StepEventScope failed = ScopeFor(plan, step, attempt, tier, null, null, conversation.Rung, conversation.Round);
+                _store.AddEvent(failed.PlanId, failed.Event(RunEventKind.AttemptStarted, exception.Message));
                 return new ModelAttemptResult(step.Id, string.Empty, exception.Message, ShouldVerify: false,
                     WorkspaceFailure: exception.Message,
                     ReroutableWorkspaceFailure: MachineAssignment.IsWorkerSelectionTemporarilyUnavailable(exception.Message),
@@ -98,8 +98,8 @@ internal sealed partial class PlanRunner
         }
 
         LogFleetModeChange(plan.Id, step.Id, attempt);
-        _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.AttemptStarted, tier, node: modelMachine, detail: attemptDetail,
-            modelNode: modelMachine, workspaceNode: machine, rung: conversation.Rung, round: conversation.Round);
+        StepEventScope at = ScopeFor(plan, step, attempt, tier, modelMachine, machine, conversation.Rung, conversation.Round);
+        _store.AddEvent(at.PlanId, at.Event(RunEventKind.AttemptStarted, attemptDetail) with { Node = modelMachine });
 
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
         using var attemptCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -117,8 +117,7 @@ internal sealed partial class PlanRunner
             // Only a worker round is reconciled after a restart, so only a worker round's changing calls go to the run log.
             if (worker is not null && !ReadOnlyTools.Contains(toolName))
             {
-                _store.AddEvent(plan.Id, step.Id, attempt, ChangingToolEvent, tier, machine, command is null ? toolName : $"{toolName}: {command}",
-                    modelNode: modelMachine, workspaceNode: machine, rung: conversation.Rung, round: conversation.Round);
+                _store.AddEvent(at.PlanId, at.Event(ChangingToolEvent, command is null ? toolName : $"{toolName}: {command}") with { Node = machine });
             }
         };
         if (_harness.StuckGuardEnabled)
@@ -191,9 +190,8 @@ internal sealed partial class PlanRunner
                 RecordWebLookupOffered(plan, step, attempt, tier, machine, modelMachine, conversation);
             }
 
-            activity.WebLookup = (toolName, target) => _store.AddEvent(plan.Id, step.Id, attempt, WebLookupEvent, tier, machine,
-                $"{toolName}: {Cut(target, WebLookupDetailCharacters)}", modelNode: modelMachine, workspaceNode: machine,
-                rung: conversation.Rung, round: conversation.Round);
+            activity.WebLookup = (toolName, target) => _store.AddEvent(at.PlanId,
+                at.Event(WebLookupEvent, $"{toolName}: {Cut(target, WebLookupDetailCharacters)}") with { Node = machine });
             StepAgentReply reply;
             using IDisposable? hubScope = worker is null ? HubFrozenScopeFor(plan) : null;
             using (IDisposable? workerScope = worker?.Enter())

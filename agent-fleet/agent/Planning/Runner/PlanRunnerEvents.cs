@@ -70,9 +70,9 @@ internal sealed partial class PlanRunner
             string what = decision.Action == StuckAction.Stop ? "stop" : "note";
             _logger.LogWarning("Plan {PlanId} step {StepId} attempt {Attempt}: {Outcome} {Repeats} times in a row ({Source}); the guard gives a {What}.",
                 planId, stepId, attempt, OutcomeClassifier.Name(outcome), decision.Repeats, source, what);
-            _store.AddEvent(planId, stepId, attempt, RunEventKind.StuckGuard, tier, node: modelNode ?? workspace,
-                detail: $"{what} after {decision.Repeats} in a row ({source}): {decision.Note}", modelNode: modelNode, workspaceNode: workspace,
-                rung: rung, round: round, outcomeClass: OutcomeClassifier.Name(outcome));
+            var at = new StepEventScope(planId, stepId, attempt, tier, modelNode, workspace, rung, round);
+            _store.AddEvent(at.PlanId, at.Event(RunEventKind.StuckGuard, $"{what} after {decision.Repeats} in a row ({source}): {decision.Note}")
+                with { OutcomeClass = OutcomeClassifier.Name(outcome) });
         }
 
         return decision;
@@ -93,12 +93,16 @@ internal sealed partial class PlanRunner
 
     // The run-log scope of a step round, from the attempt's model result: its model node and the workspace's machine.
     private static StepEventScope ScopeOf(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model, int rung, int round) =>
-        new(plan.Id, step.Id, attempt, tier, model.ModelNode, model.Machine, rung, round);
+        ScopeFor(plan, step, attempt, tier, model.ModelNode, model.Machine, rung, round);
+
+    // The run-log scope of a step round from its two nodes: the model's machine and the workspace's machine, either of which may be null.
+    private static StepEventScope ScopeFor(PlanRecord plan, PlanStep step, int attempt, string tier, string? modelNode, string? workspaceNode,
+        int rung, int round) =>
+        new(plan.Id, step.Id, attempt, tier, modelNode, workspaceNode, rung, round);
 
     // Appends a run-log event for a step round. The node is the model's machine, else the workspace's.
     private void Record(StepEventScope at, string kind, string detail, IReadOnlyList<string>? changedFiles = null) =>
-        _store.AddEvent(at.PlanId, at.StepId, at.Attempt, kind, at.Tier, node: at.Node, detail: detail,
-            modelNode: at.ModelNode, workspaceNode: at.WorkspaceNode, rung: at.Rung, round: at.Round, changedFiles: changedFiles);
+        _store.AddEvent(at.PlanId, at.Event(kind, detail) with { ChangedFiles = changedFiles });
 
     // Whether the one extra round of this kind already ran for the step in this attempt.
     private bool Written(PlanRecord plan, PlanStep step, int attempt, string kind) =>
