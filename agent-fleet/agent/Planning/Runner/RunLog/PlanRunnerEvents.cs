@@ -12,6 +12,9 @@ internal sealed partial class PlanRunner
     /// <summary>The run-log kind written when a step's starting state could not be saved to disk.</summary>
     internal const string StepBaselineUnsavedEvent = "step-baseline-unsaved";
 
+    // The morning question is "what did it change?". When the project is a git repository, the run
+    // log ends with git's own list of changed files. Best effort: never lets a failure here hide how
+    // the run ended.
     private async Task RecordChangedFilesAsync(string planId)
     {
         try
