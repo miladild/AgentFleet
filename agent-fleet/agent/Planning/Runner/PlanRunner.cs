@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Renci.SshNet.Common;
 
 namespace AgentFleet;
@@ -87,7 +86,12 @@ internal sealed partial class PlanRunner
     private readonly PlanRunnerOptions _options;
     private readonly PlanRunnerServices _services;
     private readonly PlanRunnerClock _clock;
-    private readonly ConcurrentDictionary<string, string> _contexts = new(StringComparer.Ordinal);
+    // The durable context each plan's run writes into, and the calls to the context recorder.
+    private readonly PlanRunContexts _contexts;
+    // Logs the hub mode at the start of each run and when it changes during one.
+    private readonly HubModeLog _hubMode;
+    // What type errors each step was last sent, so the same ones are not sent for ever.
+    private readonly RepeatedHintLimiter _hints = new();
     // Each step's starting state (its files, their text, the files it must create and its work snapshot), kept on disk until the step is done.
     private readonly StepBaselines _baselines;
     private readonly PlanRunQueue _queue = new();
@@ -115,6 +119,8 @@ internal sealed partial class PlanRunner
         _clock = clock ?? new PlanRunnerClock();
         _stuckGuard = new StuckStepGuard(_options.Harness);
         _store = store;
+        _contexts = new PlanRunContexts(store, _services.Recorder);
+        _hubMode = new HubModeLog(store, _services.Mode);
         _baselines = new StepBaselines(new StepBaselineStore(store.PlansDirectory, logger));
         _tools = tools;
         _agent = agent;
@@ -172,7 +178,7 @@ internal sealed partial class PlanRunner
                             stepId ??= failed.Steps.FirstOrDefault(step => step.Status == StepStatus.Failed)?.Id;
                             _store.AddEvent(planId, stepId, null, RunEventKind.PlanBlocked,
                                 detail: reason);
-                            FinishInContext(planId, PlanStatus.Blocked, reason);
+                            _contexts.PlanFinished(planId, PlanStatus.Blocked, reason);
                             await RecordChangedFilesAsync(planId);
                         }
                     }
@@ -263,7 +269,7 @@ internal sealed partial class PlanRunner
                     .ToList()
             });
             _store.AddEvent(planId, null, null, RunEventKind.Stopped, detail: "Stopped by the user.");
-            FinishInContext(planId, PlanStatus.Blocked, "Stopped by the user.");
+            _contexts.PlanFinished(planId, PlanStatus.Blocked, "Stopped by the user.");
             await RecordChangedFilesAsync(planId);
             _logger.LogInformation("Plan {PlanId} was stopped by the user.", planId);
         }
@@ -272,7 +278,7 @@ internal sealed partial class PlanRunner
             ForgetRunBaselines(planId);
             _stuckGuard.ForgetPlan(planId);
             _queue.Release(planId);
-            _contexts.TryRemove(planId, out _);
+            _contexts.Forget(planId);
         }
     }
 
@@ -346,8 +352,6 @@ internal sealed partial class PlanRunner
         }
     }
 
-    private string? ContextFor(string planId) => _contexts.TryGetValue(planId, out string? id) ? id : null;
-
     // At the end of a run a finished, rejected or missing plan loses its starting states; a plan that is still open keeps them on disk
     // and only drops them from memory, so the next run reads them back. A plan that cannot be read here keeps its folder.
     private void ForgetRunBaselines(string planId)
@@ -406,9 +410,9 @@ internal sealed partial class PlanRunner
             _baselines.Forget(planId, stepId);
         }
 
-        if (skipped && _services.Recorder is not null && after is not null && step is not null && (ContextFor(planId) ?? _services.Recorder.ResolveContext(after)) is { } contextId)
+        if (skipped && after is not null && step is not null)
         {
-            _services.Recorder.StepDone(contextId, after, step, verificationEventId: null, node: null, skipped: true);
+            _contexts.StepSkipped(planId, after, step);
         }
 
         return after;

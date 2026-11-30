@@ -74,8 +74,7 @@ internal sealed partial class PlanRunner
     {
         try
         {
-            if (_services.Recorder?.ResolveContext(_store.Get(plan.Id) ?? plan) is { } contextId)
-                _contexts[plan.Id] = contextId;
+            _contexts.Reopen(plan);
             bool final = step.Id == plan.Steps.Max(candidate => candidate.Id);
             StepCompletion check = await RunRecoveredCheckAsync(plan, step, attempt, staged, baseline, session, final, cancellationToken);
             _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.WorkspaceSynced, step.Tier, baseline.Machine,

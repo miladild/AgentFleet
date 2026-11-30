@@ -98,10 +98,7 @@ internal sealed partial class PlanRunner
     private void AddBlockedEvent(string planId, PlanStep step, string? reason = null)
     {
         reason ??= $"Step {step.Id} ({step.Title}) did not pass after {MaxAttemptsPerStep} attempts.";
-        if (_services.Recorder is not null && ContextFor(planId) is { } contextId && _store.Get(planId) is { } blockedPlan)
-        {
-            _services.Recorder.StepBlocked(contextId, blockedPlan, step, reason);
-        }
+        _contexts.StepBlocked(planId, step, reason);
 
         _store.AddEvent(planId, step.Id, null, RunEventKind.PlanBlocked, detail: reason);
         _logger.LogWarning("Plan {PlanId} is blocked at step {StepId} ({Title}).", planId, step.Id, step.Title);

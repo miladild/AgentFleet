@@ -97,7 +97,7 @@ internal sealed partial class PlanRunner
             }
         }
 
-        LogFleetModeChange(plan.Id, step.Id, attempt);
+        _hubMode.BeforeAttempt(plan.Id, step.Id, attempt);
         StepEventScope at = ScopeFor(plan, step, attempt, tier, modelMachine, machine, conversation.Rung, conversation.Round);
         _store.AddEvent(at.PlanId, at.Event(RunEventKind.AttemptStarted, attemptDetail) with { Node = modelMachine });
 
@@ -171,11 +171,8 @@ internal sealed partial class PlanRunner
 
             // Everything the step's model does (routing, tool calls, decisions it pins) is recorded in the
             // plan's context under this step's task, and the router hands it the durable context for it.
-            string? contextId = ContextFor(plan.Id);
-            if (_services.Recorder is not null && contextId is not null && !continuing)
-            {
-                _services.Recorder.AttemptStarted(contextId, plan, step, attempt, tier);
-            }
+            string? contextId = _contexts.Of(plan.Id);
+            _contexts.AttemptStarted(plan, step, attempt, tier, continuing);
 
             string runId = continuing ? $"{plan.Id}:{step.Id}:{attempt}:{conversation.Round}" : $"{plan.Id}:{step.Id}:{attempt}";
             // A rewrite is sent on its own: no record of the plan is put into it.

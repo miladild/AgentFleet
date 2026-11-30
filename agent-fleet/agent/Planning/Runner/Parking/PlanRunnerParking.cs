@@ -28,9 +28,9 @@ internal sealed partial class PlanRunner
             Status = StepStatus.Parked,
             Note = note
         }) with { Status = PlanStatus.Running });
-        if (_services.Recorder is not null && ContextFor(plan.Id) is { } contextId && parked is not null)
+        if (parked is not null)
         {
-            _services.Recorder.StepBlocked(contextId, parked, step, reason);
+            _contexts.StepParked(plan.Id, parked, step, reason);
         }
 
         _store.AddEvent(plan.Id, step.Id, null, RunEventKind.StepParked, step.Tier, detail: reason,

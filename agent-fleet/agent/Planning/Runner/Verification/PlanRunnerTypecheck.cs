@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -131,36 +130,28 @@ internal sealed partial class PlanRunner
     private const string DeclaredTwice = " is declared twice in ";
 
     // Whether the last type-check hint of the step told the worker to rename a name that is declared twice.
-    private bool RenameDue(PlanRecord plan, PlanStep step) =>
-        _lastTypecheckHints.TryGetValue($"{plan.Id}/{step.Id}", out (string Text, int Sent) last) && last.Text.Contains(DeclaredTwice, StringComparison.Ordinal);
+    private bool RenameDue(PlanRecord plan, PlanStep step) => _hints.LastHintContains(plan.Id, step.Id, DeclaredTwice);
 
-    /// <summary>How many times in a row a step is sent the same type errors.</summary> Measured: one hint went out in 14 of 16 rounds and was never acted on.</summary>
-    internal const int MaxIdenticalHints = 3;
-
-    private readonly ConcurrentDictionary<string, (string Text, int Sent)> _lastTypecheckHints = new(StringComparer.Ordinal);
-
-    // The same type errors, word for word, are sent at most MaxIdenticalHints times in a row for a step. A hint that changed is sent
-    // as before, and a round with no hint starts the count again. The run log says when a hint was left out.
+    // The hint, or null when the same type errors already went out as often as RepeatedHintLimiter allows. A round with no hint
+    // starts the count again. The run log says when a hint was left out.
     private string? LimitRepeatedHint(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model, int rung, int round, string? hint)
     {
-        string key = $"{plan.Id}/{step.Id}";
         if (hint is null)
         {
-            _lastTypecheckHints.TryRemove(key, out _);
+            _hints.Reset(plan.Id, step.Id);
             return null;
         }
 
-        int sent = _lastTypecheckHints.TryGetValue(key, out (string Text, int Sent) last) && string.Equals(last.Text, hint, StringComparison.Ordinal) ? last.Sent : 0;
-        if (sent >= MaxIdenticalHints)
+        RepeatedHintLimiter.Decision decision = _hints.Consider(plan.Id, step.Id, hint);
+        if (decision.Send)
         {
-            StepEventScope repeatAt = ScopeOf(plan, step, attempt, tier, model, rung, round);
-            _store.AddEvent(repeatAt.PlanId, repeatAt.Event(TypecheckHintKind,
-                $"The same type errors were already sent {sent} times in a row and did not change, so they are repeated, not sent again."));
-            return null;
+            return hint;
         }
 
-        _lastTypecheckHints[key] = (hint, sent + 1);
-        return hint;
+        StepEventScope repeatAt = ScopeOf(plan, step, attempt, tier, model, rung, round);
+        _store.AddEvent(repeatAt.PlanId, repeatAt.Event(TypecheckHintKind,
+            $"The same type errors were already sent {decision.SentBefore} times in a row and did not change, so they are repeated, not sent again."));
+        return null;
     }
 
     /// <summary>

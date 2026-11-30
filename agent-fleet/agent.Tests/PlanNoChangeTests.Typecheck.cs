@@ -166,7 +166,7 @@ public sealed partial class PlanNoChangeTests
 
         PlanRecord after = Store.Get(plan.Id)!;
         int sent = agent.Calls.Count(call => call.Prompt.Contains("src/a.ts(3,11)", StringComparison.Ordinal));
-        Assert.Equal(PlanRunner.MaxIdenticalHints, sent);
+        Assert.Equal(RepeatedHintLimiter.MaxIdenticalHints, sent);
         Assert.Contains(after.Events!, runEvent => runEvent.Kind == TypecheckKind &&
             runEvent.Detail.Contains("repeated, not sent again", StringComparison.Ordinal));
     }

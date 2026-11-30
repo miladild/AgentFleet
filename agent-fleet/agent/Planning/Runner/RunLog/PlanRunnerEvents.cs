@@ -14,14 +14,6 @@ internal sealed partial class PlanRunner
     /// <summary>The run-log kind written when a step's starting state could not be saved to disk.</summary>
     internal const string StepBaselineUnsavedEvent = "step-baseline-unsaved";
 
-    private void FinishInContext(string planId, string status, string note)
-    {
-        if (_services.Recorder is not null && ContextFor(planId) is { } contextId && _store.Get(planId) is { } plan)
-        {
-            _services.Recorder.PlanFinished(contextId, plan, status, note);
-        }
-    }
-
     private async Task RecordChangedFilesAsync(string planId)
     {
         try
@@ -79,17 +71,10 @@ internal sealed partial class PlanRunner
     }
 
     private long? RecordCheck(PlanRecord plan, PlanStep step, int attempt, StepCompletion result, string? node) =>
-        _services.Recorder is not null && ContextFor(plan.Id) is { } contextId
-            ? _services.Recorder.CheckResult(contextId, plan, step, attempt, result.Done, result.Output ?? result.Message, node)
-            : null;
+        _contexts.CheckResult(plan, step, attempt, result, node);
 
-    private void RecordStepDone(PlanRecord plan, PlanStep step, long? verificationEventId, string? node)
-    {
-        if (_services.Recorder is not null && ContextFor(plan.Id) is { } contextId)
-        {
-            _services.Recorder.StepDone(contextId, plan, step, verificationEventId, node);
-        }
-    }
+    private void RecordStepDone(PlanRecord plan, PlanStep step, long? verificationEventId, string? node) =>
+        _contexts.StepDone(plan, step, verificationEventId, node);
 
     // The run-log scope of a step round, from the attempt's model result: its model node and the workspace's machine.
     internal static StepEventScope ScopeOf(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model, int rung, int round) =>

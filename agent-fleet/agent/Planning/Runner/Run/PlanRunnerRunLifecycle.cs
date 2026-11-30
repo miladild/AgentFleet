@@ -84,11 +84,7 @@ internal sealed partial class PlanRunner
         LogHarnessOptions(planId);
 
         // The plan lives in one durable context; every step and handoff is written into it.
-        if (_services.Recorder?.ResolveContext(_store.Get(planId) ?? plan) is { } contextId)
-        {
-            _contexts[planId] = contextId;
-            _services.Recorder.RunStarted(contextId, _store.Get(planId) ?? plan, continuing);
-        }
+        _contexts.RunStarted(planId, plan, continuing);
     }
 
     /// <summary>Nothing more can run: says whether every step is done or which ones stopped.</summary>
@@ -102,7 +98,7 @@ internal sealed partial class PlanRunner
                     .LastOrDefault() is { Attempt: int attempt } && HasPassedReview(finished, step.Id, attempt));
             _store.AddEvent(planId, null, null, RunEventKind.PlanDone,
                 detail: $"Every step passed its check. Independent review: {reviewedSteps} of {finished.Steps.Count} steps.");
-            FinishInContext(planId, PlanStatus.Done, "Every step passed its check.");
+            _contexts.PlanFinished(planId, PlanStatus.Done, "Every step passed its check.");
             Notify(finished, "plan-done");
         }
         else
