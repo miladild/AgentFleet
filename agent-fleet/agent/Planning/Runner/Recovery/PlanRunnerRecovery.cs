@@ -1,5 +1,3 @@
-using Renci.SshNet.Common;
-
 namespace AgentFleet;
 
 // A step that was interrupted, by a restart for example: what is safe to carry on with.
