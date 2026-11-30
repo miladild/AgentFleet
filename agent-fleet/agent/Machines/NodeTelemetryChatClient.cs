@@ -71,9 +71,9 @@ internal sealed class NodeTelemetryChatClient(IChatClient inner, string? nodeNam
         activity.SetTag("fleet.model", model);
         activity.SetTag("fleet.followed_trim", false);
         activity.SetTag("fleet.prompt_tokens_estimate", ContextSizeChatClient.EstimateTokens(messages, options));
-        if (RunnerCallContext.TryTierValue(options, out object? tier))
+        if (RunnerCallContext.TryTelemetryTier(options, out object? tier))
             activity.SetTag("fleet.tier", tier?.ToString());
-        if (RunnerCallContext.TryRoleValue(options, out object? role))
+        if (RunnerCallContext.TryTelemetryRole(options, out object? role))
             activity.SetTag("fleet.role", role?.ToString());
     }
 

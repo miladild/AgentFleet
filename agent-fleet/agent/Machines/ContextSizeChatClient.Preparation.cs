@@ -117,9 +117,9 @@ internal sealed partial class ContextSizeChatClient
         activity.SetTag("fleet.num_ctx", attempt.Prepared.Size);
         activity.SetTag("fleet.followed_trim", attempt.Prepared.FollowedShortening);
         activity.SetTag("fleet.prompt_tokens_estimate", attempt.Prepared.Estimate);
-        if (RunnerCallContext.TryTierValue(attempt.Prepared.Options, out object? tier))
+        if (RunnerCallContext.TryTelemetryTier(attempt.Prepared.Options, out object? tier))
             activity.SetTag("fleet.tier", tier?.ToString());
-        if (RunnerCallContext.TryRoleValue(attempt.Prepared.Options, out object? role))
+        if (RunnerCallContext.TryTelemetryRole(attempt.Prepared.Options, out object? role))
             activity.SetTag("fleet.role", role?.ToString());
     }
 

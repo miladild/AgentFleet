@@ -102,6 +102,75 @@ internal static class RunnerCallContext
         TryRaw(options, FleetRoutingChatClient.RunnerRoleKey, out value);
 
     /// <summary>
+    /// The tier for a model call's telemetry tag. A caller that passes the options directly is read from them; a call routed
+    /// from the plan runner has its options stripped, so its tier is read from the telemetry the router carried (see EnterTelemetry).
+    /// </summary>
+    internal static bool TryTelemetryTier(ChatOptions? options, out object? value)
+    {
+        if (TryTierValue(options, out value))
+        {
+            return true;
+        }
+
+        Telemetry? carried = Carried.Value;
+        value = carried?.Tier;
+        return carried?.HasTier == true;
+    }
+
+    /// <summary>The role for a model call's telemetry tag, read as TryTelemetryTier reads the tier.</summary>
+    internal static bool TryTelemetryRole(ChatOptions? options, out object? value)
+    {
+        if (TryRoleValue(options, out value))
+        {
+            return true;
+        }
+
+        Telemetry? carried = Carried.Value;
+        value = carried?.Role;
+        return carried?.HasRole == true;
+    }
+
+    /// <summary>
+    /// The tier and role a model call's telemetry tags need, read from the runner's options before Strip removes them.
+    /// Null for a call that is not from the plan runner.
+    /// </summary>
+    internal static Telemetry? TelemetryOf(ChatOptions? options)
+    {
+        if (!IsRunnerCall(options))
+        {
+            return null;
+        }
+
+        bool hasTier = TryTierValue(options, out object? tier);
+        bool hasRole = TryRoleValue(options, out object? role);
+        return new Telemetry(hasTier, tier, hasRole, role);
+    }
+
+    /// <summary>
+    /// Makes the given values visible to the model clients below the router, for the calls made while the returned scope is
+    /// open, and restores the previous values when it is disposed. Null clears them, so a call that is not from the runner
+    /// never sees another call's tags. The values are carried beside the request, never written into its options, so they
+    /// cannot be serialised into a model request. Open it only around a call into the router's model client, after Strip has
+    /// been read; the router opens it around each awaited call and disposes it in the same method.
+    /// </summary>
+    internal static IDisposable EnterTelemetry(Telemetry? telemetry)
+    {
+        Telemetry? previous = Carried.Value;
+        Carried.Value = telemetry;
+        return new Restore(previous);
+    }
+
+    /// <summary>The tags a runner call's model calls record: the tier and role the runner set, each present only when its key was present.</summary>
+    internal sealed record Telemetry(bool HasTier, object? Tier, bool HasRole, object? Role);
+
+    private static readonly AsyncLocal<Telemetry?> Carried = new();
+
+    private sealed class Restore(Telemetry? previous) : IDisposable
+    {
+        public void Dispose() => Carried.Value = previous;
+    }
+
+    /// <summary>
     /// The options with every runner key removed, or the same instance when none is present. The caller passes the result on
     /// to a model request, so this must run before any model call. The original options are never changed.
     /// </summary>

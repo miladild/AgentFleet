@@ -104,6 +104,7 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
         (FleetRouteTarget target, string routeReason) = await SelectTargetWithJournalAsync(messageList, gate, runnerTier, runnerMachine, cancellationToken);
         StepToolActivity? stepRound = RunnerCallContext.Activity(options);
         string? runnerRole = RunnerCallContext.Role(options);
+        var carried = RunnerCallContext.TelemetryOf(options);
         options = RunnerCallContext.Strip(options);
         (IReadOnlyList<ChatMessage> sendMessages, ChatOptions? sendOptions) = FleetPlanModeInjection.ApplyPlanMode(messageList, options, gate, _readOnlyTools, _testFirst, _textTargets);
         sendOptions = ForRole(runnerRole, sendOptions);
@@ -112,7 +113,10 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
         ChatResponse response;
         try
         {
-            response = await target.Client.GetResponseAsync(sendMessages, FleetVisionImages.StripToolsIfVision(target, sendOptions), cancellationToken);
+            using (RunnerCallContext.EnterTelemetry(carried))
+            {
+                response = await target.Client.GetResponseAsync(sendMessages, FleetVisionImages.StripToolsIfVision(target, sendOptions), cancellationToken);
+            }
             RecordTiming(stepRound, OllamaTimings.From(response.RawRepresentation));
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
@@ -157,6 +161,7 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
         StepToolActivity? stepRound = RunnerCallContext.Activity(options);
         OllamaCallTiming? timing = null;
         string? runnerRole = RunnerCallContext.Role(options);
+        var carried = RunnerCallContext.TelemetryOf(options);
         options = RunnerCallContext.Strip(options);
 
         (IReadOnlyList<ChatMessage> sendMessages, ChatOptions? sendOptions) = FleetPlanModeInjection.ApplyPlanMode(messageList, options, gate, _readOnlyTools, _testFirst, _textTargets);
@@ -174,10 +179,13 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
         {
             try
             {
-                stream = target.Client.GetStreamingResponseAsync(
-                    sendMessages,
-                    FleetVisionImages.StripToolsIfVision(target, sendOptions),
-                    cancellationToken).GetAsyncEnumerator(cancellationToken);
+                using (RunnerCallContext.EnterTelemetry(carried))
+                {
+                    stream = target.Client.GetStreamingResponseAsync(
+                        sendMessages,
+                        FleetVisionImages.StripToolsIfVision(target, sendOptions),
+                        cancellationToken).GetAsyncEnumerator(cancellationToken);
+                }
             }
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
@@ -191,9 +199,12 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
                 Exception? streamError = null;
                 try
                 {
-                    if (!await stream.MoveNextAsync())
+                    using (RunnerCallContext.EnterTelemetry(carried))
                     {
-                        break;
+                        if (!await stream.MoveNextAsync())
+                        {
+                            break;
+                        }
                     }
 
                     update = stream.Current;
