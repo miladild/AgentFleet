@@ -19,10 +19,10 @@ internal static class HubPlatform
             ? """
               The hub machine you run tools on is Windows. Always use Windows-style paths
               exactly as given or as they'd naturally appear on Windows (e.g. C:\Users\name\
-              project, C:\integration-test) for read_file, write_file, edit_file,
+              project, C:\work\project) for read_file, write_file, edit_file,
               list_directory, find_files, search_files, run_git_command, and run_command's
               working directory. Never rewrite a path into POSIX/Unix style (e.g.
-              /c/integration-test or /mnt/c/...) - that format does not exist on this
+              /c/work/project or /mnt/c/...) - that format does not exist on this
               machine and every tool call will fail if you do this.
               """
             : $"""
