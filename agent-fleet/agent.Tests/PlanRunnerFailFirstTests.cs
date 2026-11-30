@@ -58,11 +58,18 @@ public sealed partial class PlanRunnerTests
     // folder and the check itself is answered by the fake.
     private PlanRunner WorkerRunner(FakeStepAgent agent, FakeWorkerWorkspaceManager workspaces, FleetOptions options, FleetHealthMonitor health,
         FailFirstMode mode, Func<string, string>? verify = null) =>
-        new(Store, new PlanTools(Store, Valid, (command, directory, cancellationToken) => command.StartsWith("git ", StringComparison.Ordinal)
+        new PlanRunnerBuilder(Store)
+            .WithTools(new PlanTools(Store, Valid, (command, directory, cancellationToken) => command.StartsWith("git ", StringComparison.Ordinal)
                 ? FailFirstTests.RunShell(command, directory, cancellationToken)
-                : Task.FromResult((verify ?? Pass)(command))),
-            agent, NullLogger.Instance, transientDelay: _ => TimeSpan.Zero, fleetOptions: options, healthMonitor: health,
-            workerWorkspaces: workspaces, delayAsync: (_, _) => Task.CompletedTask, failFirst: mode);
+                : Task.FromResult((verify ?? Pass)(command))))
+            .WithAgent(agent)
+            .WithTransientDelay(_ => TimeSpan.Zero)
+            .WithFleetOptions(options)
+            .WithHealthMonitor(health)
+            .WithWorkers(workspaces)
+            .WithDelayAsync((_, _) => Task.CompletedTask)
+            .WithFailFirst(mode)
+            .Build();
 
     // The model's round: new code in src/limit.cs and tests in tests/LimitTests.cs, written into the hub project.
     private static FakeStepAgent WritesCodeAndTests(string project) => new((_, _, _) =>

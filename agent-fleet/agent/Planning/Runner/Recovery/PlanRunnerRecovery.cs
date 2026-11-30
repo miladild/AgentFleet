@@ -14,7 +14,7 @@ internal sealed partial class PlanRunner
             .Where(runEvent => runEvent.StepId == step.Id && runEvent.Kind == RunEventKind.WorkspaceStaged && runEvent.Attempt is not null)
             .OrderByDescending(runEvent => runEvent.AtUtc)
             .FirstOrDefault();
-        if (staged?.Attempt is not { } attempt || _workerWorkspaces is null)
+        if (staged?.Attempt is not { } attempt || _services.Workers is null)
             return $"Step {step.Id} was interrupted in a worker workspace without a recoverable staged baseline. The workspace was preserved for review.";
 
         WorkerWorkspaceBaseline? baseline = _store.GetWorkerBaseline(plan.Id, step.Id, attempt);
@@ -24,7 +24,7 @@ internal sealed partial class PlanRunner
         WorkerWorkspaceResume resumed;
         try
         {
-            resumed = await _workerWorkspaces.ResumeInterruptedAsync(plan, step, baseline, cancellationToken);
+            resumed = await _services.Workers.ResumeInterruptedAsync(plan, step, baseline, cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -74,7 +74,7 @@ internal sealed partial class PlanRunner
     {
         try
         {
-            if (_recorder?.ResolveContext(_store.Get(plan.Id) ?? plan) is { } contextId)
+            if (_services.Recorder?.ResolveContext(_store.Get(plan.Id) ?? plan) is { } contextId)
                 _contexts[plan.Id] = contextId;
             bool final = step.Id == plan.Steps.Max(candidate => candidate.Id);
             StepCompletion check = await RunRecoveredCheckAsync(plan, step, attempt, staged, baseline, session, final, cancellationToken);

@@ -52,10 +52,10 @@ internal sealed partial class PlanRunner
     // it, and then the first heavy-tier node that is not the hub does the writing.
     private TestsWriterRoute RouteTestsWriter(PlanRecord plan, PlanStep step, string? fallbackHub)
     {
-        string? writer = _testWriterNode?.Invoke() ?? fallbackHub;
+        string? writer = _services.TestWriterNode?.Invoke() ?? fallbackHub;
         bool hubDeclined = writer is not null && string.Equals(writer, fallbackHub, StringComparison.OrdinalIgnoreCase) && !HubRescueAllowed(plan, step);
         string? modelMachine = hubDeclined
-            ? _fleetOptions?.Nodes.FirstOrDefault(node => !node.Fallback && !node.Vision && node.Tier == FleetTiers.Heavy)?.Name
+            ? _services.Fleet?.Nodes.FirstOrDefault(node => !node.Fallback && !node.Vision && node.Tier == FleetTiers.Heavy)?.Name
             : writer;
         return new TestsWriterRoute(modelMachine, hubDeclined);
     }
@@ -95,7 +95,7 @@ internal sealed partial class PlanRunner
         RoundContext conversation, StepToolActivity activity, bool disputeOffered, bool webOffered)
     {
         bool addStepGuidance = conversation.RepairMessage is null &&
-            _stepGuidance && PlanStepGuidance.AppliesTo(step.Files);
+            _options.StepGuidance && PlanStepGuidance.AppliesTo(step.Files);
         if (addStepGuidance)
         {
             _logger.LogInformation("Step guidance added to step {StepId} of plan {PlanId}", step.Id, plan.Id);
@@ -118,7 +118,7 @@ internal sealed partial class PlanRunner
         conversation.Session.ConfigurePrompt(conversation.RepairMessage is null
             ? new PlanStepPromptData(plan, step, attempt, failure, fileContext, parallelGroup,
                 contextId is not null, retryRoute, worker is not null, machine, worker?.Platform,
-                stepBrief, _stepGuidance, conversation.BriefIsPacket)
+                stepBrief, _options.StepGuidance, conversation.BriefIsPacket)
             : null);
         string message = conversation.RepairMessage is { } repair
             ? webOffered ? $"{repair}\n\n{WebLookupNote}" : repair
@@ -135,7 +135,7 @@ internal sealed partial class PlanRunner
     private ModelAttemptResult SucceededAttempt(PlanStep step, StepAgentReply reply, string summary, string? machine, string? modelMachine,
         IWorkerWorkspaceSession? worker, PlanTools.WorkSnapshot? work, bool disputeOffered) =>
         new(step.Id, summary, null, ShouldVerify: true, Workspace: worker, Machine: machine,
-            ModelNode: modelMachine ?? ViaNode(summary) ?? _journal?.ActualNode, ToolCalls: reply.ToolCalls,
+            ModelNode: modelMachine ?? ViaNode(summary) ?? _services.Journal?.ActualNode, ToolCalls: reply.ToolCalls,
             EditToolCalled: reply.EditToolCalled, LoopGuardNotes: reply.LoopGuardNotes, WorkBefore: work,
             Blocker: CheckAudit.BlockerFrom(reply),
             Dispute: disputeOffered ? TestDispute.DisputeFrom(reply) : null);

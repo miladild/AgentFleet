@@ -18,10 +18,14 @@ public sealed partial class PlanRunnerTests
     private string BaselineFolder(string planId, int stepId) => Path.Combine(PlansDirectory, "step-baselines", planId, stepId.ToString());
 
     private PlanRunner GitRunner(IStepAgent agent, Func<string, string>? verify = null) =>
-        new(Store, new PlanTools(Store, Valid, (command, directory, cancellationToken) => command.StartsWith("git ", StringComparison.Ordinal)
+        new PlanRunnerBuilder(Store)
+            .WithTools(new PlanTools(Store, Valid, (command, directory, cancellationToken) => command.StartsWith("git ", StringComparison.Ordinal)
                 ? FailFirstTests.RunShell(command, directory, cancellationToken)
-                : Task.FromResult((verify ?? Pass)(command))),
-            agent, NullLogger.Instance, transientDelay: _ => TimeSpan.Zero, delayAsync: (_, _) => Task.CompletedTask);
+                : Task.FromResult((verify ?? Pass)(command))))
+            .WithAgent(agent)
+            .WithTransientDelay(_ => TimeSpan.Zero)
+            .WithDelayAsync((_, _) => Task.CompletedTask)
+            .Build();
 
     // An approved plan whose project folder is the given one.
     private PlanRecord ApprovedInProject(string project, params PlanStepInput[] steps)
@@ -729,8 +733,14 @@ public sealed partial class PlanRunnerTests
             File.WriteAllText(Path.Combine(ProjectDirectory, name), "content " + Guid.NewGuid());
             return Task.FromResult("Wrote " + name);
         });
-        PlanRunner runner = new(Store, RepairTools(command => command == "check one" ? FailWith("one::exists") : Pass(command)), agent,
-            NullLogger.Instance, fleetOptions: options, healthMonitor: health, transientDelay: _ => TimeSpan.Zero, delayAsync: (_, _) => Task.CompletedTask);
+        PlanRunner runner = new PlanRunnerBuilder(Store)
+            .WithTools(RepairTools(command => command == "check one" ? FailWith("one::exists") : Pass(command)))
+            .WithAgent(agent)
+            .WithFleetOptions(options)
+            .WithHealthMonitor(health)
+            .WithTransientDelay(_ => TimeSpan.Zero)
+            .WithDelayAsync((_, _) => Task.CompletedTask)
+            .Build();
 
         await runner.RunPlanAsync(plan.Id, default);
 

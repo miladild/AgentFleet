@@ -37,7 +37,7 @@ internal sealed partial class PlanRunner
             return null;
         }
 
-        string? hub = _fleetOptions?.Nodes.SingleOrDefault(node => !node.Vision && node.Fallback)?.Name;
+        string? hub = _services.Fleet?.Nodes.SingleOrDefault(node => !node.Vision && node.Fallback)?.Name;
         string? author = model.ModelNode ?? model.Machine;
         if (hub is not null && !string.Equals(author, hub, StringComparison.OrdinalIgnoreCase) &&
             PlanRecoveryScope.AllowsHubRescue(latest, step))
@@ -169,13 +169,13 @@ internal sealed partial class PlanRunner
     // accepted on its check, and the log says why.
     private (string Tier, string? Machine, string? Unavailable) ChooseReviewer(PlanRecord plan, PlanStep step, ModelAttemptResult model)
     {
-        FleetNodeDefinition[] nodes = _fleetOptions?.Nodes.Where(node => !node.Vision).ToArray() ?? [];
+        FleetNodeDefinition[] nodes = _services.Fleet?.Nodes.Where(node => !node.Vision).ToArray() ?? [];
         string? hub = nodes.SingleOrDefault(node => node.Fallback)?.Name;
         string? author = model.ModelNode ?? model.Machine;
         bool Same(string? left, string? right) => string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
         // Only the last snapshot is read, without a probe: a machine nobody has checked yet is taken to be usable.
         bool NotReady(string name) =>
-            _healthMonitor is not null && _healthMonitor.TryGetCachedNode(name, out NodeHealthSnapshot? snapshot) && !snapshot.Ready;
+            _services.Health is not null && _services.Health.TryGetCachedNode(name, out NodeHealthSnapshot? snapshot) && !snapshot.Ready;
         bool passedOver = false;
 
         if (hub is not null && HubRescueAllowed(plan, step) && !Same(author, hub))

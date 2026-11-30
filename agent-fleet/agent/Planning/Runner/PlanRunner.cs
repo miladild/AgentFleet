@@ -59,9 +59,9 @@ internal sealed partial class PlanRunner
     /// model knows; a step that is going well is not shown tools it does not need.
     /// </summary>
     private bool WebLookupOffered(PlanRecord plan, PlanStep step) =>
-        _harness.EnableWebLookup && !IsTestsStep(step) &&
+        _options.Harness.EnableWebLookup && !IsTestsStep(step) &&
         (_store.Get(plan.Id)?.Events ?? []).Count(runEvent => runEvent.StepId == step.Id &&
-            runEvent.Kind is RunEventKind.CheckFailed or RunEventKind.FinalValidationFailed) >= _harness.WebLookupAfterFailures;
+            runEvent.Kind is RunEventKind.CheckFailed or RunEventKind.FinalValidationFailed) >= _options.Harness.WebLookupAfterFailures;
 
     // The tools that only read. Any other tool call, however small, counts as one that may have changed something.
     private static readonly HashSet<string> ReadOnlyTools = new(StringComparer.Ordinal)
@@ -84,133 +84,43 @@ internal sealed partial class PlanRunner
     private readonly PlanTools _tools;
     private readonly IStepAgent _agent;
     private readonly ILogger _logger;
-    private readonly TimeSpan _attemptTimeout;
-    private readonly FleetOptions? _fleetOptions;
-    private readonly IWorkerWorkspaceManager? _workerWorkspaces;
-    private readonly FleetModeService? _modeService;
-    private readonly FleetHealthMonitor? _healthMonitor;
-    private readonly PlanContextRecorder? _recorder;
-    private readonly FleetContextJournal? _journal;
+    private readonly PlanRunnerOptions _options;
+    private readonly PlanRunnerServices _services;
+    private readonly PlanRunnerClock _clock;
     private readonly ConcurrentDictionary<string, string> _contexts = new(StringComparer.Ordinal);
     // Each step's starting state (its files, their text, the files it must create and its work snapshot), kept on disk until the step is done.
     private readonly StepBaselines _baselines;
     private readonly PlanRunQueue _queue = new();
-    private readonly Func<int, TimeSpan> _transientDelay;
-    private readonly Func<TimeSpan, CancellationToken, Task> _delayAsync;
-    private readonly Func<DateTimeOffset> _utcNow;
-    private readonly ISleepGuard _sleepGuard;
-    private readonly int _roundsPerRung;
-    private readonly TimeSpan _stepClock;
-    private readonly IPlanNotifier? _notifier;
-    private readonly bool _stepGuidance;
-    private readonly FitProbeService? _fitProbes;
-    private readonly FailFirstMode _failFirstMode;
-    private readonly TestFirstMode _testFirstMode;
-    private readonly Func<string?>? _testWriterNode;
-    private readonly EditCheckSettings _editCheck;
-    private readonly HarnessOptions _harness;
     private readonly StuckStepGuard _stuckGuard;
     private readonly MachineAssignment _machines;
     private readonly StepAcceptance _acceptance;
 
-    public PlanRunner(
-        FleetPlanStore store,
-        PlanTools tools,
-        IStepAgent agent,
-        ILogger logger,
-        TimeSpan? attemptTimeout = null,
-        FleetOptions? fleetOptions = null,
-        FleetHealthMonitor? healthMonitor = null,
-        PlanContextRecorder? recorder = null,
-        FleetContextJournal? journal = null,
-        Func<int, TimeSpan>? transientDelay = null,
-        ISleepGuard? sleepGuard = null,
-        IWorkerWorkspaceManager? workerWorkspaces = null,
-        FleetModeService? modeService = null,
-        Func<TimeSpan, CancellationToken, Task>? delayAsync = null,
-        Func<DateTimeOffset>? utcNow = null,
-        int roundsPerRung = RepairLadder.DefaultRoundsPerRung,
-        TimeSpan? stepClock = null,
-        IPlanNotifier? notifier = null,
-        bool stepGuidance = false,
-        FitProbeService? fitProbes = null,
-        FailFirstMode failFirst = FailFirstMode.Off,
-        TestFirstMode testFirst = TestFirstMode.Off,
-        Func<string?>? testWriterNode = null,
-        EditCheckSettings? editCheck = null,
-        HarnessOptions? harness = null)
-        : this(store, tools, agent, logger,
-            new PlanRunnerOptions
-            {
-                AttemptTimeout = attemptTimeout,
-                RoundsPerRung = roundsPerRung,
-                StepClock = stepClock,
-                StepGuidance = stepGuidance,
-                FailFirst = failFirst,
-                TestFirst = testFirst,
-                EditCheck = editCheck,
-                Harness = harness
-            },
-            fleetOptions, healthMonitor, recorder, journal, transientDelay, sleepGuard, workerWorkspaces, modeService,
-            delayAsync, utcNow, notifier, fitProbes, testWriterNode)
-    {
-    }
-
     /// <summary>
-    /// The runner with its plain settings in <paramref name="options"/>. Each setting is read as the parameter list of the
-    /// constructor above reads it: a null attempt timeout or step clock means the default, a step clock that is not above zero
-    /// means the default, and the round count is raised to at least one.
+    /// The runner. <paramref name="options"/> holds its plain settings (attempt timeout, repair rounds, step clock, switches,
+    /// fail-first and test-first modes, edit check and harness). <paramref name="services"/> holds its optional collaborators,
+    /// and <paramref name="clock"/> its delays and time source. Each one that is not given is the record's default: the
+    /// runner's own defaults, no collaborators, the real delays and the system clock.
     /// </summary>
     public PlanRunner(
         FleetPlanStore store,
         PlanTools tools,
         IStepAgent agent,
         ILogger logger,
-        PlanRunnerOptions options,
-        FleetOptions? fleetOptions = null,
-        FleetHealthMonitor? healthMonitor = null,
-        PlanContextRecorder? recorder = null,
-        FleetContextJournal? journal = null,
-        Func<int, TimeSpan>? transientDelay = null,
-        ISleepGuard? sleepGuard = null,
-        IWorkerWorkspaceManager? workerWorkspaces = null,
-        FleetModeService? modeService = null,
-        Func<TimeSpan, CancellationToken, Task>? delayAsync = null,
-        Func<DateTimeOffset>? utcNow = null,
-        IPlanNotifier? notifier = null,
-        FitProbeService? fitProbes = null,
-        Func<string?>? testWriterNode = null)
+        PlanRunnerOptions? options = null,
+        PlanRunnerServices? services = null,
+        PlanRunnerClock? clock = null)
     {
-        _notifier = notifier;
-        _stepGuidance = options.StepGuidance;
-        _fitProbes = fitProbes;
-        _failFirstMode = options.FailFirst;
-        _testFirstMode = options.TestFirst;
-        _testWriterNode = testWriterNode;
-        _editCheck = options.EditCheck ?? new EditCheckSettings();
-        _harness = options.Harness ?? new HarnessOptions();
-        _stuckGuard = new StuckStepGuard(_harness);
-        _roundsPerRung = Math.Max(1, options.RoundsPerRung);
-        _stepClock = options.StepClock is { } clock && clock > TimeSpan.Zero ? clock : PlanRunnerOptions.DefaultStepClock;
-        _transientDelay = transientDelay ?? MachineAssignment.DefaultTransientDelay;
-        _delayAsync = delayAsync ?? Task.Delay;
-        _utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
-        _sleepGuard = sleepGuard ?? NoSleepGuard.Instance;
-        _recorder = recorder;
-        _journal = journal;
+        _options = options ?? new PlanRunnerOptions();
+        _services = services ?? new PlanRunnerServices();
+        _clock = clock ?? new PlanRunnerClock();
+        _stuckGuard = new StuckStepGuard(_options.Harness);
         _store = store;
         _baselines = new StepBaselines(new StepBaselineStore(store.PlansDirectory, logger));
         _tools = tools;
         _agent = agent;
         _logger = logger;
-        _attemptTimeout = options.AttemptTimeout ?? PlanRunnerOptions.DefaultAttemptTimeout;
-        _fleetOptions = fleetOptions;
-        _workerWorkspaces = workerWorkspaces;
-        _modeService = modeService;
-        _healthMonitor = healthMonitor;
-        _machines = new MachineAssignment(_store, _logger, _fleetOptions, _healthMonitor, _workerWorkspaces,
-            _transientDelay, _delayAsync, _utcNow, HubRescueAllowed, HubModeDeclineReason);
-        _acceptance = new StepAcceptance(_store, _tools, _harness, _logger, _baselines, Record, Written, IsTestsStep,
+        _machines = new MachineAssignment(_store, _logger, _services, _clock, HubRescueAllowed, HubModeDeclineReason);
+        _acceptance = new StepAcceptance(_store, _tools, _options.Harness, _logger, _baselines, Record, Written, IsTestsStep,
             StepEventsSinceRetry, ChangedFilesSinceAsync, StrayFiles);
     }
 
@@ -313,15 +223,15 @@ internal sealed partial class PlanRunner
             _queue.Release(planId);
             return;
         }
-        _fitProbes?.CancelAll("Stopped: a plan needed this machine. Nothing changed.");
+        _services.FitProbes?.CancelAll("Stopped: a plan needed this machine. Nothing changed.");
 
         // A plan left running overnight must not be stopped by the computer going to sleep.
-        using IDisposable awake = _sleepGuard.Hold($"Agent Fleet is running the plan \"{plan.Title}\"");
+        using IDisposable awake = _services.SleepGuard.Hold($"Agent Fleet is running the plan \"{plan.Title}\"");
 
         try
         {
             plan = _store.Update(planId, current => current.RunDeadlineUtc is null
-                ? current with { RunDeadlineUtc = _utcNow() + FleetPlanStore.DefaultRunDuration }
+                ? current with { RunDeadlineUtc = _clock.UtcNow() + FleetPlanStore.DefaultRunDuration }
                 : current)!;
 
             if (await RecoverInterruptedStepsAsync(planId, plan, runCancellation.Token) is not { } recovered)
@@ -397,7 +307,7 @@ internal sealed partial class PlanRunner
             }
 
             PlanStep step = ready[0];
-            if (current.RunDeadlineUtc is { } runDeadline && _utcNow() >= runDeadline)
+            if (current.RunDeadlineUtc is { } runDeadline && _clock.UtcNow() >= runDeadline)
             {
                 BlockForDeadline(current, step, step.Attempts + 1, deferPlanBlock: false);
                 await RecordChangedFilesAsync(planId);
@@ -496,9 +406,9 @@ internal sealed partial class PlanRunner
             _baselines.Forget(planId, stepId);
         }
 
-        if (skipped && _recorder is not null && after is not null && step is not null && (ContextFor(planId) ?? _recorder.ResolveContext(after)) is { } contextId)
+        if (skipped && _services.Recorder is not null && after is not null && step is not null && (ContextFor(planId) ?? _services.Recorder.ResolveContext(after)) is { } contextId)
         {
-            _recorder.StepDone(contextId, after, step, verificationEventId: null, node: null, skipped: true);
+            _services.Recorder.StepDone(contextId, after, step, verificationEventId: null, node: null, skipped: true);
         }
 
         return after;

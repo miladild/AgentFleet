@@ -55,9 +55,9 @@ internal sealed partial class PlanRunner
             worker?.Dispose();
             string failure = $"Worker workspace unavailable: changes from {machine ?? "the selected worker"} could not be synced to the hub: {exception.Message}";
             _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.ModelFailed, tier, machine, failure,
-                modelNode: modelMachine ?? _journal?.ActualNode, workspaceNode: machine);
+                modelNode: modelMachine ?? _services.Journal?.ActualNode, workspaceNode: machine);
             result = new ModelAttemptResult(step.Id, string.Empty, failure, ShouldVerify: false, WorkspaceFailure: failure,
-                Machine: machine, ModelNode: modelMachine ?? _journal?.ActualNode);
+                Machine: machine, ModelNode: modelMachine ?? _services.Journal?.ActualNode);
         }
 
         return result;

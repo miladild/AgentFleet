@@ -3,36 +3,20 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace AgentFleet.Tests;
 
-// Builds a PlanRunner for a test. Each optional collaborator starts at the value the constructor uses when it is not
-// given: the default attempt timeout and rung size, the real delays and clock, no workers and a null logger. A test sets
+// Builds a PlanRunner for a test. Each setting starts at the value the runner uses when it is not given: the default
+// options, no services and the real clock. A With method given null sets that setting back to its default. A test sets
 // only what it changes. The agent is required; the check results default to a command that passes.
 internal sealed class PlanRunnerBuilder(FleetPlanStore store)
 {
+    private static readonly PlanRunnerClock DefaultClock = new();
+
     private IStepAgent? _agent;
     private PlanTools? _tools;
     private Func<string, string> _checks = TestDoubles.Pass;
     private ILogger _logger = NullLogger.Instance;
-    private IWorkerWorkspaceManager? _workers;
-    private TimeSpan? _attemptTimeout;
-    private Func<int, TimeSpan>? _transientDelay;
-    private Func<TimeSpan, CancellationToken, Task>? _delayAsync;
-    private FleetOptions? _fleetOptions;
-    private FleetHealthMonitor? _healthMonitor;
-    private PlanContextRecorder? _recorder;
-    private FleetContextJournal? _journal;
-    private ISleepGuard? _sleepGuard;
-    private FleetModeService? _modeService;
-    private Func<DateTimeOffset>? _utcNow;
-    private int _roundsPerRung = RepairLadder.DefaultRoundsPerRung;
-    private TimeSpan? _stepClock;
-    private IPlanNotifier? _notifier;
-    private bool _stepGuidance;
-    private FitProbeService? _fitProbes;
-    private FailFirstMode _failFirst = FailFirstMode.Off;
-    private TestFirstMode _testFirst = TestFirstMode.Off;
-    private Func<string?>? _testWriterNode;
-    private EditCheckSettings? _editCheck;
-    private HarnessOptions? _harness;
+    private PlanRunnerOptions _options = new();
+    private PlanRunnerServices _services = new();
+    private PlanRunnerClock _clock = new();
 
     public PlanRunnerBuilder WithAgent(IStepAgent agent)
     {
@@ -56,13 +40,13 @@ internal sealed class PlanRunnerBuilder(FleetPlanStore store)
 
     public PlanRunnerBuilder WithWorkers(IWorkerWorkspaceManager? workers)
     {
-        _workers = workers;
+        _services = _services with { Workers = workers };
         return this;
     }
 
     public PlanRunnerBuilder WithAttemptTimeout(TimeSpan? timeout)
     {
-        _attemptTimeout = timeout;
+        _options = _options with { AttemptTimeout = timeout ?? PlanRunnerOptions.DefaultAttemptTimeout };
         return this;
     }
 
@@ -75,124 +59,123 @@ internal sealed class PlanRunnerBuilder(FleetPlanStore store)
     // Retries and the waits between them run at once instead of in real time.
     public PlanRunnerBuilder WithoutDelays()
     {
-        _transientDelay = _ => TimeSpan.Zero;
-        _delayAsync = (_, _) => Task.CompletedTask;
+        _clock = _clock with { TransientDelay = _ => TimeSpan.Zero, DelayAsync = (_, _) => Task.CompletedTask };
         return this;
     }
 
     // The wait between machine retries. Set on its own when a test needs only this one of the two delays.
     public PlanRunnerBuilder WithTransientDelay(Func<int, TimeSpan>? transientDelay)
     {
-        _transientDelay = transientDelay;
+        _clock = _clock with { TransientDelay = transientDelay ?? DefaultClock.TransientDelay };
         return this;
     }
 
     // The wait itself, used for every delay the runner makes that goes through it.
     public PlanRunnerBuilder WithDelayAsync(Func<TimeSpan, CancellationToken, Task>? delayAsync)
     {
-        _delayAsync = delayAsync;
+        _clock = _clock with { DelayAsync = delayAsync ?? DefaultClock.DelayAsync };
         return this;
     }
 
     public PlanRunnerBuilder WithFleetOptions(FleetOptions? options)
     {
-        _fleetOptions = options;
+        _services = _services with { Fleet = options };
         return this;
     }
 
     public PlanRunnerBuilder WithHealthMonitor(FleetHealthMonitor? health)
     {
-        _healthMonitor = health;
+        _services = _services with { Health = health };
         return this;
     }
 
     public PlanRunnerBuilder WithRecorder(PlanContextRecorder? recorder)
     {
-        _recorder = recorder;
+        _services = _services with { Recorder = recorder };
         return this;
     }
 
     public PlanRunnerBuilder WithJournal(FleetContextJournal? journal)
     {
-        _journal = journal;
+        _services = _services with { Journal = journal };
         return this;
     }
 
     public PlanRunnerBuilder WithSleepGuard(ISleepGuard? sleepGuard)
     {
-        _sleepGuard = sleepGuard;
+        _services = _services with { SleepGuard = sleepGuard ?? NoSleepGuard.Instance };
         return this;
     }
 
     public PlanRunnerBuilder WithModeService(FleetModeService? modeService)
     {
-        _modeService = modeService;
+        _services = _services with { Mode = modeService };
         return this;
     }
 
     public PlanRunnerBuilder WithUtcNow(Func<DateTimeOffset>? utcNow)
     {
-        _utcNow = utcNow;
+        _clock = _clock with { UtcNow = utcNow ?? DefaultClock.UtcNow };
         return this;
     }
 
     public PlanRunnerBuilder WithRoundsPerRung(int roundsPerRung)
     {
-        _roundsPerRung = roundsPerRung;
+        _options = _options with { RoundsPerRung = roundsPerRung };
         return this;
     }
 
     public PlanRunnerBuilder WithStepClock(TimeSpan? stepClock)
     {
-        _stepClock = stepClock;
+        _options = _options with { StepClock = stepClock ?? PlanRunnerOptions.DefaultStepClock };
         return this;
     }
 
     public PlanRunnerBuilder WithNotifier(IPlanNotifier? notifier)
     {
-        _notifier = notifier;
+        _services = _services with { Notifier = notifier };
         return this;
     }
 
     public PlanRunnerBuilder WithStepGuidance(bool stepGuidance)
     {
-        _stepGuidance = stepGuidance;
+        _options = _options with { StepGuidance = stepGuidance };
         return this;
     }
 
     public PlanRunnerBuilder WithFitProbes(FitProbeService? fitProbes)
     {
-        _fitProbes = fitProbes;
+        _services = _services with { FitProbes = fitProbes };
         return this;
     }
 
     public PlanRunnerBuilder WithFailFirst(FailFirstMode failFirst)
     {
-        _failFirst = failFirst;
+        _options = _options with { FailFirst = failFirst };
         return this;
     }
 
     public PlanRunnerBuilder WithTestFirst(TestFirstMode testFirst)
     {
-        _testFirst = testFirst;
+        _options = _options with { TestFirst = testFirst };
         return this;
     }
 
     public PlanRunnerBuilder WithTestWriterNode(Func<string?>? testWriterNode)
     {
-        _testWriterNode = testWriterNode;
+        _services = _services with { TestWriterNode = testWriterNode };
         return this;
     }
 
     public PlanRunnerBuilder WithEditCheck(EditCheckSettings? editCheck)
     {
-        _editCheck = editCheck;
+        _options = _options with { EditCheck = editCheck ?? new EditCheckSettings() };
         return this;
     }
 
     public PlanRunnerBuilder WithHarness(HarnessOptions? harness)
     {
-        _harness = harness;
+        _options = _options with { Harness = harness ?? new HarnessOptions() };
         return this;
     }
 
@@ -200,11 +183,6 @@ internal sealed class PlanRunnerBuilder(FleetPlanStore store)
     {
         IStepAgent agent = _agent ?? throw new InvalidOperationException("WithAgent must be called before Build.");
         PlanTools tools = _tools ?? new PlanTools(store, TestDoubles.Valid, (command, _, _) => Task.FromResult(_checks(command)));
-        return new PlanRunner(store, tools, agent, _logger, _attemptTimeout,
-            fleetOptions: _fleetOptions, healthMonitor: _healthMonitor, recorder: _recorder, journal: _journal,
-            transientDelay: _transientDelay, sleepGuard: _sleepGuard, workerWorkspaces: _workers, modeService: _modeService,
-            delayAsync: _delayAsync, utcNow: _utcNow, roundsPerRung: _roundsPerRung, stepClock: _stepClock,
-            notifier: _notifier, stepGuidance: _stepGuidance, fitProbes: _fitProbes, failFirst: _failFirst,
-            testFirst: _testFirst, testWriterNode: _testWriterNode, editCheck: _editCheck, harness: _harness);
+        return new PlanRunner(store, tools, agent, _logger, _options, _services, _clock);
     }
 }

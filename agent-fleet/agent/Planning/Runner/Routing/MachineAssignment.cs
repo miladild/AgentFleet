@@ -25,35 +25,23 @@ internal sealed class MachineAssignment
 
     private readonly FleetPlanStore _store;
     private readonly ILogger _logger;
-    private readonly FleetOptions? _fleetOptions;
-    private readonly FleetHealthMonitor? _healthMonitor;
-    private readonly IWorkerWorkspaceManager? _workerWorkspaces;
-    private readonly Func<int, TimeSpan> _transientDelay;
-    private readonly Func<TimeSpan, CancellationToken, Task> _delayAsync;
-    private readonly Func<DateTimeOffset> _utcNow;
+    private readonly PlanRunnerServices _services;
+    private readonly PlanRunnerClock _clock;
     private readonly Func<PlanRecord, PlanStep, bool> _hubRescueAllowed;
     private readonly Func<PlanRecord, PlanStep, string?> _hubModeDeclineReason;
 
     public MachineAssignment(
         FleetPlanStore store,
         ILogger logger,
-        FleetOptions? fleetOptions,
-        FleetHealthMonitor? healthMonitor,
-        IWorkerWorkspaceManager? workerWorkspaces,
-        Func<int, TimeSpan> transientDelay,
-        Func<TimeSpan, CancellationToken, Task> delayAsync,
-        Func<DateTimeOffset> utcNow,
+        PlanRunnerServices services,
+        PlanRunnerClock clock,
         Func<PlanRecord, PlanStep, bool> hubRescueAllowed,
         Func<PlanRecord, PlanStep, string?> hubModeDeclineReason)
     {
         _store = store;
         _logger = logger;
-        _fleetOptions = fleetOptions;
-        _healthMonitor = healthMonitor;
-        _workerWorkspaces = workerWorkspaces;
-        _transientDelay = transientDelay;
-        _delayAsync = delayAsync;
-        _utcNow = utcNow;
+        _services = services;
+        _clock = clock;
         _hubRescueAllowed = hubRescueAllowed;
         _hubModeDeclineReason = hubModeDeclineReason;
     }
@@ -61,20 +49,20 @@ internal sealed class MachineAssignment
     internal TimeSpan DelayWithinRunDeadline(PlanRecord plan, TimeSpan requested)
     {
         if (plan.RunDeadlineUtc is not { } deadline) return requested;
-        TimeSpan remaining = deadline - _utcNow();
+        TimeSpan remaining = deadline - _clock.UtcNow();
         if (remaining <= TimeSpan.Zero) return TimeSpan.Zero;
         return requested > remaining ? remaining : requested;
     }
 
     internal Task DelayBeforeRetryAsync(TimeSpan delay, CancellationToken cancellationToken) =>
-        _delayAsync(delay, cancellationToken);
+        _clock.DelayAsync(delay, cancellationToken);
 
     // A real small probe of a machine, the same one that follows an outage pause. A probe that fails to run is a probe that failed.
     private async Task<NodeHealthSnapshot> ProbeMachineAsync(string machine, CancellationToken cancellationToken)
     {
         try
         {
-            return await _healthMonitor!.GetNodeAsync(machine, cancellationToken, forceProbe: true, forceInferenceProbe: true);
+            return await _services.Health!.GetNodeAsync(machine, cancellationToken, forceProbe: true, forceInferenceProbe: true);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -95,7 +83,7 @@ internal sealed class MachineAssignment
     /// </summary>
     private async Task<NodeHealthSnapshot?> WaitUnlessItAnswersAsync(TimeSpan delay, string? machine, CancellationToken cancellationToken)
     {
-        if (_healthMonitor is null || machine is null || delay <= WakeCheckInterval ||
+        if (_services.Health is null || machine is null || delay <= WakeCheckInterval ||
             (await ProbeMachineAsync(machine, cancellationToken)).Ready)
         {
             await DelayBeforeRetryAsync(delay, cancellationToken);
@@ -132,11 +120,11 @@ internal sealed class MachineAssignment
     {
         while (true)
         {
-            if (plan.RunDeadlineUtc is { } deadline && _utcNow() >= deadline)
+            if (plan.RunDeadlineUtc is { } deadline && _clock.UtcNow() >= deadline)
                 return (null, waits);
 
             int waitNumber = ++waits;
-            TimeSpan delay = DelayWithinRunDeadline(plan, _transientDelay(waitNumber - 1));
+            TimeSpan delay = DelayWithinRunDeadline(plan, _clock.TransientDelay(waitNumber - 1));
             string failedNode = failedModel ?? "the selected model machine";
             _logger.LogWarning("Plan {PlanId} step {StepId}: infrastructure failure on {Machine}; waiting {Delay} without spending an attempt.",
                 plan.Id, step.Id, failedNode, delay);
@@ -145,9 +133,9 @@ internal sealed class MachineAssignment
                 modelNode: failedModel, workspaceNode: workspace);
             NodeHealthSnapshot? early = await WaitUnlessItAnswersAsync(delay, failedModel, cancellationToken);
 
-            if (plan.RunDeadlineUtc is { } runDeadline && _utcNow() >= runDeadline)
+            if (plan.RunDeadlineUtc is { } runDeadline && _clock.UtcNow() >= runDeadline)
                 return (null, waits);
-            if (_healthMonitor is null || failedModel is null)
+            if (_services.Health is null || failedModel is null)
                 return (null, waits);
 
             NodeHealthSnapshot probe = early ?? await ProbeMachineAsync(failedModel, cancellationToken);
@@ -162,7 +150,7 @@ internal sealed class MachineAssignment
                 return (failedModel, waits);
             }
 
-            if (plan.RunDeadlineUtc is { } afterProbeDeadline && _utcNow() >= afterProbeDeadline)
+            if (plan.RunDeadlineUtc is { } afterProbeDeadline && _clock.UtcNow() >= afterProbeDeadline)
                 return (null, waits);
             if (allowRoute)
             {
@@ -196,12 +184,12 @@ internal sealed class MachineAssignment
             return alternate;
         }
 
-        if (_fleetOptions is null || _healthMonitor is null)
+        if (_services.Fleet is null || _services.Health is null)
         {
             return null;
         }
 
-        FleetNodeDefinition? hub = _fleetOptions.Nodes.SingleOrDefault(node => node.Fallback);
+        FleetNodeDefinition? hub = _services.Fleet.Nodes.SingleOrDefault(node => node.Fallback);
         if (hub is null || string.Equals(hub.Name, failedModel, StringComparison.OrdinalIgnoreCase) || recentlyFailed?.Contains(hub.Name) == true) return null;
         if (!_hubRescueAllowed(plan, step))
         {
@@ -212,7 +200,7 @@ internal sealed class MachineAssignment
 
         try
         {
-            NodeHealthSnapshot health = await _healthMonitor.GetNodeAsync(hub.Name, cancellationToken,
+            NodeHealthSnapshot health = await _services.Health.GetNodeAsync(hub.Name, cancellationToken,
                 forceProbe: true, forceInferenceProbe: true);
             if (!health.Ready) return null;
         }
@@ -250,7 +238,7 @@ internal sealed class MachineAssignment
         CancellationToken cancellationToken,
         bool modelRoute = false)
     {
-        if (_fleetOptions is null || _healthMonitor is null)
+        if (_services.Fleet is null || _services.Health is null)
         {
             return (null, $"No alternate machine could be checked; normal routing will retry at the requested {tier} tier.");
         }
@@ -270,10 +258,10 @@ internal sealed class MachineAssignment
         string? previous = modelRoute
             ? history.LastOrDefault()?.ModelNode ?? history.LastOrDefault()?.Node
             : history.LastOrDefault()?.WorkspaceNode ?? history.LastOrDefault()?.Node;
-        FleetNodeDefinition[] textNodes = _fleetOptions.Nodes.Where(node => !node.Vision &&
+        FleetNodeDefinition[] textNodes = _services.Fleet.Nodes.Where(node => !node.Vision &&
             !string.Equals(node.Name, "hub", StringComparison.OrdinalIgnoreCase) &&
-            (_workerWorkspaces is null || modelRoute || node.Workspace is not null) &&
-            (_workerWorkspaces is null || string.Equals(node.Tier, tier, StringComparison.OrdinalIgnoreCase))).ToArray();
+            (_services.Workers is null || modelRoute || node.Workspace is not null) &&
+            (_services.Workers is null || string.Equals(node.Tier, tier, StringComparison.OrdinalIgnoreCase))).ToArray();
         FleetNodeDefinition[] untried = OrderRetryCandidates(textNodes.Where(node => !tried.Contains(node.Name)), tier);
         FleetNodeDefinition[] candidates = untried.Concat(OrderRetryCandidates(
                 textNodes.Where(node => tried.Contains(node.Name) && !string.Equals(node.Name, previous, StringComparison.OrdinalIgnoreCase)), tier))
@@ -285,7 +273,7 @@ internal sealed class MachineAssignment
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                if ((await _healthMonitor.GetNodeAsync(candidate.Name, cancellationToken, forceProbe: true,
+                if ((await _services.Health.GetNodeAsync(candidate.Name, cancellationToken, forceProbe: true,
                     forceInferenceProbe: modelRoute)).Ready)
                 {
                     string source = previous is null ? "the previous attempt" : $"{previous}'s previous attempt";
@@ -319,7 +307,7 @@ internal sealed class MachineAssignment
 
     internal async Task<string> SelectWorkspaceMachineAsync(PlanRecord plan, PlanStep step, string tier, CancellationToken cancellationToken)
     {
-        if (_fleetOptions is null || _healthMonitor is null)
+        if (_services.Fleet is null || _services.Health is null)
         {
             throw new InvalidOperationException("Worker workspace unavailable: worker health is not configured.");
         }
@@ -327,13 +315,13 @@ internal sealed class MachineAssignment
         FleetNodeDefinition[] candidates = WorkspaceCandidates(tier);
         // A tier with no worker workspace at all (the hub never has one) borrows the nearest tier that has one. A tier
         // whose workers exist but are not ready is still refused, so the step waits for its own machine as before.
-        string[] tiers = WorkerWorkspaceManager.HasOwnWorkspaceWorker(_fleetOptions.Nodes, tier) ? [tier] : [tier, .. NearestTiersFirst(tier)];
+        string[] tiers = WorkerWorkspaceManager.HasOwnWorkspaceWorker(_services.Fleet.Nodes, tier) ? [tier] : [tier, .. NearestTiersFirst(tier)];
         foreach (string candidateTier in tiers)
         {
             foreach (FleetNodeDefinition candidate in candidateTier == tier ? candidates : WorkspaceCandidates(candidateTier))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if ((await _healthMonitor.GetNodeAsync(candidate.Name, cancellationToken, forceProbe: true)).Ready)
+                if ((await _services.Health.GetNodeAsync(candidate.Name, cancellationToken, forceProbe: true)).Ready)
                 {
                     string detail = candidateTier == tier
                         ? $"Selected {candidate.Name}: its worker workspace is configured and ready; task tier remains {tier}."
@@ -352,7 +340,7 @@ internal sealed class MachineAssignment
     }
 
     private FleetNodeDefinition[] WorkspaceCandidates(string tier) =>
-        _fleetOptions!.Nodes
+        _services.Fleet!.Nodes
             .Where(node => WorkerWorkspaceManager.IsWorkspaceWorker(node, tier))
             .OrderByDescending(node => node.Fallback)
             .ThenBy(node => node.Name, StringComparer.OrdinalIgnoreCase)

@@ -5,7 +5,7 @@ namespace AgentFleet;
 
 internal sealed partial class PlanRunner
 {
-    private bool IsTestsStep(PlanStep step) => _testFirstMode == TestFirstMode.On && step.Kind == "tests";
+    private bool IsTestsStep(PlanStep step) => _options.TestFirst == TestFirstMode.On && step.Kind == "tests";
 
     private StepCompletion DecideTestsStep(PlanRecord plan, PlanStep step, int attempt, string tier, int rung, int round,
         ModelAttemptResult model, StepCompletion check, IReadOnlyList<string>? changedFiles)
@@ -105,7 +105,7 @@ internal sealed partial class PlanRunner
     // code file. Several tests steps can name the same implementation step, and each of their sets must then be proven.
     internal IReadOnlyList<PlanFrozenTestSet> ImplementationSetsFor(PlanRecord plan, PlanStep step)
     {
-        if (_testFirstMode != TestFirstMode.On || plan.FrozenTests is not { Count: > 0 }) return [];
+        if (_options.TestFirst != TestFirstMode.On || plan.FrozenTests is not { Count: > 0 }) return [];
         return plan.FrozenTests.Where(set => ImplementationStepFor(plan.Steps, set)?.Id == step.Id).ToArray();
     }
 
@@ -151,7 +151,7 @@ internal sealed partial class PlanRunner
     private async Task RestoreFrozenTestsAsync(PlanRecord plan, IWorkerWorkspaceSession workspace, List<string> restoredNow,
         CancellationToken cancellationToken)
     {
-        if (_testFirstMode != TestFirstMode.On || plan.FrozenTests is not { Count: > 0 }) return;
+        if (_options.TestFirst != TestFirstMode.On || plan.FrozenTests is not { Count: > 0 }) return;
         restoredNow.AddRange(await workspace.RestoreFrozenTestsAsync(cancellationToken));
     }
 
@@ -215,7 +215,7 @@ internal sealed partial class PlanRunner
     private IEnumerable<(PlanFrozenTestFile Frozen, string Full)> HubFrozenFiles(PlanRecord plan)
     {
         PlanRecord current = _store.Get(plan.Id) ?? plan;
-        if (_testFirstMode != TestFirstMode.On || current.FrozenTests is not { Count: > 0 } || string.IsNullOrWhiteSpace(current.WorkingDirectory))
+        if (_options.TestFirst != TestFirstMode.On || current.FrozenTests is not { Count: > 0 } || string.IsNullOrWhiteSpace(current.WorkingDirectory))
         {
             return [];
         }
@@ -237,7 +237,7 @@ internal sealed partial class PlanRunner
     private IDisposable? HubFrozenScopeFor(PlanRecord plan)
     {
         PlanRecord current = _store.Get(plan.Id) ?? plan;
-        if (_testFirstMode != TestFirstMode.On || current.FrozenTests is not { Count: > 0 } || string.IsNullOrWhiteSpace(current.WorkingDirectory))
+        if (_options.TestFirst != TestFirstMode.On || current.FrozenTests is not { Count: > 0 } || string.IsNullOrWhiteSpace(current.WorkingDirectory))
         {
             return null;
         }

@@ -22,7 +22,7 @@ internal sealed partial class PlanRunner
         RoundContext conversation, string summary, TimeSpan elapsed, string? editCheckNote, StepToolActivity activity)
     {
         string? viaNode = ViaNode(summary);
-        string? node = modelMachine ?? viaNode ?? _journal?.ActualNode;
+        string? node = modelMachine ?? viaNode ?? _services.Journal?.ActualNode;
         StepEventScope at = ScopeFor(plan, step, attempt, tier, modelMachine ?? viaNode, machine, conversation.Rung, conversation.Round);
         _store.AddEvent(at.PlanId, at.Event(RunEventKind.AttemptEnded,
             $"Model finished after {(int)elapsed.TotalSeconds} s: {Summarize(summary)}{(editCheckNote is null ? string.Empty : " " + editCheckNote)}")
@@ -35,7 +35,7 @@ internal sealed partial class PlanRunner
         if (activity.EndedForReads)
         {
             _store.AddEvent(at.PlanId, at.Event(ReadBudgetKind,
-                $"The round was ended after {_harness.EndAfterReads} read calls in a row without an edit.")
+                $"The round was ended after {_options.Harness.EndAfterReads} read calls in a row without an edit.")
                 with { Node = modelMachine ?? viaNode });
         }
     }
@@ -51,14 +51,14 @@ internal sealed partial class PlanRunner
         // makes 11 tokens a second is silent for minutes while it writes a file). It used to be reported as "ran out of
         // time after 20 minutes" although it had run for 12 and 9, and answered with the hint about a hung command.
         string failure = !attemptCancelled
-            ? $"A model call got no reply within {Duration(_fleetOptions?.NetworkTimeout ?? TimeSpan.FromMinutes(15))}: what it was writing was too long to finish, and is lost."
+            ? $"A model call got no reply within {Duration(_services.Fleet?.NetworkTimeout ?? TimeSpan.FromMinutes(15))}: what it was writing was too long to finish, and is lost."
             : limit is null
-                ? $"The attempt ran out of time after {_attemptTimeout.TotalMinutes:0} minutes."
+                ? $"The attempt ran out of time after {_options.AttemptTimeout.TotalMinutes:0} minutes."
                 : $"The attempt was stopped after {Duration(limit.Duration)} because {limit.Reason}.";
         StepEventScope at = ScopeFor(plan, step, attempt, tier, modelMachine, machine, conversation.Rung, conversation.Round);
-        _store.AddEvent(at.PlanId, at.Event(RunEventKind.TimedOut, failure) with { Node = modelMachine ?? _journal?.ActualNode });
+        _store.AddEvent(at.PlanId, at.Event(RunEventKind.TimedOut, failure) with { Node = modelMachine ?? _services.Journal?.ActualNode });
         return new ModelAttemptResult(step.Id, string.Empty, failure, ShouldVerify: true, Workspace: worker, Machine: machine,
-            ModelNode: modelMachine ?? _journal?.ActualNode, WorkBefore: work, TimedOut: true,
+            ModelNode: modelMachine ?? _services.Journal?.ActualNode, WorkBefore: work, TimedOut: true,
             ToolCalls: activity.ToolCalls, EditToolCalled: activity.EditToolCalled);
     }
 
@@ -73,9 +73,9 @@ internal sealed partial class PlanRunner
             plan.Id, step.Id, attempt, stalled.Limit);
         string failure = $"The model stopped answering for {Duration(stalled.Limit)}; this round is counted as failed.";
         StepEventScope at = ScopeFor(plan, step, attempt, tier, modelMachine, machine, conversation.Rung, conversation.Round);
-        _store.AddEvent(at.PlanId, at.Event(RunEventKind.TimedOut, failure) with { Node = modelMachine ?? _journal?.ActualNode });
+        _store.AddEvent(at.PlanId, at.Event(RunEventKind.TimedOut, failure) with { Node = modelMachine ?? _services.Journal?.ActualNode });
         return new ModelAttemptResult(step.Id, string.Empty, failure, ShouldVerify: true, Workspace: worker, Machine: machine,
-            ModelNode: modelMachine ?? _journal?.ActualNode, WorkBefore: work, TimedOut: true, Stalled: true,
+            ModelNode: modelMachine ?? _services.Journal?.ActualNode, WorkBefore: work, TimedOut: true, Stalled: true,
             ToolCalls: activity.ToolCalls, EditToolCalled: activity.EditToolCalled);
     }
 
@@ -96,13 +96,13 @@ internal sealed partial class PlanRunner
         else
             _logger.LogWarning(exception, "Plan {PlanId} step {StepId} attempt {Attempt}: the model call failed.",
                 plan.Id, step.Id, attempt);
-        string? journalNode = _journal?.ActualNode;
+        string? journalNode = _services.Journal?.ActualNode;
         StepEventScope at = ScopeFor(plan, step, attempt, tier, modelMachine ?? journalNode, machine, conversation.Rung, conversation.Round);
         _store.AddEvent(at.PlanId, at.Event(workspaceUnavailable ? RunEventKind.WorkspaceFailed : RunEventKind.ModelFailed, failure)
             with { Node = workspaceUnavailable ? machine : journalNode });
         string? workspaceFailure = workspaceUnavailable ? failure : null;
         return new ModelAttemptResult(step.Id, string.Empty, failure, ShouldVerify: false, Transient: IsTransient(exception),
-            WorkspaceFailure: workspaceFailure, Machine: machine, ModelNode: modelMachine ?? _journal?.ActualNode,
+            WorkspaceFailure: workspaceFailure, Machine: machine, ModelNode: modelMachine ?? _services.Journal?.ActualNode,
             ReroutableWorkspaceFailure: stagingWorkerWorkspace && IsWorkerTransportFailure(exception),
             FailureException: exception, WorkBefore: work);
     }

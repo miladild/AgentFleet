@@ -27,10 +27,10 @@ internal sealed partial class PlanRunner
     }
 
     private bool HubRescueAllowed(PlanRecord plan, PlanStep step) =>
-        PlanRecoveryScope.AllowsHubRescue(plan, step) && (_modeService is null || _modeService.Mode == FleetMode.Aggressive);
+        PlanRecoveryScope.AllowsHubRescue(plan, step) && (_services.Mode is null || _services.Mode.Mode == FleetMode.Aggressive);
 
     private string? HubModeDeclineReason(PlanRecord plan, PlanStep step) =>
-        PlanRecoveryScope.AllowsHubRescue(plan, step) && _modeService?.Mode == FleetMode.Conservative
+        PlanRecoveryScope.AllowsHubRescue(plan, step) && _services.Mode?.Mode == FleetMode.Conservative
             ? "Hub rescue is off while Hub mode is Conservative."
             : null;
 
@@ -49,19 +49,19 @@ internal sealed partial class PlanRunner
 
         // Without routing information the tier tells: a heavy step on the hub's own tier already runs there.
         return modelNode is not null ||
-               !string.Equals(_fleetOptions?.Nodes.SingleOrDefault(node => node.Fallback)?.Tier, step.Tier, StringComparison.OrdinalIgnoreCase);
+               !string.Equals(_services.Fleet?.Nodes.SingleOrDefault(node => node.Fallback)?.Tier, step.Tier, StringComparison.OrdinalIgnoreCase);
     }
 
     private async Task<bool> HubReadyAsync(string hub, CancellationToken cancellationToken)
     {
-        if (_healthMonitor is null)
+        if (_services.Health is null)
         {
             return false;
         }
 
         try
         {
-            return (await _healthMonitor.GetNodeAsync(hub, cancellationToken, forceProbe: true, forceInferenceProbe: true)).Ready;
+            return (await _services.Health.GetNodeAsync(hub, cancellationToken, forceProbe: true, forceInferenceProbe: true)).Ready;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -174,7 +174,7 @@ internal sealed partial class PlanRunner
     private string? ContextPacketFor(PlanRecord plan, PlanStep step, string? failure, RollbackNote? rollback, string? node,
         bool fresh = false)
     {
-        if (!_harness.EnableContextPacket || string.IsNullOrWhiteSpace(failure) || string.IsNullOrWhiteSpace(plan.WorkingDirectory))
+        if (!_options.Harness.EnableContextPacket || string.IsNullOrWhiteSpace(failure) || string.IsNullOrWhiteSpace(plan.WorkingDirectory))
         {
             return null;
         }
@@ -188,9 +188,9 @@ internal sealed partial class PlanRunner
         try
         {
             return RepairPacket.Build(plan, step, failure, _baselines.FilesAtStart(plan, step) ?? new HashSet<string>(),
-                _baselines.ContentAtStart(plan, step) ?? new Dictionary<string, string>(), _harness.EnableRevertNotes ? rollback : null,
+                _baselines.ContentAtStart(plan, step) ?? new Dictionary<string, string>(), _options.Harness.EnableRevertNotes ? rollback : null,
                 fresh ? [] : RepairMessages.TriedLines(StepEventsSinceRetry(plan.Id, step.Id)),
-                MachineProfile.PacketTokenBudget(window, _harness.MaxPacketTokens), showStep: !fresh);
+                MachineProfile.PacketTokenBudget(window, _options.Harness.MaxPacketTokens), showStep: !fresh);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -204,7 +204,7 @@ internal sealed partial class PlanRunner
     // The configured context window of a machine, or of the smallest machine of the tier while none is chosen yet. Null when no
     // window is set for it.
     private int? ContextWindowOf(string? node, string tier) =>
-        _fleetOptions?.Nodes
+        _services.Fleet?.Nodes
             .Where(candidate => node is null
                 ? !candidate.Vision && string.Equals(candidate.Tier, tier, StringComparison.OrdinalIgnoreCase)
                 : string.Equals(candidate.Name, node, StringComparison.OrdinalIgnoreCase))
@@ -318,16 +318,16 @@ internal sealed partial class PlanRunner
     private CallLimit? LimitFor(PlanRecord plan, TimeSpan worked)
     {
         CallLimit? limit = null;
-        TimeSpan left = _stepClock - worked;
-        if (left < _attemptTimeout)
+        TimeSpan left = _options.StepClock - worked;
+        if (left < _options.AttemptTimeout)
         {
             limit = new CallLimit(left, "the step's working time ran out");
         }
 
         if (plan.RunDeadlineUtc is { } deadline)
         {
-            TimeSpan untilDeadline = deadline - _utcNow();
-            if (untilDeadline < (limit?.Duration ?? _attemptTimeout))
+            TimeSpan untilDeadline = deadline - _clock.UtcNow();
+            if (untilDeadline < (limit?.Duration ?? _options.AttemptTimeout))
             {
                 limit = new CallLimit(untilDeadline, "the plan's run deadline arrived");
             }

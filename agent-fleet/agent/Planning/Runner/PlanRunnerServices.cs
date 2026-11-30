@@ -1,0 +1,38 @@
+namespace AgentFleet;
+
+/// <summary>
+/// The optional collaborators of the plan runner. A collaborator that is null is one the runner was not given and works
+/// without. The sleep guard defaults to one that does nothing.
+/// </summary>
+internal sealed record PlanRunnerServices
+{
+    /// <summary>The fleet settings: the machines and their network timeout.</summary>
+    public FleetOptions? Fleet { get; init; }
+
+    /// <summary>The health monitor that says whether a machine is ready.</summary>
+    public FleetHealthMonitor? Health { get; init; }
+
+    /// <summary>Writes the run's start, checks, finished and blocked steps into the plan's durable context.</summary>
+    public PlanContextRecorder? Recorder { get; init; }
+
+    /// <summary>Tags a step's model requests with that context, and knows which machine answered the last one.</summary>
+    public FleetContextJournal? Journal { get; init; }
+
+    /// <summary>Keeps the computer awake while a plan runs.</summary>
+    public ISleepGuard SleepGuard { get; init; } = NoSleepGuard.Instance;
+
+    /// <summary>Copies a step's files to a worker machine and back.</summary>
+    public IWorkerWorkspaceManager? Workers { get; init; }
+
+    /// <summary>The hub mode, which decides whether a plan step may use the hub.</summary>
+    public FleetModeService? Mode { get; init; }
+
+    /// <summary>Sends a message when a plan needs the user or has ended.</summary>
+    public IPlanNotifier? Notifier { get; init; }
+
+    /// <summary>Model fit tests in progress, which are stopped when a plan starts.</summary>
+    public FitProbeService? FitProbes { get; init; }
+
+    /// <summary>The machine set to write the tests of a tests step, read each time it is needed. Null means no choice.</summary>
+    public Func<string?>? TestWriterNode { get; init; }
+}

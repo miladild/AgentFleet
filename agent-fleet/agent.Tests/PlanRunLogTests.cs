@@ -201,7 +201,10 @@ public sealed class PlanRunLogTests : PlanTestBase
             await Task.Delay(Timeout.Infinite, token);
             return string.Empty;
         });
-        PlanRunner runner = new(Store, new PlanTools(Store, Valid, (command, _, _) => Task.FromResult(Pass(command))), agent, NullLogger.Instance);
+        PlanRunner runner = new PlanRunnerBuilder(Store)
+            .WithTools(new PlanTools(Store, Valid, (command, _, _) => Task.FromResult(Pass(command))))
+            .WithAgent(agent)
+            .Build();
 
         Task run = runner.RunPlanAsync(plan.Id, default);
         await started.Task;

@@ -115,9 +115,9 @@ internal sealed partial class PlanRunner
         string detail = $"Round classified: {failureClass}; signature size: {signature.Size}; files changed: {files}; " +
             $"tool calls: {model.ToolCalls}; edit tool called: {(model.EditToolCalled ? "yes" : "no")}.";
         FleetNodeDefinition? modelDefinition = null;
-        if (model.ModelNode is not null && _fleetOptions is not null)
+        if (model.ModelNode is not null && _services.Fleet is not null)
         {
-            _fleetOptions.TryGetNode(model.ModelNode, out modelDefinition);
+            _services.Fleet.TryGetNode(model.ModelNode, out modelDefinition);
         }
 
         _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.RoundClassified, step.Tier,

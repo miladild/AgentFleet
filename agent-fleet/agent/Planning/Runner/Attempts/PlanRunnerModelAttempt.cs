@@ -8,7 +8,7 @@ internal sealed partial class PlanRunner
     // fail while they are written, so it is never checked this way.
     private EditCheckGate? CreateEditCheck(PlanRecord plan, PlanStep step, IWorkerWorkspaceSession worker)
     {
-        if (!_editCheck.Enabled || IsTestsStep(step) || step.Kind == "tests" || string.IsNullOrWhiteSpace(step.Verify) ||
+        if (!_options.EditCheck.Enabled || IsTestsStep(step) || step.Kind == "tests" || string.IsNullOrWhiteSpace(step.Verify) ||
             PlanRunnerToolPolicy.CommandRefusal(step.Verify) is not null || worker is not IEditCheckFiles files)
         {
             return null;
@@ -17,7 +17,7 @@ internal sealed partial class PlanRunner
         string command = step.Verify!;
         return new EditCheckGate(files, cancellationToken => _tools.RunFrozenTestsAsync(plan, command, cancellationToken),
             output => RoundScore.Of(PlanFailure.FailureSignature(output), output),
-            RenameDue(plan, step) ? _editCheck.ForARename() : _editCheck,
+            RenameDue(plan, step) ? _options.EditCheck.ForARename() : _options.EditCheck,
             line => _logger.LogInformation("Plan {PlanId} step {StepId}: edit check: {Line}", plan.Id, step.Id, line));
     }
 
@@ -62,7 +62,7 @@ internal sealed partial class PlanRunner
 
         (string? machine, string? retryRoute) = await ChooseAttemptMachineAsync(plan, step, tier, continuing, workspaceOverride, cancellationToken);
 
-        if (_workerWorkspaces is not null && machine is null)
+        if (_services.Workers is not null && machine is null)
         {
             try
             {
@@ -80,10 +80,10 @@ internal sealed partial class PlanRunner
         }
 
         string attemptDetail = AttemptStartDetail(conversation, continuing, retryRoute, lastFailure, attempt);
-        string? fallbackHub = _fleetOptions?.Nodes.SingleOrDefault(node => node.Fallback)?.Name;
+        string? fallbackHub = _services.Fleet?.Nodes.SingleOrDefault(node => node.Fallback)?.Name;
 
         // Climbing to the hub is the decision of the repair ladder (see RunStepAsync), passed in as the model machine.
-        string? modelMachine = modelMachineOverride ?? ModelMachineFor(_modeService?.Mode, step.Machine, machine, fallbackHub);
+        string? modelMachine = modelMachineOverride ?? ModelMachineFor(_services.Mode?.Mode, step.Machine, machine, fallbackHub);
         if (IsTestsStep(step))
         {
             TestsWriterRoute writer = RouteTestsWriter(plan, step, fallbackHub);
@@ -103,7 +103,7 @@ internal sealed partial class PlanRunner
 
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
         using var attemptCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        attemptCancellation.CancelAfter(limit?.Duration ?? _attemptTimeout);
+        attemptCancellation.CancelAfter(limit?.Duration ?? _options.AttemptTimeout);
         PlanTools.WorkSnapshot? work = null;
         IWorkerWorkspaceSession? worker = null;
         bool stagingWorkerWorkspace = false;
@@ -120,7 +120,7 @@ internal sealed partial class PlanRunner
                 _store.AddEvent(at.PlanId, at.Event(ChangingToolEvent, command is null ? toolName : $"{toolName}: {command}") with { Node = machine });
             }
         };
-        if (_harness.StuckGuardEnabled)
+        if (_options.Harness.StuckGuardEnabled)
         {
             activity.StuckGuard = (family, outcome, output) => ObserveStuck(plan.Id, step.Id, attempt, tier, machine, modelMachine,
                 conversation.Rung, conversation.Round, family, outcome, output, "a test command the model ran");
@@ -138,7 +138,7 @@ internal sealed partial class PlanRunner
                 lastFailure, attemptCancellation.Token);
 
             // The worker is staged here, inside the try: the catch blocks read the flag and the worker this block sets.
-            if (_workerWorkspaces is not null)
+            if (_services.Workers is not null)
             {
                 if (string.IsNullOrWhiteSpace(machine))
                 {
@@ -147,7 +147,7 @@ internal sealed partial class PlanRunner
 
                 stagingWorkerWorkspace = true;
                 HealFrozenHubCopies(plan);
-                worker = await _workerWorkspaces.StageAsync(plan, step, machine, attemptCancellation.Token);
+                worker = await _services.Workers.StageAsync(plan, step, machine, attemptCancellation.Token);
                 stagingWorkerWorkspace = false;
                 try
                 {
@@ -172,18 +172,18 @@ internal sealed partial class PlanRunner
             // Everything the step's model does (routing, tool calls, decisions it pins) is recorded in the
             // plan's context under this step's task, and the router hands it the durable context for it.
             string? contextId = ContextFor(plan.Id);
-            if (_recorder is not null && contextId is not null && !continuing)
+            if (_services.Recorder is not null && contextId is not null && !continuing)
             {
-                _recorder.AttemptStarted(contextId, plan, step, attempt, tier);
+                _services.Recorder.AttemptStarted(contextId, plan, step, attempt, tier);
             }
 
             string runId = continuing ? $"{plan.Id}:{step.Id}:{attempt}:{conversation.Round}" : $"{plan.Id}:{step.Id}:{attempt}";
             // A rewrite is sent on its own: no record of the plan is put into it.
-            using IDisposable? scope = _journal is not null && contextId is not null && !conversation.Rewrite
-                ? _journal.Push(new FleetRequestIdentity(contextId, runId, "plan-runner", FleetPlanContext.StepTaskId(plan.Id, step.Id)))
+            using IDisposable? scope = _services.Journal is not null && contextId is not null && !conversation.Rewrite
+                ? _services.Journal.Push(new FleetRequestIdentity(contextId, runId, "plan-runner", FleetPlanContext.StepTaskId(plan.Id, step.Id)))
                 : null;
             // dispute_test is offered to an ordinary step while frozen tests are in play, and a dispute from any other reply is not read.
-            bool disputeOffered = !IsTestsStep(step) && _testFirstMode == TestFirstMode.On && plan.FrozenTests is { Count: > 0 };
+            bool disputeOffered = !IsTestsStep(step) && _options.TestFirst == TestFirstMode.On && plan.FrozenTests is { Count: > 0 };
             bool webOffered = !conversation.Rewrite && WebLookupOffered(plan, step);
             if (webOffered)
             {

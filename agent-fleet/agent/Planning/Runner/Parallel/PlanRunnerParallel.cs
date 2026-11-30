@@ -26,12 +26,12 @@ internal sealed partial class PlanRunner
     private async Task<string?> ParallelFallbackReasonAsync(PlanRecord plan, IReadOnlyList<PlanStep> steps, CancellationToken cancellationToken)
     {
         if (steps.Any(IsTestsStep)) return "tests steps need an isolated step-start change baseline";
-        if (_workerWorkspaces is not null)
+        if (_services.Workers is not null)
         {
             return "worker workspaces sync each completed step to the shared project before the next one starts";
         }
 
-        if (_fleetOptions is null || _healthMonitor is null)
+        if (_services.Fleet is null || _services.Health is null)
         {
             return "fleet routing health is unavailable";
         }
@@ -49,7 +49,7 @@ internal sealed partial class PlanRunner
 
         foreach (string tier in steps.Select(step => step.Tier).Distinct(StringComparer.Ordinal))
         {
-            FleetNodeDefinition[] candidates = _fleetOptions.Nodes
+            FleetNodeDefinition[] candidates = _services.Fleet.Nodes
                 .Where(node => !node.Vision && node.Tier == tier)
                 .ToArray();
             if (candidates.Length == 0)
@@ -58,7 +58,7 @@ internal sealed partial class PlanRunner
             }
 
             bool ready = await WaitOutShortRestAsync(
-                forceProbe => Task.WhenAll(candidates.Select(node => _healthMonitor.GetNodeAsync(node.Name, cancellationToken, forceProbe))),
+                forceProbe => Task.WhenAll(candidates.Select(node => _services.Health.GetNodeAsync(node.Name, cancellationToken, forceProbe))),
                 ShortRestWait,
                 TimeSpan.FromSeconds(5),
                 cancellationToken);
@@ -332,7 +332,7 @@ internal sealed partial class PlanRunner
         else
         {
             int waitNumber = CountWaitingEvents(plan.Id, step.Id) + 1;
-            TimeSpan delay = DelayWithinRunDeadline(plan, _transientDelay(waitNumber - 1));
+            TimeSpan delay = DelayWithinRunDeadline(plan, _clock.TransientDelay(waitNumber - 1));
             _store.AddEvent(plan.Id, step.Id, 1, RunEventKind.Waiting, step.Tier, node: attempt.Machine,
                 detail: $"Worker staging failed before model tools or edits ({Summarize(workspaceFailure)}). Waiting {Duration(delay)} (wait {waitNumber}) before retrying; this does not count as an attempt.",
                 workspaceNode: attempt.Machine);

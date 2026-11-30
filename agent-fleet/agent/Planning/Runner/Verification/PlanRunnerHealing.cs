@@ -178,7 +178,7 @@ internal sealed partial class PlanRunner
         IWorkerWorkspaceSession worker, CancellationToken cancellationToken)
     {
         const string failed = "node-modules-setup";
-        if (!_harness.EnablePrepareDependencies || EnvironmentDoctor.Setup(plan.WorkingDirectory) is not { Command: { } command } setup ||
+        if (!_options.Harness.EnablePrepareDependencies || EnvironmentDoctor.Setup(plan.WorkingDirectory) is not { Command: { } command } setup ||
             (_store.Get(plan.Id)?.Events ?? []).Any(runEvent => runEvent.Kind == RunEventKind.EnvironmentRepaired &&
                 string.Equals(runEvent.WorkspaceNode, machine, StringComparison.OrdinalIgnoreCase) &&
                 (runEvent.FailureSignature == setup.Cause || runEvent.FailureSignature == failed)))
@@ -230,7 +230,7 @@ internal sealed partial class PlanRunner
             return new HealOutcome(HealKind.Continue);
         }
 
-        string? hub = _fleetOptions?.Nodes.SingleOrDefault(node => node.Fallback)?.Name;
+        string? hub = _services.Fleet?.Nodes.SingleOrDefault(node => node.Fallback)?.Name;
         bool useHub = hub is not null && HubRescueAllowed(plan, step);
         string auditTier = useHub ? FleetTiers.Heavy : step.Tier;
         string? auditMachine = useHub ? hub : workMachine ?? step.Machine;

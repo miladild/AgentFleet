@@ -20,23 +20,23 @@ internal sealed partial class PlanRunner
     // Written once at the start of every run, so two runs can be compared knowing which parts were on.
     private void LogHarnessOptions(string planId)
     {
-        _store.AddEvent(planId, null, null, HarnessOptionsKind, detail: _harness.Describe());
-        if (_modeService is not null)
+        _store.AddEvent(planId, null, null, HarnessOptionsKind, detail: _options.Harness.Describe());
+        if (_services.Mode is not null)
         {
-            _modeLogged[planId] = _modeService.Mode;
-            _store.AddEvent(planId, null, null, FleetModeKind, detail: $"Hub mode at the start of the run: {ModeName(_modeService.Mode)}.");
+            _modeLogged[planId] = _services.Mode.Mode;
+            _store.AddEvent(planId, null, null, FleetModeKind, detail: $"Hub mode at the start of the run: {ModeName(_services.Mode.Mode)}.");
         }
     }
 
     // Before each attempt: the mode decides which machines a round may use, so a change mid-run explains a change of machine.
     private void LogFleetModeChange(string planId, int stepId, int attempt)
     {
-        if (_modeService is null)
+        if (_services.Mode is null)
         {
             return;
         }
 
-        FleetMode now = _modeService.Mode;
+        FleetMode now = _services.Mode.Mode;
         if (_modeLogged.TryGetValue(planId, out FleetMode before) && before != now)
         {
             _store.AddEvent(planId, stepId, attempt, FleetModeKind,

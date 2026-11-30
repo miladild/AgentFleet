@@ -262,16 +262,19 @@ var planRunner = new PlanRunner(
         EditCheck = editCheckSettings,
         Harness = harnessOptions
     },
-    fleetOptions: fleetOptions,
-    workerWorkspaces: workerWorkspaces,
-    modeService: modeService,
-    healthMonitor: healthMonitor,
-    recorder: new PlanContextRecorder(contextStore, planStore, loggerFactory.CreateLogger("AgentFleet.PlanContext")),
-    journal: contextJournal,
-    sleepGuard: new SystemSleepGuard(loggerFactory.CreateLogger("AgentFleet.Power")),
-    notifier: planNotifier,
-    fitProbes: fitProbeService,
-    testWriterNode: () => fleetConfigStore.Current.Plan?.TestWriterNode);
+    services: new PlanRunnerServices
+    {
+        Fleet = fleetOptions,
+        Workers = workerWorkspaces,
+        Mode = modeService,
+        Health = healthMonitor,
+        Recorder = new PlanContextRecorder(contextStore, planStore, loggerFactory.CreateLogger("AgentFleet.PlanContext")),
+        Journal = contextJournal,
+        SleepGuard = new SystemSleepGuard(loggerFactory.CreateLogger("AgentFleet.Power")),
+        Notifier = planNotifier,
+        FitProbes = fitProbeService,
+        TestWriterNode = () => fleetConfigStore.Current.Plan?.TestWriterNode
+    });
 planStore.Approved += planRunner.Enqueue;
 app.Lifetime.ApplicationStarted.Register(() => planRunner.Start(app.Lifetime.ApplicationStopping));
 

@@ -50,7 +50,7 @@ internal sealed partial class PlanRunner
 
             GiveBackAttempt(plan.Id, step.Id, attempt, conversation);
             int waitNumber = ++routing.Waits;
-            TimeSpan delay = _transientDelay(waitNumber - 1);
+            TimeSpan delay = _clock.TransientDelay(waitNumber - 1);
             delay = DelayWithinRunDeadline(plan, delay);
             StepEventScope waitAt = ScopeFor(plan, step, attempt, tier, null, model.Machine, rung, round);
             _store.AddEvent(waitAt.PlanId, waitAt.Event(RunEventKind.Waiting,

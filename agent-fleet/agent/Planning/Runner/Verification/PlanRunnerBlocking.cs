@@ -50,7 +50,7 @@ internal sealed partial class PlanRunner
         string kept = best is null
             ? string.Empty
             : $" The project is left as it was after its best round (round {best.Round}, {best.Score.Describe()}).";
-        string reason = $"Step {step.Id} ({step.Title}) used its {(int)_stepClock.TotalMinutes} minutes of working time ({(int)worked.TotalMinutes} minutes of model calls and checks) " +
+        string reason = $"Step {step.Id} ({step.Title}) used its {(int)_options.StepClock.TotalMinutes} minutes of working time ({(int)worked.TotalMinutes} minutes of model calls and checks) " +
                         $"without passing its check, so it was not started again.{kept} Review the run log; retrying the step gives it a fresh clock.";
         _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.StepTimeLimit, step.Tier,
             detail: reason, modelNode: null, workspaceNode: step.Machine);
@@ -98,9 +98,9 @@ internal sealed partial class PlanRunner
     private void AddBlockedEvent(string planId, PlanStep step, string? reason = null)
     {
         reason ??= $"Step {step.Id} ({step.Title}) did not pass after {MaxAttemptsPerStep} attempts.";
-        if (_recorder is not null && ContextFor(planId) is { } contextId && _store.Get(planId) is { } blockedPlan)
+        if (_services.Recorder is not null && ContextFor(planId) is { } contextId && _store.Get(planId) is { } blockedPlan)
         {
-            _recorder.StepBlocked(contextId, blockedPlan, step, reason);
+            _services.Recorder.StepBlocked(contextId, blockedPlan, step, reason);
         }
 
         _store.AddEvent(planId, step.Id, null, RunEventKind.PlanBlocked, detail: reason);

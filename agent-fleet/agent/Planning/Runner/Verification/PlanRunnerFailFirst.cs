@@ -8,7 +8,7 @@ internal sealed partial class PlanRunner
         IWorkerWorkspaceSession workspace, bool isFinalValidation, StepCompletion result, CancellationToken cancellationToken)
     {
         FailFirstResult? failFirst = null;
-        if (!IsTestsStep(step) && result.Done && !(isFinalValidation && plan.Steps.Count > 1) && _failFirstMode != FailFirstMode.Off &&
+        if (!IsTestsStep(step) && result.Done && !(isFinalValidation && plan.Steps.Count > 1) && _options.FailFirst != FailFirstMode.Off &&
             _baselines.WorkSnapshotAt(plan, step) is { } stepStart)
         {
             WorkChange current = await ChangedFilesSinceAsync(plan, stepStart, cancellationToken);
@@ -28,7 +28,7 @@ internal sealed partial class PlanRunner
                 {
                     try
                     {
-                        FailFirstCheckResult scratch = await _workerWorkspaces!.RunScratchCheckAsync(plan, step, model.Machine!, workspace,
+                        FailFirstCheckResult scratch = await _services.Workers!.RunScratchCheckAsync(plan, step, model.Machine!, workspace,
                             overlay, step.Verify ?? string.Empty, cancellationToken);
                         string output = scratch.Output;
                         string failOutcome = scratch.TimedOut ? "timed-out" : EnvironmentBlockReason(output) is not null ? "unavailable" : scratch.ExitCode == 0 ? "passed-before" : "failed-before";
@@ -49,7 +49,7 @@ internal sealed partial class PlanRunner
                     FailFirst.Evidence(failFirst), modelNode: model.ModelNode, workspaceNode: model.Machine,
                     durationSeconds: (int)Math.Ceiling(failFirst.DurationSeconds));
         }
-        else if (!IsTestsStep(step) && result.Done && !(isFinalValidation && plan.Steps.Count > 1) && _failFirstMode != FailFirstMode.Off)
+        else if (!IsTestsStep(step) && result.Done && !(isFinalValidation && plan.Steps.Count > 1) && _options.FailFirst != FailFirstMode.Off)
         {
             failFirst = new FailFirstResult("unavailable", [], null);
             _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.FailFirst, tier, model.Machine,

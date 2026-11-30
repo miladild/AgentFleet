@@ -28,9 +28,9 @@ internal sealed partial class PlanRunner
             Status = StepStatus.Parked,
             Note = note
         }) with { Status = PlanStatus.Running });
-        if (_recorder is not null && ContextFor(plan.Id) is { } contextId && parked is not null)
+        if (_services.Recorder is not null && ContextFor(plan.Id) is { } contextId && parked is not null)
         {
-            _recorder.StepBlocked(contextId, parked, step, reason);
+            _services.Recorder.StepBlocked(contextId, parked, step, reason);
         }
 
         _store.AddEvent(plan.Id, step.Id, null, RunEventKind.StepParked, step.Tier, detail: reason,
@@ -59,7 +59,7 @@ internal sealed partial class PlanRunner
         PlanRecord latest = _store.Get(plan.Id) ?? plan;
         int budget = PlanAutoRetry.For(latest, step);
         int used = AutomaticRetriesUsed(latest, step.Id);
-        if (used >= budget || (latest.RunDeadlineUtc is { } deadline && _utcNow() >= deadline))
+        if (used >= budget || (latest.RunDeadlineUtc is { } deadline && _clock.UtcNow() >= deadline))
         {
             return false;
         }
@@ -144,7 +144,7 @@ internal sealed partial class PlanRunner
     // A told-once moment of the run. The notifier never blocks and never throws into the run.
     private void Notify(PlanRecord plan, string kind, PlanStep? step = null, string? cause = null)
     {
-        if (_notifier is null)
+        if (_services.Notifier is null)
         {
             return;
         }
@@ -152,10 +152,10 @@ internal sealed partial class PlanRunner
         try
         {
             PlanRecord latest = _store.Get(plan.Id) ?? plan;
-            _notifier.Notify(new PlanNotice(kind, plan.Id, plan.Title,
+            _services.Notifier.Notify(new PlanNotice(kind, plan.Id, plan.Title,
                 latest.Steps.Count(candidate => candidate.IsDone),
                 latest.Steps.Count(candidate => candidate.IsStopped),
-                latest.Steps.Count, step?.Id, step?.Title, cause, _utcNow()));
+                latest.Steps.Count, step?.Id, step?.Title, cause, _clock.UtcNow()));
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

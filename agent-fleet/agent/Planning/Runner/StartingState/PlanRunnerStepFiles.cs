@@ -84,7 +84,7 @@ internal sealed partial class PlanRunner
     private StepBaseline TakeStartingState(PlanRecord plan, PlanStep step, PlanTools.WorkSnapshot? work)
     {
         HashSet<string> filesAtStart = FleetPlanContext.SnapshotFiles(plan.WorkingDirectory);
-        IReadOnlyDictionary<string, string> contentAtStart = _harness.EnableContextPacket
+        IReadOnlyDictionary<string, string> contentAtStart = _options.Harness.EnableContextPacket
             ? RepairPacket.ReadStepFiles(plan, step)
             : new Dictionary<string, string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         // The files a step names that do not exist now: it is expected to create them, and is not done until they exist.
@@ -92,7 +92,7 @@ internal sealed partial class PlanRunner
         string[] filesToCreate = !string.IsNullOrWhiteSpace(plan.WorkingDirectory) && Directory.Exists(plan.WorkingDirectory)
             ? FleetPlanContext.DeclaredPaths(plan, step).Where(path => !FleetPlanContext.DeclaredExists(path)).ToArray()
             : [];
-        return new StepBaseline(StepBaselines.FingerprintOf(step), _utcNow(), filesAtStart, contentAtStart, filesToCreate, work);
+        return new StepBaseline(StepBaselines.FingerprintOf(step), _clock.UtcNow(), filesAtStart, contentAtStart, filesToCreate, work);
     }
 
     // Files a step created that no step of the plan names. Small models leave scratch files behind ("test-slug.js"

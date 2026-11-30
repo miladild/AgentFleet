@@ -56,7 +56,7 @@ internal sealed partial class PlanRunner
             (CarriedRulingNote(plan.Id, step.Id) is not null && !earlierRulings.Any(runEvent => runEvent.FailureClass is CodeWrongClass) ? 1 : 0);
         TestDisputeCall? dispute = model.Dispute;
         int unresolvedAsks = earlierRulings.Count(runEvent => runEvent.FailureClass is NoVerdictClass or RefusedClass);
-        TestRulingDue due = TestDispute.Evaluate(_testFirstMode == TestFirstMode.On, !IsTestsStep(step), latest.FrozenTests is { Count: > 0 },
+        TestRulingDue due = TestDispute.Evaluate(_options.TestFirst == TestFirstMode.On, !IsTestsStep(step), latest.FrozenTests is { Count: > 0 },
             dispute is not null, rulingsMade, unresolvedAsks, checkOutput, frozen);
         if (dispute is null || !due.Due)
         {
@@ -170,7 +170,7 @@ internal sealed partial class PlanRunner
 
     // The ruler reads files with tools, except on a machine whose window is small, where it answers from the prompt (see MachineProfile).
     private MachineProfile RulerProfile(string ruler) =>
-        MachineProfile.For(_fleetOptions?.Nodes.FirstOrDefault(candidate => string.Equals(candidate.Name, ruler, StringComparison.OrdinalIgnoreCase)));
+        MachineProfile.For(_services.Fleet?.Nodes.FirstOrDefault(candidate => string.Equals(candidate.Name, ruler, StringComparison.OrdinalIgnoreCase)));
 
     private string RulerRoleFor(string ruler)
     {

@@ -31,7 +31,7 @@ internal sealed partial class PlanRunner
     {
         // An independent model rules on a frozen test the step disputed. A corrected test gives the rung its rounds back.
         TestRulingOutcome ruling = NoRuling;
-        if (_testFirstMode == TestFirstMode.On && model.Dispute is not null)
+        if (_options.TestFirst == TestFirstMode.On && model.Dispute is not null)
         {
             ruling = await RuleOnDisputeAsync(plan, step, attempt, tier, model, changedFiles, result.Output ?? result.Message,
                 rung, round, cancellationToken);
@@ -40,12 +40,12 @@ internal sealed partial class PlanRunner
 
         // A test the step wrote itself may be the wrong side: after rounds in a row failing only on such tests, an
         // independent model rules on it. A step that only writes tests is left alone: its tests fail until the code exists.
-        if (_harness.EnableArbiter && ruling.Note is null && step.Kind != "tests")
+        if (_options.Harness.EnableArbiter && ruling.Note is null && step.Kind != "tests")
         {
             string checkText = result.Output ?? result.Message;
             IReadOnlyList<TestFileText> ownTests = ReadOwnTestFiles(plan, step);
             rulings.OwnTestRounds = OnlyOwnTestsFail(checkText, ownTests) ? rulings.OwnTestRounds + 1 : 0;
-            if (rulings.OwnTestRounds >= _harness.ArbiterAfterRounds)
+            if (rulings.OwnTestRounds >= _options.Harness.ArbiterAfterRounds)
             {
                 ruling = await RuleOnOwnTestAsync(plan, step, attempt, tier, model, changedFiles, checkText, ownTests, rulings.OwnTestRounds,
                     rung, round, cancellationToken);

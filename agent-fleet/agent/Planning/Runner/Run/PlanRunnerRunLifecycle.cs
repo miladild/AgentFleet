@@ -84,10 +84,10 @@ internal sealed partial class PlanRunner
         LogHarnessOptions(planId);
 
         // The plan lives in one durable context; every step and handoff is written into it.
-        if (_recorder?.ResolveContext(_store.Get(planId) ?? plan) is { } contextId)
+        if (_services.Recorder?.ResolveContext(_store.Get(planId) ?? plan) is { } contextId)
         {
             _contexts[planId] = contextId;
-            _recorder.RunStarted(contextId, _store.Get(planId) ?? plan, continuing);
+            _services.Recorder.RunStarted(contextId, _store.Get(planId) ?? plan, continuing);
         }
     }
 

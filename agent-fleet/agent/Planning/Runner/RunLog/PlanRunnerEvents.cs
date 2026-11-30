@@ -16,9 +16,9 @@ internal sealed partial class PlanRunner
 
     private void FinishInContext(string planId, string status, string note)
     {
-        if (_recorder is not null && ContextFor(planId) is { } contextId && _store.Get(planId) is { } plan)
+        if (_services.Recorder is not null && ContextFor(planId) is { } contextId && _store.Get(planId) is { } plan)
         {
-            _recorder.PlanFinished(contextId, plan, status, note);
+            _services.Recorder.PlanFinished(contextId, plan, status, note);
         }
     }
 
@@ -79,15 +79,15 @@ internal sealed partial class PlanRunner
     }
 
     private long? RecordCheck(PlanRecord plan, PlanStep step, int attempt, StepCompletion result, string? node) =>
-        _recorder is not null && ContextFor(plan.Id) is { } contextId
-            ? _recorder.CheckResult(contextId, plan, step, attempt, result.Done, result.Output ?? result.Message, node)
+        _services.Recorder is not null && ContextFor(plan.Id) is { } contextId
+            ? _services.Recorder.CheckResult(contextId, plan, step, attempt, result.Done, result.Output ?? result.Message, node)
             : null;
 
     private void RecordStepDone(PlanRecord plan, PlanStep step, long? verificationEventId, string? node)
     {
-        if (_recorder is not null && ContextFor(plan.Id) is { } contextId)
+        if (_services.Recorder is not null && ContextFor(plan.Id) is { } contextId)
         {
-            _recorder.StepDone(contextId, plan, step, verificationEventId, node);
+            _services.Recorder.StepDone(contextId, plan, step, verificationEventId, node);
         }
     }
 

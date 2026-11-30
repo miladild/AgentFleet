@@ -53,8 +53,14 @@ public sealed partial class PlanRunnerTests
             File.WriteAllText(Path.Combine(ProjectDirectory, name), "content " + Guid.NewGuid());
             return Task.FromResult("Wrote " + name);
         });
-        PlanRunner runner = new(Store, RepairTools(Pass), new SecondConversationFails(inner), NullLogger.Instance,
-            fleetOptions: options, healthMonitor: health, transientDelay: _ => TimeSpan.Zero, delayAsync: (_, _) => Task.CompletedTask);
+        PlanRunner runner = new PlanRunnerBuilder(Store)
+            .WithTools(RepairTools(Pass))
+            .WithAgent(new SecondConversationFails(inner))
+            .WithFleetOptions(options)
+            .WithHealthMonitor(health)
+            .WithTransientDelay(_ => TimeSpan.Zero)
+            .WithDelayAsync((_, _) => Task.CompletedTask)
+            .Build();
 
         // The run ends with the exception (the plan queue then blocks the plan and marks the running steps failed).
         await Assert.ThrowsAsync<InvalidOperationException>(() => runner.RunPlanAsync(plan.Id, default));

@@ -59,7 +59,7 @@ internal sealed partial class PlanRunner
         if (rulings.Note is not null && !string.IsNullOrWhiteSpace(lastFailure)) lastFailure = rulings.Lead(lastFailure);
         TimeSpan worked = TimeSpan.FromSeconds(earlierEvents
             .Where(runEvent => runEvent.Kind == RunEventKind.RoundClassified).Sum(runEvent => runEvent.DurationSeconds ?? 0));
-        string? hub = _fleetOptions?.Nodes.SingleOrDefault(node => node.Fallback)?.Name;
+        string? hub = _services.Fleet?.Nodes.SingleOrDefault(node => node.Fallback)?.Name;
         bool hubAllowed = hub is not null && HubRescueAllowed(plan, step);
 
         // A restart loses the open conversation, but not the rung: a step that had climbed to the hub stays on it.
@@ -94,13 +94,13 @@ internal sealed partial class PlanRunner
             chat.UnchargedRounds = 0;
             while (!chat.Over)
             {
-                if (plan.RunDeadlineUtc is { } deadline && _utcNow() >= deadline)
+                if (plan.RunDeadlineUtc is { } deadline && _clock.UtcNow() >= deadline)
                 {
                     BlockForDeadline(plan, step, attempt, deferPlanBlock);
                     return false;
                 }
 
-                if (worked >= _stepClock)
+                if (worked >= _options.StepClock)
                 {
                     ParkForStepClock(plan, step, attempt, worked, best);
                     return false;
@@ -132,7 +132,7 @@ internal sealed partial class PlanRunner
 
                 handover = null;
                 bool continuing = repairMessage is not null;
-                DateTimeOffset roundStarted = _utcNow();
+                DateTimeOffset roundStarted = _clock.UtcNow();
                 using Activity? roundActivity = FleetTelemetry.StartPlanRound(plan.Id, step.Id, attempt, round, ladder.Rung,
                     routing.WorkspaceOverride ?? chat.Workspace ?? step.Machine, routing.ModelOverride);
                 ModelAttemptResult model = await RunModelAttemptAsync(
@@ -142,7 +142,7 @@ internal sealed partial class PlanRunner
                     limit: LimitFor(plan, worked));
                 roundActivity?.SetTag("fleet.model_node", model.ModelNode);
                 roundActivity?.SetTag("fleet.workspace_node", model.Machine);
-                if (_testFirstMode == TestFirstMode.On && !IsTestsStep(step) && model.Dispute is { } dispute)
+                if (_options.TestFirst == TestFirstMode.On && !IsTestsStep(step) && model.Dispute is { } dispute)
                     RecordDispute(plan, step, attempt, tier, model, ladder.Rung, round, dispute);
                 if (model.Machine is not null)
                 {
@@ -244,7 +244,7 @@ internal sealed partial class PlanRunner
                     result = new StepCompletion(false, unverified, unverified, result.Restored);
                 }
 
-                if (result.Done && lastUnverified is null && _failFirstMode == FailFirstMode.Enforce && checkedRound.FailFirst?.Outcome == "passed-before")
+                if (result.Done && lastUnverified is null && _options.FailFirst == FailFirstMode.Enforce && checkedRound.FailFirst?.Outcome == "passed-before")
                 {
                     const string feedback = "Your tests also pass on the code as it was before this step, so they do not test your change. Add tests for what this step must make true; they must fail without your change.";
                     result = new StepCompletion(false, feedback, feedback, result.Restored);
@@ -269,7 +269,7 @@ internal sealed partial class PlanRunner
 
                 RecordFrozenTests(plan, step, attempt, tier, model, ladder.Rung, round, frozenNow, restoredNow);
                 long? verification = RecordCheck(plan, step, attempt, result, model.ModelNode);
-                TimeSpan roundTime = _utcNow() - roundStarted;
+                TimeSpan roundTime = _clock.UtcNow() - roundStarted;
                 worked += roundTime;
                 RoundOutcome outcome = await RecordRoundClassifiedAsync(plan, step, attempt, model,
                     result.Output ?? result.Message, result.Done, change.Files, ladder.Rung, round, (int)Math.Ceiling(roundTime.TotalSeconds));
@@ -277,7 +277,7 @@ internal sealed partial class PlanRunner
                 // The kind of result the check gave, counted against the attempt's streak of the same infrastructure outcome.
                 StuckDecision stuck = default;
                 bool stuckInfra = false;
-                if (_harness.StuckGuardEnabled)
+                if (_options.Harness.StuckGuardEnabled)
                 {
                     StepCompletion given = checkedRound.CheckResult ?? result;
                     OutcomeClass checkClass = CheckOutcomeClass(given, checkedRound.TimedOut, textMayTellTimeLimit: true);
@@ -354,7 +354,7 @@ internal sealed partial class PlanRunner
                 {
                     // A round whose check hit the time limit, a crash or an open handle says little about the work: a few per attempt
                     // are not charged to the rung, so the ladder does not climb for what the environment did.
-                    if (stuckInfra && chat.UnchargedRounds < _harness.StuckUnchargedRoundsPerAttempt)
+                    if (stuckInfra && chat.UnchargedRounds < _options.Harness.StuckUnchargedRoundsPerAttempt)
                     {
                         chat.UnchargedRounds++;
                     }
