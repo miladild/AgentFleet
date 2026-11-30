@@ -5,9 +5,6 @@ namespace AgentFleet;
 // Marking a step done once its check passes, committing its work, and recording a step as failed.
 internal sealed partial class PlanTools
 {
-    public async Task<string> CompleteStepAsync(string planId, int stepId, string? note, CancellationToken cancellationToken) =>
-        (await TryCompleteStepAsync(planId, stepId, note, cancellationToken)).Message;
-
     // Runs the step's own verify command and only then marks it done. The command comes from the
     // approved plan, never from whoever is asking, so a step cannot be waved through.
     //
@@ -214,23 +211,6 @@ internal sealed partial class PlanTools
                 ? withStep with { Status = PlanStatus.Done }
                 : withStep;
         })!;
-    }
-
-    public string FailStep(string planId, int stepId, string reason)
-    {
-        PlanRecord? plan = _store.Get(planId?.Trim() ?? string.Empty);
-        if (plan is null || plan.Steps.All(step => step.Id != stepId))
-        {
-            return "Error: there is no such plan or step.";
-        }
-
-        PlanRecord updated = _store.Update(plan.Id, current => WithStep(current, stepId, s => s with
-        {
-            Status = StepStatus.Failed,
-            Note = string.IsNullOrWhiteSpace(reason) ? "Could not be completed." : reason.Trim()
-        }) with { Status = PlanStatus.Blocked })!;
-        return $"Plan is blocked at step {stepId}. {FleetPlanStore.Marker(updated.Id)}\n" +
-               "Stop working. Tell the user what failed, what you tried, and what you would need to continue.";
     }
 
     private static PlanRecord WithStep(PlanRecord plan, int stepId, Func<PlanStep, PlanStep> change) =>

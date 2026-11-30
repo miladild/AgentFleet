@@ -436,6 +436,7 @@ internal sealed partial class PlanRunner
         {
             _lastFailures.TryRemove(planId, out _);
             RemoveFailFirstSnapshots(planId);
+            _stuckGuard.ForgetPlan(planId);
             _queue.Release(planId);
             _contexts.TryRemove(planId, out _);
         }

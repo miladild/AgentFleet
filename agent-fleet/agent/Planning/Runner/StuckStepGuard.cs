@@ -105,6 +105,22 @@ internal sealed partial class StuckStepGuard
         }
     }
 
+    /// <summary>
+    /// Forgets every streak of the plan. Called when a run ends: a re-approved step starts its attempts again from 1, so a streak
+    /// left by the old run would otherwise count toward the new one.
+    /// </summary>
+    public void ForgetPlan(string planId)
+    {
+        string prefix = planId + ":";
+        lock (_gate)
+        {
+            foreach (string key in _streaks.Keys.Where(key => key.StartsWith(prefix, StringComparison.Ordinal)).ToList())
+            {
+                _streaks.Remove(key);
+            }
+        }
+    }
+
     internal const string StopSentence = "This round ends here, and the next round starts fresh with this diagnosis.";
 
     private static string KeyOf(string planId, int stepId, int attempt) => $"{planId}:{stepId}:{attempt}";
