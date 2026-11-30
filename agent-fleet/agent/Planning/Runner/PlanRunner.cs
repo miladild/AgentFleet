@@ -82,6 +82,9 @@ internal sealed partial class PlanRunner
     /// <summary>How long a silent call gets to return once it is asked to stop. Tests shorten it.</summary>
     internal TimeSpan StallGrace { get; set; } = DefaultStallGrace;
 
+    /// <summary>Called as soon as a run can be stopped. Tests press Stop here.</summary>
+    internal Action<string>? RunClaimed { get; set; }
+
     /// <summary>
     /// The most a step may work (its model calls and its checks, not the time it waits for a machine) before it stops with
     /// everything it tried. This is a backstop and not the rule: what stops a step that is not getting anywhere is the repair
@@ -210,9 +213,12 @@ internal sealed partial class PlanRunner
                     {
                         await RunPlanAsync(planId, stopping);
                     }
-                    catch (Exception exception) when (exception is not OperationCanceledException)
+                    // Only a shutdown ends the queue: a cancellation from anywhere else is this one plan's failure.
+                    catch (Exception exception) when (exception is not OperationCanceledException || !stopping.IsCancellationRequested)
                     {
                         _logger.LogError(exception, "Plan {PlanId} stopped unexpectedly.", planId);
+                        // A failure before the run's own clean-up would otherwise leave the plan marked as running here.
+                        _active.TryRemove(planId, out _);
                         PlanRecord? failed = _store.Update(planId, plan => plan.Status is PlanStatus.Done
                             ? plan
                             : plan with
@@ -272,7 +278,10 @@ internal sealed partial class PlanRunner
         }
 
         using var runCancellation = CancellationTokenSource.CreateLinkedTokenSource(stopping);
+        // A request left over from an earlier run is dropped before Stop can reach this one, so none that is meant for it is lost.
+        _stopRequested.TryRemove(planId, out _);
         if (!_active.TryAdd(planId, runCancellation)) return;
+        RunClaimed?.Invoke(planId);
         using FileStream? runLease = _store.TryAcquireRunLease(planId);
         if (runLease is null)
         {
@@ -282,7 +291,6 @@ internal sealed partial class PlanRunner
             return;
         }
         _fitProbes?.CancelAll("Stopped: a plan needed this machine. Nothing changed.");
-        _stopRequested.TryRemove(planId, out _);
 
         // A plan left running overnight must not be stopped by the computer going to sleep.
         using IDisposable awake = _sleepGuard.Hold($"Agent Fleet is running the plan \"{plan.Title}\"");
