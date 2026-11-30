@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using static AgentFleet.Tests.TestDoubles;
 
 namespace AgentFleet.Tests;
 
@@ -6,13 +7,9 @@ namespace AgentFleet.Tests;
 // serial path through the public run and count the disposals on each session.
 public sealed class PlanRunnerWorkspaceLifetimeTests : PlanTestBase
 {
-    private static readonly FakeValidator Valid = new(code => new DiagramCheck(true, true, code, null));
-
-    private static string Pass(string _) => "Exit code: 0\n--- stdout ---\nok";
 
     private PlanRunner Runner(IStepAgent agent, Func<string, string> verify, CountingWorkspaceManager workspaces, TimeSpan? timeout = null) =>
-        new(Store, new PlanTools(Store, Valid, (command, _, _) => Task.FromResult(verify(command))), agent, NullLogger.Instance, timeout,
-            transientDelay: _ => TimeSpan.Zero, delayAsync: (_, _) => Task.CompletedTask, workerWorkspaces: workspaces);
+        new PlanRunnerBuilder(Store).WithAgent(agent).WithChecks(verify).WithAttemptTimeout(timeout).WithWorkers(workspaces).WithoutDelays().Build();
 
     // A plan whose one step is pinned to a worker, so the runner stages a worker session for each attempt.
     private PlanRecord WorkerPlan()

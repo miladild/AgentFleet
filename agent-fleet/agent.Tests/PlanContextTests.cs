@@ -1,12 +1,12 @@
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging.Abstractions;
+using static AgentFleet.Tests.TestDoubles;
 
 namespace AgentFleet.Tests;
 
 public sealed class PlanContextTests : ContextTestBase
 {
-    private static readonly FakeValidator Valid = new(code => new DiagramCheck(true, true, code, null));
 
     private FleetPlanStore Plans { get; set; }
 

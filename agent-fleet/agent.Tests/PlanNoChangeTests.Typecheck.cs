@@ -1,3 +1,5 @@
+using static AgentFleet.Tests.TestDoubles;
+
 namespace AgentFleet.Tests;
 
 /// <summary>

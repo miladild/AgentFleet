@@ -1,15 +1,13 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using static AgentFleet.Tests.TestDoubles;
 
 namespace AgentFleet.Tests;
 
 public sealed class PlanRunLogTests : PlanTestBase
 {
-    private static readonly FakeValidator Valid = new(code => new DiagramCheck(true, true, code, null));
 
     private PlanRunner Runner(FakeStepAgent agent, Func<string, string> verify) =>
-        new(Store, new PlanTools(Store, Valid, (command, _, _) => Task.FromResult(verify(command))), agent, NullLogger.Instance);
-
-    private static string Pass(string _) => "Exit code: 0\n--- stdout ---\nok";
+        new PlanRunnerBuilder(Store).WithAgent(agent).WithChecks(verify).Build();
 
     private static string Fail(string _) => "Exit code: 1\n--- stdout ---\nAssertionError: expected 3 got 2";
 

@@ -7,7 +7,7 @@ namespace AgentFleet.Tests;
 
 public sealed partial class PlanRunnerTests : PlanTestBase
 {
-    private static readonly FakeValidator Valid = new(code => new DiagramCheck(true, true, code, null));
+    private static readonly IDiagramValidator Valid = TestDoubles.Valid;
 
     private PlanRunner Runner(IStepAgent agent, Func<string, string> verify, TimeSpan? timeout = null, ISleepGuard? sleepGuard = null,
         Func<int, TimeSpan>? transientDelay = null, Func<TimeSpan, CancellationToken, Task>? delayAsync = null,
@@ -17,7 +17,7 @@ public sealed partial class PlanRunnerTests : PlanTestBase
             transientDelay: transientDelay ?? (_ => TimeSpan.Zero), sleepGuard: sleepGuard, fleetOptions: fleetOptions, healthMonitor: healthMonitor,
             workerWorkspaces: workerWorkspaces, delayAsync: delayAsync ?? ((_, _) => Task.CompletedTask), utcNow: utcNow, notifier: notifier);
 
-    private static string Pass(string _) => "Exit code: 0\n--- stdout ---\nok";
+    private static readonly Func<string, string> Pass = TestDoubles.Pass;
 
     private static string Fail(string _) => "Exit code: 1\n--- stdout ---\nerror CS1002: ; expected";
 

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
+using static AgentFleet.Tests.TestDoubles;
 
 namespace AgentFleet.Tests;
 
@@ -12,7 +13,6 @@ public sealed class PlanRunLeftoversTests : PlanTestBase
 {
     private const string Pass = "Exit code: 0\n--- stdout ---\nok";
     private const string UnlistedKind = "unlisted-files";
-    private static readonly FakeValidator Valid = new(code => new DiagramCheck(true, true, code, null));
 
     // A git repository with one committed file, so the runner's listings see real untracked files.
     private string Repository()

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
+using static AgentFleet.Tests.TestDoubles;
 
 namespace AgentFleet.Tests;
 
@@ -161,18 +162,15 @@ public sealed class OutcomeClassifierTests
 
 public sealed class OutcomeClassRunLogTests : PlanTestBase
 {
-    private static readonly FakeValidator Valid = new(code => new DiagramCheck(true, true, code, null));
 
     private static readonly JsonSerializerOptions StoredOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
     private PlanRunner Runner(FakeStepAgent agent, Func<string, string> verify) =>
-        new(Store, new PlanTools(Store, Valid, (command, _, _) => Task.FromResult(verify(command))), agent, NullLogger.Instance);
+        new PlanRunnerBuilder(Store).WithAgent(agent).WithChecks(verify).Build();
 
     private PlanRecord Approved(params PlanStepInput[] steps) => Store.Approve(NewPlan(steps).Id, review: PlanSecondOpinion.Off)!;
 
     private static FakeStepAgent Agent() => new((_, _, _) => Task.FromResult("Wrote it.\n\n_— via worker1_"));
-
-    private static string Pass(string _) => "Exit code: 0\n--- stdout ---\nok";
 
     private static string Fail(string _) => "Exit code: 1\n--- stdout ---\nAssertionError: expected 3 got 2";
 

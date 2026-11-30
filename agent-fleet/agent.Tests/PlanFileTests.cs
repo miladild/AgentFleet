@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.Extensions.AI;
+using static AgentFleet.Tests.TestDoubles;
 
 namespace AgentFleet.Tests;
 
@@ -14,8 +15,6 @@ public sealed class PlanFileTests : PlanTestBase
         Directory.CreateDirectory(Path.Combine(_project, "src"));
         File.WriteAllText(Path.Combine(_project, "package.json"), "{}");
     }
-
-    private static readonly FakeValidator Valid = new(code => new DiagramCheck(true, true, code, null));
 
     // Line endings normalised: the source file has CRLF on a Windows checkout (CI) and LF elsewhere.
     private string Sample(string workingDirectory) => SampleText(workingDirectory).ReplaceLineEndings("\n");

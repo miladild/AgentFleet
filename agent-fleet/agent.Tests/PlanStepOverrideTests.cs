@@ -2,12 +2,12 @@ using System.Net;
 using System.Text;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
+using static AgentFleet.Tests.TestDoubles;
 
 namespace AgentFleet.Tests;
 
 public sealed class PlanStepOverrideTests : PlanTestBase
 {
-    private static readonly FakeValidator Valid = new(code => new DiagramCheck(true, true, code, null));
 
     private string ProjectDirectory
     {
@@ -18,8 +18,6 @@ public sealed class PlanStepOverrideTests : PlanTestBase
             return directory;
         }
     }
-
-    private static string Pass(string _) => "Exit code: 0\n--- stdout ---\nok";
 
     private static string Fail(string _) => "Exit code: 1\n--- stdout ---\nerror";
 

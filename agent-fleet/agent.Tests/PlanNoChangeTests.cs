@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using static AgentFleet.Tests.TestDoubles;
 
 namespace AgentFleet.Tests;
 
@@ -9,7 +10,6 @@ namespace AgentFleet.Tests;
 /// </summary>
 public sealed partial class PlanNoChangeTests : PlanTestBase
 {
-    private static readonly FakeValidator Valid = new(code => new DiagramCheck(true, true, code, null));
 
     private string ProjectDirectory
     {
@@ -20,8 +20,6 @@ public sealed partial class PlanNoChangeTests : PlanTestBase
             return directory;
         }
     }
-
-    private static string Pass(string _) => "Exit code: 0\n--- stdout ---\nok";
 
     private PlanTools RepairTools(Func<string, string> verify)
     {

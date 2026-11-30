@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using static AgentFleet.Tests.TestDoubles;
 
 namespace AgentFleet.Tests;
 
@@ -10,7 +11,6 @@ namespace AgentFleet.Tests;
 /// </summary>
 public sealed class PlanRunnerPassedCheckNotRolledBackTests : PlanTestBase
 {
-    private static readonly FakeValidator Valid = new(code => new DiagramCheck(true, true, code, null));
 
     private const string FinalCheck = "final";
     private const string FinalCheckRoundKind = "final-check-round";
@@ -28,8 +28,6 @@ public sealed class PlanRunnerPassedCheckNotRolledBackTests : PlanTestBase
     }
 
     private string SourceFile => Path.Combine(ProjectDirectory, "a.cs");
-
-    private static string Pass(string _) => "Exit code: 0\n--- stdout ---\nok";
 
     private static string FailWith(params string[] failing) =>
         "Exit code: 1\n--- stdout ---\n" + string.Join("\n", failing.Select(name => "FAILED " + name));
@@ -54,8 +52,7 @@ public sealed class PlanRunnerPassedCheckNotRolledBackTests : PlanTestBase
     }
 
     private PlanRunner RepairRunner(FakeStepAgent agent, Func<string, string> verify) =>
-        new(Store, RepairTools(verify), agent, NullLogger.Instance, roundsPerRung: RepairLadder.DefaultRoundsPerRung,
-            transientDelay: _ => TimeSpan.Zero, delayAsync: (_, _) => Task.CompletedTask);
+        new PlanRunnerBuilder(Store).WithAgent(agent).WithTools(RepairTools(verify)).WithoutDelays().Build();
 
     private PlanRecord Plan(params PlanStepInput[] steps) =>
         Store.Approve(Store.Create("Plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null, steps).Id)!;
