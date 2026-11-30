@@ -88,9 +88,6 @@ internal static partial class PlanGate
             _ => true
         };
 
-    public static bool IsAllowedWhilePlanning(string toolName, IReadOnlySet<string> readOnlyTools) =>
-        IsAllowed(PlanPhase.Planning, toolName, readOnlyTools);
-
     // Rewrites any call to a tool the planning phase does not allow into a call to the
     // blocked_by_plan_mode stand-in, which just tells the model why and what to do instead.
     public static ChatResponseUpdate GuardCalls(

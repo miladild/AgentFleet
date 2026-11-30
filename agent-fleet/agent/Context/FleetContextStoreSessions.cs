@@ -86,22 +86,6 @@ internal sealed partial class FleetContextStore
         return await agent.DeserializeSessionAsync(document.RootElement, JsonOptions, cancellationToken);
     }
 
-    public ValueTask DeleteSessionAsync(AIAgent agent, string sessionStoreId, CancellationToken cancellationToken = default)
-    {
-        string agentName = agent.Name ?? agent.GetType().Name;
-        lock (_writeLock)
-        {
-            using SqliteConnection connection = OpenConnection();
-            using SqliteCommand command = connection.CreateCommand();
-            command.CommandText = "DELETE FROM agent_sessions WHERE agent_name=@agent AND context_id=@context;";
-            command.Parameters.AddWithValue("@agent", agentName);
-            command.Parameters.AddWithValue("@context", sessionStoreId);
-            command.ExecuteNonQuery();
-        }
-
-        return ValueTask.CompletedTask;
-    }
-
     /// <summary>The chats that have messages, newest first: what the Sessions list shows.</summary>
     public IReadOnlyList<SessionSummary> ListSessions()
     {
