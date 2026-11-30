@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { sendJson } from "../shared/apiClient";
 
 export type ToolParameter = { name: string; type: string; description: string | null; required: boolean };
 
@@ -42,11 +43,7 @@ export function ToolTry({ name, parameters, onClose }: { name: string; parameter
     setRunning(true);
     setResult(null);
     try {
-      const res = await fetch("/api/tools/run", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name, arguments: args }),
-      });
+      const res = await sendJson("/api/tools/run", "POST", { name, arguments: args });
       const data = await res.json();
       if (!res.ok) setProblem(data.error ?? `HTTP ${res.status}`);
       else setResult(data);

@@ -16,6 +16,7 @@ import { ModelsCountsTable } from "./ModelsCountsTable";
 import { ModelsImportForm } from "./ModelsImportForm";
 import { ModelsImportList } from "./ModelsImportList";
 import { readJson, type Message } from "./modelsTabShared";
+import { sendJson } from "../shared/apiClient";
 
 /** Benchmark counts by machine and model, and the import of a finished batch. Counts only: nothing here ranks models. */
 export function ModelsTab() {
@@ -95,11 +96,7 @@ export function ModelsTab() {
         setImportMessage({ text: `Say which model ran on ${unnamed.join(", ")}.`, error: true });
         return;
       }
-      const response = await fetch("/api/lab/results/import", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(importBody({ resultsJsonl, runJson, nodes, models, label })),
-      });
+      const response = await sendJson("/api/lab/results/import", "POST", importBody({ resultsJsonl, runJson, nodes, models, label }));
       const answer = await readJson<BenchImportResult & { error?: string }>(response);
       if (!response.ok || !answer) {
         setImportMessage({ text: answer?.error ?? "The import failed.", error: true });

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useAgent } from "@copilotkit/react-core/v2";
+import { sendJson } from "../shared/apiClient";
 import { MermaidDiagram } from "./MermaidDiagram";
 import { planEvidenceClass, planEvidenceLabel } from "./planEvidence";
 import { PlanActionButtons } from "./PlanActionButtons";
@@ -33,16 +34,12 @@ export function PlanCard({ planId }: { planId: string }) {
     setBusy(true);
     setActionError(null);
     try {
-      const res = await fetch(`/api/plans/${planId}/approve`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          exportToProject,
-          recoveryScope: recoveryChoice ?? plan?.recoveryScope ?? "allow-hub-rescue",
-          healChecks: healChoice ?? plan?.healChecks ?? "auto",
-          autoRetries: retryChoice ?? plan?.autoRetries ?? 2,
-          review: reviewChoice ?? plan?.review ?? "off",
-        }),
+      const res = await sendJson(`/api/plans/${planId}/approve`, "POST", {
+        exportToProject,
+        recoveryScope: recoveryChoice ?? plan?.recoveryScope ?? "allow-hub-rescue",
+        healChecks: healChoice ?? plan?.healChecks ?? "auto",
+        autoRetries: retryChoice ?? plan?.autoRetries ?? 2,
+        review: reviewChoice ?? plan?.review ?? "off",
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));

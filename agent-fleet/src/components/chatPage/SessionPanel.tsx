@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useAgent, UseAgentUpdate } from "@copilotkit/react-core/v2";
+import { sendJson } from "../shared/apiClient";
 import { usePolling } from "../shared/usePolling";
 
 type SessionSummary = {
@@ -131,11 +132,7 @@ export function SessionPanel() {
       }
 
       const title = deriveTitle(agent.messages);
-      fetch(`/api/sessions/${id}`, {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ title, messages: agent.messages }),
-      })
+      sendJson(`/api/sessions/${id}`, "PUT", { title, messages: agent.messages })
         .then((res) => res.json())
         .then((summary: SessionSummary) => {
           setSessions((prev) => {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { getJson } from "../shared/apiClient";
+import { getJson, sendJson } from "../shared/apiClient";
 import { announceFleetChanged } from "./setupApi";
 import {
   lastRunLine,
@@ -69,11 +69,7 @@ export function WeeklyProbeSettings({
     setError(null);
     try {
       // The whole block goes, because the backend replaces it: a field left out would come back as its default.
-      const res = await fetch("/api/fleet-config", {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ weeklyProbe: next }),
-      });
+      const res = await sendJson("/api/fleet-config", "PUT", { weeklyProbe: next });
       const data = await res.json();
       if (!res.ok) {
         setError(data.reason ?? data.error ?? "Save failed.");

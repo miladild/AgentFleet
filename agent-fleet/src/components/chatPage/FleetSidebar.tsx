@@ -1,4 +1,5 @@
 import { CopilotSidebar, useAgent } from "@copilotkit/react-core/v2";
+import { sendJson } from "../shared/apiClient";
 import { AttachmentMenuButton } from "@/components/chatPage/AttachmentMenuButton";
 import { useProjectFolder } from "@/components/chatPage/projectFolder";
 
@@ -16,11 +17,7 @@ export function FleetSidebar() {
     const threadId = agent?.threadId;
     if (!threadId) return;
     const excerpt = typeof message.content === "string" ? message.content.slice(0, 300) : "";
-    void fetch(`/api/contexts/${threadId}/feedback`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ rating, messageId: message.id, excerpt }),
-    }).catch(() => {});
+    void sendJson(`/api/contexts/${threadId}/feedback`, "POST", { rating, messageId: message.id, excerpt }).catch(() => {});
   }
 
   return (

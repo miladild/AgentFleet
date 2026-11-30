@@ -6,6 +6,7 @@ import { type CommandToolConfig, type CommandToolStatus } from "./commandToolMod
 import { McpImportPanel } from "./McpImportPanel";
 import { type CatalogEntry, type McpServerConfig, parsePastedServers } from "./mcpCatalog";
 import { BuiltInTools } from "./BuiltInTools";
+import { sendJson } from "../shared/apiClient";
 import { McpCatalogTab } from "./McpCatalogTab";
 import { McpCustomTab } from "./McpCustomTab";
 import { McpPasteTab } from "./McpPasteTab";
@@ -86,11 +87,7 @@ export function ToolsSettings({ servers, statuses, tools, customTools, customSta
     setTesting(true);
     setTest(null);
     try {
-      const res = await fetch("/api/mcp/test", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name: form.name.trim(), server: formToServer(form) }),
-      });
+      const res = await sendJson("/api/mcp/test", "POST", { name: form.name.trim(), server: formToServer(form) });
       const data = await res.json();
       setTest(res.ok ? data : { ok: false, tools: [], error: data.error ?? `HTTP ${res.status}` });
     } catch {

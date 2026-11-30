@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { sendJson } from "../shared/apiClient";
 
 type Storage = { bytes: number; contexts: number; chats: number; events: number; oldestActivityUtc: string | null };
 type CleanupItem = { id: string; title: string; lastActivityUtc: string; messageCount: number };
@@ -78,11 +79,7 @@ export function HistorySettings({
   async function saveAuto(value: number) {
     setSavingAuto(true);
     try {
-      const res = await fetch("/api/fleet-config", {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ history: { deleteAfterDays: value } }),
-      });
+      const res = await sendJson("/api/fleet-config", "PUT", { history: { deleteAfterDays: value } });
       const data = await res.json();
       if (!res.ok) {
         setError(data.error ?? "Save failed.");
@@ -103,11 +100,7 @@ export function HistorySettings({
     setDeleting(true);
     setDone(null);
     try {
-      const res = await fetch("/api/contexts/cleanup", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ olderThanDays: days }),
-      });
+      const res = await sendJson("/api/contexts/cleanup", "POST", { olderThanDays: days });
       const data = await res.json();
       if (!res.ok) {
         setError(data.error ?? "The cleanup failed.");

@@ -1,5 +1,5 @@
 import { useCallback,useEffect,useState } from "react";
-import { getJson } from "../shared/apiClient";
+import { getJson, sendJson } from "../shared/apiClient";
 import { announceFleetChanged } from "../setup/setupApi";
 import { usePolling } from "../shared/usePolling";
 import { nodesForSave } from "../shared/visionPresentation";
@@ -64,18 +64,14 @@ export function useFleetConfig() {
     setSaving(true);
     setMessage(null);
     try {
-      const res = await fetch("/api/fleet-config", {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          triageModel: next.triageModel,
-          ifVersion: next.version,
-          nodes: nodesForSave(next.nodes),
-          tools: Object.fromEntries(Object.entries(next.tools).map(([name, tool]) => [name, tool.enabled])),
-          mcpServers: next.mcpServers,
-          // Left out when unknown, so the backend keeps what it has.
-          customTools: next.customTools,
-        }),
+      const res = await sendJson("/api/fleet-config", "PUT", {
+        triageModel: next.triageModel,
+        ifVersion: next.version,
+        nodes: nodesForSave(next.nodes),
+        tools: Object.fromEntries(Object.entries(next.tools).map(([name, tool]) => [name, tool.enabled])),
+        mcpServers: next.mcpServers,
+        // Left out when unknown, so the backend keeps what it has.
+        customTools: next.customTools,
       });
       const data = await res.json();
       if (!res.ok) {

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { setProjectFolder, useProjectFolder } from "./projectFolder";
+import { sendJson } from "../shared/apiClient";
 
 /**
  * "Working on: C:\projects\shop". Every message then carries that folder as context, so "run the tests" or "where
@@ -20,11 +21,7 @@ export function ProjectFolderBar() {
       return;
     }
     let cancelled = false;
-    fetch("/api/tools/run", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name: "project_overview", arguments: { path: folder, depth: 1 } }),
-    })
+    sendJson("/api/tools/run", "POST", { name: "project_overview", arguments: { path: folder, depth: 1 } })
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { ok: boolean; output: string } | null) => {
         if (cancelled || !data) return;

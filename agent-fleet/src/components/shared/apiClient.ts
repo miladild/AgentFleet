@@ -29,6 +29,21 @@ export async function getJson<T>(path: string, init: ApiInit = {}): Promise<ApiR
   }
 }
 
+/**
+ * Sends a POST, PUT or DELETE. With a body (anything but undefined) the request carries `content-type: application/json`
+ * and the body as JSON; without one neither is sent. Returns the fetch promise unchanged, so it throws exactly when fetch
+ * throws. `init` takes the other request options; headers are not among them, because the JSON content type replaces any.
+ */
+export function sendJson(
+  path: string,
+  method: "POST" | "PUT" | "DELETE",
+  body?: unknown,
+  init: Omit<RequestInit, "method" | "headers" | "body"> = {},
+): Promise<Response> {
+  if (body === undefined) return fetch(path, { ...init, method });
+  return fetch(path, { ...init, method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+}
+
 /** The caller's signal and the timeout combined, or whichever one is given, or none. */
 function signalFor({ signal, timeoutMs }: ApiInit): AbortSignal | undefined {
   const timer = timeoutMs === undefined ? undefined : AbortSignal.timeout(timeoutMs);

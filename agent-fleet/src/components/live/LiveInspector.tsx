@@ -3,6 +3,7 @@ import { type PlanStep } from "../plan/PlanCard";
 import { RUNG_NAME,type LiveNode,type LivePlan,type LogLine,type StepActivity } from "./useLiveFeed";
 import { type Why } from "./why";
 import { TierMeter,hhmmss } from "./liveHelpers";
+import { sendJson } from "../shared/apiClient";
 
 export function Inspector({
   plan,
@@ -123,11 +124,7 @@ function MachineChoice({ plan, step, nodes }: { plan: LivePlan; step: PlanStep; 
     setSaving(true);
     setError(null);
     try {
-      const response = await fetch(`/api/plans/${plan.id}/machine`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ stepId: step.id, machine: next || null }),
-      });
+      const response = await sendJson(`/api/plans/${plan.id}/machine`, "POST", { stepId: step.id, machine: next || null });
       if (!response.ok) {
         const result = await response.json().catch(() => null);
         throw new Error(result?.error ?? "Could not change this step's machine.");

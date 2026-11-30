@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { getJson } from "../shared/apiClient";
+import { getJson, sendJson } from "../shared/apiClient";
 
 type ModelPull = {
   id: string;
@@ -120,11 +120,7 @@ function usePulls(): ModelPull[] {
 }
 
 async function startPull(url: string, model: string): Promise<string | null> {
-  const res = await fetch("/api/setup/pull", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ url, model }),
-  });
+  const res = await sendJson("/api/setup/pull", "POST", { url, model });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) return data.error ?? `HTTP ${res.status}`;
   await refreshPulls();

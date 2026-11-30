@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { getJson } from "./apiClient.ts";
+import { getJson, sendJson } from "./apiClient.ts";
 
 const realFetch = globalThis.fetch;
 
@@ -88,4 +88,58 @@ test("a caller's abort stops a request even when a timeout is also set", async (
   const result = await pending;
   assert.equal(result.ok, false);
   assert.equal(result.status, 0);
+});
+
+const JSON_HEADERS = { "content-type": "application/json" };
+
+test("sendJson with a body sends the method, the JSON content type and the body", async () => {
+  const calls = stubFetch(() => new Response(null, { status: 204 }));
+  await sendJson("/api/fleet-config", "PUT", { chatApprovals: true, levels: [1] });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, "/api/fleet-config");
+  assert.deepEqual(calls[0].init, { method: "PUT", headers: JSON_HEADERS, body: '{"chatApprovals":true,"levels":[1]}' });
+});
+
+test("sendJson without a body sends the method and nothing else", async () => {
+  const calls = stubFetch(() => new Response(null, { status: 204 }));
+  await sendJson("/api/sessions/s1", "DELETE");
+  assert.deepEqual(calls[0].init, { method: "DELETE" });
+  assert.equal("headers" in calls[0].init, false);
+  assert.equal("body" in calls[0].init, false);
+});
+
+test("sendJson with an explicit undefined body is the same as no body", async () => {
+  const calls = stubFetch(() => new Response(null, { status: 204 }));
+  await sendJson("/api/x", "POST", undefined);
+  assert.deepEqual(calls[0].init, { method: "POST" });
+});
+
+test("sendJson sends null as the JSON null, since only undefined means no body", async () => {
+  const calls = stubFetch(() => new Response(null, { status: 204 }));
+  await sendJson("/api/x", "POST", null);
+  assert.deepEqual(calls[0].init, { method: "POST", headers: JSON_HEADERS, body: "null" });
+});
+
+test("sendJson passes the other request options through", async () => {
+  const controller = new AbortController();
+  const calls = stubFetch(() => new Response(null, { status: 204 }));
+  await sendJson("/api/x", "POST", { a: 1 }, { signal: controller.signal, cache: "no-store" });
+  assert.deepEqual(calls[0].init, { method: "POST", headers: JSON_HEADERS, body: '{"a":1}', signal: controller.signal, cache: "no-store" });
+});
+
+test("sendJson returns the promise from fetch unchanged", async () => {
+  const response = new Response(null, { status: 204 });
+  stubFetch(() => response);
+  assert.equal(await sendJson("/api/x", "DELETE"), response);
+});
+
+test("sendJson throws when fetch throws, and rejects when fetch rejects", async () => {
+  globalThis.fetch = () => {
+    throw new TypeError("fetch failed");
+  };
+  assert.throws(() => sendJson("/api/x", "POST", {}), TypeError);
+  globalThis.fetch = async () => {
+    throw new TypeError("fetch failed");
+  };
+  await assert.rejects(sendJson("/api/x", "POST", {}), TypeError);
 });

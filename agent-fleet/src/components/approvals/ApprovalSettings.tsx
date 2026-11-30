@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { sendJson } from "../shared/apiClient";
 import { APPROVAL_LEVEL_TEXT, type ApprovalLevel } from "./approvalPresentation";
 
 type ApprovalConfig = { mode: ApprovalLevel; enabled: boolean; timeoutSeconds: number };
@@ -37,11 +38,7 @@ export function ApprovalSettings({
     setSaving(true);
     setError(null);
     try {
-      const res = await fetch("/api/fleet-config", {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ chatApprovals: next }),
-      });
+      const res = await sendJson("/api/fleet-config", "PUT", { chatApprovals: next });
       const data = await res.json();
       if (!res.ok) {
         setError(data.reason ?? data.error ?? "Save failed.");

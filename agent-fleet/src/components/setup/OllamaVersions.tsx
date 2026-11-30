@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getJson } from "../shared/apiClient";
+import { getJson, sendJson } from "../shared/apiClient";
 import { CopyCommand, announceFleetChanged } from "./setupApi";
 import { usePolling } from "../shared/usePolling";
 import {
@@ -165,11 +165,7 @@ export function OllamaVersions() {
     setStarting(true);
     setError(null);
     try {
-      const res = await fetch("/api/setup/ollama-update", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(all ? { all: true } : { url: machines[0].url }),
-      });
+      const res = await sendJson("/api/setup/ollama-update", "POST", all ? { all: true } : { url: machines[0].url });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) setError(data?.error ?? `HTTP ${res.status}`);
       await loadJobs();

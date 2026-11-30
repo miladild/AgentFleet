@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useAgent } from "@copilotkit/react-core/v2";
 import { DeliveriesSection, FilesSection, TimelineSection } from "./ContextSections";
 import { short, type Delivery, type Inspection } from "./contextModel";
-import { getJson } from "../shared/apiClient";
+import { getJson, sendJson } from "../shared/apiClient";
 import { usePolling } from "../shared/usePolling";
 
 /** The durable record of the current chat: what is pinned, what the next agent would receive, what each
@@ -61,11 +61,7 @@ export function ContextPanel() {
 
   async function pin() {
     if (!text.trim() || !threadId) return;
-    const res = await fetch(`/api/contexts/${threadId}/decisions`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ text, category: asConstraint ? "constraint" : "decision" }),
-    });
+    const res = await sendJson(`/api/contexts/${threadId}/decisions`, "POST", { text, category: asConstraint ? "constraint" : "decision" });
     if (res.ok) {
       setText("");
       setNote("Pinned. Every agent that continues this work will receive it.");

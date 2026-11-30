@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { fitResultStatus, fitStaleReason, fitStartBody, fitStartNeedsConfirmation, formatFitLine, formatFitSize, type FitLatestResult, type FitSizeResult } from "./fitPresentation";
 import { formatWorkLine, type WorkScorecards } from "./workPresentation";
-import { getJson } from "../shared/apiClient";
+import { getJson, sendJson } from "../shared/apiClient";
 import { usePolling } from "../shared/usePolling";
 
 const CONTEXTS = [12288, 16384, 24576, 32768];
@@ -128,11 +128,7 @@ export function FitProbe({
     setStarting(true);
     onOpenChange(true);
     try {
-      const response = await fetch("/api/lab/fit", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(fitStartBody(node.name, confirmedHub)),
-      });
+      const response = await sendJson("/api/lab/fit", "POST", fitStartBody(node.name, confirmedHub));
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
         if (fitStartNeedsConfirmation(data)) {

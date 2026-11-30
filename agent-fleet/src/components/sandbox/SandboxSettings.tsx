@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { sendJson } from "../shared/apiClient";
 import { announceFleetChanged } from "../setup/setupApi";
 import { SandboxSshFields } from "./SandboxSshFields";
 import { SandboxTestResult } from "./SandboxTestResult";
@@ -60,11 +61,11 @@ export function SandboxSettings() {
     setMessage(null);
   }
 
-  async function call(label: string, url: string, method: string, body: unknown) {
+  async function call(label: string, url: string, method: "POST" | "PUT", body: unknown) {
     setBusy(label);
     setMessage(null);
     try {
-      const res = await fetch(url, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      const res = await sendJson(url, method, body);
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setMessage({ text: data.error ?? `HTTP ${res.status}`, error: true });

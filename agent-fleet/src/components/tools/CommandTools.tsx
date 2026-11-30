@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { sendJson } from "../shared/apiClient";
 import { CommandToolCard } from "./CommandToolCard";
 import { CommandToolForm } from "./CommandToolForm";
 import { EMPTY, TEMPLATES, placeholders, toForm, toTool, type CommandToolConfig, type CommandToolStatus, type Form } from "./commandToolModel";
@@ -47,11 +48,7 @@ export function CommandTools({
     setBusy(true);
     setTest(null);
     try {
-      const res = await fetch("/api/tools/custom/test", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name: form!.name.trim(), tool: toTool(form!, true), arguments: testValues }),
-      });
+      const res = await sendJson("/api/tools/custom/test", "POST", { name: form!.name.trim(), tool: toTool(form!, true), arguments: testValues });
       const data = await res.json();
       if (!res.ok) setProblem(data.error ?? `HTTP ${res.status}`);
       else setTest(data);
