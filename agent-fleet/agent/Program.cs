@@ -323,6 +323,17 @@ var planRunner = new PlanRunner(
     planTools,
     new FleetStepAgent(instrumentedFleetAgent),
     loggerFactory.CreateLogger("AgentFleet.PlanRunner"),
+    options: new PlanRunnerOptions
+    {
+        RoundsPerRung = planSettings.PlanRoundsPerRung,
+        StepClock = TimeSpan.FromMinutes(planSettings.PlanStepMinutes),
+        AttemptTimeout = TimeSpan.FromMinutes(planSettings.PlanAttemptMinutes),
+        StepGuidance = stepGuidanceEnabled,
+        FailFirst = failFirstMode,
+        TestFirst = testFirstMode,
+        EditCheck = editCheckSettings,
+        Harness = harnessOptions
+    },
     fleetOptions: fleetOptions,
     workerWorkspaces: workerWorkspaces,
     modeService: modeService,
@@ -330,16 +341,9 @@ var planRunner = new PlanRunner(
     recorder: new PlanContextRecorder(contextStore, planStore, loggerFactory.CreateLogger("AgentFleet.PlanContext")),
     journal: contextJournal,
     sleepGuard: new SystemSleepGuard(loggerFactory.CreateLogger("AgentFleet.Power")),
-    roundsPerRung: planSettings.PlanRoundsPerRung,
-    stepClock: TimeSpan.FromMinutes(planSettings.PlanStepMinutes),
-    attemptTimeout: TimeSpan.FromMinutes(planSettings.PlanAttemptMinutes),
     notifier: planNotifier,
-    stepGuidance: stepGuidanceEnabled,
     fitProbes: fitProbeService,
-    failFirst: failFirstMode,
-    testFirst: testFirstMode, testWriterNode: () => fleetConfigStore.Current.Plan?.TestWriterNode,
-    editCheck: editCheckSettings,
-    harness: harnessOptions);
+    testWriterNode: () => fleetConfigStore.Current.Plan?.TestWriterNode);
 planStore.Approved += planRunner.Enqueue;
 app.Lifetime.ApplicationStarted.Register(() => planRunner.Start(app.Lifetime.ApplicationStopping));
 

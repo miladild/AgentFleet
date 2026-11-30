@@ -156,18 +156,59 @@ internal sealed partial class PlanRunner
         Func<string?>? testWriterNode = null,
         EditCheckSettings? editCheck = null,
         HarnessOptions? harness = null)
+        : this(store, tools, agent, logger,
+            new PlanRunnerOptions
+            {
+                AttemptTimeout = attemptTimeout,
+                RoundsPerRung = roundsPerRung,
+                StepClock = stepClock,
+                StepGuidance = stepGuidance,
+                FailFirst = failFirst,
+                TestFirst = testFirst,
+                EditCheck = editCheck,
+                Harness = harness
+            },
+            fleetOptions, healthMonitor, recorder, journal, transientDelay, sleepGuard, workerWorkspaces, modeService,
+            delayAsync, utcNow, notifier, fitProbes, testWriterNode)
+    {
+    }
+
+    /// <summary>
+    /// The runner with its plain settings in <paramref name="options"/>. Each setting is read as the parameter list of the
+    /// constructor above reads it: a null attempt timeout or step clock means the default, a step clock that is not above zero
+    /// means the default, and the round count is raised to at least one.
+    /// </summary>
+    public PlanRunner(
+        FleetPlanStore store,
+        PlanTools tools,
+        IStepAgent agent,
+        ILogger logger,
+        PlanRunnerOptions options,
+        FleetOptions? fleetOptions = null,
+        FleetHealthMonitor? healthMonitor = null,
+        PlanContextRecorder? recorder = null,
+        FleetContextJournal? journal = null,
+        Func<int, TimeSpan>? transientDelay = null,
+        ISleepGuard? sleepGuard = null,
+        IWorkerWorkspaceManager? workerWorkspaces = null,
+        FleetModeService? modeService = null,
+        Func<TimeSpan, CancellationToken, Task>? delayAsync = null,
+        Func<DateTimeOffset>? utcNow = null,
+        IPlanNotifier? notifier = null,
+        FitProbeService? fitProbes = null,
+        Func<string?>? testWriterNode = null)
     {
         _notifier = notifier;
-        _stepGuidance = stepGuidance;
+        _stepGuidance = options.StepGuidance;
         _fitProbes = fitProbes;
-        _failFirstMode = failFirst;
-        _testFirstMode = testFirst;
+        _failFirstMode = options.FailFirst;
+        _testFirstMode = options.TestFirst;
         _testWriterNode = testWriterNode;
-        _editCheck = editCheck ?? new EditCheckSettings();
-        _harness = harness ?? new HarnessOptions();
+        _editCheck = options.EditCheck ?? new EditCheckSettings();
+        _harness = options.Harness ?? new HarnessOptions();
         _stuckGuard = new StuckStepGuard(_harness);
-        _roundsPerRung = Math.Max(1, roundsPerRung);
-        _stepClock = stepClock is { } clock && clock > TimeSpan.Zero ? clock : DefaultStepClock;
+        _roundsPerRung = Math.Max(1, options.RoundsPerRung);
+        _stepClock = options.StepClock is { } clock && clock > TimeSpan.Zero ? clock : DefaultStepClock;
         _transientDelay = transientDelay ?? DefaultTransientDelay;
         _delayAsync = delayAsync ?? Task.Delay;
         _utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
@@ -178,7 +219,7 @@ internal sealed partial class PlanRunner
         _tools = tools;
         _agent = agent;
         _logger = logger;
-        _attemptTimeout = attemptTimeout ?? DefaultAttemptTimeout;
+        _attemptTimeout = options.AttemptTimeout ?? DefaultAttemptTimeout;
         _fleetOptions = fleetOptions;
         _workerWorkspaces = workerWorkspaces;
         _modeService = modeService;
