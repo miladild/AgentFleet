@@ -656,7 +656,8 @@ test("a machine card shows count-only work results and the shared check appears 
   await expect(workLine).not.toContainText("%");
 
   await page.getByRole("button", { name: /^Setup/ }).click();
-  await expect(page.getByText("Model results", { exact: true })).toBeVisible();
+  // The setup check's own heading: the same words can also be on the page as a list item, depending on what has loaded.
+  await expect(page.getByRole("paragraph").filter({ hasText: /^Model results$/ })).toBeVisible();
   await expect(page.getByText("4 of 5 last week, 1 of 6 this week on model-y.", { exact: true })).toBeVisible();
 });
 
