@@ -174,6 +174,185 @@ public sealed class StepBaselinesTests : PlanTestBase
     }
 
     [Fact]
+    public async Task Entering_a_step_with_no_stop_mark_keeps_its_state()
+    {
+        PlanRecord plan = PlanIn(Project);
+        PlanStep step = plan.Steps[0];
+        StepBaselines baselines = Baselines;
+        baselines.Ensure(plan, step, () => Taken(step, "src/a.cs", "head-1"));
+        bool called = false;
+
+        BaselineRecording? recording = await baselines.EnterAsync(plan, step, _ =>
+        {
+            called = true;
+            return Task.FromResult(Taken(step, "src/b.cs", "head-2"));
+        });
+
+        Assert.Null(recording);
+        Assert.False(called);
+        Assert.Equal("head-1", baselines.WorkSnapshotAt(plan, step)!.Head);
+    }
+
+    [Fact]
+    public async Task Entering_a_step_whose_project_has_not_changed_since_it_stopped_keeps_its_state()
+    {
+        PlanRecord plan = PlanIn(Project);
+        PlanStep step = plan.Steps[0];
+        StepBaselines baselines = Baselines;
+        baselines.Ensure(plan, step, () => Taken(step, "src/a.cs", "head-1"));
+        baselines.Leave(plan, step);
+        bool called = false;
+
+        BaselineRecording? recording = await baselines.EnterAsync(plan, step, _ =>
+        {
+            called = true;
+            return Task.FromResult(Taken(step, "src/b.cs", "head-2"));
+        });
+
+        Assert.Null(recording);
+        Assert.False(called);
+        Assert.Equal("head-1", baselines.WorkSnapshotAt(plan, step)!.Head);
+    }
+
+    [Fact]
+    public async Task Entering_a_step_whose_project_changed_takes_its_state_again_with_the_files_it_had_to_create()
+    {
+        PlanRecord plan = PlanIn(Project);
+        PlanStep step = plan.Steps[0];
+        StepBaselines baselines = Baselines;
+        baselines.Ensure(plan, step, () => Taken(step, "src/a.cs", "head-1"));
+        StepBaseline original = baselines.Get(plan, step)!;
+        baselines.Leave(plan, step);
+        File.WriteAllText(Path.Combine(Project, "src", "notes.md"), "added by the user\n");
+        IReadOnlyList<string>? carried = null;
+
+        BaselineRecording? recording = await baselines.EnterAsync(plan, step, files =>
+        {
+            carried = files;
+            return Task.FromResult(Taken(step, "src/c.cs", "head-2"));
+        });
+
+        Assert.NotNull(recording);
+        Assert.NotNull(recording.RetakenReason);
+        Assert.Contains("stopped", recording.RetakenReason, StringComparison.Ordinal);
+        Assert.True(recording.Saved);
+        Assert.Equal(original.FilesToCreate, carried);
+        Assert.Equal("head-2", baselines.WorkSnapshotAt(plan, step)!.Head);
+        Assert.True(DiskStore.HasBaseline(plan.Id, 1));
+        Assert.Equal("head-2", DiskStore.Load(plan.Id, 1, Project, StepBaselines.FingerprintOf(step), out _)!.Work!.Head);
+    }
+
+    [Fact]
+    public async Task Entering_a_step_with_a_damaged_stop_mark_takes_its_state_again()
+    {
+        PlanRecord plan = PlanIn(Project);
+        PlanStep step = plan.Steps[0];
+        StepBaselines baselines = Baselines;
+        baselines.Ensure(plan, step, () => Taken(step, "src/a.cs", "head-1"));
+        baselines.Leave(plan, step);
+        File.WriteAllText(Path.Combine(PlansDirectory, "step-baselines", plan.Id, "1", "stopped.json"), "{ not json");
+        bool called = false;
+
+        BaselineRecording? recording = await baselines.EnterAsync(plan, step, _ =>
+        {
+            called = true;
+            return Task.FromResult(Taken(step, "src/c.cs", "head-2"));
+        });
+
+        Assert.True(called);
+        Assert.NotNull(recording);
+        Assert.Equal("head-2", baselines.WorkSnapshotAt(plan, step)!.Head);
+    }
+
+    [Fact]
+    public async Task Entering_a_step_with_a_stop_mark_but_no_state_consumes_the_mark_and_takes_nothing()
+    {
+        PlanRecord plan = PlanIn(Project);
+        PlanStep step = plan.Steps[0];
+        StepBaselines baselines = Baselines;
+        DiskStore.SaveStopMark(plan.Id, 1, "some-fingerprint");
+        bool called = false;
+
+        BaselineRecording? recording = await baselines.EnterAsync(plan, step, _ =>
+        {
+            called = true;
+            return Task.FromResult(Taken(step, "src/c.cs", "head-2"));
+        });
+
+        Assert.Null(recording);
+        Assert.False(called);
+        Assert.Null(DiskStore.TakeStopMark(plan.Id, 1));
+    }
+
+    [Fact]
+    public async Task A_failed_take_again_puts_the_stop_mark_back()
+    {
+        PlanRecord plan = PlanIn(Project);
+        PlanStep step = plan.Steps[0];
+        StepBaselines baselines = Baselines;
+        baselines.Ensure(plan, step, () => Taken(step, "src/a.cs", "head-1"));
+        DiskStore.SaveStopMark(plan.Id, 1, "old-fingerprint");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => baselines.EnterAsync(plan, step,
+            _ => throw new InvalidOperationException("the snapshot failed")));
+
+        Assert.Equal("old-fingerprint", DiskStore.TakeStopMark(plan.Id, 1));
+        Assert.Equal("head-1", baselines.WorkSnapshotAt(plan, step)!.Head);
+    }
+
+    [Fact]
+    public async Task A_failed_take_again_after_a_damaged_mark_puts_back_a_mark_that_reads_as_damaged()
+    {
+        PlanRecord plan = PlanIn(Project);
+        PlanStep step = plan.Steps[0];
+        StepBaselines baselines = Baselines;
+        baselines.Ensure(plan, step, () => Taken(step, "src/a.cs", "head-1"));
+        File.WriteAllText(Path.Combine(PlansDirectory, "step-baselines", plan.Id, "1", "stopped.json"), "{ not json");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => baselines.EnterAsync(plan, step,
+            _ => throw new InvalidOperationException("the snapshot failed")));
+
+        Assert.Equal(string.Empty, DiskStore.TakeStopMark(plan.Id, 1));
+    }
+
+    [Fact]
+    public void Leaving_a_step_writes_a_stop_mark_only_when_it_has_a_state()
+    {
+        PlanRecord plan = PlanIn(Project);
+        PlanStep step = plan.Steps[0];
+        StepBaselines baselines = Baselines;
+
+        baselines.Leave(plan, step);
+        Assert.Null(DiskStore.TakeStopMark(plan.Id, 1));
+
+        baselines.Ensure(plan, step, () => Taken(step, "src/a.cs", "head-1"));
+        baselines.Leave(plan, step);
+        Assert.Equal(ProjectFingerprint.Of(Project), DiskStore.TakeStopMark(plan.Id, 1));
+    }
+
+    [Fact]
+    public async Task Leaving_and_entering_do_nothing_for_a_plan_without_a_project_folder()
+    {
+        PlanRecord plan = PlanIn(" ");
+        PlanStep step = plan.Steps[0];
+        StepBaselines baselines = Baselines;
+        baselines.Ensure(plan, step, () => Taken(step, "src/a.cs", "head-1"));
+
+        baselines.Leave(plan, step);
+        bool called = false;
+        BaselineRecording? recording = await baselines.EnterAsync(plan, step, _ =>
+        {
+            called = true;
+            return Task.FromResult(Taken(step, "src/b.cs", "head-2"));
+        });
+
+        Assert.Null(DiskStore.TakeStopMark(plan.Id, 1));
+        Assert.Null(recording);
+        Assert.False(called);
+        Assert.Equal("head-1", baselines.WorkSnapshotAt(plan, step)!.Head);
+    }
+
+    [Fact]
     public void Sweep_removes_the_folders_of_done_steps_and_keeps_open_ones()
     {
         PlanRecord plan = PlanIn(Project, Step("one"), Step("two"));

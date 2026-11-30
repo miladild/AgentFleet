@@ -20,6 +20,46 @@ internal sealed partial class PlanRunner
         int rung, int round, PlanTools.WorkSnapshot? work)
     {
         BaselineRecording? recording = _baselines.Ensure(plan, step, () => TakeStartingState(plan, step, work));
+        WriteBaselineEvents(plan, step, attempt, tier, machine, modelMachine, rung, round, recording);
+    }
+
+    // A step that starts again after it stopped: its starting state is kept, or taken again when the project changed while the step
+    // was stopped (see StepBaselines.EnterAsync). It runs before the step writes anything into the project. Nothing is taken again
+    // with the files the step had to create changed: they are carried over.
+    private async Task EnterStepAsync(PlanRecord plan, PlanStep step, int attempt, CancellationToken cancellationToken)
+    {
+        BaselineRecording? recording = await _baselines.EnterAsync(plan, step, async carried =>
+        {
+            PlanTools.WorkSnapshot? work = await _tools.SnapshotWorkAsync(plan, cancellationToken);
+            return TakeStartingState(plan, step, work) with { FilesToCreate = carried };
+        });
+        WriteBaselineEvents(plan, step, attempt, step.Tier, machine: null, modelMachine: null, rung: null, round: null, recording);
+    }
+
+    // Marks a step that stopped (see StepBaselines.Leave). It runs in finally blocks, so a failure to read or write the store is logged
+    // and not thrown: the step's own outcome is what the caller reports.
+    private void LeaveStep(string planId, int stepId)
+    {
+        try
+        {
+            PlanRecord? current = _store.Get(planId);
+            PlanStep? currentStep = current?.Steps.FirstOrDefault(candidate => candidate.Id == stepId);
+            if (current is null || currentStep is null || currentStep.Status == StepStatus.Done)
+            {
+                return;
+            }
+
+            _baselines.Leave(current, currentStep);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            _logger.LogWarning(exception, "The starting state of plan {PlanId} step {StepId} could not be marked as stopped.", planId, stepId);
+        }
+    }
+
+    private void WriteBaselineEvents(PlanRecord plan, PlanStep step, int attempt, string tier, string? machine, string? modelMachine,
+        int? rung, int? round, BaselineRecording? recording)
+    {
         if (recording is null)
         {
             return;

@@ -10,10 +10,16 @@ internal sealed record BaselineRecording(StepBaseline Baseline, string? RetakenR
 /// What the runner records about a step before its first model call (the step's starting state), kept beside the plan on disk so
 /// that a retry, a re-approval or a restart reads the same state. A memory cache sits in front of <see cref="StepBaselineStore"/>
 /// because parallel steps use it at the same time; every member takes the one lock.
+/// A stopped step keeps its state, unless the project changed while it was stopped. <see cref="Leave"/> writes a stop mark with the
+/// project's fingerprint when a step stops, and <see cref="EnterAsync"/> compares it when the step starts again. A different, missing
+/// or damaged mark takes the state again, carrying the files the step had to create, so files that someone else added while the step
+/// was stopped are not charged to it. The files a step must create never change.
 /// </summary>
 internal sealed class StepBaselines(StepBaselineStore store)
 {
     private sealed record Entry(StepBaseline Baseline, bool Saved);
+
+    private const string ChangedWhileStoppedReason = "the project changed while the step was stopped";
 
     private readonly object _gate = new();
     private readonly Dictionary<string, Entry> _memory = new(StringComparer.Ordinal);
@@ -68,6 +74,73 @@ internal sealed class StepBaselines(StepBaselineStore store)
             bool saved = store.Save(plan.Id, step.Id, plan.WorkingDirectory!, baseline);
             _memory[key] = new Entry(baseline, saved);
             return new BaselineRecording(baseline, retakenReason, saved);
+        }
+    }
+
+    /// <summary>
+    /// Records that a step is stopping: writes a stop mark with the project's fingerprint, when the step has a starting state and the
+    /// plan has a project folder. Nothing is written otherwise.
+    /// </summary>
+    internal void Leave(PlanRecord plan, PlanStep step)
+    {
+        if (string.IsNullOrWhiteSpace(plan.WorkingDirectory) || Get(plan, step) is null)
+        {
+            return;
+        }
+
+        store.SaveStopMark(plan.Id, step.Id, ProjectFingerprint.Of(plan.WorkingDirectory));
+    }
+
+    /// <summary>
+    /// Called when a step starts again. The recorded state is kept when the project is as the stop mark says it was. Otherwise the state
+    /// is taken again with <paramref name="takeAgain"/>, given the files the step had to create, and the result says why. Returns null
+    /// when nothing was taken again: no stop mark, no state, or an unchanged project. A missing, damaged or unmatched mark counts as a
+    /// change. When <paramref name="takeAgain"/> fails, the mark is put back and the exception is rethrown. The lock is not held across
+    /// the await.
+    /// </summary>
+    internal async Task<BaselineRecording?> EnterAsync(PlanRecord plan, PlanStep step, Func<IReadOnlyList<string>, Task<StepBaseline>> takeAgain)
+    {
+        string? mark;
+        StepBaseline old;
+        lock (_gate)
+        {
+            mark = store.TakeStopMark(plan.Id, step.Id);
+            if (mark is null)
+            {
+                return null;
+            }
+
+            if (GetLocked(plan, step) is not { } current)
+            {
+                return null;
+            }
+
+            old = current;
+        }
+
+        string? now = ProjectFingerprint.Of(plan.WorkingDirectory);
+        if (mark.Length > 0 && now is not null && mark == now)
+        {
+            return null;
+        }
+
+        StepBaseline fresh;
+        try
+        {
+            fresh = await takeAgain(old.FilesToCreate);
+        }
+        catch
+        {
+            store.SaveStopMark(plan.Id, step.Id, mark.Length == 0 ? null : mark);
+            throw;
+        }
+
+        lock (_gate)
+        {
+            store.Delete(plan.Id, step.Id);
+            bool saved = HasProjectFolder(plan) && store.Save(plan.Id, step.Id, plan.WorkingDirectory!, fresh);
+            _memory[KeyOf(plan.Id, step.Id)] = new Entry(fresh, saved);
+            return new BaselineRecording(fresh, ChangedWhileStoppedReason, saved);
         }
     }
 

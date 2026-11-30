@@ -16,7 +16,16 @@ internal sealed partial class PlanRunner
         string? recoveryBlock = null;
         if (unsafeInterrupted is not null)
         {
-            recoveryBlock = await ReconcileInterruptedWorkspaceAsync(plan, unsafeInterrupted, cancellationToken);
+            // The interrupted step's starting state is checked before its worker edits are reconciled, and marked as stopped after.
+            await EnterStepAsync(plan, unsafeInterrupted, Math.Max(1, unsafeInterrupted.Attempts), cancellationToken);
+            try
+            {
+                recoveryBlock = await ReconcileInterruptedWorkspaceAsync(plan, unsafeInterrupted, cancellationToken);
+            }
+            finally
+            {
+                LeaveStep(planId, unsafeInterrupted.Id);
+            }
             plan = _store.Get(planId)!;
         }
         PlanStep? unsafeReplay = plan.Steps.FirstOrDefault(step => step.Status == StepStatus.Running && (!step.RetrySafe || IsTestsStep(step)) &&
@@ -28,11 +37,23 @@ internal sealed partial class PlanRunner
             string reason = recoveryBlock ?? (IsTestsStep(blockedStep)
                 ? "The tests step was interrupted and its original change baseline is unavailable; review it before retrying."
                 : $"Step {blockedStep.Id} is not marked safe to replay after a backend restart. Its workspace was preserved; review the changes, then approve the plan to continue.");
+            // A step blocked here was not entered by the reconcile above, so its starting state is checked and marked now: a change made
+            // while it is blocked is then noticed when it is retried, and a change made while the runner was down is not charged to it.
+            bool enteredNow = recoveryBlock is null;
+            if (enteredNow)
+            {
+                await EnterStepAsync(plan, blockedStep, Math.Max(1, blockedStep.Attempts), cancellationToken);
+            }
+
             _store.Update(planId, current => FleetPlanStoreSteps.With(current, blockedStep.Id, step => step with
             {
                 Status = StepStatus.Failed,
                 Note = reason
             }) with { Status = PlanStatus.Blocked });
+            if (enteredNow)
+            {
+                LeaveStep(planId, blockedStep.Id);
+            }
             AddBlockedEvent(planId, blockedStep, reason);
             await RecordChangedFilesAsync(planId);
             return null;

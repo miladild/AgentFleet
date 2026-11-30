@@ -23,6 +23,31 @@ internal sealed partial class PlanRunner
         string? initialWorkspaceOverride = null,
         IStepSession? continuingSession = null)
     {
+        // The starting state is checked before the step writes into the project, and marked as stopped when the step stops.
+        await EnterStepAsync(plan, step, firstAttempt, cancellationToken);
+        try
+        {
+            return await RunStepRoundsAsync(plan, step, cancellationToken, firstAttempt, previousFailure, deferPlanBlock,
+                initialModelOverride, initialWorkspaceOverride, continuingSession);
+        }
+        finally
+        {
+            LeaveStep(plan.Id, step.Id);
+        }
+    }
+
+    // The rounds of one step, bracketed by RunStepAsync's enter and leave of the starting state.
+    private async Task<bool> RunStepRoundsAsync(
+        PlanRecord plan,
+        PlanStep step,
+        CancellationToken cancellationToken,
+        int firstAttempt = 1,
+        string? previousFailure = null,
+        bool deferPlanBlock = false,
+        string? initialModelOverride = null,
+        string? initialWorkspaceOverride = null,
+        IStepSession? continuingSession = null)
+    {
         string? lastFailure = previousFailure;
         PlanRunEvent[] earlierEvents = StepEventsSinceRetry(plan.Id, step.Id);
 

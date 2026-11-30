@@ -197,8 +197,16 @@ internal sealed partial class PlanRunner
         var firstAttempts = new ModelAttemptResult?[steps.Count];
         var retry = new List<(int StepId, string Failure, int FirstAttempt, string? ModelOverride, string? WorkspaceOverride, IStepSession? Session)>();
         var failedSteps = new List<PlanStep>();
+        var entered = new List<PlanStep>();
         try
         {
+            // Every step of the group takes or keeps its starting state, one after another, before any first attempt writes into the project.
+            foreach (PlanStep groupStep in steps)
+            {
+                await EnterStepAsync(plan, groupStep, 1, cancellationToken);
+                entered.Add(groupStep);
+            }
+
             await Task.WhenAll(steps.Select(async (step, index) =>
             {
                 try
@@ -251,6 +259,13 @@ internal sealed partial class PlanRunner
             foreach (ModelAttemptResult? attempt in firstAttempts)
             {
                 attempt?.Workspace?.Dispose();
+            }
+
+            // The steps are marked as stopped once their first attempts are handled, so a retry compares with that state. Only the
+            // steps that were entered: a step the group did not reach keeps the mark it already had.
+            foreach (PlanStep groupStep in entered)
+            {
+                LeaveStep(plan.Id, groupStep.Id);
             }
         }
 

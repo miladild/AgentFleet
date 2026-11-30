@@ -576,6 +576,14 @@ The runner also notices **scratch files**: files a step created that no step of 
 next to the real test, which `node --test` then runs). A failing step is told about them so it can clean up, and the run log
 notes them when a step is done. The fleet reports leftovers; it never deletes a file it did not write.
 
+**The files a step created** are counted from the step's starting state: what the project held, and which files the step had to
+create. The state is taken once, before the step's first model call, and kept until the step is done, so a retry, a re-approval or
+a restart counts from the same state. When the project changed while the step was stopped (parked, blocked, or the backend was
+shut down), the state is taken again: files you added or edited in that time are not charged to the step, while the files the step
+had to create stay required. A change made while the step was not marked as stopped, after a crash for example, still counts as the
+step's. The run log shows `step-baseline-taken` when the state is first recorded, `step-baseline-retaken` when it is taken again
+(with the reason), and `step-baseline-unsaved` when it could not be saved and is kept only until the backend restarts.
+
 
 A step's check is the only thing that turns "the model says it is done" into "it is done", so a weak check hides
 problems until a later step fails. The planner is told to write checks that exercise behavior and finish by themselves
