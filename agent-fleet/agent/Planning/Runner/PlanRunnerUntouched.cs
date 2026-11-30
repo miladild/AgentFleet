@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 
 namespace AgentFleet;
 
@@ -67,18 +66,10 @@ internal sealed partial class PlanRunner
         IEnumerable<string> frozen = (plan.FrozenTests ?? []).SelectMany(set => set.Files)
             .Select(file => Path.GetFullPath(Path.Combine(root, file.Path)));
         var exempt = new HashSet<string>(start.Uncaptured.Concat(after.Uncaptured).Concat(frozen), comparer);
-        return UntouchedListed(listed, changed, exempt)
+        return UntouchedFileRules.UntouchedListed(listed, changed, exempt)
             .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
             .ToArray();
     }
-
-    /// <summary>
-    /// The listed paths (full paths) that no change touched, that are not folders and that are not exempt. A listed file that
-    /// does not exist and was not created counts as untouched too; the existing rule for files a step was meant to create
-    /// usually fails the check first.
-    /// </summary>
-    internal static IReadOnlyList<string> UntouchedListed(IEnumerable<string> listed, ISet<string> changed, ISet<string> exempt) =>
-        listed.Where(path => !changed.Contains(path) && !exempt.Contains(path) && !Directory.Exists(path)).ToArray();
 
     /// <summary>What the worker is told when a passing check is not taken as the step done yet.</summary>
     private static string UntouchedFilesMessage(IReadOnlyList<string> files) =>
@@ -112,24 +103,6 @@ internal sealed partial class PlanRunner
     internal static IReadOnlyList<string> NotNamedByBlocker(IReadOnlyList<string> files, ModelBlocker? blocker)
     {
         string evidence = blocker?.Evidence.Replace('\\', '/') ?? string.Empty;
-        return files.Where(file => !NamedIn(evidence, file)).ToArray();
-    }
-
-    private static bool NamedIn(string evidence, string relative)
-    {
-        if (evidence.Length == 0)
-        {
-            return false;
-        }
-
-        foreach (string name in new[] { relative, Path.GetFileName(relative) })
-        {
-            if (Regex.IsMatch(evidence, @"(?<![\w.-])" + Regex.Escape(name) + @"(?![\w-])", RegexOptions.IgnoreCase))
-            {
-                return true;
-            }
-        }
-
-        return false;
+        return files.Where(file => !UntouchedFileRules.NamedIn(evidence, file)).ToArray();
     }
 }

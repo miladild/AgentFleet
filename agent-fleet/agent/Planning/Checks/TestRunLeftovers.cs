@@ -130,7 +130,7 @@ internal static class TestRunLeftovers
 
     // A file the plan names (a file, a folder it is in, or a pattern it matches), or one the fleet or a dependency tool owns.
     private static bool IsProtected(string root, string relative, string[] planned) =>
-        PlanRunner.IsFleetOrDependencyPath(relative) || RepairLadder.IsIncidentalFile(relative) ||
+        UnlistedFileRules.IsFleetOrDependencyPath(relative) || RepairLadder.IsIncidentalFile(relative) ||
         planned.Any(declared => FleetPlanContext.Names(declared, FullPath(root, relative)));
 
     // The project folder's own removal for a path on this machine: a file, or an empty folder. Anything else is left alone.

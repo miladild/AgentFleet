@@ -135,7 +135,7 @@ internal sealed partial class PlanRunner
             }
 
             string relative = Path.GetRelativePath(root, full).Replace('\\', '/');
-            if (IsTestPath(relative) && TypecheckPlainPath().IsMatch(relative) && !IsFleetOrDependencyPath(relative) &&
+            if (IsTestPath(relative) && TypecheckPlainPath().IsMatch(relative) && !UnlistedFileRules.IsFleetOrDependencyPath(relative) &&
                 !declared.Any(path => FleetPlanContext.Names(path, full)))
             {
                 found.Add((full, relative));

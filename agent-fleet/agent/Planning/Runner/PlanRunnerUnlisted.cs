@@ -12,9 +12,6 @@ internal sealed partial class PlanRunner
     /// <summary>The run-log kind of the one extra round a passing step is given for the files it created that the plan does not name.</summary>
     private const string UnlistedRoundKind = "unlisted-files";
 
-    /// <summary>How many file names the extra round lists before it only counts the rest.</summary>
-    private const int UnlistedNamesShown = 10;
-
     /// <summary>The files a step's check runs removed, by plan and step, for the step-done note (see RemoveCheckLeftoversAsync).</summary>
     private readonly ConcurrentDictionary<string, IReadOnlyList<string>> _leftoversRemoved = new(StringComparer.Ordinal);
 
@@ -37,17 +34,10 @@ internal sealed partial class PlanRunner
         // except a file no check or tool writes on purpose.
         bool onlyShellArtifacts = isFinalValidation && plan.Steps.Count > 1;
         return StrayFiles(plan, step, int.MaxValue)
-            .Where(file => !RepairLadder.IsIncidentalFile(file) && !IsFleetOrDependencyPath(file) && (!onlyShellArtifacts || IsShellRedirectArtifact(file)))
+            .Where(file => !RepairLadder.IsIncidentalFile(file) && !UnlistedFileRules.IsFleetOrDependencyPath(file) && (!onlyShellArtifacts || UnlistedFileRules.IsShellRedirectArtifact(file)))
             .Select(file => file.Replace('\\', '/'))
             .ToArray();
     }
-
-    /// <summary>
-    /// A file a shell made out of a redirect aimed at a name that shell does not know: "> $null" typed into cmd or sh makes a file
-    /// called $null. No step wants it.
-    /// </summary>
-    private static bool IsShellRedirectArtifact(string relative) =>
-        relative.Replace('\\', '/').Split('/')[^1].Equals("$null", StringComparison.Ordinal);
 
     /// <summary>Whether the extra round for files the plan does not name already ran in this attempt.</summary>
     private bool UnlistedRoundGiven(PlanRecord plan, PlanStep step, int attempt) =>
@@ -57,8 +47,8 @@ internal sealed partial class PlanRunner
     /// <summary>The file names for a message or a run-log detail: the first few, then how many more there are.</summary>
     private static string UnlistedNames(IReadOnlyList<string> files)
     {
-        string shown = string.Join(", ", files.Take(UnlistedNamesShown));
-        int more = files.Count - UnlistedNamesShown;
+        string shown = string.Join(", ", files.Take(UnlistedFileRules.UnlistedNamesShown));
+        int more = files.Count - UnlistedFileRules.UnlistedNamesShown;
         return more > 0 ? $"{shown}, and {more} more" : shown;
     }
 
@@ -121,8 +111,4 @@ internal sealed partial class PlanRunner
         _leftoversRemoved.TryGetValue($"{plan.Id}:{step.Id}", out IReadOnlyList<string>? removed)
             ? $"Test runs created files the plan does not name, and the runner removed them: {UnlistedNames(removed)}."
             : string.Empty;
-
-    /// <summary>A path inside the fleet's own folder or a dependency or version-control folder: the fleet or the tools wrote it, not the step.</summary>
-    internal static bool IsFleetOrDependencyPath(string relative) =>
-        relative.Replace('\\', '/').Split('/').Any(part => part is "node_modules" or ".git" or ".agent-fleet");
 }

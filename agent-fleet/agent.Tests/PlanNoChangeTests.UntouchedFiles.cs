@@ -387,7 +387,7 @@ public sealed partial class PlanNoChangeTests
         File.WriteAllText(bigFile, "big");
         Directory.CreateDirectory(folder);
 
-        string[] untouched = PlanRunner.UntouchedListed(
+        string[] untouched = UntouchedFileRules.UntouchedListed(
             [changedFile, untouchedFile, missingFile, folder, bigFile],
             new HashSet<string>([changedFile]),
             new HashSet<string>([bigFile])).ToArray();
