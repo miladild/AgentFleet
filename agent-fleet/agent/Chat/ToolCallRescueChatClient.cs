@@ -90,11 +90,7 @@ internal sealed class ToolCallRescueChatClient : DelegatingChatClient
             yield break;
         }
 
-        // Chars withheld from forwarding because they might be the start of a marker
-        // that got split across two stream chunks - released once proven harmless.
-        string carry = "";
-        bool suppressing = false;
-        var suppressedRaw = new StringBuilder();
+        var state = new RescueStreamState();
         ChatResponseUpdate? lastUpdate = null;
 
         await foreach (ChatResponseUpdate update in InnerClient.GetStreamingResponseAsync(messages, options, cancellationToken))
@@ -107,110 +103,103 @@ internal sealed class ToolCallRescueChatClient : DelegatingChatClient
                 // Not a text delta (e.g. a real, already-structured tool call from a
                 // well-behaved node/model) - nothing to rescue. Flush any held-back
                 // text first so nothing is silently dropped, then pass this through.
-                if (carry.Length > 0)
+                if (state.Carry.Length > 0)
                 {
-                    yield return new ChatResponseUpdate(update.Role, carry)
-                    {
-                        ResponseId = update.ResponseId,
-                        MessageId = update.MessageId,
-                        RawRepresentation = update.RawRepresentation
-                    };
-                    carry = "";
+                    yield return TextFrom(update, state.TakeCarry());
                 }
 
                 yield return update;
                 continue;
             }
 
-            if (suppressing)
+            if (state.Suppressing)
             {
-                suppressedRaw.Append(deltaText);
+                state.Suppressed.Append(deltaText);
                 continue;
             }
 
-            string combined = carry + deltaText;
+            string combined = state.Carry + deltaText;
             int markerIndex = combined.IndexOf(Marker, StringComparison.Ordinal);
             if (markerIndex >= 0)
             {
-                string safePrefix = combined[..markerIndex];
-                if (safePrefix.Length > 0)
+                if (markerIndex > 0)
                 {
-                    yield return new ChatResponseUpdate(update.Role, safePrefix)
-                    {
-                        ResponseId = update.ResponseId,
-                        MessageId = update.MessageId,
-                        RawRepresentation = update.RawRepresentation
-                    };
+                    yield return TextFrom(update, combined[..markerIndex]);
                 }
 
-                suppressing = true;
-                suppressedRaw.Append(combined[markerIndex..]);
-                carry = "";
+                state.StartSuppressing(combined[markerIndex..]);
                 continue;
             }
 
-            if (combined.Length <= HoldbackLength)
+            string toForward = state.Hold(combined);
+            if (toForward.Length > 0)
             {
-                carry = combined;
-                continue;
+                yield return TextFrom(update, toForward);
             }
-
-            string toForward = combined[..^HoldbackLength];
-            carry = combined[^HoldbackLength..];
-            yield return new ChatResponseUpdate(update.Role, toForward)
-            {
-                ResponseId = update.ResponseId,
-                MessageId = update.MessageId,
-                RawRepresentation = update.RawRepresentation
-            };
         }
 
-        if (!suppressing)
+        foreach (ChatResponseUpdate piece in FinishStream(state, lastUpdate))
         {
-            if (carry.Length > 0)
+            yield return piece;
+        }
+    }
+
+    // What is left once the model's stream has ended: text still held back, or a collected marker that is repaired
+    // into a tool call or, when it cannot be parsed, forwarded as the raw text.
+    private IEnumerable<ChatResponseUpdate> FinishStream(RescueStreamState state, ChatResponseUpdate? lastUpdate)
+    {
+        if (!state.Suppressing)
+        {
+            if (state.Carry.Length > 0)
             {
-                yield return new ChatResponseUpdate(lastUpdate?.Role, carry)
-                {
-                    ResponseId = lastUpdate?.ResponseId,
-                    MessageId = lastUpdate?.MessageId,
-                    RawRepresentation = lastUpdate?.RawRepresentation
-                };
+                yield return TextFrom(lastUpdate, state.TakeCarry());
             }
 
             yield break;
         }
 
-        string rawTail = suppressedRaw.ToString();
+        string rawTail = state.Suppressed.ToString();
         FunctionCallContent? rescued = TryRescue(rawTail);
         if (rescued is null)
         {
             // Couldn't parse it after all - forward the raw text so the failure is at
             // least visible instead of silently disappearing.
-            _logger.LogWarning(
-                "Detected a leaked tool-call marker ('<function=') but could not parse it as a tool call; forwarding the raw text instead.");
-            yield return new ChatResponseUpdate(lastUpdate?.Role, rawTail)
-            {
-                ResponseId = lastUpdate?.ResponseId,
-                MessageId = lastUpdate?.MessageId,
-                RawRepresentation = lastUpdate?.RawRepresentation
-            };
+            LogUnparsedMarker();
+            yield return TextFrom(lastUpdate, rawTail);
             yield break;
         }
 
         LogRescue(rescued.Name);
-        yield return new ChatResponseUpdate(lastUpdate?.Role, new List<AIContent> { rescued })
-        {
-            ResponseId = lastUpdate?.ResponseId,
-            MessageId = lastUpdate?.MessageId,
-            RawRepresentation = lastUpdate?.RawRepresentation,
-            FinishReason = ChatFinishReason.ToolCalls
-        };
+        yield return ToolCallFrom(lastUpdate, rescued);
     }
 
     private void LogRescue(string toolName) =>
         _logger.LogWarning(
             "Rescued a leaked tool call ({ToolName}) that Ollama's parser failed to structure - see ollama/ollama#18530.",
             toolName);
+
+    private void LogUnparsedMarker() =>
+        _logger.LogWarning(
+            "Detected a leaked tool-call marker ('<function=') but could not parse it as a tool call; forwarding the raw text instead.");
+
+    // A text piece that carries the role and identifiers of the update it was cut from.
+    private static ChatResponseUpdate TextFrom(ChatResponseUpdate? source, string text) =>
+        new(source?.Role, text)
+        {
+            ResponseId = source?.ResponseId,
+            MessageId = source?.MessageId,
+            RawRepresentation = source?.RawRepresentation
+        };
+
+    // The repaired tool call, marked as finished with a tool call, from the same source as TextFrom.
+    private static ChatResponseUpdate ToolCallFrom(ChatResponseUpdate? source, FunctionCallContent call) =>
+        new(source?.Role, new List<AIContent> { call })
+        {
+            ResponseId = source?.ResponseId,
+            MessageId = source?.MessageId,
+            RawRepresentation = source?.RawRepresentation,
+            FinishReason = ChatFinishReason.ToolCalls
+        };
 
     internal static FunctionCallContent? TryRescue(string text)
     {
@@ -238,5 +227,43 @@ internal sealed class ToolCallRescueChatClient : DelegatingChatClient
             callId: $"rescued-{Guid.NewGuid():N}",
             name: name,
             arguments: arguments);
+    }
+
+    // What the streaming path holds between chunks: text kept back because it could be the start of a split marker,
+    // and, once a marker has begun, the raw text of that marker while it is collected.
+    private sealed class RescueStreamState
+    {
+        public string Carry { get; private set; } = "";
+
+        public bool Suppressing { get; private set; }
+
+        public StringBuilder Suppressed { get; } = new();
+
+        public string TakeCarry()
+        {
+            string carry = Carry;
+            Carry = "";
+            return carry;
+        }
+
+        // Keeps back the last few characters and returns the rest, which is safe to forward now.
+        public string Hold(string combined)
+        {
+            if (combined.Length <= HoldbackLength)
+            {
+                Carry = combined;
+                return "";
+            }
+
+            Carry = combined[^HoldbackLength..];
+            return combined[..^HoldbackLength];
+        }
+
+        public void StartSuppressing(string fromMarker)
+        {
+            Suppressing = true;
+            Suppressed.Append(fromMarker);
+            Carry = "";
+        }
     }
 }
