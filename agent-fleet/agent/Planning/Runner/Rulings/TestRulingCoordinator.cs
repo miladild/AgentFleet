@@ -182,8 +182,6 @@ internal sealed partial class TestRulingCoordinator
 
     private static string AskEnd(StepToolActivity? ask) => ask is null ? string.Empty : $" ({ask.DescribeEnd()})";
 
-    private static string Duration(TimeSpan delay) => MachineAssignment.Duration(delay);
-
     private void RecordRulerTiming(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model, int rung, int round,
         string ruler, string text)
     {
@@ -202,7 +200,7 @@ internal sealed partial class TestRulingCoordinator
         // An empty reply is asked again like a reply with no verdict line: measured, a ruler answered with no text at all, twice in one
         // run, and each time the ruling ended there with nothing said about why.
         string log = string.IsNullOrWhiteSpace(first.Text) ? "It gave no text." : RulerReplyForLog(first.Text);
-        string timing = $"The ruler ({ruler}) answered after {Duration(firstTook)} with {(first.Text ?? string.Empty).Length} characters{AskEnd(firstAsk)}";
+        string timing = $"The ruler ({ruler}) answered after {MachineAssignment.Duration(firstTook)} with {(first.Text ?? string.Empty).Length} characters{AskEnd(firstAsk)}";
         if (verdict.Kind != TestRulingKind.NoVerdict)
         {
             return new RulerAnswer(verdict, log, timing + ".");
@@ -218,7 +216,7 @@ internal sealed partial class TestRulingCoordinator
             StepAgentReply second = await session.SendAsync(TestRuling.VerdictRequest, reviewerTier, ruler, limit.Token);
             verdict = TestRuling.ParseVerdictOnly(second.Text);
             string askedLog = $"{log} Asked again for the verdict alone, it said: {RulerReplyForLog(second.Text, RulerFollowUpLogCharacters)}";
-            string askedTiming = $"{timing}; asked again for the verdict alone, it answered after {Duration(clock.Elapsed)} with {(second.Text ?? string.Empty).Length} characters{AskEnd(secondAsk)}";
+            string askedTiming = $"{timing}; asked again for the verdict alone, it answered after {MachineAssignment.Duration(clock.Elapsed)} with {(second.Text ?? string.Empty).Length} characters{AskEnd(secondAsk)}";
             return verdict.Kind == TestRulingKind.TestWrong
                 ? await ReadCorrectedFilesAsync(session, reviewerTier, ruler, askedLog, askedTiming, cancellationToken, onlyPath)
                 : new RulerAnswer(verdict, askedLog, askedTiming + ".");
@@ -227,7 +225,7 @@ internal sealed partial class TestRulingCoordinator
         {
             _logger.LogWarning(exception, "The ruler ({Ruler}) did not answer the request for the verdict alone.", ruler);
             return new RulerAnswer(TestRulingVerdict.None, $"{log} Asked again for the verdict alone, it did not answer.",
-                $"{timing}; asked again for the verdict alone, it gave no answer after {Duration(clock.Elapsed)}.");
+                $"{timing}; asked again for the verdict alone, it gave no answer after {MachineAssignment.Duration(clock.Elapsed)}.");
         }
     }
 
@@ -247,7 +245,7 @@ internal sealed partial class TestRulingCoordinator
             StepToolActivity filesAsk = TrackAsk(session);
             StepAgentReply reply = await session.SendAsync(TestRuling.FilesRequest, reviewerTier, ruler, limit.Token);
             TestRulingVerdict files = TestRuling.ParseFiles(reply.Text, onlyPath);
-            string replyTiming = $"{timing}; asked for the corrected file(s), it answered after {Duration(clock.Elapsed)} with {(reply.Text ?? string.Empty).Length} characters{AskEnd(filesAsk)}";
+            string replyTiming = $"{timing}; asked for the corrected file(s), it answered after {MachineAssignment.Duration(clock.Elapsed)} with {(reply.Text ?? string.Empty).Length} characters{AskEnd(filesAsk)}";
             if (files.Kind == TestRulingKind.TestWrong)
             {
                 return new RulerAnswer(files, log, replyTiming + ".");
@@ -265,7 +263,7 @@ internal sealed partial class TestRulingCoordinator
             _logger.LogWarning(exception, "The ruler ({Ruler}) did not send the corrected files after a test-wrong verdict.", ruler);
             return new RulerAnswer(TestRulingVerdict.None,
                 $"The verdict was TEST-WRONG, but no corrected file arrived: asked for the corrected file(s), it did not answer. {log}",
-                $"{timing}; asked for the corrected file(s), it gave no answer after {Duration(clock.Elapsed)}.");
+                $"{timing}; asked for the corrected file(s), it gave no answer after {MachineAssignment.Duration(clock.Elapsed)}.");
         }
     }
 }

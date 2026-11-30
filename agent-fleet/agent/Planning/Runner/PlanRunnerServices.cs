@@ -39,4 +39,10 @@ internal sealed record PlanRunnerServices
     /// <summary>Whether a step may use the hub for a rescue: its recovery scope allows it, and the hub mode, when one is set, is Aggressive.</summary>
     internal bool AllowsHubRescue(PlanRecord plan, PlanStep step) =>
         PlanRecoveryScope.AllowsHubRescue(plan, step) && (Mode is null || Mode.Mode == FleetMode.Aggressive);
+
+    /// <summary>The reason to log when a step could use the hub but the hub mode is Conservative; null otherwise.</summary>
+    internal string? HubModeDeclineReason(PlanRecord plan, PlanStep step) =>
+        PlanRecoveryScope.AllowsHubRescue(plan, step) && Mode?.Mode == FleetMode.Conservative
+            ? "Hub rescue is off while Hub mode is Conservative."
+            : null;
 }

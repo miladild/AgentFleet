@@ -119,11 +119,11 @@ internal sealed partial class TestRulingCoordinator
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             string detail = exception is OperationCanceledException
-                ? $"The ruler ({ruler}) did not answer within {Duration(RulingTimeLimit)}; nothing changes."
+                ? $"The ruler ({ruler}) did not answer within {MachineAssignment.Duration(RulingTimeLimit)}; nothing changes."
                 : $"The ruler ({ruler}) could not be reached: {exception.Message} Nothing changes.";
             _logger.LogWarning(exception, "Plan {PlanId} step {StepId}: the ruling on the step's own test failed.", plan.Id, step.Id);
             RecordRulerTiming(plan, step, attempt, tier, model, rung, round, ruler,
-                $"The ruler ({ruler}) {NoReplyWording} {Duration(clock.Elapsed)} ({(exception is OperationCanceledException ? "time limit reached" : exception.GetType().Name)}).");
+                $"The ruler ({ruler}) {NoReplyWording} {MachineAssignment.Duration(clock.Elapsed)} ({(exception is OperationCanceledException ? "time limit reached" : exception.GetType().Name)}).");
             RecordRuling(plan, step, attempt, tier, model, rung, round, "Unavailable", detail, ruler);
             return NoRuling;
         }

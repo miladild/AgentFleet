@@ -41,7 +41,7 @@ internal sealed partial class PlanRunner
         string? author = model.ModelNode ?? model.Machine;
         if (hub is not null && !string.Equals(author, hub, StringComparison.OrdinalIgnoreCase) &&
             PlanRecoveryScope.AllowsHubRescue(latest, step))
-            hubModeReason = HubModeDeclineReason(latest, step);
+            hubModeReason = _services.HubModeDeclineReason(latest, step);
 
         (string reviewerTier, string? reviewer, string? unavailable) = _reviewers.ChooseReviewer(latest, step, model);
         if (reviewer is null)

@@ -70,7 +70,7 @@ internal sealed partial class PlanRunner
             _worked = TimeSpan.FromSeconds(earlierEvents
                 .Where(runEvent => runEvent.Kind == RunEventKind.RoundClassified).Sum(runEvent => runEvent.DurationSeconds ?? 0));
             _hub = runner._services.Fleet?.Nodes.SingleOrDefault(node => node.Fallback)?.Name;
-            _hubAllowed = _hub is not null && runner.HubRescueAllowed(plan, step);
+            _hubAllowed = _hub is not null && runner._services.AllowsHubRescue(plan, step);
 
             // A restart loses the open conversation, but not the rung: a step that had climbed to the hub stays on it.
             if (_routing.ModelOverride is null && _ladder.Rung >= RepairLadder.HubRung && _hubAllowed)

@@ -231,11 +231,11 @@ internal sealed partial class PlanRunner
         }
 
         string? hub = _services.Fleet?.Nodes.SingleOrDefault(node => node.Fallback)?.Name;
-        bool useHub = hub is not null && HubRescueAllowed(plan, step);
+        bool useHub = hub is not null && _services.AllowsHubRescue(plan, step);
         string auditTier = useHub ? FleetTiers.Heavy : step.Tier;
         string? auditMachine = useHub ? hub : workMachine ?? step.Machine;
 
-        string reason = hub is not null && !useHub ? HubModeDeclineReason(plan, step) ?? string.Empty : string.Empty;
+        string reason = hub is not null && !useHub ? _services.HubModeDeclineReason(plan, step) ?? string.Empty : string.Empty;
         string auditDetail = $"Auditing the check: {defect.Name}. {defect.Evidence}";
         Note(string.IsNullOrEmpty(reason) ? auditDetail : $"{auditDetail} {reason}", "Started");
 

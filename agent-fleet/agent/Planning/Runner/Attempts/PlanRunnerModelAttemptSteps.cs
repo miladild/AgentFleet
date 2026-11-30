@@ -53,7 +53,7 @@ internal sealed partial class PlanRunner
     private TestsWriterRoute RouteTestsWriter(PlanRecord plan, PlanStep step, string? fallbackHub)
     {
         string? writer = _services.TestWriterNode?.Invoke() ?? fallbackHub;
-        bool hubDeclined = writer is not null && string.Equals(writer, fallbackHub, StringComparison.OrdinalIgnoreCase) && !HubRescueAllowed(plan, step);
+        bool hubDeclined = writer is not null && string.Equals(writer, fallbackHub, StringComparison.OrdinalIgnoreCase) && !_services.AllowsHubRescue(plan, step);
         string? modelMachine = hubDeclined
             ? _services.Fleet?.Nodes.FirstOrDefault(node => !node.Fallback && !node.Vision && node.Tier == FleetTiers.Heavy)?.Name
             : writer;

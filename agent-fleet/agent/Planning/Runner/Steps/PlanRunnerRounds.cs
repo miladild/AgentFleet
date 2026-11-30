@@ -20,13 +20,6 @@ internal sealed partial class PlanRunner
         }));
     }
 
-    private bool HubRescueAllowed(PlanRecord plan, PlanStep step) => _services.AllowsHubRescue(plan, step);
-
-    private string? HubModeDeclineReason(PlanRecord plan, PlanStep step) =>
-        PlanRecoveryScope.AllowsHubRescue(plan, step) && _services.Mode?.Mode == FleetMode.Conservative
-            ? "Hub rescue is off while Hub mode is Conservative."
-            : null;
-
     // The hub rung needs recovery scope, an enabled Hub mode, a hub that is not already the model, and a conversation to continue.
     private bool HubRungAvailable(PlanStep step, string? hub, bool hubAllowed, string? modelNode)
     {
@@ -140,7 +133,7 @@ internal sealed partial class PlanRunner
 
         string where = target ?? currentModel ?? "the machine routing picks";
         string detail = $"Climbing from rung {fromRung} ({RepairLadder.Name(fromRung)}) to rung {decision.ToRung} ({RepairLadder.Name(decision.ToRung)}) on {where}: {decision.Why}.";
-        if (hub is not null && HubModeDeclineReason(plan, step) is { } modeReason)
+        if (hub is not null && _services.HubModeDeclineReason(plan, step) is { } modeReason)
             detail += $" {modeReason}";
         _logger.LogInformation("Plan {PlanId} step {StepId}: {Detail}", plan.Id, step.Id, detail);
         _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.RungChanged, tier, node: target, detail: detail,

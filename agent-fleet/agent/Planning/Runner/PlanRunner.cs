@@ -130,7 +130,7 @@ internal sealed partial class PlanRunner
         _tools = tools;
         _agent = agent;
         _logger = logger;
-        _machines = new MachineAssignment(_store, _logger, _services, _clock, HubRescueAllowed, HubModeDeclineReason);
+        _machines = new MachineAssignment(_store, _logger, _services, _clock);
         _acceptance = new StepAcceptance(_store, _tools, _options, _logger, _baselines, new StepRoundLog(_store));
         _reviewers = new IndependentReviewers(_services);
         _testRulings = new TestRulingCoordinator(_store, _tools, _agent, _logger, _options, _services, _baselines, _reviewers);

@@ -4,9 +4,8 @@ using Renci.SshNet.Common;
 namespace AgentFleet;
 
 // Which machine runs a step: choosing, rerouting after a failure and waiting for one to come back; and copying a step's
-// work between the hub and a worker, trying again when the connection drops. It keeps no per-run state. Everything it
-// reads is either fixed at construction (the stores, the health monitor, the fleet settings) or a function the runner
-// supplies and that is called at the moment it is needed, so a clock or delay a test replaces is seen here too.
+// work between the hub and a worker, trying again when the connection drops. It keeps no per-run state: it reads the
+// plan store and the services and clock it is given.
 internal sealed class MachineAssignment
 {
     private static readonly TimeSpan[] ReconnectPauses =
@@ -27,23 +26,17 @@ internal sealed class MachineAssignment
     private readonly ILogger _logger;
     private readonly PlanRunnerServices _services;
     private readonly PlanRunnerClock _clock;
-    private readonly Func<PlanRecord, PlanStep, bool> _hubRescueAllowed;
-    private readonly Func<PlanRecord, PlanStep, string?> _hubModeDeclineReason;
 
     public MachineAssignment(
         FleetPlanStore store,
         ILogger logger,
         PlanRunnerServices services,
-        PlanRunnerClock clock,
-        Func<PlanRecord, PlanStep, bool> hubRescueAllowed,
-        Func<PlanRecord, PlanStep, string?> hubModeDeclineReason)
+        PlanRunnerClock clock)
     {
         _store = store;
         _logger = logger;
         _services = services;
         _clock = clock;
-        _hubRescueAllowed = hubRescueAllowed;
-        _hubModeDeclineReason = hubModeDeclineReason;
     }
 
     internal TimeSpan DelayWithinRunDeadline(PlanRecord plan, TimeSpan requested)
@@ -191,9 +184,9 @@ internal sealed class MachineAssignment
 
         FleetNodeDefinition? hub = _services.Fleet.Nodes.SingleOrDefault(node => node.Fallback);
         if (hub is null || string.Equals(hub.Name, failedModel, StringComparison.OrdinalIgnoreCase) || recentlyFailed?.Contains(hub.Name) == true) return null;
-        if (!_hubRescueAllowed(plan, step))
+        if (!_services.AllowsHubRescue(plan, step))
         {
-            if (_hubModeDeclineReason(plan, step) is { } reason)
+            if (_services.HubModeDeclineReason(plan, step) is { } reason)
                 _logger.LogInformation("Plan {PlanId} step {StepId}: {Reason}", plan.Id, step.Id, reason);
             return null;
         }
