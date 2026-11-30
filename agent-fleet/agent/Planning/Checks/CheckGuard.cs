@@ -63,24 +63,9 @@ internal static partial class CheckGuard
             return Reject("The proposal is empty.");
         }
 
-        if (candidate.Length > MaxLength)
+        if (ShapeRefusal(candidate, original) is { } shape)
         {
-            return Reject($"The proposal is {candidate.Length} characters; a check is one short command (at most {MaxLength}).");
-        }
-
-        if (candidate.Contains('\n') || candidate.Contains('\r'))
-        {
-            return Reject("A check is one command on one line.");
-        }
-
-        if (string.Equals(Collapse(candidate), Collapse(original), StringComparison.OrdinalIgnoreCase))
-        {
-            return Reject("It is the check the step already has.");
-        }
-
-        if (PlanRunnerToolPolicy.CommandRefusal(candidate) is { } refusal)
-        {
-            return Reject(refusal);
+            return shape;
         }
 
         string? root = string.IsNullOrWhiteSpace(plan.WorkingDirectory) ? null : plan.WorkingDirectory.Trim();
@@ -99,13 +84,9 @@ internal static partial class CheckGuard
             return Reject("The step is not in the plan.");
         }
 
-        List<PlanStepInput> inputs = ordered.Select(planStep => new PlanStepInput(
-            planStep.Title, planStep.Detail, [.. planStep.Files], planStep.Id == step.Id ? inner : planStep.Verify,
-            planStep.Tier, planStep.ParallelGroup)).ToList();
-        IReadOnlyList<string> problems = PlanReview.CheckProblems(root, inputs, index, known);
-        if (problems.Count > 0)
+        if (PlanProblemsRefusal(ordered, step, index, inner, root, known) is { } problem)
         {
-            return Reject(problems[0]);
+            return problem;
         }
 
         if (SwallowsFailure().IsMatch(candidate))
@@ -138,6 +119,60 @@ internal static partial class CheckGuard
             return new CheckVerdict(true, "Same programs and arguments, written so the shell accepts them.", "syntax-only");
         }
 
+        if (RewriteRefusal(proposed, before, root) is { } rewrite)
+        {
+            return rewrite;
+        }
+
+        return new CheckVerdict(true, "Still runs the project's tests or build and keeps what the original validated.", "validation");
+    }
+
+    // The proposal's own shape: its size, one line, not the check the step already has, and the plan's command rules
+    // (PlanRunnerToolPolicy). Null when all of those pass.
+    private static CheckVerdict? ShapeRefusal(string candidate, string original)
+    {
+        if (candidate.Length > MaxLength)
+        {
+            return Reject($"The proposal is {candidate.Length} characters; a check is one short command (at most {MaxLength}).");
+        }
+
+        if (candidate.Contains('\n') || candidate.Contains('\r'))
+        {
+            return Reject("A check is one command on one line.");
+        }
+
+        if (string.Equals(Collapse(candidate), Collapse(original), StringComparison.OrdinalIgnoreCase))
+        {
+            return Reject("It is the check the step already has.");
+        }
+
+        if (PlanRunnerToolPolicy.CommandRefusal(candidate) is { } refusal)
+        {
+            return Reject(refusal);
+        }
+
+        return null;
+    }
+
+    // The plan's own rules over the whole step list, with this step's check replaced by the proposal. Null when there are none.
+    private static CheckVerdict? PlanProblemsRefusal(List<PlanStep> ordered, PlanStep step, int index, string inner, string? root, Func<string, bool> known)
+    {
+        List<PlanStepInput> inputs = ordered.Select(planStep => new PlanStepInput(
+            planStep.Title, planStep.Detail, [.. planStep.Files], planStep.Id == step.Id ? inner : planStep.Verify,
+            planStep.Tier, planStep.ParallelGroup)).ToList();
+        IReadOnlyList<string> problems = PlanReview.CheckProblems(root, inputs, index, known);
+        if (problems.Count > 0)
+        {
+            return Reject(problems[0]);
+        }
+
+        return null;
+    }
+
+    // A rewrite that is not syntax only must still run the project's tests or build, add nothing that is not a test or a
+    // build, and keep every validation the original ran. Null when all three hold.
+    private static CheckVerdict? RewriteRefusal(List<string[]> proposed, List<string[]> before, string? root)
+    {
         if (!proposed.Any(words => IsValidation(words)))
         {
             return Reject("It changes what the check runs, so it has to run the project's tests, typecheck or build.");
@@ -161,7 +196,7 @@ internal static partial class CheckGuard
             }
         }
 
-        return new CheckVerdict(true, "Still runs the project's tests or build and keeps what the original validated.", "validation");
+        return null;
     }
 
     /// <summary>A command in the check's own words, shell glue removed: what the shell is asked to run, not how it is spelled.</summary>

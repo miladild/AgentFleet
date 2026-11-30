@@ -75,17 +75,7 @@ internal sealed partial class PlanTools
         // Only a planner's plan under the test-first setting has a requirement list; the other routes and the setting off ignore it.
         List<string>? requirementTexts = plannerProposed && _testFirst == TestFirstMode.On ? ToRequirementTexts(requirements) : null;
 
-        // Mistakes that would only show in the night, as a blocked plan: caught now, while the planner can fix them.
-        Func<string, bool>? programExists = _workerWorkspacesEnabled ? _ => true : _programExists;
-        var problems = PlanReview.Problems(workingDirectory, stepInputs, programExists, plannerProposed ? _testFirst : TestFirstMode.Off).ToList();
-        if (requirementTexts is not null)
-        {
-            problems.AddRange(PlanRequirements.Problems(goal, requirementTexts));
-        }
-        if (!_workerWorkspacesEnabled)
-        {
-            problems.AddRange(await ProjectToolchainReview.ProblemsAsync(workingDirectory, stepInputs, cancellationToken));
-        }
+        List<string> problems = await PlanProblemsAsync(goal, workingDirectory, stepInputs, requirementTexts, plannerProposed, cancellationToken);
         if (problems.Count > 0)
         {
             return "The plan was NOT saved, because it would fail when it runs:\n" +
@@ -93,40 +83,10 @@ internal sealed partial class PlanTools
                    "\n\nFix these and call propose_plan again with the whole plan.";
         }
 
-        string? diagramCode = null;
-        string? diagramNote = null;
-        if (!string.IsNullOrWhiteSpace(diagram))
+        (string? diagramRefusal, string? diagramCode, string? diagramNote) = await CheckDiagramAsync(diagram, title, cancellationToken);
+        if (diagramRefusal is not null)
         {
-            if (diagram.Length > MaxDiagramCharacters)
-            {
-                return $"Error: the diagram is longer than {MaxDiagramCharacters} characters. Make it smaller and call propose_plan again.";
-            }
-
-            DiagramCheck check = await _validator.CheckAsync(diagram, cancellationToken);
-            string attemptKey = title.Trim().ToLowerInvariant();
-            if (check.Valid)
-            {
-                diagramCode = check.Code;
-                if (!check.Validated)
-                {
-                    diagramNote = "The diagram could not be checked for syntax errors.";
-                }
-            }
-            else
-            {
-                int attempts = _diagramAttempts.AddOrUpdate(attemptKey, 1, (_, count) => count + 1);
-                if (attempts < MaxDiagramAttempts)
-                {
-                    return "The plan was NOT saved because its Mermaid diagram has a syntax error:\n" +
-                           $"{check.Error}\n\n" +
-                           "Fix the diagram and call propose_plan again with the same steps. Put every node label in double " +
-                           "quotes, for example A[\"Label (details)\"], and avoid special characters in ids.";
-                }
-
-                // A second failure: keep the plan, drop the diagram, and say so. A plan is worth
-                // more than its picture.
-                diagramNote = $"The diagram was left out because it kept failing to parse ({check.Error}).";
-            }
+            return diagramRefusal;
         }
 
         PlanRecord plan;
@@ -156,12 +116,74 @@ internal sealed partial class PlanTools
         plan = LinkToContext(plan);
         string replaced = ReplaceOlderProposals(plan);
 
-        return $"Plan saved. {FleetPlanStore.Marker(plan.Id)}{replaced}\n" +
-               "The plan is waiting for the user's approval and nothing has been changed. Stop here. In two or three sentences " +
-               "tell the user the plan is ready to review (in the Plans panel, or reply APPROVE), and mention any open question. " +
-               "Do not start the work.\n\n" +
-               FleetPlanStore.ToMarkdown(plan);
+        return SavedReply(plan, replaced);
     }
+
+    // Mistakes that would only show in the night, as a blocked plan: caught now, while the planner can fix them.
+    private async Task<List<string>> PlanProblemsAsync(
+        string goal,
+        string? workingDirectory,
+        List<PlanStepInput> stepInputs,
+        List<string>? requirementTexts,
+        bool plannerProposed,
+        CancellationToken cancellationToken)
+    {
+        Func<string, bool>? programExists = _workerWorkspacesEnabled ? _ => true : _programExists;
+        var problems = PlanReview.Problems(workingDirectory, stepInputs, programExists, plannerProposed ? _testFirst : TestFirstMode.Off).ToList();
+        if (requirementTexts is not null)
+        {
+            problems.AddRange(PlanRequirements.Problems(goal, requirementTexts));
+        }
+        if (!_workerWorkspacesEnabled)
+        {
+            problems.AddRange(await ProjectToolchainReview.ProblemsAsync(workingDirectory, stepInputs, cancellationToken));
+        }
+
+        return problems;
+    }
+
+    // Checks the optional diagram. The first element is a reply to send back instead of saving the plan. Otherwise the
+    // elements are the diagram code and a note to keep with the plan. A second syntax failure for the same title keeps
+    // the plan and drops the diagram.
+    private async Task<(string? Refusal, string? Code, string? Note)> CheckDiagramAsync(string? diagram, string title, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(diagram))
+        {
+            return (null, null, null);
+        }
+
+        if (diagram.Length > MaxDiagramCharacters)
+        {
+            return ($"Error: the diagram is longer than {MaxDiagramCharacters} characters. Make it smaller and call propose_plan again.", null, null);
+        }
+
+        DiagramCheck check = await _validator.CheckAsync(diagram, cancellationToken);
+        string attemptKey = title.Trim().ToLowerInvariant();
+        if (check.Valid)
+        {
+            return (null, check.Code, check.Validated ? null : "The diagram could not be checked for syntax errors.");
+        }
+
+        int attempts = _diagramAttempts.AddOrUpdate(attemptKey, 1, (_, count) => count + 1);
+        if (attempts < MaxDiagramAttempts)
+        {
+            return ("The plan was NOT saved because its Mermaid diagram has a syntax error:\n" +
+                    $"{check.Error}\n\n" +
+                    "Fix the diagram and call propose_plan again with the same steps. Put every node label in double " +
+                    "quotes, for example A[\"Label (details)\"], and avoid special characters in ids.", null, null);
+        }
+
+        // A second failure: keep the plan, drop the diagram, and say so. A plan is worth
+        // more than its picture.
+        return (null, null, $"The diagram was left out because it kept failing to parse ({check.Error}).");
+    }
+
+    private static string SavedReply(PlanRecord plan, string replaced) =>
+        $"Plan saved. {FleetPlanStore.Marker(plan.Id)}{replaced}\n" +
+        "The plan is waiting for the user's approval and nothing has been changed. Stop here. In two or three sentences " +
+        "tell the user the plan is ready to review (in the Plans panel, or reply APPROVE), and mention any open question. " +
+        "Do not start the work.\n\n" +
+        FleetPlanStore.ToMarkdown(plan);
 
     private const long MaxSnapshotFileBytes = 2_000_000;
     private const long MaxSnapshotBytes = 50_000_000;
