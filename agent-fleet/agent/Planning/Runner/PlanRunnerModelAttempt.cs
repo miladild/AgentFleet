@@ -132,8 +132,9 @@ internal sealed partial class PlanRunner
         bool cancelledAttempt = false;
         try
         {
-            SnapshotFilesToCreate(plan, step);
             work = await _tools.SnapshotWorkAsync(plan, attemptCancellation.Token);
+            // The starting state is recorded before the model is called and before the worker copy is staged (which heals the hub).
+            RecordStartingState(plan, step, attempt, tier, machine, modelMachine, conversation.Rung, conversation.Round, work);
             string fileContext = await LoadAttemptFileContextAsync(plan, step, machine, modelMachine, tier, continuing, conversation,
                 lastFailure, attemptCancellation.Token);
 

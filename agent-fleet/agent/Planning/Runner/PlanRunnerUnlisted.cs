@@ -60,7 +60,7 @@ internal sealed partial class PlanRunner
     /// </summary>
     private PlanTools.WorkSnapshot? EarlierWorkOnly(PlanRecord plan, PlanStep step, PlanTools.WorkSnapshot? work)
     {
-        if (work is null || _startSnapshots.FilesAtStart(plan.Id, step.Id) is not { } atStart)
+        if (work is null || _baselines.FilesAtStart(plan, step) is not { } atStart)
         {
             return work;
         }

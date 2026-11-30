@@ -119,8 +119,6 @@ internal sealed partial class PlanRunner
                 roundActivity?.SetTag("fleet.workspace_node", model.Machine);
                 if (_testFirstMode == TestFirstMode.On && !IsTestsStep(step) && model.Dispute is { } dispute)
                     RecordDispute(plan, step, attempt, tier, model, ladder.Rung, round, dispute);
-                if ((!IsTestsStep(step) || _testFirstSnapshotAttempts.TryAdd($"{plan.Id}:{step.Id}", true)) && model.WorkBefore is { } firstSnapshot)
-                    _startSnapshots.AddWorkSnapshot(plan.Id, step.Id, firstSnapshot);
                 if (model.Machine is not null)
                 {
                     chat.Workspace = model.Machine;
@@ -205,7 +203,7 @@ internal sealed partial class PlanRunner
                 WorkChange change = await ChangedFilesSinceAsync(plan, model.WorkBefore, cancellationToken);
                 if (IsTestsStep(step))
                 {
-                    PlanTools.WorkSnapshot? start = _startSnapshots.WorkSnapshotAt(plan.Id, step.Id);
+                    PlanTools.WorkSnapshot? start = _baselines.WorkSnapshotAt(plan, step);
                     WorkChange total = await ChangedFilesSinceAsync(plan, start, cancellationToken);
                     bool known = start is not null && total.After is not null && start.Uncaptured.Count == 0 &&
                         total.After.Uncaptured.Count == 0 && start.Head == total.After.Head;

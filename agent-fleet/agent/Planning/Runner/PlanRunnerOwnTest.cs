@@ -42,7 +42,7 @@ internal sealed partial class PlanRunner
     private IReadOnlyList<TestFileText> ReadOwnTestFiles(PlanRecord plan, PlanStep step)
     {
         var files = new List<TestFileText>();
-        if (string.IsNullOrWhiteSpace(plan.WorkingDirectory) || _startSnapshots.FilesAtStart(plan.Id, step.Id) is not { } before)
+        if (string.IsNullOrWhiteSpace(plan.WorkingDirectory) || _baselines.FilesAtStart(plan, step) is not { } before)
         {
             return files;
         }

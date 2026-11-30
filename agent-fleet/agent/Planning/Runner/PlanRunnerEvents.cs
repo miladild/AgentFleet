@@ -5,6 +5,15 @@ namespace AgentFleet;
 // What the runner writes down about checks, steps and finished runs.
 internal sealed partial class PlanRunner
 {
+    /// <summary>The run-log kind written when a step's starting state is recorded for the first time.</summary>
+    internal const string StepBaselineTakenEvent = "step-baseline-taken";
+
+    /// <summary>The run-log kind written when a stored starting state was unusable and is recorded again; the detail gives the reason.</summary>
+    internal const string StepBaselineRetakenEvent = "step-baseline-retaken";
+
+    /// <summary>The run-log kind written when a step's starting state could not be saved to disk.</summary>
+    internal const string StepBaselineUnsavedEvent = "step-baseline-unsaved";
+
     private void FinishInContext(string planId, string status, string note)
     {
         if (_recorder is not null && ContextFor(planId) is { } contextId && _store.Get(planId) is { } plan)

@@ -107,8 +107,8 @@ internal sealed partial class PlanRunner
     private readonly FleetContextJournal? _journal;
     private readonly ConcurrentDictionary<string, string> _contexts = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, Dictionary<int, string>> _lastFailures = new(StringComparer.Ordinal);
-    // What each step looked like when it first started: its files, their text, the files it must create and its work snapshot.
-    private readonly StepStartSnapshots _startSnapshots = new();
+    // Each step's starting state (its files, their text, the files it must create and its work snapshot), kept on disk until the step is done.
+    private readonly StepBaselines _baselines;
     private readonly PlanRunQueue _queue = new();
     private readonly Func<int, TimeSpan> _transientDelay;
     private readonly Func<TimeSpan, CancellationToken, Task> _delayAsync;
@@ -121,7 +121,6 @@ internal sealed partial class PlanRunner
     private readonly FitProbeService? _fitProbes;
     private readonly FailFirstMode _failFirstMode;
     private readonly TestFirstMode _testFirstMode;
-    private readonly ConcurrentDictionary<string, bool> _testFirstSnapshotAttempts = new(StringComparer.Ordinal);
     private readonly Func<string?>? _testWriterNode;
     private readonly EditCheckSettings _editCheck;
     private readonly HarnessOptions _harness;
@@ -214,6 +213,7 @@ internal sealed partial class PlanRunner
         _recorder = recorder;
         _journal = journal;
         _store = store;
+        _baselines = new StepBaselines(new StepBaselineStore(store.PlansDirectory, logger));
         _tools = tools;
         _agent = agent;
         _logger = logger;
@@ -232,6 +232,7 @@ internal sealed partial class PlanRunner
     // the backend last stopped (a reboot overnight, say) carries on instead of being forgotten.
     public void Start(CancellationToken stopping)
     {
+        _baselines.Sweep(_store.Get);
         foreach (PlanSummary summary in _store.List())
         {
             if (summary.Status is PlanStatus.Approved or PlanStatus.Running)
@@ -435,7 +436,7 @@ internal sealed partial class PlanRunner
         finally
         {
             _lastFailures.TryRemove(planId, out _);
-            RemoveFailFirstSnapshots(planId);
+            ForgetRunBaselines(planId);
             _stuckGuard.ForgetPlan(planId);
             _queue.Release(planId);
             _contexts.TryRemove(planId, out _);
@@ -444,13 +445,27 @@ internal sealed partial class PlanRunner
 
     private string? ContextFor(string planId) => _contexts.TryGetValue(planId, out string? id) ? id : null;
 
-    // Keys are "plan:step", so a finished or stopped plan's snapshots are the ones with its prefix.
-    private void RemoveFailFirstSnapshots(string planId)
+    // At the end of a run a finished, rejected or missing plan loses its starting states; a plan that is still open keeps them on disk
+    // and only drops them from memory, so the next run reads them back. A plan that cannot be read here keeps its folder.
+    private void ForgetRunBaselines(string planId)
     {
-        string prefix = planId + ":";
-        foreach (string key in _testFirstSnapshotAttempts.Keys.Where(key => key.StartsWith(prefix, StringComparison.Ordinal)))
-            _testFirstSnapshotAttempts.TryRemove(key, out _);
-        _startSnapshots.RemoveWorkSnapshots(planId);
+        try
+        {
+            PlanRecord? plan = _store.Get(planId);
+            if (plan is null || plan.Status is PlanStatus.Done or PlanStatus.Rejected)
+            {
+                _baselines.DeletePlan(planId);
+            }
+            else
+            {
+                _baselines.ForgetPlanMemory(planId);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            _logger.LogWarning(exception, "Plan {PlanId} could not be read to tidy its starting states; they are kept on disk.", planId);
+            _baselines.ForgetPlanMemory(planId);
+        }
     }
 
     // What last went wrong with each unfinished step, from the run log, which survives a restart. Measured: a step
@@ -486,6 +501,11 @@ internal sealed partial class PlanRunner
         PlanRecord? after = _store.SkipStep(planId, stepId);
         PlanStep? step = after?.Steps.FirstOrDefault(candidate => candidate.Id == stepId);
         bool skipped = before?.Steps.FirstOrDefault(candidate => candidate.Id == stepId)?.Status != StepStatus.Done && step?.Status == StepStatus.Done;
+        if (skipped)
+        {
+            _baselines.Forget(planId, stepId);
+        }
+
         if (skipped && _recorder is not null && after is not null && step is not null && (ContextFor(planId) ?? _recorder.ResolveContext(after)) is { } contextId)
         {
             _recorder.StepDone(contextId, after, step, verificationEventId: null, node: null, skipped: true);

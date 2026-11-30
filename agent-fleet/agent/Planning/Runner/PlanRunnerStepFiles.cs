@@ -13,17 +13,53 @@ internal sealed partial class PlanRunner
 
     private const int MaxStepContextCharacters = 48_000;
 
-    // The files a step names that do not exist when it first starts: it is expected to create them, and
-    // is not done until they exist. Taken once, on the first attempt, so a retry cannot move the goalposts.
-    private void SnapshotFilesToCreate(PlanRecord plan, PlanStep step)
+    // The starting state of a step (see StepBaselines): the files the project held, the text of the files it lists, the files it
+    // must create and the work snapshot. It is recorded once, before the step's first model call, and kept on disk until the step is
+    // done, so a retry, a re-approval or a restart reads the same state. Nothing is walked when a state is already recorded.
+    private void RecordStartingState(PlanRecord plan, PlanStep step, int attempt, string tier, string? machine, string? modelMachine,
+        int rung, int round, PlanTools.WorkSnapshot? work)
     {
-        _startSnapshots.AddFilesAtStart(plan.Id, step.Id, FleetPlanContext.SnapshotFiles(plan.WorkingDirectory));
-        if (_harness.EnableContextPacket)
+        BaselineRecording? recording = _baselines.Ensure(plan, step, () => TakeStartingState(plan, step, work));
+        if (recording is null)
         {
-            _startSnapshots.AddContentAtStart(plan.Id, step.Id, RepairPacket.ReadStepFiles(plan, step));
+            return;
         }
 
-        SnapshotRequiredFiles(plan, step);
+        StepBaseline baseline = recording.Baseline;
+        if (recording.RetakenReason is { } reason)
+        {
+            _store.AddEvent(plan.Id, step.Id, attempt, StepBaselineRetakenEvent, tier, machine,
+                $"Recorded the step's starting state again: {reason}.", modelNode: modelMachine, workspaceNode: machine, rung: rung, round: round);
+        }
+        else
+        {
+            _store.AddEvent(plan.Id, step.Id, attempt, StepBaselineTakenEvent, tier, machine,
+                $"Recorded the project as it was before this step: {baseline.FilesAtStart.Count} file(s), " +
+                $"{baseline.FilesToCreate.Count} file(s) the step must create, " +
+                (baseline.Work is null ? "no git work snapshot." : "git work snapshot taken."),
+                modelNode: modelMachine, workspaceNode: machine, rung: rung, round: round);
+        }
+
+        if (!recording.Saved)
+        {
+            _store.AddEvent(plan.Id, step.Id, attempt, StepBaselineUnsavedEvent, tier, machine,
+                "The step's starting state could not be saved, so it is kept only until the backend restarts.",
+                modelNode: modelMachine, workspaceNode: machine, rung: rung, round: round);
+        }
+    }
+
+    private StepBaseline TakeStartingState(PlanRecord plan, PlanStep step, PlanTools.WorkSnapshot? work)
+    {
+        HashSet<string> filesAtStart = FleetPlanContext.SnapshotFiles(plan.WorkingDirectory);
+        IReadOnlyDictionary<string, string> contentAtStart = _harness.EnableContextPacket
+            ? RepairPacket.ReadStepFiles(plan, step)
+            : new Dictionary<string, string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        // The files a step names that do not exist now: it is expected to create them, and is not done until they exist.
+        // Without a project folder on disk there is nothing to check against (and nowhere the model could create files).
+        string[] filesToCreate = !string.IsNullOrWhiteSpace(plan.WorkingDirectory) && Directory.Exists(plan.WorkingDirectory)
+            ? FleetPlanContext.DeclaredPaths(plan, step).Where(path => !FleetPlanContext.DeclaredExists(path)).ToArray()
+            : [];
+        return new StepBaseline(StepBaselines.FingerprintOf(step), _utcNow(), filesAtStart, contentAtStart, filesToCreate, work);
     }
 
     // Files a step created that no step of the plan names. Small models leave scratch files behind ("test-slug.js"
@@ -32,7 +68,7 @@ internal sealed partial class PlanRunner
     // The notes name the first ten; the extra round for unnamed files asks for all of them, so it can say how many more there are.
     private string[] StrayFiles(PlanRecord plan, PlanStep step, int limit = 10)
     {
-        if (_startSnapshots.FilesAtStart(plan.Id, step.Id) is not { } before || before.Count == 0 && !Directory.Exists(plan.WorkingDirectory ?? string.Empty))
+        if (_baselines.FilesAtStart(plan, step) is not { } before || before.Count == 0 && !Directory.Exists(plan.WorkingDirectory ?? string.Empty))
         {
             return [];
         }
@@ -84,16 +120,7 @@ internal sealed partial class PlanRunner
               "If they are leftovers from experiments, delete them (a check can pick them up); if they are needed, keep them.";
     }
 
-    private void SnapshotRequiredFiles(PlanRecord plan, PlanStep step) =>
-        _startSnapshots.AddFilesToCreate(
-            plan.Id,
-            step.Id,
-            // Without a project folder on disk there is nothing to check against (and nowhere the model could create files).
-            !string.IsNullOrWhiteSpace(plan.WorkingDirectory) && Directory.Exists(plan.WorkingDirectory)
-                ? FleetPlanContext.DeclaredPaths(plan, step).Where(path => !FleetPlanContext.DeclaredExists(path)).ToArray()
-                : []);
-
-    private string[]? FilesToCreate(PlanRecord plan, PlanStep step) => _startSnapshots.FilesToCreate(plan.Id, step.Id);
+    private IReadOnlyList<string>? FilesToCreate(PlanRecord plan, PlanStep step) => _baselines.FilesToCreate(plan, step);
 
     private static async Task<string> LoadStepFileContextAsync(PlanRecord plan, PlanStep step, int maxCharacters,
         CancellationToken cancellationToken)

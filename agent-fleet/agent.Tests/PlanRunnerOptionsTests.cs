@@ -1,14 +1,25 @@
 using System.Reflection;
+using Microsoft.Extensions.Configuration;
 
 namespace AgentFleet.Tests;
 
 // Pins the defaults and clamps that PlanRunner applies to its settings. The settings now arrive in one PlanRunnerOptions record,
 // and the runner must read each of them exactly as the constructor's parameters used to be read.
-public sealed class PlanRunnerOptionsTests
+public sealed class PlanRunnerOptionsTests : IDisposable
 {
-    // The constructor only stores the store and the tools, so null stands in for them here.
-    private static PlanRunner Build(PlanRunnerOptions options) =>
-        new(null!, null!, new FakeStepAgent((_, _, _) => Task.FromResult("ok")),
+    private readonly string _plans = Path.Combine(Path.GetTempPath(), "fleet-runner-options-" + Guid.NewGuid().ToString("N"));
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_plans)) Directory.Delete(_plans, recursive: true);
+    }
+
+    // The constructor takes only the store's folder from it, and no plan runs here, so null stands in for the tools.
+    private FleetPlanStore NewStore() => new(new ConfigurationBuilder()
+        .AddInMemoryCollection(new Dictionary<string, string?> { ["FLEET_PLANS_DIR"] = _plans }).Build());
+
+    private PlanRunner Build(PlanRunnerOptions options) =>
+        new(NewStore(), null!, new FakeStepAgent((_, _, _) => Task.FromResult("ok")),
             Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, options);
 
     private static T Field<T>(PlanRunner runner, string name) =>
@@ -119,7 +130,7 @@ public sealed class PlanRunnerOptionsTests
         var logger = Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
         var agent = new FakeStepAgent((_, _, _) => Task.FromResult("ok"));
 
-        var legacy = new PlanRunner(null!, null!, agent, logger, TimeSpan.FromMinutes(5), roundsPerRung: 0, stepClock: TimeSpan.Zero);
+        var legacy = new PlanRunner(NewStore(), null!, agent, logger, TimeSpan.FromMinutes(5), roundsPerRung: 0, stepClock: TimeSpan.Zero);
         PlanRunner record = Build(new PlanRunnerOptions
         {
             AttemptTimeout = TimeSpan.FromMinutes(5),

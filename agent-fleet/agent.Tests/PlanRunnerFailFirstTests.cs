@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -92,12 +91,6 @@ public sealed partial class PlanRunnerTests
 
     private static string? OutcomeOf(PlanRunEvent runEvent) =>
         JsonDocument.Parse(runEvent.Detail).RootElement.GetProperty("outcome").GetString();
-
-    private static string[] FailFirstKeys(PlanRunner runner, string planId)
-    {
-        FieldInfo field = typeof(PlanRunner).GetField("_startSnapshots", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        return ((StepStartSnapshots)field.GetValue(runner)!).WorkSnapshotKeys(planId);
-    }
 
     [Fact]
     public async Task Tests_that_fail_on_the_old_code_are_accepted_and_the_evidence_says_so()
@@ -428,37 +421,6 @@ public sealed partial class PlanRunnerTests
 
             Assert.Equal(2, agent.Calls.Count);
             Assert.Contains(PassedBeforeFeedback, agent.Calls[1].Prompt, StringComparison.Ordinal);
-        }
-        finally
-        {
-            FailFirstTests.DeleteTree(project);
-        }
-    }
-
-    [Fact]
-    public async Task A_finished_plans_fail_first_snapshots_are_removed_from_the_runner()
-    {
-        string project = NewGitProject();
-        try
-        {
-            PlanRecord plan = Store.Update(NewPlan(CodeOnlyStep()).Id, current => current with { WorkingDirectory = project })!;
-            plan = Store.Approve(plan.Id, autoRetries: 0)!;
-            PlanRunner? runner = null;
-            var seenDuringRun = new List<string>();
-            // No worker here: the snapshot is kept for any git project, and the check runs after the model's round.
-            PlanRunner created = new(Store, new PlanTools(Store, Valid, (command, directory, cancellationToken) =>
-                {
-                    if (command.StartsWith("git ", StringComparison.Ordinal)) return FailFirstTests.RunShell(command, directory, cancellationToken);
-                    seenDuringRun.AddRange(FailFirstKeys(runner!, plan.Id));
-                    return Task.FromResult(Pass(command));
-                }),
-                WritesCodeOnly(project), NullLogger.Instance, transientDelay: _ => TimeSpan.Zero, delayAsync: (_, _) => Task.CompletedTask);
-            runner = created;
-
-            await created.RunPlanAsync(plan.Id, default);
-
-            Assert.Contains($"{plan.Id}:1", seenDuringRun);
-            Assert.Empty(FailFirstKeys(created, plan.Id));
         }
         finally
         {

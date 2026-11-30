@@ -103,6 +103,8 @@ internal sealed partial class PlanRunner
                 _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.StepDone, step.Tier,
                     detail: StepDoneDetail(plan, step, attempt, check.Restored));
                 RecordStepDone(plan, step, verification, staged.ModelNode ?? baseline.Machine);
+                // After the step-done note: the note reads the stray files from the starting state.
+                _baselines.Forget(plan.Id, step.Id);
                 return null;
             }
 

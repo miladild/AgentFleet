@@ -187,8 +187,8 @@ internal sealed partial class PlanRunner
 
         try
         {
-            return RepairPacket.Build(plan, step, failure, _startSnapshots.FilesAtStart(plan.Id, step.Id) ?? [],
-                _startSnapshots.ContentAtStart(plan.Id, step.Id) ?? new Dictionary<string, string>(), _harness.EnableRevertNotes ? rollback : null,
+            return RepairPacket.Build(plan, step, failure, _baselines.FilesAtStart(plan, step) ?? new HashSet<string>(),
+                _baselines.ContentAtStart(plan, step) ?? new Dictionary<string, string>(), _harness.EnableRevertNotes ? rollback : null,
                 fresh ? [] : RepairMessages.TriedLines(StepEventsSinceRetry(plan.Id, step.Id)),
                 MachineProfile.PacketTokenBudget(window, _harness.MaxPacketTokens), showStep: !fresh);
         }

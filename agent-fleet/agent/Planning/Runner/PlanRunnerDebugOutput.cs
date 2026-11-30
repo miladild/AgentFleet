@@ -97,17 +97,17 @@ internal sealed partial class PlanRunner
     private async Task<DebugBaseline> DebugBaselineAsync(PlanRecord plan, PlanStep step, string file, CancellationToken cancellationToken)
     {
         string full = Path.GetFullPath(Path.Combine(plan.WorkingDirectory!, file));
-        if (_startSnapshots.FilesAtStart(plan.Id, step.Id) is { } before && !before.Contains(full))
+        if (_baselines.FilesAtStart(plan, step) is { } before && !before.Contains(full))
         {
             return new DebugBaseline(null, CreatedByStep: true);
         }
 
         string? text = null;
-        if (_startSnapshots.ContentAtStart(plan.Id, step.Id) is { } atStart && atStart.TryGetValue(file, out string? held))
+        if (_baselines.ContentAtStart(plan, step) is { } atStart && atStart.TryGetValue(file, out string? held))
         {
             text = held;
         }
-        else if (_startSnapshots.WorkSnapshotAt(plan.Id, step.Id) is { } snapshot)
+        else if (_baselines.WorkSnapshotAt(plan, step) is { } snapshot)
         {
             text = snapshot.Files.TryGetValue(full, out byte[]? bytes)
                 ? Encoding.UTF8.GetString(bytes)

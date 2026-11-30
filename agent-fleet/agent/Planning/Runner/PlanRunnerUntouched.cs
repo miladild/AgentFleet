@@ -30,14 +30,14 @@ internal sealed partial class PlanRunner
 
         string root = plan.WorkingDirectory;
         string[] listed = FleetPlanContext.DeclaredPaths(plan, step).Where(path => !FleetPlanContext.IsPattern(path)).ToArray();
-        if (listed.Length == 0 || _startSnapshots.WorkSnapshotAt(plan.Id, step.Id) is not { } start)
+        if (listed.Length == 0 || _baselines.WorkSnapshotAt(plan, step) is not { } start)
         {
             return [];
         }
 
         PlanRunEvent[] events = (_store.Get(plan.Id)?.Events ?? []).ToArray();
 
-        // The start snapshot is the one the fail-first check keeps: the state before the step's first model call in this run.
+        // The start snapshot is the one the fail-first check keeps: the state before the step's first model call, kept across restarts.
         WorkChange since = await ChangedFilesSinceAsync(plan, start, cancellationToken);
         if (since.After is not { } after)
         {
