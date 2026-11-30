@@ -6,12 +6,18 @@ namespace AgentFleet.Tests;
 /// <summary>
 /// The run log as text for the characterization tests: one line per event, in order, with every field of the event. The
 /// wall-clock time of an event is left out, since it differs from run to run. The temporary project folder and the run's
-/// deadline are replaced by fixed words, and a measured duration is shown as present or absent only.
+/// deadline are replaced by fixed words, and a measured duration is shown as present or absent only. In a model-finished
+/// detail ("Model finished after N s") the seconds are replaced by the word measured on both sides before comparing, so a
+/// slower or faster machine does not change the result; every other number is still compared.
 /// </summary>
 internal static class RunLogEventText
 {
     public static void AssertEventList(string expected, IEnumerable<PlanRunEvent> events, string? projectDirectory) =>
-        Assert.Equal(expected.ReplaceLineEndings("\n"), Describe(events, projectDirectory));
+        Assert.Equal(MeasuredSeconds(expected.ReplaceLineEndings("\n")), MeasuredSeconds(Describe(events, projectDirectory)));
+
+    // The seconds a model run took vary from run to run, so the number in "Model finished after N s" is compared as a word.
+    private static string MeasuredSeconds(string text) =>
+        Regex.Replace(text, @"Model finished after \d+ s", "Model finished after <measured> s", RegexOptions.None);
 
     public static string Describe(IEnumerable<PlanRunEvent> events, string? projectDirectory) =>
         string.Join('\n', events.Select((runEvent, index) => string.Join(" | ",
