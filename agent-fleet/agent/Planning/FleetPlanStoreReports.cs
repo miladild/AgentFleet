@@ -133,6 +133,26 @@ internal sealed partial class FleetPlanStore
     public static string ToReportMarkdown(PlanRecord plan)
     {
         var text = new StringBuilder();
+        AppendReportHeader(text, plan);
+
+        IReadOnlyList<PlanRunEvent> events = plan.Events ?? [];
+        AppendReportTiming(text, plan, events);
+
+        PlanStep[] stopped = plan.Steps.Where(step => StepStatus.IsStopped(step.Status)).ToArray();
+        PlanStep[] waiting = plan.Steps.Where(step => step.Status == StepStatus.Pending && PlanGraph.Unmet(plan, step).Any(dependency => StepStatus.IsStopped(dependency.Status))).ToArray();
+        AppendReportSummary(text, plan, stopped, waiting);
+        AppendWhereItStopped(text, plan, events, stopped, waiting);
+        AppendFilesChangedSection(text, events);
+        AppendChecksChangedByFleet(text, plan, events);
+        AppendEnvironmentRepairs(text, events);
+        AppendReportSteps(text, plan, events);
+        AppendReportTimeline(text, events);
+
+        return text.ToString().TrimEnd() + "\n";
+    }
+
+    private static void AppendReportHeader(StringBuilder text, PlanRecord plan)
+    {
         text.AppendLine($"# Run report: {plan.Title}");
         text.AppendLine();
         text.AppendLine($"Status: **{plan.Status.Replace('-', ' ')}**. {Marker(plan.Id)}");
@@ -144,8 +164,10 @@ internal sealed partial class FleetPlanStore
         {
             text.AppendLine($"Working directory: `{plan.WorkingDirectory}`");
         }
+    }
 
-        IReadOnlyList<PlanRunEvent> events = plan.Events ?? [];
+    private static void AppendReportTiming(StringBuilder text, PlanRecord plan, IReadOnlyList<PlanRunEvent> events)
+    {
         DateTimeOffset? started = plan.ApprovedUtc ?? events.FirstOrDefault()?.AtUtc;
         if (started is not null)
         {
@@ -154,59 +176,69 @@ internal sealed partial class FleetPlanStore
                 : DateTimeOffset.UtcNow;
             text.AppendLine($"Started {Local(started.Value)}, {(plan.Status is PlanStatus.Running or PlanStatus.Approved ? "running for" : "took")} {Duration(end - started.Value)}.");
         }
+
         if (plan.RunDeadlineUtc is { } deadline)
         {
             text.AppendLine($"Run deadline {Local(deadline)}.");
         }
+    }
 
+    private static void AppendReportSummary(StringBuilder text, PlanRecord plan, PlanStep[] stopped, PlanStep[] waiting)
+    {
         int done = plan.Steps.Count(step => step.Status == StepStatus.Done);
-        PlanStep[] stopped = plan.Steps.Where(step => StepStatus.IsStopped(step.Status)).ToArray();
-        PlanStep[] waiting = plan.Steps.Where(step => step.Status == StepStatus.Pending && PlanGraph.Unmet(plan, step).Any(dependency => StepStatus.IsStopped(dependency.Status))).ToArray();
         text.AppendLine($"{done} of {plan.Steps.Count} steps done" +
                         (stopped.Length > 0 ? $", {stopped.Length} parked or stopped" : string.Empty) +
                         (waiting.Length > 0 ? $", {waiting.Length} waiting for them" : string.Empty) +
                         $", {plan.Steps.Sum(step => step.Attempts)} attempt(s) in all.");
+    }
 
+    private static void AppendWhereItStopped(StringBuilder text, PlanRecord plan, IReadOnlyList<PlanRunEvent> events, PlanStep[] stopped, PlanStep[] waiting)
+    {
         PlanStep? blocked = stopped.FirstOrDefault();
-        if (plan.Status == PlanStatus.Blocked && blocked is not null)
+        if (plan.Status != PlanStatus.Blocked || blocked is null)
         {
-            text.AppendLine();
-            text.AppendLine($"## Where it stopped");
-            foreach (PlanStep stoppedStep in stopped)
-            {
-                PlanRunEvent? parkedEvent = events.LastOrDefault(e => e.StepId == stoppedStep.Id && e.Kind == RunEventKind.StepParked);
-                text.AppendLine($"Step {stoppedStep.Id}, {stoppedStep.Title}: {stoppedStep.Note}" +
-                                (parkedEvent?.FailureSignature is { Length: > 0 } cause ? $" (cause: {cause})" : string.Empty));
-            }
-
-            PlanRunEvent? lastCheck = events.LastOrDefault(e => e.StepId == blocked.Id &&
-                (e.Kind is RunEventKind.CheckFailed or RunEventKind.FinalValidationFailed or RunEventKind.RunDeadlineExceeded));
-            if (lastCheck is not null)
-            {
-                text.AppendLine();
-                text.AppendLine($"Last failing check output (step {blocked.Id}):");
-                text.AppendLine("```");
-                text.AppendLine(lastCheck.Detail);
-                text.AppendLine("```");
-            }
-
-            text.AppendLine();
-            text.AppendLine("## What to do next");
-            foreach (PlanStep stoppedStep in stopped)
-            {
-                text.AppendLine(stoppedStep.Status == StepStatus.Parked
-                    ? $"- Step {stoppedStep.Id} ({stoppedStep.Title}) is parked: fix the cause and retry it (a fresh repair ladder), or skip it to count it as done without its check."
-                    : $"- Step {stoppedStep.Id} ({stoppedStep.Title}) stopped the run and needs a look at the project first; then approve the plan again, or skip it.");
-            }
-
-            if (waiting.Length > 0)
-            {
-                text.AppendLine(waiting.Length == 1
-                    ? $"- Step {waiting[0].Id} was not run: it starts by itself once what it waits for is done or skipped."
-                    : $"- Steps {string.Join(", ", waiting.Select(step => step.Id))} were not run: they start by themselves once what they wait for is done or skipped.");
-            }
+            return;
         }
 
+        text.AppendLine();
+        text.AppendLine($"## Where it stopped");
+        foreach (PlanStep stoppedStep in stopped)
+        {
+            PlanRunEvent? parkedEvent = events.LastOrDefault(e => e.StepId == stoppedStep.Id && e.Kind == RunEventKind.StepParked);
+            text.AppendLine($"Step {stoppedStep.Id}, {stoppedStep.Title}: {stoppedStep.Note}" +
+                            (parkedEvent?.FailureSignature is { Length: > 0 } cause ? $" (cause: {cause})" : string.Empty));
+        }
+
+        PlanRunEvent? lastCheck = events.LastOrDefault(e => e.StepId == blocked.Id &&
+            (e.Kind is RunEventKind.CheckFailed or RunEventKind.FinalValidationFailed or RunEventKind.RunDeadlineExceeded));
+        if (lastCheck is not null)
+        {
+            text.AppendLine();
+            text.AppendLine($"Last failing check output (step {blocked.Id}):");
+            text.AppendLine("```");
+            text.AppendLine(lastCheck.Detail);
+            text.AppendLine("```");
+        }
+
+        text.AppendLine();
+        text.AppendLine("## What to do next");
+        foreach (PlanStep stoppedStep in stopped)
+        {
+            text.AppendLine(stoppedStep.Status == StepStatus.Parked
+                ? $"- Step {stoppedStep.Id} ({stoppedStep.Title}) is parked: fix the cause and retry it (a fresh repair ladder), or skip it to count it as done without its check."
+                : $"- Step {stoppedStep.Id} ({stoppedStep.Title}) stopped the run and needs a look at the project first; then approve the plan again, or skip it.");
+        }
+
+        if (waiting.Length > 0)
+        {
+            text.AppendLine(waiting.Length == 1
+                ? $"- Step {waiting[0].Id} was not run: it starts by itself once what it waits for is done or skipped."
+                : $"- Steps {string.Join(", ", waiting.Select(step => step.Id))} were not run: they start by themselves once what they wait for is done or skipped.");
+        }
+    }
+
+    private static void AppendFilesChangedSection(StringBuilder text, IReadOnlyList<PlanRunEvent> events)
+    {
         PlanRunEvent? filesChanged = events.LastOrDefault(e => e.Kind == RunEventKind.FilesChanged);
         if (filesChanged is not null)
         {
@@ -216,7 +248,10 @@ internal sealed partial class FleetPlanStore
             text.AppendLine(filesChanged.Detail);
             text.AppendLine("```");
         }
+    }
 
+    private static void AppendChecksChangedByFleet(StringBuilder text, PlanRecord plan, IReadOnlyList<PlanRunEvent> events)
+    {
         PlanRunEvent[] healed = events.Where(e => e.Kind == RunEventKind.CheckHealed).ToArray();
         if (healed.Length > 0)
         {
@@ -228,7 +263,10 @@ internal sealed partial class FleetPlanStore
                 text.AppendLine($"- Step {e.StepId} ({title}): `{e.CheckBefore}` became `{e.CheckAfter}`. {e.Detail.ReplaceLineEndings(" ")}");
             }
         }
+    }
 
+    private static void AppendEnvironmentRepairs(StringBuilder text, IReadOnlyList<PlanRunEvent> events)
+    {
         PlanRunEvent[] repaired = events.Where(e => e.Kind == RunEventKind.EnvironmentRepaired).ToArray();
         if (repaired.Length > 0)
         {
@@ -239,7 +277,10 @@ internal sealed partial class FleetPlanStore
                 text.AppendLine($"- Step {e.StepId}: {e.Detail.ReplaceLineEndings(" ")}");
             }
         }
+    }
 
+    private static void AppendReportSteps(StringBuilder text, PlanRecord plan, IReadOnlyList<PlanRunEvent> events)
+    {
         text.AppendLine();
         text.AppendLine("## Steps");
         foreach (PlanStep step in plan.Steps)
@@ -254,53 +295,62 @@ internal sealed partial class FleetPlanStore
                 text.AppendLine($"  - {step.Note.ReplaceLineEndings(" ")}");
             }
 
-            string[] modelNodes = events.Where(e => e.StepId == step.Id &&
-                    (e.Kind is RunEventKind.AttemptStarted or RunEventKind.AttemptEnded or RunEventKind.ModelFailed) &&
-                    !string.IsNullOrWhiteSpace(e.ModelNode ?? e.Node))
-                .Select(e => e.ModelNode ?? e.Node!)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToArray();
-            if (modelNodes.Length > 0)
-            {
-                text.AppendLine($"  - Model: {string.Join(", ", modelNodes)}");
-            }
+            AppendStepDetails(text, plan, events, step);
+        }
+    }
 
-            string[] workspaces = events.Where(e => e.StepId == step.Id &&
-                    (e.Kind is RunEventKind.WorkspaceStaged or RunEventKind.WorkspaceSynced) &&
-                    !string.IsNullOrWhiteSpace(e.WorkspaceNode ?? e.Node))
-                .Select(e => e.WorkspaceNode ?? e.Node!)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToArray();
-            if (workspaces.Length > 0)
-            {
-                text.AppendLine($"  - Workspace and checks: {string.Join(", ", workspaces)}");
-            }
-
-            PlanRunEvent[] stepEvents = events.Where(e => e.StepId == step.Id).ToArray();
-            int healedChecks = stepEvents.Count(e => e.Kind == RunEventKind.CheckHealed);
-            int repairs = stepEvents.Count(e => e.Kind == RunEventKind.EnvironmentRepaired && e.FailureClass == "Repaired");
-            if (healedChecks > 0 || repairs > 0)
-            {
-                text.AppendLine($"  - Healing: {(healedChecks > 0 ? $"check changed {healedChecks} time{(healedChecks == 1 ? string.Empty : "s")}" : string.Empty)}" +
-                                $"{(healedChecks > 0 && repairs > 0 ? ", " : string.Empty)}" +
-                                $"{(repairs > 0 ? $"environment repaired {repairs} time{(repairs == 1 ? string.Empty : "s")}" : string.Empty)}");
-            }
-
-            if (step.Status == StepStatus.Pending && PlanGraph.Unmet(plan, step).Where(dependency => StepStatus.IsStopped(dependency.Status)).ToArray() is { Length: > 0 } holdingBack)
-            {
-                text.AppendLine($"  - Waiting on {string.Join(", ", holdingBack.Select(dependency => $"#{dependency.Id}"))} ({"parked or stopped"}); not run.");
-            }
-
-            int failedRounds = stepEvents.Count(RepairLadder.IsVerdictRound);
-            int highestRung = stepEvents.Where(e => e.Rung is not null).Select(e => e.Rung!.Value).DefaultIfEmpty(RepairLadder.RequestedTierRung).Max();
-            if (failedRounds > 0 || highestRung > RepairLadder.RequestedTierRung)
-            {
-                int undone = stepEvents.Count(e => e.Kind == RunEventKind.RoundRolledBack && e.FailureClass == "RolledBack");
-                text.AppendLine($"  - Repair ladder: {failedRounds} failed round{(failedRounds == 1 ? string.Empty : "s")}, reached rung {highestRung} ({RepairLadder.Name(highestRung)})" +
-                                (undone > 0 ? $"; {undone} round{(undone == 1 ? " was" : "s were")} undone because the check got worse" : string.Empty));
-            }
+    // The models, workspaces, healing, wait and repair ladder that one step's events show.
+    private static void AppendStepDetails(StringBuilder text, PlanRecord plan, IReadOnlyList<PlanRunEvent> events, PlanStep step)
+    {
+        string[] modelNodes = events.Where(e => e.StepId == step.Id &&
+                (e.Kind is RunEventKind.AttemptStarted or RunEventKind.AttemptEnded or RunEventKind.ModelFailed) &&
+                !string.IsNullOrWhiteSpace(e.ModelNode ?? e.Node))
+            .Select(e => e.ModelNode ?? e.Node!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (modelNodes.Length > 0)
+        {
+            text.AppendLine($"  - Model: {string.Join(", ", modelNodes)}");
         }
 
+        string[] workspaces = events.Where(e => e.StepId == step.Id &&
+                (e.Kind is RunEventKind.WorkspaceStaged or RunEventKind.WorkspaceSynced) &&
+                !string.IsNullOrWhiteSpace(e.WorkspaceNode ?? e.Node))
+            .Select(e => e.WorkspaceNode ?? e.Node!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (workspaces.Length > 0)
+        {
+            text.AppendLine($"  - Workspace and checks: {string.Join(", ", workspaces)}");
+        }
+
+        PlanRunEvent[] stepEvents = events.Where(e => e.StepId == step.Id).ToArray();
+        int healedChecks = stepEvents.Count(e => e.Kind == RunEventKind.CheckHealed);
+        int repairs = stepEvents.Count(e => e.Kind == RunEventKind.EnvironmentRepaired && e.FailureClass == "Repaired");
+        if (healedChecks > 0 || repairs > 0)
+        {
+            text.AppendLine($"  - Healing: {(healedChecks > 0 ? $"check changed {healedChecks} time{(healedChecks == 1 ? string.Empty : "s")}" : string.Empty)}" +
+                            $"{(healedChecks > 0 && repairs > 0 ? ", " : string.Empty)}" +
+                            $"{(repairs > 0 ? $"environment repaired {repairs} time{(repairs == 1 ? string.Empty : "s")}" : string.Empty)}");
+        }
+
+        if (step.Status == StepStatus.Pending && PlanGraph.Unmet(plan, step).Where(dependency => StepStatus.IsStopped(dependency.Status)).ToArray() is { Length: > 0 } holdingBack)
+        {
+            text.AppendLine($"  - Waiting on {string.Join(", ", holdingBack.Select(dependency => $"#{dependency.Id}"))} ({"parked or stopped"}); not run.");
+        }
+
+        int failedRounds = stepEvents.Count(RepairLadder.IsVerdictRound);
+        int highestRung = stepEvents.Where(e => e.Rung is not null).Select(e => e.Rung!.Value).DefaultIfEmpty(RepairLadder.RequestedTierRung).Max();
+        if (failedRounds > 0 || highestRung > RepairLadder.RequestedTierRung)
+        {
+            int undone = stepEvents.Count(e => e.Kind == RunEventKind.RoundRolledBack && e.FailureClass == "RolledBack");
+            text.AppendLine($"  - Repair ladder: {failedRounds} failed round{(failedRounds == 1 ? string.Empty : "s")}, reached rung {highestRung} ({RepairLadder.Name(highestRung)})" +
+                            (undone > 0 ? $"; {undone} round{(undone == 1 ? " was" : "s were")} undone because the check got worse" : string.Empty));
+        }
+    }
+
+    private static void AppendReportTimeline(StringBuilder text, IReadOnlyList<PlanRunEvent> events)
+    {
         text.AppendLine();
         text.AppendLine("## Timeline");
         if (events.Count == 0)
@@ -310,44 +360,47 @@ internal sealed partial class FleetPlanStore
 
         foreach (PlanRunEvent e in events)
         {
-            string ladder = e.Rung is null ? string.Empty : $", rung {e.Rung}{(e.Round is null ? string.Empty : $" round {e.Round}")}";
-            string where = e.StepId is null ? string.Empty : $" step {e.StepId}{(e.Attempt is null ? string.Empty : $" attempt {e.Attempt}")}{ladder}";
-            string via = string.Join(", ", new[] { e.Tier, e.ModelNode ?? e.Node, e.WorkspaceNode is null ? null : $"workspace {e.WorkspaceNode}" }.Where(part => !string.IsNullOrEmpty(part)));
-            text.AppendLine($"- {Local(e.AtUtc)}{where}: {e.Kind.Replace('-', ' ')}{(via.Length > 0 ? $" ({via})" : string.Empty)}");
-            if (e.Kind == RunEventKind.FilesChanged)
-            {
-                text.AppendLine("  > listed above");
-            }
-            else if (!string.IsNullOrWhiteSpace(e.Detail))
-            {
-                text.AppendLine($"  > {e.Detail.ReplaceLineEndings(" ")}");
-            }
+            AppendTimelineEntry(text, e);
+        }
+    }
 
-            if (e.CheckBefore is not null || e.CheckAfter is not null)
-            {
-                text.AppendLine($"  > check: `{e.CheckBefore}` -> `{e.CheckAfter}`");
-            }
-
-            // The outcome class and the time a check took, only on the events that recorded them (older events have neither).
-            if (e.OutcomeClass is not null || e.Seconds is not null)
-            {
-                var measured = new List<string>();
-                if (e.OutcomeClass is not null)
-                {
-                    measured.Add($"outcome {e.OutcomeClass}");
-                }
-
-                if (e.Seconds is { } seconds)
-                {
-                    string shown = seconds.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
-                    measured.Add($"took {shown} s");
-                }
-
-                text.AppendLine($"  > {string.Join(", ", measured)}");
-            }
+    private static void AppendTimelineEntry(StringBuilder text, PlanRunEvent e)
+    {
+        string ladder = e.Rung is null ? string.Empty : $", rung {e.Rung}{(e.Round is null ? string.Empty : $" round {e.Round}")}";
+        string where = e.StepId is null ? string.Empty : $" step {e.StepId}{(e.Attempt is null ? string.Empty : $" attempt {e.Attempt}")}{ladder}";
+        string via = string.Join(", ", new[] { e.Tier, e.ModelNode ?? e.Node, e.WorkspaceNode is null ? null : $"workspace {e.WorkspaceNode}" }.Where(part => !string.IsNullOrEmpty(part)));
+        text.AppendLine($"- {Local(e.AtUtc)}{where}: {e.Kind.Replace('-', ' ')}{(via.Length > 0 ? $" ({via})" : string.Empty)}");
+        if (e.Kind == RunEventKind.FilesChanged)
+        {
+            text.AppendLine("  > listed above");
+        }
+        else if (!string.IsNullOrWhiteSpace(e.Detail))
+        {
+            text.AppendLine($"  > {e.Detail.ReplaceLineEndings(" ")}");
         }
 
-        return text.ToString().TrimEnd() + "\n";
+        if (e.CheckBefore is not null || e.CheckAfter is not null)
+        {
+            text.AppendLine($"  > check: `{e.CheckBefore}` -> `{e.CheckAfter}`");
+        }
+
+        // The outcome class and the time a check took, only on the events that recorded them (older events have neither).
+        if (e.OutcomeClass is not null || e.Seconds is not null)
+        {
+            var measured = new List<string>();
+            if (e.OutcomeClass is not null)
+            {
+                measured.Add($"outcome {e.OutcomeClass}");
+            }
+
+            if (e.Seconds is { } seconds)
+            {
+                string shown = seconds.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+                measured.Add($"took {shown} s");
+            }
+
+            text.AppendLine($"  > {string.Join(", ", measured)}");
+        }
     }
 
     private static string Local(DateTimeOffset moment) => moment.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
