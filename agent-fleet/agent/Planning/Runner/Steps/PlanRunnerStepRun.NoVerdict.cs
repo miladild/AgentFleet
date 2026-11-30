@@ -13,7 +13,7 @@ internal sealed partial class PlanRunner
         {
             model.Workspace?.Dispose();
             WorkChange failedAttemptChange = await _runner._tools.ChangedFilesSinceAsync(_plan, model.WorkBefore, _cancellationToken);
-            RoundOutcome failedRound = await _runner.RecordRoundClassifiedAsync(_plan, _step, start.Attempt, model, model.Failure ?? string.Empty,
+            RoundOutcome failedRound = await _runner._rounds.RecordClassifiedAsync(_plan, _step, start.Attempt, model, model.Failure ?? string.Empty,
                 passed: false, failedAttemptChange.Files, _ladder.Rung);
             FailureClass roundClass = failedRound.Class;
             if (model.WorkspaceFailure is { } workspaceFailure)

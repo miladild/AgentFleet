@@ -104,6 +104,10 @@ internal sealed partial class PlanRunner
     private readonly TestRulingCoordinator _testRulings;
     // The test-first and frozen-test rules: the tests step's decision and the frozen test files (see FrozenTestKeeper).
     private readonly FrozenTestKeeper _frozenTests;
+    // Classifies each round and writes the classification into the run log (see RoundRecorder).
+    private readonly RoundRecorder _rounds;
+    // Whether a passed check proves anything, and why not (see UnverifiedPass).
+    private readonly UnverifiedPass _unverified;
 
     /// <summary>
     /// The runner. <paramref name="options"/> holds its plain settings (attempt timeout, repair rounds, step clock, switches,
@@ -138,6 +142,8 @@ internal sealed partial class PlanRunner
         _typecheck = new TypecheckAdvisor(store, tools, logger);
         _testRulings = new TestRulingCoordinator(_store, _tools, _agent, _logger, _options, _services, _baselines, _reviewers);
         _frozenTests = new FrozenTestKeeper(_store, _tools, _logger, _options);
+        _rounds = new RoundRecorder(store, _services.Fleet);
+        _unverified = new UnverifiedPass(store);
     }
 
     public void Enqueue(string planId) => _queue.Enqueue(planId);

@@ -113,6 +113,16 @@ internal sealed partial class FleetPlanStore
     /// <summary>The run-log events of a step since its last retry by hand, from the plan as it is stored now.</summary>
     public PlanRunEvent[] StepEventsSinceRetry(string planId, int stepId) => Get(planId)?.StepEventsSinceRetry(stepId) ?? [];
 
+    /// <summary>How many of a step's rounds since its last retry by hand were classified as this failure class, from the plan as it is stored now.</summary>
+    public int CountClassifiedRounds(string planId, int stepId, FailureClass failureClass) =>
+        StepEventsSinceRetry(planId, stepId).Count(runEvent => runEvent.StepId == stepId &&
+            runEvent.Kind == RunEventKind.RoundClassified &&
+            string.Equals(runEvent.FailureClass, failureClass.ToString(), StringComparison.Ordinal));
+
+    /// <summary>How many times a step waited since its last retry by hand, from the plan as it is stored now.</summary>
+    public int CountWaitingEvents(string planId, int stepId) =>
+        StepEventsSinceRetry(planId, stepId).Count(runEvent => runEvent.StepId == stepId && runEvent.Kind == RunEventKind.Waiting);
+
     /// <summary>Whether the one extra round of this kind already ran for the step in this attempt, from the plan as it is stored now.</summary>
     public bool RoundWritten(string planId, int stepId, int attempt, string kind) =>
         (Get(planId)?.Events ?? []).Any(runEvent => runEvent.Kind == kind && runEvent.StepId == stepId && runEvent.Attempt == attempt);

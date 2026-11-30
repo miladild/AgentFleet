@@ -31,7 +31,7 @@ internal sealed partial class PlanRunner
         // a machine to recover, or queue the step for a retry.
         private async Task RecoverFailedFirstAttemptAsync(PlanStep step, ModelAttemptResult attempt)
         {
-            FailureClass failureClass = (await _runner.RecordRoundClassifiedAsync(_plan, step, 1, attempt, attempt.Failure ?? string.Empty,
+            FailureClass failureClass = (await _runner._rounds.RecordClassifiedAsync(_plan, step, 1, attempt, attempt.Failure ?? string.Empty,
                 passed: false, (await _runner._tools.ChangedFilesSinceAsync(_plan, attempt.WorkBefore, _cancellationToken)).Files, RepairLadder.RequestedTierRung)).Class;
             if (attempt.WorkspaceFailure is { } workspaceFailure)
             {
@@ -79,7 +79,7 @@ internal sealed partial class PlanRunner
             }
             else
             {
-                int waitNumber = _runner.CountWaitingEvents(_plan.Id, step.Id) + 1;
+                int waitNumber = _runner._store.CountWaitingEvents(_plan.Id, step.Id) + 1;
                 TimeSpan delay = _runner.DelayWithinRunDeadline(_plan, _runner._clock.TransientDelay(waitNumber - 1));
                 _runner._store.AddEvent(_plan.Id, step.Id, 1, RunEventKind.Waiting, step.Tier, node: attempt.Machine,
                     detail: $"Worker staging failed before model tools or edits ({RunText.Summarize(workspaceFailure)}). Waiting {Duration(delay)} (wait {waitNumber}) before retrying; this does not count as an attempt.",
@@ -101,7 +101,7 @@ internal sealed partial class PlanRunner
                     currentStep => currentStep with { Attempts = Math.Min(currentStep.Attempts, 0) }));
                 if (failureClass == FailureClass.Unknown)
                 {
-                    int unknownFailures = _runner.CountClassifiedRounds(_plan.Id, step.Id, FailureClass.Unknown);
+                    int unknownFailures = _runner._store.CountClassifiedRounds(_plan.Id, step.Id, FailureClass.Unknown);
                     if (unknownFailures >= 5)
                     {
                         _runner._parking.ParkForUnknown(_plan, step, 1, attempt.FailureException, attempt.Failure);
@@ -126,7 +126,7 @@ internal sealed partial class PlanRunner
                     {
                         (modelOverride, _) = await _runner.WaitForInfrastructureRecoveryAsync(_plan, step, step.Tier,
                             attempt.ModelNode, attempt.Machine, 1, attempt.Failure,
-                            _runner.CountWaitingEvents(_plan.Id, step.Id), _cancellationToken, allowRoute: !workerTransportFailure);
+                            _runner._store.CountWaitingEvents(_plan.Id, step.Id), _cancellationToken, allowRoute: !workerTransportFailure);
                     }
                 }
             }
@@ -141,7 +141,7 @@ internal sealed partial class PlanRunner
             StepCompletion check = await _runner._tools.TryCompleteStepAsync(
                 _plan.Id, step.Id, RunText.Summarize(attempt.Summary), _cancellationToken, _runner.FilesToCreate(_plan, step));
             long? verification = _runner.RecordCheck(_plan, step, 1, check, RunText.ViaNode(attempt.Summary));
-            await _runner.RecordRoundClassifiedAsync(_plan, step, 1, attempt, check.Output ?? check.Message, check.Done,
+            await _runner._rounds.RecordClassifiedAsync(_plan, step, 1, attempt, check.Output ?? check.Message, check.Done,
                 (await _runner._tools.ChangedFilesSinceAsync(_plan, attempt.WorkBefore, _cancellationToken)).Files, RepairLadder.RequestedTierRung, round: 1);
             if (check.Done)
             {

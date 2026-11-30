@@ -12,7 +12,7 @@ internal sealed partial class PlanRunner
         string kept = best is null
             ? string.Empty
             : $" The project is left as it was after its best round (round {best.Round}, {best.Score.Describe()}).";
-        if (lastUnverified == UnverifiedNoTestsRan)
+        if (lastUnverified == UnverifiedPass.NoTestsRan)
         {
             _parking.ParkStep(plan, step, $"Its check ran no test after {rounds}.", "no-tests-ran",
                 reason: $"Step {step.Id} ({step.Title}) was not done: after {rounds} its check still passed without running a single test (the test runner counted only a file, " +
@@ -22,7 +22,7 @@ internal sealed partial class PlanRunner
 
         if (lastUnverified is not null)
         {
-            bool testsOnly = lastUnverified == UnverifiedNoTest;
+            bool testsOnly = lastUnverified == UnverifiedPass.NoTest;
             _parking.ParkStep(plan, step, $"Did not do its work after {rounds}: {(testsOnly ? "no test file it names changed" : "nothing it names changed")}.", "no-change",
                 reason: $"Step {step.Id} ({step.Title}) was not done: after {rounds} it still changed {(testsOnly ? "none of the test files it names" : "none of the files it names")}, " +
                         "and its check passes without that, so the check cannot show that the work is done. Retry it, or skip it if the work is already in place.");

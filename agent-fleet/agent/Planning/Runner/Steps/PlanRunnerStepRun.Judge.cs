@@ -56,7 +56,7 @@ internal sealed partial class PlanRunner
             long? verification = _runner.RecordCheck(_plan, _step, start.Attempt, result, model.ModelNode);
             TimeSpan roundTime = _runner._clock.UtcNow() - start.StartedAt;
             _worked += roundTime;
-            RoundOutcome outcome = await _runner.RecordRoundClassifiedAsync(_plan, _step, start.Attempt, model,
+            RoundOutcome outcome = await _runner._rounds.RecordClassifiedAsync(_plan, _step, start.Attempt, model,
                 result.Output ?? result.Message, result.Done, change.Files, _ladder.Rung, start.Round, (int)Math.Ceiling(roundTime.TotalSeconds));
 
             (StuckDecision stuck, bool stuckInfra) = ObserveCheckStuck(start, model, check, result);
@@ -85,11 +85,11 @@ internal sealed partial class PlanRunner
 
             // A check that passes although the step changed nothing it names cannot show that the step's work is done.
             _lastUnverified = !_runner._options.IsTestsStep(_step) && result.Done
-                ? _runner.UnverifiedPassReason(_plan, _step, model, change.Files, check.IsFinal, result.Output ?? result.Message)
+                ? _runner._unverified.Reason(_plan, _step, model, change.Files, check.IsFinal, result.Output ?? result.Message)
                 : null;
             if (_lastUnverified is not null)
             {
-                string unverified = UnverifiedPassMessage(_step, _lastUnverified);
+                string unverified = UnverifiedPass.Message(_step, _lastUnverified);
                 result = new StepCompletion(false, unverified, unverified, result.Restored);
             }
 

@@ -253,29 +253,6 @@ internal sealed partial class PlanRunner
             : $"the last round left the same failures and changed no file{apart}";
     }
 
-    /// <summary>What one round did, as the repair ladder reads it.</summary>
-    private sealed record RoundOutcome(
-        FailureClass Class,
-        FailureFingerprint Signature,
-        string? PreviousSignature,
-        IReadOnlyList<string> ChangedFiles,
-        IReadOnlyList<string> MeaningfulFiles,
-        bool FilesKnown,
-        bool EditToolCalled)
-    {
-        public bool SameAsPrevious => PreviousSignature is not null && Signature.Size > 0 &&
-            string.Equals(PreviousSignature, Signature.Value, StringComparison.Ordinal);
-
-        // Where git could not tell, an edit tool call stands for "changed something". Lock files and build caches do not count.
-        public bool Changed => FilesKnown ? MeaningfulFiles.Count > 0 : EditToolCalled;
-
-        public bool NoOp => !EditToolCalled && !Changed;
-
-        public bool Stall => SameAsPrevious && !Changed;
-
-        public bool NoChange => NoOp || Stall;
-    }
-
     /// <summary>A model call is stopped sooner than the usual attempt timeout when the step or the plan is about to run out of time.</summary>
     /// <param name="Reason">Said in the run log: why the call was stopped when it was ("the step's working time ran out").</param>
     private sealed record CallLimit(TimeSpan Duration, string Reason);

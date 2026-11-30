@@ -18,7 +18,7 @@ internal sealed partial class PlanRunner
                 failFirst = new FailFirstResult("no-test-changes", [] , null);
             else if (code.Length == 0)
                 failFirst = new FailFirstResult("tests-only", tests, null);
-            else if (UnverifiedPassReason(plan, step, model, current.Files, isFinalValidation, result.Output ?? result.Message) is null)
+            else if (_unverified.Reason(plan, step, model, current.Files, isFinalValidation, result.Output ?? result.Message) is null)
             {
                 IReadOnlyDictionary<string, byte[]?>? overlay = FailFirst.CreateOverlay(stepStart, current.Files, plan.WorkingDirectory!,
                     (head, relative) => FailFirst.ReadHead(plan.WorkingDirectory!, head, relative));

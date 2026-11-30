@@ -72,7 +72,7 @@ internal sealed partial class PlanRunner
     private async Task<bool> RecoverFailedCallAsync(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model,
         FailureClass roundClass, StepRouting routing, IStepSession conversation, int rung, int round, CancellationToken cancellationToken)
     {
-        int unknownFailures = CountClassifiedRounds(plan.Id, step.Id, FailureClass.Unknown);
+        int unknownFailures = _store.CountClassifiedRounds(plan.Id, step.Id, FailureClass.Unknown);
         if (roundClass == FailureClass.Unknown && unknownFailures >= 5)
         {
             _parking.ParkForUnknown(plan, step, attempt, model.FailureException, model.Failure);
