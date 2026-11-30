@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { openConfig, type SetupReport } from "./setupApi";
+import { usePolling } from "./usePolling";
 
 /**
  * Shown above the chat list when the fleet is not ready to answer yet, or on its very first run: says what is
@@ -30,11 +31,7 @@ export function SetupBanner() {
   }, [load]);
 
   // While the backend is still starting (or stopped), look again every few seconds.
-  useEffect(() => {
-    if (!offline) return;
-    const timer = setInterval(() => void load(), 4000);
-    return () => clearInterval(timer);
-  }, [offline, load]);
+  usePolling(() => void load(), 4000, { enabled: offline, immediate: false });
 
   if (offline) {
     return (

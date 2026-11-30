@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { mergeNotifications, rememberDismissed } from "./planNotifications";
+import { usePolling } from "./usePolling";
 import { PlanNotificationBell } from "./PlanNotificationBell";
 import { PlansDialog } from "./PlansDialog";
 import {
@@ -39,54 +40,36 @@ export function PlansPanel() {
     };
   }, [bellOpen]);
 
-  useEffect(() => {
-    let stopped = false;
-    const loadRecentCompletions = () =>
-      fetch("/api/plans", { cache: "no-store" })
-        .then((res) => (res.ok ? res.json() : Promise.reject(new Error("Could not load plans"))))
-        .then((data: PlanSummary[]) => {
-          if (stopped) return;
-          const seen = readSeenNotifications();
-          const cutoff = Date.now() - NOTIFICATION_MAX_AGE_MS;
-          const results = data
-            .filter((plan) => plan.status === "done" || plan.status === "blocked")
-            .filter((plan) => Date.parse(plan.updatedUtc) >= cutoff)
-            .map((plan) => ({ ...plan, notificationType: "result" as const, notificationKey: `${plan.id}:${plan.status}:${plan.updatedUtc}` }));
-          const parked = data.flatMap((plan) => (plan.parkedSteps ?? []).map((step) => ({
-            ...plan,
-            notificationType: "parked" as const,
-            parkedStep: step,
-            notificationKey: `${plan.id}:parked:${step.stepId}:${step.parkedAtUtc ?? "unknown"}`,
-          })));
-          const recent = [...results, ...parked]
-            .filter((plan) => !seen.has(plan.notificationKey));
-          setNotifications((current) => mergeNotifications(current, recent));
-        })
-        .catch(() => {});
+  usePolling((isCurrent) =>
+    fetch("/api/plans", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error("Could not load plans"))))
+      .then((data: PlanSummary[]) => {
+        if (!isCurrent()) return;
+        const seen = readSeenNotifications();
+        const cutoff = Date.now() - NOTIFICATION_MAX_AGE_MS;
+        const results = data
+          .filter((plan) => plan.status === "done" || plan.status === "blocked")
+          .filter((plan) => Date.parse(plan.updatedUtc) >= cutoff)
+          .map((plan) => ({ ...plan, notificationType: "result" as const, notificationKey: `${plan.id}:${plan.status}:${plan.updatedUtc}` }));
+        const parked = data.flatMap((plan) => (plan.parkedSteps ?? []).map((step) => ({
+          ...plan,
+          notificationType: "parked" as const,
+          parkedStep: step,
+          notificationKey: `${plan.id}:parked:${step.stepId}:${step.parkedAtUtc ?? "unknown"}`,
+        })));
+        const recent = [...results, ...parked]
+          .filter((plan) => !seen.has(plan.notificationKey));
+        setNotifications((current) => mergeNotifications(current, recent));
+      })
+      .catch(() => {}),
+  15_000);
 
-    loadRecentCompletions();
-    const interval = setInterval(loadRecentCompletions, 15_000);
-    return () => {
-      stopped = true;
-      clearInterval(interval);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!open) return;
-    let stopped = false;
-    const load = () =>
-      fetch("/api/plans", { cache: "no-store" })
-        .then((res) => res.json())
-        .then((data: PlanSummary[]) => !stopped && setPlans(data))
-        .catch(() => {});
-    load();
-    const interval = setInterval(load, 4000);
-    return () => {
-      stopped = true;
-      clearInterval(interval);
-    };
-  }, [open]);
+  usePolling((isCurrent) =>
+    fetch("/api/plans", { cache: "no-store" })
+      .then((res) => res.json())
+      .then((data: PlanSummary[]) => isCurrent() && setPlans(data))
+      .catch(() => {}),
+  4000, { enabled: open });
 
   const waiting = plans.filter((p) => p.status === "awaiting-approval").length;
 

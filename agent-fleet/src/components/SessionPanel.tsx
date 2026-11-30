@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useAgent, UseAgentUpdate } from "@copilotkit/react-core/v2";
+import { usePolling } from "./usePolling";
 
 type SessionSummary = {
   id: string;
@@ -58,25 +59,17 @@ export function SessionPanel() {
   const hydratedRef = useRef(false);
 
   // Conversations that carried a plan get a link to its live view (the newest plan of each).
-  useEffect(() => {
-    let stopped = false;
-    const load = () =>
-      fetch("/api/live/sessions", { cache: "no-store" })
-        .then((res) => (res.ok ? res.json() : []))
-        .then((rows: { contextId: string; planId: string; title: string; status: string }[]) => {
-          if (stopped) return;
-          const byContext: Record<string, { planId: string; title: string; status: string }> = {};
-          for (const row of rows) byContext[row.contextId] ??= { planId: row.planId, title: row.title, status: row.status };
-          setLivePlans(byContext);
-        })
-        .catch(() => {});
-    load();
-    const interval = setInterval(load, 20_000);
-    return () => {
-      stopped = true;
-      clearInterval(interval);
-    };
-  }, []);
+  usePolling((isCurrent) =>
+    fetch("/api/live/sessions", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : []))
+      .then((rows: { contextId: string; planId: string; title: string; status: string }[]) => {
+        if (!isCurrent()) return;
+        const byContext: Record<string, { planId: string; title: string; status: string }> = {};
+        for (const row of rows) byContext[row.contextId] ??= { planId: row.planId, title: row.title, status: row.status };
+        setLivePlans(byContext);
+      })
+      .catch(() => {}),
+  20_000);
   const skipNextAutosaveRef = useRef(false);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 

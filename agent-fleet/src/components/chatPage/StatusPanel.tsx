@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ProjectFolderBar } from "@/components/ProjectFolderBar";
+import { usePolling } from "@/components/usePolling";
 import { SessionPanel } from "@/components/SessionPanel";
 import { SetupBanner } from "@/components/SetupBanner";
 import type { FleetMode } from "./FleetToggles";
@@ -22,17 +23,12 @@ function StatusDot({ ready }: { ready: boolean }) {
 export function StatusPanel() {
   const [status, setStatus] = useState<FleetStatus | null>(null);
 
-  useEffect(() => {
-    function load() {
-      fetch("/api/fleet-status")
-        .then((res) => res.json())
-        .then(setStatus)
-        .catch(() => {});
-    }
-    load();
-    const interval = setInterval(load, 4000);
-    return () => clearInterval(interval);
-  }, []);
+  usePolling(() => {
+    fetch("/api/fleet-status")
+      .then((res) => res.json())
+      .then(setStatus)
+      .catch(() => {});
+  }, 4000);
 
   return (
     <div className="w-full max-w-md space-y-6 text-left">

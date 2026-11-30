@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { usePolling } from "@/components/usePolling";
 
 type LogTail = { file: string | null; lines: string[] };
 
@@ -7,18 +8,12 @@ export function LogPanel() {
   const [tail, setTail] = useState<LogTail | null>(null);
   const preRef = useRef<HTMLPreElement>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    function load() {
-      fetch("/api/logs?lines=150")
-        .then((res) => res.json())
-        .then(setTail)
-        .catch(() => {});
-    }
-    load();
-    const interval = setInterval(load, 3000);
-    return () => clearInterval(interval);
-  }, [open]);
+  usePolling(() => {
+    fetch("/api/logs?lines=150")
+      .then((res) => res.json())
+      .then(setTail)
+      .catch(() => {});
+  }, 3000, { enabled: open });
 
   useEffect(() => {
     if (preRef.current) {

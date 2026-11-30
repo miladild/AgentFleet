@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CopyCommand, announceFleetChanged } from "./setupApi";
+import { usePolling } from "./usePolling";
 import {
   addressLabel,
   anyJobActive,
@@ -131,11 +132,7 @@ export function OllamaVersions() {
   }, [load, loadJobs]);
 
   const active = anyJobActive(jobs);
-  useEffect(() => {
-    if (!active) return;
-    const timer = setInterval(() => void loadJobs(), 1500);
-    return () => clearInterval(timer);
-  }, [active, loadJobs]);
+  usePolling(() => void loadJobs(), 1500, { enabled: active, immediate: false });
 
   // When the last running update ends, read the versions again: the row shows the version the machine really reports.
   useEffect(() => {

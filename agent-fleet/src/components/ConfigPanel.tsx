@@ -9,6 +9,7 @@ import { SandboxSettings } from "./SandboxSettings";
 import { SetupSettings } from "./SetupSettings";
 import { ToolsSettings } from "./ToolsSettings";
 import { DownloadButton,announceFleetChanged } from "./setupApi";
+import { usePolling } from "./usePolling";
 import { nodesForSave } from "./visionPresentation";
 import { type FeedbackCount,type FetchedModel,type FleetConfigData,type FleetConfigNode,type NodeStatus,type Tab } from "./config/configTypes";
 import { MachineCard } from "./config/MachineCard";
@@ -62,12 +63,7 @@ export function ConfigPanel() {
       .catch(() => {});
   }, []);
 
-  useEffect(() => {
-    if (!open) return;
-    loadStatus();
-    const timer = setInterval(loadStatus, 5000);
-    return () => clearInterval(timer);
-  }, [open, loadStatus]);
+  usePolling(loadStatus, 5000, { enabled: open });
 
   useEffect(() => {
     if (!open) return;
