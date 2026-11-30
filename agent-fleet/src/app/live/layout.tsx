@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { JetBrains_Mono } from "next/font/google";
-import { ApprovalPrompts } from "@/components/ApprovalPrompts";
+import { ApprovalPrompts } from "@/components/approvals/ApprovalPrompts";
 import "../globals.css";
 import "@/components/live/live.css";
 

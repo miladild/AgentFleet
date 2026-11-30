@@ -5,12 +5,12 @@ import { CommandTools } from "./CommandTools";
 import { type CommandToolConfig, type CommandToolStatus } from "./commandToolModel";
 import { McpImportPanel } from "./McpImportPanel";
 import { type CatalogEntry, type McpServerConfig, parsePastedServers } from "./mcpCatalog";
-import { BuiltInTools } from "./tools/BuiltInTools";
-import { McpCatalogTab } from "./tools/McpCatalogTab";
-import { McpCustomTab } from "./tools/McpCustomTab";
-import { McpPasteTab } from "./tools/McpPasteTab";
-import { McpServerList } from "./tools/McpServerList";
-import { EMPTY_FORM, NAME_PATTERN, formPlaceholders, formToServer, serverToForm, type Form, type McpStatus, type Prerequisites, type TestResult, type ToolConfig } from "./tools/toolsForm";
+import { BuiltInTools } from "./BuiltInTools";
+import { McpCatalogTab } from "./McpCatalogTab";
+import { McpCustomTab } from "./McpCustomTab";
+import { McpPasteTab } from "./McpPasteTab";
+import { McpServerList } from "./McpServerList";
+import { EMPTY_FORM, NAME_PATTERN, formPlaceholders, formToServer, serverToForm, type Form, type McpStatus, type Prerequisites, type TestResult, type ToolConfig } from "./toolsForm";
 
 type Props = {
   servers: Record<string, McpServerConfig>;

@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { fitResultStatus, fitStaleReason, fitStartBody, fitStartNeedsConfirmation, formatFitLine, formatFitSize, type FitLatestResult, type FitSizeResult } from "./fitPresentation";
 import { formatWorkLine, type WorkScorecards } from "./workPresentation";
-import { getJson } from "./apiClient";
-import { usePolling } from "./usePolling";
+import { getJson } from "../shared/apiClient";
+import { usePolling } from "../shared/usePolling";
 
 const CONTEXTS = [12288, 16384, 24576, 32768];
 

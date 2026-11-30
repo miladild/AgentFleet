@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
-import { ToolTry } from "../ToolTry";
-import { describeServer, type McpServerConfig } from "../mcpCatalog";
+import { ToolTry } from "./ToolTry";
+import { describeServer, type McpServerConfig } from "./mcpCatalog";
 import type { McpStatus, ToolConfig } from "./toolsForm";
 
 function StatusBadge({ server, status }: { server: McpServerConfig; status?: McpStatus }) {

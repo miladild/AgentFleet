@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { getJson } from "./apiClient";
+import { getJson } from "../shared/apiClient";
 
 type ModelPull = {
   id: string;

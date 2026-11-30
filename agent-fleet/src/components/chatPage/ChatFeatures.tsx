@@ -3,7 +3,7 @@
 import { useAgentContext, useConfigureSuggestions, useFrontendTool } from "@copilotkit/react-core/v2";
 import { z } from "zod";
 import { setProjectFolder, useProjectFolder } from "./projectFolder";
-import { openConfig } from "./setupApi";
+import { openConfig } from "../setup/setupApi";
 
 const TABS = ["setup", "machines", "tools", "sandbox", "routing", "history"] as const;
 

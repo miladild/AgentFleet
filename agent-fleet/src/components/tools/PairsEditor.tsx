@@ -1,4 +1,4 @@
-import { looksLikeInlineSecret } from "../mcpCatalog";
+import { looksLikeInlineSecret } from "./mcpCatalog";
 import type { Pair } from "./toolsForm";
 
 export function PairsEditor({ label, hint, pairs, onChange }: { label: string; hint: string; pairs: Pair[]; onChange: (pairs: Pair[]) => void }) {

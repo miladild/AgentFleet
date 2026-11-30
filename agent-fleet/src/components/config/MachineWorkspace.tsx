@@ -1,4 +1,4 @@
-import { CopyCommand } from "../setupApi";
+import { CopyCommand } from "../setup/setupApi";
 import type { FleetConfigNode } from "./configTypes";
 
 /** A machine's worker-side plan workspace: the switch, the account and key setup steps, and the fields for signing in. */

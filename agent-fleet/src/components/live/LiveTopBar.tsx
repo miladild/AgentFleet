@@ -1,6 +1,6 @@
 import { useEffect,useState } from "react";
 import { type LiveNode,type LivePlan } from "./useLiveFeed";
-import { statusTone } from "../visionPresentation";
+import { statusTone } from "../shared/visionPresentation";
 import { duration } from "./liveHelpers";
 import { type Stage } from "./pipelineLayout";
 import { usePlanAction } from "./liveActions";

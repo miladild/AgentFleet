@@ -1,7 +1,7 @@
 import { useMemo } from "react";
-import { type PlanStep } from "../PlanCard";
+import { type PlanStep } from "../plan/PlanCard";
 import { type LiveNode,type LogLine,type StepActivity } from "./useLiveFeed";
-import { statusTone } from "../visionPresentation";
+import { statusTone } from "../shared/visionPresentation";
 
 export function Machines({
   nodes,

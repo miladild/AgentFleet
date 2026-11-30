@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { getJson } from "./apiClient";
+import { getJson } from "../shared/apiClient";
 import { announceFleetChanged } from "./setupApi";
 import {
   lastRunLine,

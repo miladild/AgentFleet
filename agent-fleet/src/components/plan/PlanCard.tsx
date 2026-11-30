@@ -4,17 +4,17 @@ import { useState } from "react";
 import { useAgent } from "@copilotkit/react-core/v2";
 import { MermaidDiagram } from "./MermaidDiagram";
 import { planEvidenceClass, planEvidenceLabel } from "./planEvidence";
-import { PlanActionButtons } from "./plan/PlanActionButtons";
-import { PlanChoiceSelects } from "./plan/PlanChoiceSelects";
-import { PlanSteps } from "./plan/PlanSteps";
-import { RequirementsSection, Section } from "./plan/PlanSections";
-import { RunLog } from "./plan/RunLog";
-import type { Plan } from "./plan/planModel";
-import { STATUS_LABEL } from "./plan/planPresentation";
-import { usePlan } from "./plan/usePlan";
+import { PlanActionButtons } from "./PlanActionButtons";
+import { PlanChoiceSelects } from "./PlanChoiceSelects";
+import { PlanSteps } from "./PlanSteps";
+import { RequirementsSection, Section } from "./PlanSections";
+import { RunLog } from "./RunLog";
+import type { Plan } from "./planModel";
+import { STATUS_LABEL } from "./planPresentation";
+import { usePlan } from "./usePlan";
 
-export type { Plan, PlanRunEvent, PlanStep } from "./plan/planModel";
-export { waitingOn } from "./plan/planModel";
+export type { Plan, PlanRunEvent, PlanStep } from "./planModel";
+export { waitingOn } from "./planModel";
 
 /** A plan as the user sees it: goal, assumptions, diagram, and steps with live status, plus
  * the approve and reject buttons that unlock the agent's write tools. */

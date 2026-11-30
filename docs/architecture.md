@@ -68,14 +68,19 @@ folders hold everything else. File names on this page are given without their fo
 | Folder | What is in it |
 |---|---|
 | `src/app/` | `(chat)/page.tsx` (the chat page), `live/` (the live plan view) and `api/` (proxy routes to the backend) |
-| `src/components/` | The top-level panels, such as `PlansPanel.tsx`, `ContextPanel.tsx` and `ConfigPanel.tsx` |
-| `src/components/chatPage/` | The chat page's sidebar, toggles, status, log and help panels |
+| `src/components/` | No files directly in this folder; the panels and helpers are grouped in the folders below |
+| `src/components/shared/` | Helpers used across panels: the API client, the polling hook and loop, and the vision presentation |
+| `src/components/chatPage/` | The chat page's sidebar, toggles, status, log, help and session panels, and the attachment and project-folder controls |
 | `src/components/toolRenderers/` | How each tool call looks in the chat |
-| `src/components/plan/` | The plan card: steps, action buttons, run log and the plan model |
+| `src/components/plan/` | The plans: the plan card, the plans panel and dialog, notifications, steps, action buttons, run log and the plan model |
 | `src/components/live/` | The live view: pipeline, machines, planning feed and log |
-| `src/components/config/` | The Config panel's machine cards, the add-machine flow and its API helpers |
-| `src/components/contextPanel/` | The sections of the Context panel |
-| `src/components/tools/` | The Config panel's built-in tools and MCP server tabs |
+| `src/components/approvals/` | The approval prompts, the approval settings and their presentation helpers |
+| `src/components/config/` | The Config panel and its machine cards, the add-machine flow and its API helpers |
+| `src/components/contextPanel/` | The Context panel and its sections |
+| `src/components/tools/` | The tools settings: the built-in tools, MCP server tabs and command tools |
+| `src/components/sandbox/` | The sandbox settings, its SSH fields and its test result |
+| `src/components/models/` | The models tab, its import forms and lists, and the fit probe |
+| `src/components/setup/` | The setup banner and settings, this-computer setup, Ollama versions and the weekly probe settings |
 
 ## Where the VS Code extension code is
 

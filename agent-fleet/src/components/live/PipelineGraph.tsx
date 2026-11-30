@@ -1,5 +1,5 @@
 import { memo,useEffect,useLayoutEffect,useMemo,useRef,useState } from "react";
-import { waitingOn,type PlanStep } from "../PlanCard";
+import { waitingOn,type PlanStep } from "../plan/PlanCard";
 import { RUNG_NAME,type StepActivity } from "./useLiveFeed";
 import { type Why } from "./why";
 import { GLYPH,NO_SIBLINGS,TierMeter } from "./liveHelpers";

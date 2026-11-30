@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { openConfig, type SetupReport } from "./setupApi";
-import { usePolling } from "./usePolling";
+import { usePolling } from "../shared/usePolling";
 
 /**
  * Shown above the chat list when the fleet is not ready to answer yet, or on its very first run: says what is

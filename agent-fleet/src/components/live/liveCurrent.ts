@@ -1,7 +1,7 @@
 import { useEffect,useState } from "react";
 import { type LivePlan } from "./useLiveFeed";
-import { getJson } from "../apiClient";
-import { usePolling } from "../usePolling";
+import { getJson } from "../shared/apiClient";
+import { usePolling } from "../shared/usePolling";
 
 export type LiveCurrent =
   | { kind: "plan"; planId: string; status: string; title: string; contextId: string | null }

@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useAgent } from "@copilotkit/react-core/v2";
-import { DeliveriesSection, FilesSection, TimelineSection } from "./contextPanel/ContextSections";
-import { short, type Delivery, type Inspection } from "./contextPanel/contextModel";
-import { getJson } from "./apiClient";
-import { usePolling } from "./usePolling";
+import { DeliveriesSection, FilesSection, TimelineSection } from "./ContextSections";
+import { short, type Delivery, type Inspection } from "./contextModel";
+import { getJson } from "../shared/apiClient";
+import { usePolling } from "../shared/usePolling";
 
 /** The durable record of the current chat: what is pinned, what the next agent would receive, what each
  * agent actually received, the files earlier work produced (and whether they still match), and the timeline. */

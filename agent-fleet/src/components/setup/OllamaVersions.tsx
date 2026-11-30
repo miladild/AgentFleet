@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getJson } from "./apiClient";
+import { getJson } from "../shared/apiClient";
 import { CopyCommand, announceFleetChanged } from "./setupApi";
-import { usePolling } from "./usePolling";
+import { usePolling } from "../shared/usePolling";
 import {
   addressLabel,
   anyJobActive,

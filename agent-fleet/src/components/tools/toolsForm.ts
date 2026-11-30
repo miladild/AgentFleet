@@ -1,5 +1,5 @@
-import type { ToolParameter } from "../ToolTry";
-import { type McpServerConfig, catalogPlaceholders, fillPlaceholders, joinCommandLine, splitCommandLine } from "../mcpCatalog";
+import type { ToolParameter } from "./ToolTry";
+import { type McpServerConfig, catalogPlaceholders, fillPlaceholders, joinCommandLine, splitCommandLine } from "./mcpCatalog";
 
 export type ToolConfig = { enabled: boolean; description: string; source: string; parameters?: ToolParameter[] };
 

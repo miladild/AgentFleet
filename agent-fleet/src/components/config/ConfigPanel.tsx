@@ -1,22 +1,22 @@
 "use client";
 
 import { useCallback,useEffect,useState } from "react";
-import { getJson } from "./apiClient";
-import { ApprovalSettings } from "./ApprovalSettings";
-import { DEFAULT_APPROVAL_CONFIG } from "./approvalPresentation";
+import { getJson } from "../shared/apiClient";
+import { ApprovalSettings } from "../approvals/ApprovalSettings";
+import { DEFAULT_APPROVAL_CONFIG } from "../approvals/approvalPresentation";
 import { HistorySettings } from "./HistorySettings";
-import { ModelsTab } from "./ModelsTab";
-import { SandboxSettings } from "./SandboxSettings";
-import { SetupSettings } from "./SetupSettings";
-import { ToolsSettings } from "./ToolsSettings";
-import { DownloadButton,announceFleetChanged } from "./setupApi";
-import { usePolling } from "./usePolling";
-import { nodesForSave } from "./visionPresentation";
-import { type FeedbackCount,type FetchedModel,type FleetConfigData,type FleetConfigNode,type NodeStatus,type Tab } from "./config/configTypes";
-import { MachineCard } from "./config/MachineCard";
-import { AddMachine } from "./config/AddMachine";
-import { fetchModels } from "./config/configApi";
-import { ModelChips } from "./config/ModelChips";
+import { ModelsTab } from "../models/ModelsTab";
+import { SandboxSettings } from "../sandbox/SandboxSettings";
+import { SetupSettings } from "../setup/SetupSettings";
+import { ToolsSettings } from "../tools/ToolsSettings";
+import { DownloadButton,announceFleetChanged } from "../setup/setupApi";
+import { usePolling } from "../shared/usePolling";
+import { nodesForSave } from "../shared/visionPresentation";
+import { type FeedbackCount,type FetchedModel,type FleetConfigData,type FleetConfigNode,type NodeStatus,type Tab } from "./configTypes";
+import { MachineCard } from "./MachineCard";
+import { AddMachine } from "./AddMachine";
+import { fetchModels } from "./configApi";
+import { ModelChips } from "./ModelChips";
 
 /** Fleet configuration: machines, tools and routing. Everything applies when saved; nothing needs a restart. */
 export function ConfigPanel() {

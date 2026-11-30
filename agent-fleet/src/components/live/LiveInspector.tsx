@@ -1,5 +1,5 @@
 import { useEffect,useState } from "react";
-import { type PlanStep } from "../PlanCard";
+import { type PlanStep } from "../plan/PlanCard";
 import { RUNG_NAME,type LiveNode,type LivePlan,type LogLine,type StepActivity } from "./useLiveFeed";
 import { type Why } from "./why";
 import { TierMeter,hhmmss } from "./liveHelpers";

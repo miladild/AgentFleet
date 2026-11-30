@@ -1,10 +1,10 @@
 "use client";
 
-import { ChatFeatures } from "@/components/ChatFeatures";
-import { ConfigPanel } from "@/components/ConfigPanel";
-import { ContextPanel } from "@/components/ContextPanel";
-import { PlansPanel } from "@/components/PlansPanel";
-import { ToolRenderers } from "@/components/ToolRenderers";
+import { ChatFeatures } from "@/components/chatPage/ChatFeatures";
+import { ConfigPanel } from "@/components/config/ConfigPanel";
+import { ContextPanel } from "@/components/contextPanel/ContextPanel";
+import { PlansPanel } from "@/components/plan/PlansPanel";
+import { ToolRenderers } from "@/components/toolRenderers/ToolRenderers";
 import { FleetSidebar } from "@/components/chatPage/FleetSidebar";
 import { HelpPanel } from "@/components/chatPage/HelpPanel";
 import { LogPanel } from "@/components/chatPage/LogPanel";

@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
-import { ToolTry } from "../ToolTry";
-import type { McpServerConfig } from "../mcpCatalog";
+import { ToolTry } from "./ToolTry";
+import type { McpServerConfig } from "./mcpCatalog";
 import type { SaveToolsSettings, ToolConfig } from "./toolsForm";
 
 export function BuiltInTools({

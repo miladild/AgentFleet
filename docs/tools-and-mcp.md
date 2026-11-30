@@ -232,7 +232,7 @@ backend:
 3. Wrap it with `AIFunctionFactory.Create(...)` in the matching `BuiltInTools.*.cs` file (for example
    `BuiltInTools.Workspace.cs`), and add it to the `builtInTools` list in `BuiltInTools.cs`.
 4. Say when to use it in the agent's instructions (in `Program.cs`), and add it to the plan-mode rules if it changes anything.
-5. Optionally add a renderer in `src/components/toolRenderers/`, register it in `src/components/ToolRenderers.tsx`, and add
+5. Optionally add a renderer in `src/components/toolRenderers/`, register it in `src/components/toolRenderers/ToolRenderers.tsx`, and add
    tests in `agent.Tests`.
 
 Two things trip people up with local models. A parameter that is optional needs a default (`= null`), or the model is

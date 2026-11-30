@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { usePolling } from "@/components/usePolling";
+import { usePolling } from "@/components/shared/usePolling";
 
 type LogTail = { file: string | null; lines: string[] };
 

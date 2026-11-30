@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { mergeNotifications, rememberDismissed } from "./planNotifications";
-import { usePolling } from "./usePolling";
+import { usePolling } from "../shared/usePolling";
 import { PlanNotificationBell } from "./PlanNotificationBell";
 import { PlansDialog } from "./PlansDialog";
 import {

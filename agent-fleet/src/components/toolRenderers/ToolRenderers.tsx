@@ -1,11 +1,11 @@
 "use client";
 
 import { useDefaultRenderTool } from "@copilotkit/react-core/v2";
-import { useCommandToolRenderers } from "./toolRenderers/useCommandToolRenderers";
-import { useFileMoveAndDeleteRenderers } from "./toolRenderers/useFileMoveAndDeleteRenderers";
-import { useFileToolRenderers } from "./toolRenderers/useFileToolRenderers";
-import { usePlanToolRenderers } from "./toolRenderers/usePlanToolRenderers";
-import { CodeBlock, ToolFrame } from "./toolRenderers/ToolFrame";
+import { useCommandToolRenderers } from "./useCommandToolRenderers";
+import { useFileMoveAndDeleteRenderers } from "./useFileMoveAndDeleteRenderers";
+import { useFileToolRenderers } from "./useFileToolRenderers";
+import { usePlanToolRenderers } from "./usePlanToolRenderers";
+import { CodeBlock, ToolFrame } from "./ToolFrame";
 
 /** Registers renderers for the fleet's tools, replacing plain prose descriptions
  * with a small code-block-style view (path/language header, output or new content

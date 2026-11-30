@@ -1,4 +1,4 @@
-import { formatSetupFitSummary, type FitLatestResult } from "./fitPresentation";
+import { formatSetupFitSummary, type FitLatestResult } from "../models/fitPresentation";
 import { DownloadButton, type SetupReport } from "./setupApi";
 import { tagged, type NodeLite } from "./setupModel";
 

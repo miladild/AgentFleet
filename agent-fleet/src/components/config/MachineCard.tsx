@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { DownloadButton } from "../setupApi";
-import { FitProbe } from "../FitProbe";
-import { formatFitSize } from "../fitPresentation";
-import { TURNED_OFF_HINT, roleOf, statusTone, withRole, type StatusTone } from "../visionPresentation";
+import { DownloadButton } from "../setup/setupApi";
+import { FitProbe } from "../models/FitProbe";
+import { formatFitSize } from "../models/fitPresentation";
+import { TURNED_OFF_HINT, roleOf, statusTone, withRole, type StatusTone } from "../shared/visionPresentation";
 import { type FeedbackCount, type FetchedModel, type FleetConfigNode, type NodeStatus } from "./configTypes";
 import { fetchModels, normalizeNodeAddress } from "./configApi";
 import { NODE_ROLES, unreachableHint } from "./configConstants";

@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { getJson } from "./apiClient";
+import { getJson } from "../shared/apiClient";
 import { announceFleetChanged, type SetupReport } from "./setupApi";
-import type { FitLatestResult } from "./fitPresentation";
+import type { FitLatestResult } from "../models/fitPresentation";
 import type { WeeklyProbeConfig } from "./weeklyPresentation";
 import { OllamaVersions } from "./OllamaVersions";
 import { WeeklyProbeSettings } from "./WeeklyProbeSettings";

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useAgent, UseAgentUpdate } from "@copilotkit/react-core/v2";
-import { usePolling } from "./usePolling";
+import { usePolling } from "../shared/usePolling";
 
 type SessionSummary = {
   id: string;

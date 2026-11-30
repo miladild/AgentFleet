@@ -3,8 +3,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { labPathAllowed } from "../app/api/lab/labPaths.ts";
-import { MAX_LAB_BODY_BYTES, readLabBody } from "../app/api/lab/labBody.ts";
+import { labPathAllowed } from "../../app/api/lab/labPaths.ts";
+import { MAX_LAB_BODY_BYTES, readLabBody } from "../../app/api/lab/labBody.ts";
 
 const id = "0123456789abcdef0123456789abcdef";
 const megabyte = 1024 * 1024;

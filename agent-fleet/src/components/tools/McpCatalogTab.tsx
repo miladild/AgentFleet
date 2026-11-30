@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from "react";
-import { CATALOG_CATEGORIES, MCP_CATALOG, describeServer, type CatalogEntry, type McpServerConfig } from "../mcpCatalog";
+import { CATALOG_CATEGORIES, MCP_CATALOG, describeServer, type CatalogEntry, type McpServerConfig } from "./mcpCatalog";
 import { missingHint, type Prerequisites } from "./toolsForm";
 
 export function McpCatalogTab({

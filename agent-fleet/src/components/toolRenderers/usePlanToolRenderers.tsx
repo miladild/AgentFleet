@@ -1,6 +1,6 @@
 import { useRenderTool } from "@copilotkit/react-core/v2";
 import { z } from "zod";
-import { PlanCard } from "../PlanCard";
+import { PlanCard } from "../plan/PlanCard";
 import { ToolFrame } from "./ToolFrame";
 
 const PLAN_MARKER = /\[plan:([0-9a-f]{32})\]/;

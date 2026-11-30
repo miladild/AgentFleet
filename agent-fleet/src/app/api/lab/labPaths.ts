@@ -1,6 +1,6 @@
 /**
  * The backend paths under /api/lab that the web UI may reach through its own proxy route. Anything else is refused there,
- * so the browser cannot use the proxy to reach the rest of the backend. src/components/labProxyPaths.test.mjs reads every
+ * so the browser cannot use the proxy to reach the rest of the backend. src/components/models/labProxyPaths.test.mjs reads every
  * /api/lab path the UI calls and checks it is allowed here, so a call added to the UI cannot be forgotten.
  */
 const HEX = "[0-9a-f]{32}";

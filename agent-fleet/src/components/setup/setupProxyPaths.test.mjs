@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { setupPathAllowed } from "../app/api/setup/setupPaths.ts";
+import { setupPathAllowed } from "../../app/api/setup/setupPaths.ts";
 
 const id = "0123456789abcdef";
 

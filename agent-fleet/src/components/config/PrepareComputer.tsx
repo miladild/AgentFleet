@@ -1,5 +1,5 @@
 import { useEffect,useState } from "react";
-import { CopyCommand,type HubInfo } from "../setupApi";
+import { CopyCommand,type HubInfo } from "../setup/setupApi";
 
 /** How to get another computer ready: the worker scripts with this hub's address filled in, or the same by hand. */
 export function PrepareComputer() {

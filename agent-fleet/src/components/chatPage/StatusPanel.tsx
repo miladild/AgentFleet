@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { ProjectFolderBar } from "@/components/ProjectFolderBar";
-import { usePolling } from "@/components/usePolling";
-import { SessionPanel } from "@/components/SessionPanel";
-import { SetupBanner } from "@/components/SetupBanner";
+import { ProjectFolderBar } from "@/components/chatPage/ProjectFolderBar";
+import { usePolling } from "@/components/shared/usePolling";
+import { SessionPanel } from "@/components/chatPage/SessionPanel";
+import { SetupBanner } from "@/components/setup/SetupBanner";
 import type { FleetMode } from "./FleetToggles";
 
 type FleetStatus = {

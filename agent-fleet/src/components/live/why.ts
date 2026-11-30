@@ -1,4 +1,4 @@
-import type { PlanStep } from "../PlanCard";
+import type { PlanStep } from "../plan/PlanCard";
 import type { LivePlan } from "./useLiveFeed";
 
 /** Why a step failed, in a few words, and what the user can do about it. */

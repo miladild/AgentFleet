@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { DownloadButton } from "../setupApi";
-import { roleOf,withRole } from "../visionPresentation";
+import { DownloadButton } from "../setup/setupApi";
+import { roleOf,withRole } from "../shared/visionPresentation";
 import { type FetchedModel,type FleetConfigNode } from "./configTypes";
 import { fetchModels,normalizeNodeAddress } from "./configApi";
 import { NAME_PATTERN,NODE_ROLES,unreachableHint } from "./configConstants";

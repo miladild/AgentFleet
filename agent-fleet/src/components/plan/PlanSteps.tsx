@@ -1,4 +1,4 @@
-import { planEvidenceClass, planEvidenceLabel } from "../planEvidence";
+import { planEvidenceClass, planEvidenceLabel } from "./planEvidence";
 import { needsOtherThanChain, waitingOn, type Plan } from "./planModel";
 import { STEP_ICON } from "./planPresentation";
 

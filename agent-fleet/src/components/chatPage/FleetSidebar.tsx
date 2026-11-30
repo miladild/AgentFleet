@@ -1,6 +1,6 @@
 import { CopilotSidebar, useAgent } from "@copilotkit/react-core/v2";
-import { AttachmentMenuButton } from "@/components/AttachmentMenuButton";
-import { useProjectFolder } from "@/components/projectFolder";
+import { AttachmentMenuButton } from "@/components/chatPage/AttachmentMenuButton";
+import { useProjectFolder } from "@/components/chatPage/projectFolder";
 
 type ChatMessageLike = { id: string; content?: unknown };
 

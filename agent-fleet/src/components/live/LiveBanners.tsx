@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { waitingOn } from "../PlanCard";
+import { waitingOn } from "../plan/PlanCard";
 import { type LivePlan } from "./useLiveFeed";
 import { blockOf,stepFailures } from "./why";
 import { usePlanAction } from "./liveActions";

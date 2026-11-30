@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 import { CopilotKit } from "@copilotkit/react-core/v2";
-import { ApprovalPrompts } from "@/components/ApprovalPrompts";
+import { ApprovalPrompts } from "@/components/approvals/ApprovalPrompts";
 import "../globals.css";
 import "@copilotkit/react-core/v2/styles.css";
 

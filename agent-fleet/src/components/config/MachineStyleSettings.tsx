@@ -1,4 +1,4 @@
-import { VISION_MODES, effectiveVisionMode, normalizeVisionMode } from "../visionPresentation";
+import { VISION_MODES, effectiveVisionMode, normalizeVisionMode } from "../shared/visionPresentation";
 import { STYLE_LEVELS } from "./configConstants";
 import type { FleetConfigNode } from "./configTypes";
 

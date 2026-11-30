@@ -1,8 +1,8 @@
-import type { McpServerConfig } from "../mcpCatalog";
-import { type ApprovalLevel } from "../approvalPresentation";
+import type { McpServerConfig } from "../tools/mcpCatalog";
+import { type ApprovalLevel } from "../approvals/approvalPresentation";
 import { type McpStatus,type ToolConfig } from "../tools/toolsForm";
-import type { CommandToolConfig,CommandToolStatus } from "../commandToolModel";
-import type { WeeklyProbeConfig } from "../weeklyPresentation";
+import type { CommandToolConfig,CommandToolStatus } from "../tools/commandToolModel";
+import type { WeeklyProbeConfig } from "../setup/weeklyPresentation";
 
 export type FleetConfigNode = {
   name: string;

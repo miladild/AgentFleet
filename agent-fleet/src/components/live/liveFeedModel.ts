@@ -1,4 +1,4 @@
-import type { Plan, PlanRunEvent } from "../PlanCard";
+import type { Plan, PlanRunEvent } from "../plan/PlanCard";
 import { failureLine } from "./why";
 
 export type LiveEvent = {

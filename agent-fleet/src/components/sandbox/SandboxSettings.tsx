@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { announceFleetChanged } from "./setupApi";
+import { announceFleetChanged } from "../setup/setupApi";
 import { SandboxSshFields } from "./SandboxSshFields";
 import { SandboxTestResult } from "./SandboxTestResult";
 import { MODES, button, input, toConfig, toForm, type Form, type SandboxPayload, type TestResult } from "./sandboxSettingsModel";

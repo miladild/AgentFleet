@@ -1,5 +1,5 @@
-import type { PlanEvidence } from "../planEvidence";
-import type { PlanRequirement } from "../planRequirements";
+import type { PlanEvidence } from "./planEvidence";
+import type { PlanRequirement } from "./planRequirements";
 
 export type PlanStep = {
   id: number;

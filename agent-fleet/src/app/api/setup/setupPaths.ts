@@ -1,6 +1,6 @@
 /**
  * The backend paths under /api/setup that the web UI may reach through its own proxy route. Anything else is refused
- * there, so the browser cannot use the proxy to reach the rest of the backend. src/components/setupProxyPaths.test.mjs reads
+ * there, so the browser cannot use the proxy to reach the rest of the backend. src/components/setup/setupProxyPaths.test.mjs reads
  * every /api/setup path the UI calls and checks it is allowed here, so a call added to the UI cannot be forgotten.
  */
 const ALLOWED =

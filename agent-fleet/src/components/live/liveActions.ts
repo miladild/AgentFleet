@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { type PlanStep } from "../PlanCard";
+import { type PlanStep } from "../plan/PlanCard";
 
 /** approve, reject, stop, retry or skip a step, with the confirmation each needs; true while one is on its way. */
 export function usePlanAction(planId: string) {
