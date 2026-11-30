@@ -49,8 +49,25 @@ folders hold everything else. File names on this page are given without their fo
 | Folder | What is in it |
 |---|---|
 | `Api/` | HTTP routes, one file per group, and the request guard |
-| `Planning/` | Plans: the model, the store, the planning tools and the review before approval |
+| `Planning/` | Plan mode services, plan notices and the IP address policy; the rest of planning is in the folders below |
+| `Planning/Domain/` | The plan model: steps, the step graph, failures and requirements coverage |
+| `Planning/Storage/` | Saving plans and step baselines to disk, and their scheduling and step control |
+| `Planning/PlanTools/` | The planning tools: arguments, completion, git queries, review, snapshots and running a step |
+| `Planning/Proposing/` | Proposing a plan: the planning gate, plan review, existing tests, project documents and the diagram check |
+| `Planning/Prompts/` | The prompts and context packet given to a model for a plan step |
 | `Planning/Runner/` | `PlanRunner`, one class in several files, each named for what it handles |
+| `Planning/Runner/Run/` | The plan queue and the run lifecycle and harness |
+| `Planning/Runner/Steps/` | A step's rounds, conversation, ladder, end and stuck-step guard |
+| `Planning/Runner/Attempts/` | One model attempt at a step: its files, its output, rewrites, stalls and tool policy |
+| `Planning/Runner/Verification/` | The checks run after a step's edits: typecheck, test first and fail first, healing and blocking |
+| `Planning/Runner/Acceptance/` | Accepting a step's work: unlisted and untouched files, debug output, regression and review |
+| `Planning/Runner/Rulings/` | Disputes over failing tests and the rulings made on them |
+| `Planning/Runner/Routing/` | Choosing and reconnecting the machine that runs a step |
+| `Planning/Runner/Recovery/` | Carrying on a step that was interrupted |
+| `Planning/Runner/Parallel/` | Running the steps of one parallel group side by side |
+| `Planning/Runner/Parking/` | Parking a step that cannot be finished |
+| `Planning/Runner/StartingState/` | A step's starting state: its files, baselines and the project fingerprint |
+| `Planning/Runner/RunLog/` | The run-log scope and events of one step round |
 | `Planning/Checks/` | Judging a step's check: guards, hints and the check run after each edit |
 | `Planning/Repair/` | Repairing a failing step: the ladder, test rulings and whole-file rewrites |
 | `Workspace/` | A step's project copy on a worker machine |
