@@ -9,7 +9,7 @@ public sealed partial class PlanRunnerTests
 
     private static string CodeWrongDetail() =>
         "The check failed 2 rounds in a row on tests the step wrote (tests/LimitTests.cs). The ruler (worker-b) found the test right: Close the server."
-        + PlanRunner.RulingNoteMarker
+        + TestRulingCoordinator.RulingNoteMarker
         + "An independent model read the failing test this step wrote and found it right, so the code must change: " + CarriedParagraph;
 
     private void RulingEvent(string planId, int stepId, string verdict, string? detail = null) =>
@@ -25,10 +25,7 @@ public sealed partial class PlanRunnerTests
         {
             var setup = DisputePlan(project, StepWithItsOwnTest());
             seed(setup.Plan);
-            var fake = WritesItsOwnTest(project, new RulingBudget(0, _ => new StepAgentReply("", 0, false)));
-            PlanRunner runner = OwnTestRunner(new RulingAgent(fake), new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], [])),
-                setup.Options, setup.Health, _ => string.Empty);
-            return runner.CarriedRulingNote(setup.Plan.Id, 1);
+            return TestRulingCoordinator.CarriedRulingNote(Store, setup.Plan.Id, 1);
         }
         finally { FailFirstTests.DeleteTree(project); }
     }
@@ -175,7 +172,7 @@ public sealed partial class PlanRunnerTests
                 .RunPlanAsync(setup.Plan.Id, default).WaitAsync(DisputeTimeLimit);
 
             PlanRunEvent ruling = Assert.Single(Store.Get(setup.Plan.Id)!.Events!, e => e.Kind == RunEventKind.TestRuling);
-            Assert.Contains(PlanRunner.RulingNoteMarker + "An independent model read the failing test this step wrote and found it right, so the code must change: The limit must refuse zero",
+            Assert.Contains(TestRulingCoordinator.RulingNoteMarker + "An independent model read the failing test this step wrote and found it right, so the code must change: The limit must refuse zero",
                 ruling.Detail, StringComparison.Ordinal);
         }
         finally { FailFirstTests.DeleteTree(project); }

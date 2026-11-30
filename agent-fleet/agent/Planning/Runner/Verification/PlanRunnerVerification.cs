@@ -5,10 +5,6 @@ namespace AgentFleet;
 // Whether a passed check proves anything, and what a round changed.
 internal sealed partial class PlanRunner
 {
-    // A package manager's lock file or a build cache rewritten as a side effect is not progress on the step.
-    private IReadOnlyList<string> MeaningfulFiles(PlanRecord plan, PlanStep step, IEnumerable<string> changedFiles) =>
-        changedFiles.Where(file => !RepairLadder.IsNotProgress(file) || StepNames(plan, step, file)).ToArray();
-
     private const string UnverifiedNoChange = "no-change";
 
     private const string UnverifiedNoTest = "no-test";
@@ -36,7 +32,7 @@ internal sealed partial class PlanRunner
             return null;
         }
 
-        IReadOnlyList<string> meaningful = MeaningfulFiles(plan, step, changedFiles);
+        IReadOnlyList<string> meaningful = IndependentReviewers.MeaningfulFiles(plan, step, changedFiles);
         PlanRunEvent[] earlier = (_store.Get(plan.Id)?.Events ?? [])
             .Where(runEvent => runEvent.StepId == step.Id && runEvent.Kind == RunEventKind.RoundClassified).ToArray();
 
@@ -46,7 +42,7 @@ internal sealed partial class PlanRunner
         // before a retry) may have made the changes that this round's check now passes on.
         bool edited = model.EditToolCalled || (model.WorkBefore is not null && meaningful.Count > 0) ||
                       earlier.Any(runEvent => runEvent.EditToolCalled == true ||
-                          (runEvent.ChangedFiles is { } files ? MeaningfulFiles(plan, step, files).Count > 0 : (runEvent.FilesChanged ?? 0) > 0));
+                          (runEvent.ChangedFiles is { } files ? IndependentReviewers.MeaningfulFiles(plan, step, files).Count > 0 : (runEvent.FilesChanged ?? 0) > 0));
         if (!edited && !(model.WorkBefore is null && model.ToolCalls > 0))
         {
             return UnverifiedNoChange;
@@ -57,7 +53,7 @@ internal sealed partial class PlanRunner
         {
             bool testChanged = meaningful
                 .Concat(earlier.SelectMany(runEvent => runEvent.ChangedFiles ?? []))
-                .Any(file => TestPaths.IsTestPath(file) && StepNames(plan, step, file));
+                .Any(file => TestPaths.IsTestPath(file) && IndependentReviewers.StepNames(plan, step, file));
             if (!testChanged)
             {
                 return UnverifiedNoTest;
@@ -91,7 +87,7 @@ internal sealed partial class PlanRunner
         int? round = null,
         int? durationSeconds = null)
     {
-        IReadOnlyList<string> meaningful = MeaningfulFiles(plan, step, changedFiles);
+        IReadOnlyList<string> meaningful = IndependentReviewers.MeaningfulFiles(plan, step, changedFiles);
         int filesChanged = meaningful.Count;
         PlanRecord current = _store.Get(plan.Id) ?? plan;
         FailureRound[] history = (current.Events ?? [])

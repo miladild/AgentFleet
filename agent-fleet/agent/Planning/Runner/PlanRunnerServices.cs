@@ -35,4 +35,8 @@ internal sealed record PlanRunnerServices
 
     /// <summary>The machine set to write the tests of a tests step, read each time it is needed. Null means no choice.</summary>
     public Func<string?>? TestWriterNode { get; init; }
+
+    /// <summary>Whether a step may use the hub for a rescue: its recovery scope allows it, and the hub mode, when one is set, is Aggressive.</summary>
+    internal bool AllowsHubRescue(PlanRecord plan, PlanStep step) =>
+        PlanRecoveryScope.AllowsHubRescue(plan, step) && (Mode is null || Mode.Mode == FleetMode.Aggressive);
 }

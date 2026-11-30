@@ -37,7 +37,7 @@ internal sealed partial class PlanRunner
             return;
         }
 
-        if (SuspectTestNames(plan, step, lastCheckOutput) is { } suspects)
+        if (_testRulings.SuspectTestNames(plan, step, lastCheckOutput) is { } suspects)
         {
             string note = $"The model says the fixed test {suspects} is wrong, and the fixed tests still fail: look at the test.";
             _parking.ParkStep(plan, step, note, "test-suspect",

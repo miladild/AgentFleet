@@ -78,7 +78,7 @@ public sealed partial class PlanRunnerTests
             PlanRunEvent ruling = Assert.Single(after.Events!, e => e.Kind == RunEventKind.TestRuling);
             Assert.Equal("TestWrong", ruling.FailureClass);
             Assert.Contains("+ " + "    public void rejects_zero() { Assert.True(true); } // CORRECTED", ruling.Detail, StringComparison.Ordinal);
-            PlanRunEvent timing = after.Events!.Where(e => e.Kind == PlanRunner.RulerTimingEvent).Last();
+            PlanRunEvent timing = after.Events!.Where(e => e.Kind == TestRulingCoordinator.RulerTimingEvent).Last();
             Assert.Contains("asked for the corrected file(s), it answered after", timing.Detail, StringComparison.Ordinal);
         }
         finally { FailFirstTests.DeleteTree(project); }
@@ -165,7 +165,7 @@ public sealed partial class PlanRunnerTests
             PlanRecord after = Store.Get(setup.Plan.Id)!;
             Assert.Equal("CodeWrong", Assert.Single(after.Events!, e => e.Kind == RunEventKind.TestRuling).FailureClass);
             // The sentence the log readers know stays first; the end of each ask follows it.
-            PlanRunEvent timing = Assert.Single(after.Events!, e => e.Kind == PlanRunner.RulerTimingEvent);
+            PlanRunEvent timing = Assert.Single(after.Events!, e => e.Kind == TestRulingCoordinator.RulerTimingEvent);
             Assert.Contains("answered after", timing.Detail, StringComparison.Ordinal);
             Assert.Contains("with 0 characters (", timing.Detail, StringComparison.Ordinal);
             Assert.Contains("asked again for the verdict alone, it answered after", timing.Detail, StringComparison.Ordinal);
@@ -193,7 +193,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal("NoVerdict", ruling.FailureClass);
             Assert.Contains("It gave no text.", ruling.Detail, StringComparison.Ordinal);
             // One ruling that ended without an answer is one unresolved ask, however many times the ruler was asked inside it.
-            Assert.Equal(1, PlanRunner.UnresolvedAsks(after.Events!));
+            Assert.Equal(1, TestRulingCoordinator.UnresolvedAsks(after.Events!));
         }
         finally { FailFirstTests.DeleteTree(project); }
     }

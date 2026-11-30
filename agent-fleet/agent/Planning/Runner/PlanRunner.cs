@@ -98,6 +98,10 @@ internal sealed partial class PlanRunner
     private readonly StuckStepGuard _stuckGuard;
     private readonly MachineAssignment _machines;
     private readonly StepAcceptance _acceptance;
+    // Chooses the independent model that reviews a step, and the files it is shown (see IndependentReviewers).
+    private readonly IndependentReviewers _reviewers;
+    // The test rulings of this runner (see TestRulingCoordinator).
+    private readonly TestRulingCoordinator _testRulings;
 
     /// <summary>
     /// The runner. <paramref name="options"/> holds its plain settings (attempt timeout, repair rounds, step clock, switches,
@@ -128,6 +132,8 @@ internal sealed partial class PlanRunner
         _logger = logger;
         _machines = new MachineAssignment(_store, _logger, _services, _clock, HubRescueAllowed, HubModeDeclineReason);
         _acceptance = new StepAcceptance(_store, _tools, _options, _logger, _baselines, new StepRoundLog(_store));
+        _reviewers = new IndependentReviewers(_services);
+        _testRulings = new TestRulingCoordinator(_store, _tools, _agent, _logger, _options, _services, _baselines, _reviewers);
     }
 
     public void Enqueue(string planId) => _queue.Enqueue(planId);

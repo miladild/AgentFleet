@@ -250,7 +250,7 @@ public sealed partial class PlanRunnerTests
             Assert.Contains("The verdict was TEST-WRONG, but no corrected file arrived", ruling.Detail, StringComparison.Ordinal);
             Assert.Contains("the reply held 2 fenced block(s) and 0 FILE line(s)", ruling.Detail, StringComparison.Ordinal);
             Assert.Contains("Nothing changes", ruling.Detail, StringComparison.Ordinal);
-            PlanRunEvent timing = after.Events!.Where(e => e.Kind == PlanRunner.RulerTimingEvent).Last();
+            PlanRunEvent timing = after.Events!.Where(e => e.Kind == TestRulingCoordinator.RulerTimingEvent).Last();
             Assert.Contains("and it held no file: the reply held 2 fenced block(s) and 0 FILE line(s).", timing.Detail, StringComparison.Ordinal);
         }
         finally { FailFirstTests.DeleteTree(project); }

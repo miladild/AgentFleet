@@ -20,8 +20,7 @@ internal sealed partial class PlanRunner
         }));
     }
 
-    private bool HubRescueAllowed(PlanRecord plan, PlanStep step) =>
-        PlanRecoveryScope.AllowsHubRescue(plan, step) && (_services.Mode is null || _services.Mode.Mode == FleetMode.Aggressive);
+    private bool HubRescueAllowed(PlanRecord plan, PlanStep step) => _services.AllowsHubRescue(plan, step);
 
     private string? HubModeDeclineReason(PlanRecord plan, PlanStep step) =>
         PlanRecoveryScope.AllowsHubRescue(plan, step) && _services.Mode?.Mode == FleetMode.Conservative
@@ -259,17 +258,6 @@ internal sealed partial class PlanRunner
         return outcome.NoOp
             ? $"the last round made no edit and changed no file{apart}"
             : $"the last round left the same failures and changed no file{apart}";
-    }
-
-    private static bool StepNames(PlanRecord plan, PlanStep step, string relative)
-    {
-        if (string.IsNullOrWhiteSpace(plan.WorkingDirectory))
-        {
-            return false;
-        }
-
-        string full = Path.GetFullPath(Path.Combine(plan.WorkingDirectory, relative.Replace('/', Path.DirectorySeparatorChar)));
-        return FleetPlanContext.DeclaredPaths(plan, step).Any(declared => FleetPlanContext.Names(declared, full));
     }
 
     /// <summary>What one round did, as the repair ladder reads it.</summary>

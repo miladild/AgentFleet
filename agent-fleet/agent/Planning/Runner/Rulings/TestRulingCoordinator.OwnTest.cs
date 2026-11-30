@@ -4,14 +4,7 @@ using System.Text.Json;
 
 namespace AgentFleet;
 
-/// <summary>
-/// A step's model may write a wrong test and then spend every round changing correct code to satisfy it: measured, two live runs
-/// of three were stopped that way, and the model said in its own words what was wrong with its test without ever changing it.
-/// When a step's check has failed for a number of rounds in a row, and every failing test is in a test file the step created and
-/// lists, a model that did not write either side rules on it, as it does on a disputed fixed test. A correction is written to the
-/// hub copy only when TestRuling.Guard accepts it, and every ruling is logged. A ruling that cannot be obtained changes nothing.
-/// </summary>
-internal sealed partial class PlanRunner
+internal sealed partial class TestRulingCoordinator
 {
     private const int MaxRulerReplyCharacters = 2000;
 
@@ -70,6 +63,13 @@ internal sealed partial class PlanRunner
         return files;
     }
 
+/// <summary>
+/// A step's model may write a wrong test and then spend every round changing correct code to satisfy it: measured, two live runs
+/// of three were stopped that way, and the model said in its own words what was wrong with its test without ever changing it.
+/// When a step's check has failed for a number of rounds in a row, and every failing test is in a test file the step created and
+/// lists, a model that did not write either side rules on it, as it does on a disputed fixed test. A correction is written to the
+/// hub copy only when TestRuling.Guard accepts it, and every ruling is logged. A ruling that cannot be obtained changes nothing.
+/// </summary>
     private async Task<TestRulingOutcome> RuleOnOwnTestAsync(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model,
         IReadOnlyList<string> changedFiles, string checkOutput, IReadOnlyList<TestFileText> ownTests, int roundsFailing, int rung, int round,
         CancellationToken cancellationToken)
@@ -78,13 +78,13 @@ internal sealed partial class PlanRunner
         PlanRunEvent[] earlierEvents = _store.StepEventsSinceRetry(plan.Id, step.Id);
         PlanRunEvent[] earlierRulings = earlierEvents.Where(runEvent => runEvent.Kind == RunEventKind.TestRuling).ToArray();
         if (earlierRulings.Any(runEvent => runEvent.FailureClass is TestWrongClass or CodeWrongClass) ||
-            CarriedRulingNote(plan.Id, step.Id) is not null ||
+            CarriedRulingNote(_store, plan.Id, step.Id) is not null ||
             UnresolvedAsks(earlierEvents) >= TestDispute.MaxUnresolvedAsks)
         {
             return NoRuling;
         }
 
-        (string reviewerTier, string? ruler, string? unavailable) = ChooseReviewer(latest, step, model);
+        (string reviewerTier, string? ruler, string? unavailable) = _reviewers.ChooseReviewer(latest, step, model);
         if (ruler is null)
         {
             RecordRuling(plan, step, attempt, tier, model, rung, round, "Unavailable",
@@ -97,7 +97,7 @@ internal sealed partial class PlanRunner
         // The test file under dispute, when there is exactly one: a lone fenced block in the reply is taken as its text.
         string? onlyPath = holding.Count == 1 ? holding[0].Path : null;
         string[] testPaths = holding.Select(file => file.Path).ToArray();
-        IReadOnlyList<TestFileText> changed = ReadFilesToReview(latest, step, changedFiles)
+        IReadOnlyList<TestFileText> changed = IndependentReviewers.ReadFilesToReview(latest, step, changedFiles)
             .Where(file => !testPaths.Contains(file.Path, StringComparer.OrdinalIgnoreCase))
             .Select(file => new TestFileText(file.Path, file.Content)).ToArray();
         string said = string.IsNullOrWhiteSpace(model.Summary) ? "(nothing)" : RunText.Cut(model.Summary.Trim(), MaxRulerReplyCharacters);

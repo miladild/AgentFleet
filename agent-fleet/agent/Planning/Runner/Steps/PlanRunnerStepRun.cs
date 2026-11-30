@@ -65,7 +65,7 @@ internal sealed partial class PlanRunner
                 earlierEvents.Count(runEvent => runEvent.Kind == RunEventKind.Waiting));
             _ladder = new StepLadder(RepairLadder.PositionFrom(earlierEvents));
             _bestFailing = RepairLadder.BestFailing(earlierEvents);
-            _rulings = new StepRulings(runner.CarriedRulingOf(plan.Id, step.Id));
+            _rulings = new StepRulings(TestRulingCoordinator.CarriedRulingOf(runner._store, plan.Id, step.Id));
             if (_rulings.Note is not null && !string.IsNullOrWhiteSpace(_lastFailure)) _lastFailure = _rulings.Lead(_lastFailure);
             _worked = TimeSpan.FromSeconds(earlierEvents
                 .Where(runEvent => runEvent.Kind == RunEventKind.RoundClassified).Sum(runEvent => runEvent.DurationSeconds ?? 0));

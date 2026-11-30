@@ -10,7 +10,7 @@ internal sealed record CarriedRuling(string Note, string? FailureLine);
 /// describes something that is no longer there (measured, 13 rounds after the failure had changed). The ruling is read back from
 /// the run log, where its failure line and note are stored after markers.
 /// </summary>
-internal sealed partial class PlanRunner
+internal sealed partial class TestRulingCoordinator
 {
     /// <summary>Written in front of the note the worker was given, in the detail of a code-wrong ruling, so a retried attempt can be given it again.</summary>
     internal const string RulingNoteMarker = "\nNote to the worker: ";
@@ -29,12 +29,12 @@ internal sealed partial class PlanRunner
     /// has been dropped from the bounded run log (the ruler is then asked again), when it was dropped because the check failed
     /// differently, and when the step's newest failed check since the ruling fails with another error line than the ruling was made for.
     /// </summary>
-    internal string? CarriedRulingNote(string planId, int stepId) => CarriedRulingOf(planId, stepId)?.Note;
+    internal static string? CarriedRulingNote(FleetPlanStore store, string planId, int stepId) => CarriedRulingOf(store, planId, stepId)?.Note;
 
     /// <summary>The same ruling with the failure line it was made for, or null under the same conditions as <see cref="CarriedRulingNote"/>.</summary>
-    internal CarriedRuling? CarriedRulingOf(string planId, int stepId)
+    internal static CarriedRuling? CarriedRulingOf(FleetPlanStore store, string planId, int stepId)
     {
-        PlanRunEvent[] events = (_store.Get(planId)?.Events ?? []).ToArray();
+        PlanRunEvent[] events = (store.Get(planId)?.Events ?? []).ToArray();
         // The newest failed check of this step that came after the ruling: scanning back from the end meets it before the ruling.
         string? newestFailure = null;
         for (int index = events.Length - 1; index >= 0; index--)

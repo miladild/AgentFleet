@@ -19,8 +19,8 @@ public sealed partial class PlanRunnerTests
     // A code-wrong ruling as the runner writes it now: the failure line it was made for sits in front of the note.
     private static string CodeWrongDetailFor(string failureLine) =>
         "The check failed 2 rounds in a row on tests the step wrote (tests/LimitTests.cs). The ruler (worker-b) found the test right: Close the server."
-        + PlanRunner.RulingFailureMarker + failureLine
-        + PlanRunner.RulingNoteMarker
+        + TestRulingCoordinator.RulingFailureMarker + failureLine
+        + TestRulingCoordinator.RulingNoteMarker
         + "An independent model read the failing test this step wrote and found it right, so the code must change: " + CarriedParagraph;
 
     private void CheckFailedEvent(string planId, int stepId, string output) =>
@@ -254,7 +254,7 @@ public sealed partial class PlanRunnerTests
                 .RunPlanAsync(setup.Plan.Id, default).WaitAsync(DisputeTimeLimit);
 
             PlanRunEvent ruling = Assert.Single(Store.Get(setup.Plan.Id)!.Events!, e => e.Kind == RunEventKind.TestRuling && e.FailureClass == "CodeWrong");
-            Assert.Contains(PlanRunner.RulingFailureMarker + ComparisonLine + PlanRunner.RulingNoteMarker, ruling.Detail, StringComparison.Ordinal);
+            Assert.Contains(TestRulingCoordinator.RulingFailureMarker + ComparisonLine + TestRulingCoordinator.RulingNoteMarker, ruling.Detail, StringComparison.Ordinal);
         }
         finally { FailFirstTests.DeleteTree(project); }
     }

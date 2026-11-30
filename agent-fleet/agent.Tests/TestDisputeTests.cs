@@ -914,7 +914,7 @@ public sealed class TestDisputeTests : PlanTestBase
     {
         Assert.Single(TestDispute.FailingItems(NodeSpecOutputWithTeardownAssertion));
         Assert.True(TestDispute.Matches("GET <path> reports lastFiredUtc from history", "GET /api/health reports lastFiredUtc from history"));
-        Assert.True(PlanRunner.OnlyOwnTestsFail(NodeSpecOutputWithTeardownAssertion, [OwnHealthTests]));
+        Assert.True(TestRulingCoordinator.OnlyOwnTestsFail(NodeSpecOutputWithTeardownAssertion, [OwnHealthTests]));
     }
 
     [Fact]

@@ -6,7 +6,7 @@ namespace AgentFleet.Tests;
 public sealed partial class PlanRunnerTests
 {
     private static PlanRunEvent OwnTestAskEvent(string detail) =>
-        new(DateTimeOffset.UtcNow, 1, 1, PlanRunner.RulerTimingEvent, "standard", "worker-b", detail, "worker-a", null);
+        new(DateTimeOffset.UtcNow, 1, 1, TestRulingCoordinator.RulerTimingEvent, "standard", "worker-b", detail, "worker-a", null);
 
     private static PlanRunEvent OwnTestRulingEvent(string verdict, string detail) =>
         new(DateTimeOffset.UtcNow, 1, 1, RunEventKind.TestRuling, "standard", "worker-b", detail, "worker-a", null, verdict);
@@ -26,7 +26,7 @@ public sealed partial class PlanRunnerTests
 
         // The ask with no reply, the ruling with no verdict and the refused correction count. The answered ask, the ask-ended ruling
         // (counted through its ask) and the skipped ruler do not add to the count.
-        Assert.Equal(3, PlanRunner.UnresolvedAsks(events));
+        Assert.Equal(3, TestRulingCoordinator.UnresolvedAsks(events));
     }
 
     [Fact]
@@ -35,7 +35,7 @@ public sealed partial class PlanRunnerTests
         PlanRunEvent skipped = OwnTestRulingEvent("Unavailable",
             "No independent model is available to rule on the step's own failing test (the other machines are not ready); nothing changes.");
 
-        Assert.Equal(0, PlanRunner.UnresolvedAsks([skipped, skipped, skipped]));
+        Assert.Equal(0, TestRulingCoordinator.UnresolvedAsks([skipped, skipped, skipped]));
     }
 
     [Fact]
@@ -71,7 +71,7 @@ public sealed partial class PlanRunnerTests
                 Assert.Equal("Unavailable", ruling.FailureClass);
                 Assert.Contains("could not be reached", ruling.Detail, StringComparison.Ordinal);
             });
-            Assert.Equal(2, after.Events!.Count(e => e.Kind == PlanRunner.RulerTimingEvent && e.Detail.Contains("gave no reply after", StringComparison.Ordinal)));
+            Assert.Equal(2, after.Events!.Count(e => e.Kind == TestRulingCoordinator.RulerTimingEvent && e.Detail.Contains("gave no reply after", StringComparison.Ordinal)));
         }
         finally { FailFirstTests.DeleteTree(project); }
     }

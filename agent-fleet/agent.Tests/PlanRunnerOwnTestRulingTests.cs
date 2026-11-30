@@ -361,7 +361,7 @@ public sealed partial class PlanRunnerTests
                     command => command != "dotnet test" ? BuildPassOutput : ++checks < 4 ? TestsFailOutput : TestsPassOutput, roundsPerRung: 3)
                 .RunPlanAsync(setup.Plan.Id, default).WaitAsync(DisputeTimeLimit);
 
-            PlanRunEvent timing = Store.Get(setup.Plan.Id)!.Events!.First(e => e.Kind == PlanRunner.RulerTimingEvent);
+            PlanRunEvent timing = Store.Get(setup.Plan.Id)!.Events!.First(e => e.Kind == TestRulingCoordinator.RulerTimingEvent);
             Assert.Contains("answered after", timing.Detail, StringComparison.Ordinal);
             Assert.Contains(giveVerdict ? $"{CodeWrongRuling.Length} characters" : "415 characters", timing.Detail, StringComparison.Ordinal);
             if (!giveVerdict)
@@ -531,7 +531,7 @@ public sealed partial class PlanRunnerTests
     [InlineData("", false)]
     public void Only_a_failure_every_item_of_which_names_a_test_in_the_steps_own_files_counts(string output, bool expected)
     {
-        Assert.Equal(expected, PlanRunner.OnlyOwnTestsFail("Exit code: 1\n" + output, [new TestFileText(LimitTestFile, WrongTest)]));
-        Assert.False(PlanRunner.OnlyOwnTestsFail("Exit code: 1\n" + output, []));
+        Assert.Equal(expected, TestRulingCoordinator.OnlyOwnTestsFail("Exit code: 1\n" + output, [new TestFileText(LimitTestFile, WrongTest)]));
+        Assert.False(TestRulingCoordinator.OnlyOwnTestsFail("Exit code: 1\n" + output, []));
     }
 }
