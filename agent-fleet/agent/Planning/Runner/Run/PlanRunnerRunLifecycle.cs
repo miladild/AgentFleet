@@ -66,7 +66,6 @@ internal sealed partial class PlanRunner
     private void BeginRun(string planId, PlanRecord plan)
     {
         bool continuing = plan.Steps.Any(step => step.Status is StepStatus.Running or StepStatus.Failed or StepStatus.Parked or StepStatus.Done);
-        _lastFailures[planId] = LastFailures(plan);
         _store.Update(planId, current => current with
         {
             Status = current.Steps.All(step => step.IsDone) ? PlanStatus.Done : PlanStatus.Running,

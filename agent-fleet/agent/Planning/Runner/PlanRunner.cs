@@ -92,7 +92,6 @@ internal sealed partial class PlanRunner
     private readonly PlanContextRecorder? _recorder;
     private readonly FleetContextJournal? _journal;
     private readonly ConcurrentDictionary<string, string> _contexts = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, Dictionary<int, string>> _lastFailures = new(StringComparer.Ordinal);
     // Each step's starting state (its files, their text, the files it must create and its work snapshot), kept on disk until the step is done.
     private readonly StepBaselines _baselines;
     private readonly PlanRunQueue _queue = new();
@@ -360,7 +359,6 @@ internal sealed partial class PlanRunner
         }
         finally
         {
-            _lastFailures.TryRemove(planId, out _);
             ForgetRunBaselines(planId);
             _stuckGuard.ForgetPlan(planId);
             _queue.Release(planId);
@@ -428,9 +426,8 @@ internal sealed partial class PlanRunner
             runCancellation.Token.ThrowIfCancellationRequested();
 
             // A step the user retried while the run went on starts from what the log says went wrong, as one retried at approval does.
-            _lastFailures[planId] = LastFailures(current);
             if (!await RunStepAsync(current, step, runCancellation.Token, firstAttempt: step.Attempts + 1,
-                    previousFailure: LastFailure(planId, step.Id)) &&
+                    previousFailure: LastFailures(current).GetValueOrDefault(step.Id)) &&
                 _store.Get(planId)!.Status == PlanStatus.Blocked)
             {
                 await RecordChangedFilesAsync(planId);
@@ -482,9 +479,6 @@ internal sealed partial class PlanRunner
 
         return failures;
     }
-
-    private string? LastFailure(string planId, int stepId) =>
-        _lastFailures.TryGetValue(planId, out Dictionary<int, string>? failures) && failures.TryGetValue(stepId, out string? failure) ? failure : null;
 
     /// <summary>
     /// The user's call on a stopped or blocked plan (see <see cref="FleetPlanStore.SkipStep"/>), written into the

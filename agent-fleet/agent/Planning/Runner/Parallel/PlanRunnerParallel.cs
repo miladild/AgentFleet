@@ -207,11 +207,13 @@ internal sealed partial class PlanRunner
                 entered.Add(groupStep);
             }
 
+            // What went wrong with each step is read once, from the run log as it stands when the group starts.
+            Dictionary<int, string> lastFailures = LastFailures(_store.Get(plan.Id)!);
             await Task.WhenAll(steps.Select(async (step, index) =>
             {
                 try
                 {
-                    firstAttempts[index] = await RunModelAttemptAsync(plan, step, 1, LastFailure(plan.Id, step.Id), step.Tier, parallelGroup: true, cancellationToken: cancellationToken);
+                    firstAttempts[index] = await RunModelAttemptAsync(plan, step, 1, lastFailures.GetValueOrDefault(step.Id), step.Tier, parallelGroup: true, cancellationToken: cancellationToken);
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
