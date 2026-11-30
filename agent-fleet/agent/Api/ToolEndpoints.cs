@@ -13,6 +13,13 @@ internal static class ToolEndpoints
         // These need a conversation or a plan around them, so they are not run on their own.
         HashSet<string> notRunnableAlone = new(StringComparer.Ordinal) { "propose_plan", "get_plan", "record_decision", "search_context" };
 
+        MapToolRuns(app, builtInByName, notRunnableAlone, sandbox, toolRegistry);
+        MapCustomToolTest(app);
+        MapMcpImports(app, toolRegistry, fleetConfigStore);
+    }
+
+    private static void MapToolRuns(WebApplication app, Dictionary<string, AITool> builtInByName, HashSet<string> notRunnableAlone, SandboxHolder sandbox, FleetToolRegistry toolRegistry)
+    {
         static AIFunctionArguments ToArguments(System.Text.Json.JsonElement? arguments) =>
             new(arguments is { ValueKind: System.Text.Json.JsonValueKind.Object } values
                 ? values.EnumerateObject().ToDictionary(property => property.Name, property => (object?)property.Value.Clone(), StringComparer.Ordinal)
@@ -64,7 +71,10 @@ internal static class ToolEndpoints
                 return Results.Json(new { ok = false, output = $"Error: {exception.Message}", milliseconds = stopwatch.ElapsedMilliseconds });
             }
         });
+    }
 
+    private static void MapCustomToolTest(WebApplication app)
+    {
         // Runs a command tool that is not saved yet, to try it from the form.
         app.MapPost("/api/tools/custom/test", async (CustomToolTestRequest request, CancellationToken cancellationToken) =>
         {
@@ -84,7 +94,10 @@ internal static class ToolEndpoints
             CustomToolResult result = await CustomToolRunner.RunAsync(request.Tool, values, cancellationToken);
             return Results.Json(new { ok = result.Ok, output = result.Output, milliseconds = result.Milliseconds, ran = string.Join(' ', new[] { program }.Concat(arguments)) });
         });
+    }
 
+    private static void MapMcpImports(WebApplication app, FleetToolRegistry toolRegistry, FleetConfigStore fleetConfigStore)
+    {
         app.MapGet("/api/tools/import", () => Results.Json(McpImport.Scan(fleetConfigStore.Current)));
 
         app.MapPost("/api/tools/import", async (McpImportRequest request, CancellationToken cancellationToken) =>

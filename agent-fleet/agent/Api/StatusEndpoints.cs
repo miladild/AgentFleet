@@ -5,6 +5,14 @@ internal static class StatusEndpoints
 {
     public static void Map(WebApplication app, FleetHealthMonitor healthMonitor, FleetOptions fleetOptions, FleetModeService modeService, FleetPlanModeService planModeService, FleetActivityLog activityLog)
     {
+        MapHealth(app, healthMonitor, fleetOptions);
+        MapModes(app, modeService, planModeService);
+        MapFleetStatus(app, healthMonitor, fleetOptions, modeService, planModeService, activityLog);
+        MapLogTail(app);
+    }
+
+    private static void MapHealth(WebApplication app, FleetHealthMonitor healthMonitor, FleetOptions fleetOptions)
+    {
         app.MapGet("/health", async (CancellationToken cancellationToken) =>
         {
             IReadOnlyList<NodeHealthSnapshot> nodes = await healthMonitor.GetAllAsync(cancellationToken);
@@ -30,7 +38,10 @@ internal static class StatusEndpoints
                 },
                 statusCode: status == "unhealthy" ? StatusCodes.Status503ServiceUnavailable : StatusCodes.Status200OK);
         });
+    }
 
+    private static void MapModes(WebApplication app, FleetModeService modeService, FleetPlanModeService planModeService)
+    {
         app.MapGet("/api/fleet-mode", () => Results.Json(new { mode = modeService.Mode.ToString().ToLowerInvariant() }));
 
         app.MapPost("/api/fleet-mode", (FleetModeRequest request) =>
@@ -54,7 +65,10 @@ internal static class StatusEndpoints
             planModeService.SetEnabled(request.Enabled);
             return Results.Json(new { enabled = planModeService.Enabled });
         });
+    }
 
+    private static void MapFleetStatus(WebApplication app, FleetHealthMonitor healthMonitor, FleetOptions fleetOptions, FleetModeService modeService, FleetPlanModeService planModeService, FleetActivityLog activityLog)
+    {
         app.MapGet("/api/fleet-status", async (CancellationToken cancellationToken) =>
         {
             IReadOnlyList<NodeHealthSnapshot> nodes = await healthMonitor.GetAllAsync(cancellationToken);
@@ -84,7 +98,10 @@ internal static class StatusEndpoints
                 })
             });
         });
+    }
 
+    private static void MapLogTail(WebApplication app)
+    {
         app.MapGet("/api/logs/tail", (int? lines) =>
         {
             int count = Math.Clamp(lines ?? 150, 10, 1000);

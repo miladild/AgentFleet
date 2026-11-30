@@ -8,6 +8,16 @@ internal sealed partial class FleetPlanStore
     public static string ToMarkdown(PlanRecord plan)
     {
         var text = new StringBuilder();
+        AppendMarkdownHeader(text, plan);
+        AppendMarkdownGoal(text, plan);
+        AppendMarkdownDiagram(text, plan);
+        AppendMarkdownSteps(text, plan);
+
+        return text.ToString().TrimEnd() + "\n";
+    }
+
+    private static void AppendMarkdownHeader(StringBuilder text, PlanRecord plan)
+    {
         text.AppendLine($"# {plan.Title}");
         text.AppendLine();
         text.AppendLine($"Status: {plan.Status.Replace('-', ' ')}. {Marker(plan.Id)}");
@@ -28,7 +38,10 @@ internal sealed partial class FleetPlanStore
         {
             text.AppendLine($"Exported copy: `{plan.ExportedPlanPath}`");
         }
+    }
 
+    private static void AppendMarkdownGoal(StringBuilder text, PlanRecord plan)
+    {
         text.AppendLine();
         text.AppendLine("## Goal");
         text.AppendLine(string.IsNullOrWhiteSpace(plan.Goal) ? "(none given)" : plan.Goal);
@@ -37,7 +50,10 @@ internal sealed partial class FleetPlanStore
         AppendList(text, "Open questions", plan.OpenQuestions);
         AppendList(text, "Risks", plan.Risks);
         AppendRequirements(text, plan.Requirements);
+    }
 
+    private static void AppendMarkdownDiagram(StringBuilder text, PlanRecord plan)
+    {
         if (plan.Diagram is not null)
         {
             text.AppendLine();
@@ -52,78 +68,93 @@ internal sealed partial class FleetPlanStore
             text.AppendLine();
             text.AppendLine($"_{plan.DiagramNote}_");
         }
+    }
 
+    private static void AppendMarkdownSteps(StringBuilder text, PlanRecord plan)
+    {
         text.AppendLine();
         text.AppendLine("## Steps");
         foreach (PlanStep step in plan.Steps)
         {
-            string box = step.Status switch
-            {
-                StepStatus.Done => "[x]",
-                StepStatus.Failed or StepStatus.Parked => "[!]",
-                StepStatus.Running => "[~]",
-                _ => "[ ]"
-            };
-            string machine = step.Machine is null ? string.Empty : $", machine: {step.Machine}";
-            text.AppendLine($"- {box} **{step.Id}. {step.Title}** ({step.Tier}{machine})");
-            if (step.Kind is not null) text.AppendLine($"  - Kind: {step.Kind}");
-            if (!string.IsNullOrWhiteSpace(step.Detail))
-            {
-                text.AppendLine($"  - {step.Detail.ReplaceLineEndings(" ")}");
-            }
+            AppendMarkdownStep(text, plan, step);
+        }
+    }
 
-            if (step.Files.Count > 0)
-            {
-                text.AppendLine($"  - Files: {string.Join(", ", step.Files.Select(file => $"`{file}`"))}");
-            }
-
-            if (step.ParallelGroup is not null)
-            {
-                text.AppendLine($"  - Parallel group: `{step.ParallelGroup}` (runs alongside consecutive steps with the same label when safe)");
-            }
-
-            // Only what differs from the chain is worth a line.
-            List<PlanStep> unspecified = plan.Steps.Select(candidate => candidate with { DependsOn = null }).ToList();
-            if (step.DependsOn is { Count: > 0 } declared && !declared.SequenceEqual(PlanGraph.DependenciesOf(unspecified, step with { DependsOn = null })))
-            {
-                text.AppendLine($"  - Depends on: {string.Join(", ", declared.Select(id => $"step {id}"))}");
-            }
-
-            // A step's own choices, when it has any, as the plan file would write them.
-            if (step.AutoRetries is { } stepRetries)
-            {
-                text.AppendLine($"  - Retries: {stepRetries}");
-            }
-
-            if (step.Rescue is not null)
-            {
-                text.AppendLine($"  - Rescue: {step.Rescue}");
-            }
-
-            if (step.Review is not null)
-            {
-                text.AppendLine($"  - Review: {step.Review}");
-            }
-
-            if (step.Verify is not null)
-            {
-                text.AppendLine($"  - {(step.Id == plan.Steps[^1].Id ? "Runner final validation" : "Verify")}: `{step.Verify}`");
-            }
-
-            if (step.OriginalVerify is not null)
-            {
-                text.AppendLine($"  - Check changed by the fleet: it was `{step.OriginalVerify}`");
-            }
-
-            text.AppendLine($"  - Backend restart: {(step.RetrySafe ? "this local step may resume automatically" : "pause for review before retrying")}");
-
-            if (!string.IsNullOrWhiteSpace(step.Note))
-            {
-                text.AppendLine($"  - Note: {step.Note.ReplaceLineEndings(" ")}");
-            }
+    private static void AppendMarkdownStep(StringBuilder text, PlanRecord plan, PlanStep step)
+    {
+        string box = step.Status switch
+        {
+            StepStatus.Done => "[x]",
+            StepStatus.Failed or StepStatus.Parked => "[!]",
+            StepStatus.Running => "[~]",
+            _ => "[ ]"
+        };
+        string machine = step.Machine is null ? string.Empty : $", machine: {step.Machine}";
+        text.AppendLine($"- {box} **{step.Id}. {step.Title}** ({step.Tier}{machine})");
+        if (step.Kind is not null) text.AppendLine($"  - Kind: {step.Kind}");
+        if (!string.IsNullOrWhiteSpace(step.Detail))
+        {
+            text.AppendLine($"  - {step.Detail.ReplaceLineEndings(" ")}");
         }
 
-        return text.ToString().TrimEnd() + "\n";
+        if (step.Files.Count > 0)
+        {
+            text.AppendLine($"  - Files: {string.Join(", ", step.Files.Select(file => $"`{file}`"))}");
+        }
+
+        if (step.ParallelGroup is not null)
+        {
+            text.AppendLine($"  - Parallel group: `{step.ParallelGroup}` (runs alongside consecutive steps with the same label when safe)");
+        }
+
+        AppendMarkdownDependencies(text, plan, step);
+        AppendMarkdownStepChoices(text, plan, step);
+    }
+
+    private static void AppendMarkdownDependencies(StringBuilder text, PlanRecord plan, PlanStep step)
+    {
+        // Only what differs from the chain is worth a line.
+        List<PlanStep> unspecified = plan.Steps.Select(candidate => candidate with { DependsOn = null }).ToList();
+        if (step.DependsOn is { Count: > 0 } declared && !declared.SequenceEqual(PlanGraph.DependenciesOf(unspecified, step with { DependsOn = null })))
+        {
+            text.AppendLine($"  - Depends on: {string.Join(", ", declared.Select(id => $"step {id}"))}");
+        }
+    }
+
+    private static void AppendMarkdownStepChoices(StringBuilder text, PlanRecord plan, PlanStep step)
+    {
+        // A step's own choices, when it has any, as the plan file would write them.
+        if (step.AutoRetries is { } stepRetries)
+        {
+            text.AppendLine($"  - Retries: {stepRetries}");
+        }
+
+        if (step.Rescue is not null)
+        {
+            text.AppendLine($"  - Rescue: {step.Rescue}");
+        }
+
+        if (step.Review is not null)
+        {
+            text.AppendLine($"  - Review: {step.Review}");
+        }
+
+        if (step.Verify is not null)
+        {
+            text.AppendLine($"  - {(step.Id == plan.Steps[^1].Id ? "Runner final validation" : "Verify")}: `{step.Verify}`");
+        }
+
+        if (step.OriginalVerify is not null)
+        {
+            text.AppendLine($"  - Check changed by the fleet: it was `{step.OriginalVerify}`");
+        }
+
+        text.AppendLine($"  - Backend restart: {(step.RetrySafe ? "this local step may resume automatically" : "pause for review before retrying")}");
+
+        if (!string.IsNullOrWhiteSpace(step.Note))
+        {
+            text.AppendLine($"  - Note: {step.Note.ReplaceLineEndings(" ")}");
+        }
     }
 
     /// <summary>
