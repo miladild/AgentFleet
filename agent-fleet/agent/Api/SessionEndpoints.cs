@@ -5,6 +5,16 @@ internal static class SessionEndpoints
 {
     public static void Map(WebApplication app, FleetContextStore contextStore, FleetPlanStore planStore, FleetConfigStore fleetConfigStore)
     {
+        MapSessionRoutes(app, contextStore, planStore);
+        MapHistoryRoutes(app, contextStore, planStore, fleetConfigStore);
+        MapInspectionRoutes(app, contextStore);
+        MapAnnotationRoutes(app, contextStore);
+        MapExportRoutes(app, contextStore);
+    }
+
+    // The visible chats: listing, reading, saving and deleting them.
+    private static void MapSessionRoutes(WebApplication app, FleetContextStore contextStore, FleetPlanStore planStore)
+    {
         // Sessions are the visible chats of the durable journal: the same record the AG-UI runs write
         // into, so a conversation started in one surface can be resumed in another.
         app.MapGet("/api/sessions", () => Results.Json(contextStore.ListSessions()));
@@ -32,7 +42,11 @@ internal static class SessionEndpoints
             planStore.UsesContext(id)
                 ? (contextStore.ClearMessages(id) ? Results.Ok() : Results.NotFound())
                 : (contextStore.DeleteContext(id) ? Results.Ok() : Results.NotFound()));
+    }
 
+    // The record as a whole: its list, how big it is, and the cleanup that deletes old chats.
+    private static void MapHistoryRoutes(WebApplication app, FleetContextStore contextStore, FleetPlanStore planStore, FleetConfigStore fleetConfigStore)
+    {
         // The durable record itself: what an agent was handed, what happened, what is pinned.
         app.MapGet("/api/contexts", () => Results.Json(contextStore.ListContexts()));
 
@@ -65,7 +79,11 @@ internal static class SessionEndpoints
                 result.Chats.Count, request.OlderThanDays, result.DeliveriesTrimmed);
             return Results.Json(result);
         });
+    }
 
+    // Reading one chat's record: its summary, recent events, handoffs, artifacts, and what an agent would be handed.
+    private static void MapInspectionRoutes(WebApplication app, FleetContextStore contextStore)
+    {
         app.MapGet("/api/contexts/{id}", (string id, string? taskId) =>
         {
             if (contextStore.GetContext(id) is not { } summary)
@@ -120,7 +138,11 @@ internal static class SessionEndpoints
             contextStore.GetContext(id) is null
                 ? Results.NotFound()
                 : Results.Json(contextStore.VerifyArtifacts(id)));
+    }
 
+    // Notes added to a chat: pinned decisions and constraints, answer feedback, pinning, and compacting old history.
+    private static void MapAnnotationRoutes(WebApplication app, FleetContextStore contextStore)
+    {
         app.MapPost("/api/contexts/{id}/decisions", (string id, ContextDecisionRequest request) =>
         {
             if (contextStore.GetContext(id) is null)
@@ -183,8 +205,11 @@ internal static class SessionEndpoints
                 ? Results.Json(new { compacted = false, message = "There is not enough older history to summarise yet." })
                 : Results.Json(new { compacted = true, summary });
         });
+    }
 
-        // A plain JSON export of the whole record, for backup or moving a conversation elsewhere.
+    // A plain JSON export of the whole record, for backup or moving a conversation elsewhere.
+    private static void MapExportRoutes(WebApplication app, FleetContextStore contextStore)
+    {
         app.MapGet("/api/contexts/{id}/export", (string id) =>
         {
             if (contextStore.GetContext(id) is not { } summary)

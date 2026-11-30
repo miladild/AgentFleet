@@ -5,80 +5,22 @@ internal static class SandboxEndpoints
 {
     public static void Map(WebApplication app, FleetConfigStore fleetConfigStore, SandboxHolder sandbox, Microsoft.Extensions.Logging.ILogger sandboxLogger, IConfiguration configuration)
     {
-        // The sandbox settings: what is saved, what is in use, and the fleet's SSH key (only ever its public half).
-        object SandboxPayload(string? message = null, string? keyPathAsked = null)
-        {
-            FleetSandboxConfig saved = fleetConfigStore.Current.Sandbox ?? new FleetSandboxConfig();
-            DockerSandboxOptions active = sandbox.Options;
-            string keyPath = keyPathAsked ?? saved.KeyPath ?? (active.Mode == SandboxMode.Ssh ? active.KeyPath : SandboxSetup.DefaultKeyPath());
-            return new
-            {
-                saved,
-                active = new
-                {
-                    mode = active.Mode.ToString().ToLowerInvariant(),
-                    summary = active.Summary,
-                    host = active.Host,
-                    port = active.Port,
-                    user = active.User,
-                    keyPath = active.KeyPath,
-                    sudo = active.UseSudo,
-                    timeoutSeconds = (int)active.ExecutionTimeout.TotalSeconds,
-                    hostKey = active.HostKey
-                },
-                key = SandboxSetup.ReadKey(keyPath),
-                defaultKeyPath = SandboxSetup.DefaultKeyPath(),
-                defaultUser = Environment.UserName,
-                dockerOnThisMachine = QuickProcess.FindOnPath("docker") is not null,
-                prepare = SandboxSetup.PrepareStatus,
-                message
-            };
-        }
+        MapSettingsRoutes(app, fleetConfigStore, sandbox, configuration);
+        MapKeyAndConnectionRoutes(app, fleetConfigStore, configuration);
+        MapPrepareRoutes(app, fleetConfigStore, sandboxLogger, configuration);
+    }
 
-        FleetSandboxConfig CleanSandbox(FleetSandboxConfig request)
-        {
-            static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-            string? mode = Clean(request.Mode)?.ToLowerInvariant();
-            FleetSandboxConfig cleaned = request with
-            {
-                Mode = mode is "auto" ? null : mode,
-                Host = Clean(request.Host),
-                User = Clean(request.User),
-                KeyPath = Clean(request.KeyPath),
-                HostKey = Clean(request.HostKey)
-            };
-
-            // A remembered identity belongs to one machine: carried over to another host it would lock that one out.
-            FleetSandboxConfig? saved = fleetConfigStore.Current.Sandbox;
-            if (cleaned.HostKey is not null && saved?.HostKey == cleaned.HostKey &&
-                !string.Equals(saved.Host, cleaned.Host, StringComparison.OrdinalIgnoreCase))
-            {
-                cleaned = cleaned with { HostKey = null };
-            }
-
-            return cleaned;
-        }
-
-        (DockerSandboxOptions? Options, string? Error) ResolveSandbox(FleetSandboxConfig candidate)
-        {
-            try
-            {
-                return (DockerSandboxOptions.Resolve(candidate, configuration), null);
-            }
-            catch (InvalidOperationException exception)
-            {
-                return (null, exception.Message);
-            }
-        }
-
+    // The saved sandbox settings: reading them and saving them.
+    private static void MapSettingsRoutes(WebApplication app, FleetConfigStore fleetConfigStore, SandboxHolder sandbox, IConfiguration configuration)
+    {
         // keyPath: describe that key instead (the settings form asks while someone types a path).
         app.MapGet("/api/setup/sandbox", (string? keyPath) =>
-            Results.Json(SandboxPayload(keyPathAsked: string.IsNullOrWhiteSpace(keyPath) ? null : keyPath.Trim())));
+            Results.Json(SandboxPayload(fleetConfigStore, sandbox, keyPathAsked: string.IsNullOrWhiteSpace(keyPath) ? null : keyPath.Trim())));
 
         app.MapPut("/api/setup/sandbox", (FleetSandboxConfig request) =>
         {
-            FleetSandboxConfig cleaned = CleanSandbox(request);
-            (DockerSandboxOptions? options, string? error) = ResolveSandbox(cleaned);
+            FleetSandboxConfig cleaned = CleanSandbox(fleetConfigStore, request);
+            (DockerSandboxOptions? options, string? error) = ResolveSandbox(configuration, cleaned);
             if (options is null)
             {
                 return Results.BadRequest(new { error });
@@ -86,9 +28,13 @@ internal static class SandboxEndpoints
 
             fleetConfigStore.Save(fleetConfigStore.Current with { Sandbox = cleaned });
             sandbox.Apply(options);
-            return Results.Json(SandboxPayload($"Saved and applied: {options.Summary}."));
+            return Results.Json(SandboxPayload(fleetConfigStore, sandbox, $"Saved and applied: {options.Summary}."));
         });
+    }
 
+    // The SSH key and the connection to the sandbox machine: making a key, testing the connection, installing the key.
+    private static void MapKeyAndConnectionRoutes(WebApplication app, FleetConfigStore fleetConfigStore, IConfiguration configuration)
+    {
         app.MapPost("/api/setup/sandbox/key", (SandboxKeyRequest request) =>
         {
             try
@@ -103,7 +49,7 @@ internal static class SandboxEndpoints
 
         app.MapPost("/api/setup/sandbox/test", async (FleetSandboxConfig request, CancellationToken cancellationToken) =>
         {
-            (DockerSandboxOptions? options, string? error) = ResolveSandbox(CleanSandbox(request));
+            (DockerSandboxOptions? options, string? error) = ResolveSandbox(configuration, CleanSandbox(fleetConfigStore, request));
             return options is null
                 ? Results.BadRequest(new { error })
                 : Results.Json(await SandboxSetup.TestAsync(options, cancellationToken));
@@ -129,10 +75,14 @@ internal static class SandboxEndpoints
                 string.IsNullOrWhiteSpace(request.HostKey) ? null : request.HostKey.Trim(),
                 cancellationToken));
         });
+    }
 
+    // Starting the preparation of the sandbox machine.
+    private static void MapPrepareRoutes(WebApplication app, FleetConfigStore fleetConfigStore, Microsoft.Extensions.Logging.ILogger sandboxLogger, IConfiguration configuration)
+    {
         app.MapPost("/api/setup/sandbox/prepare", (FleetSandboxConfig request) =>
         {
-            (DockerSandboxOptions? options, string? error) = ResolveSandbox(CleanSandbox(request));
+            (DockerSandboxOptions? options, string? error) = ResolveSandbox(configuration, CleanSandbox(fleetConfigStore, request));
             if (options is null || options.Mode == SandboxMode.Off)
             {
                 return Results.BadRequest(new { error = error ?? "The sandbox is switched off: there is nothing to prepare." });
@@ -141,5 +91,72 @@ internal static class SandboxEndpoints
             SandboxSetup.StartPrepare(options, sandboxLogger);
             return Results.Json(SandboxSetup.PrepareStatus);
         });
+    }
+
+    // The sandbox settings: what is saved, what is in use, and the fleet's SSH key (only ever its public half).
+    private static object SandboxPayload(FleetConfigStore fleetConfigStore, SandboxHolder sandbox, string? message = null, string? keyPathAsked = null)
+    {
+        FleetSandboxConfig saved = fleetConfigStore.Current.Sandbox ?? new FleetSandboxConfig();
+        DockerSandboxOptions active = sandbox.Options;
+        string keyPath = keyPathAsked ?? saved.KeyPath ?? (active.Mode == SandboxMode.Ssh ? active.KeyPath : SandboxSetup.DefaultKeyPath());
+        return new
+        {
+            saved,
+            active = new
+            {
+                mode = active.Mode.ToString().ToLowerInvariant(),
+                summary = active.Summary,
+                host = active.Host,
+                port = active.Port,
+                user = active.User,
+                keyPath = active.KeyPath,
+                sudo = active.UseSudo,
+                timeoutSeconds = (int)active.ExecutionTimeout.TotalSeconds,
+                hostKey = active.HostKey
+            },
+            key = SandboxSetup.ReadKey(keyPath),
+            defaultKeyPath = SandboxSetup.DefaultKeyPath(),
+            defaultUser = Environment.UserName,
+            dockerOnThisMachine = QuickProcess.FindOnPath("docker") is not null,
+            prepare = SandboxSetup.PrepareStatus,
+            message
+        };
+    }
+
+    // Trims the saved form values and forgets a remembered host key that belongs to a different host.
+    private static FleetSandboxConfig CleanSandbox(FleetConfigStore fleetConfigStore, FleetSandboxConfig request)
+    {
+        static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        string? mode = Clean(request.Mode)?.ToLowerInvariant();
+        FleetSandboxConfig cleaned = request with
+        {
+            Mode = mode is "auto" ? null : mode,
+            Host = Clean(request.Host),
+            User = Clean(request.User),
+            KeyPath = Clean(request.KeyPath),
+            HostKey = Clean(request.HostKey)
+        };
+
+        // A remembered identity belongs to one machine: carried over to another host it would lock that one out.
+        FleetSandboxConfig? saved = fleetConfigStore.Current.Sandbox;
+        if (cleaned.HostKey is not null && saved?.HostKey == cleaned.HostKey &&
+            !string.Equals(saved.Host, cleaned.Host, StringComparison.OrdinalIgnoreCase))
+        {
+            cleaned = cleaned with { HostKey = null };
+        }
+
+        return cleaned;
+    }
+
+    private static (DockerSandboxOptions? Options, string? Error) ResolveSandbox(IConfiguration configuration, FleetSandboxConfig candidate)
+    {
+        try
+        {
+            return (DockerSandboxOptions.Resolve(candidate, configuration), null);
+        }
+        catch (InvalidOperationException exception)
+        {
+            return (null, exception.Message);
+        }
     }
 }

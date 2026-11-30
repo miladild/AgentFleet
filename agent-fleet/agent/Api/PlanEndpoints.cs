@@ -5,11 +5,25 @@ internal static class PlanEndpoints
 {
     public static void Map(WebApplication app, FleetPlanStore planStore, PlanRunner planRunner, PlanTools planTools, FleetOptions fleetOptions, FleetConfigStore fleetConfigStore, FleetContextStore contextStore, FleetContextJournal contextJournal)
     {
+        MapReadRoutes(app, planStore);
+        MapMachineRoutes(app, planStore, fleetOptions);
+        MapExportRoutes(app, planStore);
+        MapApprovalRoutes(app, planStore, planRunner);
+        MapSubmitAndStopRoutes(app, planStore, planRunner, planTools, fleetConfigStore, contextStore, contextJournal);
+    }
+
+    // Reading the saved plans, one at a time or as a list.
+    private static void MapReadRoutes(WebApplication app, FleetPlanStore planStore)
+    {
         app.MapGet("/api/plans", () => Results.Json(planStore.List()));
 
         app.MapGet("/api/plans/{id}", (string id) =>
             planStore.Get(id) is { } plan ? Results.Json(plan) : Results.NotFound());
+    }
 
+    // Choosing which configured worker runs a step.
+    private static void MapMachineRoutes(WebApplication app, FleetPlanStore planStore, FleetOptions fleetOptions)
+    {
         app.MapPost("/api/plans/{id}/machine", (string id, StepMachineRequest request) =>
         {
             if (planStore.Get(id) is null)
@@ -50,7 +64,11 @@ internal static class PlanEndpoints
 
             return Results.Json(updated);
         });
+    }
 
+    // The plan as Markdown, and what happened while it ran, for reading in the morning.
+    private static void MapExportRoutes(WebApplication app, FleetPlanStore planStore)
+    {
         app.MapGet("/api/plans/{id}/markdown", (string id) =>
             planStore.Get(id) is { } plan
                 ? Results.Text(FleetPlanStore.ToMarkdown(plan), "text/markdown")
@@ -61,7 +79,11 @@ internal static class PlanEndpoints
             planStore.Get(id) is { } plan
                 ? Results.Text(FleetPlanStore.ToReportMarkdown(plan), "text/markdown")
                 : Results.NotFound());
+    }
 
+    // Approving a plan, and the decisions taken on one step or on the whole plan: skip, try again, reject.
+    private static void MapApprovalRoutes(WebApplication app, FleetPlanStore planStore, PlanRunner planRunner)
+    {
         app.MapPost("/api/plans/{id}/approve", async (string id, HttpRequest http, CancellationToken cancellationToken) =>
         {
             (PlanApprovalRequest? body, string? bodyError) = await PlanApprovalBody.ReadAsync(http, cancellationToken);
@@ -161,7 +183,12 @@ internal static class PlanEndpoints
                 ? Results.BadRequest(new { error = "This plan is already done." })
                 : Results.Json(planStore.Reject(id));
         });
+    }
 
+    // Taking in a plan written outside the fleet, and stopping a running one.
+    private static void MapSubmitAndStopRoutes(WebApplication app, FleetPlanStore planStore, PlanRunner planRunner, PlanTools planTools,
+        FleetConfigStore fleetConfigStore, FleetContextStore contextStore, FleetContextJournal contextJournal)
+    {
         // A plan written outside the fleet, for example by GitHub Copilot in VS Code (the extension's "Run a plan on Agent
         // Fleet" tool). It gets the same review and store as propose_plan, and a durable record of its own, so every machine
         // that runs a step is handed the plan's history. dryRun only reviews it; approve starts it at once, for a caller that

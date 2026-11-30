@@ -9,54 +9,16 @@ internal static class ConfigEndpoints
         FleetToolRegistry toolRegistry, IReadOnlyDictionary<string, string> toolDescriptions, (string Name, AITool Tool)[] builtInTools,
         SandboxHolder sandbox, ReloadableRouter router, ILoggerFactory loggerFactory)
     {
-        // A tool's parameters as the Config panel's "Try it" form needs them, read from the schema the model sees.
-        static IReadOnlyList<object> ParametersOf(AITool? tool)
-        {
-            if (tool is not AIFunction function || function.JsonSchema.ValueKind != System.Text.Json.JsonValueKind.Object ||
-                !function.JsonSchema.TryGetProperty("properties", out System.Text.Json.JsonElement properties) ||
-                properties.ValueKind != System.Text.Json.JsonValueKind.Object)
-            {
-                return [];
-            }
+        MapReadRoutes(app, fleetConfigStore, defaultContextLength, toolRegistry, toolDescriptions, builtInTools, sandbox);
+        MapCheckRoutes(app, fleetOptions, loggerFactory);
+        MapSaveRoutes(app, fleetConfigStore, defaultContextLength, toolRegistry, toolDescriptions, builtInTools, sandbox, router, loggerFactory);
+    }
 
-            HashSet<string> required = function.JsonSchema.TryGetProperty("required", out System.Text.Json.JsonElement names) && names.ValueKind == System.Text.Json.JsonValueKind.Array
-                ? names.EnumerateArray().Select(name => name.GetString() ?? string.Empty).ToHashSet(StringComparer.Ordinal)
-                : [];
-            return properties.EnumerateObject().Select(property => (object)new
-            {
-                name = property.Name,
-                type = property.Value.TryGetProperty("type", out System.Text.Json.JsonElement type)
-                    ? (type.ValueKind == System.Text.Json.JsonValueKind.Array ? type.EnumerateArray().Select(t => t.GetString()).FirstOrDefault(t => t != "null") : type.GetString()) ?? "string"
-                    : "string",
-                description = property.Value.TryGetProperty("description", out System.Text.Json.JsonElement description) ? description.GetString() : null,
-                required = required.Contains(property.Name)
-            }).ToList();
-        }
-
-        // Everything the Config panel can list: each tool's description, parameters and where it comes from.
-        // Built from the code's own tool list, not just the persisted file, so a tool added after
-        // the config file was first written still shows up (IsToolEnabled defaults it to on).
-        object ToolsPayload(FleetConfig config) =>
-            toolDescriptions
-                .Where(pair => pair.Key != "run_sandboxed_code" || sandbox.Executor is not null)
-                .Select(pair => (Name: pair.Key, Description: pair.Value, Source: "built-in", Tool: (AITool?)builtInTools.FirstOrDefault(tool => tool.Name == pair.Key).Tool))
-                .Concat(toolRegistry.Mcp.Tools.Select(entry => (
-                    Name: entry.Tool.Name,
-                    Description: entry.Tool.Description ?? string.Empty,
-                    Source: entry.Server,
-                    Tool: (AITool?)entry.Tool)))
-                .Where(entry => !config.CustomToolMap.ContainsKey(entry.Name))
-                .ToDictionary(
-                    entry => entry.Name,
-                    entry => new
-                    {
-                        enabled = config.IsToolEnabled(entry.Name),
-                        description = entry.Description,
-                        source = entry.Source,
-                        parameters = ParametersOf(entry.Tool)
-                    },
-                    StringComparer.Ordinal);
-
+    // The reads: the whole config for the panel, and the narrow tool list the VS Code extension uses.
+    private static void MapReadRoutes(WebApplication app, FleetConfigStore fleetConfigStore, int defaultContextLength,
+        FleetToolRegistry toolRegistry, IReadOnlyDictionary<string, string> toolDescriptions, (string Name, AITool Tool)[] builtInTools,
+        SandboxHolder sandbox)
+    {
         app.MapGet("/api/fleet-config", () =>
         {
             FleetConfig config = fleetConfigStore.Current;
@@ -66,7 +28,7 @@ internal static class ConfigEndpoints
                 defaultContextLength,
                 triageModel = config.TriageModel,
                 nodes = config.Nodes.Select(node => new { node.Name, node.Url, node.Model, node.Purpose, node.Tier, node.Vision, node.Fallback, node.ContextLength, node.Api, node.Caveman, node.Ponytail, node.Workspace, node.Thinking, node.VisionMode, node.OllamaUpdate }),
-                tools = ToolsPayload(config),
+                tools = ToolsPayload(config, toolRegistry, toolDescriptions, builtInTools, sandbox),
                 mcpServers = config.McpServerMap,
                 // What actually happened at the last startup, which can differ from the saved
                 // config (edited since, or a server that failed to start).
@@ -99,7 +61,11 @@ internal static class ConfigEndpoints
                     })
             });
         });
+    }
 
+    // The checks the Config panel makes before anything is saved: a server's tools, and the models a machine offers.
+    private static void MapCheckRoutes(WebApplication app, FleetOptions fleetOptions, ILoggerFactory loggerFactory)
+    {
         // Starts a server once and lists its tools, so the Config panel can check an entry before it is saved.
         // It runs the given command on this machine, which the tools already allow; RequestGuard keeps browsers
         // on other sites out.
@@ -171,7 +137,13 @@ internal static class ConfigEndpoints
                     statusCode: StatusCodes.Status502BadGateway);
             }
         });
+    }
 
+    // Saving the whole config, and changing one node's context length in place.
+    private static void MapSaveRoutes(WebApplication app, FleetConfigStore fleetConfigStore, int defaultContextLength,
+        FleetToolRegistry toolRegistry, IReadOnlyDictionary<string, string> toolDescriptions, (string Name, AITool Tool)[] builtInTools,
+        SandboxHolder sandbox, ReloadableRouter router, ILoggerFactory loggerFactory)
+    {
         app.MapPut("/api/fleet-config", async (FleetConfigUpdateRequest request, CancellationToken cancellationToken) =>
         {
             try
@@ -229,7 +201,7 @@ internal static class ConfigEndpoints
                     defaultContextLength,
                     triageModel = saved.TriageModel,
                     nodes = saved.Nodes.Select(node => new { node.Name, node.Url, node.Model, node.Purpose, node.Tier, node.Vision, node.Fallback, node.ContextLength, node.Api, node.Caveman, node.Ponytail, node.Workspace, node.Thinking, node.VisionMode, node.OllamaUpdate }),
-                    tools = ToolsPayload(saved),
+                    tools = ToolsPayload(saved, toolRegistry, toolDescriptions, builtInTools, sandbox),
                     mcpServers = saved.McpServerMap,
                     mcpStatus = toolRegistry.Mcp.Statuses,
                     history = new { deleteAfterDays = saved.History?.DeleteAfterDays ?? 0 },
@@ -264,4 +236,53 @@ internal static class ConfigEndpoints
             return Results.Json(new { name, contextLength = request.ContextLength, version = result.Version });
         });
     }
+
+    // A tool's parameters as the Config panel's "Try it" form needs them, read from the schema the model sees.
+    private static IReadOnlyList<object> ParametersOf(AITool? tool)
+    {
+        if (tool is not AIFunction function || function.JsonSchema.ValueKind != System.Text.Json.JsonValueKind.Object ||
+            !function.JsonSchema.TryGetProperty("properties", out System.Text.Json.JsonElement properties) ||
+            properties.ValueKind != System.Text.Json.JsonValueKind.Object)
+        {
+            return [];
+        }
+
+        HashSet<string> required = function.JsonSchema.TryGetProperty("required", out System.Text.Json.JsonElement names) && names.ValueKind == System.Text.Json.JsonValueKind.Array
+            ? names.EnumerateArray().Select(name => name.GetString() ?? string.Empty).ToHashSet(StringComparer.Ordinal)
+            : [];
+        return properties.EnumerateObject().Select(property => (object)new
+        {
+            name = property.Name,
+            type = property.Value.TryGetProperty("type", out System.Text.Json.JsonElement type)
+                ? (type.ValueKind == System.Text.Json.JsonValueKind.Array ? type.EnumerateArray().Select(t => t.GetString()).FirstOrDefault(t => t != "null") : type.GetString()) ?? "string"
+                : "string",
+            description = property.Value.TryGetProperty("description", out System.Text.Json.JsonElement description) ? description.GetString() : null,
+            required = required.Contains(property.Name)
+        }).ToList();
+    }
+
+    // Everything the Config panel can list: each tool's description, parameters and where it comes from.
+    // Built from the code's own tool list, not just the persisted file, so a tool added after
+    // the config file was first written still shows up (IsToolEnabled defaults it to on).
+    private static object ToolsPayload(FleetConfig config, FleetToolRegistry toolRegistry, IReadOnlyDictionary<string, string> toolDescriptions,
+        (string Name, AITool Tool)[] builtInTools, SandboxHolder sandbox) =>
+        toolDescriptions
+            .Where(pair => pair.Key != "run_sandboxed_code" || sandbox.Executor is not null)
+            .Select(pair => (Name: pair.Key, Description: pair.Value, Source: "built-in", Tool: (AITool?)builtInTools.FirstOrDefault(tool => tool.Name == pair.Key).Tool))
+            .Concat(toolRegistry.Mcp.Tools.Select(entry => (
+                Name: entry.Tool.Name,
+                Description: entry.Tool.Description ?? string.Empty,
+                Source: entry.Server,
+                Tool: (AITool?)entry.Tool)))
+            .Where(entry => !config.CustomToolMap.ContainsKey(entry.Name))
+            .ToDictionary(
+                entry => entry.Name,
+                entry => new
+                {
+                    enabled = config.IsToolEnabled(entry.Name),
+                    description = entry.Description,
+                    source = entry.Source,
+                    parameters = ParametersOf(entry.Tool)
+                },
+                StringComparer.Ordinal);
 }
