@@ -34,10 +34,7 @@ internal sealed partial class PlanRunner
 
         WorkerWorkspaceRecoveryAnalysis analysis = resumed.Analysis;
         if (!analysis.Safe)
-        {
-            string conflicts = string.Join(", ", analysis.Conflicts.Take(20));
-            return $"Step {step.Id} was interrupted with worker changes that conflict with the hub or are outside the step's declared files: {conflicts}. Nothing was overwritten; review the worker workspace.";
-        }
+            return ConflictRecoveryReason(step, analysis);
 
         string detail = analysis.ChangedFiles.Count == 0
             ? "The interrupted worker files match their saved staged baseline. The workspace was safely re-staged from the hub."
@@ -46,36 +43,41 @@ internal sealed partial class PlanRunner
             node: baseline.Machine, detail: detail, modelNode: staged.ModelNode, workspaceNode: baseline.Machine);
 
         if (analysis.ChangedFiles.Count == 0)
-        {
-            resumed.Session?.Dispose();
-            _store.DeleteWorkerBaseline(plan.Id, step.Id, attempt);
-            if (!step.RetrySafe && !RoundMadeNoChangingCall(_store.Get(plan.Id) ?? plan, step, attempt))
-                return $"Step {step.Id} has no worker edits to recover, but it is not marked safe to replay after an uncertain outcome. Review it before retrying.";
-            _store.Update(plan.Id, current => FleetPlanStoreSteps.With(current, step.Id, currentStep => currentStep with
-            {
-                Status = StepStatus.Pending,
-                Attempts = Math.Max(0, attempt - 1)
-            }));
-            return null;
-        }
+            return HandleUnchangedWorkerFiles(plan, step, attempt, resumed);
 
-        IWorkerWorkspaceSession session = resumed.Session!;
+        return await VerifyRecoveredEditsAsync(plan, step, attempt, staged, baseline, resumed.Session!, analysis, cancellationToken);
+    }
+
+    private static string ConflictRecoveryReason(PlanStep step, WorkerWorkspaceRecoveryAnalysis analysis)
+    {
+        string conflicts = string.Join(", ", analysis.Conflicts.Take(20));
+        return $"Step {step.Id} was interrupted with worker changes that conflict with the hub or are outside the step's declared files: {conflicts}. Nothing was overwritten; review the worker workspace.";
+    }
+
+    // The worker files match their saved baseline: nothing to verify, so the step either goes again or waits for a decision.
+    private string? HandleUnchangedWorkerFiles(PlanRecord plan, PlanStep step, int attempt, WorkerWorkspaceResume resumed)
+    {
+        resumed.Session?.Dispose();
+        _store.DeleteWorkerBaseline(plan.Id, step.Id, attempt);
+        if (!step.RetrySafe && !RoundMadeNoChangingCall(_store.Get(plan.Id) ?? plan, step, attempt))
+            return $"Step {step.Id} has no worker edits to recover, but it is not marked safe to replay after an uncertain outcome. Review it before retrying.";
+        _store.Update(plan.Id, current => FleetPlanStoreSteps.With(current, step.Id, currentStep => currentStep with
+        {
+            Status = StepStatus.Pending,
+            Attempts = Math.Max(0, attempt - 1)
+        }));
+        return null;
+    }
+
+    private async Task<string?> VerifyRecoveredEditsAsync(PlanRecord plan, PlanStep step, int attempt, PlanRunEvent staged,
+        WorkerWorkspaceBaseline baseline, IWorkerWorkspaceSession session, WorkerWorkspaceRecoveryAnalysis analysis, CancellationToken cancellationToken)
+    {
         try
         {
             if (_recorder?.ResolveContext(_store.Get(plan.Id) ?? plan) is { } contextId)
                 _contexts[plan.Id] = contextId;
-            StepCompletion check;
             bool final = step.Id == plan.Steps.Max(candidate => candidate.Id);
-            using (session.Enter())
-            {
-                if (final)
-                    _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.FinalValidationStarted, step.Tier,
-                        detail: $"Runner is rechecking `{step.Verify}` on reconciled worker edits.",
-                        modelNode: staged.ModelNode, workspaceNode: baseline.Machine);
-                check = await _tools.TryCompleteStepAsync(plan.Id, step.Id,
-                    "Recovered worker edits after a backend restart.", cancellationToken, FilesToCreate(plan, step), deferCommit: true);
-                await SyncToHubWithReconnectAsync(plan, step, attempt, session, cancellationToken, cancellationToken);
-            }
+            StepCompletion check = await RunRecoveredCheckAsync(plan, step, attempt, staged, baseline, session, final, cancellationToken);
             _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.WorkspaceSynced, step.Tier, baseline.Machine,
                 "Synced the reconciled worker workspace after restart verification.",
                 modelNode: staged.ModelNode, workspaceNode: baseline.Machine);
@@ -92,41 +94,11 @@ internal sealed partial class PlanRunner
                 check.Output ?? check.Message, check.Done, analysis.ChangedFiles, position.Rung, position.RoundsInRung + 1);
             if (check.Done)
             {
-                _tools.CommitStepDone(plan.Id, step.Id, "Recovered worker edits.");
-                _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.CheckPassed, step.Tier,
-                    detail: final ? $"Final validation passed: `{step.Verify}`." : $"`{step.Verify}` passed after worker recovery.",
-                    modelNode: staged.ModelNode, workspaceNode: baseline.Machine);
-                if (final)
-                    _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.FinalValidationPassed, step.Tier,
-                        detail: $"`{step.Verify}` passed on the reconciled worker snapshot.",
-                        modelNode: staged.ModelNode, workspaceNode: baseline.Machine);
-                _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.StepDone, step.Tier,
-                    detail: StepDoneDetail(plan, step, attempt, check.Restored));
-                RecordStepDone(plan, step, verification, staged.ModelNode ?? baseline.Machine);
-                // After the step-done note: the note reads the stray files from the starting state.
-                _baselines.Forget(plan.Id, step.Id);
+                RecordPassedRecoveredCheck(plan, step, attempt, check, staged, baseline, verification, final);
                 return null;
             }
 
-            string failure = WithStrayNote(plan, step, check.Output ?? check.Message);
-            if (EnvironmentBlockReason(failure) is { } environmentReason)
-            {
-                return $"Environment issue: {environmentReason} Automatic retries stopped because the selected worker workspace cannot execute or verify this step. Configure or repair that worker, then retry the step.\n\nCheck output:\n{failure}";
-            }
-
-            _store.AddEvent(plan.Id, step.Id, attempt,
-                final ? RunEventKind.FinalValidationFailed : RunEventKind.CheckFailed,
-                step.Tier, node: staged.ModelNode ?? baseline.Machine, detail: failure,
-                modelNode: staged.ModelNode, workspaceNode: baseline.Machine);
-            if (!step.RetrySafe)
-                return $"Step {step.Id} is not marked safe to replay after restart verification failed. The recovered worker edits were kept for review: {failure}";
-            _store.Update(plan.Id, current => FleetPlanStoreSteps.With(current, step.Id, currentStep => currentStep with
-            {
-                Status = StepStatus.Pending,
-                Attempts = attempt,
-                Note = failure
-            }));
-            return null;
+            return HandleFailedRecoveredCheck(plan, step, attempt, check, staged, baseline, final);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -137,6 +109,65 @@ internal sealed partial class PlanRunner
         {
             session.Dispose();
         }
+    }
+
+    // The ambient session scope covers only the check and the hub sync, and both finish before this method returns.
+    private async Task<StepCompletion> RunRecoveredCheckAsync(PlanRecord plan, PlanStep step, int attempt, PlanRunEvent staged,
+        WorkerWorkspaceBaseline baseline, IWorkerWorkspaceSession session, bool final, CancellationToken cancellationToken)
+    {
+        using (session.Enter())
+        {
+            if (final)
+                _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.FinalValidationStarted, step.Tier,
+                    detail: $"Runner is rechecking `{step.Verify}` on reconciled worker edits.",
+                    modelNode: staged.ModelNode, workspaceNode: baseline.Machine);
+            StepCompletion check = await _tools.TryCompleteStepAsync(plan.Id, step.Id,
+                "Recovered worker edits after a backend restart.", cancellationToken, FilesToCreate(plan, step), deferCommit: true);
+            await SyncToHubWithReconnectAsync(plan, step, attempt, session, cancellationToken, cancellationToken);
+            return check;
+        }
+    }
+
+    private void RecordPassedRecoveredCheck(PlanRecord plan, PlanStep step, int attempt, StepCompletion check, PlanRunEvent staged,
+        WorkerWorkspaceBaseline baseline, long? verification, bool final)
+    {
+        _tools.CommitStepDone(plan.Id, step.Id, "Recovered worker edits.");
+        _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.CheckPassed, step.Tier,
+            detail: final ? $"Final validation passed: `{step.Verify}`." : $"`{step.Verify}` passed after worker recovery.",
+            modelNode: staged.ModelNode, workspaceNode: baseline.Machine);
+        if (final)
+            _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.FinalValidationPassed, step.Tier,
+                detail: $"`{step.Verify}` passed on the reconciled worker snapshot.",
+                modelNode: staged.ModelNode, workspaceNode: baseline.Machine);
+        _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.StepDone, step.Tier,
+            detail: StepDoneDetail(plan, step, attempt, check.Restored));
+        RecordStepDone(plan, step, verification, staged.ModelNode ?? baseline.Machine);
+        // After the step-done note: the note reads the stray files from the starting state.
+        _baselines.Forget(plan.Id, step.Id);
+    }
+
+    private string? HandleFailedRecoveredCheck(PlanRecord plan, PlanStep step, int attempt, StepCompletion check, PlanRunEvent staged,
+        WorkerWorkspaceBaseline baseline, bool final)
+    {
+        string failure = WithStrayNote(plan, step, check.Output ?? check.Message);
+        if (EnvironmentBlockReason(failure) is { } environmentReason)
+        {
+            return $"Environment issue: {environmentReason} Automatic retries stopped because the selected worker workspace cannot execute or verify this step. Configure or repair that worker, then retry the step.\n\nCheck output:\n{failure}";
+        }
+
+        _store.AddEvent(plan.Id, step.Id, attempt,
+            final ? RunEventKind.FinalValidationFailed : RunEventKind.CheckFailed,
+            step.Tier, node: staged.ModelNode ?? baseline.Machine, detail: failure,
+            modelNode: staged.ModelNode, workspaceNode: baseline.Machine);
+        if (!step.RetrySafe)
+            return $"Step {step.Id} is not marked safe to replay after restart verification failed. The recovered worker edits were kept for review: {failure}";
+        _store.Update(plan.Id, current => FleetPlanStoreSteps.With(current, step.Id, currentStep => currentStep with
+        {
+            Status = StepStatus.Pending,
+            Attempts = attempt,
+            Note = failure
+        }));
+        return null;
     }
 
     // The run log is the only record of an interrupted round's tool calls. The round is known to have made no changing call only
