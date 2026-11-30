@@ -1,0 +1,76 @@
+using System.ComponentModel;
+using Microsoft.Extensions.AI;
+
+namespace AgentFleet;
+
+internal static partial class BuiltInTools
+{
+    // Tools for proposing plans, reporting on plan checks and validating diagrams.
+    private static Dictionary<string, AITool> CreatePlanTools(
+        Dictionary<string, string> toolDescriptions,
+        PlanTools planTools)
+    {
+        AITool proposePlanTool = AIFunctionFactory.Create(
+            // The descriptions are not decoration: a raw JsonElement parameter is described to the model as
+            // the schema literal "true" (anything), and Ollama refuses a tool whose property is not an
+            // object. A description makes each one an object, and tells the model what to send.
+            (string title,
+                [Description("One or two sentences: what the plan achieves")] string? goal = null,
+                string? workingDirectory = null,
+                [Description("Array of strings: what you are assuming")] System.Text.Json.JsonElement? assumptions = null,
+                [Description("Array of strings: questions for the user, empty if none")] System.Text.Json.JsonElement? openQuestions = null,
+                [Description("Array of strings: what could go wrong")] System.Text.Json.JsonElement? risks = null,
+                string? diagram = null,
+                [Description("Array of step objects, each with title, detail, files (array), verify, tier, and retrySafe. Set retrySafe true only for project-local work and commands that are safe to repeat after a backend restart; otherwise false")] System.Text.Json.JsonElement? steps = null,
+                [Description("Full path of a plan file the user pointed to, written in the fleet's plan format (\"## Step 1: title\" sections with Tier, Files and Check lines). The fleet reads every step from the file exactly as written; leave steps empty.")] string? planFile = null,
+                [Description("Array of strings, or objects with a text field: each requirement the task states, one per must or should clause, named edge case or example, written so a test can check it. Leave empty for a one-sentence goal")] System.Text.Json.JsonElement? requirements = null,
+                CancellationToken cancellationToken = default) =>
+                !string.IsNullOrWhiteSpace(planFile)
+                    ? planTools.ProposePlanFromFileAsync(planFile, cancellationToken)
+                    : planTools.ProposePlanAsync(title, string.IsNullOrWhiteSpace(goal) ? title : goal, workingDirectory, assumptions, openQuestions, risks, diagram, steps, cancellationToken, requirements: requirements),
+            name: "propose_plan",
+            description: toolDescriptions["propose_plan"]);
+
+        // Offered to plan step models (report_blocker) and to the check auditor (propose_check) only, by PlanRunnerToolPolicy.Offers.
+        // Neither does anything itself: the runner reads the call from the model's reply and decides.
+        AITool disputeTestTool = AIFunctionFactory.Create(
+            ([Description("The frozen test or tests the model believes are wrong, as the check printed them")] string tests,
+                [Description("The specific assertion or value that is wrong, and what the task says instead")] string reason) =>
+                "Noted. The fleet asks another model to rule on the test after your turn; carry on with the step.",
+            name: "dispute_test",
+            description: toolDescriptions["dispute_test"]);
+
+        AITool reportBlockerTool = AIFunctionFactory.Create(
+            ([Description("check_cannot_pass, environment, missing_dependency or other")] string kind,
+                [Description("The exact output line or file name that shows it, copied as it is")] string evidence) =>
+                "Noted. The fleet reads the check's own output after your turn and decides what it means; carry on with the step.",
+            name: "report_blocker",
+            description: toolDescriptions["report_blocker"]);
+
+        AITool proposeCheckTool = AIFunctionFactory.Create(
+            ([Description("One line: the command that replaces the broken check")] string check,
+                [Description("One sentence: what was wrong with the old check")] string why) =>
+                "Received. The fleet tests the proposal against its own rules; there is nothing more to do.",
+            name: "propose_check",
+            description: toolDescriptions["propose_check"]);
+
+        AITool getPlanTool = AIFunctionFactory.Create(
+            (string? planId = null) => planTools.GetPlan(planId),
+            name: "get_plan",
+            description: toolDescriptions["get_plan"]);
+
+        AITool validateDiagramTool = AIFunctionFactory.Create(
+            (string code, CancellationToken cancellationToken) => planTools.ValidateDiagramAsync(code, cancellationToken),
+            name: "validate_diagram",
+            description: toolDescriptions["validate_diagram"]);
+        return new Dictionary<string, AITool>(StringComparer.Ordinal)
+        {
+            ["propose_plan"] = proposePlanTool,
+            ["get_plan"] = getPlanTool,
+            ["report_blocker"] = reportBlockerTool,
+            ["dispute_test"] = disputeTestTool,
+            ["propose_check"] = proposeCheckTool,
+            ["validate_diagram"] = validateDiagramTool,
+        };
+    }
+}
