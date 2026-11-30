@@ -1,7 +1,5 @@
 "use client";
 
-import { useCallback,useEffect,useState } from "react";
-import { getJson } from "../shared/apiClient";
 import { ApprovalSettings } from "../approvals/ApprovalSettings";
 import { DEFAULT_APPROVAL_CONFIG } from "../approvals/approvalPresentation";
 import { HistorySettings } from "./HistorySettings";
@@ -9,153 +7,18 @@ import { ModelsTab } from "../models/ModelsTab";
 import { SandboxSettings } from "../sandbox/SandboxSettings";
 import { SetupSettings } from "../setup/SetupSettings";
 import { ToolsSettings } from "../tools/ToolsSettings";
-import { DownloadButton,announceFleetChanged } from "../setup/setupApi";
-import { usePolling } from "../shared/usePolling";
-import { nodesForSave } from "../shared/visionPresentation";
-import { type FeedbackCount,type FetchedModel,type FleetConfigData,type FleetConfigNode,type NodeStatus,type Tab } from "./configTypes";
+import { type Tab } from "./configTypes";
 import { MachineCard } from "./MachineCard";
 import { AddMachine } from "./AddMachine";
-import { fetchModels } from "./configApi";
-import { ModelChips } from "./ModelChips";
+import { RoutingSettings } from "./RoutingSettings";
+import { useFleetConfig } from "./useFleetConfig";
 
 /** Fleet configuration: machines, tools and routing. Everything applies when saved; nothing needs a restart. */
 export function ConfigPanel() {
-  const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState<Tab>("setup");
-  const [draft, setDraft] = useState<FleetConfigData | null>(null);
-  const [saved, setSaved] = useState<string>("");
-  const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState<{ text: string; error: boolean; reload?: boolean } | null>(null);
-  const [statuses, setStatuses] = useState<NodeStatus[]>([]);
-  const [feedback, setFeedback] = useState<FeedbackCount[]>([]);
-  const [triageModels, setTriageModels] = useState<FetchedModel[] | null>(null);
-
-  const snapshot = (data: FleetConfigData) => JSON.stringify({ nodes: data.nodes, triageModel: data.triageModel });
-
-  // Anything on the page can open the panel on a tab (the first-run banner, a check's button).
-  useEffect(() => {
-    function onOpen(event: Event) {
-      const wantedTab = (event as CustomEvent<{ tab?: Tab }>).detail?.tab;
-      setOpen(true);
-      if (wantedTab) setTab(wantedTab);
-      setDraft(null);
-    }
-    window.addEventListener("fleet:open-config", onOpen);
-    return () => window.removeEventListener("fleet:open-config", onOpen);
-  }, []);
-
-  useEffect(() => {
-    if (open && draft === null) {
-      fetch("/api/fleet-config")
-        .then((res) => res.json())
-        .then((data: FleetConfigData) => {
-          setDraft(data);
-          setSaved(snapshot(data));
-        })
-        .catch(() => setMessage({ text: "Could not load the configuration from the backend.", error: true }));
-    }
-  }, [open, draft]);
-
-  const loadStatus = useCallback(() => {
-    fetch("/api/fleet-status", { cache: "no-store" })
-      .then((res) => res.json())
-      .then((data: { nodes?: NodeStatus[] }) => setStatuses(data.nodes ?? []))
-      .catch(() => {});
-  }, []);
-
-  usePolling(loadStatus, 5000, { enabled: open });
-
-  useEffect(() => {
-    if (!open) return;
-    fetch("/api/feedback", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : []))
-      .then(setFeedback)
-      .catch(() => {});
-  }, [open]);
-
-  async function save(next: FleetConfigData): Promise<boolean> {
-    setSaving(true);
-    setMessage(null);
-    try {
-      const res = await fetch("/api/fleet-config", {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          triageModel: next.triageModel,
-          ifVersion: next.version,
-          nodes: nodesForSave(next.nodes),
-          tools: Object.fromEntries(Object.entries(next.tools).map(([name, tool]) => [name, tool.enabled])),
-          mcpServers: next.mcpServers,
-          // Left out when unknown, so the backend keeps what it has.
-          customTools: next.customTools,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setMessage({ text: data.reason ?? data.error ?? "Save failed.", error: true, reload: res.status === 409 });
-        return false;
-      }
-      const merged: FleetConfigData = {
-        version: data.version,
-        defaultContextLength: data.defaultContextLength,
-        triageModel: data.triageModel,
-        nodes: data.nodes,
-        tools: data.tools,
-        mcpServers: data.mcpServers,
-        mcpStatus: data.mcpStatus,
-        history: data.history,
-        chatApprovals: data.chatApprovals,
-        weeklyProbe: data.weeklyProbe,
-        customTools: data.customTools,
-        customStatus: data.customStatus,
-      };
-      setDraft(merged);
-      setSaved(snapshot(merged));
-      setMessage({ text: data.message ?? "Saved.", error: false });
-      setTimeout(loadStatus, 1500);
-      announceFleetChanged();
-      return true;
-    } catch {
-      setMessage({ text: "Could not reach the backend.", error: true });
-      return false;
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function reloadConfig() {
-    try {
-      const res = await getJson<FleetConfigData>("/api/fleet-config");
-      if (!res.ok) throw new Error("Could not reload the configuration.");
-      const data = res.data;
-      setDraft(data);
-      setSaved(snapshot(data));
-      setMessage({ text: "Settings reloaded.", error: false });
-    } catch {
-      setMessage({ text: "Could not reload the configuration from the backend.", error: true });
-    }
-  }
-
-  function contextSaved(nodeName: string, contextLength: number, version: string) {
-    if (!draft) return;
-    const updated: FleetConfigData = {
-      ...draft,
-      version,
-      nodes: draft.nodes.map((node) => node.name === nodeName ? { ...node, contextLength } : node),
-    };
-    setDraft(updated);
-    setSaved(snapshot(updated));
-    setMessage({ text: "Context setting saved.", error: false });
-    announceFleetChanged();
-  }
-
-  const dirty = draft !== null && snapshot(draft) !== saved;
-  const fallback = draft?.nodes.find((node) => node.fallback);
-
-  function setNode(index: number, node: FleetConfigNode) {
-    if (!draft) return;
-    setDraft({ ...draft, nodes: draft.nodes.map((n, i) => (i === index ? node : n)) });
-  }
+  const {
+    open, setOpen, tab, setTab, draft, setDraft, saving, message, setMessage, statuses, feedback,
+    triageModels, setTriageModels, save, reloadConfig, contextSaved, dirty, fallback, setNode,
+  } = useFleetConfig();
 
   return (
     <>
@@ -278,50 +141,13 @@ export function ConfigPanel() {
                   }}
                 />
               ) : (
-                <div className="space-y-4">
-                  <div>
-                    <label className="block text-xs uppercase tracking-wide text-neutral-500 mb-1">Routing model</label>
-                    <p className="text-xs text-neutral-500 mb-2">
-                      A small, fast model that reads each message and picks which machine should answer. It runs on the
-                      fallback machine{fallback ? ` (${fallback.name})` : ""}, so it must be installed there. With only one
-                      text machine it is not used at all.
-                    </p>
-                    <div className="flex gap-2">
-                      <input
-                        value={draft.triageModel}
-                        onChange={(e) => setDraft({ ...draft, triageModel: e.target.value })}
-                        className="flex-1 text-sm px-3 py-1.5 rounded-md bg-neutral-800 border border-neutral-700 text-neutral-200 font-mono"
-                      />
-                      {fallback && (
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            const result = await fetchModels(fallback.url);
-                            setTriageModels("error" in result ? [] : result.models);
-                          }}
-                          className="shrink-0 text-xs px-3 py-1.5 rounded-md bg-neutral-700 text-neutral-100 hover:bg-neutral-600"
-                        >
-                          Models on {fallback.name}
-                        </button>
-                      )}
-                    </div>
-                    {triageModels && (
-                      <div className="mt-2">
-                        <ModelChips models={triageModels} current={draft.triageModel} onPick={(m) => setDraft({ ...draft, triageModel: m })} />
-                      </div>
-                    )}
-                    <p className="text-[11px] text-neutral-600 mt-2">A 1B to 3B model is plenty, for example llama3.2:3b or qwen2.5:1.5b.</p>
-                    {fallback && draft.triageModel.trim() && (
-                      <div className="mt-2">
-                        <DownloadButton compact url={fallback.url} model={draft.triageModel.trim()} label={`Download ${draft.triageModel.trim()} onto ${fallback.name}`} />
-                      </div>
-                    )}
-                  </div>
-                  <p className="text-xs text-neutral-500">
-                    <strong className="text-neutral-400">Hub mode</strong> (top right) routes unpinned plan steps to the hub when set to Aggressive,
-                    and <strong className="text-neutral-400">Plan mode</strong> makes the fleet plan before it changes anything.
-                  </p>
-                </div>
+                <RoutingSettings
+                  draft={draft}
+                  setDraft={setDraft}
+                  fallback={fallback}
+                  triageModels={triageModels}
+                  setTriageModels={setTriageModels}
+                />
               )}
             </div>
 
