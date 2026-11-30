@@ -16,8 +16,6 @@ internal sealed class SwappableChatClient : IChatClient
 
     public SwappableChatClient(IChatClient initial) => _current = initial;
 
-    public IChatClient Current => _current;
-
     public void Swap(IChatClient next)
     {
         IChatClient previous = Interlocked.Exchange(ref _current, next);

@@ -124,7 +124,7 @@ internal sealed partial class WorkerWorkspaceSession
     public async Task<string> RunCommandAsync(string command, string? workingDirectory, CancellationToken cancellationToken, string auditTool = "run_command")
     {
         string directory = ResolveRemotePath(workingDirectory);
-        Audit(auditTool, command);
+        Audit(auditTool);
         string remoteCommand = _config.Platform == "windows"
             ? BuildWindowsCommand(directory, command)
             : $"cd {QuotePosix(directory)} && {command}";
@@ -144,7 +144,7 @@ internal sealed partial class WorkerWorkspaceSession
         return result;
     }
 
-    internal async Task<FailFirstCheckResult> RunScratchCheckAsync(PlanRecord plan, PlanStep step,
+    internal async Task<FailFirstCheckResult> RunScratchCheckAsync(
         IReadOnlyDictionary<string, byte[]?> overlay, string command, CancellationToken cancellationToken)
     {
         if (PlanRunnerToolPolicy.CommandRefusal(command) is { } refusal)

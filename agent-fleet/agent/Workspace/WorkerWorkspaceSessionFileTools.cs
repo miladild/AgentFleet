@@ -9,7 +9,7 @@ internal sealed partial class WorkerWorkspaceSession
     public async Task<string> ReadFileAsync(string path, int? startLine, int? endLine, CancellationToken cancellationToken)
     {
         string remote = ResolveRemotePath(path);
-        Audit("read_file", path);
+        Audit("read_file");
         await _gate.WaitAsync(cancellationToken);
         try
         {
@@ -28,7 +28,7 @@ internal sealed partial class WorkerWorkspaceSession
     public async Task<string> WriteFileAsync(string path, string content, CancellationToken cancellationToken)
     {
         if (FrozenRefusal(covering: false, path) is { } frozenRefusal) return frozenRefusal;
-        string remote = ResolveRemotePath(path); Audit("write_file", path);
+        string remote = ResolveRemotePath(path); Audit("write_file");
         await _gate.WaitAsync(cancellationToken);
         try
         {
@@ -48,7 +48,7 @@ internal sealed partial class WorkerWorkspaceSession
         // The whole file: the read tool's text is cut at 50,000 characters, and an edit written back from that text lost the rest.
         string target = ResolveRemotePath(path);
         string current;
-        Audit("read_file", path);
+        Audit("read_file");
         await _gate.WaitAsync(cancellationToken);
         try
         {
@@ -80,7 +80,7 @@ internal sealed partial class WorkerWorkspaceSession
             return $"Unchanged: this edit changes nothing in {path} (oldText and newText are the same, or the file already contains the new text). The file is as it was. Run the tests with run_command to see what actually fails, or read the file and change something else.";
         if (count > 1 && replaceAll != true) return $"Error: oldText matches {count} places in {path}; include more surrounding lines or set replaceAll to true.";
         if (crlf) updated = updated.Replace("\n", "\r\n", StringComparison.Ordinal);
-        Audit("edit_file", path);
+        Audit("edit_file");
         await _gate.WaitAsync(cancellationToken);
         try
         {
@@ -92,7 +92,7 @@ internal sealed partial class WorkerWorkspaceSession
 
     public string ListDirectory(string path)
     {
-        string remote = ResolveRemotePath(path); Audit("list_directory", path);
+        string remote = ResolveRemotePath(path); Audit("list_directory");
         lock (_sftp!)
         {
             if (!_sftp!.Exists(remote) || !_sftp.GetAttributes(remote).IsDirectory) return $"Error: directory not found in worker workspace: {path}";
@@ -106,7 +106,7 @@ internal sealed partial class WorkerWorkspaceSession
     public string FindFiles(string pattern, string? path)
     {
         if (string.IsNullOrWhiteSpace(pattern)) return "Error: pattern must not be empty.";
-        string remoteRoot = ResolveRemotePath(path); Audit("find_files", $"{pattern} {path}");
+        string remoteRoot = ResolveRemotePath(path); Audit("find_files");
         Regex matcher = GlobRegex(pattern);
         bool fullPath = pattern.Contains('/') || pattern.Contains('\\');
         string[] matches;
@@ -124,7 +124,7 @@ internal sealed partial class WorkerWorkspaceSession
         Regex expression;
         try { expression = new Regex(pattern, (ignoreCase == true ? RegexOptions.IgnoreCase : RegexOptions.None) | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(2)); }
         catch (ArgumentException exception) { return $"Error: invalid regular expression: {exception.Message}"; }
-        string remoteRoot = ResolveRemotePath(path); Audit("search_files", $"/{pattern}/ {path}");
+        string remoteRoot = ResolveRemotePath(path); Audit("search_files");
         Regex? nameFilter = string.IsNullOrWhiteSpace(fileGlob) ? null : GlobRegex(fileGlob);
         var result = new List<string>();
         lock (_sftp!)
@@ -162,7 +162,7 @@ internal sealed partial class WorkerWorkspaceSession
     public string MoveFile(string source, string destination, bool? overwrite)
     {
         if (FrozenRefusal(covering: true, source, destination) is { } frozenRefusal) return frozenRefusal;
-        string from = ResolveRemotePath(source), to = ResolveRemotePath(destination); Audit("move_file", $"{source} -> {destination}");
+        string from = ResolveRemotePath(source), to = ResolveRemotePath(destination); Audit("move_file");
         lock (_sftp!)
         {
             if (!_sftp!.Exists(from)) return $"Error: not found in worker workspace: {source}";
@@ -177,7 +177,7 @@ internal sealed partial class WorkerWorkspaceSession
     public string DeleteFile(string path)
     {
         if (FrozenRefusal(covering: true, path) is { } frozenRefusal) return frozenRefusal;
-        string remote = ResolveRemotePath(path); Audit("delete_file", path);
+        string remote = ResolveRemotePath(path); Audit("delete_file");
         lock (_sftp!)
         {
             if (!_sftp!.Exists(remote)) return $"Error: not found in worker workspace: {path}";
@@ -193,7 +193,7 @@ internal sealed partial class WorkerWorkspaceSession
 
     public string ProjectOverview(string path, int? depth)
     {
-        string root = ResolveRemotePath(path); Audit("project_overview", path);
+        string root = ResolveRemotePath(path); Audit("project_overview");
         int maxDepth = Math.Clamp(depth ?? 3, 1, 6);
         lock (_sftp!)
         {

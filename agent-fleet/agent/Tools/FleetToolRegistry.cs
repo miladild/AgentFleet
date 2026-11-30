@@ -84,9 +84,6 @@ internal sealed class FleetToolRegistry : IAsyncDisposable
 
     public IReadOnlySet<string> BuiltInNames { get; }
 
-    /// <summary>Tools that only read, and so stay available while a plan awaits approval.</summary>
-    public IReadOnlySet<string> ReadOnlyTools => _readOnly;
-
     public McpToolProvider Mcp => _mcp;
 
     /// <summary>The command tools made in the Config panel that are switched on and usable.</summary>

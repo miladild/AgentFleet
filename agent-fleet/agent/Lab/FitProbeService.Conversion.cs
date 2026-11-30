@@ -51,13 +51,4 @@ internal sealed partial class FitProbeService
         entry.LoadSeconds,
         entry.Detail,
         entry.WhenUtc);
-
-    private static FitProbeSizeResult ToResult(FitPoint point) => new(
-        point.Context,
-        StatusName(point.Status),
-        point.GpuShare,
-        point.TokensPerSecond,
-        point.LoadSeconds,
-        point.Detail,
-        DateTimeOffset.UtcNow);
 }

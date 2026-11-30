@@ -68,7 +68,6 @@ internal sealed partial class WorkerWorkspaceSession : IWorkerWorkspaceSession, 
     public string Platform => _config.Platform;
     public TimeSpan CommandTimeout => _commandTimeout;
     public string RemoteRoot { get; private set; }
-    public string HubRoot => _hubRoot;
 
     // SSH.NET reads a command's output streams, which can stay open after a timeout; a read that waits on them must not hold up the failure.
     private static readonly TimeSpan PartialOutputReadLimit = TimeSpan.FromSeconds(5);

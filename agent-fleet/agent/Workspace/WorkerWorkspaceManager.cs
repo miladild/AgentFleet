@@ -172,6 +172,6 @@ internal sealed class WorkerWorkspaceManager(FleetOptions fleet, ILogger logger,
     public Task<FailFirstCheckResult> RunScratchCheckAsync(PlanRecord plan, PlanStep step, string machine,
         IWorkerWorkspaceSession workspace, IReadOnlyDictionary<string, byte[]?> overlay, string command, CancellationToken cancellationToken) =>
         workspace is WorkerWorkspaceSession session
-            ? session.RunScratchCheckAsync(plan, step, overlay, command, cancellationToken)
+            ? session.RunScratchCheckAsync(overlay, command, cancellationToken)
             : throw new InvalidOperationException("The worker session cannot run a scratch check.");
 }

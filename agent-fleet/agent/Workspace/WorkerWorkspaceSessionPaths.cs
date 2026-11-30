@@ -159,7 +159,7 @@ internal sealed partial class WorkerWorkspaceSession
         else _sftp.DeleteFile(path);
     }
 
-    private void Audit(string tool, string detail) => _logger.LogInformation("Worker tool {Tool} invoked on {Machine}.", tool, Machine);
+    private void Audit(string tool) => _logger.LogInformation("Worker tool {Tool} invoked on {Machine}.", tool, Machine);
 
     private static string JoinRemote(params string[] parts)
     {
