@@ -103,7 +103,7 @@ internal sealed partial class PlanRunner
         }
 
         string? text = null;
-        if (_baselines.ContentAtStart(plan, step) is { } atStart && atStart.TryGetValue(file, out string? held))
+        if (_baselines.ContentAtStart(plan, step) is { } atStart && atStart.TryGetValue(full, out string? held))
         {
             text = held;
         }

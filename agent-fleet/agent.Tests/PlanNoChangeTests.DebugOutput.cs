@@ -284,6 +284,29 @@ public sealed partial class PlanNoChangeTests
     }
 
     [Fact]
+    public async Task A_step_listed_file_that_was_clean_when_the_step_began_is_judged_against_its_start_text()
+    {
+        WriteProjectFile("a.js", "const a = 1;\n");
+        PlanRecord plan = OneStepPlan(StepListing("edit a", "a.js"));
+        int round = 0;
+        var agent = new FakeStepAgent((_, _, _) =>
+        {
+            round++;
+            WriteProjectFile("a.js", round == 1 ? "const a = 1;\nconsole.log(\"new\");\n" : "const a = 2;\n");
+            return Task.FromResult("Changed a.");
+        });
+
+        await RunnerWithACleanFile(agent, "a.js", _ => "Exit code: 128\n--- stderr ---\nfatal: path does not exist", () => round > 0)
+            .RunPlanAsync(plan.Id, default);
+
+        PlanRecord after = Store.Get(plan.Id)!;
+        Assert.Equal(PlanStatus.Done, after.Status);
+        Assert.Equal(1, DebugRounds(plan.Id));
+        Assert.Contains("a.js:2 console.log(\"new\");", agent.Sessions[0].Messages[1].Text, StringComparison.Ordinal);
+        Assert.DoesNotContain(after.Events!, e => e.Kind == "debug-output-baseline-missing");
+    }
+
+    [Fact]
     public async Task A_file_whose_earlier_version_cannot_be_found_is_not_checked_for_new_print_calls_and_the_log_says_so()
     {
         WriteProjectFile("other.js", "const y = 1;\n");
