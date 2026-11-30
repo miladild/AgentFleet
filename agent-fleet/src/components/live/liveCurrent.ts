@@ -1,5 +1,7 @@
 import { useEffect,useState } from "react";
 import { type LivePlan } from "./useLiveFeed";
+import { getJson } from "../apiClient";
+import { usePolling } from "../usePolling";
 
 export type LiveCurrent =
   | { kind: "plan"; planId: string; status: string; title: string; contextId: string | null }
@@ -15,29 +17,22 @@ export function useNewer(plan: LivePlan | null, following: boolean): LiveCurrent
   const contextId = plan?.contextId ?? null;
   const planId = plan?.id ?? null;
   const quiet = !!plan && plan.status !== "running" && plan.status !== "approved";
+  const watching = !following && !!contextId && quiet;
   useEffect(() => {
-    if (following || !contextId || !quiet) {
-      setNewer(null);
-      return;
-    }
-    let stopped = false;
-    const check = () => {
+    if (!watching) setNewer(null);
+  }, [watching, contextId, planId, quiet, following]);
+  // The timer restarts when this plan or its conversation changes, and checks at once, as it did before it moved to the hook.
+  usePolling(
+    async (isCurrent) => {
       if (document.hidden) return;
-      fetch(`/api/live/current?context=${contextId}`, { cache: "no-store" })
-        .then((res) => (res.ok ? res.json() : null))
-        .then((current: LiveCurrent | null) => {
-          if (stopped || !current) return;
-          const differs = current.kind === "planning" ? !current.ended : current.kind === "plan" && current.planId !== planId;
-          setNewer(differs ? current : null);
-        })
-        .catch(() => {});
-    };
-    check();
-    const timer = setInterval(check, 10_000);
-    return () => {
-      stopped = true;
-      clearInterval(timer);
-    };
-  }, [contextId, planId, quiet, following]);
+      const result = await getJson<LiveCurrent | null>(`/api/live/current?context=${contextId}`);
+      const current = result.ok ? result.data : null;
+      if (!isCurrent() || !current) return;
+      const differs = current.kind === "planning" ? !current.ended : current.kind === "plan" && current.planId !== planId;
+      setNewer(differs ? current : null);
+    },
+    10_000,
+    { enabled: watching, restartKey: `${contextId}|${planId}` },
+  );
   return newer;
 }

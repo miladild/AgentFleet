@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { useAgent } from "@copilotkit/react-core/v2";
 import { DeliveriesSection, FilesSection, TimelineSection } from "./contextPanel/ContextSections";
 import { short, type Delivery, type Inspection } from "./contextPanel/contextModel";
+import { getJson } from "./apiClient";
+import { usePolling } from "./usePolling";
 
 /** The durable record of the current chat: what is pinned, what the next agent would receive, what each
  * agent actually received, the files earlier work produced (and whether they still match), and the timeline. */
@@ -35,31 +37,27 @@ export function ContextPanel() {
     return () => window.removeEventListener("fleet:open-context", onOpen);
   }, []);
 
+  // Keeps whatever was shown when a request fails; the next poll will try again.
   const load = useCallback(async () => {
     if (!threadId) return;
-    try {
-      const res = await fetch(`/api/contexts/${threadId}`, { cache: "no-store" });
-      if (res.status === 404) {
-        setMissing(true);
-        setData(null);
-        return;
-      }
-      if (!res.ok) return;
-      setMissing(false);
-      setData(await res.json());
-      const list = await fetch(`/api/contexts/${threadId}/deliveries?limit=8`, { cache: "no-store" });
-      if (list.ok) setDeliveries(await list.json());
-    } catch {
-      // Keep whatever was shown; the next poll will try again.
+    const res = await getJson<Inspection>(`/api/contexts/${threadId}`);
+    if (res.status === 404) {
+      setMissing(true);
+      setData(null);
+      return;
     }
+    // A request that could not be sent (status 0) and any answer that is not 2xx keep what is shown. A 2xx answer
+    // whose body is not JSON still clears "missing" first, as it always has, and then stops here.
+    if (res.status < 200 || res.status > 299) return;
+    setMissing(false);
+    if (!res.ok) return;
+    setData(res.data);
+    const list = await getJson<Delivery[]>(`/api/contexts/${threadId}/deliveries?limit=8`);
+    if (list.ok) setDeliveries(list.data);
   }, [threadId]);
 
-  useEffect(() => {
-    if (!open) return;
-    load();
-    const interval = setInterval(load, 5000);
-    return () => clearInterval(interval);
-  }, [open, load]);
+  // The timer restarts when the thread changes, and runs the load at once, as it did before it moved to the hook.
+  usePolling(load, 5000, { enabled: open, restartKey: threadId });
 
   async function pin() {
     if (!text.trim() || !threadId) return;

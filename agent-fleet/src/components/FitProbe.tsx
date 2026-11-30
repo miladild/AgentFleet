@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { fitResultStatus, fitStaleReason, fitStartBody, fitStartNeedsConfirmation, formatFitLine, formatFitSize, type FitLatestResult, type FitSizeResult } from "./fitPresentation";
 import { formatWorkLine, type WorkScorecards } from "./workPresentation";
+import { getJson } from "./apiClient";
+import { usePolling } from "./usePolling";
 
 const CONTEXTS = [12288, 16384, 24576, 32768];
 
@@ -69,19 +71,18 @@ export function FitProbe({
       : null;
 
   const loadLatest = useCallback(async () => {
-    try {
-      const response = await fetch(`/api/lab/fit/latest?node=${encodeURIComponent(node.name)}`, { cache: "no-store" });
-      if (response.status === 404) {
-        setLatest(null);
-        setLoadError(null);
-        return;
-      }
-      if (!response.ok) throw new Error("Could not load the last measurement.");
-      setLatest(await response.json());
+    const result = await getJson<FitLatestResult>(`/api/lab/fit/latest?node=${encodeURIComponent(node.name)}`);
+    if (result.status === 404) {
+      setLatest(null);
       setLoadError(null);
-    } catch {
-      setLoadError("Could not load the last context-fit measurement.");
+      return;
     }
+    if (!result.ok) {
+      setLoadError("Could not load the last context-fit measurement.");
+      return;
+    }
+    setLatest(result.data);
+    setLoadError(null);
   }, [node.name]);
 
   useEffect(() => {
@@ -90,35 +91,35 @@ export function FitProbe({
 
   useEffect(() => {
     let active = true;
-    void fetch("/api/lab/scorecards?days=7", { cache: "no-store" })
-      .then(async (response) => {
-        if (!response.ok) throw new Error("Could not load work results.");
-        return await response.json() as WorkScorecards;
-      })
-      .then((result) => { if (active) { setWork(result); setWorkError(false); } })
-      .catch(() => { if (active) setWorkError(true); });
+    void getJson<WorkScorecards>("/api/lab/scorecards?days=7").then((result) => {
+      if (!active) return;
+      if (result.ok) {
+        setWork(result.data);
+        setWorkError(false);
+      } else {
+        setWorkError(true);
+      }
+    });
     return () => { active = false; };
   }, []);
 
   const refreshJob = useCallback(async (id: string) => {
-    try {
-      const response = await fetch("/api/lab/fit", { cache: "no-store" });
-      if (!response.ok) throw new Error("Could not load the measurement.");
-      const jobs: FitJob[] = await response.json();
-      const next = jobs.find((candidate) => candidate.id === id) ?? null;
-      setJob(next);
-      if (!next) setLoadError("This measurement is no longer in the recent list.");
-      else if (next.state !== "running") await loadLatest();
-    } catch {
+    const result = await getJson<FitJob[]>("/api/lab/fit");
+    const jobs = result.ok ? result.data : null;
+    if (!Array.isArray(jobs)) {
       setLoadError("Could not load the measurement progress.");
+      return;
     }
+    const next = jobs.find((candidate) => candidate.id === id) ?? null;
+    setJob(next);
+    if (!next) setLoadError("This measurement is no longer in the recent list.");
+    else if (next.state !== "running") await loadLatest();
   }, [loadLatest]);
 
-  useEffect(() => {
-    if (!jobId || job?.state !== "running") return;
-    const timer = setInterval(() => void refreshJob(jobId), 2000);
-    return () => clearInterval(timer);
-  }, [jobId, job?.state, refreshJob]);
+  // Checks the job every two seconds only while it runs. The timer restarts when the job or the node changes.
+  usePolling(() => {
+    if (jobId) void refreshJob(jobId);
+  }, 2000, { enabled: jobId !== null && job?.state === "running", immediate: false, restartKey: `${jobId ?? ""}|${node.name}` });
 
   const start = useCallback(async (confirmedHub = false) => {
     setStartError(null);
