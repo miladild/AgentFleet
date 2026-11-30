@@ -27,7 +27,7 @@ public sealed partial class PlanRunnerTests
         Assert.Equal(PlanStatus.Done, after.Status);
         Assert.Equal(4, agent.Calls.Count);
         Assert.DoesNotContain(after.Events!, runEvent => runEvent.Kind == RunEventKind.StepTimeLimit);
-        Assert.Equal(TimeSpan.FromHours(4), PlanRunner.DefaultStepClock);
+        Assert.Equal(TimeSpan.FromHours(4), PlanRunnerOptions.DefaultStepClock);
     }
 
     [Fact]

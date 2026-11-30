@@ -23,12 +23,6 @@ internal sealed partial class PlanRunner
     public const int MaxAttemptsPerStep = 3;
 
     /// <summary>
-    /// The longest one model attempt (one round: its tool calls, not the check) may run. It is not what decides that a step is
-    /// stuck, the ladder is: a slow machine, 11 tokens a second, needs 20 minutes for a round that writes a test file.
-    /// </summary>
-    public static readonly TimeSpan DefaultAttemptTimeout = TimeSpan.FromMinutes(30);
-
-    /// <summary>
     /// The longest a model call may stay silent, with no tool call, before its round is counted as a failed round. The silence
     /// starts again at each tool call, so a round that keeps working is never cut short by it; the attempt timeout still bounds
     /// the round as a whole. Thirty minutes matches the attempt timeout: a worker that writes a large file in one reply is quiet
@@ -84,14 +78,6 @@ internal sealed partial class PlanRunner
     /// <summary>Called as soon as a run can be stopped. Tests press Stop here.</summary>
     internal Action<string>? RunClaimed { get; set; }
 
-    /// <summary>
-    /// The most a step may work (its model calls and its checks, not the time it waits for a machine) before it stops with
-    /// everything it tried. This is a backstop and not the rule: what stops a step that is not getting anywhere is the repair
-    /// ladder (rounds that change nothing or do not improve climb a rung, and the last rung parks), and a step that is getting
-    /// closer is never stopped for how long it has been at it. It used to be 45 minutes, which cut off slow machines while
-    /// their code was partly right. A retry gives the step a fresh clock.
-    /// </summary>
-    public static readonly TimeSpan DefaultStepClock = TimeSpan.FromHours(4);
     private static readonly char[] LineBreaks = ['\r', '\n'];
 
     private readonly FleetPlanStore _store;
@@ -205,7 +191,7 @@ internal sealed partial class PlanRunner
         _harness = options.Harness ?? new HarnessOptions();
         _stuckGuard = new StuckStepGuard(_harness);
         _roundsPerRung = Math.Max(1, options.RoundsPerRung);
-        _stepClock = options.StepClock is { } clock && clock > TimeSpan.Zero ? clock : DefaultStepClock;
+        _stepClock = options.StepClock is { } clock && clock > TimeSpan.Zero ? clock : PlanRunnerOptions.DefaultStepClock;
         _transientDelay = transientDelay ?? MachineAssignment.DefaultTransientDelay;
         _delayAsync = delayAsync ?? Task.Delay;
         _utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
@@ -217,7 +203,7 @@ internal sealed partial class PlanRunner
         _tools = tools;
         _agent = agent;
         _logger = logger;
-        _attemptTimeout = options.AttemptTimeout ?? DefaultAttemptTimeout;
+        _attemptTimeout = options.AttemptTimeout ?? PlanRunnerOptions.DefaultAttemptTimeout;
         _fleetOptions = fleetOptions;
         _workerWorkspaces = workerWorkspaces;
         _modeService = modeService;

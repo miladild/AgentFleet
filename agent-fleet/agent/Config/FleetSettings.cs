@@ -16,9 +16,9 @@ internal sealed record FleetSettings(int PlanStepToolRounds, int PlanStepMinutes
         // check decides; a failure goes back into the same conversation as the next round (see RepairLadder).
         PlanStepToolRounds: ReadInt(configuration, "FLEET_PLAN_STEP_TOOL_ROUNDS", 5, 200, 25),
         // How long one plan step may work (model calls and checks, not waiting for a machine) before it stops with what it tried.
-        PlanStepMinutes: ReadInt(configuration, "FLEET_PLAN_STEP_MINUTES", 5, 1440, (int)PlanRunner.DefaultStepClock.TotalMinutes),
+        PlanStepMinutes: ReadInt(configuration, "FLEET_PLAN_STEP_MINUTES", 5, 1440, (int)PlanRunnerOptions.DefaultStepClock.TotalMinutes),
         // The longest one round of model work may run: a machine that makes 11 tokens a second needs most of 20 minutes to write a test file.
-        PlanAttemptMinutes: ReadInt(configuration, "FLEET_PLAN_ATTEMPT_MINUTES", 5, 240, (int)PlanRunner.DefaultAttemptTimeout.TotalMinutes),
+        PlanAttemptMinutes: ReadInt(configuration, "FLEET_PLAN_ATTEMPT_MINUTES", 5, 240, (int)PlanRunnerOptions.DefaultAttemptTimeout.TotalMinutes),
         // How many rounds (model works, then the approved check runs) a step gets on each rung of the repair ladder before it
         // climbs to the next one.
         PlanRoundsPerRung: ReadInt(configuration, "FLEET_PLAN_ROUNDS_PER_RUNG", 1, 10, RepairLadder.DefaultRoundsPerRung));

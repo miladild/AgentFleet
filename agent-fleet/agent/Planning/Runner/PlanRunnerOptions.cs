@@ -7,6 +7,21 @@ namespace AgentFleet;
 /// </summary>
 internal sealed record PlanRunnerOptions
 {
+    /// <summary>
+    /// The longest one model attempt (one round: its tool calls, not the check) may run. It is not what decides that a step is
+    /// stuck, the ladder is: a slow machine, 11 tokens a second, needs 20 minutes for a round that writes a test file.
+    /// </summary>
+    public static readonly TimeSpan DefaultAttemptTimeout = TimeSpan.FromMinutes(30);
+
+    /// <summary>
+    /// The most a step may work (its model calls and its checks, not the time it waits for a machine) before it stops with
+    /// everything it tried. This is a backstop and not the rule: what stops a step that is not getting anywhere is the repair
+    /// ladder (rounds that change nothing or do not improve climb a rung, and the last rung parks), and a step that is getting
+    /// closer is never stopped for how long it has been at it. It used to be 45 minutes, which cut off slow machines while
+    /// their code was partly right. A retry gives the step a fresh clock.
+    /// </summary>
+    public static readonly TimeSpan DefaultStepClock = TimeSpan.FromHours(4);
+
     /// <summary>The longest one model attempt may run. Null means the runner's default attempt timeout.</summary>
     public TimeSpan? AttemptTimeout { get; init; }
 

@@ -45,8 +45,8 @@ public sealed class PlanRunnerOptionsTests : IDisposable
     {
         PlanRunner runner = Build(new PlanRunnerOptions());
 
-        Assert.Equal(PlanRunner.DefaultAttemptTimeout, Field<TimeSpan>(runner, "_attemptTimeout"));
-        Assert.Equal(PlanRunner.DefaultStepClock, Field<TimeSpan>(runner, "_stepClock"));
+        Assert.Equal(PlanRunnerOptions.DefaultAttemptTimeout, Field<TimeSpan>(runner, "_attemptTimeout"));
+        Assert.Equal(PlanRunnerOptions.DefaultStepClock, Field<TimeSpan>(runner, "_stepClock"));
         Assert.Equal(3, Field<int>(runner, "_roundsPerRung"));
         Assert.Equal(new EditCheckSettings(), Field<EditCheckSettings>(runner, "_editCheck"));
         Assert.Equal(new HarnessOptions(), Field<HarnessOptions>(runner, "_harness"));
@@ -82,7 +82,7 @@ public sealed class PlanRunnerOptionsTests : IDisposable
         TimeSpan? clock = minutes is { } value ? TimeSpan.FromMinutes(value) : null;
         PlanRunner runner = Build(new PlanRunnerOptions { StepClock = clock });
 
-        Assert.Equal(PlanRunner.DefaultStepClock, Field<TimeSpan>(runner, "_stepClock"));
+        Assert.Equal(PlanRunnerOptions.DefaultStepClock, Field<TimeSpan>(runner, "_stepClock"));
     }
 
     [Fact]
@@ -100,7 +100,7 @@ public sealed class PlanRunnerOptionsTests : IDisposable
         PlanRunner absent = Build(new PlanRunnerOptions { AttemptTimeout = null });
 
         Assert.Equal(TimeSpan.FromMinutes(5), Field<TimeSpan>(given, "_attemptTimeout"));
-        Assert.Equal(PlanRunner.DefaultAttemptTimeout, Field<TimeSpan>(absent, "_attemptTimeout"));
+        Assert.Equal(PlanRunnerOptions.DefaultAttemptTimeout, Field<TimeSpan>(absent, "_attemptTimeout"));
     }
 
     [Fact]
@@ -142,6 +142,6 @@ public sealed class PlanRunnerOptionsTests : IDisposable
         Assert.Equal(Field<int>(record, "_roundsPerRung"), Field<int>(legacy, "_roundsPerRung"));
         Assert.Equal(Field<TimeSpan>(record, "_stepClock"), Field<TimeSpan>(legacy, "_stepClock"));
         Assert.Equal(1, Field<int>(legacy, "_roundsPerRung"));
-        Assert.Equal(PlanRunner.DefaultStepClock, Field<TimeSpan>(legacy, "_stepClock"));
+        Assert.Equal(PlanRunnerOptions.DefaultStepClock, Field<TimeSpan>(legacy, "_stepClock"));
     }
 }

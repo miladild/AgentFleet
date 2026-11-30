@@ -108,7 +108,7 @@ internal sealed partial class FleetPlanStore
     /// </summary>
     /// <summary>
     /// The runner's own retry of a step it was about to park: the same fresh start as <see cref="RetryStep"/>, noted in the
-    /// log as automatic (and counted against the plan's budget of automatic retries, see PlanRunner.TryRetryAutomatically).
+    /// log as automatic (and counted against the plan's budget of automatic retries, see the runner's automatic retry).
     /// </summary>
     public PlanRecord? RetryStepAutomatically(string id, int stepId, string detail)
     {
