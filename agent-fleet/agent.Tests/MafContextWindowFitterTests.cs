@@ -516,6 +516,69 @@ public sealed class MafContextWindowFitterTests
         Assert.Equal(0, mergedCount);
     }
 
+    // Over the budget, yet nothing can be removed: the same instance comes back, not a copy.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Nothing_removable_over_budget_returns_same_instance(bool collapse)
+    {
+        var fitter = new MafContextWindowFitter(collapse);
+        var input = new List<ChatMessage>
+        {
+            new(ChatRole.System, "You are helpful."),
+            new(ChatRole.User, "TASK: summarize the notes."),
+            new(ChatRole.Assistant, new string('a', 4_000)),
+        };
+
+        IReadOnlyList<ChatMessage> fitted = await fitter.FitAsync(input, null, 500, 1.0, CancellationToken.None);
+
+        Assert.Same(input, fitted);
+        Assert.Equal(0, fitter.FallbackCount);
+    }
+
+    // The newest check follow-up is the last message: with no later turn, it goes back at the end.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Newest_check_follow_up_that_is_last_stays_last(bool collapse)
+    {
+        const string marker = " [plan:0123456789abcdef0123456789abcdef]";
+        var fitter = new MafContextWindowFitter(collapse);
+        List<ChatMessage> input = ContextWindowTestHelper.BuildConversation(30);
+        var newest = new ChatMessage(ChatRole.User, "Round 9: the check failed again. " + new string('o', 3_000) + marker);
+        input.Add(newest);
+
+        IReadOnlyList<ChatMessage> fitted = await fitter.FitAsync(input, null, 20_000, 1.0, CancellationToken.None);
+
+        Assert.Equal(0, fitter.FallbackCount);
+        Assert.NotSame(fitted, input);
+        Assert.Same(newest, fitted[^1]);
+        Assert.Single(fitted, message => ReferenceEquals(message, newest));
+    }
+
+    // When even two whole turns are more than the answer can spare, only the newest one stays whole.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Whole_latest_turns_fall_back_to_the_newest_one_when_two_do_not_fit(bool collapse)
+    {
+        var fitter = new MafContextWindowFitter(collapse);
+        List<ChatMessage> input = ContextWindowTestHelper.BuildConversation(0);
+        for (int call = 0; call < 10; call++)
+        {
+            input.Add(new ChatMessage(ChatRole.Assistant, [new FunctionCallContent($"r{call}", "read_file", new Dictionary<string, object?> { ["path"] = $"src/{call}.ts" })]));
+            input.Add(new ChatMessage(ChatRole.Tool, [new FunctionResultContent($"r{call}", new string((char)('a' + call), 9_000))]));
+        }
+
+        int budget = ContextSizeChatClient.EstimateTokens(input.Take(2).ToList(), null) + 2_000; // One turn is about 3 620.
+
+        IReadOnlyList<ChatMessage> fitted = await fitter.FitAsync(input, null, budget, 1.0, CancellationToken.None);
+
+        Assert.Equal(0, fitter.FallbackCount);
+        int kept = fitted.Count(message => message.Contents.OfType<FunctionResultContent>().Any(result => result.Result?.ToString()?.Length == 9_000));
+        Assert.Equal(1, kept);
+    }
+
     // Whitespace flattening - collapsed lines contain newlines and tabs which must be flattened to spaces.
     [Fact]
     public async Task H1_whitespace_flattening_collapsed_lines()
