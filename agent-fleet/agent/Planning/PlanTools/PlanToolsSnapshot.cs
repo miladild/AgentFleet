@@ -133,7 +133,7 @@ internal sealed partial class PlanTools
             }
 
             string[] unfinished = plan.Steps
-                .Where(step => step.Status != StepStatus.Done)
+                .Where(step => !step.IsDone)
                 .SelectMany(step => FleetPlanContext.DeclaredPaths(plan, step))
                 .ToArray();
             var changedNow = new HashSet<string>(state.Changed, PathComparer);

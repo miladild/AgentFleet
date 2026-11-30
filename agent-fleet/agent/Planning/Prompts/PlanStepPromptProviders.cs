@@ -217,7 +217,7 @@ internal sealed class PlanEnvironmentContextProvider : PlanStepPromptProvider
             text.AppendLine($"Assumption: {assumption}");
         }
 
-        List<PlanStep> done = plan.Steps.Where(candidate => candidate.Status == StepStatus.Done).ToList();
+        List<PlanStep> done = plan.Steps.Where(candidate => candidate.IsDone).ToList();
         if (done.Count > 0)
         {
             text.AppendLine();

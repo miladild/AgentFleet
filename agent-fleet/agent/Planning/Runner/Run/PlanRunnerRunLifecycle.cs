@@ -45,7 +45,7 @@ internal sealed partial class PlanRunner
                 await EnterStepAsync(plan, blockedStep, Math.Max(1, blockedStep.Attempts), cancellationToken);
             }
 
-            _store.Update(planId, current => FleetPlanStoreSteps.With(current, blockedStep.Id, step => step with
+            _store.Update(planId, current => current.WithStep(blockedStep.Id, step => step with
             {
                 Status = StepStatus.Failed,
                 Note = reason
@@ -69,7 +69,7 @@ internal sealed partial class PlanRunner
         _lastFailures[planId] = LastFailures(plan);
         _store.Update(planId, current => current with
         {
-            Status = current.Steps.All(step => step.Status == StepStatus.Done) ? PlanStatus.Done : PlanStatus.Running,
+            Status = current.Steps.All(step => step.IsDone) ? PlanStatus.Done : PlanStatus.Running,
             Steps = current.Steps
                 .Select(step => step.Status is StepStatus.Running or StepStatus.Failed ? step with { Status = StepStatus.Pending } : step)
                 .ToList()
@@ -80,7 +80,7 @@ internal sealed partial class PlanRunner
             null,
             continuing ? RunEventKind.Resumed : RunEventKind.RunStarted,
             detail: continuing
-                ? $"Continuing after {plan.Steps.Count(step => step.Status == StepStatus.Done)} finished step(s)."
+                ? $"Continuing after {plan.Steps.Count(step => step.IsDone)} finished step(s)."
                 : $"{plan.Steps.Count} step(s), working in {plan.WorkingDirectory ?? "the default folder"}. Run deadline: {plan.RunDeadlineUtc:O}.");
         LogHarnessOptions(planId);
 
@@ -96,7 +96,7 @@ internal sealed partial class PlanRunner
     private void ReportRunEnd(string planId)
     {
         PlanRecord finished = _store.Get(planId)!;
-        if (finished.Steps.All(candidate => candidate.Status == StepStatus.Done))
+        if (finished.Steps.All(candidate => candidate.IsDone))
         {
             int reviewedSteps = finished.Steps.Count(step =>
                 finished.Events?.Where(e => e.Kind == RunEventKind.StepDone && e.StepId == step.Id)

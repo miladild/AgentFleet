@@ -169,8 +169,8 @@ internal sealed partial class FleetPlanStore
         IReadOnlyList<PlanRunEvent> events = plan.Events ?? [];
         AppendReportTiming(text, plan, events);
 
-        PlanStep[] stopped = plan.Steps.Where(step => StepStatus.IsStopped(step.Status)).ToArray();
-        PlanStep[] waiting = plan.Steps.Where(step => step.Status == StepStatus.Pending && PlanGraph.Unmet(plan, step).Any(dependency => StepStatus.IsStopped(dependency.Status))).ToArray();
+        PlanStep[] stopped = plan.Steps.Where(step => step.IsStopped).ToArray();
+        PlanStep[] waiting = plan.Steps.Where(step => step.Status == StepStatus.Pending && PlanGraph.Unmet(plan, step).Any(dependency => dependency.IsStopped)).ToArray();
         AppendReportSummary(text, plan, stopped, waiting);
         AppendWhereItStopped(text, plan, events, stopped, waiting);
         AppendFilesChangedSection(text, events);
@@ -216,7 +216,7 @@ internal sealed partial class FleetPlanStore
 
     private static void AppendReportSummary(StringBuilder text, PlanRecord plan, PlanStep[] stopped, PlanStep[] waiting)
     {
-        int done = plan.Steps.Count(step => step.Status == StepStatus.Done);
+        int done = plan.Steps.Count(step => step.IsDone);
         text.AppendLine($"{done} of {plan.Steps.Count} steps done" +
                         (stopped.Length > 0 ? $", {stopped.Length} parked or stopped" : string.Empty) +
                         (waiting.Length > 0 ? $", {waiting.Length} waiting for them" : string.Empty) +
@@ -365,7 +365,7 @@ internal sealed partial class FleetPlanStore
                             $"{(repairs > 0 ? $"environment repaired {repairs} time{(repairs == 1 ? string.Empty : "s")}" : string.Empty)}");
         }
 
-        if (step.Status == StepStatus.Pending && PlanGraph.Unmet(plan, step).Where(dependency => StepStatus.IsStopped(dependency.Status)).ToArray() is { Length: > 0 } holdingBack)
+        if (step.Status == StepStatus.Pending && PlanGraph.Unmet(plan, step).Where(dependency => dependency.IsStopped).ToArray() is { Length: > 0 } holdingBack)
         {
             text.AppendLine($"  - Waiting on {string.Join(", ", holdingBack.Select(dependency => $"#{dependency.Id}"))} ({"parked or stopped"}); not run.");
         }

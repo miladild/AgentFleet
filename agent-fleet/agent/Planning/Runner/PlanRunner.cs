@@ -383,7 +383,7 @@ internal sealed partial class PlanRunner
                 _store.Update(planId, latest =>
                 {
                     nothingElse = !latest.Steps.Any(candidate => candidate.Status == StepStatus.Pending && PlanGraph.IsReady(latest, candidate));
-                    return nothingElse && latest.Steps.Any(candidate => candidate.Status != StepStatus.Done)
+                    return nothingElse && latest.Steps.Any(candidate => !candidate.IsDone)
                         ? latest with { Status = PlanStatus.Blocked }
                         : latest;
                 });
@@ -471,7 +471,7 @@ internal sealed partial class PlanRunner
         {
             if (runEvent.StepId is { } stepId && !string.IsNullOrWhiteSpace(runEvent.Detail) &&
                 runEvent.Kind is RunEventKind.CheckFailed or RunEventKind.FinalValidationFailed or RunEventKind.ModelFailed or RunEventKind.TimedOut &&
-                plan.Steps.Any(step => step.Id == stepId && step.Status != StepStatus.Done))
+                plan.Steps.Any(step => step.Id == stepId && !step.IsDone))
             {
                 failures[stepId] = runEvent.Detail;
             }

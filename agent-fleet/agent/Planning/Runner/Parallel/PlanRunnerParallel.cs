@@ -312,7 +312,7 @@ internal sealed partial class PlanRunner
             return;
         }
 
-        _store.Update(plan.Id, current => FleetPlanStoreSteps.With(current, step.Id,
+        _store.Update(plan.Id, current => current.WithStep(step.Id,
             currentStep => currentStep with { Attempts = Math.Min(currentStep.Attempts, 0) }));
         (string? alternate, string routeDetail) = await SelectRetryMachineAsync(plan, step, step.Tier, cancellationToken);
         if (alternate is not null)
@@ -320,7 +320,7 @@ internal sealed partial class PlanRunner
             if (step.Machine is not null)
             {
                 step = step with { Machine = alternate };
-                _store.Update(plan.Id, current => FleetPlanStoreSteps.With(current, step.Id,
+                _store.Update(plan.Id, current => current.WithStep(step.Id,
                     currentStep => currentStep with { Machine = alternate }));
             }
             _store.AddEvent(plan.Id, step.Id, 1, RunEventKind.RecoveryRouted, step.Tier,
@@ -349,7 +349,7 @@ internal sealed partial class PlanRunner
         string? modelOverride = null;
         if (noAttemptSpent)
         {
-            _store.Update(plan.Id, current => FleetPlanStoreSteps.With(current, step.Id,
+            _store.Update(plan.Id, current => current.WithStep(step.Id,
                 currentStep => currentStep with { Attempts = Math.Min(currentStep.Attempts, 0) }));
             if (failureClass == FailureClass.Unknown)
             {

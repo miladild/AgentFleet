@@ -385,7 +385,7 @@ public sealed class CheckHealingStoreTests : PlanTestBase
     public void The_plan_and_the_report_show_what_the_fleet_changed_with_the_original_kept()
     {
         PlanRecord plan = NewPlan(Step("one", "npm run dev"));
-        Store.Update(plan.Id, current => FleetPlanStoreSteps.With(current, 1, step => step with { Verify = "npm run build", OriginalVerify = "npm run dev" }));
+        Store.Update(plan.Id, current => current.WithStep(1, step => step with { Verify = "npm run build", OriginalVerify = "npm run dev" }));
         Store.AddEvent(plan.Id, 1, 1, RunEventKind.CheckHealed, "standard", detail: "The check was changed because the check never finishes: dev starts a server",
             checkBefore: "npm run dev", checkAfter: "npm run build");
         Store.AddEvent(plan.Id, 1, 1, RunEventKind.EnvironmentRepaired, "standard", detail: "Install the project's declared dependencies. `npm ci` succeeded: added 120 packages",

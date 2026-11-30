@@ -104,7 +104,7 @@ internal static class ModelScorecards
 
     private static void CountDoneSteps(PlanRecord plan, PlanRunEvent[] events, BuildTally tally, DateTimeOffset sinceUtc, DateTimeOffset? untilUtc)
     {
-        foreach (PlanStep step in plan.Steps.Where(candidate => candidate.Status == StepStatus.Done))
+        foreach (PlanStep step in plan.Steps.Where(candidate => candidate.IsDone))
         {
             PlanRunEvent[] stepEvents = events.Where(runEvent => runEvent.StepId == step.Id).ToArray();
             PlanRunEvent? completionEvent = stepEvents.LastOrDefault(runEvent =>

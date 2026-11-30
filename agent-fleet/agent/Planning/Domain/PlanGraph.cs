@@ -85,7 +85,7 @@ internal static class PlanGraph
     public static IReadOnlyList<PlanStep> Unmet(PlanRecord plan, PlanStep step) =>
         DependenciesOf(plan.Steps, step)
             .Select(id => plan.Steps.FirstOrDefault(candidate => candidate.Id == id))
-            .Where(dependency => dependency is not null && dependency.Status != StepStatus.Done)
+            .Where(dependency => dependency is not null && !dependency.IsDone)
             .Select(dependency => dependency!)
             .ToList();
 

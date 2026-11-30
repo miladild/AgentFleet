@@ -46,7 +46,7 @@ internal sealed partial class PlanRunner
         }
 
         PlanStep moved = step with { Machine = alternate };
-        _store.Update(plan.Id, current => FleetPlanStoreSteps.With(current, moved.Id,
+        _store.Update(plan.Id, current => current.WithStep(moved.Id,
             currentStep => currentStep with { Machine = alternate }));
         return (_store.Get(plan.Id)!, moved);
     }

@@ -184,7 +184,7 @@ public sealed class PlanNoticeTests : PlanTestBase
     public void The_summary_counts_parked_steps_for_the_extension()
     {
         PlanRecord plan = NewPlan(Step("a"), Step("b"), Step("c"));
-        Store.Update(plan.Id, current => FleetPlanStoreSteps.With(current, 2, step => step with { Status = StepStatus.Parked }));
+        Store.Update(plan.Id, current => current.WithStep(2, step => step with { Status = StepStatus.Parked }));
         PlanSummary summary = Store.List().Single(candidate => candidate.Id == plan.Id);
         Assert.Equal(1, summary.StepsParked);
         Assert.Equal(0, summary.StepsDone);
@@ -194,7 +194,7 @@ public sealed class PlanNoticeTests : PlanTestBase
     public void The_summary_identifies_each_currently_parked_step_without_exposing_its_output()
     {
         PlanRecord plan = NewPlan(Step("Base"), Step("Feature A"), Step("Feature B"));
-        Store.Update(plan.Id, current => FleetPlanStoreSteps.With(current, 2, step => step with { Status = StepStatus.Parked }));
+        Store.Update(plan.Id, current => current.WithStep(2, step => step with { Status = StepStatus.Parked }));
         Store.AddEvent(plan.Id, 2, null, RunEventKind.StepParked, detail: "private check output", failureSignature: "environment");
 
         PlanSummary summary = Store.List().Single(candidate => candidate.Id == plan.Id);

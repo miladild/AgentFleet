@@ -14,7 +14,7 @@ internal sealed partial class PlanRunner
             return;
         }
 
-        _store.Update(planId, current => FleetPlanStoreSteps.With(current, stepId, currentStep => currentStep with
+        _store.Update(planId, current => current.WithStep(stepId, currentStep => currentStep with
         {
             Attempts = Math.Min(currentStep.Attempts, attempt - 1)
         }));

@@ -48,7 +48,7 @@ internal sealed partial class FleetPlanStore
 
             bool editable =
                 (current.Status == PlanStatus.AwaitingApproval && step.Status == StepStatus.Pending) ||
-                (current.Status == PlanStatus.Blocked && StepStatus.IsStopped(step.Status) && !HasRunningParallelPeer(current, step)) ||
+                (current.Status == PlanStatus.Blocked && step.IsStopped && !HasRunningParallelPeer(current, step)) ||
                 (current.Status == PlanStatus.Running && step.Status == StepStatus.Parked) ||
                 ((current.Status is PlanStatus.Approved or PlanStatus.Running or PlanStatus.Blocked) &&
                     step.Status == StepStatus.Pending && IsReady(current, step) && !HasRunningParallelPeer(current, step));

@@ -212,7 +212,7 @@ internal sealed class StepBaselines(StepBaselineStore store)
                     continue;
                 }
 
-                HashSet<int> open = plan.Steps.Where(step => step.Status != StepStatus.Done).Select(step => step.Id).ToHashSet();
+                HashSet<int> open = plan.Steps.Where(step => !step.IsDone).Select(step => step.Id).ToHashSet();
                 foreach (int stepId in store.StepIds(planId).Where(stepId => !open.Contains(stepId)).ToArray())
                 {
                     store.Delete(planId, stepId);

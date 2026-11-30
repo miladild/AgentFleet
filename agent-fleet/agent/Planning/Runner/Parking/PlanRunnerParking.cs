@@ -23,7 +23,7 @@ internal sealed partial class PlanRunner
             return;
         }
 
-        PlanRecord? parked = _store.Update(plan.Id, current => FleetPlanStoreSteps.With(current, step.Id, s => s with
+        PlanRecord? parked = _store.Update(plan.Id, current => current.WithStep(step.Id, s => s with
         {
             Status = StepStatus.Parked,
             Note = note
@@ -102,10 +102,10 @@ internal sealed partial class PlanRunner
     /// </summary>
     private void EndWithStoppedSteps(PlanRecord plan)
     {
-        PlanStep[] stopped = plan.Steps.Where(step => StepStatus.IsStopped(step.Status)).ToArray();
+        PlanStep[] stopped = plan.Steps.Where(step => step.IsStopped).ToArray();
         PlanStep[] waiting = plan.Steps.Where(step => step.Status == StepStatus.Pending).ToArray();
         PlanStep? first = stopped.FirstOrDefault();
-        int done = plan.Steps.Count(step => step.Status == StepStatus.Done);
+        int done = plan.Steps.Count(step => step.IsDone);
 
         var detail = new StringBuilder();
         if (first is null)
@@ -153,8 +153,8 @@ internal sealed partial class PlanRunner
         {
             PlanRecord latest = _store.Get(plan.Id) ?? plan;
             _notifier.Notify(new PlanNotice(kind, plan.Id, plan.Title,
-                latest.Steps.Count(candidate => candidate.Status == StepStatus.Done),
-                latest.Steps.Count(candidate => StepStatus.IsStopped(candidate.Status)),
+                latest.Steps.Count(candidate => candidate.IsDone),
+                latest.Steps.Count(candidate => candidate.IsStopped),
                 latest.Steps.Count, step?.Id, step?.Title, cause, _utcNow()));
         }
         catch (Exception exception) when (exception is not OperationCanceledException)

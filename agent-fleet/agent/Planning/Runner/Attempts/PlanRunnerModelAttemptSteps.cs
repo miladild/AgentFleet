@@ -12,7 +12,7 @@ internal sealed partial class PlanRunner
     private (PlanRecord Plan, PlanStep Step) ClaimAttemptStep(PlanRecord plan, PlanStep step, int attempt)
     {
         DateTimeOffset startedUtc = DateTimeOffset.UtcNow;
-        PlanRecord? claimed = _store.Update(plan.Id, current => FleetPlanStoreSteps.With(current, step.Id, s => s with
+        PlanRecord? claimed = _store.Update(plan.Id, current => current.WithStep(step.Id, s => s with
         {
             Status = StepStatus.Running,
             Attempts = Math.Max(s.Attempts, attempt),

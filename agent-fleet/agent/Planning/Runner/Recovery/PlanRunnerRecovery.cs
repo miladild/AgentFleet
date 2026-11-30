@@ -61,7 +61,7 @@ internal sealed partial class PlanRunner
         _store.DeleteWorkerBaseline(plan.Id, step.Id, attempt);
         if (!step.RetrySafe && !RoundMadeNoChangingCall(_store.Get(plan.Id) ?? plan, step, attempt))
             return $"Step {step.Id} has no worker edits to recover, but it is not marked safe to replay after an uncertain outcome. Review it before retrying.";
-        _store.Update(plan.Id, current => FleetPlanStoreSteps.With(current, step.Id, currentStep => currentStep with
+        _store.Update(plan.Id, current => current.WithStep(step.Id, currentStep => currentStep with
         {
             Status = StepStatus.Pending,
             Attempts = Math.Max(0, attempt - 1)
@@ -161,7 +161,7 @@ internal sealed partial class PlanRunner
             modelNode: staged.ModelNode, workspaceNode: baseline.Machine);
         if (!step.RetrySafe)
             return $"Step {step.Id} is not marked safe to replay after restart verification failed. The recovered worker edits were kept for review: {failure}";
-        _store.Update(plan.Id, current => FleetPlanStoreSteps.With(current, step.Id, currentStep => currentStep with
+        _store.Update(plan.Id, current => current.WithStep(step.Id, currentStep => currentStep with
         {
             Status = StepStatus.Pending,
             Attempts = attempt,

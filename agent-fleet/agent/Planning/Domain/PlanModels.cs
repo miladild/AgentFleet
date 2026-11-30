@@ -148,7 +148,7 @@ internal static class PlanEvidenceRules
 
     public static PlanEvidence? Weakest(IReadOnlyList<PlanStep> steps)
     {
-        if (steps.Count == 0 || steps.Any(step => step.Status != StepStatus.Done || step.Evidence is null))
+        if (steps.Count == 0 || steps.Any(step => !step.IsDone || step.Evidence is null))
             return null;
 
         return steps.Any(step => step.Evidence == PlanEvidence.OwnCheckOnly)
@@ -172,7 +172,7 @@ internal static class PlanAutoRetry
     public static bool Retryable(string cause) => cause is "check-kept-failing" or "no-change" or "working-time" or "review" or "test-suspect";
 }
 
-internal sealed record PlanStep(
+internal sealed partial record PlanStep(
     int Id,
     string Title,
     string Detail,
@@ -305,7 +305,7 @@ internal sealed record PlanRunEvent(
 /// for approval, and then worked through step by step with each step's own verify command
 /// deciding whether it counts as done.
 /// </summary>
-internal sealed record PlanRecord(
+internal sealed partial record PlanRecord(
     string Id,
     string Title,
     string Goal,

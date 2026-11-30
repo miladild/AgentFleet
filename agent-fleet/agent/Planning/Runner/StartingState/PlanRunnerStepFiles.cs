@@ -37,7 +37,7 @@ internal sealed partial class PlanRunner
         {
             PlanRecord? current = _store.Get(planId);
             PlanStep? currentStep = current?.Steps.FirstOrDefault(candidate => candidate.Id == stepId);
-            if (current is null || currentStep is null || currentStep.Status == StepStatus.Done)
+            if (current is null || currentStep is null || currentStep.IsDone)
             {
                 return;
             }

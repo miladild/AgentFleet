@@ -36,7 +36,7 @@ internal sealed partial class PlanRunner
         string reason = $"The plan reached its run deadline ({deadline}). The current step was not started again. Review the run log and approve the plan to continue with a fresh deadline.";
         _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.RunDeadlineExceeded, step.Tier,
             detail: reason, modelNode: null, workspaceNode: step.Machine);
-        _store.Update(plan.Id, current => FleetPlanStoreSteps.With(current, step.Id, currentStep => currentStep with
+        _store.Update(plan.Id, current => current.WithStep(step.Id, currentStep => currentStep with
         {
             Status = StepStatus.Failed,
             Note = reason

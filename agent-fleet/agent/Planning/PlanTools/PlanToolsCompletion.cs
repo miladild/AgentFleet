@@ -33,7 +33,7 @@ internal sealed partial class PlanTools
         }
 
         DateTimeOffset now = DateTimeOffset.UtcNow;
-        plan = _store.Update(plan.Id, current => WithStep(current, stepId, s => s with
+        plan = _store.Update(plan.Id, current => current.WithStep(stepId, s => s with
         {
             Status = StepStatus.Running,
             StartedUtc = s.StartedUtc ?? now
@@ -102,7 +102,7 @@ internal sealed partial class PlanTools
             return new StepCompletion(false, $"Error: step {earlier.Id} ({earlier.Title}) is not done yet, and this step depends on it. {marker}");
         }
 
-        if (step.Status == StepStatus.Done)
+        if (step.IsDone)
         {
             return new StepCompletion(true, $"Step {stepId} is already done. {marker}");
         }
@@ -158,7 +158,7 @@ internal sealed partial class PlanTools
 
         string shown = string.Join(", ", missing.Select(path => RelativeTo(plan.WorkingDirectory, path)));
         string message = $"The step's check passed, but the file(s) this step was meant to create still do not exist: {shown}.";
-        _store.Update(plan.Id, current => WithStep(current, stepId, s => s with
+        _store.Update(plan.Id, current => current.WithStep(stepId, s => s with
         {
             Status = StepStatus.Failed,
             Note = $"Attempt {s.Attempts} did not create {shown}."
@@ -172,7 +172,7 @@ internal sealed partial class PlanTools
 
     private StepCompletion VerifyFailure(PlanRecord plan, int stepId, PlanStep step, string marker, string? output, int? exitCode)
     {
-        _store.Update(plan.Id, current => WithStep(current, stepId, s => s with
+        _store.Update(plan.Id, current => current.WithStep(stepId, s => s with
         {
             Status = StepStatus.Failed,
             Note = $"Verification failed on attempt {s.Attempts}."
@@ -190,7 +190,7 @@ internal sealed partial class PlanTools
         reply.AppendLine(step.Verify is null
             ? $"Step {stepId} marked done (it had no verify command, so nothing was checked). {marker}"
             : $"Step {stepId} verified and marked done. {marker}");
-        PlanStep? next = updated.Steps.FirstOrDefault(candidate => candidate.Status != StepStatus.Done);
+        PlanStep? next = updated.Steps.FirstOrDefault(candidate => !candidate.IsDone);
         reply.Append(next is null
             ? "All steps are done. Give the user a short summary of what changed."
             : $"Next: step {next.Id}, {next.Title}.");
@@ -201,18 +201,15 @@ internal sealed partial class PlanTools
     {
         return _store.Update(planId, current =>
         {
-            PlanRecord withStep = WithStep(current, stepId, s => s with
+            PlanRecord withStep = current.WithStep(stepId, s => s with
             {
                 Status = StepStatus.Done,
                 Note = string.IsNullOrWhiteSpace(note) ? s.Note : note.Trim(),
                 CompletedUtc = DateTimeOffset.UtcNow
             });
-            return withStep.Steps.All(s => s.Status == StepStatus.Done)
+            return withStep.Steps.All(s => s.IsDone)
                 ? withStep with { Status = PlanStatus.Done }
                 : withStep;
         })!;
     }
-
-    private static PlanRecord WithStep(PlanRecord plan, int stepId, Func<PlanStep, PlanStep> change) =>
-        plan with { Steps = plan.Steps.Select(step => step.Id == stepId ? change(step) : step).ToList() };
 }

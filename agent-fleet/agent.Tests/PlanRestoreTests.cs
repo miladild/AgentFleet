@@ -107,7 +107,7 @@ public sealed class PlanRestoreTests : PlanTestBase, IDisposable
             new PlanStepInput("Add b", "Add b", ["src/b.ts"], "node -v", "light")
         ]);
         Store.Approve(plan.Id, exportToProject: false);
-        plan = Store.Update(plan.Id, current => FleetPlanStoreSteps.With(current, 1, step => step with { Status = StepStatus.Done }))!;
+        plan = Store.Update(plan.Id, current => current.WithStep(1, step => step with { Status = StepStatus.Done }))!;
         var tools = new PlanTools(Store, new FakeValidator(code => new DiagramCheck(true, true, code, null)), Run);
 
         // Step 1's work, and a start on step 2's own file.

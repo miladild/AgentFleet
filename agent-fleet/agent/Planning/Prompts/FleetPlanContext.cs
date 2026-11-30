@@ -225,7 +225,7 @@ internal sealed class PlanContextRecorder
             foreach (PlanStep step in plan.Steps)
             {
                 _store.UpsertTask(contextId, FleetPlanContext.StepTaskId(plan.Id, step.Id), "step",
-                    step.Status == StepStatus.Done ? StepStatus.Done : StepStatus.Pending, $"{step.Id}. {step.Title}", planTask);
+                    step.IsDone ? StepStatus.Done : StepStatus.Pending, $"{step.Id}. {step.Title}", planTask);
             }
 
             Transition(contextId, plan, null, PlanStatus.Running, continuing
@@ -301,7 +301,7 @@ internal sealed class PlanContextRecorder
             _store.UpsertTask(contextId, stepTask, "step", StepStatus.Done, $"{step.Id}. {step.Title}", FleetPlanContext.PlanTaskId(plan.Id));
             Transition(contextId, fresh, step, StepStatus.Done, step.Note ?? "Step passed its check.");
 
-            PlanStep? next = fresh.Steps.FirstOrDefault(candidate => candidate.Status != StepStatus.Done && candidate.Id != step.Id);
+            PlanStep? next = fresh.Steps.FirstOrDefault(candidate => !candidate.IsDone && candidate.Id != step.Id);
             IReadOnlyList<FleetContextEvent> pinned = _store.EventsOfKinds(contextId, [FleetContextEventKind.Decision], 30, pinnedOnly: true);
             sourceEvents.AddRange(pinned.Select(e => e.Id));
 
@@ -339,7 +339,7 @@ internal sealed class PlanContextRecorder
                     .Select(e => ContextText.Clip(ContextText.String(e.Payload, "text"), 300))).ToList(),
                 Decisions: pinned.Where(e => ContextText.String(e.Payload, "category") != "constraint")
                     .Select(e => ContextText.Clip(ContextText.String(e.Payload, "text"), 300)).ToList(),
-                CompletedWork: fresh.Steps.Where(s => s.Status == StepStatus.Done)
+                CompletedWork: fresh.Steps.Where(s => s.IsDone)
                     .Select(s => $"{s.Id}. {s.Title}{(string.IsNullOrWhiteSpace(s.Note) ? string.Empty : $": {ContextText.Clip(s.Note, 200)}")}").ToList(),
                 ArtifactIds: artifactIds,
                 VerificationEvidence: verificationEvidence,

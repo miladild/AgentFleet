@@ -236,8 +236,8 @@ public sealed partial class PlanRunnerTests
             new PlanStepInput("final", "everything", [], "check final", "standard", DependsOn: [1, 2, 3])
         ]).Id, autoRetries: 0)!;
         // Step 2 is the one whose check never ends; steps 3 does not depend on it.
-        Store.Update(plan.Id, current => FleetPlanStoreSteps.With(current, 1, step => step with { Verify = "check one" }));
-        Store.Update(plan.Id, current => FleetPlanStoreSteps.With(current, 2, step => step with { Verify = "npm run dev" }));
+        Store.Update(plan.Id, current => current.WithStep(1, step => step with { Verify = "check one" }));
+        Store.Update(plan.Id, current => current.WithStep(2, step => step with { Verify = "npm run dev" }));
 
         await Runner(Agent(), Pass).RunPlanAsync(plan.Id, default);
 

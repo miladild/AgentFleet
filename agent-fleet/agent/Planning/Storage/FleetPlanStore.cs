@@ -175,7 +175,7 @@ internal sealed partial class FleetPlanStore
                     plan.Id,
                     plan.Title,
                     plan.Status,
-                    plan.Steps.Count(step => step.Status == StepStatus.Done),
+                    plan.Steps.Count(step => step.IsDone),
                     plan.Steps.Count,
                     plan.UpdatedUtc,
                     plan.ContextId,

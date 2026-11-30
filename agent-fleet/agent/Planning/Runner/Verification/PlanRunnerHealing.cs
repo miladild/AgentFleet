@@ -294,7 +294,7 @@ internal sealed partial class PlanRunner
                 return Park(step, defect, ask + " Approve the plan again with \"Broken checks: fix automatically\" to let the fleet apply it, change the check yourself, or skip the step.", asked: true);
             }
 
-            _store.Update(plan.Id, current => FleetPlanStoreSteps.With(current, step.Id, planStep => planStep with
+            _store.Update(plan.Id, current => current.WithStep(step.Id, planStep => planStep with
             {
                 Verify = proposed.Check,
                 OriginalVerify = planStep.OriginalVerify ?? original
