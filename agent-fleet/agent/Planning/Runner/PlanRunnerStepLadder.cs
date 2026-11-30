@@ -15,4 +15,23 @@ internal sealed partial class PlanRunner
         /// <summary>The number of the round that runs next on the current rung.</summary>
         public int Round => RoundsInRung + 1;
     }
+
+    /// <summary>
+    /// A restart that landed after the last round of a rung and before the climb was written down: the climb is made now.
+    /// Returns true when the ladder gives up on the step.
+    /// </summary>
+    private async Task<bool> ClimbSpentRungOnRestartAsync(PlanRecord plan, PlanStep step, int firstAttempt, StepLadder ladder,
+        StepRouting routing, string? hub, bool hubAllowed, CancellationToken cancellationToken)
+    {
+        int restartRounds = RoundsAllowed(Rewrites(plan, step, ladder.Rung, routing.ModelOverride ?? routing.WorkspaceOverride ?? step.Machine));
+        if (ladder.RoundsInRung < restartRounds) return false;
+
+        RepairDecision spent = RepairLadder.Decide(ladder.Rung, ladder.RoundsInRung, restartRounds, noChange: false, string.Empty, hubRungAvailable: false);
+        if (spent.Move == RepairMove.GiveUp) return true;
+
+        routing.ModelOverride = await ClimbAsync(plan, step, spent, ladder.Rung, firstAttempt, step.Tier, routing.ModelOverride, routing.WorkspaceOverride, null, hub, hubAllowed, cancellationToken);
+        ladder.Rung = spent.ToRung;
+        ladder.RoundsInRung = 0;
+        return false;
+    }
 }

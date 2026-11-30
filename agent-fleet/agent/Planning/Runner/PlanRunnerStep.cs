@@ -43,49 +43,31 @@ internal sealed partial class PlanRunner
             routing.ModelOverride = hub;
         }
 
-        IStepSession? session = continuingSession;
-        IStepSession? rewriteSession = null;
+        var chat = new StepConversation(continuingSession);
         bool verifyOnly = false;
-        string? conversationWorkspace = null;
         RoundOutcome? lastRound = null;
         string? lastCheckOutput = null;
         string? lastUnverified = null;
         bool lastReviewFailed = false;
         string? handover = null;
-        bool gaveUp = false;
         StepCheckpoint? best = null;
         RollbackNote? rollback = null;
 
         // The restart landed after the last round of a rung and before the climb was written down.
-        int restartRounds = RoundsAllowed(Rewrites(plan, step, ladder.Rung, routing.ModelOverride ?? routing.WorkspaceOverride ?? step.Machine));
-        if (ladder.RoundsInRung >= restartRounds)
-        {
-            RepairDecision spent = RepairLadder.Decide(ladder.Rung, ladder.RoundsInRung, restartRounds, noChange: false, string.Empty, hubRungAvailable: false);
-            if (spent.Move == RepairMove.GiveUp)
-            {
-                gaveUp = true;
-            }
-            else
-            {
-                routing.ModelOverride = await ClimbAsync(plan, step, spent, ladder.Rung, firstAttempt, step.Tier, routing.ModelOverride, routing.WorkspaceOverride, null, hub, hubAllowed, cancellationToken);
-                ladder.Rung = spent.ToRung;
-                ladder.RoundsInRung = 0;
-            }
-        }
+        bool gaveUp = await ClimbSpentRungOnRestartAsync(plan, step, firstAttempt, ladder, routing, hub, hubAllowed, cancellationToken);
 
         for (int attempt = firstAttempt; attempt <= MaxAttemptsPerStep && !gaveUp; attempt++)
         {
-            session ??= IsTestsStep(step) ? _agent.OpenSession(PlanRunnerToolPolicy.TestWriterRole) : _agent.OpenSession();
-            IStepSession conversation = session;
+            IStepSession conversation = chat.Session ??= IsTestsStep(step) ? _agent.OpenSession(PlanRunnerToolPolicy.TestWriterRole) : _agent.OpenSession();
             if (!conversation.HasHistory)
             {
-                conversationWorkspace = null;
+                chat.Workspace = null;
             }
 
-            bool conversationOver = false;
-            // Rounds of this attempt whose check hit an infrastructure outcome and were not charged to the rung (see StuckGuardEnabled).
-            int unchargedRounds = 0;
-            while (!conversationOver)
+            // A new attempt starts with its conversation open and no rounds left uncharged (see StepConversation).
+            chat.Over = false;
+            chat.UnchargedRounds = 0;
+            while (!chat.Over)
             {
                 if (plan.RunDeadlineUtc is { } deadline && _utcNow() >= deadline)
                 {
@@ -102,22 +84,22 @@ internal sealed partial class PlanRunner
                 string tier = step.Tier;
                 int round = ladder.Round;
                 // The machine that will answer, as far as it is known yet: what is sent to it is sized to its window.
-                string? answering = routing.ModelOverride ?? routing.WorkspaceOverride ?? conversationWorkspace ?? step.Machine;
+                string? answering = routing.ModelOverride ?? routing.WorkspaceOverride ?? chat.Workspace ?? step.Machine;
                 // A stuck step on small files starts afresh by asking for the files whole, one conversation for each round.
                 bool rewrite = lastFailure is not null && Rewrites(plan, step, ladder.Rung, answering);
                 // A conversation asked for whole files has no tools, so any other round after it starts a new one.
-                if (!rewrite && rewriteSession is not null && ReferenceEquals(conversation, rewriteSession))
+                if (!rewrite && chat.RewriteSession is not null && ReferenceEquals(conversation, chat.RewriteSession))
                 {
-                    session = IsTestsStep(step) ? _agent.OpenSession(PlanRunnerToolPolicy.TestWriterRole) : _agent.OpenSession();
-                    conversation = session;
-                    conversationWorkspace = null;
+                    chat.Session = IsTestsStep(step) ? _agent.OpenSession(PlanRunnerToolPolicy.TestWriterRole) : _agent.OpenSession();
+                    conversation = chat.Session;
+                    chat.Workspace = null;
                 }
 
                 if (rewrite)
                 {
-                    session = rewriteSession = _agent.OpenSession(PlanRunnerToolPolicy.FileRewriteRole);
-                    conversation = session;
-                    conversationWorkspace = null;
+                    chat.Session = chat.RewriteSession = _agent.OpenSession(PlanRunnerToolPolicy.FileRewriteRole);
+                    conversation = chat.Session;
+                    chat.Workspace = null;
                 }
 
                 (string? repairMessage, string? brief, bool briefHasPacket) = ComposeRoundMessage(plan, step, rewrite, conversation, lastFailure, round,
@@ -127,10 +109,10 @@ internal sealed partial class PlanRunner
                 bool continuing = repairMessage is not null;
                 DateTimeOffset roundStarted = _utcNow();
                 using Activity? roundActivity = FleetTelemetry.StartPlanRound(plan.Id, step.Id, attempt, round, ladder.Rung,
-                    routing.WorkspaceOverride ?? conversationWorkspace ?? step.Machine, routing.ModelOverride);
+                    routing.WorkspaceOverride ?? chat.Workspace ?? step.Machine, routing.ModelOverride);
                 ModelAttemptResult model = await RunModelAttemptAsync(
                     plan, step, attempt, lastFailure, tier, parallelGroup: false, cancellationToken: cancellationToken,
-                    workspaceOverride: routing.WorkspaceOverride ?? (continuing ? conversationWorkspace : null), modelMachineOverride: routing.ModelOverride,
+                    workspaceOverride: routing.WorkspaceOverride ?? (continuing ? chat.Workspace : null), modelMachineOverride: routing.ModelOverride,
                     round: new RoundContext(conversation, ladder.Rung, round, repairMessage, brief, briefHasPacket, rewrite, verifyOnly),
                     limit: LimitFor(plan, worked));
                 roundActivity?.SetTag("fleet.model_node", model.ModelNode);
@@ -141,7 +123,7 @@ internal sealed partial class PlanRunner
                     _startSnapshots.AddWorkSnapshot(plan.Id, step.Id, firstSnapshot);
                 if (model.Machine is not null)
                 {
-                    conversationWorkspace = model.Machine;
+                    chat.Workspace = model.Machine;
                 }
 
                 if (!model.ShouldVerify)
@@ -196,9 +178,9 @@ internal sealed partial class PlanRunner
                         HubRungAvailable(step, hub, hubAllowed, model.ModelNode));
                     if (failedDecision.Move != RepairMove.NextRound)
                     {
-                        (ladder.Rung, ladder.RoundsInRung, routing.ModelOverride, conversationOver, gaveUp, handover) = await MoveAsync(
+                        (ladder.Rung, ladder.RoundsInRung, routing.ModelOverride, chat.Over, gaveUp, handover) = await MoveAsync(
                             plan, step, failedDecision, ladder.Rung, attempt, tier, model, routing.ModelOverride, routing.WorkspaceOverride, hub, hubAllowed, cancellationToken);
-                        if (conversationOver) session = null;
+                        if (chat.Over) chat.Session = null;
                     }
 
                     continue;
@@ -308,8 +290,8 @@ internal sealed partial class PlanRunner
                             // a new one on the replacement, with what was tried. The round is in the log, so it counts.
                             ladder.RoundsInRung++;
                             ladder.RoundsTotal++;
-                            session = null;
-                            conversationOver = true;
+                            chat.Session = null;
+                            chat.Over = true;
                             continue;
                         }
                     }
@@ -349,9 +331,9 @@ internal sealed partial class PlanRunner
                 {
                     // A round whose check hit the time limit, a crash or an open handle says little about the work: a few per attempt
                     // are not charged to the rung, so the ladder does not climb for what the environment did.
-                    if (stuckInfra && unchargedRounds < _harness.StuckUnchargedRoundsPerAttempt)
+                    if (stuckInfra && chat.UnchargedRounds < _harness.StuckUnchargedRoundsPerAttempt)
                     {
-                        unchargedRounds++;
+                        chat.UnchargedRounds++;
                     }
                     else
                     {
@@ -390,25 +372,25 @@ internal sealed partial class PlanRunner
                     tooSlow && !outcome.NoChange ? "the worker ran out of time on this round" : NoChangeReason(outcome), hubRung);
                 if (decision.Move != RepairMove.NextRound)
                 {
-                    (ladder.Rung, ladder.RoundsInRung, routing.ModelOverride, conversationOver, gaveUp, handover) = await MoveAsync(
+                    (ladder.Rung, ladder.RoundsInRung, routing.ModelOverride, chat.Over, gaveUp, handover) = await MoveAsync(
                         plan, step, decision, ladder.Rung, attempt, tier, model, routing.ModelOverride, routing.WorkspaceOverride, hub, hubAllowed, cancellationToken);
-                    if (conversationOver)
+                    if (chat.Over)
                     {
-                        session = null;
+                        chat.Session = null;
                     }
                 }
 
-                if (endsConversation && !conversationOver && !gaveUp)
+                if (endsConversation && !chat.Over && !gaveUp)
                 {
-                    conversationOver = true;
-                    session = null;
+                    chat.Over = true;
+                    chat.Session = null;
                 }
 
                 // The call left behind by a stalled round may still be running in this conversation: the next round opens a new one.
                 if (model.Stalled)
                 {
-                    session = IsTestsStep(step) ? _agent.OpenSession(PlanRunnerToolPolicy.TestWriterRole) : _agent.OpenSession();
-                    conversation = session;
+                    chat.Session = IsTestsStep(step) ? _agent.OpenSession(PlanRunnerToolPolicy.TestWriterRole) : _agent.OpenSession();
+                    conversation = chat.Session;
                 }
             }
 
