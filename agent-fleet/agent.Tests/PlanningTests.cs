@@ -153,12 +153,12 @@ public sealed class FleetPlanStoreTests : PlanTestBase
 
 public sealed class PlanToolsTests : PlanTestBase
 {
-    private static readonly FakeValidator AlwaysValid = new(code => new DiagramCheck(true, true, code, null));
+    private static readonly IDiagramValidator AlwaysValid = TestDoubles.Valid;
 
     private PlanTools Tools(Func<string, string> run, IDiagramValidator? validator = null) =>
         new(Store, validator ?? AlwaysValid, (command, _, _) => Task.FromResult(run(command)));
 
-    private static string Pass(string _) => "Exit code: 0\n--- stdout ---\nok";
+    private static readonly Func<string, string> Pass = TestDoubles.Pass;
 
     private static string Fail(string _) => "Exit code: 1\n--- stdout ---\nerror CS1002: ; expected";
 

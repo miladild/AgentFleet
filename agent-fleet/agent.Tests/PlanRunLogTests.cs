@@ -179,13 +179,8 @@ public sealed class PlanRunLogTests : PlanTestBase
             await Task.Delay(Timeout.Infinite, token);
             return string.Empty;
         });
-        var runner = new PlanRunner(
-            Store,
-            new PlanTools(Store, Valid, (command, _, _) => Task.FromResult(Pass(command))),
-            agent,
-            NullLogger.Instance,
-            TimeSpan.FromMilliseconds(150),
-            transientDelay: _ => TimeSpan.Zero);
+        var runner = new PlanRunnerBuilder(Store).WithAgent(agent).WithAttemptTimeout(TimeSpan.FromMilliseconds(150))
+            .WithTransientDelay(_ => TimeSpan.Zero).Build();
 
         await runner.RunPlanAsync(plan.Id, default);
 

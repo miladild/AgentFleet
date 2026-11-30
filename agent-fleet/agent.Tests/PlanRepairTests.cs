@@ -49,9 +49,11 @@ public sealed partial class PlanRunnerTests
         Func<DateTimeOffset>? utcNow = null, TimeSpan? stepClock = null, TimeSpan? attemptTimeout = null, IPlanNotifier? notifier = null,
         Func<int, TimeSpan>? transientDelay = null, Func<TimeSpan, CancellationToken, Task>? delayAsync = null,
         FleetModeService? modeService = null, HarnessOptions? harness = null) =>
-        new(Store, RepairTools(verify), agent, NullLogger.Instance, attemptTimeout: attemptTimeout, fleetOptions: options, healthMonitor: health,
-            transientDelay: transientDelay ?? (_ => TimeSpan.Zero), delayAsync: delayAsync ?? ((_, _) => Task.CompletedTask), utcNow: utcNow,
-            roundsPerRung: roundsPerRung, stepClock: stepClock, notifier: notifier, modeService: modeService, harness: harness);
+        new PlanRunnerBuilder(Store).WithAgent(agent).WithTools(RepairTools(verify)).WithAttemptTimeout(attemptTimeout)
+            .WithFleetOptions(options).WithHealthMonitor(health)
+            .WithTransientDelay(transientDelay ?? (_ => TimeSpan.Zero)).WithDelayAsync(delayAsync ?? ((_, _) => Task.CompletedTask))
+            .WithUtcNow(utcNow).WithRoundsPerRung(roundsPerRung).WithStepClock(stepClock).WithNotifier(notifier)
+            .WithModeService(modeService).WithHarness(harness).Build();
 
     private FleetModeService ModeService(FleetMode mode)
     {

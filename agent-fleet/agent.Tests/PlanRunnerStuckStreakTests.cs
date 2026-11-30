@@ -43,8 +43,8 @@ public sealed class PlanRunnerStuckStreakTests : PlanTestBase
             _ when command.StartsWith("git ", StringComparison.Ordinal) => "Exit code: 0\n--- stdout ---\n",
             _ => verify(command)
         }));
-        return new PlanRunner(Store, tools, agent, NullLogger.Instance, roundsPerRung: RepairLadder.DefaultRoundsPerRung,
-            transientDelay: _ => TimeSpan.Zero, delayAsync: (_, _) => Task.CompletedTask, utcNow: clock);
+        return new PlanRunnerBuilder(Store).WithAgent(agent).WithTools(tools)
+            .WithRoundsPerRung(RepairLadder.DefaultRoundsPerRung).WithoutDelays().WithUtcNow(clock).Build();
     }
 
     private PlanRecord OneStepPlan() =>

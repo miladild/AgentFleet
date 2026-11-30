@@ -55,8 +55,8 @@ public sealed class PlanRunnerStuckGuardTests : PlanTestBase
     }
 
     private PlanRunner RepairRunner(FakeStepAgent agent, Func<string, string> verify, HarnessOptions? harness = null) =>
-        new(Store, RepairTools(verify), agent, NullLogger.Instance, roundsPerRung: RepairLadder.DefaultRoundsPerRung,
-            transientDelay: _ => TimeSpan.Zero, delayAsync: (_, _) => Task.CompletedTask, harness: harness);
+        new PlanRunnerBuilder(Store).WithAgent(agent).WithTools(RepairTools(verify))
+            .WithRoundsPerRung(RepairLadder.DefaultRoundsPerRung).WithoutDelays().WithHarness(harness).Build();
 
     private PlanRecord OneStepPlan() =>
         Store.Approve(Store.Create("Plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,

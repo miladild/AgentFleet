@@ -68,10 +68,8 @@ public sealed partial class PlanRunnerTests
             var agent = new FakeStepAgent((_, _, _) => ++calls == 1
                 ? throw new HttpRequestException("model server unavailable")
                 : Task.FromResult("finished"));
-            var runner = new PlanRunner(Store,
-                new PlanTools(Store, Valid, (command, _, _) => Task.FromResult(Pass(command))),
-                agent, NullLogger.Instance, fleetOptions: options, healthMonitor: health,
-                transientDelay: _ => TimeSpan.Zero, delayAsync: (_, _) => Task.CompletedTask);
+            var runner = new PlanRunnerBuilder(Store).WithAgent(agent).WithFleetOptions(options).WithHealthMonitor(health)
+                .WithoutDelays().Build();
 
             await runner.RunPlanAsync(plan.Id, default);
             PlanRecord after = Store.Get(plan.Id)!;
@@ -108,9 +106,7 @@ public sealed partial class PlanRunnerTests
             ? throw new Renci.SshNet.Common.SshConnectionException("Client not connected.")
             : Task.FromResult("finished"));
 
-        await new PlanRunner(Store, new PlanTools(Store, Valid, (command, _, _) => Task.FromResult(Pass(command))),
-                agent, NullLogger.Instance, fleetOptions: options, healthMonitor: health,
-                transientDelay: _ => TimeSpan.Zero, delayAsync: (_, _) => Task.CompletedTask)
+        await new PlanRunnerBuilder(Store).WithAgent(agent).WithFleetOptions(options).WithHealthMonitor(health).WithoutDelays().Build()
             .RunPlanAsync(plan.Id, default);
 
         PlanRecord after = Store.Get(plan.Id)!;
@@ -190,12 +186,10 @@ public sealed partial class PlanRunnerTests
             plan = Store.Update(plan.Id, current => current with { RunDeadlineUtc = fakeNow.AddSeconds(10) })!;
 
             var workspaces = new WorkerWorkspaceManager(options, NullLogger.Instance, TimeSpan.FromSeconds(1));
-            var runner = new PlanRunner(Store,
-                new PlanTools(Store, Valid, (command, _, _) => Task.FromResult(Pass(command))),
-                Agent(), NullLogger.Instance, fleetOptions: options, workerWorkspaces: workspaces,
-                transientDelay: _ => TimeSpan.FromSeconds(10),
-                delayAsync: (delay, cancellationToken) => { cancellationToken.ThrowIfCancellationRequested(); fakeNow += delay; return Task.CompletedTask; },
-                utcNow: () => fakeNow);
+            var runner = new PlanRunnerBuilder(Store).WithAgent(Agent()).WithFleetOptions(options).WithWorkers(workspaces)
+                .WithTransientDelay(_ => TimeSpan.FromSeconds(10))
+                .WithDelayAsync((delay, cancellationToken) => { cancellationToken.ThrowIfCancellationRequested(); fakeNow += delay; return Task.CompletedTask; })
+                .WithUtcNow(() => fakeNow).Build();
             await runner.RunPlanAsync(plan.Id, default);
 
             PlanRecord after = Store.Get(plan.Id)!;

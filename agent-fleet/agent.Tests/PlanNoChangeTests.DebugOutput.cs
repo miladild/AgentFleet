@@ -251,7 +251,7 @@ public sealed partial class PlanNoChangeTests
             _ when command.StartsWith("git ", StringComparison.Ordinal) => "Exit code: 0\n--- stdout ---\n",
             _ => Pass("check")
         }));
-        return new PlanRunner(Store, tools, agent, NullLogger.Instance, transientDelay: _ => TimeSpan.Zero, delayAsync: (_, _) => Task.CompletedTask);
+        return new PlanRunnerBuilder(Store).WithAgent(agent).WithTools(tools).WithoutDelays().Build();
     }
 
     [Fact]
@@ -386,8 +386,8 @@ public sealed partial class PlanNoChangeTests
             WriteProjectFile("app.js", "const x = 1;\nconsole.log(\"here\");\n");
             return Task.FromResult("Changed app.");
         });
-        var runner = new PlanRunner(Store, RepairTools(Pass), agent, NullLogger.Instance, transientDelay: _ => TimeSpan.Zero,
-            delayAsync: (_, _) => Task.CompletedTask, harness: new HarnessOptions(EnableNewPrintCheck: false));
+        var runner = new PlanRunnerBuilder(Store).WithAgent(agent).WithTools(RepairTools(Pass)).WithoutDelays()
+            .WithHarness(new HarnessOptions(EnableNewPrintCheck: false)).Build();
 
         await runner.RunPlanAsync(plan.Id, default);
 
@@ -573,8 +573,8 @@ public sealed partial class PlanNoChangeTests
             WriteProjectFile("tests/LimitTests.cs", "Console.WriteLine(\"DEBUG: limit\");\n");
             return Task.FromResult("Wrote the tests.");
         });
-        var runner = new PlanRunner(Store, RepairTools(_ => TestsFailing), new TestWriterAgent(agent), NullLogger.Instance,
-            transientDelay: _ => TimeSpan.Zero, delayAsync: (_, _) => Task.CompletedTask, testFirst: TestFirstMode.On);
+        var runner = new PlanRunnerBuilder(Store).WithAgent(new TestWriterAgent(agent)).WithTools(RepairTools(_ => TestsFailing))
+            .WithoutDelays().WithTestFirst(TestFirstMode.On).Build();
 
         await runner.RunPlanAsync(plan.Id, default);
 

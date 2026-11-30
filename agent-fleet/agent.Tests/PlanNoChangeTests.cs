@@ -39,15 +39,15 @@ public sealed partial class PlanNoChangeTests : PlanTestBase
 
     private PlanRunner RepairRunner(FakeStepAgent agent, Func<string, string> verify,
         int roundsPerRung = RepairLadder.DefaultRoundsPerRung, HarnessOptions? harness = null) =>
-        new(Store, RepairTools(verify), agent, NullLogger.Instance, roundsPerRung: roundsPerRung,
-            transientDelay: _ => TimeSpan.Zero, delayAsync: (_, _) => Task.CompletedTask, harness: harness);
+        new PlanRunnerBuilder(Store).WithAgent(agent).WithTools(RepairTools(verify)).WithRoundsPerRung(roundsPerRung)
+            .WithoutDelays().WithHarness(harness).Build();
 
     // A project git cannot read: every git command fails, so the runner cannot tell which files a round changed.
     private PlanRunner NoGitRunner(FakeStepAgent agent, Func<string, string> verify) =>
-        new(Store,
-            new PlanTools(Store, Valid, (command, _, _) => Task.FromResult(
-                command.StartsWith("git ", StringComparison.Ordinal) ? "Exit code: 128\n--- stdout ---\n" : verify(command))),
-            agent, NullLogger.Instance, transientDelay: _ => TimeSpan.Zero, delayAsync: (_, _) => Task.CompletedTask);
+        new PlanRunnerBuilder(Store).WithAgent(agent)
+            .WithTools(new PlanTools(Store, Valid, (command, _, _) => Task.FromResult(
+                command.StartsWith("git ", StringComparison.Ordinal) ? "Exit code: 128\n--- stdout ---\n" : verify(command))))
+            .WithoutDelays().Build();
 
     private PlanRecord OneStepPlan(params PlanStepInput[] steps) =>
         Store.Approve(Store.Create("Plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null, steps).Id)!;

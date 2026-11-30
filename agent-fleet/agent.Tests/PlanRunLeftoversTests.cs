@@ -11,7 +11,7 @@ namespace AgentFleet.Tests;
 /// </summary>
 public sealed partial class PlanRunLeftoversTests : PlanTestBase
 {
-    private const string Pass = "Exit code: 0\n--- stdout ---\nok";
+    private static readonly string Pass = TestDoubles.Pass("check");
     private const string UnlistedKind = "unlisted-files";
 
     // A git repository with one committed file, so the runner's listings see real untracked files.
@@ -50,9 +50,9 @@ public sealed partial class PlanRunLeftoversTests : PlanTestBase
     }
 
     private PlanRunner Runner(FakeStepAgent agent, Func<string, string, string> verify) =>
-        new(Store, new PlanTools(Store, Valid, (command, directory, _) => Task.FromResult(
-                command.StartsWith("git ", StringComparison.Ordinal) ? RunGit(command, directory) : verify(command, directory!))),
-            agent, NullLogger.Instance, transientDelay: _ => TimeSpan.Zero, delayAsync: (_, _) => Task.CompletedTask);
+        new PlanRunnerBuilder(Store).WithAgent(agent).WithTools(new PlanTools(Store, Valid, (command, directory, _) => Task.FromResult(
+                command.StartsWith("git ", StringComparison.Ordinal) ? RunGit(command, directory) : verify(command, directory!))))
+            .WithoutDelays().Build();
 
     private PlanRecord OnePlan(string folder, string file) =>
         Store.Approve(Store.Create("Plan", "goal", folder, ["a"], ["q?"], ["r"], null, null,

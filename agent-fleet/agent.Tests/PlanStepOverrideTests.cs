@@ -39,8 +39,8 @@ public sealed class PlanStepOverrideTests : PlanTestBase
 
     private PlanRunner RepairRunner(FakeStepAgent agent, Func<string, string> verify, FleetOptions? options = null,
         FleetHealthMonitor? health = null, int roundsPerRung = 1, IPlanNotifier? notifier = null) =>
-        new(Store, RepairTools(verify), agent, NullLogger.Instance, fleetOptions: options, healthMonitor: health,
-            roundsPerRung: roundsPerRung, transientDelay: _ => TimeSpan.Zero, delayAsync: (_, _) => Task.CompletedTask, notifier: notifier);
+        new PlanRunnerBuilder(Store).WithAgent(agent).WithTools(RepairTools(verify)).WithFleetOptions(options).WithHealthMonitor(health)
+            .WithRoundsPerRung(roundsPerRung).WithoutDelays().WithNotifier(notifier).Build();
 
     private FleetOptions OptionsWithNodes(params FleetNodeConfig[] nodes)
     {

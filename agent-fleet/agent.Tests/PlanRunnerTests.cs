@@ -13,9 +13,10 @@ public sealed partial class PlanRunnerTests : PlanTestBase
         Func<int, TimeSpan>? transientDelay = null, Func<TimeSpan, CancellationToken, Task>? delayAsync = null,
         IWorkerWorkspaceManager? workerWorkspaces = null, Func<DateTimeOffset>? utcNow = null, IPlanNotifier? notifier = null,
         FleetOptions? fleetOptions = null, FleetHealthMonitor? healthMonitor = null) =>
-        new(Store, new PlanTools(Store, Valid, (command, _, _) => Task.FromResult(verify(command))), agent, NullLogger.Instance, timeout,
-            transientDelay: transientDelay ?? (_ => TimeSpan.Zero), sleepGuard: sleepGuard, fleetOptions: fleetOptions, healthMonitor: healthMonitor,
-            workerWorkspaces: workerWorkspaces, delayAsync: delayAsync ?? ((_, _) => Task.CompletedTask), utcNow: utcNow, notifier: notifier);
+        new PlanRunnerBuilder(Store).WithAgent(agent).WithChecks(verify).WithAttemptTimeout(timeout)
+            .WithTransientDelay(transientDelay ?? (_ => TimeSpan.Zero)).WithSleepGuard(sleepGuard).WithFleetOptions(fleetOptions)
+            .WithHealthMonitor(healthMonitor).WithWorkers(workerWorkspaces).WithDelayAsync(delayAsync ?? ((_, _) => Task.CompletedTask))
+            .WithUtcNow(utcNow).WithNotifier(notifier).Build();
 
     private static readonly Func<string, string> Pass = TestDoubles.Pass;
 

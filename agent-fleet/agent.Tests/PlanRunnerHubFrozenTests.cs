@@ -26,11 +26,11 @@ public sealed partial class PlanRunnerTests
 
     private PlanRunner HubFrozenRunner(IStepAgent agent, Func<string, string> run, IWorkerWorkspaceManager? workspaces = null,
         bool enabled = true, FleetOptions? options = null, FleetHealthMonitor? health = null) =>
-        new(Store, new PlanTools(Store, Valid, (command, directory, token) => command.StartsWith("git ", StringComparison.Ordinal)
-                ? FailFirstTests.RunShell(command, directory, token) : Task.FromResult(run(command))),
-            agent, NullLogger.Instance, fleetOptions: options, healthMonitor: health, workerWorkspaces: workspaces,
-            transientDelay: _ => TimeSpan.Zero, delayAsync: (_, _) => Task.CompletedTask, roundsPerRung: 2,
-            failFirst: FailFirstMode.Off, testFirst: enabled ? TestFirstMode.On : TestFirstMode.Off);
+        new PlanRunnerBuilder(Store).WithAgent(agent)
+            .WithTools(new PlanTools(Store, Valid, (command, directory, token) => command.StartsWith("git ", StringComparison.Ordinal)
+                ? FailFirstTests.RunShell(command, directory, token) : Task.FromResult(run(command))))
+            .WithFleetOptions(options).WithHealthMonitor(health).WithWorkers(workspaces).WithoutDelays()
+            .WithRoundsPerRung(2).WithFailFirst(FailFirstMode.Off).WithTestFirst(enabled ? TestFirstMode.On : TestFirstMode.Off).Build();
 
     // A stand-in for the model that stops after a fixed number of calls, so a loop cannot run for ever.
     private static FakeStepAgent CappedAgent(Func<int, Task<string>> reply)

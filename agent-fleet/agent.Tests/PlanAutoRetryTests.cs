@@ -4,7 +4,7 @@ namespace AgentFleet.Tests;
 
 public sealed class PlanAutoRetryTests : PlanTestBase
 {
-    private static readonly FakeValidator Valid = new(code => new DiagramCheck(true, true, code, null));
+    private static readonly IDiagramValidator Valid = TestDoubles.Valid;
 
     private string ProjectDirectory
     {
@@ -16,7 +16,7 @@ public sealed class PlanAutoRetryTests : PlanTestBase
         }
     }
 
-    private static string Pass(string _) => "Exit code: 0\n--- stdout ---\nok";
+    private static readonly Func<string, string> Pass = TestDoubles.Pass;
 
     private static string Fail(string _) => "Exit code: 1\n--- stdout ---\nerror";
 
@@ -38,8 +38,8 @@ public sealed class PlanAutoRetryTests : PlanTestBase
 
     private PlanRunner RepairRunner(FakeStepAgent agent, Func<string, string> verify,
         int roundsPerRung = 1, IPlanNotifier? notifier = null) =>
-        new(Store, RepairTools(verify), agent, NullLogger.Instance, roundsPerRung: roundsPerRung,
-            transientDelay: _ => TimeSpan.Zero, delayAsync: (_, _) => Task.CompletedTask, notifier: notifier);
+        new PlanRunnerBuilder(Store).WithAgent(agent).WithTools(RepairTools(verify)).WithRoundsPerRung(roundsPerRung)
+            .WithoutDelays().WithNotifier(notifier).Build();
 
     private PlanRecord OneStepPlan(PlanStepInput step, int autoRetries) =>
         Store.Approve(Store.Create("Plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null, [step],

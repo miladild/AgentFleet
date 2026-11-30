@@ -11,11 +11,11 @@ public sealed partial class PlanRunnerTests
 
     private PlanRunner OwnTestRunner(IStepAgent agent, FakeWorkerWorkspaceManager workspaces, FleetOptions options, FleetHealthMonitor health,
         Func<string, string> run, HarnessOptions? harness = null, int roundsPerRung = 2) =>
-        new(Store, new PlanTools(Store, Valid, (command, directory, token) => command.StartsWith("git ", StringComparison.Ordinal)
-                ? FailFirstTests.RunShell(command, directory, token) : Task.FromResult(run(command))),
-            agent, NullLogger.Instance, fleetOptions: options, healthMonitor: health, workerWorkspaces: workspaces,
-            transientDelay: _ => TimeSpan.Zero, delayAsync: (_, _) => Task.CompletedTask, roundsPerRung: roundsPerRung,
-            failFirst: FailFirstMode.Off, testFirst: TestFirstMode.Off, harness: harness);
+        new PlanRunnerBuilder(Store).WithAgent(agent)
+            .WithTools(new PlanTools(Store, Valid, (command, directory, token) => command.StartsWith("git ", StringComparison.Ordinal)
+                ? FailFirstTests.RunShell(command, directory, token) : Task.FromResult(run(command))))
+            .WithFleetOptions(options).WithHealthMonitor(health).WithWorkers(workspaces).WithoutDelays()
+            .WithRoundsPerRung(roundsPerRung).WithFailFirst(FailFirstMode.Off).WithTestFirst(TestFirstMode.Off).WithHarness(harness).Build();
 
     // The step's model writes its test in the first message and changes the code in every message after it.
     private static FakeStepAgent WritesItsOwnTest(string project, RulingBudget budget, string testFile = WrongTest)

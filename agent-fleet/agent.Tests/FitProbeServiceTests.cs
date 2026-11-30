@@ -305,7 +305,7 @@ public sealed class FitProbeServiceTests : IDisposable
         var tools = new PlanTools(_plans, new FakeValidator(_ => new DiagramCheck(true, true, string.Empty, null)),
             (_, _, _) => Task.FromResult("Exit code: 0\n--- stdout ---\nok"));
         var agent = new FakeStepAgent((_, _, _) => Task.FromResult("done"));
-        var runner = new PlanRunner(_plans, tools, agent, NullLogger<PlanRunner>.Instance, fitProbes: service);
+        var runner = new PlanRunnerBuilder(_plans).WithAgent(agent).WithTools(tools).WithFitProbes(service).Build();
 
         await runner.RunPlanAsync(approved.Id, CancellationToken.None);
         FitProbeJobSnapshot finished = await WaitFor(service, started.Job!.Id);

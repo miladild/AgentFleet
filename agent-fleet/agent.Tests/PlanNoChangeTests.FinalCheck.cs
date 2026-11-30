@@ -349,13 +349,12 @@ public sealed partial class PlanNoChangeTests
             WriteProjectFile(prompt.Contains("This step (1 of 2)", StringComparison.Ordinal) ? "src/limits.cs" : "tests/LimitTests.cs", "content");
             return Task.FromResult("Done.");
         });
-        var runner = new PlanRunner(Store, RepairTools(command =>
+        var runner = new PlanRunnerBuilder(Store).WithAgent(new TestWriterAgent(agent)).WithTools(RepairTools(command =>
         {
             commands.Add(command);
             // Tests that fail are what a tests step requires, so the command fails every time it runs.
             return command == "tests-cmd" ? TestsFailing : Pass(command);
-        }), new TestWriterAgent(agent), NullLogger.Instance,
-            transientDelay: _ => TimeSpan.Zero, delayAsync: (_, _) => Task.CompletedTask, testFirst: TestFirstMode.On);
+        })).WithoutDelays().WithTestFirst(TestFirstMode.On).Build();
 
         await runner.RunPlanAsync(plan.Id, default);
 
@@ -386,14 +385,13 @@ public sealed partial class PlanNoChangeTests
 
             return Task.FromResult("Done.");
         });
-        var runner = new PlanRunner(Store, RepairTools(command =>
+        var runner = new PlanRunnerBuilder(Store).WithAgent(new TestWriterAgent(agent)).WithTools(RepairTools(command =>
         {
             commands.Add(command);
             // The first run of the tests passes, which test-first mode refuses (the step is sent back); the second run fails as the
             // step requires; after the code is written the frozen tests pass.
             return command == "tests-cmd" && commands.Count(candidate => candidate == "tests-cmd") == 2 ? TestsFailing : Pass(command);
-        }), new TestWriterAgent(agent), NullLogger.Instance,
-            transientDelay: _ => TimeSpan.Zero, delayAsync: (_, _) => Task.CompletedTask, testFirst: TestFirstMode.On);
+        })).WithoutDelays().WithTestFirst(TestFirstMode.On).Build();
 
         await runner.RunPlanAsync(plan.Id, default);
 

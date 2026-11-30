@@ -405,14 +405,14 @@ public sealed partial class PlanRunnerTests
         var workspaces = new DownWorkspaces();
         var agent = new FakeStepAgent((_, _, _) => throw new InvalidOperationException("the model must not be asked: nothing was staged"));
 
-        var runner = new PlanRunner(Store, new PlanTools(Store, Valid, (command, _, _) => Task.FromResult(Pass(command))), agent, NullLogger.Instance,
-            fleetOptions: options, healthMonitor: health, workerWorkspaces: workspaces, transientDelay: _ => TimeSpan.FromMinutes(15),
-            delayAsync: (delay, cancellationToken) =>
+        var runner = new PlanRunnerBuilder(Store).WithAgent(agent).WithFleetOptions(options).WithHealthMonitor(health)
+            .WithWorkers(workspaces).WithTransientDelay(_ => TimeSpan.FromMinutes(15))
+            .WithDelayAsync((delay, cancellationToken) =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 now += delay;
                 return Task.CompletedTask;
-            }, utcNow: () => now);
+            }).WithUtcNow(() => now).Build();
         await runner.RunPlanAsync(plan.Id, default);
 
         PlanRecord after = Store.Get(plan.Id)!;

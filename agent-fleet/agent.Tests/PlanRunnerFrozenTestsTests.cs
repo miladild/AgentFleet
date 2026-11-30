@@ -34,11 +34,11 @@ public sealed partial class PlanRunnerTests
 
     private PlanRunner FrozenRunner(IStepAgent agent, FakeWorkerWorkspaceManager workspaces, FleetOptions options, FleetHealthMonitor health,
         Func<string, string> run, bool enabled = true) =>
-        new(Store, new PlanTools(Store, Valid, (command, directory, token) => command.StartsWith("git ", StringComparison.Ordinal)
-                ? FailFirstTests.RunShell(command, directory, token) : Task.FromResult(run(command))),
-            agent, NullLogger.Instance, fleetOptions: options, healthMonitor: health, workerWorkspaces: workspaces,
-            transientDelay: _ => TimeSpan.Zero, delayAsync: (_, _) => Task.CompletedTask, roundsPerRung: 2,
-            failFirst: FailFirstMode.Off, testFirst: enabled ? TestFirstMode.On : TestFirstMode.Off);
+        new PlanRunnerBuilder(Store).WithAgent(agent)
+            .WithTools(new PlanTools(Store, Valid, (command, directory, token) => command.StartsWith("git ", StringComparison.Ordinal)
+                ? FailFirstTests.RunShell(command, directory, token) : Task.FromResult(run(command))))
+            .WithFleetOptions(options).WithHealthMonitor(health).WithWorkers(workspaces).WithoutDelays()
+            .WithRoundsPerRung(2).WithFailFirst(FailFirstMode.Off).WithTestFirst(enabled ? TestFirstMode.On : TestFirstMode.Off).Build();
 
     [Fact]
     public async Task Frozen_implementation_step_is_accepted_when_the_frozen_tests_pass_and_the_tests_are_frozen()

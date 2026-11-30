@@ -16,8 +16,8 @@ public sealed partial class PlanNoChangeTests
             File.WriteAllText(Path.Combine(ProjectDirectory, "a.txt"), "new a");
             return Task.FromResult("Changed a.");
         });
-        var runner = new PlanRunner(Store, RepairTools(Pass), agent, NullLogger.Instance, transientDelay: _ => TimeSpan.Zero,
-            delayAsync: (_, _) => Task.CompletedTask, harness: new HarnessOptions(EnableFileGuard: false, MaxCallsRepair: 12));
+        var runner = new PlanRunnerBuilder(Store).WithAgent(agent).WithTools(RepairTools(Pass)).WithoutDelays()
+            .WithHarness(new HarnessOptions(EnableFileGuard: false, MaxCallsRepair: 12)).Build();
 
         await runner.RunPlanAsync(plan.Id, default);
 

@@ -233,8 +233,8 @@ public sealed partial class PlanNoChangeTests
             WriteProjectFile("tests/ScratchTests.cs", "scratch");
             return Task.FromResult("Wrote the tests.");
         });
-        var runner = new PlanRunner(Store, RepairTools(_ => TestsFailing), new TestWriterAgent(agent), NullLogger.Instance,
-            transientDelay: _ => TimeSpan.Zero, delayAsync: (_, _) => Task.CompletedTask, testFirst: TestFirstMode.On);
+        var runner = new PlanRunnerBuilder(Store).WithAgent(new TestWriterAgent(agent)).WithTools(RepairTools(_ => TestsFailing))
+            .WithoutDelays().WithTestFirst(TestFirstMode.On).Build();
 
         await runner.RunPlanAsync(plan.Id, default);
 

@@ -135,9 +135,9 @@ public sealed partial class PlanRunnerTests
 
     private PlanRunner EditCheckRunner(IStepAgent agent, Func<string, string> check, IWorkerWorkspaceManager workers, (PlanRecord Plan, FleetOptions Options, FleetHealthMonitor Health, string Project) setup,
         EditCheckSettings? settings = null, TimeSpan? timeout = null, ILogger? logger = null) =>
-        new(Store, new PlanTools(Store, Valid, (command, _, _) => Task.FromResult(check(command))), agent, logger ?? NullLogger.Instance, timeout,
-            transientDelay: _ => TimeSpan.Zero, delayAsync: (_, _) => Task.CompletedTask, fleetOptions: setup.Options, healthMonitor: setup.Health,
-            workerWorkspaces: workers, editCheck: settings);
+        new PlanRunnerBuilder(Store).WithAgent(agent).WithChecks(check).WithLogger(logger ?? NullLogger.Instance)
+            .WithAttemptTimeout(timeout).WithoutDelays().WithFleetOptions(setup.Options).WithHealthMonitor(setup.Health)
+            .WithWorkers(workers).WithEditCheck(settings).Build();
 
     /// <summary>A model that makes the given edits to the step's file in its first round, through the file tools, then answers.</summary>
     private static FakeStepAgent EditingAgent(List<string> replies, params (string Old, string New)[] edits)

@@ -38,9 +38,8 @@ public sealed class PlanContextTests : ContextTestBase
                         .Select(file => "?? " + Path.GetRelativePath(_project, file).Replace('\\', '/'))),
             _ => "Exit code: 0\n--- stdout ---\nok"
         }), Journal);
-        return new PlanRunner(
-            plans, tools, agent, NullLogger.Instance, timeout,
-            recorder: new PlanContextRecorder(Store, plans, NullLogger.Instance), journal: Journal);
+        return new PlanRunnerBuilder(plans).WithAgent(agent).WithTools(tools).WithAttemptTimeout(timeout)
+            .WithRecorder(new PlanContextRecorder(Store, plans, NullLogger.Instance)).WithJournal(Journal).Build();
     }
 
     private PlanRecord Approved(FleetPlanStore plans, params PlanStepInput[] steps)
@@ -422,9 +421,8 @@ public sealed class PlanContextTests : ContextTestBase
             File.WriteAllText(Path.Combine(_project, "scratch-experiment.txt"), "left over");
             return Task.FromResult("Done.");
         });
-        var runner = new PlanRunner(
-            Plans, tools, agent, NullLogger.Instance,
-            recorder: new PlanContextRecorder(Store, Plans, NullLogger.Instance), journal: Journal);
+        var runner = new PlanRunnerBuilder(Plans).WithAgent(agent).WithTools(tools)
+            .WithRecorder(new PlanContextRecorder(Store, Plans, NullLogger.Instance)).WithJournal(Journal).Build();
 
         await runner.RunPlanAsync(plan.Id, default);
 
@@ -602,8 +600,8 @@ public sealed class PlanContextTests : ContextTestBase
             File.WriteAllText(File1, "slug");
             return Task.FromResult("Done.");
         });
-        PlanRunner Runner() => new(Plans, tools, agent, NullLogger.Instance,
-            recorder: new PlanContextRecorder(Store, Plans, NullLogger.Instance), journal: Journal);
+        PlanRunner Runner() => new PlanRunnerBuilder(Plans).WithAgent(agent).WithTools(tools)
+            .WithRecorder(new PlanContextRecorder(Store, Plans, NullLogger.Instance)).WithJournal(Journal).Build();
 
         await Runner().RunPlanAsync(plan.Id, default);
         Assert.Equal(PlanStatus.Blocked, Plans.Get(plan.Id)!.Status);
@@ -672,9 +670,8 @@ public sealed class PlanContextTests : ContextTestBase
     {
         PlanRecord plan = Approved(Plans, Step("Never passes", "a.txt"));
         var tools = new PlanTools(Plans, Valid, (_, _, _) => Task.FromResult("Exit code: 1\n--- stdout ---\nboom"), Journal);
-        var runner = new PlanRunner(
-            Plans, tools, new FakeStepAgent((_, _, _) => Task.FromResult("ok")), NullLogger.Instance,
-            recorder: new PlanContextRecorder(Store, Plans, NullLogger.Instance), journal: Journal);
+        var runner = new PlanRunnerBuilder(Plans).WithAgent(new FakeStepAgent((_, _, _) => Task.FromResult("ok"))).WithTools(tools)
+            .WithRecorder(new PlanContextRecorder(Store, Plans, NullLogger.Instance)).WithJournal(Journal).Build();
 
         await runner.RunPlanAsync(plan.Id, default);
 
