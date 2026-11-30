@@ -39,11 +39,6 @@ internal sealed partial class PlanRunner
             .ToArray();
     }
 
-    /// <summary>Whether the extra round for files the plan does not name already ran in this attempt.</summary>
-    private bool UnlistedRoundGiven(PlanRecord plan, PlanStep step, int attempt) =>
-        (_store.Get(plan.Id)?.Events ?? []).Any(runEvent =>
-            runEvent.Kind == UnlistedRoundKind && runEvent.StepId == step.Id && runEvent.Attempt == attempt);
-
     /// <summary>The file names for a message or a run-log detail: the first few, then how many more there are.</summary>
     private static string UnlistedNames(IReadOnlyList<string> files)
     {
@@ -85,6 +80,7 @@ internal sealed partial class PlanRunner
             return;
         }
 
+        StepEventScope at = ScopeOf(plan, step, attempt, tier, model, rung, round);
         LeftoverRemoval removal = await _tools.RemoveTestRunLeftoversAsync(plan.WorkingDirectory, before, FilesToCreate(plan, step) ?? [], cancellationToken);
         if (removal.Removed.Count == 0)
         {
@@ -92,18 +88,15 @@ internal sealed partial class PlanRunner
             if (removal.Skipped is { } reason && (before is not null || Directory.Exists(Path.Combine(plan.WorkingDirectory, ".git"))))
             {
                 // Said in the run log, so files left in the project can be explained afterwards.
-                _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.LeftoversSkipped, tier, node: model.ModelNode ?? model.Machine,
-                    detail: $"The runner did not remove any files a test run created: {reason}", modelNode: model.ModelNode, workspaceNode: model.Machine,
-                    rung: rung, round: round);
+                Record(at, RunEventKind.LeftoversSkipped, $"The runner did not remove any files a test run created: {reason}");
             }
 
             return;
         }
 
         _leftoversRemoved.AddOrUpdate($"{plan.Id}:{step.Id}", removal.Removed, (_, earlier) => [.. earlier, .. removal.Removed]);
-        _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.LeftoversRemoved, tier, node: model.ModelNode ?? model.Machine,
-            detail: $"A test run created files the plan does not name, and the runner removed them: {UnlistedNames(removal.Removed)}.",
-            modelNode: model.ModelNode, workspaceNode: model.Machine, rung: rung, round: round, changedFiles: removal.Removed);
+        Record(at, RunEventKind.LeftoversRemoved,
+            $"A test run created files the plan does not name, and the runner removed them: {UnlistedNames(removal.Removed)}.", removal.Removed);
     }
 
     /// <summary>The sentence the step-done note carries for the files the step's check runs removed, or nothing when none were.</summary>

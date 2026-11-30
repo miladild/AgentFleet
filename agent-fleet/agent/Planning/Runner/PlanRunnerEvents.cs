@@ -82,6 +82,20 @@ internal sealed partial class PlanRunner
         }
     }
 
+    // The run-log scope of a step round, from the attempt's model result: its model node and the workspace's machine.
+    private static StepEventScope ScopeOf(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model, int rung, int round) =>
+        new(plan.Id, step.Id, attempt, tier, model.ModelNode, model.Machine, rung, round);
+
+    // Appends a run-log event for a step round. The node is the model's machine, else the workspace's.
+    private void Record(StepEventScope at, string kind, string detail, IReadOnlyList<string>? changedFiles = null) =>
+        _store.AddEvent(at.PlanId, at.StepId, at.Attempt, kind, at.Tier, node: at.Node, detail: detail,
+            modelNode: at.ModelNode, workspaceNode: at.WorkspaceNode, rung: at.Rung, round: at.Round, changedFiles: changedFiles);
+
+    // Whether the one extra round of this kind already ran for the step in this attempt.
+    private bool Written(PlanRecord plan, PlanStep step, int attempt, string kind) =>
+        (_store.Get(plan.Id)?.Events ?? []).Any(runEvent =>
+            runEvent.Kind == kind && runEvent.StepId == step.Id && runEvent.Attempt == attempt);
+
     // The model's closing sentence becomes the step's note. The router appends a "via <node>"
     // footer to every answer; that is not part of what was done.
     internal static string Summarize(string text)

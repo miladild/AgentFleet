@@ -19,6 +19,7 @@ internal sealed partial class PlanRunner
         // A step one of these rules sends back for its first (extra) round is not charged to the rung: the rounds the ladder counts
         // are for a check that fails, and a worker that passed its check should not lose a repair round to a rule's one message.
         bool chargedSendBack = false;
+        StepEventScope at = ScopeOf(plan, step, attempt, tier, model, rung, round);
         IReadOnlyList<string> untouched = result.Done
             ? await UntouchedListedFilesAsync(plan, step, isFinalValidation, cancellationToken)
             : [];
@@ -27,40 +28,36 @@ internal sealed partial class PlanRunner
         if (untouched.Count > 0 && UntouchedSendBacksGiven(plan, step) >= _harness.UntouchedSendBacks &&
             NotNamedByBlocker(untouched, model.Blocker) is { Count: > 0 } leftAlone)
         {
-            _store.AddEvent(plan.Id, step.Id, attempt, UntouchedAcceptedKind, tier, node: model.ModelNode ?? model.Machine,
-                detail: $"The check passed again and these listed files are still unchanged after {_harness.UntouchedSendBacks} send-backs: {string.Join(", ", leftAlone)}. The step is accepted with them named.",
-                modelNode: model.ModelNode, workspaceNode: model.Machine, rung: rung, round: round);
+            Record(at, UntouchedAcceptedKind,
+                $"The check passed again and these listed files are still unchanged after {_harness.UntouchedSendBacks} send-backs: {string.Join(", ", leftAlone)}. The step is accepted with them named.");
             result = result with { Restored = JoinNotes(result.Restored ?? string.Empty, $"Listed files left unchanged: {string.Join(", ", leftAlone)}.") };
         }
-        else if (untouched.Count > 0 && !UntouchedRoundGiven(plan, step, attempt))
+        else if (untouched.Count > 0 && !Written(plan, step, attempt, UntouchedRoundKind))
         {
             string note = UntouchedFilesMessage(untouched);
-            _store.AddEvent(plan.Id, step.Id, attempt, UntouchedRoundKind, tier, node: model.ModelNode ?? model.Machine,
-                detail: $"The check passed, but these listed files were not changed: {string.Join(", ", untouched)}. The worker gets one more round before the step is accepted.",
-                modelNode: model.ModelNode, workspaceNode: model.Machine, rung: rung, round: round);
+            Record(at, UntouchedRoundKind,
+                $"The check passed, but these listed files were not changed: {string.Join(", ", untouched)}. The worker gets one more round before the step is accepted.");
             result = new StepCompletion(false, note, note, result.Restored);
         }
         else if (untouched.Count > 0 && NotNamedByBlocker(untouched, model.Blocker) is { Count: > 0 } stillUntouched)
         {
             string note = StillUntouchedMessage(stillUntouched);
-            _store.AddEvent(plan.Id, step.Id, attempt, UntouchedSentBackKind, tier, node: model.ModelNode ?? model.Machine,
-                detail: $"Still unchanged after the extra round: {string.Join(", ", stillUntouched)}. The step is sent back.",
-                modelNode: model.ModelNode, workspaceNode: model.Machine, rung: rung, round: round);
+            Record(at, UntouchedSentBackKind, $"Still unchanged after the extra round: {string.Join(", ", stillUntouched)}. The step is sent back.");
             chargedSendBack = true;
             result = new StepCompletion(false, note, note, result.Restored);
         }
 
         // Files the step left behind that the plan does not name get one extra round too, once per attempt (see
         // UnlistedNewFiles). A step the untouched rule just sent back is not given a second message in the same round.
-        IReadOnlyList<string> unlisted = result.Done && !UnlistedRoundGiven(plan, step, attempt)
+        IReadOnlyList<string> unlisted = result.Done && !Written(plan, step, attempt, UnlistedRoundKind)
             ? UnlistedNewFiles(plan, step, isFinalValidation)
             : [];
         if (unlisted.Count > 0)
         {
             string note = UnlistedFilesMessage(unlisted);
-            _store.AddEvent(plan.Id, step.Id, attempt, UnlistedRoundKind, tier, node: model.ModelNode ?? model.Machine,
-                detail: $"The check passed, but these files were created and are not part of this step: {UnlistedNames(unlisted)}. The worker gets one more round before the step is accepted.",
-                modelNode: model.ModelNode, workspaceNode: model.Machine, rung: rung, round: round, changedFiles: unlisted);
+            Record(at, UnlistedRoundKind,
+                $"The check passed, but these files were created and are not part of this step: {UnlistedNames(unlisted)}. The worker gets one more round before the step is accepted.",
+                unlisted);
             result = new StepCompletion(false, note, note, result.Restored);
         }
 
@@ -78,9 +75,8 @@ internal sealed partial class PlanRunner
         if (debugLines.Count > 0 && !DebugRoundGiven(plan, step, attempt))
         {
             string note = DebugOutputMessage(debugLines);
-            _store.AddEvent(plan.Id, step.Id, attempt, DebugOutputRoundKind, tier, node: model.ModelNode ?? model.Machine,
-                detail: $"The check passed, but these lines print debugging output: {DebugLocations(debugLines)}. The worker gets one more round before the step is accepted.",
-                modelNode: model.ModelNode, workspaceNode: model.Machine, rung: rung, round: round);
+            Record(at, DebugOutputRoundKind,
+                $"The check passed, but these lines print debugging output: {DebugLocations(debugLines)}. The worker gets one more round before the step is accepted.");
             result = new StepCompletion(false, note, note, result.Restored);
         }
         else if (debugLines.Count > 0)

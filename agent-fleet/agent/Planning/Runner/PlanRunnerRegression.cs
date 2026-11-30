@@ -55,6 +55,7 @@ internal sealed partial class PlanRunner
     private async Task<FinalCheckFailure?> RunFinalCheckAsync(PlanRecord plan, PlanStep step, bool isFinalValidation, int attempt, string tier,
         ModelAttemptResult model, int rung, int round, CancellationToken cancellationToken)
     {
+        StepEventScope at = ScopeOf(plan, step, attempt, tier, model, rung, round);
         if (!FinalCheckRuleApplies(plan, step, isFinalValidation))
         {
             return null;
@@ -66,9 +67,8 @@ internal sealed partial class PlanRunner
             (bool passed, string output) = await _tools.RunRepairCommandAsync(plan, command, cancellationToken);
             if (!passed && CommandMissing(output) && WorkerWorkspaceContext.Current is { } worker)
             {
-                _store.AddEvent(plan.Id, step.Id, attempt, FinalCheckMovedKind, tier, node: model.ModelNode ?? model.Machine,
-                    detail: $"`{command}` cannot run on {worker.Machine}, so it runs on the hub's copy of the project: {Cut(output, FinalCheckDetailCharacters)}",
-                    modelNode: model.ModelNode, workspaceNode: model.Machine, rung: rung, round: round);
+                Record(at, FinalCheckMovedKind,
+                    $"`{command}` cannot run on {worker.Machine}, so it runs on the hub's copy of the project: {Cut(output, FinalCheckDetailCharacters)}");
                 using (WorkerWorkspaceContext.Suspend())
                 {
                     (passed, output) = await _tools.RunRepairCommandAsync(plan, command, cancellationToken);
@@ -77,9 +77,8 @@ internal sealed partial class PlanRunner
 
             if (!passed && CommandMissing(output))
             {
-                _store.AddEvent(plan.Id, step.Id, attempt, FinalCheckUnavailableKind, tier, node: model.ModelNode ?? model.Machine,
-                    detail: $"`{command}` cannot run, so the whole project was not checked after this step: {Cut(output, FinalCheckDetailCharacters)}",
-                    modelNode: model.ModelNode, workspaceNode: model.Machine, rung: rung, round: round);
+                Record(at, FinalCheckUnavailableKind,
+                    $"`{command}` cannot run, so the whole project was not checked after this step: {Cut(output, FinalCheckDetailCharacters)}");
                 return null;
             }
 
@@ -159,11 +158,6 @@ internal sealed partial class PlanRunner
         return (ownNamed, namesLater);
     }
 
-    /// <summary>Whether the extra round for a failing whole-project check already ran in this attempt.</summary>
-    private bool FinalCheckRoundGiven(PlanRecord plan, PlanStep step, int attempt) =>
-        (_store.Get(plan.Id)?.Events ?? []).Any(runEvent =>
-            runEvent.Kind == FinalCheckRoundKind && runEvent.StepId == step.Id && runEvent.Attempt == attempt);
-
     /// <summary>
     /// The one extra round a passing step gets when the whole-project check failed. It applies only when the step would otherwise be
     /// accepted: a step another rule already sent back in this round is not given this message, and the rule applies on its next
@@ -172,18 +166,18 @@ internal sealed partial class PlanRunner
     private StepCompletion WithFinalCheckRound(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model,
         int rung, int round, StepCompletion result, FinalCheckFailure failure)
     {
-        if (!result.Done || FinalCheckRoundGiven(plan, step, attempt))
+        if (!result.Done || Written(plan, step, attempt, FinalCheckRoundKind))
         {
             return result;
         }
 
+        StepEventScope at = ScopeOf(plan, step, attempt, tier, model, rung, round);
         string named = failure.FailingItems.Count == 0
             ? "no failing test name was printed"
             : $"first failing: {string.Join(", ", failure.FailingItems.Take(FinalCheckNamesShown))}";
-        _store.AddEvent(plan.Id, step.Id, attempt, FinalCheckRoundKind, tier, node: model.ModelNode ?? model.Machine,
-            detail: $"`{failure.Command}` fails on the whole project after this step's check passed ({named}). " +
-                    "The worker gets one more round before the step is accepted.",
-            modelNode: model.ModelNode, workspaceNode: model.Machine, rung: rung, round: round);
+        Record(at, FinalCheckRoundKind,
+            $"`{failure.Command}` fails on the whole project after this step's check passed ({named}). " +
+            "The worker gets one more round before the step is accepted.");
         string note = FinalCheckRoundMessage(failure);
         return new StepCompletion(false, note, note, result.Restored);
     }

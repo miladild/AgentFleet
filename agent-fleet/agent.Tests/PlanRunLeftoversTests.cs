@@ -9,7 +9,7 @@ namespace AgentFleet.Tests;
 /// right after the check, so the step is not sent back for them. Files a round wrote before the check, and any run that cannot be
 /// told apart from the project (no git repository), keep the old rule: the extra round for files the plan does not name.
 /// </summary>
-public sealed class PlanRunLeftoversTests : PlanTestBase
+public sealed partial class PlanRunLeftoversTests : PlanTestBase
 {
     private const string Pass = "Exit code: 0\n--- stdout ---\nok";
     private const string UnlistedKind = "unlisted-files";

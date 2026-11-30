@@ -17,7 +17,7 @@ internal sealed partial class PlanRunner
     /// The run log is read too, because a round before a restart is not in the snapshot this run took.
     /// Empty when the rule does not apply: the tests step of test-first mode, the final check of a longer plan, a step that
     /// lists no such file, a step that changed no file at all, or a project git cannot read. The caller decides what an
-    /// untouched file means: the extra round once per attempt, after that the step is sent back (see UntouchedRoundGiven), and
+    /// untouched file means: the extra round once per attempt, after that the step is sent back (see Written), and
     /// once the send-backs the options allow have run out the step is taken with the files named (see UntouchedSendBacksGiven).
     /// </summary>
     private async Task<IReadOnlyList<string>> UntouchedListedFilesAsync(
@@ -90,11 +90,6 @@ internal sealed partial class PlanRunner
     /// <summary>How many times the step was sent back for still-untouched listed files since it was last retried by hand.</summary>
     private int UntouchedSendBacksGiven(PlanRecord plan, PlanStep step) =>
         StepEventsSinceRetry(plan.Id, step.Id).Count(runEvent => runEvent.Kind == UntouchedSentBackKind);
-
-    /// <summary>Whether the step's one extra round for untouched listed files already ran in this attempt.</summary>
-    private bool UntouchedRoundGiven(PlanRecord plan, PlanStep step, int attempt) =>
-        (_store.Get(plan.Id)?.Events ?? []).Any(runEvent =>
-            runEvent.Kind == UntouchedRoundKind && runEvent.StepId == step.Id && runEvent.Attempt == attempt);
 
     /// <summary>
     /// The files that a report_blocker of the same round does not name. Its evidence is the file's name, as the tool asks, so a
