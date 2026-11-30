@@ -67,17 +67,8 @@ internal static partial class RequirementCoverage
             char current = text[index];
             if (hash && (current is '"' or '\'') && index + 2 < text.Length && text[index + 1] == current && text[index + 2] == current)
             {
-                string delimiter = new(current, 3);
-                int close = text.IndexOf(delimiter, index + 3, StringComparison.Ordinal);
-                int stop = close < 0 ? text.Length : close + 3;
-                foreach (char skipped in text.AsSpan(index, stop - index))
-                {
-                    if (skipped == '\n')
-                    {
-                        result.Append('\n');
-                    }
-                }
-
+                int stop = TripleQuotedEnd(text, index, current);
+                AppendLineBreaks(result, text, index, stop);
                 index = stop;
                 continue;
             }
@@ -93,20 +84,7 @@ internal static partial class RequirementCoverage
 
             if (current is '"' or '\'' or '`')
             {
-                int end = index + 1;
-                while (end < text.Length && text[end] != current && text[end] != '\n')
-                {
-                    end += text[end] == '\\' && current != '`' ? 2 : 1;
-                }
-
-                end = Math.Min(end, text.Length);
-                if (end < text.Length && text[end] == current)
-                {
-                    end++;
-                }
-
-                result.Append(text, index, end - index);
-                index = end;
+                index = CopyQuoted(result, text, index, current);
                 continue;
             }
 
@@ -124,14 +102,7 @@ internal static partial class RequirementCoverage
             {
                 int close = text.IndexOf("*/", index + 2, StringComparison.Ordinal);
                 int stop = close < 0 ? text.Length : close + 2;
-                foreach (char skipped in text.AsSpan(index, stop - index))
-                {
-                    if (skipped == '\n')
-                    {
-                        result.Append('\n');
-                    }
-                }
-
+                AppendLineBreaks(result, text, index, stop);
                 index = stop;
                 continue;
             }
@@ -141,6 +112,44 @@ internal static partial class RequirementCoverage
         }
 
         return result.ToString();
+    }
+
+    // Keeps the line breaks of a removed comment or docstring, so the lines after it keep their numbers.
+    private static void AppendLineBreaks(StringBuilder result, string text, int start, int stop)
+    {
+        foreach (char skipped in text.AsSpan(start, stop - start))
+        {
+            if (skipped == '\n')
+            {
+                result.Append('\n');
+            }
+        }
+    }
+
+    // The index just after the Python triple-quoted string that opens at index, or the end of the text when it never closes.
+    private static int TripleQuotedEnd(string text, int index, char quote)
+    {
+        int close = text.IndexOf(new string(quote, 3), index + 3, StringComparison.Ordinal);
+        return close < 0 ? text.Length : close + 3;
+    }
+
+    // Copies a string or template literal whole, escapes included, and returns the index just after it.
+    private static int CopyQuoted(StringBuilder result, string text, int index, char quote)
+    {
+        int end = index + 1;
+        while (end < text.Length && text[end] != quote && text[end] != '\n')
+        {
+            end += text[end] == '\\' && quote != '`' ? 2 : 1;
+        }
+
+        end = Math.Min(end, text.Length);
+        if (end < text.Length && text[end] == quote)
+        {
+            end++;
+        }
+
+        result.Append(text, index, end - index);
+        return end;
     }
 
     // A slash starts a regex literal where an operand may begin: at the start, after an operator or an opening bracket, or after

@@ -28,68 +28,11 @@ internal sealed partial class FitProbeService
             FitProbeHistoryEntry[] history = ReadHistory()
                 .Where(entry => entry.Node == job.Node && entry.Model == job.Model)
                 .ToArray();
-
-            foreach (int context in contexts)
-            {
-                work.Token.ThrowIfCancellationRequested();
-                job.SetCurrent(context);
-                FitProbeHistoryEntry? previous = history
-                    .Where(entry => entry.Context == context)
-                    .OrderByDescending(entry => entry.WhenUtc)
-                    .FirstOrDefault();
-                if (!job.Force && IsFresh(previous, digest, version))
-                {
-                    job.AddResult(ToResult(previous!) with { Reused = true });
-                    continue;
-                }
-
-                using CancellationTokenSource sizeLimit = CancellationTokenSource.CreateLinkedTokenSource(work.Token);
-                sizeLimit.CancelAfter(_sizeCap);
-                FitPoint point;
-                try
-                {
-                    point = await probe.MeasureAsync(job.Root, job.Model, context, sizeLimit.Token);
-                }
-                catch (OperationCanceledException) when (sizeLimit.IsCancellationRequested && !work.IsCancellationRequested)
-                {
-                    point = new FitPoint(context, FitStatus.Error, null, null, null, "timed out");
-                }
-
-                FitProbeHistoryEntry entry = new(
-                    job.Id,
-                    DateTimeOffset.UtcNow,
-                    HostPort(job.Root),
-                    job.Node,
-                    job.Model,
-                    digest,
-                    version,
-                    context,
-                    StatusName(point.Status),
-                    point.GpuShare,
-                    point.TokensPerSecond,
-                    point.LoadSeconds,
-                    point.Detail);
-                job.AddResult(ToResult(entry));
-                AppendHistory(entry);
-            }
+            await MeasureContextsAsync(job, probe, history, contexts, digest, version, work.Token);
         }
         catch (OperationCanceledException)
         {
-            if (job.CancelReason is { } reason)
-            {
-                finalState = "cancelled";
-                finalReason = reason;
-            }
-            else if (jobLimit.IsCancellationRequested)
-            {
-                finalState = "incomplete";
-                finalReason = "The measurement reached its 20 minute limit.";
-            }
-            else
-            {
-                finalState = "cancelled";
-                finalReason = "The measurement was stopped.";
-            }
+            (finalState, finalReason) = CancelledOutcome(job, jobLimit);
         }
         catch (Exception exception)
         {
@@ -118,20 +61,97 @@ internal sealed partial class FitProbeService
 
             job.Finish(finalState, finalReason);
             DeleteJobMarker(job.Id);
-            lock (_gate)
+            ReleaseRun(job);
+        }
+    }
+
+    // Measures each candidate size in order, or reuses the stored result for a size whose model is unchanged.
+    private async Task MeasureContextsAsync(Job job, FitProbe probe, FitProbeHistoryEntry[] history, int[] contexts,
+        string? digest, string? version, CancellationToken workToken)
+    {
+        foreach (int context in contexts)
+        {
+            workToken.ThrowIfCancellationRequested();
+            job.SetCurrent(context);
+            FitProbeHistoryEntry? previous = history
+                .Where(entry => entry.Context == context)
+                .OrderByDescending(entry => entry.WhenUtc)
+                .FirstOrDefault();
+            if (!job.Force && IsFresh(previous, digest, version))
             {
-                _activeAddresses.Remove(job.Address);
+                job.AddResult(ToResult(previous!) with { Reused = true });
+                continue;
             }
 
-            FitProbeJobSnapshot snapshot = job.Snapshot();
-            try
-            {
-                Finished?.Invoke(snapshot);
-            }
-            catch (Exception exception)
-            {
-                _logger.LogWarning(exception, "A fit measurement completion listener failed.");
-            }
+            await MeasureContextAsync(job, probe, context, digest, version, workToken);
+        }
+    }
+
+    // Measures one size under its own time limit, then records the result for the job and the stored history.
+    private async Task MeasureContextAsync(Job job, FitProbe probe, int context, string? digest, string? version, CancellationToken workToken)
+    {
+        using CancellationTokenSource sizeLimit = CancellationTokenSource.CreateLinkedTokenSource(workToken);
+        sizeLimit.CancelAfter(_sizeCap);
+        FitPoint point;
+        try
+        {
+            point = await probe.MeasureAsync(job.Root, job.Model, context, sizeLimit.Token);
+        }
+        catch (OperationCanceledException) when (sizeLimit.IsCancellationRequested && !workToken.IsCancellationRequested)
+        {
+            point = new FitPoint(context, FitStatus.Error, null, null, null, "timed out");
+        }
+
+        FitProbeHistoryEntry entry = new(
+            job.Id,
+            DateTimeOffset.UtcNow,
+            HostPort(job.Root),
+            job.Node,
+            job.Model,
+            digest,
+            version,
+            context,
+            StatusName(point.Status),
+            point.GpuShare,
+            point.TokensPerSecond,
+            point.LoadSeconds,
+            point.Detail);
+        job.AddResult(ToResult(entry));
+        AppendHistory(entry);
+    }
+
+    // The final state of a measurement that was cancelled: stopped with a reason, or stopped by the 20 minute limit.
+    private static (string State, string Reason) CancelledOutcome(Job job, CancellationTokenSource jobLimit)
+    {
+        if (job.CancelReason is { } reason)
+        {
+            return ("cancelled", reason);
+        }
+
+        if (jobLimit.IsCancellationRequested)
+        {
+            return ("incomplete", "The measurement reached its 20 minute limit.");
+        }
+
+        return ("cancelled", "The measurement was stopped.");
+    }
+
+    // Once a measurement has ended, it leaves the active addresses and the listeners hear its final state. A failing listener is logged only.
+    private void ReleaseRun(Job job)
+    {
+        lock (_gate)
+        {
+            _activeAddresses.Remove(job.Address);
+        }
+
+        FitProbeJobSnapshot snapshot = job.Snapshot();
+        try
+        {
+            Finished?.Invoke(snapshot);
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning(exception, "A fit measurement completion listener failed.");
         }
     }
 

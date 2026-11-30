@@ -126,29 +126,10 @@ internal sealed class EditCheckGate
         _pending = null;
         if (_disabled || pending is null || _best is null) return toolReply;
 
-        byte[]? current;
-        try
-        {
-            current = await _files.ReadBytesAsync(path, cancellationToken);
-        }
-        catch (WorkerPathRefusedException exception)
-        {
-            _log($"edit {path}: not tracked, the tools refuse this path: {exception.Message}");
-            return toolReply;
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            Disable($"could not read {path} after an edit: {exception.Message}");
-            return toolReply;
-        }
+        (bool read, byte[]? current) = await ReadEditedFileAsync(path, cancellationToken);
+        if (!read) return toolReply;
 
-        if (!_touched.TryGetValue(pending.Key, out Touched? touched))
-        {
-            touched = new Touched(path, pending.Previous);
-            _touched[pending.Key] = touched;
-        }
-
-        touched.Current = current;
+        Touched touched = TrackEdit(path, pending, current);
         // The state before this edit: an undone edit puts it back, so FinishAsync judges the files as they now are.
         RoundScore? scoreBeforeEdit = _lastScore;
         bool checkedBeforeEdit = _lastChecked;
@@ -175,11 +156,7 @@ internal sealed class EditCheckGate
         _lastChecked = true;
         if (output.StartsWith("Exit code: 0", StringComparison.Ordinal))
         {
-            _best = new BestState(score, Snapshot());
-            _notImproving = 0;
-            _stopRequested = true;
-            _log($"edit {path}: {milliseconds} ms, loads yes, {score.Failures} failing, best {Best(score)}, stop: all checks pass");
-            return $"{toolReply}\n{PassedLine}\n{SuffixLine(score, score, BestAction)}";
+            return KeepPassingEdit(path, toolReply, score, milliseconds);
         }
 
         string? warning = null;
@@ -212,6 +189,47 @@ internal sealed class EditCheckGate
 
         _log($"edit {path}: {milliseconds} ms, loads {Yes(score)}, {score.Failures} failing, best {Best(_best.Score)}, kept, not an improvement");
         return $"{warning ?? toolReply}\n{SuffixLine(score, _best.Score, NotBetterAction)}";
+    }
+
+    // Reads the file as the edit left it. The flag is false when the file is not tracked or the gate was switched off.
+    private async Task<(bool Read, byte[]? Current)> ReadEditedFileAsync(string path, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return (true, await _files.ReadBytesAsync(path, cancellationToken));
+        }
+        catch (WorkerPathRefusedException exception)
+        {
+            _log($"edit {path}: not tracked, the tools refuse this path: {exception.Message}");
+            return (false, null);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            Disable($"could not read {path} after an edit: {exception.Message}");
+            return (false, null);
+        }
+    }
+
+    private Touched TrackEdit(string path, PendingEdit pending, byte[]? current)
+    {
+        if (!_touched.TryGetValue(pending.Key, out Touched? touched))
+        {
+            touched = new Touched(path, pending.Previous);
+            _touched[pending.Key] = touched;
+        }
+
+        touched.Current = current;
+        return touched;
+    }
+
+    // The check passes: this state becomes the best one, the run stops, and the model is told so.
+    private string KeepPassingEdit(string path, string toolReply, RoundScore score, long milliseconds)
+    {
+        _best = new BestState(score, Snapshot());
+        _notImproving = 0;
+        _stopRequested = true;
+        _log($"edit {path}: {milliseconds} ms, loads yes, {score.Failures} failing, best {Best(score)}, stop: all checks pass");
+        return $"{toolReply}\n{PassedLine}\n{SuffixLine(score, score, BestAction)}";
     }
 
     /// <summary>
