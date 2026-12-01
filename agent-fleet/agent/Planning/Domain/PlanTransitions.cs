@@ -98,11 +98,11 @@ internal static class PlanTransitions
             ? new PlanTransition(plan, false)
             : new PlanTransition(FreshStart(plan, stepId), true);
 
-    // A rejected plan stays rejected; a done plan cannot be rejected.
+    // Only a plan that waits for approval, or a blocked one the runner no longer holds (the route checks that), can be rejected.
     public static PlanTransition Reject(PlanRecord plan) =>
-        plan.Status == PlanStatus.Done
-            ? new PlanTransition(plan, false)
-            : new PlanTransition(plan with { Status = PlanStatus.Rejected }, true);
+        plan.Status is PlanStatus.AwaitingApproval or PlanStatus.Blocked
+            ? new PlanTransition(plan with { Status = PlanStatus.Rejected }, true)
+            : new PlanTransition(plan, false);
 
     // A step's attempts and its repair ladder begin again; its status becomes pending.
     private static PlanRecord FreshStart(PlanRecord plan, int stepId) =>

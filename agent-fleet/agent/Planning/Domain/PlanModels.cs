@@ -12,6 +12,9 @@ internal static class PlanStatus
     public const string Blocked = "blocked";
     public const string Done = "done";
     public const string Rejected = "rejected";
+
+    /// <summary>A done or rejected plan does not change status again: no later write moves it.</summary>
+    public static bool IsFinal(string status) => status is Done or Rejected;
 }
 
 internal static class StepStatus

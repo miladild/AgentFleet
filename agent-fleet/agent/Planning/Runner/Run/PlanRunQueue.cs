@@ -27,6 +27,9 @@ internal sealed class PlanRunQueue
 
     public void Release(string planId) => _active.TryRemove(planId, out _);
 
+    // True while a run for the plan is in progress.
+    public bool IsActive(string planId) => _active.ContainsKey(planId);
+
     // Cancels a run in progress and records that the stop came from the user. False when the plan has no run in progress.
     public bool TryCancelActive(string planId)
     {

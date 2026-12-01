@@ -209,16 +209,16 @@ public sealed class PlanTransitionTableTests : PlanTestBase
     [InlineData("awaiting-approval", "done", true, "rejected", "done", 2)]
     [InlineData("awaiting-approval", "failed", true, "rejected", "failed", 2)]
     [InlineData("awaiting-approval", "parked", true, "rejected", "parked", 2)]
-    [InlineData("approved", "pending", true, "rejected", "pending", 2)]
-    [InlineData("approved", "running", true, "rejected", "running", 2)]
-    [InlineData("approved", "done", true, "rejected", "done", 2)]
-    [InlineData("approved", "failed", true, "rejected", "failed", 2)]
-    [InlineData("approved", "parked", true, "rejected", "parked", 2)]
-    [InlineData("running", "pending", true, "rejected", "pending", 2)]
-    [InlineData("running", "running", true, "rejected", "running", 2)]
-    [InlineData("running", "done", true, "rejected", "done", 2)]
-    [InlineData("running", "failed", true, "rejected", "failed", 2)]
-    [InlineData("running", "parked", true, "rejected", "parked", 2)]
+    [InlineData("approved", "pending", false, "approved", "pending", 2)]
+    [InlineData("approved", "running", false, "approved", "running", 2)]
+    [InlineData("approved", "done", false, "approved", "done", 2)]
+    [InlineData("approved", "failed", false, "approved", "failed", 2)]
+    [InlineData("approved", "parked", false, "approved", "parked", 2)]
+    [InlineData("running", "pending", false, "running", "pending", 2)]
+    [InlineData("running", "running", false, "running", "running", 2)]
+    [InlineData("running", "done", false, "running", "done", 2)]
+    [InlineData("running", "failed", false, "running", "failed", 2)]
+    [InlineData("running", "parked", false, "running", "parked", 2)]
     [InlineData("blocked", "pending", true, "rejected", "pending", 2)]
     [InlineData("blocked", "running", true, "rejected", "running", 2)]
     [InlineData("blocked", "done", true, "rejected", "done", 2)]
@@ -229,11 +229,11 @@ public sealed class PlanTransitionTableTests : PlanTestBase
     [InlineData("done", "done", false, "done", "done", 2)]
     [InlineData("done", "failed", false, "done", "failed", 2)]
     [InlineData("done", "parked", false, "done", "parked", 2)]
-    [InlineData("rejected", "pending", true, "rejected", "pending", 2)]
-    [InlineData("rejected", "running", true, "rejected", "running", 2)]
-    [InlineData("rejected", "done", true, "rejected", "done", 2)]
-    [InlineData("rejected", "failed", true, "rejected", "failed", 2)]
-    [InlineData("rejected", "parked", true, "rejected", "parked", 2)]
+    [InlineData("rejected", "pending", false, "rejected", "pending", 2)]
+    [InlineData("rejected", "running", false, "rejected", "running", 2)]
+    [InlineData("rejected", "done", false, "rejected", "done", 2)]
+    [InlineData("rejected", "failed", false, "rejected", "failed", 2)]
+    [InlineData("rejected", "parked", false, "rejected", "parked", 2)]
     public void Reject_by_plan_and_step_status(string planStatus, string stepStatus, bool accepted, string planAfter, string stepAfter, int attemptsAfter)
     {
         PlanTransition result = PlanTransitions.Reject(Plan(planStatus, stepStatus));
@@ -306,7 +306,7 @@ public sealed class PlanTransitionTableTests : PlanTestBase
     [Fact]
     public void Reject_changes_the_plan_status_and_no_step_field()
     {
-        PlanRecord plan = DetailedPlan("running", "failed", "parked");
+        PlanRecord plan = DetailedPlan("blocked", "failed", "parked");
         PlanStep[] before = plan.Steps.ToArray();
 
         PlanTransition result = PlanTransitions.Reject(plan);

@@ -257,14 +257,16 @@ public sealed class PlanTransitionTests : PlanTestBase
     }
 
     [Fact]
-    public void Reject_moves_any_plan_but_a_done_one_to_rejected()
+    public void Reject_moves_a_waiting_or_blocked_plan_to_rejected_and_refuses_the_others()
     {
         PlanRecord waiting = Plan(1);
+        PlanRecord blocked = Put(Plan(1), PlanStatus.Blocked);
         PlanRecord running = Put(Plan(1), PlanStatus.Running);
         PlanRecord done = Put(Plan(1), PlanStatus.Done);
 
         Assert.Equal(PlanStatus.Rejected, Store.Reject(waiting.Id)!.Status);
-        Assert.Equal(PlanStatus.Rejected, Store.Reject(running.Id)!.Status);
+        Assert.Equal(PlanStatus.Rejected, Store.Reject(blocked.Id)!.Status);
+        Assert.Equal(PlanStatus.Running, Store.Reject(running.Id)!.Status);
         Assert.Equal(PlanStatus.Done, Store.Reject(done.Id)!.Status);
         Assert.Null(Store.Reject(MissingId));
     }
@@ -365,13 +367,16 @@ public sealed class PlanTransitionTests : PlanTestBase
     }
 
     [Fact]
-    public void Pure_reject_is_refused_only_for_a_done_plan()
+    public void Pure_reject_is_refused_for_a_running_or_done_plan()
     {
-        PlanTransition rejected = PlanTransitions.Reject(Shaped(PlanStatus.Running, StepStatus.Running));
+        PlanTransition rejected = PlanTransitions.Reject(Shaped(PlanStatus.Blocked, StepStatus.Running));
+        PlanTransition running = PlanTransitions.Reject(Shaped(PlanStatus.Running, StepStatus.Running));
         PlanTransition done = PlanTransitions.Reject(Shaped(PlanStatus.Done, StepStatus.Done));
 
         Assert.True(rejected.Changed);
         Assert.Equal(PlanStatus.Rejected, rejected.Plan.Status);
+        Assert.False(running.Changed);
+        Assert.Equal(PlanStatus.Running, running.Plan.Status);
         Assert.False(done.Changed);
         Assert.Equal(PlanStatus.Done, done.Plan.Status);
     }

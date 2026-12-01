@@ -644,6 +644,19 @@ public sealed partial class PlanNoChangeTests
         Assert.Contains("these lines print debugging output: app.js:2", agent.Sessions[0].Messages[2].Text, StringComparison.Ordinal);
     }
 
+    // Writes the plan's status into its file as the store reads it, for a test that needs a status the store would not set.
+    private void SetStoredStatus(string planId, string status)
+    {
+        string path = Path.Combine(PlansDirectory, planId + ".json");
+        var options = new System.Text.Json.JsonSerializerOptions
+        {
+            WriteIndented = true,
+            PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase
+        };
+        PlanRecord stored = System.Text.Json.JsonSerializer.Deserialize<PlanRecord>(File.ReadAllText(path), options)!;
+        File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(stored with { Status = status }, options));
+    }
+
     [Fact]
     public async Task After_a_user_retry_attempt_one_gets_the_debug_round_again()
     {
@@ -662,9 +675,10 @@ public sealed partial class PlanNoChangeTests
         await RepairRunner(agent, _ => Pass("check")).RunPlanAsync(plan.Id, default);
         Assert.Equal(1, DebugRounds(plan.Id));
 
+        // The first run ended with the plan done, and a done plan stays done in the store, so the blocked state is written to the file.
+        SetStoredStatus(plan.Id, PlanStatus.Blocked);
         Store.Update(plan.Id, current => current with
         {
-            Status = PlanStatus.Blocked,
             Steps = current.Steps.Select(step => step with { Status = StepStatus.Failed }).ToList()
         });
         Store.RetryStep(plan.Id, 1);

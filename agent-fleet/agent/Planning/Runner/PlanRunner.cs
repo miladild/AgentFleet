@@ -106,6 +106,9 @@ internal sealed partial class PlanRunner
         return true;
     }
 
+    // True while the runner holds the plan: a run for it is in progress here.
+    public bool IsRunning(string planId) => _queue.IsActive(planId);
+
     /// <summary>
     /// The user's call on a stopped or blocked plan (see <see cref="FleetPlanStore.SkipStep"/>). The skip is written into the
     /// plan's record too, so the next step's handoff says the step was skipped and its check never ran.

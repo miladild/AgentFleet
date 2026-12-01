@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace AgentFleet;
 
@@ -28,10 +29,13 @@ internal sealed partial class FleetPlanStore
     // The folder the plan files live in; worker sync records are kept beside them.
     internal string PlansDirectory => _directory;
     private readonly object _lock = new();
+    private readonly ILogger<FleetPlanStore> _logger;
 
-    public FleetPlanStore(IConfiguration configuration)
+    // The logger is optional so a store can be made without the host; the host supplies it.
+    public FleetPlanStore(IConfiguration configuration, ILogger<FleetPlanStore>? logger = null)
     {
         _directory = configuration["FLEET_PLANS_DIR"] ?? Path.Combine(AppContext.BaseDirectory, "plans");
+        _logger = logger ?? NullLogger<FleetPlanStore>.Instance;
         Directory.CreateDirectory(_directory);
     }
 
@@ -225,10 +229,22 @@ internal sealed partial class FleetPlanStore
                 return null;
             }
 
-            PlanRecord updated = change(current) with { UpdatedUtc = DateTimeOffset.UtcNow };
+            PlanRecord updated = KeepFinalStatus(current, change(current)) with { UpdatedUtc = DateTimeOffset.UtcNow };
             Save(updated);
             return updated;
         }
+    }
+
+    // A done or rejected plan keeps its status whatever the change says. The other changes in the same write still apply.
+    private PlanRecord KeepFinalStatus(PlanRecord current, PlanRecord changed)
+    {
+        if (!PlanStatus.IsFinal(current.Status) || changed.Status == current.Status)
+        {
+            return changed;
+        }
+
+        _logger.LogWarning("Plan {PlanId} stays {Status}: a write tried to set it to {Attempted}.", current.Id, current.Status, changed.Status);
+        return changed with { Status = current.Status };
     }
 
     public const int MaxEvents = 400;

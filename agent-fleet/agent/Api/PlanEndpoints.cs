@@ -87,7 +87,7 @@ internal static class PlanEndpoints
         MapApproveRoute(app, planStore);
         MapSkipRoute(app, planStore, planRunner);
         MapRetryRoute(app, planStore);
-        MapRejectRoute(app, planStore);
+        MapRejectRoute(app, planStore, planRunner);
     }
 
     // Starts an awaiting or blocked plan, after reading the approval options from the request body.
@@ -190,21 +190,40 @@ internal static class PlanEndpoints
     }
 
     // Rejects a plan that is not done yet.
-    private static void MapRejectRoute(WebApplication app, FleetPlanStore planStore)
+    private static void MapRejectRoute(WebApplication app, FleetPlanStore planStore, PlanRunner planRunner)
     {
-        app.MapPost("/api/plans/{id}/reject", (string id) =>
-        {
-            PlanRecord? plan = planStore.Get(id);
-            if (plan is null)
-            {
-                return Results.NotFound();
-            }
-
-            return plan.Status == PlanStatus.Done
-                ? Results.BadRequest(new { error = "This plan is already done." })
-                : Results.Json(planStore.Reject(id));
-        });
+        app.MapPost("/api/plans/{id}/reject", (string id) => RejectPlan(planStore, planRunner, id));
     }
+
+    // The reject call itself, apart from the route so a test can make it without a server. A plan that runs, or that the runner
+    // holds, must be stopped first. A done or rejected plan is final, so the store keeps it as it is; the messages here say why.
+    internal static IResult RejectPlan(FleetPlanStore planStore, PlanRunner planRunner, string id)
+    {
+        PlanRecord? plan = planStore.Get(id);
+        if (plan is null)
+        {
+            return Results.NotFound();
+        }
+
+        if (planRunner.IsRunning(id) || plan.Status is PlanStatus.Approved or PlanStatus.Running)
+        {
+            return RejectConflict("Stop the plan first, then reject it.");
+        }
+
+        if (plan.Status == PlanStatus.Done)
+        {
+            return RejectConflict("This plan is already done.");
+        }
+
+        if (plan.Status == PlanStatus.Rejected)
+        {
+            return RejectConflict("This plan is already rejected.");
+        }
+
+        return Results.Json(planStore.Reject(id));
+    }
+
+    private static IResult RejectConflict(string error) => Results.Conflict(new { error });
 
     // Taking in a plan written outside the fleet, and stopping a running one.
     private static void MapSubmitAndStopRoutes(WebApplication app, FleetPlanStore planStore, PlanRunner planRunner, PlanTools planTools,
