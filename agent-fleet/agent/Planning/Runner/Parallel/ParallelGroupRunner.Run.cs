@@ -161,7 +161,7 @@ internal sealed partial class ParallelGroupRunner
                 return true;
             }
 
-            _runner._store.Update(_plan.Id, current => current with { Status = PlanStatus.Blocked });
+            _runner._store.Update(_plan.Id, PlanRunTransitions.BlockPlan);
             foreach (PlanStep failed in hardStops)
             {
                 _runner._parking.AddBlockedEvent(_plan.Id, failed, failed.Note);

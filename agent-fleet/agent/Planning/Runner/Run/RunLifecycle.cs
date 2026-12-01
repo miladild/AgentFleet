@@ -14,13 +14,7 @@ internal sealed class RunLifecycle(FleetPlanStore store, HubModeLog hubMode, Pla
     public void BeginRun(string planId, PlanRecord plan)
     {
         bool continuing = plan.Steps.Any(step => step.Status is StepStatus.Running or StepStatus.Failed or StepStatus.Parked or StepStatus.Done);
-        store.Update(planId, current => current with
-        {
-            Status = current.Steps.All(step => step.IsDone) ? PlanStatus.Done : PlanStatus.Running,
-            Steps = current.Steps
-                .Select(step => step.Status is StepStatus.Running or StepStatus.Failed ? step with { Status = StepStatus.Pending } : step)
-                .ToList()
-        });
+        store.Update(planId, PlanRunTransitions.ResetForResume);
         store.AddEvent(
             planId,
             null,
@@ -49,10 +43,9 @@ internal sealed class RunLifecycle(FleetPlanStore store, HubModeLog hubMode, Pla
         bool nothingElse = false;
         store.Update(planId, latest =>
         {
-            nothingElse = !latest.Steps.Any(candidate => candidate.Status == StepStatus.Pending && PlanGraph.IsReady(latest, candidate));
-            return nothingElse && latest.Steps.Any(candidate => !candidate.IsDone)
-                ? latest with { Status = PlanStatus.Blocked }
-                : latest;
+            var closure = PlanRunTransitions.BlockIfNothingReady(latest);
+            nothingElse = closure.NothingReady;
+            return closure.Plan;
         });
         return nothingElse;
     }

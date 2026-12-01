@@ -102,7 +102,7 @@ internal sealed partial class PlanRunner
         }
 
         // Queued but not started: blocking it is enough, RunPlanAsync skips a plan that is not approved.
-        _store.Update(planId, current => current with { Status = PlanStatus.Blocked });
+        _store.Update(planId, PlanRunTransitions.BlockPlan);
         return true;
     }
 

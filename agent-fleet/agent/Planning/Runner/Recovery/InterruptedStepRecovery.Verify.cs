@@ -93,12 +93,7 @@ internal sealed partial class InterruptedStepRecovery
             modelNode: staged.ModelNode, workspaceNode: baseline.Machine);
         if (!step.RetrySafe)
             return $"Step {step.Id} is not marked safe to replay after restart verification failed. The recovered worker edits were kept for review: {failure}";
-        _store.Update(plan.Id, current => current.WithStep(step.Id, currentStep => currentStep with
-        {
-            Status = StepStatus.Pending,
-            Attempts = attempt,
-            Note = failure
-        }));
+        _store.Update(plan.Id, current => PlanRunTransitions.RequeueStepWithNote(current, step.Id, attempt, failure));
         return null;
     }
 }

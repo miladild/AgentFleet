@@ -10,15 +10,7 @@ internal sealed class RunEnds(FleetPlanStore store, ILogger logger, StepBaseline
     // The user stopped the run: its running steps are pending again, and the plan stays blocked until the user decides.
     public async Task RecordUserStopAsync(string planId)
     {
-        store.Update(planId, current => current with
-        {
-            Status = PlanStatus.Blocked,
-            Steps = current.Steps
-                .Select(step => step.Status == StepStatus.Running
-                    ? step with { Status = StepStatus.Pending, Note = "Stopped by the user." }
-                    : step)
-                .ToList()
-        });
+        store.Update(planId, PlanRunTransitions.StopByUser);
         store.AddEvent(planId, null, null, RunEventKind.Stopped, detail: "Stopped by the user.");
         contexts.PlanFinished(planId, PlanStatus.Blocked, "Stopped by the user.");
         await changedFiles.RecordAsync(planId);
@@ -29,15 +21,7 @@ internal sealed class RunEnds(FleetPlanStore store, ILogger logger, StepBaseline
     // into the run log, so the plan is not left marked as running.
     public async Task RecordUnexpectedStopAsync(string planId, Exception exception)
     {
-        PlanRecord? failed = store.Update(planId, plan => plan.Status is PlanStatus.Done
-            ? plan
-            : plan with
-            {
-                Status = PlanStatus.Blocked,
-                Steps = plan.Steps.Select(step => step.Status == StepStatus.Running
-                    ? step with { Status = StepStatus.Failed, Note = "The runner stopped unexpectedly; inspect the run log and worker workspace before retrying." }
-                    : step).ToList()
-            });
+        PlanRecord? failed = store.Update(planId, PlanRunTransitions.BlockAfterUnexpectedStop);
         if (failed is { Status: PlanStatus.Blocked })
         {
             string reason = $"Runner stopped unexpectedly ({exception.GetType().Name}): {exception.Message}";

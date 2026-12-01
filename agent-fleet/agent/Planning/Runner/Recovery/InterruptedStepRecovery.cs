@@ -87,11 +87,7 @@ internal sealed partial class InterruptedStepRecovery
                 await _startingState.EnterStepAsync(plan, blockedStep, Math.Max(1, blockedStep.Attempts), cancellationToken);
             }
 
-            _store.Update(planId, current => current.WithStep(blockedStep.Id, step => step with
-            {
-                Status = StepStatus.Failed,
-                Note = reason
-            }) with { Status = PlanStatus.Blocked });
+            _store.Update(planId, current => PlanRunTransitions.FailStepAndBlockPlan(current, blockedStep.Id, reason));
             if (enteredNow)
             {
                 _startingState.LeaveStep(planId, blockedStep.Id);

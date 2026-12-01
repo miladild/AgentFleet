@@ -37,12 +37,7 @@ internal sealed partial class ModelAttemptRunner
     private (PlanRecord Plan, PlanStep Step) ClaimAttemptStep(PlanRecord plan, PlanStep step, int attempt)
     {
         DateTimeOffset startedUtc = DateTimeOffset.UtcNow;
-        PlanRecord? claimed = _store.Update(plan.Id, current => current.WithStep(step.Id, s => s with
-        {
-            Status = StepStatus.Running,
-            Attempts = Math.Max(s.Attempts, attempt),
-            StartedUtc = s.StartedUtc ?? startedUtc
-        }));
+        PlanRecord? claimed = _store.Update(plan.Id, current => PlanRunTransitions.StartStepAttempt(current, step.Id, attempt, startedUtc));
         if (claimed is null)
         {
             return (plan, step);

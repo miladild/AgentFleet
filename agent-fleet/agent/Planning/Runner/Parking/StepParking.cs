@@ -47,11 +47,7 @@ internal sealed partial class StepParking
             return;
         }
 
-        PlanRecord? parked = _store.Update(plan.Id, current => current.WithStep(step.Id, s => s with
-        {
-            Status = StepStatus.Parked,
-            Note = note
-        }) with { Status = PlanStatus.Running });
+        PlanRecord? parked = _store.Update(plan.Id, current => PlanRunTransitions.ParkStep(current, step.Id, note));
         if (parked is not null)
         {
             _contexts.StepParked(plan.Id, parked, step, reason);

@@ -76,11 +76,7 @@ internal sealed partial class PlanTools
     private PlanRecord MarkRunning(string planId, int stepId)
     {
         DateTimeOffset now = DateTimeOffset.UtcNow;
-        return _store.Update(planId, current => current.WithStep(stepId, s => s with
-        {
-            Status = StepStatus.Running,
-            StartedUtc = s.StartedUtc ?? now
-        }) with { Status = PlanStatus.Running })!;
+        return _store.Update(planId, current => PlanRunTransitions.StartCheckedStep(current, stepId, now))!;
     }
 
     // The approved check must be one the unattended policy allows, whatever the model asks for. Null when it is allowed.
@@ -175,11 +171,7 @@ internal sealed partial class PlanTools
 
         string shown = string.Join(", ", missing.Select(path => RelativeTo(plan.WorkingDirectory, path)));
         string message = $"The step's check passed, but the file(s) this step was meant to create still do not exist: {shown}.";
-        _store.Update(plan.Id, current => current.WithStep(stepId, s => s with
-        {
-            Status = StepStatus.Failed,
-            Note = $"Attempt {s.Attempts} did not create {shown}."
-        }));
+        _store.Update(plan.Id, current => PlanRunTransitions.FailStepMissingFiles(current, stepId, shown));
         return new StepCompletion(
             false,
             $"Step {stepId} is NOT done: {message} (attempt {step.Attempts}). {marker}\n\n" +
@@ -189,11 +181,7 @@ internal sealed partial class PlanTools
 
     private StepCompletion VerifyFailure(PlanRecord plan, int stepId, PlanStep step, string marker, string? output, int? exitCode)
     {
-        _store.Update(plan.Id, current => current.WithStep(stepId, s => s with
-        {
-            Status = StepStatus.Failed,
-            Note = $"Verification failed on attempt {s.Attempts}."
-        }));
+        _store.Update(plan.Id, current => PlanRunTransitions.FailStepFailedCheck(current, stepId));
         return new StepCompletion(
             false,
             $"Step {stepId} is NOT done: its verify command `{step.Verify}` failed (attempt {step.Attempts}). {marker}\n{output}\n\n" +
@@ -216,17 +204,6 @@ internal sealed partial class PlanTools
 
     public PlanRecord CommitStepDone(string planId, int stepId, string? note)
     {
-        return _store.Update(planId, current =>
-        {
-            PlanRecord withStep = current.WithStep(stepId, s => s with
-            {
-                Status = StepStatus.Done,
-                Note = string.IsNullOrWhiteSpace(note) ? s.Note : note.Trim(),
-                CompletedUtc = DateTimeOffset.UtcNow
-            });
-            return withStep.Steps.All(s => s.IsDone)
-                ? withStep with { Status = PlanStatus.Done }
-                : withStep;
-        })!;
+        return _store.Update(planId, current => PlanRunTransitions.CompleteStep(current, stepId, note, DateTimeOffset.UtcNow))!;
     }
 }

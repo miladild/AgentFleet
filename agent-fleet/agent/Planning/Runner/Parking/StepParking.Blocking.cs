@@ -34,11 +34,7 @@ internal sealed partial class StepParking
         string reason = $"The plan reached its run deadline ({deadline}). The current step was not started again. Review the run log and approve the plan to continue with a fresh deadline.";
         _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.RunDeadlineExceeded, step.Tier,
             detail: reason, modelNode: null, workspaceNode: step.Machine);
-        _store.Update(plan.Id, current => current.WithStep(step.Id, currentStep => currentStep with
-        {
-            Status = StepStatus.Failed,
-            Note = reason
-        }) with { Status = deferPlanBlock ? PlanStatus.Running : PlanStatus.Blocked });
+        _store.Update(plan.Id, current => PlanRunTransitions.FailStepAtDeadline(current, step.Id, reason, deferPlanBlock));
         if (!deferPlanBlock) AddBlockedEvent(plan.Id, step, reason);
         Notify(plan, "plan-deadline", step, "run-deadline");
     }

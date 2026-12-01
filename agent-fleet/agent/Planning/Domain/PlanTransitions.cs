@@ -66,13 +66,7 @@ internal static class PlanTransitions
             return new PlanTransition(plan, false);
         }
 
-        PlanRecord changed = plan.WithStep(stepId, s => s with
-        {
-            Status = StepStatus.Done,
-            Note = "Skipped by the user: its check was not run.",
-            CompletedUtc = now
-        });
-        return new PlanTransition(changed.Steps.All(s => s.IsDone) ? changed with { Status = PlanStatus.Done } : changed, true);
+        return new PlanTransition(PlanRunTransitions.MarkStepSkipped(plan, stepId, now), true);
     }
 
     // The user's call on one stopped step. In a plan that is still running only a parked step counts: a failed one may be
