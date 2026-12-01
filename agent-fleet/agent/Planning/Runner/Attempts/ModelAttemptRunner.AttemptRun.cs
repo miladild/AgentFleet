@@ -5,9 +5,39 @@ namespace AgentFleet;
 // ModelAttemptRunner.AttemptRun.Model.cs.
 internal sealed partial class ModelAttemptRunner
 {
+    /// <summary>What one attempt uses. The attempt runner builds it once and hands it to every attempt.</summary>
+    private sealed record AttemptRunCollaborators(
+        FleetPlanStore Store,
+        PlanTools Tools,
+        IStepAgent Agent,
+        ILogger Logger,
+        PlanRunnerOptions Options,
+        PlanRunnerServices Services,
+        PlanRunContexts Contexts,
+        HubModeLog HubMode,
+        StepStartingState StartingState,
+        MachineAssignment Machines,
+        FrozenTestKeeper FrozenTests,
+        EnvironmentRepairer Environment,
+        StuckStepLog StuckLog);
+
     private sealed partial class AttemptRun
     {
+        // The attempt runner, for the phases that are shared with the other attempt code (its methods, not its state).
         private readonly ModelAttemptRunner _runner;
+        private readonly FleetPlanStore _store;
+        private readonly PlanTools _tools;
+        private readonly IStepAgent _agent;
+        private readonly ILogger _logger;
+        private readonly PlanRunnerOptions _options;
+        private readonly PlanRunnerServices _services;
+        private readonly PlanRunContexts _contexts;
+        private readonly HubModeLog _hubMode;
+        private readonly StepStartingState _startingState;
+        private readonly MachineAssignment _machines;
+        private readonly FrozenTestKeeper _frozenTests;
+        private readonly EnvironmentRepairer _environment;
+        private readonly StuckStepLog _stuckLog;
         private readonly int _attempt;
         private readonly string? _lastFailure;
         private readonly bool _parallelGroup;
@@ -41,10 +71,24 @@ internal sealed partial class ModelAttemptRunner
         private EditCheckGate? _editCheck;
         private bool _cancelledAttempt;
 
-        public AttemptRun(ModelAttemptRunner runner, PlanRecord plan, PlanStep step, int attempt, string? lastFailure, string tier, bool parallelGroup,
-            CancellationToken cancellationToken, string? workspaceOverride, string? modelMachineOverride, RoundContext? round, CallLimit? limit)
+        public AttemptRun(ModelAttemptRunner runner, AttemptRunCollaborators collaborators, PlanRecord plan, PlanStep step, int attempt,
+            string? lastFailure, string tier, bool parallelGroup, CancellationToken cancellationToken, string? workspaceOverride,
+            string? modelMachineOverride, RoundContext? round, CallLimit? limit)
         {
             _runner = runner;
+            _store = collaborators.Store;
+            _tools = collaborators.Tools;
+            _agent = collaborators.Agent;
+            _logger = collaborators.Logger;
+            _options = collaborators.Options;
+            _services = collaborators.Services;
+            _contexts = collaborators.Contexts;
+            _hubMode = collaborators.HubMode;
+            _startingState = collaborators.StartingState;
+            _machines = collaborators.Machines;
+            _frozenTests = collaborators.FrozenTests;
+            _environment = collaborators.Environment;
+            _stuckLog = collaborators.StuckLog;
             _plan = plan;
             _step = step;
             _attempt = attempt;
@@ -56,7 +100,7 @@ internal sealed partial class ModelAttemptRunner
             _modelMachineOverride = modelMachineOverride;
             _limit = limit;
             // A model call belongs to a conversation. The first attempt of a parallel group opens its own.
-            _conversation = round ?? new RoundContext(runner._agent.OpenSession(), RepairLadder.RequestedTierRung, 1);
+            _conversation = round ?? new RoundContext(_agent.OpenSession(), RepairLadder.RequestedTierRung, 1);
             _continuing = _conversation.RepairMessage is not null;
         }
 
@@ -70,7 +114,7 @@ internal sealed partial class ModelAttemptRunner
             RecordStart();
             try
             {
-                _attemptCancellation.CancelAfter(_limit?.Duration ?? _runner._options.AttemptTimeout);
+                _attemptCancellation.CancelAfter(_limit?.Duration ?? _options.AttemptTimeout);
                 WatchTools();
                 await ExecuteAsync();
 
@@ -86,7 +130,7 @@ internal sealed partial class ModelAttemptRunner
         // Logs the attempt's start with its rung, round and tier.
         private void LogStart()
         {
-            _runner._logger.LogInformation(
+            _logger.LogInformation(
                 "Plan {PlanId} step {StepId} ({Title}): attempt {Attempt}, rung {Rung} round {Round} on the {Tier} tier{Parallel}.",
                 _plan.Id,
                 _step.Id,
@@ -105,16 +149,16 @@ internal sealed partial class ModelAttemptRunner
 
             (_machine, _retryRoute) = await _runner.ChooseAttemptMachineAsync(_plan, _step, _tier, _continuing, _workspaceOverride, _cancellationToken);
 
-            if (_runner._services.Workers is not null && _machine is null)
+            if (_services.Workers is not null && _machine is null)
             {
                 try
                 {
-                    _machine = await _runner._machines.SelectWorkspaceMachineAsync(_plan, _step, _tier, _cancellationToken);
+                    _machine = await _machines.SelectWorkspaceMachineAsync(_plan, _step, _tier, _cancellationToken);
                 }
                 catch (InvalidOperationException exception) when (exception.Message.StartsWith("Worker workspace unavailable:", StringComparison.OrdinalIgnoreCase))
                 {
                     StepEventScope failed = StepEventScope.For(_plan, _step, _attempt, _tier, null, null, _conversation.Rung, _conversation.Round);
-                    _runner._store.AddEvent(failed.PlanId, failed.Event(RunEventKind.AttemptStarted, exception.Message));
+                    _store.AddEvent(failed.PlanId, failed.Event(RunEventKind.AttemptStarted, exception.Message));
                     return new ModelAttemptResult(_step.Id, string.Empty, exception.Message, ShouldVerify: false,
                         WorkspaceFailure: exception.Message,
                         ReroutableWorkspaceFailure: MachineAssignment.IsWorkerSelectionTemporarilyUnavailable(exception.Message),
@@ -123,11 +167,11 @@ internal sealed partial class ModelAttemptRunner
             }
 
             _attemptDetail = AttemptStartDetail(_conversation, _continuing, _retryRoute, _lastFailure, _attempt);
-            string? fallbackHub = _runner._services.Fleet?.Nodes.SingleOrDefault(node => node.Fallback)?.Name;
+            string? fallbackHub = _services.Fleet?.Nodes.SingleOrDefault(node => node.Fallback)?.Name;
 
             // Climbing to the hub is the decision of the repair ladder (see StepRunner), passed in as the model machine.
-            _modelMachine = _modelMachineOverride ?? MachineAssignment.ModelMachineFor(_runner._services.Mode?.Mode, _step.Machine, _machine, fallbackHub);
-            if (_runner._options.IsTestFirstTestsStep(_step))
+            _modelMachine = _modelMachineOverride ?? MachineAssignment.ModelMachineFor(_services.Mode?.Mode, _step.Machine, _machine, fallbackHub);
+            if (_options.IsTestFirstTestsStep(_step))
             {
                 TestsWriterRoute writer = _runner.RouteTestsWriter(_plan, _step, fallbackHub);
                 _modelMachine = writer.ModelMachine;
@@ -146,9 +190,9 @@ internal sealed partial class ModelAttemptRunner
         // Logs a change of hub mode and the started event, and makes the attempt's clock and cancellation source.
         private void RecordStart()
         {
-            _runner._hubMode.BeforeAttempt(_plan.Id, _step.Id, _attempt);
+            _hubMode.BeforeAttempt(_plan.Id, _step.Id, _attempt);
             _at = StepEventScope.For(_plan, _step, _attempt, _tier, _modelMachine, _machine, _conversation.Rung, _conversation.Round);
-            _runner._store.AddEvent(_at.PlanId, _at.Event(RunEventKind.AttemptStarted, _attemptDetail) with { Node = _modelMachine });
+            _store.AddEvent(_at.PlanId, _at.Event(RunEventKind.AttemptStarted, _attemptDetail) with { Node = _modelMachine });
 
             _stopwatch = System.Diagnostics.Stopwatch.StartNew();
             _result = new(_step.Id, string.Empty, null, ShouldVerify: false, Machine: _machine, ModelNode: _modelMachine);
@@ -160,19 +204,19 @@ internal sealed partial class ModelAttemptRunner
         {
             // A round that goes on from a failed check, or a fresh conversation with a brief, is a repair round (see StepToolActivity.RepairRound).
             _activity = new StepToolActivity { RepairRound = _conversation.RepairMessage is not null || !string.IsNullOrEmpty(_conversation.Brief) };
-            _stall = new ModelStallWatch(_runner._options.StallLimit, _runner._options.StallGrace);
+            _stall = new ModelStallWatch(_options.StallLimit, _options.StallGrace);
             _activity.Observed = (toolName, command) =>
             {
                 _stall.Progress();
                 // Only a worker round is reconciled after a restart, so only a worker round's changing calls go to the run log.
                 if (_worker is not null && !ReadOnlyTools.Contains(toolName))
                 {
-                    _runner._store.AddEvent(_at.PlanId, _at.Event(ToolCallLogKinds.ChangingToolEvent, command is null ? toolName : $"{toolName}: {command}") with { Node = _machine });
+                    _store.AddEvent(_at.PlanId, _at.Event(ToolCallLogKinds.ChangingToolEvent, command is null ? toolName : $"{toolName}: {command}") with { Node = _machine });
                 }
             };
-            if (_runner._options.Harness.StuckGuardEnabled)
+            if (_options.Harness.StuckGuardEnabled)
             {
-                _activity.StuckGuard = (family, outcome, output) => _runner._stuckLog.Observe(_plan.Id, _step.Id, _attempt, _tier, _machine, _modelMachine,
+                _activity.StuckGuard = (family, outcome, output) => _stuckLog.Observe(_plan.Id, _step.Id, _attempt, _tier, _machine, _modelMachine,
                     _conversation.Rung, _conversation.Round, family, outcome, output, "a test command the model ran");
             }
         }

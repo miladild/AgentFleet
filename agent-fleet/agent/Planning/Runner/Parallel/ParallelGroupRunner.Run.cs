@@ -3,6 +3,20 @@ namespace AgentFleet;
 // The run of one parallel group: its state and its phases. The judging of each first attempt is in ParallelGroupRunner.Run.Judge.cs.
 internal sealed partial class ParallelGroupRunner
 {
+    /// <summary>What one parallel group's run uses. The parallel-group runner builds it once and hands it to every group run.</summary>
+    private sealed record ParallelGroupRunCollaborators(
+        FleetPlanStore Store,
+        PlanTools Tools,
+        PlanRunnerClock Clock,
+        StepRunner StepRunner,
+        ModelAttemptRunner ModelAttempts,
+        StepStartingState StartingState,
+        MachineAssignment Machines,
+        RoundRecorder Rounds,
+        StepParking Parking,
+        PlanRunContexts Contexts,
+        StepBaselines Baselines);
+
     /// <summary>
     /// The run of one parallel group. The values it carries between phases are fields: the first attempt of each step, the retries
     /// queued by the judging, the steps that failed, the steps entered, and the first exception that escaped an attempt.
@@ -10,8 +24,17 @@ internal sealed partial class ParallelGroupRunner
     /// </summary>
     private sealed partial class ParallelGroupRun
     {
-        private readonly ParallelGroupRunner _runner;
+        private readonly FleetPlanStore _store;
+        private readonly PlanTools _tools;
+        private readonly PlanRunnerClock _clock;
         private readonly StepRunner _stepRunner;
+        private readonly ModelAttemptRunner _modelAttempts;
+        private readonly StepStartingState _startingState;
+        private readonly MachineAssignment _machines;
+        private readonly RoundRecorder _rounds;
+        private readonly StepParking _parking;
+        private readonly PlanRunContexts _contexts;
+        private readonly StepBaselines _baselines;
         private readonly PlanRecord _plan;
         private readonly IReadOnlyList<PlanStep> _steps;
         private readonly CancellationToken _cancellationToken;
@@ -21,11 +44,20 @@ internal sealed partial class ParallelGroupRunner
         private readonly List<PlanStep> _entered = [];
         private Exception? _escaped;
 
-        public ParallelGroupRun(ParallelGroupRunner runner, StepRunner stepRunner, PlanRecord plan, IReadOnlyList<PlanStep> steps,
+        public ParallelGroupRun(ParallelGroupRunCollaborators collaborators, PlanRecord plan, IReadOnlyList<PlanStep> steps,
             CancellationToken cancellationToken)
         {
-            _runner = runner;
-            _stepRunner = stepRunner;
+            _store = collaborators.Store;
+            _tools = collaborators.Tools;
+            _clock = collaborators.Clock;
+            _stepRunner = collaborators.StepRunner;
+            _modelAttempts = collaborators.ModelAttempts;
+            _startingState = collaborators.StartingState;
+            _machines = collaborators.Machines;
+            _rounds = collaborators.Rounds;
+            _parking = collaborators.Parking;
+            _contexts = collaborators.Contexts;
+            _baselines = collaborators.Baselines;
             _plan = plan;
             _steps = steps;
             _cancellationToken = cancellationToken;
@@ -64,7 +96,7 @@ internal sealed partial class ParallelGroupRunner
         {
             foreach (PlanStep groupStep in _steps)
             {
-                await _runner._startingState.EnterStepAsync(_plan, groupStep, 1, _cancellationToken);
+                await _startingState.EnterStepAsync(_plan, groupStep, 1, _cancellationToken);
                 _entered.Add(groupStep);
             }
         }
@@ -73,12 +105,12 @@ internal sealed partial class ParallelGroupRunner
         private async Task RunFirstAttemptsAsync()
         {
             // What went wrong with each step is read once, from the run log as it stands when the group starts.
-            Dictionary<int, string> lastFailures = LastStepFailures.Read(_runner._store.Get(_plan.Id)!);
+            Dictionary<int, string> lastFailures = LastStepFailures.Read(_store.Get(_plan.Id)!);
             await Task.WhenAll(_steps.Select(async (step, index) =>
             {
                 try
                 {
-                    _firstAttempts[index] = await _runner._modelAttempts.RunAsync(_plan, step, 1, lastFailures.GetValueOrDefault(step.Id), step.Tier, parallelGroup: true, cancellationToken: _cancellationToken);
+                    _firstAttempts[index] = await _modelAttempts.RunAsync(_plan, step, 1, lastFailures.GetValueOrDefault(step.Id), step.Tier, parallelGroup: true, cancellationToken: _cancellationToken);
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
@@ -127,7 +159,7 @@ internal sealed partial class ParallelGroupRunner
         {
             foreach (PlanStep groupStep in _entered)
             {
-                _runner._startingState.LeaveStep(_plan.Id, groupStep.Id);
+                _startingState.LeaveStep(_plan.Id, groupStep.Id);
             }
         }
 
@@ -137,7 +169,7 @@ internal sealed partial class ParallelGroupRunner
             foreach ((int stepId, string failure, int firstAttempt, string? modelOverride, string? workspaceOverride, IStepSession? session) in _retry.OrderBy(item => item.StepId))
             {
                 _cancellationToken.ThrowIfCancellationRequested();
-                PlanRecord current = _runner._store.Get(_plan.Id)!;
+                PlanRecord current = _store.Get(_plan.Id)!;
                 PlanStep step = current.Steps.Single(candidate => candidate.Id == stepId);
                 if (!await _stepRunner.RunAsync(current, step, _cancellationToken, firstAttempt,
                     previousFailure: failure, deferPlanBlock: true, initialModelOverride: modelOverride,
@@ -151,7 +183,7 @@ internal sealed partial class ParallelGroupRunner
         // A parked step is not the end of the plan: the rest goes on. Only a harder stop (the run deadline) ends it here.
         private bool ReportGroup()
         {
-            PlanRecord afterGroup = _runner._store.Get(_plan.Id)!;
+            PlanRecord afterGroup = _store.Get(_plan.Id)!;
             PlanStep[] hardStops = _failedSteps
                 .Select(failed => afterGroup.Steps.First(step => step.Id == failed.Id))
                 .Where(failed => failed.Status == StepStatus.Failed)
@@ -161,10 +193,10 @@ internal sealed partial class ParallelGroupRunner
                 return true;
             }
 
-            _runner._store.Update(_plan.Id, PlanRunTransitions.BlockPlan);
+            _store.Update(_plan.Id, PlanRunTransitions.BlockPlan);
             foreach (PlanStep failed in hardStops)
             {
-                _runner._parking.AddBlockedEvent(_plan.Id, failed, failed.Note);
+                _parking.AddBlockedEvent(_plan.Id, failed, failed.Note);
             }
 
             return false;

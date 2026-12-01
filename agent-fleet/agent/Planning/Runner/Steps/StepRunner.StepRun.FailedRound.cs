@@ -20,12 +20,12 @@ internal sealed partial class StepRunner
             {
                 if (EnvironmentProblems.IsToolchainIssue(environmentReason))
                 {
-                    (string? alternate, string detail) = await _runner._machines.SelectRetryMachineAsync(_plan, _step, start.Tier, _cancellationToken);
+                    (string? alternate, string detail) = await _machines.SelectRetryMachineAsync(_plan, _step, start.Tier, _cancellationToken);
                     if (alternate is not null)
                     {
                         _routing.WorkspaceOverride = alternate;
                         (_plan, _step) = _runner.KeepReplacementMachine(_plan, _step, alternate);
-                        _runner._store.AddEvent(_plan.Id,
+                        _store.AddEvent(_plan.Id,
                             RunEvents.ForStep(_step.Id, start.Attempt, start.Tier, RunEventKind.RecoveryRouted, $"The worker check reported a missing or incompatible runtime. {detail}")
                                 with { WorkspaceNode = alternate, Rung = _ladder.Rung, Round = start.Round });
 
@@ -39,16 +39,16 @@ internal sealed partial class StepRunner
                     }
                 }
 
-                _runner._parking.ParkForEnvironment(_plan, _step, start.Attempt, start.Tier, model.ModelNode, _lastFailure, environmentReason);
+                _parking.ParkForEnvironment(_plan, _step, start.Attempt, start.Tier, model.ModelNode, _lastFailure, environmentReason);
                 return RoundResult.StepStopped;
             }
 
             StepEventScope checkAt = StepEventScope.For(_plan, _step, start.Attempt, start.Tier, model.ModelNode, model.Machine, _ladder.Rung, start.Round);
-            _runner._store.AddEvent(checkAt.PlanId, checkAt.Event(
+            _store.AddEvent(checkAt.PlanId, checkAt.Event(
                 _step.Id == _plan.Steps.Max(candidate => candidate.Id) ? RunEventKind.FinalValidationFailed : RunEventKind.CheckFailed,
                 _lastFailure ?? string.Empty)
                 with { OutcomeClass = CheckOutcomeName(result, checkedRound.TimedOut), Seconds = checkedRound.Seconds });
-            _plan = _runner._store.Get(_plan.Id)!;
+            _plan = _store.Get(_plan.Id)!;
 
             (_best, _rollback, _lastFailure) = await _runner.KeepBestOrRollBackAsync(_plan, _step, start.Attempt, start.Tier, model, _ladder.Rung,
                 start.Round, judged.CheckPassed, judged.Change, result, judged.Outcome, _best, _lastFailure, _cancellationToken);
@@ -74,7 +74,7 @@ internal sealed partial class StepRunner
 
             if (improved)
             {
-                _runner._logger.LogInformation(
+                _logger.LogInformation(
                     "Plan {PlanId} step {StepId} round {Round} left {Failing} failing, fewer than before: it does not use up the rung's rounds.",
                     _plan.Id, _step.Id, start.Round, failingNow);
             }
@@ -82,7 +82,7 @@ internal sealed partial class StepRunner
             {
                 // A round whose check hit the time limit, a crash or an open handle says little about the work: a few per attempt
                 // are not charged to the rung, so the ladder does not climb for what the environment did.
-                if (judged.StuckInfra && _chat.UnchargedRounds < _runner._options.Harness.StuckUnchargedRoundsPerAttempt)
+                if (judged.StuckInfra && _chat.UnchargedRounds < _options.Harness.StuckUnchargedRoundsPerAttempt)
                 {
                     _chat.UnchargedRounds++;
                 }
@@ -98,7 +98,7 @@ internal sealed partial class StepRunner
         // An independent model may rule on a test. A corrected test gives the rung its rounds back.
         private async Task RuleOnRoundAsync(RoundStart start, ModelAttemptResult model, JudgedRound judged)
         {
-            (TestRulingOutcome ruling, _plan) = await _runner._testRulings.ArbitrateRoundAsync(_rulings, _plan, _step, start.Attempt, start.Tier, model,
+            (TestRulingOutcome ruling, _plan) = await _testRulings.ArbitrateRoundAsync(_rulings, _plan, _step, start.Attempt, start.Tier, model,
                 judged.Change.Files, judged.Result, _ladder.Rung, start.Round, _cancellationToken);
 
             if (ruling.TestCorrected)

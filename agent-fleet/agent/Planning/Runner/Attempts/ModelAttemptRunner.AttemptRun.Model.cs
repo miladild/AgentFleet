@@ -10,21 +10,21 @@ internal sealed partial class ModelAttemptRunner
         private async Task CallModelAsync()
         {
             // A rewrite is sent on its own: no record of the plan is put into it.
-            using IDisposable? scope = _runner._services.Journal is not null && _contextId is not null && !_conversation.Rewrite
-                ? _runner._services.Journal.Push(new FleetRequestIdentity(_contextId, _runId, "plan-runner", FleetPlanContext.StepTaskId(_plan.Id, _step.Id)))
+            using IDisposable? scope = _services.Journal is not null && _contextId is not null && !_conversation.Rewrite
+                ? _services.Journal.Push(new FleetRequestIdentity(_contextId, _runId, "plan-runner", FleetPlanContext.StepTaskId(_plan.Id, _step.Id)))
                 : null;
             // dispute_test is offered to an ordinary step while frozen tests are in play, and a dispute from any other reply is not read.
-            bool disputeOffered = !_runner._options.IsTestFirstTestsStep(_step) && _runner._options.TestFirst == TestFirstMode.On && _plan.FrozenTests is { Count: > 0 };
+            bool disputeOffered = !_options.IsTestFirstTestsStep(_step) && _options.TestFirst == TestFirstMode.On && _plan.FrozenTests is { Count: > 0 };
             bool webOffered = !_conversation.Rewrite && _runner.WebLookupOffered(_plan, _step);
             if (webOffered)
             {
                 _runner.RecordWebLookupOffered(_plan, _step, _attempt, _tier, _machine, _modelMachine, _conversation);
             }
 
-            _activity.WebLookup = (toolName, target) => _runner._store.AddEvent(_at.PlanId,
+            _activity.WebLookup = (toolName, target) => _store.AddEvent(_at.PlanId,
                 _at.Event(WebLookupEvent, $"{toolName}: {RunText.Cut(target, WebLookupDetailCharacters)}") with { Node = _machine });
             StepAgentReply reply;
-            using IDisposable? hubScope = _worker is null ? _runner._frozenTests.HubFrozenScopeFor(_plan) : null;
+            using IDisposable? hubScope = _worker is null ? _frozenTests.HubFrozenScopeFor(_plan) : null;
             using (IDisposable? workerScope = _worker?.Enter())
             {
                 // The edit check looks at each file edit the model makes; the context is ambient for the model call only.

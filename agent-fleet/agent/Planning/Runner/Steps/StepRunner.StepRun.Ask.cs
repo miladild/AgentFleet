@@ -26,7 +26,7 @@ internal sealed partial class StepRunner
 
             if (rewrite)
             {
-                _chat.Session = _chat.RewriteSession = _runner._agent.OpenSession(PlanRunnerToolPolicy.FileRewriteRole);
+                _chat.Session = _chat.RewriteSession = _agent.OpenSession(PlanRunnerToolPolicy.FileRewriteRole);
                 _chat.Workspace = null;
             }
 
@@ -42,7 +42,7 @@ internal sealed partial class StepRunner
         private async Task<ModelAttemptResult> AskModelAsync(RoundStart start, RoundMessage message, Activity? roundActivity)
         {
             bool continuing = message.RepairMessage is not null;
-            ModelAttemptResult model = await _runner._modelAttempts.RunAsync(
+            ModelAttemptResult model = await _modelAttempts.RunAsync(
                 _plan, _step, start.Attempt, _lastFailure, start.Tier, parallelGroup: false, cancellationToken: _cancellationToken,
                 workspaceOverride: _routing.WorkspaceOverride ?? (continuing ? _chat.Workspace : null), modelMachineOverride: _routing.ModelOverride,
                 round: new RoundContext(Conversation, _ladder.Rung, start.Round, message.RepairMessage, message.Brief, message.BriefHasPacket,
@@ -50,8 +50,8 @@ internal sealed partial class StepRunner
                 limit: _runner.LimitFor(_plan, _worked));
             roundActivity?.SetTag("fleet.model_node", model.ModelNode);
             roundActivity?.SetTag("fleet.workspace_node", model.Machine);
-            if (_runner._options.TestFirst == TestFirstMode.On && !_runner._options.IsTestFirstTestsStep(_step) && model.Dispute is { } dispute)
-                _runner._testRulings.RecordDispute(_plan, _step, start.Attempt, start.Tier, model, _ladder.Rung, start.Round, dispute);
+            if (_options.TestFirst == TestFirstMode.On && !_options.IsTestFirstTestsStep(_step) && model.Dispute is { } dispute)
+                _testRulings.RecordDispute(_plan, _step, start.Attempt, start.Tier, model, _ladder.Rung, start.Round, dispute);
             if (model.Machine is not null)
             {
                 _chat.Workspace = model.Machine;

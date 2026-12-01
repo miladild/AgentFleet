@@ -12,28 +12,16 @@ internal sealed partial class ModelAttemptRunner
 
     private readonly FleetPlanStore _store;
     private readonly PlanTools _tools;
-    private readonly IStepAgent _agent;
     private readonly ILogger _logger;
     private readonly PlanRunnerOptions _options;
     private readonly PlanRunnerServices _services;
-    // The durable context each plan's run writes into, and the calls to the context recorder.
-    private readonly PlanRunContexts _contexts;
-    // Logs the hub mode at the start of each run and when it changes during one.
-    private readonly HubModeLog _hubMode;
-    // A step's starting state and its files: recording, entering and leaving a step, the files it must create and its notes (see StepStartingState).
-    private readonly StepStartingState _startingState;
     private readonly MachineAssignment _machines;
-    // The test-first and frozen-test rules: the tests step's decision and the frozen test files (see FrozenTestKeeper).
-    private readonly FrozenTestKeeper _frozenTests;
-    // Repairs what the machine lacks: the environment doctor's install and a worker's dependencies (see EnvironmentRepairer).
-    private readonly EnvironmentRepairer _environment;
-    // Observes the stuck-step guard's results for the attempt and logs its notes and stops (see StuckStepLog).
-    private readonly StuckStepLog _stuckLog;
     private readonly StepAcceptance _acceptance;
     // Type-check advice for a failed check: the errors the typecheck script and the compiler print (see TypecheckAdvisor).
     private readonly TypecheckAdvisor _typecheck;
     // Recovers the steps a restart interrupted (see InterruptedStepRecovery).
     private readonly InterruptedStepRecovery _recovery;
+    private readonly AttemptRunCollaborators _collaborators;
 
     /// <summary>
     /// The attempt runner. <paramref name="core"/> holds the store, tools, agent, logger, settings and optional services it
@@ -54,20 +42,15 @@ internal sealed partial class ModelAttemptRunner
     {
         _store = core.Store;
         _tools = core.Tools;
-        _agent = core.Agent;
         _logger = core.Logger;
         _options = core.Options;
         _services = core.Services;
-        _contexts = contexts;
-        _hubMode = hubMode;
-        _startingState = startingState;
         _machines = machines;
-        _frozenTests = frozenTests;
-        _environment = environment;
-        _stuckLog = stuckLog;
         _acceptance = acceptance;
         _typecheck = typecheck;
         _recovery = recovery;
+        _collaborators = new AttemptRunCollaborators(core.Store, core.Tools, core.Agent, core.Logger, core.Options, core.Services,
+            contexts, hubMode, startingState, machines, frozenTests, environment, stuckLog);
     }
 
     // The edit check runs the step's own check after each edit a worker model makes (see EditCheckGate). It needs a worker whose
@@ -112,8 +95,8 @@ internal sealed partial class ModelAttemptRunner
         RoundContext? round = null,
         CallLimit? limit = null)
     {
-        var run = new AttemptRun(this, plan, step, attempt, lastFailure, tier, parallelGroup, cancellationToken, workspaceOverride,
-            modelMachineOverride, round, limit);
+        var run = new AttemptRun(this, _collaborators, plan, step, attempt, lastFailure, tier, parallelGroup, cancellationToken,
+            workspaceOverride, modelMachineOverride, round, limit);
         return await run.RunAsync();
     }
 }

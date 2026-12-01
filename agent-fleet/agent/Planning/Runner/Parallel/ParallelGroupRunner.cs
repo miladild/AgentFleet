@@ -6,20 +6,11 @@ namespace AgentFleet;
 internal sealed partial class ParallelGroupRunner
 {
     private readonly FleetPlanStore _store;
-    private readonly PlanTools _tools;
     private readonly PlanRunnerOptions _options;
     private readonly PlanRunnerServices _services;
-    private readonly PlanRunnerClock _clock;
-    private readonly StepRunner _stepRunner;
-    private readonly ModelAttemptRunner _modelAttempts;
-    private readonly StepStartingState _startingState;
-    private readonly MachineAssignment _machines;
-    private readonly RoundRecorder _rounds;
     private readonly CheckHealer _healer;
-    private readonly StepParking _parking;
-    private readonly PlanRunContexts _contexts;
-    private readonly StepBaselines _baselines;
     private readonly ChangedFilesLog _changedFiles;
+    private readonly ParallelGroupRunCollaborators _collaborators;
 
     /// <summary>
     /// The parallel-group runner. <paramref name="core"/> holds the store, the tools, the settings, the optional services and the
@@ -30,20 +21,12 @@ internal sealed partial class ParallelGroupRunner
         PlanRunContexts contexts, StepBaselines baselines, ChangedFilesLog changedFiles)
     {
         _store = core.Store;
-        _tools = core.Tools;
         _options = core.Options;
         _services = core.Services;
-        _clock = core.Clock;
-        _stepRunner = stepRunner;
-        _modelAttempts = modelAttempts;
-        _startingState = startingState;
-        _machines = machines;
-        _rounds = rounds;
         _healer = healer;
-        _parking = parking;
-        _contexts = contexts;
-        _baselines = baselines;
         _changedFiles = changedFiles;
+        _collaborators = new ParallelGroupRunCollaborators(core.Store, core.Tools, core.Clock, stepRunner, modelAttempts,
+            startingState, machines, rounds, parking, contexts, baselines);
     }
 
     private async Task<string?> ParallelFallbackReasonAsync(PlanRecord plan, IReadOnlyList<PlanStep> steps, CancellationToken cancellationToken)
@@ -194,5 +177,5 @@ internal sealed partial class ParallelGroupRunner
 
     /// <summary>Runs one group's steps side by side: their first attempts, then the judging of each, then any retries in order.</summary>
     internal async Task<bool> RunGroupAsync(PlanRecord plan, IReadOnlyList<PlanStep> steps, CancellationToken cancellationToken) =>
-        await new ParallelGroupRun(this, _stepRunner, plan, steps, cancellationToken).RunAsync();
+        await new ParallelGroupRun(_collaborators, plan, steps, cancellationToken).RunAsync();
 }

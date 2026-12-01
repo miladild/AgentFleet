@@ -15,28 +15,16 @@ internal sealed partial class StepRunner
     private readonly PlanRunContexts _contexts;
     // Parks and blocks steps and ends runs with stopped steps: see StepParking.
     private readonly StepParking _parking;
-    // Executes one model attempt at a step: its machines, its model call and its publish (see ModelAttemptRunner).
-    private readonly ModelAttemptRunner _modelAttempts;
     // A step's starting state and its files: recording, entering and leaving a step, the files it must create and its notes (see StepStartingState).
     private readonly StepStartingState _startingState;
     private readonly MachineAssignment _machines;
     // Each step's starting state (its files, their text, the files it must create and its work snapshot), kept on disk until the step is done.
     private readonly StepBaselines _baselines;
-    private readonly StepAcceptance _acceptance;
     // The test rulings of this runner (see TestRulingCoordinator).
     private readonly TestRulingCoordinator _testRulings;
-    // The test-first and frozen-test rules: the tests step's decision and the frozen test files (see FrozenTestKeeper).
-    private readonly FrozenTestKeeper _frozenTests;
-    // Classifies each round and writes the classification into the run log (see RoundRecorder).
-    private readonly RoundRecorder _rounds;
-    // Runs a step's check, with its fail-first check and its killed-check handling (see StepChecks).
-    private readonly StepChecks _checks;
-    // Whether a passed check proves anything, and why not (see UnverifiedPass).
-    private readonly UnverifiedPass _unverified;
-    // Passes each test-run result to the stuck-step guard and logs what it says (see StuckStepLog).
-    private readonly StuckStepLog _stuckLog;
     // Chooses the independent model that reviews a step, and the files it is shown (see IndependentReviewers).
     private readonly IndependentReviewers _reviewers;
+    private readonly StepRunCollaborators _collaborators;
 
     /// <summary>
     /// The step runner. <paramref name="core"/> holds the store, tools, agent, logger, settings, optional services and clock it
@@ -68,18 +56,14 @@ internal sealed partial class StepRunner
         _clock = core.Clock;
         _contexts = contexts;
         _parking = parking;
-        _modelAttempts = modelAttempts;
         _startingState = startingState;
         _machines = machines;
         _baselines = baselines;
-        _acceptance = acceptance;
         _testRulings = testRulings;
-        _frozenTests = frozenTests;
-        _rounds = rounds;
-        _checks = checks;
-        _unverified = unverified;
-        _stuckLog = stuckLog;
         _reviewers = reviewers;
+        _collaborators = new StepRunCollaborators(core.Store, core.Tools, core.Agent, core.Logger, core.Options, core.Services,
+            core.Clock, contexts, parking, modelAttempts, machines, baselines, acceptance, testRulings, frozenTests, rounds, checks,
+            unverified, stuckLog);
     }
 
     /// <summary>
@@ -105,7 +89,7 @@ internal sealed partial class StepRunner
         try
         {
             // The rounds of one step (the loop's state and phases are in StepRun), bracketed by the enter and leave of the starting state.
-            return await new StepRun(this, plan, step, cancellationToken, firstAttempt, previousFailure, deferPlanBlock,
+            return await new StepRun(this, _collaborators, plan, step, cancellationToken, firstAttempt, previousFailure, deferPlanBlock,
                 initialModelOverride, initialWorkspaceOverride, continuingSession).RunAsync();
         }
         finally

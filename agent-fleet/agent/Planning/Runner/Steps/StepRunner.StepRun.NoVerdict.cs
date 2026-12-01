@@ -12,8 +12,8 @@ internal sealed partial class StepRunner
         private async Task<RoundResult> HandleNoVerdictAsync(RoundStart start, ModelAttemptResult model)
         {
             model.Workspace?.Dispose();
-            WorkChange failedAttemptChange = await _runner._tools.ChangedFilesSinceAsync(_plan, model.WorkBefore, _cancellationToken);
-            RoundOutcome failedRound = await _runner._rounds.RecordClassifiedAsync(_plan, _step, start.Attempt, model, model.Failure ?? string.Empty,
+            WorkChange failedAttemptChange = await _tools.ChangedFilesSinceAsync(_plan, model.WorkBefore, _cancellationToken);
+            RoundOutcome failedRound = await _rounds.RecordClassifiedAsync(_plan, _step, start.Attempt, model, model.Failure ?? string.Empty,
                 passed: false, failedAttemptChange.Files, _ladder.Rung);
             FailureClass roundClass = failedRound.Class;
             if (model.WorkspaceFailure is { } workspaceFailure)
@@ -25,7 +25,7 @@ internal sealed partial class StepRunner
 
             if (roundClass == FailureClass.Environment)
             {
-                _runner._parking.ParkForEnvironment(_plan, _step, start.Attempt, start.Tier, model.ModelNode, model.Failure ?? "The model route failed with an environment error.",
+                _parking.ParkForEnvironment(_plan, _step, start.Attempt, start.Tier, model.ModelNode, model.Failure ?? "The model route failed with an environment error.",
                     "the selected model machine has a permission, security, or runtime problem");
                 return RoundResult.StepStopped;
             }

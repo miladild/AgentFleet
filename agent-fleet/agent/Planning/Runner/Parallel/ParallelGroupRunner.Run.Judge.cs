@@ -31,8 +31,8 @@ internal sealed partial class ParallelGroupRunner
         // a machine to recover, or queue the step for a retry.
         private async Task RecoverFailedFirstAttemptAsync(PlanStep step, ModelAttemptResult attempt)
         {
-            FailureClass failureClass = (await _runner._rounds.RecordClassifiedAsync(_plan, step, 1, attempt, attempt.Failure ?? string.Empty,
-                passed: false, (await _runner._tools.ChangedFilesSinceAsync(_plan, attempt.WorkBefore, _cancellationToken)).Files, RepairLadder.RequestedTierRung)).Class;
+            FailureClass failureClass = (await _rounds.RecordClassifiedAsync(_plan, step, 1, attempt, attempt.Failure ?? string.Empty,
+                passed: false, (await _tools.ChangedFilesSinceAsync(_plan, attempt.WorkBefore, _cancellationToken)).Files, RepairLadder.RequestedTierRung)).Class;
             if (attempt.WorkspaceFailure is { } workspaceFailure)
             {
                 await RecoverWorkspaceStagingFailureAsync(step, attempt, workspaceFailure);
@@ -41,7 +41,7 @@ internal sealed partial class ParallelGroupRunner
 
             if (failureClass == FailureClass.Environment)
             {
-                _runner._parking.ParkForEnvironment(_plan, step, 1, step.Tier, attempt.ModelNode, attempt.Failure ?? "The model route failed with an environment error.",
+                _parking.ParkForEnvironment(_plan, step, 1, step.Tier, attempt.ModelNode, attempt.Failure ?? "The model route failed with an environment error.",
                     "the selected model machine has a permission, security, or runtime problem");
                 _failedSteps.Add(step);
                 return;
@@ -56,36 +56,36 @@ internal sealed partial class ParallelGroupRunner
         {
             if (!attempt.ReroutableWorkspaceFailure)
             {
-                _runner._parking.ParkForEnvironment(_plan, step, 1, step.Tier, attempt.Machine, workspaceFailure,
+                _parking.ParkForEnvironment(_plan, step, 1, step.Tier, attempt.Machine, workspaceFailure,
                     "the selected worker workspace is not configured or could not be staged");
                 _failedSteps.Add(step);
                 return;
             }
 
-            _runner._store.Update(_plan.Id, current => current.WithStep(step.Id,
+            _store.Update(_plan.Id, current => current.WithStep(step.Id,
                 currentStep => currentStep with { Attempts = Math.Min(currentStep.Attempts, 0) }));
-            (string? alternate, string routeDetail) = await _runner._machines.SelectRetryMachineAsync(_plan, step, step.Tier, _cancellationToken);
+            (string? alternate, string routeDetail) = await _machines.SelectRetryMachineAsync(_plan, step, step.Tier, _cancellationToken);
             if (alternate is not null)
             {
                 if (step.Machine is not null)
                 {
                     step = step with { Machine = alternate };
-                    _runner._store.Update(_plan.Id, current => current.WithStep(step.Id,
+                    _store.Update(_plan.Id, current => current.WithStep(step.Id,
                         currentStep => currentStep with { Machine = alternate }));
                 }
-                _runner._store.AddEvent(_plan.Id,
+                _store.AddEvent(_plan.Id,
                     RunEvents.ForStep(step.Id, 1, step.Tier, RunEventKind.RecoveryRouted, $"Worker staging failed before model tools or edits. {routeDetail}")
                         with { WorkspaceNode = alternate });
                 _retry.Add((step.Id, workspaceFailure, 1, null, alternate, attempt.Session));
             }
             else
             {
-                int waitNumber = _runner._store.CountWaitingEvents(_plan.Id, step.Id) + 1;
-                TimeSpan delay = _runner._machines.DelayWithinRunDeadline(_plan, _runner._clock.TransientDelay(waitNumber - 1));
-                _runner._store.AddEvent(_plan.Id,
+                int waitNumber = _store.CountWaitingEvents(_plan.Id, step.Id) + 1;
+                TimeSpan delay = _machines.DelayWithinRunDeadline(_plan, _clock.TransientDelay(waitNumber - 1));
+                _store.AddEvent(_plan.Id,
                     RunEvents.ForStep(step.Id, 1, step.Tier, RunEventKind.Waiting, $"Worker staging failed before model tools or edits ({RunText.Summarize(workspaceFailure)}). Waiting {MachineAssignment.Duration(delay)} (wait {waitNumber}) before retrying; this does not count as an attempt.")
                         with { Node = attempt.Machine, WorkspaceNode = attempt.Machine });
-                await _runner._machines.DelayBeforeRetryAsync(delay, _cancellationToken);
+                await _machines.DelayBeforeRetryAsync(delay, _cancellationToken);
                 _retry.Add((step.Id, workspaceFailure, 1, null, null, attempt.Session));
             }
         }
@@ -98,36 +98,36 @@ internal sealed partial class ParallelGroupRunner
             string? modelOverride = null;
             if (noAttemptSpent)
             {
-                _runner._store.Update(_plan.Id, current => current.WithStep(step.Id,
+                _store.Update(_plan.Id, current => current.WithStep(step.Id,
                     currentStep => currentStep with { Attempts = Math.Min(currentStep.Attempts, 0) }));
                 if (failureClass == FailureClass.Unknown)
                 {
-                    int unknownFailures = _runner._store.CountClassifiedRounds(_plan.Id, step.Id, FailureClass.Unknown);
+                    int unknownFailures = _store.CountClassifiedRounds(_plan.Id, step.Id, FailureClass.Unknown);
                     if (unknownFailures >= 5)
                     {
-                        _runner._parking.ParkForUnknown(_plan, step, 1, attempt.FailureException, attempt.Failure);
+                        _parking.ParkForUnknown(_plan, step, 1, attempt.FailureException, attempt.Failure);
                         _failedSteps.Add(step);
                         return;
                     }
 
-                    TimeSpan delay = _runner._machines.DelayWithinRunDeadline(_plan, TimeSpan.FromSeconds(20 * unknownFailures));
-                    _runner._store.AddEvent(_plan.Id,
+                    TimeSpan delay = _machines.DelayWithinRunDeadline(_plan, TimeSpan.FromSeconds(20 * unknownFailures));
+                    _store.AddEvent(_plan.Id,
                         RunEvents.ForStep(step.Id, 1, step.Tier, RunEventKind.Waiting, $"Unknown failure on {attempt.ModelNode ?? "the selected model machine"}: {RunText.Summarize(attempt.Failure ?? "unknown failure")}. Waiting at least {MachineAssignment.Duration(delay)} (unknown failure {unknownFailures} of 5) before retrying; this does not count as an attempt.")
                             with { Node = attempt.ModelNode, ModelNode = attempt.ModelNode, WorkspaceNode = attempt.Machine });
-                    await _runner._machines.DelayBeforeRetryAsync(delay, _cancellationToken);
+                    await _machines.DelayBeforeRetryAsync(delay, _cancellationToken);
                 }
                 else
                 {
                     bool workerTransportFailure = MachineAssignment.IsWorkerTransportFailure(attempt.FailureException);
                     modelOverride = workerTransportFailure
                         ? null
-                        : await _runner._machines.RouteFailedModelAsync(
+                        : await _machines.RouteFailedModelAsync(
                             new FailedAttempt(_plan, step, step.Tier, 1, attempt.ModelNode, attempt.Machine), _cancellationToken);
                     if (modelOverride is null)
                     {
-                        (modelOverride, _) = await _runner._machines.WaitForInfrastructureRecoveryAsync(
+                        (modelOverride, _) = await _machines.WaitForInfrastructureRecoveryAsync(
                             new FailedAttempt(_plan, step, step.Tier, 1, attempt.ModelNode, attempt.Machine), attempt.Failure,
-                            _runner._store.CountWaitingEvents(_plan.Id, step.Id), _cancellationToken, allowRoute: !workerTransportFailure);
+                            _store.CountWaitingEvents(_plan.Id, step.Id), _cancellationToken, allowRoute: !workerTransportFailure);
                     }
                 }
             }
@@ -139,33 +139,33 @@ internal sealed partial class ParallelGroupRunner
         // queued for a retry in the same conversation, unless the failure is an environment problem that parks the step.
         private async Task VerifyFirstAttemptAsync(PlanStep step, ModelAttemptResult attempt)
         {
-            StepCompletion check = await _runner._tools.TryCompleteStepAsync(
-                _plan.Id, step.Id, RunText.Summarize(attempt.Summary), _cancellationToken, _runner._startingState.FilesToCreate(_plan, step));
-            long? verification = _runner._contexts.CheckResult(_plan, step, 1, check, RunText.ViaNode(attempt.Summary));
-            await _runner._rounds.RecordClassifiedAsync(_plan, step, 1, attempt, check.Output ?? check.Message, check.Done,
-                (await _runner._tools.ChangedFilesSinceAsync(_plan, attempt.WorkBefore, _cancellationToken)).Files, RepairLadder.RequestedTierRung, round: 1);
+            StepCompletion check = await _tools.TryCompleteStepAsync(
+                _plan.Id, step.Id, RunText.Summarize(attempt.Summary), _cancellationToken, _startingState.FilesToCreate(_plan, step));
+            long? verification = _contexts.CheckResult(_plan, step, 1, check, RunText.ViaNode(attempt.Summary));
+            await _rounds.RecordClassifiedAsync(_plan, step, 1, attempt, check.Output ?? check.Message, check.Done,
+                (await _tools.ChangedFilesSinceAsync(_plan, attempt.WorkBefore, _cancellationToken)).Files, RepairLadder.RequestedTierRung, round: 1);
             if (check.Done)
             {
-                _runner._store.AddEvent(_plan.Id,
+                _store.AddEvent(_plan.Id,
                     RunEvents.ForStep(step.Id, 1, step.Tier, RunEventKind.CheckPassed, step.Verify is null ? "No automatic check for this step." : $"`{step.Verify}` passed."));
-                _runner._store.AddEvent(_plan.Id,
-                    RunEvents.ForStep(step.Id, 1, step.Tier, RunEventKind.StepDone, _runner._startingState.StepDoneDetail(_plan, step, 1, check.Restored, allowReview: false)));
-                _runner._contexts.StepDone(_plan, step, verification, RunText.ViaNode(attempt.Summary));
+                _store.AddEvent(_plan.Id,
+                    RunEvents.ForStep(step.Id, 1, step.Tier, RunEventKind.StepDone, _startingState.StepDoneDetail(_plan, step, 1, check.Restored, allowReview: false)));
+                _contexts.StepDone(_plan, step, verification, RunText.ViaNode(attempt.Summary));
                 // After the step-done note: the note reads the stray files from the starting state.
-                _runner._baselines.Forget(_plan.Id, step.Id);
+                _baselines.Forget(_plan.Id, step.Id);
                 return;
             }
 
-            string failure = _runner._startingState.WithStrayNote(_plan, step, check.Output ?? check.Message);
+            string failure = _startingState.WithStrayNote(_plan, step, check.Output ?? check.Message);
             if (EnvironmentProblems.BlockReason(failure) is { } environmentReason)
             {
-                _runner._parking.ParkForEnvironment(_plan, step, 1, step.Tier, RunText.ViaNode(attempt.Summary), failure, environmentReason);
+                _parking.ParkForEnvironment(_plan, step, 1, step.Tier, RunText.ViaNode(attempt.Summary), failure, environmentReason);
                 _failedSteps.Add(step);
             }
             else
             {
                 StepEventScope checkAt = StepEventScope.For(_plan, step, 1, step.Tier, null, null, RepairLadder.RequestedTierRung, 1);
-                _runner._store.AddEvent(checkAt.PlanId, checkAt.Event(RunEventKind.CheckFailed, failure));
+                _store.AddEvent(checkAt.PlanId, checkAt.Event(RunEventKind.CheckFailed, failure));
                 // The conversation that made the first attempt carries on: it is told what the check said.
                 _retry.Add((step.Id, failure, attempt.Session is { HasHistory: true } ? 1 : 2, null, null, attempt.Session));
             }
