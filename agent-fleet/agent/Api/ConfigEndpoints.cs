@@ -5,20 +5,29 @@ namespace AgentFleet;
 /// <summary>The configuration: reading it, saving it, and the checks the Config panel makes before saving.</summary>
 internal static class ConfigEndpoints
 {
-    public static void Map(WebApplication app, FleetConfigStore fleetConfigStore, FleetOptions fleetOptions, int defaultContextLength,
-        FleetToolRegistry toolRegistry, IReadOnlyDictionary<string, string> toolDescriptions, (string Name, AITool Tool)[] builtInTools,
-        SandboxHolder sandbox, ReloadableRouter router, ILoggerFactory loggerFactory)
+    /// <summary>The tool side of the config: the registry, the built-in tools with their descriptions, and the sandbox that gates one of them.</summary>
+    internal sealed record ToolSurface(FleetToolRegistry Registry, IReadOnlyDictionary<string, string> Descriptions,
+        (string Name, AITool Tool)[] BuiltInTools, SandboxHolder Sandbox);
+
+    /// <summary>What the configuration endpoints are built from, handed in once by the host.</summary>
+    internal sealed record Dependencies(FleetConfigStore Store, FleetOptions Options, int DefaultContextLength, ToolSurface Tools,
+        ReloadableRouter Router, ILoggerFactory LoggerFactory);
+
+    public static void Map(WebApplication app, Dependencies dependencies)
     {
-        MapReadRoutes(app, fleetConfigStore, defaultContextLength, toolRegistry, toolDescriptions, builtInTools, sandbox);
-        MapCheckRoutes(app, fleetOptions, loggerFactory);
-        MapSaveRoutes(app, fleetConfigStore, defaultContextLength, toolRegistry, toolDescriptions, builtInTools, sandbox, router, loggerFactory);
+        MapReadRoutes(app, dependencies);
+        MapCheckRoutes(app, dependencies.Options, dependencies.LoggerFactory);
+        MapSaveRoutes(app, dependencies);
     }
 
     // The reads: the whole config for the panel, and the narrow tool list the VS Code extension uses.
-    private static void MapReadRoutes(WebApplication app, FleetConfigStore fleetConfigStore, int defaultContextLength,
-        FleetToolRegistry toolRegistry, IReadOnlyDictionary<string, string> toolDescriptions, (string Name, AITool Tool)[] builtInTools,
-        SandboxHolder sandbox)
+    private static void MapReadRoutes(WebApplication app, Dependencies dependencies)
     {
+        FleetConfigStore fleetConfigStore = dependencies.Store;
+        int defaultContextLength = dependencies.DefaultContextLength;
+        ToolSurface surface = dependencies.Tools;
+        FleetToolRegistry toolRegistry = surface.Registry;
+
         app.MapGet("/api/fleet-config", () =>
         {
             FleetConfig config = fleetConfigStore.Current;
@@ -28,7 +37,7 @@ internal static class ConfigEndpoints
                 defaultContextLength,
                 triageModel = config.TriageModel,
                 nodes = config.Nodes.Select(node => new { node.Name, node.Url, node.Model, node.Purpose, node.Tier, node.Vision, node.Fallback, node.ContextLength, node.Api, node.Caveman, node.Ponytail, node.Workspace, node.Thinking, node.VisionMode, node.OllamaUpdate }),
-                tools = ToolsPayload(config, toolRegistry, toolDescriptions, builtInTools, sandbox),
+                tools = ToolsPayload(config, surface),
                 mcpServers = config.McpServerMap,
                 // What actually happened at the last startup, which can differ from the saved
                 // config (edited since, or a server that failed to start).
@@ -157,19 +166,22 @@ internal static class ConfigEndpoints
     }
 
     // Saving the whole config, and changing one node's context length in place.
-    private static void MapSaveRoutes(WebApplication app, FleetConfigStore fleetConfigStore, int defaultContextLength,
-        FleetToolRegistry toolRegistry, IReadOnlyDictionary<string, string> toolDescriptions, (string Name, AITool Tool)[] builtInTools,
-        SandboxHolder sandbox, ReloadableRouter router, ILoggerFactory loggerFactory)
+    private static void MapSaveRoutes(WebApplication app, Dependencies dependencies)
     {
-        MapSaveConfigRoute(app, fleetConfigStore, defaultContextLength, toolRegistry, toolDescriptions, builtInTools, sandbox, router, loggerFactory);
-        MapNodeContextRoute(app, fleetConfigStore, router);
+        MapSaveConfigRoute(app, dependencies);
+        MapNodeContextRoute(app, dependencies.Store, dependencies.Router);
     }
 
     // Saves the whole config from the Config panel and applies it: tools and MCP servers first, then machines and the triage model.
-    private static void MapSaveConfigRoute(WebApplication app, FleetConfigStore fleetConfigStore, int defaultContextLength,
-        FleetToolRegistry toolRegistry, IReadOnlyDictionary<string, string> toolDescriptions, (string Name, AITool Tool)[] builtInTools,
-        SandboxHolder sandbox, ReloadableRouter router, ILoggerFactory loggerFactory)
+    private static void MapSaveConfigRoute(WebApplication app, Dependencies dependencies)
     {
+        FleetConfigStore fleetConfigStore = dependencies.Store;
+        int defaultContextLength = dependencies.DefaultContextLength;
+        ToolSurface surface = dependencies.Tools;
+        FleetToolRegistry toolRegistry = surface.Registry;
+        ReloadableRouter router = dependencies.Router;
+        ILoggerFactory loggerFactory = dependencies.LoggerFactory;
+
         app.MapPut("/api/fleet-config", async (FleetConfigUpdateRequest request, CancellationToken cancellationToken) =>
         {
             try
@@ -179,7 +191,7 @@ internal static class ConfigEndpoints
 
                 FleetConfig updated = BuildUpdatedConfig(request, current, updatedTools);
 
-                if (updated.CustomToolMap.Keys.FirstOrDefault(name => toolDescriptions.ContainsKey(name) || name == PlanGate.BlockedToolName) is { } clash)
+                if (updated.CustomToolMap.Keys.FirstOrDefault(name => surface.Descriptions.ContainsKey(name) || name == PlanGate.BlockedToolName) is { } clash)
                 {
                     return Results.BadRequest(new { error = $"{clash} is the name of a built-in tool. Give your tool another name." });
                 }
@@ -199,7 +211,7 @@ internal static class ConfigEndpoints
                     LogMachineReload(loggerFactory, saved);
                 }
 
-                return Results.Json(SavedConfigPayload(saved, version, machinesChanged, defaultContextLength, toolRegistry, toolDescriptions, builtInTools, sandbox));
+                return Results.Json(SavedConfigPayload(saved, version, machinesChanged, defaultContextLength, surface));
             }
             catch (InvalidOperationException exception)
             {
@@ -238,9 +250,9 @@ internal static class ConfigEndpoints
             "Machines reloaded from the config: {Nodes}.", string.Join(", ", saved.Nodes.Select(node => $"{node.Name} ({node.Model})")));
 
     // The response to a save: the config as it was saved, with whether the machines went live at once.
-    private static object SavedConfigPayload(FleetConfig saved, string version, bool machinesChanged, int defaultContextLength,
-        FleetToolRegistry toolRegistry, IReadOnlyDictionary<string, string> toolDescriptions, (string Name, AITool Tool)[] builtInTools, SandboxHolder sandbox)
+    private static object SavedConfigPayload(FleetConfig saved, string version, bool machinesChanged, int defaultContextLength, ToolSurface surface)
     {
+        FleetToolRegistry toolRegistry = surface.Registry;
         const bool restartRequired = false;
         return new
         {
@@ -248,7 +260,7 @@ internal static class ConfigEndpoints
             defaultContextLength,
             triageModel = saved.TriageModel,
             nodes = saved.Nodes.Select(node => new { node.Name, node.Url, node.Model, node.Purpose, node.Tier, node.Vision, node.Fallback, node.ContextLength, node.Api, node.Caveman, node.Ponytail, node.Workspace, node.Thinking, node.VisionMode, node.OllamaUpdate }),
-            tools = ToolsPayload(saved, toolRegistry, toolDescriptions, builtInTools, sandbox),
+            tools = ToolsPayload(saved, surface),
             mcpServers = saved.McpServerMap,
             mcpStatus = toolRegistry.Mcp.Statuses,
             history = new { deleteAfterDays = saved.History?.DeleteAfterDays ?? 0 },
@@ -309,9 +321,13 @@ internal static class ConfigEndpoints
     // Everything the Config panel can list: each tool's description, parameters and where it comes from.
     // Built from the code's own tool list, not just the persisted file, so a tool added after
     // the config file was first written still shows up (IsToolEnabled defaults it to on).
-    private static object ToolsPayload(FleetConfig config, FleetToolRegistry toolRegistry, IReadOnlyDictionary<string, string> toolDescriptions,
-        (string Name, AITool Tool)[] builtInTools, SandboxHolder sandbox) =>
-        toolDescriptions
+    private static object ToolsPayload(FleetConfig config, ToolSurface surface)
+    {
+        FleetToolRegistry toolRegistry = surface.Registry;
+        IReadOnlyDictionary<string, string> toolDescriptions = surface.Descriptions;
+        (string Name, AITool Tool)[] builtInTools = surface.BuiltInTools;
+        SandboxHolder sandbox = surface.Sandbox;
+        return toolDescriptions
             .Where(pair => pair.Key != "run_sandboxed_code" || sandbox.Executor is not null)
             .Select(pair => (Name: pair.Key, Description: pair.Value, Source: "built-in", Tool: (AITool?)builtInTools.FirstOrDefault(tool => tool.Name == pair.Key).Tool))
             .Concat(toolRegistry.Mcp.Tools.Select(entry => (
@@ -330,4 +346,5 @@ internal static class ConfigEndpoints
                     parameters = ParametersOf(entry.Tool)
                 },
                 StringComparer.Ordinal);
+    }
 }

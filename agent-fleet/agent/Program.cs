@@ -280,8 +280,8 @@ app.Lifetime.ApplicationStarted.Register(() => planRunner.Start(app.Lifetime.App
 
 StatusEndpoints.Map(app, healthMonitor, fleetOptions, modeService, planModeService, activityLog);
 
-ConfigEndpoints.Map(app, fleetConfigStore, fleetOptions, defaultContextLength, toolRegistry, toolDescriptions, builtInTools,
-    sandbox, router, loggerFactory);
+ConfigEndpoints.Map(app, new ConfigEndpoints.Dependencies(fleetConfigStore, fleetOptions, defaultContextLength,
+    new ConfigEndpoints.ToolSurface(toolRegistry, toolDescriptions, builtInTools, sandbox), router, loggerFactory));
 
 PlanEndpoints.Map(app, planStore, planRunner, planTools, fleetOptions, fleetConfigStore, contextStore, contextJournal);
 
