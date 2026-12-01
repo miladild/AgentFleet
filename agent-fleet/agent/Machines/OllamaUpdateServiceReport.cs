@@ -14,51 +14,11 @@ internal sealed partial class OllamaUpdateService
         bool upToDate = release is not null && answers && OllamaVersion.TryParse(version, out OllamaVersion current) &&
             OllamaVersion.TryParse(release.Version, out OllamaVersion latest) && current.CompareTo(latest) >= 0;
 
-        string? blocked = null;
-        if (release is null)
-        {
-            blocked = "Check for updates first.";
-        }
-        else if (!answers)
-        {
-            blocked = "This machine does not answer, so its version is unknown.";
-        }
-        else if (upToDate)
-        {
-            blocked = "Already up to date.";
-        }
-        else if (!older)
-        {
-            blocked = "Its version could not be compared with the release.";
-        }
-        else if (method == FleetOllamaUpdateConfig.None)
-        {
-            blocked = "No update method is configured for this machine. Use the manual steps below.";
-        }
-        else if (method == FleetOllamaUpdateConfig.Local && !_isThisMachine(endpoint.Root))
-        {
-            blocked = "The method \"local\" only works for the machine the fleet runs on.";
-        }
-        else if (method == FleetOllamaUpdateConfig.Local && !_host.IsWindows)
-        {
-            blocked = "Updating this machine from here is supported on Windows only. Use the manual steps below.";
-        }
-        else if (method == FleetOllamaUpdateConfig.Local && _host.IsWindowsService)
-        {
-            blocked = "The fleet runs as a Windows service, so it cannot run Ollama's installer for your account.";
-        }
-        else if (release.Asset(method == FleetOllamaUpdateConfig.Local ? OllamaUpdateAssets.WindowsInstaller : OllamaUpdateAssets.LinuxAmd64) is not { Digest: not null })
-        {
-            blocked = "The release lists no SHA-256 for this machine's file, so it cannot be verified.";
-        }
-        else if (planRunning)
-        {
-            blocked = PlanRunningMessage;
-        }
-        else if (IsUpdating)
-        {
-            blocked = UpdateRunningMessage;
-        }
+        string? blocked = release is null ? "Check for updates first."
+            : !answers ? "This machine does not answer, so its version is unknown."
+            : upToDate ? "Already up to date."
+            : !older ? "Its version could not be compared with the release."
+            : MethodBlockedReason(endpoint, method, release, planRunning);
 
         bool manual = release is not null && answers && older && method == FleetOllamaUpdateConfig.None;
         return new OllamaMachineStatus(
@@ -72,6 +32,43 @@ internal sealed partial class OllamaUpdateService
             blocked is null,
             blocked,
             manual ? ManualSteps(release!, platform) : []);
+    }
+
+    /// <summary>Why the machine cannot be updated with its configured method, or null when it can.</summary>
+    private string? MethodBlockedReason(Endpoint endpoint, string method, OllamaRelease release, bool planRunning)
+    {
+        bool local = method == FleetOllamaUpdateConfig.Local;
+        if (method == FleetOllamaUpdateConfig.None)
+        {
+            return "No update method is configured for this machine. Use the manual steps below.";
+        }
+
+        if (local && !_isThisMachine(endpoint.Root))
+        {
+            return "The method \"local\" only works for the machine the fleet runs on.";
+        }
+
+        if (local && !_host.IsWindows)
+        {
+            return "Updating this machine from here is supported on Windows only. Use the manual steps below.";
+        }
+
+        if (local && _host.IsWindowsService)
+        {
+            return "The fleet runs as a Windows service, so it cannot run Ollama's installer for your account.";
+        }
+
+        if (release.Asset(local ? OllamaUpdateAssets.WindowsInstaller : OllamaUpdateAssets.LinuxAmd64) is not { Digest: not null })
+        {
+            return "The release lists no SHA-256 for this machine's file, so it cannot be verified.";
+        }
+
+        if (planRunning)
+        {
+            return PlanRunningMessage;
+        }
+
+        return IsUpdating ? UpdateRunningMessage : null;
     }
 
     private string? PlatformOf(Endpoint endpoint, string method)

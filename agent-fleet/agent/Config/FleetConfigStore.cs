@@ -145,28 +145,39 @@ internal sealed partial class FleetConfigStore
     {
         if (File.Exists(_path))
         {
-            FleetConfig? loaded;
-            try
-            {
-                string text = File.ReadAllText(_path);
-                loaded = JsonSerializer.Deserialize<FleetConfig>(text, SerializerOptions);
-            }
-            catch (JsonException exception)
-            {
-                throw new InvalidOperationException($"{_path} exists but is not valid JSON.", exception);
-            }
-
-            if (loaded is null)
-            {
-                throw new InvalidOperationException($"{_path} exists but parsed to null.");
-            }
-
-            return Prepare(loaded);
+            return Prepare(ReadConfigFile());
         }
 
-        // One local node and nothing machine-specific: the file is created so it can be
-        // edited, and any further machines are added by whoever owns this deployment.
-        FleetConfig seeded = new(
+        FleetConfig prepared = Prepare(SeededConfig(configuration));
+        File.WriteAllText(_path, JsonSerializer.Serialize(prepared, SerializerOptions));
+        Seeded = true;
+        return prepared;
+    }
+
+    private FleetConfig ReadConfigFile()
+    {
+        FleetConfig? loaded;
+        try
+        {
+            string text = File.ReadAllText(_path);
+            loaded = JsonSerializer.Deserialize<FleetConfig>(text, SerializerOptions);
+        }
+        catch (JsonException exception)
+        {
+            throw new InvalidOperationException($"{_path} exists but is not valid JSON.", exception);
+        }
+
+        if (loaded is null)
+        {
+            throw new InvalidOperationException($"{_path} exists but parsed to null.");
+        }
+
+        return loaded;
+    }
+
+    // One local node and nothing machine-specific: the file is created so it can be
+    // edited, and any further machines are added by whoever owns this deployment.
+    private static FleetConfig SeededConfig(IConfiguration configuration) => new(
             TriageModel: configuration["TRIAGE_OLLAMA_MODEL"] ?? "llama3.2:latest",
             Mode: "conservative",
             PlanModeEnabled: false,
@@ -198,12 +209,6 @@ internal sealed partial class FleetConfigStore
                 ["delete_file"] = new FleetToolConfig(true),
                 ["http_request"] = new FleetToolConfig(true)
             });
-
-        FleetConfig prepared = Prepare(seeded);
-        File.WriteAllText(_path, JsonSerializer.Serialize(prepared, SerializerOptions));
-        Seeded = true;
-        return prepared;
-    }
 
     // Another process can hold the file open for a moment after a save, for example a virus scanner. Allowing its read,
     // write and delete access keeps that from failing the read; only a process that refuses reads still blocks it.
@@ -324,65 +329,13 @@ internal sealed partial class FleetConfigStore
     // (else the first text node).
     private static FleetConfig Normalize(FleetConfig config)
     {
-        List<FleetNodeConfig> nodes = config.Nodes
-            .Select(node => node with
-            {
-                Url = NormalizeUrl(node.Url),
-                Api = string.IsNullOrWhiteSpace(node.Api) ? null : node.Api.Trim().ToLowerInvariant(),
-                Caveman = AgentStylePrompt.Normalize(node.Caveman),
-                Ponytail = AgentStylePrompt.Normalize(node.Ponytail),
-                Thinking = string.IsNullOrWhiteSpace(node.Thinking) ? null : node.Thinking.Trim().ToLowerInvariant(),
-                OllamaUpdate = node.OllamaUpdate?.Normalized(),
-                // A vision machine always has a mode (ondemand when none is given); a text machine keeps only what was written, so Validate can refuse it.
-                VisionMode = node.Vision
-                    ? NodeVisionMode.Normalize(node.VisionMode)
-                    : string.IsNullOrWhiteSpace(node.VisionMode) ? null : NodeVisionMode.Canonical(node.VisionMode),
-                Workspace = node.Workspace is null ? null : node.Workspace with
-                {
-                    Host = node.Workspace.Host?.Trim() ?? string.Empty,
-                    User = node.Workspace.User?.Trim() ?? string.Empty,
-                    KeyPath = node.Workspace.KeyPath?.Trim() ?? string.Empty,
-                    HostKey = node.Workspace.HostKey?.Trim() ?? string.Empty,
-                    Root = node.Workspace.Root?.Trim().Replace('\\', '/') ?? string.Empty,
-                    Platform = node.Workspace.Platform?.Trim().ToLowerInvariant() ?? string.Empty
-                }
-            })
-            .Select(node => node.Vision
-                ? node with { Tier = null, Fallback = false }
-                : node with
-                {
-                    Tier = string.IsNullOrWhiteSpace(node.Tier) ? FleetTiers.Standard : node.Tier.Trim().ToLowerInvariant()
-                })
-            .ToList();
-
-        if (!nodes.Any(node => node.Fallback))
-        {
-            int index = nodes.FindIndex(node => !node.Vision && node.Tier == FleetTiers.Heavy);
-            if (index < 0)
-            {
-                index = nodes.FindIndex(node => !node.Vision);
-            }
-
-            if (index >= 0)
-            {
-                nodes[index] = nodes[index] with { Fallback = true };
-            }
-        }
+        List<FleetNodeConfig> nodes = NormalizeNodes(config.Nodes);
+        EnsureFallback(nodes);
 
         return config with
         {
             Nodes = nodes,
-            Tools = CanonicalToolKeys(config.Tools).ToDictionary(
-                pair => pair.Key,
-                pair => pair.Key == "webFetch"
-                    ? pair.Value with
-                    {
-                        Enabled = true,
-                        AllowedInternalHosts = WebFetchPolicy.NormalizeAllowedInternalHosts(pair.Value.AllowedInternalHosts),
-                        AllowedHosts = pair.Value.AllowedHosts is null ? null : WebFetchPolicy.NormalizeAllowedHosts(pair.Value.AllowedHosts)
-                    }
-                    : pair.Value,
-                StringComparer.Ordinal),
+            Tools = NormalizeTools(config.Tools),
             McpServers = config.McpServers is null
                 ? new Dictionary<string, FleetMcpServerConfig>(StringComparer.Ordinal)
                 : config.McpServers.ToDictionary(
@@ -396,6 +349,73 @@ internal sealed partial class FleetConfigStore
             WeeklyProbe = config.WeeklyProbe?.Normalized()
         };
     }
+
+    private static List<FleetNodeConfig> NormalizeNodes(IEnumerable<FleetNodeConfig> nodes) =>
+        nodes
+            .Select(node => NormalizeNodeFields(node) with
+            {
+                Tier = node.Vision ? null : string.IsNullOrWhiteSpace(node.Tier) ? FleetTiers.Standard : node.Tier.Trim().ToLowerInvariant(),
+                Fallback = !node.Vision && node.Fallback
+            })
+            .ToList();
+
+    private static FleetNodeConfig NormalizeNodeFields(FleetNodeConfig node) => node with
+    {
+        Url = NormalizeUrl(node.Url),
+        Api = string.IsNullOrWhiteSpace(node.Api) ? null : node.Api.Trim().ToLowerInvariant(),
+        Caveman = AgentStylePrompt.Normalize(node.Caveman),
+        Ponytail = AgentStylePrompt.Normalize(node.Ponytail),
+        Thinking = string.IsNullOrWhiteSpace(node.Thinking) ? null : node.Thinking.Trim().ToLowerInvariant(),
+        OllamaUpdate = node.OllamaUpdate?.Normalized(),
+        // A vision machine always has a mode (ondemand when none is given); a text machine keeps only what was written, so Validate can refuse it.
+        VisionMode = node.Vision
+            ? NodeVisionMode.Normalize(node.VisionMode)
+            : string.IsNullOrWhiteSpace(node.VisionMode) ? null : NodeVisionMode.Canonical(node.VisionMode),
+        Workspace = node.Workspace is null ? null : NormalizeWorkspace(node.Workspace)
+    };
+
+    private static FleetWorkerWorkspaceConfig NormalizeWorkspace(FleetWorkerWorkspaceConfig workspace) => workspace with
+    {
+        Host = workspace.Host?.Trim() ?? string.Empty,
+        User = workspace.User?.Trim() ?? string.Empty,
+        KeyPath = workspace.KeyPath?.Trim() ?? string.Empty,
+        HostKey = workspace.HostKey?.Trim() ?? string.Empty,
+        Root = workspace.Root?.Trim().Replace('\\', '/') ?? string.Empty,
+        Platform = workspace.Platform?.Trim().ToLowerInvariant() ?? string.Empty
+    };
+
+    // With no explicit fallback, the first heavy text node takes the role, else the first text node.
+    private static void EnsureFallback(List<FleetNodeConfig> nodes)
+    {
+        if (nodes.Any(node => node.Fallback))
+        {
+            return;
+        }
+
+        int index = nodes.FindIndex(node => !node.Vision && node.Tier == FleetTiers.Heavy);
+        if (index < 0)
+        {
+            index = nodes.FindIndex(node => !node.Vision);
+        }
+
+        if (index >= 0)
+        {
+            nodes[index] = nodes[index] with { Fallback = true };
+        }
+    }
+
+    private static IReadOnlyDictionary<string, FleetToolConfig> NormalizeTools(IReadOnlyDictionary<string, FleetToolConfig> tools) =>
+        CanonicalToolKeys(tools).ToDictionary(
+            pair => pair.Key,
+            pair => pair.Key == "webFetch" ? NormalizeWebFetchTool(pair.Value) : pair.Value,
+            StringComparer.Ordinal);
+
+    private static FleetToolConfig NormalizeWebFetchTool(FleetToolConfig tool) => tool with
+    {
+        Enabled = true,
+        AllowedInternalHosts = WebFetchPolicy.NormalizeAllowedInternalHosts(tool.AllowedInternalHosts),
+        AllowedHosts = tool.AllowedHosts is null ? null : WebFetchPolicy.NormalizeAllowedHosts(tool.AllowedHosts)
+    };
 
     // People write the address Ollama prints ("http://host:11434"), but the backend talks to its
     // OpenAI-compatible endpoint under /v1. Adding it here means a node added by hand, from the

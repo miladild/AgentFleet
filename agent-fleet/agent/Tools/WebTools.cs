@@ -26,6 +26,12 @@ internal static class WebTools
     private const int MaxRedirects = 5;
     private const string UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AgentFleet/1.0";
 
+    /// <summary>One address the checks approved, and whether a redirect from it may be followed.</summary>
+    private readonly record struct PageRequest(Uri Url, IPAddress[] Addresses, bool MayRedirect);
+
+    /// <summary>What one request produced: the page text, or the address a redirect points to.</summary>
+    private readonly record struct PageOutcome(string? Text, Uri? Redirect);
+
     public static async Task<string> SearchWebAsync(
         string query,
         int? maxResults,
@@ -64,31 +70,33 @@ internal static class WebTools
                 return $"Error: search engine returned HTTP {(int)response.StatusCode}.";
             }
 
-            string html = await response.Content.ReadAsStringAsync(cancellationToken);
-            var doc = new HtmlDocument();
-            doc.LoadHtml(html);
-
-            List<HtmlNode> titleNodes = (doc.DocumentNode.SelectNodes("//a[contains(concat(' ', normalize-space(@class), ' '), ' result__a ')]")
-                ?? Enumerable.Empty<HtmlNode>()).ToList();
-            List<HtmlNode> snippetNodes = (doc.DocumentNode.SelectNodes("//*[contains(concat(' ', normalize-space(@class), ' '), ' result__snippet ')]")
-                ?? Enumerable.Empty<HtmlNode>()).ToList();
-
-            var results = new List<string>();
-            for (int i = 0; i < titleNodes.Count && results.Count < limit; i++)
-            {
-                string title = WebUtility.HtmlDecode(titleNodes[i].InnerText).Trim();
-                string url = ResolveDuckDuckGoUrl(titleNodes[i].GetAttributeValue("href", ""));
-                if (title.Length == 0 || url.Length == 0)
-                {
-                    continue;
-                }
-
-                string snippet = i < snippetNodes.Count ? WebUtility.HtmlDecode(snippetNodes[i].InnerText).Trim() : "";
-                results.Add($"{results.Count + 1}. {title}\n   {url}\n   {snippet}");
-            }
-
+            List<string> results = ParseSearchResults(await response.Content.ReadAsStringAsync(cancellationToken), limit);
             return results.Count == 0 ? $"No results found for \"{query}\"." : string.Join("\n\n", results);
         }
+    }
+
+    /// <summary>Numbered entries with title, link and snippet, in page order. Entries without a title or link are skipped.</summary>
+    private static List<string> ParseSearchResults(string html, int limit)
+    {
+        HtmlDocument doc = ParseHtml(html);
+        List<HtmlNode> titleNodes = SelectNodes(doc, "//a[contains(concat(' ', normalize-space(@class), ' '), ' result__a ')]");
+        List<HtmlNode> snippetNodes = SelectNodes(doc, "//*[contains(concat(' ', normalize-space(@class), ' '), ' result__snippet ')]");
+
+        var results = new List<string>();
+        for (int i = 0; i < titleNodes.Count && results.Count < limit; i++)
+        {
+            string title = WebUtility.HtmlDecode(titleNodes[i].InnerText).Trim();
+            string url = ResolveDuckDuckGoUrl(titleNodes[i].GetAttributeValue("href", ""));
+            if (title.Length == 0 || url.Length == 0)
+            {
+                continue;
+            }
+
+            string snippet = i < snippetNodes.Count ? WebUtility.HtmlDecode(snippetNodes[i].InnerText).Trim() : "";
+            results.Add($"{results.Count + 1}. {title}\n   {url}\n   {snippet}");
+        }
+
+        return results;
     }
 
     public static async Task<string> FetchUrlAsync(
@@ -142,36 +150,17 @@ internal static class WebTools
                 return refusal;
             }
 
-            using var handler = handlerFactory(current, addresses);
-            using var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
-            using var request = new HttpRequestMessage(HttpMethod.Get, current);
-            request.Headers.UserAgent.ParseAdd(UserAgent);
-
-            try
+            PageOutcome outcome = await RequestPageAsync(
+                new PageRequest(current, addresses, redirects < MaxRedirects),
+                handlerFactory,
+                logger,
+                fetchToken);
+            if (outcome.Redirect is null)
             {
-                using HttpResponseMessage response = await client.SendAsync(
-                    request,
-                    HttpCompletionOption.ResponseHeadersRead,
-                    fetchToken);
-
-                if (IsRedirect(response.StatusCode) && response.Headers.Location is { } location && redirects < MaxRedirects)
-                {
-                    if (!Uri.TryCreate(current, location, out Uri? next) || next.Scheme is not ("http" or "https"))
-                    {
-                        return "Error: redirect must be an absolute http(s) URL.";
-                    }
-
-                    current = next;
-                    continue;
-                }
-
-                return await ReadPageTextAsync(response, current, fetchToken);
+                return outcome.Text!;
             }
-            catch (Exception exception) when (exception is HttpRequestException or OperationCanceledException)
-            {
-                logger.LogWarning(exception, "web_fetch failed for url '{Url}'.", current);
-                return $"Error: could not reach {current}: {exception.Message}";
-            }
+
+            current = outcome.Redirect;
         }
     }
 
@@ -207,6 +196,44 @@ internal static class WebTools
         return (null, addresses);
     }
 
+    /// <summary>Sends the request to the approved address. A failure to reach it is reported as text, not thrown.</summary>
+    private static async Task<PageOutcome> RequestPageAsync(
+        PageRequest page,
+        Func<Uri, IReadOnlyList<IPAddress>, HttpMessageHandler> handlerFactory,
+        ILogger logger,
+        CancellationToken fetchToken)
+    {
+        using var handler = handlerFactory(page.Url, page.Addresses);
+        using var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+        using var request = new HttpRequestMessage(HttpMethod.Get, page.Url);
+        request.Headers.UserAgent.ParseAdd(UserAgent);
+
+        try
+        {
+            using HttpResponseMessage response = await client.SendAsync(
+                request,
+                HttpCompletionOption.ResponseHeadersRead,
+                fetchToken);
+
+            if (IsRedirect(response.StatusCode) && response.Headers.Location is { } location && page.MayRedirect)
+            {
+                if (!Uri.TryCreate(page.Url, location, out Uri? next) || next.Scheme is not ("http" or "https"))
+                {
+                    return new PageOutcome("Error: redirect must be an absolute http(s) URL.", null);
+                }
+
+                return new PageOutcome(null, next);
+            }
+
+            return new PageOutcome(await ReadPageTextAsync(response, page.Url, fetchToken), null);
+        }
+        catch (Exception exception) when (exception is HttpRequestException or OperationCanceledException)
+        {
+            logger.LogWarning(exception, "web_fetch failed for url '{Url}'.", page.Url);
+            return new PageOutcome($"Error: could not reach {page.Url}: {exception.Message}", null);
+        }
+    }
+
     private static async Task<string> ReadPageTextAsync(HttpResponseMessage response, Uri current, CancellationToken fetchToken)
     {
         if (!response.IsSuccessStatusCode)
@@ -227,11 +254,8 @@ internal static class WebTools
 
     private static string HtmlToReadableText(string html)
     {
-        var doc = new HtmlDocument();
-        doc.LoadHtml(html);
-
-        foreach (HtmlNode node in (doc.DocumentNode.SelectNodes("//script|//style|//nav|//footer|//noscript|//header")
-            ?? Enumerable.Empty<HtmlNode>()).ToList())
+        HtmlDocument doc = ParseHtml(html);
+        foreach (HtmlNode node in SelectNodes(doc, "//script|//style|//nav|//footer|//noscript|//header"))
         {
             node.Remove();
         }
@@ -241,6 +265,16 @@ internal static class WebTools
         text = Regex.Replace(text, @"[ \t]*\n[ \t]*", "\n");
         return Regex.Replace(text, @"\n{3,}", "\n\n").Trim();
     }
+
+    private static HtmlDocument ParseHtml(string html)
+    {
+        var doc = new HtmlDocument();
+        doc.LoadHtml(html);
+        return doc;
+    }
+
+    private static List<HtmlNode> SelectNodes(HtmlDocument doc, string xpath) =>
+        (doc.DocumentNode.SelectNodes(xpath) ?? Enumerable.Empty<HtmlNode>()).ToList();
 
     private static string Refused(string host) =>
         $"web_fetch only reads public internet addresses; {host} is on this computer or the local network.";

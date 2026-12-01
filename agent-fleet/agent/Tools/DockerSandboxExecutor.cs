@@ -90,21 +90,7 @@ internal sealed class DockerSandboxExecutor
         string code,
         CancellationToken cancellationToken)
     {
-        var startInfo = new ProcessStartInfo("docker")
-        {
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            StandardInputEncoding = new UTF8Encoding(false),
-        };
-        foreach (string argument in dockerArguments)
-        {
-            startInfo.ArgumentList.Add(argument);
-        }
-
-        using var process = new Process { StartInfo = startInfo };
+        using var process = new Process { StartInfo = LocalStartInfo(dockerArguments) };
         try
         {
             process.Start();
@@ -141,18 +127,31 @@ internal sealed class DockerSandboxExecutor
                 containerName, _options.ExecutionTimeout.TotalSeconds);
             TryKill(process);
             await KillLocalContainerAsync(containerName);
-            return new SandboxExecutionResult(false, string.Empty, null, true,
-                $"Execution exceeded the {_options.ExecutionTimeout.TotalSeconds}s sandbox timeout and was killed.");
+            return TimeoutResult();
         }
 
         string output = await stdoutTask;
         string error = await stderrTask;
-        return new SandboxExecutionResult(
-            Succeeded: process.ExitCode == 0,
-            Output: string.IsNullOrEmpty(error) ? output : $"{output}\n--- stderr ---\n{error}",
-            ExitCode: process.ExitCode,
-            TimedOut: false,
-            Error: null);
+        return FinishedResult(process.ExitCode, output, error);
+    }
+
+    private ProcessStartInfo LocalStartInfo(List<string> dockerArguments)
+    {
+        var startInfo = new ProcessStartInfo("docker")
+        {
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            StandardInputEncoding = new UTF8Encoding(false),
+        };
+        foreach (string argument in dockerArguments)
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+
+        return startInfo;
     }
 
     private async Task<SandboxExecutionResult> ExecuteOverSshAsync(
@@ -175,35 +174,16 @@ internal sealed class DockerSandboxExecutor
 
             using SshCommand command = sshClient.CreateCommand(dockerCommand);
             command.CommandTimeout = _options.ExecutionTimeout;
+            await ExecuteWithInputAsync(command, code, timeoutSource.Token, cancellationToken);
 
-            Task executeTask = command.ExecuteAsync(timeoutSource.Token);
-
-            using (Stream inputStream = command.CreateInputStream())
-            {
-                byte[] codeBytes = Encoding.UTF8.GetBytes(code);
-                await inputStream.WriteAsync(codeBytes, cancellationToken);
-            }
-
-            await executeTask;
-
-            int exitCode = command.ExitStatus ?? -1;
-            string output = command.Result;
-            string error = command.Error;
-
-            return new SandboxExecutionResult(
-                Succeeded: exitCode == 0,
-                Output: string.IsNullOrEmpty(error) ? output : $"{output}\n--- stderr ---\n{error}",
-                ExitCode: exitCode,
-                TimedOut: false,
-                Error: null);
+            return FinishedResult(command.ExitStatus ?? -1, command.Result, command.Error);
         }
         catch (OperationCanceledException) when (timeoutSource.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
             _logger.LogWarning("Sandbox execution {Container} exceeded {Timeout}s; killing it.",
                 containerName, _options.ExecutionTimeout.TotalSeconds);
             await KillRemoteContainerAsync(containerName, cancellationToken);
-            return new SandboxExecutionResult(false, string.Empty, null, true,
-                $"Execution exceeded the {_options.ExecutionTimeout.TotalSeconds}s sandbox timeout and was killed.");
+            return TimeoutResult();
         }
         catch (SshConnectionException) when (_options.HostKey is not null && seenHostKey is not null && seenHostKey != _options.HostKey)
         {
@@ -227,6 +207,32 @@ internal sealed class DockerSandboxExecutor
             }
         }
     }
+
+    /// <summary>Starts the command, writes the code to its input and waits for it to finish.</summary>
+    private static async Task ExecuteWithInputAsync(SshCommand command, string code, CancellationToken timeoutToken, CancellationToken cancellationToken)
+    {
+        Task executeTask = command.ExecuteAsync(timeoutToken);
+
+        using (Stream inputStream = command.CreateInputStream())
+        {
+            byte[] codeBytes = Encoding.UTF8.GetBytes(code);
+            await inputStream.WriteAsync(codeBytes, cancellationToken);
+        }
+
+        await executeTask;
+    }
+
+    private SandboxExecutionResult TimeoutResult() =>
+        new(false, string.Empty, null, true,
+            $"Execution exceeded the {_options.ExecutionTimeout.TotalSeconds}s sandbox timeout and was killed.");
+
+    private static SandboxExecutionResult FinishedResult(int exitCode, string output, string error) =>
+        new(
+            Succeeded: exitCode == 0,
+            Output: string.IsNullOrEmpty(error) ? output : $"{output}\n--- stderr ---\n{error}",
+            ExitCode: exitCode,
+            TimedOut: false,
+            Error: null);
 
     private static void TryKill(Process process)
     {

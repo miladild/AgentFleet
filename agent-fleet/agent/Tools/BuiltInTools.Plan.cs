@@ -8,9 +8,46 @@ internal static partial class BuiltInTools
     // Tools for proposing plans, reporting on plan checks and validating diagrams.
     private static Dictionary<string, AITool> CreatePlanTools(
         Dictionary<string, string> toolDescriptions,
-        PlanTools planTools)
+        PlanTools planTools) => new(StringComparer.Ordinal)
     {
-        AITool proposePlanTool = AIFunctionFactory.Create(
+        ["propose_plan"] = CreateProposePlanTool(toolDescriptions, planTools),
+
+        ["get_plan"] = AIFunctionFactory.Create(
+            (string? planId = null) => planTools.GetPlan(planId),
+            name: "get_plan",
+            description: toolDescriptions["get_plan"]),
+
+        // Offered to plan step models (report_blocker) and to the check auditor (propose_check) only, by PlanRunnerToolPolicy.Offers.
+        // Neither does anything itself: the runner reads the call from the model's reply and decides.
+        ["report_blocker"] = AIFunctionFactory.Create(
+            ([Description("check_cannot_pass, environment, missing_dependency or other")] string kind,
+                [Description("The exact output line or file name that shows it, copied as it is")] string evidence) =>
+                "Noted. The fleet reads the check's own output after your turn and decides what it means; carry on with the step.",
+            name: "report_blocker",
+            description: toolDescriptions["report_blocker"]),
+
+        ["dispute_test"] = AIFunctionFactory.Create(
+            ([Description("The frozen test or tests the model believes are wrong, as the check printed them")] string tests,
+                [Description("The specific assertion or value that is wrong, and what the task says instead")] string reason) =>
+                "Noted. The fleet asks another model to rule on the test after your turn; carry on with the step.",
+            name: "dispute_test",
+            description: toolDescriptions["dispute_test"]),
+
+        ["propose_check"] = AIFunctionFactory.Create(
+            ([Description("One line: the command that replaces the broken check")] string check,
+                [Description("One sentence: what was wrong with the old check")] string why) =>
+                "Received. The fleet tests the proposal against its own rules; there is nothing more to do.",
+            name: "propose_check",
+            description: toolDescriptions["propose_check"]),
+
+        ["validate_diagram"] = AIFunctionFactory.Create(
+            (string code, CancellationToken cancellationToken) => planTools.ValidateDiagramAsync(code, cancellationToken),
+            name: "validate_diagram",
+            description: toolDescriptions["validate_diagram"]),
+    };
+
+    private static AITool CreateProposePlanTool(Dictionary<string, string> toolDescriptions, PlanTools planTools) =>
+        AIFunctionFactory.Create(
             // The descriptions are not decoration: a raw JsonElement parameter is described to the model as
             // the schema literal "true" (anything), and Ollama refuses a tool whose property is not an
             // object. A description makes each one an object, and tells the model what to send.
@@ -30,47 +67,4 @@ internal static partial class BuiltInTools
                     : planTools.ProposePlanAsync(title, string.IsNullOrWhiteSpace(goal) ? title : goal, workingDirectory, assumptions, openQuestions, risks, diagram, steps, cancellationToken, requirements: requirements),
             name: "propose_plan",
             description: toolDescriptions["propose_plan"]);
-
-        // Offered to plan step models (report_blocker) and to the check auditor (propose_check) only, by PlanRunnerToolPolicy.Offers.
-        // Neither does anything itself: the runner reads the call from the model's reply and decides.
-        AITool disputeTestTool = AIFunctionFactory.Create(
-            ([Description("The frozen test or tests the model believes are wrong, as the check printed them")] string tests,
-                [Description("The specific assertion or value that is wrong, and what the task says instead")] string reason) =>
-                "Noted. The fleet asks another model to rule on the test after your turn; carry on with the step.",
-            name: "dispute_test",
-            description: toolDescriptions["dispute_test"]);
-
-        AITool reportBlockerTool = AIFunctionFactory.Create(
-            ([Description("check_cannot_pass, environment, missing_dependency or other")] string kind,
-                [Description("The exact output line or file name that shows it, copied as it is")] string evidence) =>
-                "Noted. The fleet reads the check's own output after your turn and decides what it means; carry on with the step.",
-            name: "report_blocker",
-            description: toolDescriptions["report_blocker"]);
-
-        AITool proposeCheckTool = AIFunctionFactory.Create(
-            ([Description("One line: the command that replaces the broken check")] string check,
-                [Description("One sentence: what was wrong with the old check")] string why) =>
-                "Received. The fleet tests the proposal against its own rules; there is nothing more to do.",
-            name: "propose_check",
-            description: toolDescriptions["propose_check"]);
-
-        AITool getPlanTool = AIFunctionFactory.Create(
-            (string? planId = null) => planTools.GetPlan(planId),
-            name: "get_plan",
-            description: toolDescriptions["get_plan"]);
-
-        AITool validateDiagramTool = AIFunctionFactory.Create(
-            (string code, CancellationToken cancellationToken) => planTools.ValidateDiagramAsync(code, cancellationToken),
-            name: "validate_diagram",
-            description: toolDescriptions["validate_diagram"]);
-        return new Dictionary<string, AITool>(StringComparer.Ordinal)
-        {
-            ["propose_plan"] = proposePlanTool,
-            ["get_plan"] = getPlanTool,
-            ["report_blocker"] = reportBlockerTool,
-            ["dispute_test"] = disputeTestTool,
-            ["propose_check"] = proposeCheckTool,
-            ["validate_diagram"] = validateDiagramTool,
-        };
-    }
 }

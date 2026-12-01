@@ -14,6 +14,37 @@ internal static class SetupEndpoints
 
         app.MapGet("/api/setup/hub", () => Results.Json(FleetSetupService.Hub(BackendUrls())));
 
+        MapModelPullRoutes(app, modelPulls, fleetOptions);
+
+        app.MapPost("/api/setup/start-ollama", async (CancellationToken cancellationToken) =>
+        {
+            // A service runs in its own session and account: a program it opens would not be the user's Ollama.
+            if (Microsoft.Extensions.Hosting.WindowsServices.WindowsServiceHelpers.IsWindowsService())
+            {
+                return Results.BadRequest(new { error = "The fleet runs as a Windows service, which cannot open programs on your desktop. Start Ollama from the Start menu." });
+            }
+
+            string? ollamaApp = FleetSetupService.OllamaApp();
+            if (ollamaApp is null)
+            {
+                return Results.BadRequest(new { error = "Ollama's app was not found on this computer. Install it from https://ollama.com/download." });
+            }
+
+            try
+            {
+                OpenOllamaApp(ollamaApp);
+            }
+            catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException)
+            {
+                return Results.BadRequest(new { error = $"Could not start Ollama: {exception.Message}" });
+            }
+
+            return await WaitForOllamaAsync(setupService, healthMonitor, cancellationToken);
+        });
+    }
+
+    private static void MapModelPullRoutes(WebApplication app, ModelPullService modelPulls, FleetOptions fleetOptions)
+    {
         app.MapPost("/api/setup/pull", (ModelPullRequest request) =>
         {
             if (!OllamaAddress.TryGetRoot(request.Url, out Uri root))
@@ -39,44 +70,29 @@ internal static class SetupEndpoints
         app.MapGet("/api/setup/pulls", () => Results.Json(modelPulls.List()));
 
         app.MapPost("/api/setup/pulls/{id}/cancel", (string id) => modelPulls.Cancel(id) ? Results.Ok() : Results.NotFound());
+    }
 
-        app.MapPost("/api/setup/start-ollama", async (CancellationToken cancellationToken) =>
+    private static void OpenOllamaApp(string ollamaApp)
+    {
+        using System.Diagnostics.Process? started = OperatingSystem.IsMacOS()
+            ? System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("open", ["-a", ollamaApp]) { UseShellExecute = false })
+            : System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(ollamaApp) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(ollamaApp)! });
+    }
+
+    /// <summary>Polls the local Ollama for up to fifteen seconds after it was started.</summary>
+    private static async Task<IResult> WaitForOllamaAsync(FleetSetupService setupService, FleetHealthMonitor healthMonitor, CancellationToken cancellationToken)
+    {
+        for (int attempt = 0; attempt < 30; attempt++)
         {
-            // A service runs in its own session and account: a program it opens would not be the user's Ollama.
-            if (Microsoft.Extensions.Hosting.WindowsServices.WindowsServiceHelpers.IsWindowsService())
+            if ((await setupService.LocalOllamaAsync(cancellationToken)).Up)
             {
-                return Results.BadRequest(new { error = "The fleet runs as a Windows service, which cannot open programs on your desktop. Start Ollama from the Start menu." });
+                healthMonitor.Forget();
+                return Results.Json(new { started = true, message = "Ollama is running." });
             }
 
-            string? ollamaApp = FleetSetupService.OllamaApp();
-            if (ollamaApp is null)
-            {
-                return Results.BadRequest(new { error = "Ollama's app was not found on this computer. Install it from https://ollama.com/download." });
-            }
+            await Task.Delay(500, cancellationToken);
+        }
 
-            try
-            {
-                using System.Diagnostics.Process? started = OperatingSystem.IsMacOS()
-                    ? System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("open", ["-a", ollamaApp]) { UseShellExecute = false })
-                    : System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(ollamaApp) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(ollamaApp)! });
-            }
-            catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException)
-            {
-                return Results.BadRequest(new { error = $"Could not start Ollama: {exception.Message}" });
-            }
-
-            for (int attempt = 0; attempt < 30; attempt++)
-            {
-                if ((await setupService.LocalOllamaAsync(cancellationToken)).Up)
-                {
-                    healthMonitor.Forget();
-                    return Results.Json(new { started = true, message = "Ollama is running." });
-                }
-
-                await Task.Delay(500, cancellationToken);
-            }
-
-            return Results.Json(new { started = false, message = "Ollama was started but has not answered yet. Give it a few seconds and check again." });
-        });
+        return Results.Json(new { started = false, message = "Ollama was started but has not answered yet. Give it a few seconds and check again." });
     }
 }

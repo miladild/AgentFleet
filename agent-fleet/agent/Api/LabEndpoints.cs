@@ -5,6 +5,26 @@ internal static class LabEndpoints
 {
     public static void Map(WebApplication app, FitProbeService fitProbeService, WeeklyFitProbeService weeklyFitProbe, FleetPlanStore planStore, BenchResultStore benchResults)
     {
+        MapFitRoutes(app, fitProbeService);
+
+        // The weekly fit measurement: its settings, its next window, its last complete run, and each machine it covers.
+        app.MapGet("/api/lab/weekly", () => Results.Json(weeklyFitProbe.Status()));
+
+        app.MapGet("/api/lab/scorecards", (int? days) =>
+        {
+            if (!ModelScorecards.TrySinceUtc(days, DateTimeOffset.UtcNow, out DateTimeOffset sinceUtc))
+            {
+                return Results.BadRequest(new { error = "days must be between 1 and 90." });
+            }
+
+            return Results.Json(ModelScorecards.Build(planStore.ListRecords(), sinceUtc));
+        });
+
+        MapResultRoutes(app, benchResults);
+    }
+
+    private static void MapFitRoutes(WebApplication app, FitProbeService fitProbeService)
+    {
         app.MapPost("/api/lab/fit", (FitProbeRequest request) =>
         {
             FitProbeStartResult result = fitProbeService.Start(request.Node, request.Force, request.ConfirmHub);
@@ -23,20 +43,10 @@ internal static class LabEndpoints
             FitProbeLatestResult? latest = await fitProbeService.LatestAsync(node, cancellationToken);
             return latest is null ? Results.NotFound() : Results.Json(latest);
         });
+    }
 
-        // The weekly fit measurement: its settings, its next window, its last complete run, and each machine it covers.
-        app.MapGet("/api/lab/weekly", () => Results.Json(weeklyFitProbe.Status()));
-
-        app.MapGet("/api/lab/scorecards", (int? days) =>
-        {
-            if (!ModelScorecards.TrySinceUtc(days, DateTimeOffset.UtcNow, out DateTimeOffset sinceUtc))
-            {
-                return Results.BadRequest(new { error = "days must be between 1 and 90." });
-            }
-
-            return Results.Json(ModelScorecards.Build(planStore.ListRecords(), sinceUtc));
-        });
-
+    private static void MapResultRoutes(WebApplication app, BenchResultStore benchResults)
+    {
         // The import answers 413 or 400 with a reason when the body cannot be an import. Counts only, never a ranking.
         app.MapPost("/api/lab/results/import", async (HttpRequest request, CancellationToken cancellationToken) =>
         {

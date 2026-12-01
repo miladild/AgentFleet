@@ -15,6 +15,20 @@ internal static class QuickProcess
         CancellationToken cancellationToken = default,
         string? workingDirectory = null)
     {
+        Process? process = StartProcess(fileName, arguments, workingDirectory);
+        if (process is null)
+        {
+            return null;
+        }
+
+        using (process)
+        {
+            return await WaitForResultAsync(process, timeout, cancellationToken);
+        }
+    }
+
+    private static Process? StartProcess(string fileName, IEnumerable<string> arguments, string? workingDirectory)
+    {
         var startInfo = new ProcessStartInfo(fileName)
         {
             RedirectStandardOutput = true,
@@ -32,42 +46,41 @@ internal static class QuickProcess
             startInfo.ArgumentList.Add(argument);
         }
 
-        Process process;
         try
         {
-            process = Process.Start(startInfo) ?? throw new InvalidOperationException();
+            return Process.Start(startInfo) ?? throw new InvalidOperationException();
         }
         catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException or FileNotFoundException)
         {
             return null;
         }
+    }
 
-        using (process)
+    private static async Task<Result> WaitForResultAsync(Process process, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        Task<string> output = process.StandardOutput.ReadToEndAsync(cancellationToken);
+        Task<string> error = process.StandardError.ReadToEndAsync(cancellationToken);
+        using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutSource.CancelAfter(timeout);
+        try
         {
-            Task<string> output = process.StandardOutput.ReadToEndAsync(cancellationToken);
-            Task<string> error = process.StandardError.ReadToEndAsync(cancellationToken);
-            using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeoutSource.CancelAfter(timeout);
+            await process.WaitForExitAsync(timeoutSource.Token);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
             try
             {
-                await process.WaitForExitAsync(timeoutSource.Token);
+                process.Kill(entireProcessTree: true);
             }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            catch (Exception)
             {
-                try
-                {
-                    process.Kill(entireProcessTree: true);
-                }
-                catch (Exception)
-                {
-                    // Already gone.
-                }
-
-                return new Result(-1, string.Empty, string.Empty, TimedOut: true);
+                // Already gone.
             }
 
-            return new Result(process.ExitCode, (await output).Trim(), (await error).Trim(), TimedOut: false);
+            return new Result(-1, string.Empty, string.Empty, TimedOut: true);
         }
+
+        return new Result(process.ExitCode, (await output).Trim(), (await error).Trim(), TimedOut: false);
     }
 
     /// <summary>The full path of a program on PATH, or null. On Windows .exe and .cmd are tried.</summary>

@@ -169,22 +169,51 @@ internal sealed partial class OllamaUpdateService
             throw new OllamaUpdateException(UpdateRunningMessage);
         }
 
-        IReadOnlyList<Endpoint> endpoints = Endpoints();
-        if (url is not null)
+        IReadOnlyList<Endpoint> endpoints = SelectEndpoints(url);
+        string?[] versions = await Task.WhenAll(endpoints.Select(endpoint => _probe.GetVersionAsync(endpoint.Root, cancellationToken)));
+        List<Job> jobs = BeginJobs(endpoints, versions, url, release);
+        if (jobs.Count == 0)
         {
-            if (!OllamaAddress.TryGetRoot(url, out Uri wanted))
-            {
-                throw new OllamaUpdateException("url must be the machine's address, for example http://192.0.2.20:11434.", StatusCodes.Status400BadRequest);
-            }
-
-            endpoints = endpoints.Where(endpoint => endpoint.Root.AbsoluteUri == wanted.AbsoluteUri).ToList();
-            if (endpoints.Count == 0)
-            {
-                throw new OllamaUpdateException("That address is not one of the fleet's machines.", StatusCodes.Status400BadRequest);
-            }
+            throw new OllamaUpdateException("No machine needs an update that can be run from here.");
         }
 
-        string?[] versions = await Task.WhenAll(endpoints.Select(endpoint => _probe.GetVersionAsync(endpoint.Root, cancellationToken)));
+        ClaimUpdating();
+        Prune();
+        foreach (Job job in jobs)
+        {
+            _jobs[job.Id] = job;
+        }
+
+        _ = Task.Run(() => RunQueueAsync(jobs));
+        return jobs.Select(job => job.Snapshot()).ToList();
+    }
+
+    /// <summary>The machines a start request names: the one at <paramref name="url"/>, or all of them when it is null.</summary>
+    private IReadOnlyList<Endpoint> SelectEndpoints(string? url)
+    {
+        IReadOnlyList<Endpoint> endpoints = Endpoints();
+        if (url is null)
+        {
+            return endpoints;
+        }
+
+        if (!OllamaAddress.TryGetRoot(url, out Uri wanted))
+        {
+            throw new OllamaUpdateException("url must be the machine's address, for example http://192.0.2.20:11434.", StatusCodes.Status400BadRequest);
+        }
+
+        endpoints = endpoints.Where(endpoint => endpoint.Root.AbsoluteUri == wanted.AbsoluteUri).ToList();
+        if (endpoints.Count == 0)
+        {
+            throw new OllamaUpdateException("That address is not one of the fleet's machines.", StatusCodes.Status400BadRequest);
+        }
+
+        return endpoints;
+    }
+
+    /// <summary>One job per machine that can be updated from here. A machine named by its address must be updatable, or the request fails.</summary>
+    private List<Job> BeginJobs(IReadOnlyList<Endpoint> endpoints, string?[] versions, string? url, OllamaRelease release)
+    {
         List<Job> jobs = [];
         for (int index = 0; index < endpoints.Count; index++)
         {
@@ -202,11 +231,11 @@ internal sealed partial class OllamaUpdateService
             jobs.Add(Job.Begin(endpoints[index], status.UpdateMethod, versions[index]!, release, _clock.GetUtcNow()));
         }
 
-        if (jobs.Count == 0)
-        {
-            throw new OllamaUpdateException("No machine needs an update that can be run from here.");
-        }
+        return jobs;
+    }
 
+    private void ClaimUpdating()
+    {
         lock (_gate)
         {
             // Checked again under the lock: two clicks must not start two updates.
@@ -217,14 +246,5 @@ internal sealed partial class OllamaUpdateService
 
             _updating = true;
         }
-
-        Prune();
-        foreach (Job job in jobs)
-        {
-            _jobs[job.Id] = job;
-        }
-
-        _ = Task.Run(() => RunQueueAsync(jobs));
-        return jobs.Select(job => job.Snapshot()).ToList();
     }
 }

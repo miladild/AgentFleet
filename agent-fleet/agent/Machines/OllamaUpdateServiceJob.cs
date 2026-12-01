@@ -97,6 +97,5 @@ internal sealed partial class OllamaUpdateService
                 return new OllamaUpdateStatus(Id, Root.AbsoluteUri, Nodes, Method, State, Status, FromVersion, Release.Version, FinalVersion, Error, StartedAtUtc, FinishedAtUtc);
             }
         }
-
     }
 }

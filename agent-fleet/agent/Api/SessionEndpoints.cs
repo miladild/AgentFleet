@@ -143,6 +143,28 @@ internal static class SessionEndpoints
     // Notes added to a chat: pinned decisions and constraints, answer feedback, pinning, and compacting old history.
     private static void MapAnnotationRoutes(WebApplication app, FleetContextStore contextStore)
     {
+        MapDecisionRoute(app, contextStore);
+        MapFeedbackRoutes(app, contextStore);
+
+        app.MapPost("/api/contexts/{id}/events/{eventId:long}/pin", (string id, long eventId, bool? pinned) =>
+            contextStore.PinEvent(id, eventId, pinned ?? true) ? Results.Ok() : Results.NotFound());
+
+        app.MapPost("/api/contexts/{id}/compact", (string id) =>
+        {
+            if (contextStore.GetContext(id) is null)
+            {
+                return Results.NotFound();
+            }
+
+            FleetContextSummaryRecord? summary = ContextCompactor.Compact(contextStore, id);
+            return summary is null
+                ? Results.Json(new { compacted = false, message = "There is not enough older history to summarise yet." })
+                : Results.Json(new { compacted = true, summary });
+        });
+    }
+
+    private static void MapDecisionRoute(WebApplication app, FleetContextStore contextStore)
+    {
         app.MapPost("/api/contexts/{id}/decisions", (string id, ContextDecisionRequest request) =>
         {
             if (contextStore.GetContext(id) is null)
@@ -163,9 +185,12 @@ internal static class SessionEndpoints
                 actor: "user", agent: "api", pinned: true);
             return Results.Json(new { eventId });
         });
+    }
 
-        // A thumbs up or down on an answer in the chat, kept with the machine that gave it, so the Machines tab can show
-        // which models answer well.
+    // A thumbs up or down on an answer in the chat, kept with the machine that gave it, so the Machines tab can show
+    // which models answer well.
+    private static void MapFeedbackRoutes(WebApplication app, FleetContextStore contextStore)
+    {
         app.MapPost("/api/contexts/{id}/feedback", (string id, ContextFeedbackRequest request) =>
         {
             if (contextStore.GetContext(id) is null)
@@ -189,22 +214,6 @@ internal static class SessionEndpoints
         });
 
         app.MapGet("/api/feedback", () => Results.Json(contextStore.FeedbackByNode()));
-
-        app.MapPost("/api/contexts/{id}/events/{eventId:long}/pin", (string id, long eventId, bool? pinned) =>
-            contextStore.PinEvent(id, eventId, pinned ?? true) ? Results.Ok() : Results.NotFound());
-
-        app.MapPost("/api/contexts/{id}/compact", (string id) =>
-        {
-            if (contextStore.GetContext(id) is null)
-            {
-                return Results.NotFound();
-            }
-
-            FleetContextSummaryRecord? summary = ContextCompactor.Compact(contextStore, id);
-            return summary is null
-                ? Results.Json(new { compacted = false, message = "There is not enough older history to summarise yet." })
-                : Results.Json(new { compacted = true, summary });
-        });
     }
 
     // A plain JSON export of the whole record, for backup or moving a conversation elsewhere.

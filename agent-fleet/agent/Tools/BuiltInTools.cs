@@ -41,6 +41,13 @@ internal static partial class BuiltInTools
         return $"Exit code: {result.ExitCode}\n{result.Output}";
     }
 
+    private static AITool CreateSandboxTool(SandboxHolder sandbox, Dictionary<string, string> toolDescriptions) =>
+        AIFunctionFactory.Create(
+            (string language, string code, CancellationToken cancellationToken) =>
+                RunSandboxedCodeAsync(sandbox, language, code, cancellationToken),
+            name: "run_sandboxed_code",
+            description: toolDescriptions["run_sandboxed_code"]);
+
     /// <summary>
     /// Builds the built-in tools. The plan tools are created by the caller, because the plan runner and the
     /// endpoints use them too.
@@ -57,16 +64,12 @@ internal static partial class BuiltInTools
     {
         Dictionary<string, string> toolDescriptions = CreateDescriptions();
 
-        AITool sandboxTool = AIFunctionFactory.Create(
-            (string language, string code, CancellationToken cancellationToken) =>
-                RunSandboxedCodeAsync(sandbox, language, code, cancellationToken),
-            name: "run_sandboxed_code",
-            description: toolDescriptions["run_sandboxed_code"]);
-
-        Dictionary<string, AITool> aiTools = new(StringComparer.Ordinal) { ["run_sandboxed_code"] = sandboxTool };
+        Dictionary<string, AITool> aiTools = new(StringComparer.Ordinal) { ["run_sandboxed_code"] = CreateSandboxTool(sandbox, toolDescriptions) };
         foreach (Dictionary<string, AITool> group in new[]
         {
-            CreateWorkspaceTools(toolDescriptions, shellOptions, shellLogger),
+            CreateFileReadingTools(toolDescriptions),
+            CreateFileChangingTools(toolDescriptions),
+            CreateCommandTools(toolDescriptions, shellOptions, shellLogger),
             CreateWebTools(toolDescriptions, fleetConfigStore, httpClientFactory, loggerFactory),
             CreatePlanTools(toolDescriptions, planTools),
             CreateContextTools(toolDescriptions, contextJournal),
@@ -78,37 +81,6 @@ internal static partial class BuiltInTools
             }
         }
 
-        // Every built-in tool is given to the agent; which of them are switched on, and which MCP servers are
-        // connected, is decided per request by the tool registry (DynamicToolsChatClient), so a change saved in
-        // the Config panel applies to the next message without a restart. A switched-off tool is removed from
-        // the request itself, so the model cannot call it whatever the instructions say.
-        (string Name, AITool Tool)[] builtInTools =
-        [
-            ("run_sandboxed_code", aiTools["run_sandboxed_code"]),
-            ("read_file", aiTools["read_file"]),
-            ("write_file", aiTools["write_file"]),
-            ("edit_file", aiTools["edit_file"]),
-            ("list_directory", aiTools["list_directory"]),
-            ("find_files", aiTools["find_files"]),
-            ("search_files", aiTools["search_files"]),
-            ("run_git_command", aiTools["run_git_command"]),
-            ("run_command", aiTools["run_command"]),
-            ("web_search", aiTools["web_search"]),
-            ("web_fetch", aiTools["web_fetch"]),
-            ("project_overview", aiTools["project_overview"]),
-            ("move_file", aiTools["move_file"]),
-            ("delete_file", aiTools["delete_file"]),
-            ("http_request", aiTools["http_request"]),
-            ("propose_plan", aiTools["propose_plan"]),
-            ("get_plan", aiTools["get_plan"]),
-            ("report_blocker", aiTools["report_blocker"]),
-            ("dispute_test", aiTools["dispute_test"]),
-            ("propose_check", aiTools["propose_check"]),
-            ("validate_diagram", aiTools["validate_diagram"]),
-            ("record_decision", aiTools["record_decision"]),
-            ("search_context", aiTools["search_context"])
-        ];
-
         // The stand-in plan mode swaps in for a call it refuses (see PlanGate). It is always present
         // and never offered to the model, so it is not part of the user-facing tool list.
         AITool blockedByPlanTool = AIFunctionFactory.Create(
@@ -116,6 +88,37 @@ internal static partial class BuiltInTools
             name: PlanGate.BlockedToolName,
             description: "Internal stand-in for a call that plan mode refused. Never call this yourself.");
 
-        return (toolDescriptions, builtInTools, blockedByPlanTool);
+        return (toolDescriptions, OfferedTools(aiTools), blockedByPlanTool);
     }
+
+    // Every built-in tool is given to the agent; which of them are switched on, and which MCP servers are
+    // connected, is decided per request by the tool registry (DynamicToolsChatClient), so a change saved in
+    // the Config panel applies to the next message without a restart. A switched-off tool is removed from
+    // the request itself, so the model cannot call it whatever the instructions say.
+    private static (string Name, AITool Tool)[] OfferedTools(Dictionary<string, AITool> aiTools) =>
+    [
+        ("run_sandboxed_code", aiTools["run_sandboxed_code"]),
+        ("read_file", aiTools["read_file"]),
+        ("write_file", aiTools["write_file"]),
+        ("edit_file", aiTools["edit_file"]),
+        ("list_directory", aiTools["list_directory"]),
+        ("find_files", aiTools["find_files"]),
+        ("search_files", aiTools["search_files"]),
+        ("run_git_command", aiTools["run_git_command"]),
+        ("run_command", aiTools["run_command"]),
+        ("web_search", aiTools["web_search"]),
+        ("web_fetch", aiTools["web_fetch"]),
+        ("project_overview", aiTools["project_overview"]),
+        ("move_file", aiTools["move_file"]),
+        ("delete_file", aiTools["delete_file"]),
+        ("http_request", aiTools["http_request"]),
+        ("propose_plan", aiTools["propose_plan"]),
+        ("get_plan", aiTools["get_plan"]),
+        ("report_blocker", aiTools["report_blocker"]),
+        ("dispute_test", aiTools["dispute_test"]),
+        ("propose_check", aiTools["propose_check"]),
+        ("validate_diagram", aiTools["validate_diagram"]),
+        ("record_decision", aiTools["record_decision"]),
+        ("search_context", aiTools["search_context"])
+    ];
 }
