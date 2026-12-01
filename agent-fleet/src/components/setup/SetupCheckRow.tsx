@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { CopyCommand, DownloadButton, type SetupCheck } from "./setupApi";
+import { sendJson } from "../shared/apiClient";
 
 const ICONS: Record<SetupCheck["status"], { mark: string; className: string }> = {
   ok: { mark: "✓", className: "text-emerald-400 border-emerald-600/50" },
@@ -26,7 +27,7 @@ export function CheckRow({
     setBusy(true);
     setNote(null);
     try {
-      const res = await fetch("/api/setup/start-ollama", { method: "POST" });
+      const res = await sendJson("/api/setup/start-ollama", "POST");
       const data = await res.json();
       setNote(data.error ?? data.message ?? null);
       onChanged();

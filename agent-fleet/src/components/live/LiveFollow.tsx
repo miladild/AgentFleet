@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { LivePlanning } from "./LivePlanning";
 import { LiveRun } from "./LiveRun";
 import { type LiveCurrent } from "./liveCurrent";
+import { getResponse, getJson } from "../shared/apiClient";
 
 type PlanSummary = { id: string; title: string; status: string; stepsDone: number; stepsTotal: number; updatedUtc: string };
 
@@ -38,7 +39,8 @@ export function LiveFollow() {
     const tick = async () => {
       if (stopped || document.hidden) return;
       try {
-        const res = await fetch(`/api/live/current${mode.context ? `?context=${encodeURIComponent(mode.context)}` : ""}`, { cache: "no-store" });
+        const query = mode.context ? `?context=${encodeURIComponent(mode.context)}` : "";
+        const res = await getResponse(`/api/live/current${query}`, { cache: "no-store" });
         const next: LiveCurrent = await res.json();
         if (stopped) return;
         setError(null);
@@ -93,8 +95,8 @@ function PlanList() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch("/api/plans", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
+    getJson<PlanSummary[]>("/api/plans")
+      .then((res) => (res.ok ? res.data : Promise.reject(new Error())))
       .then((data: PlanSummary[]) => setPlans(data))
       .catch(() => setError("Could not reach the backend."));
   }, []);

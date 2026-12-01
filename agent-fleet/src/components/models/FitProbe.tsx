@@ -165,7 +165,7 @@ export function FitProbe({
   async function cancel() {
     if (!jobId) return;
     setLoadError(null);
-    const response = await fetch(`/api/lab/fit/${jobId}/cancel`, { method: "POST" });
+    const response = await sendJson(`/api/lab/fit/${jobId}/cancel`, "POST");
     if (!response.ok) {
       setLoadError("Could not stop the measurement.");
       return;
@@ -179,10 +179,9 @@ export function FitProbe({
     setSaveConflict(false);
     setSaving(true);
     try {
-      const response = await fetch(`/api/fleet-config/nodes/${encodeURIComponent(node.name)}/context`, {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ contextLength: latest.recommendation.context, ifVersion: version }),
+      const response = await sendJson(`/api/fleet-config/nodes/${encodeURIComponent(node.name)}/context`, "PATCH", {
+        contextLength: latest.recommendation.context,
+        ifVersion: version,
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {

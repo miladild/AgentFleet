@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { sendJson } from "../shared/apiClient";
+import { getResponse, sendJson } from "../shared/apiClient";
 import { announceFleetChanged } from "../setup/setupApi";
 import { SandboxSshFields } from "./SandboxSshFields";
 import { SandboxTestResult } from "./SandboxTestResult";
@@ -18,7 +18,8 @@ export function SandboxSettings() {
 
   const load = useCallback(async (resetForm: boolean, keyPath?: string) => {
     try {
-      const res = await fetch(`/api/setup/sandbox${keyPath ? `?keyPath=${encodeURIComponent(keyPath)}` : ""}`, { cache: "no-store" });
+      const query = keyPath ? `?keyPath=${encodeURIComponent(keyPath)}` : "";
+      const res = await getResponse(`/api/setup/sandbox${query}`, { cache: "no-store" });
       const data: SandboxPayload = await res.json();
       setPayload(data);
       if (resetForm) setForm(toForm(data));

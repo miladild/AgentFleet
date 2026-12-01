@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useAgent, UseAgentUpdate } from "@copilotkit/react-core/v2";
-import { sendJson } from "../shared/apiClient";
+import { getResponse, sendJson } from "../shared/apiClient";
 import { usePolling } from "../shared/usePolling";
 
 type SessionSummary = {
@@ -61,7 +61,7 @@ export function SessionPanel() {
 
   // Conversations that carried a plan get a link to its live view (the newest plan of each).
   usePolling((isCurrent) =>
-    fetch("/api/live/sessions", { cache: "no-store" })
+    getResponse("/api/live/sessions", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : []))
       .then((rows: { contextId: string; planId: string; title: string; status: string }[]) => {
         if (!isCurrent()) return;
@@ -78,7 +78,7 @@ export function SessionPanel() {
   // active last (if any, if it still exists, and if it was used in the last
   // twelve hours), so a page reload doesn't silently drop you into a blank chat.
   useEffect(() => {
-    fetch("/api/sessions")
+    getResponse("/api/sessions")
       .then((res) => res.json())
       .then((data: SessionSummary[]) => setSessions(data))
       .catch(() => {});
@@ -91,7 +91,7 @@ export function SessionPanel() {
     const lastId = localStorage.getItem(ACTIVE_SESSION_KEY);
     if (!lastId) return;
 
-    fetch(`/api/sessions/${lastId}`)
+    getResponse(`/api/sessions/${lastId}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { id: string; messages: unknown[]; updatedAtUtc?: string } | null) => {
         // An old conversation is not resumed: the page opened days later on "which model are you?" answered by a
@@ -160,7 +160,7 @@ export function SessionPanel() {
 
   function openSession(id: string) {
     if (!isReady || id === activeSessionId) return;
-    fetch(`/api/sessions/${id}`)
+    getResponse(`/api/sessions/${id}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { id: string; messages: unknown[] } | null) => {
         if (!data) return;
@@ -175,7 +175,7 @@ export function SessionPanel() {
 
   function deleteSession(id: string, event: React.MouseEvent) {
     event.stopPropagation();
-    fetch(`/api/sessions/${id}`, { method: "DELETE" })
+    sendJson(`/api/sessions/${id}`, "DELETE")
       .then(() => {
         setSessions((prev) => prev.filter((s) => s.id !== id));
         if (id === activeSessionId) startNewChat();

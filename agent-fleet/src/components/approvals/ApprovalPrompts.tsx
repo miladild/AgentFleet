@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { describeApproval, formatCountdown, sortApprovals, type PendingApproval } from "./approvalPresentation";
+import { getJson, sendJson } from "../shared/apiClient";
 
 const POLL_MS = 2000;
 const TICK_MS = 1000;
@@ -29,9 +30,9 @@ export function ApprovalPrompts() {
 
   const load = useCallback(async () => {
     try {
-      const response = await fetch("/api/approvals", { cache: "no-store", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
-      if (!response.ok) return;
-      const data: unknown = await response.json();
+      const answer = await getJson<unknown>("/api/approvals", { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+      if (!answer.ok) return;
+      const data = answer.data;
       const received = Date.now();
       const pending = Array.isArray(data) ? (data as PendingApproval[]) : [];
       const listed = new Set(pending.map((item) => item.id));
@@ -88,7 +89,10 @@ export function ApprovalPrompts() {
 
     let sent = false;
     try {
-      const response = await fetch(`/api/approvals/${item.id}/${decision}`, { method: "POST", cache: "no-store", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+      const response = await sendJson(`/api/approvals/${item.id}/${decision}`, "POST", undefined, {
+        cache: "no-store",
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
       // A 404 means the request was already answered or ran out: it is gone either way, so it is not a failure.
       sent = response.ok || response.status === 404;
     } catch {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { getJson, sendJson } from "./apiClient.ts";
+import { getResponse, getJson, sendJson } from "./apiClient.ts";
 
 const realFetch = globalThis.fetch;
 
@@ -142,4 +142,51 @@ test("sendJson throws when fetch throws, and rejects when fetch rejects", async 
     throw new TypeError("fetch failed");
   };
   await assert.rejects(sendJson("/api/x", "POST", {}), TypeError);
+});
+
+test("sendJson sends a PATCH with the JSON content type and the body", async () => {
+  const calls = stubFetch(() => new Response(null, { status: 200 }));
+  await sendJson("/api/fleet-config/nodes/hub/context", "PATCH", { contextLength: 16384, ifVersion: "v3" });
+  assert.equal(calls[0].url, "/api/fleet-config/nodes/hub/context");
+  assert.deepEqual(calls[0].init, { method: "PATCH", headers: JSON_HEADERS, body: '{"contextLength":16384,"ifVersion":"v3"}' });
+});
+
+test("sendJson sends a PATCH without a body as the method alone", async () => {
+  const calls = stubFetch(() => new Response(null, { status: 200 }));
+  await sendJson("/api/x", "PATCH", undefined, { cache: "no-store" });
+  assert.deepEqual(calls[0].init, { method: "PATCH", cache: "no-store" });
+});
+
+test("get sends the path with exactly the options given", async () => {
+  const calls = stubFetch(() => new Response("ok"));
+  await getResponse("/api/usage-guide");
+  assert.equal(calls[0].url, "/api/usage-guide");
+  assert.equal(calls[0].init, undefined);
+  await getResponse("/api/fleet-status", { cache: "no-store" });
+  assert.deepEqual(calls[1].init, { cache: "no-store" });
+});
+
+test("get returns the fetch promise unchanged", async () => {
+  const response = new Response("text", { status: 200 });
+  stubFetch(() => response);
+  assert.equal(await getResponse("/api/x"), response);
+});
+
+test("get returns an answer that is not ok as it is, with its body", async () => {
+  stubFetch(() => new Response("no such log", { status: 404 }));
+  const response = await getResponse("/api/x");
+  assert.equal(response.ok, false);
+  assert.equal(response.status, 404);
+  assert.equal(await response.text(), "no such log");
+});
+
+test("get throws when fetch throws, and rejects when fetch rejects", async () => {
+  globalThis.fetch = () => {
+    throw new TypeError("fetch failed");
+  };
+  assert.throws(() => getResponse("/api/x"), TypeError);
+  globalThis.fetch = async () => {
+    throw new TypeError("fetch failed");
+  };
+  await assert.rejects(getResponse("/api/x"), TypeError);
 });

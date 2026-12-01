@@ -6,7 +6,7 @@ import { type CommandToolConfig, type CommandToolStatus } from "./commandToolMod
 import { McpImportPanel } from "./McpImportPanel";
 import { type CatalogEntry, type McpServerConfig, parsePastedServers } from "./mcpCatalog";
 import { BuiltInTools } from "./BuiltInTools";
-import { sendJson } from "../shared/apiClient";
+import { getResponse, sendJson } from "../shared/apiClient";
 import { McpCatalogTab } from "./McpCatalogTab";
 import { McpCustomTab } from "./McpCustomTab";
 import { McpPasteTab } from "./McpPasteTab";
@@ -36,7 +36,7 @@ export function ToolsSettings({ servers, statuses, tools, customTools, customSta
   const [trying, setTrying] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch("/api/tools/prerequisites")
+    getResponse("/api/tools/prerequisites")
       .then((res) => (res.ok ? res.json() : null))
       .then(setPrerequisites)
       .catch(() => {});

@@ -179,7 +179,7 @@ export function DownloadButton({
           </span>
           <button
             type="button"
-            onClick={() => fetch(`/api/setup/pulls/${pull.id}/cancel`, { method: "POST" }).then(refreshPulls)}
+            onClick={() => sendJson(`/api/setup/pulls/${pull.id}/cancel`, "POST").then(refreshPulls)}
             className="text-neutral-500 hover:text-red-300"
           >
             Cancel

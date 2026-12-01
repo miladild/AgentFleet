@@ -30,13 +30,24 @@ export async function getJson<T>(path: string, init: ApiInit = {}): Promise<ApiR
 }
 
 /**
- * Sends a POST, PUT or DELETE. With a body (anything but undefined) the request carries `content-type: application/json`
- * and the body as JSON; without one neither is sent. Returns the fetch promise unchanged, so it throws exactly when fetch
- * throws. `init` takes the other request options; headers are not among them, because the JSON content type replaces any.
+ * GET a path with exactly the request options given, and nothing added. Returns the fetch promise unchanged, so it throws
+ * exactly when fetch throws, and an answer that is not ok is still returned for the caller to read. Use it where getJson
+ * would change what the caller sees: an error answer whose body is read, text rather than JSON, a call that relies on a
+ * throw, or a request that sends no cache option.
+ */
+export function getResponse(path: string, init?: RequestInit): Promise<Response> {
+  return fetch(path, init);
+}
+
+/**
+ * Sends a POST, PUT, PATCH or DELETE. With a body (anything but undefined) the request carries
+ * `content-type: application/json` and the body as JSON; without one neither is sent. Returns the fetch promise
+ * unchanged, so it throws exactly when fetch throws. `init` takes the other request options; headers are not among
+ * them, because the JSON content type replaces any.
  */
 export function sendJson(
   path: string,
-  method: "POST" | "PUT" | "DELETE",
+  method: "POST" | "PUT" | "PATCH" | "DELETE",
   body?: unknown,
   init: Omit<RequestInit, "method" | "headers" | "body"> = {},
 ): Promise<Response> {

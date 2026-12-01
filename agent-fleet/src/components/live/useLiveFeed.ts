@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { LIVE_STATUSES, MAX_EVENTS, buildLog, buildStepActivity, type LiveEvent, type LiveNode, type LivePlan } from "./liveFeedModel";
+import { getResponse } from "../shared/apiClient";
 
 export { RUNG_NAME } from "./liveFeedModel";
 export type { LiveEvent, LiveNode, LivePlan, LogLine, StepActivity } from "./liveFeedModel";
@@ -35,7 +36,7 @@ export function useLiveFeed(planId: string) {
       if (stopped || inFlight || document.hidden) return;
       inFlight = true;
       try {
-        const res = await fetch(`/api/live/${planId}?after=${after}`, { cache: "no-store" });
+        const res = await getResponse(`/api/live/${planId}?after=${after}`, { cache: "no-store" });
         const data = await res.json();
         if (stopped) return;
         if (!res.ok) {

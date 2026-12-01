@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { LiveEvent, LiveNode } from "./useLiveFeed";
+import { getResponse } from "../shared/apiClient";
 
 export type Turn = {
   startId: number;
@@ -39,7 +40,7 @@ export function usePlanningFeed(contextId: string) {
       if (stopped || inFlight || document.hidden) return;
       inFlight = true;
       try {
-        const res = await fetch(`/api/live/planning/${contextId}?after=${after}`, { cache: "no-store" });
+        const res = await getResponse(`/api/live/planning/${contextId}?after=${after}`, { cache: "no-store" });
         const data = await res.json();
         if (stopped) return;
         if (!res.ok) {

@@ -67,7 +67,7 @@ export function PlanCard({ planId }: { planId: string }) {
     setBusy(true);
     setActionError(null);
     try {
-      const res = await fetch(`/api/plans/${planId}/stop`, { method: "POST" });
+      const res = await sendJson(`/api/plans/${planId}/stop`, "POST");
       if (!res.ok) setActionError("Could not stop the plan.");
       await refresh();
     } finally {
@@ -79,7 +79,7 @@ export function PlanCard({ planId }: { planId: string }) {
     setBusy(true);
     setActionError(null);
     try {
-      const res = await fetch(`/api/plans/${planId}/reject`, { method: "POST" });
+      const res = await sendJson(`/api/plans/${planId}/reject`, "POST");
       if (!res.ok) setActionError("Could not reject the plan.");
       await refresh();
     } finally {

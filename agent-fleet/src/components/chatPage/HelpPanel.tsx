@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useState } from "react";
+import { getResponse } from "../shared/apiClient";
 
 // Small hand-rolled renderer for the usage guide's markdown subset (headings,
 // bullet lists, blockquotes, paragraphs, **bold**, `code`) - avoids pulling in
@@ -77,7 +78,7 @@ export function HelpPanel() {
 
   useEffect(() => {
     if (open && guide === null) {
-      fetch("/api/usage-guide")
+      getResponse("/api/usage-guide")
         .then((res) => res.text())
         .then(setGuide)
         .catch(() => setGuide("Could not load the usage guide."));

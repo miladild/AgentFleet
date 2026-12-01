@@ -1,5 +1,6 @@
 import { useEffect,useState } from "react";
 import { CopyCommand,type HubInfo } from "../setup/setupApi";
+import { getResponse } from "../shared/apiClient";
 
 /** How to get another computer ready: the worker scripts with this hub's address filled in, or the same by hand. */
 export function PrepareComputer() {
@@ -8,7 +9,7 @@ export function PrepareComputer() {
 
   useEffect(() => {
     if (open && !hub) {
-      fetch("/api/setup/hub")
+      getResponse("/api/setup/hub")
         .then((res) => res.json())
         .then(setHub)
         .catch(() => {});

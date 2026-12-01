@@ -73,14 +73,14 @@ export function ContextPanel() {
 
   async function unpin(eventId: number) {
     if (!threadId) return;
-    const res = await fetch(`/api/contexts/${threadId}/events/${eventId}/pin?pinned=false`, { method: "POST", body: "{}" });
+    const res = await sendJson(`/api/contexts/${threadId}/events/${eventId}/pin?pinned=false`, "POST", {});
     setNote(res.ok ? "Unpinned. The record keeps it, but agents no longer receive it." : "Could not unpin that.");
     await load();
   }
 
   async function compact() {
     if (!threadId) return;
-    const res = await fetch(`/api/contexts/${threadId}/compact`, { method: "POST", body: "{}" });
+    const res = await sendJson(`/api/contexts/${threadId}/compact`, "POST", {});
     const body = await res.json().catch(() => ({}));
     setNote(body.compacted ? "Older history summarised. Nothing was deleted." : (body.message ?? "Nothing to summarise yet."));
     await load();

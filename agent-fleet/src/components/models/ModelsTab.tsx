@@ -16,7 +16,7 @@ import { ModelsCountsTable } from "./ModelsCountsTable";
 import { ModelsImportForm } from "./ModelsImportForm";
 import { ModelsImportList } from "./ModelsImportList";
 import { readJson, type Message } from "./modelsTabShared";
-import { sendJson } from "../shared/apiClient";
+import { getResponse, sendJson } from "../shared/apiClient";
 
 /** Benchmark counts by machine and model, and the import of a finished batch. Counts only: nothing here ranks models. */
 export function ModelsTab() {
@@ -36,7 +36,7 @@ export function ModelsTab() {
 
   const load = useCallback(async () => {
     try {
-      const response = await fetch("/api/lab/models", { cache: "no-store" });
+      const response = await getResponse("/api/lab/models", { cache: "no-store" });
       const answer = await readJson<Partial<BenchModels> & { error?: string }>(response);
       if (!response.ok || !answer) {
         setLoadError(answer?.error ?? "Could not read the counts from the backend.");
@@ -120,7 +120,7 @@ export function ModelsTab() {
     setRemoving(item.importId);
     setRemoveMessage(null);
     try {
-      const response = await fetch(`/api/lab/results/${encodeURIComponent(item.importId)}`, { method: "DELETE" });
+      const response = await sendJson(`/api/lab/results/${encodeURIComponent(item.importId)}`, "DELETE");
       const answer = await readJson<{ removed?: number }>(response);
       const removed = answer?.removed;
       if (response.status === 404) {

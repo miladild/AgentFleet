@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { type PlanStep } from "../plan/PlanCard";
+import { sendJson } from "../shared/apiClient";
 
 /** approve, reject, stop, retry or skip a step, with the confirmation each needs; true while one is on its way. */
 export function usePlanAction(planId: string) {
@@ -17,7 +18,7 @@ export function usePlanAction(planId: string) {
     setActing(true);
     try {
       const query = action === "skip" && step ? `?step=${step.id}&resume=true` : action === "retry" && step ? `?step=${step.id}` : "";
-      const res = await fetch(`/api/plans/${planId}/${action}${query}`, { method: "POST" });
+      const res = await sendJson(`/api/plans/${planId}/${action}${query}`, "POST");
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
         window.alert(body.error ?? `Could not ${action} the plan.`);

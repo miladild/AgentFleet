@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { sendJson } from "../shared/apiClient";
+import { getResponse, sendJson } from "../shared/apiClient";
 
 type Candidate = { name: string; type: string; summary: string; hasInlineSecret: boolean; usesInputs: boolean; alreadyAdded: boolean };
 type Source = { app: string; path: string; servers: Candidate[]; error: string | null };
@@ -18,7 +18,7 @@ export function McpImportPanel({ onImported }: { onImported: () => void }) {
 
   async function load() {
     try {
-      const res = await fetch("/api/tools/import", { cache: "no-store" });
+      const res = await getResponse("/api/tools/import", { cache: "no-store" });
       setSources(res.ok ? await res.json() : []);
     } catch {
       setSources([]);

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ProjectFolderBar } from "@/components/chatPage/ProjectFolderBar";
+import { getResponse } from "@/components/shared/apiClient";
 import { usePolling } from "@/components/shared/usePolling";
 import { SessionPanel } from "@/components/chatPage/SessionPanel";
 import { SetupBanner } from "@/components/setup/SetupBanner";
@@ -24,7 +25,7 @@ export function StatusPanel() {
   const [status, setStatus] = useState<FleetStatus | null>(null);
 
   usePolling(() => {
-    fetch("/api/fleet-status")
+    getResponse("/api/fleet-status")
       .then((res) => res.json())
       .then(setStatus)
       .catch(() => {});

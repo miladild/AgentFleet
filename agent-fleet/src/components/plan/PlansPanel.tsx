@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { mergeNotifications, rememberDismissed } from "./planNotifications";
+import { getResponse, getJson } from "../shared/apiClient";
 import { usePolling } from "../shared/usePolling";
 import { PlanNotificationBell } from "./PlanNotificationBell";
 import { PlansDialog } from "./PlansDialog";
@@ -41,8 +42,8 @@ export function PlansPanel() {
   }, [bellOpen]);
 
   usePolling((isCurrent) =>
-    fetch("/api/plans", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error("Could not load plans"))))
+    getJson<PlanSummary[]>("/api/plans")
+      .then((res) => (res.ok ? res.data : Promise.reject(new Error("Could not load plans"))))
       .then((data: PlanSummary[]) => {
         if (!isCurrent()) return;
         const seen = readSeenNotifications();
@@ -65,7 +66,7 @@ export function PlansPanel() {
   15_000);
 
   usePolling((isCurrent) =>
-    fetch("/api/plans", { cache: "no-store" })
+    getResponse("/api/plans", { cache: "no-store" })
       .then((res) => res.json())
       .then((data: PlanSummary[]) => isCurrent() && setPlans(data))
       .catch(() => {}),

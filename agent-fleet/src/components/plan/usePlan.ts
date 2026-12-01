@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Plan } from "./planModel";
 import { LIVE_STATUSES } from "./planPresentation";
+import { getResponse } from "../shared/apiClient";
 
 export function usePlan(planId: string) {
   const [plan, setPlan] = useState<Plan | null>(null);
@@ -8,7 +9,7 @@ export function usePlan(planId: string) {
 
   const refresh = useCallback(async () => {
     try {
-      const res = await fetch(`/api/plans/${planId}`, { cache: "no-store" });
+      const res = await getResponse(`/api/plans/${planId}`, { cache: "no-store" });
       if (!res.ok) {
         setError(res.status === 404 ? "This plan no longer exists." : "Could not load the plan.");
         return null;

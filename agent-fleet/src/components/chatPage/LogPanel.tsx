@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { getResponse } from "@/components/shared/apiClient";
 import { usePolling } from "@/components/shared/usePolling";
 
 type LogTail = { file: string | null; lines: string[] };
@@ -9,7 +10,7 @@ export function LogPanel() {
   const preRef = useRef<HTMLPreElement>(null);
 
   usePolling(() => {
-    fetch("/api/logs?lines=150")
+    getResponse("/api/logs?lines=150")
       .then((res) => res.json())
       .then(setTail)
       .catch(() => {});

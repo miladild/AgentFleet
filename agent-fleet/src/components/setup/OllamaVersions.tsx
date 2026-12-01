@@ -148,7 +148,7 @@ export function OllamaVersions() {
     setChecking(true);
     setError(null);
     try {
-      const res = await fetch("/api/setup/ollama-versions/check", { method: "POST" });
+      const res = await sendJson("/api/setup/ollama-versions/check", "POST");
       const data = await res.json().catch(() => ({}));
       if (!res.ok) setError(data?.error ?? `HTTP ${res.status}`);
       await load();

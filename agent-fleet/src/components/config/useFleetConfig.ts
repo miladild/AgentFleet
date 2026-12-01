@@ -1,5 +1,5 @@
 import { useCallback,useEffect,useState } from "react";
-import { getJson, sendJson } from "../shared/apiClient";
+import { getResponse, getJson, sendJson } from "../shared/apiClient";
 import { announceFleetChanged } from "../setup/setupApi";
 import { usePolling } from "../shared/usePolling";
 import { nodesForSave } from "../shared/visionPresentation";
@@ -33,7 +33,7 @@ export function useFleetConfig() {
 
   useEffect(() => {
     if (open && draft === null) {
-      fetch("/api/fleet-config")
+      getResponse("/api/fleet-config")
         .then((res) => res.json())
         .then((data: FleetConfigData) => {
           setDraft(data);
@@ -44,7 +44,7 @@ export function useFleetConfig() {
   }, [open, draft]);
 
   const loadStatus = useCallback(() => {
-    fetch("/api/fleet-status", { cache: "no-store" })
+    getResponse("/api/fleet-status", { cache: "no-store" })
       .then((res) => res.json())
       .then((data: { nodes?: NodeStatus[] }) => setStatuses(data.nodes ?? []))
       .catch(() => {});
@@ -54,7 +54,7 @@ export function useFleetConfig() {
 
   useEffect(() => {
     if (!open) return;
-    fetch("/api/feedback", { cache: "no-store" })
+    getResponse("/api/feedback", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : []))
       .then(setFeedback)
       .catch(() => {});

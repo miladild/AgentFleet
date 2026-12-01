@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { sendJson } from "../shared/apiClient";
+import { getResponse, sendJson } from "../shared/apiClient";
 
 export type FleetMode = "conservative" | "aggressive";
 
@@ -8,7 +8,7 @@ export function FleetModeToggle() {
   const [pending, setPending] = useState(false);
 
   useEffect(() => {
-    fetch("/api/fleet-mode")
+    getResponse("/api/fleet-mode")
       .then((res) => res.json())
       .then((data) => setMode(data.mode))
       .catch(() => setMode(null));
@@ -55,7 +55,7 @@ export function PlanModeToggle() {
   const [pending, setPending] = useState(false);
 
   useEffect(() => {
-    fetch("/api/plan-mode")
+    getResponse("/api/plan-mode")
       .then((res) => res.json())
       .then((data) => setEnabled(data.enabled))
       .catch(() => setEnabled(null));

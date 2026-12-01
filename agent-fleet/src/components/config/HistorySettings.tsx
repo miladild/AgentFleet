@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { sendJson } from "../shared/apiClient";
+import { getResponse, sendJson } from "../shared/apiClient";
 
 type Storage = { bytes: number; contexts: number; chats: number; events: number; oldestActivityUtc: string | null };
 type CleanupItem = { id: string; title: string; lastActivityUtc: string; messageCount: number };
@@ -59,7 +59,7 @@ export function HistorySettings({
 
   const load = useCallback(async (olderThanDays: number) => {
     try {
-      const res = await fetch(`/api/contexts/storage?olderThanDays=${olderThanDays}`, { cache: "no-store" });
+      const res = await getResponse(`/api/contexts/storage?olderThanDays=${olderThanDays}`, { cache: "no-store" });
       if (!res.ok) {
         setError(res.status === 404 ? "This backend is older and has no history settings yet. Deploy the new build." : "Could not read the record.");
         return;

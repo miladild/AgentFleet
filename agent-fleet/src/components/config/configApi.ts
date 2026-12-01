@@ -1,4 +1,5 @@
 import { type FetchedModel } from "./configTypes";
+import { getResponse } from "../shared/apiClient";
 
 export function formatSize(bytes: number): string {
   if (bytes <= 0) return "";
@@ -24,7 +25,7 @@ export function normalizeNodeAddress(raw: string): string {
 
 export async function fetchModels(url: string): Promise<{ models: FetchedModel[] } | { error: string }> {
   try {
-    const res = await fetch(`/api/fleet-config/models?url=${encodeURIComponent(url)}`);
+    const res = await getResponse(`/api/fleet-config/models?url=${encodeURIComponent(url)}`);
     const data = await res.json();
     return res.ok ? { models: data.models ?? [] } : { error: data.error ?? "Could not reach that machine." };
   } catch {

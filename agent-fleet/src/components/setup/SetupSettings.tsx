@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { getJson } from "../shared/apiClient";
+import { getResponse, getJson } from "../shared/apiClient";
 import { announceFleetChanged, type SetupReport } from "./setupApi";
 import type { FitLatestResult } from "../models/fitPresentation";
 import type { WeeklyProbeConfig } from "./weeklyPresentation";
@@ -76,7 +76,7 @@ export function SetupSettings({
   useEffect(() => {
     if (!localUrl) return;
     let cancelled = false;
-    fetch(`/api/fleet-config/models?url=${encodeURIComponent(localUrl)}`)
+    getResponse(`/api/fleet-config/models?url=${encodeURIComponent(localUrl)}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((list) => !cancelled && setInstalled(list ? (list.models ?? []).map((m: { name: string }) => m.name) : null))
       .catch(() => !cancelled && setInstalled(null));

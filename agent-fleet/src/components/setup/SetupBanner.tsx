@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { openConfig, type SetupReport } from "./setupApi";
+import { getJson } from "../shared/apiClient";
 import { usePolling } from "../shared/usePolling";
 
 /**
@@ -14,9 +15,9 @@ export function SetupBanner() {
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch("/api/setup", { cache: "no-store" });
+      const res = await getJson<SetupReport>("/api/setup");
       if (!res.ok) throw new Error();
-      setReport(await res.json());
+      setReport(res.data);
       setOffline(false);
     } catch {
       setOffline(true);
