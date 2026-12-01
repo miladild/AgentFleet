@@ -25,69 +25,6 @@ internal sealed partial class PlanTools
     private static StringComparer PathComparer => OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
     /// <summary>
-    /// The files git sees as changed or new (not ignored) before an attempt, with their contents. Measured: a model on
-    /// its last round ran `git checkout HEAD -- src/server/marketHours.ts` and threw away its own step's work; nothing
-    /// is committed between steps, so `git checkout -- .`, `git stash` or `git clean` would throw away every earlier
-    /// step's. Null outside a git working tree or when git is missing.
-    /// </summary>
-    internal async Task<WorkSnapshot?> SnapshotWorkAsync(PlanRecord plan, CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrWhiteSpace(plan.WorkingDirectory) || !Directory.Exists(plan.WorkingDirectory))
-        {
-            return null;
-        }
-
-        try
-        {
-            if (await GitStateAsync(plan.WorkingDirectory, cancellationToken) is not { } state)
-            {
-                return null;
-            }
-
-            var files = new Dictionary<string, byte[]>(PathComparer);
-            var untracked = new HashSet<string>(PathComparer);
-            var deleted = new HashSet<string>(PathComparer);
-            var uncaptured = new HashSet<string>(PathComparer);
-            long total = 0;
-            foreach (GitEntry entry in state.Entries)
-            {
-                if (entry.Deleted)
-                {
-                    deleted.Add(entry.FullPath);
-                    continue;
-                }
-
-                if (entry.Untracked)
-                {
-                    untracked.Add(entry.FullPath);
-                }
-
-                var info = new FileInfo(entry.FullPath);
-                if (!info.Exists)
-                {
-                    continue;
-                }
-
-                if (info.Length <= MaxSnapshotFileBytes && total + info.Length <= MaxSnapshotBytes)
-                {
-                    files[entry.FullPath] = await File.ReadAllBytesAsync(entry.FullPath, cancellationToken);
-                    total += info.Length;
-                }
-                else
-                {
-                    uncaptured.Add(entry.FullPath);
-                }
-            }
-
-            return new WorkSnapshot(state.Head, files, untracked, deleted, uncaptured);
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            return null;
-        }
-    }
-
-    /// <summary>
     /// The text of a file as one commit holds it, or null when git cannot say (the file is not in that commit, git is missing, or the
     /// path or commit is not one this method will put on a command line).
     /// </summary>

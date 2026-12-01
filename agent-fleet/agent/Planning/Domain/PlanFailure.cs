@@ -148,57 +148,6 @@ internal static partial class PlanFailure
         return new FailureFingerprint($"sha256:{hash}", 1, []);
     }
 
-    public static FailureClass Classify(
-        FailureCause? exception,
-        string? checkOutput,
-        IReadOnlyList<FailureRound> roundHistory,
-        int filesChanged = 0,
-        bool editToolCalled = false)
-    {
-        if (exception?.Kind == FailureCauseKind.PathRefused) return FailureClass.Unknown;
-
-        string evidence = string.Join('\n', new[] { exception?.Text, checkOutput }.Where(value => !string.IsNullOrWhiteSpace(value)));
-        if (EnvironmentFailure().IsMatch(evidence)) return FailureClass.Environment;
-        if (exception?.Kind == FailureCauseKind.Infrastructure || MissingLlamaServer().IsMatch(evidence))
-        {
-            return FailureClass.Infra;
-        }
-
-        if (exception is not null)
-        {
-            // An environment pattern in the evidence was already answered above.
-            return exception.Kind == FailureCauseKind.Unauthorized ? FailureClass.Environment : FailureClass.Unknown;
-        }
-
-        // A syntax error in a project source file is the code's fault, not the check's; the verify command's own parser errors have no such file.
-        if (CheckSyntaxError().IsMatch(evidence) && !InSourceFile(evidence)) return FailureClass.CheckDefect;
-        if (MissingCheckInput().IsMatch(evidence)) return FailureClass.CheckDefect;
-
-        FailureFingerprint current = FailureSignature(checkOutput);
-        if (current.Size == 0) return FailureClass.Unknown;
-
-        FailureRound? previous = roundHistory.LastOrDefault(round => !string.IsNullOrWhiteSpace(round.Signature));
-        if (previous is not null)
-        {
-            if (string.Equals(previous.Signature, current.Value, StringComparison.Ordinal))
-            {
-                return filesChanged == 0 ? FailureClass.Stall : FailureClass.CodeProgress;
-            }
-
-            string[] previousItems = previous.Signature!.StartsWith("sha256:", StringComparison.Ordinal)
-                ? []
-                : previous.Signature.Split('\n', StringSplitOptions.RemoveEmptyEntries);
-            if (current.Items.Count > 0 && previousItems.Length > current.Items.Count &&
-                current.Items.All(item => previousItems.Contains(item, StringComparer.OrdinalIgnoreCase)))
-            {
-                return FailureClass.CodeProgress;
-            }
-        }
-
-        if (!editToolCalled && filesChanged == 0) return FailureClass.NoOp;
-        return FailureClass.CodeProgress;
-    }
-
     /// <summary>The check printed compile, syntax or build errors: the code does not build, so no test result is to be trusted.</summary>
     internal static bool BuildBroken(string? checkOutput)
     {

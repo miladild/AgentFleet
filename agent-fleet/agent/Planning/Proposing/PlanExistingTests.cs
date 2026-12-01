@@ -28,45 +28,55 @@ internal static class PlanExistingTests
             // The files the step writes itself are not examples of what to copy.
             var excluded = new HashSet<string>(ownFiles.Select(path => path.Replace('\\', '/')), StringComparer.OrdinalIgnoreCase);
             var candidates = new List<string>();
-
-            // Only the named folders, one level deep, and only files directly inside them. A link is skipped.
-            foreach (string directory in Directory.EnumerateDirectories(root))
-            {
-                string folderName = Path.GetFileName(directory);
-                if (!FolderNames.Contains(folderName, StringComparer.OrdinalIgnoreCase) || LinkedPaths.HasLinkedPathComponent(root, directory))
-                {
-                    continue;
-                }
-
-                foreach (string file in Directory.EnumerateFiles(directory))
-                {
-                    AddIfUsable(root, file, folderName + "/" + Path.GetFileName(file), excluded, candidates);
-                }
-            }
-
-            // Top-level test and spec files, by name.
-            foreach (string file in Directory.EnumerateFiles(root))
-            {
-                string name = Path.GetFileName(file);
-                if (name.Contains(".test.", StringComparison.OrdinalIgnoreCase) || name.Contains(".spec.", StringComparison.OrdinalIgnoreCase))
-                {
-                    AddIfUsable(root, file, name, excluded, candidates);
-                }
-            }
-
-            return candidates
-                .Select(relative => (Relative: relative, Imports: ImportsAndNamesTests(root, relative)))
-                .OrderByDescending(item => item.Imports)
-                .ThenBy(item => item.Relative, StringComparer.Ordinal)
-                .Take(Limit)
-                .Select(item => item.Relative)
-                .ToArray();
+            AddFilesInNamedFolders(root, excluded, candidates);
+            AddTopLevelTestFiles(root, excluded, candidates);
+            return RankByImports(root, candidates);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             return [];
         }
     }
+
+    // Only the named folders, one level deep, and only files directly inside them. A link is skipped.
+    private static void AddFilesInNamedFolders(string root, HashSet<string> excluded, List<string> candidates)
+    {
+        foreach (string directory in Directory.EnumerateDirectories(root))
+        {
+            string folderName = Path.GetFileName(directory);
+            if (!FolderNames.Contains(folderName, StringComparer.OrdinalIgnoreCase) || LinkedPaths.HasLinkedPathComponent(root, directory))
+            {
+                continue;
+            }
+
+            foreach (string file in Directory.EnumerateFiles(directory))
+            {
+                AddIfUsable(root, file, folderName + "/" + Path.GetFileName(file), excluded, candidates);
+            }
+        }
+    }
+
+    // Top-level test and spec files, by name.
+    private static void AddTopLevelTestFiles(string root, HashSet<string> excluded, List<string> candidates)
+    {
+        foreach (string file in Directory.EnumerateFiles(root))
+        {
+            string name = Path.GetFileName(file);
+            if (name.Contains(".test.", StringComparison.OrdinalIgnoreCase) || name.Contains(".spec.", StringComparison.OrdinalIgnoreCase))
+            {
+                AddIfUsable(root, file, name, excluded, candidates);
+            }
+        }
+    }
+
+    private static IReadOnlyList<string> RankByImports(string root, List<string> candidates) =>
+        candidates
+            .Select(relative => (Relative: relative, Imports: ImportsAndNamesTests(root, relative)))
+            .OrderByDescending(item => item.Imports)
+            .ThenBy(item => item.Relative, StringComparer.Ordinal)
+            .Take(Limit)
+            .Select(item => item.Relative)
+            .ToArray();
 
     private static void AddIfUsable(string root, string file, string relative, HashSet<string> excluded, List<string> candidates)
     {

@@ -5,6 +5,9 @@ namespace AgentFleet;
 // Marking a step done once its check passes, committing its work, and recording a step as failed.
 internal sealed partial class PlanTools
 {
+    // The outcome of a step's check: whether it passed, the output to show, the exit code, and the note about files the fleet put back.
+    private sealed record StepCheckResult(bool Passed, string? Output, int? ExitCode, string? RestoredNote);
+
     // Runs the step's own verify command and only then marks it done. The command comes from the
     // approved plan, never from whoever is asking, so a step cannot be waved through.
     //
@@ -42,34 +45,8 @@ internal sealed partial class PlanTools
             return blocked;
         }
 
-        (bool passed, string? output, int? exitCode, List<string> restoredAfter) =
-            await RunVerifyAsync(plan, step, fullCheckOutput, cancellationToken);
-        restored.AddRange(restoredAfter);
-
-        string? restoredNote = RestoredNote(restored);
-        if (restoredNote is not null && !passed)
-        {
-            output = $"{output}\n\n{restoredNote}";
-        }
-
-        if (passed && requiredFiles is { Count: > 0 } required &&
-            MissingFilesRefusal(plan, stepId, step, required, marker) is { } missingFiles)
-        {
-            return missingFiles;
-        }
-
-        if (!passed)
-        {
-            return VerifyFailure(plan, stepId, step, marker, output, exitCode);
-        }
-
-        if (deferCommit)
-        {
-            return new StepCompletion(true, $"Step {stepId} passed its approved check; waiting for the worker sync before marking it done.", output, restoredNote, exitCode);
-        }
-
-        PlanRecord updated = CommitStepDone(plan.Id, stepId, note);
-        return new StepCompletion(true, DoneReply(step, updated, stepId, marker), output, restoredNote, exitCode);
+        StepCheckResult check = await RunCheckAsync(plan, step, restored, fullCheckOutput, cancellationToken);
+        return FinishCheckedStep(plan, stepId, step, note, requiredFiles, deferCommit, check);
     }
 
     // Marks the plan and the step as running. The step keeps the time of its first attempt.
@@ -123,6 +100,27 @@ internal sealed partial class PlanTools
         return null;
     }
 
+    // Runs the check and adds the files the fleet put back during it to those put back before it.
+    private async Task<StepCheckResult> RunCheckAsync(
+        PlanRecord plan,
+        PlanStep step,
+        List<string> restored,
+        bool fullCheckOutput,
+        CancellationToken cancellationToken)
+    {
+        (bool passed, string? output, int? exitCode, List<string> restoredAfter) =
+            await RunVerifyAsync(plan, step, fullCheckOutput, cancellationToken);
+        restored.AddRange(restoredAfter);
+
+        string? restoredNote = RestoredNote(restored);
+        if (restoredNote is not null && !passed)
+        {
+            output = $"{output}\n\n{restoredNote}";
+        }
+
+        return new StepCheckResult(passed, output, exitCode, restoredNote);
+    }
+
     // Runs the step's verify command when it has one. Returns whether it passed, the output to show, the exit code,
     // and the files the fleet put back from git after the run. A step without a verify command passes unchecked.
     private async Task<(bool Passed, string? Output, int? ExitCode, List<string> RestoredAfter)> RunVerifyAsync(
@@ -158,6 +156,38 @@ internal sealed partial class PlanTools
             : $"The fleet put back {string.Join(", ", restored.Distinct(StringComparer.OrdinalIgnoreCase))} from git: deleted while this " +
               "step ran, and no step of the plan names it. Tests and checks must not delete project files; a test that needs a " +
               "file of its own writes it under the system's temp folder.";
+
+    // Decides the reply once the check has run: a missing file or a failed check is a refusal, a pass is committed
+    // unless the caller defers the commit to the worker sync.
+    private StepCompletion FinishCheckedStep(
+        PlanRecord plan,
+        int stepId,
+        PlanStep step,
+        string? note,
+        IReadOnlyCollection<string>? requiredFiles,
+        bool deferCommit,
+        StepCheckResult check)
+    {
+        string marker = PlanMarker.Marker(plan.Id);
+        if (check.Passed && requiredFiles is { Count: > 0 } required &&
+            MissingFilesRefusal(plan, stepId, step, required, marker) is { } missingFiles)
+        {
+            return missingFiles;
+        }
+
+        if (!check.Passed)
+        {
+            return VerifyFailure(plan, stepId, step, marker, check.Output, check.ExitCode);
+        }
+
+        if (deferCommit)
+        {
+            return new StepCompletion(true, $"Step {stepId} passed its approved check; waiting for the worker sync before marking it done.", check.Output, check.RestoredNote, check.ExitCode);
+        }
+
+        PlanRecord updated = CommitStepDone(plan.Id, stepId, note);
+        return new StepCompletion(true, DoneReply(step, updated, stepId, marker), check.Output, check.RestoredNote, check.ExitCode);
+    }
 
     // A passing check is not enough when the files the step was meant to create are still missing. Null when they all exist.
     private StepCompletion? MissingFilesRefusal(PlanRecord plan, int stepId, PlanStep step, IReadOnlyCollection<string> requiredFiles, string marker)

@@ -33,36 +33,46 @@ internal sealed partial class PlanTools
             }
 
             string[] named = plan.Steps.SelectMany(step => FleetPlanContext.DeclaredPaths(plan, step)).ToArray();
-
-            var restored = new List<string>();
-            foreach (string line in status.Split('\n', StringSplitOptions.RemoveEmptyEntries))
-            {
-                string entry = line.TrimEnd('\r');
-                if (entry.Length < 4 || (entry[0] != 'D' && entry[1] != 'D') || entry.Contains(" -> ", StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                string relative = entry[3..].Trim().Trim('"');
-                string full = Path.GetFullPath(Path.Combine(root, relative));
-                if (named.Any(declared => FleetPlanContext.Names(declared, full)))
-                {
-                    continue;
-                }
-
-                string restore = await _runCommand($"git checkout HEAD -- \"{relative}\"", root, cancellationToken);
-                if (restore.StartsWith("Exit code: 0", StringComparison.Ordinal))
-                {
-                    restored.Add(RelativeTo(plan.WorkingDirectory, full));
-                }
-            }
-
-            return restored;
+            return await CheckOutUnnamedDeletionsAsync(plan, root, status, named, cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             return [];
         }
+    }
+
+    // Checks out from HEAD each deleted file in the status that no step of the plan names. Returns the files put back.
+    private async Task<List<string>> CheckOutUnnamedDeletionsAsync(
+        PlanRecord plan,
+        string root,
+        string status,
+        string[] named,
+        CancellationToken cancellationToken)
+    {
+        var restored = new List<string>();
+        foreach (string line in status.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            string entry = line.TrimEnd('\r');
+            if (entry.Length < 4 || (entry[0] != 'D' && entry[1] != 'D') || entry.Contains(" -> ", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            string relative = entry[3..].Trim().Trim('"');
+            string full = Path.GetFullPath(Path.Combine(root, relative));
+            if (named.Any(declared => FleetPlanContext.Names(declared, full)))
+            {
+                continue;
+            }
+
+            string restore = await _runCommand($"git checkout HEAD -- \"{relative}\"", root, cancellationToken);
+            if (restore.StartsWith("Exit code: 0", StringComparison.Ordinal))
+            {
+                restored.Add(RelativeTo(plan.WorkingDirectory, full));
+            }
+        }
+
+        return restored;
     }
 
     /// <summary>One line of git's status: the file, whether git does not track it, and whether it is deleted.</summary>

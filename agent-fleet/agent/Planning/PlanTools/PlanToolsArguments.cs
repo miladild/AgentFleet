@@ -121,10 +121,9 @@ internal sealed partial class PlanTools
     // Steps as objects (the documented shape), as plain strings, or as one numbered text block.
     internal static List<PlanStepInput> ToSteps(JsonElement? value)
     {
-        var steps = new List<PlanStepInput>();
         if (value is not { } element)
         {
-            return steps;
+            return [];
         }
 
         // Measured on the fleet's own model: it sent `steps` as a string holding the JSON array,
@@ -141,36 +140,31 @@ internal sealed partial class PlanTools
 
             if (LooksLikeJson(text))
             {
-                return steps;
+                return [];
             }
         }
 
-        IEnumerable<JsonElement> entries = element.ValueKind switch
-        {
-            JsonValueKind.Array => element.EnumerateArray().ToList(),
-            JsonValueKind.String => SplitItems(element.GetString())
-                .Select(line => JsonSerializer.SerializeToElement(line)).ToList(),
-            JsonValueKind.Object => [element],
-            _ => []
-        };
-
-        foreach (JsonElement entry in entries)
-        {
-            PlanStepInput? step = entry.ValueKind switch
-            {
-                JsonValueKind.Object => StepFromObject(entry),
-                JsonValueKind.String => StepFromText(entry.GetString()),
-                _ => null
-            };
-
-            if (step is not null)
-            {
-                steps.Add(step);
-            }
-        }
-
-        return steps;
+        return StepsFrom(EntriesOf(element));
     }
+
+    private static IEnumerable<JsonElement> EntriesOf(JsonElement element) => element.ValueKind switch
+    {
+        JsonValueKind.Array => element.EnumerateArray().ToList(),
+        JsonValueKind.String => SplitItems(element.GetString())
+            .Select(line => JsonSerializer.SerializeToElement(line)).ToList(),
+        JsonValueKind.Object => [element],
+        _ => []
+    };
+
+    private static List<PlanStepInput> StepsFrom(IEnumerable<JsonElement> entries) =>
+        entries.Select(StepFromEntry).OfType<PlanStepInput>().ToList();
+
+    private static PlanStepInput? StepFromEntry(JsonElement entry) => entry.ValueKind switch
+    {
+        JsonValueKind.Object => StepFromObject(entry),
+        JsonValueKind.String => StepFromText(entry.GetString()),
+        _ => null
+    };
 
     private static bool LooksLikeJson(string? text) =>
         !string.IsNullOrWhiteSpace(text) && text.TrimStart() is ['[' or '{', ..];
