@@ -1,0 +1,85 @@
+import type { FleetConfigNode } from "./configTypes";
+import { normalizeNodeAddress } from "./configApi";
+import { ContextSizeField } from "./ContextSizeField";
+import { MachineStyleSettings } from "./MachineStyleSettings";
+import { MachineWorkspace } from "./MachineWorkspace";
+import { ModelChips } from "./ModelChips";
+import type { ModelCheck } from "./useModelCheck";
+
+function AddressField({ node, onChange, modelCheck }: { node: FleetConfigNode; onChange: (node: FleetConfigNode) => void; modelCheck: ModelCheck }) {
+  return (
+    <div>
+      <label className="block text-[10px] uppercase tracking-wide text-neutral-500 mb-0.5">Address</label>
+      <div className="flex gap-2">
+        <input
+          value={node.url}
+          onChange={(e) => onChange({ ...node, url: e.target.value })}
+          onBlur={() => onChange({ ...node, url: normalizeNodeAddress(node.url) })}
+          placeholder="http://host:11434/v1"
+          className="flex-1 text-xs px-2 py-1 rounded bg-neutral-900 border border-neutral-700 text-neutral-300 font-mono"
+        />
+        <button
+          type="button"
+          onClick={modelCheck.check}
+          disabled={modelCheck.checking}
+          className="shrink-0 text-xs px-2 py-1 rounded bg-neutral-700 text-neutral-200 border border-neutral-600 hover:bg-neutral-600 disabled:opacity-50"
+        >
+          {modelCheck.checking ? "Checking..." : "Check and list models"}
+        </button>
+      </div>
+      {modelCheck.error && <p className="text-[11px] text-red-400 mt-1">{modelCheck.error}</p>}
+    </div>
+  );
+}
+
+function ModelAndNoteFields({ node, onChange }: { node: FleetConfigNode; onChange: (node: FleetConfigNode) => void }) {
+  return (
+    <div className="flex gap-2">
+      <div className="flex-1">
+        <label className="block text-[10px] uppercase tracking-wide text-neutral-500 mb-0.5">Model</label>
+        <input
+          value={node.model}
+          onChange={(e) => onChange({ ...node, model: e.target.value })}
+          className="w-full text-xs px-2 py-1 rounded bg-neutral-900 border border-neutral-700 text-neutral-300 font-mono"
+        />
+      </div>
+      <div className="flex-1">
+        <label className="block text-[10px] uppercase tracking-wide text-neutral-500 mb-0.5">Note (for you)</label>
+        <input
+          value={node.purpose}
+          onChange={(e) => onChange({ ...node, purpose: e.target.value })}
+          className="w-full text-xs px-2 py-1 rounded bg-neutral-900 border border-neutral-700 text-neutral-300"
+        />
+      </div>
+    </div>
+  );
+}
+
+/** The expanded part of a machine card (opened with Edit): address, model, context size, style and workspace. */
+export function MachineSettings({
+  node,
+  index,
+  defaultContextLength,
+  onChange,
+  onMeasure,
+  modelCheck,
+}: {
+  node: FleetConfigNode;
+  index: number;
+  defaultContextLength: number;
+  onChange: (node: FleetConfigNode) => void;
+  onMeasure: () => void;
+  modelCheck: ModelCheck;
+}) {
+  return (
+    <div className="space-y-2 pt-1">
+      <AddressField node={node} onChange={onChange} modelCheck={modelCheck} />
+      {modelCheck.models && <ModelChips models={modelCheck.models} current={node.model} onPick={(model) => onChange({ ...node, model })} />}
+      <ModelAndNoteFields node={node} onChange={onChange} />
+      <ContextSizeField node={node} defaultContextLength={defaultContextLength} onChange={onChange} onMeasure={onMeasure} />
+      <MachineStyleSettings node={node} onChange={onChange} />
+      <MachineWorkspace node={node} onChange={onChange} />
+      <p className="text-[10px] text-neutral-600">Machine {index + 1}</p>
+    </div>
+  );
+}

@@ -36,3 +36,15 @@ export function formatWorkLine(
   return `Work last 7 days: ${stepsDone} of ${stepsWorked} steps on its own, ${parked} parked${quality}. ` +
     `Rescued by the hub ${rescued} · infrastructure problems ${infrastructure} · skipped ${skipped}.${truncated}`;
 }
+
+export function formatFitWorkLine(
+  work: WorkScorecards | null,
+  workError: boolean,
+  nodeName: string,
+  model: string,
+  hubNodeName: string | null,
+): string {
+  if (workError) return "Work last 7 days: could not load.";
+  if (work === null) return "Work last 7 days: loading.";
+  return formatWorkLine(work, nodeName, model, hubNodeName);
+}

@@ -1,0 +1,69 @@
+import type { useAgent } from "@copilotkit/react-core/v2";
+
+export type ChatAgent = ReturnType<typeof useAgent>["agent"];
+
+export type SessionSummary = {
+  id: string;
+  title: string;
+  createdAtUtc: string;
+  updatedAtUtc: string;
+  messageCount: number;
+};
+
+export type LivePlan = { planId: string; title: string; status: string };
+
+export const ACTIVE_SESSION_KEY = "fleet-active-session";
+export const RESUME_WITHIN_MS = 12 * 60 * 60 * 1000;
+export const AUTOSAVE_DEBOUNCE_MS = 800;
+
+const TITLE_LENGTH = 42;
+
+/** The first user message, collapsed to one line and cut to a short title. */
+export function deriveTitle(messages: readonly unknown[]): string {
+  const firstUser = messages.find(
+    (m): m is { role: string; content: unknown } =>
+      typeof m === "object" && m !== null && (m as { role?: unknown }).role === "user",
+  );
+  if (!firstUser) return "Untitled";
+
+  let text = "";
+  const content = firstUser.content;
+  if (typeof content === "string") {
+    text = content;
+  } else if (Array.isArray(content)) {
+    const textPart = content.find(
+      (part): part is { type: string; text: string } =>
+        typeof part === "object" && part !== null && (part as { type?: unknown }).type === "text",
+    );
+    text = textPart?.text ?? "";
+  }
+
+  text = text.trim().replace(/\s+/g, " ");
+  if (!text) return "Untitled";
+  return text.length > TITLE_LENGTH ? `${text.slice(0, TITLE_LENGTH).trimEnd()}…` : text;
+}
+
+export function relativeTime(iso: string, now: number = Date.now()): string {
+  const mins = Math.floor((now - new Date(iso).getTime()) / 60000);
+  if (mins < 1) return "now";
+  if (mins < 60) return `${mins}m`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h`;
+  return `${Math.floor(hours / 24)}d`;
+}
+
+/** A conversation last used more than twelve hours ago is not resumed on page load. */
+export function isStaleSession(updatedAtUtc: string | undefined, now: number): boolean {
+  return updatedAtUtc ? now - Date.parse(updatedAtUtc) > RESUME_WITHIN_MS : false;
+}
+
+export function filterSessions(sessions: SessionSummary[], search: string): SessionSummary[] {
+  const query = search.trim().toLowerCase();
+  return query ? sessions.filter((s) => s.title.toLowerCase().includes(query)) : sessions;
+}
+
+/** Puts a saved conversation first, replacing its older entry, newest updated first. */
+export function upsertSession(sessions: SessionSummary[], summary: SessionSummary): SessionSummary[] {
+  const rest = sessions.filter((s) => s.id !== summary.id);
+  return [summary, ...rest].sort((a, b) => b.updatedAtUtc.localeCompare(a.updatedAtUtc));
+}

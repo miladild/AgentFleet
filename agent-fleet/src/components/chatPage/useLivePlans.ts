@@ -1,0 +1,21 @@
+import { useState } from "react";
+import { getResponse } from "../shared/apiClient";
+import { usePolling } from "../shared/usePolling";
+import type { LivePlan } from "./sessionModel";
+
+/** Conversations that carried a plan get a link to its live view (the newest plan of each), refreshed every 20 seconds. */
+export function useLivePlans(): Record<string, LivePlan> {
+  const [livePlans, setLivePlans] = useState<Record<string, LivePlan>>({});
+  usePolling((isCurrent) =>
+    getResponse("/api/live/sessions", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : []))
+      .then((rows: { contextId: string; planId: string; title: string; status: string }[]) => {
+        if (!isCurrent()) return;
+        const byContext: Record<string, LivePlan> = {};
+        for (const row of rows) byContext[row.contextId] ??= { planId: row.planId, title: row.title, status: row.status };
+        setLivePlans(byContext);
+      })
+      .catch(() => {}),
+  20_000);
+  return livePlans;
+}

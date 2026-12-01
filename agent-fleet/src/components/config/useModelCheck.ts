@@ -1,0 +1,23 @@
+import { useState } from "react";
+import { fetchModels } from "./configApi";
+import type { FetchedModel } from "./configTypes";
+
+/** Asks a machine which models it has, for the "Check and list models" button. */
+export function useModelCheck(url: string) {
+  const [models, setModels] = useState<FetchedModel[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+
+  async function check() {
+    setChecking(true);
+    setError(null);
+    const result = await fetchModels(url);
+    setChecking(false);
+    if ("error" in result) setError(result.error);
+    else setModels(result.models);
+  }
+
+  return { models, error, checking, check };
+}
+
+export type ModelCheck = ReturnType<typeof useModelCheck>;
