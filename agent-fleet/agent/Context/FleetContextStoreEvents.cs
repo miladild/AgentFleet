@@ -23,8 +23,8 @@ internal sealed partial class FleetContextStore
             using SqliteConnection connection = OpenConnection();
             using SqliteTransaction transaction = connection.BeginTransaction();
             EnsureContextRow(connection, transaction, contextId);
-            long id = InsertEvent(connection, transaction, contextId, taskId, kind, actor, agent, node,
-                DateTimeOffset.UtcNow, json, pinned);
+            long id = InsertEvent(connection, transaction,
+                new EventRow(contextId, kind, DateTimeOffset.UtcNow, json, taskId, actor, agent, node, pinned));
             TouchContext(connection, transaction, contextId);
             transaction.Commit();
             return id;
@@ -196,18 +196,7 @@ internal sealed partial class FleetContextStore
             reader.IsDBNull(6) ? null : reader.GetString(6), ParseTime(reader.GetString(7)), document.RootElement.Clone(), reader.GetInt32(9) != 0);
     }
 
-    private static long InsertEvent(
-        SqliteConnection connection,
-        SqliteTransaction transaction,
-        string contextId,
-        string? taskId,
-        string kind,
-        string? actor,
-        string? agent,
-        string? node,
-        DateTimeOffset atUtc,
-        string payloadJson,
-        bool pinned)
+    private static long InsertEvent(SqliteConnection connection, SqliteTransaction transaction, EventRow row)
     {
         using SqliteCommand command = connection.CreateCommand();
         command.Transaction = transaction;
@@ -216,15 +205,27 @@ internal sealed partial class FleetContextStore
             VALUES(@context,@task,@kind,@actor,@agent,@node,@at,@payload,@pinned);
             SELECT last_insert_rowid();
             """;
-        command.Parameters.AddWithValue("@context", contextId);
-        command.Parameters.AddWithValue("@task", (object?)taskId ?? DBNull.Value);
-        command.Parameters.AddWithValue("@kind", kind);
-        command.Parameters.AddWithValue("@actor", (object?)actor ?? DBNull.Value);
-        command.Parameters.AddWithValue("@agent", (object?)agent ?? DBNull.Value);
-        command.Parameters.AddWithValue("@node", (object?)node ?? DBNull.Value);
-        command.Parameters.AddWithValue("@at", Format(atUtc));
-        command.Parameters.AddWithValue("@payload", payloadJson);
-        command.Parameters.AddWithValue("@pinned", pinned ? 1 : 0);
+        command.Parameters.AddWithValue("@context", row.ContextId);
+        command.Parameters.AddWithValue("@task", (object?)row.TaskId ?? DBNull.Value);
+        command.Parameters.AddWithValue("@kind", row.Kind);
+        command.Parameters.AddWithValue("@actor", (object?)row.Actor ?? DBNull.Value);
+        command.Parameters.AddWithValue("@agent", (object?)row.Agent ?? DBNull.Value);
+        command.Parameters.AddWithValue("@node", (object?)row.Node ?? DBNull.Value);
+        command.Parameters.AddWithValue("@at", Format(row.AtUtc));
+        command.Parameters.AddWithValue("@payload", row.PayloadJson);
+        command.Parameters.AddWithValue("@pinned", row.Pinned ? 1 : 0);
         return (long)command.ExecuteScalar()!;
     }
+
+    /// <summary>One row of the events table, as it is about to be written. Optional fields are NULL unless given.</summary>
+    private sealed record EventRow(
+        string ContextId,
+        string Kind,
+        DateTimeOffset AtUtc,
+        string PayloadJson,
+        string? TaskId = null,
+        string? Actor = null,
+        string? Agent = null,
+        string? Node = null,
+        bool Pinned = false);
 }

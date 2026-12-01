@@ -15,54 +15,71 @@ internal sealed partial class FleetContextStore
         string? hash = exists ? HashFile(fullPath) : null;
         long? length = exists ? new FileInfo(fullPath).Length : null;
         DateTimeOffset now = DateTimeOffset.UtcNow;
-        string id = Guid.NewGuid().ToString("N");
-        int version;
-        long eventId;
+        var draft = new ArtifactDraft(Guid.NewGuid().ToString("N"), contextId, taskId, fullPath, mediaType, hash, length, exists, now, metadata);
+        (int version, long eventId) = SaveArtifactVersion(draft);
 
+        JsonElement? metadataElement = metadata is null ? null : JsonSerializer.SerializeToElement(metadata, JsonOptions);
+        return new FleetArtifact(draft.Id, contextId, taskId, eventId, fullPath, mediaType, hash, length, version, now,
+            exists, MatchesRecordedHash: true, metadataElement);
+    }
+
+    // The version number, its event and the artifact row are written together, so a version never exists without its event.
+    private (int Version, long EventId) SaveArtifactVersion(ArtifactDraft draft)
+    {
         lock (_writeLock)
         {
             using SqliteConnection connection = OpenConnection();
             using SqliteTransaction transaction = connection.BeginTransaction();
-            EnsureContextRow(connection, transaction, contextId);
-            using (SqliteCommand versionCommand = connection.CreateCommand())
-            {
-                versionCommand.Transaction = transaction;
-                versionCommand.CommandText = "SELECT COALESCE(MAX(version), 0) + 1 FROM artifacts WHERE context_id=@context AND path=@path;";
-                versionCommand.Parameters.AddWithValue("@context", contextId);
-                versionCommand.Parameters.AddWithValue("@path", fullPath);
-                version = Convert.ToInt32((long)versionCommand.ExecuteScalar()!, System.Globalization.CultureInfo.InvariantCulture);
-            }
-
-            string kind = exists ? FleetContextEventKind.ArtifactPublished : FleetContextEventKind.ArtifactDiverged;
-            eventId = InsertEvent(connection, transaction, contextId, taskId, kind, "runner", "fleet", null, now,
-                JsonSerializer.Serialize(new { artifactId = id, path = fullPath, sha256 = hash, length, exists, version }, JsonOptions),
-                pinned: true);
-
-            using SqliteCommand command = connection.CreateCommand();
-            command.Transaction = transaction;
-            command.CommandText = """
-                INSERT INTO artifacts(id, context_id, task_id, producing_event_id, path, media_type, sha256, length, version, created_utc, metadata_json)
-                VALUES(@id,@context,@task,@event,@path,@media,@hash,@length,@version,@created,@metadata);
-                """;
-            command.Parameters.AddWithValue("@id", id);
-            command.Parameters.AddWithValue("@context", contextId);
-            command.Parameters.AddWithValue("@task", (object?)taskId ?? DBNull.Value);
-            command.Parameters.AddWithValue("@event", eventId);
-            command.Parameters.AddWithValue("@path", fullPath);
-            command.Parameters.AddWithValue("@media", mediaType);
-            command.Parameters.AddWithValue("@hash", (object?)hash ?? DBNull.Value);
-            command.Parameters.AddWithValue("@length", (object?)length ?? DBNull.Value);
-            command.Parameters.AddWithValue("@version", version);
-            command.Parameters.AddWithValue("@created", Format(now));
-            command.Parameters.AddWithValue("@metadata", metadata is null ? DBNull.Value : JsonSerializer.Serialize(metadata, JsonOptions));
-            command.ExecuteNonQuery();
-            TouchContext(connection, transaction, contextId);
+            EnsureContextRow(connection, transaction, draft.ContextId);
+            int version = NextArtifactVersion(connection, transaction, draft.ContextId, draft.FullPath);
+            long eventId = InsertArtifactEvent(connection, transaction, draft, version);
+            InsertArtifactRow(connection, transaction, draft, version, eventId);
+            TouchContext(connection, transaction, draft.ContextId);
             transaction.Commit();
+            return (version, eventId);
         }
+    }
 
-        JsonElement? metadataElement = metadata is null ? null : JsonSerializer.SerializeToElement(metadata, JsonOptions);
-        return new FleetArtifact(id, contextId, taskId, eventId, fullPath, mediaType, hash, length, version, now,
-            exists, MatchesRecordedHash: true, metadataElement);
+    private static int NextArtifactVersion(SqliteConnection connection, SqliteTransaction transaction, string contextId, string path)
+    {
+        using SqliteCommand versionCommand = connection.CreateCommand();
+        versionCommand.Transaction = transaction;
+        versionCommand.CommandText = "SELECT COALESCE(MAX(version), 0) + 1 FROM artifacts WHERE context_id=@context AND path=@path;";
+        versionCommand.Parameters.AddWithValue("@context", contextId);
+        versionCommand.Parameters.AddWithValue("@path", path);
+        return Convert.ToInt32((long)versionCommand.ExecuteScalar()!, System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private static long InsertArtifactEvent(SqliteConnection connection, SqliteTransaction transaction, ArtifactDraft draft, int version)
+    {
+        string kind = draft.Exists ? FleetContextEventKind.ArtifactPublished : FleetContextEventKind.ArtifactDiverged;
+        string payload = JsonSerializer.Serialize(
+            new { artifactId = draft.Id, path = draft.FullPath, sha256 = draft.Sha256, length = draft.Length, exists = draft.Exists, version },
+            JsonOptions);
+        return InsertEvent(connection, transaction,
+            new EventRow(draft.ContextId, kind, draft.RecordedUtc, payload, TaskId: draft.TaskId, Actor: "runner", Agent: "fleet", Pinned: true));
+    }
+
+    private static void InsertArtifactRow(SqliteConnection connection, SqliteTransaction transaction, ArtifactDraft draft, int version, long eventId)
+    {
+        using SqliteCommand command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            INSERT INTO artifacts(id, context_id, task_id, producing_event_id, path, media_type, sha256, length, version, created_utc, metadata_json)
+            VALUES(@id,@context,@task,@event,@path,@media,@hash,@length,@version,@created,@metadata);
+            """;
+        command.Parameters.AddWithValue("@id", draft.Id);
+        command.Parameters.AddWithValue("@context", draft.ContextId);
+        command.Parameters.AddWithValue("@task", (object?)draft.TaskId ?? DBNull.Value);
+        command.Parameters.AddWithValue("@event", eventId);
+        command.Parameters.AddWithValue("@path", draft.FullPath);
+        command.Parameters.AddWithValue("@media", draft.MediaType);
+        command.Parameters.AddWithValue("@hash", (object?)draft.Sha256 ?? DBNull.Value);
+        command.Parameters.AddWithValue("@length", (object?)draft.Length ?? DBNull.Value);
+        command.Parameters.AddWithValue("@version", version);
+        command.Parameters.AddWithValue("@created", Format(draft.RecordedUtc));
+        command.Parameters.AddWithValue("@metadata", draft.Metadata is null ? DBNull.Value : JsonSerializer.Serialize(draft.Metadata, JsonOptions));
+        command.ExecuteNonQuery();
     }
 
     public IReadOnlyList<FleetArtifact> ListArtifacts(string contextId, int limit = 100)
@@ -218,4 +235,17 @@ internal sealed partial class FleetContextStore
             return null;
         }
     }
+
+    /// <summary>A file version about to be recorded: the file as found on disk and the caller's description of it.</summary>
+    private sealed record ArtifactDraft(
+        string Id,
+        string ContextId,
+        string? TaskId,
+        string FullPath,
+        string MediaType,
+        string? Sha256,
+        long? Length,
+        bool Exists,
+        DateTimeOffset RecordedUtc,
+        object? Metadata);
 }

@@ -178,46 +178,55 @@ internal sealed class FleetContextJournal
         {
             ContextAssemblyPreview preview = ContextAssembler.Assemble(
                 Store, new ContextAssemblyRequest(identity.ContextId, identity.TaskId, MaxCharacters: MaxInjectedCharacters, IncludeTranscript: identity.Joined));
-            string? client = ClientContextItem.Describe(identity.ClientContext);
-            if (client is not null)
-            {
-                preview = preview with { Text = string.IsNullOrWhiteSpace(preview.Text) ? client : $"{preview.Text}\n\n{client}" };
-            }
-
-            if (!string.IsNullOrWhiteSpace(stylePrompt))
-            {
-                preview = preview with { Text = string.IsNullOrWhiteSpace(preview.Text) ? stylePrompt : $"{preview.Text}\n\n{stylePrompt}" };
-            }
-
+            preview = preview with { Text = AppendBlock(preview.Text, ClientContextItem.Describe(identity.ClientContext)) };
+            preview = preview with { Text = AppendBlock(preview.Text, stylePrompt) };
             if (string.IsNullOrWhiteSpace(preview.Text))
             {
                 return null;
             }
 
-            // The same block goes out on every model call of a tool loop; record it when it changes.
-            string key = $"{identity.ContextId}|{identity.TaskId}|{node}";
-            string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(preview.Text)));
-            if (!_lastDelivered.TryGetValue(key, out string? last) || last != hash)
-            {
-                _lastDelivered[key] = hash;
-                Store.AppendEvent(
-                    identity.ContextId, FleetContextEventKind.ContextAssembled,
-                    new { node, taskId = identity.TaskId, text = preview.Text, eventIds = preview.EventIds, artifactIds = preview.ArtifactIds, truncated = preview.WasTruncated },
-                    identity.TaskId, actor: "fleet", agent: "context-assembler", node: node);
-            }
-
+            RecordDeliveryIfChanged(identity, node, preview);
             return preview.Text;
         }
         catch (Exception exception)
         {
             _logger.LogWarning(exception, "Could not assemble the durable context for {ContextId}.", identity.ContextId);
-            long? errorEvent = RecordError(null, "context assembly", exception.Message);
-            string warning = "Fleet could not load durable context for this call. Do not assume earlier decisions, checks, or handoffs were included; inspect the current files and ask the user if needed.";
-            string delivered = string.IsNullOrWhiteSpace(stylePrompt) ? warning : $"{warning}\n\n{stylePrompt}";
-            RecordContextAddition(node, delivered, errorEvent is { } id ? [id] : []);
-            return delivered;
+            return FallbackInjection(node, stylePrompt, exception.Message);
         }
     }
+
+    // The same block goes out on every model call of a tool loop, so it is recorded only when it changes.
+    private void RecordDeliveryIfChanged(FleetRequestIdentity identity, string? node, ContextAssemblyPreview preview)
+    {
+        string key = $"{identity.ContextId}|{identity.TaskId}|{node}";
+        string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(preview.Text)));
+        if (_lastDelivered.TryGetValue(key, out string? last) && last == hash)
+        {
+            return;
+        }
+
+        _lastDelivered[key] = hash;
+        Store.AppendEvent(
+            identity.ContextId, FleetContextEventKind.ContextAssembled,
+            new { node, taskId = identity.TaskId, text = preview.Text, eventIds = preview.EventIds, artifactIds = preview.ArtifactIds, truncated = preview.WasTruncated },
+            identity.TaskId, actor: "fleet", agent: "context-assembler", node: node);
+    }
+
+    // Used when the durable context cannot be assembled: the model is told so rather than sent nothing.
+    private string FallbackInjection(string? node, string? stylePrompt, string errorMessage)
+    {
+        long? errorEvent = RecordError(null, "context assembly", errorMessage);
+        string warning = "Fleet could not load durable context for this call. Do not assume earlier decisions, checks, or handoffs were included; inspect the current files and ask the user if needed.";
+        string delivered = AppendBlock(warning, stylePrompt);
+        RecordContextAddition(node, delivered, errorEvent is { } id ? [id] : []);
+        return delivered;
+    }
+
+    // Adds a block after the text, separated by a blank line. A missing or blank block leaves the text as it is.
+    private static string AppendBlock(string text, string? block) =>
+        string.IsNullOrWhiteSpace(block)
+            ? text
+            : string.IsNullOrWhiteSpace(text) ? block : $"{text}\n\n{block}";
 
     private void Try(string what, Action<FleetRequestIdentity> action)
     {

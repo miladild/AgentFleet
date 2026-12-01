@@ -120,8 +120,8 @@ internal sealed partial class FleetContextStore
             command.Parameters.AddWithValue("@created", Format(now));
             command.Parameters.AddWithValue("@state", json);
             command.ExecuteNonQuery();
-            InsertEvent(connection, transaction, contextId, taskId, FleetContextEventKind.Checkpoint, "system", "fleet", null, now,
-                JsonSerializer.Serialize(new { checkpointId = id, sequence, kind }, JsonOptions), pinned: false);
+            InsertEvent(connection, transaction, new EventRow(contextId, FleetContextEventKind.Checkpoint, now,
+                JsonSerializer.Serialize(new { checkpointId = id, sequence, kind }, JsonOptions), TaskId: taskId, Actor: "system", Agent: "fleet"));
             TouchContext(connection, transaction, contextId);
             transaction.Commit();
         }
@@ -178,8 +178,8 @@ internal sealed partial class FleetContextStore
             command.Parameters.AddWithValue("@text", text);
             command.Parameters.AddWithValue("@sources", JsonSerializer.Serialize(sourceEventIds, JsonOptions));
             command.ExecuteNonQuery();
-            InsertEvent(connection, transaction, contextId, null, FleetContextEventKind.Compaction, "system", "fleet", null, now,
-                JsonSerializer.Serialize(new { summaryId = id, startSequence, endSequence, version, sourceEventIds }, JsonOptions), pinned: false);
+            InsertEvent(connection, transaction, new EventRow(contextId, FleetContextEventKind.Compaction, now,
+                JsonSerializer.Serialize(new { summaryId = id, startSequence, endSequence, version, sourceEventIds }, JsonOptions), Actor: "system", Agent: "fleet"));
             transaction.Commit();
         }
 

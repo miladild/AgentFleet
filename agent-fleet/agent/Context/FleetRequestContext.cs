@@ -124,54 +124,7 @@ internal sealed class FleetRequestContext
         try
         {
             using JsonDocument document = await JsonDocument.ParseAsync(request.Body, cancellationToken: cancellationToken);
-            JsonElement root = document.RootElement;
-            if (root.ValueKind != JsonValueKind.Object)
-            {
-                return null;
-            }
-
-            string? contextId = root.TryGetProperty("threadId", out JsonElement thread) && thread.ValueKind == JsonValueKind.String
-                ? thread.GetString()
-                : null;
-            if (!IsValidContextId(contextId))
-            {
-                return null;
-            }
-
-            string? runId = root.TryGetProperty("runId", out JsonElement run) && run.ValueKind == JsonValueKind.String
-                ? run.GetString()
-                : null;
-            string surface = "ag-ui";
-            bool journalOnly = false;
-            bool? planMode = null;
-            if (root.TryGetProperty("forwardedProps", out JsonElement forwarded) && forwarded.ValueKind == JsonValueKind.Object)
-            {
-                if (forwarded.TryGetProperty("fleetSurface", out JsonElement surfaceElement) &&
-                    surfaceElement.ValueKind == JsonValueKind.String &&
-                    !string.IsNullOrWhiteSpace(surfaceElement.GetString()))
-                {
-                    surface = surfaceElement.GetString()!;
-                }
-
-                journalOnly = forwarded.TryGetProperty("fleetTranscript", out JsonElement transcript) &&
-                              transcript.ValueKind == JsonValueKind.String &&
-                              transcript.GetString() == "journal";
-
-                if (forwarded.TryGetProperty("fleetPlanMode", out JsonElement planElement) &&
-                    planElement.ValueKind is JsonValueKind.True or JsonValueKind.False)
-                {
-                    planMode = planElement.GetBoolean();
-                }
-            }
-
-            JsonElement? messages = root.TryGetProperty("messages", out JsonElement messagesElement) &&
-                                    messagesElement.ValueKind == JsonValueKind.Array
-                ? messagesElement.Clone()
-                : null;
-            return new FleetRunRequest(
-                new FleetRequestIdentity(Guid.Parse(contextId!).ToString("D"), runId, surface, Joined: journalOnly, ClientContext: ClientContextItem.Read(root), PlanMode: planMode),
-                messages,
-                journalOnly);
+            return ReadRunRequest(document.RootElement);
         }
         catch (JsonException)
         {
@@ -180,6 +133,51 @@ internal sealed class FleetRequestContext
         finally
         {
             request.Body.Position = 0;
+        }
+    }
+
+    private static FleetRunRequest? ReadRunRequest(JsonElement root)
+    {
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        string? contextId = ContextText.String(root, "threadId");
+        if (!IsValidContextId(contextId))
+        {
+            return null;
+        }
+
+        ForwardedRunOptions options = ForwardedRunOptions.Read(root);
+        JsonElement? messages = root.TryGetProperty("messages", out JsonElement messagesElement) &&
+                                messagesElement.ValueKind == JsonValueKind.Array
+            ? messagesElement.Clone()
+            : null;
+        return new FleetRunRequest(
+            new FleetRequestIdentity(Guid.Parse(contextId!).ToString("D"), ContextText.String(root, "runId"), options.Surface,
+                Joined: options.JournalOnly, ClientContext: ClientContextItem.Read(root), PlanMode: options.PlanMode),
+            messages,
+            options.JournalOnly);
+    }
+
+    /// <summary>The options a client sends in forwardedProps. Each one takes its default when the client leaves it out.</summary>
+    private sealed record ForwardedRunOptions(string Surface, bool JournalOnly, bool? PlanMode)
+    {
+        private const string DefaultSurface = "ag-ui";
+
+        public static ForwardedRunOptions Read(JsonElement root)
+        {
+            if (!root.TryGetProperty("forwardedProps", out JsonElement forwarded) || forwarded.ValueKind != JsonValueKind.Object)
+            {
+                return new ForwardedRunOptions(DefaultSurface, JournalOnly: false, PlanMode: null);
+            }
+
+            string? surface = ContextText.String(forwarded, "fleetSurface");
+            return new ForwardedRunOptions(
+                string.IsNullOrWhiteSpace(surface) ? DefaultSurface : surface,
+                JournalOnly: ContextText.String(forwarded, "fleetTranscript") == "journal",
+                PlanMode: ContextText.Bool(forwarded, "fleetPlanMode"));
         }
     }
 

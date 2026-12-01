@@ -35,22 +35,7 @@ internal static class ContextRetention
         bool shrink = false)
     {
         long before = store.Storage().Bytes;
-        var chats = new List<ContextCleanupItem>();
-        int keptForPlans = 0;
-        if (olderThanDays is int days && days > 0)
-        {
-            foreach (FleetContextSummary context in store.ContextsIdleSince(now.AddDays(-days)))
-            {
-                if (unfinishedPlanContexts.Contains(context.Id))
-                {
-                    keptForPlans++;
-                    continue;
-                }
-
-                chats.Add(new ContextCleanupItem(context.Id, context.Title, context.UpdatedAtUtc, context.MessageCount));
-            }
-        }
-
+        (List<ContextCleanupItem> chats, int keptForPlans) = SelectIdleChats(store, olderThanDays, unfinishedPlanContexts, now);
         if (dryRun)
         {
             return new ContextCleanupResult(true, olderThanDays, chats, keptForPlans, 0, before, before);
@@ -68,6 +53,32 @@ internal static class ContextRetention
         }
 
         return new ContextCleanupResult(false, olderThanDays, chats, keptForPlans, trimmed, before, store.Storage().Bytes);
+    }
+
+    // Chats with nothing new for the retention period. One an unfinished plan still runs in is counted, not returned.
+    private static (List<ContextCleanupItem> Chats, int KeptForPlans) SelectIdleChats(
+        FleetContextStore store,
+        int? olderThanDays,
+        IReadOnlySet<string> unfinishedPlanContexts,
+        DateTimeOffset now)
+    {
+        var chats = new List<ContextCleanupItem>();
+        int keptForPlans = 0;
+        if (olderThanDays is int days && days > 0)
+        {
+            foreach (FleetContextSummary context in store.ContextsIdleSince(now.AddDays(-days)))
+            {
+                if (unfinishedPlanContexts.Contains(context.Id))
+                {
+                    keptForPlans++;
+                    continue;
+                }
+
+                chats.Add(new ContextCleanupItem(context.Id, context.Title, context.UpdatedAtUtc, context.MessageCount));
+            }
+        }
+
+        return (chats, keptForPlans);
     }
 }
 

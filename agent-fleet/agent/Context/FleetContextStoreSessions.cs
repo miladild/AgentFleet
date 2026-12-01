@@ -142,28 +142,7 @@ internal sealed partial class FleetContextStore
         {
             try
             {
-                using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
-                JsonElement root = document.RootElement;
-                string? id = root.TryGetProperty("id", out JsonElement idElement) ? idElement.GetString() : null;
-                if (!FleetRequestContext.IsValidContextId(id) || !root.TryGetProperty("messages", out JsonElement messages))
-                {
-                    continue;
-                }
-
-                if (IsMigrated(id!))
-                {
-                    continue;
-                }
-
-                MarkMigrated(id!);
-                if (GetContext(id!) is not null)
-                {
-                    // The journal already has this chat (created since the file was written): keep it.
-                    continue;
-                }
-
-                string? title = root.TryGetProperty("title", out JsonElement titleElement) ? titleElement.GetString() : null;
-                UpsertMessages(id!, title, messages, "legacy-json");
+                ImportLegacySession(path);
             }
             catch (Exception exception) when (exception is JsonException or IOException or SqliteException)
             {
@@ -171,5 +150,31 @@ internal sealed partial class FleetContextStore
                 // not prevent the durable store from starting.
             }
         }
+    }
+
+    private void ImportLegacySession(string path)
+    {
+        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
+        JsonElement root = document.RootElement;
+        string? id = root.TryGetProperty("id", out JsonElement idElement) ? idElement.GetString() : null;
+        if (!FleetRequestContext.IsValidContextId(id) || !root.TryGetProperty("messages", out JsonElement messages))
+        {
+            return;
+        }
+
+        if (IsMigrated(id!))
+        {
+            return;
+        }
+
+        MarkMigrated(id!);
+        if (GetContext(id!) is not null)
+        {
+            // The journal already has this chat (created since the file was written): keep it.
+            return;
+        }
+
+        string? title = root.TryGetProperty("title", out JsonElement titleElement) ? titleElement.GetString() : null;
+        UpsertMessages(id!, title, messages, "legacy-json");
     }
 }
