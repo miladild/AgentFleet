@@ -97,7 +97,7 @@ internal sealed partial class PlanTools
                 identity.ContextId,
                 FleetContextEventKind.PlanTransition,
                 new { planId = plan.Id, to = PlanStatus.AwaitingApproval, note = $"Plan proposed: {plan.Title} ({plan.Steps.Count} steps)" },
-                FleetPlanContext.PlanTaskId(plan.Id), actor: "assistant", agent: "fleet");
+                new FleetEventAttribution(FleetPlanContext.PlanTaskId(plan.Id), Actor: "assistant", Agent: "fleet"));
             return linked;
         }
         catch (Exception)

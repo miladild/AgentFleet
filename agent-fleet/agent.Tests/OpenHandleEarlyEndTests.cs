@@ -215,7 +215,7 @@ public sealed class OpenHandleEarlyEndTests : IDisposable
             "setTimeout(() => {}, 60000);\n");
         var clock = Stopwatch.StartNew();
 
-        string result = await HubShellTools.RunCommandAsync($"node {script}", _folder, _options, NullLogger.Instance, default,
+        string result = await HubShellTools.RunCommandAsync($"node {script}", _folder, new HubShellSettings(_options, NullLogger.Instance), default,
             stopWhenLine: OpenHandlePreload.IsMarkerLine);
 
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), $"the run took {clock.Elapsed.TotalSeconds:0.0} s");

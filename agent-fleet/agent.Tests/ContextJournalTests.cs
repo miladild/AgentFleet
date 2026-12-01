@@ -430,7 +430,7 @@ public sealed class ContextContinuityTests : ContextTestBase
             Journal.RecordDecision("Use tabs", null);
         }
 
-        Store.AppendEvent(id, FleetContextEventKind.Decision, new { text = "Never touch the billing module", category = "constraint" }, actor: "user", pinned: true);
+        Store.AppendEvent(id, FleetContextEventKind.Decision, new { text = "Never touch the billing module", category = "constraint" }, new FleetEventAttribution(Actor: "user", Pinned: true));
 
         string text = ContextAssembler.Assemble(Store, new ContextAssemblyRequest(id)).Text;
 
@@ -485,8 +485,8 @@ public sealed class ContextContinuityTests : ContextTestBase
     public void A_step_is_told_about_its_own_failed_checks_not_the_ones_earlier_steps_already_got_past()
     {
         string id = NewContextId();
-        Store.AppendEvent(id, FleetContextEventKind.Verification, new { command = "check one", passed = false, output = "old failure of step one" }, "task-1");
-        Store.AppendEvent(id, FleetContextEventKind.Verification, new { command = "check two", passed = false, output = "failure of step two" }, "task-2");
+        Store.AppendEvent(id, FleetContextEventKind.Verification, new { command = "check one", passed = false, output = "old failure of step one" }, new FleetEventAttribution("task-1"));
+        Store.AppendEvent(id, FleetContextEventKind.Verification, new { command = "check two", passed = false, output = "failure of step two" }, new FleetEventAttribution("task-2"));
 
         string forTwo = ContextAssembler.Assemble(Store, new ContextAssemblyRequest(id, "task-2")).Text;
         string forChat = ContextAssembler.Assemble(Store, new ContextAssemblyRequest(id)).Text;

@@ -82,8 +82,9 @@ internal static class SandboxEndpoints
             return Results.BadRequest(new { error = "The ssh port must be between 1 and 65535." });
         }
 
+        var login = new SshPasswordLogin(request.Host.Trim(), port, request.User.Trim(), request.Password);
         return Results.Json(await SandboxSetup.InstallKeyAsync(
-            request.Host.Trim(), port, request.User.Trim(), request.Password,
+            login,
             string.IsNullOrWhiteSpace(request.KeyPath) ? SandboxSetup.DefaultKeyPath() : request.KeyPath.Trim(),
             string.IsNullOrWhiteSpace(request.HostKey) ? null : request.HostKey.Trim(),
             cancellationToken));

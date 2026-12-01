@@ -194,7 +194,7 @@ internal static class SessionEndpoints
                 id,
                 FleetContextEventKind.Decision,
                 new { text = ContextText.Clip(request.Text, 600), reason = string.IsNullOrWhiteSpace(request.Reason) ? null : ContextText.Clip(request.Reason, 400), category },
-                actor: "user", agent: "api", pinned: true);
+                new FleetEventAttribution(Actor: "user", Agent: "api", Pinned: true));
             return Results.Json(new { eventId });
         });
     }
@@ -220,7 +220,7 @@ internal static class SessionEndpoints
                 id,
                 FleetContextEventKind.Feedback,
                 new { rating = request.Rating, messageId = ContextText.Clip(request.MessageId ?? string.Empty, 100), excerpt = ContextText.Clip(request.Excerpt ?? string.Empty, 300) },
-                actor: "user", agent: "web-ui", node: node);
+                new FleetEventAttribution(Actor: "user", Agent: "web-ui", Node: node));
             app.Logger.LogInformation("Feedback {Rating} on an answer from {Node}.", request.Rating, node ?? "an unknown machine");
             return Results.Json(new { eventId, node });
         });

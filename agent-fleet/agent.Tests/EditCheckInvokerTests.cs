@@ -33,8 +33,7 @@ public sealed class EditCheckInvokerTests : ContextTestBase
         var validator = new FakeValidator(code => new DiagramCheck(true, true, code, null));
         Func<string, string?, CancellationToken, Task<string>> checkCommand = (_, _, _) => Task.FromResult(Passing);
         var tools = new PlanTools(plans, validator, checkCommand);
-        return new FleetFunctionInvoker(Journal, PlanModeOff(), plans, new SwappableNameSet(PlanGate.BuiltInReadOnlyTools), tools,
-            NullLogger.Instance, 25);
+        return new FleetFunctionInvoker(Journal, NullLogger.Instance, new FleetPlanCallPolicy(PlanModeOff(), plans, new SwappableNameSet(PlanGate.BuiltInReadOnlyTools), tools, 25));
     }
 
     private sealed class ScriptedModel(int editRounds) : IChatClient

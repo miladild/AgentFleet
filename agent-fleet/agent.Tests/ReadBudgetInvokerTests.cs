@@ -24,8 +24,7 @@ public sealed class ReadBudgetInvokerTests : ContextTestBase
         Directory.CreateDirectory(plansDir);
         var plans = TestPlanStores.Open(plansDir);
         var tools = new PlanTools(plans, new FakeValidator(code => new DiagramCheck(true, true, code, null)), (_, _, _) => Task.FromResult("ok"));
-        return new FleetFunctionInvoker(Journal, new FleetPlanModeService(configStore, RequestContext), plans,
-            new SwappableNameSet(PlanGate.BuiltInReadOnlyTools), tools, NullLogger.Instance, 25, harness: harness);
+        return new FleetFunctionInvoker(Journal, NullLogger.Instance, new FleetPlanCallPolicy(new FleetPlanModeService(configStore, RequestContext), plans, new SwappableNameSet(PlanGate.BuiltInReadOnlyTools), tools, 25), harness: harness);
     }
 
     /// <summary>Makes the scripted tool calls one per request, then answers.</summary>

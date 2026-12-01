@@ -65,7 +65,7 @@ public sealed class FleetHarnessTests : ContextTestBase
         Func<string, string?, CancellationToken, Task<string>> checkCommand = (command, _, _) =>
             Task.FromResult("Exit code: 0\n--- stdout ---\nok");
         var tools = new PlanTools(plans, validator, checkCommand);
-        return new FleetFunctionInvoker(Journal, PlanMode(planMode), plans, new SwappableNameSet(PlanGate.BuiltInReadOnlyTools), tools, NullLogger.Instance, rounds);
+        return new FleetFunctionInvoker(Journal, NullLogger.Instance, new FleetPlanCallPolicy(PlanMode(planMode), plans, new SwappableNameSet(PlanGate.BuiltInReadOnlyTools), tools, rounds));
     }
 
     [Fact]

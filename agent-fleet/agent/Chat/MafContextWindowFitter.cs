@@ -57,7 +57,7 @@ internal sealed class MafContextWindowFitter : IContextWindowFitter
 
         try
         {
-            FitSetup setup = PrepareFit(messages, options, budgetTokens, scale, full, cancellationToken);
+            FitSetup setup = PrepareFit(messages, options, new FitBudget(budgetTokens, scale), full, cancellationToken);
             List<ChatMessage> result = await ShortenToRoomAsync(setup);
 
             // Return the same instance if nothing was removed.
@@ -70,7 +70,7 @@ internal sealed class MafContextWindowFitter : IContextWindowFitter
         }
         catch (Exception ex) when (!(ex is OperationCanceledException))
         {
-            return await FallBackToClassicAsync(ex, messages, options, budgetTokens, scale, cancellationToken);
+            return await FallBackToClassicAsync(ex, messages, options, new FitBudget(budgetTokens, scale), cancellationToken);
         }
     }
 
@@ -81,11 +81,12 @@ internal sealed class MafContextWindowFitter : IContextWindowFitter
     private static FitSetup PrepareFit(
         IReadOnlyList<ChatMessage> messages,
         ChatOptions? options,
-        int budgetTokens,
-        double scale,
+        FitBudget budget,
         int full,
         CancellationToken cancellationToken)
     {
+        int budgetTokens = budget.BudgetTokens;
+        double scale = budget.Scale;
         int headCount = CountHeadMessages(messages);
         List<ChatMessage> head = new(messages.Take(headCount));
 
@@ -229,8 +230,7 @@ internal sealed class MafContextWindowFitter : IContextWindowFitter
         Exception ex,
         IReadOnlyList<ChatMessage> messages,
         ChatOptions? options,
-        int budgetTokens,
-        double scale,
+        FitBudget budget,
         CancellationToken cancellationToken)
     {
         // MAF is experimental; if it throws, fall back to classic.
@@ -240,7 +240,7 @@ internal sealed class MafContextWindowFitter : IContextWindowFitter
             _logger.LogWarning(ex, "MAF compaction failed; falling back to classic policy.");
         }
 
-        return await ClassicContextWindowFitter.Instance.FitAsync(messages, options, budgetTokens, scale, cancellationToken);
+        return await ClassicContextWindowFitter.Instance.FitAsync(messages, options, budget.BudgetTokens, budget.Scale, cancellationToken);
     }
 
     /// <summary>

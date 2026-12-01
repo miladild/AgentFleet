@@ -8,14 +8,9 @@ namespace AgentFleet;
 /// </summary>
 internal sealed partial class FleetSetupService(
     FleetConfigStore configStore,
-    FleetOptions fleetOptions,
-    FleetHealthMonitor healthMonitor,
+    FleetSetupProbes probes,
     SandboxHolder sandbox,
-    IHttpClientFactory httpClientFactory,
-    FleetPlanStore? planStore = null,
-    FitProbeService? fitProbes = null,
-    ModelRegressionNotifier? modelRegressionNotifier = null,
-    WeeklyFitProbeService? weeklyFitProbe = null)
+    FleetSetupModelSources modelSources)
 {
     public const string Ok = "ok";
     public const string Warn = "warn";
@@ -37,7 +32,7 @@ internal sealed partial class FleetSetupService(
         Task<SetupCheck?> sandboxCheck = SandboxCheckAsync(cancellationToken);
 
         (bool up, string? version) = await localOllama;
-        bool anyLocal = fleetOptions.Nodes.Any(node => IsLocal(node.OpenAiEndpoint));
+        bool anyLocal = probes.Fleet.Nodes.Any(node => IsLocal(node.OpenAiEndpoint));
         var checks = new List<SetupCheck> { OllamaCheck(up, version, anyLocal, hub.OsFamily) };
         checks.AddRange(NodeChecks(await nodes, up, hub));
         checks.AddRange(await TriageDiskAndSandboxChecksAsync(config, hardware, sandboxCheck, cancellationToken));
@@ -47,7 +42,7 @@ internal sealed partial class FleetSetupService(
         checks.AddRange(await ModelChecksAsync(nowUtc, cancellationToken));
 
         NodeHealthSnapshot? fallback = (await nodes).FirstOrDefault(snapshot =>
-            fleetOptions.TryGetNode(snapshot.Name, out FleetNodeDefinition? node) && node.Fallback);
+            probes.Fleet.TryGetNode(snapshot.Name, out FleetNodeDefinition? node) && node.Fallback);
 
         return new SetupReport(
             configStore.Seeded,
@@ -82,25 +77,25 @@ internal sealed partial class FleetSetupService(
 
     /// <summary>Asks every configured machine for its health at once, forcing a fresh probe.</summary>
     private Task<IReadOnlyList<NodeHealthSnapshot>> ProbeNodesAsync(CancellationToken cancellationToken) =>
-        Task.WhenAll(fleetOptions.Nodes.Select(node =>
-            healthMonitor.GetNodeAsync(node.Name, cancellationToken, forceProbe: true))).ContinueWith(
+        Task.WhenAll(probes.Fleet.Nodes.Select(node =>
+            probes.Health.GetNodeAsync(node.Name, cancellationToken, forceProbe: true))).ContinueWith(
             task => (IReadOnlyList<NodeHealthSnapshot>)task.Result, cancellationToken, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
 
     /// <summary>The checks about model quality: this week against last week, stale measurements, and the weekly fit probe.</summary>
     private async Task<List<SetupCheck>> ModelChecksAsync(DateTimeOffset nowUtc, CancellationToken cancellationToken)
     {
-        IReadOnlyList<PlanRecord> plans = planStore?.ListRecords() ?? [];
+        IReadOnlyList<PlanRecord> plans = modelSources.PlanStore?.ListRecords() ?? [];
         ModelScorecardsResult currentResults = ModelScorecards.Build(plans, nowUtc.AddDays(-7), nowUtc);
         ModelScorecardsResult previousResults = ModelScorecards.Build(plans, nowUtc.AddDays(-14), nowUtc.AddDays(-7));
         IReadOnlyList<ModelRegression> regressions = ModelResults.FindRegressions(currentResults, previousResults);
         string[] staleMeasurements = await StaleMeasurementsAsync(cancellationToken);
-        if (modelRegressionNotifier is not null)
+        if (modelSources.RegressionNotifier is not null)
         {
-            await modelRegressionNotifier.NotifyOnceAsync(regressions, nowUtc);
+            await modelSources.RegressionNotifier.NotifyOnceAsync(regressions, nowUtc);
         }
 
         var checks = new List<SetupCheck> { ModelResults.Check(regressions, staleMeasurements, nowUtc) };
-        if (weeklyFitProbe?.Check() is { } weeklyFit)
+        if (modelSources.WeeklyFitProbe?.Check() is { } weeklyFit)
         {
             checks.Add(weeklyFit);
         }
@@ -111,14 +106,14 @@ internal sealed partial class FleetSetupService(
     /// <summary>The machines whose latest fit measurement is out of date, as "node (model)" labels.</summary>
     private async Task<string[]> StaleMeasurementsAsync(CancellationToken cancellationToken)
     {
-        if (fitProbes is null)
+        if (modelSources.FitProbes is null)
         {
             return [];
         }
 
-        return (await Task.WhenAll(fleetOptions.Nodes.Select(async node =>
+        return (await Task.WhenAll(probes.Fleet.Nodes.Select(async node =>
         {
-            FitProbeLatestResult? latest = await fitProbes.LatestAsync(node.Name, cancellationToken);
+            FitProbeLatestResult? latest = await modelSources.FitProbes.LatestAsync(node.Name, cancellationToken);
             return latest?.Stale == true ? $"{node.Name} ({latest.Model})" : null;
         }))).OfType<string>().ToArray();
     }
@@ -149,7 +144,7 @@ internal sealed partial class FleetSetupService(
         timeout.CancelAfter(TimeSpan.FromSeconds(3));
         try
         {
-            HttpClient client = httpClientFactory.CreateClient(FleetHealthMonitor.HttpClientName);
+            HttpClient client = probes.HttpClients.CreateClient(FleetHealthMonitor.HttpClientName);
             using HttpResponseMessage response = await client.GetAsync("http://127.0.0.1:11434/api/version", timeout.Token);
             if (!response.IsSuccessStatusCode)
             {
@@ -190,7 +185,7 @@ internal sealed partial class FleetSetupService(
         timeout.CancelAfter(TimeSpan.FromSeconds(5));
         try
         {
-            HttpClient client = httpClientFactory.CreateClient(FleetHealthMonitor.HttpClientName);
+            HttpClient client = probes.HttpClients.CreateClient(FleetHealthMonitor.HttpClientName);
             using HttpResponseMessage response = await client.GetAsync(OllamaAddress.Endpoint(root, "api/tags"), timeout.Token);
             if (!response.IsSuccessStatusCode)
             {

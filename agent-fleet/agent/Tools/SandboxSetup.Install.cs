@@ -11,7 +11,7 @@ internal static partial class SandboxSetup
     /// never stored or logged.
     /// </summary>
     public static async Task<KeyInstallResult> InstallKeyAsync(
-        string host, int port, string user, string password, string keyPath, string? expectedHostKey, CancellationToken cancellationToken)
+        SshPasswordLogin login, string keyPath, string? expectedHostKey, CancellationToken cancellationToken)
     {
         SshKeyInfo key = ReadKey(keyPath);
         if (key.PublicKey is null)
@@ -19,15 +19,15 @@ internal static partial class SandboxSetup
             return new KeyInstallResult(false, key.Problem ?? $"There is no key at {key.Path} yet. Create one first.", null);
         }
 
-        return await InstallPublicKeyOverPasswordAsync(host, port, user, password, key.PublicKey, expectedHostKey, cancellationToken);
+        return await InstallPublicKeyOverPasswordAsync(login, key.PublicKey, expectedHostKey, cancellationToken);
     }
 
     // One password connection that adds the key and is closed again; every failure is reported as a result, not thrown.
     private static async Task<KeyInstallResult> InstallPublicKeyOverPasswordAsync(
-        string host, int port, string user, string password, string publicKey, string? expectedHostKey, CancellationToken cancellationToken)
+        SshPasswordLogin login, string publicKey, string? expectedHostKey, CancellationToken cancellationToken)
     {
         string? seen = null;
-        using var client = new SshClient(PasswordConnection(host, port, user, password));
+        using var client = new SshClient(PasswordConnection(login.Host, login.Port, login.User, login.Password));
         SandboxSsh.Guard(client, expectedHostKey, fingerprint => seen = fingerprint);
         try
         {
@@ -44,11 +44,11 @@ internal static partial class SandboxSetup
         }
         catch (SshAuthenticationException)
         {
-            return new KeyInstallResult(false, $"{host} did not accept that password for {user}. Some machines only allow keys; then add the public key by hand.", seen);
+            return new KeyInstallResult(false, $"{login.Host} did not accept that password for {login.User}. Some machines only allow keys; then add the public key by hand.", seen);
         }
         catch (Exception exception) when (exception is SshException or System.Net.Sockets.SocketException or TimeoutException)
         {
-            return new KeyInstallResult(false, ConnectProblem(host, port, exception), seen);
+            return new KeyInstallResult(false, ConnectProblem(login.Host, login.Port, exception), seen);
         }
         finally
         {
@@ -58,7 +58,7 @@ internal static partial class SandboxSetup
             }
         }
 
-        return new KeyInstallResult(true, $"The fleet's key is now on {host} for {user}. Press Test to check Docker there.", seen);
+        return new KeyInstallResult(true, $"The fleet's key is now on {login.Host} for {login.User}. Press Test to check Docker there.", seen);
     }
 
     private static Renci.SshNet.ConnectionInfo PasswordConnection(string host, int port, string user, string password)

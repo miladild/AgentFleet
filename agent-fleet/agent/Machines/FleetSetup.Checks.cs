@@ -7,7 +7,7 @@ internal sealed partial class FleetSetupService
     {
         foreach (NodeHealthSnapshot snapshot in snapshots)
         {
-            if (fleetOptions.TryGetNode(snapshot.Name, out FleetNodeDefinition? node))
+            if (probes.Fleet.TryGetNode(snapshot.Name, out FleetNodeDefinition? node))
             {
                 yield return NodeCheck(node, snapshot, localOllamaUp, hub);
             }
@@ -132,7 +132,7 @@ internal sealed partial class FleetSetupService
 
     private async Task<SetupCheck?> TriageCheckAsync(FleetConfig config, CancellationToken cancellationToken)
     {
-        if (config.Nodes.Count(node => !node.Vision) < 2 || fleetOptions.Nodes.FirstOrDefault(node => node.Fallback) is not { } fallback)
+        if (config.Nodes.Count(node => !node.Vision) < 2 || probes.Fleet.Nodes.FirstOrDefault(node => node.Fallback) is not { } fallback)
         {
             return null;
         }

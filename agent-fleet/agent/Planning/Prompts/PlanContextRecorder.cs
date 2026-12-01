@@ -91,7 +91,7 @@ internal sealed partial class PlanContextRecorder
                     attempt,
                     output = ContextText.Clip(output, 1200)
                 },
-                FleetPlanContext.StepTaskId(plan.Id, step.Id), actor: "runner", agent: "plan-runner", node: node);
+                new FleetEventAttribution(FleetPlanContext.StepTaskId(plan.Id, step.Id), Actor: "runner", Agent: "plan-runner", Node: node));
         }
         catch (Exception exception)
         {
@@ -108,7 +108,7 @@ internal sealed partial class PlanContextRecorder
             _store.UpsertTask(contextId, FleetPlanContext.PlanTaskId(plan.Id), "plan", PlanStatus.Blocked, plan.Title);
             Transition(contextId, plan, step, PlanStatus.Blocked, reason);
             _store.AppendEvent(contextId, FleetContextEventKind.Error, new { message = reason },
-                FleetPlanContext.StepTaskId(plan.Id, step.Id), actor: "runner", agent: "plan-runner");
+                new FleetEventAttribution(FleetPlanContext.StepTaskId(plan.Id, step.Id), Actor: "runner", Agent: "plan-runner"));
             _store.SaveCheckpoint(contextId, FleetPlanContext.PlanTaskId(plan.Id), "plan-blocked", State(_plans.Get(plan.Id) ?? plan));
         });
 
@@ -125,8 +125,8 @@ internal sealed partial class PlanContextRecorder
             contextId,
             FleetContextEventKind.PlanTransition,
             new { planId = plan.Id, stepId = step?.Id, to, note = ContextText.Clip(note, 400) },
-            step is null ? FleetPlanContext.PlanTaskId(plan.Id) : FleetPlanContext.StepTaskId(plan.Id, step.Id),
-            actor: "runner", agent: "plan-runner");
+            new FleetEventAttribution(step is null ? FleetPlanContext.PlanTaskId(plan.Id) : FleetPlanContext.StepTaskId(plan.Id, step.Id),
+            Actor: "runner", Agent: "plan-runner"));
 
     private static object State(PlanRecord plan) => new
     {

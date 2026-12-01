@@ -38,8 +38,8 @@ public sealed class FleetFunctionInvokerTests : ContextTestBase
         Func<string, string?, CancellationToken, Task<string>> checkCommand = (command, _, _) =>
             Task.FromResult("Exit code: 0\n--- stdout ---\nok");
         var tools = new PlanTools(plans, validator, checkCommand);
-        return new FleetFunctionInvoker(Journal, PlanMode(planMode), plans, new SwappableNameSet(readOnly ?? PlanGate.BuiltInReadOnlyTools), tools, NullLogger.Instance, rounds,
-            approvals, () => approvalLevel);
+        return new FleetFunctionInvoker(Journal, NullLogger.Instance, new FleetPlanCallPolicy(PlanMode(planMode), plans, new SwappableNameSet(readOnly ?? PlanGate.BuiltInReadOnlyTools), tools, rounds),
+            approvals is null ? null : new ChatApprovalPolicy(approvals, () => approvalLevel));
     }
 
     private sealed class ScriptedModel(Func<int, FunctionCallContent?> call) : IChatClient

@@ -11,28 +11,25 @@ internal static partial class ProjectTools
     /// trying out a local server the user is building or any REST API.
     /// </summary>
     public static async Task<string> HttpRequestAsync(
-        string url,
-        string? method,
-        string? headers,
-        string? body,
+        HttpToolRequest call,
         IHttpClientFactory httpClientFactory,
         ILogger logger,
         CancellationToken cancellationToken)
     {
-        if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) || uri.Scheme is not ("http" or "https"))
+        if (!Uri.TryCreate(call.Url, UriKind.Absolute, out Uri? uri) || uri.Scheme is not ("http" or "https"))
         {
             return "Error: url must be an absolute http or https address.";
         }
 
-        var httpMethod = new HttpMethod(string.IsNullOrWhiteSpace(method) ? "GET" : method.Trim().ToUpperInvariant());
+        var httpMethod = new HttpMethod(string.IsNullOrWhiteSpace(call.Method) ? "GET" : call.Method.Trim().ToUpperInvariant());
         using var request = new HttpRequestMessage(httpMethod, uri);
-        string? headerError = ApplyHeaders(request, headers, out string? contentType);
+        string? headerError = ApplyHeaders(request, call.Headers, out string? contentType);
         if (headerError is not null)
         {
             return headerError;
         }
 
-        ApplyBody(request, body, contentType);
+        ApplyBody(request, call.Body, contentType);
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
         try
         {

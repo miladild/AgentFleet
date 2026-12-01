@@ -41,7 +41,7 @@ internal sealed class FleetContextJournal
         _requestContext.SetActualNode(node);
         Try("route", identity => Store.AppendEvent(
             identity.ContextId, FleetContextEventKind.Route, new { node, tier, phase, reason, surface = identity.Surface },
-            identity.TaskId, actor: "router", agent: "fleet", node: node));
+            new FleetEventAttribution(identity.TaskId, Actor: "router", Agent: "fleet", Node: node)));
     }
 
     public void RecordAssistantOutput(string? node, string text, int toolCalls) =>
@@ -56,7 +56,7 @@ internal sealed class FleetContextJournal
                 identity.ContextId,
                 FleetContextEventKind.AssistantOutput,
                 new { text = Clip(text, MaxAssistantCharacters), length = text.Length, toolCalls, node },
-                identity.TaskId, actor: "assistant", agent: "fleet", node: node);
+                new FleetEventAttribution(identity.TaskId, Actor: "assistant", Agent: "fleet", Node: node));
         });
 
     public long? RecordError(string? node, string source, string message, string? partialOutput = null)
@@ -73,7 +73,7 @@ internal sealed class FleetContextJournal
                 identity.ContextId,
                 FleetContextEventKind.Error,
                 new { source, message = Clip(message, 1200), partialOutput = Clip(partialOutput, 1200) },
-                identity.TaskId, actor: "fleet", agent: "fleet-router", node: node);
+                new FleetEventAttribution(identity.TaskId, Actor: "fleet", Agent: "fleet-router", Node: node));
         }
         catch (Exception exception)
         {
@@ -97,7 +97,7 @@ internal sealed class FleetContextJournal
                 truncated = false,
                 supplemental = true
             },
-            identity.TaskId, actor: "fleet", agent: "context-assembler", node: node));
+            new FleetEventAttribution(identity.TaskId, Actor: "fleet", Agent: "context-assembler", Node: node)));
 
     /// <summary>A tool call that the backend ran, with what it was given and what came back.</summary>
     public void RecordToolExecution(string? callId, string name, string argumentsJson, string result, bool isError) =>
@@ -107,7 +107,7 @@ internal sealed class FleetContextJournal
             Store.AppendEvent(
                 identity.ContextId, FleetContextEventKind.ToolCall,
                 new { callId = id, name, arguments = Clip(argumentsJson, MaxToolArgumentCharacters) },
-                identity.TaskId, actor: "assistant", agent: "fleet");
+                new FleetEventAttribution(identity.TaskId, Actor: "assistant", Agent: "fleet"));
             Store.AppendEvent(
                 identity.ContextId, FleetContextEventKind.ToolResult,
                 new
@@ -119,14 +119,14 @@ internal sealed class FleetContextJournal
                     sha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(result))).ToLowerInvariant(),
                     isError
                 },
-                identity.TaskId, actor: "tool", agent: "fleet");
+                new FleetEventAttribution(identity.TaskId, Actor: "tool", Agent: "fleet"));
             if (isError)
             {
                 Store.AppendEvent(
                     identity.ContextId,
                     FleetContextEventKind.Error,
                     new { source = "tool", tool = name, message = Clip(result, MaxToolResultCharacters) },
-                    identity.TaskId, actor: "tool", agent: "fleet");
+                    new FleetEventAttribution(identity.TaskId, Actor: "tool", Agent: "fleet"));
             }
         });
 
@@ -153,7 +153,7 @@ internal sealed class FleetContextJournal
             return Store.AppendEvent(
                 identity.ContextId, FleetContextEventKind.Decision,
                 new { text = Clip(text, 600), reason = string.IsNullOrWhiteSpace(reason) ? null : Clip(reason, 400), category },
-                identity.TaskId, actor: "assistant", agent: "fleet", pinned: true);
+                new FleetEventAttribution(identity.TaskId, Actor: "assistant", Agent: "fleet", Pinned: true));
         }
         catch (Exception exception)
         {
@@ -209,7 +209,7 @@ internal sealed class FleetContextJournal
         Store.AppendEvent(
             identity.ContextId, FleetContextEventKind.ContextAssembled,
             new { node, taskId = identity.TaskId, text = preview.Text, eventIds = preview.EventIds, artifactIds = preview.ArtifactIds, truncated = preview.WasTruncated },
-            identity.TaskId, actor: "fleet", agent: "context-assembler", node: node);
+            new FleetEventAttribution(identity.TaskId, Actor: "fleet", Agent: "context-assembler", Node: node));
     }
 
     // Used when the durable context cannot be assembled: the model is told so rather than sent nothing.

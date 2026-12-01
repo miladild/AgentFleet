@@ -9,11 +9,11 @@ internal sealed partial class FleetFunctionInvoker
     // A run with the preload that ended because something stayed open after its tests is explained once: the stuck-step guard's own
     // note follows from the second one, and says the rest.
     private static object? ExplainOpenHandle(
-        FunctionInvocationContext context, string toolName, bool fromRunner, object? result, bool killed, bool watchedForStuck, StuckDecision stuck)
+        FunctionInvocationContext context, string toolName, bool fromRunner, object? result, CommandRunOutcome run)
     {
         if (fromRunner && toolName == "run_command" && OpenHandlePreload.IsLoadedBy(ArgumentText(context.Arguments, "command")) &&
-            result?.ToString() is { } openText && (!watchedForStuck || stuck.Repeats <= 1) &&
-            OutcomeClassifier.OfRunnerResult(PlanTools.ExitCodeOf(openText), killed, openText) == OutcomeClass.OpenHandle)
+            result?.ToString() is { } openText && (!run.WatchedForStuck || run.Stuck.Repeats <= 1) &&
+            OutcomeClassifier.OfRunnerResult(PlanTools.ExitCodeOf(openText), run.Killed, openText) == OutcomeClass.OpenHandle)
         {
             return $"{openText}\n\n[HARNESS] {OpenHandlePreload.Explanation(OpenHandlePreload.ResourceFrom(openText))}";
         }
@@ -25,7 +25,7 @@ internal sealed partial class FleetFunctionInvoker
     private async Task<object?> RemoveTestRunLeftoversAsync(
         (string Folder, IReadOnlyList<string>? Before, IReadOnlyList<string> Planned) started, object? result, CancellationToken cancellationToken)
     {
-        LeftoverRemoval removal = await planTools.RemoveTestRunLeftoversAsync(started.Folder, started.Before, started.Planned, cancellationToken);
+        LeftoverRemoval removal = await plan.PlanTools.RemoveTestRunLeftoversAsync(started.Folder, started.Before, started.Planned, cancellationToken);
         if (removal.Skipped is { } skippedReason)
         {
             toolLoopLogger.LogWarning("A worker's test run left files that were not removed: {Reason}", skippedReason);
@@ -82,8 +82,8 @@ internal sealed partial class FleetFunctionInvoker
             context.Terminate = true;
         }
 
-        // Iteration counts from 0: this ends the attempt after planStepToolRounds rounds of tool calls.
-        if (fromRunner && context.Iteration >= planStepToolRounds - 1)
+        // Iteration counts from 0: this ends the attempt after plan.StepToolRounds rounds of tool calls.
+        if (fromRunner && context.Iteration >= plan.StepToolRounds - 1)
         {
             context.Terminate = true;
         }
@@ -113,7 +113,7 @@ internal sealed partial class FleetFunctionInvoker
         HarnessOptions limits = harness ?? DefaultHarness;
         // Only a write to the step's own files starts the count again: a model that writes scratch scripts to try things is still looking.
         bool worked = !ToolLoopGuard.IsError(result?.ToString() ?? string.Empty) &&
-            (!StepToolActivity.IsEdit(toolName) || planTools.RunningStepScope(context.Messages) is not { } scope ||
+            (!StepToolActivity.IsEdit(toolName) || plan.PlanTools.RunningStepScope(context.Messages) is not { } scope ||
              FileGuard.WritesDeclaredFile(toolName, context.Arguments, scope.WorkingDirectory, scope.DeclaredPaths));
         int reads = round.CountRead(toolName, worked);
         if (reads >= limits.EndAfterReads)
@@ -138,7 +138,7 @@ internal sealed partial class FleetFunctionInvoker
     // The model is told how many rounds are left in the last few, so it can leave the project in a working state.
     private object? AddRoundsLeftNote(FunctionInvocationContext context, bool fromRunner, object? result)
     {
-        int roundsLeft = planStepToolRounds - (context.Iteration + 1);
+        int roundsLeft = plan.StepToolRounds - (context.Iteration + 1);
         if (fromRunner && roundsLeft is >= 1 and <= ToolLoopGuard.RoundBudgetWarnAt)
         {
             result = ToolLoopGuard.WithRoundBudget(result, roundsLeft);

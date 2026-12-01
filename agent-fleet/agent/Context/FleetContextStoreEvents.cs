@@ -6,25 +6,18 @@ namespace AgentFleet;
 // Appending, reading, searching and pinning a context's events, and counting the feedback given on them.
 internal sealed partial class FleetContextStore
 {
-    public long AppendEvent(
-        string contextId,
-        string kind,
-        object? payload,
-        string? taskId = null,
-        string? actor = null,
-        string? agent = null,
-        string? node = null,
-        bool pinned = false)
+    public long AppendEvent(string contextId, string kind, object? payload, FleetEventAttribution? attribution = null)
     {
         ValidateContextId(contextId);
         string json = payload is JsonElement element ? element.GetRawText() : JsonSerializer.Serialize(payload, JsonOptions);
+        FleetEventAttribution who = attribution ?? new FleetEventAttribution();
         lock (_writeLock)
         {
             using SqliteConnection connection = OpenConnection();
             using SqliteTransaction transaction = connection.BeginTransaction();
             EnsureContextRow(connection, transaction, contextId);
             long id = InsertEvent(connection, transaction,
-                new EventRow(contextId, kind, DateTimeOffset.UtcNow, json, taskId, actor, agent, node, pinned));
+                new EventRow(contextId, kind, DateTimeOffset.UtcNow, json, who.TaskId, who.Actor, who.Agent, who.Node, who.Pinned));
             TouchContext(connection, transaction, contextId);
             transaction.Commit();
             return id;

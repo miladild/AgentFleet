@@ -29,7 +29,7 @@ internal static partial class BuiltInTools
             async (string url, string? method = null, [Description("Optional, one \"Name: value\" per line")] string? headers = null, string? body = null, CancellationToken cancellationToken = default) =>
                 WorkerWorkspaceContext.Current is not null
                     ? "Error: http_request originates on the hub and is unavailable during worker plan steps. Use run_command for requests from the selected worker."
-                    : await ProjectTools.HttpRequestAsync(url, method, headers, body, httpClientFactory, webLogger, cancellationToken),
+                    : await ProjectTools.HttpRequestAsync(new HttpToolRequest(url, method, headers, body), httpClientFactory, webLogger, cancellationToken),
             name: "http_request",
             description: toolDescriptions["http_request"]);
         return new Dictionary<string, AITool>(StringComparer.Ordinal)

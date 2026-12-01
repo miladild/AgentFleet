@@ -32,8 +32,7 @@ public sealed class OpenHandleInvokerTests : ContextTestBase
         Directory.CreateDirectory(plansDir);
         var plans = TestPlanStores.Open(plansDir);
         var tools = new PlanTools(plans, new FakeValidator(code => new DiagramCheck(true, true, code, null)), (_, _, _) => Task.FromResult("ok"));
-        return new FleetFunctionInvoker(Journal, new FleetPlanModeService(configStore, RequestContext), plans,
-            new SwappableNameSet(PlanGate.BuiltInReadOnlyTools), tools, NullLogger.Instance, 25);
+        return new FleetFunctionInvoker(Journal, NullLogger.Instance, new FleetPlanCallPolicy(new FleetPlanModeService(configStore, RequestContext), plans, new SwappableNameSet(PlanGate.BuiltInReadOnlyTools), tools, 25));
     }
 
     private sealed class ScriptedModel(params string[] commands) : IChatClient

@@ -10,14 +10,9 @@ namespace AgentFleet;
 /// </summary>
 internal sealed partial class FleetFunctionInvoker(
     FleetContextJournal journal,
-    FleetPlanModeService planModeService,
-    FleetPlanStore planStore,
-    SwappableNameSet readOnlyTools,
-    PlanTools planTools,
     ILogger toolLoopLogger,
-    int planStepToolRounds,
-    ChatApprovals? chatApprovals = null,
-    Func<string>? chatApprovalsOn = null,
+    FleetPlanCallPolicy plan,
+    ChatApprovalPolicy? chatApprovals = null,
     HarnessOptions? harness = null)
 {
     internal static readonly IReadOnlySet<string> RiskyTools = new HashSet<string>(StringComparer.Ordinal)
@@ -77,7 +72,7 @@ internal sealed partial class FleetFunctionInvoker(
         }
 
         // A conversation with no plan marker still gets the protection: nothing it could name makes a protected file writable.
-        (string? WorkingDirectory, IReadOnlyList<string> DeclaredPaths)? scope = planTools.RunningStepScope(context.Messages);
+        (string? WorkingDirectory, IReadOnlyList<string> DeclaredPaths)? scope = plan.PlanTools.RunningStepScope(context.Messages);
         return FileGuard.FileToolDenial(toolName, context.Arguments, scope?.WorkingDirectory, scope?.DeclaredPaths ?? []);
     }
 
@@ -92,12 +87,12 @@ internal sealed partial class FleetFunctionInvoker(
             return null;
         }
 
-        if (planTools.RunningStepScope(context.Messages) is not { } scope || scope.WorkingDirectory is not { } folder)
+        if (plan.PlanTools.RunningStepScope(context.Messages) is not { } scope || scope.WorkingDirectory is not { } folder)
         {
             return null;
         }
 
-        return (folder, await planTools.UntrackedFilesAsync(folder, cancellationToken), scope.DeclaredPaths);
+        return (folder, await plan.PlanTools.UntrackedFilesAsync(folder, cancellationToken), scope.DeclaredPaths);
     }
 
     private async ValueTask<(object? Result, string Outcome)> InvokeCoreAsync(FunctionInvocationContext context, CancellationToken cancellationToken)
@@ -173,7 +168,7 @@ internal sealed partial class FleetFunctionInvoker(
         (object? result, bool killed) = await RunToolAsync(context, fromRunner, checks.WorkerCommand, checks.WatchedForStuck, cancellationToken);
         StuckDecision stuck = checks.WatchedForStuck ? StuckDecisionFor(checks.StuckGuard!, result?.ToString() ?? string.Empty, killed) : default;
 
-        result = ExplainOpenHandle(context, toolName, fromRunner, result, killed, checks.WatchedForStuck, stuck);
+        result = ExplainOpenHandle(context, toolName, fromRunner, result, new CommandRunOutcome(killed, checks.WatchedForStuck, stuck));
 
         if (testRun is { } started)
         {

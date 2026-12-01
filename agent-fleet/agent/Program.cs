@@ -134,8 +134,9 @@ var readOnlyTools = new SwappableNameSet(PlanGate.BuiltInReadOnlyTools);
 // node when they are down; a worker plan scope disables that cross-machine fallback so
 // a model and its workspace tools cannot silently split across machines. Vision nodes
 // also have no fallback: no text node can see images, so surface a clear error instead.
-var routerBuilder = new FleetRouterBuilder(fleetOptions, healthMonitor, modeService, planModeService, planStore,
-    readOnlyTools, activityLog, contextJournal, contextFitter, defaultContextLength, loggerFactory, testFirstMode);
+var routerBuilder = new FleetRouterBuilder(fleetOptions,
+    new FleetRouterDependencies(healthMonitor, modeService, planModeService, planStore, readOnlyTools, activityLog),
+    contextJournal, new FleetNodeClientDefaults(contextFitter, defaultContextLength, loggerFactory), testFirstMode);
 
 var router = new ReloadableRouter(routerBuilder.Build, fleetConfigStore.Current);
 SwappableChatClient fleetClient = router.Client;
@@ -210,8 +211,9 @@ var editCheckSettings = EditCheckSettings.Parse(builder.Configuration["FLEET_PLA
 
 // The switches of the repair-loop hardening (FLEET_HARNESS_*): each part is on unless a setting turns it off, and a run's log names them.
 var harnessOptions = HarnessOptions.FromSettings(name => builder.Configuration[name]);
-var invoker = new FleetFunctionInvoker(contextJournal, planModeService, planStore, readOnlyTools, planTools, toolLoopLogger, planSettings.PlanStepToolRounds,
-    chatApprovals, () => fleetConfigStore.Current.ChatApprovalSettings.Mode!, harnessOptions);
+var invoker = new FleetFunctionInvoker(contextJournal, toolLoopLogger,
+    new FleetPlanCallPolicy(planModeService, planStore, readOnlyTools, planTools, planSettings.PlanStepToolRounds),
+    new ChatApprovalPolicy(chatApprovals, () => fleetConfigStore.Current.ChatApprovalSettings.Mode!), harnessOptions);
 IChatClient agentClient = FleetHarness.BuildAgentClient(fleetClient, toolRegistry, contextJournal, planModeService, invoker, loggerFactory,
     string.Equals(builder.Configuration["FLEET_CHAT_RECOVERY_NOTE"], "on", StringComparison.OrdinalIgnoreCase));
 
@@ -314,8 +316,9 @@ var modelRegressionNotifier = webhookNotifier is null
 var weeklyFitProbe = new WeeklyFitProbeService(fitProbeService, fleetConfigStore, fleetOptions, planStore, httpClientFactory,
     TimeProvider.System, webhookNotifier, loggerFactory.CreateLogger("AgentFleet.WeeklyFitProbe"));
 app.Lifetime.ApplicationStarted.Register(() => _ = weeklyFitProbe.StartAsync(app.Lifetime.ApplicationStopping));
-var setupService = new FleetSetupService(fleetConfigStore, fleetOptions, healthMonitor, sandbox, httpClientFactory,
-    planStore, fitProbeService, modelRegressionNotifier, weeklyFitProbe);
+var setupService = new FleetSetupService(fleetConfigStore,
+    new FleetSetupProbes(fleetOptions, healthMonitor, httpClientFactory), sandbox,
+    new FleetSetupModelSources(planStore, fitProbeService, modelRegressionNotifier, weeklyFitProbe));
 
 // Benchmark batches imported by hand (see BenchResults.cs). They sit in the same lab folder as the fit history.
 BenchResultStore benchResults = new(fitProbeService.LabDirectory);

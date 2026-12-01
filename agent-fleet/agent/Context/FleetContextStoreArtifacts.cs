@@ -180,7 +180,7 @@ internal sealed partial class FleetContextStore
                         exists = artifact.Exists,
                         sha256 = currentHash
                     },
-                    taskId, actor: "runner", agent: "fleet", pinned: true);
+                    new FleetEventAttribution(taskId, Actor: "runner", Agent: "fleet", Pinned: true));
             }
         }
 

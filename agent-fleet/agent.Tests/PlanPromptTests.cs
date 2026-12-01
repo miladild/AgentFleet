@@ -344,7 +344,7 @@ public sealed class PlanPromptTests : PlanTestBase
         var options = HubShellOptions.Load(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
 
         string result = await HubShellTools.RunCommandAsync(
-            "echo one && echo two", null, options, NullLogger.Instance, default);
+            "echo one && echo two", null, new HubShellSettings(options, NullLogger.Instance), default);
 
         Assert.Contains("Exit code: 0", result);
         Assert.Contains("one", result);
@@ -359,7 +359,7 @@ public sealed class PlanPromptTests : PlanTestBase
         File.WriteAllText(file, "✖ Juneteenth 2026\n✔ pre-market\n", new System.Text.UTF8Encoding(false));
 
         string result = await HubShellTools.RunCommandAsync(
-            OperatingSystem.IsWindows() ? $"type \"{file}\"" : $"cat \"{file}\"", null, options, NullLogger.Instance, default);
+            OperatingSystem.IsWindows() ? $"type \"{file}\"" : $"cat \"{file}\"", null, new HubShellSettings(options, NullLogger.Instance), default);
 
         Assert.Contains("✖ Juneteenth 2026", result);
         Assert.Contains("✔ pre-market", result);

@@ -70,10 +70,10 @@ internal sealed partial class FleetFunctionInvoker
             return null;
 
         PlanGateResult gate = PlanGate.Evaluate(
-            planModeService.Effective,
+            plan.PlanModeService.Effective,
             context.Messages as IReadOnlyList<ChatMessage> ?? context.Messages.ToList(),
-            planStore);
-        if (gate.Phase == PlanPhase.Off || PlanGate.IsAllowed(gate.Phase, toolName, readOnlyTools))
+            plan.PlanStore);
+        if (gate.Phase == PlanPhase.Off || PlanGate.IsAllowed(gate.Phase, toolName, plan.ReadOnlyTools))
             return null;
 
         string refusal = PlanGate.BlockedMessage(toolName);
@@ -98,7 +98,7 @@ internal sealed partial class FleetFunctionInvoker
     {
         if (fromRunner && toolName == "run_command" &&
             string.IsNullOrWhiteSpace(context.Arguments.TryGetValue("workingDirectory", out object? folder) ? folder?.ToString() : null) &&
-            planTools.StepWorkingDirectory(context.Messages) is { } stepFolder)
+            plan.PlanTools.StepWorkingDirectory(context.Messages) is { } stepFolder)
         {
             context.Arguments["workingDirectory"] = stepFolder;
         }
@@ -135,10 +135,10 @@ internal sealed partial class FleetFunctionInvoker
     private async Task<(object? Result, string Outcome)?> CheckApprovalAsync(
         FunctionInvocationContext context, string toolName, bool fromRunner, CancellationToken cancellationToken)
     {
-        if (!fromRunner && chatApprovals is not null && ShouldAsk(chatApprovalsOn?.Invoke() ?? "off", toolName) &&
-            !readOnlyTools.Contains(toolName) && !IsFleetBookkeeping(toolName))
+        if (!fromRunner && chatApprovals is { } approvals && ShouldAsk(approvals.ModeOf?.Invoke() ?? "off", toolName) &&
+            !plan.ReadOnlyTools.Contains(toolName) && !IsFleetBookkeeping(toolName))
         {
-            ApprovalDecision decision = await chatApprovals.RequestAsync(
+            ApprovalDecision decision = await approvals.Approvals.RequestAsync(
                 journal.Current?.ContextId ?? string.Empty, toolName, SerializeArguments(context), cancellationToken);
             if (decision != ApprovalDecision.Approved)
             {

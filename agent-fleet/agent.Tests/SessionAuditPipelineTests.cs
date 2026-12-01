@@ -115,8 +115,7 @@ public sealed class SessionAuditPipelineTests : ContextTestBase
         var plans = new FleetPlanStore(configuration);
         var planTools = new PlanTools(plans, new FakeValidator(code => new DiagramCheck(true, true, code, null)),
             (_, _, _) => Task.FromResult("Exit code: 0\n--- stdout ---\nok"));
-        var invoker = new FleetFunctionInvoker(Journal, new FleetPlanModeService(configStore, RequestContext), plans,
-            new SwappableNameSet(PlanGate.BuiltInReadOnlyTools), planTools, NullLogger.Instance, 25);
+        var invoker = new FleetFunctionInvoker(Journal, NullLogger.Instance, new FleetPlanCallPolicy(new FleetPlanModeService(configStore, RequestContext), plans, new SwappableNameSet(PlanGate.BuiltInReadOnlyTools), planTools, 25));
         IChatClient client = FleetHarness.BuildAgentClient(router, registry, Journal,
             new FleetPlanModeService(configStore, RequestContext), invoker, NullLoggerFactory.Instance, recoveryNoteEnabled);
 

@@ -51,7 +51,7 @@ public sealed class ContextRetentionTests : ContextTestBase
     public void A_chat_idle_longer_than_the_limit_is_deleted_with_its_record_and_a_recent_one_is_kept()
     {
         string old = Chat("an old question");
-        Store.AppendEvent(old, FleetContextEventKind.Decision, new { text = "use tabs" }, actor: "user", pinned: true);
+        Store.AppendEvent(old, FleetContextEventKind.Decision, new { text = "use tabs" }, new FleetEventAttribution(Actor: "user", Pinned: true));
         string recent = Chat("a recent question");
         Age(old, 40);
         Age(recent, 3);

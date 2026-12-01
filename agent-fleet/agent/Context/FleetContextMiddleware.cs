@@ -69,7 +69,7 @@ internal static class FleetContextMiddleware
                 id,
                 FleetContextEventKind.RunInput,
                 new { runId = run.Identity.RunId, surface = run.Identity.Surface, messageCount = run.Messages?.GetArrayLength() ?? 0 },
-                actor: "client", agent: run.Identity.Surface);
+                new FleetEventAttribution(Actor: "client", Agent: run.Identity.Surface));
         }
         catch (Exception exception)
         {

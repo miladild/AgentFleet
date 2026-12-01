@@ -20,8 +20,7 @@ public sealed class FleetInvokerLeftoversTests : ContextTestBase
             """);
         var configStore = new FleetConfigStore(new ConfigurationBuilder().AddInMemoryCollection(
             new Dictionary<string, string?> { ["FLEET_CONFIG_PATH"] = configPath }).Build());
-        return new FleetFunctionInvoker(Journal, new FleetPlanModeService(configStore, RequestContext), plans,
-            new SwappableNameSet(PlanGate.BuiltInReadOnlyTools), tools, NullLogger.Instance, 25);
+        return new FleetFunctionInvoker(Journal, NullLogger.Instance, new FleetPlanCallPolicy(new FleetPlanModeService(configStore, RequestContext), plans, new SwappableNameSet(PlanGate.BuiltInReadOnlyTools), tools, 25));
     }
 
     // Calls one tool with the arguments of each scripted call in turn, then answers.

@@ -6,22 +6,15 @@ namespace AgentFleet;
 // client on the fallback machine, and the route table the router chooses from.
 internal sealed class FleetRouterBuilder(
     FleetOptions fleetOptions,
-    FleetHealthMonitor healthMonitor,
-    FleetModeService modeService,
-    FleetPlanModeService planModeService,
-    FleetPlanStore planStore,
-    SwappableNameSet readOnlyTools,
-    FleetActivityLog activityLog,
+    FleetRouterDependencies dependencies,
     FleetContextJournal contextJournal,
-    IContextWindowFitter contextFitter,
-    int defaultContextLength,
-    ILoggerFactory loggerFactory,
+    FleetNodeClientDefaults nodeClients,
     TestFirstMode testFirstMode)
 {
     public FleetRoutingChatClient Build(FleetConfig config)
     {
         IReadOnlyList<FleetNodeDefinition> nodes = fleetOptions.ReplaceNodes(config);
-        healthMonitor.Forget();
+        dependencies.HealthMonitor.Forget();
         FleetNodeDefinition fallbackNode = nodes.Single(node => node.Fallback);
 
         IChatClient fallbackClient = BuildNodeClient(fallbackNode, fallback: null);
@@ -38,13 +31,13 @@ internal sealed class FleetRouterBuilder(
             triageClient,
             routeTargets,
             new FleetRouterServices(
-                healthMonitor,
-                modeService,
-                planModeService,
-                planStore,
-                readOnlyTools,
-                activityLog,
-                loggerFactory.CreateLogger("AgentFleet.Router")),
+                dependencies.HealthMonitor,
+                dependencies.ModeService,
+                dependencies.PlanModeService,
+                dependencies.PlanStore,
+                dependencies.ReadOnlyTools,
+                dependencies.ActivityLog,
+                nodeClients.LoggerFactory.CreateLogger("AgentFleet.Router")),
             contextJournal, testFirst: testFirstMode);
     }
 
@@ -56,15 +49,15 @@ internal sealed class FleetRouterBuilder(
                     node.OpenAiEndpoint,
                     node.Model,
                     node.Api,
-                    node.ContextLength ?? defaultContextLength,
+                    node.ContextLength ?? nodeClients.DefaultContextLength,
                     fleetOptions.NetworkTimeout,
                     node.Thinking,
-                    Fitter: contextFitter,
+                    Fitter: nodeClients.ContextFitter,
                     NodeName: node.Name),
-                loggerFactory.CreateLogger($"AgentFleet.Node.{node.Name}")), loggerFactory),
+                nodeClients.LoggerFactory.CreateLogger($"AgentFleet.Node.{node.Name}")), nodeClients.LoggerFactory),
             node,
-            healthMonitor,
-            loggerFactory.CreateLogger($"AgentFleet.Node.{node.Name}"),
+            dependencies.HealthMonitor,
+            nodeClients.LoggerFactory.CreateLogger($"AgentFleet.Node.{node.Name}"),
             fallback,
             contextJournal);
 
@@ -72,8 +65,8 @@ internal sealed class FleetRouterBuilder(
     private IChatClient BuildTriageClient(FleetConfig config, FleetNodeDefinition fallbackNode) =>
         new ResilientChatClient(
             FleetTelemetry.Instrument(OllamaNodeClient.Create(new OllamaNodeConnection(fallbackNode.OpenAiEndpoint, config.TriageModel, fallbackNode.Api, OllamaNodeClient.TriageContextLength,
-                fleetOptions.NetworkTimeout, NodeName: fallbackNode.Name), loggerFactory.CreateLogger("AgentFleet.Triage")), loggerFactory),
+                fleetOptions.NetworkTimeout, NodeName: fallbackNode.Name), nodeClients.LoggerFactory.CreateLogger("AgentFleet.Triage")), nodeClients.LoggerFactory),
             fallbackNode,
-            healthMonitor,
-            loggerFactory.CreateLogger("AgentFleet.Triage"));
+            dependencies.HealthMonitor,
+            nodeClients.LoggerFactory.CreateLogger("AgentFleet.Triage"));
 }

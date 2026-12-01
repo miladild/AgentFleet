@@ -26,7 +26,7 @@ internal static class HubShellTools
         HubShellOptions options,
         ILogger logger,
         CancellationToken cancellationToken) =>
-        ExecuteAsync("git", arguments, null, repositoryPath, options, logger, cancellationToken);
+        ExecuteAsync(new HubShellCommand("git", arguments, null, repositoryPath), new HubShellSettings(options, logger), cancellationToken);
 
     // The hub's own shell: cmd.exe on Windows, /bin/sh elsewhere. The command string goes to
     // the shell as one argument, so pipes, redirects and && behave as the user would expect.
@@ -37,29 +37,24 @@ internal static class HubShellTools
     public static Task<string> RunCommandAsync(
         string command,
         string? workingDirectory,
-        HubShellOptions options,
-        ILogger logger,
+        HubShellSettings settings,
         CancellationToken cancellationToken,
         Func<string, bool>? stopWhenLine = null) =>
         OperatingSystem.IsWindows()
-            ? ExecuteAsync("cmd.exe", $"/c {command}", null, workingDirectory, options, logger, cancellationToken, stopWhenLine)
-            : ExecuteAsync("/bin/sh", null, ["-c", command], workingDirectory, options, logger, cancellationToken, stopWhenLine);
+            ? ExecuteAsync(new HubShellCommand("cmd.exe", $"/c {command}", null, workingDirectory), settings, cancellationToken, stopWhenLine)
+            : ExecuteAsync(new HubShellCommand("/bin/sh", null, ["-c", command], workingDirectory), settings, cancellationToken, stopWhenLine);
 
     private static async Task<string> ExecuteAsync(
-        string fileName,
-        string? arguments,
-        IReadOnlyList<string>? argumentList,
-        string? workingDirectory,
-        HubShellOptions options,
-        ILogger logger,
+        HubShellCommand command,
+        HubShellSettings settings,
         CancellationToken cancellationToken,
         Func<string, bool>? stopWhenLine = null)
     {
-        using var process = new Process { StartInfo = CreateStartInfo(fileName, arguments, argumentList, workingDirectory), EnableRaisingEvents = true };
+        using var process = new Process { StartInfo = CreateStartInfo(command), EnableRaisingEvents = true };
         var run = new CommandRun(process, new StringBuilder(), new StringBuilder(), new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
         AttachOutputCollectors(process, run.Stdout, run.Stderr, stopWhenLine, run.StopLineSeen);
 
-        string? startError = TryStartProcess(process, fileName);
+        string? startError = TryStartProcess(process, command.FileName);
         if (startError is not null)
         {
             return startError;
@@ -67,7 +62,7 @@ internal static class HubShellTools
 
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
-        return await WaitForResultAsync(run, fileName, arguments, argumentList, options, logger, cancellationToken, stopWhenLine);
+        return await WaitForResultAsync(run, command, settings, cancellationToken, stopWhenLine);
     }
 
     // A started process with the buffers its output is collected into, and the signal that its stop line was printed.
@@ -75,16 +70,13 @@ internal static class HubShellTools
 
     private static async Task<string> WaitForResultAsync(
         CommandRun run,
-        string fileName,
-        string? arguments,
-        IReadOnlyList<string>? argumentList,
-        HubShellOptions options,
-        ILogger logger,
+        HubShellCommand command,
+        HubShellSettings settings,
         CancellationToken cancellationToken,
         Func<string, bool>? stopWhenLine)
     {
         using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeoutSource.CancelAfter(options.ExecutionTimeout);
+        timeoutSource.CancelAfter(settings.Options.ExecutionTimeout);
 
         bool endedEarly;
         try
@@ -93,11 +85,11 @@ internal static class HubShellTools
         }
         catch (OperationCanceledException) when (timeoutSource.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
-            return KillAndReportTimeout(run.Process, fileName, arguments, argumentList, options, logger, run.Stdout, run.Stderr);
+            return KillAndReportTimeout(run.Process, command, settings, run.Stdout, run.Stderr);
         }
 
         return endedEarly
-            ? await EndEarlyAsync(run, fileName, arguments, argumentList, logger)
+            ? await EndEarlyAsync(run, command, settings)
             : CompletedResult(run.Process, run.Stdout, run.Stderr);
     }
 
@@ -113,25 +105,20 @@ internal static class HubShellTools
         return endedEarly;
     }
 
-    private static async Task<string> EndEarlyAsync(
-        CommandRun run,
-        string fileName,
-        string? arguments,
-        IReadOnlyList<string>? argumentList,
-        ILogger logger)
+    private static async Task<string> EndEarlyAsync(CommandRun run, HubShellCommand command, HubShellSettings settings)
     {
-        logger.LogInformation("Command '{FileName} {Arguments}' showed its stop line; ending it.",
-            fileName, DescribeArguments(arguments, argumentList));
+        settings.Logger.LogInformation("Command '{FileName} {Arguments}' showed its stop line; ending it.",
+            command.FileName, command.DescribeArguments());
         await EndProcessTreeAsync(run.Process);
         return EndedEarlyResult(run.Stdout, run.Stderr);
     }
 
-    private static ProcessStartInfo CreateStartInfo(string fileName, string? arguments, IReadOnlyList<string>? argumentList, string? workingDirectory)
+    private static ProcessStartInfo CreateStartInfo(HubShellCommand command)
     {
         var startInfo = new ProcessStartInfo
         {
-            FileName = fileName,
-            WorkingDirectory = string.IsNullOrWhiteSpace(workingDirectory) ? Environment.CurrentDirectory : workingDirectory,
+            FileName = command.FileName,
+            WorkingDirectory = string.IsNullOrWhiteSpace(command.WorkingDirectory) ? Environment.CurrentDirectory : command.WorkingDirectory,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             // Node, npm, git and dotnet write UTF-8; read with the console's code page, node's test marks came back
@@ -141,16 +128,16 @@ internal static class HubShellTools
             UseShellExecute = false,
             CreateNoWindow = true,
         };
-        if (argumentList is not null)
+        if (command.ArgumentList is not null)
         {
-            foreach (string argument in argumentList)
+            foreach (string argument in command.ArgumentList)
             {
                 startInfo.ArgumentList.Add(argument);
             }
         }
         else
         {
-            startInfo.Arguments = arguments ?? string.Empty;
+            startInfo.Arguments = command.Arguments ?? string.Empty;
         }
 
         return startInfo;
@@ -222,18 +209,16 @@ internal static class HubShellTools
 
     private static string KillAndReportTimeout(
         Process process,
-        string fileName,
-        string? arguments,
-        IReadOnlyList<string>? argumentList,
-        HubShellOptions options,
-        ILogger logger,
+        HubShellCommand command,
+        HubShellSettings settings,
         StringBuilder stdout,
         StringBuilder stderr)
     {
-        logger.LogWarning("Command '{FileName} {Arguments}' exceeded {Timeout}s; killing it.",
-            fileName, DescribeArguments(arguments, argumentList), options.ExecutionTimeout.TotalSeconds);
+        double timeoutSeconds = settings.Options.ExecutionTimeout.TotalSeconds;
+        settings.Logger.LogWarning("Command '{FileName} {Arguments}' exceeded {Timeout}s; killing it.",
+            command.FileName, command.DescribeArguments(), timeoutSeconds);
         TryKill(process);
-        return $"Error: command exceeded the {options.ExecutionTimeout.TotalSeconds}s timeout and was killed.\n" +
+        return $"Error: command exceeded the {timeoutSeconds}s timeout and was killed.\n" +
                $"--- partial stdout ---\n{stdout}\n--- partial stderr ---\n{stderr}";
     }
 
@@ -258,9 +243,6 @@ internal static class HubShellTools
 
         return result;
     }
-
-    private static string DescribeArguments(string? arguments, IReadOnlyList<string>? argumentList) =>
-        arguments ?? string.Join(' ', argumentList ?? []);
 
     // What a command that was ended because it showed its stop line returns: its output so far, laid out like the text for a command
     // killed at the time limit but with a first line of its own, so it is never read as a time limit.

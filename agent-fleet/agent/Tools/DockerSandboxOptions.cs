@@ -21,25 +21,11 @@ internal enum SandboxMode
 /// </summary>
 internal sealed class DockerSandboxOptions
 {
-    private DockerSandboxOptions(
-        SandboxMode mode,
-        string summary,
-        string host,
-        int port,
-        string user,
-        string keyPath,
-        bool useSudo,
-        TimeSpan executionTimeout,
-        string? hostKey = null)
+    private DockerSandboxOptions(SandboxMode mode, string summary, SandboxSshTarget ssh, TimeSpan executionTimeout)
     {
-        HostKey = hostKey;
         Mode = mode;
         Summary = summary;
-        Host = host;
-        Port = port;
-        User = user;
-        KeyPath = keyPath;
-        UseSudo = useSudo;
+        Ssh = ssh;
         ExecutionTimeout = executionTimeout;
     }
 
@@ -48,20 +34,23 @@ internal sealed class DockerSandboxOptions
     /// <summary>One line for the startup log: what was chosen and why.</summary>
     public string Summary { get; }
 
-    public string Host { get; }
+    /// <summary>The ssh machine's settings; empty unless the mode is ssh.</summary>
+    public SandboxSshTarget Ssh { get; }
 
-    public int Port { get; }
+    public string Host => Ssh.Host;
 
-    public string User { get; }
+    public int Port => Ssh.Port;
 
-    public string KeyPath { get; }
+    public string User => Ssh.User;
 
-    public bool UseSudo { get; }
+    public string KeyPath => Ssh.KeyPath;
+
+    public bool UseSudo => Ssh.UseSudo;
 
     public TimeSpan ExecutionTimeout { get; }
 
     /// <summary>The ssh machine's remembered host key fingerprint; null accepts any (see FleetSandboxConfig.HostKey).</summary>
-    public string? HostKey { get; }
+    public string? HostKey => Ssh.HostKey;
 
     /// <param name="dockerOnPath">Seam for tests; defaults to looking for a docker executable on PATH.</param>
     public static DockerSandboxOptions Resolve(
@@ -90,7 +79,7 @@ internal sealed class DockerSandboxOptions
 
         if (mode == SandboxMode.Local)
         {
-            return new DockerSandboxOptions(mode, $"local Docker ({reason})", string.Empty, 0, string.Empty, string.Empty, false, timeout);
+            return new DockerSandboxOptions(mode, $"local Docker ({reason})", SandboxSshTarget.NotUsed, timeout);
         }
 
         if (host is null)
@@ -100,8 +89,8 @@ internal sealed class DockerSandboxOptions
         }
 
         (int port, string user, string keyPath, bool useSudo) = ResolveSshSettings(config, configuration);
-        return new DockerSandboxOptions(
-            mode, $"Docker over ssh to {user}@{host}:{port} ({reason})", host, port, user, keyPath, useSudo, timeout, Clean(config?.HostKey));
+        var target = new SandboxSshTarget(host, port, user, keyPath, useSudo, Clean(config?.HostKey));
+        return new DockerSandboxOptions(mode, $"Docker over ssh to {user}@{host}:{port} ({reason})", target, timeout);
     }
 
     // Picks the mode from the requested setting and the configured host. A null mode means the sandbox is switched off, for the reason returned.
@@ -157,7 +146,7 @@ internal sealed class DockerSandboxOptions
     }
 
     private static DockerSandboxOptions Off(string reason, TimeSpan timeout) =>
-        new(SandboxMode.Off, $"off ({reason})", string.Empty, 0, string.Empty, string.Empty, false, timeout);
+        new(SandboxMode.Off, $"off ({reason})", SandboxSshTarget.NotUsed, timeout);
 
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
