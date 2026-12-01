@@ -2,38 +2,12 @@ using System.Text.Json;
 
 namespace AgentFleet;
 
-/// <summary>What a weekly measurement found worse than the one before. It stays open until a later weekly run finds no regression.</summary>
-internal sealed record WeeklyFitRegression(string Model, DateTimeOffset Since, string Summary);
-
-/// <summary>An open regression as the status endpoint shows it.</summary>
-internal sealed record WeeklyFitRegressionView(DateTimeOffset Since, string Summary);
-
-internal sealed record WeeklyFitNodeStatus(string Name, string Model, DateTimeOffset? LastMeasuredUtc, WeeklyFitRegressionView? Regression);
-
-/// <summary>The weekly measurement's settings, when its next window opens, when it last completed, and each machine it covers.</summary>
-internal sealed record WeeklyFitStatus(
-    bool Enabled,
-    string DayOfWeek,
-    int StartHour,
-    int Hours,
-    DateTimeOffset? NextWindowStartUtc,
-    DateTimeOffset? LastRunUtc,
-    IReadOnlyList<WeeklyFitNodeStatus> Nodes);
-
-/// <summary>A regression that is new. It is sent once, and not again while the same regression stays open.</summary>
-internal sealed record WeeklyFitNotice(string Node, string Model, string Summary, DateTimeOffset SinceUtc);
-
-internal interface IWeeklyFitNoticeSender
-{
-    Task SendAsync(WeeklyFitNotice notice);
-}
-
 /// <summary>
 /// Measures the worker machines' context fit once a week, inside the window the config sets, and says so when a machine's
 /// fit got worse since its previous measurement. Each measurement goes through FitProbeService, one at a time. The hub is
 /// never measured here, and no new measurement starts once the window has closed.
 /// </summary>
-internal sealed class WeeklyFitProbeService : BackgroundService
+internal sealed partial class WeeklyFitProbeService : BackgroundService
 {
     internal static readonly TimeSpan Interval = TimeSpan.FromMinutes(10);
 
@@ -189,149 +163,6 @@ internal sealed class WeeklyFitProbeService : BackgroundService
         return status.Enabled ? WeeklyFitCheck.Build(status.Nodes, status.LastRunUtc) : null;
     }
 
-    private void OnFitFinished(FitProbeJobSnapshot job)
-    {
-        try
-        {
-            lock (_gate)
-            {
-                if (!_weeklyJobs.Remove(job.Id))
-                {
-                    return;
-                }
-
-                // The notice is started under the gate, so a status read never shows a regression ahead of its notice.
-                // The webhook call itself runs in the background.
-                WeeklyFitNotice? notice = Record(job);
-                SaveState();
-                if (notice is not null)
-                {
-                    _ = SendNoticeAsync(notice);
-                }
-            }
-        }
-        catch (Exception exception)
-        {
-            _logger.LogWarning(exception, "The weekly fit measurement of {Node} could not be compared with the one before.", job.Node);
-        }
-    }
-
-    // Compares a finished weekly run with the previous measurement of the same machine and model. A notice is returned only
-    // when the regression is new; one that is still open from an earlier week is not sent again. Call under the gate.
-    private WeeklyFitNotice? Record(FitProbeJobSnapshot job)
-    {
-        // A run that was stopped or cut short is not a measurement of the machine's fit, so it neither counts as a run nor compares.
-        if (job.State != "complete")
-        {
-            return null;
-        }
-
-        DateTimeOffset finishedUtc = job.FinishedAtUtc ?? _time.GetUtcNow();
-        _state.LastRunUtc = finishedUtc;
-
-        // The history is kept in the order it was written, so a run's entries are together and the latest run comes last.
-        // Only a run that measured the same sizes is a fair baseline: one stopped early says less, and would hide a regression.
-        FitProbeHistoryEntry[] history = _fitProbes.HistoryFor(job.Node, job.Model);
-        int[] sizes = history.Where(entry => entry.JobId == job.Id).Select(entry => entry.Context).Order().ToArray();
-        string? previousJob = history
-            .Where(entry => entry.JobId != job.Id)
-            .GroupBy(entry => entry.JobId)
-            .LastOrDefault(run => run.Select(entry => entry.Context).Order().SequenceEqual(sizes))?.Key;
-        if (previousJob is null)
-        {
-            return null;
-        }
-
-        FitPoint[] previous = history.Where(entry => entry.JobId == previousJob).Select(FitProbeService.ToPoint).ToArray();
-        FitPoint[] current = history.Where(entry => entry.JobId == job.Id).Select(FitProbeService.ToPoint).ToArray();
-        if (!WeeklyFitRegressions.CanCompare(previous) || !WeeklyFitRegressions.CanCompare(current))
-        {
-            return null;
-        }
-
-        IReadOnlyList<string> reasons = WeeklyFitRegressions.Find(previous, current, _fitProbes.Thresholds());
-        if (reasons.Count == 0)
-        {
-            _state.Regressions.Remove(job.Node);
-            return null;
-        }
-
-        string summary = string.Join("; ", reasons);
-        bool isNew = !_state.Regressions.TryGetValue(job.Node, out WeeklyFitRegression? open) || open.Model != job.Model;
-        DateTimeOffset since = isNew ? finishedUtc : open!.Since;
-        _state.Regressions[job.Node] = new WeeklyFitRegression(job.Model, since, summary);
-        return isNew ? new WeeklyFitNotice(job.Node, job.Model, summary, since) : null;
-    }
-
-    private async Task SendNoticeAsync(WeeklyFitNotice notice)
-    {
-        if (_sender is null)
-        {
-            _logger.LogInformation(
-                "A weekly fit regression on {Node} is shown in the setup check only: no notice address is set.", notice.Node);
-            return;
-        }
-
-        try
-        {
-            await _sender.SendAsync(notice);
-        }
-        catch (Exception exception)
-        {
-            _logger.LogWarning(exception, "The weekly fit notice for {Node} could not be sent.", notice.Node);
-        }
-    }
-
-    // Not measured here: the machine the backend runs on, the node the plans fall back to (the hub), a node named hub,
-    // vision machines and OpenAI-compatible servers.
-    private static bool IsWorker(FleetNodeDefinition node) =>
-        !node.Vision && !node.Fallback &&
-        !string.Equals(node.Name, "hub", StringComparison.OrdinalIgnoreCase) &&
-        !string.Equals(node.Api, "openai", StringComparison.OrdinalIgnoreCase) &&
-        OllamaAddress.TryGetRoot(node.OpenAiEndpoint.AbsoluteUri, out Uri root) &&
-        !OllamaAddress.IsThisMachine(root);
-
-    // Machines never measured come first, then the ones measured longest ago.
-    private IReadOnlyList<FleetNodeDefinition> Candidates(DateTimeOffset nowUtc) => _options.Nodes
-        .Where(IsWorker)
-        .Select(node => (Node: node, LastMeasuredUtc: LastMeasuredUtc(node)))
-        // A measurement dated after now cannot be trusted as recent (the clock was set back since), so the machine is measured again.
-        .Where(item => item.LastMeasuredUtc is null || item.LastMeasuredUtc > nowUtc || nowUtc - item.LastMeasuredUtc.Value > MaximumAge)
-        .OrderBy(item => item.LastMeasuredUtc.HasValue)
-        .ThenBy(item => item.LastMeasuredUtc)
-        .Select(item => item.Node)
-        .ToArray();
-
-    private DateTimeOffset? LastMeasuredUtc(FleetNodeDefinition node) =>
-        _fitProbes.HistoryFor(node.Name, node.Model).Select(entry => (DateTimeOffset?)entry.WhenUtc).Max();
-
-    private async Task<bool?> LoadedAsync(FleetNodeDefinition node, CancellationToken cancellationToken)
-    {
-        using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(ProbeTimeout);
-        try
-        {
-            return await new FitProbe(_clients.CreateClient(FleetHealthMonitor.HttpClientName))
-                .AnyModelLoadedAsync(node.OllamaRoot, timeout.Token);
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            // The machine did not answer in time. It is unknown, so the others are checked now and it is tried again later.
-            return null;
-        }
-    }
-
-    private WeeklyFitRegressionView? RegressionFor(FleetNodeDefinition node)
-    {
-        lock (_gate)
-        {
-            // A regression found for an earlier model says nothing about the model the machine runs now.
-            return _state.Regressions.TryGetValue(node.Name, out WeeklyFitRegression? regression) && regression.Model == node.Model
-                ? new WeeklyFitRegressionView(regression.Since, regression.Summary)
-                : null;
-        }
-    }
-
     private FleetWeeklyProbeConfig Settings() => _config.Current.WeeklyProbeSettings.Normalized();
 
     private DateTime LocalNow() => _time.GetLocalNow().DateTime;
@@ -342,48 +173,5 @@ internal sealed class WeeklyFitProbeService : BackgroundService
         TimeZoneInfo zone = _time.LocalTimeZone;
         TimeSpan offset = zone.IsAmbiguousTime(local) ? zone.GetAmbiguousTimeOffsets(local).Max() : zone.GetUtcOffset(local);
         return new DateTimeOffset(local, offset).ToUniversalTime();
-    }
-
-    private WeeklyFitState LoadState()
-    {
-        try
-        {
-            if (File.Exists(_statePath) && JsonSerializer.Deserialize<WeeklyFitState>(File.ReadAllText(_statePath), JsonOptions) is { } saved)
-            {
-                // A hand-edited file can hold nulls where the regressions belong. They are dropped, so one bad entry cannot fail every status read.
-                saved.Regressions = (saved.Regressions ?? new()).Where(entry => entry.Value is not null)
-                    .ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
-                return saved;
-            }
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
-        {
-            _logger.LogWarning(exception, "Could not read the weekly fit measurement state; starting without it.");
-        }
-
-        return new WeeklyFitState();
-    }
-
-    // Written through a temporary file, so a crash mid-write cannot leave a half-written state behind.
-    private void SaveState()
-    {
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(_statePath)!);
-            string temporary = _statePath + ".tmp";
-            File.WriteAllText(temporary, JsonSerializer.Serialize(_state, JsonOptions));
-            File.Move(temporary, _statePath, overwrite: true);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            _logger.LogWarning(exception, "Could not save the weekly fit measurement state.");
-        }
-    }
-
-    private sealed class WeeklyFitState
-    {
-        public DateTimeOffset? LastRunUtc { get; set; }
-
-        public Dictionary<string, WeeklyFitRegression> Regressions { get; set; } = new(StringComparer.Ordinal);
     }
 }

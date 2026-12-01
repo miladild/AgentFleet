@@ -1,0 +1,76 @@
+namespace AgentFleet;
+
+/// <summary>
+/// The three routing tiers a text node can serve. The triage classifier picks a tier
+/// (by choosing a node in it); how many machines sit in each tier, and what they are
+/// called, is entirely up to the config.
+/// </summary>
+internal static class FleetTiers
+{
+    public const string Heavy = "heavy";
+    public const string Standard = "standard";
+    public const string Light = "light";
+
+    public static readonly IReadOnlyList<string> All = [Heavy, Standard, Light];
+}
+
+/// <param name="Tier">
+/// heavy, standard or light. Ignored for vision nodes. Missing means standard.
+/// </param>
+/// <param name="Vision">
+/// Handles image requests. Never routed to by the classifier and never used as the
+/// fallback, since it cannot serve text-only work with tools.
+/// </param>
+/// <param name="Fallback">
+/// The node that answers when triage fails, when a tool round continues, and when
+/// another node is down. Triage itself runs against it. Missing means the first heavy
+/// text node, or failing that the first text node.
+/// </param>
+/// <param name="ContextLength">
+/// How many tokens of conversation the model may see (Ollama's num_ctx). Missing means the fleet's default (32768, or
+/// FLEET_CONTEXT_LENGTH), capped at what the model supports. Ollama's own default, 4096, is smaller than the fleet's
+/// instructions and tool list together, so without this Ollama silently cuts off the start of every request.
+/// </param>
+/// <param name="VisionMode">
+/// Vision machines only: "ondemand" (the default when absent), "off" or "always". See NodeVisionMode.
+/// </param>
+/// <param name="Api">
+/// "ollama" (default): Ollama's native API, which is what lets the fleet set the context size. "openai": any
+/// OpenAI-compatible server (LM Studio, vLLM, llama.cpp), which gets requests the way it expects and sets its own size.
+/// </param>
+/// <param name="Caveman">Optional concise-response preset: off, lite, full, or ultra.</param>
+/// <param name="Ponytail">Optional minimal-coding preset: off, lite, full, or ultra.</param>
+/// <param name="Thinking">
+/// "off" (default): a model that thinks before it answers is told not to. Measured on a 9B worker: one turn in three
+/// spent its whole 4096-token answer on thinking and ended with no tool call and no text, minutes lost on a slow
+/// machine. "model": the model's own behaviour, for a machine whose model is better thinking.
+/// </param>
+/// <param name="OllamaUpdate">
+/// Optional: how the web UI may update Ollama on this machine. Missing means it cannot, and the UI shows the manual steps.
+/// </param>
+internal sealed record FleetNodeConfig(
+    string Name,
+    string Url,
+    string Model,
+    string Purpose,
+    string? Tier = null,
+    bool Vision = false,
+    bool Fallback = false,
+    int? ContextLength = null,
+    string? Api = null,
+    string? Caveman = null,
+    string? Ponytail = null,
+    FleetWorkerWorkspaceConfig? Workspace = null,
+    string? Thinking = null,
+    string? VisionMode = null,
+    FleetOllamaUpdateConfig? OllamaUpdate = null);
+
+/// <summary>SSH workspace for approved plan work. Configure only a dedicated, non-admin worker account.</summary>
+internal sealed record FleetWorkerWorkspaceConfig(
+    string Host,
+    string User,
+    string KeyPath,
+    string HostKey,
+    string Root,
+    string Platform,
+    int Port = 22);
