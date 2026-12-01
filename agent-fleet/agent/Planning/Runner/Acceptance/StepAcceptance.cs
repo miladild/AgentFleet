@@ -47,7 +47,8 @@ internal sealed partial class StepAcceptance
         // It comes before the review, so a step sent back for it is not reviewed first.
         if (finalCheckFailure is not null)
         {
-            result = WithFinalCheckRound(plan, step, attempt, tier, model, rung, round, result, finalCheckFailure);
+            result = WithFinalCheckRound(new LadderRound(new StepAttemptSite(plan, step, attempt, tier, model), rung, round), result,
+                finalCheckFailure);
         }
 
         result = await ApplyDebugOutputRuleAsync(accepted, result, cancellationToken);

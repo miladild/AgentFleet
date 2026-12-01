@@ -133,8 +133,7 @@ internal sealed partial class StepChecks
         CheckRun run = await RunCheckAsync(round, cancellationToken);
         outcome.Clock.Stop();
         StepAttemptSite site = outcome.Site;
-        await _acceptance.RemoveCheckLeftoversAsync(site.Plan, site.Step, leftoversBefore, site.Attempt, site.Tier, site.Model, round.Rung,
-            round.Round, cancellationToken);
+        await _acceptance.RemoveCheckLeftoversAsync(new LadderRound(site, round.Rung, round.Round), leftoversBefore, cancellationToken);
         TakeRun(outcome, run);
     }
 
@@ -144,8 +143,8 @@ internal sealed partial class StepChecks
         StepAttemptSite site = outcome.Site;
         if (outcome.Result.Done)
         {
-            outcome.FinalCheckFailure = await _acceptance.RunFinalCheckAsync(site.Plan, site.Step, round.IsFinalValidation, site.Attempt, site.Tier,
-                site.Model, round.Rung, round.Round, cancellationToken);
+            outcome.FinalCheckFailure = await _acceptance.RunFinalCheckAsync(
+                new FinalCheckInput(new LadderRound(site, round.Rung, round.Round), round.IsFinalValidation), cancellationToken);
         }
         else if (outcome.ParkReason is null)
         {

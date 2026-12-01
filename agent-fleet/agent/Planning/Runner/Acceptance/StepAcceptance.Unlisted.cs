@@ -72,15 +72,16 @@ internal sealed partial class StepAcceptance
     /// Removes the files a step's check run created in the project folder, right after the check (see TestRunLeftovers), so the
     /// passing check is not sent back for them. It runs where the check ran: the worker's copy when the step had a worker.
     /// </summary>
-    internal async Task RemoveCheckLeftoversAsync(PlanRecord plan, PlanStep step, IReadOnlyList<string>? before, int attempt, string tier,
-        ModelAttemptResult model, int rung, int round, CancellationToken cancellationToken)
+    internal async Task RemoveCheckLeftoversAsync(LadderRound round, IReadOnlyList<string>? before, CancellationToken cancellationToken)
     {
+        PlanRecord plan = round.Site.Plan;
+        PlanStep step = round.Site.Step;
         if (string.IsNullOrWhiteSpace(plan.WorkingDirectory))
         {
             return;
         }
 
-        StepEventScope at = StepEventScope.Of(plan, step, attempt, tier, model, rung, round);
+        StepEventScope at = round.Scope;
         LeftoverRemoval removal = await _tools.RemoveTestRunLeftoversAsync(plan.WorkingDirectory, before, _baselines.FilesToCreate(plan, step) ?? [], cancellationToken);
         if (removal.Removed.Count == 0)
         {

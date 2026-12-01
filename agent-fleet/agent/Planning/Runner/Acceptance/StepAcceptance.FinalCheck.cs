@@ -52,29 +52,20 @@ internal sealed partial class StepAcceptance
     /// (measured: "tsc: not found" on one worker, so a step that broke an old test was taken and the plan blocked at its last step)
     /// runs again on the hub's copy, which holds the step's changes; missing there too, it is logged and treated as a pass.
     /// </summary>
-    internal async Task<FinalCheckFailure?> RunFinalCheckAsync(PlanRecord plan, PlanStep step, bool isFinalValidation, int attempt, string tier,
-        ModelAttemptResult model, int rung, int round, CancellationToken cancellationToken)
+    internal async Task<FinalCheckFailure?> RunFinalCheckAsync(FinalCheckInput input, CancellationToken cancellationToken)
     {
-        StepEventScope at = StepEventScope.Of(plan, step, attempt, tier, model, rung, round);
-        if (!FinalCheckRuleApplies(plan, step, isFinalValidation))
+        PlanRecord plan = input.Round.Site.Plan;
+        PlanStep step = input.Round.Site.Step;
+        if (!FinalCheckRuleApplies(plan, step, input.IsFinalValidation))
         {
             return null;
         }
 
+        StepEventScope at = input.Round.Scope;
         string command = plan.Steps.MaxBy(candidate => candidate.Id)!.Verify!;
         try
         {
-            (bool passed, string output) = await _tools.RunRepairCommandAsync(plan, command, cancellationToken);
-            if (!passed && CommandMissing(output) && WorkerWorkspaceContext.Current is { } worker)
-            {
-                _events.Record(at, FinalCheckMovedKind,
-                    $"`{command}` cannot run on {worker.Machine}, so it runs on the hub's copy of the project: {RunText.Cut(output, FinalCheckDetailCharacters)}");
-                using (WorkerWorkspaceContext.Suspend())
-                {
-                    (passed, output) = await _tools.RunRepairCommandAsync(plan, command, cancellationToken);
-                }
-            }
-
+            (bool passed, string output) = await RunWholeProjectCheckAsync(at, plan, command, cancellationToken);
             if (!passed && CommandMissing(output))
             {
                 _events.Record(at, FinalCheckUnavailableKind,
@@ -87,18 +78,40 @@ internal sealed partial class StepAcceptance
                 return null;
             }
 
-            (IReadOnlyList<string> ownFiles, bool namesLaterFile) = NamedFiles(plan, step, output);
-            if (ownFiles.Count == 0 && namesLaterFile)
-            {
-                return null;
-            }
-
-            return new FinalCheckFailure(command, output, PlanFailure.FailureSignature(output).Items, ownFiles);
+            return FailureOf(plan, step, command, output);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             _logger.LogWarning(exception, "Plan {PlanId} step {StepId}: the whole-project check could not run, so it does not hold the step.", plan.Id, step.Id);
             return null;
+        }
+    }
+
+    private static FinalCheckFailure? FailureOf(PlanRecord plan, PlanStep step, string command, string output)
+    {
+        (IReadOnlyList<string> ownFiles, bool namesLaterFile) = NamedFiles(plan, step, output);
+        if (ownFiles.Count == 0 && namesLaterFile)
+        {
+            return null;
+        }
+
+        return new FinalCheckFailure(command, output, PlanFailure.FailureSignature(output).Items, ownFiles);
+    }
+
+    private async Task<(bool Passed, string Output)> RunWholeProjectCheckAsync(StepEventScope at, PlanRecord plan, string command,
+        CancellationToken cancellationToken)
+    {
+        (bool passed, string output) = await _tools.RunRepairCommandAsync(plan, command, cancellationToken);
+        if (passed || !CommandMissing(output) || WorkerWorkspaceContext.Current is not { } worker)
+        {
+            return (passed, output);
+        }
+
+        _events.Record(at, FinalCheckMovedKind,
+            $"`{command}` cannot run on {worker.Machine}, so it runs on the hub's copy of the project: {RunText.Cut(output, FinalCheckDetailCharacters)}");
+        using (WorkerWorkspaceContext.Suspend())
+        {
+            return await _tools.RunRepairCommandAsync(plan, command, cancellationToken);
         }
     }
 
@@ -163,19 +176,19 @@ internal sealed partial class StepAcceptance
     /// accepted: a step another rule already sent back in this round is not given this message, and the rule applies on its next
     /// passing check. Returns the completion with the round's message, or the completion unchanged.
     /// </summary>
-    private StepCompletion WithFinalCheckRound(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model,
-        int rung, int round, StepCompletion result, FinalCheckFailure failure)
+    private StepCompletion WithFinalCheckRound(LadderRound round, StepCompletion result, FinalCheckFailure failure)
     {
-        if (!result.Done || _store.RoundWritten(plan.Id, step.Id, attempt, FinalCheckRoundKind))
+        PlanRecord plan = round.Site.Plan;
+        PlanStep step = round.Site.Step;
+        if (!result.Done || _store.RoundWritten(plan.Id, step.Id, round.Site.Attempt, FinalCheckRoundKind))
         {
             return result;
         }
 
-        StepEventScope at = StepEventScope.Of(plan, step, attempt, tier, model, rung, round);
         string named = failure.FailingItems.Count == 0
             ? "no failing test name was printed"
             : $"first failing: {string.Join(", ", failure.FailingItems.Take(FinalCheckNamesShown))}";
-        _events.Record(at, FinalCheckRoundKind,
+        _events.Record(round.Scope, FinalCheckRoundKind,
             $"`{failure.Command}` fails on the whole project after this step's check passed ({named}). " +
             "The worker gets one more round before the step is accepted.");
         string note = FinalCheckRoundMessage(failure);
