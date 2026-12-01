@@ -106,7 +106,8 @@ public sealed partial class PlanRunnerTests
         Assert.Null(CarriedAfter(plan =>
         {
             RulingEvent(plan.Id, 1, "CodeWrong");
-            for (int index = 0; index < FleetPlanStore.MaxEvents + 10; index++)
+            // An open step keeps its history up to the ceiling, so only a log past it drops the ruling.
+            for (int index = 0; index < FleetPlanStore.HardMaxEvents + 10; index++)
             {
                 Store.AddEvent(plan.Id, 1, 1, RunEventKind.AttemptEnded, detail: "filler " + index);
             }

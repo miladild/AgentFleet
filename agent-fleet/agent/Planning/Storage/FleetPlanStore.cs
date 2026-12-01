@@ -232,6 +232,9 @@ internal sealed partial class FleetPlanStore
     }
 
     public const int MaxEvents = 400;
+
+    // Past this many events the run log drops its oldest events whatever they are (see RunLogTrim).
+    public const int HardMaxEvents = 2000;
     public const int MaxEventDetailCharacters = 1200;
 
     /// <summary>

@@ -221,7 +221,7 @@ public sealed class PlanRunLogTests : PlanTestBase
 
         for (int i = 0; i < FleetPlanStore.MaxEvents + 50; i++)
         {
-            Store.AddEvent(plan.Id, 1, i, RunEventKind.AttemptEnded, detail: "line " + i);
+            Store.AddEvent(plan.Id, null, i, RunEventKind.AttemptEnded, detail: "line " + i);
         }
 
         IReadOnlyList<PlanRunEvent> events = Store.Get(plan.Id)!.Events!;

@@ -81,12 +81,7 @@ internal sealed partial class FleetPlanStore
                     : $"Machine selected by the user; requested tier remains {step.Tier}.",
                 ModelNode: null,
                 WorkspaceNode: machine);
-            List<PlanRunEvent> events = [.. current.Events ?? [], routeEvent];
-            if (events.Count > MaxEvents)
-            {
-                events = [events[0], .. events.Skip(events.Count - (MaxEvents - 1))];
-            }
-
+            List<PlanRunEvent> events = RunLogTrim.Trim(steps, [.. current.Events ?? [], routeEvent]);
             PlanRecord updated = current with { Steps = steps, Events = events, UpdatedUtc = now };
             Save(updated);
             return updated;
@@ -100,7 +95,7 @@ internal sealed partial class FleetPlanStore
             candidate.Id != step.Id && candidate.ParallelGroup == step.ParallelGroup && candidate.Status == StepStatus.Running);
 
     // Appends to the run log. Bounded, so a plan that retries for days cannot grow its file without
-    // limit: the oldest lines go first, but the first line (when the run started) is kept.
+    // limit: the events that no decision reads any more go first (see RunLogTrim).
     public PlanRecord? AddEvent(
         string id,
         int? stepId,
@@ -156,13 +151,7 @@ internal sealed partial class FleetPlanStore
         };
         return Update(id, plan =>
         {
-            List<PlanRunEvent> events = [.. plan.Events ?? [], stored];
-            if (events.Count > MaxEvents)
-            {
-                events = [events[0], .. events.Skip(events.Count - (MaxEvents - 1))];
-            }
-
-            return plan with { Events = events };
+            return plan with { Events = RunLogTrim.Trim(plan.Steps, [.. plan.Events ?? [], stored]) };
         });
     }
 }
