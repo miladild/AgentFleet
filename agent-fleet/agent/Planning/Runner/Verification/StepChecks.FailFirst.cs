@@ -7,59 +7,103 @@ internal sealed partial class StepChecks
     private async Task<FailFirstResult?> CheckFailFirstAsync(StepAttemptSite site, IWorkerWorkspaceSession workspace, bool isFinalValidation,
         StepCompletion result, CancellationToken cancellationToken)
     {
+        if (!IsFailFirstAsked(site, isFinalValidation, result))
+        {
+            return null;
+        }
+
+        if (_baselines.WorkSnapshotAt(site.Plan, site.Step) is not { } stepStart)
+        {
+            return RecordFailFirst(site, new FailFirstResult("unavailable", [], null), withDuration: false);
+        }
+
+        FailFirstResult? failFirst = await JudgeNewTestsAsync(site, workspace, stepStart, isFinalValidation, result, cancellationToken);
+        return failFirst is null ? null : RecordFailFirst(site, failFirst, withDuration: true);
+    }
+
+    private bool IsFailFirstAsked(StepAttemptSite site, bool isFinalValidation, StepCompletion result) =>
+        !_options.IsTestFirstTestsStep(site.Step) && result.Done && !(isFinalValidation && site.Plan.Steps.Count > 1) &&
+        _options.FailFirst != FailFirstMode.Off;
+
+    private async Task<FailFirstResult?> JudgeNewTestsAsync(StepAttemptSite site, IWorkerWorkspaceSession workspace, PlanTools.WorkSnapshot stepStart,
+        bool isFinalValidation, StepCompletion result, CancellationToken cancellationToken)
+    {
+        PlanRecord plan = site.Plan;
+        WorkChange current = await _tools.ChangedFilesSinceAsync(plan, stepStart, cancellationToken);
+        string[] tests = current.Files.Where(TestPaths.IsTestPath).ToArray();
+        string[] code = current.Files.Where(path => !TestPaths.IsTestPath(path)).ToArray();
+        if (tests.Length == 0)
+        {
+            return new FailFirstResult("no-test-changes", [], null);
+        }
+
+        if (code.Length == 0)
+        {
+            return new FailFirstResult("tests-only", tests, null);
+        }
+
+        if (_unverified.Reason(site, current.Files, isFinalValidation, result.Output ?? result.Message) is not null)
+        {
+            return null;
+        }
+
+        IReadOnlyDictionary<string, byte[]?>? overlay = FailFirst.CreateOverlay(stepStart, current.Files, plan.WorkingDirectory!,
+            (head, relative) => FailFirst.ReadHead(plan.WorkingDirectory!, head, relative));
+        if (overlay is null)
+        {
+            return new FailFirstResult("unavailable", tests, null);
+        }
+
+        return await RunNewTestsOnPriorCodeAsync(site, workspace, tests, overlay, cancellationToken);
+    }
+
+    private async Task<FailFirstResult> RunNewTestsOnPriorCodeAsync(StepAttemptSite site, IWorkerWorkspaceSession workspace, string[] tests,
+        IReadOnlyDictionary<string, byte[]?> overlay, CancellationToken cancellationToken)
+    {
         PlanRecord plan = site.Plan;
         PlanStep step = site.Step;
         ModelAttemptResult model = site.Model;
-        FailFirstResult? failFirst = null;
-        if (!_options.IsTestFirstTestsStep(step) && result.Done && !(isFinalValidation && plan.Steps.Count > 1) && _options.FailFirst != FailFirstMode.Off &&
-            _baselines.WorkSnapshotAt(plan, step) is { } stepStart)
+        try
         {
-            WorkChange current = await _tools.ChangedFilesSinceAsync(plan, stepStart, cancellationToken);
-            string[] tests = current.Files.Where(TestPaths.IsTestPath).ToArray();
-            string[] code = current.Files.Where(path => !TestPaths.IsTestPath(path)).ToArray();
-            if (tests.Length == 0)
-                failFirst = new FailFirstResult("no-test-changes", [] , null);
-            else if (code.Length == 0)
-                failFirst = new FailFirstResult("tests-only", tests, null);
-            else if (_unverified.Reason(site, current.Files, isFinalValidation, result.Output ?? result.Message) is null)
-            {
-                IReadOnlyDictionary<string, byte[]?>? overlay = FailFirst.CreateOverlay(stepStart, current.Files, plan.WorkingDirectory!,
-                    (head, relative) => FailFirst.ReadHead(plan.WorkingDirectory!, head, relative));
-                if (overlay is null)
-                    failFirst = new FailFirstResult("unavailable", tests, null);
-                else
-                {
-                    try
-                    {
-                        FailFirstCheckResult scratch = await _services.Workers!.RunScratchCheckAsync(plan, step, model.Machine!, workspace,
-                            overlay, step.Verify ?? string.Empty, cancellationToken);
-                        string output = scratch.Output;
-                        string failOutcome = scratch.TimedOut ? "timed-out" : EnvironmentProblems.BlockReason(output) is not null ? "unavailable" : scratch.ExitCode == 0 ? "passed-before" : "failed-before";
-                        failFirst = new FailFirstResult(failOutcome, tests, scratch.ExitCode, scratch.DurationSeconds);
-                    }
-                    catch (WorkerCommandTimeoutException)
-                    {
-                        failFirst = new FailFirstResult("timed-out", tests, null);
-                    }
-                    catch (Exception exception) when (exception is not OperationCanceledException)
-                    {
-                        failFirst = new FailFirstResult("unavailable", tests, null);
-                    }
-                }
-            }
-            if (failFirst is not null)
-                _store.AddEvent(plan.Id,
-                    RunEvents.ForStep(step.Id, site.Attempt, site.Tier, RunEventKind.FailFirst, FailFirst.Evidence(failFirst))
-                        with { Node = model.Machine, ModelNode = model.ModelNode, WorkspaceNode = model.Machine, DurationSeconds = (int)Math.Ceiling(failFirst.DurationSeconds) });
+            FailFirstCheckResult scratch = await _services.Workers!.RunScratchCheckAsync(plan, step, model.Machine!, workspace,
+                overlay, step.Verify ?? string.Empty, cancellationToken);
+            return new FailFirstResult(ScratchOutcome(scratch), tests, scratch.ExitCode, scratch.DurationSeconds);
         }
-        else if (!_options.IsTestFirstTestsStep(step) && result.Done && !(isFinalValidation && plan.Steps.Count > 1) && _options.FailFirst != FailFirstMode.Off)
+        catch (WorkerCommandTimeoutException)
         {
-            failFirst = new FailFirstResult("unavailable", [], null);
-            _store.AddEvent(plan.Id,
-                RunEvents.ForStep(step.Id, site.Attempt, site.Tier, RunEventKind.FailFirst, FailFirst.Evidence(failFirst))
-                    with { Node = model.Machine, ModelNode = model.ModelNode, WorkspaceNode = model.Machine });
+            return new FailFirstResult("timed-out", tests, null);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return new FailFirstResult("unavailable", tests, null);
+        }
+    }
+
+    private static string ScratchOutcome(FailFirstCheckResult scratch)
+    {
+        if (scratch.TimedOut)
+        {
+            return "timed-out";
         }
 
+        if (EnvironmentProblems.BlockReason(scratch.Output) is not null)
+        {
+            return "unavailable";
+        }
+
+        return scratch.ExitCode == 0 ? "passed-before" : "failed-before";
+    }
+
+    private FailFirstResult RecordFailFirst(StepAttemptSite site, FailFirstResult failFirst, bool withDuration)
+    {
+        PlanRunEvent failEvent = RunEvents.ForStep(site.Step.Id, site.Attempt, site.Tier, RunEventKind.FailFirst, FailFirst.Evidence(failFirst))
+            with { Node = site.Model.Machine, ModelNode = site.Model.ModelNode, WorkspaceNode = site.Model.Machine };
+        if (withDuration)
+        {
+            failEvent = failEvent with { DurationSeconds = (int)Math.Ceiling(failFirst.DurationSeconds) };
+        }
+
+        _store.AddEvent(site.Plan.Id, failEvent);
         return failFirst;
     }
 }

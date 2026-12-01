@@ -46,45 +46,57 @@ internal sealed partial class InterruptedStepRecovery
         string? recoveryBlock = null;
         if (unsafeInterrupted is not null)
         {
-            // The interrupted step's starting state is checked before its worker edits are reconciled, and marked as stopped after.
-            await _startingState.EnterStepAsync(plan, unsafeInterrupted, Math.Max(1, unsafeInterrupted.Attempts), cancellationToken);
-            try
-            {
-                recoveryBlock = await ReconcileInterruptedWorkspaceAsync(plan, unsafeInterrupted, cancellationToken);
-            }
-            finally
-            {
-                _startingState.LeaveStep(planId, unsafeInterrupted.Id);
-            }
+            recoveryBlock = await ReconcileInterruptedStepAsync(planId, plan, unsafeInterrupted, cancellationToken);
             plan = _store.Get(planId)!;
         }
+
         PlanStep? unsafeReplay = plan.Steps.FirstOrDefault(step => step.Status == StepStatus.Running && (!step.RetrySafe || _options.IsTestFirstTestsStep(step)) &&
             HasInterruptedAttempt(plan, step));
-
-        if (recoveryBlock is not null || unsafeReplay is not null)
+        if (recoveryBlock is null && unsafeReplay is null)
         {
-            PlanStep blockedStep = recoveryBlock is not null ? unsafeInterrupted! : unsafeReplay!;
-            string reason = recoveryBlock ?? (_options.IsTestFirstTestsStep(blockedStep)
-                ? "The tests step was interrupted and its original change baseline is unavailable; review it before retrying."
-                : $"Step {blockedStep.Id} is not marked safe to replay after a backend restart. Its workspace was preserved; review the changes, then approve the plan to continue.");
-            // A step blocked here was not entered by the reconcile above, so its starting state is checked and marked now: a change made
-            // while it is blocked is then noticed when it is retried, and a change made while the runner was down is not charged to it.
-            bool enteredNow = recoveryBlock is null;
-            if (enteredNow)
-            {
-                await _startingState.EnterStepAsync(plan, blockedStep, Math.Max(1, blockedStep.Attempts), cancellationToken);
-            }
-
-            _store.Update(planId, current => PlanRunTransitions.FailStepAndBlockPlan(current, blockedStep.Id, reason));
-            if (enteredNow)
-            {
-                _startingState.LeaveStep(planId, blockedStep.Id);
-            }
-            _parking.AddBlockedEvent(planId, blockedStep, reason);
-            await _changedFiles.RecordAsync(planId);
-            return null;
+            return plan;
         }
 
-        return plan;
+        PlanStep blockedStep = recoveryBlock is not null ? unsafeInterrupted! : unsafeReplay!;
+        string reason = recoveryBlock ?? ReplayBlockReason(blockedStep);
+        await BlockPlanAsync(planId, plan, blockedStep, reason, enteredNow: recoveryBlock is null, cancellationToken);
+        return null;
+    }
+
+    private async Task<string?> ReconcileInterruptedStepAsync(string planId, PlanRecord plan, PlanStep step, CancellationToken cancellationToken)
+    {
+        // The interrupted step's starting state is checked before its worker edits are reconciled, and marked as stopped after.
+        await _startingState.EnterStepAsync(plan, step, Math.Max(1, step.Attempts), cancellationToken);
+        try
+        {
+            return await ReconcileInterruptedWorkspaceAsync(plan, step, cancellationToken);
+        }
+        finally
+        {
+            _startingState.LeaveStep(planId, step.Id);
+        }
+    }
+
+    private string ReplayBlockReason(PlanStep step) => _options.IsTestFirstTestsStep(step)
+        ? "The tests step was interrupted and its original change baseline is unavailable; review it before retrying."
+        : $"Step {step.Id} is not marked safe to replay after a backend restart. Its workspace was preserved; review the changes, then approve the plan to continue.";
+
+    private async Task BlockPlanAsync(string planId, PlanRecord plan, PlanStep blockedStep, string reason, bool enteredNow, CancellationToken cancellationToken)
+    {
+        // A step blocked here was not entered by the reconcile above, so its starting state is checked and marked now: a change made
+        // while it is blocked is then noticed when it is retried, and a change made while the runner was down is not charged to it.
+        if (enteredNow)
+        {
+            await _startingState.EnterStepAsync(plan, blockedStep, Math.Max(1, blockedStep.Attempts), cancellationToken);
+        }
+
+        _store.Update(planId, current => PlanRunTransitions.FailStepAndBlockPlan(current, blockedStep.Id, reason));
+        if (enteredNow)
+        {
+            _startingState.LeaveStep(planId, blockedStep.Id);
+        }
+
+        _parking.AddBlockedEvent(planId, blockedStep, reason);
+        await _changedFiles.RecordAsync(planId);
     }
 }

@@ -44,15 +44,7 @@ internal sealed partial class StepAcceptance
             return [];
         }
 
-        StringComparer comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-        var changed = new HashSet<string>(comparer);
-        IEnumerable<string> recorded = events
-            .Where(runEvent => runEvent.StepId == step.Id && runEvent.Kind == RunEventKind.RoundClassified)
-            .SelectMany(runEvent => runEvent.ChangedFiles ?? []);
-        foreach (string file in since.Files.Concat(recorded))
-        {
-            changed.Add(Path.GetFullPath(Path.Combine(root, file)));
-        }
+        HashSet<string> changed = ChangedFullPaths(root, step, since.Files, events);
 
         // A step that changed no file has no partial work to judge: that is the no-change rule's case. A git view that shows no
         // change at all cannot tell a listed file that was left alone from one git does not see.
@@ -63,12 +55,35 @@ internal sealed partial class StepAcceptance
 
         // A file too big for the snapshot cannot be told apart from an unchanged one, and a frozen test is put back after each
         // round, so the step is never asked to change it: neither is called untouched.
-        IEnumerable<string> frozen = (plan.FrozenTests ?? []).SelectMany(set => set.Files)
-            .Select(file => Path.GetFullPath(Path.Combine(root, file.Path)));
-        var exempt = new HashSet<string>(start.Uncaptured.Concat(after.Uncaptured).Concat(frozen), comparer);
+        HashSet<string> exempt = ExemptFullPaths(plan, root, start.Uncaptured.Concat(after.Uncaptured));
         return UntouchedFileRules.UntouchedListed(listed, changed, exempt)
             .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
             .ToArray();
+    }
+
+    private static StringComparer PathComparer => OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
+    /// <summary>The files the step changed, as the snapshot and the run log of the step show them, as full paths.</summary>
+    private static HashSet<string> ChangedFullPaths(string root, PlanStep step, IEnumerable<string> changedSinceStart, PlanRunEvent[] events)
+    {
+        IEnumerable<string> recorded = events
+            .Where(runEvent => runEvent.StepId == step.Id && runEvent.Kind == RunEventKind.RoundClassified)
+            .SelectMany(runEvent => runEvent.ChangedFiles ?? []);
+        var changed = new HashSet<string>(PathComparer);
+        foreach (string file in changedSinceStart.Concat(recorded))
+        {
+            changed.Add(Path.GetFullPath(Path.Combine(root, file)));
+        }
+
+        return changed;
+    }
+
+    /// <summary>The files a passing check may not be asked to change: the ones the snapshots could not capture, and the frozen tests.</summary>
+    private static HashSet<string> ExemptFullPaths(PlanRecord plan, string root, IEnumerable<string> uncaptured)
+    {
+        IEnumerable<string> frozen = (plan.FrozenTests ?? []).SelectMany(set => set.Files)
+            .Select(file => Path.GetFullPath(Path.Combine(root, file.Path)));
+        return new HashSet<string>(uncaptured.Concat(frozen), PathComparer);
     }
 
     /// <summary>What the worker is told when a passing check is not taken as the step done yet.</summary>

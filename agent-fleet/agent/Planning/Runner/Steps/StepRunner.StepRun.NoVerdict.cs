@@ -30,27 +30,24 @@ internal sealed partial class StepRunner
 
             if (roundClass is FailureClass.Infra or FailureClass.Unknown)
             {
-                // The next message is about the check's output; a failed call only gives the failure to speak of
-                // when there is nothing better, as for a first message that never reached a model.
-                if (!Conversation.HasHistory && string.IsNullOrWhiteSpace(_lastFailure))
-                {
-                    _lastFailure = model.Failure;
-                }
-
-                if (!await RecoverFailedCallAsync(start, model, roundClass))
-                {
-                    return RoundResult.StepStopped;
-                }
-
-                return RoundResult.Continue;
+                return await RecoverCallFailureAsync(start, model, roundClass);
             }
 
             // A failure that is neither a machine nor an environment problem and gave no verdict: it costs a round.
-            if (!Conversation.HasHistory && string.IsNullOrWhiteSpace(_lastFailure))
-            {
-                _lastFailure = model.Failure;
-            }
+            return await ChargeRoundForFailureAsync(start, model);
+        }
 
+        private async Task<RoundResult> RecoverCallFailureAsync(RoundStart start, ModelAttemptResult model, FailureClass roundClass)
+        {
+            // The next message is about the check's output; a failed call only gives the failure to speak of
+            // when there is nothing better, as for a first message that never reached a model.
+            SetLastFailureWhenNothingBetter(model);
+            return await RecoverFailedCallAsync(start, model, roundClass) ? RoundResult.Continue : RoundResult.StepStopped;
+        }
+
+        private async Task<RoundResult> ChargeRoundForFailureAsync(RoundStart start, ModelAttemptResult model)
+        {
+            SetLastFailureWhenNothingBetter(model);
             _ladder.RoundsInRung++;
             _ladder.RoundsTotal++;
             RepairDecision failedDecision = RepairLadder.Decide(_ladder.Rung, _ladder.RoundsInRung, _runner.RoundsAllowed(start.Rewrite), noChange: false, string.Empty,
@@ -62,6 +59,14 @@ internal sealed partial class StepRunner
             }
 
             return RoundResult.Continue;
+        }
+
+        private void SetLastFailureWhenNothingBetter(ModelAttemptResult model)
+        {
+            if (!Conversation.HasHistory && string.IsNullOrWhiteSpace(_lastFailure))
+            {
+                _lastFailure = model.Failure;
+            }
         }
 
         /// <summary>
