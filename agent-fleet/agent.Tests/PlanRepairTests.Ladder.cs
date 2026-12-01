@@ -143,18 +143,23 @@ public sealed partial class PlanRunnerTests
         // backend stopped between rounds.
         for (int round = 1; round <= 3; round++)
         {
-            Store.AddEvent(plan.Id, 1, 1, RunEventKind.AttemptEnded, "standard", "worker-a", $"Model finished after 10 s: Try {round}.",
-                modelNode: "worker-a", rung: 1, round: round);
-            Store.AddEvent(plan.Id, 1, 1, RunEventKind.RoundClassified, "standard", "worker-a", "Round classified.", modelNode: "worker-a",
-                failureClass: "CodeProgress", failureSignature: $"widget::case-{round}", failureSignatureSize: 1, filesChanged: 1,
-                toolCalls: 3, editToolCalled: true, rung: 1, round: round, changedFiles: ["a.cs"]);
+            Store.AddEvent(plan.Id,
+                RunEvents.ForStep(1, 1, "standard", RunEventKind.AttemptEnded, $"Model finished after 10 s: Try {round}.")
+                    with { Node = "worker-a", ModelNode = "worker-a", Rung = 1, Round = round });
+            Store.AddEvent(plan.Id,
+                RunEvents.ForStep(1, 1, "standard", RunEventKind.RoundClassified, "Round classified.")
+                    with { Node = "worker-a", ModelNode = "worker-a", FailureClass = "CodeProgress", FailureSignature = $"widget::case-{round}", FailureSignatureSize = 1, FilesChanged = 1, ToolCalls = 3, EditToolCalled = true, Rung = 1, Round = round, ChangedFiles = ["a.cs"] });
         }
 
-        Store.AddEvent(plan.Id, 1, 1, RunEventKind.RungChanged, "standard", "hub", "Climbing from rung 1 to rung 2.", modelNode: "hub", rung: 2);
-        Store.AddEvent(plan.Id, 1, 1, RunEventKind.RoundClassified, "standard", "hub", "Round classified.", modelNode: "hub",
-            failureClass: "CodeProgress", failureSignature: "widget::case-4", failureSignatureSize: 1, filesChanged: 1,
-            toolCalls: 3, editToolCalled: true, rung: 2, round: 1, changedFiles: ["a.cs"]);
-        Store.AddEvent(plan.Id, 1, 1, RunEventKind.CheckFailed, "standard", "hub", "FAILED widget::case-4", modelNode: "hub", rung: 2, round: 1);
+        Store.AddEvent(plan.Id,
+            RunEvents.ForStep(1, 1, "standard", RunEventKind.RungChanged, "Climbing from rung 1 to rung 2.")
+                with { Node = "hub", ModelNode = "hub", Rung = 2 });
+        Store.AddEvent(plan.Id,
+            RunEvents.ForStep(1, 1, "standard", RunEventKind.RoundClassified, "Round classified.")
+                with { Node = "hub", ModelNode = "hub", FailureClass = "CodeProgress", FailureSignature = "widget::case-4", FailureSignatureSize = 1, FilesChanged = 1, ToolCalls = 3, EditToolCalled = true, Rung = 2, Round = 1, ChangedFiles = ["a.cs"] });
+        Store.AddEvent(plan.Id,
+            RunEvents.ForStep(1, 1, "standard", RunEventKind.CheckFailed, "FAILED widget::case-4")
+                with { Node = "hub", ModelNode = "hub", Rung = 2, Round = 1 });
         Store.Update(plan.Id, current => current with
         {
             Status = PlanStatus.Running,
@@ -192,9 +197,9 @@ public sealed partial class PlanRunnerTests
         PlanRecord plan = RepairPlan(machine: null, PlanRecoveryScope.WorkerOnly);
         for (int round = 1; round <= RepairLadder.DefaultRoundsPerRung; round++)
         {
-            Store.AddEvent(plan.Id, 1, 1, RunEventKind.RoundClassified, "standard", "worker-a", "Round classified.", modelNode: "worker-a",
-                failureClass: "CodeProgress", failureSignature: $"widget::case-{round}", failureSignatureSize: 1, filesChanged: 1,
-                toolCalls: 3, editToolCalled: true, rung: 1, round: round, changedFiles: ["a.cs"]);
+            Store.AddEvent(plan.Id,
+                RunEvents.ForStep(1, 1, "standard", RunEventKind.RoundClassified, "Round classified.")
+                    with { Node = "worker-a", ModelNode = "worker-a", FailureClass = "CodeProgress", FailureSignature = $"widget::case-{round}", FailureSignatureSize = 1, FilesChanged = 1, ToolCalls = 3, EditToolCalled = true, Rung = 1, Round = round, ChangedFiles = ["a.cs"] });
         }
 
         Store.Update(plan.Id, current => current with

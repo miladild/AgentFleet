@@ -17,7 +17,7 @@ public sealed class PlanRoundWrittenTests : PlanTestBase
         })!;
 
     private void WriteRound(PlanRecord plan, int stepId, int attempt) =>
-        Store.AddEvent(plan.Id, stepId, attempt, DebugKind, detail: "debug round");
+        Store.AddEvent(plan.Id, RunEvents.ForStep(stepId, attempt, null, DebugKind, "debug round"));
 
     private bool Written(PlanRecord plan, int stepId, int attempt) =>
         Store.RoundWritten(plan.Id, stepId, attempt, DebugKind);

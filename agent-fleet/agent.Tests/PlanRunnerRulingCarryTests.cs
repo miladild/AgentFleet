@@ -13,10 +13,14 @@ public sealed partial class PlanRunnerTests
         + "An independent model read the failing test this step wrote and found it right, so the code must change: " + CarriedParagraph;
 
     private void RulingEvent(string planId, int stepId, string verdict, string? detail = null) =>
-        Store.AddEvent(planId, stepId, 1, RunEventKind.TestRuling, detail: detail ?? (verdict == "CodeWrong" ? CodeWrongDetail() : "ruling"), failureClass: verdict);
+        Store.AddEvent(planId,
+            RunEvents.ForStep(stepId, 1, null, RunEventKind.TestRuling, detail ?? (verdict == "CodeWrong" ? CodeWrongDetail() : "ruling"))
+                with { FailureClass = verdict });
 
     private void RetryEvent(string planId, int stepId, bool automatic) =>
-        Store.AddEvent(planId, stepId, null, RunEventKind.StepRetried, detail: "retry", failureClass: automatic ? FleetPlanStore.AutoRetryClass : null);
+        Store.AddEvent(planId,
+            RunEvents.ForStep(stepId, null, null, RunEventKind.StepRetried, "retry")
+                with { FailureClass = automatic ? FleetPlanStore.AutoRetryClass : null });
 
     private string? CarriedAfter(Action<PlanRecord> seed)
     {
@@ -68,7 +72,7 @@ public sealed partial class PlanRunnerTests
         {
             RulingEvent(plan.Id, 1, "CodeWrong");
             RetryEvent(plan.Id, 1, automatic: true);
-            Store.AddEvent(plan.Id, null, null, RunEventKind.RetryApproved, detail: "approved again");
+            Store.AddEvent(plan.Id, RunEvents.ForPlan(RunEventKind.RetryApproved, "approved again"));
         }));
     }
 
@@ -109,7 +113,7 @@ public sealed partial class PlanRunnerTests
             // An open step keeps its history up to the ceiling, so only a log past it drops the ruling.
             for (int index = 0; index < FleetPlanStore.HardMaxEvents + 10; index++)
             {
-                Store.AddEvent(plan.Id, 1, 1, RunEventKind.AttemptEnded, detail: "filler " + index);
+                Store.AddEvent(plan.Id, RunEvents.ForStep(1, 1, null, RunEventKind.AttemptEnded, "filler " + index));
             }
         }));
     }

@@ -23,7 +23,7 @@ internal sealed class HubModeLog(FleetPlanStore store, FleetModeService? mode)
         }
 
         _logged[planId] = mode.Mode;
-        store.AddEvent(planId, null, null, FleetModeKind, detail: $"Hub mode at the start of the run: {ModeName(mode.Mode)}.");
+        store.AddEvent(planId, RunEvents.ForPlan(FleetModeKind, $"Hub mode at the start of the run: {ModeName(mode.Mode)}."));
     }
 
     // Before each attempt: the mode decides which machines a round may use, so a change mid-run explains a change of machine.
@@ -37,8 +37,8 @@ internal sealed class HubModeLog(FleetPlanStore store, FleetModeService? mode)
         FleetMode now = mode.Mode;
         if (_logged.TryGetValue(planId, out FleetMode before) && before != now)
         {
-            store.AddEvent(planId, stepId, attempt, FleetModeKind,
-                detail: $"Hub mode changed from {ModeName(before)} to {ModeName(now)} during the run; rounds from here on follow the new mode.");
+            store.AddEvent(planId,
+                RunEvents.ForStep(stepId, attempt, null, FleetModeKind, $"Hub mode changed from {ModeName(before)} to {ModeName(now)} during the run; rounds from here on follow the new mode."));
         }
 
         _logged[planId] = now;

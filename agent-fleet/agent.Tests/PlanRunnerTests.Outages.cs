@@ -214,8 +214,9 @@ public sealed partial class PlanRunnerTests
             Status = PlanStatus.Running,
             Steps = current.Steps.Select(step => step with { Status = StepStatus.Running, Attempts = 1 }).ToList()
         });
-        Store.AddEvent(plan.Id, 1, 1, RunEventKind.WorkspaceStaged, "standard", "worker-a",
-            "Staged the project on this worker.", modelNode: "worker-a", workspaceNode: "worker-a");
+        Store.AddEvent(plan.Id,
+            RunEvents.ForStep(1, 1, "standard", RunEventKind.WorkspaceStaged, "Staged the project on this worker.")
+                with { Node = "worker-a", ModelNode = "worker-a", WorkspaceNode = "worker-a" });
         FakeStepAgent agent = Agent();
 
         await Runner(agent, Pass).RunPlanAsync(plan.Id, default);
@@ -235,10 +236,12 @@ public sealed partial class PlanRunnerTests
             Status = PlanStatus.Running,
             Steps = current.Steps.Select(step => step with { Status = StepStatus.Running, Attempts = 1 }).ToList()
         });
-        Store.AddEvent(plan.Id, 1, 1, RunEventKind.WorkspaceStaged, "standard", "worker-a",
-            "Staged the project on this worker.", modelNode: "worker-a", workspaceNode: "worker-a");
-        Store.AddEvent(plan.Id, 1, 1, RunEventKind.WorkspaceReconciled, "standard", "worker-a",
-            "The snapshot was compared with the hub and safely re-staged.", modelNode: "worker-a", workspaceNode: "worker-a");
+        Store.AddEvent(plan.Id,
+            RunEvents.ForStep(1, 1, "standard", RunEventKind.WorkspaceStaged, "Staged the project on this worker.")
+                with { Node = "worker-a", ModelNode = "worker-a", WorkspaceNode = "worker-a" });
+        Store.AddEvent(plan.Id,
+            RunEvents.ForStep(1, 1, "standard", RunEventKind.WorkspaceReconciled, "The snapshot was compared with the hub and safely re-staged.")
+                with { Node = "worker-a", ModelNode = "worker-a", WorkspaceNode = "worker-a" });
         FakeStepAgent agent = Agent();
 
         await Runner(agent, Pass).RunPlanAsync(plan.Id, default);

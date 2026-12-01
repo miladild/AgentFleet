@@ -24,10 +24,12 @@ public sealed partial class PlanRunnerTests
         + "An independent model read the failing test this step wrote and found it right, so the code must change: " + CarriedParagraph;
 
     private void CheckFailedEvent(string planId, int stepId, string output) =>
-        Store.AddEvent(planId, stepId, 1, RunEventKind.CheckFailed, detail: output);
+        Store.AddEvent(planId, RunEvents.ForStep(stepId, 1, null, RunEventKind.CheckFailed, output));
 
     private void RulingDroppedEvent(string planId, int stepId) =>
-        Store.AddEvent(planId, stepId, 1, RunEventKind.TestRuling, detail: "dropped", failureClass: "Dropped");
+        Store.AddEvent(planId,
+            RunEvents.ForStep(stepId, 1, null, RunEventKind.TestRuling, "dropped")
+                with { FailureClass = "Dropped" });
 
     [Fact]
     public void A_code_wrong_ruling_is_dropped_once_the_check_fails_differently()
@@ -189,7 +191,7 @@ public sealed partial class PlanRunnerTests
         try
         {
             var setup = DisputePlan(project, StepWithItsOwnTest());
-            Store.AddEvent(setup.Plan.Id, 1, 1, RunEventKind.CheckFailed, detail: ComparisonFailure);
+            Store.AddEvent(setup.Plan.Id, RunEvents.ForStep(1, 1, null, RunEventKind.CheckFailed, ComparisonFailure));
             RulingEvent(setup.Plan.Id, 1, "CodeWrong", CodeWrongDetailFor(ComparisonLine));
             RetryEvent(setup.Plan.Id, 1, automatic: true);
             var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
@@ -220,7 +222,7 @@ public sealed partial class PlanRunnerTests
         try
         {
             var setup = DisputePlan(project, StepWithItsOwnTest());
-            Store.AddEvent(setup.Plan.Id, 1, 1, RunEventKind.CheckFailed, detail: ComparisonFailure);
+            Store.AddEvent(setup.Plan.Id, RunEvents.ForStep(1, 1, null, RunEventKind.CheckFailed, ComparisonFailure));
             RulingEvent(setup.Plan.Id, 1, "CodeWrong", CodeWrongDetailFor(ComparisonLine));
             RetryEvent(setup.Plan.Id, 1, automatic: true);
             var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));

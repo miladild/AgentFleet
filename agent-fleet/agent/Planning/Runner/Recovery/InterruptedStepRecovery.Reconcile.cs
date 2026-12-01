@@ -36,8 +36,9 @@ internal sealed partial class InterruptedStepRecovery
         string detail = analysis.ChangedFiles.Count == 0
             ? "The interrupted worker files match their saved staged baseline. The workspace was safely re-staged from the hub."
             : $"Recovered the interrupted worker edits and re-staged the hub snapshot: {string.Join(", ", analysis.ChangedFiles.Take(20))}.";
-        _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.WorkspaceReconciled, step.Tier,
-            node: baseline.Machine, detail: detail, modelNode: staged.ModelNode, workspaceNode: baseline.Machine);
+        _store.AddEvent(plan.Id,
+            RunEvents.ForStep(step.Id, attempt, step.Tier, RunEventKind.WorkspaceReconciled, detail)
+                with { Node = baseline.Machine, ModelNode = staged.ModelNode, WorkspaceNode = baseline.Machine });
 
         if (analysis.ChangedFiles.Count == 0)
             return HandleUnchangedWorkerFiles(plan, step, attempt, resumed);

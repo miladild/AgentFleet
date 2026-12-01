@@ -10,9 +10,9 @@ internal sealed partial class InterruptedStepRecovery
             _contexts.Reopen(plan);
             bool final = step.Id == plan.Steps.Max(candidate => candidate.Id);
             StepCompletion check = await RunRecoveredCheckAsync(plan, step, attempt, staged, baseline, session, final, cancellationToken);
-            _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.WorkspaceSynced, step.Tier, baseline.Machine,
-                "Synced the reconciled worker workspace after restart verification.",
-                modelNode: staged.ModelNode, workspaceNode: baseline.Machine);
+            _store.AddEvent(plan.Id,
+                RunEvents.ForStep(step.Id, attempt, step.Tier, RunEventKind.WorkspaceSynced, "Synced the reconciled worker workspace after restart verification.")
+                    with { Node = baseline.Machine, ModelNode = staged.ModelNode, WorkspaceNode = baseline.Machine });
             _store.DeleteWorkerBaseline(plan.Id, step.Id, attempt);
             await _machines.RefreshFromHubWithReconnectAsync(plan, step, attempt, session, cancellationToken, cancellationToken);
 
@@ -50,9 +50,9 @@ internal sealed partial class InterruptedStepRecovery
         using (session.Enter())
         {
             if (final)
-                _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.FinalValidationStarted, step.Tier,
-                    detail: $"Runner is rechecking `{step.Verify}` on reconciled worker edits.",
-                    modelNode: staged.ModelNode, workspaceNode: baseline.Machine);
+                _store.AddEvent(plan.Id,
+                    RunEvents.ForStep(step.Id, attempt, step.Tier, RunEventKind.FinalValidationStarted, $"Runner is rechecking `{step.Verify}` on reconciled worker edits.")
+                        with { ModelNode = staged.ModelNode, WorkspaceNode = baseline.Machine });
             StepCompletion check = await _tools.TryCompleteStepAsync(plan.Id, step.Id,
                 "Recovered worker edits after a backend restart.", cancellationToken, _startingState.FilesToCreate(plan, step), deferCommit: true);
             await _machines.SyncToHubWithReconnectAsync(plan, step, attempt, session, cancellationToken, cancellationToken);
@@ -64,15 +64,15 @@ internal sealed partial class InterruptedStepRecovery
         WorkerWorkspaceBaseline baseline, long? verification, bool final)
     {
         _tools.CommitStepDone(plan.Id, step.Id, "Recovered worker edits.");
-        _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.CheckPassed, step.Tier,
-            detail: final ? $"Final validation passed: `{step.Verify}`." : $"`{step.Verify}` passed after worker recovery.",
-            modelNode: staged.ModelNode, workspaceNode: baseline.Machine);
+        _store.AddEvent(plan.Id,
+            RunEvents.ForStep(step.Id, attempt, step.Tier, RunEventKind.CheckPassed, final ? $"Final validation passed: `{step.Verify}`." : $"`{step.Verify}` passed after worker recovery.")
+                with { ModelNode = staged.ModelNode, WorkspaceNode = baseline.Machine });
         if (final)
-            _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.FinalValidationPassed, step.Tier,
-                detail: $"`{step.Verify}` passed on the reconciled worker snapshot.",
-                modelNode: staged.ModelNode, workspaceNode: baseline.Machine);
-        _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.StepDone, step.Tier,
-            detail: _startingState.StepDoneDetail(plan, step, attempt, check.Restored));
+            _store.AddEvent(plan.Id,
+                RunEvents.ForStep(step.Id, attempt, step.Tier, RunEventKind.FinalValidationPassed, $"`{step.Verify}` passed on the reconciled worker snapshot.")
+                    with { ModelNode = staged.ModelNode, WorkspaceNode = baseline.Machine });
+        _store.AddEvent(plan.Id,
+            RunEvents.ForStep(step.Id, attempt, step.Tier, RunEventKind.StepDone, _startingState.StepDoneDetail(plan, step, attempt, check.Restored)));
         _contexts.StepDone(plan, step, verification, staged.ModelNode ?? baseline.Machine);
         // After the step-done note: the note reads the stray files from the starting state.
         _baselines.Forget(plan.Id, step.Id);
@@ -87,10 +87,9 @@ internal sealed partial class InterruptedStepRecovery
             return $"Environment issue: {environmentReason} Automatic retries stopped because the selected worker workspace cannot execute or verify this step. Configure or repair that worker, then retry the step.\n\nCheck output:\n{failure}";
         }
 
-        _store.AddEvent(plan.Id, step.Id, attempt,
-            final ? RunEventKind.FinalValidationFailed : RunEventKind.CheckFailed,
-            step.Tier, node: staged.ModelNode ?? baseline.Machine, detail: failure,
-            modelNode: staged.ModelNode, workspaceNode: baseline.Machine);
+        _store.AddEvent(plan.Id,
+            RunEvents.ForStep(step.Id, attempt, step.Tier, final ? RunEventKind.FinalValidationFailed : RunEventKind.CheckFailed, failure)
+                with { Node = staged.ModelNode ?? baseline.Machine, ModelNode = staged.ModelNode, WorkspaceNode = baseline.Machine });
         if (!step.RetrySafe)
             return $"Step {step.Id} is not marked safe to replay after restart verification failed. The recovered worker edits were kept for review: {failure}";
         _store.Update(plan.Id, current => PlanRunTransitions.RequeueStepWithNote(current, step.Id, attempt, failure));

@@ -48,8 +48,8 @@ internal sealed partial class StepAcceptance
 
         if (withoutBaseline.Count > 0)
         {
-            _store.AddEvent(plan.Id, step.Id, attempt, DebugBaselineMissingKind,
-                detail: $"The step's earlier version of {string.Join(", ", withoutBaseline.Take(DebugOutputRules.DebugLinesShown))} could not be found, so print calls added there were not checked.");
+            _store.AddEvent(plan.Id,
+                RunEvents.ForStep(step.Id, attempt, null, DebugBaselineMissingKind, $"The step's earlier version of {string.Join(", ", withoutBaseline.Take(DebugOutputRules.DebugLinesShown))} could not be found, so print calls added there were not checked."));
         }
 
         return found;

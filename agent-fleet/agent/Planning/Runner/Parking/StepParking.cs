@@ -53,8 +53,7 @@ internal sealed partial class StepParking
             _contexts.StepParked(plan.Id, parked, step, reason);
         }
 
-        _store.AddEvent(plan.Id, step.Id, null, RunEventKind.StepParked, step.Tier, detail: reason,
-            workspaceNode: step.Machine, failureClass: "Parked", failureSignature: cause.Text);
+        _store.AddEvent(plan.Id, RunEvents.ParkedStep(step, reason, cause.Text));
         _logger.LogWarning("Plan {PlanId} step {StepId} ({Title}) is parked: {Cause}.", plan.Id, step.Id, step.Title, cause.Text);
         if (parked is not null)
         {
@@ -149,11 +148,10 @@ internal sealed partial class StepParking
         }
 
         // The summary first: the blocked line stays the last event of the run, where the live view and the reports look for it.
-        _store.AddEvent(plan.Id, null, null, RunEventKind.PlanNeedsAttention,
-            detail: $"{done} of {plan.Steps.Count} steps are done. " +
+        _store.AddEvent(plan.Id, RunEvents.ForPlan(RunEventKind.PlanNeedsAttention, $"{done} of {plan.Steps.Count} steps are done. " +
                     (stopped.Length > 0 ? $"Stopped, waiting for you to retry or skip: {Numbered(stopped)}. " : string.Empty) +
-                    (waiting.Length > 0 ? $"Not run, waiting on them: {Numbered(waiting)}." : string.Empty));
-        _store.AddEvent(plan.Id, first?.Id, null, RunEventKind.PlanBlocked, detail: detail.ToString());
+                    (waiting.Length > 0 ? $"Not run, waiting on them: {Numbered(waiting)}." : string.Empty)));
+        _store.AddEvent(plan.Id, RunEvents.ForStep(first?.Id, null, null, RunEventKind.PlanBlocked, detail.ToString()));
         _logger.LogWarning("Plan {PlanId} ended with {Stopped} stopped and {Waiting} waiting step(s).", plan.Id, stopped.Length, waiting.Length);
         Notify(plan, "plan-needs-attention", first, "stopped-steps");
     }

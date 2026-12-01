@@ -18,9 +18,9 @@ internal sealed partial class ModelAttemptRunner
             if (worker is not null)
             {
                 await _machines.SyncToHubWithReconnectAsync(plan, step, attempt, worker, CancellationToken.None, cancellationToken);
-                _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.WorkspaceSynced, tier, machine,
-                    "Synced worker file changes to the hub checkout before verification.",
-                    modelNode: result.ModelNode ?? modelMachine, workspaceNode: machine);
+                _store.AddEvent(plan.Id,
+                    RunEvents.ForStep(step.Id, attempt, tier, RunEventKind.WorkspaceSynced, "Synced worker file changes to the hub checkout before verification.")
+                        with { Node = machine, ModelNode = result.ModelNode ?? modelMachine, WorkspaceNode = machine });
                 _store.DeleteWorkerBaseline(plan.Id, step.Id, attempt);
             }
 
@@ -31,8 +31,8 @@ internal sealed partial class ModelAttemptRunner
                 {
                     string files = string.Join(", ", restored);
                     _logger.LogWarning("Plan {PlanId} step {StepId} attempt {Attempt} threw away earlier work; put back {Files}.", plan.Id, step.Id, attempt, files);
-                    _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.WorkRestored, tier,
-                        detail: $"Put back {files}: work of an earlier step that this attempt deleted or reset with git.");
+                    _store.AddEvent(plan.Id,
+                        RunEvents.ForStep(step.Id, attempt, tier, RunEventKind.WorkRestored, $"Put back {files}: work of an earlier step that this attempt deleted or reset with git."));
                 }
             }
 
@@ -54,8 +54,9 @@ internal sealed partial class ModelAttemptRunner
             _logger.LogError(exception, "Could not sync worker workspace for plan {PlanId} step {StepId}.", plan.Id, step.Id);
             worker?.Dispose();
             string failure = $"Worker workspace unavailable: changes from {machine ?? "the selected worker"} could not be synced to the hub: {exception.Message}";
-            _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.ModelFailed, tier, machine, failure,
-                modelNode: modelMachine ?? _services.Journal?.ActualNode, workspaceNode: machine);
+            _store.AddEvent(plan.Id,
+                RunEvents.ForStep(step.Id, attempt, tier, RunEventKind.ModelFailed, failure)
+                    with { Node = machine, ModelNode = modelMachine ?? _services.Journal?.ActualNode, WorkspaceNode = machine });
             result = new ModelAttemptResult(step.Id, string.Empty, failure, ShouldVerify: false, WorkspaceFailure: failure,
                 Machine: machine, ModelNode: modelMachine ?? _services.Journal?.ActualNode);
         }

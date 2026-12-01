@@ -386,10 +386,12 @@ public sealed class CheckHealingStoreTests : PlanTestBase
     {
         PlanRecord plan = NewPlan(Step("one", "npm run dev"));
         Store.Update(plan.Id, current => current.WithStep(1, step => step with { Verify = "npm run build", OriginalVerify = "npm run dev" }));
-        Store.AddEvent(plan.Id, 1, 1, RunEventKind.CheckHealed, "standard", detail: "The check was changed because the check never finishes: dev starts a server",
-            checkBefore: "npm run dev", checkAfter: "npm run build");
-        Store.AddEvent(plan.Id, 1, 1, RunEventKind.EnvironmentRepaired, "standard", detail: "Install the project's declared dependencies. `npm ci` succeeded: added 120 packages",
-            failureClass: "Repaired", failureSignature: "node-modules");
+        Store.AddEvent(plan.Id,
+            RunEvents.ForStep(1, 1, "standard", RunEventKind.CheckHealed, "The check was changed because the check never finishes: dev starts a server")
+                with { CheckBefore = "npm run dev", CheckAfter = "npm run build" });
+        Store.AddEvent(plan.Id,
+            RunEvents.ForStep(1, 1, "standard", RunEventKind.EnvironmentRepaired, "Install the project's declared dependencies. `npm ci` succeeded: added 120 packages")
+                with { FailureClass = "Repaired", FailureSignature = "node-modules" });
         PlanRecord after = Store.Get(plan.Id)!;
 
         string markdown = FleetPlanStore.ToMarkdown(after);
@@ -412,7 +414,9 @@ public sealed class CheckHealingStoreTests : PlanTestBase
     public void A_long_check_in_an_event_is_cut_and_the_step_keeps_the_whole_original()
     {
         PlanRecord plan = NewPlan();
-        Store.AddEvent(plan.Id, 1, 1, RunEventKind.CheckHealed, detail: "x", checkBefore: new string('a', 2000), checkAfter: "short");
+        Store.AddEvent(plan.Id,
+            RunEvents.ForStep(1, 1, null, RunEventKind.CheckHealed, "x")
+                with { CheckBefore = new string('a', 2000), CheckAfter = "short" });
         PlanRunEvent healed = Assert.Single(Store.Get(plan.Id)!.Events!);
         Assert.True(healed.CheckBefore!.Length < 700);
         Assert.Equal("short", healed.CheckAfter);

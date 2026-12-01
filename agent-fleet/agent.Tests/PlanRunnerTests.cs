@@ -37,10 +37,12 @@ public sealed partial class PlanRunnerTests : PlanTestBase
         });
         baseline = new WorkerWorkspaceBaseline("worker-a", new Dictionary<string, string> { ["a.cs"] = "baseline" });
         Store.SaveWorkerBaseline(plan.Id, 1, 1, baseline.Machine, baseline.Files);
-        Store.AddEvent(plan.Id, 1, 1, RunEventKind.AttemptStarted, "standard", "worker-a", "Interrupted attempt.",
-            modelNode: "worker-a", workspaceNode: "worker-a");
-        Store.AddEvent(plan.Id, 1, 1, RunEventKind.WorkspaceStaged, "standard", "worker-a", "Staged the project.",
-            modelNode: "worker-a", workspaceNode: "worker-a");
+        Store.AddEvent(plan.Id,
+            RunEvents.ForStep(1, 1, "standard", RunEventKind.AttemptStarted, "Interrupted attempt.")
+                with { Node = "worker-a", ModelNode = "worker-a", WorkspaceNode = "worker-a" });
+        Store.AddEvent(plan.Id,
+            RunEvents.ForStep(1, 1, "standard", RunEventKind.WorkspaceStaged, "Staged the project.")
+                with { Node = "worker-a", ModelNode = "worker-a", WorkspaceNode = "worker-a" });
         return Store.Get(plan.Id)!;
     }
 

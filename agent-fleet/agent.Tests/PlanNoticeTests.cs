@@ -195,7 +195,9 @@ public sealed class PlanNoticeTests : PlanTestBase
     {
         PlanRecord plan = NewPlan(Step("Base"), Step("Feature A"), Step("Feature B"));
         Store.Update(plan.Id, current => current.WithStep(2, step => step with { Status = StepStatus.Parked }));
-        Store.AddEvent(plan.Id, 2, null, RunEventKind.StepParked, detail: "private check output", failureSignature: "environment");
+        Store.AddEvent(plan.Id,
+            RunEvents.ForStep(2, null, null, RunEventKind.StepParked, "private check output")
+                with { FailureSignature = "environment" });
 
         PlanSummary summary = Store.List().Single(candidate => candidate.Id == plan.Id);
         ParkedStepSummary parked = Assert.Single(summary.ParkedSteps!);

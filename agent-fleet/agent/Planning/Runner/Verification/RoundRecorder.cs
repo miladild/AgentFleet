@@ -53,14 +53,9 @@ internal sealed class RoundRecorder
             _fleet.TryGetNode(model.ModelNode, out modelDefinition);
         }
 
-        _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.RoundClassified, step.Tier,
-            node: model.ModelNode ?? model.Machine, detail: detail,
-            modelNode: model.ModelNode, workspaceNode: model.Machine,
-            failureClass: failureClass, failureSignature: signature.Value, failureSignatureSize: signature.Size,
-            filesChanged: changedFiles.Count, toolCalls: model.ToolCalls, editToolCalled: model.EditToolCalled,
-            rung: rung, round: round, changedFiles: changedFiles, durationSeconds: durationSeconds,
-            model: modelDefinition?.Model, contextCeiling: modelDefinition?.ContextLength,
-            loopGuardNotes: model.LoopGuardNotes);
+        _store.AddEvent(plan.Id,
+            RunEvents.ForStep(step.Id, attempt, step.Tier, RunEventKind.RoundClassified, detail)
+                with { Node = model.ModelNode ?? model.Machine, ModelNode = model.ModelNode, WorkspaceNode = model.Machine, FailureClass = failureClass, FailureSignature = signature.Value, FailureSignatureSize = signature.Size, FilesChanged = changedFiles.Count, ToolCalls = model.ToolCalls, EditToolCalled = model.EditToolCalled, Rung = rung, Round = round, ChangedFiles = changedFiles, DurationSeconds = durationSeconds, Model = modelDefinition?.Model, ContextCeiling = modelDefinition?.ContextLength, LoopGuardNotes = model.LoopGuardNotes });
         string? previous = history.LastOrDefault(earlier => !string.IsNullOrWhiteSpace(earlier.Signature))?.Signature;
         return Task.FromResult(new RoundOutcome(classification, signature, previous, changedFiles, meaningful,
             FilesKnown: model.WorkBefore is not null, model.EditToolCalled));

@@ -34,13 +34,13 @@ internal sealed partial class ModelAttemptRunner
                 {
                     throw new InvalidOperationException("Worker workspace unavailable: could not save the staged file baseline for restart recovery.", exception);
                 }
-                _runner._store.AddEvent(_plan.Id, _step.Id, _attempt, RunEventKind.WorkspaceStaged, _tier, _machine,
-                    "Staged the project on this worker. File tools and this step's verification command run in that worker workspace.",
-                    modelNode: _modelMachine, workspaceNode: _machine);
+                _runner._store.AddEvent(_plan.Id,
+                    RunEvents.ForStep(_step.Id, _attempt, _tier, RunEventKind.WorkspaceStaged, "Staged the project on this worker. File tools and this step's verification command run in that worker workspace.")
+                        with { Node = _machine, ModelNode = _modelMachine, WorkspaceNode = _machine });
                 // The mark says this round's changing tool calls are logged from here on (see RoundMadeNoChangingCall).
-                _runner._store.AddEvent(_plan.Id, _step.Id, _attempt, ToolCallLogKinds.ToolLoggedEvent, _tier, _machine,
-                    "Tool calls of this round are logged from here on, so a restart can tell whether the round changed anything.",
-                    modelNode: _modelMachine, workspaceNode: _machine);
+                _runner._store.AddEvent(_plan.Id,
+                    RunEvents.ForStep(_step.Id, _attempt, _tier, ToolCallLogKinds.ToolLoggedEvent, "Tool calls of this round are logged from here on, so a restart can tell whether the round changed anything.")
+                        with { Node = _machine, ModelNode = _modelMachine, WorkspaceNode = _machine });
                 await _runner._environment.PrepareWorkerDependenciesAsync(_plan, _step, _attempt, _tier, _conversation.Rung, _conversation.Round, _machine!,
                     _modelMachine, _worker, _attemptCancellation.Token);
                 _editCheck = _conversation.Rewrite ? null : _runner.CreateEditCheck(_plan, _step, _worker);

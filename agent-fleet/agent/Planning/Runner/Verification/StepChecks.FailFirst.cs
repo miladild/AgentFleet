@@ -45,15 +45,16 @@ internal sealed partial class StepChecks
                 }
             }
             if (failFirst is not null)
-                _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.FailFirst, tier, model.Machine,
-                    FailFirst.Evidence(failFirst), modelNode: model.ModelNode, workspaceNode: model.Machine,
-                    durationSeconds: (int)Math.Ceiling(failFirst.DurationSeconds));
+                _store.AddEvent(plan.Id,
+                    RunEvents.ForStep(step.Id, attempt, tier, RunEventKind.FailFirst, FailFirst.Evidence(failFirst))
+                        with { Node = model.Machine, ModelNode = model.ModelNode, WorkspaceNode = model.Machine, DurationSeconds = (int)Math.Ceiling(failFirst.DurationSeconds) });
         }
         else if (!_options.IsTestFirstTestsStep(step) && result.Done && !(isFinalValidation && plan.Steps.Count > 1) && _options.FailFirst != FailFirstMode.Off)
         {
             failFirst = new FailFirstResult("unavailable", [], null);
-            _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.FailFirst, tier, model.Machine,
-                FailFirst.Evidence(failFirst), modelNode: model.ModelNode, workspaceNode: model.Machine);
+            _store.AddEvent(plan.Id,
+                RunEvents.ForStep(step.Id, attempt, tier, RunEventKind.FailFirst, FailFirst.Evidence(failFirst))
+                    with { Node = model.Machine, ModelNode = model.ModelNode, WorkspaceNode = model.Machine });
         }
 
         return failFirst;

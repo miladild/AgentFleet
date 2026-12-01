@@ -90,23 +90,22 @@ internal sealed partial class StepStartingState
         StepBaseline baseline = recording.Baseline;
         if (recording.RetakenReason is { } reason)
         {
-            _store.AddEvent(plan.Id, step.Id, attempt, StepBaselineRetakenEvent, tier, machine,
-                $"Recorded the step's starting state again: {reason}.", modelNode: modelMachine, workspaceNode: machine, rung: rung, round: round);
+            _store.AddEvent(plan.Id,
+                RunEvents.ForStep(step.Id, attempt, tier, StepBaselineRetakenEvent, $"Recorded the step's starting state again: {reason}.")
+                    with { Node = machine, ModelNode = modelMachine, WorkspaceNode = machine, Rung = rung, Round = round });
         }
         else
         {
-            _store.AddEvent(plan.Id, step.Id, attempt, StepBaselineTakenEvent, tier, machine,
-                $"Recorded the project as it was before this step: {baseline.FilesAtStart.Count} file(s), " +
+            _store.AddEvent(plan.Id, RunEvents.ForStep(step.Id, attempt, tier, StepBaselineTakenEvent, $"Recorded the project as it was before this step: {baseline.FilesAtStart.Count} file(s), " +
                 $"{baseline.FilesToCreate.Count} file(s) the step must create, " +
-                (baseline.Work is null ? "no git work snapshot." : "git work snapshot taken."),
-                modelNode: modelMachine, workspaceNode: machine, rung: rung, round: round);
+                (baseline.Work is null ? "no git work snapshot." : "git work snapshot taken.")) with { Node = machine, ModelNode = modelMachine, WorkspaceNode = machine, Rung = rung, Round = round });
         }
 
         if (!recording.Saved)
         {
-            _store.AddEvent(plan.Id, step.Id, attempt, StepBaselineUnsavedEvent, tier, machine,
-                "The step's starting state could not be saved, so it is kept only until the backend restarts.",
-                modelNode: modelMachine, workspaceNode: machine, rung: rung, round: round);
+            _store.AddEvent(plan.Id,
+                RunEvents.ForStep(step.Id, attempt, tier, StepBaselineUnsavedEvent, "The step's starting state could not be saved, so it is kept only until the backend restarts.")
+                    with { Node = machine, ModelNode = modelMachine, WorkspaceNode = machine, Rung = rung, Round = round });
         }
     }
 

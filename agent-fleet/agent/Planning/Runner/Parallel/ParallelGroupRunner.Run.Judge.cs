@@ -73,17 +73,18 @@ internal sealed partial class ParallelGroupRunner
                     _runner._store.Update(_plan.Id, current => current.WithStep(step.Id,
                         currentStep => currentStep with { Machine = alternate }));
                 }
-                _runner._store.AddEvent(_plan.Id, step.Id, 1, RunEventKind.RecoveryRouted, step.Tier,
-                    detail: $"Worker staging failed before model tools or edits. {routeDetail}", workspaceNode: alternate);
+                _runner._store.AddEvent(_plan.Id,
+                    RunEvents.ForStep(step.Id, 1, step.Tier, RunEventKind.RecoveryRouted, $"Worker staging failed before model tools or edits. {routeDetail}")
+                        with { WorkspaceNode = alternate });
                 _retry.Add((step.Id, workspaceFailure, 1, null, alternate, attempt.Session));
             }
             else
             {
                 int waitNumber = _runner._store.CountWaitingEvents(_plan.Id, step.Id) + 1;
                 TimeSpan delay = _runner._machines.DelayWithinRunDeadline(_plan, _runner._clock.TransientDelay(waitNumber - 1));
-                _runner._store.AddEvent(_plan.Id, step.Id, 1, RunEventKind.Waiting, step.Tier, node: attempt.Machine,
-                    detail: $"Worker staging failed before model tools or edits ({RunText.Summarize(workspaceFailure)}). Waiting {MachineAssignment.Duration(delay)} (wait {waitNumber}) before retrying; this does not count as an attempt.",
-                    workspaceNode: attempt.Machine);
+                _runner._store.AddEvent(_plan.Id,
+                    RunEvents.ForStep(step.Id, 1, step.Tier, RunEventKind.Waiting, $"Worker staging failed before model tools or edits ({RunText.Summarize(workspaceFailure)}). Waiting {MachineAssignment.Duration(delay)} (wait {waitNumber}) before retrying; this does not count as an attempt.")
+                        with { Node = attempt.Machine, WorkspaceNode = attempt.Machine });
                 await _runner._machines.DelayBeforeRetryAsync(delay, _cancellationToken);
                 _retry.Add((step.Id, workspaceFailure, 1, null, null, attempt.Session));
             }
@@ -110,9 +111,9 @@ internal sealed partial class ParallelGroupRunner
                     }
 
                     TimeSpan delay = _runner._machines.DelayWithinRunDeadline(_plan, TimeSpan.FromSeconds(20 * unknownFailures));
-                    _runner._store.AddEvent(_plan.Id, step.Id, 1, RunEventKind.Waiting, step.Tier, node: attempt.ModelNode,
-                        detail: $"Unknown failure on {attempt.ModelNode ?? "the selected model machine"}: {RunText.Summarize(attempt.Failure ?? "unknown failure")}. Waiting at least {MachineAssignment.Duration(delay)} (unknown failure {unknownFailures} of 5) before retrying; this does not count as an attempt.",
-                        modelNode: attempt.ModelNode, workspaceNode: attempt.Machine);
+                    _runner._store.AddEvent(_plan.Id,
+                        RunEvents.ForStep(step.Id, 1, step.Tier, RunEventKind.Waiting, $"Unknown failure on {attempt.ModelNode ?? "the selected model machine"}: {RunText.Summarize(attempt.Failure ?? "unknown failure")}. Waiting at least {MachineAssignment.Duration(delay)} (unknown failure {unknownFailures} of 5) before retrying; this does not count as an attempt.")
+                            with { Node = attempt.ModelNode, ModelNode = attempt.ModelNode, WorkspaceNode = attempt.Machine });
                     await _runner._machines.DelayBeforeRetryAsync(delay, _cancellationToken);
                 }
                 else
@@ -145,10 +146,10 @@ internal sealed partial class ParallelGroupRunner
                 (await _runner._tools.ChangedFilesSinceAsync(_plan, attempt.WorkBefore, _cancellationToken)).Files, RepairLadder.RequestedTierRung, round: 1);
             if (check.Done)
             {
-                _runner._store.AddEvent(_plan.Id, step.Id, 1, RunEventKind.CheckPassed, step.Tier,
-                    detail: step.Verify is null ? "No automatic check for this step." : $"`{step.Verify}` passed.");
-                _runner._store.AddEvent(_plan.Id, step.Id, 1, RunEventKind.StepDone, step.Tier,
-                    detail: _runner._startingState.StepDoneDetail(_plan, step, 1, check.Restored, allowReview: false));
+                _runner._store.AddEvent(_plan.Id,
+                    RunEvents.ForStep(step.Id, 1, step.Tier, RunEventKind.CheckPassed, step.Verify is null ? "No automatic check for this step." : $"`{step.Verify}` passed."));
+                _runner._store.AddEvent(_plan.Id,
+                    RunEvents.ForStep(step.Id, 1, step.Tier, RunEventKind.StepDone, _runner._startingState.StepDoneDetail(_plan, step, 1, check.Restored, allowReview: false)));
                 _runner._contexts.StepDone(_plan, step, verification, RunText.ViaNode(attempt.Summary));
                 // After the step-done note: the note reads the stray files from the starting state.
                 _runner._baselines.Forget(_plan.Id, step.Id);

@@ -20,9 +20,9 @@ internal sealed partial class MachineAssignment
         string? modelNode, IWorkerWorkspaceSession workspace, CancellationToken cancellationToken)
     {
         await SyncToHubWithReconnectAsync(plan, step, attempt, workspace, cancellationToken, cancellationToken);
-        _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.WorkspaceSynced, tier, machine,
-            "Synced the worker project after verification; the checked changes are now in the hub checkout.",
-            modelNode: modelNode, workspaceNode: machine);
+        _store.AddEvent(plan.Id,
+            RunEvents.ForStep(step.Id, attempt, tier, RunEventKind.WorkspaceSynced, "Synced the worker project after verification; the checked changes are now in the hub checkout.")
+                with { Node = machine, ModelNode = modelNode, WorkspaceNode = machine });
     }
 
     internal Task SyncToHubWithReconnectAsync(IWorkerWorkspaceSession worker, CancellationToken cancellationToken) =>
@@ -108,8 +108,8 @@ internal sealed partial class MachineAssignment
             return;
         }
 
-        _store.AddEvent(log.Plan.Id, log.Step.Id, log.Attempt, RunEventKind.Waiting, log.Tier, node: worker.Machine,
-            detail: $"Worker {worker.Machine} is unreachable ({RunText.Summarize(failure.Message)}); waiting {Duration(pause)} before reconnecting. The worker keeps this step's edits; nothing is lost.",
-            modelNode: worker.Machine, workspaceNode: worker.Machine);
+        _store.AddEvent(log.Plan.Id,
+            RunEvents.ForStep(log.Step.Id, log.Attempt, log.Tier, RunEventKind.Waiting, $"Worker {worker.Machine} is unreachable ({RunText.Summarize(failure.Message)}); waiting {Duration(pause)} before reconnecting. The worker keeps this step's edits; nothing is lost.")
+                with { Node = worker.Machine, ModelNode = worker.Machine, WorkspaceNode = worker.Machine });
     }
 }

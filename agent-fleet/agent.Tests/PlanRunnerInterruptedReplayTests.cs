@@ -16,20 +16,24 @@ public sealed partial class PlanRunnerTests
             Steps = current.Steps.Select(step => step with { Status = StepStatus.Running, Attempts = 1 }).ToList()
         });
         Store.SaveWorkerBaseline(plan.Id, 1, 1, "worker-a", new Dictionary<string, string> { ["a.cs"] = "baseline" });
-        Store.AddEvent(plan.Id, 1, 1, RunEventKind.AttemptStarted, "standard", "worker-a", "Interrupted attempt.",
-            modelNode: "worker-a", workspaceNode: "worker-a");
-        Store.AddEvent(plan.Id, 1, 1, RunEventKind.WorkspaceStaged, "standard", "worker-a", "Staged the project.",
-            modelNode: "worker-a", workspaceNode: "worker-a");
+        Store.AddEvent(plan.Id,
+            RunEvents.ForStep(1, 1, "standard", RunEventKind.AttemptStarted, "Interrupted attempt.")
+                with { Node = "worker-a", ModelNode = "worker-a", WorkspaceNode = "worker-a" });
+        Store.AddEvent(plan.Id,
+            RunEvents.ForStep(1, 1, "standard", RunEventKind.WorkspaceStaged, "Staged the project.")
+                with { Node = "worker-a", ModelNode = "worker-a", WorkspaceNode = "worker-a" });
         if (logged)
         {
-            Store.AddEvent(plan.Id, 1, 1, ToolCallLogKinds.ToolLoggedEvent, "standard", "worker-a", "Tool calls of this round are logged.",
-                modelNode: "worker-a", workspaceNode: "worker-a");
+            Store.AddEvent(plan.Id,
+                RunEvents.ForStep(1, 1, "standard", ToolCallLogKinds.ToolLoggedEvent, "Tool calls of this round are logged.")
+                    with { Node = "worker-a", ModelNode = "worker-a", WorkspaceNode = "worker-a" });
         }
 
         if (changingTool is not null)
         {
-            Store.AddEvent(plan.Id, 1, 1, ToolCallLogKinds.ChangingToolEvent, "standard", "worker-a", changingTool,
-                modelNode: "worker-a", workspaceNode: "worker-a");
+            Store.AddEvent(plan.Id,
+                RunEvents.ForStep(1, 1, "standard", ToolCallLogKinds.ChangingToolEvent, changingTool)
+                    with { Node = "worker-a", ModelNode = "worker-a", WorkspaceNode = "worker-a" });
         }
 
         return Store.Get(plan.Id)!;

@@ -66,9 +66,9 @@ public sealed partial class PlanRunnerTests
         PlanRecord plan = RepairPlan("worker-a", PlanRecoveryScope.WorkerOnly);
         for (int round = 1; round <= 2; round++)
         {
-            Store.AddEvent(plan.Id, 1, 1, RunEventKind.RoundClassified, "standard", "worker-a", "Round classified.", modelNode: "worker-a",
-                failureClass: "CodeProgress", failureSignature: $"t{round}", failureSignatureSize: 1, filesChanged: 1, toolCalls: 3,
-                editToolCalled: true, rung: 1, round: round, changedFiles: ["a.cs"], durationSeconds: 25 * 60);
+            Store.AddEvent(plan.Id,
+                RunEvents.ForStep(1, 1, "standard", RunEventKind.RoundClassified, "Round classified.")
+                    with { Node = "worker-a", ModelNode = "worker-a", FailureClass = "CodeProgress", FailureSignature = $"t{round}", FailureSignatureSize = 1, FilesChanged = 1, ToolCalls = 3, EditToolCalled = true, Rung = 1, Round = round, ChangedFiles = ["a.cs"], DurationSeconds = 25 * 60 });
         }
 
         Store.Update(plan.Id, current => current with

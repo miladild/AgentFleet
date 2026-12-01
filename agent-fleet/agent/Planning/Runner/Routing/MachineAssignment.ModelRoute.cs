@@ -76,6 +76,7 @@ internal sealed partial class MachineAssignment
     }
 
     private void RecordModelRecoveryRoute(FailedAttempt failed, string model, string detail) =>
-        _store.AddEvent(failed.Plan.Id, failed.Step.Id, failed.Attempt, RunEventKind.RecoveryRouted, failed.Tier,
-            node: model, detail: detail, modelNode: model, workspaceNode: failed.Workspace);
+        _store.AddEvent(failed.Plan.Id,
+            RunEvents.ForStep(failed.Step.Id, failed.Attempt, failed.Tier, RunEventKind.RecoveryRouted, detail)
+                with { Node = model, ModelNode = model, WorkspaceNode = failed.Workspace });
 }

@@ -15,14 +15,9 @@ internal sealed class RunLifecycle(FleetPlanStore store, HubModeLog hubMode, Pla
     {
         bool continuing = plan.Steps.Any(step => step.Status is StepStatus.Running or StepStatus.Failed or StepStatus.Parked or StepStatus.Done);
         store.Update(planId, PlanRunTransitions.ResetForResume);
-        store.AddEvent(
-            planId,
-            null,
-            null,
-            continuing ? RunEventKind.Resumed : RunEventKind.RunStarted,
-            detail: continuing
+        store.AddEvent(planId, RunEvents.ForPlan(continuing ? RunEventKind.Resumed : RunEventKind.RunStarted, continuing
                 ? $"Continuing after {plan.Steps.Count(step => step.IsDone)} finished step(s)."
-                : $"{plan.Steps.Count} step(s), working in {plan.WorkingDirectory ?? "the default folder"}. Run deadline: {plan.RunDeadlineUtc:O}.");
+                : $"{plan.Steps.Count} step(s), working in {plan.WorkingDirectory ?? "the default folder"}. Run deadline: {plan.RunDeadlineUtc:O}."));
         LogHarnessOptions(planId);
 
         // The plan lives in one durable context; every step and handoff is written into it.
@@ -32,7 +27,7 @@ internal sealed class RunLifecycle(FleetPlanStore store, HubModeLog hubMode, Pla
     // Written once at the start of every run, so two runs can be compared knowing which parts were on.
     private void LogHarnessOptions(string planId)
     {
-        store.AddEvent(planId, null, null, HarnessOptionsKind, detail: options.Harness.Describe());
+        store.AddEvent(planId, RunEvents.ForPlan(HarnessOptionsKind, options.Harness.Describe()));
         hubMode.RunStarted(planId);
     }
 
@@ -59,8 +54,8 @@ internal sealed class RunLifecycle(FleetPlanStore store, HubModeLog hubMode, Pla
             int reviewedSteps = finished.Steps.Count(step =>
                 finished.Events?.Where(e => e.Kind == RunEventKind.StepDone && e.StepId == step.Id)
                     .LastOrDefault() is { Attempt: int attempt } && StepReview.PassedIn(finished, step.Id, attempt));
-            store.AddEvent(planId, null, null, RunEventKind.PlanDone,
-                detail: $"Every step passed its check. Independent review: {reviewedSteps} of {finished.Steps.Count} steps.");
+            store.AddEvent(planId,
+                RunEvents.ForPlan(RunEventKind.PlanDone, $"Every step passed its check. Independent review: {reviewedSteps} of {finished.Steps.Count} steps."));
             contexts.PlanFinished(planId, PlanStatus.Done, "Every step passed its check.");
             parking.Notify(finished, "plan-done");
         }

@@ -188,16 +188,17 @@ internal sealed partial class CheckHealer
             Verify = proposed.Check,
             OriginalVerify = planStep.OriginalVerify ?? original
         }));
-        _store.AddEvent(plan.Id, step.Id, request.Attempt, RunEventKind.CheckHealed, request.Tier,
-            detail: $"The check was changed because {request.Defect.Name}: {proposed.Why} ({verdict.Reason})",
-            rung: request.Rung, round: request.Round, checkBefore: original, checkAfter: proposed.Check);
+        _store.AddEvent(plan.Id,
+            RunEvents.ForStep(step.Id, request.Attempt, request.Tier, RunEventKind.CheckHealed, $"The check was changed because {request.Defect.Name}: {proposed.Why} ({verdict.Reason})")
+                with { Rung = request.Rung, Round = request.Round, CheckBefore = original, CheckAfter = proposed.Check });
         _logger.LogInformation("Plan {PlanId} step {StepId}: check changed from `{Before}` to `{After}`.", plan.Id, step.Id, original, proposed.Check);
         return new HealOutcome(HealKind.Healed);
     }
 
     private void NoteAudit(HealRequest request, string detail, string failureClass) =>
-        _store.AddEvent(request.Plan.Id, request.Step.Id, request.Attempt, RunEventKind.CheckAudit, request.Tier, detail: detail,
-            failureClass: failureClass, rung: request.Rung, round: request.Round);
+        _store.AddEvent(request.Plan.Id,
+            RunEvents.ForStep(request.Step.Id, request.Attempt, request.Tier, RunEventKind.CheckAudit, detail)
+                with { FailureClass = failureClass, Rung = request.Rung, Round = request.Round });
 
     private static HealOutcome Park(PlanStep step, CheckDefect defect, string detail, bool asked = false)
     {

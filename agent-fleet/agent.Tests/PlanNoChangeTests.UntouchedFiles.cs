@@ -356,8 +356,9 @@ public sealed partial class PlanNoChangeTests
         PlanRecord plan = OneStepPlan(StepListing("edit both", "a.txt", "b.txt"));
 
         // A round before a restart changed b.txt. The runner's own record of the step starts after it, so only the run log says so.
-        Store.AddEvent(plan.Id, 1, 1, RunEventKind.RoundClassified, "standard", detail: "Round classified: earlier round.",
-            changedFiles: ["b.txt"]);
+        Store.AddEvent(plan.Id,
+            RunEvents.ForStep(1, 1, "standard", RunEventKind.RoundClassified, "Round classified: earlier round.")
+                with { ChangedFiles = ["b.txt"] });
         var agent = new FakeStepAgent((_, _, _) =>
         {
             File.WriteAllText(Path.Combine(ProjectDirectory, "a.txt"), "new a");

@@ -32,7 +32,7 @@ public sealed partial class PlanRunnerTests
             {
                 // The step-two failure is logged while the run goes on; the parallel group starts after this step.
                 logWritten = true;
-                Store.AddEvent(plan.Id, 2, 1, RunEventKind.CheckFailed, "light", detail: logged);
+                Store.AddEvent(plan.Id, RunEvents.ForStep(2, 1, "light", RunEventKind.CheckFailed, logged));
             }
 
             File.WriteAllText(Path.Combine(ProjectDirectory, name), "content " + Guid.NewGuid());

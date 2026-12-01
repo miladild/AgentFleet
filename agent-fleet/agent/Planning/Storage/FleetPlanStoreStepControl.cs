@@ -42,8 +42,8 @@ internal sealed partial class FleetPlanStore
             if (retryingBlockedPlan)
             {
                 // The explicit re-approval starts a fresh deadline. Durable prior waits remain in the report.
-                AddEvent(id, null, null, RunEventKind.RetryApproved,
-                    detail: "The user approved another run; a fresh run deadline started.");
+                AddEvent(id,
+                    RunEvents.ForPlan(RunEventKind.RetryApproved, "The user approved another run; a fresh run deadline started."));
             }
             Approved?.Invoke(approved.Id);
         }
@@ -68,7 +68,7 @@ internal sealed partial class FleetPlanStore
 
         if (skipped)
         {
-            result = AddEvent(id, stepId, null, RunEventKind.StepSkipped, detail: "Skipped by the user: its check was not run.") ?? result;
+            result = AddEvent(id, RunEvents.ForStep(stepId, null, null, RunEventKind.StepSkipped, "Skipped by the user: its check was not run.")) ?? result;
         }
 
         return result is null || result.Step(stepId) is null ? null : result;
@@ -81,7 +81,7 @@ internal sealed partial class FleetPlanStore
     public PlanRecord? RetryStepAutomatically(string id, int stepId, string detail)
     {
         PlanRecord? result = Update(id, plan => PlanTransitions.RetryStepAutomatically(plan, stepId).Plan);
-        return result is null ? null : AddEvent(id, stepId, null, RunEventKind.StepRetried, detail: detail, failureClass: AutoRetryClass) ?? result;
+        return result is null ? null : AddEvent(id, RunEvents.AutomaticRetry(stepId, detail)) ?? result;
     }
 
     /// <summary>
@@ -101,7 +101,7 @@ internal sealed partial class FleetPlanStore
 
         if (retried)
         {
-            result = AddEvent(id, stepId, null, RunEventKind.StepRetried, detail: "The user asked for this step to be tried again with a fresh repair ladder.") ?? result;
+            result = AddEvent(id, RunEvents.ForStep(stepId, null, null, RunEventKind.StepRetried, "The user asked for this step to be tried again with a fresh repair ladder.")) ?? result;
         }
 
         return result is null || result.Step(stepId) is null ? null : result;

@@ -221,7 +221,7 @@ public sealed class PlanRunLogTests : PlanTestBase
 
         for (int i = 0; i < FleetPlanStore.MaxEvents + 50; i++)
         {
-            Store.AddEvent(plan.Id, null, i, RunEventKind.AttemptEnded, detail: "line " + i);
+            Store.AddEvent(plan.Id, RunEvents.ForStep(null, i, null, RunEventKind.AttemptEnded, "line " + i));
         }
 
         IReadOnlyList<PlanRunEvent> events = Store.Get(plan.Id)!.Events!;
@@ -235,7 +235,7 @@ public sealed class PlanRunLogTests : PlanTestBase
     {
         PlanRecord plan = Approved(Step("one"));
 
-        Store.AddEvent(plan.Id, 1, 1, RunEventKind.CheckFailed, detail: new string('x', 20_000));
+        Store.AddEvent(plan.Id, RunEvents.ForStep(1, 1, null, RunEventKind.CheckFailed, new string('x', 20_000)));
 
         Assert.True(Store.Get(plan.Id)!.Events![0].Detail.Length <= FleetPlanStore.MaxEventDetailCharacters + 3);
     }
@@ -245,9 +245,9 @@ public sealed class PlanRunLogTests : PlanTestBase
     {
         PlanRecord plan = Approved(Step("one"));
 
-        Store.AddEvent(plan.Id, 1, 1, RunEventKind.TestRuling, detail: new string('r', 5500));
-        Store.AddEvent(plan.Id, 1, 1, RunEventKind.TestRuling, detail: new string('s', 7000));
-        Store.AddEvent(plan.Id, 1, 1, RunEventKind.CheckFailed, detail: new string('c', 5500));
+        Store.AddEvent(plan.Id, RunEvents.ForStep(1, 1, null, RunEventKind.TestRuling, new string('r', 5500)));
+        Store.AddEvent(plan.Id, RunEvents.ForStep(1, 1, null, RunEventKind.TestRuling, new string('s', 7000)));
+        Store.AddEvent(plan.Id, RunEvents.ForStep(1, 1, null, RunEventKind.CheckFailed, new string('c', 5500)));
 
         IReadOnlyList<PlanRunEvent> events = Store.Get(plan.Id)!.Events!;
         Assert.Equal(5500, events[0].Detail.Length);
@@ -276,7 +276,7 @@ public sealed class PlanRunLogTests : PlanTestBase
     public void An_older_round_event_loads_with_model_and_context_unrecorded()
     {
         PlanRecord plan = Approved(Step("one"));
-        Store.AddEvent(plan.Id, 1, 1, RunEventKind.RoundClassified, detail: "Round classified.");
+        Store.AddEvent(plan.Id, RunEvents.ForStep(1, 1, null, RunEventKind.RoundClassified, "Round classified."));
         string path = Path.Combine(PlansDirectory, plan.Id + ".json");
         string legacy = System.Text.RegularExpressions.Regex.Replace(File.ReadAllText(path), ",\\s*\"model\": null", string.Empty);
         legacy = System.Text.RegularExpressions.Regex.Replace(legacy, ",\\s*\"contextCeiling\": null", string.Empty);

@@ -114,16 +114,13 @@ internal sealed partial class MachineAssignment
         string failedNode = failed.FailedNodeName;
         _logger.LogWarning("Plan {PlanId} step {StepId}: infrastructure failure on {Machine}; waiting {Delay} without spending an attempt.",
             failed.Plan.Id, failed.Step.Id, failedNode, delay);
-        _store.AddEvent(failed.Plan.Id, failed.Step.Id, failed.Attempt, RunEventKind.Waiting, failed.Tier, node: failed.FailedModel,
-            detail: $"Infra failure on {failedNode}: {RunText.Summarize(failure ?? "unknown failure")}. Waiting {Duration(delay)} (wait {waitNumber}) before probing and retrying; this does not count as an attempt.",
-            modelNode: failed.FailedModel, workspaceNode: failed.Workspace);
+        _store.AddEvent(failed.Plan.Id,
+            RunEvents.ForStep(failed.Step.Id, failed.Attempt, failed.Tier, RunEventKind.Waiting, $"Infra failure on {failedNode}: {RunText.Summarize(failure ?? "unknown failure")}. Waiting {Duration(delay)} (wait {waitNumber}) before probing and retrying; this does not count as an attempt.")
+                with { Node = failed.FailedModel, ModelNode = failed.FailedModel, WorkspaceNode = failed.Workspace });
     }
 
     private void RecordInferenceProbePassed(FailedAttempt failed, NodeHealthSnapshot? early, TimeSpan delay) =>
-        _store.AddEvent(failed.Plan.Id, failed.Step.Id, failed.Attempt, RunEventKind.InferenceProbePassed, failed.Tier,
-            node: failed.FailedModel,
-            detail: early is null
+        _store.AddEvent(failed.Plan.Id, RunEvents.ForStep(failed.Step.Id, failed.Attempt, failed.Tier, RunEventKind.InferenceProbePassed, early is null
                 ? $"A small inference probe passed on {failed.FailedModel}; retrying the model attempt now."
-                : $"{failed.FailedModel} answered a small inference probe again before the pause ({Duration(delay)}) was over; retrying the model attempt now.",
-            modelNode: failed.FailedModel, workspaceNode: failed.Workspace);
+                : $"{failed.FailedModel} answered a small inference probe again before the pause ({Duration(delay)}) was over; retrying the model attempt now.") with { Node = failed.FailedModel, ModelNode = failed.FailedModel, WorkspaceNode = failed.Workspace });
 }

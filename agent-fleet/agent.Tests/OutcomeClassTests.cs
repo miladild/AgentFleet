@@ -178,7 +178,7 @@ public sealed class OutcomeClassRunLogTests : PlanTestBase
     public void An_event_written_before_the_outcome_fields_existed_still_loads_with_them_empty()
     {
         PlanRecord plan = Approved(Step("one"));
-        Store.AddEvent(plan.Id, 1, 1, RunEventKind.CheckFailed, detail: "Check failed.");
+        Store.AddEvent(plan.Id, RunEvents.ForStep(1, 1, null, RunEventKind.CheckFailed, "Check failed."));
         string path = Path.Combine(PlansDirectory, plan.Id + ".json");
         string legacy = System.Text.RegularExpressions.Regex.Replace(File.ReadAllText(path), ",\\s*\"outcomeClass\": null", string.Empty);
         legacy = System.Text.RegularExpressions.Regex.Replace(legacy, ",\\s*\"seconds\": null", string.Empty);
@@ -196,7 +196,9 @@ public sealed class OutcomeClassRunLogTests : PlanTestBase
     public void An_event_with_the_outcome_fields_round_trips_through_the_plan_file()
     {
         PlanRecord plan = Approved(Step("one"));
-        Store.AddEvent(plan.Id, 1, 1, RunEventKind.CheckFailed, detail: "Check timed out.", outcomeClass: "time-limit", seconds: 31.5);
+        Store.AddEvent(plan.Id,
+            RunEvents.ForStep(1, 1, null, RunEventKind.CheckFailed, "Check timed out.")
+                with { OutcomeClass = "time-limit", Seconds = 31.5 });
 
         PlanRunEvent stored = Assert.Single(Store.Get(plan.Id)!.Events!);
 
@@ -210,8 +212,10 @@ public sealed class OutcomeClassRunLogTests : PlanTestBase
     public void The_run_log_shows_the_outcome_and_seconds_only_for_events_that_have_them()
     {
         PlanRecord plan = Approved(Step("one"));
-        Store.AddEvent(plan.Id, 1, 1, RunEventKind.CheckFailed, detail: "Check timed out.", outcomeClass: "time-limit", seconds: 31);
-        Store.AddEvent(plan.Id, 1, 2, RunEventKind.CheckFailed, detail: "Check failed without a class.");
+        Store.AddEvent(plan.Id,
+            RunEvents.ForStep(1, 1, null, RunEventKind.CheckFailed, "Check timed out.")
+                with { OutcomeClass = "time-limit", Seconds = 31 });
+        Store.AddEvent(plan.Id, RunEvents.ForStep(1, 2, null, RunEventKind.CheckFailed, "Check failed without a class."));
 
         string report = FleetPlanStore.ToReportMarkdown(Store.Get(plan.Id)!);
 

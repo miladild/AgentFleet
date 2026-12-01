@@ -11,7 +11,7 @@ internal sealed class RunEnds(FleetPlanStore store, ILogger logger, StepBaseline
     public async Task RecordUserStopAsync(string planId)
     {
         store.Update(planId, PlanRunTransitions.StopByUser);
-        store.AddEvent(planId, null, null, RunEventKind.Stopped, detail: "Stopped by the user.");
+        store.AddEvent(planId, RunEvents.ForPlan(RunEventKind.Stopped, "Stopped by the user."));
         contexts.PlanFinished(planId, PlanStatus.Blocked, "Stopped by the user.");
         await changedFiles.RecordAsync(planId);
         logger.LogInformation("Plan {PlanId} was stopped by the user.", planId);
@@ -27,8 +27,7 @@ internal sealed class RunEnds(FleetPlanStore store, ILogger logger, StepBaseline
             string reason = $"Runner stopped unexpectedly ({exception.GetType().Name}): {exception.Message}";
             int? stepId = failed.Steps.FirstOrDefault(step => step.Status == StepStatus.Running)?.Id;
             stepId ??= failed.Steps.FirstOrDefault(step => step.Status == StepStatus.Failed)?.Id;
-            store.AddEvent(planId, stepId, null, RunEventKind.PlanBlocked,
-                detail: reason);
+            store.AddEvent(planId, RunEvents.ForStep(stepId, null, null, RunEventKind.PlanBlocked, reason));
             contexts.PlanFinished(planId, PlanStatus.Blocked, reason);
             await changedFiles.RecordAsync(planId);
         }

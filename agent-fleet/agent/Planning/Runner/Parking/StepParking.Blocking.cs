@@ -8,8 +8,7 @@ internal sealed partial class StepParking
         string exceptionName = exception?.GetType().Name ?? "unclassified failure";
         string message = string.IsNullOrWhiteSpace(exception?.Message) ? failure ?? "No failure message was recorded." : exception.Message;
         string reason = $"Automatic retries stopped after five unknown failures ({exceptionName}: {RunText.Summarize(message)}). Review the run log before approving another attempt.";
-        _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.ModelFailed, step.Tier,
-            detail: reason);
+        _store.AddEvent(plan.Id, RunEvents.ForStep(step.Id, attempt, step.Tier, RunEventKind.ModelFailed, reason));
         ParkStep(plan, step, reason, ParkCause.UnknownFailure);
     }
 
@@ -23,7 +22,9 @@ internal sealed partial class StepParking
         string cause)
     {
         string reason = $"Environment issue: {cause} Automatic retries stopped because the selected worker workspace cannot execute or verify this step. Configure or repair that worker, then retry the step.\n\nCheck output:\n{output}";
-        _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.CheckFailed, tier, node, reason);
+        _store.AddEvent(plan.Id,
+            RunEvents.ForStep(step.Id, attempt, tier, RunEventKind.CheckFailed, reason)
+                with { Node = node });
         _logger.LogWarning("Plan {PlanId} step {StepId} stopped early because its check needs unavailable tooling: {Cause}", plan.Id, step.Id, cause);
         ParkStep(plan, step, reason, ParkCause.EnvironmentIssue);
     }
@@ -32,8 +33,9 @@ internal sealed partial class StepParking
     {
         string deadline = plan.RunDeadlineUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss zzz") ?? "the plan deadline";
         string reason = $"The plan reached its run deadline ({deadline}). The current step was not started again. Review the run log and approve the plan to continue with a fresh deadline.";
-        _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.RunDeadlineExceeded, step.Tier,
-            detail: reason, modelNode: null, workspaceNode: step.Machine);
+        _store.AddEvent(plan.Id,
+            RunEvents.ForStep(step.Id, attempt, step.Tier, RunEventKind.RunDeadlineExceeded, reason)
+                with { WorkspaceNode = step.Machine });
         _store.Update(plan.Id, current => PlanRunTransitions.FailStepAtDeadline(current, step.Id, reason, deferPlanBlock));
         if (!deferPlanBlock) AddBlockedEvent(plan.Id, step, reason);
         Notify(plan, "plan-deadline", step, "run-deadline");
@@ -46,8 +48,9 @@ internal sealed partial class StepParking
             : $" The project is left as it was after its best round (round {best.Round}, {best.Score.Describe()}).";
         string reason = $"Step {step.Id} ({step.Title}) used its {(int)_options.StepClock.TotalMinutes} minutes of working time ({(int)worked.TotalMinutes} minutes of model calls and checks) " +
                         $"without passing its check, so it was not started again.{kept} Review the run log; retrying the step gives it a fresh clock.";
-        _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.StepTimeLimit, step.Tier,
-            detail: reason, modelNode: null, workspaceNode: step.Machine);
+        _store.AddEvent(plan.Id,
+            RunEvents.ForStep(step.Id, attempt, step.Tier, RunEventKind.StepTimeLimit, reason)
+                with { WorkspaceNode = step.Machine });
         ParkStep(plan, step, reason, ParkCause.WorkingTime);
     }
 
@@ -56,7 +59,7 @@ internal sealed partial class StepParking
         reason ??= $"Step {step.Id} ({step.Title}) did not pass after {PlanRunner.MaxAttemptsPerStep} attempts.";
         _contexts.StepBlocked(planId, step, reason);
 
-        _store.AddEvent(planId, step.Id, null, RunEventKind.PlanBlocked, detail: reason);
+        _store.AddEvent(planId, RunEvents.ForStep(step.Id, null, null, RunEventKind.PlanBlocked, reason));
         _logger.LogWarning("Plan {PlanId} is blocked at step {StepId} ({Title}).", planId, step.Id, step.Title);
     }
 

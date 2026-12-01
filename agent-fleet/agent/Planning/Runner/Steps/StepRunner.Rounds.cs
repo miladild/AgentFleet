@@ -134,8 +134,9 @@ internal sealed partial class StepRunner
         if (hub is not null && _services.HubModeDeclineReason(plan, step) is { } modeReason)
             detail += $" {modeReason}";
         _logger.LogInformation("Plan {PlanId} step {StepId}: {Detail}", plan.Id, step.Id, detail);
-        _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.RungChanged, tier, node: target, detail: detail,
-            modelNode: target, workspaceNode: workspace, rung: decision.ToRung);
+        _store.AddEvent(plan.Id,
+            RunEvents.ForStep(step.Id, attempt, tier, RunEventKind.RungChanged, detail)
+                with { Node = target, ModelNode = target, WorkspaceNode = workspace, Rung = decision.ToRung });
         return target;
     }
 

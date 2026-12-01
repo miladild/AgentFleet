@@ -101,43 +101,9 @@ internal sealed partial class FleetPlanStore
         step.ParallelGroup is not null && plan.Steps.Any(candidate =>
             candidate.Id != step.Id && candidate.ParallelGroup == step.ParallelGroup && candidate.Status == StepStatus.Running);
 
-    // Appends to the run log. Bounded, so a plan that retries for days cannot grow its file without
-    // limit: the events that no decision reads any more go first (see RunLogTrim).
-    public PlanRecord? AddEvent(
-        string id,
-        int? stepId,
-        int? attempt,
-        string kind,
-        string? tier = null,
-        string? node = null,
-        string detail = "",
-        string? modelNode = null,
-        string? workspaceNode = null,
-        string? failureClass = null,
-        string? failureSignature = null,
-        int? failureSignatureSize = null,
-        int? filesChanged = null,
-        int? toolCalls = null,
-        bool? editToolCalled = null,
-        int? rung = null,
-        int? round = null,
-        IReadOnlyList<string>? changedFiles = null,
-        int? durationSeconds = null,
-        string? checkBefore = null,
-        string? checkAfter = null,
-        string? model = null,
-        int? contextCeiling = null,
-        int? loopGuardNotes = null,
-        string? outcomeClass = null,
-        double? seconds = null)
-    {
-        return AddEvent(id, new PlanRunEvent(default, stepId, attempt, kind, tier, node, detail ?? string.Empty, modelNode, workspaceNode,
-            failureClass, failureSignature, failureSignatureSize, filesChanged, toolCalls, editToolCalled, rung, round,
-            changedFiles, durationSeconds, checkBefore, checkAfter, model, contextCeiling, loopGuardNotes, outcomeClass, seconds));
-    }
-
-    // Appends a run-log event to a plan, with the same bounds as the parameter form above. The detail is cut to its kind's limit,
-    // the changed files are capped (an empty list is stored as none), the two check texts are shortened, and the time is stamped now.
+    // Appends a run-log event to a plan. Bounded, so a plan that retries for days cannot grow its file without limit: the events that
+    // no decision reads any more go first (see RunLogTrim). The detail is cut to its kind's limit, the changed files are capped (an
+    // empty list is stored as none), the two check texts are shortened, and the time is stamped now.
     public PlanRecord? AddEvent(string id, PlanRunEvent entry)
     {
         string text = entry.Detail ?? string.Empty;

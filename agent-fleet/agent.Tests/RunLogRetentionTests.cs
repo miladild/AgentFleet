@@ -19,7 +19,7 @@ public sealed class RunLogRetentionTests : PlanTestBase
     {
         for (int index = 0; index < count; index++)
         {
-            Store.AddEvent(planId, 2, 1, RunEventKind.AttemptEnded, detail: "filler " + index);
+            Store.AddEvent(planId, RunEvents.ForStep(2, 1, null, RunEventKind.AttemptEnded, "filler " + index));
         }
     }
 
@@ -50,8 +50,8 @@ public sealed class RunLogRetentionTests : PlanTestBase
     {
         PlanRecord plan = TwoStepPlan();
         // The first event of a log is always kept, so the rung change comes after one.
-        Store.AddEvent(plan.Id, null, null, RunEventKind.RunStarted, detail: "started");
-        Store.AddEvent(plan.Id, 1, 1, RunEventKind.RungChanged, rung: 2, detail: "moved to rung 2");
+        Store.AddEvent(plan.Id, RunEvents.ForPlan(RunEventKind.RunStarted, "started"));
+        Store.AddEvent(plan.Id, RunEvents.ForStep(1, 1, null, RunEventKind.RungChanged, "moved to rung 2") with { Rung = 2 });
         FinishSecondStep(plan.Id);
         AddFinishedStepEvents(plan.Id, FleetPlanStore.MaxEvents + 50);
 
@@ -66,14 +66,14 @@ public sealed class RunLogRetentionTests : PlanTestBase
         PlanRecord plan = NewPlan(Step("only"));
         for (int index = 0; index < FleetPlanStore.MaxEvents; index++)
         {
-            Store.AddEvent(plan.Id, null, null, RunEventKind.AttemptEnded, detail: "line " + index);
+            Store.AddEvent(plan.Id, RunEvents.ForPlan(RunEventKind.AttemptEnded, "line " + index));
         }
         string? firstDetail = Store.Get(plan.Id)!.Events![0].Detail;
 
         var reopened = TestPlanStores.Open(PlansDirectory);
         Assert.Equal(FleetPlanStore.MaxEvents, reopened.Get(plan.Id)!.Events!.Count);
 
-        PlanRecord? updated = reopened.AddEvent(plan.Id, null, null, RunEventKind.AttemptEnded, detail: "newest");
+        PlanRecord? updated = reopened.AddEvent(plan.Id, RunEvents.ForPlan(RunEventKind.AttemptEnded, "newest"));
 
         Assert.NotNull(updated);
         Assert.Equal(FleetPlanStore.MaxEvents, updated.Events!.Count);

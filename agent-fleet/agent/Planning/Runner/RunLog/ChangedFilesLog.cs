@@ -25,8 +25,8 @@ internal sealed class ChangedFilesLog
             string? changed = await _tools.ChangedFilesAsync(plan?.WorkingDirectory, CancellationToken.None);
             if (changed is not null)
             {
-                _store.AddEvent(planId, null, null, RunEventKind.FilesChanged,
-                    detail: changed.Length == 0 ? "git reports no changed files." : changed);
+                _store.AddEvent(planId,
+                    RunEvents.ForPlan(RunEventKind.FilesChanged, changed.Length == 0 ? "git reports no changed files." : changed));
             }
         }
         catch (Exception exception)

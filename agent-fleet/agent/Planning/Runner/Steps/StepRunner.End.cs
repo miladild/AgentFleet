@@ -84,8 +84,8 @@ internal sealed partial class StepRunner
         {
             _store.AddEvent(passedAt.PlanId, passedAt.Event(RunEventKind.FinalValidationPassed, $"`{step.Verify}` passed on the final synced checkout."));
         }
-        _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.StepDone, tier,
-            detail: _startingState.StepDoneDetail(plan, step, attempt, result.Restored));
+        _store.AddEvent(plan.Id,
+            RunEvents.ForStep(step.Id, attempt, tier, RunEventKind.StepDone, _startingState.StepDoneDetail(plan, step, attempt, result.Restored)));
         _contexts.StepDone(plan, step, verification, model.ModelNode ?? model.Machine);
         // After the step-done note: the note reads the stray files from the starting state.
         _baselines.Forget(plan.Id, step.Id);

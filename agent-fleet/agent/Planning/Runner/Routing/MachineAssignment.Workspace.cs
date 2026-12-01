@@ -18,8 +18,9 @@ internal sealed partial class MachineAssignment
             cancellationToken.ThrowIfCancellationRequested();
             if ((await _services.Health.GetNodeAsync(candidate.Name, cancellationToken, forceProbe: true)).Ready)
             {
-                _store.AddEvent(plan.Id, step.Id, null, RunEventKind.MachineSelected, tier,
-                    null, WorkspaceSelectionDetail(tier, candidateTier, candidate.Name), modelNode: null, workspaceNode: candidate.Name);
+                _store.AddEvent(plan.Id,
+                    RunEvents.ForStep(step.Id, null, tier, RunEventKind.MachineSelected, WorkspaceSelectionDetail(tier, candidateTier, candidate.Name))
+                        with { WorkspaceNode = candidate.Name });
                 return candidate.Name;
             }
         }

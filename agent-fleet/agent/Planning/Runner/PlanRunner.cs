@@ -146,8 +146,8 @@ internal sealed partial class PlanRunner
         using FileStream? runLease = _store.TryAcquireRunLease(planId);
         if (runLease is null)
         {
-            _store.AddEvent(planId, null, null, RunEventKind.RunLeaseBusy,
-                detail: "No run lease was available (another backend may own it, or this backend may lack access). This instance did not start duplicate work.");
+            _store.AddEvent(planId,
+                RunEvents.ForPlan(RunEventKind.RunLeaseBusy, "No run lease was available (another backend may own it, or this backend may lack access). This instance did not start duplicate work."));
             _queue.Release(planId);
             return;
         }

@@ -25,10 +25,9 @@ internal sealed partial class StepRunner
                     {
                         _routing.WorkspaceOverride = alternate;
                         (_plan, _step) = _runner.KeepReplacementMachine(_plan, _step, alternate);
-                        _runner._store.AddEvent(_plan.Id, _step.Id, start.Attempt, RunEventKind.RecoveryRouted, start.Tier,
-                            node: null,
-                            detail: $"The worker check reported a missing or incompatible runtime. {detail}",
-                            modelNode: null, workspaceNode: alternate, rung: _ladder.Rung, round: start.Round);
+                        _runner._store.AddEvent(_plan.Id,
+                            RunEvents.ForStep(_step.Id, start.Attempt, start.Tier, RunEventKind.RecoveryRouted, $"The worker check reported a missing or incompatible runtime. {detail}")
+                                with { WorkspaceNode = alternate, Rung = _ladder.Rung, Round = start.Round });
 
                         // The conversation so far was held on a machine whose toolchain cannot run the check: start
                         // a new one on the replacement, with what was tried. The round is in the log, so it counts.

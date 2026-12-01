@@ -166,8 +166,8 @@ internal sealed partial class ParallelGroupRunner
                     string? fallbackReason = await ParallelFallbackReasonAsync(current, group, cancellationToken);
                     if (fallbackReason is null)
                     {
-                        _store.AddEvent(planId, null, null, RunEventKind.ParallelStarted,
-                            detail: $"Steps {string.Join(", ", group.Select(candidate => candidate.Id))} are starting concurrently on distinct ready tiers.");
+                        _store.AddEvent(planId,
+                            RunEvents.ForPlan(RunEventKind.ParallelStarted, $"Steps {string.Join(", ", group.Select(candidate => candidate.Id))} are starting concurrently on distinct ready tiers."));
                         if (!await RunGroupAsync(current, group, cancellationToken))
                         {
                             await _changedFiles.RecordAsync(planId);
@@ -180,8 +180,8 @@ internal sealed partial class ParallelGroupRunner
                     bool firstInGroup = position == 0 || current.Steps[position - 1].ParallelGroup != step.ParallelGroup;
                     if (firstInGroup)
                     {
-                        _store.AddEvent(planId, null, null, RunEventKind.ParallelFallback,
-                            detail: $"Parallel group '{step.ParallelGroup}' will run in order because {fallbackReason}.");
+                        _store.AddEvent(planId,
+                            RunEvents.ForPlan(RunEventKind.ParallelFallback, $"Parallel group '{step.ParallelGroup}' will run in order because {fallbackReason}."));
                     }
                 }
 
