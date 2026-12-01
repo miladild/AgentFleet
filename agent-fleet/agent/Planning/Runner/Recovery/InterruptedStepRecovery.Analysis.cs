@@ -10,8 +10,8 @@ internal sealed partial class InterruptedStepRecovery
         PlanRunEvent[] events = (plan.Events ?? [])
             .Where(runEvent => runEvent.StepId == step.Id && runEvent.Attempt == attempt)
             .ToArray();
-        int mark = Array.FindLastIndex(events, runEvent => runEvent.Kind == PlanRunner.ToolLoggedEvent);
-        return mark >= 0 && !events.Skip(mark + 1).Any(runEvent => runEvent.Kind == PlanRunner.ChangingToolEvent);
+        int mark = Array.FindLastIndex(events, runEvent => runEvent.Kind == ToolCallLogKinds.ToolLoggedEvent);
+        return mark >= 0 && !events.Skip(mark + 1).Any(runEvent => runEvent.Kind == ToolCallLogKinds.ChangingToolEvent);
     }
 
     internal bool HasPriorAttempt(string planId, int stepId) =>

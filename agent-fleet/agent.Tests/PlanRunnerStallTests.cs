@@ -48,9 +48,8 @@ public sealed partial class PlanRunnerTests
             ? silent.Task
             : Task.FromResult(new StepAgentReply("Done.", 1, true)));
         PlanRecord plan = ApprovedPlan(Step("build it"));
-        PlanRunner runner = Runner(agent, command => ++checks == 1 ? Fail(command) : Pass(command));
-        runner.StallLimit = TimeSpan.FromMilliseconds(300);
-        runner.StallGrace = TimeSpan.FromMilliseconds(100);
+        PlanRunner runner = Runner(agent, command => ++checks == 1 ? Fail(command) : Pass(command),
+            stallLimit: TimeSpan.FromMilliseconds(300), stallGrace: TimeSpan.FromMilliseconds(100));
 
         await runner.RunPlanAsync(plan.Id, default).WaitAsync(ReplayTimeLimit);
 
@@ -78,8 +77,7 @@ public sealed partial class PlanRunnerTests
             return new StepAgentReply("Done.", 14, false);
         });
         PlanRecord plan = ApprovedPlan(Step("build it"));
-        PlanRunner runner = Runner(agent, Pass);
-        runner.StallLimit = TimeSpan.FromMilliseconds(500);
+        PlanRunner runner = Runner(agent, Pass, stallLimit: TimeSpan.FromMilliseconds(500));
 
         await runner.RunPlanAsync(plan.Id, default).WaitAsync(ReplayTimeLimit);
 

@@ -112,7 +112,7 @@ internal sealed partial class PlanRunner
                 StepCompletion given = check.Checked.CheckResult ?? result;
                 OutcomeClass checkClass = CheckOutcomeClass(given, check.Checked.TimedOut, textMayTellTimeLimit: true);
                 stuckInfra = OutcomeClassifier.IsInfra(checkClass);
-                stuck = _runner.ObserveStuck(_plan.Id, _step.Id, start.Attempt, start.Tier, model.Machine, model.ModelNode, _ladder.Rung, start.Round,
+                stuck = _runner._stuckLog.Observe(_plan.Id, _step.Id, start.Attempt, start.Tier, model.Machine, model.ModelNode, _ladder.Rung, start.Round,
                     OutcomeClassifier.TestRunFamily, checkClass, given.Output ?? given.Message, "the check");
             }
 

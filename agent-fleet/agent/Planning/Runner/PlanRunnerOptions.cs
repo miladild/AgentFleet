@@ -23,11 +23,28 @@ internal sealed record PlanRunnerOptions
     /// </summary>
     public static readonly TimeSpan DefaultStepClock = TimeSpan.FromHours(4);
 
+    /// <summary>
+    /// The longest a model call may stay silent, with no tool call, before its round is counted as a failed round. The silence
+    /// starts again at each tool call, so a round that keeps working is never cut short by it; the attempt timeout still bounds
+    /// the round as a whole. Thirty minutes matches the attempt timeout: a worker that writes a large file in one reply is quiet
+    /// for a long time, and a shorter silence would stop work that is going well.
+    /// </summary>
+    public static readonly TimeSpan DefaultStallLimit = TimeSpan.FromMinutes(30);
+
+    /// <summary>After a silent call is asked to stop, how long it has to return before the runner stops waiting for it.</summary>
+    public static readonly TimeSpan DefaultStallGrace = TimeSpan.FromMinutes(2);
+
     private int _roundsPerRung = RepairLadder.DefaultRoundsPerRung;
     private TimeSpan _stepClock = DefaultStepClock;
 
     /// <summary>The longest one model attempt may run. A value given is kept as it is.</summary>
     public TimeSpan AttemptTimeout { get; init; } = DefaultAttemptTimeout;
+
+    /// <summary>The silence after which a model call counts as stalled. Tests shorten it; production uses <see cref="DefaultStallLimit"/>.</summary>
+    public TimeSpan StallLimit { get; init; } = DefaultStallLimit;
+
+    /// <summary>How long a silent call gets to return once it is asked to stop. Tests shorten it.</summary>
+    public TimeSpan StallGrace { get; init; } = DefaultStallGrace;
 
     /// <summary>Rounds per rung of the repair ladder. A value below one is raised to one.</summary>
     public int RoundsPerRung

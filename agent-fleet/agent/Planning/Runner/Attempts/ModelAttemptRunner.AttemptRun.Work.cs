@@ -1,7 +1,7 @@
 namespace AgentFleet;
 
-// The work and staging phases of one model attempt (see PlanRunnerAttemptRun.cs for the order).
-internal sealed partial class PlanRunner
+// The work and staging phases of one model attempt (see ModelAttemptRunner.AttemptRun.cs for the order).
+internal sealed partial class ModelAttemptRunner
 {
     private sealed partial class AttemptRun
     {
@@ -38,7 +38,7 @@ internal sealed partial class PlanRunner
                     "Staged the project on this worker. File tools and this step's verification command run in that worker workspace.",
                     modelNode: _modelMachine, workspaceNode: _machine);
                 // The mark says this round's changing tool calls are logged from here on (see RoundMadeNoChangingCall).
-                _runner._store.AddEvent(_plan.Id, _step.Id, _attempt, ToolLoggedEvent, _tier, _machine,
+                _runner._store.AddEvent(_plan.Id, _step.Id, _attempt, ToolCallLogKinds.ToolLoggedEvent, _tier, _machine,
                     "Tool calls of this round are logged from here on, so a restart can tell whether the round changed anything.",
                     modelNode: _modelMachine, workspaceNode: _machine);
                 await _runner._environment.PrepareWorkerDependenciesAsync(_plan, _step, _attempt, _tier, _conversation.Rung, _conversation.Round, _machine!,

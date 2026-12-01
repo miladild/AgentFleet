@@ -42,7 +42,7 @@ internal sealed partial class PlanRunner
         private async Task<ModelAttemptResult> AskModelAsync(RoundStart start, RoundMessage message, Activity? roundActivity)
         {
             bool continuing = message.RepairMessage is not null;
-            ModelAttemptResult model = await _runner.RunModelAttemptAsync(
+            ModelAttemptResult model = await _runner._modelAttempts.RunAsync(
                 _plan, _step, start.Attempt, _lastFailure, start.Tier, parallelGroup: false, cancellationToken: _cancellationToken,
                 workspaceOverride: _routing.WorkspaceOverride ?? (continuing ? _chat.Workspace : null), modelMachineOverride: _routing.ModelOverride,
                 round: new RoundContext(Conversation, _ladder.Rung, start.Round, message.RepairMessage, message.Brief, message.BriefHasPacket,

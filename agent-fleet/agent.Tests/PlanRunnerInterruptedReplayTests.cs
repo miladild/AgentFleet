@@ -22,13 +22,13 @@ public sealed partial class PlanRunnerTests
             modelNode: "worker-a", workspaceNode: "worker-a");
         if (logged)
         {
-            Store.AddEvent(plan.Id, 1, 1, PlanRunner.ToolLoggedEvent, "standard", "worker-a", "Tool calls of this round are logged.",
+            Store.AddEvent(plan.Id, 1, 1, ToolCallLogKinds.ToolLoggedEvent, "standard", "worker-a", "Tool calls of this round are logged.",
                 modelNode: "worker-a", workspaceNode: "worker-a");
         }
 
         if (changingTool is not null)
         {
-            Store.AddEvent(plan.Id, 1, 1, PlanRunner.ChangingToolEvent, "standard", "worker-a", changingTool,
+            Store.AddEvent(plan.Id, 1, 1, ToolCallLogKinds.ChangingToolEvent, "standard", "worker-a", changingTool,
                 modelNode: "worker-a", workspaceNode: "worker-a");
         }
 
@@ -114,8 +114,8 @@ public sealed partial class PlanRunnerTests
 
         PlanRecord after = Store.Get(plan.Id)!;
         Assert.Equal(PlanStatus.Done, after.Status);
-        Assert.Single(after.Events!, runEvent => runEvent.Kind == PlanRunner.ToolLoggedEvent && runEvent.Attempt == 1);
-        PlanRunEvent changing = Assert.Single(after.Events!, runEvent => runEvent.Kind == PlanRunner.ChangingToolEvent);
+        Assert.Single(after.Events!, runEvent => runEvent.Kind == ToolCallLogKinds.ToolLoggedEvent && runEvent.Attempt == 1);
+        PlanRunEvent changing = Assert.Single(after.Events!, runEvent => runEvent.Kind == ToolCallLogKinds.ChangingToolEvent);
         Assert.Equal("run_command", changing.Detail);
         Assert.Equal(1, changing.Attempt);
     }
@@ -137,7 +137,7 @@ public sealed partial class PlanRunnerTests
 
         await Runner(agent, Pass, workerWorkspaces: workspaces).RunPlanAsync(plan.Id, default);
 
-        PlanRunEvent changing = Assert.Single(Store.Get(plan.Id)!.Events!, runEvent => runEvent.Kind == PlanRunner.ChangingToolEvent);
+        PlanRunEvent changing = Assert.Single(Store.Get(plan.Id)!.Events!, runEvent => runEvent.Kind == ToolCallLogKinds.ChangingToolEvent);
         Assert.StartsWith("run_command: node --test --test-force-exit test/a.test.ts ", changing.Detail, StringComparison.Ordinal);
         Assert.True(changing.Detail.Length <= "run_command: ".Length + 200 + 3);
     }

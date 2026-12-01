@@ -24,7 +24,7 @@ internal sealed partial class PlanRunner
         }
 
         if (RepairMessages.Brief(_store.StepEventsSinceRetry(plan.Id, step.Id),
-                SmallWindow(ContextWindowOf(answering, step.Tier)) ? RepairMessages.SmallWindowRounds : RepairMessages.BriefRounds)
+                PlanRunnerServices.SmallWindow(_services.ContextWindowOf(answering, step.Tier)) ? RepairMessages.SmallWindowRounds : RepairMessages.BriefRounds)
             is not { Length: > 0 } earlierRounds)
         {
             return (null, null, false);

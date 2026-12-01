@@ -50,6 +50,18 @@ internal sealed class PlanRunnerBuilder(FleetPlanStore store)
         return this;
     }
 
+    public PlanRunnerBuilder WithStallLimit(TimeSpan? stallLimit)
+    {
+        _options = _options with { StallLimit = stallLimit ?? PlanRunnerOptions.DefaultStallLimit };
+        return this;
+    }
+
+    public PlanRunnerBuilder WithStallGrace(TimeSpan? stallGrace)
+    {
+        _options = _options with { StallGrace = stallGrace ?? PlanRunnerOptions.DefaultStallGrace };
+        return this;
+    }
+
     public PlanRunnerBuilder WithLogger(ILogger logger)
     {
         _logger = logger;

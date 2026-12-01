@@ -75,7 +75,7 @@ internal sealed partial class PlanRunner
             {
                 try
                 {
-                    _firstAttempts[index] = await _runner.RunModelAttemptAsync(_plan, step, 1, lastFailures.GetValueOrDefault(step.Id), step.Tier, parallelGroup: true, cancellationToken: _cancellationToken);
+                    _firstAttempts[index] = await _runner._modelAttempts.RunAsync(_plan, step, 1, lastFailures.GetValueOrDefault(step.Id), step.Tier, parallelGroup: true, cancellationToken: _cancellationToken);
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {

@@ -8,8 +8,10 @@ namespace AgentFleet.Tests;
 public sealed class PlanRunnerWorkspaceLifetimeTests : PlanTestBase
 {
 
-    private PlanRunner Runner(IStepAgent agent, Func<string, string> verify, CountingWorkspaceManager workspaces, TimeSpan? timeout = null) =>
-        new PlanRunnerBuilder(Store).WithAgent(agent).WithChecks(verify).WithAttemptTimeout(timeout).WithWorkers(workspaces).WithoutDelays().Build();
+    private PlanRunner Runner(IStepAgent agent, Func<string, string> verify, CountingWorkspaceManager workspaces, TimeSpan? timeout = null,
+        TimeSpan? stallLimit = null, TimeSpan? stallGrace = null) =>
+        new PlanRunnerBuilder(Store).WithAgent(agent).WithChecks(verify).WithAttemptTimeout(timeout).WithStallLimit(stallLimit)
+            .WithStallGrace(stallGrace).WithWorkers(workspaces).WithoutDelays().Build();
 
     // A plan whose one step is pinned to a worker, so the runner stages a worker session for each attempt.
     private PlanRecord WorkerPlan()
@@ -97,9 +99,7 @@ public sealed class PlanRunnerWorkspaceLifetimeTests : PlanTestBase
 
             return "Done.";
         });
-        PlanRunner runner = Runner(agent, Pass, workspaces);
-        runner.StallLimit = TimeSpan.FromMilliseconds(100);
-        runner.StallGrace = TimeSpan.FromMilliseconds(50);
+        PlanRunner runner = Runner(agent, Pass, workspaces, stallLimit: TimeSpan.FromMilliseconds(100), stallGrace: TimeSpan.FromMilliseconds(50));
 
         await runner.RunPlanAsync(plan.Id, default);
 

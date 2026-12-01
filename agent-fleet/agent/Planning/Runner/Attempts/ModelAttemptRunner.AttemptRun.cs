@@ -1,12 +1,13 @@
 namespace AgentFleet;
 
 // The state of one model attempt, and its phases in the order they run. The try / catch / finally is in ExecuteAsync. The work
-// and staging phases are in PlanRunnerAttemptRun.Work.cs, the model call and its ambient scopes in PlanRunnerAttemptRun.Model.cs.
-internal sealed partial class PlanRunner
+// and staging phases are in ModelAttemptRunner.AttemptRun.Work.cs, the model call and its ambient scopes in
+// ModelAttemptRunner.AttemptRun.Model.cs.
+internal sealed partial class ModelAttemptRunner
 {
     private sealed partial class AttemptRun
     {
-        private readonly PlanRunner _runner;
+        private readonly ModelAttemptRunner _runner;
         private readonly int _attempt;
         private readonly string? _lastFailure;
         private readonly bool _parallelGroup;
@@ -40,7 +41,7 @@ internal sealed partial class PlanRunner
         private EditCheckGate? _editCheck;
         private bool _cancelledAttempt;
 
-        public AttemptRun(PlanRunner runner, PlanRecord plan, PlanStep step, int attempt, string? lastFailure, string tier, bool parallelGroup,
+        public AttemptRun(ModelAttemptRunner runner, PlanRecord plan, PlanStep step, int attempt, string? lastFailure, string tier, bool parallelGroup,
             CancellationToken cancellationToken, string? workspaceOverride, string? modelMachineOverride, RoundContext? round, CallLimit? limit)
         {
             _runner = runner;
@@ -159,19 +160,19 @@ internal sealed partial class PlanRunner
         {
             // A round that goes on from a failed check, or a fresh conversation with a brief, is a repair round (see StepToolActivity.RepairRound).
             _activity = new StepToolActivity { RepairRound = _conversation.RepairMessage is not null || !string.IsNullOrEmpty(_conversation.Brief) };
-            _stall = new ModelStallWatch(_runner.StallLimit, _runner.StallGrace);
+            _stall = new ModelStallWatch(_runner._options.StallLimit, _runner._options.StallGrace);
             _activity.Observed = (toolName, command) =>
             {
                 _stall.Progress();
                 // Only a worker round is reconciled after a restart, so only a worker round's changing calls go to the run log.
                 if (_worker is not null && !ReadOnlyTools.Contains(toolName))
                 {
-                    _runner._store.AddEvent(_at.PlanId, _at.Event(ChangingToolEvent, command is null ? toolName : $"{toolName}: {command}") with { Node = _machine });
+                    _runner._store.AddEvent(_at.PlanId, _at.Event(ToolCallLogKinds.ChangingToolEvent, command is null ? toolName : $"{toolName}: {command}") with { Node = _machine });
                 }
             };
             if (_runner._options.Harness.StuckGuardEnabled)
             {
-                _activity.StuckGuard = (family, outcome, output) => _runner.ObserveStuck(_plan.Id, _step.Id, _attempt, _tier, _machine, _modelMachine,
+                _activity.StuckGuard = (family, outcome, output) => _runner._stuckLog.Observe(_plan.Id, _step.Id, _attempt, _tier, _machine, _modelMachine,
                     _conversation.Rung, _conversation.Round, family, outcome, output, "a test command the model ran");
             }
         }

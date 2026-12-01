@@ -12,8 +12,8 @@ public sealed partial class PlanRunnerTests : PlanTestBase
     private PlanRunner Runner(IStepAgent agent, Func<string, string> verify, TimeSpan? timeout = null, ISleepGuard? sleepGuard = null,
         Func<int, TimeSpan>? transientDelay = null, Func<TimeSpan, CancellationToken, Task>? delayAsync = null,
         IWorkerWorkspaceManager? workerWorkspaces = null, Func<DateTimeOffset>? utcNow = null, IPlanNotifier? notifier = null,
-        FleetOptions? fleetOptions = null, FleetHealthMonitor? healthMonitor = null) =>
-        new PlanRunnerBuilder(Store).WithAgent(agent).WithChecks(verify).WithAttemptTimeout(timeout)
+        FleetOptions? fleetOptions = null, FleetHealthMonitor? healthMonitor = null, TimeSpan? stallLimit = null, TimeSpan? stallGrace = null) =>
+        new PlanRunnerBuilder(Store).WithAgent(agent).WithChecks(verify).WithAttemptTimeout(timeout).WithStallLimit(stallLimit).WithStallGrace(stallGrace)
             .WithTransientDelay(transientDelay ?? (_ => TimeSpan.Zero)).WithSleepGuard(sleepGuard).WithFleetOptions(fleetOptions)
             .WithHealthMonitor(healthMonitor).WithWorkers(workerWorkspaces).WithDelayAsync(delayAsync ?? ((_, _) => Task.CompletedTask))
             .WithUtcNow(utcNow).WithNotifier(notifier).Build();

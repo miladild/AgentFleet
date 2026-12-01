@@ -413,11 +413,11 @@ public sealed partial class PlanRunnerTests
                 .RunPlanAsync(setup.Plan.Id, default).WaitAsync(DisputeTimeLimit);
 
             Assert.True(fake.Calls.Count >= 3, $"only {fake.Calls.Count} rounds ran");
-            Assert.All(fake.Calls.Take(2), call => Assert.DoesNotContain(PlanRunner.WebLookupNote, call.Prompt));
+            Assert.All(fake.Calls.Take(2), call => Assert.DoesNotContain(ModelAttemptRunner.WebLookupNote, call.Prompt));
             if (enabled)
-                Assert.All(fake.Calls.Skip(2), call => Assert.Contains(PlanRunner.WebLookupNote, call.Prompt));
+                Assert.All(fake.Calls.Skip(2), call => Assert.Contains(ModelAttemptRunner.WebLookupNote, call.Prompt));
             else
-                Assert.All(fake.Calls, call => Assert.DoesNotContain(PlanRunner.WebLookupNote, call.Prompt));
+                Assert.All(fake.Calls, call => Assert.DoesNotContain(ModelAttemptRunner.WebLookupNote, call.Prompt));
         }
         finally { FailFirstTests.DeleteTree(project); }
     }
@@ -440,7 +440,7 @@ public sealed partial class PlanRunnerTests
                 .RunPlanAsync(setup.Plan.Id, default).WaitAsync(DisputeTimeLimit);
 
             IReadOnlyList<PlanRunEvent> events = Store.Get(setup.Plan.Id)!.Events!;
-            PlanRunEvent[] offered = events.Where(e => e.Kind == PlanRunner.WebLookupOfferedEvent).ToArray();
+            PlanRunEvent[] offered = events.Where(e => e.Kind == ModelAttemptRunner.WebLookupOfferedEvent).ToArray();
             if (!enabled)
             {
                 Assert.Empty(offered);

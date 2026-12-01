@@ -1,8 +1,14 @@
 namespace AgentFleet;
 
 // What is written down when a model attempt starts and ends, and the result of one that failed.
-internal sealed partial class PlanRunner
+internal sealed partial class ModelAttemptRunner
 {
+    /// <summary>The run-log kind of the line that says, for one round, how long the model spent reading the prompt and writing the answer.</summary>
+    private const string ModelTimingsKind = "model-timings";
+
+    /// <summary>The run-log kind of the line that says a repair round was ended for reading without writing (HarnessOptions.EnableBudgetFilter).</summary>
+    private const string ReadBudgetKind = "read-budget-ended";
+
     /// <summary>What the run log says about why this attempt or round starts.</summary>
     private static string AttemptStartDetail(RoundContext conversation, bool continuing, string? retryRoute, string? lastFailure, int attempt)
     {

@@ -58,7 +58,7 @@ folders hold everything else. File names on this page are given without their fo
 | `Planning/Runner/` | `PlanRunner`, the runner itself: its settings, clock and services, and the wiring of the parts below |
 | `Planning/Runner/Run/` | `PlanRunQueue` (the plan queue), `HubModeLog` (the hub mode of each run), and the run lifecycle and harness parts of `PlanRunner` |
 | `Planning/Runner/Steps/` | `StepRun` (one step's rounds and judging), `StepLadder` (the repair ladder), `StuckStepGuard` (notes or stops a step that keeps failing the same way) |
-| `Planning/Runner/Attempts/` | `AttemptRun` (one model attempt at a step), `ModelStallWatch` (notices when a model call stops answering), `PlanRunnerToolPolicy` (which tools a call may use) |
+| `Planning/Runner/Attempts/` | `ModelAttemptRunner` (runs one model attempt at a step: its machines, its model call and the publish of its changes to the hub; the attempt's state is in its nested `AttemptRun`), `ModelStallWatch` (notices when a model call stops answering), `PlanRunnerToolPolicy` (which tools a call may use) |
 | `Planning/Runner/Verification/` | `StepChecks` (runs a step's check, with its repairs), `CheckHealer` (heals a check that cannot run or finish), `EnvironmentRepairer` (installs what the machine lacks), `FrozenTestKeeper` (the frozen test files), `TypecheckAdvisor` (type-check advice for a failed check), `RoundRecorder` (classifies each round) |
 | `Planning/Runner/Acceptance/` | `StepAcceptance` (accepts a step's work, with its file rules and review), `IndependentReviewers` (picks the model that reviews a step) |
 | `Planning/Runner/Rulings/` | `TestRulingCoordinator` (disputes over failing tests and their rulings), `StepRulings` (what a step keeps about rulings between rounds) |
@@ -67,7 +67,7 @@ folders hold everything else. File names on this page are given without their fo
 | `Planning/Runner/Parallel/` | `ParallelGroupRun` (runs the steps of one parallel group side by side) |
 | `Planning/Runner/Parking/` | `StepParking` (parks a step that cannot be finished and ends a run with stopped steps), `EnvironmentProblems` (spots a broken worker setup in a failed check's output) |
 | `Planning/Runner/StartingState/` | `StepStartingState` (records and leaves a step's starting state), `StepBaselines` (the saved baselines), `ProjectFingerprint` (a cheap fingerprint of the project) |
-| `Planning/Runner/RunLog/` | `PlanRunContexts` (the durable context of each run), `StepRoundLog` (round events in the store), `ChangedFilesLog` (git's list of changed files), `RunText` (text helpers for run-log details) |
+| `Planning/Runner/RunLog/` | `PlanRunContexts` (the durable context of each run), `StepRoundLog` (round events in the store), `ChangedFilesLog` (git's list of changed files), `StuckStepLog` (writes the stuck-step guard's notes and stops), `ToolCallLogKinds` (the run-log kinds of a round's tool calls), `RunText` (text helpers for run-log details) |
 | `Planning/Checks/` | Judging a step's check: guards, hints and the check run after each edit |
 | `Planning/Repair/` | Repairing a failing step: the ladder, test rulings and whole-file rewrites |
 | `Workspace/` | A step's project copy on a worker machine |

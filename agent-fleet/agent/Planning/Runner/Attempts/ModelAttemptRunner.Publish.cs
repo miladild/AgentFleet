@@ -1,7 +1,7 @@
 namespace AgentFleet;
 
 // Bringing a model attempt's changes to the hub.
-internal sealed partial class PlanRunner
+internal sealed partial class ModelAttemptRunner
 {
     /// <summary>
     /// Brings the attempt's changes to the hub, puts back earlier work the attempt threw away, and gives the worker the

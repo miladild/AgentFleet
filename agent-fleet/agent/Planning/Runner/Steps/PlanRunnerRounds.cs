@@ -163,8 +163,8 @@ internal sealed partial class PlanRunner
             return null;
         }
 
-        int? window = ContextWindowOf(node, step.Tier);
-        if (SmallWindow(window))
+        int? window = _services.ContextWindowOf(node, step.Tier);
+        if (PlanRunnerServices.SmallWindow(window))
         {
             return null;
         }
@@ -182,17 +182,6 @@ internal sealed partial class PlanRunner
             return null;
         }
     }
-
-    private static bool SmallWindow(int? window) => window is { } tokens && tokens <= MachineProfile.SmallWindow;
-
-    // The configured context window of a machine, or of the smallest machine of the tier while none is chosen yet. Null when no
-    // window is set for it.
-    private int? ContextWindowOf(string? node, string tier) =>
-        _services.Fleet?.Nodes
-            .Where(candidate => node is null
-                ? !candidate.Vision && string.Equals(candidate.Tier, tier, StringComparison.OrdinalIgnoreCase)
-                : string.Equals(candidate.Name, node, StringComparison.OrdinalIgnoreCase))
-            .Min(candidate => candidate.ContextLength);
 
     // Puts the project back to the best round's files after a round that left it worse, and writes that into the run log.
     // Null when the files could not be put back (the log then says why); the step goes on from the files as they are.
@@ -251,10 +240,6 @@ internal sealed partial class PlanRunner
             : $"the last round left the same failures and changed no file{apart}";
     }
 
-    /// <summary>A model call is stopped sooner than the usual attempt timeout when the step or the plan is about to run out of time.</summary>
-    /// <param name="Reason">Said in the run log: why the call was stopped when it was ("the step's working time ran out").</param>
-    private sealed record CallLimit(TimeSpan Duration, string Reason);
-
     private CallLimit? LimitFor(PlanRecord plan, TimeSpan worked)
     {
         CallLimit? limit = null;
@@ -275,10 +260,4 @@ internal sealed partial class PlanRunner
 
         return limit is null ? null : limit with { Duration = limit.Duration < TimeSpan.FromSeconds(1) ? TimeSpan.FromSeconds(1) : limit.Duration };
     }
-
-    /// <summary>The conversation a model call belongs to, and where on the repair ladder it is.</summary>
-    /// <param name="RepairMessage">The follow-up to send; null when the conversation has to be told the whole task.</param>
-    /// <param name="Brief">What the rounds before this conversation tried, for a fresh conversation after them.</param>
-    private sealed record RoundContext(IStepSession Session, int Rung, int Round, string? RepairMessage = null, string? Brief = null,
-        bool BriefIsPacket = false, bool Rewrite = false, bool VerifyOnly = false);
 }

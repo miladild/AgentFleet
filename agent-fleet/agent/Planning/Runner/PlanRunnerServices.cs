@@ -40,6 +40,20 @@ internal sealed record PlanRunnerServices
     internal bool AllowsHubRescue(PlanRecord plan, PlanStep step) =>
         PlanRecoveryScope.AllowsHubRescue(plan, step) && (Mode is null || Mode.Mode == FleetMode.Aggressive);
 
+    /// <summary>
+    /// The configured context window of a machine, or of the smallest machine of the tier while none is chosen yet. Null when no
+    /// window is set for it.
+    /// </summary>
+    internal int? ContextWindowOf(string? node, string tier) =>
+        Fleet?.Nodes
+            .Where(candidate => node is null
+                ? !candidate.Vision && string.Equals(candidate.Tier, tier, StringComparison.OrdinalIgnoreCase)
+                : string.Equals(candidate.Name, node, StringComparison.OrdinalIgnoreCase))
+            .Min(candidate => candidate.ContextLength);
+
+    /// <summary>Whether a context window is small enough to shorten what a model is sent (see MachineProfile.SmallWindow).</summary>
+    internal static bool SmallWindow(int? window) => window is { } tokens && tokens <= MachineProfile.SmallWindow;
+
     /// <summary>The reason to log when a step could use the hub but the hub mode is Conservative; null otherwise.</summary>
     internal string? HubModeDeclineReason(PlanRecord plan, PlanStep step) =>
         PlanRecoveryScope.AllowsHubRescue(plan, step) && Mode?.Mode == FleetMode.Conservative
