@@ -309,8 +309,9 @@ public sealed partial class PlanRunnerTests
             var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
             var budget = new RulingBudget(0, _ => new StepAgentReply(TestWrongRuling, 0, false));
             var fake = DisputingImplementer(project, _ => true, budget);
+            // The arbiter is off here: with test-first off a tests step is an ordinary step, so only the dispute is under test.
             await FrozenRunner(new RulingAgent(fake), workspaces, setup.Options, setup.Health, CheckReadsTheTestFile(project, "CORRECTED"),
-                enabled: false).RunPlanAsync(setup.Plan.Id, default).WaitAsync(DisputeTimeLimit);
+                enabled: false, harness: new HarnessOptions { EnableArbiter = false }).RunPlanAsync(setup.Plan.Id, default).WaitAsync(DisputeTimeLimit);
 
             PlanRecord after = Store.Get(setup.Plan.Id)!;
             Assert.Equal(0, budget.Calls);

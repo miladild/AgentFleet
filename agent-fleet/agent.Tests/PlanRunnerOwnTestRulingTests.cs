@@ -534,4 +534,48 @@ public sealed partial class PlanRunnerTests
         Assert.Equal(expected, TestRulingCoordinator.OnlyOwnTestsFail("Exit code: 1\n" + output, [new TestFileText(LimitTestFile, WrongTest)]));
         Assert.False(TestRulingCoordinator.OnlyOwnTestsFail("Exit code: 1\n" + output, []));
     }
+
+    // A tests step writes tests of its own, so after rounds failing only on them an independent model rules on them too. This holds
+    // with test-first off, where the tests step is an ordinary step.
+    [Fact]
+    public async Task A_tests_step_whose_own_tests_keep_failing_is_ruled_on_after_two_rounds_with_test_first_off()
+    {
+        const string edgeFile = "tests/LimitEdgeTests.cs";
+        const string edgeTest = "public class LimitEdgeTests\n{\n    [Fact]\n    public void rejects_negative() { Assert.Equal(1, Limit.Check(-1)); }\n}\n";
+        const string twoFailOutput = "Exit code: 1\n  Failed Limits.rejects_zero [1 ms]\n  Failed LimitEdges.rejects_negative [1 ms]\nFailed! - Failed: 2, Passed: 0, Skipped: 0, Total: 2";
+        string project = NewGitProject();
+        try
+        {
+            var step = new PlanStepInput("Write the limit tests", "Cover zero and negative input", [LimitTestFile, edgeFile], "dotnet test", "standard",
+                Kind: "tests");
+            var setup = DisputePlan(project, step);
+            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var budget = new RulingBudget(1, _ => new StepAgentReply(CodeWrongRuling, 0, false));
+            int calls = 0;
+            var fake = new FakeStepAgent((_, _, _) =>
+            {
+                if (calls++ == 0)
+                {
+                    WriteProjectFile(project, LimitTestFile, WrongTest);
+                    WriteProjectFile(project, edgeFile, edgeTest);
+                }
+
+                return Task.FromResult("Done.");
+            })
+            {
+                Auditor = call => call.Role == PlanRunnerToolPolicy.TestRulingRole
+                    ? budget.Answer(call)
+                    : new StepAgentReply("The check is sound.", 0, false)
+            };
+            await OwnTestRunner(new RulingAgent(fake), workspaces, setup.Options, setup.Health,
+                    command => command == "dotnet test" ? twoFailOutput : BuildPassOutput)
+                .RunPlanAsync(setup.Plan.Id, default).WaitAsync(DisputeTimeLimit);
+
+            PlanRecord after = Store.Get(setup.Plan.Id)!;
+            PlanRunEvent ruling = after.Events!.First(e => e.Kind == RunEventKind.TestRuling);
+            Assert.True(budget.Calls >= 1);
+            Assert.Contains("failed 2 rounds in a row on tests the step wrote", ruling.Detail);
+        }
+        finally { ScratchPaths.DeleteTree(project); }
+    }
 }

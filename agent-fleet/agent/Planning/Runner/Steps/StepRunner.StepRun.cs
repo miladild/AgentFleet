@@ -129,7 +129,8 @@ internal sealed partial class StepRunner
             _chat.UnchargedRounds = 0;
         }
 
-        // Opens the session a step's rounds run in: the tests step writes its tests in the tests role, every other step in the default one.
+        // Opens the session a step's rounds run in: the test-first tests step writes its tests in the tests role; every other step,
+        // including a tests-kind step with test-first off, uses the default role.
         private IStepSession OpenSessionFor(PlanStep step) =>
             _runner._options.IsTestFirstTestsStep(step) ? _runner._agent.OpenSession(PlanRunnerToolPolicy.TestWriterRole) : _runner._agent.OpenSession();
 
