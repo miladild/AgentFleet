@@ -18,7 +18,8 @@ internal sealed partial class CheckHealer
                 continue;
             }
 
-            HealOutcome outcome = await HealCheckAsync(plan, step, null, step.Tier, null, null, null, step.Machine, defect, null, null, cancellationToken);
+            HealOutcome outcome = await HealCheckAsync(new HealRequest(plan, step, null, step.Tier, null, null, defect, null, null, null, step.Machine),
+                cancellationToken);
             if (outcome.Kind != HealKind.Healed)
             {
                 _parking.ParkForCheck(plan, step, outcome.Reason ?? Park(step, defect, "No replacement was proposed.").Reason!);

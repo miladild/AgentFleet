@@ -1,3 +1,7 @@
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+
 namespace AgentFleet;
 
 /// <summary>
@@ -60,13 +64,27 @@ internal sealed partial class TestRulingCoordinator
         _store.AddEvent(at.PlanId, at.Event(RunEventKind.TestDisputed, RunText.Cut($"Tests: {dispute.Tests}. Reason: {dispute.Reason}", 1000)));
     }
 
-    private void RecordRuling(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model, int rung, int round,
-        string verdict, string detail, string? node = null)
-    {
-        StepEventScope at = StepEventScope.Of(plan, step, attempt, tier, model, rung, round);
+    // One round's ruling context: the plan and step, the attempt's model, the round's run-log scope, the files it changed and the check's output.
+    private sealed record RulingRound(PlanRecord Plan, PlanStep Step, ModelAttemptResult Model, StepEventScope At, IReadOnlyList<string> ChangedFiles,
+        string CheckOutput);
+
+    // A ruler's verdict on one round, with the failing items the ruling was asked about.
+    private sealed record RulerVerdict(RulingRound Round, string Ruler, TestRulingVerdict Verdict, IReadOnlyList<string> Items);
+
+    // One question put to a ruler: who answers, on which tier, the prompt, and the single test file its reply may name (when there is one).
+    private sealed record RulerAsk(string Ruler, string ReviewerTier, string Prompt, string? OnlyPath);
+
+    // A point where a ruling ends with nothing changed: the run-log class and the detail written for it.
+    private sealed record RulingStop(string Verdict, string Detail);
+
+    // One file a correction writes: its path, its full path, the bytes to write, the bytes it replaces (null for a new file), and the line changes.
+    private sealed record FileWrite(string Path, string Full, byte[] Bytes, byte[]? Original, LineChange Change);
+
+    private static readonly JsonSerializerOptions RulingJson = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    private void RecordRuling(StepEventScope at, string verdict, string detail, string? node = null) =>
         _store.AddEvent(at.PlanId, at.Event(RunEventKind.TestRuling, RunText.Cut(detail, FleetPlanStore.MaxRulingDetailCharacters))
-            with { Node = node ?? model.ModelNode ?? model.Machine, FailureClass = verdict });
-    }
+            with { Node = node ?? at.Node, FailureClass = verdict });
 
     /// <summary>
     /// Has an independent model rule on a test, when the round calls for it: a frozen test the step disputed, or the
@@ -76,12 +94,14 @@ internal sealed partial class TestRulingCoordinator
         PlanStep step, int attempt, string tier, ModelAttemptResult model, IReadOnlyList<string> changedFiles, StepCompletion result,
         int rung, int round, CancellationToken cancellationToken)
     {
+        StepEventScope at = StepEventScope.Of(plan, step, attempt, tier, model, rung, round);
+        string checkText = result.Output ?? result.Message;
+
         // An independent model rules on a frozen test the step disputed. A corrected test gives the rung its rounds back.
         TestRulingOutcome ruling = NoRuling;
         if (_options.TestFirst == TestFirstMode.On && model.Dispute is not null)
         {
-            ruling = await RuleOnDisputeAsync(plan, step, attempt, tier, model, changedFiles, result.Output ?? result.Message,
-                rung, round, cancellationToken);
+            ruling = await RuleOnDisputeAsync(new RulingRound(plan, step, model, at, changedFiles, checkText), cancellationToken);
             plan = _store.Get(plan.Id) ?? plan;
         }
 
@@ -89,34 +109,116 @@ internal sealed partial class TestRulingCoordinator
         // independent model rules on it. A step that only writes tests is left alone: its tests fail until the code exists.
         if (_options.Harness.EnableArbiter && ruling.Note is null && step.Kind != "tests")
         {
-            string checkText = result.Output ?? result.Message;
             IReadOnlyList<TestFileText> ownTests = ReadOwnTestFiles(plan, step);
             rulings.OwnTestRounds = OnlyOwnTestsFail(checkText, ownTests) ? rulings.OwnTestRounds + 1 : 0;
             if (rulings.OwnTestRounds >= _options.Harness.ArbiterAfterRounds)
             {
-                ruling = await RuleOnOwnTestAsync(plan, step, attempt, tier, model, changedFiles, checkText, ownTests, rulings.OwnTestRounds,
-                    rung, round, cancellationToken);
+                ruling = await RuleOnOwnTestAsync(new RulingRound(plan, step, model, at, changedFiles, checkText), rulings.OwnTestRounds, ownTests,
+                    cancellationToken);
                 plan = _store.Get(plan.Id) ?? plan;
                 rulings.OwnTestRounds = 0;
             }
         }
 
-        string checkTextNow = result.Output ?? result.Message;
         if (ruling.Note is not null)
         {
             rulings.Note = ruling.Note;
-            rulings.FailureLine = RulingFailure.Line(checkTextNow);
+            rulings.FailureLine = RulingFailure.Line(checkText);
         }
-        else if (rulings.Note is not null && !RulingFailure.StillApplies(rulings.FailureLine, checkTextNow))
+        else if (rulings.Note is not null && !RulingFailure.StillApplies(rulings.FailureLine, checkText))
         {
             // The failure the ruling was made for is gone and the check fails with another error: the note would send the
             // worker after something that is no longer there (measured, 13 rounds). The ruling is not given again.
-            RecordRulingDropped(plan, step, attempt, tier, model, rung, round, rulings.FailureLine, RulingFailure.Line(checkTextNow));
+            RecordRulingDropped(at, rulings.FailureLine, RulingFailure.Line(checkText));
             rulings.Note = null;
             rulings.FailureLine = null;
         }
 
         return (ruling, plan);
+    }
+
+    // Asks the ruler and reads its answer. A failed ask is logged and recorded here and returns null, so the ruling changes nothing.
+    private async Task<RulerAnswer?> AskRulerAsync(RulingRound round, RulerAsk ask, string failureLog, CancellationToken cancellationToken)
+    {
+        IStepSession session = _agent.OpenSession(RulerRoleFor(ask.Ruler));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            limit.CancelAfter(RulingTimeLimit);
+            using IDisposable? folder = HubProjectFolderScope.For(round.Plan);
+            session.CapAnswer(RulingAnswerTokens);
+            StepToolActivity firstAsk = TrackAsk(session);
+            StepAgentReply reply = await session.SendAsync(ask.Prompt, ask.ReviewerTier, ask.Ruler, limit.Token);
+            RulerAnswer answer = await ReadVerdictAsync(session, reply, clock.Elapsed, ask.ReviewerTier, ask.Ruler, cancellationToken, ask.OnlyPath,
+                firstAsk);
+            RecordRulerTiming(round.At, ask.Ruler, answer.Timing);
+            return answer;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            string detail = exception is OperationCanceledException
+                ? $"The ruler ({ask.Ruler}) did not answer within {MachineAssignment.Duration(RulingTimeLimit)}; nothing changes."
+                : $"The ruler ({ask.Ruler}) could not be reached: {exception.Message} Nothing changes.";
+            _logger.LogWarning(exception, failureLog, round.At.PlanId, round.At.StepId);
+            RecordRulerTiming(round.At, ask.Ruler,
+                $"The ruler ({ask.Ruler}) {NoReplyWording} {MachineAssignment.Duration(clock.Elapsed)} ({(exception is OperationCanceledException ? "time limit reached" : exception.GetType().Name)}).");
+            RecordRuling(round.At, "Unavailable", detail, ask.Ruler);
+            return null;
+        }
+    }
+
+    // The files the ruler is shown: the files the round changed, without the ones it is ruling on.
+    private static IReadOnlyList<TestFileText> FilesShownToRuler(RulingRound round, string[] exceptPaths) =>
+        IndependentReviewers.ReadFilesToReview(round.Plan, round.Step, round.ChangedFiles)
+            .Where(file => !exceptPaths.Contains(file.Path, StringComparer.OrdinalIgnoreCase))
+            .Select(file => new TestFileText(file.Path, file.Content)).ToArray();
+
+    // Writes the files in order. A write that fails puts back the files already written and returns the failure's message; null when all were written.
+    private static string? WriteAll(IReadOnlyList<FileWrite> writes)
+    {
+        var written = new List<FileWrite>();
+        try
+        {
+            foreach (FileWrite write in writes)
+            {
+                File.WriteAllBytes(write.Full, write.Bytes);
+                written.Add(write);
+            }
+
+            return null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            RestoreOriginals(written);
+            return exception.Message;
+        }
+    }
+
+    // Puts back the bytes each file held before its write. A file that did not exist before is left as it is.
+    private static void RestoreOriginals(IEnumerable<FileWrite> writes)
+    {
+        foreach (FileWrite write in writes)
+        {
+            if (write.Original is not null)
+            {
+                File.WriteAllBytes(write.Full, write.Original);
+            }
+        }
+    }
+
+    // The diff the run log keeps for a correction: each file's path, then its removed and added lines.
+    private static string DiffOf(IEnumerable<FileWrite> writes)
+    {
+        var diff = new StringBuilder();
+        foreach (FileWrite write in writes)
+        {
+            diff.Append(write.Path).Append('\n');
+            foreach (string line in write.Change.Removed) diff.Append("- ").Append(line).Append('\n');
+            foreach (string line in write.Change.Added) diff.Append("+ ").Append(line).Append('\n');
+        }
+
+        return RunText.Cut(diff.ToString().TrimEnd(), 3000);
     }
 
     /// <summary>
@@ -182,12 +284,8 @@ internal sealed partial class TestRulingCoordinator
 
     private static string AskEnd(StepToolActivity? ask) => ask is null ? string.Empty : $" ({ask.DescribeEnd()})";
 
-    private void RecordRulerTiming(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model, int rung, int round,
-        string ruler, string text)
-    {
-        StepEventScope at = StepEventScope.Of(plan, step, attempt, tier, model, rung, round);
+    private void RecordRulerTiming(StepEventScope at, string ruler, string text) =>
         _store.AddEvent(at.PlanId, at.Event(RulerTimingEvent, text) with { Node = ruler });
-    }
 
     // A reply with no verdict is answered once, in the same conversation, with a request for the verdict alone, which is short. Only a
     // test-wrong verdict gets a further ask, for the complete corrected files. Measured: three of three rulings in a live run opened with

@@ -1,114 +1,130 @@
 using System.Text;
-using System.Text.Encodings.Web;
 using System.Text.Json;
 
 namespace AgentFleet;
 
 internal sealed partial class TestRulingCoordinator
 {
-    private async Task<TestRulingOutcome> RuleOnDisputeAsync(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model,
-        IReadOnlyList<string> changedFiles, string checkOutput, int rung, int round, CancellationToken cancellationToken)
+    private async Task<TestRulingOutcome> RuleOnDisputeAsync(RulingRound round, CancellationToken cancellationToken)
     {
-        PlanRecord latest = _store.Get(plan.Id) ?? plan;
-        IReadOnlyList<TestFileText> frozen = ReadFrozenTestFiles(latest);
-        PlanRunEvent[] earlierRulings = _store.StepEventsSinceRetry(plan.Id, step.Id).Where(runEvent => runEvent.Kind == RunEventKind.TestRuling).ToArray();
+        RulingRound latest = round with { Plan = _store.Get(round.Plan.Id) ?? round.Plan };
+        IReadOnlyList<TestFileText> frozen = ReadFrozenTestFiles(latest.Plan);
+        PlanRunEvent[] earlierRulings = _store.StepEventsSinceRetry(latest.Plan.Id, latest.Step.Id)
+            .Where(runEvent => runEvent.Kind == RunEventKind.TestRuling).ToArray();
         int rulingsMade = earlierRulings.Count(runEvent => runEvent.FailureClass is TestWrongClass or CodeWrongClass) +
-            (CarriedRulingNote(_store, plan.Id, step.Id) is not null && !earlierRulings.Any(runEvent => runEvent.FailureClass is CodeWrongClass) ? 1 : 0);
-        TestDisputeCall? dispute = model.Dispute;
+            (CarriedRulingNote(_store, latest.Plan.Id, latest.Step.Id) is not null && !earlierRulings.Any(runEvent => runEvent.FailureClass is CodeWrongClass) ? 1 : 0);
+        TestDisputeCall? dispute = latest.Model.Dispute;
         int unresolvedAsks = earlierRulings.Count(runEvent => runEvent.FailureClass is NoVerdictClass or RefusedClass);
-        TestRulingDue due = TestDispute.Evaluate(_options.TestFirst == TestFirstMode.On, !_options.IsTestsStep(step), latest.FrozenTests is { Count: > 0 },
-            dispute is not null, rulingsMade, unresolvedAsks, checkOutput, frozen);
+        TestRulingDue due = TestDispute.Evaluate(_options.TestFirst == TestFirstMode.On, !_options.IsTestsStep(latest.Step),
+            latest.Plan.FrozenTests is { Count: > 0 }, dispute is not null, rulingsMade, unresolvedAsks, latest.CheckOutput, frozen);
         if (dispute is null || !due.Due)
         {
             if (dispute is not null)
             {
-                RecordRuling(plan, step, attempt, tier, model, rung, round, "NotDue", $"The disputed test was not ruled on: {due.Reason}.");
+                RecordRuling(latest.At, "NotDue", $"The disputed test was not ruled on: {due.Reason}.");
             }
 
             return NoRuling;
         }
 
-        (string reviewerTier, string? ruler, string? unavailable) = _reviewers.ChooseReviewer(latest, step, model);
+        (string reviewerTier, string? ruler, string? unavailable) = _reviewers.ChooseReviewer(latest.Plan, latest.Step, latest.Model);
         if (ruler is null)
         {
-            RecordRuling(plan, step, attempt, tier, model, rung, round, "Unavailable",
-                $"No independent model is available to rule on the disputed test ({unavailable}); nothing changes.");
+            RecordRuling(latest.At, "Unavailable", $"No independent model is available to rule on the disputed test ({unavailable}); nothing changes.");
             return NoRuling;
         }
 
-        IReadOnlyList<string> items = TestDispute.FailingItems(checkOutput);
-        IReadOnlyList<TestFileText> changed = IndependentReviewers.ReadFilesToReview(latest, step, changedFiles).Select(file => new TestFileText(file.Path, file.Content)).ToArray();
+        IReadOnlyList<string> items = TestDispute.FailingItems(latest.CheckOutput);
         IReadOnlyList<TestFileText> holding = TestDispute.Holding(frozen, items);
         // The file under dispute, when there is exactly one: a lone fenced block in the reply is taken as its text.
         string? onlyPath = holding.Count == 1 ? holding[0].Path : null;
-        string prompt = TestRuling.BuildPrompt(latest, step, holding, checkOutput, dispute.Reason, changed, maxCharacters: RulerProfile(ruler).RulerPromptCharacters);
-        IStepSession session = _agent.OpenSession(RulerRoleFor(ruler));
-        RulerAnswer answer;
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        try
+        string prompt = TestRuling.BuildPrompt(latest.Plan, latest.Step, holding, latest.CheckOutput, dispute.Reason, FilesShownToRuler(latest, []),
+            maxCharacters: RulerProfile(ruler).RulerPromptCharacters);
+        RulerAsk ask = new(ruler, reviewerTier, prompt, onlyPath);
+        if (await AskRulerAsync(latest, ask, "Plan {PlanId} step {StepId}: the test ruling failed.", cancellationToken) is not { } answer)
         {
-            using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            limit.CancelAfter(RulingTimeLimit);
-            using IDisposable? folder = HubProjectFolderScope.For(latest);
-            session.CapAnswer(RulingAnswerTokens);
-            StepToolActivity firstAsk = TrackAsk(session);
-            StepAgentReply reply = await session.SendAsync(prompt, reviewerTier, ruler, limit.Token);
-            answer = await ReadVerdictAsync(session, reply, clock.Elapsed, reviewerTier, ruler, cancellationToken, onlyPath, firstAsk);
-            RecordRulerTiming(plan, step, attempt, tier, model, rung, round, ruler, answer.Timing);
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
-        {
-            string detail = exception is OperationCanceledException
-                ? $"The ruler ({ruler}) did not answer within {MachineAssignment.Duration(RulingTimeLimit)}; nothing changes."
-                : $"The ruler ({ruler}) could not be reached: {exception.Message} Nothing changes.";
-            _logger.LogWarning(exception, "Plan {PlanId} step {StepId}: the test ruling failed.", plan.Id, step.Id);
-            RecordRulerTiming(plan, step, attempt, tier, model, rung, round, ruler,
-                $"The ruler ({ruler}) gave no reply after {MachineAssignment.Duration(clock.Elapsed)} ({(exception is OperationCanceledException ? "time limit reached" : exception.GetType().Name)}).");
-            RecordRuling(plan, step, attempt, tier, model, rung, round, "Unavailable", detail, ruler);
             return NoRuling;
         }
 
-        TestRulingVerdict verdict = answer.Verdict;
-        switch (verdict.Kind)
+        return JudgeDispute(new RulerVerdict(latest, ruler, answer.Verdict, items), frozen, answer);
+    }
+
+    // The ruler's verdict on a disputed frozen test: code wrong keeps the test, test wrong applies the correction.
+    private TestRulingOutcome JudgeDispute(RulerVerdict ruling, IReadOnlyList<TestFileText> frozen, RulerAnswer answer)
+    {
+        RulingRound round = ruling.Round;
+        switch (answer.Verdict.Kind)
         {
             case TestRulingKind.CodeWrong:
-                string note = $"An independent model read the disputed test and found it right: {verdict.Paragraph}";
-                RecordRuling(plan, step, attempt, tier, model, rung, round, CodeWrongClass,
-                    $"The ruler ({ruler}) found the test right: {RunText.Summarize(verdict.Paragraph)}{RulingFailureText(checkOutput)}{RulingNoteMarker}{note}", ruler);
+                string note = $"An independent model read the disputed test and found it right: {answer.Verdict.Paragraph}";
+                RecordRuling(round.At, CodeWrongClass,
+                    $"The ruler ({ruling.Ruler}) found the test right: {RunText.Summarize(answer.Verdict.Paragraph)}{RulingFailureText(round.CheckOutput)}{RulingNoteMarker}{note}",
+                    ruling.Ruler);
                 return new TestRulingOutcome(note, false);
             case TestRulingKind.TestWrong:
-                return ApplyCorrection(latest, step, attempt, tier, model, rung, round, verdict, frozen, items, ruler);
+                return ApplyCorrection(ruling, frozen);
             default:
-                RecordRuling(plan, step, attempt, tier, model, rung, round, nameof(TestRulingKind.NoVerdict),
-                    $"The ruler ({ruler}) gave no usable verdict: {answer.NoVerdictLog} Nothing changes.", ruler);
+                RecordRuling(round.At, nameof(TestRulingKind.NoVerdict),
+                    $"The ruler ({ruling.Ruler}) gave no usable verdict: {answer.NoVerdictLog} Nothing changes.", ruling.Ruler);
                 return NoRuling;
         }
     }
 
     // The correction is written to the hub copy (the accepted one) and its hash recorded, and only then does the step continue
     // against it. Every file is checked before the first write; a write that fails puts back the files already written.
-    private TestRulingOutcome ApplyCorrection(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model, int rung,
-        int round, TestRulingVerdict verdict, IReadOnlyList<TestFileText> frozen, IReadOnlyList<string> items, string ruler)
+    private TestRulingOutcome ApplyCorrection(RulerVerdict ruling, IReadOnlyList<TestFileText> frozen)
     {
-        string? refusal = TestRuling.Guard(frozen, verdict.Files, items);
-        if (refusal is not null)
+        RulingRound round = ruling.Round;
+        string ruler = ruling.Ruler;
+        if (TestRuling.Guard(frozen, ruling.Verdict.Files, ruling.Items) is { } refusal)
         {
-            RecordRuling(plan, step, attempt, tier, model, rung, round, "Refused",
-                $"The ruler ({ruler}) asked for a correction that is refused, so nothing changed: {refusal}.", ruler);
+            RecordRuling(round.At, RefusedClass, $"The ruler ({ruler}) asked for a correction that is refused, so nothing changed: {refusal}.", ruler);
             return NoRuling;
         }
 
-        string root = Path.GetFullPath(plan.WorkingDirectory!);
-        var writes = new List<(string Path, int StepId, string Full, string Before, byte[] Bytes, byte[]? Original, LineChange Change)>();
-        foreach (TestFileText file in verdict.Files)
+        (IReadOnlyList<FileWrite> writes, RulingStop? stop) = PlanCorrectionWrites(round.Plan, ruler, ruling.Verdict.Files, frozen);
+        if (stop is not null)
         {
-            (int stepId, string before) = FrozenHashOf(plan, file.Path);
+            RecordRuling(round.At, stop.Verdict, stop.Detail, ruler);
+            return NoRuling;
+        }
+
+        if (WriteAll(writes) is { } writeFailure)
+        {
+            RecordRuling(round.At, "Unavailable", $"The corrected test could not be written ({writeFailure}), so nothing changed.", ruler);
+            return NoRuling;
+        }
+
+        var amended = new List<object>();
+        foreach (FileWrite write in writes)
+        {
+            (int stepId, string before) = FrozenHashOf(round.Plan, write.Path);
+            string after = _store.SaveFrozenContent(round.Plan.Id, write.Bytes);
+            _store.AmendFrozenFile(round.Plan.Id, stepId, write.Path, after);
+            amended.Add(new { path = write.Path, before, after });
+        }
+
+        // The hashes come first in the detail, so a cut for length takes only the diff at its end.
+        string detail = JsonSerializer.Serialize(new { verdict = TestWrongClass, ruler, files = amended, diff = DiffOf(writes) }, RulingJson);
+        RecordRuling(round.At, TestWrongClass, detail, ruler);
+        string names = string.Join(", ", ruling.Verdict.Files.Select(file => file.Path));
+        return new TestRulingOutcome(
+            $"These fixed test files were corrected after an independent model ruled that the test was wrong, and the step continues against the corrected tests: {names}.",
+            true);
+    }
+
+    // Reads each file the correction names and plans its write. A file outside the project, or one that changed while the ruler was working, stops the correction.
+    private static (IReadOnlyList<FileWrite> Writes, RulingStop? Stop) PlanCorrectionWrites(PlanRecord plan, string ruler,
+        IReadOnlyList<TestFileText> files, IReadOnlyList<TestFileText> frozen)
+    {
+        string root = Path.GetFullPath(plan.WorkingDirectory!);
+        var writes = new List<FileWrite>();
+        foreach (TestFileText file in files)
+        {
             string full = Path.GetFullPath(Path.Combine(root, file.Path.Replace('/', Path.DirectorySeparatorChar)));
             if (!full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
             {
-                RecordRuling(plan, step, attempt, tier, model, rung, round, "Refused",
-                    $"The ruler ({ruler}) named a file outside the project, so nothing changed.", ruler);
-                return NoRuling;
+                return ([], new RulingStop(RefusedClass, $"The ruler ({ruler}) named a file outside the project, so nothing changed."));
             }
 
             string existing = File.Exists(full) ? File.ReadAllText(full) : string.Empty;
@@ -116,9 +132,8 @@ internal sealed partial class TestRulingCoordinator
             if (frozen.FirstOrDefault(snapshot => string.Equals(snapshot.Path, file.Path, StringComparison.Ordinal)) is { } snapshot &&
                 snapshot.Text != existing)
             {
-                RecordRuling(plan, step, attempt, tier, model, rung, round, "Refused",
-                    $"The frozen test {file.Path} changed while the ruler was working, so the correction was not written and nothing changed.", ruler);
-                return NoRuling;
+                return ([], new RulingStop(RefusedClass,
+                    $"The frozen test {file.Path} changed while the ruler was working, so the correction was not written and nothing changed."));
             }
 
             string lineEnd = existing.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
@@ -127,53 +142,10 @@ internal sealed partial class TestRulingCoordinator
             // A file that starts with a byte order mark keeps it, as the file it replaces does.
             byte[] encoded = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(text);
             bool bom = original is { Length: >= 3 } && original[0] == 0xEF && original[1] == 0xBB && original[2] == 0xBF;
-            byte[] bytes = bom ? [0xEF, 0xBB, 0xBF, .. encoded] : encoded;
-            writes.Add((file.Path, stepId, full, before, bytes, original, LineDiff.Compute(existing, text)));
+            writes.Add(new FileWrite(file.Path, full, bom ? [0xEF, 0xBB, 0xBF, .. encoded] : encoded, original, LineDiff.Compute(existing, text)));
         }
 
-        var written = new List<(string Full, byte[]? Original)>();
-        try
-        {
-            foreach (var write in writes)
-            {
-                File.WriteAllBytes(write.Full, write.Bytes);
-                written.Add((write.Full, write.Original));
-            }
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            foreach ((string full, byte[]? original) in written)
-            {
-                if (original is not null) File.WriteAllBytes(full, original);
-            }
-
-            RecordRuling(plan, step, attempt, tier, model, rung, round, "Unavailable",
-                $"The corrected test could not be written ({exception.Message}), so nothing changed.", ruler);
-            return NoRuling;
-        }
-
-        var amended = new List<object>();
-        var diff = new StringBuilder();
-        foreach (var write in writes)
-        {
-            // The corrected bytes are kept before the hash that names them is recorded.
-            string after = _store.SaveFrozenContent(plan.Id, write.Bytes);
-            _store.AmendFrozenFile(plan.Id, write.StepId, write.Path, after);
-            amended.Add(new { path = write.Path, before = write.Before, after });
-            diff.Append(write.Path).Append('\n');
-            foreach (string line in write.Change.Removed) diff.Append("- ").Append(line).Append('\n');
-            foreach (string line in write.Change.Added) diff.Append("+ ").Append(line).Append('\n');
-        }
-
-        // The hashes come first in the detail, so a cut for length takes only the diff at its end.
-        // The relaxed encoder keeps the changed lines readable in the log (a plus sign is not written as an escape).
-        string detail = JsonSerializer.Serialize(new { verdict = TestWrongClass, ruler, files = amended, diff = RunText.Cut(diff.ToString().TrimEnd(), 3000) },
-            new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
-        RecordRuling(plan, step, attempt, tier, model, rung, round, TestWrongClass, detail, ruler);
-        string names = string.Join(", ", verdict.Files.Select(file => file.Path));
-        return new TestRulingOutcome(
-            $"These fixed test files were corrected after an independent model ruled that the test was wrong, and the step continues against the corrected tests: {names}.",
-            true);
+        return (writes, null);
     }
 
     // The step that fixed the file and the hash it was accepted with (the hash the store holds now).

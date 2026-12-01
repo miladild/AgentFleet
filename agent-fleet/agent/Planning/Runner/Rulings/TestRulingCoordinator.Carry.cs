@@ -94,9 +94,8 @@ internal sealed partial class TestRulingCoordinator
     private static string RulingFailureText(string? checkOutput) =>
         RulingFailure.Line(checkOutput) is { } line ? RulingFailureMarker + line : string.Empty;
 
-    private void RecordRulingDropped(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model, int rung, int round,
-        string? madeFor, string? now) =>
-        RecordRuling(plan, step, attempt, tier, model, rung, round, RulingDroppedClass,
+    private void RecordRulingDropped(StepEventScope at, string? madeFor, string? now) =>
+        RecordRuling(at, RulingDroppedClass,
             $"The check now fails with another error ({now ?? "no readable error line"}; the ruling was made for {madeFor}), " +
             "so the earlier ruling that the code was wrong is no longer given to the worker.");
 }

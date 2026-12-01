@@ -12,6 +12,36 @@ internal sealed class IndependentReviewers(PlanRunnerServices services)
     // known to have changed (git could not tell), the files the step names stand for them.
     internal static List<(string Path, string Content)> ReadFilesToReview(PlanRecord plan, PlanStep step, IReadOnlyList<string> changedFiles)
     {
+        var files = new List<(string Path, string Content)>();
+        if (string.IsNullOrWhiteSpace(plan.WorkingDirectory))
+        {
+            return files;
+        }
+
+        string root = Path.GetFullPath(plan.WorkingDirectory);
+        int total = 0;
+        foreach (string relative in FilesToShow(plan, step, changedFiles))
+        {
+            if (ReadReviewText(root, relative) is not { } content)
+            {
+                continue;
+            }
+
+            if (total + content.Length > StepReview.MaxCharactersInTotal && files.Count > 0)
+            {
+                break;
+            }
+
+            total += content.Length;
+            files.Add((relative, content));
+        }
+
+        return files;
+    }
+
+    // The relative paths to show, the step's own files first, up to the review's file limit.
+    private static List<string> FilesToShow(PlanRecord plan, PlanStep step, IReadOnlyList<string> changedFiles)
+    {
         var paths = new List<string>();
         void Add(string relative)
         {
@@ -33,57 +63,39 @@ internal sealed class IndependentReviewers(PlanRunnerServices services)
             foreach (string named in step.Files.Where(file => !file.Contains('*', StringComparison.Ordinal) && !file.EndsWith('/'))) Add(named);
         }
 
-        string[] ordered = paths
+        return paths
             .OrderByDescending(path => step.Files.Any(named => string.Equals(named.Replace('\\', '/').TrimStart('/'), path, StringComparison.OrdinalIgnoreCase)))
             .Take(StepReview.MaxFiles)
-            .ToArray();
+            .ToList();
+    }
 
-        var files = new List<(string Path, string Content)>();
-        if (string.IsNullOrWhiteSpace(plan.WorkingDirectory))
+    // The text of one file to show, cut to the per-file limit; null when the file is missing, linked, outside the project, unreadable or binary.
+    private static string? ReadReviewText(string root, string relative)
+    {
+        string full = Path.GetFullPath(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)));
+        if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase) || !File.Exists(full) || LinkedPaths.HasLinkedPathComponent(root, full))
         {
-            return files;
+            return null;
         }
 
-        string root = Path.GetFullPath(plan.WorkingDirectory);
-        int total = 0;
-        foreach (string relative in ordered)
+        string content;
+        try
         {
-            string full = Path.GetFullPath(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)));
-            if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase) || !File.Exists(full) || LinkedPaths.HasLinkedPathComponent(root, full))
-            {
-                continue;
-            }
-
-            string content;
-            try
-            {
-                content = File.ReadAllText(full);
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                continue;
-            }
-
-            if (content.Contains('\0', StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            if (content.Length > StepReview.MaxCharactersPerFile)
-            {
-                content = content[..StepReview.MaxCharactersPerFile] + "\n[the rest of the file is cut; read it with read_file]";
-            }
-
-            if (total + content.Length > StepReview.MaxCharactersInTotal && files.Count > 0)
-            {
-                break;
-            }
-
-            total += content.Length;
-            files.Add((relative, content));
+            content = File.ReadAllText(full);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return null;
         }
 
-        return files;
+        if (content.Contains('\0', StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        return content.Length > StepReview.MaxCharactersPerFile
+            ? content[..StepReview.MaxCharactersPerFile] + "\n[the rest of the file is cut; read it with read_file]"
+            : content;
     }
 
     // A model that did not write the code: the hub when the plan lets it be used and it did not do the work itself, else a
