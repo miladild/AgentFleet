@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { sendJson } from "../shared/apiClient";
+import { refusalMessage } from "./planActionError";
 import type { Plan } from "./planModel";
 
 /** The approve, stop and reject requests for one plan, with the busy flag and the error of the last one. */
@@ -16,7 +17,7 @@ export function usePlanActions(planId: string, refresh: () => Promise<unknown>) 
       const res = await sendJson(`/api/plans/${planId}/approve`, "POST", body);
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        setActionError(data.error ?? "Could not approve the plan.");
+        setActionError(refusalMessage(data, "Could not approve the plan."));
         return;
       }
       const approved = (await res.json().catch(() => null)) as Plan | null;
@@ -34,7 +35,10 @@ export function usePlanActions(planId: string, refresh: () => Promise<unknown>) 
     setActionError(null);
     try {
       const res = await sendJson(`/api/plans/${planId}/${action}`, "POST");
-      if (!res.ok) setActionError(failure);
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setActionError(refusalMessage(data, failure));
+      }
       await refresh();
     } finally {
       setBusy(false);

@@ -3,6 +3,7 @@ import { registerChatContinuation } from "./chatContinuation";
 import { PLAN_STATUS_TOOL, RUN_PLAN_TOOL, fleetChatHandler } from "./chatParticipant";
 import { FleetLanguageModelProvider } from "./languageModelProvider";
 import { planAction, showPlanStatus } from "./planApi";
+import { refusalMessage } from "./planRefusal";
 import { PlanStatusTool, RunPlanTool } from "./planTools";
 import { followPlan, resumePlanWatches, watchPlanLive } from "./planWatch";
 
@@ -31,10 +32,12 @@ function registerPlanCommands(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("agentFleet.rejectPlan", async (planId: string) => {
       const res = await planAction(planId, "reject");
       if (res?.ok) void vscode.window.showInformationMessage("Plan rejected. Nothing was changed.");
+      else if (res) await showRefusal(res, "Could not reject the plan.");
     }),
     vscode.commands.registerCommand("agentFleet.stopPlan", async (planId: string) => {
       const res = await planAction(planId, "stop");
       if (res?.ok) void vscode.window.showInformationMessage("Plan stopped.");
+      else if (res) await showRefusal(res, "Could not stop the plan.");
     }),
     vscode.commands.registerCommand("agentFleet.showPlan", (planId: string) => showPlanStatus(planId)),
   );
@@ -44,8 +47,7 @@ async function approvePlan(planId: string): Promise<void> {
   const res = await planAction(planId, "approve");
   if (!res) return;
   if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
-    void vscode.window.showErrorMessage(body.error ?? "Could not approve the plan.");
+    await showRefusal(res, "Could not approve the plan.");
     return;
   }
   await followPlan(planId);
@@ -54,6 +56,12 @@ async function approvePlan(planId: string): Promise<void> {
     "Show status",
   );
   if (choice === "Show status") await showPlanStatus(planId);
+}
+
+// Shows why the backend refused a plan action: its reason from the response body, or the fallback.
+async function showRefusal(res: Response, fallback: string): Promise<void> {
+  const body: unknown = await res.json().catch(() => null);
+  void vscode.window.showErrorMessage(refusalMessage(body, fallback));
 }
 
 export function deactivate() {}
