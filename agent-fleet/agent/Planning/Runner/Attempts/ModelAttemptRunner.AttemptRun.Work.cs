@@ -40,8 +40,9 @@ internal sealed partial class ModelAttemptRunner
                 _store.AddEvent(_plan.Id,
                     RunEvents.ForStep(_step.Id, _attempt, _tier, ToolCallLogKinds.ToolLoggedEvent, "Tool calls of this round are logged from here on, so a restart can tell whether the round changed anything.")
                         with { Node = _machine, ModelNode = _modelMachine, WorkspaceNode = _machine });
-                await _environment.PrepareWorkerDependenciesAsync(_plan, _step, _attempt, _tier, _conversation.Rung, _conversation.Round, _machine!,
-                    _modelMachine, _worker, _attemptCancellation.Token);
+                await _environment.PrepareWorkerDependenciesAsync(_plan,
+                    StepEventScope.For(_plan, _step, _attempt, _tier, _modelMachine, _machine, _conversation.Rung, _conversation.Round),
+                    _worker, _attemptCancellation.Token);
                 _editCheck = _conversation.Rewrite ? null : CreateEditCheck(_worker);
             }
         }

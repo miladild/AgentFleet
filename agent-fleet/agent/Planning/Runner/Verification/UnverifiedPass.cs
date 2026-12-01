@@ -24,9 +24,11 @@ internal sealed class UnverifiedPass
     /// running the tests as they were, which say nothing about the new work. The last step of a longer plan is left out: it
     /// is the whole-project check, and its files are only the ones it may touch to fix what that check finds.
     /// </summary>
-    public string? Reason(PlanRecord plan, PlanStep step, ModelAttemptResult model, IReadOnlyList<string> changedFiles, bool isFinalValidation,
-        string? checkOutput)
+    public string? Reason(StepAttemptSite site, IReadOnlyList<string> changedFiles, bool isFinalValidation, string? checkOutput)
     {
+        PlanRecord plan = site.Plan;
+        PlanStep step = site.Step;
+        ModelAttemptResult model = site.Model;
         // A check that ran no test says nothing about the work, whatever the step names (see CheckVacuity).
         if (CheckVacuity.NoTestsRan(checkOutput))
         {

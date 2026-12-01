@@ -2,14 +2,15 @@ namespace AgentFleet;
 
 internal sealed partial class InterruptedStepRecovery
 {
-    private async Task<string?> VerifyRecoveredEditsAsync(PlanRecord plan, PlanStep step, int attempt, PlanRunEvent staged,
-        WorkerWorkspaceBaseline baseline, IWorkerWorkspaceSession session, WorkerWorkspaceRecoveryAnalysis analysis, CancellationToken cancellationToken)
+    private async Task<string?> VerifyRecoveredEditsAsync(RecoveryAttempt recovery, IWorkerWorkspaceSession session, WorkerWorkspaceRecoveryAnalysis analysis,
+        CancellationToken cancellationToken)
     {
+        var (plan, step, attempt, staged, baseline) = recovery;
         try
         {
             _contexts.Reopen(plan);
             bool final = step.Id == plan.Steps.Max(candidate => candidate.Id);
-            StepCompletion check = await RunRecoveredCheckAsync(plan, step, attempt, staged, baseline, session, final, cancellationToken);
+            StepCompletion check = await RunRecoveredCheckAsync(recovery, session, final, cancellationToken);
             _store.AddEvent(plan.Id,
                 RunEvents.ForStep(step.Id, attempt, step.Tier, RunEventKind.WorkspaceSynced, "Synced the reconciled worker workspace after restart verification.")
                     with { Node = baseline.Machine, ModelNode = staged.ModelNode, WorkspaceNode = baseline.Machine });
@@ -23,14 +24,15 @@ internal sealed partial class InterruptedStepRecovery
             // The recovered edits are a round of the step's current rung: a failed check counts against its budget.
             RepairPosition position = RepairLadder.PositionFrom(_store.StepEventsSinceRetry(plan.Id, step.Id));
             await _rounds.RecordClassifiedAsync(plan, step, attempt, recoveredAttempt,
-                check.Output ?? check.Message, check.Done, analysis.ChangedFiles, position.Rung, position.RoundsInRung + 1);
+                new RoundReport(check.Output ?? check.Message, check.Done, analysis.ChangedFiles,
+                    new RoundPosition(position.Rung, position.RoundsInRung + 1, null)));
             if (check.Done)
             {
-                RecordPassedRecoveredCheck(plan, step, attempt, check, staged, baseline, verification, final);
+                RecordPassedRecoveredCheck(recovery, check, verification, final);
                 return null;
             }
 
-            return HandleFailedRecoveredCheck(plan, step, attempt, check, staged, baseline, final);
+            return HandleFailedRecoveredCheck(recovery, check, final);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -44,9 +46,10 @@ internal sealed partial class InterruptedStepRecovery
     }
 
     // The ambient session scope covers only the check and the hub sync, and both finish before this method returns.
-    private async Task<StepCompletion> RunRecoveredCheckAsync(PlanRecord plan, PlanStep step, int attempt, PlanRunEvent staged,
-        WorkerWorkspaceBaseline baseline, IWorkerWorkspaceSession session, bool final, CancellationToken cancellationToken)
+    private async Task<StepCompletion> RunRecoveredCheckAsync(RecoveryAttempt recovery, IWorkerWorkspaceSession session, bool final,
+        CancellationToken cancellationToken)
     {
+        var (plan, step, attempt, staged, baseline) = recovery;
         using (session.Enter())
         {
             if (final)
@@ -60,9 +63,9 @@ internal sealed partial class InterruptedStepRecovery
         }
     }
 
-    private void RecordPassedRecoveredCheck(PlanRecord plan, PlanStep step, int attempt, StepCompletion check, PlanRunEvent staged,
-        WorkerWorkspaceBaseline baseline, long? verification, bool final)
+    private void RecordPassedRecoveredCheck(RecoveryAttempt recovery, StepCompletion check, long? verification, bool final)
     {
+        var (plan, step, attempt, staged, baseline) = recovery;
         _tools.CommitStepDone(plan.Id, step.Id, "Recovered worker edits.");
         _store.AddEvent(plan.Id,
             RunEvents.ForStep(step.Id, attempt, step.Tier, RunEventKind.CheckPassed, final ? $"Final validation passed: `{step.Verify}`." : $"`{step.Verify}` passed after worker recovery.")
@@ -78,9 +81,9 @@ internal sealed partial class InterruptedStepRecovery
         _baselines.Forget(plan.Id, step.Id);
     }
 
-    private string? HandleFailedRecoveredCheck(PlanRecord plan, PlanStep step, int attempt, StepCompletion check, PlanRunEvent staged,
-        WorkerWorkspaceBaseline baseline, bool final)
+    private string? HandleFailedRecoveredCheck(RecoveryAttempt recovery, StepCompletion check, bool final)
     {
+        var (plan, step, attempt, staged, baseline) = recovery;
         string failure = _startingState.WithStrayNote(plan, step, check.Output ?? check.Message);
         if (EnvironmentProblems.BlockReason(failure) is { } environmentReason)
         {

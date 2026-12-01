@@ -12,18 +12,10 @@ internal sealed class RoundRecorder
         _fleet = fleet;
     }
 
-    public Task<RoundOutcome> RecordClassifiedAsync(
-        PlanRecord plan,
-        PlanStep step,
-        int attempt,
-        ModelAttemptResult model,
-        string failureOutput,
-        bool passed,
-        IReadOnlyList<string> changedFiles,
-        int? rung = null,
-        int? round = null,
-        int? durationSeconds = null)
+    public Task<RoundOutcome> RecordClassifiedAsync(PlanRecord plan, PlanStep step, int attempt, ModelAttemptResult model, RoundReport report)
     {
+        var (failureOutput, passed, changedFiles, position) = report;
+        var (rung, round, durationSeconds) = position;
         IReadOnlyList<string> meaningful = StepFileRules.MeaningfulFiles(plan, step, changedFiles);
         int filesChanged = meaningful.Count;
         PlanRecord current = _store.Get(plan.Id) ?? plan;

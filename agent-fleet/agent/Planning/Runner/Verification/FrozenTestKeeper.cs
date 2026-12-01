@@ -23,9 +23,11 @@ internal sealed partial class FrozenTestKeeper
         _options = options;
     }
 
-    internal StepCompletion DecideTestsStep(PlanRecord plan, PlanStep step, int attempt, string tier, int rung, int round,
-        ModelAttemptResult model, StepCompletion check, IReadOnlyList<string>? changedFiles)
+    internal StepCompletion DecideTestsStep(RepairRound round, StepCompletion check, IReadOnlyList<string>? changedFiles)
     {
+        PlanRecord plan = round.Site.Plan;
+        PlanStep step = round.Site.Step;
+        ModelAttemptResult model = round.Site.Model;
         TestFirstDecision decision = TestFirst.Evaluate(check.Output, changedFiles);
         // A placeholder file is refused before the requirement check, so a refused step is never marked as covering a requirement.
         if (decision.Accepted && changedFiles is not null)
@@ -49,7 +51,7 @@ internal sealed partial class FrozenTestKeeper
             }
         }
 
-        StepEventScope testFirstAt = StepEventScope.Of(plan, step, attempt, tier, model, rung, round);
+        StepEventScope testFirstAt = round.Scope;
         _store.AddEvent(testFirstAt.PlanId, testFirstAt.Event(RunEventKind.TestFirst,
                 JsonSerializer.Serialize(new { outcome = decision.Outcome, executed = decision.Executed, failing = decision.Failing,
                     changedFiles = changedFiles?.Count }))

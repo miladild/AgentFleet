@@ -17,32 +17,20 @@ internal sealed partial class InterruptedStepRecovery
     private readonly StepParking _parking;
     private readonly ChangedFilesLog _changedFiles;
 
-    public InterruptedStepRecovery(
-        FleetPlanStore store,
-        PlanTools tools,
-        ILogger logger,
-        PlanRunnerOptions options,
-        PlanRunnerServices services,
-        PlanRunContexts contexts,
-        MachineAssignment machines,
-        StepStartingState startingState,
-        StepBaselines baselines,
-        RoundRecorder rounds,
-        StepParking parking,
-        ChangedFilesLog changedFiles)
+    public InterruptedStepRecovery(PlanRunnerCore core, StepHistory history, StepRecording recording, MachineAssignment machines, StepParking parking)
     {
-        _store = store;
-        _tools = tools;
-        _logger = logger;
-        _options = options;
-        _services = services;
-        _contexts = contexts;
+        _store = core.Store;
+        _tools = core.Tools;
+        _logger = core.Logger;
+        _options = core.Options;
+        _services = core.Services;
+        _contexts = recording.Contexts;
         _machines = machines;
-        _startingState = startingState;
-        _baselines = baselines;
-        _rounds = rounds;
+        _startingState = history.StartingState;
+        _baselines = history.Baselines;
+        _rounds = recording.Rounds;
         _parking = parking;
-        _changedFiles = changedFiles;
+        _changedFiles = recording.ChangedFiles;
     }
 
     /// <summary>

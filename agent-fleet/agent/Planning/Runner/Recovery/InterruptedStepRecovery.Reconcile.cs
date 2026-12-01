@@ -43,7 +43,7 @@ internal sealed partial class InterruptedStepRecovery
         if (analysis.ChangedFiles.Count == 0)
             return HandleUnchangedWorkerFiles(plan, step, attempt, resumed);
 
-        return await VerifyRecoveredEditsAsync(plan, step, attempt, staged, baseline, resumed.Session!, analysis, cancellationToken);
+        return await VerifyRecoveredEditsAsync(new RecoveryAttempt(plan, step, attempt, staged, baseline), resumed.Session!, analysis, cancellationToken);
     }
 
     private static string ConflictRecoveryReason(PlanStep step, WorkerWorkspaceRecoveryAnalysis analysis)

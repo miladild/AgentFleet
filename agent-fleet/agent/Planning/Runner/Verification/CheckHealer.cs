@@ -27,19 +27,13 @@ internal sealed partial class CheckHealer
     private readonly PlanRunnerServices _services;
     private readonly StepParking _parking;
 
-    public CheckHealer(
-        FleetPlanStore store,
-        IStepAgent agent,
-        ILogger logger,
-        PlanRunnerOptions options,
-        PlanRunnerServices services,
-        StepParking parking)
+    public CheckHealer(PlanRunnerCore core, StepParking parking)
     {
-        _store = store;
-        _agent = agent;
-        _logger = logger;
-        _options = options;
-        _services = services;
+        _store = core.Store;
+        _agent = core.Agent;
+        _logger = core.Logger;
+        _options = core.Options;
+        _services = core.Services;
         _parking = parking;
     }
 

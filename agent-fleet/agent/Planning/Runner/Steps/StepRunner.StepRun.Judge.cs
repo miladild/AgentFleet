@@ -19,8 +19,8 @@ internal sealed partial class StepRunner
             _routing.FailedWorkspaces.Clear();
             List<string> restoredNow = [];
             bool isFinalValidation = !_options.IsTestFirstTestsStep(_step) && _step.Id == _plan.Steps.Max(candidate => candidate.Id);
-            CheckedRound checkedRound = await _checks.CheckRoundAsync(_plan, _step, start.Attempt, start.Tier, model, _ladder.Rung, start.Round,
-                isFinalValidation, restoredNow, _cancellationToken);
+            var round = new RepairRound(new StepAttemptSite(_plan, _step, start.Attempt, start.Tier, model), _ladder.Rung, start.Round, isFinalValidation);
+            CheckedRound checkedRound = await _checks.CheckRoundAsync(round, restoredNow, _cancellationToken);
             (_plan, _step) = (checkedRound.Plan, checkedRound.Step);
             return new RoundCheck(checkedRound, isFinalValidation, restoredNow);
         }
@@ -52,12 +52,14 @@ internal sealed partial class StepRunner
                 result = new StepCompletion(false, rejected, rejected, result.Restored);
             }
 
-            _frozenTests.RecordFrozenTests(_plan, _step, start.Attempt, start.Tier, model, _ladder.Rung, start.Round, frozenNow, check.RestoredNow);
+            _frozenTests.RecordFrozenTests(new RepairRound(new StepAttemptSite(_plan, _step, start.Attempt, start.Tier, model), _ladder.Rung, start.Round,
+                check.IsFinal), frozenNow, check.RestoredNow);
             long? verification = _contexts.CheckResult(_plan, _step, start.Attempt, result, model.ModelNode);
             TimeSpan roundTime = _clock.UtcNow() - start.StartedAt;
             _worked += roundTime;
             RoundOutcome outcome = await _rounds.RecordClassifiedAsync(_plan, _step, start.Attempt, model,
-                result.Output ?? result.Message, result.Done, change.Files, _ladder.Rung, start.Round, (int)Math.Ceiling(roundTime.TotalSeconds));
+                new RoundReport(result.Output ?? result.Message, result.Done, change.Files,
+                    new RoundPosition(_ladder.Rung, start.Round, (int)Math.Ceiling(roundTime.TotalSeconds))));
 
             (StuckDecision stuck, bool stuckInfra) = ObserveCheckStuck(start, model, check, result);
             return new JudgedRound(check, result, change, checkPassed, extraRound, outcome, stuck, stuckInfra, verification);
@@ -79,13 +81,15 @@ internal sealed partial class StepRunner
                 bool known = baseline is not null && total.After is not null && baseline.Uncaptured.Count == 0 &&
                     total.After.Uncaptured.Count == 0 && baseline.Head == total.After.Head;
                 IReadOnlyList<string>? accepted = known ? total.Files : null;
-                result = _frozenTests.DecideTestsStep(_plan, _step, start.Attempt, start.Tier, _ladder.Rung, start.Round, model, result, accepted);
+                result = _frozenTests.DecideTestsStep(new RepairRound(new StepAttemptSite(_plan, _step, start.Attempt, start.Tier, model), _ladder.Rung,
+                    start.Round, check.IsFinal), result, accepted);
                 if (result.Done && accepted is not null) _frozenTests.FreezeAcceptedTests(_plan, _step, accepted, frozenNow);
             }
 
             // A check that passes although the step changed nothing it names cannot show that the step's work is done.
             _lastUnverified = !_options.IsTestFirstTestsStep(_step) && result.Done
-                ? _unverified.Reason(_plan, _step, model, change.Files, check.IsFinal, result.Output ?? result.Message)
+                ? _unverified.Reason(new StepAttemptSite(_plan, _step, start.Attempt, start.Tier, model), change.Files, check.IsFinal,
+                    result.Output ?? result.Message)
                 : null;
             if (_lastUnverified is not null)
             {
@@ -112,7 +116,7 @@ internal sealed partial class StepRunner
                 StepCompletion given = check.Checked.CheckResult ?? result;
                 OutcomeClass checkClass = CheckOutcomeClass(given, check.Checked.TimedOut, textMayTellTimeLimit: true);
                 stuckInfra = OutcomeClassifier.IsInfra(checkClass);
-                stuck = _stuckLog.Observe(_plan.Id, _step.Id, start.Attempt, start.Tier, model.Machine, model.ModelNode, _ladder.Rung, start.Round,
+                stuck = _stuckLog.Observe(StepEventScope.For(_plan, _step, start.Attempt, start.Tier, model.ModelNode, model.Machine, _ladder.Rung, start.Round),
                     OutcomeClassifier.TestRunFamily, checkClass, given.Output ?? given.Message, "the check");
             }
 

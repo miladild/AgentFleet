@@ -4,9 +4,12 @@ namespace AgentFleet;
 internal sealed partial class StepChecks
 {
     /// <summary>Whether the step's new tests fail on the code as it was before the step; null when that is not asked.</summary>
-    private async Task<FailFirstResult?> CheckFailFirstAsync(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model,
-        IWorkerWorkspaceSession workspace, bool isFinalValidation, StepCompletion result, CancellationToken cancellationToken)
+    private async Task<FailFirstResult?> CheckFailFirstAsync(StepAttemptSite site, IWorkerWorkspaceSession workspace, bool isFinalValidation,
+        StepCompletion result, CancellationToken cancellationToken)
     {
+        PlanRecord plan = site.Plan;
+        PlanStep step = site.Step;
+        ModelAttemptResult model = site.Model;
         FailFirstResult? failFirst = null;
         if (!_options.IsTestFirstTestsStep(step) && result.Done && !(isFinalValidation && plan.Steps.Count > 1) && _options.FailFirst != FailFirstMode.Off &&
             _baselines.WorkSnapshotAt(plan, step) is { } stepStart)
@@ -18,7 +21,7 @@ internal sealed partial class StepChecks
                 failFirst = new FailFirstResult("no-test-changes", [] , null);
             else if (code.Length == 0)
                 failFirst = new FailFirstResult("tests-only", tests, null);
-            else if (_unverified.Reason(plan, step, model, current.Files, isFinalValidation, result.Output ?? result.Message) is null)
+            else if (_unverified.Reason(site, current.Files, isFinalValidation, result.Output ?? result.Message) is null)
             {
                 IReadOnlyDictionary<string, byte[]?>? overlay = FailFirst.CreateOverlay(stepStart, current.Files, plan.WorkingDirectory!,
                     (head, relative) => FailFirst.ReadHead(plan.WorkingDirectory!, head, relative));
@@ -46,14 +49,14 @@ internal sealed partial class StepChecks
             }
             if (failFirst is not null)
                 _store.AddEvent(plan.Id,
-                    RunEvents.ForStep(step.Id, attempt, tier, RunEventKind.FailFirst, FailFirst.Evidence(failFirst))
+                    RunEvents.ForStep(step.Id, site.Attempt, site.Tier, RunEventKind.FailFirst, FailFirst.Evidence(failFirst))
                         with { Node = model.Machine, ModelNode = model.ModelNode, WorkspaceNode = model.Machine, DurationSeconds = (int)Math.Ceiling(failFirst.DurationSeconds) });
         }
         else if (!_options.IsTestFirstTestsStep(step) && result.Done && !(isFinalValidation && plan.Steps.Count > 1) && _options.FailFirst != FailFirstMode.Off)
         {
             failFirst = new FailFirstResult("unavailable", [], null);
             _store.AddEvent(plan.Id,
-                RunEvents.ForStep(step.Id, attempt, tier, RunEventKind.FailFirst, FailFirst.Evidence(failFirst))
+                RunEvents.ForStep(step.Id, site.Attempt, site.Tier, RunEventKind.FailFirst, FailFirst.Evidence(failFirst))
                     with { Node = model.Machine, ModelNode = model.ModelNode, WorkspaceNode = model.Machine });
         }
 

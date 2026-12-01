@@ -8,16 +8,14 @@ namespace AgentFleet;
 internal sealed class StuckStepLog(FleetPlanStore store, ILogger logger, StuckStepGuard guard)
 {
     // Counts a test run's result for the step attempt and logs a note or a stop the stuck-step guard gives for it.
-    public StuckDecision Observe(string planId, int stepId, int attempt, string tier, string? workspace, string? modelNode, int rung, int round,
-        string family, OutcomeClass outcome, string? output, string source)
+    public StuckDecision Observe(StepEventScope at, string family, OutcomeClass outcome, string? output, string source)
     {
-        StuckDecision decision = guard.Observe(planId, stepId, attempt, family, outcome, output);
+        StuckDecision decision = guard.Observe(at.PlanId, at.StepId, at.Attempt, family, outcome, output);
         if (decision.Action != StuckAction.None)
         {
             string what = decision.Action == StuckAction.Stop ? "stop" : "note";
             logger.LogWarning("Plan {PlanId} step {StepId} attempt {Attempt}: {Outcome} {Repeats} times in a row ({Source}); the guard gives a {What}.",
-                planId, stepId, attempt, OutcomeClassifier.Name(outcome), decision.Repeats, source, what);
-            var at = new StepEventScope(planId, stepId, attempt, tier, modelNode, workspace, rung, round);
+                at.PlanId, at.StepId, at.Attempt, OutcomeClassifier.Name(outcome), decision.Repeats, source, what);
             store.AddEvent(at.PlanId, at.Event(RunEventKind.StuckGuard, $"{what} after {decision.Repeats} in a row ({source}): {decision.Note}")
                 with { OutcomeClass = OutcomeClassifier.Name(outcome) });
         }

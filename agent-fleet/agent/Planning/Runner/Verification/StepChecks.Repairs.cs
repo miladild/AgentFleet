@@ -22,18 +22,19 @@ internal sealed partial class StepChecks
     /// but the machine lacks, and a broken check is audited and replaced when the guard allows. Returns the last run, and
     /// a reason when the step has to stop for the user.
     /// </summary>
-    private async Task<CheckRun> RunCheckWithRepairsAsync(RoundCheck check, CancellationToken cancellationToken)
+    private async Task<CheckRun> RunCheckWithRepairsAsync(RepairRound round, CancellationToken cancellationToken)
     {
-        if (_options.IsTestFirstTestsStep(check.Step))
+        StepAttemptSite site = round.Site;
+        if (_options.IsTestFirstTestsStep(site.Step))
         {
-            return new CheckRun(await _tools.TryCompleteStepAsync(check.Plan.Id, check.Step.Id, RunText.Summarize(check.Model.Summary),
-                cancellationToken, deferCommit: true, fullCheckOutput: true), check.Step, null, null);
+            return new CheckRun(await _tools.TryCompleteStepAsync(site.Plan.Id, site.Step.Id, RunText.Summarize(site.Model.Summary),
+                cancellationToken, deferCommit: true, fullCheckOutput: true), site.Step, null, null);
         }
 
-        var loop = new RepairLoop(check.Plan, check.Step);
+        var loop = new RepairLoop(site.Plan, site.Step);
         for (int pass = 0; pass < 5; pass++)
         {
-            if (await RepairPassAsync(check, loop, cancellationToken) is { } stopped)
+            if (await RepairPassAsync(round, loop, cancellationToken) is { } stopped)
             {
                 return stopped;
             }
@@ -43,9 +44,10 @@ internal sealed partial class StepChecks
     }
 
     // One pass: the check runs, and a failure is repaired or healed when that is what it needs. Returns the run when the step stops here, or null to run the check again.
-    private async Task<CheckRun?> RepairPassAsync(RoundCheck check, RepairLoop loop, CancellationToken cancellationToken)
+    private async Task<CheckRun?> RepairPassAsync(RepairRound round, RepairLoop loop, CancellationToken cancellationToken)
     {
-        ModelAttemptResult model = check.Model;
+        StepAttemptSite site = round.Site;
+        ModelAttemptResult model = site.Model;
         loop.Result = await _tools.TryCompleteStepAsync(loop.Plan.Id, loop.Step.Id, RunText.Summarize(model.Summary), cancellationToken,
             _startingState.FilesToCreate(loop.Plan, loop.Step), deferCommit: true);
         if (loop.Result.Done)
@@ -63,30 +65,31 @@ internal sealed partial class StepChecks
 
         loop.Plan = _store.Get(loop.Plan.Id) ?? loop.Plan;
         loop.Step = loop.Plan.Steps.FirstOrDefault(candidate => candidate.Id == loop.Step.Id) ?? loop.Step;
-        (bool repaired, string? doctorNote) = await _environment.TryRepairEnvironmentAsync(loop.Plan, loop.Step, check.Attempt, check.Tier,
-            check.Rung, check.Round, model, output, cancellationToken);
+        StepEventScope repairAt = StepEventScope.For(loop.Plan, loop.Step, site.Attempt, site.Tier, null, model.Machine, round.Rung, round.Round);
+        (bool repaired, string? doctorNote) = await _environment.TryRepairEnvironmentAsync(loop.Plan, loop.Step, repairAt, output, cancellationToken);
         loop.Note = doctorNote ?? loop.Note;
         if (repaired)
         {
             return null;
         }
 
-        NoteReportedBlocker(check, loop, output);
-        return await HealOrFinishAsync(check, loop, output, cancellationToken);
+        NoteReportedBlocker(round, loop, output);
+        return await HealOrFinishAsync(round, loop, output, cancellationToken);
     }
 
     // A check whose failure is a defect of the check itself is healed, and the pass runs again on the healed check. Anything else ends the step's run.
-    private async Task<CheckRun?> HealOrFinishAsync(RoundCheck check, RepairLoop loop, string output, CancellationToken cancellationToken)
+    private async Task<CheckRun?> HealOrFinishAsync(RepairRound round, RepairLoop loop, string output, CancellationToken cancellationToken)
     {
-        CheckDefect? defect = string.IsNullOrWhiteSpace(loop.Step.Verify) ? null : FindDefect(loop.Plan, loop.Step, output, check.Model.Blocker);
+        StepAttemptSite site = round.Site;
+        CheckDefect? defect = string.IsNullOrWhiteSpace(loop.Step.Verify) ? null : FindDefect(loop.Plan, loop.Step, output, site.Model.Blocker);
         if (defect is null)
         {
             return loop.Finish();
         }
 
-        ModelAttemptResult model = check.Model;
-        HealOutcome outcome = await _healer.HealCheckAsync(new CheckHealer.HealRequest(loop.Plan, loop.Step, check.Attempt, check.Tier, check.Rung,
-            check.Round, defect, output, model.Blocker, model.Workspace?.Platform, model.ModelNode ?? model.Machine), cancellationToken);
+        ModelAttemptResult model = site.Model;
+        HealOutcome outcome = await _healer.HealCheckAsync(new CheckHealer.HealRequest(loop.Plan, loop.Step, site.Attempt, site.Tier, round.Rung,
+            round.Round, defect, output, model.Blocker, model.Workspace?.Platform, model.ModelNode ?? model.Machine), cancellationToken);
         if (outcome.Kind != HealKind.Healed)
         {
             return loop.Finish(outcome.Kind == HealKind.Park ? outcome.Reason : null);
@@ -98,19 +101,19 @@ internal sealed partial class StepChecks
     }
 
     // What the model reported is noted once per step, and only as a hint when the check's own output says the same.
-    private void NoteReportedBlocker(RoundCheck check, RepairLoop loop, string output)
+    private void NoteReportedBlocker(RepairRound round, RepairLoop loop, string output)
     {
-        if (check.Model.Blocker is not { } reported || loop.BlockerNoted)
+        if (round.Site.Model.Blocker is not { } reported || loop.BlockerNoted)
         {
             return;
         }
 
         loop.BlockerNoted = true;
         bool matches = CheckDefects.EvidenceMatches(reported.Evidence, output);
-        _store.AddEvent(check.Scope.PlanId, check.Scope.Event(RunEventKind.BlockerReported,
+        _store.AddEvent(round.Scope.PlanId, round.Scope.Event(RunEventKind.BlockerReported,
                 $"The model reported {reported.Kind}: {RunText.Summarize(reported.Evidence)}. " +
                 (matches ? "The check's own output says the same, so it counts as a hint." : "The check's own output does not say that, so it was not acted on."))
-            with { Node = check.Model.ModelNode });
+            with { Node = round.Site.Model.ModelNode });
     }
 
     private CheckDefect? FindDefect(PlanRecord plan, PlanStep step, string output, ModelBlocker? blocker)

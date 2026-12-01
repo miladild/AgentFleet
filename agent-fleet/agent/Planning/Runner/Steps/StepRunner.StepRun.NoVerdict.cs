@@ -13,8 +13,8 @@ internal sealed partial class StepRunner
         {
             model.Workspace?.Dispose();
             WorkChange failedAttemptChange = await _tools.ChangedFilesSinceAsync(_plan, model.WorkBefore, _cancellationToken);
-            RoundOutcome failedRound = await _rounds.RecordClassifiedAsync(_plan, _step, start.Attempt, model, model.Failure ?? string.Empty,
-                passed: false, failedAttemptChange.Files, _ladder.Rung);
+            RoundOutcome failedRound = await _rounds.RecordClassifiedAsync(_plan, _step, start.Attempt, model,
+                new RoundReport(model.Failure ?? string.Empty, false, failedAttemptChange.Files, new RoundPosition(_ladder.Rung, null, null)));
             FailureClass roundClass = failedRound.Class;
             if (model.WorkspaceFailure is { } workspaceFailure)
             {

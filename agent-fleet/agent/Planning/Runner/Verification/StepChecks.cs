@@ -20,50 +20,29 @@ internal sealed partial class StepChecks
     private readonly EnvironmentRepairer _environment;
     private readonly StepStartingState _startingState;
 
-    public StepChecks(
-        FleetPlanStore store,
-        PlanTools tools,
-        ILogger logger,
-        PlanRunnerOptions options,
-        PlanRunnerServices services,
-        StepBaselines baselines,
-        UnverifiedPass unverified,
-        MachineAssignment machines,
-        StepAcceptance acceptance,
-        TypecheckAdvisor typecheck,
-        FrozenTestKeeper frozenTests,
-        CheckHealer healer,
-        EnvironmentRepairer environment,
-        StepStartingState startingState)
+    public StepChecks(PlanRunnerCore core, StepHistory history, StepAcceptance acceptance, MachineAssignment machines, CheckHelpers helpers)
     {
-        _store = store;
-        _tools = tools;
-        _logger = logger;
-        _options = options;
-        _services = services;
-        _baselines = baselines;
-        _unverified = unverified;
+        _store = core.Store;
+        _tools = core.Tools;
+        _logger = core.Logger;
+        _options = core.Options;
+        _services = core.Services;
+        _baselines = history.Baselines;
+        _unverified = helpers.Unverified;
         _machines = machines;
         _acceptance = acceptance;
-        _typecheck = typecheck;
-        _frozenTests = frozenTests;
-        _healer = healer;
-        _environment = environment;
-        _startingState = startingState;
+        _typecheck = helpers.Typecheck;
+        _frozenTests = helpers.FrozenTests;
+        _healer = helpers.Healer;
+        _environment = helpers.Environment;
+        _startingState = history.StartingState;
     }
 
-    /// <summary>One round's check: the step it runs for, the attempt and its place in the ladder, and the model attempt whose workspace it runs in.</summary>
-    private sealed record RoundCheck(PlanRecord Plan, PlanStep Step, int Attempt, string Tier, int Rung, int Round, ModelAttemptResult Model,
-        bool IsFinalValidation)
+    // What a round's check has produced so far: the attempt as the check leaves it (its plan and step change when the check is
+    // repaired), and the notes and results that become the CheckedRound.
+    private sealed class CheckOutcome(RepairRound round)
     {
-        public StepEventScope Scope => StepEventScope.Of(Plan, Step, Attempt, Tier, Model, Rung, Round);
-    }
-
-    // What a round's check has produced so far: the plan and step as the check leaves them, and the notes and results that become the CheckedRound.
-    private sealed class CheckOutcome(RoundCheck check)
-    {
-        public PlanRecord Plan { get; set; } = check.Plan;
-        public PlanStep Step { get; set; } = check.Step;
+        public StepAttemptSite Site { get; set; } = round.Site;
         public StepCompletion Result { get; set; } = new(false, string.Empty);
         public StepCompletion? CheckResult { get; set; }
         public string? CheckNote { get; set; }
@@ -80,56 +59,56 @@ internal sealed partial class StepChecks
     /// Runs the step's check on what a round did, in the workspace the round ran in, and gives that workspace up: the
     /// frozen tests are put back first, the work is synced to the hub afterwards, and a check that throws is a failure.
     /// </summary>
-    internal async Task<CheckedRound> CheckRoundAsync(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model,
-        int rung, int round, bool isFinalValidation, List<string> restoredNow, CancellationToken cancellationToken)
+    internal async Task<CheckedRound> CheckRoundAsync(RepairRound round, List<string> restoredNow, CancellationToken cancellationToken)
     {
-        var check = new RoundCheck(plan, step, attempt, tier, rung, round, model, isFinalValidation);
-        var outcome = new CheckOutcome(check);
+        StepAttemptSite site = round.Site;
+        var outcome = new CheckOutcome(round);
         try
         {
-            using IDisposable? workerScope = model.Workspace?.Enter();
-            if (isFinalValidation)
+            using IDisposable? workerScope = site.Model.Workspace?.Enter();
+            if (round.IsFinalValidation)
             {
-                AnnounceFinalValidation(check);
+                AnnounceFinalValidation(round);
             }
 
-            using Activity? checkActivity = FleetTelemetry.StartPlanCheck(plan.Id, step.Id, attempt, round, rung, model.Machine, model.ModelNode);
-            await RestoreRoundFrozenTestsAsync(plan, model, restoredNow, cancellationToken);
-            await RunRoundCheckAsync(outcome, check, cancellationToken);
-            await RefuseFrozenTestChangesAsync(outcome, check, restoredNow, cancellationToken);
-            await JudgeRunAsync(outcome, check, cancellationToken);
-            await SyncWorkspaceAsync(outcome, check, cancellationToken);
+            using Activity? checkActivity = FleetTelemetry.StartPlanCheck(site.Plan.Id, site.Step.Id, site.Attempt, round.Round, round.Rung,
+                site.Model.Machine, site.Model.ModelNode);
+            await RestoreRoundFrozenTestsAsync(site.Plan, site.Model, restoredNow, cancellationToken);
+            await RunRoundCheckAsync(outcome, round, cancellationToken);
+            await RefuseFrozenTestChangesAsync(outcome, restoredNow, cancellationToken);
+            await JudgeRunAsync(outcome, round, cancellationToken);
+            await SyncWorkspaceAsync(outcome, round, cancellationToken);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException && model.Workspace is not null)
+        catch (Exception exception) when (exception is not OperationCanceledException && site.Model.Workspace is not null)
         {
-            (string failure, outcome.TimedOut) = await DescribeWorkerCheckExceptionAsync(outcome.Plan, outcome.Step, attempt, tier, model,
-                model.Workspace, exception, cancellationToken);
+            (string failure, outcome.TimedOut) = await DescribeWorkerCheckExceptionAsync(outcome.Site, site.Model.Workspace, exception,
+                cancellationToken);
             outcome.Result = new StepCompletion(false, failure, failure);
             outcome.CheckResult = outcome.Result;
         }
-        catch (FrozenTestsUnrestorableException exception) when (model.Workspace is null)
+        catch (FrozenTestsUnrestorableException exception) when (site.Model.Workspace is null)
         {
             // A hub round whose fixed test cannot be put back fails at once: the check would otherwise judge the wrong test.
-            _logger.LogWarning("Plan {PlanId} step {StepId}: {Message}", plan.Id, step.Id, exception.Message);
+            _logger.LogWarning("Plan {PlanId} step {StepId}: {Message}", site.Plan.Id, site.Step.Id, exception.Message);
             outcome.Result = new StepCompletion(false, exception.Message, exception.Message);
         }
         finally
         {
             // A check that threw (a timed-out command, a lost connection) still has its time stopped here.
             outcome.Clock.Stop();
-            model.Workspace?.Dispose();
+            site.Model.Workspace?.Dispose();
         }
 
         return new CheckedRound(outcome.Result, outcome.CheckResult, outcome.CheckNote, outcome.ParkReason, outcome.FailFirst,
-            outcome.FinalCheckFailure, outcome.TypecheckNote, outcome.TimedOut, outcome.Clock.Elapsed.TotalSeconds, outcome.Plan, outcome.Step);
+            outcome.FinalCheckFailure, outcome.TypecheckNote, outcome.TimedOut, outcome.Clock.Elapsed.TotalSeconds, outcome.Site.Plan, outcome.Site.Step);
     }
 
-    private void AnnounceFinalValidation(RoundCheck check)
+    private void AnnounceFinalValidation(RepairRound round)
     {
-        string snapshot = check.Model.Workspace?.SnapshotId() ?? "unavailable";
-        _store.AddEvent(check.Scope.PlanId, check.Scope.Event(RunEventKind.FinalValidationStarted,
-                $"Runner is executing the approved final check: `{check.Step.Verify}` on source snapshot `{snapshot}`.")
-            with { Node = RunText.ViaNode(check.Model.Summary) });
+        string snapshot = round.Site.Model.Workspace?.SnapshotId() ?? "unavailable";
+        _store.AddEvent(round.Scope.PlanId, round.Scope.Event(RunEventKind.FinalValidationStarted,
+                $"Runner is executing the approved final check: `{round.Site.Step.Verify}` on source snapshot `{snapshot}`.")
+            with { Node = RunText.ViaNode(round.Site.Model.Summary) });
     }
 
     // The frozen tests go back into the workspace the round ran in, or into the hub copy when the round had no workspace.
@@ -146,47 +125,49 @@ internal sealed partial class StepChecks
     }
 
     // The check runs in the round's workspace, and whatever its test run leaves behind is removed afterwards.
-    private async Task RunRoundCheckAsync(CheckOutcome outcome, RoundCheck check, CancellationToken cancellationToken)
+    private async Task RunRoundCheckAsync(CheckOutcome outcome, RepairRound round, CancellationToken cancellationToken)
     {
         // The untracked files before the check: whatever the check's test run adds after it is removed (see RemoveCheckLeftoversAsync).
-        IReadOnlyList<string>? leftoversBefore = await _tools.UntrackedFilesAsync(check.Plan.WorkingDirectory, cancellationToken);
+        IReadOnlyList<string>? leftoversBefore = await _tools.UntrackedFilesAsync(outcome.Site.Plan.WorkingDirectory, cancellationToken);
         outcome.Clock.Start();
-        CheckRun run = await RunCheckAsync(check, cancellationToken);
+        CheckRun run = await RunCheckAsync(round, cancellationToken);
         outcome.Clock.Stop();
-        await _acceptance.RemoveCheckLeftoversAsync(check.Plan, check.Step, leftoversBefore, check.Attempt, check.Tier, check.Model, check.Rung,
-            check.Round, cancellationToken);
+        StepAttemptSite site = outcome.Site;
+        await _acceptance.RemoveCheckLeftoversAsync(site.Plan, site.Step, leftoversBefore, site.Attempt, site.Tier, site.Model, round.Rung,
+            round.Round, cancellationToken);
         TakeRun(outcome, run);
     }
 
     // A passing check goes through the whole-project check before it is synced back; a failing one gets a typecheck hint (see TypecheckAdvisor).
-    private async Task JudgeRunAsync(CheckOutcome outcome, RoundCheck check, CancellationToken cancellationToken)
+    private async Task JudgeRunAsync(CheckOutcome outcome, RepairRound round, CancellationToken cancellationToken)
     {
+        StepAttemptSite site = outcome.Site;
         if (outcome.Result.Done)
         {
-            outcome.FinalCheckFailure = await _acceptance.RunFinalCheckAsync(outcome.Plan, outcome.Step, check.IsFinalValidation, check.Attempt, check.Tier,
-                check.Model, check.Rung, check.Round, cancellationToken);
+            outcome.FinalCheckFailure = await _acceptance.RunFinalCheckAsync(site.Plan, site.Step, round.IsFinalValidation, site.Attempt, site.Tier,
+                site.Model, round.Rung, round.Round, cancellationToken);
         }
         else if (outcome.ParkReason is null)
         {
             // The check failed: type errors in the step's files may be the reason (see TypecheckAdvisor).
-            outcome.TypecheckNote = await _typecheck.HintAsync(outcome.Plan, outcome.Step, check.Attempt, check.Tier, check.Model, check.Rung,
-                check.Round, outcome.Result.Output ?? outcome.Result.Message, cancellationToken);
+            outcome.TypecheckNote = await _typecheck.HintAsync(round with { Site = site }, outcome.Result.Output ?? outcome.Result.Message,
+                cancellationToken);
         }
     }
 
-    private async Task<CheckRun> RunCheckAsync(RoundCheck check, CancellationToken cancellationToken)
+    private async Task<CheckRun> RunCheckAsync(RepairRound round, CancellationToken cancellationToken)
     {
-        if (check.Model.Workspace is not { } workspace)
+        if (round.Site.Model.Workspace is not { } workspace)
         {
-            return await RunCheckWithRepairsAsync(check, cancellationToken);
+            return await RunCheckWithRepairsAsync(round, cancellationToken);
         }
 
         return await _machines.RunWithReconnectsAsync(
             workspace,
-            token => RunCheckWithRepairsAsync(check, token),
-            "running the check", cancellationToken, cancellationToken,
-            new ReconnectLog(check.Plan, check.Step, check.Attempt, check.Tier),
-            (exception, token) => MachineAssignment.IsWorkerCheckTransportFailureAsync(exception, workspace, token));
+            token => RunCheckWithRepairsAsync(round, token),
+            new ReconnectCall("running the check", cancellationToken, cancellationToken,
+                new ReconnectLog(round.Site.Plan, round.Site.Step, round.Site.Attempt, round.Site.Tier),
+                (exception, token) => MachineAssignment.IsWorkerCheckTransportFailureAsync(exception, workspace, token)));
     }
 
     private void TakeRun(CheckOutcome outcome, CheckRun run)
@@ -195,39 +176,36 @@ internal sealed partial class StepChecks
         outcome.CheckResult = run.Result;
         outcome.CheckNote = run.Note;
         outcome.ParkReason = run.ParkReason;
-        if (!ReferenceEquals(run.Step, outcome.Step))
+        if (!ReferenceEquals(run.Step, outcome.Site.Step))
         {
-            outcome.Step = run.Step;
-            outcome.Plan = _store.Get(outcome.Plan.Id) ?? outcome.Plan;
+            outcome.Site = outcome.Site with { Step = run.Step, Plan = _store.Get(outcome.Site.Plan.Id) ?? outcome.Site.Plan };
         }
     }
 
     // A step whose check passed must still leave its fixed tests as they were: a refusal turns the pass into a failure.
-    private async Task RefuseFrozenTestChangesAsync(CheckOutcome outcome, RoundCheck check, List<string> restoredNow, CancellationToken cancellationToken)
+    private async Task RefuseFrozenTestChangesAsync(CheckOutcome outcome, List<string> restoredNow, CancellationToken cancellationToken)
     {
-        if (!outcome.Result.Done || _frozenTests.ImplementationSetsFor(outcome.Plan, outcome.Step) is not { Count: > 0 } frozenSets)
+        if (!outcome.Result.Done || _frozenTests.ImplementationSetsFor(outcome.Site.Plan, outcome.Site.Step) is not { Count: > 0 } frozenSets)
         {
             return;
         }
 
-        await RestoreRoundFrozenTestsAsync(outcome.Plan, check.Model, restoredNow, cancellationToken);
-        if (await _frozenTests.FrozenTestsRefusalAsync(outcome.Plan, frozenSets, cancellationToken) is { } frozenRefusal)
+        await RestoreRoundFrozenTestsAsync(outcome.Site.Plan, outcome.Site.Model, restoredNow, cancellationToken);
+        if (await _frozenTests.FrozenTestsRefusalAsync(outcome.Site.Plan, frozenSets, cancellationToken) is { } frozenRefusal)
         {
             outcome.Result = new StepCompletion(false, frozenRefusal, frozenRefusal, outcome.Result.Restored);
         }
     }
 
     // The work goes back to the hub once the check has run in the workspace, and the fail-first rule looks at what that check showed.
-    private async Task SyncWorkspaceAsync(CheckOutcome outcome, RoundCheck check, CancellationToken cancellationToken)
+    private async Task SyncWorkspaceAsync(CheckOutcome outcome, RepairRound round, CancellationToken cancellationToken)
     {
-        if (check.Model.Workspace is not { } workspace)
+        if (outcome.Site.Model.Workspace is not { } workspace)
         {
             return;
         }
 
-        await _machines.SyncCheckedWorkspaceAsync(outcome.Plan, outcome.Step, check.Attempt, check.Tier, check.Model.Machine, check.Model.ModelNode,
-            workspace, cancellationToken);
-        outcome.FailFirst = await CheckFailFirstAsync(outcome.Plan, outcome.Step, check.Attempt, check.Tier, check.Model, workspace,
-            check.IsFinalValidation, outcome.Result, cancellationToken);
+        await _machines.SyncCheckedWorkspaceAsync(outcome.Site, workspace, cancellationToken);
+        outcome.FailFirst = await CheckFailFirstAsync(outcome.Site, workspace, round.IsFinalValidation, outcome.Result, cancellationToken);
     }
 }

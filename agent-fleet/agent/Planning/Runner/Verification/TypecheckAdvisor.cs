@@ -93,16 +93,17 @@ internal sealed partial class TypecheckAdvisor
     /// test files, which the script may not read (see TypecheckAdvisor.TestFiles). Each part only adds evidence: a command that cannot
     /// run is logged and never fails or holds a step.
     /// </summary>
-    internal async Task<string?> HintAsync(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model,
-        int rung, int round, string? checkOutput, CancellationToken cancellationToken)
+    internal async Task<string?> HintAsync(RepairRound round, string? checkOutput, CancellationToken cancellationToken)
     {
+        PlanRecord plan = round.Site.Plan;
+        PlanStep step = round.Site.Step;
         if (string.IsNullOrWhiteSpace(plan.WorkingDirectory) || (step.Verify ?? string.Empty).Contains("typecheck", StringComparison.OrdinalIgnoreCase) ||
             (step.Verify ?? string.Empty).Contains("tsc", StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }
 
-        StepEventScope scope = StepEventScope.Of(plan, step, attempt, tier, model, rung, round);
+        StepEventScope scope = round.Scope;
         string? scriptHint = await ScriptHintAsync(plan, step, scope, cancellationToken);
         string? testFilesHint = await TestFilesHintAsync(new TypecheckRound(plan, step, scope, checkOutput, scriptHint), cancellationToken);
         string? hint = scriptHint is null ? testFilesHint : testFilesHint is null ? scriptHint : $"{scriptHint}\n\n{testFilesHint}";

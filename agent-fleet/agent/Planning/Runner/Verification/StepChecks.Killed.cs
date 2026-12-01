@@ -38,11 +38,11 @@ internal sealed partial class StepChecks
     /// The failure of a check on a worker that threw: a command killed at its time limit on a worker that still answers (its
     /// files are synced all the same), or a worker that could not be reached.
     /// </summary>
-    private async Task<(string Failure, bool TimedOut)> DescribeWorkerCheckExceptionAsync(PlanRecord plan, PlanStep step, int attempt,
-        string tier, ModelAttemptResult model, IWorkerWorkspaceSession workspace, Exception exception, CancellationToken cancellationToken)
+    private async Task<(string Failure, bool TimedOut)> DescribeWorkerCheckExceptionAsync(StepAttemptSite site, IWorkerWorkspaceSession workspace,
+        Exception exception, CancellationToken cancellationToken)
     {
         bool timedOutCheck = false;
-        _logger.LogError(exception, "Worker verification or sync failed for plan {PlanId} step {StepId} on {Machine}.", plan.Id, step.Id, model.Machine);
+        _logger.LogError(exception, "Worker verification or sync failed for plan {PlanId} step {StepId} on {Machine}.", site.Plan.Id, site.Step.Id, site.Model.Machine);
         bool commandTimedOut = false;
         string? partialOutput = null;
         for (Exception? cause = exception; cause is not null; cause = cause.InnerException)
@@ -59,25 +59,25 @@ internal sealed partial class StepChecks
         if (commandTimedOut && await workspace.AnswersAsync(cancellationToken))
         {
             timedOutCheck = true;
-            string? rerun = await RerunKilledTestRunAsync(plan, step, workspace, partialOutput, cancellationToken);
-            failure = TimedOutCheckFailure(workspace.CommandTimeout, partialOutput, plan.WorkingDirectory, rerun);
+            string? rerun = await RerunKilledTestRunAsync(site.Plan, site.Step, workspace, partialOutput, cancellationToken);
+            failure = TimedOutCheckFailure(workspace.CommandTimeout, partialOutput, site.Plan.WorkingDirectory, rerun);
             // The killed run, and its rerun, may have written files into the worker project. The throw above skipped the
             // sync that follows a check in the try block, so the files are synced here, as after any other check.
             try
             {
-                await _machines.SyncCheckedWorkspaceAsync(plan, step, attempt, tier, model.Machine, model.ModelNode, workspace, cancellationToken);
+                await _machines.SyncCheckedWorkspaceAsync(site, workspace, cancellationToken);
             }
             catch (Exception syncException) when (syncException is not OperationCanceledException)
             {
                 _logger.LogError(syncException,
                     "Plan {PlanId} step {StepId}: the worker project could not be synced to the hub after a killed check on {Machine}.",
-                    plan.Id, step.Id, model.Machine);
-                failure = $"Worker workspace unavailable: verification or sync failed on {model.Machine}: {syncException.Message}";
+                    site.Plan.Id, site.Step.Id, site.Model.Machine);
+                failure = $"Worker workspace unavailable: verification or sync failed on {site.Model.Machine}: {syncException.Message}";
             }
         }
         else
         {
-            failure = $"Worker workspace unavailable: verification or sync failed on {model.Machine}: {exception.Message}";
+            failure = $"Worker workspace unavailable: verification or sync failed on {site.Model.Machine}: {exception.Message}";
         }
 
         return (failure, timedOutCheck);

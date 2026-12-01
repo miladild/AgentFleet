@@ -174,11 +174,11 @@ internal sealed partial class FrozenTestKeeper
         $"These fixed test files were changed and have been put back; change the code, not the tests: {string.Join(", ", files.Distinct(StringComparer.Ordinal))}.";
 
     // One run event per round that froze or restored something.
-    internal void RecordFrozenTests(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model, int rung, int round,
-        IReadOnlyList<string> frozenNow, IReadOnlyList<string> restoredNow)
+    internal void RecordFrozenTests(RepairRound round, IReadOnlyList<string> frozenNow, IReadOnlyList<string> restoredNow)
     {
         if (frozenNow.Count == 0 && restoredNow.Count == 0) return;
-        StepEventScope frozenAt = StepEventScope.Of(plan, step, attempt, tier, model, rung, round);
+        ModelAttemptResult model = round.Site.Model;
+        StepEventScope frozenAt = round.Scope;
         _store.AddEvent(frozenAt.PlanId, frozenAt.Event(RunEventKind.FrozenTests,
                 JsonSerializer.Serialize(new { frozen = frozenNow.Count, restored = restoredNow.Count,
                     files = frozenNow.Concat(restoredNow).Distinct(StringComparer.Ordinal).ToArray() }))

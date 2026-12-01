@@ -232,8 +232,9 @@ internal sealed partial class ModelAttemptRunner
             };
             if (_options.Harness.StuckGuardEnabled)
             {
-                _activity.StuckGuard = (family, outcome, output) => _stuckLog.Observe(_plan.Id, _step.Id, _attempt, _tier, _machine, _modelMachine,
-                    _conversation.Rung, _conversation.Round, family, outcome, output, "a test command the model ran");
+                _activity.StuckGuard = (family, outcome, output) => _stuckLog.Observe(
+                    StepEventScope.For(_plan, _step, _attempt, _tier, _modelMachine, _machine, _conversation.Rung, _conversation.Round),
+                    family, outcome, output, "a test command the model ran");
             }
         }
 
