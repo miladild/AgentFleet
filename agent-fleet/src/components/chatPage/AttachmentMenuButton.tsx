@@ -1,36 +1,16 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useRef, useState, useId } from "react";
 import type { ButtonHTMLAttributes, PointerEvent as ReactPointerEvent } from "react";
-import {
-  useCopilotChatConfiguration,
-  type ToolsMenuItem,
-} from "@copilotkit/react-core/v2";
+import { useCopilotChatConfiguration, type ToolsMenuItem } from "@copilotkit/react-core/v2";
+import { flattenMenuItems, type FlatMenuItem } from "./attachmentMenuItems";
+import { AttachmentMenuPanel } from "./AttachmentMenuPanel";
+import { useAttachmentMenuEffects } from "./useAttachmentMenuEffects";
 
 type AttachmentMenuButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   toolsMenu?: (ToolsMenuItem | "-")[];
   onAddFile?: () => void;
 };
-
-type FlatMenuItem = {
-  label: string;
-  action?: () => void;
-};
-
-function flattenMenuItems(items: (ToolsMenuItem | "-")[] | undefined): FlatMenuItem[] {
-  if (!items) return [];
-
-  const flattened: FlatMenuItem[] = [];
-  for (const item of items) {
-    if (item === "-") continue;
-    if (item.items) {
-      flattened.push(...flattenMenuItems(item.items));
-    } else {
-      flattened.push({ label: item.label, action: item.action });
-    }
-  }
-  return flattened;
-}
 
 export function AttachmentMenuButton({
   className,
@@ -52,37 +32,9 @@ export function AttachmentMenuButton({
       : []),
     ...flattenMenuItems(toolsMenu),
   ];
+  const inactive = disabled || menuItems.length === 0;
 
-  useEffect(() => {
-    if (!open) return;
-
-    const handlePointerDown = (event: PointerEvent) => {
-      if (!containerRef.current?.contains(event.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        setOpen(false);
-        triggerRef.current?.focus();
-      }
-    };
-
-    document.addEventListener("pointerdown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    requestAnimationFrame(() => {
-      menuRef.current?.querySelector<HTMLButtonElement>("[role=menuitem]")?.focus();
-    });
-  }, [open]);
+  useAttachmentMenuEffects({ open, setOpen, containerRef, triggerRef, menuRef });
 
   function toggleMenu(event: ReactPointerEvent<HTMLButtonElement>) {
     event.preventDefault();
@@ -102,7 +54,7 @@ export function AttachmentMenuButton({
         {...buttonProps}
         ref={triggerRef}
         type="button"
-        disabled={disabled || menuItems.length === 0}
+        disabled={inactive}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
@@ -118,8 +70,8 @@ export function AttachmentMenuButton({
           marginLeft: 4,
           borderRadius: "9999px",
           color: "inherit",
-          cursor: disabled || menuItems.length === 0 ? "not-allowed" : "pointer",
-          opacity: disabled || menuItems.length === 0 ? 0.5 : 1,
+          cursor: inactive ? "not-allowed" : "pointer",
+          opacity: inactive ? 0.5 : 1,
           ...buttonProps.style,
         }}
       >
@@ -128,56 +80,7 @@ export function AttachmentMenuButton({
         </span>
       </button>
 
-      {open && (
-        <div
-          id={menuId}
-          ref={menuRef}
-          role="menu"
-          aria-label="Attachment actions"
-          style={{
-            position: "absolute",
-            left: 0,
-            bottom: "calc(100% + 8px)",
-            zIndex: 1301,
-            minWidth: 190,
-            padding: 4,
-            border: "1px solid #404040",
-            borderRadius: 8,
-            background: "#1f1f1f",
-            color: "#f5f5f5",
-            boxShadow: "0 10px 30px rgba(0, 0, 0, 0.45)",
-          }}
-        >
-          {menuItems.map((item, index) => (
-            <button
-              key={`${item.label}-${index}`}
-              type="button"
-              role="menuitem"
-              onClick={() => runMenuItem(item)}
-              style={{
-                display: "block",
-                width: "100%",
-                padding: "8px 10px",
-                border: 0,
-                borderRadius: 5,
-                background: "transparent",
-                color: "inherit",
-                textAlign: "left",
-                cursor: "pointer",
-                fontSize: 14,
-              }}
-              onMouseEnter={(event) => {
-                event.currentTarget.style.background = "#333333";
-              }}
-              onMouseLeave={(event) => {
-                event.currentTarget.style.background = "transparent";
-              }}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-      )}
+      {open && <AttachmentMenuPanel menuId={menuId} menuRef={menuRef} items={menuItems} onRun={runMenuItem} />}
     </div>
   );
 }
