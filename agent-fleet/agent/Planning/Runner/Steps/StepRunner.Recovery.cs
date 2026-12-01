@@ -84,8 +84,8 @@ internal sealed partial class StepRunner
             routing.FailedModels.Add(model.ModelNode ?? string.Empty);
             string? route = MachineAssignment.IsWorkerTransportFailure(model.FailureException)
                 ? null
-                : await _machines.RouteFailedModelAsync(plan, step, tier, model.ModelNode, model.Machine,
-                    attempt, cancellationToken, recentlyFailed: routing.FailedModels);
+                : await _machines.RouteFailedModelAsync(new FailedAttempt(plan, step, tier, attempt, model.ModelNode, model.Machine),
+                    cancellationToken, recentlyFailed: routing.FailedModels);
             if (route is not null)
             {
                 routing.ModelOverride = route;
@@ -108,8 +108,8 @@ internal sealed partial class StepRunner
         }
 
         routing.FailedModels.Clear();
-        (routing.ModelOverride, routing.Waits) = await _machines.WaitForInfrastructureRecoveryAsync(plan, step, tier,
-            model.ModelNode, model.Machine, attempt, model.Failure, routing.Waits, cancellationToken,
+        (routing.ModelOverride, routing.Waits) = await _machines.WaitForInfrastructureRecoveryAsync(
+            new FailedAttempt(plan, step, tier, attempt, model.ModelNode, model.Machine), model.Failure, routing.Waits, cancellationToken,
             allowRoute: !MachineAssignment.IsWorkerTransportFailure(model.FailureException));
         return true;
     }

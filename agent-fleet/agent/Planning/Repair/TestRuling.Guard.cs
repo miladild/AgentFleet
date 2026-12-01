@@ -26,44 +26,62 @@ internal static partial class TestRuling
                 return $"{corrected.Path} is not a frozen test file that holds a failing test";
             }
 
-            if (string.IsNullOrWhiteSpace(corrected.Text))
+            string? refusal = RefusalFor(old, corrected, failingItems);
+            if (refusal is not null)
             {
-                return $"{corrected.Path} would be empty";
+                return refusal;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The reason one corrected file is refused against its old version, or null when the correction may be written.</summary>
+    private static string? RefusalFor(TestFileText old, TestFileText corrected, IReadOnlyList<string> failingItems)
+    {
+        if (string.IsNullOrWhiteSpace(corrected.Text))
+        {
+            return $"{corrected.Path} would be empty";
+        }
+
+        if (corrected.Text.Length > 2 * old.Text.Length + 4000)
+        {
+            return $"{corrected.Path} would be more than twice its old size plus 4000 characters";
+        }
+
+        LineChange change = LineDiff.Compute(old.Text, corrected.Text);
+        if (change.TooLarge)
+        {
+            return $"{corrected.Path} is too large to compare with its correction";
+        }
+
+        if (change.Added.Count == 0 && change.Removed.Count == 0)
+        {
+            return $"{corrected.Path} is the same as the old file, so the correction changes nothing";
+        }
+
+        if (change.Removed.Count > Math.Max(10, 0.3 * change.OldLines))
+        {
+            return $"{corrected.Path}: the correction would change too much of the old file to be a correction";
+        }
+
+        return DroppedTestRefusal(old, corrected, failingItems);
+    }
+
+    /// <summary>A test the old file had that the correction drops, unless a failing item under dispute names it.</summary>
+    private static string? DroppedTestRefusal(TestFileText old, TestFileText corrected, IReadOnlyList<string> failingItems)
+    {
+        IReadOnlyList<string> kept = TestDispute.TestNamesOf(corrected);
+        foreach (string name in TestDispute.TestNamesOf(old))
+        {
+            if (failingItems.Any(item => TestDispute.Matches(item, name)))
+            {
+                continue;
             }
 
-            if (corrected.Text.Length > 2 * old.Text.Length + 4000)
+            if (!kept.Contains(name, StringComparer.Ordinal))
             {
-                return $"{corrected.Path} would be more than twice its old size plus 4000 characters";
-            }
-
-            LineChange change = LineDiff.Compute(old.Text, corrected.Text);
-            if (change.TooLarge)
-            {
-                return $"{corrected.Path} is too large to compare with its correction";
-            }
-
-            if (change.Added.Count == 0 && change.Removed.Count == 0)
-            {
-                return $"{corrected.Path} is the same as the old file, so the correction changes nothing";
-            }
-
-            if (change.Removed.Count > Math.Max(10, 0.3 * change.OldLines))
-            {
-                return $"{corrected.Path}: the correction would change too much of the old file to be a correction";
-            }
-
-            IReadOnlyList<string> kept = TestDispute.TestNamesOf(corrected);
-            foreach (string name in TestDispute.TestNamesOf(old))
-            {
-                if (failingItems.Any(item => TestDispute.Matches(item, name)))
-                {
-                    continue;
-                }
-
-                if (!kept.Contains(name, StringComparer.Ordinal))
-                {
-                    return $"{corrected.Path} would drop the test {name}, which is not under dispute";
-                }
+                return $"{corrected.Path} would drop the test {name}, which is not under dispute";
             }
         }
 

@@ -1,0 +1,49 @@
+using System.Text.RegularExpressions;
+
+namespace AgentFleet;
+
+internal static partial class RepairLadder
+{
+    /// <summary>
+    /// A file that a package manager or a build rewrites as a side effect, which is not a change to the code the failing check
+    /// is about: lock files, build caches and logs. A round that changed only these made no progress on the step, unless the
+    /// step names the file.
+    /// </summary>
+    public static bool IsIncidentalFile(string path)
+    {
+        string name = PathParts(path)[^1];
+        return name.EndsWith(".lock", StringComparison.OrdinalIgnoreCase) ||
+               name.EndsWith(".tsbuildinfo", StringComparison.OrdinalIgnoreCase) ||
+               name.EndsWith(".log", StringComparison.OrdinalIgnoreCase) ||
+               name.Equals("package-lock.json", StringComparison.OrdinalIgnoreCase) ||
+               name.Equals("npm-shrinkwrap.json", StringComparison.OrdinalIgnoreCase) ||
+               name.Equals("packages.lock.json", StringComparison.OrdinalIgnoreCase) ||
+               name.Equals("pnpm-lock.yaml", StringComparison.OrdinalIgnoreCase) ||
+               name.Equals("bun.lockb", StringComparison.OrdinalIgnoreCase) ||
+               name.Equals("go.sum", StringComparison.OrdinalIgnoreCase) ||
+               name.Equals("poetry.lock", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// What a test run leaves behind: a file named with a generated id, a temporary file, or anything in a tmp or temp folder.
+    /// Measured: rounds were classed as progress for 40 to 72 stray files a test wrote into the project while the failing test stayed
+    /// the same. Only the progress count uses this: such a file is still a stray file for the leftover cleaner and the unlisted-file
+    /// report, which must keep seeing it (<see cref="IsIncidentalFile"/> is what those two share).
+    /// </summary>
+    public static bool IsTestRunLeftover(string path)
+    {
+        string[] parts = PathParts(path);
+        string name = parts[^1];
+        return GeneratedId().IsMatch(name) ||
+               name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) ||
+               parts[..^1].Any(part => part.Equals("tmp", StringComparison.OrdinalIgnoreCase) || part.Equals("temp", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>A changed file that is not progress on the step: an incidental file or what a test run left behind.</summary>
+    public static bool IsNotProgress(string path) => IsIncidentalFile(path) || IsTestRunLeftover(path);
+
+    private static string[] PathParts(string path) => path.Replace('\\', '/').Split('/');
+
+    [GeneratedRegex(@"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex GeneratedId();
+}

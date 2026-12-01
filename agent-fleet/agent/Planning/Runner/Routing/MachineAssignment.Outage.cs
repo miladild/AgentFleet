@@ -1,0 +1,129 @@
+namespace AgentFleet;
+
+internal sealed partial class MachineAssignment
+{
+    /// <summary>How often a long outage pause looks whether the machine is back.</summary>
+    internal static readonly TimeSpan WakeCheckInterval = TimeSpan.FromMinutes(1);
+
+    // A real small probe of a machine, the same one that follows an outage pause. A probe that fails to run is a probe that failed.
+    private async Task<NodeHealthSnapshot> ProbeMachineAsync(string machine, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _services.Health!.GetNodeAsync(machine, cancellationToken, forceProbe: true, forceInferenceProbe: true);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning(exception, "Could not probe model machine {Machine} during a plan outage wait.", machine);
+            return new NodeHealthSnapshot(machine, string.Empty, false, false, false, DateTimeOffset.UtcNow, exception.Message);
+        }
+    }
+
+    /// <summary>
+    /// Waits out an outage pause. When the machine is down at the start of the pause (its probe says so), a long pause is cut into
+    /// minutes and the machine is asked between them, so one that comes back two seconds in does not leave the step idle for
+    /// fifteen minutes. A machine whose probe passes from the start (the real call failed, the probe did not) keeps the whole pause:
+    /// asking it every minute would only hammer it. Returns the probe that ended the pause early, or null when all of it was waited.
+    /// </summary>
+    private async Task<NodeHealthSnapshot?> WaitUnlessItAnswersAsync(TimeSpan delay, string? machine, CancellationToken cancellationToken)
+    {
+        if (_services.Health is null || machine is null || delay <= WakeCheckInterval ||
+            (await ProbeMachineAsync(machine, cancellationToken)).Ready)
+        {
+            await DelayBeforeRetryAsync(delay, cancellationToken);
+            return null;
+        }
+
+        TimeSpan left = delay;
+        while (left > WakeCheckInterval)
+        {
+            await DelayBeforeRetryAsync(WakeCheckInterval, cancellationToken);
+            left -= WakeCheckInterval;
+            NodeHealthSnapshot probe = await ProbeMachineAsync(machine, cancellationToken);
+            if (probe.Ready)
+            {
+                return probe;
+            }
+        }
+
+        await DelayBeforeRetryAsync(left, cancellationToken);
+        return null;
+    }
+
+    /// <summary>
+    /// Waits out infrastructure failures of the failed model, one pause at a time, until the model answers a small probe again,
+    /// a model route is found (when <paramref name="allowRoute"/> is set), or the run deadline passes. Returns the model to use
+    /// and the wait count so far; a null model means the step gives up on this model.
+    /// </summary>
+    internal async Task<(string? ModelOverride, int Waits)> WaitForInfrastructureRecoveryAsync(
+        FailedAttempt failed,
+        string? failure,
+        int waits,
+        CancellationToken cancellationToken,
+        bool allowRoute = true)
+    {
+        while (true)
+        {
+            if (DeadlinePassed(failed.Plan))
+            {
+                return (null, waits);
+            }
+
+            int waitNumber = ++waits;
+            TimeSpan delay = DelayWithinRunDeadline(failed.Plan, _clock.TransientDelay(waitNumber - 1));
+            AnnounceInfrastructureWait(failed, failure, delay, waitNumber);
+            NodeHealthSnapshot? early = await WaitUnlessItAnswersAsync(delay, failed.FailedModel, cancellationToken);
+
+            if (DeadlinePassed(failed.Plan) || _services.Health is null || failed.FailedModel is null)
+            {
+                return (null, waits);
+            }
+
+            NodeHealthSnapshot probe = early ?? await ProbeMachineAsync(failed.FailedModel, cancellationToken);
+            if (probe.Ready)
+            {
+                RecordInferenceProbePassed(failed, early, delay);
+                return (failed.FailedModel, waits);
+            }
+
+            if (DeadlinePassed(failed.Plan))
+            {
+                return (null, waits);
+            }
+
+            if (allowRoute)
+            {
+                string? route = await RouteFailedModelAsync(failed, cancellationToken);
+                if (route is not null)
+                {
+                    return (route, waits);
+                }
+            }
+        }
+    }
+
+    private bool DeadlinePassed(PlanRecord plan) =>
+        plan.RunDeadlineUtc is { } deadline && _clock.UtcNow() >= deadline;
+
+    private void AnnounceInfrastructureWait(FailedAttempt failed, string? failure, TimeSpan delay, int waitNumber)
+    {
+        string failedNode = failed.FailedNodeName;
+        _logger.LogWarning("Plan {PlanId} step {StepId}: infrastructure failure on {Machine}; waiting {Delay} without spending an attempt.",
+            failed.Plan.Id, failed.Step.Id, failedNode, delay);
+        _store.AddEvent(failed.Plan.Id, failed.Step.Id, failed.Attempt, RunEventKind.Waiting, failed.Tier, node: failed.FailedModel,
+            detail: $"Infra failure on {failedNode}: {RunText.Summarize(failure ?? "unknown failure")}. Waiting {Duration(delay)} (wait {waitNumber}) before probing and retrying; this does not count as an attempt.",
+            modelNode: failed.FailedModel, workspaceNode: failed.Workspace);
+    }
+
+    private void RecordInferenceProbePassed(FailedAttempt failed, NodeHealthSnapshot? early, TimeSpan delay) =>
+        _store.AddEvent(failed.Plan.Id, failed.Step.Id, failed.Attempt, RunEventKind.InferenceProbePassed, failed.Tier,
+            node: failed.FailedModel,
+            detail: early is null
+                ? $"A small inference probe passed on {failed.FailedModel}; retrying the model attempt now."
+                : $"{failed.FailedModel} answered a small inference probe again before the pause ({Duration(delay)}) was over; retrying the model attempt now.",
+            modelNode: failed.FailedModel, workspaceNode: failed.Workspace);
+}

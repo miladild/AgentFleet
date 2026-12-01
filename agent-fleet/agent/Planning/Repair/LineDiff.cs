@@ -22,31 +22,34 @@ internal static class LineDiff
             return new LineChange([], [], a.Length, TooLarge: true);
         }
 
-        // The common start and end need no comparison table; only the middle that differs does.
-        int start = 0;
-        while (start < a.Length && start < b.Length && a[start] == b[start]) start++;
-        int endA = a.Length;
-        int endB = b.Length;
-        while (endA > start && endB > start && a[endA - 1] == b[endB - 1])
-        {
-            endA--;
-            endB--;
-        }
+        DifferingSpan span = DifferingSpan.Of(a, b);
+        return CollectChanges(a, b, span, CommonLengths(a, b, span));
+    }
 
-        int n = endA - start;
-        int m = endB - start;
-        // lcs[i, j] is the longest common subsequence of the middle parts from i on.
+    // lcs[i, j] is the longest common subsequence of the differing parts from i on.
+    private static int[,] CommonLengths(string[] a, string[] b, DifferingSpan span)
+    {
+        int n = span.OldCount;
+        int m = span.NewCount;
         var lcs = new int[n + 1, m + 1];
         for (int i = n - 1; i >= 0; i--)
         {
             for (int j = m - 1; j >= 0; j--)
             {
-                lcs[i, j] = a[start + i] == b[start + j]
+                lcs[i, j] = a[span.Start + i] == b[span.Start + j]
                     ? lcs[i + 1, j + 1] + 1
                     : Math.Max(lcs[i + 1, j], lcs[i, j + 1]);
             }
         }
 
+        return lcs;
+    }
+
+    private static LineChange CollectChanges(string[] a, string[] b, DifferingSpan span, int[,] lcs)
+    {
+        int n = span.OldCount;
+        int m = span.NewCount;
+        int start = span.Start;
         var removed = new List<string>();
         var added = new List<string>();
         int x = 0;
@@ -71,6 +74,26 @@ internal static class LineDiff
         while (x < n) removed.Add(a[start + x++]);
         while (y < m) added.Add(b[start + y++]);
         return new LineChange(removed, added, a.Length, TooLarge: false);
+    }
+
+    /// <summary>The middle of two line arrays that differs: the common start and end are left out of the comparison table.</summary>
+    private sealed record DifferingSpan(int Start, int OldCount, int NewCount)
+    {
+        public static DifferingSpan Of(string[] a, string[] b)
+        {
+            // The common start and end need no comparison table; only the middle that differs does.
+            int start = 0;
+            while (start < a.Length && start < b.Length && a[start] == b[start]) start++;
+            int endA = a.Length;
+            int endB = b.Length;
+            while (endA > start && endB > start && a[endA - 1] == b[endB - 1])
+            {
+                endA--;
+                endB--;
+            }
+
+            return new DifferingSpan(start, endA - start, endB - start);
+        }
     }
 
     private static string[] Lines(string text)

@@ -217,7 +217,7 @@ without server-side conversation state.
   `ChatOptions.AdditionalProperties` and pass through a separate execution-time tool policy. Conservative mode routes by
   the requested tier; Aggressive mode sends unpinned model calls to the hub while all file tools and checks use a configured
   worker workspace. An explicitly pinned worker normally handles its own model call. When a step's check fails, its output
-  goes back into the same model conversation (`IStepSession`, a round) and the step climbs a repair ladder in `PlanRepair.cs`:
+  goes back into the same model conversation (`IStepSession`, a round) and the step climbs a repair ladder in `Planning/Repair/RepairLadder.cs` (its rung and round bookkeeping in the `RepairLadder.*.cs` partials):
   more rounds on its machine, then the same conversation on the hub model if the saved plan recovery scope allows it, then a
   fresh conversation with a brief of what was tried (on a small or medium window, with files that fit, rounds that ask for the
   files whole without tools instead: `FileRewrite.cs`, `StepRunner.Rewrite.cs`). A round that changed nothing, or repeated the same failures with no file

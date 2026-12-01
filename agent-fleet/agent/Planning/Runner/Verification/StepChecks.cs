@@ -185,7 +185,7 @@ internal sealed partial class StepChecks
             workspace,
             token => RunCheckWithRepairsAsync(check, token),
             "running the check", cancellationToken, cancellationToken,
-            check.Plan, check.Step, check.Attempt, check.Tier,
+            new ReconnectLog(check.Plan, check.Step, check.Attempt, check.Tier),
             (exception, token) => MachineAssignment.IsWorkerCheckTransportFailureAsync(exception, workspace, token));
     }
 

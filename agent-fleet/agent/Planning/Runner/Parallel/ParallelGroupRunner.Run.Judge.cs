@@ -120,12 +120,12 @@ internal sealed partial class ParallelGroupRunner
                     bool workerTransportFailure = MachineAssignment.IsWorkerTransportFailure(attempt.FailureException);
                     modelOverride = workerTransportFailure
                         ? null
-                        : await _runner._machines.RouteFailedModelAsync(_plan, step, step.Tier, attempt.ModelNode,
-                            attempt.Machine, 1, _cancellationToken);
+                        : await _runner._machines.RouteFailedModelAsync(
+                            new FailedAttempt(_plan, step, step.Tier, 1, attempt.ModelNode, attempt.Machine), _cancellationToken);
                     if (modelOverride is null)
                     {
-                        (modelOverride, _) = await _runner._machines.WaitForInfrastructureRecoveryAsync(_plan, step, step.Tier,
-                            attempt.ModelNode, attempt.Machine, 1, attempt.Failure,
+                        (modelOverride, _) = await _runner._machines.WaitForInfrastructureRecoveryAsync(
+                            new FailedAttempt(_plan, step, step.Tier, 1, attempt.ModelNode, attempt.Machine), attempt.Failure,
                             _runner._store.CountWaitingEvents(_plan.Id, step.Id), _cancellationToken, allowRoute: !workerTransportFailure);
                     }
                 }

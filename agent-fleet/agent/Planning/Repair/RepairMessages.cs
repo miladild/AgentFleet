@@ -1,0 +1,141 @@
+using System.Text;
+
+namespace AgentFleet;
+
+/// <summary>The words the runner says to a model between rounds, and the brief a fresh conversation starts from.</summary>
+internal static partial class RepairMessages
+{
+    /// <summary>How many earlier rounds a fresh conversation is told about, and how many on a small window.</summary>
+    internal const int BriefRounds = 9;
+    internal const int SmallWindowRounds = 4;
+
+    private const int MaxListed = 8;
+
+    /// <summary>The failing names a stored failure signature holds (none when it is only a hash of the output).</summary>
+    public static IReadOnlyList<string> FailingNames(string? signature) =>
+        string.IsNullOrWhiteSpace(signature) || signature.StartsWith("sha256:", StringComparison.Ordinal)
+            ? []
+            : signature.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    /// <summary>
+    /// The message that goes into the conversation the model already has, after the approved check failed. The first
+    /// prompt is not sent again: the model has it, and everything it did since. What changed since the round before is
+    /// said in a stable form (names fixed, names new, files changed) so the model can see whether it is getting closer.
+    /// </summary>
+    /// <param name="previousFailing">The failing names after the round before this one (empty when there was none, or no names).</param>
+    /// <param name="currentFailing">The failing names now.</param>
+    /// <param name="sameOutput">The check printed what it printed after the round before.</param>
+    /// <param name="changedFiles">The files the last round changed; null when that could not be told.</param>
+    /// <param name="handover">Said first when a more capable model has just taken over the conversation.</param>
+    /// <param name="rollback">Said instead of the comparison with the round before when that round was undone.</param>
+    /// <param name="packet">The context packet (see ContextPacket): said first, with the check's output in its last section and the undone round in its note.</param>
+    public static string Build(
+        PlanRecord plan,
+        PlanStep step,
+        string failure,
+        int round,
+        IReadOnlyList<string> previousFailing,
+        IReadOnlyList<string> currentFailing,
+        bool sameOutput,
+        IReadOnlyList<string>? changedFiles,
+        string? handover = null,
+        RollbackNote? rollback = null,
+        string? packet = null)
+    {
+        var text = new StringBuilder();
+        if (!string.IsNullOrWhiteSpace(handover))
+        {
+            text.AppendLine(handover);
+            text.AppendLine();
+        }
+
+        AppendFailure(text, step, round, failure, packet);
+
+        if (FailureLocation.Describe(failure, plan, step) is { } where)
+        {
+            text.AppendLine();
+            text.AppendLine(where);
+        }
+
+        if (rollback is not null)
+        {
+            text.AppendLine();
+            text.AppendLine(RollbackSentence(rollback));
+        }
+
+        List<string> changes = ChangesSinceLastRound(previousFailing, currentFailing, sameOutput, changedFiles, rollback);
+        if (changes.Count > 0)
+        {
+            text.AppendLine();
+            text.AppendLine("Since your last round:");
+            foreach (string change in changes)
+            {
+                text.AppendLine($"- {change}");
+            }
+        }
+
+        AppendHints(text, plan, step, failure);
+        AppendClosing(text, plan, step);
+        return text.ToString();
+    }
+
+    /// <summary>The check's output (or the context packet that holds it) and what the round has to do about it.</summary>
+    private static void AppendFailure(StringBuilder text, PlanStep step, int round, string failure, string? packet)
+    {
+        if (!string.IsNullOrWhiteSpace(packet))
+        {
+            text.AppendLine(packet.TrimEnd());
+            text.AppendLine();
+            text.AppendLine(step.Verify is null
+                ? $"Round {round}: the step is not finished yet. What went wrong is in the last section above."
+                : $"Round {round}: the approved check did not pass yet. The fleet runs it for you with `{step.Verify}`. What it printed is in the last section above.");
+        }
+        else
+        {
+            text.AppendLine(step.Verify is null
+                ? $"Round {round}: the step is not finished yet. What went wrong:"
+                : $"Round {round}: the approved check did not pass yet. The fleet runs it for you with `{step.Verify}`. What it printed:");
+            text.AppendLine(string.IsNullOrWhiteSpace(failure) ? "(no output)" : failure);
+        }
+    }
+
+    /// <summary>The retry hints the runner gives for this failure, then the hints about undefined names and shared temp files.</summary>
+    private static void AppendHints(StringBuilder text, PlanRecord plan, PlanStep step, string failure)
+    {
+        foreach (string hint in PlanStepPromptProvider.RetryHints(step, failure))
+        {
+            text.AppendLine();
+            text.AppendLine(hint);
+        }
+
+        if (UndefinedNameHint.Hint(failure, plan.WorkingDirectory) is { } declared)
+        {
+            text.AppendLine();
+            text.AppendLine(declared);
+        }
+
+        if (SharedTempFileHint.Hint(failure, plan.WorkingDirectory) is { } shared)
+        {
+            text.AppendLine();
+            text.AppendLine(shared);
+        }
+    }
+
+    /// <summary>The last lines of the message: act now, and the plan marker the runner uses to find the conversation again.</summary>
+    private static void AppendClosing(StringBuilder text, PlanRecord plan, PlanStep step)
+    {
+        text.AppendLine();
+        text.AppendLine("Look at what is on disk (read_file, list_directory), fix the cause this output shows, and change a file: a round that changes nothing cannot make the check pass. " +
+                        (step.Verify is null
+                            ? "When you are finished, reply with one short sentence saying what you did."
+                            : "Run the check yourself with run_command before you finish, and as soon as it passes, stop: reply with one short sentence saying what you did."));
+        text.AppendLine();
+        text.AppendLine(PlanStepPromptProvider.ActFirst);
+        text.AppendLine(FleetPlanStore.Marker(plan.Id));
+    }
+
+    private static string List(IReadOnlyList<string> items) =>
+        items.Count <= MaxListed
+            ? string.Join(", ", items)
+            : $"{string.Join(", ", items.Take(MaxListed))} and {items.Count - MaxListed} more";
+}
