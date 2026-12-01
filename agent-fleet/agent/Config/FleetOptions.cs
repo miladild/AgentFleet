@@ -104,29 +104,11 @@ internal sealed class FleetOptions
 
     private static FleetNodeDefinition ToDefinition(FleetNodeConfig config)
     {
-        if (!Uri.TryCreate(config.Url, UriKind.Absolute, out Uri? endpoint) ||
-            endpoint.Scheme is not ("http" or "https") ||
-            string.IsNullOrWhiteSpace(endpoint.Host) ||
-            !string.IsNullOrEmpty(endpoint.UserInfo) ||
-            !string.IsNullOrEmpty(endpoint.Query) ||
-            !string.IsNullOrEmpty(endpoint.Fragment) ||
-            !string.Equals(endpoint.AbsolutePath.TrimEnd('/'), "/v1", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidOperationException(
-                $"Node '{config.Name}' has an invalid Ollama endpoint '{config.Url}' - must be an absolute HTTP(S) URL ending in /v1.");
-        }
-
+        Uri normalizedEndpoint = NormalizedEndpoint(config);
         if (string.IsNullOrWhiteSpace(config.Model))
         {
             throw new InvalidOperationException($"Node '{config.Name}' must have a model.");
         }
-
-        var normalizedEndpoint = new UriBuilder(endpoint)
-        {
-            Path = "/v1",
-            Query = string.Empty,
-            Fragment = string.Empty
-        }.Uri;
 
         return new FleetNodeDefinition(
             config.Name,
@@ -144,6 +126,31 @@ internal sealed class FleetOptions
             NodeThinking.Normalize(config.Thinking),
             NodeVisionMode.Normalize(config.VisionMode));
     }
+
+    // The node's endpoint rebuilt as the bare /v1 root, so the routes built from it never carry a stray query or fragment.
+    private static Uri NormalizedEndpoint(FleetNodeConfig config)
+    {
+        if (!Uri.TryCreate(config.Url, UriKind.Absolute, out Uri? endpoint) || !IsPlainV1Endpoint(endpoint))
+        {
+            throw new InvalidOperationException(
+                $"Node '{config.Name}' has an invalid Ollama endpoint '{config.Url}' - must be an absolute HTTP(S) URL ending in /v1.");
+        }
+
+        return new UriBuilder(endpoint)
+        {
+            Path = "/v1",
+            Query = string.Empty,
+            Fragment = string.Empty
+        }.Uri;
+    }
+
+    private static bool IsPlainV1Endpoint(Uri endpoint) =>
+        endpoint.Scheme is "http" or "https" &&
+        !string.IsNullOrWhiteSpace(endpoint.Host) &&
+        string.IsNullOrEmpty(endpoint.UserInfo) &&
+        string.IsNullOrEmpty(endpoint.Query) &&
+        string.IsNullOrEmpty(endpoint.Fragment) &&
+        string.Equals(endpoint.AbsolutePath.TrimEnd('/'), "/v1", StringComparison.OrdinalIgnoreCase);
 
     private static TimeSpan ReadDuration(
         IConfiguration configuration,

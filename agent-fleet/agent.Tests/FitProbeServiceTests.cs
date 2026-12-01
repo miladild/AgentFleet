@@ -106,8 +106,7 @@ public sealed class FitProbeServiceTests : IDisposable
         _configuration,
         NullLogger<FitProbeService>.Instance,
         _measuringMachines,
-        sizeCap,
-        jobCap);
+        new FitProbeLimits(sizeCap, jobCap));
 
     private static async Task<FitProbeJobSnapshot> WaitFor(FitProbeService service, string id)
     {

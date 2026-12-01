@@ -31,8 +31,7 @@ internal sealed partial class FitProbeService
         IConfiguration configuration,
         ILogger<FitProbeService> logger,
         MeasuringMachines measuringMachines,
-        TimeSpan? sizeCap = null,
-        TimeSpan? jobCap = null)
+        FitProbeLimits? limits = null)
     {
         _options = options;
         _plans = plans;
@@ -40,8 +39,8 @@ internal sealed partial class FitProbeService
         _clients = clients;
         _logger = logger;
         _measuringMachines = measuringMachines;
-        _sizeCap = sizeCap ?? TimeSpan.FromMinutes(5);
-        _jobCap = jobCap ?? TimeSpan.FromMinutes(20);
+        _sizeCap = limits?.SizeCap ?? TimeSpan.FromMinutes(5);
+        _jobCap = limits?.JobCap ?? TimeSpan.FromMinutes(20);
         string plansDirectory = Path.GetFullPath(configuration["FLEET_PLANS_DIR"] ?? Path.Combine(AppContext.BaseDirectory, "plans"));
         string defaultLabDirectory = Path.Combine(Path.GetDirectoryName(plansDirectory) ?? AppContext.BaseDirectory, "lab");
         string labDirectory = Path.GetFullPath(configuration["FLEET_LAB_DIR"] ?? defaultLabDirectory);

@@ -71,8 +71,8 @@ internal sealed partial class StepChecks
                 AnnounceFinalValidation(round);
             }
 
-            using Activity? checkActivity = FleetTelemetry.StartPlanCheck(site.Plan.Id, site.Step.Id, site.Attempt, round.Round, round.Rung,
-                site.Model.Machine, site.Model.ModelNode);
+            using Activity? checkActivity = FleetTelemetry.StartPlanCheck(new PlanActivityTags(
+                site.Plan.Id, site.Step.Id, site.Attempt, round.Round, round.Rung, site.Model.Machine, site.Model.ModelNode));
             await RestoreRoundFrozenTestsAsync(site.Plan, site.Model, restoredNow, cancellationToken);
             await RunRoundCheckAsync(outcome, round, cancellationToken);
             await RefuseFrozenTestChangesAsync(outcome, restoredNow, cancellationToken);

@@ -35,46 +35,58 @@ internal static class SandboxEndpoints
     // The SSH key and the connection to the sandbox machine: making a key, testing the connection, installing the key.
     private static void MapKeyAndConnectionRoutes(WebApplication app, FleetConfigStore fleetConfigStore, IConfiguration configuration)
     {
-        app.MapPost("/api/setup/sandbox/key", (SandboxKeyRequest request) =>
-        {
-            try
-            {
-                return Results.Json(SandboxSetup.CreateKey(request.Path));
-            }
-            catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
-            {
-                return Results.BadRequest(new { error = exception.Message });
-            }
-        });
+        app.MapPost("/api/setup/sandbox/key", (SandboxKeyRequest request) => CreateKey(request));
 
-        app.MapPost("/api/setup/sandbox/test", async (FleetSandboxConfig request, CancellationToken cancellationToken) =>
-        {
-            (DockerSandboxOptions? options, string? error) = ResolveSandbox(configuration, CleanSandbox(fleetConfigStore, request));
-            return options is null
-                ? Results.BadRequest(new { error })
-                : Results.Json(await SandboxSetup.TestAsync(options, cancellationToken));
-        });
+        app.MapPost("/api/setup/sandbox/test", (FleetSandboxConfig request, CancellationToken cancellationToken) =>
+            TestConnectionAsync(fleetConfigStore, configuration, request, cancellationToken));
 
         // The password is used for this one connection and is never stored or logged.
-        app.MapPost("/api/setup/sandbox/install-key", async (SandboxKeyInstallRequest request, CancellationToken cancellationToken) =>
+        app.MapPost("/api/setup/sandbox/install-key", (SandboxKeyInstallRequest request, CancellationToken cancellationToken) =>
+            InstallKeyAsync(request, cancellationToken));
+    }
+
+    private static IResult CreateKey(SandboxKeyRequest request)
+    {
+        try
         {
-            if (string.IsNullOrWhiteSpace(request.Host) || string.IsNullOrWhiteSpace(request.User) || string.IsNullOrEmpty(request.Password))
-            {
-                return Results.BadRequest(new { error = "Enter the machine's address, the account and its password." });
-            }
+            return Results.Json(SandboxSetup.CreateKey(request.Path));
+        }
+        catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return Results.BadRequest(new { error = exception.Message });
+        }
+    }
 
-            int port = request.Port ?? 22;
-            if (port is < 1 or > 65535)
-            {
-                return Results.BadRequest(new { error = "The ssh port must be between 1 and 65535." });
-            }
+    private static async Task<IResult> TestConnectionAsync(
+        FleetConfigStore fleetConfigStore,
+        IConfiguration configuration,
+        FleetSandboxConfig request,
+        CancellationToken cancellationToken)
+    {
+        (DockerSandboxOptions? options, string? error) = ResolveSandbox(configuration, CleanSandbox(fleetConfigStore, request));
+        return options is null
+            ? Results.BadRequest(new { error })
+            : Results.Json(await SandboxSetup.TestAsync(options, cancellationToken));
+    }
 
-            return Results.Json(await SandboxSetup.InstallKeyAsync(
-                request.Host.Trim(), port, request.User.Trim(), request.Password,
-                string.IsNullOrWhiteSpace(request.KeyPath) ? SandboxSetup.DefaultKeyPath() : request.KeyPath.Trim(),
-                string.IsNullOrWhiteSpace(request.HostKey) ? null : request.HostKey.Trim(),
-                cancellationToken));
-        });
+    private static async Task<IResult> InstallKeyAsync(SandboxKeyInstallRequest request, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(request.Host) || string.IsNullOrWhiteSpace(request.User) || string.IsNullOrEmpty(request.Password))
+        {
+            return Results.BadRequest(new { error = "Enter the machine's address, the account and its password." });
+        }
+
+        int port = request.Port ?? 22;
+        if (port is < 1 or > 65535)
+        {
+            return Results.BadRequest(new { error = "The ssh port must be between 1 and 65535." });
+        }
+
+        return Results.Json(await SandboxSetup.InstallKeyAsync(
+            request.Host.Trim(), port, request.User.Trim(), request.Password,
+            string.IsNullOrWhiteSpace(request.KeyPath) ? SandboxSetup.DefaultKeyPath() : request.KeyPath.Trim(),
+            string.IsNullOrWhiteSpace(request.HostKey) ? null : request.HostKey.Trim(),
+            cancellationToken));
     }
 
     // Starting the preparation of the sandbox machine.

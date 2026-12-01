@@ -110,48 +110,56 @@ internal sealed class ToolCallRescueChatClient : DelegatingChatClient
 
     // The pieces one update of the model's stream forwards now: its text without any leaked marker, which is held back
     // until it is complete. Runs synchronously, so the stream's order is the order of the updates.
-    private static IEnumerable<ChatResponseUpdate> RescuedPieces(RescueStreamState state, ChatResponseUpdate update)
+    private static List<ChatResponseUpdate> RescuedPieces(RescueStreamState state, ChatResponseUpdate update)
     {
         string deltaText = update.Text;
-
         if (string.IsNullOrEmpty(deltaText))
         {
-            // Not a text delta (e.g. a real, already-structured tool call from a
-            // well-behaved node/model) - nothing to rescue. Flush any held-back
-            // text first so nothing is silently dropped, then pass this through.
-            if (state.Carry.Length > 0)
-            {
-                yield return TextFrom(update, state.TakeCarry());
-            }
-
-            yield return update;
-            yield break;
+            return PiecesForNonTextUpdate(state, update);
         }
 
         if (state.Suppressing)
         {
             state.Suppressed.Append(deltaText);
-            yield break;
+            return [];
         }
 
-        string combined = state.Carry + deltaText;
+        return PiecesForTextDelta(state, update, state.Carry + deltaText);
+    }
+
+    // Not a text delta (e.g. a real, already-structured tool call from a
+    // well-behaved node/model) - nothing to rescue. Flush any held-back
+    // text first so nothing is silently dropped, then pass this through.
+    private static List<ChatResponseUpdate> PiecesForNonTextUpdate(RescueStreamState state, ChatResponseUpdate update)
+    {
+        var pieces = new List<ChatResponseUpdate>();
+        if (state.Carry.Length > 0)
+        {
+            pieces.Add(TextFrom(update, state.TakeCarry()));
+        }
+
+        pieces.Add(update);
+        return pieces;
+    }
+
+    // Text before the first marker is forwarded; from the marker on, the text is collected for repair instead.
+    private static List<ChatResponseUpdate> PiecesForTextDelta(RescueStreamState state, ChatResponseUpdate update, string combined)
+    {
         int markerIndex = combined.IndexOf(Marker, StringComparison.Ordinal);
-        if (markerIndex >= 0)
+        if (markerIndex < 0)
         {
-            if (markerIndex > 0)
-            {
-                yield return TextFrom(update, combined[..markerIndex]);
-            }
-
-            state.StartSuppressing(combined[markerIndex..]);
-            yield break;
+            string toForward = state.Hold(combined);
+            return toForward.Length > 0 ? [TextFrom(update, toForward)] : [];
         }
 
-        string toForward = state.Hold(combined);
-        if (toForward.Length > 0)
+        var pieces = new List<ChatResponseUpdate>();
+        if (markerIndex > 0)
         {
-            yield return TextFrom(update, toForward);
+            pieces.Add(TextFrom(update, combined[..markerIndex]));
         }
+
+        state.StartSuppressing(combined[markerIndex..]);
+        return pieces;
     }
 
     // What is left once the model's stream has ended: text still held back, or a collected marker that is repaired

@@ -18,17 +18,14 @@ internal sealed partial class FitProbeService
         using CancellationTokenSource jobLimit = new();
         jobLimit.CancelAfter(_jobCap);
         using CancellationTokenSource work = CancellationTokenSource.CreateLinkedTokenSource(job.Cancellation.Token, jobLimit.Token);
-        HttpClient client = _clients.CreateClient(FleetHealthMonitor.HttpClientName);
-        client.Timeout = Timeout.InfiniteTimeSpan;
+        HttpClient client = CreateMeasurementClient();
         try
         {
             ModelIdentity identity = await ReadIdentityAsync(client, job.Root, job.Model, work.Token);
-            int? maximum = await ReadModelMaximumAsync(client, job.Root, job.Model, work.Token);
-            int[] contexts = CandidateContexts.Where(context => maximum is null || context <= maximum.Value).ToArray();
+            int[] contexts = await CandidateContextsAsync(client, job, work.Token);
             _measuringMachines.Begin(job.Root);
             measuring = true;
-            FitProbe probe = new(client);
-            await MeasureContextsAsync(job, probe, contexts, identity, work.Token);
+            await MeasureContextsAsync(job, new FitProbe(client), contexts, identity, work.Token);
         }
         catch (OperationCanceledException)
         {
@@ -43,16 +40,27 @@ internal sealed partial class FitProbeService
         }
         finally
         {
-            if (measuring)
-            {
-                _measuringMachines.End(job.Root);
-            }
-
+            if (measuring) _measuringMachines.End(job.Root);
             (finalState, finalReason) = StopReasonFor(job, jobLimit, finalState, finalReason);
             job.Finish(finalState, finalReason);
             DeleteJobMarker(job.Id);
             ReleaseRun(job);
         }
+    }
+
+    // Every request of a measurement goes through one client with no timeout: the job and size limits end it instead.
+    private HttpClient CreateMeasurementClient()
+    {
+        HttpClient client = _clients.CreateClient(FleetHealthMonitor.HttpClientName);
+        client.Timeout = Timeout.InfiniteTimeSpan;
+        return client;
+    }
+
+    // The sizes to measure: the candidate sizes up to the model's largest context, or all of them when Ollama does not state one.
+    private async Task<int[]> CandidateContextsAsync(HttpClient client, Job job, CancellationToken cancellationToken)
+    {
+        int? maximum = await ReadModelMaximumAsync(client, job.Root, job.Model, cancellationToken);
+        return CandidateContexts.Where(context => maximum is null || context <= maximum.Value).ToArray();
     }
 
     // A stop the user asked for wins over whatever state the run reached. Reaching the job limit before a complete run

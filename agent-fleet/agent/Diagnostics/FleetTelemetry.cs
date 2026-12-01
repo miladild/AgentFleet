@@ -147,23 +147,20 @@ internal static class FleetTelemetry
         }
     }
 
-    public static Activity? StartPlanRound(string planId, int stepId, int attempt, int round, int rung,
-        string? workspaceNode, string? modelNode) => StartPlan("plan.round", planId, stepId, attempt, round, rung, workspaceNode, modelNode);
+    public static Activity? StartPlanRound(PlanActivityTags tags) => StartPlan("plan.round", tags);
 
-    public static Activity? StartPlanCheck(string planId, int stepId, int attempt, int round, int rung,
-        string? workspaceNode, string? modelNode) => StartPlan("plan.check", planId, stepId, attempt, round, rung, workspaceNode, modelNode);
+    public static Activity? StartPlanCheck(PlanActivityTags tags) => StartPlan("plan.check", tags);
 
-    private static Activity? StartPlan(string name, string planId, int stepId, int attempt, int round, int rung,
-        string? workspaceNode, string? modelNode)
+    private static Activity? StartPlan(string name, PlanActivityTags tags)
     {
         Activity? activity = Source.StartActivity(name, ActivityKind.Internal);
-        activity?.SetTag("fleet.plan_id", planId);
-        activity?.SetTag("fleet.step_id", stepId);
-        activity?.SetTag("fleet.attempt", attempt);
-        activity?.SetTag("fleet.round", round);
-        activity?.SetTag("fleet.rung", rung);
-        activity?.SetTag("fleet.workspace_node", workspaceNode);
-        activity?.SetTag("fleet.model_node", modelNode);
+        activity?.SetTag("fleet.plan_id", tags.PlanId);
+        activity?.SetTag("fleet.step_id", tags.StepId);
+        activity?.SetTag("fleet.attempt", tags.Attempt);
+        activity?.SetTag("fleet.round", tags.Round);
+        activity?.SetTag("fleet.rung", tags.Rung);
+        activity?.SetTag("fleet.workspace_node", tags.WorkspaceNode);
+        activity?.SetTag("fleet.model_node", tags.ModelNode);
         return activity;
     }
 
@@ -179,37 +176,50 @@ internal static class FleetTelemetry
                 {
                     foreach (Activity activity in batch)
                     {
-                        DateTime spanDate = activity.StartTimeUtc.ToLocalTime().Date;
-                        string path = Path.Combine(folder, $"telemetry-{spanDate:yyyyMMdd}.jsonl");
-                        var item = new Dictionary<string, object?>
-                        {
-                            ["name"] = activity.DisplayName,
-                            ["trace_id"] = activity.TraceId.ToHexString(),
-                            ["span_id"] = activity.SpanId.ToHexString(),
-                            ["parent_span_id"] = activity.ParentSpanId == default ? null : activity.ParentSpanId.ToHexString(),
-                            ["kind"] = activity.Kind.ToString(),
-                            ["start_time_utc"] = activity.StartTimeUtc,
-                            ["duration_ms"] = activity.Duration.TotalMilliseconds,
-                            ["status"] = activity.Status.ToString(),
-                            ["tags"] = activity.TagObjects.Where(tag => tag.Value is not null)
-                                .ToDictionary(tag => tag.Key, tag => LimitTagValue(tag.Value))
-                        };
-                        File.AppendAllText(path, JsonSerializer.Serialize(item) + Environment.NewLine);
+                        AppendSpan(activity);
                     }
 
-                    DateTime today = DateTime.Now.Date;
-                    foreach (string oldFile in Directory.EnumerateFiles(folder, "telemetry-????????.jsonl"))
-                    {
-                        if (DateTime.TryParseExact(Path.GetFileNameWithoutExtension(oldFile).AsSpan("telemetry-".Length),
-                            "yyyyMMdd", null, System.Globalization.DateTimeStyles.None, out DateTime date) && date.Date < today.AddDays(-13))
-                            File.Delete(oldFile);
-                    }
+                    DeleteExpiredFiles();
                 }
                 return ExportResult.Success;
             }
             catch
             {
                 return ExportResult.Failure;
+            }
+        }
+
+        // One span per line, in the file of the day it started.
+        private void AppendSpan(Activity activity)
+        {
+            DateTime spanDate = activity.StartTimeUtc.ToLocalTime().Date;
+            string path = Path.Combine(folder, $"telemetry-{spanDate:yyyyMMdd}.jsonl");
+            File.AppendAllText(path, JsonSerializer.Serialize(SpanRecord(activity)) + Environment.NewLine);
+        }
+
+        private static Dictionary<string, object?> SpanRecord(Activity activity) => new()
+        {
+            ["name"] = activity.DisplayName,
+            ["trace_id"] = activity.TraceId.ToHexString(),
+            ["span_id"] = activity.SpanId.ToHexString(),
+            ["parent_span_id"] = activity.ParentSpanId == default ? null : activity.ParentSpanId.ToHexString(),
+            ["kind"] = activity.Kind.ToString(),
+            ["start_time_utc"] = activity.StartTimeUtc,
+            ["duration_ms"] = activity.Duration.TotalMilliseconds,
+            ["status"] = activity.Status.ToString(),
+            ["tags"] = activity.TagObjects.Where(tag => tag.Value is not null)
+                .ToDictionary(tag => tag.Key, tag => LimitTagValue(tag.Value))
+        };
+
+        // Keeps two weeks of span files; older day files are removed on each export.
+        private void DeleteExpiredFiles()
+        {
+            DateTime today = DateTime.Now.Date;
+            foreach (string oldFile in Directory.EnumerateFiles(folder, "telemetry-????????.jsonl"))
+            {
+                if (DateTime.TryParseExact(Path.GetFileNameWithoutExtension(oldFile).AsSpan("telemetry-".Length),
+                    "yyyyMMdd", null, System.Globalization.DateTimeStyles.None, out DateTime date) && date.Date < today.AddDays(-13))
+                    File.Delete(oldFile);
             }
         }
     }

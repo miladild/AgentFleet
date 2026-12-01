@@ -48,47 +48,51 @@ internal sealed record HarnessOptions(
     public static HarnessOptions FromSettings(Func<string, string?> setting)
     {
         var defaults = new HarnessOptions();
-        bool Flag(string name, bool fallback) => bool.TryParse(setting(Prefix + name), out bool value) ? value : fallback;
-        int Number(string name, int fallback, int minimum, int maximum) =>
-            int.TryParse(setting(Prefix + name), NumberStyles.Integer, CultureInfo.InvariantCulture, out int value) && value >= minimum && value <= maximum ? value : fallback;
-        int stuckNoteAfter = Number("STUCK_NOTE_AFTER", defaults.StuckNoteAfter, 1, 10);
+        int stuckNoteAfter = Number(setting, "STUCK_NOTE_AFTER", defaults.StuckNoteAfter, 1, 10);
 
         return new HarnessOptions(
-            Flag("ENABLE_STEP_SPLITTER", defaults.EnableStepSplitter),
-            Flag("ENABLE_FILE_GUARD", defaults.EnableFileGuard),
-            Flag("ENABLE_CONTEXT_PACKET", defaults.EnableContextPacket),
-            Flag("ENABLE_REVERT_NOTES", defaults.EnableRevertNotes),
-            Flag("ENABLE_BUDGET_FILTER", defaults.EnableBudgetFilter),
-            Flag("ENABLE_ARBITER", defaults.EnableArbiter),
-            Flag("ENABLE_REPARTITION", defaults.EnableRepartition),
-            Flag("ENABLE_REVIEW_GATE", defaults.EnableReviewGate),
-            Flag("REVIEW_GATE_BLOCKS", defaults.ReviewGateBlocks),
-            Number("MAX_CALLS_INITIAL", defaults.MaxCallsInitial, 1, 200),
-            Number("MAX_CALLS_REPAIR", defaults.MaxCallsRepair, 1, 200),
-            Number("NUDGE_AFTER_READS", defaults.NudgeAfterReads, 1, 100),
-            Number("END_AFTER_READS", defaults.EndAfterReads, 1, 100),
-            Number("TEST_FIX_MAX_CALLS", defaults.TestFixMaxCalls, 1, 200),
-            Number("NO_PROGRESS_ROUNDS_BEFORE_RESET", defaults.NoProgressRoundsBeforeReset, 1, 20),
-            Number("MAX_ACT_ROUNDS_PER_STEP", defaults.MaxActRoundsPerStep, 1, 50),
-            Number("MAX_PACKET_TOKENS", defaults.MaxPacketTokens, 1000, 200000),
-            Number("OLLAMA_NUM_CTX", defaults.OllamaNumCtx, 2048, 1048576),
-            double.TryParse(setting(Prefix + "STRUCTURED_CALL_TEMPERATURE"), NumberStyles.Float, CultureInfo.InvariantCulture, out double temperature) && temperature is >= 0 and <= 2
-                ? temperature
-                : defaults.StructuredCallTemperature,
-            Number("UNTOUCHED_SEND_BACKS", defaults.UntouchedSendBacks, 1, 50),
-            Number("ARBITER_AFTER_ROUNDS", defaults.ArbiterAfterRounds, 1, 50),
-            Flag("ENABLE_WEB_LOOKUP", defaults.EnableWebLookup),
-            Number("WEB_LOOKUP_AFTER_FAILURES", defaults.WebLookupAfterFailures, 1, 50),
-            Flag("ENABLE_NEW_PRINT_CHECK", defaults.EnableNewPrintCheck),
-            Flag("STUCK_GUARD_ENABLED", defaults.StuckGuardEnabled),
+            Flag(setting, "ENABLE_STEP_SPLITTER", defaults.EnableStepSplitter),
+            Flag(setting, "ENABLE_FILE_GUARD", defaults.EnableFileGuard),
+            Flag(setting, "ENABLE_CONTEXT_PACKET", defaults.EnableContextPacket),
+            Flag(setting, "ENABLE_REVERT_NOTES", defaults.EnableRevertNotes),
+            Flag(setting, "ENABLE_BUDGET_FILTER", defaults.EnableBudgetFilter),
+            Flag(setting, "ENABLE_ARBITER", defaults.EnableArbiter),
+            Flag(setting, "ENABLE_REPARTITION", defaults.EnableRepartition),
+            Flag(setting, "ENABLE_REVIEW_GATE", defaults.EnableReviewGate),
+            Flag(setting, "REVIEW_GATE_BLOCKS", defaults.ReviewGateBlocks),
+            Number(setting, "MAX_CALLS_INITIAL", defaults.MaxCallsInitial, 1, 200),
+            Number(setting, "MAX_CALLS_REPAIR", defaults.MaxCallsRepair, 1, 200),
+            Number(setting, "NUDGE_AFTER_READS", defaults.NudgeAfterReads, 1, 100),
+            Number(setting, "END_AFTER_READS", defaults.EndAfterReads, 1, 100),
+            Number(setting, "TEST_FIX_MAX_CALLS", defaults.TestFixMaxCalls, 1, 200),
+            Number(setting, "NO_PROGRESS_ROUNDS_BEFORE_RESET", defaults.NoProgressRoundsBeforeReset, 1, 20),
+            Number(setting, "MAX_ACT_ROUNDS_PER_STEP", defaults.MaxActRoundsPerStep, 1, 50),
+            Number(setting, "MAX_PACKET_TOKENS", defaults.MaxPacketTokens, 1000, 200000),
+            Number(setting, "OLLAMA_NUM_CTX", defaults.OllamaNumCtx, 2048, 1048576),
+            Temperature(setting, "STRUCTURED_CALL_TEMPERATURE", defaults.StructuredCallTemperature),
+            Number(setting, "UNTOUCHED_SEND_BACKS", defaults.UntouchedSendBacks, 1, 50),
+            Number(setting, "ARBITER_AFTER_ROUNDS", defaults.ArbiterAfterRounds, 1, 50),
+            Flag(setting, "ENABLE_WEB_LOOKUP", defaults.EnableWebLookup),
+            Number(setting, "WEB_LOOKUP_AFTER_FAILURES", defaults.WebLookupAfterFailures, 1, 50),
+            Flag(setting, "ENABLE_NEW_PRINT_CHECK", defaults.EnableNewPrintCheck),
+            Flag(setting, "STUCK_GUARD_ENABLED", defaults.StuckGuardEnabled),
             stuckNoteAfter,
             // A stop below the note would never be reached after it: it is raised to the note's setting.
-            Math.Max(stuckNoteAfter, Number("STUCK_STOP_AFTER", defaults.StuckStopAfter, 2, 20)),
-            Number("STUCK_UNCHARGED_ROUNDS_PER_ATTEMPT", defaults.StuckUnchargedRoundsPerAttempt, 0, 10),
-            Flag("ENABLE_PREPARE_DEPENDENCIES", defaults.EnablePrepareDependencies),
-            Flag("ENABLE_FILE_REWRITE", defaults.EnableFileRewrite),
-            Number("REWRITE_ROUNDS", defaults.RewriteRounds, 1, 20));
+            Math.Max(stuckNoteAfter, Number(setting, "STUCK_STOP_AFTER", defaults.StuckStopAfter, 2, 20)),
+            Number(setting, "STUCK_UNCHARGED_ROUNDS_PER_ATTEMPT", defaults.StuckUnchargedRoundsPerAttempt, 0, 10),
+            Flag(setting, "ENABLE_PREPARE_DEPENDENCIES", defaults.EnablePrepareDependencies),
+            Flag(setting, "ENABLE_FILE_REWRITE", defaults.EnableFileRewrite),
+            Number(setting, "REWRITE_ROUNDS", defaults.RewriteRounds, 1, 20));
     }
+
+    private static bool Flag(Func<string, string?> setting, string name, bool fallback) =>
+        bool.TryParse(setting(Prefix + name), out bool value) ? value : fallback;
+
+    private static int Number(Func<string, string?> setting, string name, int fallback, int minimum, int maximum) =>
+        int.TryParse(setting(Prefix + name), NumberStyles.Integer, CultureInfo.InvariantCulture, out int value) && value >= minimum && value <= maximum ? value : fallback;
+
+    private static double Temperature(Func<string, string?> setting, string name, double fallback) =>
+        double.TryParse(setting(Prefix + name), NumberStyles.Float, CultureInfo.InvariantCulture, out double value) && value is >= 0 and <= 2 ? value : fallback;
 
     /// <summary>One line for the run log: every option and its value.</summary>
     public string Describe() =>

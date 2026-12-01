@@ -193,8 +193,8 @@ internal sealed partial class StepRunner
             RoundMessage message = ChooseConversation(round);
             _handover = null;
             var start = new RoundStart(attempt, tier, round, message.Rewrite, Clock.UtcNow());
-            using Activity? roundActivity = FleetTelemetry.StartPlanRound(_plan.Id, _step.Id, attempt, round, _ladder.Rung,
-                _routing.WorkspaceOverride ?? _chat.Workspace ?? _step.Machine, _routing.ModelOverride);
+            using Activity? roundActivity = FleetTelemetry.StartPlanRound(new PlanActivityTags(_plan.Id, _step.Id, attempt, round, _ladder.Rung,
+                _routing.WorkspaceOverride ?? _chat.Workspace ?? _step.Machine, _routing.ModelOverride));
             ModelAttemptResult model = await AskModelAsync(start, message, roundActivity);
             if (!model.ShouldVerify)
             {

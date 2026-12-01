@@ -221,7 +221,7 @@ public sealed class FleetTelemetryTests
             }
         };
 
-        Activity? round = FleetTelemetry.StartPlanRound("synthetic-plan", 1, 2, 3, 4, "worker-a", "worker-a");
+        Activity? round = FleetTelemetry.StartPlanRound(new PlanActivityTags("synthetic-plan", 1, 2, 3, 4, "worker-a", "worker-a"));
         await Client(new Model()).GetResponseAsync([new ChatMessage(ChatRole.User, new string('x', 20_000) + marker)], options);
         round?.Dispose();
 
@@ -269,8 +269,8 @@ public sealed class FleetTelemetryTests
         {
             using (FleetTelemetry.Configure("file", folder))
             {
-                using Activity? round = FleetTelemetry.StartPlanRound("synthetic-plan", 1, 2, 3, 4, "worker-a", "worker-a");
-                using (Activity? check = FleetTelemetry.StartPlanCheck("synthetic-plan", 1, 2, 3, 4, "worker-a", "worker-a")) { }
+                using Activity? round = FleetTelemetry.StartPlanRound(new PlanActivityTags("synthetic-plan", 1, 2, 3, 4, "worker-a", "worker-a"));
+                using (Activity? check = FleetTelemetry.StartPlanCheck(new PlanActivityTags("synthetic-plan", 1, 2, 3, 4, "worker-a", "worker-a"))) { }
             }
 
             string file = Assert.Single(Directory.GetFiles(folder, "telemetry-????????.jsonl"));

@@ -30,30 +30,42 @@ internal sealed partial class FleetRoutingChatClient
 
             if (runnerMachine is null)
             {
-                if (_modeService.Mode == FleetMode.Aggressive)
-                {
-                    string reason = $"plan step ({runnerTier}), aggressive hub mode";
-                    _activityLog.Record(_fallback.Node.Name, reason);
-                    return (_fallback, reason);
-                }
-
-                return (await PickForTierAsync(runnerTier, cancellationToken), $"plan step ({runnerTier})");
+                return await SelectTierTargetAsync(runnerTier, cancellationToken);
             }
 
-            if (!_byName.TryGetValue(runnerMachine, out FleetRouteTarget? selected) || selected.Node.Vision)
-            {
-                throw new InvalidOperationException($"Plan step machine '{runnerMachine}' is not a configured text machine.");
-            }
-
-            string selectedReason = $"plan step ({runnerTier}), selected machine ({runnerMachine})";
-            _activityLog.Record(selected.Node.Name, selectedReason);
-            return (selected, selectedReason);
+            return SelectMachineTarget(runnerTier, runnerMachine);
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
             _journal?.RecordError(null, "route selection", exception.Message);
             throw;
         }
+    }
+
+    // A plan step that names a tier but no machine: in aggressive hub mode the hub takes it, otherwise the tier's node does.
+    private async Task<(FleetRouteTarget Target, string Reason)> SelectTierTargetAsync(string runnerTier, CancellationToken cancellationToken)
+    {
+        if (_modeService.Mode == FleetMode.Aggressive)
+        {
+            string reason = $"plan step ({runnerTier}), aggressive hub mode";
+            _activityLog.Record(_fallback.Node.Name, reason);
+            return (_fallback, reason);
+        }
+
+        return (await PickForTierAsync(runnerTier, cancellationToken), $"plan step ({runnerTier})");
+    }
+
+    // A plan step that names a machine: that machine must be a configured text node.
+    private (FleetRouteTarget Target, string Reason) SelectMachineTarget(string runnerTier, string runnerMachine)
+    {
+        if (!_byName.TryGetValue(runnerMachine, out FleetRouteTarget? selected) || selected.Node.Vision)
+        {
+            throw new InvalidOperationException($"Plan step machine '{runnerMachine}' is not a configured text machine.");
+        }
+
+        string selectedReason = $"plan step ({runnerTier}), selected machine ({runnerMachine})";
+        _activityLog.Record(selected.Node.Name, selectedReason);
+        return (selected, selectedReason);
     }
 
     // Picks the node for one model call: plan mode first, then a continued tool round, then an image, then the triage classifier.
