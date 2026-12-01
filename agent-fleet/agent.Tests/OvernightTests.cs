@@ -289,7 +289,7 @@ public sealed class OvernightTests
         // five second budget this failed once on CI (the test took 12 s). The loop returns the moment a machine is ready,
         // so a long budget costs nothing.
         var probes = new List<bool>();
-        bool recovered = await PlanRunner.WaitOutShortRestAsync(forceProbe =>
+        bool recovered = await ParallelGroupRunner.WaitOutShortRestAsync(forceProbe =>
         {
             probes.Add(forceProbe);
             return Task.FromResult(probes.Count < 3 ? Health(false, "request_failed") : Health(true, null));
@@ -298,11 +298,11 @@ public sealed class OvernightTests
         Assert.Equal([false, true, true], probes);
 
         int slowChecks = 0;
-        Assert.False(await PlanRunner.WaitOutShortRestAsync(_ => { slowChecks++; return Task.FromResult(Health(false, "slow")); },
+        Assert.False(await ParallelGroupRunner.WaitOutShortRestAsync(_ => { slowChecks++; return Task.FromResult(Health(false, "slow")); },
             TimeSpan.FromSeconds(5), TimeSpan.FromMilliseconds(1), default));
         Assert.Equal(1, slowChecks);
 
-        Assert.False(await PlanRunner.WaitOutShortRestAsync(_ => Task.FromResult(Health(false, "request_failed")),
+        Assert.False(await ParallelGroupRunner.WaitOutShortRestAsync(_ => Task.FromResult(Health(false, "request_failed")),
             TimeSpan.FromMilliseconds(30), TimeSpan.FromMilliseconds(5), default));
     }
 }

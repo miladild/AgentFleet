@@ -1,7 +1,7 @@
 namespace AgentFleet;
 
 // The judging of the first attempts of a parallel group: each attempt either produced work to check, or it failed before that.
-internal sealed partial class PlanRunner
+internal sealed partial class ParallelGroupRunner
 {
     private sealed partial class ParallelGroupRun
     {
@@ -163,8 +163,8 @@ internal sealed partial class PlanRunner
             }
             else
             {
-                _runner._store.AddEvent(_plan.Id, step.Id, 1, RunEventKind.CheckFailed, step.Tier, detail: failure,
-                    rung: RepairLadder.RequestedTierRung, round: 1);
+                StepEventScope checkAt = StepEventScope.For(_plan, step, 1, step.Tier, null, null, RepairLadder.RequestedTierRung, 1);
+                _runner._store.AddEvent(checkAt.PlanId, checkAt.Event(RunEventKind.CheckFailed, failure));
                 // The conversation that made the first attempt carries on: it is told what the check said.
                 _retry.Add((step.Id, failure, attempt.Session is { HasHistory: true } ? 1 : 2, null, null, attempt.Session));
             }

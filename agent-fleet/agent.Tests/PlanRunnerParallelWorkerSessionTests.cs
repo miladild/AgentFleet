@@ -1,5 +1,3 @@
-using System.Reflection;
-
 namespace AgentFleet.Tests;
 
 /// <summary>
@@ -118,7 +116,7 @@ public sealed partial class PlanRunnerTests
             Task.FromResult(new WorkerWorkspaceResume(null, new WorkerWorkspaceRecoveryAnalysis([], [], [])));
     }
 
-    // Two steps of one parallel group on two workers (one tier each), run through the private group method. The public run
+    // Two steps of one parallel group on two workers (one tier each), run through the group runner directly. The public run
     // falls back to running in order whenever worker workspaces are used, so the group is entered directly here.
     private (PlanRunner Runner, PlanRecord Plan) ParallelWorkerGroup(Func<string, string> verify, IStepAgent agent, CountedWorkerManager workers)
     {
@@ -148,11 +146,8 @@ public sealed partial class PlanRunnerTests
         return Task.FromResult("Wrote " + name);
     });
 
-    private static Task<bool> RunParallelGroupDirectly(PlanRunner runner, PlanRecord plan, CancellationToken cancellationToken)
-    {
-        MethodInfo method = typeof(PlanRunner).GetMethod("RunParallelGroupAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        return (Task<bool>)method.Invoke(runner, [plan, plan.Steps, cancellationToken])!;
-    }
+    private static Task<bool> RunParallelGroupDirectly(PlanRunner runner, PlanRecord plan, CancellationToken cancellationToken) =>
+        runner.ParallelGroups.RunGroupAsync(plan, plan.Steps, cancellationToken);
 
     private static void AssertEachSessionDisposedOnceAndNeverUsedAfterDispose(CountedWorkerManager workers)
     {

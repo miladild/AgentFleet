@@ -1,7 +1,7 @@
 namespace AgentFleet;
 
-// The run of one parallel group: its state and its phases. The judging of each first attempt is in PlanRunnerParallelGroupRun.Judge.cs.
-internal sealed partial class PlanRunner
+// The run of one parallel group: its state and its phases. The judging of each first attempt is in ParallelGroupRunner.Run.Judge.cs.
+internal sealed partial class ParallelGroupRunner
 {
     /// <summary>
     /// The run of one parallel group. The values it carries between phases are fields: the first attempt of each step, the retries
@@ -10,7 +10,7 @@ internal sealed partial class PlanRunner
     /// </summary>
     private sealed partial class ParallelGroupRun
     {
-        private readonly PlanRunner _runner;
+        private readonly ParallelGroupRunner _runner;
         private readonly StepRunner _stepRunner;
         private readonly PlanRecord _plan;
         private readonly IReadOnlyList<PlanStep> _steps;
@@ -21,7 +21,7 @@ internal sealed partial class PlanRunner
         private readonly List<PlanStep> _entered = [];
         private Exception? _escaped;
 
-        public ParallelGroupRun(PlanRunner runner, StepRunner stepRunner, PlanRecord plan, IReadOnlyList<PlanStep> steps,
+        public ParallelGroupRun(ParallelGroupRunner runner, StepRunner stepRunner, PlanRecord plan, IReadOnlyList<PlanStep> steps,
             CancellationToken cancellationToken)
         {
             _runner = runner;
@@ -73,7 +73,7 @@ internal sealed partial class PlanRunner
         private async Task RunFirstAttemptsAsync()
         {
             // What went wrong with each step is read once, from the run log as it stands when the group starts.
-            Dictionary<int, string> lastFailures = LastFailures(_runner._store.Get(_plan.Id)!);
+            Dictionary<int, string> lastFailures = LastStepFailures.Read(_runner._store.Get(_plan.Id)!);
             await Task.WhenAll(_steps.Select(async (step, index) =>
             {
                 try

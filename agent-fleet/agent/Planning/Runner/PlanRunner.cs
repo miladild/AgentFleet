@@ -23,42 +23,24 @@ internal sealed partial class PlanRunner
     internal Action<string>? RunClaimed { get; set; }
 
     private readonly FleetPlanStore _store;
-    private readonly PlanTools _tools;
     private readonly ILogger _logger;
-    private readonly PlanRunnerOptions _options;
-    private readonly PlanRunnerServices _services;
     private readonly PlanRunnerClock _clock;
-    // The durable context each plan's run writes into, and the calls to the context recorder.
-    private readonly PlanRunContexts _contexts;
-    // Parks and blocks steps and ends runs with stopped steps: see StepParking.
-    private readonly StepParking _parking;
-    // Logs the hub mode at the start of each run and when it changes during one.
-    private readonly HubModeLog _hubMode;
-    // Each step's starting state (its files, their text, the files it must create and its work snapshot), kept on disk until the step is done.
-    private readonly StepBaselines _baselines;
-    // A step's starting state and its files: recording, entering and leaving a step, the files it must create and its notes (see StepStartingState).
-    private readonly StepStartingState _startingState;
+    private readonly PlanRunnerServices _services;
     private readonly PlanRunQueue _queue = new();
-    private readonly StuckStepGuard _stuckGuard;
-    private readonly MachineAssignment _machines;
-    // Classifies each round and writes the classification into the run log (see RoundRecorder).
-    private readonly RoundRecorder _rounds;
-    // Heals a check that cannot run or finish, and preflights the checks before a step (see CheckHealer).
-    private readonly CheckHealer _healer;
-    // Writes git's list of changed files into the run log (see ChangedFilesLog).
     private readonly ChangedFilesLog _changedFiles;
-    // Recovers the steps a restart interrupted (see InterruptedStepRecovery).
     private readonly InterruptedStepRecovery _recovery;
-    // Executes one model attempt at a step: its machines, its model call and its publish (see ModelAttemptRunner).
-    private readonly ModelAttemptRunner _modelAttempts;
-    // Runs one step from its first attempt to done, parked or blocked: its rounds, its repair ladder and its checks (see StepRunner).
+    private readonly RunLifecycle _lifecycle;
     private readonly StepRunner _stepRunner;
+    private readonly CheckHealer _healer;
+    private readonly StepParking _parking;
+    private readonly ParallelGroupRunner _parallel;
+    private readonly RunEnds _runEnds;
+    private readonly PlanRunContexts _contexts;
+    private readonly StepBaselines _baselines;
 
     /// <summary>
-    /// The runner. <paramref name="options"/> holds its plain settings (attempt timeout, repair rounds, step clock, switches,
-    /// fail-first and test-first modes, edit check and harness). <paramref name="services"/> holds its optional collaborators,
-    /// and <paramref name="clock"/> its delays and time source. Each one that is not given is the record's default: the
-    /// runner's own defaults, no collaborators, the real delays and the system clock.
+    /// The runner. Each of <paramref name="options"/>, <paramref name="services"/> and <paramref name="clock"/> that is not
+    /// given is the record's default: the runner's own settings, no optional collaborators, the real delays and the system clock.
     /// </summary>
     public PlanRunner(
         FleetPlanStore store,
@@ -68,101 +50,41 @@ internal sealed partial class PlanRunner
         PlanRunnerOptions? options = null,
         PlanRunnerServices? services = null,
         PlanRunnerClock? clock = null)
+        : this(PlanRunnerParts.Create(new PlanRunnerCore(store, tools, agent, logger,
+            options ?? new PlanRunnerOptions(), services ?? new PlanRunnerServices(), clock ?? new PlanRunnerClock())))
     {
-        _options = options ?? new PlanRunnerOptions();
-        _services = services ?? new PlanRunnerServices();
-        _clock = clock ?? new PlanRunnerClock();
-        _stuckGuard = new StuckStepGuard(_options.Harness);
-        _store = store;
-        _contexts = new PlanRunContexts(store, _services.Recorder);
-        _parking = new StepParking(store, logger, _services, _clock, _contexts, _options);
-        _hubMode = new HubModeLog(store, _services.Mode);
-        _baselines = new StepBaselines(new StepBaselineStore(store.PlansDirectory, logger));
-        _tools = tools;
-        _logger = logger;
-        var stuckLog = new StuckStepLog(store, logger, _stuckGuard);
-        _machines = new MachineAssignment(_store, _logger, _services, _clock);
-        var acceptance = new StepAcceptance(_store, _tools, _options, _logger, _baselines, new StepRoundLog(_store));
-        _startingState = new StepStartingState(_store, _tools, _logger, _options, _clock, _baselines, acceptance);
-        var reviewers = new IndependentReviewers(_services);
-        var typecheck = new TypecheckAdvisor(store, tools, logger);
-        var testRulings = new TestRulingCoordinator(_store, _tools, agent, _logger, _options, _services, _baselines, reviewers);
-        var frozenTests = new FrozenTestKeeper(_store, _tools, _logger, _options);
-        _rounds = new RoundRecorder(store, _services.Fleet);
-        var unverified = new UnverifiedPass(store);
-        _healer = new CheckHealer(_store, agent, _logger, _options, _services, _parking);
-        var environment = new EnvironmentRepairer(_store, _tools, _options);
-        var checks = new StepChecks(_store, _tools, _logger, _options, _services, _baselines, unverified, _machines, acceptance,
-            typecheck, frozenTests, _healer, environment, _startingState);
-        _changedFiles = new ChangedFilesLog(store, tools, logger);
-        _recovery = new InterruptedStepRecovery(store, tools, logger, _options, _services, _contexts, _machines, _startingState,
-            _baselines, _rounds, _parking, _changedFiles);
-        var core = new PlanRunnerCore(store, tools, agent, logger, _options, _services, _clock);
-        _modelAttempts = new ModelAttemptRunner(core, _contexts, _hubMode, _startingState, _machines, frozenTests, environment, stuckLog,
-            acceptance, typecheck, _recovery);
-        _stepRunner = new StepRunner(core, _contexts, _parking, _modelAttempts, _startingState, _machines, _baselines, acceptance,
-            testRulings, frozenTests, _rounds, checks, unverified, stuckLog, reviewers);
     }
+
+    private PlanRunner(PlanRunnerParts parts)
+    {
+        _store = parts.Store;
+        _logger = parts.Logger;
+        _clock = parts.Clock;
+        _services = parts.Services;
+        _changedFiles = parts.ChangedFiles;
+        _recovery = parts.Recovery;
+        _lifecycle = parts.Lifecycle;
+        _stepRunner = parts.StepRunner;
+        _healer = parts.Healer;
+        _parking = parts.Parking;
+        _parallel = parts.Parallel;
+        _runEnds = parts.RunEnds;
+        _contexts = parts.Contexts;
+        _baselines = parts.Baselines;
+    }
+
+    /// <summary>The parallel-group runner, which the tests run a group through directly.</summary>
+    internal ParallelGroupRunner ParallelGroups => _parallel;
 
     public void Enqueue(string planId) => _queue.Enqueue(planId);
 
-    // Starts the worker and picks up anything that was in flight: a plan approved or running when
-    // the backend last stopped (a reboot overnight, say) carries on instead of being forgotten.
+    // Starts the worker and picks up anything in flight: a plan approved or running when the backend
+    // last stopped (a reboot overnight, say) carries on instead of being forgotten.
     public void Start(CancellationToken stopping)
     {
         _baselines.Sweep(_store.Get);
-        foreach (PlanSummary summary in _store.List())
-        {
-            if (summary.Status is PlanStatus.Approved or PlanStatus.Running)
-            {
-                _logger.LogInformation("Resuming plan {PlanId} ({Title}) after a restart.", summary.Id, summary.Title);
-                Enqueue(summary.Id);
-            }
-        }
-
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                await foreach (string planId in _queue.ReadAll(stopping))
-                {
-                    try
-                    {
-                        await RunPlanAsync(planId, stopping);
-                    }
-                    // Only a shutdown ends the queue: a cancellation from anywhere else is this one plan's failure.
-                    catch (Exception exception) when (exception is not OperationCanceledException || !stopping.IsCancellationRequested)
-                    {
-                        _logger.LogError(exception, "Plan {PlanId} stopped unexpectedly.", planId);
-                        // A failure before the run's own clean-up would otherwise leave the plan marked as running here.
-                        _queue.Release(planId);
-                        PlanRecord? failed = _store.Update(planId, plan => plan.Status is PlanStatus.Done
-                            ? plan
-                            : plan with
-                            {
-                                Status = PlanStatus.Blocked,
-                                Steps = plan.Steps.Select(step => step.Status == StepStatus.Running
-                                    ? step with { Status = StepStatus.Failed, Note = "The runner stopped unexpectedly; inspect the run log and worker workspace before retrying." }
-                                    : step).ToList()
-                            });
-                        if (failed is { Status: PlanStatus.Blocked })
-                        {
-                            string reason = $"Runner stopped unexpectedly ({exception.GetType().Name}): {exception.Message}";
-                            int? stepId = failed.Steps.FirstOrDefault(step => step.Status == StepStatus.Running)?.Id;
-                            stepId ??= failed.Steps.FirstOrDefault(step => step.Status == StepStatus.Failed)?.Id;
-                            _store.AddEvent(planId, stepId, null, RunEventKind.PlanBlocked,
-                                detail: reason);
-                            _contexts.PlanFinished(planId, PlanStatus.Blocked, reason);
-                            await _changedFiles.RecordAsync(planId);
-                        }
-                    }
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                // Shutting down: a running plan stays "running" and resumes on the next start.
-            }
-        });
+        EnqueueInFlightPlans();
+        _ = Task.Run(() => WorkQueueAsync(stopping));
     }
 
     // Cancels a run in progress, or blocks a plan that is queued but not started.
@@ -184,6 +106,29 @@ internal sealed partial class PlanRunner
         return true;
     }
 
+    /// <summary>
+    /// The user's call on a stopped or blocked plan (see <see cref="FleetPlanStore.SkipStep"/>). The skip is written into the
+    /// plan's record too, so the next step's handoff says the step was skipped and its check never ran.
+    /// </summary>
+    public PlanRecord? SkipStep(string planId, int stepId)
+    {
+        PlanRecord? before = _store.Get(planId);
+        PlanRecord? after = _store.SkipStep(planId, stepId);
+        PlanStep? step = after?.Steps.FirstOrDefault(candidate => candidate.Id == stepId);
+        bool skipped = before?.Steps.FirstOrDefault(candidate => candidate.Id == stepId)?.Status != StepStatus.Done && step?.Status == StepStatus.Done;
+        if (skipped)
+        {
+            _baselines.Forget(planId, stepId);
+        }
+
+        if (skipped && after is not null && step is not null)
+        {
+            _contexts.StepSkipped(planId, after, step);
+        }
+
+        return after;
+    }
+
     internal async Task RunPlanAsync(string planId, CancellationToken stopping)
     {
         PlanRecord? plan = _store.Get(planId);
@@ -203,6 +148,7 @@ internal sealed partial class PlanRunner
             _queue.Release(planId);
             return;
         }
+
         _services.FitProbes?.CancelAll("Stopped: a plan needed this machine. Nothing changed.");
 
         // A plan left running overnight must not be stopped by the computer going to sleep.
@@ -210,50 +156,83 @@ internal sealed partial class PlanRunner
 
         try
         {
-            plan = _store.Update(planId, current => current.RunDeadlineUtc is null
-                ? current with { RunDeadlineUtc = _clock.UtcNow() + FleetPlanStore.DefaultRunDuration }
-                : current)!;
-
-            if (await _recovery.RecoverAsync(planId, plan, runCancellation.Token) is not { } recovered)
-            {
-                return;
-            }
-
-            plan = recovered;
-
-            BeginRun(planId, plan);
-
-            // The plan is a graph, not a queue: the next step is the first one whose dependencies are done. A step that gets
-            // stuck is parked, and only the steps that depend on it wait; everything else goes on.
-            if (!await RunReadyStepsAsync(planId, runCancellation)) return;
-
-            ReportRunEnd(planId);
-
-            await _changedFiles.RecordAsync(planId);
+            await ExecuteRunAsync(planId, runCancellation);
         }
         catch (OperationCanceledException) when (_queue.TakeUserStop(planId))
         {
-            _store.Update(planId, current => current with
-            {
-                Status = PlanStatus.Blocked,
-                Steps = current.Steps
-                    .Select(step => step.Status == StepStatus.Running
-                        ? step with { Status = StepStatus.Pending, Note = "Stopped by the user." }
-                        : step)
-                    .ToList()
-            });
-            _store.AddEvent(planId, null, null, RunEventKind.Stopped, detail: "Stopped by the user.");
-            _contexts.PlanFinished(planId, PlanStatus.Blocked, "Stopped by the user.");
-            await _changedFiles.RecordAsync(planId);
-            _logger.LogInformation("Plan {PlanId} was stopped by the user.", planId);
+            await _runEnds.RecordUserStopAsync(planId);
         }
         finally
         {
-            ForgetRunBaselines(planId);
-            _stuckGuard.ForgetPlan(planId);
+            _runEnds.TidyFinishedRun(planId);
             _queue.Release(planId);
             _contexts.Forget(planId);
         }
+    }
+
+    // Starts the plans that were approved or running when the backend last stopped, so they carry on after a restart.
+    private void EnqueueInFlightPlans()
+    {
+        foreach (PlanSummary summary in _store.List())
+        {
+            if (summary.Status is PlanStatus.Approved or PlanStatus.Running)
+            {
+                _logger.LogInformation("Resuming plan {PlanId} ({Title}) after a restart.", summary.Id, summary.Title);
+                _queue.Enqueue(summary.Id);
+            }
+        }
+    }
+
+    // Runs the queued plans one at a time until shutdown. A failure in one plan is that plan's alone: the queue goes on.
+    private async Task WorkQueueAsync(CancellationToken stopping)
+    {
+        try
+        {
+            await foreach (string planId in _queue.ReadAll(stopping))
+            {
+                try
+                {
+                    await RunPlanAsync(planId, stopping);
+                }
+                // Only a shutdown ends the queue: a cancellation from anywhere else is this one plan's failure.
+                catch (Exception exception) when (exception is not OperationCanceledException || !stopping.IsCancellationRequested)
+                {
+                    _logger.LogError(exception, "Plan {PlanId} stopped unexpectedly.", planId);
+                    // A failure before the run's own clean-up would otherwise leave the plan marked as running here.
+                    _queue.Release(planId);
+                    await _runEnds.RecordUnexpectedStopAsync(planId, exception);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Shutting down: a running plan stays "running" and resumes on the next start.
+        }
+    }
+
+    // One pass over a claimed plan: its run deadline, recovery from a restart, the start events, the steps, and the end events.
+    private async Task ExecuteRunAsync(string planId, CancellationTokenSource runCancellation)
+    {
+        PlanRecord plan = _store.Update(planId, current => current.RunDeadlineUtc is null
+            ? current with { RunDeadlineUtc = _clock.UtcNow() + FleetPlanStore.DefaultRunDuration }
+            : current)!;
+
+        if (await _recovery.RecoverAsync(planId, plan, runCancellation.Token) is not { } recovered)
+        {
+            return;
+        }
+
+        _lifecycle.BeginRun(planId, recovered);
+
+        // The plan is a graph, not a queue: the next step is the first one whose dependencies are done. A step that gets
+        // stuck is parked, and only the steps that depend on it wait; everything else goes on.
+        if (!await RunReadyStepsAsync(planId, runCancellation))
+        {
+            return;
+        }
+
+        _lifecycle.ReportRunEnd(planId);
+        await _changedFiles.RecordAsync(planId);
     }
 
     // Runs the ready steps until none is left or the run has to end here. Returns false when the run must end (a step blocked
@@ -269,20 +248,7 @@ internal sealed partial class PlanRunner
                 .ToList();
             if (ready.Count == 0)
             {
-                // Nothing can run now. The run is closed in one update, so a step the user retried a moment ago is not missed.
-                bool nothingElse = false;
-                _store.Update(planId, latest =>
-                {
-                    nothingElse = !latest.Steps.Any(candidate => candidate.Status == StepStatus.Pending && PlanGraph.IsReady(latest, candidate));
-                    return nothingElse && latest.Steps.Any(candidate => !candidate.IsDone)
-                        ? latest with { Status = PlanStatus.Blocked }
-                        : latest;
-                });
-                if (nothingElse)
-                {
-                    return true;
-                }
-
+                if (_lifecycle.CloseRunIfNothingReady(planId)) return true;
                 continue;
             }
 
@@ -294,101 +260,35 @@ internal sealed partial class PlanRunner
                 return false;
             }
 
-            (ParallelTurn turn, step) = await TryRunParallelGroupAsync(planId, current, step, ready, runCancellation.Token);
-            if (turn == ParallelTurn.PickAgain)
-            {
-                continue;
-            }
-
-            if (turn == ParallelTurn.EndRun)
-            {
-                return false;
-            }
-
-            await _healer.PreflightChecksAsync(planId, [step.Id], runCancellation.Token);
-            current = _store.Get(planId)!;
-            step = current.Steps.First(candidate => candidate.Id == step.Id);
-            if (step.Status != StepStatus.Pending)
-            {
-                continue;
-            }
-
-            runCancellation.Token.ThrowIfCancellationRequested();
-
-            // A step the user retried while the run went on starts from what the log says went wrong, as one retried at approval does.
-            if (!await _stepRunner.RunAsync(current, step, runCancellation.Token, firstAttempt: step.Attempts + 1,
-                    previousFailure: LastFailures(current).GetValueOrDefault(step.Id)) &&
-                _store.Get(planId)!.Status == PlanStatus.Blocked)
-            {
-                await _changedFiles.RecordAsync(planId);
-                return false;
-            }
+            (ParallelGroupRunner.ParallelTurn turn, step) = await _parallel.TryRunAsync(planId, current, step, ready, runCancellation.Token);
+            if (turn == ParallelGroupRunner.ParallelTurn.PickAgain) continue;
+            if (turn == ParallelGroupRunner.ParallelTurn.EndRun) return false;
+            if (!await RunOneStepAsync(planId, step, runCancellation.Token)) return false;
         }
     }
 
-    // At the end of a run a finished, rejected or missing plan loses its starting states; a plan that is still open keeps them on disk
-    // and only drops them from memory, so the next run reads them back. A plan that cannot be read here keeps its folder.
-    private void ForgetRunBaselines(string planId)
+    // Runs one step on its own, after its preflight checks. Returns false when the step blocked the plan, which ends the run.
+    private async Task<bool> RunOneStepAsync(string planId, PlanStep step, CancellationToken cancellationToken)
     {
-        try
+        await _healer.PreflightChecksAsync(planId, [step.Id], cancellationToken);
+        PlanRecord current = _store.Get(planId)!;
+        step = current.Steps.First(candidate => candidate.Id == step.Id);
+        if (step.Status != StepStatus.Pending)
         {
-            PlanRecord? plan = _store.Get(planId);
-            if (plan is null || plan.Status is PlanStatus.Done or PlanStatus.Rejected)
-            {
-                _baselines.DeletePlan(planId);
-            }
-            else
-            {
-                _baselines.ForgetPlanMemory(planId);
-            }
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
-        {
-            _logger.LogWarning(exception, "Plan {PlanId} could not be read to tidy its starting states; they are kept on disk.", planId);
-            _baselines.ForgetPlanMemory(planId);
-        }
-    }
-
-    // What last went wrong with each unfinished step, from the run log, which survives a restart. Measured: a step
-    // retried after its plan blocked started from nothing, with only a short excerpt of its failure in the durable
-    // record, because the attempt count and the failure lived in the run that had ended.
-    private static Dictionary<int, string> LastFailures(PlanRecord plan)
-    {
-        var failures = new Dictionary<int, string>();
-        foreach (PlanRunEvent runEvent in plan.Events ?? [])
-        {
-            if (runEvent.StepId is { } stepId && !string.IsNullOrWhiteSpace(runEvent.Detail) &&
-                runEvent.Kind is RunEventKind.CheckFailed or RunEventKind.FinalValidationFailed or RunEventKind.ModelFailed or RunEventKind.TimedOut &&
-                plan.Steps.Any(step => step.Id == stepId && !step.IsDone))
-            {
-                failures[stepId] = runEvent.Detail;
-            }
+            return true;
         }
 
-        return failures;
-    }
+        cancellationToken.ThrowIfCancellationRequested();
 
-    /// <summary>
-    /// The user's call on a stopped or blocked plan (see <see cref="FleetPlanStore.SkipStep"/>), written into the
-    /// plan's record too: the next step's handoff says the step was skipped and its check never ran, instead of the
-    /// last handoff, which still pointed at the skipped step.
-    /// </summary>
-    public PlanRecord? SkipStep(string planId, int stepId)
-    {
-        PlanRecord? before = _store.Get(planId);
-        PlanRecord? after = _store.SkipStep(planId, stepId);
-        PlanStep? step = after?.Steps.FirstOrDefault(candidate => candidate.Id == stepId);
-        bool skipped = before?.Steps.FirstOrDefault(candidate => candidate.Id == stepId)?.Status != StepStatus.Done && step?.Status == StepStatus.Done;
-        if (skipped)
+        // A step the user retried while the run went on starts from what the log says went wrong, as one retried at approval does.
+        if (await _stepRunner.RunAsync(current, step, cancellationToken, firstAttempt: step.Attempts + 1,
+                previousFailure: LastStepFailures.Read(current).GetValueOrDefault(step.Id)) ||
+            _store.Get(planId)!.Status != PlanStatus.Blocked)
         {
-            _baselines.Forget(planId, stepId);
+            return true;
         }
 
-        if (skipped && after is not null && step is not null)
-        {
-            _contexts.StepSkipped(planId, after, step);
-        }
-
-        return after;
+        await _changedFiles.RecordAsync(planId);
+        return false;
     }
 }

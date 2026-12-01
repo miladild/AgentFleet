@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using static AgentFleet.Tests.TestDoubles;
 
 namespace AgentFleet.Tests;
 
@@ -22,8 +23,6 @@ public sealed class PlanRunnerStuckStreakTests : PlanTestBase
     }
 
     private string SourceFile => Path.Combine(ProjectDirectory, "a.cs");
-
-    private static string Pass(string _) => "Exit code: 0\n--- stdout ---\nok";
 
     // The runner's time limit; the printed part differs from run to run, as a real run's does.
     private static string KilledAfter(string printed) =>

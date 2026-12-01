@@ -1,9 +1,50 @@
 namespace AgentFleet;
 
 // Steps of one parallel group: whether they can run side by side, and running them. The pure rules are in Domain/ParallelGroupRules.cs,
-// and the run of one group is in PlanRunnerParallelGroupRun.cs.
-internal sealed partial class PlanRunner
+// and the run of one group is in ParallelGroupRunner.Run.cs.
+internal sealed partial class ParallelGroupRunner
 {
+    private readonly FleetPlanStore _store;
+    private readonly PlanTools _tools;
+    private readonly PlanRunnerOptions _options;
+    private readonly PlanRunnerServices _services;
+    private readonly PlanRunnerClock _clock;
+    private readonly StepRunner _stepRunner;
+    private readonly ModelAttemptRunner _modelAttempts;
+    private readonly StepStartingState _startingState;
+    private readonly MachineAssignment _machines;
+    private readonly RoundRecorder _rounds;
+    private readonly CheckHealer _healer;
+    private readonly StepParking _parking;
+    private readonly PlanRunContexts _contexts;
+    private readonly StepBaselines _baselines;
+    private readonly ChangedFilesLog _changedFiles;
+
+    /// <summary>
+    /// The parallel-group runner. <paramref name="core"/> holds the store, the tools, the settings, the optional services and the
+    /// clock; the other parts are the ones a group's steps run through. The plan runner builds one and asks it to try each group.
+    /// </summary>
+    public ParallelGroupRunner(PlanRunnerCore core, StepRunner stepRunner, ModelAttemptRunner modelAttempts,
+        StepStartingState startingState, MachineAssignment machines, RoundRecorder rounds, CheckHealer healer, StepParking parking,
+        PlanRunContexts contexts, StepBaselines baselines, ChangedFilesLog changedFiles)
+    {
+        _store = core.Store;
+        _tools = core.Tools;
+        _options = core.Options;
+        _services = core.Services;
+        _clock = core.Clock;
+        _stepRunner = stepRunner;
+        _modelAttempts = modelAttempts;
+        _startingState = startingState;
+        _machines = machines;
+        _rounds = rounds;
+        _healer = healer;
+        _parking = parking;
+        _contexts = contexts;
+        _baselines = baselines;
+        _changedFiles = changedFiles;
+    }
+
     private async Task<string?> ParallelFallbackReasonAsync(PlanRecord plan, IReadOnlyList<PlanStep> steps, CancellationToken cancellationToken)
     {
         if (steps.Any(_options.IsTestsStep)) return "tests steps need an isolated step-start change baseline";
@@ -82,10 +123,8 @@ internal sealed partial class PlanRunner
         }
     }
 
-    private async Task<bool> RunParallelGroupAsync(PlanRecord plan, IReadOnlyList<PlanStep> steps, CancellationToken cancellationToken) =>
-        await new ParallelGroupRun(this, _stepRunner, plan, steps, cancellationToken).RunAsync();
-
-    private enum ParallelTurn
+    /// <summary>What the plan runner does next after a try: run the step on its own, pick the ready steps again, or end the run.</summary>
+    internal enum ParallelTurn
     {
         RunOneStep,
         PickAgain,
@@ -96,7 +135,7 @@ internal sealed partial class PlanRunner
     /// Runs the ready steps of the next step's parallel group side by side, when they can. Otherwise the result is
     /// RunOneStep with the step to run on its own.
     /// </summary>
-    private async Task<(ParallelTurn Turn, PlanStep Step)> TryRunParallelGroupAsync(string planId, PlanRecord current, PlanStep step,
+    internal async Task<(ParallelTurn Turn, PlanStep Step)> TryRunAsync(string planId, PlanRecord current, PlanStep step,
         List<PlanStep> ready, CancellationToken cancellationToken)
     {
         int position = current.Steps.ToList().FindIndex(candidate => candidate.Id == step.Id);
@@ -128,7 +167,7 @@ internal sealed partial class PlanRunner
                     {
                         _store.AddEvent(planId, null, null, RunEventKind.ParallelStarted,
                             detail: $"Steps {string.Join(", ", group.Select(candidate => candidate.Id))} are starting concurrently on distinct ready tiers.");
-                        if (!await RunParallelGroupAsync(current, group, cancellationToken))
+                        if (!await RunGroupAsync(current, group, cancellationToken))
                         {
                             await _changedFiles.RecordAsync(planId);
                             return (ParallelTurn.EndRun, step);
@@ -151,4 +190,8 @@ internal sealed partial class PlanRunner
 
         return (ParallelTurn.RunOneStep, step);
     }
+
+    /// <summary>Runs one group's steps side by side: their first attempts, then the judging of each, then any retries in order.</summary>
+    internal async Task<bool> RunGroupAsync(PlanRecord plan, IReadOnlyList<PlanStep> steps, CancellationToken cancellationToken) =>
+        await new ParallelGroupRun(this, _stepRunner, plan, steps, cancellationToken).RunAsync();
 }

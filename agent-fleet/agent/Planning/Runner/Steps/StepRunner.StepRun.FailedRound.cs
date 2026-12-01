@@ -44,11 +44,11 @@ internal sealed partial class StepRunner
                 return RoundResult.StepStopped;
             }
 
-            _runner._store.AddEvent(_plan.Id, _step.Id, start.Attempt,
+            StepEventScope checkAt = StepEventScope.For(_plan, _step, start.Attempt, start.Tier, model.ModelNode, model.Machine, _ladder.Rung, start.Round);
+            _runner._store.AddEvent(checkAt.PlanId, checkAt.Event(
                 _step.Id == _plan.Steps.Max(candidate => candidate.Id) ? RunEventKind.FinalValidationFailed : RunEventKind.CheckFailed,
-                start.Tier, node: model.ModelNode ?? model.Machine, detail: _lastFailure,
-                modelNode: model.ModelNode, workspaceNode: model.Machine, rung: _ladder.Rung, round: start.Round,
-                outcomeClass: CheckOutcomeName(result, checkedRound.TimedOut), seconds: checkedRound.Seconds);
+                _lastFailure ?? string.Empty)
+                with { OutcomeClass = CheckOutcomeName(result, checkedRound.TimedOut), Seconds = checkedRound.Seconds });
             _plan = _runner._store.Get(_plan.Id)!;
 
             (_best, _rollback, _lastFailure) = await _runner.KeepBestOrRollBackAsync(_plan, _step, start.Attempt, start.Tier, model, _ladder.Rung,

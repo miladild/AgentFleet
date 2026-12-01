@@ -12,7 +12,7 @@ internal static partial class PlanRunnerToolPolicy
         "get_plan", "search_context", "report_blocker", TestDispute.Tool
     };
 
-    // Offered to a model carrying out a step only once the step is stuck (see PlanRunner.WebLookupOffered): the owner wanted a stuck
+    // Offered to a model carrying out a step only once the step is stuck (see ModelAttemptRunner.WebLookupOffered): the owner wanted a stuck
     // step to look things up rather than rely on what the model knows. Each call is logged in the run log with its query or URL.
     private static readonly HashSet<string> WebLookupTools = new(StringComparer.Ordinal) { "web_search", "web_fetch" };
 

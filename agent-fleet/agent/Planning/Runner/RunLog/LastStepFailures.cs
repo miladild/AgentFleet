@@ -1,0 +1,24 @@
+namespace AgentFleet;
+
+/// <summary>
+/// Reads what last went wrong with each unfinished step from the run log, which survives a restart. A step retried after its
+/// plan blocked starts from this, instead of from nothing: the attempt count and the failure lived in the run that had ended.
+/// </summary>
+internal static class LastStepFailures
+{
+    public static Dictionary<int, string> Read(PlanRecord plan)
+    {
+        var failures = new Dictionary<int, string>();
+        foreach (PlanRunEvent runEvent in plan.Events ?? [])
+        {
+            if (runEvent.StepId is { } stepId && !string.IsNullOrWhiteSpace(runEvent.Detail) &&
+                runEvent.Kind is RunEventKind.CheckFailed or RunEventKind.FinalValidationFailed or RunEventKind.ModelFailed or RunEventKind.TimedOut &&
+                plan.Steps.Any(step => step.Id == stepId && !step.IsDone))
+            {
+                failures[stepId] = runEvent.Detail;
+            }
+        }
+
+        return failures;
+    }
+}
