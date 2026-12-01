@@ -24,7 +24,6 @@ internal sealed partial class PlanRunner
 
     private readonly FleetPlanStore _store;
     private readonly PlanTools _tools;
-    private readonly IStepAgent _agent;
     private readonly ILogger _logger;
     private readonly PlanRunnerOptions _options;
     private readonly PlanRunnerServices _services;
@@ -41,30 +40,19 @@ internal sealed partial class PlanRunner
     private readonly StepStartingState _startingState;
     private readonly PlanRunQueue _queue = new();
     private readonly StuckStepGuard _stuckGuard;
-    // Passes each test-run result to the stuck-step guard and logs what it says (see StuckStepLog).
-    private readonly StuckStepLog _stuckLog;
     private readonly MachineAssignment _machines;
-    private readonly StepAcceptance _acceptance;
-    // Chooses the independent model that reviews a step, and the files it is shown (see IndependentReviewers).
-    private readonly IndependentReviewers _reviewers;
-    // The test rulings of this runner (see TestRulingCoordinator).
-    private readonly TestRulingCoordinator _testRulings;
-    // The test-first and frozen-test rules: the tests step's decision and the frozen test files (see FrozenTestKeeper).
-    private readonly FrozenTestKeeper _frozenTests;
     // Classifies each round and writes the classification into the run log (see RoundRecorder).
     private readonly RoundRecorder _rounds;
-    // Runs a step's check, with its fail-first check and its killed-check handling (see StepChecks).
-    private readonly StepChecks _checks;
     // Heals a check that cannot run or finish, and preflights the checks before a step (see CheckHealer).
     private readonly CheckHealer _healer;
-    // Whether a passed check proves anything, and why not (see UnverifiedPass).
-    private readonly UnverifiedPass _unverified;
     // Writes git's list of changed files into the run log (see ChangedFilesLog).
     private readonly ChangedFilesLog _changedFiles;
     // Recovers the steps a restart interrupted (see InterruptedStepRecovery).
     private readonly InterruptedStepRecovery _recovery;
     // Executes one model attempt at a step: its machines, its model call and its publish (see ModelAttemptRunner).
     private readonly ModelAttemptRunner _modelAttempts;
+    // Runs one step from its first attempt to done, parked or blocked: its rounds, its repair ladder and its checks (see StepRunner).
+    private readonly StepRunner _stepRunner;
 
     /// <summary>
     /// The runner. <paramref name="options"/> holds its plain settings (attempt timeout, repair rounds, step clock, switches,
@@ -91,28 +79,29 @@ internal sealed partial class PlanRunner
         _hubMode = new HubModeLog(store, _services.Mode);
         _baselines = new StepBaselines(new StepBaselineStore(store.PlansDirectory, logger));
         _tools = tools;
-        _agent = agent;
         _logger = logger;
-        _stuckLog = new StuckStepLog(store, logger, _stuckGuard);
+        var stuckLog = new StuckStepLog(store, logger, _stuckGuard);
         _machines = new MachineAssignment(_store, _logger, _services, _clock);
-        _acceptance = new StepAcceptance(_store, _tools, _options, _logger, _baselines, new StepRoundLog(_store));
-        _startingState = new StepStartingState(_store, _tools, _logger, _options, _clock, _baselines, _acceptance);
-        _reviewers = new IndependentReviewers(_services);
+        var acceptance = new StepAcceptance(_store, _tools, _options, _logger, _baselines, new StepRoundLog(_store));
+        _startingState = new StepStartingState(_store, _tools, _logger, _options, _clock, _baselines, acceptance);
+        var reviewers = new IndependentReviewers(_services);
         var typecheck = new TypecheckAdvisor(store, tools, logger);
-        _testRulings = new TestRulingCoordinator(_store, _tools, _agent, _logger, _options, _services, _baselines, _reviewers);
-        _frozenTests = new FrozenTestKeeper(_store, _tools, _logger, _options);
+        var testRulings = new TestRulingCoordinator(_store, _tools, agent, _logger, _options, _services, _baselines, reviewers);
+        var frozenTests = new FrozenTestKeeper(_store, _tools, _logger, _options);
         _rounds = new RoundRecorder(store, _services.Fleet);
-        _unverified = new UnverifiedPass(store);
-        _healer = new CheckHealer(_store, _agent, _logger, _options, _services, _parking);
+        var unverified = new UnverifiedPass(store);
+        _healer = new CheckHealer(_store, agent, _logger, _options, _services, _parking);
         var environment = new EnvironmentRepairer(_store, _tools, _options);
-        _checks = new StepChecks(_store, _tools, _logger, _options, _services, _baselines, _unverified, _machines, _acceptance,
-            typecheck, _frozenTests, _healer, environment, _startingState);
+        var checks = new StepChecks(_store, _tools, _logger, _options, _services, _baselines, unverified, _machines, acceptance,
+            typecheck, frozenTests, _healer, environment, _startingState);
         _changedFiles = new ChangedFilesLog(store, tools, logger);
         _recovery = new InterruptedStepRecovery(store, tools, logger, _options, _services, _contexts, _machines, _startingState,
             _baselines, _rounds, _parking, _changedFiles);
         var core = new PlanRunnerCore(store, tools, agent, logger, _options, _services, _clock);
-        _modelAttempts = new ModelAttemptRunner(core, _contexts, _hubMode, _startingState, _machines, _frozenTests, environment, _stuckLog,
-            _acceptance, typecheck, _recovery);
+        _modelAttempts = new ModelAttemptRunner(core, _contexts, _hubMode, _startingState, _machines, frozenTests, environment, stuckLog,
+            acceptance, typecheck, _recovery);
+        _stepRunner = new StepRunner(core, _contexts, _parking, _modelAttempts, _startingState, _machines, _baselines, acceptance,
+            testRulings, frozenTests, _rounds, checks, unverified, stuckLog, reviewers);
     }
 
     public void Enqueue(string planId) => _queue.Enqueue(planId);
@@ -327,7 +316,7 @@ internal sealed partial class PlanRunner
             runCancellation.Token.ThrowIfCancellationRequested();
 
             // A step the user retried while the run went on starts from what the log says went wrong, as one retried at approval does.
-            if (!await RunStepAsync(current, step, runCancellation.Token, firstAttempt: step.Attempts + 1,
+            if (!await _stepRunner.RunAsync(current, step, runCancellation.Token, firstAttempt: step.Attempts + 1,
                     previousFailure: LastFailures(current).GetValueOrDefault(step.Id)) &&
                 _store.Get(planId)!.Status == PlanStatus.Blocked)
             {

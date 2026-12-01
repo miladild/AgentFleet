@@ -83,7 +83,7 @@ internal sealed partial class PlanRunner
     }
 
     private async Task<bool> RunParallelGroupAsync(PlanRecord plan, IReadOnlyList<PlanStep> steps, CancellationToken cancellationToken) =>
-        await new ParallelGroupRun(this, plan, steps, cancellationToken).RunAsync();
+        await new ParallelGroupRun(this, _stepRunner, plan, steps, cancellationToken).RunAsync();
 
     private enum ParallelTurn
     {

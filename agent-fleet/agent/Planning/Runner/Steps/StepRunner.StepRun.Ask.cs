@@ -3,7 +3,7 @@ using System.Diagnostics;
 namespace AgentFleet;
 
 // The first half of a round: the conversation it runs in and its message, and the model call that does the work.
-internal sealed partial class PlanRunner
+internal sealed partial class StepRunner
 {
     private sealed partial class StepRun
     {

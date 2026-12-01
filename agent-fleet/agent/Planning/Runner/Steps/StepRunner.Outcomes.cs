@@ -1,7 +1,7 @@
 namespace AgentFleet;
 
-// What the runner writes down about checks, steps and finished runs.
-internal sealed partial class PlanRunner
+// The outcome name and class of a check, for the run log and the stuck-step guard.
+internal sealed partial class StepRunner
 {
     // The outcome class of a check's run, by name, for the check's run-log event. A check that passed without reporting an exit code counts as exit 0.
     private static string CheckOutcomeName(StepCompletion result, bool timedOut) =>

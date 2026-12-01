@@ -1,7 +1,7 @@
 namespace AgentFleet;
 
 // The round in which the model gave no verdict: its call failed or its workspace could not be staged before any check ran.
-internal sealed partial class PlanRunner
+internal sealed partial class StepRunner
 {
     private sealed partial class StepRun
     {

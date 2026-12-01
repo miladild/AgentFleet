@@ -1,7 +1,7 @@
 namespace AgentFleet;
 
 // Which machines a step goes to next, and what happens to a round that a failing machine gave no verdict.
-internal sealed partial class PlanRunner
+internal sealed partial class StepRunner
 {
     /// <summary>Where the next call and the next workspace of a step go, and what failed lately.</summary>
     private sealed class StepRouting(string? modelOverride, string? workspaceOverride, int waits)

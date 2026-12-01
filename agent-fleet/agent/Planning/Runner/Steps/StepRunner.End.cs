@@ -1,7 +1,7 @@
 namespace AgentFleet;
 
 // How a step that did not get done is parked.
-internal sealed partial class PlanRunner
+internal sealed partial class StepRunner
 {
     /// <summary>Parks a step whose rounds are used up, saying why: no test ran, no work done, the review or the check.</summary>
     private void ParkExhaustedStep(PlanRecord plan, PlanStep step, int roundsTotal, StepCheckpoint? best, string? lastUnverified,

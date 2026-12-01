@@ -125,7 +125,7 @@ internal sealed partial class ModelAttemptRunner
             _attemptDetail = AttemptStartDetail(_conversation, _continuing, _retryRoute, _lastFailure, _attempt);
             string? fallbackHub = _runner._services.Fleet?.Nodes.SingleOrDefault(node => node.Fallback)?.Name;
 
-            // Climbing to the hub is the decision of the repair ladder (see RunStepAsync), passed in as the model machine.
+            // Climbing to the hub is the decision of the repair ladder (see StepRunner), passed in as the model machine.
             _modelMachine = _modelMachineOverride ?? MachineAssignment.ModelMachineFor(_runner._services.Mode?.Mode, _step.Machine, _machine, fallbackHub);
             if (_runner._options.IsTestsStep(_step))
             {

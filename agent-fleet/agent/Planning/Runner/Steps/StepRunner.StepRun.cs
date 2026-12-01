@@ -2,8 +2,8 @@ using System.Diagnostics;
 
 namespace AgentFleet;
 
-// The loop of one step: its state, its attempts and rounds. The phases of a round are in the other PlanRunnerStepRun files.
-internal sealed partial class PlanRunner
+// The loop of one step: its state, its attempts and rounds. The phases of a round are in the other StepRunner.StepRun files.
+internal sealed partial class StepRunner
 {
     /// <summary>
     /// The loop of one step. The values it carries from round to round are fields: the plan and the step (both change during the
@@ -15,7 +15,7 @@ internal sealed partial class PlanRunner
         /// <summary>How a round ends: the step goes on in the same attempt, is done, or stopped (parked or blocked).</summary>
         private enum RoundResult { Continue, StepDone, StepStopped }
 
-        private readonly PlanRunner _runner;
+        private readonly StepRunner _runner;
         private readonly CancellationToken _cancellationToken;
         private readonly bool _deferPlanBlock;
         private readonly int _firstAttempt;
@@ -48,7 +48,7 @@ internal sealed partial class PlanRunner
         private sealed record RoundMessage(bool Rewrite, string? RepairMessage, string? Brief, bool BriefHasPacket);
 
         /// <summary>Reads the state the step starts with: its earlier rounds since its last retry, its rung, the hub and the carried ruling.</summary>
-        public StepRun(PlanRunner runner, PlanRecord plan, PlanStep step, CancellationToken cancellationToken, int firstAttempt,
+        public StepRun(StepRunner runner, PlanRecord plan, PlanStep step, CancellationToken cancellationToken, int firstAttempt,
             string? previousFailure, bool deferPlanBlock, string? initialModelOverride, string? initialWorkspaceOverride,
             IStepSession? continuingSession)
         {
@@ -88,7 +88,7 @@ internal sealed partial class PlanRunner
             // The restart landed after the last round of a rung and before the climb was written down: the climb is made now.
             _gaveUp = await _runner.ClimbSpentRungOnRestartAsync(_plan, _step, _firstAttempt, _ladder, _routing, _hub, _hubAllowed, _cancellationToken);
 
-            for (int attempt = _firstAttempt; attempt <= MaxAttemptsPerStep && !_gaveUp; attempt++)
+            for (int attempt = _firstAttempt; attempt <= PlanRunner.MaxAttemptsPerStep && !_gaveUp; attempt++)
             {
                 StartAttempt();
                 while (!_chat.Over)

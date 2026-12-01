@@ -57,10 +57,10 @@ folders hold everything else. File names on this page are given without their fo
 | `Planning/Prompts/` | The prompts and context packet given to a model for a plan step |
 | `Planning/Runner/` | `PlanRunner`, the runner itself: its settings, clock and services, and the wiring of the parts below |
 | `Planning/Runner/Run/` | `PlanRunQueue` (the plan queue), `HubModeLog` (the hub mode of each run), and the run lifecycle and harness parts of `PlanRunner` |
-| `Planning/Runner/Steps/` | `StepRun` (one step's rounds and judging), `StepLadder` (the repair ladder), `StuckStepGuard` (notes or stops a step that keeps failing the same way) |
+| `Planning/Runner/Steps/` | `StepRunner` (runs one step from its first attempt to done, parked or blocked: its rounds, its repair ladder, the judging and review of each round, and the rewrite rules; its loop is the nested `StepRun`), `StuckStepGuard` (notes or stops a step that keeps failing the same way) |
 | `Planning/Runner/Attempts/` | `ModelAttemptRunner` (runs one model attempt at a step: its machines, its model call and the publish of its changes to the hub; the attempt's state is in its nested `AttemptRun`), `ModelStallWatch` (notices when a model call stops answering), `PlanRunnerToolPolicy` (which tools a call may use) |
 | `Planning/Runner/Verification/` | `StepChecks` (runs a step's check, with its repairs), `CheckHealer` (heals a check that cannot run or finish), `EnvironmentRepairer` (installs what the machine lacks), `FrozenTestKeeper` (the frozen test files), `TypecheckAdvisor` (type-check advice for a failed check), `RoundRecorder` (classifies each round) |
-| `Planning/Runner/Acceptance/` | `StepAcceptance` (accepts a step's work, with its file rules and review), `IndependentReviewers` (picks the model that reviews a step) |
+| `Planning/Runner/Acceptance/` | `StepAcceptance` (accepts a step's work, with its file rules), `IndependentReviewers` (picks the model that reviews a step; the review itself is in `StepRunner.Review.cs`) |
 | `Planning/Runner/Rulings/` | `TestRulingCoordinator` (disputes over failing tests and their rulings), `StepRulings` (what a step keeps about rulings between rounds) |
 | `Planning/Runner/Routing/` | `MachineAssignment` (picks the machine for a step, reroutes it after a failure, and copies its work to a worker, reconnecting if the link drops) |
 | `Planning/Runner/Recovery/` | `InterruptedStepRecovery` (carries on a step that a restart interrupted) |
@@ -220,7 +220,7 @@ without server-side conversation state.
   goes back into the same model conversation (`IStepSession`, a round) and the step climbs a repair ladder in `PlanRepair.cs`:
   more rounds on its machine, then the same conversation on the hub model if the saved plan recovery scope allows it, then a
   fresh conversation with a brief of what was tried (on a small or medium window, with files that fit, rounds that ask for the
-  files whole without tools instead: `FileRewrite.cs`, `PlanRunnerRewrite.cs`). A round that changed nothing, or repeated the same failures with no file
+  files whole without tools instead: `FileRewrite.cs`, `StepRunner.Rewrite.cs`). A round that changed nothing, or repeated the same failures with no file
   changed, climbs at once; a round that leaves the step worse than its best round is undone from an in-memory checkpoint of
   the changed files (`PlanTools.RestoreToSnapshotAsync`); a step also has a working-time limit and a loop guard stops a model
   turn that repeats one failing call (`ToolLoopGuard`); climbing changes only the model route, never the workspace or the

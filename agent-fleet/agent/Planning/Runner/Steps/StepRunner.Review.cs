@@ -6,7 +6,7 @@ namespace AgentFleet;
 /// failed and the findings go back to the step's model like a failing check; the repair ladder bounds it. A reviewer that
 /// cannot be reached, gives no verdict, or does not exist never blocks a step.
 /// </summary>
-internal sealed partial class PlanRunner
+internal sealed partial class StepRunner
 {
     private static readonly TimeSpan ReviewTimeLimit = TimeSpan.FromMinutes(8);
 

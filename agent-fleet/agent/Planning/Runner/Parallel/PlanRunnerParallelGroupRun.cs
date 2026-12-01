@@ -11,6 +11,7 @@ internal sealed partial class PlanRunner
     private sealed partial class ParallelGroupRun
     {
         private readonly PlanRunner _runner;
+        private readonly StepRunner _stepRunner;
         private readonly PlanRecord _plan;
         private readonly IReadOnlyList<PlanStep> _steps;
         private readonly CancellationToken _cancellationToken;
@@ -20,9 +21,11 @@ internal sealed partial class PlanRunner
         private readonly List<PlanStep> _entered = [];
         private Exception? _escaped;
 
-        public ParallelGroupRun(PlanRunner runner, PlanRecord plan, IReadOnlyList<PlanStep> steps, CancellationToken cancellationToken)
+        public ParallelGroupRun(PlanRunner runner, StepRunner stepRunner, PlanRecord plan, IReadOnlyList<PlanStep> steps,
+            CancellationToken cancellationToken)
         {
             _runner = runner;
+            _stepRunner = stepRunner;
             _plan = plan;
             _steps = steps;
             _cancellationToken = cancellationToken;
@@ -136,7 +139,7 @@ internal sealed partial class PlanRunner
                 _cancellationToken.ThrowIfCancellationRequested();
                 PlanRecord current = _runner._store.Get(_plan.Id)!;
                 PlanStep step = current.Steps.Single(candidate => candidate.Id == stepId);
-                if (!await _runner.RunStepAsync(current, step, _cancellationToken, firstAttempt,
+                if (!await _stepRunner.RunAsync(current, step, _cancellationToken, firstAttempt,
                     previousFailure: failure, deferPlanBlock: true, initialModelOverride: modelOverride,
                     initialWorkspaceOverride: workspaceOverride, continuingSession: session))
                 {

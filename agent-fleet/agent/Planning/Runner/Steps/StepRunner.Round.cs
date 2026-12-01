@@ -1,7 +1,7 @@
 namespace AgentFleet;
 
 // What one round of a step is sent, and what is kept of what it did.
-internal sealed partial class PlanRunner
+internal sealed partial class StepRunner
 {
     /// <summary>
     /// What a round is sent. A rewrite asks for the files whole; a conversation that goes on gets the failed check back;

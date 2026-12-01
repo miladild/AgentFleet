@@ -71,7 +71,7 @@ internal static partial class StepReview
         findings.Trim() + "\n" +
         "Fix these problems in the code. Add or correct tests so that they would have caught them: a test must fail when the code is wrong.";
 
-    /// <summary>Whether the run log holds a review of the step's attempt that passed (the review's own run-log event, see PlanRunnerReview).</summary>
+    /// <summary>Whether the run log holds a review of the step's attempt that passed (the review's own run-log event, see StepRunner.Review).</summary>
     public static bool PassedIn(PlanRecord plan, int stepId, int attempt) =>
         plan.Events?.Any(e => e.Kind == RunEventKind.StepReview && e.StepId == stepId &&
             e.Attempt == attempt && e.FailureClass == "Passed") == true;

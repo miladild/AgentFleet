@@ -1,7 +1,7 @@
 namespace AgentFleet;
 
 // Where a step stands on the repair ladder while its loop runs: the rung, the rounds spent on it and the rounds spent in all.
-internal sealed partial class PlanRunner
+internal sealed partial class StepRunner
 {
     /// <summary>The rung and round counters of one step, moved as the step climbs the ladder and as rounds are charged to it.</summary>
     private sealed class StepLadder(RepairPosition position)

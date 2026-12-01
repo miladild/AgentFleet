@@ -1,7 +1,7 @@
 namespace AgentFleet;
 
 // The open model conversation of one step, kept between its rounds and attempts.
-internal sealed partial class PlanRunner
+internal sealed partial class StepRunner
 {
     /// <summary>
     /// The conversation a step's rounds run in: the session that answers, the session of a whole-file rewrite (opened apart and

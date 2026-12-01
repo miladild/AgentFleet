@@ -1,4 +1,3 @@
-
 namespace AgentFleet;
 
 /// <summary>
@@ -6,7 +5,7 @@ namespace AgentFleet;
 /// files whole (see FileRewrite) and the runner writes them itself, only the ones the step lists. The check and everything after it
 /// are as for any round.
 /// </summary>
-internal sealed partial class PlanRunner
+internal sealed partial class StepRunner
 {
     private int RoundsAllowed(bool rewrite) => rewrite ? _options.Harness.RewriteRounds : _options.RoundsPerRung;
 

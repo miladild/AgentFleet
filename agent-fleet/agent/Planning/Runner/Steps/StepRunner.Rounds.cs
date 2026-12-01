@@ -1,7 +1,7 @@
 namespace AgentFleet;
 
 // Repair rounds: the ladder a stuck step climbs, rolling back a worse round and the message for the next one.
-internal sealed partial class PlanRunner
+internal sealed partial class StepRunner
 {
     // The attempt was counted when its model call began. A first message that failed before any verdict never started a
     // conversation, so the attempt is given back; a later round of a conversation that did start keeps its attempt.
