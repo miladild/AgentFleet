@@ -62,15 +62,5 @@ export function toConfig(form: Form, hostKey: string | null): SandboxConfig {
   };
 }
 
-/** Whether the form names the machine the saved settings name, on the same port. */
-export function isSameMachine(form: Form, saved: SandboxConfig): boolean {
-  return (form.host.trim() || null) === (saved.host ?? null) && (Number(form.port) || 22) === (saved.port ?? 22);
-}
-
-/** The identity to remember: what the last test saw, or what is already remembered for this same machine. */
-export function rememberedHostKey(test: TestResult | null, form: Form, saved: SandboxConfig): string | null {
-  return test?.hostKey ?? (isSameMachine(form, saved) ? saved.hostKey : null);
-}
-
 export const input = "text-xs px-2 py-1 rounded bg-neutral-950 border border-neutral-700 text-neutral-200 font-mono";
 export const button = "text-xs px-3 py-1.5 rounded-md bg-neutral-700 text-neutral-100 hover:bg-neutral-600 disabled:opacity-50";

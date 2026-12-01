@@ -1,18 +1,15 @@
 "use client";
 
-import { announceFleetChanged } from "./setupApi";
+import { useCallback, useEffect, useState } from "react";
+import { getResponse, getJson } from "../shared/apiClient";
+import { announceFleetChanged, type SetupReport } from "./setupApi";
+import type { FitLatestResult } from "../models/fitPresentation";
 import type { WeeklyProbeConfig } from "./weeklyPresentation";
 import { OllamaVersions } from "./OllamaVersions";
 import { WeeklyProbeSettings } from "./WeeklyProbeSettings";
+import { CheckRow } from "./SetupCheckRow";
 import { SetupThisComputer } from "./SetupThisComputer";
-import { SetupArea, SetupHeader } from "./SetupAreas";
-import { AREAS, tagged, type NodeLite } from "./setupModel";
-import { useSetupLocalMachine, useSetupReport } from "./useSetupReport";
-
-/** Whether this page was opened from another computer rather than from this one. */
-function isViewedRemotely(): boolean {
-  return typeof window !== "undefined" && !["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
-}
+import { AREAS, isLocalAddress, tagged, type NodeLite } from "./setupModel";
 
 /**
  * The Setup tab: what this computer can run, and a checklist of everything the fleet needs, each with the
@@ -31,8 +28,62 @@ export function SetupSettings({
   weeklyProbe: WeeklyProbeConfig;
   onWeeklySaved: (settings: WeeklyProbeConfig, version: string, message: string) => void;
 }) {
-  const { report, error, loading, load } = useSetupReport();
-  const { localNode, installed, measuredFit } = useSetupLocalMachine(nodes, report);
+  const [report, setReport] = useState<SetupReport | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [installed, setInstalled] = useState<string[] | null>(null);
+  const [measuredFit, setMeasuredFit] = useState<FitLatestResult | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await getJson<SetupReport>("/api/setup");
+      if (!res.ok) throw new Error();
+      const data = res.data;
+      setReport(data);
+      setError(null);
+    } catch {
+      setError("Could not reach the backend. If you just started the fleet, give it a few seconds.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+    const again = () => void load();
+    window.addEventListener("fleet:changed", again);
+    return () => window.removeEventListener("fleet:changed", again);
+  }, [load]);
+
+  const localNode = report ? nodes.find((node) => !node.vision && isLocalAddress(node.url, report)) : undefined;
+  const localUrl = localNode?.url;
+
+  useEffect(() => {
+    if (!localNode) {
+      setMeasuredFit(null);
+      return;
+    }
+    let cancelled = false;
+    getJson<FitLatestResult>(`/api/lab/fit/latest?node=${encodeURIComponent(localNode.name)}`)
+      .then((res) => !cancelled && setMeasuredFit(res.ok ? res.data : null));
+    return () => {
+      cancelled = true;
+    };
+  }, [localNode?.name]);
+
+  // What is already downloaded on this computer's machine, to offer "use it" instead of a download.
+  useEffect(() => {
+    if (!localUrl) return;
+    let cancelled = false;
+    getResponse(`/api/fleet-config/models?url=${encodeURIComponent(localUrl)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((list) => !cancelled && setInstalled(list ? (list.models ?? []).map((m: { name: string }) => m.name) : null))
+      .catch(() => !cancelled && setInstalled(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [localUrl, report]);
 
   if (!report) {
     return <p className="text-sm text-neutral-500">{error ?? "Checking your fleet..."}</p>;
@@ -40,7 +91,7 @@ export function SetupSettings({
 
   const problems = report.checks.filter((c) => c.status === "fail" || c.status === "warn");
   const isInstalled = (model: string) => installed?.some((m) => tagged(m) === tagged(model)) ?? false;
-  const viewedRemotely = isViewedRemotely();
+  const viewedRemotely = typeof window !== "undefined" && !["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
 
   async function use(model: string) {
     if (localNode && (await onUseModel(localNode.name, model))) {
@@ -51,13 +102,26 @@ export function SetupSettings({
 
   return (
     <div className="space-y-5">
-      <SetupHeader
-        problems={problems.length}
-        failing={problems.some((p) => p.status === "fail")}
-        firstRun={report.firstRun}
-        loading={loading}
-        onCheckAgain={() => void load()}
-      />
+      <div className="flex items-center gap-3">
+        <div className="flex-1">
+          <p className={`text-sm font-medium ${problems.some((p) => p.status === "fail") ? "text-amber-200" : "text-emerald-300"}`}>
+            {problems.length === 0
+              ? "Everything is set up."
+              : `${problems.length} ${problems.length === 1 ? "thing needs" : "things need"} attention.`}
+          </p>
+          {report.firstRun && (
+            <p className="text-xs text-neutral-400">Welcome. This is a new fleet: work down the list, most items have a button that does it for you.</p>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={() => void load()}
+          disabled={loading}
+          className="text-xs px-3 py-1.5 rounded-md bg-neutral-700 text-neutral-100 hover:bg-neutral-600 disabled:opacity-50"
+        >
+          {loading ? "Checking..." : "Check again"}
+        </button>
+      </div>
 
       <SetupThisComputer
         report={report}
@@ -72,14 +136,28 @@ export function SetupSettings({
         const checks = report.checks.filter((c) => c.area === area.key);
         if (checks.length === 0 && !(area.key === "network" && viewedRemotely)) return null;
         return (
-          <SetupArea
-            key={area.key}
-            area={area}
-            checks={checks}
-            viewedRemotely={viewedRemotely}
-            onChanged={() => void load()}
-            onOpenTab={onOpenTab}
-          />
+          <div key={area.key}>
+            <h3 className="text-xs uppercase tracking-wide text-neutral-500">{area.title}</h3>
+            <div className="divide-y divide-neutral-800">
+              {checks.map((check) => (
+                <CheckRow key={check.id} check={check} onChanged={() => void load()} onOpenTab={onOpenTab} />
+              ))}
+              {area.key === "network" && viewedRemotely && (
+                <CheckRow
+                  check={{
+                    id: "web-remote",
+                    area: "network",
+                    status: "warn",
+                    title: "This page was opened from another computer",
+                    detail: `The web UI answers on the network at ${window.location.host}. There is no login, so anyone who can open this page can use the fleet, including its file and command tools.`,
+                    fix: "Only keep it this way on a network you trust. Without -WebOnLan (or FLEET_WEB_HOST) the web UI answers this computer only.",
+                  }}
+                  onChanged={() => void load()}
+                  onOpenTab={onOpenTab}
+                />
+              )}
+            </div>
+          </div>
         );
       })}
 
