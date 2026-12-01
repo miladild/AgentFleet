@@ -39,7 +39,7 @@ internal sealed class RoundRecorder
             ? FailureClass.Unknown
             : model.WorkspaceFailure is not null && model.ReroutableWorkspaceFailure
                 ? FailureClass.Infra
-                : PlanFailure.Classify(model.FailureException, failureOutput, history, filesChanged, model.EditToolCalled);
+                : PlanFailure.Classify(FailureExceptions.Describe(model.FailureException), failureOutput, history, filesChanged, model.EditToolCalled);
         string failureClass = passed ? "Passed" : classification.ToString();
         string files = changedFiles.Count == 0
             ? "0"

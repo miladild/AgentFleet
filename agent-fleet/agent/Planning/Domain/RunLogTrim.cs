@@ -1,10 +1,15 @@
 namespace AgentFleet;
 
-// Keeps the run log within FleetPlanStore.MaxEvents. A decision that looks back over the log (a step's automatic retries, its
+// Keeps the run log within MaxEvents. A decision that looks back over the log (a step's automatic retries, its
 // repair rung, its rulings) reads the events of a step that is still open, so those are never dropped while the step is open.
 // Finished steps and plan-level events are read only in a few places, so the cap drops those first, oldest first.
 internal static class RunLogTrim
 {
+    public const int MaxEvents = 400;
+
+    // Past this many events the run log drops its oldest events whatever they are (see the summary of Trim).
+    public const int HardMaxEvents = 2000;
+
     /// <summary>
     /// The events to keep, in their original order. Only events that no decision reads are dropped, until the log is back at
     /// MaxEvents: the first event, the newest plan-level retry approval, the events of steps that are not done and the last
@@ -13,22 +18,22 @@ internal static class RunLogTrim
     /// </summary>
     public static List<PlanRunEvent> Trim(IReadOnlyList<PlanStep> steps, IReadOnlyList<PlanRunEvent> events)
     {
-        if (events.Count <= FleetPlanStore.MaxEvents)
+        if (events.Count <= MaxEvents)
         {
             return [.. events];
         }
 
         List<PlanRunEvent> kept = DropUnreadHistory(steps, [.. events]);
-        return kept.Count <= FleetPlanStore.HardMaxEvents
+        return kept.Count <= HardMaxEvents
             ? kept
-            : [kept[0], .. kept.Skip(kept.Count - (FleetPlanStore.HardMaxEvents - 1))];
+            : [kept[0], .. kept.Skip(kept.Count - (HardMaxEvents - 1))];
     }
 
     // Drops the oldest unprotected events until the log is back at MaxEvents or only protected events are left.
     private static List<PlanRunEvent> DropUnreadHistory(IReadOnlyList<PlanStep> steps, PlanRunEvent[] all)
     {
         bool[] keep = ProtectedEvents(steps, all);
-        int excess = all.Length - FleetPlanStore.MaxEvents;
+        int excess = all.Length - MaxEvents;
         var kept = new List<PlanRunEvent>(all.Length);
         for (int index = 0; index < all.Length; index++)
         {

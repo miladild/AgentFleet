@@ -1,7 +1,8 @@
 namespace AgentFleet;
 
 // Steps of one parallel group: whether they can run side by side, and running them. The pure rules are in Domain/ParallelGroupRules.cs,
-// and the run of one group is in ParallelGroupRunner.Run.cs.
+// the checks that read the project folder and the fleet settings are in ParallelGroupEnvironment.cs, and the run of one group is in
+// ParallelGroupRunner.Run.cs.
 internal sealed partial class ParallelGroupRunner
 {
     private readonly FleetPlanStore _store;
@@ -63,7 +64,7 @@ internal sealed partial class ParallelGroupRunner
             return "the steps do not use distinct model tiers";
         }
 
-        string? fileReason = ParallelGroupRules.FileOverlapReason(plan, steps);
+        string? fileReason = ParallelGroupEnvironment.FileOverlapReason(plan, steps);
         if (fileReason is not null)
         {
             return fileReason;
@@ -71,7 +72,7 @@ internal sealed partial class ParallelGroupRunner
 
         foreach (string tier in ParallelGroupRules.DistinctTiers(steps))
         {
-            FleetNodeDefinition[] candidates = ParallelGroupRules.TierCandidates(_services.Fleet, tier);
+            FleetNodeDefinition[] candidates = ParallelGroupEnvironment.TierCandidates(_services.Fleet, tier);
             if (candidates.Length == 0)
             {
                 return $"tier '{tier}' has no configured node";

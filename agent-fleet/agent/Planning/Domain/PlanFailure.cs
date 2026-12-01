@@ -23,6 +23,20 @@ internal sealed record FailureRound(
     int FilesChanged,
     bool EditToolCalled);
 
+/// <summary>
+/// The exception that ended a round, as the failure rules read it: its text, and the kind of failure the runner sorted it into
+/// (FailureExceptions, in Planning/Runner/Verification, is where the exception types are named).
+/// </summary>
+internal sealed record FailureCause(string Text, FailureCauseKind Kind);
+
+internal enum FailureCauseKind
+{
+    PathRefused,
+    Infrastructure,
+    Unauthorized,
+    Other
+}
+
 internal static partial class PlanFailure
 {
     [GeneratedRegex(@"\b(?:error|fatal error)\s+(?<code>(?:CS|TS|MSB|NETSDK)\d+)\b", RegexOptions.IgnoreCase)]
@@ -135,17 +149,17 @@ internal static partial class PlanFailure
     }
 
     public static FailureClass Classify(
-        Exception? exception,
+        FailureCause? exception,
         string? checkOutput,
         IReadOnlyList<FailureRound> roundHistory,
         int filesChanged = 0,
         bool editToolCalled = false)
     {
-        if (exception is WorkerPathRefusedException) return FailureClass.Unknown;
+        if (exception?.Kind == FailureCauseKind.PathRefused) return FailureClass.Unknown;
 
-        string evidence = string.Join('\n', new[] { exception?.ToString(), checkOutput }.Where(value => !string.IsNullOrWhiteSpace(value)));
+        string evidence = string.Join('\n', new[] { exception?.Text, checkOutput }.Where(value => !string.IsNullOrWhiteSpace(value)));
         if (EnvironmentFailure().IsMatch(evidence)) return FailureClass.Environment;
-        if (IsInfrastructure(exception, evidence))
+        if (exception?.Kind == FailureCauseKind.Infrastructure || MissingLlamaServer().IsMatch(evidence))
         {
             return FailureClass.Infra;
         }
@@ -153,7 +167,7 @@ internal static partial class PlanFailure
         if (exception is not null)
         {
             // An environment pattern in the evidence was already answered above.
-            return exception is UnauthorizedAccessException ? FailureClass.Environment : FailureClass.Unknown;
+            return exception.Kind == FailureCauseKind.Unauthorized ? FailureClass.Environment : FailureClass.Unknown;
         }
 
         // A syntax error in a project source file is the code's fault, not the check's; the verify command's own parser errors have no such file.
@@ -280,29 +294,8 @@ internal static partial class PlanFailure
     /// <summary>A failure signature item that is a compiler or build error code (CS1002, TS2322) and not a failing test.</summary>
     internal static bool IsBuildErrorCode(string item) => BuildErrorCode().IsMatch(item);
 
-    internal static bool IsInfrastructure(Exception? exception, string? evidence = null)
-    {
-        if (MissingLlamaServer().IsMatch(evidence ?? string.Empty)) return true;
-        for (Exception? current = exception; current is not null; current = current.InnerException)
-        {
-            if (MissingLlamaServer().IsMatch(current.Message)) return true;
-            switch (current)
-            {
-                case OllamaSharp.Models.Exceptions.ModelDoesNotSupportToolsException:
-                    return false;
-                case Renci.SshNet.Common.SshConnectionException or Renci.SshNet.Common.SshOperationTimeoutException:
-                    return true;
-                case OllamaSharp.Models.Exceptions.OllamaException:
-                case HttpRequestException or System.Net.Sockets.SocketException or IOException or TimeoutException:
-                case System.ClientModel.ClientResultException { Status: 0 or 408 or 429 or >= 500 }:
-                    return true;
-                case AggregateException aggregate when aggregate.InnerExceptions.Any(inner => IsInfrastructure(inner)):
-                    return true;
-            }
-        }
-
-        return false;
-    }
+    /// <summary>The text says that the llama-server program is missing: the model server cannot start, which is the machine's failure.</summary>
+    internal static bool IsMissingLlamaServer(string text) => MissingLlamaServer().IsMatch(text);
 
     /// <summary>The text with each path (a drive path or a slash path) replaced as a failing line is, so a test name can be compared with the line.</summary>
     internal static string WithPathsNormalized(string text) => AbsolutePath().Replace(text, "<path>");

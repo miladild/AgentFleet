@@ -45,6 +45,15 @@ internal static class PlanRecoveryScope
 
     /// <summary>A step's own choice, when it has one, wins over the plan's.</summary>
     public static bool AllowsHubRescue(PlanRecord plan, PlanStep step) => AllowsHubRescue(step.Rescue ?? plan.RecoveryScope);
+
+    /// <summary>The scope as it is written in a plan (any case, surrounding spaces allowed), or null when it is not one of the scopes.</summary>
+    internal static string? Normalize(string? scope) =>
+        scope?.Trim().ToLowerInvariant() switch
+        {
+            WorkerOnly => WorkerOnly,
+            AllowHubRescue => AllowHubRescue,
+            _ => null
+        };
 }
 
 /// <summary>
@@ -58,6 +67,15 @@ internal static class PlanHealChecks
 
     // A plan saved before the setting existed heals by itself, like a new one: nobody is there to ask at night.
     public static bool IsAuto(string? mode) => !string.Equals(mode, Ask, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The mode as it is written in a plan (any case, surrounding spaces allowed), or null when it is not one of the modes.</summary>
+    internal static string? Normalize(string? mode) =>
+        mode?.Trim().ToLowerInvariant() switch
+        {
+            Auto => Auto,
+            Ask => Ask,
+            _ => null
+        };
 }
 
 /// <summary>
@@ -169,6 +187,12 @@ internal static class PlanAutoRetry
 
     /// <summary>A step's own number, when it has one, wins over the plan's.</summary>
     public static int For(PlanRecord plan, PlanStep step) => Math.Clamp(step.AutoRetries ?? plan.AutoRetries ?? Default, 0, Max);
+}
+
+/// <summary>How long an approved plan may run before its run deadline passes.</summary>
+internal static class PlanRunDeadline
+{
+    public static readonly TimeSpan DefaultDuration = TimeSpan.FromHours(8);
 }
 
 internal sealed partial record PlanStep(

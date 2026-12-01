@@ -46,5 +46,5 @@ internal sealed partial class MachineAssignment
     /// broke, or Ollama said it was overloaded or down. Worth waiting for; a bad answer is not.
     /// </summary>
     internal static bool IsTransient(Exception exception)
-        => PlanFailure.IsInfrastructure(exception);
+        => FailureExceptions.IsInfrastructure(exception);
 }

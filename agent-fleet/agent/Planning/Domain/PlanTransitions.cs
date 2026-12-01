@@ -45,9 +45,9 @@ internal static class PlanTransitions
         {
             Status = PlanStatus.Approved,
             ApprovedUtc = now,
-            RunDeadlineUtc = now + FleetPlanStore.DefaultRunDuration,
-            RecoveryScope = FleetPlanStore.NormalizeRecoveryScope(recoveryScope) ?? FleetPlanStore.NormalizeRecoveryScope(plan.RecoveryScope) ?? PlanRecoveryScope.AllowHubRescue,
-            HealChecks = FleetPlanStore.NormalizeHealChecks(healChecks) ?? FleetPlanStore.NormalizeHealChecks(plan.HealChecks) ?? PlanHealChecks.Auto,
+            RunDeadlineUtc = now + PlanRunDeadline.DefaultDuration,
+            RecoveryScope = PlanRecoveryScope.Normalize(recoveryScope) ?? PlanRecoveryScope.Normalize(plan.RecoveryScope) ?? PlanRecoveryScope.AllowHubRescue,
+            HealChecks = PlanHealChecks.Normalize(healChecks) ?? PlanHealChecks.Normalize(plan.HealChecks) ?? PlanHealChecks.Auto,
             AutoRetries = Math.Clamp(autoRetries ?? plan.AutoRetries ?? PlanAutoRetry.Default, 0, PlanAutoRetry.Max),
             Review = PlanSecondOpinion.Normalize(review) ?? PlanSecondOpinion.Normalize(plan.Review) ?? PlanSecondOpinion.Off,
             Steps = steps

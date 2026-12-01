@@ -13,7 +13,7 @@ namespace AgentFleet;
 internal sealed partial class FleetPlanStore
 {
     public const int MaxSteps = 20;
-    public static readonly TimeSpan DefaultRunDuration = TimeSpan.FromHours(8);
+    public static readonly TimeSpan DefaultRunDuration = PlanRunDeadline.DefaultDuration;
 
     private static readonly JsonSerializerOptions SerializerOptions = new()
     {
@@ -113,7 +113,7 @@ internal sealed partial class FleetPlanStore
             now,
             now,
             null,
-            RecoveryScope: NormalizeRecoveryScope(recoveryScope),
+            RecoveryScope: PlanRecoveryScope.Normalize(recoveryScope),
             Requirements: requirements is { Count: > 0 }
                 ? requirements.Select((text, index) => new PlanRequirement("R" + (index + 1), text.Trim(), new List<string>())).ToList()
                 : null);
@@ -252,10 +252,10 @@ internal sealed partial class FleetPlanStore
         return changed with { Status = current.Status };
     }
 
-    public const int MaxEvents = 400;
+    public const int MaxEvents = RunLogTrim.MaxEvents;
 
     // Past this many events the run log drops its oldest events whatever they are (see RunLogTrim).
-    public const int HardMaxEvents = 2000;
+    public const int HardMaxEvents = RunLogTrim.HardMaxEvents;
     public const int MaxEventDetailCharacters = 1200;
 
     /// <summary>

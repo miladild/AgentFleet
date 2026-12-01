@@ -36,7 +36,7 @@ internal sealed partial class FleetPlanStore
             RetrySafe: input.RetrySafe,
             DependsOn: input.DependsOn is { Length: > 0 } declared ? declared.Where(id => id > 0).Distinct().Order().ToList() : null,
             AutoRetries: input.Retries is { } retries ? Math.Clamp(retries, 0, PlanAutoRetry.Max) : null,
-            Rescue: NormalizeRecoveryScope(input.Rescue),
+            Rescue: PlanRecoveryScope.Normalize(input.Rescue),
             Review: PlanSecondOpinion.Normalize(input.Review),
             Kind: string.IsNullOrWhiteSpace(input.Kind) ? null : input.Kind.Trim());
     }
@@ -47,22 +47,6 @@ internal sealed partial class FleetPlanStore
         string tier = string.IsNullOrWhiteSpace(requested) ? FleetTiers.Standard : requested.Trim().ToLowerInvariant();
         return Tiers.Contains(tier) ? tier : FleetTiers.Standard;
     }
-
-    internal static string? NormalizeRecoveryScope(string? scope) =>
-        scope?.Trim().ToLowerInvariant() switch
-        {
-            PlanRecoveryScope.WorkerOnly => PlanRecoveryScope.WorkerOnly,
-            PlanRecoveryScope.AllowHubRescue => PlanRecoveryScope.AllowHubRescue,
-            _ => null
-        };
-
-    internal static string? NormalizeHealChecks(string? mode) =>
-        mode?.Trim().ToLowerInvariant() switch
-        {
-            PlanHealChecks.Auto => PlanHealChecks.Auto,
-            PlanHealChecks.Ask => PlanHealChecks.Ask,
-            _ => null
-        };
 
     // A check is one command; a model's rewrite of it that runs to pages is not a check.
     private static string? Shorten(string? text) =>

@@ -51,7 +51,7 @@ public sealed class PlanFailureTests
     public void A_model_path_refusal_is_not_an_environment_failure()
     {
         Assert.Equal(FailureClass.Unknown, PlanFailure.Classify(
-            new WorkerPathRefusedException("Absolute paths outside the staged project are not available to worker tools."),
+            FailureExceptions.Describe(new WorkerPathRefusedException("Absolute paths outside the staged project are not available to worker tools.")),
             string.Empty, []));
     }
 
@@ -59,11 +59,11 @@ public sealed class PlanFailureTests
     public void Ssh_connection_and_operation_timeouts_are_infrastructure_but_authentication_is_not()
     {
         Assert.Equal(FailureClass.Infra, PlanFailure.Classify(
-            new Renci.SshNet.Common.SshConnectionException("Client not connected."), string.Empty, []));
+            FailureExceptions.Describe(new Renci.SshNet.Common.SshConnectionException("Client not connected.")), string.Empty, []));
         Assert.Equal(FailureClass.Infra, PlanFailure.Classify(
-            new Renci.SshNet.Common.SshOperationTimeoutException("Operation timed out."), string.Empty, []));
+            FailureExceptions.Describe(new Renci.SshNet.Common.SshOperationTimeoutException("Operation timed out.")), string.Empty, []));
         Assert.Equal(FailureClass.Unknown, PlanFailure.Classify(
-            new Renci.SshNet.Common.SshAuthenticationException("Authentication failed."), string.Empty, []));
+            FailureExceptions.Describe(new Renci.SshNet.Common.SshAuthenticationException("Authentication failed.")), string.Empty, []));
     }
 
     [Fact]
