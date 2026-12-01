@@ -11,7 +11,7 @@ const { loadTranscript, saveSession } = require("../out/sessions.js");
 const { planAction, planReport, showPlanStatus } = require("../out/planApi.js");
 const { followPlan } = require("../out/planWatch.js");
 const { registerChatContinuation } = require("../out/chatContinuation.js");
-const { RunPlanTool } = require("../out/extension.js");
+const { RunPlanTool } = require("../out/planTools.js");
 
 const QUICK = 15000;
 const LONG = 60000;

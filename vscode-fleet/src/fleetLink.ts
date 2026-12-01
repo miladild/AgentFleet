@@ -13,7 +13,7 @@ export interface WireMessage {
 export const INSTRUCTIONS_PREFIX = "Workspace custom instructions";
 
 /** Which durable context a model-picker request belongs to, and how the backend should record it. */
-interface PickerRouting {
+export interface PickerRouting {
   /** A hyphenated GUID when the request is journaled; a GUID without hyphens opts out. */
   threadId: string;
   contextId: string | null;
@@ -95,22 +95,9 @@ const MAX_CONTEXT_VALUE_CHARS = 2000;
 const UNSAFE_PATH_CHARACTER = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
 
 /**
- * The workspace folders as AG-UI context, so the fleet knows which project "the tests" or "this file" means. Only when
- * the backend runs on this same computer: the fleet's file tools work on the hub's disk, and a path on another
- * machine (or a remote workspace) would send it looking in the wrong place.
+ * The folder paths that go into the context: local file folders only, each kept whole, within the size limit.
  */
-export function workspaceContext(backendUrl: string, folders: ReadonlyArray<{ scheme: string; fsPath: string }>): ContextEntry[] {
-  let host: string;
-  try {
-    host = new URL(backendUrl).hostname.toLowerCase();
-  } catch {
-    return [];
-  }
-
-  if (!["localhost", "127.0.0.1", "[::1]", "::1"].includes(host)) {
-    return [];
-  }
-
+function localFolderPaths(folders: ReadonlyArray<{ scheme: string; fsPath: string }>): string[] {
   const local: string[] = [];
   let used = 0;
   for (const folder of folders) {
@@ -128,6 +115,27 @@ export function workspaceContext(backendUrl: string, folders: ReadonlyArray<{ sc
     local.push(path);
     used += added;
   }
+  return local;
+}
+
+/**
+ * The workspace folders as AG-UI context, so the fleet knows which project "the tests" or "this file" means. Only when
+ * the backend runs on this same computer: the fleet's file tools work on the hub's disk, and a path on another
+ * machine (or a remote workspace) would send it looking in the wrong place.
+ */
+export function workspaceContext(backendUrl: string, folders: ReadonlyArray<{ scheme: string; fsPath: string }>): ContextEntry[] {
+  let host: string;
+  try {
+    host = new URL(backendUrl).hostname.toLowerCase();
+  } catch {
+    return [];
+  }
+
+  if (!["localhost", "127.0.0.1", "[::1]", "::1"].includes(host)) {
+    return [];
+  }
+
+  const local = localFolderPaths(folders);
 
   if (local.length === 0) {
     return [];

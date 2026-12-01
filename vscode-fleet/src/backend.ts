@@ -1,7 +1,5 @@
 import * as vscode from "vscode";
-import {
-webUiBase
-} from "./fleetLink";
+import { webUiBase } from "./fleetLink";
 
 // Talks directly to the .NET AG-UI backend - no CopilotKit, no Next.js proxy,
 // no Copilot model or tokens involved at any point. The address is the
@@ -71,4 +69,37 @@ export function backendIsOnThisMachine(): boolean {
   } catch {
     return false;
   }
+}
+
+// The body of a streamed reply (server-sent events), and its reader.
+export type ReplyBody = NonNullable<Response["body"]>;
+export type ReplyReader = ReadableStreamDefaultReader<Uint8Array>;
+
+// Posts a request to the AG-UI endpoint. No time limit here: a turn can wait many minutes for a model, so the caller
+// decides whether a limit applies (see backendFetch).
+export function postToFleet(body: unknown, signal?: AbortSignal): Promise<Response> {
+  return fetch(backendUrl(), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+}
+
+// The JSON of one server-sent "data:" line, or undefined when the line carries no event: a line of another kind, an
+// empty or "[DONE]" payload, or JSON that does not parse (a partial chunk; the next one carries on).
+export function parseSseEvent(line: string): Record<string, unknown> | undefined {
+  if (!line.startsWith("data:")) return undefined;
+  const payload = line.slice(5).trim();
+  if (!payload || payload === "[DONE]") return undefined;
+  try {
+    return JSON.parse(payload) as Record<string, unknown>;
+  } catch {
+    return undefined;
+  }
+}
+
+// The text of a failed answer, trimmed; empty when its body cannot be read.
+export async function failureDetails(response: Response): Promise<string> {
+  return (await response.text().catch(() => "")).trim();
 }

@@ -47,25 +47,12 @@ async function unlinkModelPicker(): Promise<void> {
   if (link) void vscode.window.showInformationMessage(`The Fleet Router model no longer continues "${link.title}".`);
 }
 
+// "Continue a fleet chat": pick a saved chat (or the removal of the link), then say how it is continued.
 async function continueChat(): Promise<void> {
-  let sessions: SessionSummary[];
-  try {
-    const res = await backendFetch(sessionsUrl());
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    sessions = ((await res.json()) as SessionSummary[]).filter((session) => isContextId(session.id));
-  } catch (error) {
-    void vscode.window.showErrorMessage(`Could not list the fleet's chats at ${sessionsUrl()}: ${error}`);
-    return;
-  }
+  const sessions = await listFleetChats();
+  if (!sessions) return;
 
-  type Item = vscode.QuickPickItem & { session?: SessionSummary; unlink?: boolean };
-  const items: Item[] = sessions.map((session) => ({
-    label: session.title || "Untitled",
-    description: describeSession(session.messageCount, session.updatedAtUtc),
-    session,
-  }));
-  const link = modelPickerLink();
-  if (link) items.unshift({ label: `$(debug-disconnect) Stop linking the Fleet Router model to "${link.title}"`, unlink: true });
+  const items = chatPickerItems(sessions);
   if (items.length === 0) {
     void vscode.window.showInformationMessage("The fleet has no saved chats yet. Start one in the web UI or with @fleet.");
     return;
@@ -81,8 +68,37 @@ async function continueChat(): Promise<void> {
     await unlinkModelPicker();
     return;
   }
+  await continueSession(picked.session);
+}
 
-  const session = picked.session;
+// The fleet's saved chats that can be continued. Undefined after the failure has been shown.
+async function listFleetChats(): Promise<SessionSummary[] | undefined> {
+  try {
+    const res = await backendFetch(sessionsUrl());
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return ((await res.json()) as SessionSummary[]).filter((session) => isContextId(session.id));
+  } catch (error) {
+    void vscode.window.showErrorMessage(`Could not list the fleet's chats at ${sessionsUrl()}: ${error}`);
+    return undefined;
+  }
+}
+
+type ChatItem = vscode.QuickPickItem & { session?: SessionSummary; unlink?: boolean };
+
+// The picker's rows: the removal of the current link first (when there is one), then the chats.
+function chatPickerItems(sessions: SessionSummary[]): ChatItem[] {
+  const items: ChatItem[] = sessions.map((session) => ({
+    label: session.title || "Untitled",
+    description: describeSession(session.messageCount, session.updatedAtUtc),
+    session,
+  }));
+  const link = modelPickerLink();
+  if (link) items.unshift({ label: `$(debug-disconnect) Stop linking the Fleet Router model to "${link.title}"`, unlink: true });
+  return items;
+}
+
+// Asks how the picked chat is continued, then does it.
+async function continueSession(session: SessionSummary): Promise<void> {
   const title = session.title || "Untitled";
   const how = await vscode.window.showQuickPick(
     [
@@ -98,18 +114,27 @@ async function continueChat(): Promise<void> {
   if (!how) return;
 
   if (how.value === "fleet") {
-    pendingContinuation = { id: session.id, title };
-    refreshStatus();
-    try {
-      await vscode.commands.executeCommand("workbench.action.chat.newChat");
-      await vscode.commands.executeCommand("workbench.action.chat.open", { query: "@fleet ", isPartialQuery: true });
-    } catch {
-      void vscode.window.showInformationMessage(`Open a new chat and start your message with @fleet: it continues "${title}".`);
-    }
-    return;
+    await continueInNewChat(session.id, title);
+  } else {
+    await linkModelPicker(session.id, title);
   }
+}
 
-  await workspaceState?.update(LINK_KEY, { id: session.id, title });
+// The next new @fleet chat joins the conversation. The new chat is opened here, or the user is told how to start it.
+async function continueInNewChat(id: string, title: string): Promise<void> {
+  pendingContinuation = { id, title };
+  refreshStatus();
+  try {
+    await vscode.commands.executeCommand("workbench.action.chat.newChat");
+    await vscode.commands.executeCommand("workbench.action.chat.open", { query: "@fleet ", isPartialQuery: true });
+  } catch {
+    void vscode.window.showInformationMessage(`Open a new chat and start your message with @fleet: it continues "${title}".`);
+  }
+}
+
+// The Fleet Router model's chats join the conversation until the link is removed.
+async function linkModelPicker(id: string, title: string): Promise<void> {
+  await workspaceState?.update(LINK_KEY, { id, title });
   refreshStatus();
   void vscode.window.showInformationMessage(
     `Chats with Agent Fleet · Fleet Router now continue "${title}". Pick that model in the chat's model picker. The status bar item changes or removes the link.`,

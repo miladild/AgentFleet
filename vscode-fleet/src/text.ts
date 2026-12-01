@@ -35,13 +35,17 @@ export function escapeMarkdown(text: string): string {
   return text.replace(/[\\`*_{}\[\]()#+.!|>~-]/g, "\\$&");
 }
 
+// The length of the longest run of backticks in the text (0 when there is none).
+function longestBacktickRun(text: string): number {
+  return Math.max(0, ...Array.from(text.matchAll(/`+/g), (match) => match[0].length));
+}
+
 export function toolOutputFence(text: string): string {
-  const longestFence = Math.max(2, ...Array.from(text.matchAll(/`+/g), (match) => match[0].length));
-  return "`".repeat(longestFence + 1);
+  return "`".repeat(Math.max(2, longestBacktickRun(text)) + 1);
 }
 
 export function inlineCode(text: string): string {
-  const fence = "`".repeat(Math.max(0, ...Array.from(text.matchAll(/`+/g), (match) => match[0].length)) + 1);
+  const fence = "`".repeat(longestBacktickRun(text) + 1);
   return `${fence} ${text.replace(/\s+/g, " ")} ${fence}`;
 }
 
