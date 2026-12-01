@@ -3,6 +3,7 @@ using Microsoft.Extensions.AI;
 
 namespace AgentFleet;
 
+// Choosing the node that serves a request: the plan's tier, the step's machine, the image route, or the triage classifier.
 internal sealed partial class FleetRoutingChatClient
 {
     private void RecordRoute(FleetRouteTarget target, PlanGateResult gate, string? runnerTier, string routeReason) =>
@@ -72,24 +73,9 @@ internal sealed partial class FleetRoutingChatClient
             return await SelectPlanTargetAsync(gate, cancellationToken);
         }
 
-        // Once a tool result is already in the history, this call is a continuation
-        // of an in-progress tool round (the auto function-invocation loop re-invokes
-        // this same IChatClient with the grown message list to get the final answer),
-        // not a fresh user request. Re-running the triage classifier on that history
-        // breaks it - the classifier's prompt only expects a plain question and has
-        // no instructions for tool-call/tool-result messages, and re-classifying here
-        // also can't recover which specialist actually made the pending tool call,
-        // since this client is stateless across calls. Going straight to the fallback
-        // node avoids both problems: it's the fleet's designated safe/capable node and
-        // can synthesize a final answer from the tool result regardless of which node
-        // originally ran it.
         if (messages.Any(message => message.Role == ChatRole.Tool))
         {
-            _logger.LogInformation(
-                "Fleet router: continuing an in-progress tool round on {FleetNode}.",
-                _fallback.Node.Name);
-            _activityLog.Record(_fallback.Node.Name, "continuing tool round");
-            return _fallback;
+            return ContinueToolRound();
         }
 
         // Deterministic, not classified: no text node can see images, so any message
@@ -109,6 +95,22 @@ internal sealed partial class FleetRoutingChatClient
         }
 
         return await RouteByTriageAsync(messages, candidates, cancellationToken);
+    }
+
+    // Once a tool result is already in the history, this call is a continuation of an in-progress tool round (the auto
+    // function-invocation loop re-invokes this same IChatClient with the grown message list to get the final answer), not a
+    // fresh user request. Re-running the triage classifier on that history breaks it: the classifier's prompt only expects a
+    // plain question and has no instructions for tool-call/tool-result messages, and re-classifying here also can't recover
+    // which specialist actually made the pending tool call, since this client is stateless across calls. Going straight to the
+    // fallback node avoids both problems: it's the fleet's designated safe/capable node and can synthesize a final answer from
+    // the tool result regardless of which node originally ran it.
+    private FleetRouteTarget ContinueToolRound()
+    {
+        _logger.LogInformation(
+            "Fleet router: continuing an in-progress tool round on {FleetNode}.",
+            _fallback.Node.Name);
+        _activityLog.Record(_fallback.Node.Name, "continuing tool round");
+        return _fallback;
     }
 
     // Routes a call made in plan mode, and logs which node it went to.
@@ -138,27 +140,14 @@ internal sealed partial class FleetRoutingChatClient
         CancellationToken cancellationToken)
     {
         FleetMode mode = _modeService.Mode;
-        Dictionary<string, string> nodeByTier = candidates.ToDictionary(
-            candidate => candidate.Node.Tier!,
-            candidate => candidate.Node.Name,
-            StringComparer.Ordinal);
-        var routingOptions = new ChatOptions
-        {
-            Instructions = FleetRoutingPrompt.BuildInstructions(mode, nodeByTier),
-            Temperature = 0,
-            MaxOutputTokens = 40,
-            ResponseFormat = ChatResponseFormat.ForJsonSchema(
-                FleetRoutingPrompt.BuildSchema(candidates.Select(candidate => candidate.Node.Name)),
-                "route",
-                "Which fleet node should handle this request")
-        };
+        ChatOptions triageOptions = TriageOptions(mode, candidates);
 
         string route = _fallback.Node.Name;
         try
         {
             ChatResponse triageResponse = await _triageClient.GetResponseAsync(
                 messages,
-                routingOptions,
+                triageOptions,
                 cancellationToken);
             route = ParseRoute(
                 triageResponse.Text,
@@ -179,6 +168,24 @@ internal sealed partial class FleetRoutingChatClient
         return _byName[route];
     }
 
+    // The classifier's request: its instructions for these candidates, a short answer at no temperature, and a schema that
+    // allows only the candidates' node names.
+    private static ChatOptions TriageOptions(FleetMode mode, List<FleetRouteTarget> candidates) =>
+        new()
+        {
+            Instructions = FleetRoutingPrompt.BuildInstructions(mode, NodeByTier(candidates)),
+            Temperature = 0,
+            MaxOutputTokens = 40,
+            ResponseFormat = ChatResponseFormat.ForJsonSchema(
+                FleetRoutingPrompt.BuildSchema(candidates.Select(candidate => candidate.Node.Name)),
+                "route",
+                "Which fleet node should handle this request")
+        };
+
+    // The node that serves each tier, for the classifier's prompt and for the tier lookup.
+    private static Dictionary<string, string> NodeByTier(IEnumerable<FleetRouteTarget> targets) =>
+        targets.ToDictionary(target => target.Node.Tier!, target => target.Node.Name, StringComparer.Ordinal);
+
     // Planning always goes to the heavy tier. Once a plan runs, chat is only a monitor: the fallback
     // node answers, while the runner sends each step to its own tier.
     private async Task<FleetRouteTarget> PickForPlanAsync(PlanGateResult gate, CancellationToken cancellationToken) =>
@@ -189,11 +196,7 @@ internal sealed partial class FleetRoutingChatClient
     private async Task<FleetRouteTarget> PickForTierAsync(string tier, CancellationToken cancellationToken)
     {
         List<FleetRouteTarget> representatives = await ChooseRepresentativesAsync(cancellationToken);
-        Dictionary<string, string> nodeByTier = representatives.ToDictionary(
-            target => target.Node.Tier!,
-            target => target.Node.Name,
-            StringComparer.Ordinal);
-        FleetRouteTarget target = _byName[FleetRoutingPrompt.ResolveTier(tier, nodeByTier)];
+        FleetRouteTarget target = _byName[FleetRoutingPrompt.ResolveTier(tier, NodeByTier(representatives))];
         _activityLog.Record(target.Node.Name, $"plan step ({tier})");
         return target;
     }

@@ -20,11 +20,6 @@ internal static partial class ToolLoopGuard
     public const int StopAt = 5;
     private const int SuccessfulWindowSize = 10;
 
-    /// <summary>The miss in a row from which an edit reply carries the closest region of the file again.</summary>
-    public const int EditMissRegionAt = 3;
-    private const string EditToolName = "edit_file";
-    private const string EditNotFoundStart = "Error: oldText was not found in ";
-
     /// <summary>Starts every note the guard adds to a result, so the same failure still counts as the same after one was added.</summary>
     internal const string Marker = "[Fleet loop guard]";
 
@@ -150,35 +145,40 @@ internal static partial class ToolLoopGuard
             return result;
         }
 
-        if (!IsNoProgress(text))
+        string? note = IsNoProgress(text)
+            ? FailureRepeatNote(context, call, text, logger)
+            : SuccessRepeatNote(context, call, text, logger);
+        return note is null ? result : text + note;
+    }
+
+    // The note for a successful call whose result keeps coming back the same in this turn. The stop also ends the turn.
+    private static string? SuccessRepeatNote(FunctionInvocationContext context, FunctionCallContent call, string text, ILogger? logger)
+    {
+        int successfulRepeats = SuccessfulWindowRepeats(context.Messages, call, text);
+        if (successfulRepeats == NudgeAt)
         {
-            int successfulRepeats = SuccessfulWindowRepeats(context.Messages, call, text);
-            if (successfulRepeats == NudgeAt)
-            {
-                logger?.LogWarning("Tool {Tool} returned the same successful result {Count} times in one turn; the model is told to change approach.", call.Name, successfulRepeats);
-                return text + $"\n\n{Marker} This exact call has now been made {successfulRepeats} times in this turn with the same result, so nothing is changing. Run the tests with run_command to see what fails, or try a different approach.";
-            }
-
-            if (successfulRepeats == StopAt)
-            {
-                logger?.LogWarning("Tool {Tool} returned the same successful result {Count} times in one turn; the turn ends here.", call.Name, successfulRepeats);
-                context.Terminate = true;
-                return text + $"\n\n{Marker} This exact call has now been made {successfulRepeats} times in this turn with the same result, so nothing is changing. Run the tests with run_command to see what fails, or try a different approach.";
-            }
-
-            return result;
+            logger?.LogWarning("Tool {Tool} returned the same successful result {Count} times in one turn; the model is told to change approach.", call.Name, successfulRepeats);
+            return $"\n\n{Marker} This exact call has now been made {successfulRepeats} times in this turn with the same result, so nothing is changing. Run the tests with run_command to see what fails, or try a different approach.";
         }
 
+        if (successfulRepeats == StopAt)
+        {
+            logger?.LogWarning("Tool {Tool} returned the same successful result {Count} times in one turn; the turn ends here.", call.Name, successfulRepeats);
+            context.Terminate = true;
+            return $"\n\n{Marker} This exact call has now been made {successfulRepeats} times in this turn with the same result, so nothing is changing. Run the tests with run_command to see what fails, or try a different approach.";
+        }
+
+        return null;
+    }
+
+    // The note for a call that keeps failing the same way in this turn. The stop also ends the turn.
+    private static string? FailureRepeatNote(FunctionInvocationContext context, FunctionCallContent call, string text, ILogger? logger)
+    {
         int repeats = Repeats(context.Messages, call, text);
-        if (repeats < NudgeAt || repeats > StopAt)
-        {
-            return result;
-        }
-
         if (repeats == NudgeAt)
         {
             logger?.LogWarning("Tool {Tool} failed the same way {Count} times in one turn; the model is told to change approach.", call.Name, repeats);
-            return text + $"\n\n{Marker} This exact call has now failed the same way {repeats} times in this turn. It is not going to work: " +
+            return $"\n\n{Marker} This exact call has now failed the same way {repeats} times in this turn. It is not going to work: " +
                    "read the error again and try a different approach (other arguments, another file, another tool).";
         }
 
@@ -186,11 +186,11 @@ internal static partial class ToolLoopGuard
         {
             logger?.LogWarning("Tool {Tool} failed the same way {Count} times in one turn; the turn ends here.", call.Name, repeats);
             context.Terminate = true;
-            return text + $"\n\n{Marker} This exact call has now failed the same way {repeats} times in this turn, so the turn ends here. " +
+            return $"\n\n{Marker} This exact call has now failed the same way {repeats} times in this turn, so the turn ends here. " +
                    "The fleet will run the step's check and tell you what it prints.";
         }
 
-        return result;
+        return null;
     }
 
     /// <summary>
@@ -283,63 +283,6 @@ internal static partial class ToolLoopGuard
         }
 
         return calls;
-    }
-
-    /// <summary>
-    /// The third failed edit in a row on one file, in this turn, gets the closest region of the file again, up to forty lines: a
-    /// model that keeps retyping oldText with small changes is shown more of the file each time it misses. Only a not-found
-    /// reply gets it; a successful edit of the file starts the count again.
-    /// </summary>
-    private static object? WithEditMissRegion(FunctionInvocationContext context, object? result)
-    {
-        if (result?.ToString() is not { } text || context.CallContent is not { } call || call.Name != EditToolName)
-        {
-            return result;
-        }
-
-        if (!text.StartsWith(EditNotFoundStart, StringComparison.Ordinal) || ArgumentText(call, "path") is not { } path)
-        {
-            return result;
-        }
-
-        int misses = ConsecutiveEditErrors(context.Messages, path) + 1;
-        if (misses < EditMissRegionAt || EditMatching.LastMissRegion(path) is not { } region)
-        {
-            return result;
-        }
-
-        int last = region.FirstLine + region.Lines.Count - 1;
-        return text + $"\n\n{Marker} {misses} edits to this file in a row failed. The closest text, lines {region.FirstLine}-{last}:\n" +
-               string.Join("\n", region.Lines) + "\nCopy the exact lines from here, or read_file the region.";
-    }
-
-    // Failed edit_file calls on this path since the last successful one, counted over the calls already answered in this turn.
-    private static int ConsecutiveEditErrors(IEnumerable<ChatMessage> messages, string path)
-    {
-        int misses = 0;
-        foreach ((FunctionCallContent call, string? answer) in AnsweredCalls(messages))
-        {
-            if (answer is null || call.Name != EditToolName || ArgumentText(call, "path") != path)
-            {
-                continue;
-            }
-
-            misses = IsError(answer) ? misses + 1 : 0;
-        }
-
-        return misses;
-    }
-
-    private static string? ArgumentText(FunctionCallContent call, string name)
-    {
-        if (call.Arguments is null || !call.Arguments.TryGetValue(name, out object? value))
-        {
-            return null;
-        }
-
-        return value is JsonElement element
-            ? element.ValueKind == JsonValueKind.String ? element.GetString() : element.ToString()
-            : value?.ToString();
     }
 
     // The tool and its arguments, in a form that does not depend on key order or on how long a written file was.

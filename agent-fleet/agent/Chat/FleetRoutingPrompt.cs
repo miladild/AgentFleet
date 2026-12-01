@@ -64,64 +64,13 @@ internal static class FleetRoutingPrompt
 
     public static string BuildInstructions(FleetMode mode, IReadOnlyDictionary<string, string> nodeByTier)
     {
-        bool hasHeavy = nodeByTier.TryGetValue(FleetTiers.Heavy, out string? heavy);
-        bool hasStandard = nodeByTier.TryGetValue(FleetTiers.Standard, out string? standard);
-        bool hasLight = nodeByTier.TryGetValue(FleetTiers.Light, out string? light);
-        bool aggressive = mode == FleetMode.Aggressive && hasHeavy;
-
+        PromptTiers tiers = PromptTiers.From(mode, nodeByTier);
         var text = new StringBuilder();
-        text.AppendLine(
-            $"Classify the user's coding request for a local {CountWord(nodeByTier.Count)}-node fleet into exactly one node.");
-        if (aggressive)
-        {
-            text.AppendLine($"The {heavy} machine's GPU is currently free to use, so prefer it.");
-        }
-
-        text.AppendLine();
-
-        if (hasHeavy)
-        {
-            text.AppendLine(aggressive
-                ? $"- {heavy}: any coding task beyond a trivial one-liner - bug fixes, refactors, adding a function, complex or multi-file work, architecture. Default here whenever the task involves real thought."
-                : $"- {heavy}: complex, multi-file, architecture, or uncertain work");
-        }
-
-        if (hasStandard)
-        {
-            text.AppendLine(aggressive
-                ? $"- {standard}: only pick this if you have a specific reason to avoid {heavy} for this one request - {heavy} is preferred and has GPU headroom right now."
-                : $"- {standard}: an ordinary, self-contained coding task - a bug fix, a refactor, adding a function - that takes real thought but fits in one file");
-        }
-
-        if (hasLight)
-        {
-            text.AppendLine(
-                $"- {light}: a trivial, near-instant question - a syntax lookup, a one-line snippet, a factual question about code, or a plain greeting/small talk with no task attached");
-        }
-
-        text.AppendLine();
-        text.AppendLine(
-            "A short, casually-phrased question is not automatically trivial - judge it by what it's actually " +
-            "asking about, not by how short or conversational it sounds. \"Can you build X\", \"are you able to Y\", " +
-            "\"can you plan Z if I give you a scenario\" are capability/planning questions about a real task - " +
-            "route them the same as if the user were actually asking you to do that task, not as small talk.");
-        text.AppendLine();
-        text.AppendLine("Examples:");
-        foreach ((string example, string tier) in aggressive ? AggressiveExamples : ConservativeExamples)
-        {
-            text.AppendLine($"{example} -> {ResolveTier(tier, nodeByTier)}");
-        }
-
-        text.AppendLine();
-        if (hasLight)
-        {
-            text.Append(aggressive
-                ? $"When in doubt, prefer {heavy} - {light} is reserved for genuinely trivial requests only. "
-                : hasStandard
-                    ? $"When in doubt between {standard} and {light}, prefer {standard} - {light} is reserved for genuinely trivial requests only. "
-                    : $"When in doubt, prefer {ResolveTier(FleetTiers.Standard, nodeByTier)} - {light} is reserved for genuinely trivial requests only. ");
-        }
-
+        AppendOpening(text, tiers);
+        AppendTierLines(text, tiers);
+        AppendCasualQuestionRule(text);
+        AppendExamples(text, tiers);
+        AppendDoubtRule(text, tiers);
         text.Append("Never claim to call tools.");
         return text.ToString();
     }
@@ -141,6 +90,92 @@ internal static class FleetRoutingPrompt
             },
             required = new[] { "node" }
         });
+
+    // The tiers the prompt names: the node that serves each tier (null when the config has none for it), and whether the
+    // aggressive wording applies, which needs a heavy node to prefer.
+    private sealed record PromptTiers(IReadOnlyDictionary<string, string> NodeByTier, string? Heavy, string? Standard, string? Light, bool Aggressive)
+    {
+        public static PromptTiers From(FleetMode mode, IReadOnlyDictionary<string, string> nodeByTier)
+        {
+            nodeByTier.TryGetValue(FleetTiers.Heavy, out string? heavy);
+            nodeByTier.TryGetValue(FleetTiers.Standard, out string? standard);
+            nodeByTier.TryGetValue(FleetTiers.Light, out string? light);
+            return new PromptTiers(nodeByTier, heavy, standard, light, mode == FleetMode.Aggressive && heavy is not null);
+        }
+    }
+
+    private static void AppendOpening(StringBuilder text, PromptTiers tiers)
+    {
+        text.AppendLine(
+            $"Classify the user's coding request for a local {CountWord(tiers.NodeByTier.Count)}-node fleet into exactly one node.");
+        if (tiers.Aggressive)
+        {
+            text.AppendLine($"The {tiers.Heavy} machine's GPU is currently free to use, so prefer it.");
+        }
+
+        text.AppendLine();
+    }
+
+    private static void AppendTierLines(StringBuilder text, PromptTiers tiers)
+    {
+        if (tiers.Heavy is not null)
+        {
+            text.AppendLine(tiers.Aggressive
+                ? $"- {tiers.Heavy}: any coding task beyond a trivial one-liner - bug fixes, refactors, adding a function, complex or multi-file work, architecture. Default here whenever the task involves real thought."
+                : $"- {tiers.Heavy}: complex, multi-file, architecture, or uncertain work");
+        }
+
+        if (tiers.Standard is not null)
+        {
+            text.AppendLine(tiers.Aggressive
+                ? $"- {tiers.Standard}: only pick this if you have a specific reason to avoid {tiers.Heavy} for this one request - {tiers.Heavy} is preferred and has GPU headroom right now."
+                : $"- {tiers.Standard}: an ordinary, self-contained coding task - a bug fix, a refactor, adding a function - that takes real thought but fits in one file");
+        }
+
+        if (tiers.Light is not null)
+        {
+            text.AppendLine(
+                $"- {tiers.Light}: a trivial, near-instant question - a syntax lookup, a one-line snippet, a factual question about code, or a plain greeting/small talk with no task attached");
+        }
+
+        text.AppendLine();
+    }
+
+    private static void AppendCasualQuestionRule(StringBuilder text)
+    {
+        text.AppendLine(
+            "A short, casually-phrased question is not automatically trivial - judge it by what it's actually " +
+            "asking about, not by how short or conversational it sounds. \"Can you build X\", \"are you able to Y\", " +
+            "\"can you plan Z if I give you a scenario\" are capability/planning questions about a real task - " +
+            "route them the same as if the user were actually asking you to do that task, not as small talk.");
+        text.AppendLine();
+    }
+
+    private static void AppendExamples(StringBuilder text, PromptTiers tiers)
+    {
+        text.AppendLine("Examples:");
+        foreach ((string example, string tier) in tiers.Aggressive ? AggressiveExamples : ConservativeExamples)
+        {
+            text.AppendLine($"{example} -> {ResolveTier(tier, tiers.NodeByTier)}");
+        }
+
+        text.AppendLine();
+    }
+
+    // Which node a doubtful request goes to: the heavy one when aggressive, otherwise the standard one (or the nearest tier).
+    private static void AppendDoubtRule(StringBuilder text, PromptTiers tiers)
+    {
+        if (tiers.Light is null)
+        {
+            return;
+        }
+
+        text.Append(tiers.Aggressive
+            ? $"When in doubt, prefer {tiers.Heavy} - {tiers.Light} is reserved for genuinely trivial requests only. "
+            : tiers.Standard is not null
+                ? $"When in doubt between {tiers.Standard} and {tiers.Light}, prefer {tiers.Standard} - {tiers.Light} is reserved for genuinely trivial requests only. "
+                : $"When in doubt, prefer {ResolveTier(FleetTiers.Standard, tiers.NodeByTier)} - {tiers.Light} is reserved for genuinely trivial requests only. ");
+    }
 
     private static string CountWord(int count) => count switch
     {

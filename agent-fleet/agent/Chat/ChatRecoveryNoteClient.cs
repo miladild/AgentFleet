@@ -19,29 +19,7 @@ internal sealed class ChatRecoveryNoteClient(IChatClient inner, FleetContextJour
             return transcript;
         }
 
-        var seen = transcript.SelectMany(message => message.Contents.Select(content => content switch
-        {
-            FunctionCallContent call => call.CallId,
-            FunctionResultContent result => result.CallId,
-            _ => null
-        })).Where(id => id is not null).ToHashSet(StringComparer.Ordinal);
-        IReadOnlyList<FleetContextEvent> events = RecentToolEvents(journal.Store, identity.ContextId);
-        var results = events.Where(e => e.Kind == FleetContextEventKind.ToolResult && ContextText.String(e.Payload, "callId") is not null)
-            .GroupBy(e => ContextText.String(e.Payload, "callId")!, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => group.Last(), StringComparer.Ordinal);
-        var lost = events.Where(e => e.Kind == FleetContextEventKind.ToolCall && ContextText.String(e.Payload, "callId") is not null)
-            .Where(e => !seen.Contains(ContextText.String(e.Payload, "callId")!))
-            .TakeLast(10)
-            .Select(e =>
-            {
-                string id = ContextText.String(e.Payload, "callId") ?? string.Empty;
-                string name = ContextText.String(e.Payload, "name") ?? "unknown tool";
-                string arguments = ContextText.String(e.Payload, "arguments") ?? "";
-                string result = results.TryGetValue(id, out FleetContextEvent? item)
-                    ? ContextText.String(item.Payload, "result") ?? ""
-                    : "Result unavailable.";
-                return $"- {name}; arguments: {OneLine(arguments, 200)}; result: {Clip(result, 300)}";
-            }).ToArray();
+        string[] lost = LostCallLines(transcript, identity.ContextId);
         if (lost.Length == 0)
         {
             return transcript;
@@ -52,6 +30,38 @@ internal sealed class ChatRecoveryNoteClient(IChatClient inner, FleetContextJour
         int at = 0;
         while (at < transcript.Length && transcript[at].Role == ChatRole.System) at++;
         return transcript.Take(at).Append(new ChatMessage(ChatRole.System, note)).Concat(transcript.Skip(at)).ToArray();
+    }
+
+    // One line for each of the latest ten tool calls of the context that the transcript no longer holds.
+    private string[] LostCallLines(ChatMessage[] transcript, string contextId)
+    {
+        var seen = transcript.SelectMany(message => message.Contents.Select(content => content switch
+        {
+            FunctionCallContent call => call.CallId,
+            FunctionResultContent result => result.CallId,
+            _ => null
+        })).Where(id => id is not null).ToHashSet(StringComparer.Ordinal);
+        IReadOnlyList<FleetContextEvent> events = RecentToolEvents(journal.Store, contextId);
+        var results = events.Where(e => e.Kind == FleetContextEventKind.ToolResult && ContextText.String(e.Payload, "callId") is not null)
+            .GroupBy(e => ContextText.String(e.Payload, "callId")!, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.Last(), StringComparer.Ordinal);
+        return events.Where(e => e.Kind == FleetContextEventKind.ToolCall && ContextText.String(e.Payload, "callId") is not null)
+            .Where(e => !seen.Contains(ContextText.String(e.Payload, "callId")!))
+            .TakeLast(10)
+            .Select(e => LostCallLine(e, results))
+            .ToArray();
+    }
+
+    // A tool call in the note: its name and arguments, and its result when the journal kept one.
+    private static string LostCallLine(FleetContextEvent call, IReadOnlyDictionary<string, FleetContextEvent> results)
+    {
+        string id = ContextText.String(call.Payload, "callId") ?? string.Empty;
+        string name = ContextText.String(call.Payload, "name") ?? "unknown tool";
+        string arguments = ContextText.String(call.Payload, "arguments") ?? "";
+        string result = results.TryGetValue(id, out FleetContextEvent? item)
+            ? ContextText.String(item.Payload, "result") ?? ""
+            : "Result unavailable.";
+        return $"- {name}; arguments: {OneLine(arguments, 200)}; result: {Clip(result, 300)}";
     }
 
     /// <summary>

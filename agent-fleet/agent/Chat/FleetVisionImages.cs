@@ -22,37 +22,7 @@ internal static class FleetVisionImages
         for (int messageIndex = 0; messageIndex < messages.Count; messageIndex++)
         {
             ChatMessage message = messages[messageIndex];
-            List<AIContent>? newContents = null;
-
-            for (int contentIndex = 0; contentIndex < message.Contents.Count; contentIndex++)
-            {
-                if (message.Contents[contentIndex] is not TextContent text)
-                {
-                    continue;
-                }
-
-                Match match = ImageMarker.Match(text.Text);
-                if (!match.Success)
-                {
-                    continue;
-                }
-
-                newContents ??= new List<AIContent>(message.Contents);
-                string remainingText = ImageMarker.Replace(text.Text, string.Empty).Trim();
-                var replacement = new List<AIContent>();
-                if (remainingText.Length > 0)
-                {
-                    replacement.Add(new TextContent(remainingText));
-                }
-                replacement.Add(new DataContent(
-                    Convert.FromBase64String(match.Groups["data"].Value),
-                    match.Groups["mime"].Value));
-
-                int indexInNewContents = newContents.IndexOf(text);
-                newContents.RemoveAt(indexInNewContents);
-                newContents.InsertRange(indexInNewContents, replacement);
-            }
-
+            List<AIContent>? newContents = ContentsWithImages(message);
             if (newContents is not null)
             {
                 rebuilt ??= new List<ChatMessage>(messages.Take(messageIndex));
@@ -65,6 +35,49 @@ internal static class FleetVisionImages
         }
 
         return rebuilt ?? messages;
+    }
+
+    // The message's contents with every image marker in its text replaced by the image, or null when it has no marker.
+    private static List<AIContent>? ContentsWithImages(ChatMessage message)
+    {
+        List<AIContent>? newContents = null;
+
+        for (int contentIndex = 0; contentIndex < message.Contents.Count; contentIndex++)
+        {
+            if (message.Contents[contentIndex] is not TextContent text)
+            {
+                continue;
+            }
+
+            Match match = ImageMarker.Match(text.Text);
+            if (!match.Success)
+            {
+                continue;
+            }
+
+            newContents ??= new List<AIContent>(message.Contents);
+            ReplaceMarker(newContents, text, match);
+        }
+
+        return newContents;
+    }
+
+    // The text before the marker (if any) followed by the image the marker names, in place of the text it was found in.
+    private static void ReplaceMarker(List<AIContent> contents, TextContent text, Match match)
+    {
+        string remainingText = ImageMarker.Replace(text.Text, string.Empty).Trim();
+        var replacement = new List<AIContent>();
+        if (remainingText.Length > 0)
+        {
+            replacement.Add(new TextContent(remainingText));
+        }
+        replacement.Add(new DataContent(
+            Convert.FromBase64String(match.Groups["data"].Value),
+            match.Groups["mime"].Value));
+
+        int indexInContents = contents.IndexOf(text);
+        contents.RemoveAt(indexInContents);
+        contents.InsertRange(indexInContents, replacement);
     }
 
     internal static IReadOnlyList<ChatMessage> StripImages(IReadOnlyList<ChatMessage> messages, string note)
