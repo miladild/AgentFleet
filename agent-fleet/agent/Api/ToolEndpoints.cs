@@ -20,12 +20,13 @@ internal static class ToolEndpoints
 
     private static void MapToolRuns(WebApplication app, Dictionary<string, AITool> builtInByName, HashSet<string> notRunnableAlone, SandboxHolder sandbox, FleetToolRegistry toolRegistry)
     {
-        static AIFunctionArguments ToArguments(System.Text.Json.JsonElement? arguments) =>
-            new(arguments is { ValueKind: System.Text.Json.JsonValueKind.Object } values
-                ? values.EnumerateObject().ToDictionary(property => property.Name, property => (object?)property.Value.Clone(), StringComparer.Ordinal)
-                : new Dictionary<string, object?>(StringComparer.Ordinal));
+        MapPrerequisitesRoute(app);
+        MapToolRunRoute(app, builtInByName, notRunnableAlone, sandbox, toolRegistry);
+    }
 
-        // Which helper programs are on this computer, so the tool catalog can say what a server needs before it is added.
+    // Which helper programs are on this computer, so the tool catalog can say what a server needs before it is added.
+    private static void MapPrerequisitesRoute(WebApplication app)
+    {
         app.MapGet("/api/tools/prerequisites", () => Results.Json(new
         {
             npx = QuickProcess.FindOnPath("npx") is not null,
@@ -34,8 +35,11 @@ internal static class ToolEndpoints
             git = QuickProcess.FindOnPath("git") is not null,
             os = HardwareProbe.OsFamily()
         }));
+    }
 
-        // Runs one tool with the given arguments, as the model would, and returns what it would have seen.
+    // Runs one tool with the given arguments, as the model would, and returns what it would have seen.
+    private static void MapToolRunRoute(WebApplication app, Dictionary<string, AITool> builtInByName, HashSet<string> notRunnableAlone, SandboxHolder sandbox, FleetToolRegistry toolRegistry)
+    {
         app.MapPost("/api/tools/run", async (ToolRunRequest request, CancellationToken cancellationToken) =>
         {
             string name = request.Name?.Trim() ?? string.Empty;
@@ -44,34 +48,57 @@ internal static class ToolEndpoints
                 return Results.BadRequest(new { error = $"{name} only works inside a conversation or a plan." });
             }
 
-            AIFunction? function = builtInByName.TryGetValue(name, out AITool? builtIn)
-                ? builtIn as AIFunction
-                : toolRegistry.FindAdded(name);
-            if (function is null || (name == "run_sandboxed_code" && sandbox.Executor is null))
+            AIFunction? function = FindRunnableTool(name, builtInByName, sandbox, toolRegistry);
+            if (function is null)
             {
                 return Results.NotFound(new { error = $"There is no tool called {name} right now." });
             }
 
-            var stopwatch = System.Diagnostics.Stopwatch.StartNew();
-            app.Logger.LogInformation("Tool {Tool} run from the web UI.", name);
-            try
-            {
-                object? result = await function.InvokeAsync(ToArguments(request.Arguments), cancellationToken);
-                string text = result switch
-                {
-                    null => string.Empty,
-                    string plain => plain,
-                    System.Text.Json.JsonElement element => element.ValueKind == System.Text.Json.JsonValueKind.String ? element.GetString() ?? string.Empty : element.ToString(),
-                    _ => result.ToString() ?? string.Empty
-                };
-                return Results.Json(new { ok = !text.StartsWith("Error", StringComparison.Ordinal), output = text, milliseconds = stopwatch.ElapsedMilliseconds });
-            }
-            catch (Exception exception) when (exception is not OperationCanceledException)
-            {
-                return Results.Json(new { ok = false, output = $"Error: {exception.Message}", milliseconds = stopwatch.ElapsedMilliseconds });
-            }
+            return await RunToolAsync(app.Logger, function, name, request.Arguments, cancellationToken);
         });
     }
+
+    // The sandbox tool is only there when a sandbox executor is configured.
+    private static AIFunction? FindRunnableTool(string name, Dictionary<string, AITool> builtInByName, SandboxHolder sandbox, FleetToolRegistry toolRegistry)
+    {
+        if (name == "run_sandboxed_code" && sandbox.Executor is null)
+        {
+            return null;
+        }
+
+        return builtInByName.TryGetValue(name, out AITool? builtIn)
+            ? builtIn as AIFunction
+            : toolRegistry.FindAdded(name);
+    }
+
+    private static async Task<IResult> RunToolAsync(ILogger logger, AIFunction function, string name, System.Text.Json.JsonElement? arguments, CancellationToken cancellationToken)
+    {
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        logger.LogInformation("Tool {Tool} run from the web UI.", name);
+        try
+        {
+            object? result = await function.InvokeAsync(ToArguments(arguments), cancellationToken);
+            string text = ToolOutputText(result);
+            return Results.Json(new { ok = !text.StartsWith("Error", StringComparison.Ordinal), output = text, milliseconds = stopwatch.ElapsedMilliseconds });
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return Results.Json(new { ok = false, output = $"Error: {exception.Message}", milliseconds = stopwatch.ElapsedMilliseconds });
+        }
+    }
+
+    private static AIFunctionArguments ToArguments(System.Text.Json.JsonElement? arguments) =>
+        new(arguments is { ValueKind: System.Text.Json.JsonValueKind.Object } values
+            ? values.EnumerateObject().ToDictionary(property => property.Name, property => (object?)property.Value.Clone(), StringComparer.Ordinal)
+            : new Dictionary<string, object?>(StringComparer.Ordinal));
+
+    private static string ToolOutputText(object? result) => result switch
+    {
+        null => string.Empty,
+        string plain => plain,
+        System.Text.Json.JsonElement element => element.ValueKind == System.Text.Json.JsonValueKind.String ? element.GetString() ?? string.Empty : element.ToString(),
+        _ => result.ToString() ?? string.Empty
+    };
 
     private static void MapCustomToolTest(WebApplication app)
     {

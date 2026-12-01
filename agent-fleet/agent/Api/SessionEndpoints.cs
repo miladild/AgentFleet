@@ -84,6 +84,23 @@ internal static class SessionEndpoints
     // Reading one chat's record: its summary, recent events, handoffs, artifacts, and what an agent would be handed.
     private static void MapInspectionRoutes(WebApplication app, FleetContextStore contextStore)
     {
+        MapContextSummaryRoute(app, contextStore);
+        MapContextEventsRoute(app, contextStore);
+
+        // What each agent actually received: the assembled blocks the router handed to a model, newest last.
+        app.MapGet("/api/contexts/{id}/deliveries", (string id, int? limit) =>
+            contextStore.GetContext(id) is null
+                ? Results.NotFound()
+                : Results.Json(contextStore.EventsOfKinds(id, [FleetContextEventKind.ContextAssembled], limit ?? 20)));
+
+        app.MapGet("/api/contexts/{id}/artifacts", (string id) =>
+            contextStore.GetContext(id) is null
+                ? Results.NotFound()
+                : Results.Json(contextStore.VerifyArtifacts(id)));
+    }
+
+    private static void MapContextSummaryRoute(WebApplication app, FleetContextStore contextStore)
+    {
         app.MapGet("/api/contexts/{id}", (string id, string? taskId) =>
         {
             if (contextStore.GetContext(id) is not { } summary)
@@ -102,43 +119,38 @@ internal static class SessionEndpoints
                 // Not just the latest events: a decision pinned a long time ago must still be listed (and unpinnable).
                 contextStore.EventsOfKinds(id, [FleetContextEventKind.Decision], 100, pinnedOnly: true)));
         });
-
-        app.MapGet("/api/contexts/{id}/events", (string id, int? limit, string? kind, long? afterEventId) =>
-        {
-            if (contextStore.GetContext(id) is null)
-            {
-                return Results.NotFound();
-            }
-
-            // kind may list several ("route,assistant-output"), so a caller can leave out the tool results that hold whole files.
-            if (afterEventId is >= 0)
-            {
-                IReadOnlyList<FleetContextEvent> events = contextStore.AllEvents(id, afterEventId.Value, Math.Clamp(limit ?? 1000, 1, 1000));
-                if (kind is { Length: > 0 })
-                {
-                    HashSet<string> kinds = kind.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                        .ToHashSet(StringComparer.OrdinalIgnoreCase);
-                    events = events.Where(contextEvent => kinds.Contains(contextEvent.Kind)).ToArray();
-                }
-                return Results.Json(events);
-            }
-
-            return Results.Json(kind is { Length: > 0 }
-                ? contextStore.EventsOfKinds(id, kind.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), limit ?? 100)
-                : contextStore.RecentEvents(id, limit ?? 100));
-        });
-
-        // What each agent actually received: the assembled blocks the router handed to a model, newest last.
-        app.MapGet("/api/contexts/{id}/deliveries", (string id, int? limit) =>
-            contextStore.GetContext(id) is null
-                ? Results.NotFound()
-                : Results.Json(contextStore.EventsOfKinds(id, [FleetContextEventKind.ContextAssembled], limit ?? 20)));
-
-        app.MapGet("/api/contexts/{id}/artifacts", (string id) =>
-            contextStore.GetContext(id) is null
-                ? Results.NotFound()
-                : Results.Json(contextStore.VerifyArtifacts(id)));
     }
+
+    // kind may list several ("route,assistant-output"), so a caller can leave out the tool results that hold whole files.
+    private static void MapContextEventsRoute(WebApplication app, FleetContextStore contextStore)
+    {
+        app.MapGet("/api/contexts/{id}/events", (string id, int? limit, string? kind, long? afterEventId) =>
+            contextStore.GetContext(id) is null
+                ? Results.NotFound()
+                : afterEventId is >= 0
+                    ? EventsAfter(contextStore, id, afterEventId.Value, limit, kind)
+                    : EventsLatest(contextStore, id, limit, kind));
+    }
+
+    private static IResult EventsAfter(FleetContextStore contextStore, string id, long afterEventId, int? limit, string? kind)
+    {
+        IReadOnlyList<FleetContextEvent> events = contextStore.AllEvents(id, afterEventId, Math.Clamp(limit ?? 1000, 1, 1000));
+        if (kind is not { Length: > 0 })
+        {
+            return Results.Json(events);
+        }
+
+        HashSet<string> kinds = SplitKinds(kind).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return Results.Json(events.Where(contextEvent => kinds.Contains(contextEvent.Kind)).ToArray());
+    }
+
+    private static IResult EventsLatest(FleetContextStore contextStore, string id, int? limit, string? kind) =>
+        Results.Json(kind is { Length: > 0 }
+            ? contextStore.EventsOfKinds(id, SplitKinds(kind), limit ?? 100)
+            : contextStore.RecentEvents(id, limit ?? 100));
+
+    private static string[] SplitKinds(string kinds) =>
+        kinds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     // Notes added to a chat: pinned decisions and constraints, answer feedback, pinning, and compacting old history.
     private static void MapAnnotationRoutes(WebApplication app, FleetContextStore contextStore)
