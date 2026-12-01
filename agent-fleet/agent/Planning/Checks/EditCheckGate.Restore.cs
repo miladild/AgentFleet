@@ -5,30 +5,32 @@ namespace AgentFleet;
 internal sealed partial class EditCheckGate
 {
     /// <summary>The edit that does not load is undone, and the file is exactly as it was before it.</summary>
-    private async Task<string> UndoAsync(string path, PendingEdit pending, Touched touched, string output, RoundScore score,
-        long milliseconds, RoundScore? scoreBeforeEdit, bool checkedBeforeEdit, CancellationToken cancellationToken)
+    private async Task<string> UndoAsync(CheckedEdit edit, RoundScore score, CancellationToken cancellationToken)
     {
+        string path = edit.Path;
+        PendingEdit pending = edit.Pending;
+        Touched touched = edit.Touched;
         try
         {
             await _files.WriteBytesAsync(path, pending.Previous, cancellationToken);
             touched.Current = pending.Previous;
-            _lastScore = scoreBeforeEdit;
-            _lastChecked = checkedBeforeEdit;
+            _lastScore = edit.ScoreBeforeEdit;
+            _lastChecked = edit.CheckedBeforeEdit;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             _failedWrites++;
             Disable($"could not undo an edit to {path}: {exception.Message}");
-            return $"Warning: the project no longer loads after this edit to {path}, and the edit could not be undone:\n{ProblemLines(output)}";
+            return $"Warning: the project no longer loads after this edit to {path}, and the edit could not be undone:\n{ProblemLines(edit.Output)}";
         }
 
-        _log($"edit {path}: {milliseconds} ms, loads no, best {Best(_best!.Score)}, refused and undone");
-        return $"Error: nothing was changed in {path}. After this edit the project no longer loads:\n{ProblemLines(output)}\n" +
+        _log($"edit {path}: {edit.Milliseconds} ms, loads no, best {Best(_best!.Score)}, refused and undone");
+        return $"Error: nothing was changed in {path}. After this edit the project no longer loads:\n{ProblemLines(edit.Output)}\n" +
                $"The file is exactly as it was before this edit. Fix the cause in your next edit.\n{SuffixLine(score, _best.Score, UndoneAction)}";
     }
 
     /// <summary>After too many edits that did not help, the files go back to the best state and the model is told which.</summary>
-    private async Task<string> RestoreAsync(string path, string toolReply, string output, RoundScore score, long milliseconds, CancellationToken cancellationToken)
+    private async Task<string> RestoreAsync(CheckedEdit edit, string toolReply, RoundScore score, CancellationToken cancellationToken)
     {
         int notHelped = _notImproving;
         _notImproving = 0;
@@ -42,14 +44,14 @@ internal sealed partial class EditCheckGate
         string files = putBack.Count == 0 ? "no file differed" : string.Join(", ", putBack);
         text.Append($"\nRestored: the last {notHelped} edits did not help. The files are back at the best state so far ({Now(_best.Score)}): {files}. ");
         text.Append("Read them again before you edit them.");
-        if (FirstFailureDetail(output) is { } detail)
+        if (FirstFailureDetail(edit.Output) is { } detail)
         {
             text.Append($"\nThe first failing test:\n{detail}");
         }
 
         text.Append($"\n{SuffixLine(score, _best.Score, RestoredAction)}");
         _log(
-            $"edit {path}: {milliseconds} ms, loads {Yes(score)}, {score.Failures} failing, best {Best(_best.Score)}, restored {putBack.Count} file(s)" +
+            $"edit {edit.Path}: {edit.Milliseconds} ms, loads {Yes(score)}, {score.Failures} failing, best {Best(_best.Score)}, restored {putBack.Count} file(s)" +
             (_stopRequested ? ", stop: stalled" : string.Empty));
         return text.ToString();
     }

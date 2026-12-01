@@ -153,8 +153,7 @@ internal sealed partial class EditCheckGate
             {
                 _refusals[edit.Pending.Key] = refusals + 1;
                 _refused++;
-                return await UndoAsync(edit.Path, edit.Pending, edit.Touched, edit.Output, score, edit.Milliseconds,
-                    edit.ScoreBeforeEdit, edit.CheckedBeforeEdit, cancellationToken);
+                return await UndoAsync(edit, score, cancellationToken);
             }
 
             warning = $"Warning: the project no longer loads after this edit to {edit.Path}. The edit is kept, so fix the cause in your next edit:\n{ProblemLines(edit.Output)}";
@@ -171,7 +170,7 @@ internal sealed partial class EditCheckGate
         _notImproving++;
         if (_notImproving > _settings.Patience)
         {
-            return await RestoreAsync(edit.Path, toolReply, edit.Output, score, edit.Milliseconds, cancellationToken);
+            return await RestoreAsync(edit, toolReply, score, cancellationToken);
         }
 
         _log($"edit {edit.Path}: {edit.Milliseconds} ms, loads {Yes(score)}, {score.Failures} failing, best {Best(_best.Score)}, kept, not an improvement");
