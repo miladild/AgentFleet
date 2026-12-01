@@ -643,4 +643,38 @@ public sealed partial class PlanNoChangeTests
         Assert.Contains("were created and are not part of this step: scratch.js", agent.Sessions[0].Messages[1].Text, StringComparison.Ordinal);
         Assert.Contains("these lines print debugging output: app.js:2", agent.Sessions[0].Messages[2].Text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task After_a_user_retry_attempt_one_gets_the_debug_round_again()
+    {
+        WriteProjectFile("app.js", "const x = 1;\n");
+        PlanRecord plan = OneStepPlan(StepListing("edit app", "app.js"));
+        int call = 0;
+        var agent = new FakeStepAgent((_, _, _) =>
+        {
+            call++;
+            WriteProjectFile("app.js", call % 2 == 1
+                ? $"const x = {call};\nconsole.log(\"DEBUG: x\", x);\n"
+                : $"const x = {call};\n");
+            return Task.FromResult("Changed app.");
+        });
+
+        await RepairRunner(agent, _ => Pass("check")).RunPlanAsync(plan.Id, default);
+        Assert.Equal(1, DebugRounds(plan.Id));
+
+        Store.Update(plan.Id, current => current with
+        {
+            Status = PlanStatus.Blocked,
+            Steps = current.Steps.Select(step => step with { Status = StepStatus.Failed }).ToList()
+        });
+        Store.RetryStep(plan.Id, 1);
+        Store.Approve(plan.Id);
+
+        await RepairRunner(agent, _ => Pass("check")).RunPlanAsync(plan.Id, default);
+
+        PlanRecord after = Store.Get(plan.Id)!;
+        Assert.Equal(PlanStatus.Done, after.Status);
+        Assert.Equal(4, agent.Calls.Count);
+        Assert.Equal(2, DebugRounds(plan.Id));
+    }
 }

@@ -123,7 +123,10 @@ internal sealed partial class FleetPlanStore
     public int CountWaitingEvents(string planId, int stepId) =>
         StepEventsSinceRetry(planId, stepId).Count(runEvent => runEvent.StepId == stepId && runEvent.Kind == RunEventKind.Waiting);
 
-    /// <summary>Whether the one extra round of this kind already ran for the step in this attempt, from the plan as it is stored now.</summary>
+    /// <summary>
+    /// Whether the one extra round of this kind already ran for the step in this attempt since the step's last fresh start, from the
+    /// plan as it is stored now. An attempt number is only unique between fresh starts, so an earlier attempt with the same number does not count.
+    /// </summary>
     public bool RoundWritten(string planId, int stepId, int attempt, string kind) =>
-        (Get(planId)?.Events ?? []).Any(runEvent => runEvent.Kind == kind && runEvent.StepId == stepId && runEvent.Attempt == attempt);
+        StepEventsSinceRetry(planId, stepId).Any(runEvent => runEvent.Kind == kind && runEvent.Attempt == attempt);
 }

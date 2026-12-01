@@ -87,7 +87,10 @@ internal sealed partial class StepAcceptance
     /// <summary>The run-log kind of a step taken with listed files untouched once its send-backs ran out (HarnessOptions.UntouchedSendBacks).</summary>
     private const string UntouchedAcceptedKind = "untouched-files-accepted";
 
-    /// <summary>How many times the step was sent back for still-untouched listed files since it was last retried by hand.</summary>
+    /// <summary>
+    /// How many times the step was sent back for still-untouched listed files since its last fresh start: a retry by hand, an automatic
+    /// retry, or approving a blocked plan again.
+    /// </summary>
     private int UntouchedSendBacksGiven(PlanRecord plan, PlanStep step) =>
         _store.StepEventsSinceRetry(plan.Id, step.Id).Count(runEvent => runEvent.Kind == UntouchedSentBackKind);
 

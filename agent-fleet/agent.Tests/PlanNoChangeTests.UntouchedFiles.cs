@@ -131,10 +131,27 @@ public sealed partial class PlanNoChangeTests
         Assert.NotEqual(PlanStatus.Done, after.Status);
         Assert.NotEqual(StepStatus.Done, after.Steps[0].Status);
 
-        // The extra round is given once per attempt, and each attempt is a new conversation, so one round per attempt is the most.
-        int[] extraRoundAttempts = (after.Events ?? []).Where(runEvent => runEvent.Kind == UntouchedKind).Select(runEvent => runEvent.Attempt ?? 0).ToArray();
-        Assert.NotEmpty(extraRoundAttempts);
-        Assert.Equal(extraRoundAttempts.Length, extraRoundAttempts.Distinct().Count());
+        // The extra round is given once per attempt since the step's last fresh start, and each attempt is a new conversation, so one
+        // round per attempt is the most. A retry (here an automatic one) starts the attempts again, so their numbers repeat after it.
+        var roundAttempts = new HashSet<int>();
+        int rounds = 0;
+        foreach (PlanRunEvent runEvent in after.Events ?? [])
+        {
+            if (runEvent.Kind == RunEventKind.StepRetried)
+            {
+                roundAttempts.Clear();
+            }
+
+            if (runEvent.Kind != UntouchedKind)
+            {
+                continue;
+            }
+
+            rounds++;
+            Assert.True(roundAttempts.Add(runEvent.Attempt ?? 0), $"a second extra round in attempt {runEvent.Attempt} of one fresh start");
+        }
+
+        Assert.NotEqual(0, rounds);
         Assert.DoesNotContain(after.Events ?? [], runEvent => runEvent.Kind == RunEventKind.StepDone);
         Assert.Contains(after.Events ?? [], runEvent =>
             runEvent.Detail.Contains("still unchanged after one more round: b.txt", StringComparison.Ordinal));
