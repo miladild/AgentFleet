@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 
 namespace AgentFleet;
@@ -107,13 +106,7 @@ internal sealed class WeeklyFitProbeService : BackgroundService
             return;
         }
 
-        // FitProbeService refuses a measurement during a plan as well. Checking here first means no machine is contacted meanwhile.
-        if (_plans.List().Any(plan => plan.Status is PlanStatus.Running or PlanStatus.Approved))
-        {
-            return;
-        }
-
-        if (_fitProbes.List().Any(job => job.State == "running"))
+        if (IsPlanOrMeasurementBusy())
         {
             return;
         }
@@ -134,19 +127,33 @@ internal sealed class WeeklyFitProbeService : BackgroundService
                 return;
             }
 
-            lock (_gate)
+            if (TryStartMeasurement(node))
             {
-                FitProbeStartResult result = _fitProbes.Start(node.Name, force: true);
-                if (result.Job is null)
-                {
-                    _logger.LogDebug("The weekly fit measurement of {Node} waits: {Reason}", node.Name, result.Reason);
-                    continue;
-                }
-
-                _weeklyJobs.Add(result.Job.Id);
-                _logger.LogInformation("The weekly fit measurement of {Node} started.", node.Name);
                 return;
             }
+        }
+    }
+
+    // FitProbeService refuses a measurement during a plan as well. Checking here first means no machine is contacted meanwhile.
+    private bool IsPlanOrMeasurementBusy() =>
+        _plans.List().Any(plan => plan.Status is PlanStatus.Running or PlanStatus.Approved) ||
+        _fitProbes.List().Any(job => job.State == "running");
+
+    // Returns false when the machine's measurement waits, so the next machine is tried.
+    private bool TryStartMeasurement(FleetNodeDefinition node)
+    {
+        lock (_gate)
+        {
+            FitProbeStartResult result = _fitProbes.Start(node.Name, force: true);
+            if (result.Job is null)
+            {
+                _logger.LogDebug("The weekly fit measurement of {Node} waits: {Reason}", node.Name, result.Reason);
+                return false;
+            }
+
+            _weeklyJobs.Add(result.Job.Id);
+            _logger.LogInformation("The weekly fit measurement of {Node} started.", node.Name);
+            return true;
         }
     }
 
@@ -378,135 +385,5 @@ internal sealed class WeeklyFitProbeService : BackgroundService
         public DateTimeOffset? LastRunUtc { get; set; }
 
         public Dictionary<string, WeeklyFitRegression> Regressions { get; set; } = new(StringComparer.Ordinal);
-    }
-}
-
-/// <summary>
-/// The weekly window in the machine's local time. It opens on the configured day at the configured hour and stays open for
-/// the configured number of hours, so it can run past midnight or on into the next week.
-/// </summary>
-internal static class WeeklyFitWindow
-{
-    /// <summary>When the window last opened, at or before the given local time.</summary>
-    public static DateTime OpenedAt(DateTime local, FleetWeeklyProbeConfig settings)
-    {
-        int daysBack = ((int)local.DayOfWeek - (int)DayOf(settings) + 7) % 7;
-        DateTime opened = local.Date.AddDays(-daysBack).AddHours(settings.StartHour);
-        return opened <= local ? opened : opened.AddDays(-7);
-    }
-
-    public static bool IsOpen(DateTime local, FleetWeeklyProbeConfig settings) =>
-        local < OpenedAt(local, settings).AddHours(settings.Hours);
-
-    /// <summary>When the window opens next. Always later than the given local time.</summary>
-    public static DateTime NextOpening(DateTime local, FleetWeeklyProbeConfig settings) => OpenedAt(local, settings).AddDays(7);
-
-    private static DayOfWeek DayOf(FleetWeeklyProbeConfig settings) =>
-        FleetWeeklyProbeConfig.ParseDay(settings.DayOfWeek) ?? DayOfWeek.Sunday;
-}
-
-/// <summary>
-/// How a weekly measurement compares with the previous measurement of the same machine and model. A regression is one of:
-/// the recommended context went down by at least one size either run probed, the model no longer fully fits on the
-/// graphics card, or the speed at one size fell by more than a quarter.
-/// </summary>
-internal static class WeeklyFitRegressions
-{
-    /// <summary>A speed that falls by more than this share, at the same context size, is a regression.</summary>
-    public const double MaximumSpeedDrop = 0.25;
-
-    /// <summary>A run can be compared only when it measured at least one speed.</summary>
-    public static bool CanCompare(IReadOnlyList<FitPoint> points) => points.Any(IsMeasuredSpeed);
-
-    /// <summary>The ways the current run is worse than the previous one. Empty when it is not worse.</summary>
-    public static IReadOnlyList<string> Find(IReadOnlyList<FitPoint> previous, IReadOnlyList<FitPoint> current, FitThresholds thresholds)
-    {
-        FitRecommendation before = FitProbe.Recommend(previous, thresholds);
-        FitRecommendation now = FitProbe.Recommend(current, thresholds);
-        var reasons = new List<string>();
-
-        if (before.Context is int earlier)
-        {
-            int[] sizes = previous.Concat(current).Select(point => point.Context).Distinct().Order().ToArray();
-            int earlierPlace = Array.IndexOf(sizes, earlier);
-            int laterPlace = now.Context is int later ? Array.IndexOf(sizes, later) : -1;
-            if (laterPlace < earlierPlace)
-            {
-                reasons.Add(now.Context is int lowered
-                    ? $"the recommended context went from {earlier} to {lowered}"
-                    : $"no context size is recommended any more (it was {earlier})");
-            }
-        }
-
-        if (before.Context is not null && !before.DoesNotFullyFit && now.DoesNotFullyFit)
-        {
-            reasons.Add("the model no longer fully fits on the graphics card");
-        }
-
-        string? drop = SpeedDrop(previous, current);
-        if (drop is not null)
-        {
-            reasons.Add(drop);
-        }
-
-        return reasons;
-    }
-
-    // Reports the largest fall, when one size lost more than MaximumSpeedDrop of its speed.
-    private static string? SpeedDrop(IReadOnlyList<FitPoint> previous, IReadOnlyList<FitPoint> current)
-    {
-        FitPoint? worstEarlier = null;
-        FitPoint? worstLater = null;
-        foreach (FitPoint earlier in previous.Where(IsMeasuredSpeed))
-        {
-            FitPoint? later = current.FirstOrDefault(point => point.Context == earlier.Context && IsMeasuredSpeed(point));
-            if (later is null || later.TokensPerSecond!.Value >= earlier.TokensPerSecond!.Value * (1 - MaximumSpeedDrop))
-            {
-                continue;
-            }
-
-            if (worstLater is null ||
-                later.TokensPerSecond!.Value / earlier.TokensPerSecond!.Value <
-                worstLater.TokensPerSecond!.Value / worstEarlier!.TokensPerSecond!.Value)
-            {
-                worstEarlier = earlier;
-                worstLater = later;
-            }
-        }
-
-        if (worstEarlier is null || worstLater is null)
-        {
-            return null;
-        }
-
-        double was = worstEarlier.TokensPerSecond!.Value;
-        double nowSpeed = worstLater.TokensPerSecond!.Value;
-        string percent = Math.Round((1 - nowSpeed / was) * 100).ToString("0", CultureInfo.InvariantCulture);
-        return $"speed at {worstLater.Context} went from {was.ToString("0.0", CultureInfo.InvariantCulture)} to " +
-               $"{nowSpeed.ToString("0.0", CultureInfo.InvariantCulture)} tokens per second (down {percent} percent)";
-    }
-
-    private static bool IsMeasuredSpeed(FitPoint point) => point.Status == FitStatus.Ok && point.TokensPerSecond is not null;
-}
-
-/// <summary>The Setup line for the weekly measurement: a warning for a regression, ok when the last run found none.</summary>
-internal static class WeeklyFitCheck
-{
-    public static SetupCheck Build(IReadOnlyList<WeeklyFitNodeStatus> nodes, DateTimeOffset? lastRunUtc)
-    {
-        string[] regressed = nodes
-            .Where(node => node.Regression is not null)
-            .Select(node => $"{node.Name} ({node.Model}): {node.Regression!.Summary}. Speed only, not coding skill.")
-            .ToArray();
-        if (regressed.Length > 0)
-        {
-            return new SetupCheck("weekly-fit", "machines", FleetSetupService.Warn, "Weekly fit measurement", string.Join(" ", regressed));
-        }
-
-        return lastRunUtc is { } last
-            ? new SetupCheck("weekly-fit", "machines", FleetSetupService.Ok, "Weekly fit measurement",
-                $"No regression in the last weekly measurement ({last:yyyy-MM-dd} UTC).")
-            : new SetupCheck("weekly-fit", "machines", FleetSetupService.Info, "Weekly fit measurement",
-                "No weekly measurement has run yet.");
     }
 }

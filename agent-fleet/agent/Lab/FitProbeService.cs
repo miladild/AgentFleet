@@ -63,27 +63,12 @@ internal sealed partial class FitProbeService
             return Refused("That machine is not in the saved settings.");
         }
 
-        if (string.Equals(node.Api, "openai", StringComparison.OrdinalIgnoreCase))
+        if (RefusalBeforeStart(node, confirmHub) is { } refusal)
         {
-            return Refused("This machine uses a compatible API, so context fit cannot be measured here.");
-        }
-
-        if (node.Vision)
-        {
-            return Refused("This vision machine is not available for a context-fit measurement.");
+            return refusal;
         }
 
         Uri root = node.OllamaRoot;
-        if (OllamaAddress.IsThisMachine(root) && !confirmHub)
-        {
-            return RefusedForConfirmation("Measuring this computer needs confirmation.");
-        }
-
-        if (_plans.List().Any(plan => plan.Status is PlanStatus.Running or PlanStatus.Approved))
-        {
-            return Refused("A plan is running or approved. Wait until it has finished before measuring.");
-        }
-
         string address = NormalizeAddress(root);
         lock (_gate)
         {
@@ -100,6 +85,32 @@ internal sealed partial class FitProbeService
             _ = Task.Run(() => RunAsync(job));
             return new FitProbeStartResult(job.Snapshot(), null);
         }
+    }
+
+    // Why a machine cannot be measured right now, or null when nothing refuses it.
+    private FitProbeStartResult? RefusalBeforeStart(FleetNodeDefinition node, bool confirmHub)
+    {
+        if (string.Equals(node.Api, "openai", StringComparison.OrdinalIgnoreCase))
+        {
+            return Refused("This machine uses a compatible API, so context fit cannot be measured here.");
+        }
+
+        if (node.Vision)
+        {
+            return Refused("This vision machine is not available for a context-fit measurement.");
+        }
+
+        if (OllamaAddress.IsThisMachine(node.OllamaRoot) && !confirmHub)
+        {
+            return RefusedForConfirmation("Measuring this computer needs confirmation.");
+        }
+
+        if (_plans.List().Any(plan => plan.Status is PlanStatus.Running or PlanStatus.Approved))
+        {
+            return Refused("A plan is running or approved. Wait until it has finished before measuring.");
+        }
+
+        return null;
     }
 
     public IReadOnlyList<FitProbeJobSnapshot> List()
@@ -137,6 +148,29 @@ internal sealed partial class FitProbeService
         }
     }
 
+    // Why the newest stored result no longer describes the machine, or null when it still does. Asks the machine only
+    // when the model name matches, since a different model is stale already.
+    private async Task<string?> StaleReasonAsync(FleetNodeDefinition node, FitProbeHistoryEntry newest, CancellationToken cancellationToken)
+    {
+        if (!string.Equals(node.Model, newest.Model, StringComparison.Ordinal))
+        {
+            return "The model changed since this was measured.";
+        }
+
+        ModelIdentity identity = await ReadIdentityAsync(_clients.CreateClient(FleetHealthMonitor.HttpClientName), node.OllamaRoot, node.Model, cancellationToken);
+        if (newest.Digest is not null && identity.Digest is not null && !string.Equals(newest.Digest, identity.Digest, StringComparison.Ordinal))
+        {
+            return "The model data changed since this was measured.";
+        }
+
+        if (newest.Version is not null && identity.Version is not null && !string.Equals(newest.Version, identity.Version, StringComparison.Ordinal))
+        {
+            return "The server was updated since this was measured.";
+        }
+
+        return null;
+    }
+
     public async Task<FitProbeLatestResult?> LatestAsync(string? requestedNode, CancellationToken cancellationToken)
     {
         string name = requestedNode?.Trim() ?? string.Empty;
@@ -155,25 +189,7 @@ internal sealed partial class FitProbeService
             .Where(entry => entry.JobId == newest.JobId)
             .OrderBy(entry => entry.Context)
             .ToArray();
-        string? staleReason = null;
-        if (!string.Equals(node.Model, newest.Model, StringComparison.Ordinal))
-        {
-            staleReason = "The model changed since this was measured.";
-        }
-        else
-        {
-            Uri root = node.OllamaRoot;
-            (string? digest, string? version) = await ReadIdentityAsync(_clients.CreateClient(FleetHealthMonitor.HttpClientName), root, node.Model, cancellationToken);
-            if (newest.Digest is not null && digest is not null && !string.Equals(newest.Digest, digest, StringComparison.Ordinal))
-            {
-                staleReason = "The model data changed since this was measured.";
-            }
-            else if (newest.Version is not null && version is not null && !string.Equals(newest.Version, version, StringComparison.Ordinal))
-            {
-                staleReason = "The server was updated since this was measured.";
-            }
-        }
-
+        string? staleReason = await StaleReasonAsync(node, newest, cancellationToken);
         FitPoint[] points = run.Select(ToPoint).ToArray();
         FitThresholds thresholds = Thresholds();
         return new FitProbeLatestResult(

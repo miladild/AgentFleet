@@ -5,6 +5,11 @@ namespace AgentFleet;
 // The probe run itself: reading the model's largest context and identity, sizing each candidate context, and deciding whether a stored result is still fresh.
 internal sealed partial class FitProbeService
 {
+    private const string JobLimitReason = "The measurement reached its 20 minute limit.";
+
+    // What the server reports as the model's identity. A stored result is reused only while both parts still match.
+    private sealed record ModelIdentity(string? Digest, string? Version);
+
     private async Task RunAsync(Job job)
     {
         string finalState = "complete";
@@ -17,16 +22,13 @@ internal sealed partial class FitProbeService
         client.Timeout = Timeout.InfiniteTimeSpan;
         try
         {
-            (string? digest, string? version) = await ReadIdentityAsync(client, job.Root, job.Model, work.Token);
+            ModelIdentity identity = await ReadIdentityAsync(client, job.Root, job.Model, work.Token);
             int? maximum = await ReadModelMaximumAsync(client, job.Root, job.Model, work.Token);
             int[] contexts = CandidateContexts.Where(context => maximum is null || context <= maximum.Value).ToArray();
             _measuringMachines.Begin(job.Root);
             measuring = true;
             FitProbe probe = new(client);
-            FitProbeHistoryEntry[] history = ReadHistory()
-                .Where(entry => entry.Node == job.Node && entry.Model == job.Model)
-                .ToArray();
-            await MeasureContextsAsync(job, probe, history, contexts, digest, version, work.Token);
+            await MeasureContextsAsync(job, probe, contexts, identity, work.Token);
         }
         catch (OperationCanceledException)
         {
@@ -46,27 +48,36 @@ internal sealed partial class FitProbeService
                 _measuringMachines.End(job.Root);
             }
 
-            if (job.CancelReason is { } reason)
-            {
-                finalState = "cancelled";
-                finalReason = reason;
-            }
-            else if (jobLimit.IsCancellationRequested && finalState == "complete")
-            {
-                finalState = "incomplete";
-                finalReason = "The measurement reached its 20 minute limit.";
-            }
-
+            (finalState, finalReason) = StopReasonFor(job, jobLimit, finalState, finalReason);
             job.Finish(finalState, finalReason);
             DeleteJobMarker(job.Id);
             ReleaseRun(job);
         }
     }
 
-    // Measures each candidate size in order, or reuses the stored result for a size whose model is unchanged.
-    private async Task MeasureContextsAsync(Job job, FitProbe probe, FitProbeHistoryEntry[] history, int[] contexts,
-        string? digest, string? version, CancellationToken workToken)
+    // A stop the user asked for wins over whatever state the run reached. Reaching the job limit before a complete run
+    // marks it incomplete, so a run cut short is never recorded as complete.
+    private static (string State, string? Reason) StopReasonFor(Job job, CancellationTokenSource jobLimit, string state, string? reason)
     {
+        if (job.CancelReason is { } cancelReason)
+        {
+            return ("cancelled", cancelReason);
+        }
+
+        if (jobLimit.IsCancellationRequested && state == "complete")
+        {
+            return ("incomplete", JobLimitReason);
+        }
+
+        return (state, reason);
+    }
+
+    // Measures each candidate size in order, or reuses the stored result for a size whose model is unchanged.
+    private async Task MeasureContextsAsync(Job job, FitProbe probe, int[] contexts, ModelIdentity identity, CancellationToken workToken)
+    {
+        FitProbeHistoryEntry[] history = ReadHistory()
+            .Where(entry => entry.Node == job.Node && entry.Model == job.Model)
+            .ToArray();
         foreach (int context in contexts)
         {
             workToken.ThrowIfCancellationRequested();
@@ -75,18 +86,18 @@ internal sealed partial class FitProbeService
                 .Where(entry => entry.Context == context)
                 .OrderByDescending(entry => entry.WhenUtc)
                 .FirstOrDefault();
-            if (!job.Force && IsFresh(previous, digest, version))
+            if (!job.Force && IsFresh(previous, identity))
             {
                 job.AddResult(ToResult(previous!) with { Reused = true });
                 continue;
             }
 
-            await MeasureContextAsync(job, probe, context, digest, version, workToken);
+            await MeasureContextAsync(job, probe, context, identity, workToken);
         }
     }
 
     // Measures one size under its own time limit, then records the result for the job and the stored history.
-    private async Task MeasureContextAsync(Job job, FitProbe probe, int context, string? digest, string? version, CancellationToken workToken)
+    private async Task MeasureContextAsync(Job job, FitProbe probe, int context, ModelIdentity identity, CancellationToken workToken)
     {
         using CancellationTokenSource sizeLimit = CancellationTokenSource.CreateLinkedTokenSource(workToken);
         sizeLimit.CancelAfter(_sizeCap);
@@ -106,8 +117,8 @@ internal sealed partial class FitProbeService
             HostPort(job.Root),
             job.Node,
             job.Model,
-            digest,
-            version,
+            identity.Digest,
+            identity.Version,
             context,
             StatusName(point.Status),
             point.GpuShare,
@@ -128,7 +139,7 @@ internal sealed partial class FitProbeService
 
         if (jobLimit.IsCancellationRequested)
         {
-            return ("incomplete", "The measurement reached its 20 minute limit.");
+            return ("incomplete", JobLimitReason);
         }
 
         return ("cancelled", "The measurement was stopped.");
@@ -170,7 +181,7 @@ internal sealed partial class FitProbeService
         }
     }
 
-    private async Task<(string? Digest, string? Version)> ReadIdentityAsync(HttpClient client, Uri root, string model, CancellationToken cancellationToken)
+    private async Task<ModelIdentity> ReadIdentityAsync(HttpClient client, Uri root, string model, CancellationToken cancellationToken)
     {
         string? digest = null;
         string? version = null;
@@ -182,22 +193,7 @@ internal sealed partial class FitProbeService
             if (response.IsSuccessStatusCode)
             {
                 using JsonDocument tags = JsonDocument.Parse(await response.Content.ReadAsStringAsync(timeout.Token));
-                if (tags.RootElement.TryGetProperty("models", out JsonElement models) && models.ValueKind == JsonValueKind.Array)
-                {
-                    string expected = NormalizeModel(model);
-                    foreach (JsonElement item in models.EnumerateArray())
-                    {
-                        string? name = item.TryGetProperty("name", out JsonElement nameValue) && nameValue.ValueKind == JsonValueKind.String
-                            ? nameValue.GetString()
-                            : null;
-                        if (name is not null && string.Equals(NormalizeModel(name), expected, StringComparison.OrdinalIgnoreCase) &&
-                            item.TryGetProperty("digest", out JsonElement digestValue) && digestValue.ValueKind == JsonValueKind.String)
-                        {
-                            digest = digestValue.GetString();
-                            break;
-                        }
-                    }
-                }
+                digest = DigestOf(tags.RootElement, model);
             }
         }
         catch (Exception exception) when (exception is HttpRequestException or JsonException or OperationCanceledException && !cancellationToken.IsCancellationRequested)
@@ -220,13 +216,37 @@ internal sealed partial class FitProbeService
         }
 
         if (cancellationToken.IsCancellationRequested) cancellationToken.ThrowIfCancellationRequested();
-        return (digest, version);
+        return new ModelIdentity(digest, version);
     }
 
-    private bool IsFresh(FitProbeHistoryEntry? previous, string? digest, string? version) =>
-        previous is not null && digest is not null && version is not null &&
-        string.Equals(previous.Digest, digest, StringComparison.Ordinal) &&
-        string.Equals(previous.Version, version, StringComparison.Ordinal);
+    // The digest of the first listed model whose name means the same model, or null when Ollama lists none with one.
+    private static string? DigestOf(JsonElement tags, string model)
+    {
+        if (!tags.TryGetProperty("models", out JsonElement models) || models.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        string expected = NormalizeModel(model);
+        foreach (JsonElement item in models.EnumerateArray())
+        {
+            string? name = item.TryGetProperty("name", out JsonElement nameValue) && nameValue.ValueKind == JsonValueKind.String
+                ? nameValue.GetString()
+                : null;
+            if (name is not null && string.Equals(NormalizeModel(name), expected, StringComparison.OrdinalIgnoreCase) &&
+                item.TryGetProperty("digest", out JsonElement digestValue) && digestValue.ValueKind == JsonValueKind.String)
+            {
+                return digestValue.GetString();
+            }
+        }
+
+        return null;
+    }
+
+    private static bool IsFresh(FitProbeHistoryEntry? previous, ModelIdentity identity) =>
+        previous is not null && identity.Digest is not null && identity.Version is not null &&
+        string.Equals(previous.Digest, identity.Digest, StringComparison.Ordinal) &&
+        string.Equals(previous.Version, identity.Version, StringComparison.Ordinal);
 
     internal FitThresholds Thresholds()
     {

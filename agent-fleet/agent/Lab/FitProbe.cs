@@ -22,7 +22,6 @@ internal sealed record FitPoint(
     double? LoadSeconds,
     string? Detail);
 
-/// <summary>How much speed and graphics-memory fit a recommendation asks for.</summary>
 /// <summary>
 /// How much speed and graphics-memory fit a recommendation asks for. A model that already spills to the processor
 /// at the smallest size is held to the stricter <see cref="ConstrainedSpeedFraction"/>, because each larger size
@@ -96,6 +95,15 @@ internal sealed class FitProbe(HttpClient client)
                             (doesNotFullyFit || point.GpuShare is null || point.GpuShare >= thresholds.FullFitShare))
             .MaxBy(point => point.Context) ?? baseline;
 
+        return new FitRecommendation(
+            largest.Context,
+            doesNotFullyFit,
+            DescribeRecommendation(baseline, largest, fraction, doesNotFullyFit));
+    }
+
+    // Says in plain words which size was chosen, the speed it keeps, and whether the model fits on the card.
+    private static string DescribeRecommendation(FitPoint baseline, FitPoint largest, double fraction, bool doesNotFullyFit)
+    {
         string percent = Math.Round(fraction * 100).ToString("0", System.Globalization.CultureInfo.InvariantCulture);
         string reason =
             $"{largest.Context} keeps at least {percent}% of the speed at the smallest size measured ({baseline.Context})";
@@ -106,71 +114,90 @@ internal sealed class FitProbe(HttpClient client)
         }
 
         reason += " Speed only, not coding skill.";
-        return new FitRecommendation(largest.Context, doesNotFullyFit, reason);
+        return reason;
     }
 
     private async Task<FitPoint> MeasureOnceAsync(Uri root, string model, int context, CancellationToken cancellationToken)
+    {
+        await TryUnloadBeforeMeasureAsync(root, model, cancellationToken);
+        await WaitUntilUnloadedAsync(root, model, cancellationToken);
+        try
+        {
+            return await RequestMeasurementAsync(root, model, context, cancellationToken);
+        }
+        catch (Exception exception) when (IsFailure(exception, cancellationToken))
+        {
+            // A timeout or a broken reply is a measurement error, not a crash of the whole probe.
+            return Failed(context, exception is JsonException ? "reply was not JSON" : exception is TaskCanceledException ? "timed out" : Shorten(exception.Message));
+        }
+    }
+
+    private async Task TryUnloadBeforeMeasureAsync(Uri root, string model, CancellationToken cancellationToken)
     {
         try
         {
             await UnloadAsync(root, model, cancellationToken);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        catch (Exception exception) when (IsFailure(exception, cancellationToken))
         {
             // A failed unload is not fatal: the measurement still runs and reports what it sees.
         }
+    }
 
-        await WaitUntilUnloadedAsync(root, model, cancellationToken);
-
-        try
+    // Sends the short test prompt and turns the reply into a point. Ollama refusing for lack of memory means the size
+    // does not fit; any other refusal is a measurement error.
+    private async Task<FitPoint> RequestMeasurementAsync(Uri root, string model, int context, CancellationToken cancellationToken)
+    {
+        using HttpRequestMessage chat = BuildChatRequest(root, model, context);
+        using HttpResponseMessage response = await client.SendAsync(chat, cancellationToken);
+        string body = await response.Content.ReadAsStringAsync(cancellationToken);
+        if (!response.IsSuccessStatusCode)
         {
-            string nonce = Guid.NewGuid().ToString("D");
-            using HttpRequestMessage chat = new(HttpMethod.Post, new Uri(root, "api/chat"))
+            if (body.Contains("memory", StringComparison.OrdinalIgnoreCase))
             {
-                Content = JsonContent.Create(new
-                {
-                    model,
-                    messages = new[]
-                    {
-                        new { role = "user", content = $"Ref {nonce}. Count from 1 to 60 separated by commas and write nothing else." }
-                    },
-                    stream = false,
-                    think = false,
-                    keep_alive = "1m",
-                    options = new { num_ctx = context, num_predict = 64 }
-                })
-            };
-
-            using HttpResponseMessage response = await client.SendAsync(chat, cancellationToken);
-            string body = await response.Content.ReadAsStringAsync(cancellationToken);
-            if (!response.IsSuccessStatusCode)
-            {
-                if (body.Contains("memory", StringComparison.OrdinalIgnoreCase))
-                {
-                    return new FitPoint(context, FitStatus.DoesNotFit, null, null, null, Shorten(body));
-                }
-
-                return Failed(context, $"HTTP {(int)response.StatusCode}");
+                return new FitPoint(context, FitStatus.DoesNotFit, null, null, null, Shorten(body));
             }
 
-            using JsonDocument reply = JsonDocument.Parse(body);
-            long? evalCount = ReadLong(reply.RootElement, "eval_count");
-            long? evalDuration = ReadLong(reply.RootElement, "eval_duration");
-            long? loadDuration = ReadLong(reply.RootElement, "load_duration");
-
-            double? tokensPerSecond = evalCount is > 0 && evalDuration is > 0
-                ? evalCount.Value / (evalDuration.Value / 1e9)
-                : null;
-            double? loadSeconds = loadDuration is long load ? load / 1e9 : null;
-
-            double? gpuShare = await MeasureGpuShareAsync(root, model, cancellationToken);
-            return new FitPoint(context, FitStatus.Ok, gpuShare, tokensPerSecond, loadSeconds, null);
+            return Failed(context, $"HTTP {(int)response.StatusCode}");
         }
-        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+
+        using JsonDocument reply = JsonDocument.Parse(body);
+        (double? tokensPerSecond, double? loadSeconds) = ReadSpeed(reply.RootElement);
+        double? gpuShare = await MeasureGpuShareAsync(root, model, cancellationToken);
+        return new FitPoint(context, FitStatus.Ok, gpuShare, tokensPerSecond, loadSeconds, null);
+    }
+
+    private static HttpRequestMessage BuildChatRequest(Uri root, string model, int context)
+    {
+        string nonce = Guid.NewGuid().ToString("D");
+        return new HttpRequestMessage(HttpMethod.Post, new Uri(root, "api/chat"))
         {
-            // A timeout or a broken reply is a measurement error, not a crash of the whole probe.
-            return Failed(context, exception is JsonException ? "reply was not JSON" : exception is TaskCanceledException ? "timed out" : Shorten(exception.Message));
-        }
+            Content = JsonContent.Create(new
+            {
+                model,
+                messages = new[]
+                {
+                    new { role = "user", content = $"Ref {nonce}. Count from 1 to 60 separated by commas and write nothing else." }
+                },
+                stream = false,
+                think = false,
+                keep_alive = "1m",
+                options = new { num_ctx = context, num_predict = 64 }
+            })
+        };
+    }
+
+    private static (double? TokensPerSecond, double? LoadSeconds) ReadSpeed(JsonElement reply)
+    {
+        long? evalCount = ReadLong(reply, "eval_count");
+        long? evalDuration = ReadLong(reply, "eval_duration");
+        long? loadDuration = ReadLong(reply, "load_duration");
+
+        double? tokensPerSecond = evalCount is > 0 && evalDuration is > 0
+            ? evalCount.Value / (evalDuration.Value / 1e9)
+            : null;
+        double? loadSeconds = loadDuration is long load ? load / 1e9 : null;
+        return (tokensPerSecond, loadSeconds);
     }
 
     private async Task<double?> MeasureGpuShareAsync(Uri root, string model, CancellationToken cancellationToken)
@@ -185,7 +212,7 @@ internal sealed class FitProbe(HttpClient client)
 
             return Math.Clamp((double)listed.SizeVram / listed.Size, 0, 1);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        catch (Exception exception) when (IsFailure(exception, cancellationToken))
         {
             return null;
         }
@@ -264,7 +291,7 @@ internal sealed class FitProbe(HttpClient client)
 
             return new LoadedState(false, 0, 0);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        catch (Exception exception) when (IsFailure(exception, cancellationToken))
         {
             return null;
         }
@@ -292,11 +319,15 @@ internal sealed class FitProbe(HttpClient client)
                 ? models.GetArrayLength() > 0
                 : null;
         }
-        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        catch (Exception exception) when (IsFailure(exception, cancellationToken))
         {
             return null;
         }
     }
+
+    // Cancellation ends the work quietly; any other exception is a failure the caller reports or records.
+    private static bool IsFailure(Exception exception, CancellationToken cancellationToken) =>
+        exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested;
 
     private static FitPoint Failed(int context, string detail) => new(context, FitStatus.Error, null, null, null, Shorten(detail));
 

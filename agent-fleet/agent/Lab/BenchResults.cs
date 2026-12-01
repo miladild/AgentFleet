@@ -4,55 +4,6 @@ using System.Text.Json;
 
 namespace AgentFleet;
 
-// Results of bench/Invoke-Bench.ps1 batches, imported by hand from results.jsonl and run.json. The counts say how
-// many runs each machine and model did and how they ended. They never rank models and never measure speed.
-
-/// <summary>One stored run. Stored as one JSON line; the import never changes a stored line.</summary>
-internal sealed record BenchResultRow(
-    string ImportId,
-    DateTimeOffset ImportedAtUtc,
-    string? Label,
-    string PlanId,
-    string Task,
-    int? Run,
-    string Status,
-    bool HiddenPass,
-    bool FalseAccept,
-    bool Completed,
-    bool TimedOut,
-    int StepsDone,
-    int StepsParked,
-    string ParkCauses,
-    IReadOnlyList<string> Nodes,
-    string Model,
-    DateTimeOffset? StartedAtUtc,
-    bool Errored);
-
-internal sealed record BenchModelGroup(
-    string Node,
-    string Model,
-    int Runs,
-    int DoneAndCorrect,
-    int FalseAccepts,
-    int Parked,
-    int TimedOut,
-    int Errors,
-    IReadOnlyList<string> Tasks,
-    bool TooFew,
-    DateTimeOffset LastRunUtc);
-
-internal sealed record BenchImportSummary(string ImportId, string? Label, DateTimeOffset ImportedAtUtc, int Rows);
-
-internal sealed record BenchModelsResult(int? Days, IReadOnlyList<BenchModelGroup> Groups, IReadOnlyList<BenchImportSummary> Imports);
-
-internal sealed record BenchImportResult(int Imported, int Duplicates, int Skipped, IReadOnlyList<string> Models);
-
-/// <summary>An import the endpoint answers with <see cref="StatusCode"/> and the reason, instead of a result.</summary>
-internal sealed class BenchImportRefusedException(int statusCode, string message) : Exception(message)
-{
-    public int StatusCode { get; } = statusCode;
-}
-
 internal sealed class BenchResultStore
 {
     public const int MaximumDays = 3650;
@@ -93,25 +44,8 @@ internal sealed class BenchResultStore
         byte[] bytes = await ReadBoundedAsync(body, MaximumBodyBytes, cancellationToken)
             ?? throw Refused(StatusCodes.Status413PayloadTooLarge, $"The import is larger than {MaximumBodyBytes / (1024 * 1024)} MB.");
         ImportEnvelope envelope = ParseEnvelope(bytes);
-
-        // Some editors start a saved file with a byte-order mark, which is not part of the JSON lines.
-        string resultsText = (envelope.ResultsJsonl ?? string.Empty).TrimStart((char)0xFEFF);
-        if (Encoding.UTF8.GetByteCount(resultsText) > MaximumResultsBytes)
-        {
-            throw Refused(StatusCodes.Status413PayloadTooLarge, $"The results file is larger than {MaximumResultsBytes / (1024 * 1024)} MB.");
-        }
-
-        if (string.IsNullOrWhiteSpace(resultsText))
-        {
-            throw Refused(StatusCodes.Status400BadRequest, "The results file is empty.");
-        }
-
-        string? label = string.IsNullOrWhiteSpace(envelope.Label) ? null : envelope.Label.Trim();
-        // Counted in characters, not UTF-16 units: an emoji is one character to the person who typed it.
-        if (label is not null && label.EnumerateRunes().Count() > MaximumLabelLength)
-        {
-            throw Refused(StatusCodes.Status400BadRequest, $"The label can be at most {MaximumLabelLength} characters.");
-        }
+        string resultsText = ReadResultsText(envelope);
+        string? label = ReadLabel(envelope.Label);
 
         // The machines and models come from the run record when it has any; the models map is for a batch without one.
         RunDetails run = ParseRun(envelope.Run);
@@ -339,6 +273,35 @@ internal sealed class BenchResultStore
     }
 
     private const string EnvelopeMessage = "The import must be a JSON object with resultsJsonl, and optionally run, models and label.";
+
+    private static string ReadResultsText(ImportEnvelope envelope)
+    {
+        // Some editors start a saved file with a byte-order mark, which is not part of the JSON lines.
+        string resultsText = (envelope.ResultsJsonl ?? string.Empty).TrimStart((char)0xFEFF);
+        if (Encoding.UTF8.GetByteCount(resultsText) > MaximumResultsBytes)
+        {
+            throw Refused(StatusCodes.Status413PayloadTooLarge, $"The results file is larger than {MaximumResultsBytes / (1024 * 1024)} MB.");
+        }
+
+        if (string.IsNullOrWhiteSpace(resultsText))
+        {
+            throw Refused(StatusCodes.Status400BadRequest, "The results file is empty.");
+        }
+
+        return resultsText;
+    }
+
+    private static string? ReadLabel(string? rawLabel)
+    {
+        string? label = string.IsNullOrWhiteSpace(rawLabel) ? null : rawLabel.Trim();
+        // Counted in characters, not UTF-16 units: an emoji is one character to the person who typed it.
+        if (label is not null && label.EnumerateRunes().Count() > MaximumLabelLength)
+        {
+            throw Refused(StatusCodes.Status400BadRequest, $"The label can be at most {MaximumLabelLength} characters.");
+        }
+
+        return label;
+    }
 
     private static async Task<byte[]?> ReadBoundedAsync(Stream body, int limit, CancellationToken cancellationToken)
     {
