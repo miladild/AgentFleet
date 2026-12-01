@@ -36,26 +36,54 @@ internal static partial class HubFileSystemTools
             newText = NormalizeToCrLf(newText);
         }
 
-        (PlannedEdit? edit, string? reply) = PlanEdit(content, oldText, newText, replaceAll, resolved, path);
+        (PlannedEdit? edit, string? reply) = PlanAcceptedEdit(content, oldText, newText, replaceAll, resolved, path);
         if (edit is null)
         {
             return reply!;
         }
 
-        int firstLine = content.AsSpan(0, edit.FirstIndex).Count('\n') + 1;
+        await File.WriteAllTextAsync(resolved, edit.Updated, encoding, cancellationToken);
+        return EditedReply(resolved, content, edit);
+    }
+
+    // The edit to write, or the reply to give instead: the text is not there, is ambiguous, or the edit would change nothing.
+    private static (PlannedEdit? Edit, string? Reply) PlanAcceptedEdit(
+        string content,
+        string oldText,
+        string newText,
+        bool? replaceAll,
+        string resolved,
+        string path)
+    {
+        (PlannedEdit? edit, string? reply) = PlanEdit(content, oldText, newText, replaceAll, resolved, path);
+        if (edit is null)
+        {
+            return (null, reply);
+        }
 
         if (edit.Updated == content)
         {
-            return $"Unchanged: this edit changes nothing in {path} (oldText and newText are the same, or the file already contains the new text). The file is as it was. Run the tests with run_command to see what actually fails, or read the file and change something else.";
+            return (null, UnchangedEditReply(path));
         }
 
         if (edit.Count > 1 && replaceAll != true)
         {
-            return $"Error: oldText matches {edit.Count} places in {resolved}. Include more surrounding lines so it is " +
-                "unique, or set replaceAll to true to change every match.";
+            return (null, AmbiguousEditReply(resolved, edit.Count));
         }
 
-        await File.WriteAllTextAsync(resolved, edit.Updated, encoding, cancellationToken);
+        return (edit, null);
+    }
+
+    private static string UnchangedEditReply(string path) =>
+        $"Unchanged: this edit changes nothing in {path} (oldText and newText are the same, or the file already contains the new text). The file is as it was. Run the tests with run_command to see what actually fails, or read the file and change something else.";
+
+    private static string AmbiguousEditReply(string resolved, int count) =>
+        $"Error: oldText matches {count} places in {resolved}. Include more surrounding lines so it is " +
+        "unique, or set replaceAll to true to change every match.";
+
+    private static string EditedReply(string resolved, string content, PlannedEdit edit)
+    {
+        int firstLine = content.AsSpan(0, edit.FirstIndex).Count('\n') + 1;
         return edit.Count == 1
             ? $"Edited {resolved}: replaced 1 occurrence at line {firstLine}{edit.Note}."
             : $"Edited {resolved}: replaced {edit.Count} occurrences, the first at line {firstLine}.";

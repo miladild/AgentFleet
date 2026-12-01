@@ -91,14 +91,9 @@ internal sealed class DockerSandboxExecutor
         CancellationToken cancellationToken)
     {
         using var process = new Process { StartInfo = LocalStartInfo(dockerArguments) };
-        try
+        if (TryStartLocal(process) is { } startError)
         {
-            process.Start();
-        }
-        catch (Exception exception)
-        {
-            return new SandboxExecutionResult(false, string.Empty, null, false,
-                $"Could not start docker: {exception.Message}. Is Docker installed and running on the hub?");
+            return startError;
         }
 
         using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -106,7 +101,34 @@ internal sealed class DockerSandboxExecutor
 
         Task<string> stdoutTask = process.StandardOutput.ReadToEndAsync();
         Task<string> stderrTask = process.StandardError.ReadToEndAsync();
+        await WriteCodeToStdinAsync(process, code);
 
+        if (!await WaitForLocalExitAsync(process, containerName, timeoutSource, cancellationToken))
+        {
+            return TimeoutResult();
+        }
+
+        string output = await stdoutTask;
+        string error = await stderrTask;
+        return FinishedResult(process.ExitCode, output, error);
+    }
+
+    private static SandboxExecutionResult? TryStartLocal(Process process)
+    {
+        try
+        {
+            process.Start();
+            return null;
+        }
+        catch (Exception exception)
+        {
+            return new SandboxExecutionResult(false, string.Empty, null, false,
+                $"Could not start docker: {exception.Message}. Is Docker installed and running on the hub?");
+        }
+    }
+
+    private static async Task WriteCodeToStdinAsync(Process process, string code)
+    {
         try
         {
             await process.StandardInput.WriteAsync(code);
@@ -116,24 +138,32 @@ internal sealed class DockerSandboxExecutor
         {
             // The container can exit before it reads everything; its output says why.
         }
+    }
 
+    // False when the time limit ran out; the container is then killed.
+    private async Task<bool> WaitForLocalExitAsync(
+        Process process,
+        string containerName,
+        CancellationTokenSource timeoutSource,
+        CancellationToken cancellationToken)
+    {
         try
         {
             await process.WaitForExitAsync(timeoutSource.Token);
+            return true;
         }
         catch (OperationCanceledException) when (timeoutSource.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
-            _logger.LogWarning("Sandbox execution {Container} exceeded {Timeout}s; killing it.",
-                containerName, _options.ExecutionTimeout.TotalSeconds);
+            LogTimeout(containerName);
             TryKill(process);
             await KillLocalContainerAsync(containerName);
-            return TimeoutResult();
+            return false;
         }
-
-        string output = await stdoutTask;
-        string error = await stderrTask;
-        return FinishedResult(process.ExitCode, output, error);
     }
+
+    private void LogTimeout(string containerName) =>
+        _logger.LogWarning("Sandbox execution {Container} exceeded {Timeout}s; killing it.",
+            containerName, _options.ExecutionTimeout.TotalSeconds);
 
     private ProcessStartInfo LocalStartInfo(List<string> dockerArguments)
     {
@@ -160,8 +190,6 @@ internal sealed class DockerSandboxExecutor
         string code,
         CancellationToken cancellationToken)
     {
-        string dockerCommand = (_options.UseSudo ? "sudo docker " : "docker ") + string.Join(' ', dockerArguments);
-
         string? seenHostKey = null;
         using SshClient sshClient = SandboxSsh.CreateClient(_options, fingerprint => seenHostKey = fingerprint);
 
@@ -170,18 +198,11 @@ internal sealed class DockerSandboxExecutor
 
         try
         {
-            await Task.Run(sshClient.Connect, cancellationToken);
-
-            using SshCommand command = sshClient.CreateCommand(dockerCommand);
-            command.CommandTimeout = _options.ExecutionTimeout;
-            await ExecuteWithInputAsync(command, code, timeoutSource.Token, cancellationToken);
-
-            return FinishedResult(command.ExitStatus ?? -1, command.Result, command.Error);
+            return await RunSshCommandAsync(sshClient, dockerArguments, code, timeoutSource.Token, cancellationToken);
         }
         catch (OperationCanceledException) when (timeoutSource.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
-            _logger.LogWarning("Sandbox execution {Container} exceeded {Timeout}s; killing it.",
-                containerName, _options.ExecutionTimeout.TotalSeconds);
+            LogTimeout(containerName);
             await KillRemoteContainerAsync(containerName, cancellationToken);
             return TimeoutResult();
         }
@@ -193,18 +214,39 @@ internal sealed class DockerSandboxExecutor
         }
         catch (Exception exception) when (exception is SshException or SocketException)
         {
-            _logger.LogError(exception, "Sandbox execution {Container} failed to reach {Host}.",
-                containerName, _options.Host);
+            _logger.LogError(exception, "Sandbox execution {Container} failed to reach {Host}.", containerName, _options.Host);
             await KillRemoteContainerAsync(containerName, cancellationToken);
             return new SandboxExecutionResult(false, string.Empty, null, false,
                 $"Sandbox execution failed: {exception.Message}");
         }
         finally
         {
-            if (sshClient.IsConnected)
-            {
-                sshClient.Disconnect();
-            }
+            DisconnectIfConnected(sshClient);
+        }
+    }
+
+    private async Task<SandboxExecutionResult> RunSshCommandAsync(
+        SshClient sshClient,
+        List<string> dockerArguments,
+        string code,
+        CancellationToken timeoutToken,
+        CancellationToken cancellationToken)
+    {
+        string dockerCommand = (_options.UseSudo ? "sudo docker " : "docker ") + string.Join(' ', dockerArguments);
+        await Task.Run(sshClient.Connect, cancellationToken);
+
+        using SshCommand command = sshClient.CreateCommand(dockerCommand);
+        command.CommandTimeout = _options.ExecutionTimeout;
+        await ExecuteWithInputAsync(command, code, timeoutToken, cancellationToken);
+
+        return FinishedResult(command.ExitStatus ?? -1, command.Result, command.Error);
+    }
+
+    private static void DisconnectIfConnected(SshClient sshClient)
+    {
+        if (sshClient.IsConnected)
+        {
+            sshClient.Disconnect();
         }
     }
 

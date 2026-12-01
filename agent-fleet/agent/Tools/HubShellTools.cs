@@ -56,10 +56,8 @@ internal static class HubShellTools
         Func<string, bool>? stopWhenLine = null)
     {
         using var process = new Process { StartInfo = CreateStartInfo(fileName, arguments, argumentList, workingDirectory), EnableRaisingEvents = true };
-        var stdout = new StringBuilder();
-        var stderr = new StringBuilder();
-        var stopLineSeen = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        AttachOutputCollectors(process, stdout, stderr, stopWhenLine, stopLineSeen);
+        var run = new CommandRun(process, new StringBuilder(), new StringBuilder(), new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+        AttachOutputCollectors(process, run.Stdout, run.Stderr, stopWhenLine, run.StopLineSeen);
 
         string? startError = TryStartProcess(process, fileName);
         if (startError is not null)
@@ -69,38 +67,63 @@ internal static class HubShellTools
 
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
+        return await WaitForResultAsync(run, fileName, arguments, argumentList, options, logger, cancellationToken, stopWhenLine);
+    }
 
+    // A started process with the buffers its output is collected into, and the signal that its stop line was printed.
+    private sealed record CommandRun(Process Process, StringBuilder Stdout, StringBuilder Stderr, TaskCompletionSource StopLineSeen);
+
+    private static async Task<string> WaitForResultAsync(
+        CommandRun run,
+        string fileName,
+        string? arguments,
+        IReadOnlyList<string>? argumentList,
+        HubShellOptions options,
+        ILogger logger,
+        CancellationToken cancellationToken,
+        Func<string, bool>? stopWhenLine)
+    {
         using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutSource.CancelAfter(options.ExecutionTimeout);
 
-        bool endedEarly = false;
+        bool endedEarly;
         try
         {
-            Task exited = process.WaitForExitAsync(timeoutSource.Token);
-            if (stopWhenLine is not null)
-            {
-                endedEarly = await ShowedStopLineBeforeExitAsync(exited, stopLineSeen.Task, timeoutSource);
-            }
-
-            if (!endedEarly)
-            {
-                await exited;
-            }
+            endedEarly = await WaitForExitOrStopLineAsync(run, stopWhenLine, timeoutSource);
         }
         catch (OperationCanceledException) when (timeoutSource.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
-            return KillAndReportTimeout(process, fileName, arguments, argumentList, options, logger, stdout, stderr);
+            return KillAndReportTimeout(run.Process, fileName, arguments, argumentList, options, logger, run.Stdout, run.Stderr);
         }
 
-        if (endedEarly)
+        return endedEarly
+            ? await EndEarlyAsync(run, fileName, arguments, argumentList, logger)
+            : CompletedResult(run.Process, run.Stdout, run.Stderr);
+    }
+
+    private static async Task<bool> WaitForExitOrStopLineAsync(CommandRun run, Func<string, bool>? stopWhenLine, CancellationTokenSource timeoutSource)
+    {
+        Task exited = run.Process.WaitForExitAsync(timeoutSource.Token);
+        bool endedEarly = stopWhenLine is not null && await ShowedStopLineBeforeExitAsync(exited, run.StopLineSeen.Task, timeoutSource);
+        if (!endedEarly)
         {
-            logger.LogInformation("Command '{FileName} {Arguments}' showed its stop line; ending it.",
-                fileName, DescribeArguments(arguments, argumentList));
-            await EndProcessTreeAsync(process);
-            return EndedEarlyResult(stdout, stderr);
+            await exited;
         }
 
-        return CompletedResult(process, stdout, stderr);
+        return endedEarly;
+    }
+
+    private static async Task<string> EndEarlyAsync(
+        CommandRun run,
+        string fileName,
+        string? arguments,
+        IReadOnlyList<string>? argumentList,
+        ILogger logger)
+    {
+        logger.LogInformation("Command '{FileName} {Arguments}' showed its stop line; ending it.",
+            fileName, DescribeArguments(arguments, argumentList));
+        await EndProcessTreeAsync(run.Process);
+        return EndedEarlyResult(run.Stdout, run.Stderr);
     }
 
     private static ProcessStartInfo CreateStartInfo(string fileName, string? arguments, IReadOnlyList<string>? argumentList, string? workingDirectory)

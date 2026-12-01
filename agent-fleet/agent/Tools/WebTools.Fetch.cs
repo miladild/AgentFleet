@@ -39,9 +39,19 @@ internal static partial class WebTools
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(20));
-        CancellationToken fetchToken = timeout.Token;
+        return await FollowRedirectsAsync(parsed, config, logger, timeout.Token, resolve, handlerFactory);
+    }
+
+    private static async Task<string> FollowRedirectsAsync(
+        Uri start,
+        FleetConfig config,
+        ILogger logger,
+        CancellationToken fetchToken,
+        Func<string, CancellationToken, Task<IPAddress[]>> resolve,
+        Func<Uri, IReadOnlyList<IPAddress>, HttpMessageHandler> handlerFactory)
+    {
         IReadOnlySet<string>? fleetNodeAddresses = null;
-        Uri current = parsed;
+        Uri current = start;
         for (int redirects = 0; ; redirects++)
         {
             if (!WebFetchPolicy.IsAllowedHost(current.IdnHost, config.WebFetchAllowedHosts))
@@ -50,23 +60,13 @@ internal static partial class WebTools
             }
 
             fleetNodeAddresses ??= await WebFetchPolicy.FleetNodeAddressesAsync(config, resolve, fetchToken);
-            (string? refusal, IPAddress[] addresses) = await CheckDestinationAsync(
-                current,
-                config,
-                resolve,
-                fleetNodeAddresses,
-                logger,
-                fetchToken);
+            (string? refusal, IPAddress[] addresses) = await CheckDestinationAsync(current, config, resolve, fleetNodeAddresses, logger, fetchToken);
             if (refusal is not null)
             {
                 return refusal;
             }
 
-            PageOutcome outcome = await RequestPageAsync(
-                new PageRequest(current, addresses, redirects < MaxRedirects),
-                handlerFactory,
-                logger,
-                fetchToken);
+            PageOutcome outcome = await RequestPageAsync(new PageRequest(current, addresses, redirects < MaxRedirects), handlerFactory, logger, fetchToken);
             if (outcome.Redirect is null)
             {
                 return outcome.Text!;

@@ -10,20 +10,13 @@ internal static partial class ProjectTools
             return;
         }
 
-        string[] folders;
-        string[] files;
-        try
-        {
-            folders = Directory.GetDirectories(directory).OrderBy(d => d, StringComparer.OrdinalIgnoreCase).ToArray();
-            files = Directory.GetFiles(directory).OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToArray();
-        }
-        catch (Exception exception) when (exception is UnauthorizedAccessException or IOException)
+        if (TryListEntries(directory) is not { } entries)
         {
             return;
         }
 
         string indent = new(' ', level * 2);
-        foreach (string folder in folders)
+        foreach (string folder in entries.Folders)
         {
             string name = Path.GetFileName(folder);
             if (HubFileSystemTools.SkippedFolderNames.Contains(name))
@@ -42,6 +35,26 @@ internal static partial class ProjectTools
             }
         }
 
+        AddFileLines(entries.Files, indent, lines, ref truncated);
+    }
+
+    // The sub-folders and files of a folder, each sorted by name; null when the folder cannot be read.
+    private static (string[] Folders, string[] Files)? TryListEntries(string directory)
+    {
+        try
+        {
+            return (
+                Directory.GetDirectories(directory).OrderBy(d => d, StringComparer.OrdinalIgnoreCase).ToArray(),
+                Directory.GetFiles(directory).OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToArray());
+        }
+        catch (Exception exception) when (exception is UnauthorizedAccessException or IOException)
+        {
+            return null;
+        }
+    }
+
+    private static void AddFileLines(string[] files, string indent, List<string> lines, ref bool truncated)
+    {
         foreach (string file in files)
         {
             if (!AddTreeLine(lines, ref truncated, $"{indent}{Path.GetFileName(file)}"))

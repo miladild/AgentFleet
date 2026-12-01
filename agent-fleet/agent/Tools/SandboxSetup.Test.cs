@@ -29,11 +29,9 @@ internal static partial class SandboxSetup
 
     public static async Task<SandboxTestResult> TestAsync(DockerSandboxOptions options, CancellationToken cancellationToken)
     {
-        var steps = new List<SandboxTestStep>();
-        var missing = new List<string>();
         if (options.Mode == SandboxMode.Off)
         {
-            return new SandboxTestResult(true, [new SandboxTestStep("Sandbox", true, "Switched off: there is nothing to test.")], null, missing);
+            return new SandboxTestResult(true, [new SandboxTestStep("Sandbox", true, "Switched off: there is nothing to test.")], null, new List<string>());
         }
 
         if (options.Mode == SandboxMode.Local)
@@ -41,6 +39,13 @@ internal static partial class SandboxSetup
             return await TestLocalDockerAsync(cancellationToken);
         }
 
+        return await TestRemoteAsync(options, cancellationToken);
+    }
+
+    private static async Task<SandboxTestResult> TestRemoteAsync(DockerSandboxOptions options, CancellationToken cancellationToken)
+    {
+        var steps = new List<SandboxTestStep>();
+        var missing = new List<string>();
         string? seen = null;
         SshClient client;
         try
@@ -55,27 +60,10 @@ internal static partial class SandboxSetup
 
         using (client)
         {
-            try
+            SandboxTestResult? failed = await ConnectForTestAsync(client, options, steps, missing, () => seen, cancellationToken);
+            if (failed is not null)
             {
-                await client.ConnectAsync(cancellationToken);
-                steps.Add(new SandboxTestStep("Connect", true, $"Signed in to {options.Host} as {options.User} with the key."));
-            }
-            catch (SshConnectionException) when (options.HostKey is not null && seen is not null && seen != options.HostKey)
-            {
-                steps.Add(new SandboxTestStep("Connect", false, SandboxSsh.HostKeyChanged));
-                return new SandboxTestResult(false, steps, seen, missing);
-            }
-            catch (SshAuthenticationException)
-            {
-                steps.Add(new SandboxTestStep("Connect", false, $"{options.Host} did not accept the fleet's key for {options.User}.",
-                    "Install the key on that machine (the button below does it with the machine's password once), or check the user name."));
-                return new SandboxTestResult(false, steps, seen, missing);
-            }
-            catch (Exception exception) when (exception is SshException or System.Net.Sockets.SocketException or TimeoutException)
-            {
-                steps.Add(new SandboxTestStep("Connect", false, ConnectProblem(options.Host, options.Port, exception),
-                    "Check the address, that the machine is on, and that its SSH server runs (Linux: sudo systemctl status ssh)."));
-                return new SandboxTestResult(false, steps, seen, missing);
+                return failed;
             }
 
             await CheckRemoteDockerAsync(client, options, steps, missing, cancellationToken);
@@ -83,6 +71,41 @@ internal static partial class SandboxSetup
         }
 
         return new SandboxTestResult(steps.All(step => step.Ok), steps, seen, missing);
+    }
+
+    // Null when the sign-in worked. Otherwise the result to report, with the failed step added to steps. The host key is read through
+    // currentFingerprint because the client only reports it while connecting.
+    private static async Task<SandboxTestResult?> ConnectForTestAsync(
+        SshClient client,
+        DockerSandboxOptions options,
+        List<SandboxTestStep> steps,
+        List<string> missing,
+        Func<string?> currentFingerprint,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await client.ConnectAsync(cancellationToken);
+            steps.Add(new SandboxTestStep("Connect", true, $"Signed in to {options.Host} as {options.User} with the key."));
+            return null;
+        }
+        catch (SshConnectionException) when (options.HostKey is not null && currentFingerprint() is { } fingerprint && fingerprint != options.HostKey)
+        {
+            steps.Add(new SandboxTestStep("Connect", false, SandboxSsh.HostKeyChanged));
+            return new SandboxTestResult(false, steps, currentFingerprint(), missing);
+        }
+        catch (SshAuthenticationException)
+        {
+            steps.Add(new SandboxTestStep("Connect", false, $"{options.Host} did not accept the fleet's key for {options.User}.",
+                "Install the key on that machine (the button below does it with the machine's password once), or check the user name."));
+            return new SandboxTestResult(false, steps, currentFingerprint(), missing);
+        }
+        catch (Exception exception) when (exception is SshException or System.Net.Sockets.SocketException or TimeoutException)
+        {
+            steps.Add(new SandboxTestStep("Connect", false, ConnectProblem(options.Host, options.Port, exception),
+                "Check the address, that the machine is on, and that its SSH server runs (Linux: sudo systemctl status ssh)."));
+            return new SandboxTestResult(false, steps, currentFingerprint(), missing);
+        }
     }
 
     // Checks Docker on this computer and which sandbox images it already has.

@@ -21,41 +21,55 @@ internal static partial class SandboxSetup
             _prepare = new SandboxPrepareStatus(ModelPullService.Running, "starting", null, null, DateTimeOffset.UtcNow);
         }
 
-        _ = Task.Run(async () =>
-        {
-            DateTimeOffset started = _prepare!.StartedAtUtc;
-            void Report(string step) => _prepare = new SandboxPrepareStatus(ModelPullService.Running, step, null, null, started);
-            try
-            {
-                foreach (string image in Images)
-                {
-                    Report($"downloading {image}");
-                    string? problem = await PullAsync(options, image);
-                    if (problem is not null)
-                    {
-                        _prepare = new SandboxPrepareStatus(ModelPullService.Failed, $"downloading {image}", null, problem, started);
-                        return;
-                    }
-                }
-
-                Report("running a test snippet");
-                var executor = new DockerSandboxExecutor(options, logger);
-                SandboxExecutionResult result = await executor.ExecuteAsync("python", "print('hello from the sandbox')", CancellationToken.None);
-                _prepare = result.Succeeded && result.Output.Contains("hello from the sandbox", StringComparison.Ordinal)
-                    ? new SandboxPrepareStatus(ModelPullService.Done, "done", result.Output.Trim(), null, started)
-                    : new SandboxPrepareStatus(ModelPullService.Failed, "running a test snippet", result.Output, result.Error ?? $"Exit code {result.ExitCode}.", started);
-            }
-            catch (Exception exception)
-            {
-                logger.LogWarning(exception, "Preparing the sandbox failed.");
-                string problem = exception is SshConnectionException && exception.Message.Contains("Host key", StringComparison.OrdinalIgnoreCase)
-                    ? SandboxSsh.HostKeyChanged
-                    : exception.Message;
-                _prepare = new SandboxPrepareStatus(ModelPullService.Failed, _prepare?.Step ?? "starting", null, problem, started);
-            }
-        });
+        _ = Task.Run(() => RunPrepareAsync(options, logger));
         return true;
     }
+
+    private static async Task RunPrepareAsync(DockerSandboxOptions options, ILogger logger)
+    {
+        DateTimeOffset started = _prepare!.StartedAtUtc;
+        try
+        {
+            _prepare = await PullImagesAsync(options, started) ?? await RunSmokeTestAsync(options, logger, started);
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(exception, "Preparing the sandbox failed.");
+            string problem = exception is SshConnectionException && exception.Message.Contains("Host key", StringComparison.OrdinalIgnoreCase)
+                ? SandboxSsh.HostKeyChanged
+                : exception.Message;
+            _prepare = new SandboxPrepareStatus(ModelPullService.Failed, _prepare?.Step ?? "starting", null, problem, started);
+        }
+    }
+
+    // The failed status when an image could not be downloaded, or null when all of them are there.
+    private static async Task<SandboxPrepareStatus?> PullImagesAsync(DockerSandboxOptions options, DateTimeOffset started)
+    {
+        foreach (string image in Images)
+        {
+            ReportPrepareStep($"downloading {image}", started);
+            string? problem = await PullAsync(options, image);
+            if (problem is not null)
+            {
+                return new SandboxPrepareStatus(ModelPullService.Failed, $"downloading {image}", null, problem, started);
+            }
+        }
+
+        return null;
+    }
+
+    private static async Task<SandboxPrepareStatus> RunSmokeTestAsync(DockerSandboxOptions options, ILogger logger, DateTimeOffset started)
+    {
+        ReportPrepareStep("running a test snippet", started);
+        var executor = new DockerSandboxExecutor(options, logger);
+        SandboxExecutionResult result = await executor.ExecuteAsync("python", "print('hello from the sandbox')", CancellationToken.None);
+        return result.Succeeded && result.Output.Contains("hello from the sandbox", StringComparison.Ordinal)
+            ? new SandboxPrepareStatus(ModelPullService.Done, "done", result.Output.Trim(), null, started)
+            : new SandboxPrepareStatus(ModelPullService.Failed, "running a test snippet", result.Output, result.Error ?? $"Exit code {result.ExitCode}.", started);
+    }
+
+    private static void ReportPrepareStep(string step, DateTimeOffset started) =>
+        _prepare = new SandboxPrepareStatus(ModelPullService.Running, step, null, null, started);
 
     private static async Task<string?> PullAsync(DockerSandboxOptions options, string image)
     {

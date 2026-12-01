@@ -116,12 +116,8 @@ internal static partial class McpImport
 
     internal static IReadOnlyDictionary<string, FleetMcpServerConfig> Parse(JsonElement root)
     {
-        JsonElement map = default;
-        bool found = root.ValueKind == JsonValueKind.Object &&
-                     (root.TryGetProperty("servers", out map) || root.TryGetProperty("mcpServers", out map) ||
-                      (root.TryGetProperty("mcp", out JsonElement mcp) && mcp.ValueKind == JsonValueKind.Object && mcp.TryGetProperty("servers", out map)));
         var servers = new Dictionary<string, FleetMcpServerConfig>(StringComparer.Ordinal);
-        if (!found || map.ValueKind != JsonValueKind.Object)
+        if (!TryGetServerMap(root, out JsonElement map))
         {
             return servers;
         }
@@ -133,36 +129,59 @@ internal static partial class McpImport
                 continue;
             }
 
-            string name = NameCleaner().Replace(entry.Name.ToLowerInvariant(), "-").Trim('-');
+            string name = CleanServerName(entry.Name);
             if (name.Length == 0)
             {
                 continue;
             }
 
-            name = name[..Math.Min(name.Length, 32)].TrimEnd('-');
-            JsonElement value = entry.Value;
-            string? url = Text(value, "url") ?? Text(value, "serverUrl");
-            string? declared = Text(value, "type")?.ToLowerInvariant();
-            string type = declared is "http" or "sse" or "streamablehttp" || (declared is null && url is not null) ? "http" : "stdio";
-            string? command = Text(value, "command");
-            if ((type == "http" && url is null) || (type == "stdio" && string.IsNullOrWhiteSpace(command)))
+            FleetMcpServerConfig? server = ParseServer(entry.Value);
+            if (server is not null)
             {
-                continue;
+                servers[name] = server;
             }
-
-            servers[name] = new FleetMcpServerConfig(
-                type,
-                type == "stdio" ? command : null,
-                type == "stdio" && value.TryGetProperty("args", out JsonElement args) && args.ValueKind == JsonValueKind.Array
-                    ? args.EnumerateArray().Where(arg => arg.ValueKind == JsonValueKind.String).Select(arg => arg.GetString()!).ToList()
-                    : null,
-                type == "stdio" ? StringMap(value, "env") : null,
-                type == "http" ? url : null,
-                type == "http" ? StringMap(value, "headers") : null,
-                Enabled: !(value.TryGetProperty("disabled", out JsonElement disabled) && disabled.ValueKind == JsonValueKind.True));
         }
 
         return servers;
+    }
+
+    private static bool TryGetServerMap(JsonElement root, out JsonElement map)
+    {
+        map = default;
+        bool found = root.ValueKind == JsonValueKind.Object &&
+                     (root.TryGetProperty("servers", out map) || root.TryGetProperty("mcpServers", out map) ||
+                      (root.TryGetProperty("mcp", out JsonElement mcp) && mcp.ValueKind == JsonValueKind.Object && mcp.TryGetProperty("servers", out map)));
+        return found && map.ValueKind == JsonValueKind.Object;
+    }
+
+    // Lower case, with runs of other characters turned into hyphens and at most 32 characters. Empty when nothing usable is left.
+    private static string CleanServerName(string rawName)
+    {
+        string name = NameCleaner().Replace(rawName.ToLowerInvariant(), "-").Trim('-');
+        return name.Length == 0 ? string.Empty : name[..Math.Min(name.Length, 32)].TrimEnd('-');
+    }
+
+    private static FleetMcpServerConfig? ParseServer(JsonElement value)
+    {
+        string? url = Text(value, "url") ?? Text(value, "serverUrl");
+        string? declared = Text(value, "type")?.ToLowerInvariant();
+        string type = declared is "http" or "sse" or "streamablehttp" || (declared is null && url is not null) ? "http" : "stdio";
+        string? command = Text(value, "command");
+        if ((type == "http" && url is null) || (type == "stdio" && string.IsNullOrWhiteSpace(command)))
+        {
+            return null;
+        }
+
+        return new FleetMcpServerConfig(
+            type,
+            type == "stdio" ? command : null,
+            type == "stdio" && value.TryGetProperty("args", out JsonElement args) && args.ValueKind == JsonValueKind.Array
+                ? args.EnumerateArray().Where(arg => arg.ValueKind == JsonValueKind.String).Select(arg => arg.GetString()!).ToList()
+                : null,
+            type == "stdio" ? StringMap(value, "env") : null,
+            type == "http" ? url : null,
+            type == "http" ? StringMap(value, "headers") : null,
+            Enabled: !(value.TryGetProperty("disabled", out JsonElement disabled) && disabled.ValueKind == JsonValueKind.True));
     }
 
     private static string? Text(JsonElement element, string property) =>

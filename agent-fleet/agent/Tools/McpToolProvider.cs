@@ -128,31 +128,12 @@ internal sealed partial class McpToolProvider : IAsyncDisposable
         var stderr = new System.Collections.Concurrent.ConcurrentQueue<string>();
         try
         {
-            IClientTransport transport = CreateTransport(name, server, loggerFactory, logger, stderr);
-            client = await McpClient.CreateAsync(
-                transport,
-                new McpClientOptions { ClientInfo = new Implementation { Name = "agent-fleet", Version = "1.0" } },
-                loggerFactory,
-                timeout.Token);
-
-            IList<McpClientTool> discovered = await client.ListToolsAsync(cancellationToken: timeout.Token);
-            List<McpToolEntry> renamed = discovered
-                .Select(tool => new McpToolEntry(name, tool.WithName(ToolName(name, tool.Name))))
-                .ToList();
-
-            logger.LogInformation("MCP server {Server} connected with {ToolCount} tool(s).", name, renamed.Count);
-            return new ConnectResult(new McpServerStatus(name, server.Type, true, true, renamed.Count, null), client, renamed);
+            client = await StartClientAsync(name, server, loggerFactory, logger, stderr, timeout.Token);
+            return await ListConnectedToolsAsync(name, server, client, logger, timeout.Token);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            string reason = exception is OperationCanceledException
-                ? $"did not start within {ConnectTimeout.TotalSeconds:0} seconds"
-                : exception.Message;
-            string printed = string.Join("\n", stderr.TakeLast(12));
-            if (printed.Length > 0)
-            {
-                reason += "\nThe server printed:\n" + printed;
-            }
+            string reason = StartFailureReason(exception, stderr);
             logger.LogWarning("MCP server {Server} could not be started and was skipped: {Reason}", name, reason);
             if (client is not null)
             {
@@ -161,6 +142,47 @@ internal sealed partial class McpToolProvider : IAsyncDisposable
 
             return new ConnectResult(new McpServerStatus(name, server.Type, true, false, 0, reason), null, []);
         }
+    }
+
+    private static async Task<McpClient> StartClientAsync(
+        string name,
+        FleetMcpServerConfig server,
+        ILoggerFactory loggerFactory,
+        ILogger logger,
+        System.Collections.Concurrent.ConcurrentQueue<string> stderr,
+        CancellationToken cancellationToken)
+    {
+        IClientTransport transport = CreateTransport(name, server, loggerFactory, logger, stderr);
+        return await McpClient.CreateAsync(
+            transport,
+            new McpClientOptions { ClientInfo = new Implementation { Name = "agent-fleet", Version = "1.0" } },
+            loggerFactory,
+            cancellationToken);
+    }
+
+    private static async Task<ConnectResult> ListConnectedToolsAsync(
+        string name,
+        FleetMcpServerConfig server,
+        McpClient client,
+        ILogger logger,
+        CancellationToken cancellationToken)
+    {
+        IList<McpClientTool> discovered = await client.ListToolsAsync(cancellationToken: cancellationToken);
+        List<McpToolEntry> renamed = discovered
+            .Select(tool => new McpToolEntry(name, tool.WithName(ToolName(name, tool.Name))))
+            .ToList();
+
+        logger.LogInformation("MCP server {Server} connected with {ToolCount} tool(s).", name, renamed.Count);
+        return new ConnectResult(new McpServerStatus(name, server.Type, true, true, renamed.Count, null), client, renamed);
+    }
+
+    private static string StartFailureReason(Exception exception, IEnumerable<string> stderr)
+    {
+        string reason = exception is OperationCanceledException
+            ? $"did not start within {ConnectTimeout.TotalSeconds:0} seconds"
+            : exception.Message;
+        string printed = string.Join("\n", stderr.TakeLast(12));
+        return printed.Length > 0 ? reason + "\nThe server printed:\n" + printed : reason;
     }
 
     private static IClientTransport CreateTransport(
@@ -172,17 +194,30 @@ internal sealed partial class McpToolProvider : IAsyncDisposable
     {
         if (server.Type == "http")
         {
-            return new HttpClientTransport(
-                new HttpClientTransportOptions
-                {
-                    Name = name,
-                    Endpoint = new Uri(ExpandEnvironment(server.Url!)),
-                    AdditionalHeaders = server.Headers?.ToDictionary(header => header.Key, header => ExpandEnvironment(header.Value)),
-                    TransportMode = HttpTransportMode.AutoDetect
-                },
-                loggerFactory);
+            return CreateHttpTransport(name, server, loggerFactory);
         }
 
+        return CreateStdioTransport(name, server, loggerFactory, logger, stderr);
+    }
+
+    private static IClientTransport CreateHttpTransport(string name, FleetMcpServerConfig server, ILoggerFactory loggerFactory) =>
+        new HttpClientTransport(
+            new HttpClientTransportOptions
+            {
+                Name = name,
+                Endpoint = new Uri(ExpandEnvironment(server.Url!)),
+                AdditionalHeaders = server.Headers?.ToDictionary(header => header.Key, header => ExpandEnvironment(header.Value)),
+                TransportMode = HttpTransportMode.AutoDetect
+            },
+            loggerFactory);
+
+    private static IClientTransport CreateStdioTransport(
+        string name,
+        FleetMcpServerConfig server,
+        ILoggerFactory loggerFactory,
+        ILogger logger,
+        System.Collections.Concurrent.ConcurrentQueue<string> stderr)
+    {
         string command = ExpandEnvironment(server.Command!);
         List<string> args = (server.Args ?? []).Select(ExpandEnvironment).ToList();
 
@@ -203,16 +238,18 @@ internal sealed partial class McpToolProvider : IAsyncDisposable
                 Command = command,
                 Arguments = args,
                 EnvironmentVariables = server.Env?.ToDictionary(pair => pair.Key, pair => (string?)ExpandEnvironment(pair.Value)),
-                StandardErrorLines = line =>
-                {
-                    logger.LogDebug("[mcp:{Server}] {Line}", name, line);
-                    stderr.Enqueue(line);
-                    while (stderr.Count > 40 && stderr.TryDequeue(out _))
-                    {
-                    }
-                }
+                StandardErrorLines = line => RememberStandardErrorLine(name, logger, stderr, line)
             },
             loggerFactory);
+    }
+
+    private static void RememberStandardErrorLine(string name, ILogger logger, System.Collections.Concurrent.ConcurrentQueue<string> stderr, string line)
+    {
+        logger.LogDebug("[mcp:{Server}] {Line}", name, line);
+        stderr.Enqueue(line);
+        while (stderr.Count > 40 && stderr.TryDequeue(out _))
+        {
+        }
     }
 
     // Function names sent to a model are limited to letters, digits, underscore and

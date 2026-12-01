@@ -62,14 +62,9 @@ internal static partial class HubFileSystemTools
             return "Error: pattern must not be empty.";
         }
 
-        Regex regex;
-        try
+        if (!TryCompileSearchRegex(pattern, ignoreCase, out Regex? regex, out string? error))
         {
-            regex = CompileSearchRegex(pattern, ignoreCase);
-        }
-        catch (ArgumentException exception)
-        {
-            return $"Error: pattern is not a valid regular expression: {exception.Message}";
+            return error!;
         }
 
         string resolved = ResolvePath(string.IsNullOrWhiteSpace(path) ? "." : path);
@@ -79,17 +74,49 @@ internal static partial class HubFileSystemTools
         }
 
         Regex? nameFilter = string.IsNullOrWhiteSpace(fileGlob) ? null : GlobToRegex(fileGlob);
+        IEnumerable<string> candidates = files.Where(file => nameFilter is null || nameFilter.IsMatch(Path.GetFileName(file)));
         var matches = new List<string>();
-        int filesWithMatches = 0;
-        bool truncated = false;
+        if (!AppendMatchingFiles(candidates, regex!, displayRoot, matches, out int filesWithMatches, out bool truncated))
+        {
+            return "Error: the pattern took too long to match. Use a simpler regular expression.";
+        }
+
+        return FormatSearchResult(pattern, resolved, displayRoot, matches, filesWithMatches, truncated);
+    }
+
+    private static bool TryCompileSearchRegex(string pattern, bool? ignoreCase, out Regex? regex, out string? error)
+    {
+        try
+        {
+            regex = new Regex(
+                pattern,
+                (ignoreCase == true ? RegexOptions.IgnoreCase : RegexOptions.None) | RegexOptions.CultureInvariant,
+                TimeSpan.FromSeconds(2));
+            error = null;
+            return true;
+        }
+        catch (ArgumentException exception)
+        {
+            regex = null;
+            error = $"Error: pattern is not a valid regular expression: {exception.Message}";
+            return false;
+        }
+    }
+
+    // Returns false when the regex times out on some line. Stops early once the match cap is reached.
+    private static bool AppendMatchingFiles(
+        IEnumerable<string> files,
+        Regex regex,
+        string displayRoot,
+        List<string> matches,
+        out int filesWithMatches,
+        out bool truncated)
+    {
+        filesWithMatches = 0;
+        truncated = false;
 
         foreach (string file in files)
         {
-            if (nameFilter is not null && !nameFilter.IsMatch(Path.GetFileName(file)))
-            {
-                continue;
-            }
-
             if (!TryReadSearchable(file, out string[]? lines))
             {
                 continue;
@@ -97,7 +124,7 @@ internal static partial class HubFileSystemTools
 
             if (!AppendFileMatches(file, lines!, regex, displayRoot, matches, ref truncated, out bool fileHit))
             {
-                return "Error: the pattern took too long to match. Use a simpler regular expression.";
+                return false;
             }
 
             if (fileHit)
@@ -111,13 +138,8 @@ internal static partial class HubFileSystemTools
             }
         }
 
-        return FormatSearchResult(pattern, resolved, displayRoot, matches, filesWithMatches, truncated);
+        return true;
     }
-
-    private static Regex CompileSearchRegex(string pattern, bool? ignoreCase) => new Regex(
-        pattern,
-        (ignoreCase == true ? RegexOptions.IgnoreCase : RegexOptions.None) | RegexOptions.CultureInvariant,
-        TimeSpan.FromSeconds(2));
 
     // A single file, or every readable file under a folder (enumerated lazily), and the folder the result paths are shown relative to.
     private static bool TryGetSearchFiles(string resolved, out IEnumerable<string> files, out string displayRoot)

@@ -70,17 +70,51 @@ internal static partial class CustomToolRunner
             return new CustomToolResult(false, error, stopwatch.ElapsedMilliseconds);
         }
 
+        string? location = CheckLocation(program, workingDirectory, out string resolved);
+        if (location is not null)
+        {
+            return new CustomToolResult(false, location, stopwatch.ElapsedMilliseconds);
+        }
+
+        (ToolProcess? started, string? startError) = StartToolProcess(program, resolved, arguments, workingDirectory);
+        if (started is null)
+        {
+            return new CustomToolResult(false, startError!, stopwatch.ElapsedMilliseconds);
+        }
+
+        using Process process = started.Process;
+        TimeSpan timeout = TimeSpan.FromSeconds(tool.TimeoutSeconds ?? DefaultTimeoutSeconds);
+        return await WaitForToolExitAsync(process, timeout, started.Stdout, started.Stderr, cancellationToken, stopwatch);
+    }
+
+    // The error to report when the program or its working folder cannot be used; null when both are there. resolved is the program's full path.
+    private static string? CheckLocation(string program, string? workingDirectory, out string resolved)
+    {
+        resolved = string.Empty;
         if (workingDirectory is not null && !Directory.Exists(workingDirectory))
         {
-            return new CustomToolResult(false, $"Error: the working folder does not exist: {workingDirectory}", stopwatch.ElapsedMilliseconds);
+            return $"Error: the working folder does not exist: {workingDirectory}";
         }
 
-        string? resolved = program.Contains('/') || program.Contains('\\') ? program : QuickProcess.FindOnPath(program);
-        if (resolved is null || !File.Exists(resolved))
+        string? found = program.Contains('/') || program.Contains('\\') ? program : QuickProcess.FindOnPath(program);
+        if (found is null || !File.Exists(found))
         {
-            return new CustomToolResult(false, $"Error: {program} was not found on this computer (the backend's PATH).", stopwatch.ElapsedMilliseconds);
+            return $"Error: {program} was not found on this computer (the backend's PATH).";
         }
 
+        resolved = found;
+        return null;
+    }
+
+    // A started tool process and the buffers its output is collected into. Output is only read once the process has started.
+    private sealed record ToolProcess(Process Process, StringBuilder Stdout, StringBuilder Stderr);
+
+    private static (ToolProcess? Started, string? Error) StartToolProcess(
+        string program,
+        string resolved,
+        IReadOnlyList<string> arguments,
+        string? workingDirectory)
+    {
         var startInfo = new ProcessStartInfo
         {
             RedirectStandardOutput = true,
@@ -91,10 +125,10 @@ internal static partial class CustomToolRunner
         };
         if (ConfigureStartInfo(startInfo, resolved, arguments) is { } unsafeArgumentError)
         {
-            return new CustomToolResult(false, unsafeArgumentError, stopwatch.ElapsedMilliseconds);
+            return (null, unsafeArgumentError);
         }
 
-        using var process = new Process { StartInfo = startInfo };
+        var process = new Process { StartInfo = startInfo };
         var stdout = new StringBuilder();
         var stderr = new StringBuilder();
         process.OutputDataReceived += (_, e) => { if (e.Data is not null) lock (stdout) stdout.AppendLine(e.Data); };
@@ -105,12 +139,12 @@ internal static partial class CustomToolRunner
         }
         catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
-            return new CustomToolResult(false, $"Error: could not start {program}: {exception.Message}", stopwatch.ElapsedMilliseconds);
+            process.Dispose();
+            return (null, $"Error: could not start {program}: {exception.Message}");
         }
 
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
-        TimeSpan timeout = TimeSpan.FromSeconds(tool.TimeoutSeconds ?? DefaultTimeoutSeconds);
-        return await WaitForToolExitAsync(process, timeout, stdout, stderr, cancellationToken, stopwatch);
+        return (new ToolProcess(process, stdout, stderr), null);
     }
 }

@@ -45,6 +45,18 @@ internal static partial class CustomToolRunner
         }
 
         IReadOnlyList<string> tokens = Tokenize(tool.Command);
+        ValidateProgram(name, tokens);
+        HashSet<string> declared = DeclaredParameters(name, tool);
+        ValidatePlaceholders(name, tool, declared);
+
+        if (tool.TimeoutSeconds is < 1 or > MaxTimeoutSeconds)
+        {
+            throw new InvalidOperationException($"Tool '{name}': the time limit must be between 1 and {MaxTimeoutSeconds} seconds.");
+        }
+    }
+
+    private static void ValidateProgram(string name, IReadOnlyList<string> tokens)
+    {
         if (tokens.Count == 0)
         {
             throw new InvalidOperationException($"Tool '{name}' needs a command, for example: dotnet test {{project}}");
@@ -54,7 +66,10 @@ internal static partial class CustomToolRunner
         {
             throw new InvalidOperationException($"Tool '{name}': the program ({tokens[0]}) must be fixed. Placeholders can only fill in its arguments.");
         }
+    }
 
+    private static HashSet<string> DeclaredParameters(string name, FleetCustomToolConfig tool)
+    {
         var declared = new HashSet<string>(StringComparer.Ordinal);
         foreach (FleetCustomToolParameter parameter in tool.Parameters ?? [])
         {
@@ -64,6 +79,11 @@ internal static partial class CustomToolRunner
             }
         }
 
+        return declared;
+    }
+
+    private static void ValidatePlaceholders(string name, FleetCustomToolConfig tool, HashSet<string> declared)
+    {
         var used = Placeholders(tool.Command).Concat(Placeholders(tool.WorkingDirectory)).ToHashSet(StringComparer.Ordinal);
         if (used.FirstOrDefault(placeholder => !declared.Contains(placeholder)) is { } missing)
         {
@@ -73,11 +93,6 @@ internal static partial class CustomToolRunner
         if (declared.FirstOrDefault(parameter => !used.Contains(parameter)) is { } unused)
         {
             throw new InvalidOperationException($"Tool '{name}' has a parameter '{unused}' that the command does not use. Put {{{unused}}} where it goes.");
-        }
-
-        if (tool.TimeoutSeconds is < 1 or > MaxTimeoutSeconds)
-        {
-            throw new InvalidOperationException($"Tool '{name}': the time limit must be between 1 and {MaxTimeoutSeconds} seconds.");
         }
     }
 

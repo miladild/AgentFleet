@@ -47,47 +47,69 @@ internal sealed partial class WorkerWorkspaceSession
         if (string.IsNullOrEmpty(oldText)) return "Error: oldText must not be empty.";
         // The whole file: the read tool's text is cut at 50,000 characters, and an edit written back from that text lost the rest.
         string target = ResolveRemotePath(path);
-        string current;
         Audit("read_file");
-        await _gate.WaitAsync(cancellationToken);
-        try
+        string? current = await ReadWholeFileAsync(target, cancellationToken);
+        if (current is null)
         {
-            if (!RemoteFileExists(target)) return $"Error: file not found in worker workspace: {path}";
-            current = await ReadRemoteFileAsync(target, cancellationToken);
+            return $"Error: file not found in worker workspace: {path}";
         }
-        finally { _gate.Release(); }
 
         bool crlf = current.Contains("\r\n", StringComparison.Ordinal);
         string source = crlf ? NormalizeLines(current) : current;
         if (crlf) { oldText = NormalizeLines(oldText); newText = NormalizeLines(newText); }
-        int count = CountOccurrences(source, oldText);
-        string note = string.Empty;
-        string updated;
-        if (count == 0)
+        (RemoteEdit? edit, string? reply) = PlanRemoteEdit(path, source, oldText, newText);
+        if (edit is null)
         {
-            (int lenient, int start, int end) = EditMatching.FindLenient(source, oldText);
-            if (lenient == 0) return EditMatching.NotFoundReply(path, path, source, oldText);
-            if (lenient > 1) return EditMatching.AmbiguousReply(path, lenient);
-            count = 1;
-            updated = string.Concat(source.AsSpan(0, start), newText, source.AsSpan(end));
-            note = ", " + EditMatching.LenientNote;
+            return reply!;
         }
-        else
-        {
-            updated = source.Replace(oldText, newText, StringComparison.Ordinal);
-        }
-        if (updated == source)
+
+        if (edit.Updated == source)
             return $"Unchanged: this edit changes nothing in {path} (oldText and newText are the same, or the file already contains the new text). The file is as it was. Run the tests with run_command to see what actually fails, or read the file and change something else.";
-        if (count > 1 && replaceAll != true) return $"Error: oldText matches {count} places in {path}; include more surrounding lines or set replaceAll to true.";
-        if (crlf) updated = updated.Replace("\n", "\r\n", StringComparison.Ordinal);
+        if (edit.Count > 1 && replaceAll != true) return $"Error: oldText matches {edit.Count} places in {path}; include more surrounding lines or set replaceAll to true.";
+        string updated = crlf ? edit.Updated.Replace("\n", "\r\n", StringComparison.Ordinal) : edit.Updated;
         Audit("edit_file");
+        await WriteWholeFileAsync(target, updated, cancellationToken);
+        return $"Edited {path}: replaced {(replaceAll == true ? edit.Count : 1)} occurrence(s) in worker workspace {Machine}{edit.Note}.";
+    }
+
+    // The whole text of a file, or null when it does not exist.
+    private async Task<string?> ReadWholeFileAsync(string target, CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            return RemoteFileExists(target) ? await ReadRemoteFileAsync(target, cancellationToken) : null;
+        }
+        finally { _gate.Release(); }
+    }
+
+    private async Task WriteWholeFileAsync(string target, string updated, CancellationToken cancellationToken)
+    {
         await _gate.WaitAsync(cancellationToken);
         try
         {
             await WriteRemoteFileAsync(target, updated, cancellationToken);
-            return $"Edited {path}: replaced {(replaceAll == true ? count : 1)} occurrence(s) in worker workspace {Machine}{note}.";
         }
         finally { _gate.Release(); }
+    }
+
+    // What an edit will write: how many places it changes, the whole new text and the note to add to the reply.
+    private sealed record RemoteEdit(int Count, string Updated, string Note);
+
+    // The edit, or the reply to give instead when the text is not there or is ambiguous.
+    private static (RemoteEdit? Edit, string? Reply) PlanRemoteEdit(string path, string source, string oldText, string newText)
+    {
+        int count = CountOccurrences(source, oldText);
+        if (count > 0)
+        {
+            return (new RemoteEdit(count, source.Replace(oldText, newText, StringComparison.Ordinal), string.Empty), null);
+        }
+
+        (int lenient, int start, int end) = EditMatching.FindLenient(source, oldText);
+        if (lenient == 0) return (null, EditMatching.NotFoundReply(path, path, source, oldText));
+        if (lenient > 1) return (null, EditMatching.AmbiguousReply(path, lenient));
+        string updated = string.Concat(source.AsSpan(0, start), newText, source.AsSpan(end));
+        return (new RemoteEdit(1, updated, ", " + EditMatching.LenientNote), null);
     }
 
     public string ListDirectory(string path)
