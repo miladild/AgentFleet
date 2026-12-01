@@ -141,11 +141,11 @@ public sealed class FleetPlanStoreTests : PlanTestBase
     {
         string id = Guid.NewGuid().ToString("N");
 
-        Assert.Equal(id, FleetPlanStore.FindMarkerId($"Plan saved. [plan:{id}]\nmore"));
-        Assert.Null(FleetPlanStore.FindMarkerId("[plan:short]"));
-        Assert.Null(FleetPlanStore.FindMarkerId(null));
-        Assert.True(FleetPlanStore.IsValidId(id));
-        Assert.False(FleetPlanStore.IsValidId("../x"));
+        Assert.Equal(id, PlanMarker.FindMarkerId($"Plan saved. [plan:{id}]\nmore"));
+        Assert.Null(PlanMarker.FindMarkerId("[plan:short]"));
+        Assert.Null(PlanMarker.FindMarkerId(null));
+        Assert.True(PlanId.IsValid(id));
+        Assert.False(PlanId.IsValid("../x"));
     }
 }
 

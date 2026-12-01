@@ -88,19 +88,19 @@ internal sealed partial class StepBaselineStore(string plansDirectory, ILogger l
     /// <summary>Removes every step folder of one plan.</summary>
     internal void DeletePlan(string planId)
     {
-        if (FleetPlanStore.IsValidId(planId))
+        if (PlanId.IsValid(planId))
         {
             DeleteFolder(PlanFolder(planId));
         }
     }
 
     /// <summary>The plan ids that have a folder here.</summary>
-    internal IEnumerable<string> PlanIds() => Children(_directory).Where(FleetPlanStore.IsValidId).ToList();
+    internal IEnumerable<string> PlanIds() => Children(_directory).Where(PlanId.IsValid).ToList();
 
     /// <summary>The step ids that have a folder for a plan, in order.</summary>
     internal IEnumerable<int> StepIds(string planId)
     {
-        if (!FleetPlanStore.IsValidId(planId))
+        if (!PlanId.IsValid(planId))
         {
             return [];
         }
@@ -113,7 +113,7 @@ internal sealed partial class StepBaselineStore(string plansDirectory, ILogger l
             .ToList();
     }
 
-    private static bool ValidIds(string planId, int stepId) => FleetPlanStore.IsValidId(planId) && stepId >= 1;
+    private static bool ValidIds(string planId, int stepId) => PlanId.IsValid(planId) && stepId >= 1;
 
     private string PlanFolder(string planId) => Path.Combine(_directory, planId);
 

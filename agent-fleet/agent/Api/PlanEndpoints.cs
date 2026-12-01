@@ -283,7 +283,7 @@ internal static class PlanEndpoints
                 title, goal, request.WorkingDirectory, request.Assumptions, request.OpenQuestions, request.Risks, diagram: null, request.Steps, cancellationToken, plannerProposed: false);
         }
 
-        if (FleetPlanStore.FindMarkerId(result) is not { } planId || services.PlanStore.Get(planId) is not { } plan)
+        if (PlanMarker.FindMarkerId(result) is not { } planId || services.PlanStore.Get(planId) is not { } plan)
         {
             return Results.BadRequest(new { error = result, problems = new[] { result } });
         }

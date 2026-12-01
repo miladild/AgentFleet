@@ -30,7 +30,7 @@ public sealed class RunLogRetentionTests : PlanTestBase
         Store.RetryStepAutomatically(plan.Id, 1, "retry 1 of 2");
         Store.RetryStepAutomatically(plan.Id, 1, "retry 2 of 2");
         FinishSecondStep(plan.Id);
-        AddFinishedStepEvents(plan.Id, FleetPlanStore.MaxEvents + 50);
+        AddFinishedStepEvents(plan.Id, RunLogTrim.MaxEvents + 50);
 
         var parking = new StepParking(Store, NullLogger.Instance, new PlanRunnerServices(), new PlanRunnerClock(),
             new PlanRunContexts(Store, null), new PlanRunnerOptions());
@@ -53,7 +53,7 @@ public sealed class RunLogRetentionTests : PlanTestBase
         Store.AddEvent(plan.Id, RunEvents.ForPlan(RunEventKind.RunStarted, "started"));
         Store.AddEvent(plan.Id, RunEvents.ForStep(1, 1, null, RunEventKind.RungChanged, "moved to rung 2") with { Rung = 2 });
         FinishSecondStep(plan.Id);
-        AddFinishedStepEvents(plan.Id, FleetPlanStore.MaxEvents + 50);
+        AddFinishedStepEvents(plan.Id, RunLogTrim.MaxEvents + 50);
 
         RepairPosition position = RepairLadder.PositionFrom(Store.StepEventsSinceRetry(plan.Id, 1));
 
@@ -64,19 +64,19 @@ public sealed class RunLogRetentionTests : PlanTestBase
     public void A_plan_file_saved_at_the_cap_loads_takes_a_new_event_and_keeps_working()
     {
         PlanRecord plan = NewPlan(Step("only"));
-        for (int index = 0; index < FleetPlanStore.MaxEvents; index++)
+        for (int index = 0; index < RunLogTrim.MaxEvents; index++)
         {
             Store.AddEvent(plan.Id, RunEvents.ForPlan(RunEventKind.AttemptEnded, "line " + index));
         }
         string? firstDetail = Store.Get(plan.Id)!.Events![0].Detail;
 
         var reopened = TestPlanStores.Open(PlansDirectory);
-        Assert.Equal(FleetPlanStore.MaxEvents, reopened.Get(plan.Id)!.Events!.Count);
+        Assert.Equal(RunLogTrim.MaxEvents, reopened.Get(plan.Id)!.Events!.Count);
 
         PlanRecord? updated = reopened.AddEvent(plan.Id, RunEvents.ForPlan(RunEventKind.AttemptEnded, "newest"));
 
         Assert.NotNull(updated);
-        Assert.Equal(FleetPlanStore.MaxEvents, updated.Events!.Count);
+        Assert.Equal(RunLogTrim.MaxEvents, updated.Events!.Count);
         Assert.Equal(firstDetail, updated.Events[0].Detail);
         Assert.Equal("newest", updated.Events[^1].Detail);
     }

@@ -76,7 +76,7 @@ internal sealed partial class PlanTools
 
         return replaced.Count == 0
             ? string.Empty
-            : $"\nIt replaces the earlier proposal in this conversation ({string.Join(", ", replaced.Select(FleetPlanStore.Marker))}), which is withdrawn.";
+            : $"\nIt replaces the earlier proposal in this conversation ({string.Join(", ", replaced.Select(PlanMarker.Marker))}), which is withdrawn.";
     }
 
     // A plan proposed in a chat belongs to that chat's durable context, so what the user decided while
@@ -111,7 +111,7 @@ internal sealed partial class PlanTools
         PlanRecord? plan = string.IsNullOrWhiteSpace(planId) ? _store.FindActive() : _store.Get(planId.Trim());
         return plan is null
             ? "There is no plan to show."
-            : $"{FleetPlanStore.Marker(plan.Id)}\n{FleetPlanStore.ToMarkdown(plan)}";
+            : $"{PlanMarker.Marker(plan.Id)}\n{FleetPlanStore.ToMarkdown(plan)}";
     }
 
     public async Task<string> ValidateDiagramAsync(string code, CancellationToken cancellationToken)

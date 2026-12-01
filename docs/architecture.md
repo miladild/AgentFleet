@@ -194,7 +194,7 @@ Context-fit measurement is handled by `FitProbe` and `FitProbeService`: the serv
 
 - **Files.** `PlanModels.cs`, `FleetPlanStore.cs` (a plan is `plans/<id>.json` plus a `.md`), `PlanTools.cs` (`propose_plan`,
   `get_plan`), `PlanGate.cs`, `PlanRunner.cs`, `DiagramValidator.cs`.
-- **Phase is derived, not stored.** `PlanGate.Evaluate` finds a `[plan:<id>]` marker in the conversation (put there by the plan
+- **Phase is derived, not stored.** `PlanGate.Evaluate` finds a `[plan:<id>]` marker (`PlanMarker`) in the conversation (put there by the plan
   tool result or the approval message) and combines it with the stored plan status: `Planning`,
   `Executing` (`Off` when plan mode is off). While a plan awaits approval the phase is still `Planning`. Any client works
 without server-side conversation state.

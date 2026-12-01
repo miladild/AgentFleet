@@ -104,7 +104,7 @@ public sealed class FleetInvokerLeftoversTests : ContextTestBase
         };
         using IDisposable scope = Scope(NewContextId());
 
-        ChatResponse response = await client.GetResponseAsync($"go {FleetPlanStore.Marker(plan.Id)}", chatOptions, CancellationToken.None);
+        ChatResponse response = await client.GetResponseAsync($"go {PlanMarker.Marker(plan.Id)}", chatOptions, CancellationToken.None);
 
         var results = response.Messages.SelectMany(message => message.Contents).OfType<FunctionResultContent>()
             .Select(result => result.Result?.ToString() ?? string.Empty).ToList();

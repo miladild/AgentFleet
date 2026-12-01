@@ -20,7 +20,7 @@ internal sealed partial class FleetPlanStore
     {
         text.AppendLine($"# {plan.Title}");
         text.AppendLine();
-        text.AppendLine($"Status: {plan.Status.Replace('-', ' ')}. {Marker(plan.Id)}");
+        text.AppendLine($"Status: {plan.Status.Replace('-', ' ')}. {PlanMarker.Marker(plan.Id)}");
         if (plan.WorkingDirectory is not null)
         {
             text.AppendLine($"Working directory: `{plan.WorkingDirectory}`");

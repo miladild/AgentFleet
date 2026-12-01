@@ -131,7 +131,7 @@ public sealed class PlanFileTests : PlanTestBase
         string result = await tools.ProposePlanFromFileAsync(file, default);
 
         Assert.StartsWith("Plan saved", result);
-        PlanRecord plan = Store.Get(FleetPlanStore.FindMarkerId(result)!)!;
+        PlanRecord plan = Store.Get(PlanMarker.FindMarkerId(result)!)!;
         Assert.Equal(PlanStatus.AwaitingApproval, plan.Status);
         Assert.Equal(4, plan.Steps.Count);
         Assert.Equal("Good Friday 2026-04-03 is a holiday.\nFriday 2027-12-31 is not.", plan.Steps[1].Detail);

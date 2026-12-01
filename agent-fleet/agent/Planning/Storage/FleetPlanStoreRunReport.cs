@@ -34,7 +34,7 @@ internal sealed partial class FleetPlanStore
     {
         text.AppendLine($"# Run report: {plan.Title}");
         text.AppendLine();
-        text.AppendLine($"Status: **{plan.Status.Replace('-', ' ')}**. {Marker(plan.Id)}");
+        text.AppendLine($"Status: **{plan.Status.Replace('-', ' ')}**. {PlanMarker.Marker(plan.Id)}");
         text.AppendLine($"Recovery scope: {(PlanRecoveryScope.AllowsHubRescue(plan.RecoveryScope) ? "hub model rescue allowed after worker failure" : "worker only")}");
         text.AppendLine($"A parked step is retried automatically: {(PlanAutoRetry.For(plan) is var retries and > 0 ? $"up to {retries} time{(retries == 1 ? string.Empty : "s")}" : "never")}");
         text.AppendLine($"Second opinion: {(PlanSecondOpinion.IsOn(plan) ? "a model that did not write the code reads each step before it is accepted" : "off")}");

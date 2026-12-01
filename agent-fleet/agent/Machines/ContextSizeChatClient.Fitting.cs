@@ -28,7 +28,7 @@ internal sealed partial class ContextSizeChatClient
         int[] resultsEnd = ResultsEnds(fitted);
         int task = fitted.FindIndex(message => message.Role == ChatRole.User);
         // The newest check follow-up says what is still failing, and nothing newer replaces it, so it stays whole like the task.
-        int latest = fitted.FindLastIndex(message => message.Role == ChatRole.User && FleetPlanStore.FindMarkerId(message.Text) is not null);
+        int latest = fitted.FindLastIndex(message => message.Role == ChatRole.User && PlanMarker.FindMarkerId(message.Text) is not null);
 
         // The latest turns can hold whole files (measured: a retry on the hub stayed at 29000 of its 28672 tokens after
         // every older turn was shortened, because its last turns wrote a file and read it back). The older of those go
@@ -133,7 +133,7 @@ internal sealed partial class ContextSizeChatClient
                 // message, or the newest such follow-up, which stays whole; neither is anyone's own message in a chat. Only an
                 // older follow-up that carries a plan's marker is shortened here.)
                 case TextContent text when message.Role == ChatRole.User && text.Text is { Length: > 4 * LongPart } &&
-                                           FleetPlanStore.FindMarkerId(text.Text) is not null:
+                                           PlanMarker.FindMarkerId(text.Text) is not null:
                     contents.Add(new TextContent(text.Text[..(2 * LongPart)] + Removed));
                     changed = true;
                     break;

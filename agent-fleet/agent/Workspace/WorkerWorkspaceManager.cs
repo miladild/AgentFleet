@@ -72,7 +72,7 @@ internal sealed class WorkerWorkspaceManager(FleetOptions fleet, ILogger logger,
     internal void RecordSynced(string planId, string machine, IReadOnlyDictionary<string, string> hashes)
     {
         _lastSynced[$"{planId}|{machine}"] = hashes;
-        if (_syncRecordDirectory is null || !FleetPlanStore.IsValidId(planId)) return;
+        if (_syncRecordDirectory is null || !PlanId.IsValid(planId)) return;
 
         string path = Path.Combine(_syncRecordDirectory, SyncRecordFileName(planId, machine));
         string temporary = path + ".tmp";
@@ -103,7 +103,7 @@ internal sealed class WorkerWorkspaceManager(FleetOptions fleet, ILogger logger,
     // A missing, empty or damaged file is no record at all; reading never throws.
     private IReadOnlyDictionary<string, string>? ReadSyncRecord(string planId, string machine)
     {
-        if (_syncRecordDirectory is null || !FleetPlanStore.IsValidId(planId)) return null;
+        if (_syncRecordDirectory is null || !PlanId.IsValid(planId)) return null;
 
         string path = Path.Combine(_syncRecordDirectory, SyncRecordFileName(planId, machine));
         try

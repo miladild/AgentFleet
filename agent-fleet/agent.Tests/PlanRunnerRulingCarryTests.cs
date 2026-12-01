@@ -111,7 +111,7 @@ public sealed partial class PlanRunnerTests
         {
             RulingEvent(plan.Id, 1, "CodeWrong");
             // An open step keeps its history up to the ceiling, so only a log past it drops the ruling.
-            for (int index = 0; index < FleetPlanStore.HardMaxEvents + 10; index++)
+            for (int index = 0; index < RunLogTrim.HardMaxEvents + 10; index++)
             {
                 Store.AddEvent(plan.Id, RunEvents.ForStep(1, 1, null, RunEventKind.AttemptEnded, "filler " + index));
             }

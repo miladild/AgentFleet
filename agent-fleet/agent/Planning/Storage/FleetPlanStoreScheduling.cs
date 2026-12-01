@@ -6,7 +6,7 @@ internal sealed partial class FleetPlanStore
     /// <summary>Cross-process plan lease; the OS releases it automatically if the backend exits.</summary>
     public FileStream? TryAcquireRunLease(string id)
     {
-        if (!IsValidId(id)) return null;
+        if (!PlanId.IsValid(id)) return null;
         try
         {
             return new FileStream(PathFor(id) + ".lease", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1,
@@ -26,7 +26,7 @@ internal sealed partial class FleetPlanStore
     public PlanRecord? SelectMachine(string id, int stepId, string? machine, out string? error)
     {
         error = null;
-        if (!IsValidId(id))
+        if (!PlanId.IsValid(id))
         {
             return null;
         }

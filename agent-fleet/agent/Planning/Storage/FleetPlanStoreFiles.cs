@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 
 namespace AgentFleet;
 
@@ -11,7 +10,7 @@ internal sealed partial class FleetPlanStore
     // The accepted bytes of a frozen test file, named by their SHA-256 (upper case hex), so a restore never depends on the hub copy.
     internal string SaveFrozenContent(string planId, byte[] bytes)
     {
-        if (!IsValidId(planId)) throw new ArgumentException("Invalid plan id.", nameof(planId));
+        if (!PlanId.IsValid(planId)) throw new ArgumentException("Invalid plan id.", nameof(planId));
         string hash = Convert.ToHexString(SHA256.HashData(bytes));
         string folder = FrozenContentDirectory(planId);
         string path = Path.Combine(folder, hash);
@@ -29,7 +28,7 @@ internal sealed partial class FleetPlanStore
     // A stored copy is trusted only when its bytes still hash to its name; anything else is treated as absent.
     internal byte[]? ReadFrozenContent(string planId, string sha256)
     {
-        if (!IsValidId(planId) || sha256.Length != 64 || !sha256.All(character => character is >= '0' and <= '9' or >= 'A' and <= 'F'))
+        if (!PlanId.IsValid(planId) || sha256.Length != 64 || !sha256.All(character => character is >= '0' and <= '9' or >= 'A' and <= 'F'))
         {
             return null;
         }
@@ -274,7 +273,7 @@ internal sealed partial class FleetPlanStore
     // An existing export is replaced only when it carries this plan's marker, so a file someone else wrote is never overwritten.
     private static void RefuseForeignFile(PlanRecord plan, string target)
     {
-        if (File.Exists(target) && !File.ReadAllText(target).Contains(Marker(plan.Id), StringComparison.Ordinal))
+        if (File.Exists(target) && !File.ReadAllText(target).Contains(PlanMarker.Marker(plan.Id), StringComparison.Ordinal))
         {
             throw new PlanExportException($"A file already exists at the plan export path: {target}");
         }
@@ -337,15 +336,9 @@ internal sealed partial class FleetPlanStore
 
     private string WorkerBaselinePath(string planId, int stepId, int attempt)
     {
-        if (!IsValidId(planId) || stepId < 1 || attempt < 1) throw new ArgumentException("Invalid worker baseline identity.");
+        if (!PlanId.IsValid(planId) || stepId < 1 || attempt < 1) throw new ArgumentException("Invalid worker baseline identity.");
         return Path.Combine(WorkerBaselinesDirectory, planId, $"{stepId}-{attempt}.baseline");
     }
 
     private string PathFor(string id) => Path.Combine(_directory, id + ".json");
-
-    [GeneratedRegex("^[0-9a-f]{32}$")]
-    private static partial Regex PlanIdPattern();
-
-    [GeneratedRegex(@"\[plan:(?<id>[0-9a-f]{32})\]")]
-    private static partial Regex MarkerPattern();
 }

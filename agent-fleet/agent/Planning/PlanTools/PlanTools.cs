@@ -182,7 +182,7 @@ internal sealed partial class PlanTools
     }
 
     private static string SavedReply(PlanRecord plan, string replaced) =>
-        $"Plan saved. {FleetPlanStore.Marker(plan.Id)}{replaced}\n" +
+        $"Plan saved. {PlanMarker.Marker(plan.Id)}{replaced}\n" +
         "The plan is waiting for the user's approval and nothing has been changed. Stop here. In two or three sentences " +
         "tell the user the plan is ready to review (in the Plans panel, or reply APPROVE), and mention any open question. " +
         "Do not start the work.\n\n" +

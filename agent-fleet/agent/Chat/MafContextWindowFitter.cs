@@ -155,7 +155,7 @@ internal sealed class MafContextWindowFitter : IContextWindowFitter
     {
         for (int i = messages.Count - 1; i >= headCount; i--)
         {
-            if (messages[i].Role == ChatRole.User && FleetPlanStore.FindMarkerId(messages[i].Text) is not null)
+            if (messages[i].Role == ChatRole.User && PlanMarker.FindMarkerId(messages[i].Text) is not null)
             {
                 return i;
             }

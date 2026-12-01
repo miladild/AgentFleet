@@ -17,7 +17,7 @@ public sealed class RunLogTrimTests
     [Fact]
     public void A_log_within_the_cap_is_kept_whole()
     {
-        PlanRunEvent[] events = Filler(1, FleetPlanStore.MaxEvents);
+        PlanRunEvent[] events = Filler(1, RunLogTrim.MaxEvents);
 
         Assert.Equal(events, Trim([Step(1, StepStatus.Done)], events));
     }
@@ -26,12 +26,12 @@ public sealed class RunLogTrimTests
     public void The_first_event_is_kept_even_when_its_step_is_done()
     {
         PlanRunEvent first = Event(1, RunEventKind.AttemptStarted, "first");
-        PlanRunEvent[] events = [first, .. Filler(1, FleetPlanStore.MaxEvents + 10)];
+        PlanRunEvent[] events = [first, .. Filler(1, RunLogTrim.MaxEvents + 10)];
 
         List<PlanRunEvent> kept = Trim([Step(1, StepStatus.Done)], events);
 
         Assert.Same(first, kept[0]);
-        Assert.Equal(FleetPlanStore.MaxEvents, kept.Count);
+        Assert.Equal(RunLogTrim.MaxEvents, kept.Count);
     }
 
     [Fact]
@@ -65,7 +65,7 @@ public sealed class RunLogTrimTests
         List<PlanRunEvent> kept = Trim([Step(1, StepStatus.Pending), Step(2, StepStatus.Done), Step(3, StepStatus.Done)], events);
 
         Assert.Contains(lastDoneOfTwo, kept);
-        Assert.Equal(FleetPlanStore.MaxEvents, kept.Count);
+        Assert.Equal(RunLogTrim.MaxEvents, kept.Count);
         Assert.Equal(1, kept.Count(runEvent => runEvent.Kind == RunEventKind.StepDone && runEvent.StepId == 2));
     }
 
@@ -76,7 +76,7 @@ public sealed class RunLogTrimTests
 
         List<PlanRunEvent> kept = Trim([Step(1, StepStatus.Pending), Step(2, StepStatus.Done), Step(3, StepStatus.Done)], events);
 
-        Assert.Equal(FleetPlanStore.MaxEvents, kept.Count);
+        Assert.Equal(RunLogTrim.MaxEvents, kept.Count);
         Assert.Equal(RunEventKind.RunStarted, kept[0].Kind);
         Assert.Equal("filler 1", kept[1].Detail);
         Assert.Equal("filler 399", kept[^1].Detail);
@@ -96,11 +96,11 @@ public sealed class RunLogTrimTests
     public void Past_the_hard_ceiling_the_oldest_events_go_whatever_their_step()
     {
         PlanRunEvent first = Event(null, RunEventKind.RunStarted, "first");
-        PlanRunEvent[] events = [first, .. Filler(1, FleetPlanStore.HardMaxEvents)];
+        PlanRunEvent[] events = [first, .. Filler(1, RunLogTrim.HardMaxEvents)];
 
         List<PlanRunEvent> kept = Trim([Step(1, StepStatus.Running)], events);
 
-        Assert.Equal(FleetPlanStore.HardMaxEvents, kept.Count);
+        Assert.Equal(RunLogTrim.HardMaxEvents, kept.Count);
         Assert.Same(first, kept[0]);
         Assert.Equal("filler 1999", kept[^1].Detail);
     }
@@ -118,11 +118,11 @@ public sealed class RunLogTrimTests
     [Fact]
     public void A_step_id_that_matches_no_step_counts_as_finished()
     {
-        PlanRunEvent[] events = [Event(null, RunEventKind.RunStarted), .. Filler(9, FleetPlanStore.MaxEvents)];
+        PlanRunEvent[] events = [Event(null, RunEventKind.RunStarted), .. Filler(9, RunLogTrim.MaxEvents)];
 
         List<PlanRunEvent> kept = Trim([Step(1, StepStatus.Pending)], events);
 
-        Assert.Equal(FleetPlanStore.MaxEvents, kept.Count);
+        Assert.Equal(RunLogTrim.MaxEvents, kept.Count);
         Assert.Equal(RunEventKind.RunStarted, kept[0].Kind);
     }
 
@@ -135,6 +135,6 @@ public sealed class RunLogTrimTests
 
         int[] positions = kept.Select(runEvent => Array.IndexOf(events, runEvent)).ToArray();
         Assert.Equal(positions.OrderBy(position => position), positions);
-        Assert.Equal(FleetPlanStore.MaxEvents, kept.Count);
+        Assert.Equal(RunLogTrim.MaxEvents, kept.Count);
     }
 }

@@ -67,7 +67,7 @@ internal sealed partial class PlanTools
     {
         foreach (Microsoft.Extensions.AI.ChatMessage message in messages)
         {
-            if (message.Role == Microsoft.Extensions.AI.ChatRole.User && FleetPlanStore.FindMarkerId(message.Text) is { } id)
+            if (message.Role == Microsoft.Extensions.AI.ChatRole.User && PlanMarker.FindMarkerId(message.Text) is { } id)
             {
                 return _store.Get(id)?.WorkingDirectory is { } folder && Directory.Exists(folder) ? folder : null;
             }
@@ -84,7 +84,7 @@ internal sealed partial class PlanTools
     {
         foreach (Microsoft.Extensions.AI.ChatMessage message in messages)
         {
-            if (message.Role == Microsoft.Extensions.AI.ChatRole.User && FleetPlanStore.FindMarkerId(message.Text) is { } id)
+            if (message.Role == Microsoft.Extensions.AI.ChatRole.User && PlanMarker.FindMarkerId(message.Text) is { } id)
             {
                 if (_store.Get(id) is not { } plan)
                 {

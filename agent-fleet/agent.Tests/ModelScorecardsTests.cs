@@ -107,7 +107,7 @@ public sealed class ModelScorecardsTests
     [Fact]
     public void A_plan_at_the_event_cap_is_reported_as_truncated()
     {
-        PlanRunEvent[] events = Enumerable.Range(0, FleetPlanStore.MaxEvents)
+        PlanRunEvent[] events = Enumerable.Range(0, RunLogTrim.MaxEvents)
             .Select(index => Event(WindowStart.AddSeconds(index), null, RunEventKind.RunStarted))
             .ToArray();
         PlanRecord plan = Plan(events);

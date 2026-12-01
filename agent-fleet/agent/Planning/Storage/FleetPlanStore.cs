@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace AgentFleet;
@@ -66,23 +65,6 @@ internal sealed partial class FleetPlanStore
         }
     }
 
-    public static bool IsValidId(string? id) => id is not null && PlanIdPattern().IsMatch(id);
-
-    // The marker every plan-related tool result carries, so a later request can find which
-    // plan a conversation belongs to just by reading its own history.
-    public static string Marker(string id) => $"[plan:{id}]";
-
-    public static string? FindMarkerId(string? text)
-    {
-        if (string.IsNullOrEmpty(text))
-        {
-            return null;
-        }
-
-        Match match = MarkerPattern().Match(text);
-        return match.Success ? match.Groups["id"].Value : null;
-    }
-
     public PlanRecord Create(
         string title,
         string goal,
@@ -144,7 +126,7 @@ internal sealed partial class FleetPlanStore
 
     public PlanRecord? Get(string id)
     {
-        if (!IsValidId(id))
+        if (!PlanId.IsValid(id))
         {
             return null;
         }
@@ -221,7 +203,7 @@ internal sealed partial class FleetPlanStore
     // overwrite each other's step updates.
     public PlanRecord? Update(string id, Func<PlanRecord, PlanRecord> change)
     {
-        if (!IsValidId(id))
+        if (!PlanId.IsValid(id))
         {
             return null;
         }
@@ -252,10 +234,6 @@ internal sealed partial class FleetPlanStore
         return changed with { Status = current.Status };
     }
 
-    public const int MaxEvents = RunLogTrim.MaxEvents;
-
-    // Past this many events the run log drops its oldest events whatever they are (see RunLogTrim).
-    public const int HardMaxEvents = RunLogTrim.HardMaxEvents;
     public const int MaxEventDetailCharacters = 1200;
 
     /// <summary>

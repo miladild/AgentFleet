@@ -230,7 +230,7 @@ internal static partial class PlanGate
             ? string.Empty
             : $"\n\nThe machines that will carry the plan out, by tier: {machines}.") + (existing is null
             ? string.Empty
-            : $"\n\nThe plan {FleetPlanStore.Marker(existing.Id)} is currently {existing.Status.Replace('-', ' ')}. " +
+            : $"\n\nThe plan {PlanMarker.Marker(existing.Id)} is currently {existing.Status.Replace('-', ' ')}. " +
               "If the user asks for changes to it, revise it by calling propose_plan again with the full updated plan.");
 
     // Once a plan is approved the plan runner carries it out in the background, one verified step or
@@ -239,7 +239,7 @@ internal static partial class PlanGate
     // step-reporting protocol reliably anyway.
     public static string MonitorDirective(PlanRecord plan) =>
         $"""
-        Plan {FleetPlanStore.Marker(plan.Id)} "{plan.Title}" has been approved by the user, and the fleet is now carrying it out
+        Plan {PlanMarker.Marker(plan.Id)} "{plan.Title}" has been approved by the user, and the fleet is now carrying it out
         automatically in the background, checking steps or explicitly approved parallel groups before moving on. You do not do the work.
 
         - Tell the user briefly that the plan is running, or report where it stands. Call get_plan for the current state and
@@ -269,7 +269,7 @@ internal static partial class PlanGate
                     _ => null
                 };
 
-                string? id = FleetPlanStore.FindMarkerId(text);
+                string? id = PlanMarker.FindMarkerId(text);
                 if (id is not null && store.Get(id) is { } plan)
                 {
                     return plan;

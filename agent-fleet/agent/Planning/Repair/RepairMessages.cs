@@ -131,7 +131,7 @@ internal static partial class RepairMessages
                             : "Run the check yourself with run_command before you finish, and as soon as it passes, stop: reply with one short sentence saying what you did."));
         text.AppendLine();
         text.AppendLine(PlanStepPromptProvider.ActFirst);
-        text.AppendLine(FleetPlanStore.Marker(plan.Id));
+        text.AppendLine(PlanMarker.Marker(plan.Id));
     }
 
     private static string List(IReadOnlyList<string> items) =>

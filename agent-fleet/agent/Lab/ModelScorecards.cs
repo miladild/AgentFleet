@@ -31,7 +31,7 @@ internal static class ModelScorecards
     {
         var tally = new BuildTally
         {
-            TruncatedPlans = plans.Count(plan => (plan.Events?.Count ?? 0) >= FleetPlanStore.MaxEvents),
+            TruncatedPlans = plans.Count(plan => (plan.Events?.Count ?? 0) >= RunLogTrim.MaxEvents),
         };
 
         foreach (PlanRecord plan in plans)

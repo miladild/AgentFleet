@@ -43,7 +43,7 @@ internal sealed class PlanContinuationContextProvider() : PlanStepPromptProvider
         text.AppendLine(ActionInstruction(step, parallelGroup));
         text.AppendLine();
         text.AppendLine(ActFirst);
-        text.AppendLine(FleetPlanStore.Marker(plan.Id));
+        text.AppendLine(PlanMarker.Marker(plan.Id));
         return text.ToString();
     }
 

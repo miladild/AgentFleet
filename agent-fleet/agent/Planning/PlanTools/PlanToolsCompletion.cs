@@ -26,7 +26,7 @@ internal sealed partial class PlanTools
             return new StepCompletion(false, "Error: there is no plan with that id.");
         }
 
-        string marker = FleetPlanStore.Marker(plan.Id);
+        string marker = PlanMarker.Marker(plan.Id);
         if (RefusalBeforeStart(plan, stepId, marker) is { } early)
         {
             return early;

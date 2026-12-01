@@ -219,15 +219,15 @@ public sealed class PlanRunLogTests : PlanTestBase
     {
         PlanRecord plan = Approved(Step("one"));
 
-        for (int i = 0; i < FleetPlanStore.MaxEvents + 50; i++)
+        for (int i = 0; i < RunLogTrim.MaxEvents + 50; i++)
         {
             Store.AddEvent(plan.Id, RunEvents.ForStep(null, i, null, RunEventKind.AttemptEnded, "line " + i));
         }
 
         IReadOnlyList<PlanRunEvent> events = Store.Get(plan.Id)!.Events!;
-        Assert.Equal(FleetPlanStore.MaxEvents, events.Count);
+        Assert.Equal(RunLogTrim.MaxEvents, events.Count);
         Assert.Equal("line 0", events[0].Detail);
-        Assert.Equal($"line {FleetPlanStore.MaxEvents + 49}", events[^1].Detail);
+        Assert.Equal($"line {RunLogTrim.MaxEvents + 49}", events[^1].Detail);
     }
 
     [Fact]
