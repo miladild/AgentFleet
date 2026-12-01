@@ -26,16 +26,15 @@ internal static partial class TestDispute
     /// files, the model disputed a test in this attempt, no ruling was made for the step yet, every failing item names a test
     /// in a frozen file, and none of the failing items is a compiler or build error.
     /// </summary>
-    public static TestRulingDue Evaluate(bool testFirstOn, bool ordinaryStep, bool hasFrozenFiles, bool disputed, int rulingsMade,
-        int unresolvedAsks, string? checkOutput, IReadOnlyList<TestFileText> frozenFiles)
+    public static TestRulingDue Evaluate(TestDisputeState state, string? checkOutput, IReadOnlyList<TestFileText> frozenFiles)
     {
-        if (!testFirstOn) return new TestRulingDue(false, "off");
-        if (!ordinaryStep) return new TestRulingDue(false, "not-ordinary");
-        if (!hasFrozenFiles) return new TestRulingDue(false, "no-frozen-files");
-        if (!disputed) return new TestRulingDue(false, "no-dispute");
-        if (rulingsMade > 0) return new TestRulingDue(false, "already-ruled");
+        if (!state.TestFirstOn) return new TestRulingDue(false, "off");
+        if (!state.OrdinaryStep) return new TestRulingDue(false, "not-ordinary");
+        if (!state.HasFrozenFiles) return new TestRulingDue(false, "no-frozen-files");
+        if (!state.Disputed) return new TestRulingDue(false, "no-dispute");
+        if (state.RulingsMade > 0) return new TestRulingDue(false, "already-ruled");
         // A ruler that gives no usable answer, or a correction the guard refuses, costs a call each time: two are enough.
-        if (unresolvedAsks >= MaxUnresolvedAsks) return new TestRulingDue(false, "too-many-asks");
+        if (state.UnresolvedAsks >= MaxUnresolvedAsks) return new TestRulingDue(false, "too-many-asks");
 
         IReadOnlyList<string> items = FailingItems(checkOutput);
         if (items.Count == 0) return new TestRulingDue(false, "no-failing-items");

@@ -57,7 +57,8 @@ internal sealed partial class InterruptedStepRecovery
                     RunEvents.ForStep(step.Id, attempt, step.Tier, RunEventKind.FinalValidationStarted, $"Runner is rechecking `{step.Verify}` on reconciled worker edits.")
                         with { ModelNode = staged.ModelNode, WorkspaceNode = baseline.Machine });
             StepCompletion check = await _tools.TryCompleteStepAsync(plan.Id, step.Id,
-                "Recovered worker edits after a backend restart.", cancellationToken, _startingState.FilesToCreate(plan, step), deferCommit: true);
+                "Recovered worker edits after a backend restart.", cancellationToken,
+                new StepCompletionOptions(_startingState.FilesToCreate(plan, step), DeferCommit: true));
             await _machines.SyncToHubWithReconnectAsync(plan, step, attempt, session, cancellationToken, cancellationToken);
             return check;
         }

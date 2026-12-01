@@ -112,6 +112,14 @@ internal sealed partial class PlanTools
             return result;
         }
 
+        StringBuilder summary = FailureAndTotalLines(result);
+        string end = "..." + result[^MaxVerifyOutputCharacters..];
+        return summary.Length == 0 ? end : $"Lines naming failures and totals:\n{summary}\nThe end of the output:\n{end}";
+    }
+
+    // The lines of a long output that name a failure or a total, each kept once, within the summary's size limit.
+    private static StringBuilder FailureAndTotalLines(string result)
+    {
         var summary = new StringBuilder();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         bool frameWanted = false;
@@ -143,8 +151,7 @@ internal sealed partial class PlanTools
             }
         }
 
-        string end = "..." + result[^MaxVerifyOutputCharacters..];
-        return summary.Length == 0 ? end : $"Lines naming failures and totals:\n{summary}\nThe end of the output:\n{end}";
+        return summary;
     }
 
     // The first line of a command's result: the exit code the shell reported, when it reported one.

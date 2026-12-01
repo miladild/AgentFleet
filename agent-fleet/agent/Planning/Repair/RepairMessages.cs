@@ -60,40 +60,61 @@ internal static partial class RepairMessages
         var (failure, round, packet, handover, rollback) = subject;
         var (previousFailing, currentFailing, sameOutput, changedFiles) = comparison;
         var text = new StringBuilder();
+        AppendHandover(text, handover);
+        AppendFailure(text, step, round, failure, packet);
+        AppendLocation(text, plan, step, failure);
+        AppendRollback(text, rollback);
+        AppendChanges(text, ChangesSinceLastRound(previousFailing, currentFailing, sameOutput, changedFiles, rollback));
+        AppendHints(text, plan, step, failure);
+        AppendClosing(text, plan, step);
+        return text.ToString();
+    }
+
+    // The handover, said first when a more capable model has just taken over, then a blank line.
+    private static void AppendHandover(StringBuilder text, string? handover)
+    {
         if (!string.IsNullOrWhiteSpace(handover))
         {
             text.AppendLine(handover);
             text.AppendLine();
         }
+    }
 
-        AppendFailure(text, step, round, failure, packet);
-
+    private static void AppendLocation(StringBuilder text, PlanRecord plan, PlanStep step, string failure)
+    {
         if (FailureLocation.Describe(failure, plan, step) is { } where)
         {
-            text.AppendLine();
-            text.AppendLine(where);
+            AppendParagraph(text, where);
         }
+    }
 
+    private static void AppendRollback(StringBuilder text, RollbackNote? rollback)
+    {
         if (rollback is not null)
         {
-            text.AppendLine();
-            text.AppendLine(RollbackSentence(rollback));
+            AppendParagraph(text, RollbackSentence(rollback));
         }
+    }
 
-        List<string> changes = ChangesSinceLastRound(previousFailing, currentFailing, sameOutput, changedFiles, rollback);
-        if (changes.Count > 0)
+    private static void AppendChanges(StringBuilder text, IReadOnlyList<string> changes)
+    {
+        if (changes.Count == 0)
         {
-            text.AppendLine();
-            text.AppendLine("Since your last round:");
-            foreach (string change in changes)
-            {
-                text.AppendLine($"- {change}");
-            }
+            return;
         }
 
-        AppendHints(text, plan, step, failure);
-        AppendClosing(text, plan, step);
-        return text.ToString();
+        AppendParagraph(text, "Since your last round:");
+        foreach (string change in changes)
+        {
+            text.AppendLine($"- {change}");
+        }
+    }
+
+    // A blank line, then a paragraph of the message.
+    private static void AppendParagraph(StringBuilder text, string paragraph)
+    {
+        text.AppendLine();
+        text.AppendLine(paragraph);
     }
 
     /// <summary>The check's output (or the context packet that holds it) and what the round has to do about it.</summary>
@@ -121,20 +142,17 @@ internal static partial class RepairMessages
     {
         foreach (string hint in PlanStepPromptProvider.RetryHints(step, failure))
         {
-            text.AppendLine();
-            text.AppendLine(hint);
+            AppendParagraph(text, hint);
         }
 
         if (UndefinedNameHint.Hint(failure, plan.WorkingDirectory) is { } declared)
         {
-            text.AppendLine();
-            text.AppendLine(declared);
+            AppendParagraph(text, declared);
         }
 
         if (SharedTempFileHint.Hint(failure, plan.WorkingDirectory) is { } shared)
         {
-            text.AppendLine();
-            text.AppendLine(shared);
+            AppendParagraph(text, shared);
         }
     }
 

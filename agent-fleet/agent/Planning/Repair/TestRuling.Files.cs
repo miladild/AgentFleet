@@ -60,43 +60,53 @@ internal static partial class TestRuling
             }
 
             Match file = FileLine().Match(lines[position]);
-            if (!file.Success || position + 1 >= lines.Length || !lines[position + 1].TrimStart().StartsWith("```", StringComparison.Ordinal))
+            if (!file.Success || position + 1 >= lines.Length || !OpensFence(lines[position + 1]))
             {
                 return null;
             }
 
-            var content = new List<string>();
-            int close = position + 2;
-            while (close < lines.Length && lines[close].Trim() != "```")
-            {
-                content.Add(lines[close]);
-                close++;
-            }
-
-            if (close >= lines.Length)
+            int close = ClosingFence(lines, position + 1);
+            if (close < 0)
             {
                 return null;
             }
 
             string path = CleanPath(file.Groups["path"].Value);
             // The same file named twice is not clear.
-            if (files.Any(earlier => string.Equals(earlier.Path, path, StringComparison.OrdinalIgnoreCase)))
+            if (NamesEarlierFile(files, path))
             {
                 return null;
             }
 
-            files.Add(new TestFileText(path, content.Count == 0 ? string.Empty : string.Join('\n', content) + "\n"));
+            files.Add(new TestFileText(path, ContentBetween(lines, position + 1, close)));
             position = close + 1;
         }
 
         return files;
     }
 
+    // Whether a file the reply already gave has this path, so a second block for it makes the reply unclear.
+    private static bool NamesEarlierFile(List<TestFileText> files, string path) =>
+        files.Any(earlier => string.Equals(earlier.Path, path, StringComparison.OrdinalIgnoreCase));
+
     // The lenient reading, used when the strict form gives no file. A FILE line (a bullet, bold or backticks around the whole line are
     // taken off) followed, after blank lines, by a fence that closes is a pair, whatever prose lies between the pairs. A fence that never
     // closes is not used. The same path named twice makes the reply unclear, as in the strict form. When there is no pair at all and
     // exactly one test file is under dispute, the reply's one closed fenced block is that file's text. Null when unclear.
     private static List<TestFileText>? LenientFilesFrom(string[] lines, string? onlyPath)
+    {
+        List<TestFileText>? files = PairedFilesFrom(lines);
+        if (files is null || files.Count > 0 || string.IsNullOrWhiteSpace(onlyPath))
+        {
+            return files;
+        }
+
+        (int Open, int Close)[] closed = BlocksOf(lines).Where(block => block.Close >= 0).ToArray();
+        return closed is [var only] ? [new TestFileText(onlyPath, ContentBetween(lines, only.Open, only.Close))] : files;
+    }
+
+    // The FILE line and fenced block pairs of the lenient reading; null when the same path is named twice.
+    private static List<TestFileText>? PairedFilesFrom(string[] lines)
     {
         var files = new List<TestFileText>();
         for (int position = 0; position < lines.Length; position++)
@@ -125,7 +135,7 @@ internal static partial class TestRuling
             }
 
             string path = CleanPath(file.Groups["path"].Value);
-            if (files.Any(earlier => string.Equals(earlier.Path, path, StringComparison.OrdinalIgnoreCase)))
+            if (NamesEarlierFile(files, path))
             {
                 return null;
             }
@@ -134,13 +144,7 @@ internal static partial class TestRuling
             position = close;
         }
 
-        if (files.Count > 0 || string.IsNullOrWhiteSpace(onlyPath))
-        {
-            return files;
-        }
-
-        (int Open, int Close)[] closed = BlocksOf(lines).Where(block => block.Close >= 0).ToArray();
-        return closed is [var only] ? [new TestFileText(onlyPath, ContentBetween(lines, only.Open, only.Close))] : files;
+        return files;
     }
 
     // The fenced blocks of a reply in order, each as the line it opens on and the line that closes it. A block that never closes has

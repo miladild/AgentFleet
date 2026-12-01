@@ -141,7 +141,8 @@ internal sealed partial class ParallelGroupRunner
         private async Task VerifyFirstAttemptAsync(PlanStep step, ModelAttemptResult attempt)
         {
             StepCompletion check = await _tools.TryCompleteStepAsync(
-                _plan.Id, step.Id, RunText.Summarize(attempt.Summary), _cancellationToken, _startingState.FilesToCreate(_plan, step));
+                _plan.Id, step.Id, RunText.Summarize(attempt.Summary), _cancellationToken,
+                new StepCompletionOptions(_startingState.FilesToCreate(_plan, step)));
             long? verification = _contexts.CheckResult(_plan, step, 1, check, RunText.ViaNode(attempt.Summary));
             await _rounds.RecordClassifiedAsync(_plan, step, 1, attempt,
                 new RoundReport(check.Output ?? check.Message, check.Done, (await _tools.ChangedFilesSinceAsync(_plan, attempt.WorkBefore, _cancellationToken)).Files,

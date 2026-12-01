@@ -40,24 +40,10 @@ internal static partial class TestFirst
     internal static TestFirstDecision Evaluate(string? output, IReadOnlyList<string>? changedFiles)
     {
         string text = output ?? string.Empty;
-        // Several test projects print one summary each: the tests they ran add up, so one project with no tests cannot hide another.
-        int total = TestTotal().Matches(text).Sum(match => int.TryParse(match.Groups["count"].Value, out int count) ? count : 0);
-        int skipped = Regex.Matches(text, @"(?im)\bSkipped:\s*(?<count>\d+)|^[#ℹ]\s*skipped\s+(?<count>\d+)\s*$")
-            .Sum(match => int.TryParse(match.Groups["count"].Value, out int count) ? count : 0);
-        // pytest, jest and vitest print their own summaries, which never hold a dotnet or node one, so these totals do not overlap.
         TestRunnerTotals runners = TestRunnerSummary.Read(text);
-        total += runners.Total;
-        skipped += runners.Skipped;
-        int executed = Math.Max(0, total - skipped);
-        // A node file-level line ("not ok 1 - tests/a.test.js") names the file, not a test, so it never becomes a failing test name.
-        string failures = TapFailures().Replace(text, match => BareTestFile().IsMatch(match.Groups["name"].Value) ? match.Value : "FAILED " + match.Groups["name"].Value);
-        FailureFingerprint signature = PlanFailure.FailureSignature(failures);
-        // jest and vitest name their failing tests in their own lines (a jest block per failure, a vitest FAIL line per test with its file),
-        // and the signature reads the same test twice or reads a file-level line, so their names are counted from those lines instead.
-        IReadOnlyList<string>? runnerFailures = RunnerFailureNames(text, runners);
-        int failing = runnerFailures is not null
-            ? runnerFailures.Distinct(StringComparer.OrdinalIgnoreCase).Count()
-            : signature.Items.Count(item => !PlanFailure.IsBuildErrorCode(item) && !BareTestFile().IsMatch(item));
+        int executed = ExecutedCount(text, runners);
+        FailureFingerprint signature = PlanFailure.FailureSignature(FailureLinesNamed(text));
+        int failing = FailingCount(signature, RunnerFailureNames(text, runners));
         TestFirstDecision Decision(string outcome, string feedback) => new(outcome, executed, failing, feedback);
 
         if (changedFiles is null) return Decision("unreadable", "the changed files could not be checked; report_blocker before continuing");
@@ -81,6 +67,30 @@ internal static partial class TestFirst
             return Decision("unreadable", "no test ran: if the tests cannot import the code under test, say so with report_blocker");
         return Decision("accepted", "The new tests ran and failed on the missing behaviour as required.");
     }
+
+    // The tests a run executed: the tests its summaries count, less the skipped ones.
+    private static int ExecutedCount(string text, TestRunnerTotals runners)
+    {
+        // Several test projects print one summary each: the tests they ran add up, so one project with no tests cannot hide another.
+        int total = TestTotal().Matches(text).Sum(match => int.TryParse(match.Groups["count"].Value, out int count) ? count : 0);
+        int skipped = Regex.Matches(text, @"(?im)\bSkipped:\s*(?<count>\d+)|^[#ℹ]\s*skipped\s+(?<count>\d+)\s*$")
+            .Sum(match => int.TryParse(match.Groups["count"].Value, out int count) ? count : 0);
+        // pytest, jest and vitest print their own summaries, which never hold a dotnet or node one, so these totals do not overlap.
+        total += runners.Total;
+        skipped += runners.Skipped;
+        return Math.Max(0, total - skipped);
+    }
+
+    // A node file-level line ("not ok 1 - tests/a.test.js") names the file, not a test, so it never becomes a failing test name.
+    private static string FailureLinesNamed(string text) =>
+        TapFailures().Replace(text, match => BareTestFile().IsMatch(match.Groups["name"].Value) ? match.Value : "FAILED " + match.Groups["name"].Value);
+
+    // jest and vitest name their failing tests in their own lines (a jest block per failure, a vitest FAIL line per test with its file),
+    // and the signature reads the same test twice or reads a file-level line, so their names are counted from those lines instead.
+    private static int FailingCount(FailureFingerprint signature, IReadOnlyList<string>? runnerFailures) =>
+        runnerFailures is not null
+            ? runnerFailures.Distinct(StringComparer.OrdinalIgnoreCase).Count()
+            : signature.Items.Count(item => !PlanFailure.IsBuildErrorCode(item) && !BareTestFile().IsMatch(item));
 
     // The failing test names a jest or vitest run printed, or null when the output is not from one of them. A jest block whose header
     // is the suite failing to load, or the console block, is not a test.

@@ -15,8 +15,9 @@ internal sealed partial class TestRulingCoordinator
             (CarriedRulingNote(_store, latest.Plan.Id, latest.Step.Id) is not null && !earlierRulings.Any(runEvent => runEvent.FailureClass is CodeWrongClass) ? 1 : 0);
         TestDisputeCall? dispute = latest.Model.Dispute;
         int unresolvedAsks = earlierRulings.Count(runEvent => runEvent.FailureClass is NoVerdictClass or RefusedClass);
-        TestRulingDue due = TestDispute.Evaluate(_options.TestFirst == TestFirstMode.On, !_options.IsTestFirstTestsStep(latest.Step),
-            latest.Plan.FrozenTests is { Count: > 0 }, dispute is not null, rulingsMade, unresolvedAsks, latest.CheckOutput, frozen);
+        var state = new TestDisputeState(_options.TestFirst == TestFirstMode.On, !_options.IsTestFirstTestsStep(latest.Step),
+            latest.Plan.FrozenTests is { Count: > 0 }, dispute is not null, rulingsMade, unresolvedAsks);
+        TestRulingDue due = TestDispute.Evaluate(state, latest.CheckOutput, frozen);
         if (dispute is null || !due.Due)
         {
             if (dispute is not null)
@@ -38,8 +39,8 @@ internal sealed partial class TestRulingCoordinator
         IReadOnlyList<TestFileText> holding = TestDispute.Holding(frozen, items);
         // The file under dispute, when there is exactly one: a lone fenced block in the reply is taken as its text.
         string? onlyPath = holding.Count == 1 ? holding[0].Path : null;
-        string prompt = TestRuling.BuildPrompt(latest.Plan, latest.Step, holding, latest.CheckOutput, dispute.Reason, FilesShownToRuler(latest, []),
-            maxCharacters: RulerProfile(ruler).RulerPromptCharacters);
+        var parts = new TestRulingParts(latest.Plan, latest.Step, holding, latest.CheckOutput, dispute.Reason, FilesShownToRuler(latest, []));
+        string prompt = TestRuling.BuildPrompt(parts, maxCharacters: RulerProfile(ruler).RulerPromptCharacters);
         RulerAsk ask = new(ruler, reviewerTier, prompt, onlyPath);
         if (await AskRulerAsync(latest, ask, "Plan {PlanId} step {StepId}: the test ruling failed.", cancellationToken) is not { } answer)
         {
@@ -205,8 +206,8 @@ internal sealed partial class TestRulingCoordinator
 
         PlanRecord latest = _store.Get(plan.Id) ?? plan;
         IReadOnlyList<TestFileText> frozen = ReadFrozenTestFiles(latest);
-        if (!TestDispute.Evaluate(testFirstOn: true, ordinaryStep: true, hasFrozenFiles: true, disputed: true, rulingsMade: 0,
-                unresolvedAsks: 0, lastCheckOutput, frozen).Due)
+        var state = new TestDisputeState(TestFirstOn: true, OrdinaryStep: true, HasFrozenFiles: true, Disputed: true, RulingsMade: 0, UnresolvedAsks: 0);
+        if (!TestDispute.Evaluate(state, lastCheckOutput, frozen).Due)
         {
             return null;
         }

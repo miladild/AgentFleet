@@ -21,7 +21,7 @@ public sealed class TestDisputeTests : PlanTestBase
 
     private static TestRulingDue Due(string? output = RejectsFailure, bool testFirstOn = true, bool ordinary = true, bool hasFrozen = true,
         bool disputed = true, int rulings = 0, int asks = 0, IReadOnlyList<TestFileText>? frozen = null) =>
-        TestDispute.Evaluate(testFirstOn, ordinary, hasFrozen, disputed, rulings, asks, output, frozen ?? FrozenFiles);
+        TestDispute.Evaluate(new TestDisputeState(testFirstOn, ordinary, hasFrozen, disputed, rulings, asks), output, frozen ?? FrozenFiles);
 
     [Fact]
     public void A_step_may_ask_the_ruler_at_most_twice_without_a_usable_answer()
@@ -282,7 +282,7 @@ public sealed class TestDisputeTests : PlanTestBase
     {
         PlanRecord plan = NewPlan(Step("limit"));
 
-        string prompt = TestRuling.BuildPrompt(plan, plan.Steps[0], [Limit("x")], "output", "reason", []);
+        string prompt = TestRuling.BuildPrompt(new TestRulingParts(plan, plan.Steps[0], [Limit("x")], "output", "reason", []));
 
         Assert.Contains("Start your answer with the VERDICT line", prompt);
         Assert.Contains("paragraph saying what the code must do to satisfy the test, and why", prompt);
@@ -409,7 +409,7 @@ public sealed class TestDisputeTests : PlanTestBase
         plan = plan with { Goal = "Limit calls to ten a minute", Requirements = [new PlanRequirement("R1", "The eleventh call in a minute is refused", [])] };
         string output = "FAILED LimitTests.Rejects_over_limit\n" + plan.WorkingDirectory + "\\tests\\LimitTests.cs(4,10): error";
 
-        string prompt = TestRuling.BuildPrompt(plan, plan.Steps[0], FrozenFiles, output, "expects 10 but the task says 11", []);
+        string prompt = TestRuling.BuildPrompt(new TestRulingParts(plan, plan.Steps[0], FrozenFiles, output, "expects 10 but the task says 11", []));
 
         Assert.Contains("did not write", prompt);
         Assert.Contains("VERDICT: TEST-WRONG", prompt);
@@ -429,7 +429,7 @@ public sealed class TestDisputeTests : PlanTestBase
         // A marker character that no other part of the prompt uses, so the count is the changed files' text alone.
         TestFileText[] changed = [new("src/a.cs", new string('~', 15000)), new("src/b.cs", new string('~', 15000)), new("src/c.cs", new string('~', 15000))];
 
-        string prompt = TestRuling.BuildPrompt(plan, plan.Steps[0], FrozenFiles, RejectsFailure, "reason", changed);
+        string prompt = TestRuling.BuildPrompt(new TestRulingParts(plan, plan.Steps[0], FrozenFiles, RejectsFailure, "reason", changed));
 
         int shown = prompt.Count(character => character == '~');
         Assert.True(shown <= 20000, $"the changed files take {shown} characters");
@@ -444,7 +444,7 @@ public sealed class TestDisputeTests : PlanTestBase
         TestFileText[] tests = [new("tests/A.cs", "// " + new string('t', 6000)), new("tests/B.cs", "// " + new string('t', 6000))];
         TestFileText[] changed = [new("src/a.cs", new string('~', 15000)), new("src/b.cs", new string('~', 15000))];
 
-        string prompt = TestRuling.BuildPrompt(plan, plan.Steps[0], tests, RejectsFailure, "reason", changed, maxCharacters: 20000);
+        string prompt = TestRuling.BuildPrompt(new TestRulingParts(plan, plan.Steps[0], tests, RejectsFailure, "reason", changed), maxCharacters: 20000);
 
         Assert.True(prompt.Length <= 20000, $"the prompt has {prompt.Length} characters");
         Assert.Contains(new string('t', 6000), prompt);
@@ -461,7 +461,7 @@ public sealed class TestDisputeTests : PlanTestBase
         string output = new string('o', 4000);
         TestFileText[] changed = [new("src/a.cs", new string('~', 15000))];
 
-        string prompt = TestRuling.BuildPrompt(plan, plan.Steps[0], tests, output, "reason", changed, maxCharacters: 12000);
+        string prompt = TestRuling.BuildPrompt(new TestRulingParts(plan, plan.Steps[0], tests, output, "reason", changed), maxCharacters: 12000);
 
         Assert.True(prompt.Length <= 12000, $"the prompt has {prompt.Length} characters");
         Assert.DoesNotContain("~", prompt);
@@ -475,8 +475,8 @@ public sealed class TestDisputeTests : PlanTestBase
     {
         PlanRecord plan = NewPlan(Step("limit"));
 
-        string without = TestRuling.BuildPrompt(plan, plan.Steps[0], FrozenFiles, RejectsFailure, "reason", []);
-        string within = TestRuling.BuildPrompt(plan, plan.Steps[0], FrozenFiles, RejectsFailure, "reason", [], maxCharacters: 100000);
+        string without = TestRuling.BuildPrompt(new TestRulingParts(plan, plan.Steps[0], FrozenFiles, RejectsFailure, "reason", []));
+        string within = TestRuling.BuildPrompt(new TestRulingParts(plan, plan.Steps[0], FrozenFiles, RejectsFailure, "reason", []), maxCharacters: 100000);
 
         Assert.Equal(without, within);
     }
@@ -488,8 +488,8 @@ public sealed class TestDisputeTests : PlanTestBase
         string longTest = "// " + new string('t', 20000);
         string longOutput = new string('o', 9000);
 
-        string prompt = TestRuling.BuildPrompt(plan, plan.Steps[0], [new TestFileText("tests/LimitTests.cs", longTest)], longOutput,
-            "reason", []);
+        string prompt = TestRuling.BuildPrompt(new TestRulingParts(plan, plan.Steps[0], [new TestFileText("tests/LimitTests.cs", longTest)], longOutput,
+            "reason", []));
 
         Assert.DoesNotContain(new string('t', 12001), prompt);
         Assert.Contains(new string('t', 11000), prompt);
@@ -572,7 +572,7 @@ public sealed class TestDisputeTests : PlanTestBase
         PlanRecord plan = NewPlan(Step("limit"));
         const string content = "public class LimitTests\n{\n```\n    [Fact]\n    public void Rejects_over_limit() { }\n}\n";
 
-        string prompt = TestRuling.BuildPrompt(plan, plan.Steps[0], [new TestFileText("tests/LimitTests.cs", content)], RejectsFailure, "reason", []);
+        string prompt = TestRuling.BuildPrompt(new TestRulingParts(plan, plan.Steps[0], [new TestFileText("tests/LimitTests.cs", content)], RejectsFailure, "reason", []));
 
         Assert.Contains("FILE: tests/LimitTests.cs" + Environment.NewLine + "````" + Environment.NewLine + content.TrimEnd() + Environment.NewLine + "````", prompt);
     }

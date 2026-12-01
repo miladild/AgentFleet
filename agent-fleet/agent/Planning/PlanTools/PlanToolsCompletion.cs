@@ -11,18 +11,13 @@ internal sealed partial class PlanTools
     // Runs the step's own verify command and only then marks it done. The command comes from the
     // approved plan, never from whoever is asking, so a step cannot be waved through.
     //
-    // requiredFiles: paths the step named that did not exist when it started. A check such as `node --test`
+    // options.RequiredFiles: paths the step named that did not exist when it started. A check such as `node --test`
     // passes with no tests at all, so a step that was meant to create a file cannot be waved through by a
     // model that never created it: those files must exist afterwards.
-    public async Task<StepCompletion> TryCompleteStepAsync(
-        string planId,
-        int stepId,
-        string? note,
-        CancellationToken cancellationToken,
-        IReadOnlyCollection<string>? requiredFiles = null,
-        bool deferCommit = false,
-        bool fullCheckOutput = false)
+    public async Task<StepCompletion> TryCompleteStepAsync(string planId, int stepId, string? note,
+        CancellationToken cancellationToken, StepCompletionOptions? options = null)
     {
+        options ??= new StepCompletionOptions();
         PlanRecord? plan = _store.Get(planId?.Trim() ?? string.Empty);
         if (plan is null)
         {
@@ -45,8 +40,8 @@ internal sealed partial class PlanTools
             return blocked;
         }
 
-        StepCheckResult check = await RunCheckAsync(plan, step, restored, fullCheckOutput, cancellationToken);
-        return FinishCheckedStep(plan, stepId, step, note, requiredFiles, deferCommit, check);
+        StepCheckResult check = await RunCheckAsync(plan, step, restored, options.FullCheckOutput, cancellationToken);
+        return FinishCheckedStep(plan, step, note, options, check);
     }
 
     // Marks the plan and the step as running. The step keeps the time of its first attempt.
@@ -159,34 +154,27 @@ internal sealed partial class PlanTools
 
     // Decides the reply once the check has run: a missing file or a failed check is a refusal, a pass is committed
     // unless the caller defers the commit to the worker sync.
-    private StepCompletion FinishCheckedStep(
-        PlanRecord plan,
-        int stepId,
-        PlanStep step,
-        string? note,
-        IReadOnlyCollection<string>? requiredFiles,
-        bool deferCommit,
-        StepCheckResult check)
+    private StepCompletion FinishCheckedStep(PlanRecord plan, PlanStep step, string? note, StepCompletionOptions options, StepCheckResult check)
     {
         string marker = PlanMarker.Marker(plan.Id);
-        if (check.Passed && requiredFiles is { Count: > 0 } required &&
-            MissingFilesRefusal(plan, stepId, step, required, marker) is { } missingFiles)
+        if (check.Passed && options.RequiredFiles is { Count: > 0 } required &&
+            MissingFilesRefusal(plan, step.Id, step, required, marker) is { } missingFiles)
         {
             return missingFiles;
         }
 
         if (!check.Passed)
         {
-            return VerifyFailure(plan, stepId, step, marker, check.Output, check.ExitCode);
+            return VerifyFailure(plan, step.Id, step, marker, check.Output, check.ExitCode);
         }
 
-        if (deferCommit)
+        if (options.DeferCommit)
         {
-            return new StepCompletion(true, $"Step {stepId} passed its approved check; waiting for the worker sync before marking it done.", check.Output, check.RestoredNote, check.ExitCode);
+            return new StepCompletion(true, $"Step {step.Id} passed its approved check; waiting for the worker sync before marking it done.", check.Output, check.RestoredNote, check.ExitCode);
         }
 
-        PlanRecord updated = CommitStepDone(plan.Id, stepId, note);
-        return new StepCompletion(true, DoneReply(step, updated, stepId, marker), check.Output, check.RestoredNote, check.ExitCode);
+        PlanRecord updated = CommitStepDone(plan.Id, step.Id, note);
+        return new StepCompletion(true, DoneReply(step, updated, step.Id, marker), check.Output, check.RestoredNote, check.ExitCode);
     }
 
     // A passing check is not enough when the files the step was meant to create are still missing. Null when they all exist.

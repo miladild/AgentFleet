@@ -32,11 +32,9 @@ internal static partial class TestRuling
     /// changed, then the end of each test file, then the check's output. The caps alone allow 12 000 characters for each test file,
     /// 4 000 for the output and 20 000 for the changed files.
     /// </summary>
-    public static string BuildPrompt(PlanRecord plan, PlanStep step, IReadOnlyList<TestFileText> frozenFiles, string? checkOutput,
-        string disputeReason, IReadOnlyList<TestFileText> changedFiles, bool ownTest = false, int? maxCharacters = null)
+    public static string BuildPrompt(TestRulingParts parts, int? maxCharacters = null)
     {
         int testCap = MaxTestCharacters, outputCap = MaxOutputCharacters, changedCap = MaxChangedCharacters;
-        var parts = new TestRulingParts(plan, step, frozenFiles, checkOutput, disputeReason, changedFiles, ownTest);
         string prompt = Build(parts, testCap, outputCap, changedCap);
         if (maxCharacters is not { } budget)
         {
@@ -52,9 +50,9 @@ internal static partial class TestRuling
             over = prompt.Length - budget;
         }
 
-        if (over > 0 && frozenFiles.Count > 0)
+        if (over > 0 && parts.FrozenFiles.Count > 0)
         {
-            testCap = Math.Max(MinTestCharacters, testCap - ((over / frozenFiles.Count) + CutSlack));
+            testCap = Math.Max(MinTestCharacters, testCap - ((over / parts.FrozenFiles.Count) + CutSlack));
             prompt = Build(parts, testCap, outputCap, changedCap);
             over = prompt.Length - budget;
         }
@@ -197,14 +195,4 @@ internal static partial class TestRuling
         "the COMPLETE corrected file\n" +
         "```\n" +
         "Correct only what is wrong and keep every other test as it is.";
-
-    /// <summary>What the ruler is shown about one disputed test: the plan, the step, the test and output texts, and who wrote the test.</summary>
-    private sealed record TestRulingParts(
-        PlanRecord Plan,
-        PlanStep Step,
-        IReadOnlyList<TestFileText> FrozenFiles,
-        string? CheckOutput,
-        string DisputeReason,
-        IReadOnlyList<TestFileText> ChangedFiles,
-        bool OwnTest);
 }

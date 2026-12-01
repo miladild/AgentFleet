@@ -36,26 +36,9 @@ internal static partial class PlanReview
         }
 
         string? root = ProjectRoot(workingDirectory);
-
-        // Without checks the runner can only take the model's word for it, all night. The last step is where the
-        // whole result is proven (the tests, the build), so it always needs one.
-        if (steps.All(step => string.IsNullOrWhiteSpace(step.Verify)))
+        if (FinalStepProblem(steps, root) is { } finalProblem)
         {
-            problems.Add("No step has a check, so nothing would prove the work is right. Give each step a command that fails when it " +
-                         "did not work (run its tests, build the project, or call the new code with node -e or python -c), and end " +
-                         "with a step that runs the whole test suite.");
-        }
-        else if (string.IsNullOrWhiteSpace(steps[^1].Verify))
-        {
-            problems.Add($"The last step ({steps[^1].Title}) has no check: it should prove the whole result, for example by running all the tests or the build.");
-        }
-        else if (steps[^1].ParallelGroup is not null)
-        {
-            problems.Add($"The last step ({steps[^1].Title}) cannot be in a parallel group: final validation must run after all project edits finish.");
-        }
-        else if (!HasFinalValidation(steps[^1].Verify!, root))
-        {
-            problems.Add($"The last step ({steps[^1].Title}) needs a whole-project build or test-suite command as its check. The runner executes this command after the step's edits and uses its output for bounded repair retries; a syntax check of one file is not enough.");
+            problems.Add(finalProblem);
         }
 
         if (testFirst == TestFirstMode.On) problems.AddRange(TestFirst.PlanProblems(steps));
@@ -66,6 +49,32 @@ internal static partial class PlanReview
         }
 
         return problems;
+    }
+
+    // Without checks the runner can only take the model's word for it, all night. The last step is where the
+    // whole result is proven (the tests, the build), so it always needs one. Null when the last step is sound.
+    private static string? FinalStepProblem(IReadOnlyList<PlanStepInput> steps, string? root)
+    {
+        if (steps.All(step => string.IsNullOrWhiteSpace(step.Verify)))
+        {
+            return "No step has a check, so nothing would prove the work is right. Give each step a command that fails when it " +
+                   "did not work (run its tests, build the project, or call the new code with node -e or python -c), and end " +
+                   "with a step that runs the whole test suite.";
+        }
+
+        if (string.IsNullOrWhiteSpace(steps[^1].Verify))
+        {
+            return $"The last step ({steps[^1].Title}) has no check: it should prove the whole result, for example by running all the tests or the build.";
+        }
+
+        if (steps[^1].ParallelGroup is not null)
+        {
+            return $"The last step ({steps[^1].Title}) cannot be in a parallel group: final validation must run after all project edits finish.";
+        }
+
+        return HasFinalValidation(steps[^1].Verify!, root)
+            ? null
+            : $"The last step ({steps[^1].Title}) needs a whole-project build or test-suite command as its check. The runner executes this command after the step's edits and uses its output for bounded repair retries; a syntax check of one file is not enough.";
     }
 
     // The project folder as a full path, trimmed; null when the plan does not give one.

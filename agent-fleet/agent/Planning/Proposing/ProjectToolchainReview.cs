@@ -16,24 +16,39 @@ internal static class ProjectToolchainReview
         IReadOnlyList<PlanStepInput> steps,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(workingDirectory) || !Path.IsPathFullyQualified(workingDirectory) || !Directory.Exists(workingDirectory))
+        if (ProjectRoot(workingDirectory) is not { } root)
         {
             return [];
         }
 
-        string root;
+        var problems = new List<string>();
+        await CheckPinsAsync(root, steps, problems, cancellationToken);
+        return problems;
+    }
+
+    // The project folder as a full path; null when there is no such folder to read the pins from.
+    private static string? ProjectRoot(string? workingDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(workingDirectory) || !Path.IsPathFullyQualified(workingDirectory) || !Directory.Exists(workingDirectory))
+        {
+            return null;
+        }
+
         try
         {
-            root = Path.GetFullPath(workingDirectory);
+            return Path.GetFullPath(workingDirectory);
         }
         catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
         {
-            return [];
+            return null;
         }
+    }
+
+    private static async Task CheckPinsAsync(string root, IReadOnlyList<PlanStepInput> steps, List<string> problems, CancellationToken cancellationToken)
+    {
         bool usesDotnet = Uses(steps, DotnetCommands);
         bool usesNode = Uses(steps, NodeCommands);
         bool usesPython = Uses(steps, PythonCommands);
-        var problems = new List<string>();
 
         if (usesDotnet && FindInParentDirectories(root, "global.json") is { } globalJson && QuickProcess.FindOnPath("dotnet") is not null)
         {
@@ -52,8 +67,6 @@ internal static class ProjectToolchainReview
         {
             await CheckPythonPinAsync(root, steps, pythonPin, problems, cancellationToken);
         }
-
-        return problems;
     }
 
     private static async Task CheckDotnetPinAsync(string root, string globalJson, List<string> problems, CancellationToken cancellationToken)

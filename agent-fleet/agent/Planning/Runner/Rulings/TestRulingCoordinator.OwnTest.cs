@@ -12,7 +12,7 @@ internal sealed partial class TestRulingCoordinator
     /// </summary>
     internal static bool OnlyOwnTestsFail(string? checkOutput, IReadOnlyList<TestFileText> ownTestFiles) =>
         ownTestFiles.Count > 0 &&
-        TestDispute.Evaluate(testFirstOn: true, ordinaryStep: true, hasFrozenFiles: true, disputed: true, rulingsMade: 0, unresolvedAsks: 0,
+        TestDispute.Evaluate(new TestDisputeState(TestFirstOn: true, OrdinaryStep: true, HasFrozenFiles: true, Disputed: true, RulingsMade: 0, UnresolvedAsks: 0),
             checkOutput, ownTestFiles).Due;
 
     // The run-log wording of a ruler ask that got no reply. The dispute path writes the same words (see RecordRulerTiming).
@@ -91,8 +91,8 @@ internal sealed partial class TestRulingCoordinator
         string? onlyPath = holding.Count == 1 ? holding[0].Path : null;
         string[] testPaths = holding.Select(file => file.Path).ToArray();
         string said = string.IsNullOrWhiteSpace(latest.Model.Summary) ? "(nothing)" : RunText.Cut(latest.Model.Summary.Trim(), MaxRulerReplyCharacters);
-        string prompt = TestRuling.BuildPrompt(latest.Plan, latest.Step, holding, latest.CheckOutput, said, FilesShownToRuler(latest, testPaths),
-            ownTest: true, maxCharacters: RulerProfile(ruler).RulerPromptCharacters);
+        var parts = new TestRulingParts(latest.Plan, latest.Step, holding, latest.CheckOutput, said, FilesShownToRuler(latest, testPaths), OwnTest: true);
+        string prompt = TestRuling.BuildPrompt(parts, maxCharacters: RulerProfile(ruler).RulerPromptCharacters);
         RulerAsk ask = new(ruler, reviewerTier, prompt, onlyPath);
         if (await AskRulerAsync(latest, ask, "Plan {PlanId} step {StepId}: the ruling on the step's own test failed.", cancellationToken)
             is not { } answer)
