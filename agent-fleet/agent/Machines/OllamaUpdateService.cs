@@ -121,18 +121,7 @@ internal sealed partial class OllamaUpdateService
         timeout.CancelAfter(ReleaseTimeout);
         try
         {
-            HttpClient client = _clients.CreateClient(ReleaseClientName);
-            using var request = new HttpRequestMessage(HttpMethod.Get, OllamaUpdateAssets.LatestReleaseUrl);
-            request.Headers.UserAgent.Add(new ProductInfoHeaderValue("agent-fleet", "1"));
-            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
-            using HttpResponseMessage response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
-            if (!response.IsSuccessStatusCode)
-            {
-                string hint = (int)response.StatusCode is 403 or 429 ? " (GitHub may be limiting requests; try again later)" : string.Empty;
-                throw new OllamaUpdateException($"GitHub answered HTTP {(int)response.StatusCode}{hint}.", StatusCodes.Status502BadGateway);
-            }
-
-            OllamaRelease release = OllamaUpdateAssets.ParseRelease(await ReadLimitedAsync(response.Content, MaxReleaseBytes, timeout.Token));
+            OllamaRelease release = await FetchLatestReleaseAsync(timeout.Token);
             DateTimeOffset now = _clock.GetUtcNow();
             lock (_gate)
             {
@@ -156,6 +145,23 @@ internal sealed partial class OllamaUpdateService
 
             throw new OllamaUpdateException($"Could not reach GitHub: {exception.Message}", StatusCodes.Status502BadGateway);
         }
+    }
+
+    // The one request to GitHub's latest-release endpoint, read within the size limit and parsed.
+    private async Task<OllamaRelease> FetchLatestReleaseAsync(CancellationToken cancellationToken)
+    {
+        HttpClient client = _clients.CreateClient(ReleaseClientName);
+        using var request = new HttpRequestMessage(HttpMethod.Get, OllamaUpdateAssets.LatestReleaseUrl);
+        request.Headers.UserAgent.Add(new ProductInfoHeaderValue("agent-fleet", "1"));
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+        using HttpResponseMessage response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            string hint = (int)response.StatusCode is 403 or 429 ? " (GitHub may be limiting requests; try again later)" : string.Empty;
+            throw new OllamaUpdateException($"GitHub answered HTTP {(int)response.StatusCode}{hint}.", StatusCodes.Status502BadGateway);
+        }
+
+        return OllamaUpdateAssets.ParseRelease(await ReadLimitedAsync(response.Content, MaxReleaseBytes, cancellationToken));
     }
 
     // ---- Starting updates -------------------------------------------------------------------------------------

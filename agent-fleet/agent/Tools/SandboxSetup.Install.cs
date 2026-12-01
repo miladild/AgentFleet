@@ -19,13 +19,20 @@ internal static partial class SandboxSetup
             return new KeyInstallResult(false, key.Problem ?? $"There is no key at {key.Path} yet. Create one first.", null);
         }
 
+        return await InstallPublicKeyOverPasswordAsync(host, port, user, password, key.PublicKey, expectedHostKey, cancellationToken);
+    }
+
+    // One password connection that adds the key and is closed again; every failure is reported as a result, not thrown.
+    private static async Task<KeyInstallResult> InstallPublicKeyOverPasswordAsync(
+        string host, int port, string user, string password, string publicKey, string? expectedHostKey, CancellationToken cancellationToken)
+    {
         string? seen = null;
         using var client = new SshClient(PasswordConnection(host, port, user, password));
         SandboxSsh.Guard(client, expectedHostKey, fingerprint => seen = fingerprint);
         try
         {
             await client.ConnectAsync(cancellationToken);
-            KeyInstallResult? refusal = await AddKeyAsync(client, key.PublicKey, seen, cancellationToken);
+            KeyInstallResult? refusal = await AddKeyAsync(client, publicKey, seen, cancellationToken);
             if (refusal is not null)
             {
                 return refusal;

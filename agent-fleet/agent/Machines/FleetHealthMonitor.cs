@@ -86,6 +86,13 @@ internal sealed partial class FleetHealthMonitor
             return snapshot;
         }
 
+        return await ProbeUnderLockAsync(node, forceProbe, forceInferenceProbe, cancellationToken);
+    }
+
+    // One probe at a time per machine: a second request waits here and then reuses what the first one recorded.
+    private async Task<NodeHealthSnapshot> ProbeUnderLockAsync(
+        FleetNodeDefinition node, bool forceProbe, bool forceInferenceProbe, CancellationToken cancellationToken)
+    {
         SemaphoreSlim probeLock = _probeLocks.GetOrAdd(node.Name, _ => new SemaphoreSlim(1, 1));
         await probeLock.WaitAsync(cancellationToken);
         try

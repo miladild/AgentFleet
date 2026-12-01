@@ -192,41 +192,56 @@ internal sealed partial class FleetSetupService
 
         if (config.IsToolEnabled("run_git_command") && QuickProcess.FindOnPath("git") is null)
         {
-            checks.Add(new SetupCheck("git", "tools", Warn, "git is not installed",
-                "The run_git_command tool needs it.",
-                "Install git, then restart the fleet so it sees it.",
-                os switch { "windows" => "winget install Git.Git", "macos" => "xcode-select --install", _ => "sudo apt install git" }));
+            checks.Add(GitMissingCheck(os));
         }
 
-        IEnumerable<string> commands = config.McpServerMap.Values
-            .Where(server => server.Enabled && server.Type == "stdio" && server.Command is not null)
-            .Select(server => Path.GetFileNameWithoutExtension(server.Command!).ToLowerInvariant());
-        HashSet<string> used = commands.ToHashSet(StringComparer.Ordinal);
-
+        HashSet<string> used = StdioCommandNames(config);
         if ((used.Contains("npx") || used.Contains("node")) && QuickProcess.FindOnPath("npx") is null)
         {
-            checks.Add(new SetupCheck("npx", "tools", Fail, "Node.js is not on the backend's PATH",
-                "An MCP server you added starts with npx, which comes with Node.js.",
-                "Install Node.js 20 or newer (https://nodejs.org). If it is installed, the backend's account cannot see it: restart the fleet after installing.",
-                os == "windows" ? "winget install OpenJS.NodeJS.LTS" : null));
+            checks.Add(NodeMissingCheck(os));
         }
 
         if ((used.Contains("uvx") || used.Contains("uv")) && QuickProcess.FindOnPath("uvx") is null)
         {
-            checks.Add(new SetupCheck("uvx", "tools", Fail, "uv is not installed",
-                "An MCP server you added starts with uvx, which comes with uv (a Python tool runner).",
-                "Install uv, then restart the fleet so it sees it.",
-                os == "windows" ? "winget install astral-sh.uv" : "curl -LsSf https://astral.sh/uv/install.sh | sh"));
+            checks.Add(UvMissingCheck(os));
         }
 
         if (used.Contains("docker") && QuickProcess.FindOnPath("docker") is null)
         {
-            checks.Add(new SetupCheck("docker-mcp", "tools", Fail, "Docker is not installed",
-                "An MCP server you added starts with docker.", "Install Docker Desktop (Windows, macOS) or Docker Engine (Linux)."));
+            checks.Add(DockerMissingCheck());
         }
 
         return checks;
     }
+
+    // The file names of the enabled stdio MCP servers' commands, so a server started with npx or docker can be spotted.
+    private static HashSet<string> StdioCommandNames(FleetConfig config) =>
+        config.McpServerMap.Values
+            .Where(server => server.Enabled && server.Type == "stdio" && server.Command is not null)
+            .Select(server => Path.GetFileNameWithoutExtension(server.Command!).ToLowerInvariant())
+            .ToHashSet(StringComparer.Ordinal);
+
+    private static SetupCheck GitMissingCheck(string os) =>
+        new("git", "tools", Warn, "git is not installed",
+            "The run_git_command tool needs it.",
+            "Install git, then restart the fleet so it sees it.",
+            os switch { "windows" => "winget install Git.Git", "macos" => "xcode-select --install", _ => "sudo apt install git" });
+
+    private static SetupCheck NodeMissingCheck(string os) =>
+        new("npx", "tools", Fail, "Node.js is not on the backend's PATH",
+            "An MCP server you added starts with npx, which comes with Node.js.",
+            "Install Node.js 20 or newer (https://nodejs.org). If it is installed, the backend's account cannot see it: restart the fleet after installing.",
+            os == "windows" ? "winget install OpenJS.NodeJS.LTS" : null);
+
+    private static SetupCheck UvMissingCheck(string os) =>
+        new("uvx", "tools", Fail, "uv is not installed",
+            "An MCP server you added starts with uvx, which comes with uv (a Python tool runner).",
+            "Install uv, then restart the fleet so it sees it.",
+            os == "windows" ? "winget install astral-sh.uv" : "curl -LsSf https://astral.sh/uv/install.sh | sh");
+
+    private static SetupCheck DockerMissingCheck() =>
+        new("docker-mcp", "tools", Fail, "Docker is not installed",
+            "An MCP server you added starts with docker.", "Install Docker Desktop (Windows, macOS) or Docker Engine (Linux).");
 
     private static IEnumerable<SetupCheck> McpChecks(IReadOnlyList<McpServerStatus> statuses)
     {

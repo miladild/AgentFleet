@@ -104,7 +104,14 @@ internal sealed partial class FleetHealthMonitor
         }
 
         progress.InferenceStarted = true;
-        using HttpResponseMessage inferenceResponse = await client.SendAsync(request, inferenceCancellation.Token);
+        return await SendInferenceAsync(client, node, request, inferenceCancellation.Token);
+    }
+
+    // Sends the inference question and records whether the machine answered it, or how it failed.
+    private async Task<NodeHealthSnapshot> SendInferenceAsync(
+        HttpClient client, FleetNodeDefinition node, HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        using HttpResponseMessage inferenceResponse = await client.SendAsync(request, cancellationToken);
         if (!inferenceResponse.IsSuccessStatusCode)
         {
             string failure = $"inference_http_{(int)inferenceResponse.StatusCode}";
@@ -112,8 +119,7 @@ internal sealed partial class FleetHealthMonitor
             return new NodeHealthSnapshot(node.Name, node.Model, true, true, false, DateTimeOffset.UtcNow, failure);
         }
 
-        using JsonDocument? completion = await inferenceResponse.Content.ReadFromJsonAsync<JsonDocument>(
-            cancellationToken: inferenceCancellation.Token);
+        using JsonDocument? completion = await inferenceResponse.Content.ReadFromJsonAsync<JsonDocument>(cancellationToken: cancellationToken);
         bool answered = GaveAnswer(completion);
         string? inferenceFailure = answered ? null : "inference_empty";
         DateTimeOffset checkedAt = DateTimeOffset.UtcNow;

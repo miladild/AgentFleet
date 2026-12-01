@@ -20,11 +20,24 @@ internal static partial class HubFileSystemTools
             return $"Error: directory not found: {root}";
         }
 
+        List<string> found = CollectMatchingFiles(root, pattern, out bool truncated);
+        if (found.Count == 0)
+        {
+            return $"No files matching \"{pattern}\" under {root}.";
+        }
+
+        found.Sort(StringComparer.OrdinalIgnoreCase);
+        string result = string.Join("\n", found);
+        return truncated ? result + $"\n\n[showing the first {MaxFoundPaths} matches - narrow the pattern or path]" : result;
+    }
+
+    // The paths, relative to root, of the files the glob matches, up to MaxFoundPaths. Sets truncated when there were more.
+    private static List<string> CollectMatchingFiles(string root, string pattern, out bool truncated)
+    {
         Regex matcher = GlobToRegex(pattern);
         bool matchWholePath = pattern.Contains('/') || pattern.Contains('\\');
-
         var found = new List<string>();
-        bool truncated = false;
+        truncated = false;
         foreach (string file in EnumerateFiles(root))
         {
             string relative = Path.GetRelativePath(root, file).Replace('\\', '/');
@@ -43,14 +56,7 @@ internal static partial class HubFileSystemTools
             found.Add(relative);
         }
 
-        if (found.Count == 0)
-        {
-            return $"No files matching \"{pattern}\" under {root}.";
-        }
-
-        found.Sort(StringComparer.OrdinalIgnoreCase);
-        string result = string.Join("\n", found);
-        return truncated ? result + $"\n\n[showing the first {MaxFoundPaths} matches - narrow the pattern or path]" : result;
+        return found;
     }
 
     // Content search (regular expression), like grep -rn. Skips binary files, big files
@@ -177,12 +183,7 @@ internal static partial class HubFileSystemTools
         fileHit = false;
         for (int i = 0; i < lines.Length; i++)
         {
-            bool hit;
-            try
-            {
-                hit = regex.IsMatch(lines[i]);
-            }
-            catch (RegexMatchTimeoutException)
+            if (!TryIsMatch(regex, lines[i], out bool hit))
             {
                 return false;
             }
@@ -199,16 +200,37 @@ internal static partial class HubFileSystemTools
             }
 
             fileHit = true;
-            string text = lines[i].TrimEnd('\r');
-            if (text.Length > MaxSearchLineLength)
-            {
-                text = text[..MaxSearchLineLength] + "...";
-            }
-
-            matches.Add($"{Path.GetRelativePath(displayRoot, file).Replace('\\', '/')}:{i + 1}: {text.Trim()}");
+            matches.Add(FormatMatchLine(file, displayRoot, i, lines[i]));
         }
 
         return true;
+    }
+
+    // False when the regex ran out of its time limit on this line.
+    private static bool TryIsMatch(Regex regex, string line, out bool hit)
+    {
+        try
+        {
+            hit = regex.IsMatch(line);
+            return true;
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            hit = false;
+            return false;
+        }
+    }
+
+    // "path:line: text", with the text trimmed and cut to MaxSearchLineLength.
+    private static string FormatMatchLine(string file, string displayRoot, int lineIndex, string line)
+    {
+        string text = line.TrimEnd('\r');
+        if (text.Length > MaxSearchLineLength)
+        {
+            text = text[..MaxSearchLineLength] + "...";
+        }
+
+        return $"{Path.GetRelativePath(displayRoot, file).Replace('\\', '/')}:{lineIndex + 1}: {text.Trim()}";
     }
 
     private static string FormatSearchResult(

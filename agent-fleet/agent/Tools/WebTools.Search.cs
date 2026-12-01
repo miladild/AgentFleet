@@ -36,6 +36,12 @@ internal static partial class WebTools
             return $"Error: could not reach the search engine: {exception.Message}";
         }
 
+        return await ReadSearchResponseAsync(response, query, limit, cancellationToken);
+    }
+
+    // Disposes the response. An HTTP error is reported as the text the tool returns; otherwise the page is parsed into results.
+    private static async Task<string> ReadSearchResponseAsync(HttpResponseMessage response, string query, int limit, CancellationToken cancellationToken)
+    {
         using (response)
         {
             if (!response.IsSuccessStatusCode)

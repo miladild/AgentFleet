@@ -102,24 +102,7 @@ internal static partial class HubFileSystemTools
             char c = normalized[i];
             if (c == '*')
             {
-                if (i + 1 < normalized.Length && normalized[i + 1] == '*')
-                {
-                    i++;
-                    // "**/" also matches zero folders, so "src/**/x.ts" finds "src/x.ts".
-                    if (i + 1 < normalized.Length && normalized[i + 1] == '/')
-                    {
-                        i++;
-                        pattern.Append("(?:.*/)?");
-                    }
-                    else
-                    {
-                        pattern.Append(".*");
-                    }
-                }
-                else
-                {
-                    pattern.Append("[^/]*");
-                }
+                i = AppendStar(pattern, normalized, i);
             }
             else if (c == '?')
             {
@@ -133,5 +116,25 @@ internal static partial class HubFileSystemTools
 
         pattern.Append('$');
         return new Regex(pattern.ToString(), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    }
+
+    // Appends the regex for the wildcard starting at index and returns the index of its last character.
+    private static int AppendStar(StringBuilder pattern, string glob, int index)
+    {
+        if (index + 1 >= glob.Length || glob[index + 1] != '*')
+        {
+            pattern.Append("[^/]*");
+            return index;
+        }
+
+        // "**/" also matches zero folders, so "src/**/x.ts" finds "src/x.ts".
+        if (index + 2 < glob.Length && glob[index + 2] == '/')
+        {
+            pattern.Append("(?:.*/)?");
+            return index + 2;
+        }
+
+        pattern.Append(".*");
+        return index + 1;
     }
 }

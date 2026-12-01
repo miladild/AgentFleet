@@ -127,21 +127,28 @@ internal sealed class FleetToolRegistry : IAsyncDisposable
                 next.Statuses.Count(status => status.Connected),
                 next.Tools.Count);
 
-            if (!ReferenceEquals(previous, McpToolProvider.Empty))
-            {
-                _ = Task.Run(async () =>
-                {
-                    await Task.Delay(RetireDelay);
-                    await previous.DisposeAsync();
-                });
-            }
-
+            RetirePrevious(previous);
             return next.Statuses;
         }
         finally
         {
             _reloadGate.Release();
         }
+    }
+
+    // The connections a reload replaced are closed after RetireDelay, so a request still using them finishes first.
+    private static void RetirePrevious(McpToolProvider previous)
+    {
+        if (ReferenceEquals(previous, McpToolProvider.Empty))
+        {
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(RetireDelay);
+            await previous.DisposeAsync();
+        });
     }
 
     private void ReloadCustom()
