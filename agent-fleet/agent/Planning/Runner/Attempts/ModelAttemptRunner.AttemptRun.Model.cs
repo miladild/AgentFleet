@@ -15,10 +15,10 @@ internal sealed partial class ModelAttemptRunner
                 : null;
             // dispute_test is offered to an ordinary step while frozen tests are in play, and a dispute from any other reply is not read.
             bool disputeOffered = !_options.IsTestFirstTestsStep(_step) && _options.TestFirst == TestFirstMode.On && _plan.FrozenTests is { Count: > 0 };
-            bool webOffered = !_conversation.Rewrite && _runner.WebLookupOffered(_plan, _step);
+            bool webOffered = !_conversation.Rewrite && WebLookupOffered();
             if (webOffered)
             {
-                _runner.RecordWebLookupOffered(_plan, _step, _attempt, _tier, _machine, _modelMachine, _conversation);
+                RecordWebLookupOffered();
             }
 
             _activity.WebLookup = (toolName, target) => _store.AddEvent(_at.PlanId,
@@ -29,24 +29,22 @@ internal sealed partial class ModelAttemptRunner
             {
                 // The edit check looks at each file edit the model makes; the context is ambient for the model call only.
                 using IDisposable? editCheckScope = _editCheck is null ? null : EditCheckContext.Push(_editCheck);
-                string message = _runner.PrepareAttemptMessage(_plan, _step, _attempt, _lastFailure, _fileContext, _parallelGroup, _contextId,
-                    _retryRoute, _machine, _worker, _conversation, _activity, disputeOffered, webOffered);
+                string message = PrepareAttemptMessage(disputeOffered, webOffered);
 
                 Task<StepAgentReply> call = StartModelCall(message);
                 reply = await _stall.WaitAsync(call, _attemptCancellation, _cancellationToken);
                 if (_conversation.Rewrite && !_conversation.VerifyOnly)
                 {
-                    reply = await _runner.WriteRewriteAsync(_plan, _step, _attempt, _tier, _machine, _modelMachine, _conversation.Rung, _conversation.Round,
-                        reply, _attemptCancellation.Token);
+                    reply = await WriteRewriteAsync(reply, _attemptCancellation.Token);
                 }
             }
-            string? editCheckNote = await _runner.FinishEditCheckAsync(_editCheck, _plan, _step, _attempt);
+            string? editCheckNote = await FinishEditCheckAsync();
             _editCheck = null;
             string summary = reply.Text;
 
-            _runner.RecordModelEnded(_plan, _step, _attempt, _tier, _machine, _modelMachine, _conversation, summary, _stopwatch.Elapsed, editCheckNote, _activity);
+            RecordModelEnded(summary, _stopwatch.Elapsed, editCheckNote);
 
-            _result = _runner.SucceededAttempt(_step, reply, summary, _machine, _modelMachine, _worker, _work, disputeOffered);
+            _result = SucceededAttempt(reply, summary, disputeOffered);
         }
 
         // Starts the model call for a message. A verify-only round makes no model call: its corrected test already passes the check.

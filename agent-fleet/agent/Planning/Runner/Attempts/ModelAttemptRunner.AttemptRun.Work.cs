@@ -11,8 +11,7 @@ internal sealed partial class ModelAttemptRunner
             _work = await _tools.SnapshotWorkAsync(_plan, _attemptCancellation.Token);
             // The starting state is recorded before the model is called and before the worker copy is staged (which heals the hub).
             _startingState.RecordStartingState(_plan, _step, _attempt, _tier, _machine, _modelMachine, _conversation.Rung, _conversation.Round, _work);
-            _fileContext = await _runner.LoadAttemptFileContextAsync(_plan, _step, _machine, _modelMachine, _tier, _continuing, _conversation,
-                _lastFailure, _attemptCancellation.Token);
+            _fileContext = await LoadAttemptFileContextAsync(_attemptCancellation.Token);
 
             // The worker is staged here, inside the try: the catch blocks read the flag and the worker this block sets.
             if (_services.Workers is not null)
@@ -43,7 +42,7 @@ internal sealed partial class ModelAttemptRunner
                         with { Node = _machine, ModelNode = _modelMachine, WorkspaceNode = _machine });
                 await _environment.PrepareWorkerDependenciesAsync(_plan, _step, _attempt, _tier, _conversation.Rung, _conversation.Round, _machine!,
                     _modelMachine, _worker, _attemptCancellation.Token);
-                _editCheck = _conversation.Rewrite ? null : _runner.CreateEditCheck(_plan, _step, _worker);
+                _editCheck = _conversation.Rewrite ? null : CreateEditCheck(_worker);
             }
         }
 
@@ -56,6 +55,37 @@ internal sealed partial class ModelAttemptRunner
             _contexts.AttemptStarted(_plan, _step, _attempt, _tier, _continuing);
 
             _runId = _continuing ? $"{_plan.Id}:{_step.Id}:{_attempt}:{_conversation.Round}" : $"{_plan.Id}:{_step.Id}:{_attempt}";
+        }
+
+        // The edit check runs the step's own check after each edit a worker model makes (see EditCheckGate). It needs a worker whose
+        // files it can read and write as bytes, and a step with a check that may run. The test-first tests step writes tests that are allowed to
+        // fail while they are written, so it is never checked this way.
+        private EditCheckGate? CreateEditCheck(IWorkerWorkspaceSession worker)
+        {
+            PlanRecord plan = _plan;
+            PlanStep step = _step;
+            if (!_options.EditCheck.Enabled || _options.IsTestFirstTestsStep(step) || string.IsNullOrWhiteSpace(step.Verify) ||
+                PlanRunnerToolPolicy.CommandRefusal(step.Verify) is not null || worker is not IEditCheckFiles files)
+            {
+                return null;
+            }
+
+            string command = step.Verify!;
+            return new EditCheckGate(files, cancellationToken => _tools.RunFrozenTestsAsync(plan, command, cancellationToken),
+                output => RoundScore.Of(PlanFailure.FailureSignature(output), output),
+                _typecheck.RenameDue(plan, step) ?_options.EditCheck.ForARename() : _options.EditCheck,
+                line => _logger.LogInformation("Plan {PlanId} step {StepId}: edit check: {Line}", plan.Id, step.Id, line));
+        }
+
+        // Returns the summary for the attempt's event, or null when no gate was made. Called once per attempt (the gate is cleared).
+        private async Task<string?> FinishEditCheckAsync()
+        {
+            EditCheckGate? gate = _editCheck;
+            if (gate is null) return null;
+            EditCheckSummary summary = await gate.FinishAsync(CancellationToken.None);
+            string text = summary.Describe();
+            _logger.LogInformation("Plan {PlanId} step {StepId} attempt {Attempt}: edit check finished: {Summary}", _plan.Id, _step.Id, _attempt, text);
+            return $"Edit check: {text}";
         }
     }
 }

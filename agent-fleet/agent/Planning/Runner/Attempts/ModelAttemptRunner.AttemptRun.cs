@@ -2,29 +2,38 @@ namespace AgentFleet;
 
 // The state of one model attempt, and its phases in the order they run. The try / catch / finally is in ExecuteAsync. The work
 // and staging phases are in ModelAttemptRunner.AttemptRun.Work.cs, the model call and its ambient scopes in
-// ModelAttemptRunner.AttemptRun.Model.cs.
+// ModelAttemptRunner.AttemptRun.Model.cs, the steps around the call in ModelAttemptRunner.Steps.cs, the outcomes in
+// ModelAttemptRunner.Outcome.cs and the publish of the work in ModelAttemptRunner.Publish.cs.
 internal sealed partial class ModelAttemptRunner
 {
-    /// <summary>What one attempt uses. The attempt runner builds it once and hands it to every attempt.</summary>
-    private sealed record AttemptRunCollaborators(
-        FleetPlanStore Store,
-        PlanTools Tools,
-        IStepAgent Agent,
-        ILogger Logger,
-        PlanRunnerOptions Options,
-        PlanRunnerServices Services,
+    /// <summary>What the attempts use beyond the plan runner's core. The attempt runner builds it once and hands it to every attempt.</summary>
+    private sealed record AttemptCollaborators(
         PlanRunContexts Contexts,
         HubModeLog HubMode,
         StepStartingState StartingState,
         MachineAssignment Machines,
         FrozenTestKeeper FrozenTests,
         EnvironmentRepairer Environment,
-        StuckStepLog StuckLog);
+        StuckStepLog StuckLog,
+        StepAcceptance Acceptance,
+        TypecheckAdvisor Typecheck,
+        InterruptedStepRecovery Recovery);
+
+    /// <summary>What the caller asks of one attempt: the step and plan, the attempt and its tier, what it starts from, and the machines it is given.</summary>
+    private sealed record AttemptRequest(
+        PlanRecord Plan,
+        PlanStep Step,
+        int Attempt,
+        string? LastFailure,
+        string Tier,
+        bool ParallelGroup,
+        string? WorkspaceOverride,
+        string? ModelMachineOverride,
+        RoundContext? Round,
+        CallLimit? Limit);
 
     private sealed partial class AttemptRun
     {
-        // The attempt runner, for the phases that are shared with the other attempt code (its methods, not its state).
-        private readonly ModelAttemptRunner _runner;
         private readonly FleetPlanStore _store;
         private readonly PlanTools _tools;
         private readonly IStepAgent _agent;
@@ -38,6 +47,9 @@ internal sealed partial class ModelAttemptRunner
         private readonly FrozenTestKeeper _frozenTests;
         private readonly EnvironmentRepairer _environment;
         private readonly StuckStepLog _stuckLog;
+        private readonly StepAcceptance _acceptance;
+        private readonly TypecheckAdvisor _typecheck;
+        private readonly InterruptedStepRecovery _recovery;
         private readonly int _attempt;
         private readonly string? _lastFailure;
         private readonly bool _parallelGroup;
@@ -71,17 +83,14 @@ internal sealed partial class ModelAttemptRunner
         private EditCheckGate? _editCheck;
         private bool _cancelledAttempt;
 
-        public AttemptRun(ModelAttemptRunner runner, AttemptRunCollaborators collaborators, PlanRecord plan, PlanStep step, int attempt,
-            string? lastFailure, string tier, bool parallelGroup, CancellationToken cancellationToken, string? workspaceOverride,
-            string? modelMachineOverride, RoundContext? round, CallLimit? limit)
+        public AttemptRun(PlanRunnerCore core, AttemptCollaborators collaborators, AttemptRequest request, CancellationToken cancellationToken)
         {
-            _runner = runner;
-            _store = collaborators.Store;
-            _tools = collaborators.Tools;
-            _agent = collaborators.Agent;
-            _logger = collaborators.Logger;
-            _options = collaborators.Options;
-            _services = collaborators.Services;
+            _store = core.Store;
+            _tools = core.Tools;
+            _agent = core.Agent;
+            _logger = core.Logger;
+            _options = core.Options;
+            _services = core.Services;
             _contexts = collaborators.Contexts;
             _hubMode = collaborators.HubMode;
             _startingState = collaborators.StartingState;
@@ -89,18 +98,21 @@ internal sealed partial class ModelAttemptRunner
             _frozenTests = collaborators.FrozenTests;
             _environment = collaborators.Environment;
             _stuckLog = collaborators.StuckLog;
-            _plan = plan;
-            _step = step;
-            _attempt = attempt;
-            _lastFailure = lastFailure;
-            _tier = tier;
-            _parallelGroup = parallelGroup;
+            _acceptance = collaborators.Acceptance;
+            _typecheck = collaborators.Typecheck;
+            _recovery = collaborators.Recovery;
+            _plan = request.Plan;
+            _step = request.Step;
+            _attempt = request.Attempt;
+            _lastFailure = request.LastFailure;
+            _tier = request.Tier;
+            _parallelGroup = request.ParallelGroup;
             _cancellationToken = cancellationToken;
-            _workspaceOverride = workspaceOverride;
-            _modelMachineOverride = modelMachineOverride;
-            _limit = limit;
+            _workspaceOverride = request.WorkspaceOverride;
+            _modelMachineOverride = request.ModelMachineOverride;
+            _limit = request.Limit;
             // A model call belongs to a conversation. The first attempt of a parallel group opens its own.
-            _conversation = round ?? new RoundContext(_agent.OpenSession(), RepairLadder.RequestedTierRung, 1);
+            _conversation = request.Round ?? new RoundContext(_agent.OpenSession(), RepairLadder.RequestedTierRung, 1);
             _continuing = _conversation.RepairMessage is not null;
         }
 
@@ -127,6 +139,10 @@ internal sealed partial class ModelAttemptRunner
             }
         }
 
+        // The run-log scope of this attempt's round, with the model's machine and the workspace's machine as given.
+        private StepEventScope RoundScope(string? modelNode, string? workspaceNode) =>
+            StepEventScope.For(_plan, _step, _attempt, _tier, modelNode, workspaceNode, _conversation.Rung, _conversation.Round);
+
         // Logs the attempt's start with its rung, round and tier.
         private void LogStart()
         {
@@ -145,9 +161,9 @@ internal sealed partial class ModelAttemptRunner
         // Claims the step, picks the machines and routes a tests step's writer. Returns the attempt's result when it ends here, else null.
         private async Task<ModelAttemptResult?> ChooseMachinesAsync()
         {
-            (_plan, _step) = _runner.ClaimAttemptStep(_plan, _step, _attempt);
+            (_plan, _step) = ClaimAttemptStep();
 
-            (_machine, _retryRoute) = await _runner.ChooseAttemptMachineAsync(_plan, _step, _tier, _continuing, _workspaceOverride, _cancellationToken);
+            (_machine, _retryRoute) = await ChooseAttemptMachineAsync();
 
             if (_services.Workers is not null && _machine is null)
             {
@@ -166,14 +182,14 @@ internal sealed partial class ModelAttemptRunner
                 }
             }
 
-            _attemptDetail = AttemptStartDetail(_conversation, _continuing, _retryRoute, _lastFailure, _attempt);
+            _attemptDetail = AttemptStartDetail();
             string? fallbackHub = _services.Fleet?.Nodes.SingleOrDefault(node => node.Fallback)?.Name;
 
             // Climbing to the hub is the decision of the repair ladder (see StepRunner), passed in as the model machine.
             _modelMachine = _modelMachineOverride ?? MachineAssignment.ModelMachineFor(_services.Mode?.Mode, _step.Machine, _machine, fallbackHub);
             if (_options.IsTestFirstTestsStep(_step))
             {
-                TestsWriterRoute writer = _runner.RouteTestsWriter(_plan, _step, fallbackHub);
+                TestsWriterRoute writer = RouteTestsWriter(fallbackHub);
                 _modelMachine = writer.ModelMachine;
                 if (writer.HubDeclined)
                 {
@@ -232,8 +248,7 @@ internal sealed partial class ModelAttemptRunner
             }
             catch (OperationCanceledException) when (!_cancellationToken.IsCancellationRequested)
             {
-                _result = _runner.TimedOutAttempt(_plan, _step, _attempt, _tier, _machine, _modelMachine, _conversation, _attemptCancellation.IsCancellationRequested, _limit, _work,
-                    _worker, _activity);
+                _result = TimedOutAttempt(_attemptCancellation.IsCancellationRequested);
             }
             catch (OperationCanceledException) when (_cancellationToken.IsCancellationRequested)
             {
@@ -243,11 +258,11 @@ internal sealed partial class ModelAttemptRunner
             }
             catch (ModelStalledException stalled)
             {
-                _result = _runner.StalledAttempt(_plan, _step, _attempt, _tier, _machine, _modelMachine, _conversation, stalled, _work, _worker, _activity);
+                _result = StalledAttempt(stalled);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
-                _result = _runner.FailedAttempt(_plan, _step, _attempt, _tier, _machine, _modelMachine, _conversation, exception, _stagingWorkerWorkspace, _work);
+                _result = FailedAttempt(exception);
             }
             finally
             {
@@ -262,13 +277,13 @@ internal sealed partial class ModelAttemptRunner
             // the worker's files to the hub: a run left worse than its best state goes back to that state first.
             if (_editCheck is not null)
             {
-                await _runner.FinishEditCheckAsync(_editCheck, _plan, _step, _attempt);
+                await FinishEditCheckAsync();
                 _editCheck = null;
             }
 
             try
             {
-                _result = await _runner.PublishAttemptWorkAsync(_plan, _step, _attempt, _tier, _machine, _modelMachine, _worker, _work, _result, _cancellationToken);
+                _result = await PublishAttemptWorkAsync(_result);
             }
             finally
             {
