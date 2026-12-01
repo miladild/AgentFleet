@@ -10,7 +10,7 @@ public sealed class UndefinedNameHintTests : IDisposable
     private const string Node = "ReferenceError: loadAlerts is not defined\n    at socket (src/web/board.js:4:5)";
     private const string Browser = "Uncaught ReferenceError: loadAlerts is not defined";
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "fleet-undefined-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = ScratchPaths.Unique("fleet-undefined-");
 
     public UndefinedNameHintTests()
     {

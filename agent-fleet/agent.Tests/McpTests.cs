@@ -90,7 +90,7 @@ public sealed class McpToolProviderTests
 
 public sealed class FleetConfigMcpValidationTests : IDisposable
 {
-    private readonly string _dir = Path.Combine(Path.GetTempPath(), "fleet-mcp-tests-" + Guid.NewGuid().ToString("N"));
+    private readonly string _dir = ScratchPaths.Unique("fleet-mcp-tests-");
 
     public FleetConfigMcpValidationTests() => Directory.CreateDirectory(_dir);
 

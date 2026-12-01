@@ -3,7 +3,7 @@ namespace AgentFleet.Tests;
 
 public sealed class PlanReviewTests : IDisposable
 {
-    private readonly string _project = Path.Combine(Path.GetTempPath(), $"fleet-review-{Guid.NewGuid():N}");
+    private readonly string _project = ScratchPaths.Unique("fleet-review-");
 
     public PlanReviewTests()
     {

@@ -264,7 +264,7 @@ Do it.
         Assert.Equal(StepStatus.Parked, after.Steps[0].Status);
 
         // Should have no StepRetried events with FailureClass "AutoRetry"
-        Assert.Empty(after.Events!.Where(e => e.Kind == RunEventKind.StepRetried && e.FailureClass == FleetPlanStore.AutoRetryClass));
+        Assert.DoesNotContain(after.Events!, e => e.Kind == RunEventKind.StepRetried && e.FailureClass == FleetPlanStore.AutoRetryClass);
 
         // Should have StepParked event with FailureSignature "check-kept-failing"
         PlanRunEvent[] parked = after.Events!.Where(e => e.Kind == RunEventKind.StepParked).ToArray();
@@ -333,10 +333,10 @@ Do it.
         PlanRecord after = Store.Get(plan.Id)!;
 
         // No call should have Machine "hub"
-        Assert.Empty(agent.Calls.Where(c => c.Machine == "hub"));
+        Assert.DoesNotContain(agent.Calls, c => c.Machine == "hub");
 
         // Should have no RungChanged event (step never went to hub rung 2)
-        Assert.Empty(after.Events!.Where(e => e.Kind == RunEventKind.RungChanged && e.Rung == 2));
+        Assert.DoesNotContain(after.Events!, e => e.Kind == RunEventKind.RungChanged && e.Rung == 2);
     }
 
     [Fact]
@@ -373,7 +373,7 @@ Do it.
         Assert.Equal(PlanStatus.Done, after.Status);
 
         // Should have at least one call to the hub
-        Assert.NotEmpty(agent.Calls.Where(c => c.Machine == "hub"));
+        Assert.Contains(agent.Calls, c => c.Machine == "hub");
     }
 
     [Fact]
@@ -405,7 +405,7 @@ Do it.
         Assert.Equal(PlanStatus.Done, after.Status);
 
         // No audit calls for step review
-        Assert.Empty(agent.Audits.Where(a => a.Role == PlanRunnerToolPolicy.StepReviewRole));
+        Assert.DoesNotContain(agent.Audits, a => a.Role == PlanRunnerToolPolicy.StepReviewRole);
     }
 
     [Fact]

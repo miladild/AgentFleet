@@ -158,7 +158,7 @@ public sealed partial class PlanNoChangeTests
         File.WriteAllText(Path.Combine(ProjectDirectory, "a.txt"), "old a");
         PlanRecord plan = Store.Approve(Store.Create("Two-step plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
             [
-                StepNamed("setup", "setup.json"),
+                TestSteps.Named("setup", "setup.json"),
                 StepListing("validate", "a.txt")
             ]).Id)!;
         var agent = new FakeStepAgent((prompt, _, _) =>
@@ -189,7 +189,7 @@ public sealed partial class PlanNoChangeTests
         File.WriteAllText(Path.Combine(ProjectDirectory, "a.txt"), "old a");
         PlanRecord plan = Store.Approve(Store.Create("Two-step plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
             [
-                StepNamed("setup", "setup.json"),
+                TestSteps.Named("setup", "setup.json"),
                 StepListing("validate", "a.txt")
             ]).Id)!;
         int validations = 0;

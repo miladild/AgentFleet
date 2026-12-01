@@ -7,7 +7,7 @@ namespace AgentFleet.Tests;
 /// </summary>
 public sealed class TestRunLeftoversTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "fleet-leftovers-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = ScratchPaths.Unique("fleet-leftovers-");
 
     public TestRunLeftoversTests() => Directory.CreateDirectory(_root);
 

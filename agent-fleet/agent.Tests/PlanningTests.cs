@@ -11,14 +11,12 @@ internal sealed class FakeValidator(Func<string, DiagramCheck> check) : IDiagram
 
 public abstract class PlanTestBase : IDisposable
 {
-    private readonly string _dir = Path.Combine(Path.GetTempPath(), "fleet-plan-tests-" + Guid.NewGuid().ToString("N"));
+    private readonly string _dir = ScratchPaths.Unique("fleet-plan-tests-");
 
     protected PlanTestBase()
     {
         Directory.CreateDirectory(_dir);
-        Store = new FleetPlanStore(new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["FLEET_PLANS_DIR"] = _dir })
-            .Build());
+        Store = TestPlanStores.Open(_dir);
     }
 
     internal FleetPlanStore Store { get; }

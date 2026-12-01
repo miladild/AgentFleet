@@ -5,7 +5,7 @@ public sealed class ProjectFingerprintTests : IDisposable
 {
     private static readonly DateTime Stamp = new(2026, 11, 30, 3, 0, 0, DateTimeKind.Utc);
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "fleet-fingerprint-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = ScratchPaths.Unique("fleet-fingerprint-");
 
     public ProjectFingerprintTests()
     {

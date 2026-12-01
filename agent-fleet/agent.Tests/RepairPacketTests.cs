@@ -3,7 +3,7 @@ namespace AgentFleet.Tests;
 /// <summary>The repair packet read from a real project folder: the step's files, the failing tests whole, the change since the step began.</summary>
 public sealed class RepairPacketTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "fleet-packet-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = ScratchPaths.Unique("fleet-packet-");
 
     public RepairPacketTests()
     {

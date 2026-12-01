@@ -35,7 +35,7 @@ public sealed class FleetHarnessTests : ContextTestBase
 
     private static FleetToolRegistry CreateRegistry()
     {
-        string dir = Path.Combine(Path.GetTempPath(), "fleet-harness-registry-" + Guid.NewGuid().ToString("N"));
+        string dir = ScratchPaths.Unique("fleet-harness-registry-");
         Directory.CreateDirectory(dir);
         var config = new FleetConfigStore(new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["FLEET_CONFIG_PATH"] = Path.Combine(dir, "fleet.config.json") })
@@ -58,10 +58,9 @@ public sealed class FleetHarnessTests : ContextTestBase
 
     private FleetFunctionInvoker NewInvoker(bool planMode = false, int rounds = 25)
     {
-        string plansDir = Path.Combine(Path.GetTempPath(), "fleet-harness-plans-" + Guid.NewGuid().ToString("N"));
+        string plansDir = ScratchPaths.Unique("fleet-harness-plans-");
         Directory.CreateDirectory(plansDir);
-        var plans = new FleetPlanStore(new ConfigurationBuilder().AddInMemoryCollection(
-            new Dictionary<string, string?> { ["FLEET_PLANS_DIR"] = plansDir }).Build());
+        var plans = TestPlanStores.Open(plansDir);
         var validator = new FakeValidator(code => new DiagramCheck(true, true, code, null));
         Func<string, string?, CancellationToken, Task<string>> checkCommand = (command, _, _) =>
             Task.FromResult("Exit code: 0\n--- stdout ---\nok");
@@ -190,7 +189,7 @@ public sealed class FleetHarnessTests : ContextTestBase
         var fake = new RecordingChatClient();
 
         // Create a registry and disable run_command
-        string dir = Path.Combine(Path.GetTempPath(), "fleet-harness-registry-4-" + Guid.NewGuid().ToString("N"));
+        string dir = ScratchPaths.Unique("fleet-harness-registry-4-");
         Directory.CreateDirectory(dir);
         var config = new FleetConfigStore(new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["FLEET_CONFIG_PATH"] = Path.Combine(dir, "fleet.config.json") })
@@ -219,7 +218,8 @@ public sealed class FleetHarnessTests : ContextTestBase
 
         // Precondition: the fake was called and received a tool list
         Assert.NotNull(fake.LastOptions);
-        Assert.NotEmpty(fake.LastOptions!.Tools!);
+        Assert.NotNull(fake.LastOptions.Tools);
+        Assert.NotEmpty(fake.LastOptions.Tools);
 
         // Only read_file should reach the model (run_command is disabled in the registry)
         Assert.Single(fake.LastOptions.Tools, t => t.Name == "read_file");
@@ -259,7 +259,7 @@ public sealed class FleetHarnessTests : ContextTestBase
     public async Task A_stuck_steps_model_is_offered_web_search_and_each_query_is_reported(bool offered)
     {
         var model = new SearchingModel();
-        string dir = Path.Combine(Path.GetTempPath(), "fleet-harness-registry-web-" + Guid.NewGuid().ToString("N"));
+        string dir = ScratchPaths.Unique("fleet-harness-registry-web-");
         Directory.CreateDirectory(dir);
         var config = new FleetConfigStore(new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["FLEET_CONFIG_PATH"] = Path.Combine(dir, "fleet.config.json") })

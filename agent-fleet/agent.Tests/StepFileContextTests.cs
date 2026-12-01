@@ -8,7 +8,7 @@ public sealed class StepFileContextTests : IDisposable
 
     private static readonly string Nl = Environment.NewLine;
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "fleet-step-context-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = ScratchPaths.Unique("fleet-step-context-");
 
     public StepFileContextTests() => Directory.CreateDirectory(_root);
 

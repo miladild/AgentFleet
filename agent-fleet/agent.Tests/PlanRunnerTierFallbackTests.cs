@@ -47,7 +47,7 @@ public sealed partial class PlanRunnerTests
     private async Task<(PlanRecord After, FakeWorkerWorkspaceManager Workspaces)> RunUnpinnedTierStepAsync(string tier,
         FleetNodeConfig[] nodes, string[] unready, bool stopAtFirstWait = false)
     {
-        string project = Path.Combine(Path.GetTempPath(), "fleet-tier-fallback-" + Guid.NewGuid().ToString("N"));
+        string project = ScratchPaths.Unique("fleet-tier-fallback-");
         Directory.CreateDirectory(project);
         try
         {
@@ -193,7 +193,7 @@ public sealed partial class PlanRunnerTests
     [Fact]
     public async Task A_step_pinned_to_a_machine_is_not_moved_by_the_tier_fallback()
     {
-        string project = Path.Combine(Path.GetTempPath(), "fleet-tier-pinned-" + Guid.NewGuid().ToString("N"));
+        string project = ScratchPaths.Unique("fleet-tier-pinned-");
         Directory.CreateDirectory(project);
         try
         {

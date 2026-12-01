@@ -116,7 +116,7 @@ public sealed partial class PlanRunnerTests
 
     private (PlanRecord Plan, FleetOptions Options, FleetHealthMonitor Health, string Project) EditCheckPlan(string? kind = null)
     {
-        string project = Path.Combine(Path.GetTempPath(), "fleet-edit-check-" + Guid.NewGuid().ToString("N"));
+        string project = ScratchPaths.Unique("fleet-edit-check-");
         Directory.CreateDirectory(Path.Combine(project, "src"));
         File.WriteAllText(Path.Combine(project, "src", "shop.ts"), EditCheckStart);
         var worker = new FleetNodeConfig("worker-a", "http://worker.example.test/v1", "m", "worker", "standard",
@@ -158,7 +158,7 @@ public sealed partial class PlanRunnerTests
     private static (string Old, string New) HoursEdit(int from) => ($"hours = {from};", $"hours = {from + 1};");
 
     private static string SyncedShop(Dictionary<string, string> files) =>
-        Assert.Single(files.Where(file => file.Key.EndsWith("/src/shop.ts", StringComparison.Ordinal))).Value;
+        Assert.Single(files, file => file.Key.EndsWith("/src/shop.ts", StringComparison.Ordinal)).Value;
 
     [Fact]
     public async Task A_run_that_stops_improving_ends_at_its_best_state_in_the_worker_before_the_sync()

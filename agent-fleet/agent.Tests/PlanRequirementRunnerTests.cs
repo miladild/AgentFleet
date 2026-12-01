@@ -45,7 +45,7 @@ public sealed partial class PlanRunnerTests
             Assert.Contains("R1: Rejects zero", prompt);
             Assert.Contains("start with the ids of the requirements it covers", prompt);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -65,7 +65,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(["R1_rejects_zero"], after.Requirements![0].CoveredBy);
             Assert.Equal(["R2_rejects_negatives"], after.Requirements![1].CoveredBy);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -85,7 +85,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(["uncovered", "accepted"], AcceptedOutcomes(after));
             Assert.Contains("R2 (Rejects negatives)", fake.Calls[1].Prompt);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -114,7 +114,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(["R1_rejects_zero"], after.Requirements![0].CoveredBy);
             Assert.Equal(["R2_rejects_negatives"], after.Requirements![1].CoveredBy);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     // An earlier tests step covers only part of the list and must still be accepted; the last one covers the rest.
@@ -143,7 +143,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(2, fake.Calls.Count);
             Assert.Equal(["accepted", "accepted"], AcceptedOutcomes(after));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     // The covering names are read back through a new store instance over the same folder, so only persisted data counts.
@@ -167,15 +167,13 @@ public sealed partial class PlanRunnerTests
             await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], [])),
                 setup.Options, setup.Health, () => TestsFailOutput).RunPlanAsync(setup.Plan.Id, default);
 
-            var reopened = new FleetPlanStore(new ConfigurationBuilder()
-                .AddInMemoryCollection(new Dictionary<string, string?> { ["FLEET_PLANS_DIR"] = PlansDirectory })
-                .Build());
+            var reopened = TestPlanStores.Open(PlansDirectory);
             PlanRecord persisted = reopened.Get(setup.Plan.Id)!;
             Assert.Equal(PlanStatus.Done, persisted.Status);
             Assert.Equal(["R1_rejects_zero", "tests/notes.rb (text match)"], persisted.Requirements![0].CoveredBy);
             Assert.Equal(["R2_rejects_negatives"], persisted.Requirements![1].CoveredBy);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     // A retry of a tests step is sent with the requirement list and the naming rule, not only the first round.
@@ -196,7 +194,7 @@ public sealed partial class PlanRunnerTests
             Assert.Contains("- R2: Rejects negatives", retry);
             Assert.Contains("start with the ids of the requirements it covers", retry);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     // A test the step wrote into a file it did not declare counts toward coverage, when its name carries the id.
@@ -222,7 +220,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(["accepted"], AcceptedOutcomes(after));
             Assert.Equal(["R1: rejects zero"], after.Requirements![0].CoveredBy);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     // A skipped test in the last tests step runs nothing, so the requirement it names is refused as uncovered.
@@ -248,7 +246,7 @@ public sealed partial class PlanRunnerTests
             Assert.DoesNotContain("accepted", AcceptedOutcomes(after));
             Assert.Empty(after.Requirements![0].CoveredBy);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     // A declared test file whose name the file system refuses must not stop the decision: the other files still count.
@@ -268,7 +266,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(PlanStatus.Done, after.Status);
             Assert.Equal(["R1_rejects_zero"], after.Requirements![0].CoveredBy);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -287,6 +285,6 @@ public sealed partial class PlanRunnerTests
             Assert.DoesNotContain(after.Events!, e => e.Kind == RunEventKind.TestFirst);
             Assert.All(after.Requirements!, requirement => Assert.Empty(requirement.CoveredBy));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 }

@@ -27,7 +27,7 @@ public sealed partial class PlanRunnerTests
             seed(setup.Plan);
             return TestRulingCoordinator.CarriedRulingNote(Store, setup.Plan.Id, 1);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -135,7 +135,7 @@ public sealed partial class PlanRunnerTests
             Assert.True(fake.Calls.Count >= 4, $"only {fake.Calls.Count} rounds ran");
             Assert.All(fake.Calls.Skip(1), call => Assert.Contains(CarriedParagraph, call.Prompt, StringComparison.Ordinal));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -156,7 +156,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(0, budget.Calls);
             Assert.Contains(Store.Get(setup.Plan.Id)!.Events!, e => e.Kind == RunEventKind.TestRuling && e.Detail.Contains("not ruled on: already-ruled"));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -176,6 +176,6 @@ public sealed partial class PlanRunnerTests
             Assert.Contains(TestRulingCoordinator.RulingNoteMarker + "An independent model read the failing test this step wrote and found it right, so the code must change: The limit must refuse zero",
                 ruling.Detail, StringComparison.Ordinal);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 }

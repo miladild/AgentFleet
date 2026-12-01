@@ -7,7 +7,7 @@ namespace AgentFleet.Tests;
 
 public sealed class HotReloadTests : IDisposable
 {
-    private readonly string _dir = Path.Combine(Path.GetTempPath(), "fleet-hot-tests-" + Guid.NewGuid().ToString("N"));
+    private readonly string _dir = ScratchPaths.Unique("fleet-hot-tests-");
     private readonly IConfiguration _configuration;
     private readonly FleetConfigStore _store;
 

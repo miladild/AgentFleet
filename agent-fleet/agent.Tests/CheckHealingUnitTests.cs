@@ -2,7 +2,7 @@ namespace AgentFleet.Tests;
 
 public sealed class CheckDefectsTests : IDisposable
 {
-    private readonly string _project = Path.Combine(Path.GetTempPath(), $"fleet-defects-{Guid.NewGuid():N}");
+    private readonly string _project = ScratchPaths.Unique("fleet-defects-");
 
     public CheckDefectsTests()
     {
@@ -120,7 +120,7 @@ public sealed class CheckDefectsTests : IDisposable
 
 public sealed class EnvironmentDoctorTests : IDisposable
 {
-    private readonly string _project = Path.Combine(Path.GetTempPath(), $"fleet-doctor-{Guid.NewGuid():N}");
+    private readonly string _project = ScratchPaths.Unique("fleet-doctor-");
 
     public EnvironmentDoctorTests() => Directory.CreateDirectory(_project);
 

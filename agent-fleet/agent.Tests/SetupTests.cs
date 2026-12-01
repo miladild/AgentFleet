@@ -157,7 +157,7 @@ public sealed class SetupTests
     [Fact]
     public void A_created_key_is_a_real_ssh_key_and_is_never_overwritten()
     {
-        string folder = Path.Combine(Path.GetTempPath(), $"fleet-key-{Guid.NewGuid():N}");
+        string folder = ScratchPaths.Unique("fleet-key-");
         string path = Path.Combine(folder, "nested", "agent-fleet_rsa");
         try
         {

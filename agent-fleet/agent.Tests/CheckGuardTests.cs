@@ -2,7 +2,7 @@ namespace AgentFleet.Tests;
 
 public sealed class CheckGuardTests : IDisposable
 {
-    private readonly string _project = Path.Combine(Path.GetTempPath(), $"fleet-guard-{Guid.NewGuid():N}");
+    private readonly string _project = ScratchPaths.Unique("fleet-guard-");
 
     public CheckGuardTests()
     {

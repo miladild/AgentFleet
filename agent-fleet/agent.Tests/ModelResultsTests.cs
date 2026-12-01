@@ -5,7 +5,7 @@ namespace AgentFleet.Tests;
 public sealed class ModelResultsTests : IDisposable
 {
     private static readonly DateTimeOffset Now = new(2026, 10, 14, 12, 0, 0, TimeSpan.Zero);
-    private readonly string _directory = Path.Combine(Path.GetTempPath(), "fleet-results-tests-" + Guid.NewGuid().ToString("N"));
+    private readonly string _directory = ScratchPaths.Unique("fleet-results-tests-");
 
     [Fact]
     public void Fewer_than_five_steps_in_either_window_do_not_signal_a_drop()

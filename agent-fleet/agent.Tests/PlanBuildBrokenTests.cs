@@ -118,7 +118,7 @@ public sealed class PlanBuildBrokenTests
         Assert.Equal(names, signature.Size);
         Assert.Equal(names, signature.Items.Count);
         Assert.DoesNotContain("failing tests:", signature.Items);
-        Assert.All(signature.Items, item => Assert.False(TestDispute.BareTestFile().IsMatch(item)));
+        Assert.All(signature.Items, item => Assert.DoesNotMatch(TestDispute.BareTestFile(), item));
     }
 
     [Theory]

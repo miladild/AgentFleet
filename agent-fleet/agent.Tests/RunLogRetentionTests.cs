@@ -70,9 +70,7 @@ public sealed class RunLogRetentionTests : PlanTestBase
         }
         string? firstDetail = Store.Get(plan.Id)!.Events![0].Detail;
 
-        var reopened = new FleetPlanStore(new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["FLEET_PLANS_DIR"] = PlansDirectory })
-            .Build());
+        var reopened = TestPlanStores.Open(PlansDirectory);
         Assert.Equal(FleetPlanStore.MaxEvents, reopened.Get(plan.Id)!.Events!.Count);
 
         PlanRecord? updated = reopened.AddEvent(plan.Id, null, null, RunEventKind.AttemptEnded, detail: "newest");

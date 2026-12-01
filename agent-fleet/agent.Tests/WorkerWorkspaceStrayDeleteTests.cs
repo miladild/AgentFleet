@@ -6,7 +6,7 @@ namespace AgentFleet.Tests;
 /// </summary>
 public sealed class WorkerWorkspaceStrayDeleteTests : IDisposable
 {
-    private readonly string _folder = Path.Combine(Path.GetTempPath(), "stray-delete-" + Guid.NewGuid().ToString("N"));
+    private readonly string _folder = ScratchPaths.Unique("stray-delete-");
 
     public WorkerWorkspaceStrayDeleteTests() => Directory.CreateDirectory(_folder);
 

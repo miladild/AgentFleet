@@ -10,7 +10,7 @@ namespace AgentFleet.Tests;
 /// </summary>
 public sealed class WorkerFailureModeTests : IDisposable
 {
-    private readonly string _directory = Path.Combine(Path.GetTempPath(), "fleet-failure-" + Guid.NewGuid().ToString("N"));
+    private readonly string _directory = ScratchPaths.Unique("fleet-failure-");
 
     public WorkerFailureModeTests() => Directory.CreateDirectory(_directory);
 

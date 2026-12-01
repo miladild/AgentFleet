@@ -63,7 +63,7 @@ public sealed partial class PlanRunnerTests
             Assert.Contains(after.Events!.SkipWhile(e => e != ruling), e => e.Kind == RunEventKind.CheckPassed);
             Assert.Null(after.FrozenTests);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -87,7 +87,7 @@ public sealed partial class PlanRunnerTests
             Assert.Contains("with its correction the check still fails", rulings[0].Detail);
             Assert.DoesNotContain(fake.Calls, call => call.Prompt.Contains("ruled that the failing test this step wrote was wrong", StringComparison.Ordinal));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -113,7 +113,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal("Undone", ruling.FailureClass);
             Assert.Contains("tests that did not fail before (Limits.reads_the_file", ruling.Detail);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -141,7 +141,7 @@ public sealed partial class PlanRunnerTests
             Assert.Contains("the provider in my test always returns the same price", asked);
             Assert.Contains("FILE: src/limit.cs", asked);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -169,7 +169,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(WrongTest, read);
             Assert.NotEqual(Path.GetFullPath(Path.Combine(project, LimitTestFile)), HubFileSystemTools.Resolve(LimitTestFile));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -208,7 +208,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal("CodeWrong", Assert.Single(after.Events!, e => e.Kind == RunEventKind.TestRuling).FailureClass);
             Assert.Contains(fake.Calls, call => call.Prompt.Contains("found it right, so the code must change: The limit must refuse zero", StringComparison.Ordinal));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -232,7 +232,7 @@ public sealed partial class PlanRunnerTests
             Assert.All(fake.Calls.Skip(3), call =>
                 Assert.Contains("found it right, so the code must change: The limit must refuse zero", call.Prompt, StringComparison.Ordinal));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -258,7 +258,7 @@ public sealed partial class PlanRunnerTests
             Assert.DoesNotContain(new string('b', 6000), ruling.Detail, StringComparison.Ordinal);
             Assert.True(ruling.Detail.Length <= FleetPlanStore.MaxRulingDetailCharacters + 3);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -287,7 +287,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(fake.Audits[0].Role, fake.Audits[1].Role);
             Assert.Contains("no VERDICT line", fake.Audits[1].Message, StringComparison.Ordinal);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -312,7 +312,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(1500, fake.Audits[0].MaxOutputTokens);
             Assert.Equal(400, fake.Audits[1].MaxOutputTokens);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -337,7 +337,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(0, budget.Violations);
             Assert.All(fake.Audits.GroupBy(call => call.Role), group => Assert.True(group.Count() <= 4));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Theory]
@@ -369,7 +369,7 @@ public sealed partial class PlanRunnerTests
                 Assert.Contains("asked again for the verdict alone", timing.Detail, StringComparison.Ordinal);
             }
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -393,7 +393,7 @@ public sealed partial class PlanRunnerTests
             Assert.Contains("END-MARKER", ruling.Detail, StringComparison.Ordinal);
             Assert.True(ruling.Detail.Length <= FleetPlanStore.MaxRulingDetailCharacters + 3);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Theory]
@@ -419,7 +419,7 @@ public sealed partial class PlanRunnerTests
             else
                 Assert.All(fake.Calls, call => Assert.DoesNotContain(ModelAttemptRunner.WebLookupNote, call.Prompt));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Theory]
@@ -451,7 +451,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(offered.Length, offered.Select(e => e.Attempt).Distinct().Count());
             Assert.True(events.TakeWhile(e => e != offered[0]).Count(e => e.Kind is RunEventKind.CheckFailed or RunEventKind.FinalValidationFailed) >= 2);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -462,7 +462,7 @@ public sealed partial class PlanRunnerTests
         {
             // The test file was in the project before the step began: a failure in it is a regression, the code's to fix.
             WriteProjectFile(project, LimitTestFile, WrongTest);
-            FailFirstTests.RunShell("git add -A && git commit -q -m tests", project, default).GetAwaiter().GetResult();
+            await FailFirstTests.RunShell("git add -A && git commit -q -m tests", project, default);
             var setup = DisputePlan(project, StepWithItsOwnTest());
             var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
             var budget = new RulingBudget(0, _ => new StepAgentReply(TestWrongRuling, 0, false));
@@ -483,7 +483,7 @@ public sealed partial class PlanRunnerTests
             Assert.DoesNotContain(after.Events!, e => e.Kind == RunEventKind.TestRuling);
             Assert.Equal(WrongTest, File.ReadAllText(Path.Combine(project, "tests", "LimitTests.cs")));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -503,7 +503,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(0, budget.Calls);
             Assert.DoesNotContain(after.Events!, e => e.Kind == RunEventKind.TestRuling);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -522,7 +522,7 @@ public sealed partial class PlanRunnerTests
 
             Assert.Equal(0, budget.Calls);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Theory]

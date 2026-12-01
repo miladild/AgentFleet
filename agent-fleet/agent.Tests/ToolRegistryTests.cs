@@ -9,7 +9,7 @@ namespace AgentFleet.Tests;
 
 public sealed class ToolRegistryTests : IDisposable
 {
-    private readonly string _dir = Path.Combine(Path.GetTempPath(), "fleet-tools-tests-" + Guid.NewGuid().ToString("N"));
+    private readonly string _dir = ScratchPaths.Unique("fleet-tools-tests-");
     private readonly FleetConfigStore _config;
 
     public ToolRegistryTests()

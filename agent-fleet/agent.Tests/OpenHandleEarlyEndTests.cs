@@ -39,7 +39,7 @@ public sealed class NodeFactAttribute : FactAttribute
 // reports it, instead of waiting out the time limit. These tests run node for real, in a temporary folder.
 public sealed class OpenHandleEarlyEndTests : IDisposable
 {
-    private readonly string _folder = Path.Combine(Path.GetTempPath(), "fleet-open-handle-" + Guid.NewGuid().ToString("N"));
+    private readonly string _folder = ScratchPaths.Unique("fleet-open-handle-");
     private readonly HubShellOptions _options = HubShellOptions.Load(new ConfigurationBuilder().Build());
 
     public OpenHandleEarlyEndTests() => Directory.CreateDirectory(_folder);

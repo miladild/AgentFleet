@@ -11,7 +11,7 @@ public sealed class EditCheckGateTests : IDisposable
     private const string Passing = "Exit code: 0\n--- stdout ---\nok";
     private const string Path3 = "src/shop.ts";
 
-    private readonly string _directory = Path.Combine(Path.GetTempPath(), "edit-check-tests-" + Guid.NewGuid().ToString("N"));
+    private readonly string _directory = ScratchPaths.Unique("edit-check-tests-");
 
     public void Dispose()
     {

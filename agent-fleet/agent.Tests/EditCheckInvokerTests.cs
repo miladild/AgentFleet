@@ -29,8 +29,7 @@ public sealed class EditCheckInvokerTests : ContextTestBase
     {
         string plansDir = Path.Combine(Root, "plans-edit-check");
         Directory.CreateDirectory(plansDir);
-        var plans = new FleetPlanStore(new ConfigurationBuilder().AddInMemoryCollection(
-            new Dictionary<string, string?> { ["FLEET_PLANS_DIR"] = plansDir }).Build());
+        var plans = TestPlanStores.Open(plansDir);
         var validator = new FakeValidator(code => new DiagramCheck(true, true, code, null));
         Func<string, string?, CancellationToken, Task<string>> checkCommand = (_, _, _) => Task.FromResult(Passing);
         var tools = new PlanTools(plans, validator, checkCommand);

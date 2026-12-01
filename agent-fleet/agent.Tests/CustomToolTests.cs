@@ -236,7 +236,7 @@ public sealed class McpImportTests
 
 public sealed class ProjectToolTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), $"fleet-project-{Guid.NewGuid():N}");
+    private readonly string _root = ScratchPaths.Unique("fleet-project-");
 
     public ProjectToolTests()
     {

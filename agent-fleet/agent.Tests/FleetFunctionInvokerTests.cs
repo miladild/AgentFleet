@@ -14,7 +14,7 @@ namespace AgentFleet.Tests;
 [Collection(ContextTestBase.SqliteRecordCollection)]
 public sealed class FleetFunctionInvokerTests : ContextTestBase
 {
-    private readonly string _plansDir = Path.Combine(Path.GetTempPath(), "fleet-invoker-plans-" + Guid.NewGuid().ToString("N"));
+    private readonly string _plansDir = ScratchPaths.Unique("fleet-invoker-plans-");
 
     private static readonly TimeSpan SafetyLimit = ChatApprovalsTests.SafetyLimit;
 
@@ -33,8 +33,7 @@ public sealed class FleetFunctionInvokerTests : ContextTestBase
     private FleetFunctionInvoker NewInvoker(bool planMode = false, int rounds = 25, ChatApprovals? approvals = null, string approvalLevel = "off", IReadOnlySet<string>? readOnly = null)
     {
         Directory.CreateDirectory(_plansDir);
-        var plans = new FleetPlanStore(new ConfigurationBuilder().AddInMemoryCollection(
-            new Dictionary<string, string?> { ["FLEET_PLANS_DIR"] = _plansDir }).Build());
+        var plans = TestPlanStores.Open(_plansDir);
         var validator = new FakeValidator(code => new DiagramCheck(true, true, code, null));
         Func<string, string?, CancellationToken, Task<string>> checkCommand = (command, _, _) =>
             Task.FromResult("Exit code: 0\n--- stdout ---\nok");
@@ -186,7 +185,7 @@ public sealed class FleetFunctionInvokerTests : ContextTestBase
     [Fact]
     public async Task Telemetry_on_the_tool_call_path_never_records_prompt_argument_or_result_text()
     {
-        string folder = Path.Combine(Path.GetTempPath(), "fleet-invoker-telemetry-" + Guid.NewGuid().ToString("N"));
+        string folder = ScratchPaths.Unique("fleet-invoker-telemetry-");
         var captured = new List<Activity>();
         try
         {
@@ -221,7 +220,7 @@ public sealed class FleetFunctionInvokerTests : ContextTestBase
     [Fact]
     public async Task Telemetry_file_for_the_tool_call_path_never_records_prompt_argument_or_result_text()
     {
-        string folder = Path.Combine(Path.GetTempPath(), "fleet-invoker-file-" + Guid.NewGuid().ToString("N"));
+        string folder = ScratchPaths.Unique("fleet-invoker-file-");
         try
         {
             using (FleetTelemetry.Configure("file", folder))

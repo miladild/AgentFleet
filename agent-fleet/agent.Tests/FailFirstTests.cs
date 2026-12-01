@@ -5,25 +5,16 @@ namespace AgentFleet.Tests;
 
 public sealed class FailFirstTests : IDisposable
 {
-    private readonly string _root = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "fleet-failfirst-" + Guid.NewGuid().ToString("N")));
+    private readonly string _root = Path.GetFullPath(ScratchPaths.Unique("fleet-failfirst-"));
 
     public FailFirstTests() => Directory.CreateDirectory(_root);
 
-    public void Dispose() => DeleteTree(_root);
-
-    internal static void DeleteTree(string root)
-    {
-        if (!Directory.Exists(root)) return;
-        // Git stores its objects read-only, and Windows does not delete read-only files.
-        foreach (string file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
-            File.SetAttributes(file, FileAttributes.Normal);
-        Directory.Delete(root, recursive: true);
-    }
+    public void Dispose() => ScratchPaths.DeleteTree(_root);
 
     [Fact]
     public void Overlay_restores_old_code_removes_new_files_and_leaves_tests_untouched()
     {
-        string root = Path.GetFullPath(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")));
+        string root = Path.GetFullPath(ScratchPaths.Unique());
         string changed = Path.Combine(root, "src", "changed.cs");
         string headOnly = Path.Combine(root, "src", "head.cs");
         string created = Path.Combine(root, "src", "created.cs");
@@ -46,7 +37,7 @@ public sealed class FailFirstTests : IDisposable
     [Fact]
     public void A_file_that_was_deleted_before_the_step_stays_absent_in_the_overlay()
     {
-        string root = Path.GetFullPath(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")));
+        string root = Path.GetFullPath(ScratchPaths.Unique());
         string gone = Path.Combine(root, "src", "gone.cs");
         var snapshot = new PlanTools.WorkSnapshot("base", new Dictionary<string, byte[]>(), new HashSet<string>(),
             new HashSet<string> { gone }, new HashSet<string>());
@@ -61,7 +52,7 @@ public sealed class FailFirstTests : IDisposable
     [Fact]
     public void Overlay_is_unavailable_when_snapshot_has_uncaptured_files()
     {
-        string root = Path.GetFullPath(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")));
+        string root = Path.GetFullPath(ScratchPaths.Unique());
         var snapshot = new PlanTools.WorkSnapshot("base", new Dictionary<string, byte[]>(), new HashSet<string>(),
             new HashSet<string>(), new HashSet<string> { Path.Combine(root, "large.cs") });
 
@@ -71,7 +62,7 @@ public sealed class FailFirstTests : IDisposable
     [Fact]
     public void Overlay_is_unavailable_when_a_committed_file_cannot_be_read_so_it_is_never_treated_as_absent()
     {
-        string root = Path.GetFullPath(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")));
+        string root = Path.GetFullPath(ScratchPaths.Unique());
         string file = Path.Combine(root, "src", "kept.cs");
         var snapshot = new PlanTools.WorkSnapshot("base", new Dictionary<string, byte[]>(), new HashSet<string>(),
             new HashSet<string>(), new HashSet<string>());
@@ -85,9 +76,9 @@ public sealed class FailFirstTests : IDisposable
         string repo = CreateRepository();
         string committed = "committed line\n";
         File.WriteAllText(Path.Combine(repo, "a.txt"), committed);
-        Git(repo, "add", "a.txt");
-        Git(repo, "commit", "-qm", "start");
-        string head = Git(repo, "rev-parse", "HEAD").Trim();
+        TestGit.Run(repo, "add", "a.txt");
+        TestGit.Run(repo, "commit", "-qm", "start");
+        string head = TestGit.Run(repo, "rev-parse", "HEAD").Trim();
         File.WriteAllText(Path.Combine(repo, "a.txt"), "changed after the commit\n");
 
         HeadFile result = FailFirst.ReadHead(repo, head, "a.txt");
@@ -101,9 +92,9 @@ public sealed class FailFirstTests : IDisposable
     {
         string repo = CreateRepository();
         File.WriteAllText(Path.Combine(repo, "a.txt"), "committed\n");
-        Git(repo, "add", "a.txt");
-        Git(repo, "commit", "-qm", "start");
-        string head = Git(repo, "rev-parse", "HEAD").Trim();
+        TestGit.Run(repo, "add", "a.txt");
+        TestGit.Run(repo, "commit", "-qm", "start");
+        string head = TestGit.Run(repo, "rev-parse", "HEAD").Trim();
         File.WriteAllText(Path.Combine(repo, "created.txt"), "new\n");
 
         HeadFile result = FailFirst.ReadHead(repo, head, "created.txt");
@@ -117,8 +108,8 @@ public sealed class FailFirstTests : IDisposable
     {
         string repo = CreateRepository();
         File.WriteAllText(Path.Combine(repo, "a.txt"), "committed\n");
-        Git(repo, "add", "a.txt");
-        Git(repo, "commit", "-qm", "start");
+        TestGit.Run(repo, "add", "a.txt");
+        TestGit.Run(repo, "commit", "-qm", "start");
 
         HeadFile result = FailFirst.ReadHead(repo, "0123456789abcdef0123456789abcdef01234567", "a.txt");
 
@@ -140,9 +131,9 @@ public sealed class FailFirstTests : IDisposable
         string repo = CreateRepository();
         Directory.CreateDirectory(Path.Combine(repo, "folder"));
         File.WriteAllText(Path.Combine(repo, "folder", "inner.txt"), "inner\n");
-        Git(repo, "add", "-A");
-        Git(repo, "commit", "-qm", "start");
-        string head = Git(repo, "rev-parse", "HEAD").Trim();
+        TestGit.Run(repo, "add", "-A");
+        TestGit.Run(repo, "commit", "-qm", "start");
+        string head = TestGit.Run(repo, "rev-parse", "HEAD").Trim();
 
         Assert.Equal(HeadFileState.Failed, FailFirst.ReadHead(repo, head, "folder").State);
     }
@@ -151,39 +142,8 @@ public sealed class FailFirstTests : IDisposable
     {
         string repo = Path.Combine(_root, "repo-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(repo);
-        Git(repo, "init", "-q");
+        TestGit.Run(repo, "init", "-q");
         return repo;
-    }
-
-    // A virus scanner can hold a freshly written git object for a moment ("Permission denied" while writing .git/objects),
-    // so that one failure is tried again, as the restore tests do.
-    internal static string Git(string directory, params string[] arguments)
-    {
-        string error = string.Empty;
-        for (int attempt = 1; attempt <= 5; attempt++)
-        {
-            var start = new ProcessStartInfo("git")
-            {
-                WorkingDirectory = directory, RedirectStandardOutput = true, RedirectStandardError = true,
-                UseShellExecute = false, CreateNoWindow = true
-            };
-            start.ArgumentList.Add("-c");
-            start.ArgumentList.Add("user.name=test");
-            start.ArgumentList.Add("-c");
-            start.ArgumentList.Add("user.email=test@localhost");
-            foreach (string argument in arguments) start.ArgumentList.Add(argument);
-            using Process process = Process.Start(start)!;
-            Task<string> errorText = process.StandardError.ReadToEndAsync();
-            string output = process.StandardOutput.ReadToEnd();
-            process.WaitForExit();
-            error = errorText.Result;
-            if (process.ExitCode == 0) return output;
-            if (!error.Contains("Permission denied", StringComparison.OrdinalIgnoreCase)) break;
-            Thread.Sleep(200 * attempt);
-        }
-
-        Assert.Fail($"git {string.Join(' ', arguments)} failed: {error}");
-        return string.Empty;
     }
 
     // Runs a shell command the way the restore tests do, so the runner's git probes see the real repository.

@@ -6,7 +6,7 @@ public sealed class PlanExistingTestsTests : IDisposable
     private const string ExistingLine = "Existing tests (read one with read_file and write the new test the same way: same imports, " +
         "same setup, calling the real code and asserting on its real result): ";
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "fleet-tests-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = ScratchPaths.Unique("fleet-tests-");
 
     public PlanExistingTestsTests() => Directory.CreateDirectory(_root);
 

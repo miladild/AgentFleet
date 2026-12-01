@@ -190,7 +190,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal("TestWrong", ruling.FailureClass);
             Assert.Contains("+ " + "    public void rejects_zero() { Assert.True(true); } // CORRECTED", ruling.Detail, StringComparison.Ordinal);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -220,7 +220,7 @@ public sealed partial class PlanRunnerTests
             Assert.Contains("the correction changes nothing", ruling.Detail, StringComparison.Ordinal);
             Assert.Equal(Sha256Upper(WrongTest), Assert.Single(Assert.Single(after.FrozenTests!).Files).Sha256);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -253,7 +253,7 @@ public sealed partial class PlanRunnerTests
             PlanRunEvent timing = after.Events!.Where(e => e.Kind == TestRulingCoordinator.RulerTimingEvent).Last();
             Assert.Contains("and it held no file: the reply held 2 fenced block(s) and 0 FILE line(s).", timing.Detail, StringComparison.Ordinal);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -281,6 +281,6 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(CorrectedTest, File.ReadAllText(Path.Combine(project, "tests", "LimitTests.cs")));
             Assert.Equal("TestWrong", Assert.Single(after.Events!, e => e.Kind == RunEventKind.TestRuling).FailureClass);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 }

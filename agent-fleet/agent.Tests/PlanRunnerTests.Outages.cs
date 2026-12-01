@@ -148,7 +148,7 @@ public sealed partial class PlanRunnerTests
     public async Task A_worker_transport_staging_failure_waits_without_spending_an_attempt_until_deadline()
     {
         DateTimeOffset fakeNow = DateTimeOffset.UtcNow;
-        string project = Path.Combine(Path.GetTempPath(), "fleet-recovery-test-" + Guid.NewGuid().ToString("N"));
+        string project = ScratchPaths.Unique("fleet-recovery-test-");
         string keyPath = Path.Combine(project, "worker-key.pem");
         Directory.CreateDirectory(project);
         using (RSA rsa = RSA.Create(2048)) File.WriteAllText(keyPath, rsa.ExportRSAPrivateKeyPem());

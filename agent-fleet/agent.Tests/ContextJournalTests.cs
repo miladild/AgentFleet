@@ -25,7 +25,7 @@ public abstract class ContextTestBase : IDisposable
 
     protected ContextTestBase()
     {
-        Root = Path.Combine(Path.GetTempPath(), "fleet-context-tests-" + Guid.NewGuid().ToString("N"));
+        Root = ScratchPaths.Unique("fleet-context-tests-");
         Directory.CreateDirectory(Root);
         Store = OpenStore();
         RequestContext = new FleetRequestContext();

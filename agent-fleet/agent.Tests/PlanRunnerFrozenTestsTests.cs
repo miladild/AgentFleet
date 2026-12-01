@@ -63,7 +63,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal("tests/LimitTests.cs", Assert.Single(set.Files).Path);
             Assert.Contains(after.Events!, e => e.Kind == RunEventKind.FrozenTests && e.Detail.Contains("tests/LimitTests.cs"));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Theory]
@@ -86,7 +86,7 @@ public sealed partial class PlanRunnerTests
             Assert.NotEqual(StepStatus.Done, after.Steps[1].Status);
             Assert.Contains(fake.Calls, call => call.Prompt.Contains(reason));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -107,7 +107,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(PlanStatus.Done, after.Status);
             Assert.Equal(2, testRuns);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -148,7 +148,7 @@ public sealed partial class PlanRunnerTests
                 fake.Calls[2].Prompt);
             Assert.Contains(after.Events!, e => e.Kind == RunEventKind.FrozenTests && e.Detail.Contains("tests/LimitTests.cs"));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -174,7 +174,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(0, restores);
             Assert.DoesNotContain(after.Events!, e => e.Kind == RunEventKind.FrozenTests);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     private static PlanStepInput OtherTestsStep(string verify = "dotnet test --other") =>
@@ -202,7 +202,7 @@ public sealed partial class PlanRunnerTests
             Assert.NotEqual(StepStatus.Done, after.Steps[2].Status);
             Assert.Contains(fake.Calls, call => call.Prompt.Contains("the fixed tests still fail. Make `dotnet test --other` pass"));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -228,7 +228,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(2, limitRuns);
             Assert.Equal(2, otherRuns);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -250,7 +250,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(2, after.FrozenTests!.Count);
             Assert.Equal(3, testRuns);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -272,6 +272,6 @@ public sealed partial class PlanRunnerTests
             Assert.NotEqual(StepStatus.Done, after.Steps[2].Status);
             Assert.Contains(fake.Calls, call => call.Prompt.Contains("the fixed tests still fail"));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 }

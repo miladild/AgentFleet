@@ -92,7 +92,7 @@ public sealed partial class PlanRunnerTests
                 fake.Calls[2].Prompt);
             Assert.Contains(after.Events!, e => e.Kind == RunEventKind.FrozenTests && e.Detail.Contains("tests/LimitTests.cs"));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     private static string WriteAndReturn(string path, string content)
@@ -135,7 +135,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(PlanStatus.Done, after.Status);
             Assert.Equal(AcceptedTestText, Assert.Single(testsSeenByProof));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -171,7 +171,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal([FrozenTestFiles.RefusalMessage, FrozenTestFiles.RefusalMessage, FrozenTestFiles.RefusalMessage], refusals);
             Assert.Equal(AcceptedTestText, Assert.Single(seenAtCheck));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -184,8 +184,8 @@ public sealed partial class PlanRunnerTests
         {
             string test = Path.Combine(project, "tests", "LimitTests.cs");
             WriteProjectFile(project, "tests/LimitTests.cs", AcceptedTestText);
-            FailFirstTests.Git(project, "add", "-A");
-            FailFirstTests.Git(project, "commit", "-qm", "accepted test");
+            TestGit.Run(project, "add", "-A");
+            TestGit.Run(project, "commit", "-qm", "accepted test");
             var setup = HubPlan(project, new PlanStepInput("Implement limits", "Reject zero", ["src/limit.cs", "tests/LimitTests.cs"], "dotnet build", "standard"));
             Store.AddFrozenTests(setup.Id, new PlanFrozenTestSet(0, "dotnet test", [new PlanFrozenTestFile("tests/LimitTests.cs", Sha256Hex(AcceptedTestText))]));
             Store.SaveFrozenContent(setup.Id, Encoding.UTF8.GetBytes(AcceptedTestText));
@@ -210,7 +210,7 @@ public sealed partial class PlanRunnerTests
             Assert.All(seenAtCheck, seen => Assert.Equal(AcceptedTestText, seen));
             Assert.Contains(after.Events!, e => e.Kind == RunEventKind.FrozenTests && e.Detail.Contains("\"restored\":1"));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     private static string DeleteAndReturn(string path)
@@ -250,7 +250,7 @@ public sealed partial class PlanRunnerTests
             Assert.StartsWith("Wrote", written, StringComparison.Ordinal);
             Assert.Contains(after.FrozenTests!, set => set.StepId == 1);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -269,7 +269,7 @@ public sealed partial class PlanRunnerTests
             PlanFrozenTestFile file = Assert.Single(Assert.Single(after.FrozenTests!).Files);
             Assert.Equal(AcceptedTestText, Encoding.UTF8.GetString(Store.ReadFrozenContent(setup.Id, file.Sha256)!));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Theory]
@@ -302,7 +302,7 @@ public sealed partial class PlanRunnerTests
             Assert.Contains(fake.Calls, call => call.Prompt.Contains("tests/LimitTests.cs was changed and could not be put back", StringComparison.Ordinal));
             Assert.Equal(ChangedTestText, File.ReadAllText(test));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -327,7 +327,7 @@ public sealed partial class PlanRunnerTests
             Assert.Contains(fake.Calls, call => call.Prompt.Contains("tests/LimitTests.cs was changed and could not be put back", StringComparison.Ordinal));
             Assert.True(Directory.Exists(test));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -349,7 +349,7 @@ public sealed partial class PlanRunnerTests
         }
         finally
         {
-            FailFirstTests.DeleteTree(project);
+            ScratchPaths.DeleteTree(project);
             if (Directory.Exists(Path.GetDirectoryName(outside))) Directory.Delete(Path.GetDirectoryName(outside)!, recursive: true);
         }
     }
@@ -387,7 +387,7 @@ public sealed partial class PlanRunnerTests
         finally
         {
             if (File.Exists(target)) File.Delete(target);
-            FailFirstTests.DeleteTree(project);
+            ScratchPaths.DeleteTree(project);
         }
     }
 
@@ -415,7 +415,7 @@ public sealed partial class PlanRunnerTests
 
             Assert.Equal(expectedAtStage, seenAtStage);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -453,7 +453,7 @@ public sealed partial class PlanRunnerTests
             Assert.DoesNotContain(after.Events!, e => e.Kind == RunEventKind.FrozenTests);
             Assert.False(Directory.Exists(Path.Combine(PlansDirectory, setup.Id + ".frozen")));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -470,7 +470,7 @@ public sealed partial class PlanRunnerTests
             Assert.False(Directory.Exists(Path.Combine(PlansDirectory, setup.Id + ".frozen")));
             Assert.Null(Store.Get(setup.Id)!.FrozenTests);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -491,6 +491,6 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(Sha256Upper(CorrectedTest), file.Sha256);
             Assert.Equal(CorrectedTest, Encoding.UTF8.GetString(Store.ReadFrozenContent(setup.Plan.Id, file.Sha256)!));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 }

@@ -27,7 +27,7 @@ public sealed class SharedTempFileHintTests : IDisposable
             path = os.path.join(tempfile.gettempdir(), "alerts.json")
         """;
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "fleet-shared-temp-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = ScratchPaths.Unique("fleet-shared-temp-");
 
     public SharedTempFileHintTests() => Directory.CreateDirectory(_root);
 
@@ -219,7 +219,7 @@ public sealed class SharedTempFileHintWiringTests : IDisposable
     private const string Failure = "ReferenceError: loadAlerts is not defined\n    at socket (src/web/board.js:4:5)\n" +
         "✖ alerts round trip\nAssertionError: expected 2 to equal 1";
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "fleet-shared-temp-wiring-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = ScratchPaths.Unique("fleet-shared-temp-wiring-");
 
     public SharedTempFileHintWiringTests()
     {

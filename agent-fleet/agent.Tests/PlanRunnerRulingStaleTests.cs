@@ -210,7 +210,7 @@ public sealed partial class PlanRunnerTests
             Assert.Contains("TypeError: Cannot read properties of undefined (reading 'price')", dropped.Detail, StringComparison.Ordinal);
             Assert.Contains(ComparisonLine, dropped.Detail, StringComparison.Ordinal);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -236,7 +236,7 @@ public sealed partial class PlanRunnerTests
             Assert.All(fake.Calls.Skip(1), call => Assert.Contains(CarriedParagraph, call.Prompt, StringComparison.Ordinal));
             Assert.DoesNotContain(Store.Get(setup.Plan.Id)!.Events!, e => e.Kind == RunEventKind.TestRuling && e.FailureClass == "Dropped");
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -256,6 +256,6 @@ public sealed partial class PlanRunnerTests
             PlanRunEvent ruling = Assert.Single(Store.Get(setup.Plan.Id)!.Events!, e => e.Kind == RunEventKind.TestRuling && e.FailureClass == "CodeWrong");
             Assert.Contains(TestRulingCoordinator.RulingFailureMarker + ComparisonLine + TestRulingCoordinator.RulingNoteMarker, ruling.Detail, StringComparison.Ordinal);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 }

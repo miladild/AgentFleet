@@ -14,7 +14,7 @@ public sealed class StepBaselineStoreTests : IDisposable
     private const string StepFingerprint = "step-fingerprint";
     private static readonly DateTimeOffset Taken = new(2026, 11, 30, 3, 0, 0, TimeSpan.Zero);
 
-    private readonly string _base = Path.Combine(Path.GetTempPath(), "fleet-baseline-store-" + Guid.NewGuid().ToString("N"));
+    private readonly string _base = ScratchPaths.Unique("fleet-baseline-store-");
     private readonly string _plans;
     private readonly string _project;
     private readonly StepBaselineStore _store;

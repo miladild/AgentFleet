@@ -560,7 +560,7 @@ public sealed partial class PlanNoChangeTests
         WriteProjectFile("validate.js", "const v = 1;\n");
         PlanRecord plan = Store.Approve(Store.Create("Two-step plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
             [
-                StepNamed("setup", "setup.json"),
+                TestSteps.Named("setup", "setup.json"),
                 StepListing("validate", "validate.js")
             ]).Id)!;
         int validating = 0;

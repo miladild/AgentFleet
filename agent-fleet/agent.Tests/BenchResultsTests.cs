@@ -9,7 +9,7 @@ public sealed class BenchResultsTests : IDisposable
 {
     private static readonly DateTimeOffset Now = new(2026, 10, 14, 12, 0, 0, TimeSpan.Zero);
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
-    private readonly string _directory = Path.Combine(Path.GetTempPath(), "fleet-bench-results-" + Guid.NewGuid().ToString("N"));
+    private readonly string _directory = ScratchPaths.Unique("fleet-bench-results-");
 
     public void Dispose()
     {

@@ -45,16 +45,13 @@ public sealed class PlanAutoRetryTests : PlanTestBase
         Store.Approve(Store.Create("Plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null, [step],
             PlanRecoveryScope.WorkerOnly).Id, recoveryScope: PlanRecoveryScope.WorkerOnly, autoRetries: autoRetries)!;
 
-    private static PlanStepInput StepNamed(string title, string file, string? verify = "check") =>
-        new(title, "detail", [file], verify, "standard");
-
     [Fact]
     public async Task A_step_whose_ladder_is_spent_is_retried_by_the_runner_and_finishes_without_anyone_being_told()
     {
         string filePath = Path.Combine(ProjectDirectory, "data.txt");
         File.WriteAllText(filePath, "initial");
 
-        PlanRecord plan = OneStepPlan(StepNamed("fix", "data.txt"), autoRetries: 1);
+        PlanRecord plan = OneStepPlan(TestSteps.Named("fix", "data.txt"), autoRetries: 1);
         int modelCall = 0;
         var agent = new FakeStepAgent((_, _, _) =>
         {
@@ -85,11 +82,11 @@ public sealed class PlanAutoRetryTests : PlanTestBase
         Assert.Contains("retry 1 of 1", retried[0].Detail);
 
         // Should have no StepParked event
-        Assert.Empty(after.Events!.Where(e => e.Kind == RunEventKind.StepParked));
+        Assert.DoesNotContain(after.Events!, e => e.Kind == RunEventKind.StepParked);
 
         // Should have plan-done notice, not step-parked
-        Assert.Empty(notifier.Notices.Where(n => n.Kind == "step-parked"));
-        Assert.NotEmpty(notifier.Notices.Where(n => n.Kind == "plan-done"));
+        Assert.DoesNotContain(notifier.Notices, n => n.Kind == "step-parked");
+        Assert.Contains(notifier.Notices, n => n.Kind == "plan-done");
     }
 
     [Fact]
@@ -98,7 +95,7 @@ public sealed class PlanAutoRetryTests : PlanTestBase
         string filePath = Path.Combine(ProjectDirectory, "data.txt");
         File.WriteAllText(filePath, "initial");
 
-        PlanRecord plan = OneStepPlan(StepNamed("fix", "data.txt"), autoRetries: 2);
+        PlanRecord plan = OneStepPlan(TestSteps.Named("fix", "data.txt"), autoRetries: 2);
         int modelCall = 0;
         var agent = new FakeStepAgent((_, _, _) =>
         {
@@ -140,7 +137,7 @@ public sealed class PlanAutoRetryTests : PlanTestBase
         string filePath = Path.Combine(ProjectDirectory, "data.txt");
         File.WriteAllText(filePath, "initial");
 
-        PlanRecord plan = OneStepPlan(StepNamed("fix", "data.txt"), autoRetries: 0);
+        PlanRecord plan = OneStepPlan(TestSteps.Named("fix", "data.txt"), autoRetries: 0);
         int modelCall = 0;
         var agent = new FakeStepAgent((_, _, _) =>
         {
@@ -157,13 +154,13 @@ public sealed class PlanAutoRetryTests : PlanTestBase
         Assert.Equal(StepStatus.Parked, after.Steps[0].Status);
 
         // Should have no StepRetried events
-        Assert.Empty(after.Events!.Where(e => e.Kind == RunEventKind.StepRetried && e.FailureClass == "AutoRetry"));
+        Assert.DoesNotContain(after.Events!, e => e.Kind == RunEventKind.StepRetried && e.FailureClass == "AutoRetry");
 
         // Should have one StepParked event
-        Assert.Single(after.Events!.Where(e => e.Kind == RunEventKind.StepParked));
+        Assert.Single(after.Events!, e => e.Kind == RunEventKind.StepParked);
 
         // Should have one step-parked notice
-        Assert.Single(notifier.Notices.Where(n => n.Kind == "step-parked"));
+        Assert.Single(notifier.Notices, n => n.Kind == "step-parked");
 
         // Model was called 2 times: 1 ladder x 2 calls (rung 1 + rung 2)
         Assert.Equal(2, modelCall);
@@ -175,7 +172,7 @@ public sealed class PlanAutoRetryTests : PlanTestBase
         string filePath = Path.Combine(ProjectDirectory, "data.txt");
         File.WriteAllText(filePath, "initial");
 
-        PlanRecord plan = OneStepPlan(StepNamed("fix", "data.txt"), autoRetries: 2);
+        PlanRecord plan = OneStepPlan(TestSteps.Named("fix", "data.txt"), autoRetries: 2);
         var agent = new FakeStepAgent((_, _, _) => Task.FromResult("Can't help."));
 
         var notifier = new RecordingNotifier();
@@ -187,7 +184,7 @@ public sealed class PlanAutoRetryTests : PlanTestBase
         Assert.Equal(StepStatus.Parked, after.Steps[0].Status);
 
         // Should have no StepRetried events with FailureClass "AutoRetry"
-        Assert.Empty(after.Events!.Where(e => e.Kind == RunEventKind.StepRetried && e.FailureClass == "AutoRetry"));
+        Assert.DoesNotContain(after.Events!, e => e.Kind == RunEventKind.StepRetried && e.FailureClass == "AutoRetry");
 
         // Step should be Parked (not retried automatically)
         Assert.NotEqual(PlanStatus.Done, after.Status);
@@ -200,7 +197,7 @@ public sealed class PlanAutoRetryTests : PlanTestBase
         File.WriteAllText(filePath, "initial");
 
         // First run with budget 1
-        PlanRecord plan = OneStepPlan(StepNamed("fix", "data.txt"), autoRetries: 1);
+        PlanRecord plan = OneStepPlan(TestSteps.Named("fix", "data.txt"), autoRetries: 1);
         int modelCall = 0;
         var agent = new FakeStepAgent((_, _, _) =>
         {

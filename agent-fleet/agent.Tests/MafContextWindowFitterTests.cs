@@ -219,7 +219,7 @@ public sealed class MafContextWindowFitterTests
 
         // Check structure
         var mergedText = ((TextContent)mergedMessage.Contents[0]).Text;
-        Assert.True(mergedText.StartsWith("[earlier tool calls, shortened]\n"));
+        Assert.StartsWith("[earlier tool calls, shortened]\n", mergedText);
 
         // Check numbered lines exist (at least 10)
         var lines = mergedText.Split('\n');

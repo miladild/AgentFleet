@@ -42,7 +42,7 @@ public sealed class FrozenTestFilesTests : PlanTestBase
 
     private static string NewHub()
     {
-        string hub = Path.Combine(Path.GetTempPath(), "fleet-frozen-hub-" + Guid.NewGuid().ToString("N"));
+        string hub = ScratchPaths.Unique("fleet-frozen-hub-");
         Directory.CreateDirectory(Path.Combine(hub, "tests"));
         File.WriteAllText(Path.Combine(hub, "tests", "LimitTests.cs"), HubCopy);
         return hub;
@@ -54,9 +54,7 @@ public sealed class FrozenTestFilesTests : PlanTestBase
         PlanRecord plan = NewPlan(Step("tests", verify: "dotnet test"));
         Store.AddFrozenTests(plan.Id, new PlanFrozenTestSet(1, "dotnet test", [new PlanFrozenTestFile("tests/LimitTests.cs", "ABCDEF")]));
 
-        var restarted = new FleetPlanStore(new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["FLEET_PLANS_DIR"] = PlansDirectory })
-            .Build());
+        var restarted = TestPlanStores.Open(PlansDirectory);
         PlanFrozenTestSet set = Assert.Single(restarted.Get(plan.Id)!.FrozenTests!);
         Assert.Equal(1, set.StepId);
         Assert.Equal("dotnet test", set.Command);

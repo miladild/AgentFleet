@@ -7,7 +7,7 @@ namespace AgentFleet.Tests;
 
 public sealed class WebFetchTests : IDisposable
 {
-    private readonly string _directory = Path.Combine(Path.GetTempPath(), "fleet-webfetch-tests-" + Guid.NewGuid().ToString("N"));
+    private readonly string _directory = ScratchPaths.Unique("fleet-webfetch-tests-");
 
     public WebFetchTests() => Directory.CreateDirectory(_directory);
 
@@ -33,17 +33,6 @@ public sealed class WebFetchTests : IDisposable
         IReadOnlyList<string>? allowedHosts = null,
         string nodeUrl = "http://192.0.2.80:11434/v1") =>
         WebTools.FetchUrlAsync(url, Config(allowedHosts, nodeUrl), NullLogger.Instance, CancellationToken.None, resolve, handlerFactory);
-
-    private sealed class ReplyHandler(Func<HttpRequestMessage, HttpResponseMessage> reply) : HttpMessageHandler
-    {
-        public List<Uri?> Requests { get; } = [];
-
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            Requests.Add(request.RequestUri);
-            return Task.FromResult(reply(request));
-        }
-    }
 
     private sealed class CountingStream : Stream
     {

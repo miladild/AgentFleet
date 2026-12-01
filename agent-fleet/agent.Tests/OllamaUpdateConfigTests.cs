@@ -7,7 +7,7 @@ public sealed class OllamaUpdateConfigTests : IDisposable
 {
     private const string HostKey = "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 
-    private readonly string _dir = Path.Combine(Path.GetTempPath(), "fleet-update-cfg-" + Guid.NewGuid().ToString("N"));
+    private readonly string _dir = ScratchPaths.Unique("fleet-update-cfg-");
 
     public OllamaUpdateConfigTests() => Directory.CreateDirectory(_dir);
 

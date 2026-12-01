@@ -30,8 +30,7 @@ public sealed class OpenHandleInvokerTests : ContextTestBase
             new Dictionary<string, string?> { ["FLEET_CONFIG_PATH"] = configPath }).Build());
         string plansDir = Path.Combine(Root, "plans-open-handle");
         Directory.CreateDirectory(plansDir);
-        var plans = new FleetPlanStore(new ConfigurationBuilder().AddInMemoryCollection(
-            new Dictionary<string, string?> { ["FLEET_PLANS_DIR"] = plansDir }).Build());
+        var plans = TestPlanStores.Open(plansDir);
         var tools = new PlanTools(plans, new FakeValidator(code => new DiagramCheck(true, true, code, null)), (_, _, _) => Task.FromResult("ok"));
         return new FleetFunctionInvoker(Journal, new FleetPlanModeService(configStore, RequestContext), plans,
             new SwappableNameSet(PlanGate.BuiltInReadOnlyTools), tools, NullLogger.Instance, 25);

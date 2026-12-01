@@ -71,7 +71,7 @@ public sealed partial class PlanRunnerTests
         }
         finally
         {
-            FailFirstTests.DeleteTree(project);
+            ScratchPaths.DeleteTree(project);
         }
     }
 
@@ -107,7 +107,7 @@ public sealed partial class PlanRunnerTests
         }
         finally
         {
-            FailFirstTests.DeleteTree(project);
+            ScratchPaths.DeleteTree(project);
         }
     }
 
@@ -151,7 +151,7 @@ public sealed partial class PlanRunnerTests
         }
         finally
         {
-            FailFirstTests.DeleteTree(project);
+            ScratchPaths.DeleteTree(project);
         }
     }
 
@@ -201,7 +201,7 @@ public sealed partial class PlanRunnerTests
         }
         finally
         {
-            FailFirstTests.DeleteTree(project);
+            ScratchPaths.DeleteTree(project);
         }
     }
 
@@ -256,7 +256,7 @@ public sealed partial class PlanRunnerTests
         }
         finally
         {
-            FailFirstTests.DeleteTree(project);
+            ScratchPaths.DeleteTree(project);
         }
     }
 
@@ -302,7 +302,7 @@ public sealed partial class PlanRunnerTests
         }
         finally
         {
-            FailFirstTests.DeleteTree(project);
+            ScratchPaths.DeleteTree(project);
         }
     }
 
@@ -326,7 +326,7 @@ public sealed partial class PlanRunnerTests
         }
         finally
         {
-            FailFirstTests.DeleteTree(project);
+            ScratchPaths.DeleteTree(project);
         }
     }
 
@@ -361,7 +361,7 @@ public sealed partial class PlanRunnerTests
         }
         finally
         {
-            FailFirstTests.DeleteTree(project);
+            ScratchPaths.DeleteTree(project);
         }
     }
 
@@ -387,7 +387,7 @@ public sealed partial class PlanRunnerTests
         }
         finally
         {
-            FailFirstTests.DeleteTree(project);
+            ScratchPaths.DeleteTree(project);
         }
     }
 
@@ -418,7 +418,7 @@ public sealed partial class PlanRunnerTests
         }
         finally
         {
-            FailFirstTests.DeleteTree(project);
+            ScratchPaths.DeleteTree(project);
         }
     }
 
@@ -445,7 +445,7 @@ public sealed partial class PlanRunnerTests
         }
         finally
         {
-            FailFirstTests.DeleteTree(project);
+            ScratchPaths.DeleteTree(project);
         }
     }
 
@@ -483,7 +483,7 @@ public sealed partial class PlanRunnerTests
         }
         finally
         {
-            FailFirstTests.DeleteTree(project);
+            ScratchPaths.DeleteTree(project);
         }
     }
 
@@ -543,7 +543,7 @@ public sealed partial class PlanRunnerTests
         }
         finally
         {
-            FailFirstTests.DeleteTree(project);
+            ScratchPaths.DeleteTree(project);
         }
     }
 
@@ -576,7 +576,7 @@ public sealed partial class PlanRunnerTests
         }
         finally
         {
-            FailFirstTests.DeleteTree(project);
+            ScratchPaths.DeleteTree(project);
         }
     }
 
@@ -626,7 +626,7 @@ public sealed partial class PlanRunnerTests
         }
         finally
         {
-            FailFirstTests.DeleteTree(project);
+            ScratchPaths.DeleteTree(project);
         }
     }
 
@@ -670,7 +670,7 @@ public sealed partial class PlanRunnerTests
         }
         finally
         {
-            FailFirstTests.DeleteTree(project);
+            ScratchPaths.DeleteTree(project);
         }
     }
 
@@ -710,7 +710,7 @@ public sealed partial class PlanRunnerTests
         }
         finally
         {
-            FailFirstTests.DeleteTree(project);
+            ScratchPaths.DeleteTree(project);
         }
     }
 
@@ -770,7 +770,7 @@ public sealed partial class PlanRunnerTests
         }
         finally
         {
-            FailFirstTests.DeleteTree(project);
+            ScratchPaths.DeleteTree(project);
         }
     }
 }

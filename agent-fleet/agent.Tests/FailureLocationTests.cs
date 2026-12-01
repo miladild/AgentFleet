@@ -4,7 +4,7 @@ public sealed class FailureLocationTests : IDisposable
 {
     private const char Backslash = (char)92;
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "fleet-location-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = ScratchPaths.Unique("fleet-location-");
 
     public FailureLocationTests()
     {

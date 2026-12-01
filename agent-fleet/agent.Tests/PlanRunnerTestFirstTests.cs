@@ -47,7 +47,7 @@ public sealed partial class PlanRunnerTests
             Assert.DoesNotContain(after.Events!, e => e.Kind is RunEventKind.CheckAudit or RunEventKind.CheckHealed or RunEventKind.FailFirst or RunEventKind.StepReview);
             Assert.Contains(after.Events!, e => e.Kind == RunEventKind.CheckPassed && e.Detail.Contains("failed on the new tests as required"));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Theory]
@@ -73,7 +73,7 @@ public sealed partial class PlanRunnerTests
             Assert.Contains(feedback, fake.Calls[2].Prompt);
             Assert.DoesNotContain(after.Events!, e => e.Kind is RunEventKind.CheckAudit or RunEventKind.CheckHealed);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -99,7 +99,7 @@ public sealed partial class PlanRunnerTests
             Assert.All(after.Events!.Where(e => e.Kind == RunEventKind.TestFirst), e => Assert.Equal("non-test-changed", OutcomeOf(e)));
             Assert.Contains("src/limit.cs", fake.Calls[1].Prompt);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -118,7 +118,7 @@ public sealed partial class PlanRunnerTests
             Assert.All(after.Events!.Where(e => e.Kind == RunEventKind.TestFirst), e => Assert.Equal("no-test-changes", OutcomeOf(e)));
             Assert.Contains("no test file was written or changed in this step", fake.Calls[1].Prompt);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -138,7 +138,7 @@ public sealed partial class PlanRunnerTests
             Assert.DoesNotContain(PlanTestsStepPrompt.Addendum, Assert.Single(fake.Calls).Prompt);
             Assert.DoesNotContain(after.Events!, e => e.Kind == RunEventKind.TestFirst);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Theory]
@@ -169,7 +169,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal("worker-a", Assert.Single(workspaces.Sessions).Machine);
             if (conservative) Assert.Contains(after.Events!, e => e.Kind == RunEventKind.AttemptStarted && e.Detail.Contains("using the heavy tier"));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -186,7 +186,7 @@ public sealed partial class PlanRunnerTests
             Assert.NotEqual(StepStatus.Done, after.Steps[0].Status);
             Assert.All(after.Events!.Where(e => e.Kind == RunEventKind.TestFirst), e => Assert.Equal("unreadable", OutcomeOf(e)));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]

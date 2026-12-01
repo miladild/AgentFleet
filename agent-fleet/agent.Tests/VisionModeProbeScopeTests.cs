@@ -12,7 +12,7 @@ namespace AgentFleet.Tests;
 /// </summary>
 public sealed class VisionModeProbeScopeTests : IDisposable
 {
-    private readonly string _directory = Path.Combine(Path.GetTempPath(), "fleet-probe-scope-" + Guid.NewGuid().ToString("N"));
+    private readonly string _directory = ScratchPaths.Unique("fleet-probe-scope-");
 
     public VisionModeProbeScopeTests() => Directory.CreateDirectory(_directory);
 

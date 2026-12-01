@@ -19,15 +19,12 @@ public sealed partial class PlanRunLeftoversTests : PlanTestBase
     {
         string repo = Path.Combine(PlansDirectory, "repo");
         Directory.CreateDirectory(repo);
-        FailFirstTests.Git(repo, "init", "-q");
+        TestGit.Run(repo, "init", "-q");
         File.WriteAllText(Path.Combine(repo, "a.txt"), "old a");
-        FailFirstTests.Git(repo, "add", "-A");
-        FailFirstTests.Git(repo, "commit", "-q", "-m", "baseline");
+        TestGit.Run(repo, "add", "-A");
+        TestGit.Run(repo, "commit", "-q", "-m", "baseline");
         // Git stores its objects read-only, and Windows does not delete read-only files when the test folder is removed afterwards.
-        foreach (string file in Directory.EnumerateFiles(repo, "*", SearchOption.AllDirectories))
-        {
-            File.SetAttributes(file, FileAttributes.Normal);
-        }
+        ScratchPaths.ClearReadOnly(repo);
 
         return repo;
     }

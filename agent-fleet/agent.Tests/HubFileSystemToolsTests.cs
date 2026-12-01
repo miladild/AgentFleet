@@ -4,7 +4,7 @@ namespace AgentFleet.Tests;
 
 public sealed class HubFileSystemToolsTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "fleet-fs-tests-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = ScratchPaths.Unique("fleet-fs-tests-");
 
     public HubFileSystemToolsTests() => Directory.CreateDirectory(_root);
 

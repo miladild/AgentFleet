@@ -245,8 +245,8 @@ public sealed class PlanNoticeTests : PlanTestBase
         PlanFileContent content = PlanFile.Read(path);
 
         Assert.Null(content.Steps[0].DependsOn);
-        Assert.Equal([1], content.Steps[1].DependsOn);
-        Assert.Equal([1, 2], content.Steps[2].DependsOn);
+        Assert.Equal([1], content.Steps[1].DependsOn ?? []);
+        Assert.Equal([1, 2], content.Steps[2].DependsOn ?? []);
         Assert.Null(content.Steps[3].DependsOn);
     }
 }

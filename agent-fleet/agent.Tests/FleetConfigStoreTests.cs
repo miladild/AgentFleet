@@ -7,7 +7,7 @@ namespace AgentFleet.Tests;
 
 public sealed class FleetConfigStoreTests : IDisposable
 {
-    private readonly string _dir = Path.Combine(Path.GetTempPath(), "fleet-cfg-tests-" + Guid.NewGuid().ToString("N"));
+    private readonly string _dir = ScratchPaths.Unique("fleet-cfg-tests-");
 
     public FleetConfigStoreTests() => Directory.CreateDirectory(_dir);
 
@@ -446,7 +446,7 @@ public sealed class FleetConfigStoreTests : IDisposable
     [InlineData("{\"mode\":\"unknown\",\"enabled\":false}", "all")]
     [InlineData("{\"timeoutSeconds\":60}", "risky")]
     [InlineData("{\"timeoutSeconds\":60,\"enabled\":false}", "off")]
-    [InlineData("{\"enabled\":true}", "all")]
+    [InlineData("{\"timeoutSeconds\":60,\"enabled\":true}", "all")]
     public void Chat_approval_levels_resolve_without_weakening_unknown_values(string block, string expected)
     {
         var store = Open();

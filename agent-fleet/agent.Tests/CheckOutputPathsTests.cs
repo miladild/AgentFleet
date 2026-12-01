@@ -7,7 +7,7 @@ public sealed class CheckOutputPathsTests : PlanTestBase
     [Fact]
     public async Task A_failing_checks_output_reaches_the_model_with_the_projects_folder_taken_off_its_paths()
     {
-        string project = Path.Combine(Path.GetTempPath(), "fleet-paths-" + Guid.NewGuid().ToString("N"));
+        string project = ScratchPaths.Unique("fleet-paths-");
         Directory.CreateDirectory(project);
         try
         {

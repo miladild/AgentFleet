@@ -269,7 +269,7 @@ public sealed class PlanSecondOpinionTests : PlanTestBase
         Assert.Contains("Not accepted: a reviewer", session.Messages[1].Text);
         Assert.Contains("the July 3 rule is wrong", session.Messages[1].Text);
 
-        Assert.Equal(["Failed", "Passed"],
+        Assert.Equal(new[] { "Failed", "Passed" },
             after.Events!.Where(e => e.Kind == RunEventKind.StepReview).Select(e => e.FailureClass).ToArray());
     }
 
@@ -322,7 +322,7 @@ public sealed class PlanSecondOpinionTests : PlanTestBase
         PlanRecord after = Store.Get(plan.Id)!;
         Assert.Equal(PlanStatus.Done, after.Status);
         Assert.Empty(agent.Audits);
-        Assert.Empty(after.Events!.Where(e => e.Kind == RunEventKind.StepReview));
+        Assert.DoesNotContain(after.Events!, e => e.Kind == RunEventKind.StepReview);
     }
 
     [Fact]
@@ -382,7 +382,7 @@ public sealed class PlanSecondOpinionTests : PlanTestBase
         await RepairRunner(agent, _ => Pass("check"), options, health).RunPlanAsync(plan.Id, default);
 
         Assert.Equal(PlanStatus.Done, Store.Get(plan.Id)!.Status);
-        Assert.Empty(agent.Audits.Where(a => a.Role == PlanRunnerToolPolicy.StepReviewRole));
+        Assert.DoesNotContain(agent.Audits, a => a.Role == PlanRunnerToolPolicy.StepReviewRole);
     }
 
     [Fact]
@@ -471,7 +471,7 @@ public sealed class PlanSecondOpinionTests : PlanTestBase
 
         PlanRecord after = Store.Get(plan.Id)!;
         Assert.Equal(PlanStatus.Done, after.Status);
-        Assert.Empty(agent.Audits.Where(a => a.Role == PlanRunnerToolPolicy.StepReviewRole));
+        Assert.DoesNotContain(agent.Audits, a => a.Role == PlanRunnerToolPolicy.StepReviewRole);
         PlanRunEvent review = Assert.Single(after.Events!, e => e.Kind == RunEventKind.StepReview && e.FailureClass == "Skipped");
         Assert.Contains("the other machines are not ready", review.Detail);
     }

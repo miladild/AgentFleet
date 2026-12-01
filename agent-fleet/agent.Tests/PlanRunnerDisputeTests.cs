@@ -134,7 +134,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(0, budget.Violations);
             Assert.Contains("corrected after an independent model ruled that the test was wrong", fake.Calls[2].Prompt);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -157,7 +157,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(1500, asks[0].MaxOutputTokens);
             Assert.Equal(400, asks[1].MaxOutputTokens);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -183,7 +183,7 @@ public sealed partial class PlanRunnerTests
                 fake.Calls[2].Prompt);
             Assert.Contains(rulings, e => e.Detail.Contains("not ruled on: already-ruled"));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -205,7 +205,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal("Refused", Assert.Single(after.Events!, e => e.Kind == RunEventKind.TestRuling).FailureClass);
             Assert.Equal(Sha256Upper(WrongTest), Assert.Single(Assert.Single(after.FrozenTests!).Files).Sha256);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -228,7 +228,7 @@ public sealed partial class PlanRunnerTests
             Assert.Contains(after.Events!, e => e.Kind == RunEventKind.StepParked && e.FailureSignature == "test-suspect");
             Assert.Equal(1, budget.Calls);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -247,14 +247,14 @@ public sealed partial class PlanRunnerTests
 
             PlanRecord after = Store.Get(setup.Plan.Id)!;
             Assert.Equal(0, budget.Calls);
-            Assert.Empty(fake.Audits.Where(call => call.Role == PlanRunnerToolPolicy.TestRulingRole));
+            Assert.DoesNotContain(fake.Audits, call => call.Role == PlanRunnerToolPolicy.TestRulingRole);
             Assert.Equal(WrongTest, File.ReadAllText(Path.Combine(project, "tests", "LimitTests.cs")));
             PlanRunEvent ruling = Assert.Single(after.Events!, e => e.Kind == RunEventKind.TestRuling);
             Assert.Equal("Unavailable", ruling.FailureClass);
             Assert.Contains("the other machines are not ready", ruling.Detail);
             Assert.Contains(after.Events!, e => e.Kind == RunEventKind.StepParked && e.FailureSignature == "test-suspect");
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -275,7 +275,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal("worker-b", Assert.Single(fake.Audits, call => call.Role == PlanRunnerToolPolicy.TestRulingRole).Machine);
             Assert.Equal("TestWrong", Assert.Single(after.Events!, e => e.Kind == RunEventKind.TestRuling).FailureClass);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -296,7 +296,7 @@ public sealed partial class PlanRunnerTests
             Assert.DoesNotContain(after.Events!, e => e.Kind is RunEventKind.TestDisputed or RunEventKind.TestRuling);
             Assert.Contains(after.Events!, e => e.Kind == RunEventKind.StepParked && e.FailureSignature == "check-kept-failing");
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -317,7 +317,7 @@ public sealed partial class PlanRunnerTests
             Assert.DoesNotContain(after.Events!, e => e.Kind is RunEventKind.TestDisputed or RunEventKind.TestRuling);
             Assert.Equal(WrongTest, File.ReadAllText(Path.Combine(project, "tests", "LimitTests.cs")));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -340,7 +340,7 @@ public sealed partial class PlanRunnerTests
             Assert.Contains(after.Events!, e => e.Kind == RunEventKind.TestRuling && e.Detail.Contains("not ruled on: already-ruled"));
             Assert.Contains(after.Events!, e => e.Kind == RunEventKind.StepParked && e.FailureSignature == "check-kept-failing");
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -362,7 +362,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(0, budget.Calls);
             Assert.Contains(after.Events!, e => e.Kind == RunEventKind.TestRuling && e.Detail.Contains("not-a-frozen-test"));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -389,7 +389,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(CorrectedTest, File.ReadAllText(Path.Combine(project, "tests", "LimitTests.cs")));
             Assert.DoesNotContain(after.Events!, e => e.Kind == RunEventKind.RoundRolledBack);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -411,7 +411,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(0, budget.Violations);
             Assert.Contains(after.Events!, e => e.Kind == RunEventKind.TestRuling && e.Detail.Contains("not ruled on: too-many-asks"));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -433,7 +433,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(2, after.Events!.Count(e => e.Kind == RunEventKind.TestRuling && e.FailureClass == "Refused"));
             Assert.Contains(after.Events!, e => e.Kind == RunEventKind.TestRuling && e.Detail.Contains("not ruled on: too-many-asks"));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -454,7 +454,7 @@ public sealed partial class PlanRunnerTests
             Assert.DoesNotContain(after.Events!, e => e.Kind == RunEventKind.TestRuling && e.Detail.Contains("too-many-asks"));
             Assert.True(budget.Calls >= 3);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -476,7 +476,7 @@ public sealed partial class PlanRunnerTests
             string hubHash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(project, "tests", "LimitTests.cs"))));
             Assert.Equal(hubHash, Assert.Single(Assert.Single(staged[1].Plan.FrozenTests!).Files).Sha256);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -500,7 +500,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal([1, 2, 1, 2], rounds.Select(e => e.Round ?? -1));
             Assert.Equal(1, budget.Calls);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -520,7 +520,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal([0xEF, 0xBB, 0xBF], bytes.Take(3));
             Assert.Equal(CorrectedTest, Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Theory]
@@ -542,7 +542,7 @@ public sealed partial class PlanRunnerTests
             string expected = crlf ? CorrectedTest.Replace("\n", "\r\n", StringComparison.Ordinal) : CorrectedTest;
             Assert.Equal(expected, File.ReadAllText(Path.Combine(project, "tests", "LimitTests.cs")));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -561,7 +561,7 @@ public sealed partial class PlanRunnerTests
             Assert.NotEmpty(fake.Sessions[1].DisputeOffers);
             Assert.All(fake.Sessions[1].DisputeOffers, offered => Assert.True(offered));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -580,7 +580,7 @@ public sealed partial class PlanRunnerTests
             Assert.NotEmpty(fake.Sessions[0].DisputeOffers);
             Assert.All(fake.Sessions[0].DisputeOffers, offered => Assert.False(offered));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -602,7 +602,7 @@ public sealed partial class PlanRunnerTests
             Assert.NotEmpty(fake.Sessions[0].DisputeOffers);
             Assert.All(fake.Sessions[0].DisputeOffers, offered => Assert.False(offered));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -622,7 +622,7 @@ public sealed partial class PlanRunnerTests
             Assert.NotEmpty(fake.Sessions[1].DisputeOffers);
             Assert.All(fake.Sessions.SelectMany(session => session.DisputeOffers), offered => Assert.False(offered));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -644,7 +644,7 @@ public sealed partial class PlanRunnerTests
             Assert.Contains(after.Events!, e => e.Kind == RunEventKind.StepParked && e.FailureSignature == "check-kept-failing");
             Assert.DoesNotContain(after.Events!, e => e.Kind == RunEventKind.StepParked && e.FailureSignature == "test-suspect");
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -672,7 +672,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal("Refused", Assert.Single(after.Events!, e => e.Kind == RunEventKind.TestRuling).FailureClass);
             Assert.Equal(Sha256Upper(WrongTest), Assert.Single(Assert.Single(after.FrozenTests!).Files).Sha256);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -693,6 +693,6 @@ public sealed partial class PlanRunnerTests
             Assert.DoesNotContain(after.Events!, e => e.Kind == RunEventKind.TestDisputed);
             Assert.DoesNotContain(after.Events!, e => e.Kind == RunEventKind.TestRuling);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 }

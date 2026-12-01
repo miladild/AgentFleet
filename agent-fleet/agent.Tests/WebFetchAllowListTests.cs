@@ -7,7 +7,7 @@ namespace AgentFleet.Tests;
 
 public sealed class WebFetchAllowListTests : IDisposable
 {
-    private readonly string _directory = Path.Combine(Path.GetTempPath(), "fleet-fetch-hosts-" + Guid.NewGuid().ToString("N"));
+    private readonly string _directory = ScratchPaths.Unique("fleet-fetch-hosts-");
     private string ConfigPath => Path.Combine(_directory, "fleet.config.json");
     private static readonly JsonSerializerOptions CamelCase = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
@@ -46,12 +46,6 @@ public sealed class WebFetchAllowListTests : IDisposable
                         : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("readable page") };
                 });
             });
-    }
-
-    private sealed class ReplyHandler(Func<HttpRequestMessage, HttpResponseMessage> reply) : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(reply(request));
     }
 
     private static string Refusal(string host) =>

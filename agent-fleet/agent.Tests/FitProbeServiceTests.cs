@@ -9,7 +9,7 @@ namespace AgentFleet.Tests;
 
 public sealed class FitProbeServiceTests : IDisposable
 {
-    private readonly string _directory = Path.Combine(Path.GetTempPath(), "fleet-fit-tests-" + Guid.NewGuid().ToString("N"));
+    private readonly string _directory = ScratchPaths.Unique("fleet-fit-tests-");
     private readonly IConfiguration _configuration;
     private readonly FleetConfigStore _configStore;
     private readonly FleetOptions _options;

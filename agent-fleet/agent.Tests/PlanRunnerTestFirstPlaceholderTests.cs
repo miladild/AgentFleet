@@ -23,7 +23,7 @@ public sealed partial class PlanRunnerTests
             Assert.Contains("These tests fail by construction", fake.Calls[1].Prompt);
             Assert.Contains("tests/LimitTests.cs line 7: Assert.True(false);", fake.Calls[1].Prompt);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -45,7 +45,7 @@ public sealed partial class PlanRunnerTests
             Assert.All(AcceptedOutcomes(after), outcome => Assert.Equal("placeholder", outcome));
             Assert.All(after.Requirements!, requirement => Assert.Empty(requirement.CoveredBy));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -62,6 +62,6 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(PlanStatus.Done, after.Status);
             Assert.Equal(["accepted"], AcceptedOutcomes(after));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 }

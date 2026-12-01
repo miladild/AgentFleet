@@ -354,7 +354,7 @@ public sealed class PlanGraphTests : PlanTestBase
     [Fact]
     public void A_proposed_plan_with_a_bad_graph_is_sent_back_with_the_problems_in_the_review()
     {
-        string root = Path.Combine(Path.GetTempPath(), $"fleet-graph-{Guid.NewGuid():N}");
+        string root = ScratchPaths.Unique("fleet-graph-");
         Directory.CreateDirectory(root);
         try
         {

@@ -63,7 +63,7 @@ public sealed class FleetTelemetryTests
     [Fact]
     public void An_unknown_telemetry_setting_is_ignored_with_one_warning_and_does_not_stop_startup()
     {
-        string folder = Path.Combine(Path.GetTempPath(), "fleet-telemetry-bogus-" + Guid.NewGuid().ToString("N"));
+        string folder = ScratchPaths.Unique("fleet-telemetry-bogus-");
         var logger = new ContextWindowTestHelper.CollectingLogger();
         try
         {
@@ -97,7 +97,7 @@ public sealed class FleetTelemetryTests
     [Fact]
     public void Instrument_wraps_while_a_provider_is_alive_and_stops_when_it_is_disposed()
     {
-        string folder = Path.Combine(Path.GetTempPath(), "fleet-telemetry-enabled-" + Guid.NewGuid().ToString("N"));
+        string folder = ScratchPaths.Unique("fleet-telemetry-enabled-");
         try
         {
             IChatClient client = new Model();
@@ -124,7 +124,7 @@ public sealed class FleetTelemetryTests
     [Fact]
     public void File_mode_writes_only_allow_listed_tags_and_caps_long_text()
     {
-        string folder = Path.Combine(Path.GetTempPath(), "fleet-telemetry-allow-" + Guid.NewGuid().ToString("N"));
+        string folder = ScratchPaths.Unique("fleet-telemetry-allow-");
         try
         {
             using (FleetTelemetry.Configure("file", folder))
@@ -264,7 +264,7 @@ public sealed class FleetTelemetryTests
     [Fact]
     public void File_exporter_writes_json_lines_and_uses_a_dated_file()
     {
-        string folder = Path.Combine(Path.GetTempPath(), "fleet-telemetry-" + Guid.NewGuid().ToString("N"));
+        string folder = ScratchPaths.Unique("fleet-telemetry-");
         try
         {
             using (FleetTelemetry.Configure("file", folder))

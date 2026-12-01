@@ -73,7 +73,7 @@ public sealed partial class PlanRunnerTests
             });
             Assert.Equal(2, after.Events!.Count(e => e.Kind == TestRulingCoordinator.RulerTimingEvent && e.Detail.Contains("gave no reply after", StringComparison.Ordinal)));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -109,6 +109,6 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(0, budget.Violations);
             Assert.Equal(PlanStatus.Done, after.Status);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 }

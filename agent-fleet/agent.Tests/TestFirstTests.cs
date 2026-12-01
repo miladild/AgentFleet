@@ -85,7 +85,7 @@ public sealed class TestFirstTests
     [Fact]
     public async Task Real_node_test_output_identifies_assertion_failures_and_refuses_module_load_failures()
     {
-        string folder = Path.Combine(Path.GetTempPath(), "fleet-test-output-" + Guid.NewGuid().ToString("N"));
+        string folder = ScratchPaths.Unique("fleet-test-output-");
         Directory.CreateDirectory(folder);
         try
         {
@@ -171,7 +171,7 @@ public sealed class TestFirstTests
     [Fact]
     public void Kind_survives_parse_store_reload_and_markdown()
     {
-        string folder = Path.Combine(Path.GetTempPath(), "fleet-kind-" + Guid.NewGuid().ToString("N"));
+        string folder = ScratchPaths.Unique("fleet-kind-");
         try
         {
             var inputs = PlanTools.ToSteps(JsonSerializer.SerializeToElement(new[] { new { title = "Write limits tests", detail = "Cover zero", files = new[] { "tests/LimitsTests.cs" }, kind = "tests" } }));

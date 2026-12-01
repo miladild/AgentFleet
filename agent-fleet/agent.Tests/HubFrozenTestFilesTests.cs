@@ -60,7 +60,7 @@ public sealed class FrozenContentStoreTests : PlanTestBase
 public sealed class HubFrozenTestRefusalTests : IDisposable
 {
     private static readonly string Accepted = "public class LimitTests { }\n";
-    private readonly string _project = Path.Combine(Path.GetTempPath(), "fleet-hub-frozen-" + Guid.NewGuid().ToString("N"));
+    private readonly string _project = ScratchPaths.Unique("fleet-hub-frozen-");
 
     public HubFrozenTestRefusalTests()
     {

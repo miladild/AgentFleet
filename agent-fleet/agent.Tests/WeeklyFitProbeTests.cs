@@ -16,7 +16,7 @@ public sealed class WeeklyFitProbeTests : IDisposable
     private static readonly FleetNodeConfig OpenAiNode = new("compatible", "http://192.0.2.13:11434/v1", "model-x", "worker", Api: "openai");
     private static readonly FleetWeeklyProbeConfig SundayMornings = new(true, "sunday", 2, 4);
 
-    private readonly string _directory = Path.Combine(Path.GetTempPath(), "fleet-weekly-tests-" + Guid.NewGuid().ToString("N"));
+    private readonly string _directory = ScratchPaths.Unique("fleet-weekly-tests-");
     private readonly IConfiguration _configuration;
     private readonly FleetConfigStore _configStore;
     private readonly FleetOptions _options;

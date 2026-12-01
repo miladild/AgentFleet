@@ -41,7 +41,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal("CodeWrong", Assert.Single(after.Events!, e => e.Kind == RunEventKind.TestRuling).FailureClass);
             Assert.Contains(fake.Calls, call => call.Prompt.Contains("found it right: The limit must refuse zero", StringComparison.Ordinal));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -81,7 +81,7 @@ public sealed partial class PlanRunnerTests
             PlanRunEvent timing = after.Events!.Where(e => e.Kind == TestRulingCoordinator.RulerTimingEvent).Last();
             Assert.Contains("asked for the corrected file(s), it answered after", timing.Detail, StringComparison.Ordinal);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Theory]
@@ -115,7 +115,7 @@ public sealed partial class PlanRunnerTests
             Assert.Contains("The verdict was TEST-WRONG, but no corrected file arrived", ruling.Detail, StringComparison.Ordinal);
             Assert.Contains("Nothing changes", ruling.Detail, StringComparison.Ordinal);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Theory]
@@ -138,7 +138,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(expectedRole, Assert.Single(RulerAsks(fake)).Role);
             Assert.Equal(0, budget.Violations);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -170,7 +170,7 @@ public sealed partial class PlanRunnerTests
             Assert.Contains("with 0 characters (", timing.Detail, StringComparison.Ordinal);
             Assert.Contains("asked again for the verdict alone, it answered after", timing.Detail, StringComparison.Ordinal);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -195,7 +195,7 @@ public sealed partial class PlanRunnerTests
             // One ruling that ended without an answer is one unresolved ask, however many times the ruler was asked inside it.
             Assert.Equal(1, TestRulingCoordinator.UnresolvedAsks(after.Events!));
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 
     [Fact]
@@ -220,7 +220,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(CorrectedTest, File.ReadAllText(Path.Combine(project, "tests", "LimitTests.cs")));
             Assert.Equal("TestWrong", Assert.Single(after.Events!, e => e.Kind == RunEventKind.TestRuling).FailureClass);
         }
-        finally { FailFirstTests.DeleteTree(project); }
+        finally { ScratchPaths.DeleteTree(project); }
     }
 }
 

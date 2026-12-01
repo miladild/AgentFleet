@@ -148,9 +148,10 @@ public sealed class WorkerSyncRecordTests : PlanTestBase
         Manager(PlansDirectory).RecordSynced(PlanIdForTests, "worker-a", Hashes(("debug/stray.txt", "AB12")));
 
         IReadOnlyDictionary<string, string>? synced = Manager(PlansDirectory).LastSynced(PlanIdForTests, "worker-a");
+        Assert.NotNull(synced);
 
         Assert.Equal(WorkerWorkspaceSession.ExistingWorkerFile.Remove,
-            WorkerWorkspaceSession.JudgeExistingWorkerFile("AB12", null, synced!.GetValueOrDefault("debug/stray.txt")));
+            WorkerWorkspaceSession.JudgeExistingWorkerFile("AB12", null, synced.GetValueOrDefault("debug/stray.txt")));
         Assert.Equal(WorkerWorkspaceSession.ExistingWorkerFile.Refuse,
             WorkerWorkspaceSession.JudgeExistingWorkerFile("EDITED", null, synced.GetValueOrDefault("debug/stray.txt")));
     }

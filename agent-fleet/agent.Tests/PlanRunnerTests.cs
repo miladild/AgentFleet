@@ -61,7 +61,7 @@ public sealed partial class PlanRunnerTests : PlanTestBase
 
     private (PlanRecord Plan, FleetOptions Options, FleetHealthMonitor Health, string Project) NewWorkerSyncPlan()
     {
-        string project = Path.Combine(Path.GetTempPath(), "fleet-sync-test-" + Guid.NewGuid().ToString("N"));
+        string project = ScratchPaths.Unique("fleet-sync-test-");
         Directory.CreateDirectory(project);
         File.WriteAllText(Path.Combine(project, "a.cs"), "class Sample { }\n");
         var worker = new FleetNodeConfig("worker-a", "http://worker.example.test/v1", "m", "worker", "standard",

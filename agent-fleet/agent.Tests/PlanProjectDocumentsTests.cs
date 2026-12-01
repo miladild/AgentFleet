@@ -5,7 +5,7 @@ public sealed class PlanProjectDocumentsTests : IDisposable
     private const string DocumentLine = "Project documents (read the part about this step with read_file before you change code; " +
         "they may state rules the tests only sample): PLAN.md, ARCHITECTURE.md.";
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "fleet-docs-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = ScratchPaths.Unique("fleet-docs-");
 
     public PlanProjectDocumentsTests() => Directory.CreateDirectory(_root);
 

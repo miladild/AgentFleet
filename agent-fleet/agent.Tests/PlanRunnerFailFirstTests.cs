@@ -20,15 +20,15 @@ public sealed partial class PlanRunnerTests
     private static string NewGitProject()
     {
         string project = NewFolderProject();
-        FailFirstTests.Git(project, "init", "-q");
-        FailFirstTests.Git(project, "add", "-A");
-        FailFirstTests.Git(project, "commit", "-qm", "start");
+        TestGit.Run(project, "init", "-q");
+        TestGit.Run(project, "add", "-A");
+        TestGit.Run(project, "commit", "-qm", "start");
         return project;
     }
 
     private static string NewFolderProject()
     {
-        string project = Path.Combine(Path.GetTempPath(), "fleet-failfirst-run-" + Guid.NewGuid().ToString("N"));
+        string project = ScratchPaths.Unique("fleet-failfirst-run-");
         Directory.CreateDirectory(Path.Combine(project, "src"));
         File.WriteAllText(Path.Combine(project, "src", "limit.cs"), "old code\n");
         return project;
@@ -121,7 +121,7 @@ public sealed partial class PlanRunnerTests
         }
         finally
         {
-            FailFirstTests.DeleteTree(project);
+            ScratchPaths.DeleteTree(project);
         }
     }
 
@@ -147,7 +147,7 @@ public sealed partial class PlanRunnerTests
         }
         finally
         {
-            FailFirstTests.DeleteTree(project);
+            ScratchPaths.DeleteTree(project);
         }
     }
 
@@ -179,7 +179,7 @@ public sealed partial class PlanRunnerTests
         }
         finally
         {
-            FailFirstTests.DeleteTree(project);
+            ScratchPaths.DeleteTree(project);
         }
     }
 
@@ -202,7 +202,7 @@ public sealed partial class PlanRunnerTests
         }
         finally
         {
-            FailFirstTests.DeleteTree(project);
+            ScratchPaths.DeleteTree(project);
         }
     }
 
@@ -227,7 +227,7 @@ public sealed partial class PlanRunnerTests
         }
         finally
         {
-            FailFirstTests.DeleteTree(project);
+            ScratchPaths.DeleteTree(project);
         }
     }
 
@@ -251,7 +251,7 @@ public sealed partial class PlanRunnerTests
         }
         finally
         {
-            FailFirstTests.DeleteTree(project);
+            ScratchPaths.DeleteTree(project);
         }
     }
 
@@ -277,7 +277,7 @@ public sealed partial class PlanRunnerTests
         }
         finally
         {
-            FailFirstTests.DeleteTree(project);
+            ScratchPaths.DeleteTree(project);
         }
     }
 
@@ -302,7 +302,7 @@ public sealed partial class PlanRunnerTests
         }
         finally
         {
-            FailFirstTests.DeleteTree(project);
+            ScratchPaths.DeleteTree(project);
         }
     }
 
@@ -327,7 +327,7 @@ public sealed partial class PlanRunnerTests
         }
         finally
         {
-            FailFirstTests.DeleteTree(project);
+            ScratchPaths.DeleteTree(project);
         }
     }
 
@@ -351,7 +351,7 @@ public sealed partial class PlanRunnerTests
         }
         finally
         {
-            FailFirstTests.DeleteTree(project);
+            ScratchPaths.DeleteTree(project);
         }
     }
 
@@ -376,7 +376,7 @@ public sealed partial class PlanRunnerTests
         }
         finally
         {
-            FailFirstTests.DeleteTree(project);
+            ScratchPaths.DeleteTree(project);
         }
     }
 
@@ -404,7 +404,7 @@ public sealed partial class PlanRunnerTests
         }
         finally
         {
-            FailFirstTests.DeleteTree(project);
+            ScratchPaths.DeleteTree(project);
         }
     }
 
@@ -431,7 +431,7 @@ public sealed partial class PlanRunnerTests
         }
         finally
         {
-            FailFirstTests.DeleteTree(project);
+            ScratchPaths.DeleteTree(project);
         }
     }
 }

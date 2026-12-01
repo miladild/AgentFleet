@@ -73,7 +73,7 @@ public sealed class HarnessAgentPipelineTests
         Assert.Equal(2, model.Seen.Count);
         Assert.All(model.Seen, seen =>
         {
-            Assert.Equal("OUR INSTRUCTIONS\n" + HubPlatform.PathInstructions, seen.Instructions?.Replace("\r\n", "\n"));
+            Assert.Equal(("OUR INSTRUCTIONS\n" + HubPlatform.PathInstructions).Replace("\r\n", "\n"), seen.Instructions?.Replace("\r\n", "\n"));
             Assert.Equal(["read_file"], seen.Tools);
         });
     }

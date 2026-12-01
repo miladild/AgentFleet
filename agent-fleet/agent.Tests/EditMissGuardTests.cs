@@ -4,7 +4,7 @@ namespace AgentFleet.Tests;
 
 public sealed class EditMissGuardTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "fleet-edit-miss-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = ScratchPaths.Unique("fleet-edit-miss-");
 
     public EditMissGuardTests() => Directory.CreateDirectory(_root);
 

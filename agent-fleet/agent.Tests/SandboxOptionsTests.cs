@@ -92,7 +92,7 @@ public sealed class SandboxOptionsTests
     [Fact]
     public void A_missing_ssh_key_is_refused_naming_the_path()
     {
-        string missing = Path.Combine(Path.GetTempPath(), "no-such-key-" + Guid.NewGuid().ToString("N"));
+        string missing = ScratchPaths.Unique("no-such-key-");
 
         var exception = Assert.Throws<InvalidOperationException>(() =>
             DockerSandboxOptions.Resolve(new FleetSandboxConfig(Host: "h", KeyPath: missing), Env()));

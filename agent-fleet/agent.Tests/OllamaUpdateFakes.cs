@@ -88,7 +88,7 @@ internal sealed class OllamaUpdateFixture : IDisposable
 
     private OllamaUpdateService Build()
     {
-        var handler = new RouteHandler(request =>
+        var handler = new ReplyHandler(request =>
         {
             lock (Seen)
             {
@@ -127,12 +127,6 @@ internal sealed class OllamaUpdateFixture : IDisposable
 
     public void Dispose()
     {
-    }
-
-    private sealed class RouteHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(respond(request));
     }
 
     private sealed class Factory(HttpMessageHandler handler) : IHttpClientFactory

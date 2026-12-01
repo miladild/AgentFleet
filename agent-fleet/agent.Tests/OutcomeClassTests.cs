@@ -216,7 +216,7 @@ public sealed class OutcomeClassRunLogTests : PlanTestBase
         string report = FleetPlanStore.ToReportMarkdown(Store.Get(plan.Id)!);
 
         Assert.Contains("  > outcome time-limit, took 31 s", report);
-        Assert.Single(report.Split('\n').Where(line => line.Contains("outcome ") || line.Contains("took ")));
+        Assert.Single(report.Split('\n'), line => line.Contains("outcome ") || line.Contains("took "));
     }
 
     [Fact]

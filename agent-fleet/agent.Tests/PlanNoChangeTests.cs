@@ -52,9 +52,6 @@ public sealed partial class PlanNoChangeTests : PlanTestBase
     private PlanRecord OneStepPlan(params PlanStepInput[] steps) =>
         Store.Approve(Store.Create("Plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null, steps).Id)!;
 
-    private static PlanStepInput StepNamed(string title, string file, string? verify = "check") =>
-        new(title, "detail", [file], verify, "standard");
-
     private static PlanStepInput StepNoFiles(string title, string? verify = "check") =>
         new(title, "detail", [], verify, "standard");
 
@@ -64,7 +61,7 @@ public sealed partial class PlanNoChangeTests : PlanTestBase
         // Pre-create the file so git can initially see it
         File.WriteAllText(Path.Combine(ProjectDirectory, "a.json"), "{}");
 
-        PlanRecord plan = OneStepPlan(StepNamed("write config", "a.json"));
+        PlanRecord plan = OneStepPlan(TestSteps.Named("write config", "a.json"));
         var agent = new FakeStepAgent((_, _, _) => Task.FromResult("Looked at it."), toolCalls: 0, editToolCalled: false);
 
         await RepairRunner(agent, _ => Pass("check")).RunPlanAsync(plan.Id, default);
@@ -90,7 +87,7 @@ public sealed partial class PlanNoChangeTests : PlanTestBase
     public async Task Where_git_cannot_tell_a_round_that_ran_tools_is_given_the_benefit_of_the_doubt()
     {
         File.WriteAllText(Path.Combine(ProjectDirectory, "a.cs"), "// existing");
-        PlanRecord plan = OneStepPlan(StepNamed("edit through a shell", "a.cs"));
+        PlanRecord plan = OneStepPlan(TestSteps.Named("edit through a shell", "a.cs"));
         // Tools ran, no file tool was used (the model may have edited through a shell command), and git cannot say what changed.
         var agent = new FakeStepAgent((_, _, _) => Task.FromResult("Done."), toolCalls: 3, editToolCalled: false);
 
@@ -103,7 +100,7 @@ public sealed partial class PlanNoChangeTests : PlanTestBase
     public async Task Where_git_cannot_tell_a_round_with_no_tool_call_at_all_is_still_not_accepted()
     {
         File.WriteAllText(Path.Combine(ProjectDirectory, "a.cs"), "// existing");
-        PlanRecord plan = OneStepPlan(StepNamed("do nothing", "a.cs"));
+        PlanRecord plan = OneStepPlan(TestSteps.Named("do nothing", "a.cs"));
         var agent = new FakeStepAgent((_, _, _) => Task.FromResult(string.Empty), toolCalls: 0, editToolCalled: false);
 
         await NoGitRunner(agent, _ => Pass("check")).RunPlanAsync(plan.Id, default);
@@ -117,7 +114,7 @@ public sealed partial class PlanNoChangeTests : PlanTestBase
     [Fact]
     public async Task A_step_that_names_files_and_edits_one_passes_immediately()
     {
-        PlanRecord plan = OneStepPlan(StepNamed("create file", "new-file.cs"));
+        PlanRecord plan = OneStepPlan(TestSteps.Named("create file", "new-file.cs"));
         var agent = new FakeStepAgent((_, _, _) =>
         {
             File.WriteAllText(Path.Combine(ProjectDirectory, "new-file.cs"), "// new file");
@@ -154,8 +151,8 @@ public sealed partial class PlanNoChangeTests : PlanTestBase
 
         PlanRecord plan = Store.Approve(Store.Create("Two-step plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
             [
-                StepNamed("setup", "setup.json"),
-                StepNamed("validate", "report.txt")
+                TestSteps.Named("setup", "setup.json"),
+                TestSteps.Named("validate", "report.txt")
             ]).Id)!;
 
         var agent = new FakeStepAgent((prompt, _, _) =>
@@ -191,8 +188,8 @@ public sealed partial class PlanNoChangeTests : PlanTestBase
     {
         PlanRecord plan = Store.Approve(Store.Create("Two-step plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
             [
-                StepNamed("write-x", "x.txt"),
-                StepNamed("write-y", "y.txt")
+                TestSteps.Named("write-x", "x.txt"),
+                TestSteps.Named("write-y", "y.txt")
             ]).Id)!;
 
         var agent = new FakeStepAgent((prompt, _, _) => Task.FromResult("Done."), toolCalls: 0, editToolCalled: false);
@@ -210,7 +207,7 @@ public sealed partial class PlanNoChangeTests : PlanTestBase
     [Fact]
     public async Task An_earlier_round_with_an_edit_exempts_the_step_from_the_rule()
     {
-        PlanRecord plan = OneStepPlan(StepNamed("implement-feature", "feature.cs"));
+        PlanRecord plan = OneStepPlan(TestSteps.Named("implement-feature", "feature.cs"));
         int round = 0;
         var agent = new FakeStepAgent((_, _, _) =>
         {
