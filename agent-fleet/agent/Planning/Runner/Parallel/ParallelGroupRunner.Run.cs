@@ -110,7 +110,8 @@ internal sealed partial class ParallelGroupRunner
             {
                 try
                 {
-                    _firstAttempts[index] = await _modelAttempts.RunAsync(_plan, step, 1, lastFailures.GetValueOrDefault(step.Id), step.Tier, parallelGroup: true, cancellationToken: _cancellationToken);
+                    var request = new AttemptRequest(_plan, step, 1, lastFailures.GetValueOrDefault(step.Id), step.Tier, ParallelGroup: true);
+                    _firstAttempts[index] = await _modelAttempts.RunAsync(request, _cancellationToken);
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {

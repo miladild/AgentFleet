@@ -19,19 +19,6 @@ internal sealed partial class ModelAttemptRunner
         TypecheckAdvisor Typecheck,
         InterruptedStepRecovery Recovery);
 
-    /// <summary>What the caller asks of one attempt: the step and plan, the attempt and its tier, what it starts from, and the machines it is given.</summary>
-    private sealed record AttemptRequest(
-        PlanRecord Plan,
-        PlanStep Step,
-        int Attempt,
-        string? LastFailure,
-        string Tier,
-        bool ParallelGroup,
-        string? WorkspaceOverride,
-        string? ModelMachineOverride,
-        RoundContext? Round,
-        CallLimit? Limit);
-
     private sealed partial class AttemptRun
     {
         private readonly FleetPlanStore _store;

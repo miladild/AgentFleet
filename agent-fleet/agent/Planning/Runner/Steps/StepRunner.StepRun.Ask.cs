@@ -41,12 +41,12 @@ internal sealed partial class StepRunner
         private async Task<ModelAttemptResult> AskModelAsync(RoundStart start, RoundMessage message, Activity? roundActivity)
         {
             bool continuing = message.RepairMessage is not null;
-            ModelAttemptResult model = await ModelAttempts.RunAsync(
-                _plan, _step, start.Attempt, _lastFailure, start.Tier, parallelGroup: false, cancellationToken: _cancellationToken,
-                workspaceOverride: _routing.WorkspaceOverride ?? (continuing ? _chat.Workspace : null), modelMachineOverride: _routing.ModelOverride,
-                round: new RoundContext(Conversation, _ladder.Rung, start.Round, message.RepairMessage, message.Brief, message.BriefHasPacket,
+            var request = new AttemptRequest(_plan, _step, start.Attempt, _lastFailure, start.Tier, ParallelGroup: false,
+                WorkspaceOverride: _routing.WorkspaceOverride ?? (continuing ? _chat.Workspace : null), ModelMachineOverride: _routing.ModelOverride,
+                Round: new RoundContext(Conversation, _ladder.Rung, start.Round, message.RepairMessage, message.Brief, message.BriefHasPacket,
                     start.Rewrite, _verifyOnly),
-                limit: _runner.LimitFor(_plan, _worked));
+                Limit: _runner.LimitFor(_plan, _worked));
+            ModelAttemptResult model = await ModelAttempts.RunAsync(request, _cancellationToken);
             roundActivity?.SetTag("fleet.model_node", model.ModelNode);
             roundActivity?.SetTag("fleet.workspace_node", model.Machine);
             if (Options.TestFirst == TestFirstMode.On && !Options.IsTestFirstTestsStep(_step) && model.Dispute is { } dispute)

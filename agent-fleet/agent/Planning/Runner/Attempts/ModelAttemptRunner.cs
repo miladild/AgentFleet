@@ -37,21 +37,8 @@ internal sealed partial class ModelAttemptRunner
     }
 
     /// <summary>Runs one model attempt at a step and returns its result. The attempt's state and phases are in AttemptRun.</summary>
-    public async Task<ModelAttemptResult> RunAsync(
-        PlanRecord plan,
-        PlanStep step,
-        int attempt,
-        string? lastFailure,
-        string tier,
-        bool parallelGroup,
-        CancellationToken cancellationToken,
-        string? workspaceOverride = null,
-        string? modelMachineOverride = null,
-        RoundContext? round = null,
-        CallLimit? limit = null)
+    public async Task<ModelAttemptResult> RunAsync(AttemptRequest request, CancellationToken cancellationToken)
     {
-        var request = new AttemptRequest(plan, step, attempt, lastFailure, tier, parallelGroup, workspaceOverride, modelMachineOverride,
-            round, limit);
         var run = new AttemptRun(_core, _collaborators, request, cancellationToken);
         return await run.RunAsync();
     }

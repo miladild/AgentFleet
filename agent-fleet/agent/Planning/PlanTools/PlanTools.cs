@@ -52,7 +52,7 @@ internal sealed partial class PlanTools
     // which a strictly typed schema rejects before this code runs - with the framework hiding
     // the reason, so the model retried the same mistake. Accepting the shapes models really
     // produce turns that into a plan instead of an error.
-    public async Task<string> ProposePlanAsync(
+    public Task<string> ProposePlanAsync(
         string title,
         string goal,
         string? workingDirectory,
@@ -63,9 +63,13 @@ internal sealed partial class PlanTools
         JsonElement? steps,
         CancellationToken cancellationToken,
         bool plannerProposed = true,
-        JsonElement? requirements = null)
+        JsonElement? requirements = null) =>
+        SaveProposalAsync(new PlanProposal(title, goal, workingDirectory, assumptions, openQuestions, risks, diagram, steps,
+            requirements, plannerProposed), cancellationToken);
+
+    private async Task<string> SaveProposalAsync(PlanProposal proposal, CancellationToken cancellationToken)
     {
-        List<PlanStepInput> stepInputs = ToSteps(steps);
+        List<PlanStepInput> stepInputs = ToSteps(proposal.Steps);
         if (stepInputs.Count == 0)
         {
             return "Error: the plan has no steps. Call propose_plan again with a steps array: each step an object with " +
@@ -73,38 +77,44 @@ internal sealed partial class PlanTools
         }
 
         // Only a planner's plan under the test-first setting has a requirement list; the other routes and the setting off ignore it.
-        List<string>? requirementTexts = plannerProposed && _testFirst == TestFirstMode.On ? ToRequirementTexts(requirements) : null;
+        List<string>? requirementTexts = proposal.PlannerProposed && _testFirst == TestFirstMode.On ? ToRequirementTexts(proposal.Requirements) : null;
+        var candidate = new PlanCandidate(proposal.Goal, proposal.WorkingDirectory, stepInputs, requirementTexts, proposal.PlannerProposed);
 
-        List<string> problems = await PlanProblemsAsync(goal, workingDirectory, stepInputs, requirementTexts, plannerProposed, cancellationToken);
+        List<string> problems = await PlanProblemsAsync(candidate, cancellationToken);
         if (problems.Count > 0)
         {
             return UnsavedProblemsReply(problems);
         }
 
-        (string? diagramRefusal, string? diagramCode, string? diagramNote) = await CheckDiagramAsync(diagram, title, cancellationToken);
+        (string? diagramRefusal, string? diagramCode, string? diagramNote) = await CheckDiagramAsync(proposal.Diagram, proposal.Title, cancellationToken);
         if (diagramRefusal is not null)
         {
             return diagramRefusal;
         }
 
+        return CreatePlanReply(proposal, candidate, diagramCode, diagramNote);
+    }
+
+    private string CreatePlanReply(PlanProposal proposal, PlanCandidate candidate, string? diagramCode, string? diagramNote)
+    {
         PlanRecord plan;
         try
         {
             plan = _store.Create(new PlanDraft(
-                title,
-                goal,
-                workingDirectory,
-                ToStringList(assumptions),
-                ToStringList(openQuestions),
-                ToStringList(risks),
+                proposal.Title,
+                proposal.Goal,
+                proposal.WorkingDirectory,
+                ToStringList(proposal.Assumptions),
+                ToStringList(proposal.OpenQuestions),
+                ToStringList(proposal.Risks),
                 diagramCode,
                 diagramNote,
-                stepInputs,
+                candidate.Steps,
                 // Escalation to the hub follows the plan's scope, not the fleet mode (see RepairLadder): a plan runs
                 // unattended, so a step its worker cannot fix is offered to the hub unless the user keeps the plan on
                 // its workers at approval, where the choice is shown.
                 PlanRecoveryScope.AllowHubRescue,
-                Requirements: requirementTexts is { Count: > 0 } ? requirementTexts : null));
+                Requirements: candidate.RequirementTexts is { Count: > 0 } ? candidate.RequirementTexts : null));
         }
         catch (ArgumentException exception)
         {
@@ -123,23 +133,18 @@ internal sealed partial class PlanTools
         "\n\nFix these and call propose_plan again with the whole plan.";
 
     // Mistakes that would only show in the night, as a blocked plan: caught now, while the planner can fix them.
-    private async Task<List<string>> PlanProblemsAsync(
-        string goal,
-        string? workingDirectory,
-        List<PlanStepInput> stepInputs,
-        List<string>? requirementTexts,
-        bool plannerProposed,
-        CancellationToken cancellationToken)
+    private async Task<List<string>> PlanProblemsAsync(PlanCandidate candidate, CancellationToken cancellationToken)
     {
         Func<string, bool>? programExists = _workerWorkspacesEnabled ? _ => true : _programExists;
-        var problems = PlanReview.Problems(workingDirectory, stepInputs, programExists, plannerProposed ? _testFirst : TestFirstMode.Off).ToList();
-        if (requirementTexts is not null)
+        TestFirstMode testFirst = candidate.PlannerProposed ? _testFirst : TestFirstMode.Off;
+        var problems = PlanReview.Problems(candidate.WorkingDirectory, candidate.Steps, programExists, testFirst).ToList();
+        if (candidate.RequirementTexts is not null)
         {
-            problems.AddRange(PlanRequirements.Problems(goal, requirementTexts));
+            problems.AddRange(PlanRequirements.Problems(candidate.Goal, candidate.RequirementTexts));
         }
         if (!_workerWorkspacesEnabled)
         {
-            problems.AddRange(await ProjectToolchainReview.ProblemsAsync(workingDirectory, stepInputs, cancellationToken));
+            problems.AddRange(await ProjectToolchainReview.ProblemsAsync(candidate.WorkingDirectory, candidate.Steps, cancellationToken));
         }
 
         return problems;
