@@ -5,28 +5,6 @@ namespace AgentFleet;
 // The loop of one step: its state, its attempts and rounds. The phases of a round are in the other StepRunner.StepRun files.
 internal sealed partial class StepRunner
 {
-    /// <summary>What one step's loop uses. The step runner builds it once and hands it to every step run.</summary>
-    private sealed record StepRunCollaborators(
-        FleetPlanStore Store,
-        PlanTools Tools,
-        IStepAgent Agent,
-        ILogger Logger,
-        PlanRunnerOptions Options,
-        PlanRunnerServices Services,
-        PlanRunnerClock Clock,
-        PlanRunContexts Contexts,
-        StepParking Parking,
-        ModelAttemptRunner ModelAttempts,
-        MachineAssignment Machines,
-        StepBaselines Baselines,
-        StepAcceptance Acceptance,
-        TestRulingCoordinator TestRulings,
-        FrozenTestKeeper FrozenTests,
-        RoundRecorder Rounds,
-        StepChecks Checks,
-        UnverifiedPass Unverified,
-        StuckStepLog StuckLog);
-
     /// <summary>
     /// The loop of one step. The values it carries from round to round are fields: the plan and the step (both change during the
     /// loop), the last failure, the ladder and the routing, the test rulings, the conversation and the rest of the step's state.
@@ -37,27 +15,32 @@ internal sealed partial class StepRunner
         /// <summary>How a round ends: the step goes on in the same attempt, is done, or stopped (parked or blocked).</summary>
         private enum RoundResult { Continue, StepDone, StepStopped }
 
-        // The step runner, for the phases that are shared with the other step code (its methods, not its state).
+        // The step runner, for the methods it shares with the other step code (its methods, not its state), and the collaborators it holds.
         private readonly StepRunner _runner;
-        private readonly FleetPlanStore _store;
-        private readonly PlanTools _tools;
-        private readonly IStepAgent _agent;
-        private readonly ILogger _logger;
-        private readonly PlanRunnerOptions _options;
-        private readonly PlanRunnerServices _services;
-        private readonly PlanRunnerClock _clock;
-        private readonly PlanRunContexts _contexts;
-        private readonly StepParking _parking;
-        private readonly ModelAttemptRunner _modelAttempts;
-        private readonly MachineAssignment _machines;
-        private readonly StepBaselines _baselines;
-        private readonly StepAcceptance _acceptance;
-        private readonly TestRulingCoordinator _testRulings;
-        private readonly FrozenTestKeeper _frozenTests;
-        private readonly RoundRecorder _rounds;
-        private readonly StepChecks _checks;
-        private readonly UnverifiedPass _unverified;
-        private readonly StuckStepLog _stuckLog;
+        private readonly StepRunCollaborators _collaborators;
+
+        // Short names for the collaborators this class uses, each read once from the collaborators record.
+        private IStepAgent Agent => _collaborators.Core.Agent;
+        private HarnessOptions Harness => _collaborators.Core.Options.Harness;
+        private StepAcceptance Acceptance => _collaborators.Verification.Acceptance;
+        private StepBaselines Baselines => _collaborators.Records.Baselines;
+        private StepChecks Checks => _collaborators.Verification.Checks;
+        private PlanRunnerClock Clock => _collaborators.Core.Clock;
+        private PlanRunContexts Contexts => _collaborators.Records.Contexts;
+        private FrozenTestKeeper FrozenTests => _collaborators.Verification.FrozenTests;
+        private ILogger Logger => _collaborators.Core.Logger;
+        private MachineAssignment Machines => _collaborators.Attempts.Machines;
+        private ModelAttemptRunner ModelAttempts => _collaborators.Attempts.ModelAttempts;
+        private PlanRunnerOptions Options => _collaborators.Core.Options;
+        private StepParking Parking => _collaborators.Records.Parking;
+        private RoundRecorder Rounds => _collaborators.Records.Rounds;
+        private PlanRunnerServices Services => _collaborators.Core.Services;
+        private StepStartingState StartingState => _collaborators.Records.StartingState;
+        private FleetPlanStore Store => _collaborators.Core.Store;
+        private StuckStepLog StuckLog => _collaborators.Attempts.StuckLog;
+        private TestRulingCoordinator TestRulings => _collaborators.Verification.TestRulings;
+        private PlanTools Tools => _collaborators.Core.Tools;
+        private UnverifiedPass Unverified => _collaborators.Verification.Unverified;
         private readonly CancellationToken _cancellationToken;
         private readonly bool _deferPlanBlock;
         private readonly int _firstAttempt;
@@ -90,48 +73,28 @@ internal sealed partial class StepRunner
         private sealed record RoundMessage(bool Rewrite, string? RepairMessage, string? Brief, bool BriefHasPacket);
 
         /// <summary>Reads the state the step starts with: its earlier rounds since its last retry, its rung, the hub and the carried ruling.</summary>
-        public StepRun(StepRunner runner, StepRunCollaborators collaborators, PlanRecord plan, PlanStep step,
-            CancellationToken cancellationToken, int firstAttempt, string? previousFailure, bool deferPlanBlock,
-            string? initialModelOverride, string? initialWorkspaceOverride, IStepSession? continuingSession)
+        public StepRun(StepRunner runner, PlanRecord plan, PlanStep step, CancellationToken cancellationToken, StepStart start)
         {
             _runner = runner;
-            _store = collaborators.Store;
-            _tools = collaborators.Tools;
-            _agent = collaborators.Agent;
-            _logger = collaborators.Logger;
-            _options = collaborators.Options;
-            _services = collaborators.Services;
-            _clock = collaborators.Clock;
-            _contexts = collaborators.Contexts;
-            _parking = collaborators.Parking;
-            _modelAttempts = collaborators.ModelAttempts;
-            _machines = collaborators.Machines;
-            _baselines = collaborators.Baselines;
-            _acceptance = collaborators.Acceptance;
-            _testRulings = collaborators.TestRulings;
-            _frozenTests = collaborators.FrozenTests;
-            _rounds = collaborators.Rounds;
-            _checks = collaborators.Checks;
-            _unverified = collaborators.Unverified;
-            _stuckLog = collaborators.StuckLog;
+            _collaborators = runner._collaborators;
             _plan = plan;
             _step = step;
             _cancellationToken = cancellationToken;
-            _firstAttempt = firstAttempt;
-            _deferPlanBlock = deferPlanBlock;
-            _lastFailure = previousFailure;
+            _firstAttempt = start.FirstAttempt;
+            _deferPlanBlock = start.DeferPlanBlock;
+            _lastFailure = start.PreviousFailure;
 
-            PlanRunEvent[] earlierEvents = _store.StepEventsSinceRetry(plan.Id, step.Id);
-            _routing = new StepRouting(initialModelOverride, initialWorkspaceOverride,
+            PlanRunEvent[] earlierEvents = Store.StepEventsSinceRetry(plan.Id, step.Id);
+            _routing = new StepRouting(start.Placement.ModelOverride, start.Placement.WorkspaceOverride,
                 earlierEvents.Count(runEvent => runEvent.Kind == RunEventKind.Waiting));
             _ladder = new StepLadder(RepairLadder.PositionFrom(earlierEvents));
             _bestFailing = RepairLadder.BestFailing(earlierEvents);
-            _rulings = new StepRulings(TestRulingCoordinator.CarriedRulingOf(_store, plan.Id, step.Id));
+            _rulings = new StepRulings(TestRulingCoordinator.CarriedRulingOf(Store, plan.Id, step.Id));
             if (_rulings.Note is not null && !string.IsNullOrWhiteSpace(_lastFailure)) _lastFailure = _rulings.Lead(_lastFailure);
             _worked = TimeSpan.FromSeconds(earlierEvents
                 .Where(runEvent => runEvent.Kind == RunEventKind.RoundClassified).Sum(runEvent => runEvent.DurationSeconds ?? 0));
-            _hub = _services.Fleet?.Nodes.SingleOrDefault(node => node.Fallback)?.Name;
-            _hubAllowed = _hub is not null && _services.AllowsHubRescue(plan, step);
+            _hub = Services.Fleet?.Nodes.SingleOrDefault(node => node.Fallback)?.Name;
+            _hubAllowed = _hub is not null && Services.AllowsHubRescue(plan, step);
 
             // A restart loses the open conversation, but not the rung: a step that had climbed to the hub stays on it.
             if (_routing.ModelOverride is null && _ladder.Rung >= RepairLadder.HubRung && _hubAllowed)
@@ -139,7 +102,7 @@ internal sealed partial class StepRunner
                 _routing.ModelOverride = _hub;
             }
 
-            _chat = new StepConversation(continuingSession);
+            _chat = new StepConversation(start.ContinuingSession);
         }
 
         // The rounds of the step: the start (the rung climb after a restart), the attempts, the rounds of each attempt, and
@@ -147,7 +110,7 @@ internal sealed partial class StepRunner
         public async Task<bool> RunAsync()
         {
             // The restart landed after the last round of a rung and before the climb was written down: the climb is made now.
-            _gaveUp = await _runner.ClimbSpentRungOnRestartAsync(_plan, _step, _firstAttempt, _ladder, _routing, _hub, _hubAllowed, _cancellationToken);
+            _gaveUp = await ClimbSpentRungOnRestartAsync();
 
             for (int attempt = _firstAttempt; attempt <= PlanRunner.MaxAttemptsPerStep && !_gaveUp; attempt++)
             {
@@ -172,7 +135,7 @@ internal sealed partial class StepRunner
                 }
             }
 
-            _runner.ParkExhaustedStep(_plan, _step, _ladder.RoundsTotal, _best, _lastUnverified, _lastReviewFailed, _lastCheckOutput);
+            ParkExhaustedStep();
             return false;
         }
 
@@ -193,23 +156,27 @@ internal sealed partial class StepRunner
         // Opens the session a step's rounds run in: the test-first tests step writes its tests in the tests role; every other step,
         // including a tests-kind step with test-first off, uses the default role.
         private IStepSession OpenSessionFor(PlanStep step) =>
-            _options.IsTestFirstTestsStep(step) ? _agent.OpenSession(PlanRunnerToolPolicy.TestWriterRole) : _agent.OpenSession();
+            Options.IsTestFirstTestsStep(step) ? Agent.OpenSession(PlanRunnerToolPolicy.TestWriterRole) : Agent.OpenSession();
 
         // The conversation the rounds run in: StartAttempt opens it, and it is replaced only where a round says so.
         private IStepSession Conversation => _chat.Session!;
 
+        // Where the round stands now, for the methods that take a round's position as one value.
+        private RoundAt At(RoundStart start, ModelAttemptResult model) =>
+            new(_plan, _step, start.Attempt, start.Tier, model, _ladder.Rung, start.Round);
+
         // Stops the step before a round starts when the plan's run deadline or the step's clock has run out.
         private RoundResult StopForRunLimits(int attempt)
         {
-            if (_plan.RunDeadlineUtc is { } deadline && _clock.UtcNow() >= deadline)
+            if (_plan.RunDeadlineUtc is { } deadline && Clock.UtcNow() >= deadline)
             {
-                _parking.BlockForDeadline(_plan, _step, attempt, _deferPlanBlock);
+                Parking.BlockForDeadline(_plan, _step, attempt, _deferPlanBlock);
                 return RoundResult.StepStopped;
             }
 
-            if (_worked >= _options.StepClock)
+            if (_worked >= Options.StepClock)
             {
-                _parking.ParkForStepClock(_plan, _step, attempt, _worked, _best);
+                Parking.ParkForStepClock(_plan, _step, attempt, _worked, _best);
                 return RoundResult.StepStopped;
             }
 
@@ -225,7 +192,7 @@ internal sealed partial class StepRunner
             int round = _ladder.Round;
             RoundMessage message = ChooseConversation(round);
             _handover = null;
-            var start = new RoundStart(attempt, tier, round, message.Rewrite, _clock.UtcNow());
+            var start = new RoundStart(attempt, tier, round, message.Rewrite, Clock.UtcNow());
             using Activity? roundActivity = FleetTelemetry.StartPlanRound(_plan.Id, _step.Id, attempt, round, _ladder.Rung,
                 _routing.WorkspaceOverride ?? _chat.Workspace ?? _step.Machine, _routing.ModelOverride);
             ModelAttemptResult model = await AskModelAsync(start, message, roundActivity);
@@ -237,15 +204,14 @@ internal sealed partial class StepRunner
             RoundCheck check = await RunCheckAsync(start, model);
             if (check.Checked.ParkReason is not null)
             {
-                _parking.ParkForCheck(_plan, _step, check.Checked.ParkReason);
+                Parking.ParkForCheck(_plan, _step, check.Checked.ParkReason);
                 return RoundResult.StepStopped;
             }
 
             JudgedRound judged = await JudgeRoundAsync(start, model, check);
             if (judged.Result.Done)
             {
-                _runner.RecordPassedStep(_plan, _step, attempt, tier, model, _ladder.Rung, start.Round, judged.Result, check.IsFinal,
-                    check.Checked.TimedOut, check.Checked.Seconds, judged.Verification);
+                RecordPassedStep(start, model, judged);
                 return RoundResult.StepDone;
             }
 

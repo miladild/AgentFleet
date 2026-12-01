@@ -171,9 +171,9 @@ internal sealed partial class ParallelGroupRunner
                 _cancellationToken.ThrowIfCancellationRequested();
                 PlanRecord current = _store.Get(_plan.Id)!;
                 PlanStep step = current.Steps.Single(candidate => candidate.Id == stepId);
-                if (!await _stepRunner.RunAsync(current, step, _cancellationToken, firstAttempt,
-                    previousFailure: failure, deferPlanBlock: true, initialModelOverride: modelOverride,
-                    initialWorkspaceOverride: workspaceOverride, continuingSession: session))
+                if (!await _stepRunner.RunAsync(current, step, _cancellationToken,
+                    new StepStart(firstAttempt, failure, DeferPlanBlock: true, ContinuingSession: session,
+                        Placement: new StepPlacement(modelOverride, workspaceOverride))))
                 {
                     _failedSteps.Add(step);
                 }

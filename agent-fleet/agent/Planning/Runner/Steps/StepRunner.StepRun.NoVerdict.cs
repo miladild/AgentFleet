@@ -12,20 +12,18 @@ internal sealed partial class StepRunner
         private async Task<RoundResult> HandleNoVerdictAsync(RoundStart start, ModelAttemptResult model)
         {
             model.Workspace?.Dispose();
-            WorkChange failedAttemptChange = await _tools.ChangedFilesSinceAsync(_plan, model.WorkBefore, _cancellationToken);
-            RoundOutcome failedRound = await _rounds.RecordClassifiedAsync(_plan, _step, start.Attempt, model,
+            WorkChange failedAttemptChange = await Tools.ChangedFilesSinceAsync(_plan, model.WorkBefore, _cancellationToken);
+            RoundOutcome failedRound = await Rounds.RecordClassifiedAsync(_plan, _step, start.Attempt, model,
                 new RoundReport(model.Failure ?? string.Empty, false, failedAttemptChange.Files, new RoundPosition(_ladder.Rung, null, null)));
             FailureClass roundClass = failedRound.Class;
             if (model.WorkspaceFailure is { } workspaceFailure)
             {
-                (bool goesOn, _plan, _step) = await _runner.RecoverFailedStagingAsync(_plan, _step, start.Attempt, start.Tier, model, workspaceFailure,
-                    _routing, Conversation, _ladder.Rung, start.Round, _cancellationToken);
-                return goesOn ? RoundResult.Continue : RoundResult.StepStopped;
+                return await RecoverFailedStagingAsync(start, model, workspaceFailure) ? RoundResult.Continue : RoundResult.StepStopped;
             }
 
             if (roundClass == FailureClass.Environment)
             {
-                _parking.ParkForEnvironment(_plan, _step, start.Attempt, start.Tier, model.ModelNode, model.Failure ?? "The model route failed with an environment error.",
+                Parking.ParkForEnvironment(_plan, _step, start.Attempt, start.Tier, model.ModelNode, model.Failure ?? "The model route failed with an environment error.",
                     "the selected model machine has a permission, security, or runtime problem");
                 return RoundResult.StepStopped;
             }
@@ -39,8 +37,7 @@ internal sealed partial class StepRunner
                     _lastFailure = model.Failure;
                 }
 
-                if (!await _runner.RecoverFailedCallAsync(_plan, _step, start.Attempt, start.Tier, model, roundClass, _routing, Conversation,
-                        _ladder.Rung, start.Round, _cancellationToken))
+                if (!await RecoverFailedCallAsync(start, model, roundClass))
                 {
                     return RoundResult.StepStopped;
                 }
@@ -60,13 +57,102 @@ internal sealed partial class StepRunner
                 _runner.HubRungAvailable(_step, _hub, _hubAllowed, model.ModelNode));
             if (failedDecision.Move != RepairMove.NextRound)
             {
-                (_ladder.Rung, _ladder.RoundsInRung, _routing.ModelOverride, _chat.Over, _gaveUp, _handover) = await _runner.MoveAsync(
-                    _plan, _step, failedDecision, _ladder.Rung, start.Attempt, start.Tier, model, _routing.ModelOverride, _routing.WorkspaceOverride, _hub,
-                    _hubAllowed, _cancellationToken);
+                await MoveAsync(start, model, failedDecision);
                 if (_chat.Over) _chat.Session = null;
             }
 
             return RoundResult.Continue;
+        }
+
+        /// <summary>
+        /// A round whose worker workspace could not be staged: another machine of the same tier, or a wait, without using an
+        /// attempt. False when the step was parked instead.
+        /// </summary>
+        private async Task<bool> RecoverFailedStagingAsync(RoundStart start, ModelAttemptResult model, string workspaceFailure)
+        {
+            if (model.ReroutableWorkspaceFailure)
+            {
+                _routing.FailedWorkspaces.Add(model.Machine ?? string.Empty);
+                (string? alternate, string detail) = await Machines.SelectRetryMachineAsync(_plan, _step, start.Tier, _cancellationToken);
+                if (alternate is not null && _routing.FailedWorkspaces.Contains(alternate))
+                {
+                    detail = $"{alternate} failed a moment ago too, so Fleet waits instead of moving between machines that are both down.";
+                    alternate = null;
+                }
+
+                if (alternate is not null)
+                {
+                    _routing.WorkspaceOverride = alternate;
+                    (_plan, _step) = _runner.KeepReplacementMachine(_plan, _step, alternate);
+                    StepEventScope routedAt = StepEventScope.For(_plan, _step, start.Attempt, start.Tier, null, alternate, _ladder.Rung, start.Round);
+                    Store.AddEvent(routedAt.PlanId, routedAt.Event(RunEventKind.RecoveryRouted, $"Worker staging failed before model tools or edits. {detail}")
+                        with { Node = null });
+                    return true;
+                }
+
+                _runner.GiveBackAttempt(_plan.Id, _step.Id, start.Attempt, Conversation);
+                int waitNumber = ++_routing.Waits;
+                TimeSpan delay = Clock.TransientDelay(waitNumber - 1);
+                delay = Machines.DelayWithinRunDeadline(_plan, delay);
+                StepEventScope waitAt = StepEventScope.For(_plan, _step, start.Attempt, start.Tier, null, model.Machine, _ladder.Rung, start.Round);
+                Store.AddEvent(waitAt.PlanId, waitAt.Event(RunEventKind.Waiting,
+                    $"Worker staging failed before model tools or edits ({RunText.Summarize(workspaceFailure)}). {detail} Waiting {MachineAssignment.Duration(delay)} (wait {waitNumber}) before retrying; this does not count as a model attempt."));
+                await Machines.DelayBeforeRetryAsync(delay, _cancellationToken);
+                _routing.FailedWorkspaces.Clear();
+                return true;
+            }
+
+            Parking.ParkForEnvironment(_plan, _step, start.Attempt, start.Tier, model.Machine, workspaceFailure,
+                "the selected worker workspace is not configured or could not be staged");
+            return false;
+        }
+
+        /// <summary>
+        /// A model call that failed because of a machine, or for a reason nobody knows: another model machine, or a wait,
+        /// without using an attempt. False when the step was parked after too many unknown failures.
+        /// </summary>
+        private async Task<bool> RecoverFailedCallAsync(RoundStart start, ModelAttemptResult model, FailureClass roundClass)
+        {
+            int unknownFailures = Store.CountClassifiedRounds(_plan.Id, _step.Id, FailureClass.Unknown);
+            if (roundClass == FailureClass.Unknown && unknownFailures >= 5)
+            {
+                Parking.ParkForUnknown(_plan, _step, start.Attempt, model.FailureException, model.Failure);
+                return false;
+            }
+
+            if (roundClass == FailureClass.Infra)
+            {
+                _routing.FailedModels.Add(model.ModelNode ?? string.Empty);
+                string? route = MachineAssignment.IsWorkerTransportFailure(model.FailureException)
+                    ? null
+                    : await Machines.RouteFailedModelAsync(new FailedAttempt(_plan, _step, start.Tier, start.Attempt, model.ModelNode, model.Machine),
+                        _cancellationToken, recentlyFailed: _routing.FailedModels);
+                if (route is not null)
+                {
+                    _routing.ModelOverride = route;
+                    return true;
+                }
+            }
+
+            _runner.GiveBackAttempt(_plan.Id, _step.Id, start.Attempt, Conversation);
+            if (roundClass == FailureClass.Unknown)
+            {
+                TimeSpan delay = Machines.DelayWithinRunDeadline(_plan, TimeSpan.FromSeconds(20 * unknownFailures));
+                string failedNode = model.ModelNode ?? "the selected model machine";
+                StepEventScope unknownAt = StepEventScope.Of(_plan, _step, start.Attempt, start.Tier, model, _ladder.Rung, start.Round);
+                Store.AddEvent(unknownAt.PlanId, unknownAt.Event(RunEventKind.Waiting,
+                        $"Unknown failure on {failedNode}: {RunText.Summarize(model.Failure ?? "unknown failure")}. Waiting at least {MachineAssignment.Duration(delay)} (unknown failure {unknownFailures} of 5) before retrying; this does not count as an attempt.")
+                    with { Node = model.ModelNode });
+                await Machines.DelayBeforeRetryAsync(delay, _cancellationToken);
+                _routing.FailedModels.Clear();
+                return true;
+            }
+
+            _routing.FailedModels.Clear();
+            (_routing.ModelOverride, _routing.Waits) = await Machines.WaitForInfrastructureRecoveryAsync(
+                new FailedAttempt(_plan, _step, start.Tier, start.Attempt, model.ModelNode, model.Machine), model.Failure, _routing.Waits, _cancellationToken,
+                allowRoute: !MachineAssignment.IsWorkerTransportFailure(model.FailureException));
+            return true;
         }
     }
 }

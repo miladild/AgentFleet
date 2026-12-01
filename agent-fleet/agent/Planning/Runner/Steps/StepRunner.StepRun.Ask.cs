@@ -26,12 +26,11 @@ internal sealed partial class StepRunner
 
             if (rewrite)
             {
-                _chat.Session = _chat.RewriteSession = _agent.OpenSession(PlanRunnerToolPolicy.FileRewriteRole);
+                _chat.Session = _chat.RewriteSession = Agent.OpenSession(PlanRunnerToolPolicy.FileRewriteRole);
                 _chat.Workspace = null;
             }
 
-            (string? repairMessage, string? brief, bool briefHasPacket) = _runner.ComposeRoundMessage(_plan, _step, rewrite, Conversation, _lastFailure,
-                round, _lastRound, _handover, _rollback, answering);
+            (string? repairMessage, string? brief, bool briefHasPacket) = ComposeRoundMessage(rewrite, round, answering);
             return new RoundMessage(rewrite, repairMessage, brief, briefHasPacket);
         }
 
@@ -42,7 +41,7 @@ internal sealed partial class StepRunner
         private async Task<ModelAttemptResult> AskModelAsync(RoundStart start, RoundMessage message, Activity? roundActivity)
         {
             bool continuing = message.RepairMessage is not null;
-            ModelAttemptResult model = await _modelAttempts.RunAsync(
+            ModelAttemptResult model = await ModelAttempts.RunAsync(
                 _plan, _step, start.Attempt, _lastFailure, start.Tier, parallelGroup: false, cancellationToken: _cancellationToken,
                 workspaceOverride: _routing.WorkspaceOverride ?? (continuing ? _chat.Workspace : null), modelMachineOverride: _routing.ModelOverride,
                 round: new RoundContext(Conversation, _ladder.Rung, start.Round, message.RepairMessage, message.Brief, message.BriefHasPacket,
@@ -50,8 +49,8 @@ internal sealed partial class StepRunner
                 limit: _runner.LimitFor(_plan, _worked));
             roundActivity?.SetTag("fleet.model_node", model.ModelNode);
             roundActivity?.SetTag("fleet.workspace_node", model.Machine);
-            if (_options.TestFirst == TestFirstMode.On && !_options.IsTestFirstTestsStep(_step) && model.Dispute is { } dispute)
-                _testRulings.RecordDispute(_plan, _step, start.Attempt, start.Tier, model, _ladder.Rung, start.Round, dispute);
+            if (Options.TestFirst == TestFirstMode.On && !Options.IsTestFirstTestsStep(_step) && model.Dispute is { } dispute)
+                TestRulings.RecordDispute(_plan, _step, start.Attempt, start.Tier, model, _ladder.Rung, start.Round, dispute);
             if (model.Machine is not null)
             {
                 _chat.Workspace = model.Machine;

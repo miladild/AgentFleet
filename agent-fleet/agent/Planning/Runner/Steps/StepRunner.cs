@@ -4,66 +4,26 @@ namespace AgentFleet;
 // step's parts are in the other StepRunner*.cs files.
 internal sealed partial class StepRunner
 {
-    private readonly FleetPlanStore _store;
-    private readonly PlanTools _tools;
-    private readonly IStepAgent _agent;
-    private readonly ILogger _logger;
-    private readonly PlanRunnerOptions _options;
-    private readonly PlanRunnerServices _services;
-    private readonly PlanRunnerClock _clock;
-    // The durable context each plan's run writes into, and the calls to the context recorder.
-    private readonly PlanRunContexts _contexts;
-    // Parks and blocks steps and ends runs with stopped steps: see StepParking.
-    private readonly StepParking _parking;
-    // A step's starting state and its files: recording, entering and leaving a step, the files it must create and its notes (see StepStartingState).
-    private readonly StepStartingState _startingState;
-    private readonly MachineAssignment _machines;
-    // Each step's starting state (its files, their text, the files it must create and its work snapshot), kept on disk until the step is done.
-    private readonly StepBaselines _baselines;
-    // The test rulings of this runner (see TestRulingCoordinator).
-    private readonly TestRulingCoordinator _testRulings;
-    // Chooses the independent model that reviews a step, and the files it is shown (see IndependentReviewers).
-    private readonly IndependentReviewers _reviewers;
+    // The collaborators the step's parts share with the plan runner. This is the only copy the step runner keeps of them.
     private readonly StepRunCollaborators _collaborators;
 
-    /// <summary>
-    /// The step runner. <paramref name="core"/> holds the store, tools, agent, logger, settings, optional services and clock it
-    /// shares with the plan runner; the other parameters are the collaborators the step uses, each one shared with the runner.
-    /// </summary>
-    public StepRunner(
-        PlanRunnerCore core,
-        PlanRunContexts contexts,
-        StepParking parking,
-        ModelAttemptRunner modelAttempts,
-        StepStartingState startingState,
-        MachineAssignment machines,
-        StepBaselines baselines,
-        StepAcceptance acceptance,
-        TestRulingCoordinator testRulings,
-        FrozenTestKeeper frozenTests,
-        RoundRecorder rounds,
-        StepChecks checks,
-        UnverifiedPass unverified,
-        StuckStepLog stuckLog,
-        IndependentReviewers reviewers)
+    // Short names for the collaborators this class uses, each read once from the collaborators record.
+    private IStepAgent Agent => _collaborators.Core.Agent;
+    private HarnessOptions Harness => _collaborators.Core.Options.Harness;
+    private FleetHealthMonitor? Health => _collaborators.Core.Services.Health;
+    private PlanRunnerClock Clock => _collaborators.Core.Clock;
+    private ILogger Logger => _collaborators.Core.Logger;
+    private PlanRunnerOptions Options => _collaborators.Core.Options;
+    private IndependentReviewers Reviewers => _collaborators.Attempts.Reviewers;
+    private PlanRunnerServices Services => _collaborators.Core.Services;
+    private FleetPlanStore Store => _collaborators.Core.Store;
+    private PlanTools Tools => _collaborators.Core.Tools;
+    private StepStartingState StartingState => _collaborators.Records.StartingState;
+
+    /// <summary>The step runner, built once by the plan runner's parts with the collaborators they share.</summary>
+    public StepRunner(StepRunCollaborators collaborators)
     {
-        _store = core.Store;
-        _tools = core.Tools;
-        _agent = core.Agent;
-        _logger = core.Logger;
-        _options = core.Options;
-        _services = core.Services;
-        _clock = core.Clock;
-        _contexts = contexts;
-        _parking = parking;
-        _startingState = startingState;
-        _machines = machines;
-        _baselines = baselines;
-        _testRulings = testRulings;
-        _reviewers = reviewers;
-        _collaborators = new StepRunCollaborators(core.Store, core.Tools, core.Agent, core.Logger, core.Options, core.Services,
-            core.Clock, contexts, parking, modelAttempts, machines, baselines, acceptance, testRulings, frozenTests, rounds, checks,
-            unverified, stuckLog);
+        _collaborators = collaborators;
     }
 
     /// <summary>
@@ -73,28 +33,18 @@ internal sealed partial class StepRunner
     /// the repair ladder (see <see cref="RepairLadder"/>). An attempt is one conversation with a model; machine outages and
     /// other failures that give no verdict wait or reroute without using a round or an attempt.
     /// </summary>
-    public async Task<bool> RunAsync(
-        PlanRecord plan,
-        PlanStep step,
-        CancellationToken cancellationToken,
-        int firstAttempt = 1,
-        string? previousFailure = null,
-        bool deferPlanBlock = false,
-        string? initialModelOverride = null,
-        string? initialWorkspaceOverride = null,
-        IStepSession? continuingSession = null)
+    public async Task<bool> RunAsync(PlanRecord plan, PlanStep step, CancellationToken cancellationToken, StepStart start)
     {
         // The starting state is checked before the step writes into the project, and marked as stopped when the step stops.
-        await _startingState.EnterStepAsync(plan, step, firstAttempt, cancellationToken);
+        await StartingState.EnterStepAsync(plan, step, start.FirstAttempt, cancellationToken);
         try
         {
             // The rounds of one step (the loop's state and phases are in StepRun), bracketed by the enter and leave of the starting state.
-            return await new StepRun(this, _collaborators, plan, step, cancellationToken, firstAttempt, previousFailure, deferPlanBlock,
-                initialModelOverride, initialWorkspaceOverride, continuingSession).RunAsync();
+            return await new StepRun(this, plan, step, cancellationToken, start).RunAsync();
         }
         finally
         {
-            _startingState.LeaveStep(plan.Id, step.Id);
+            StartingState.LeaveStep(plan.Id, step.Id);
         }
     }
 }

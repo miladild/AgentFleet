@@ -54,8 +54,8 @@ internal sealed record PlanRunnerParts(
         var recovery = new InterruptedStepRecovery(core, history, new StepRecording(contexts, rounds, changedFiles), machines, parking);
         var modelAttempts = new ModelAttemptRunner(core, contexts, hubMode, startingState, machines, frozenTests, environment, stuckLog,
             acceptance, typecheck, recovery);
-        var stepRunner = new StepRunner(core, contexts, parking, modelAttempts, startingState, machines, baselines, acceptance,
-            testRulings, frozenTests, rounds, checks, unverified, stuckLog, reviewers);
+        var stepRunner = new StepRunner(new StepRunCollaborators(core, new StepRecords(contexts, parking, startingState, baselines, rounds),
+            new StepAttempts(modelAttempts, machines, reviewers, stuckLog), new StepVerification(checks, unverified, frozenTests, testRulings, acceptance)));
         var parallel = new ParallelGroupRunner(core, stepRunner, modelAttempts, startingState, machines, rounds, healer, parking,
             contexts, baselines, changedFiles);
 

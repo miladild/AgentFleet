@@ -14,18 +14,18 @@ internal sealed partial class StepRunner
         {
             StepCompletion result = judged.Result;
             CheckedRound checkedRound = judged.Check.Checked;
-            _lastFailure = _runner.ComposeRoundFailure(_plan, _step, result, judged.Check.RestoredNow, checkedRound.Note, checkedRound.TypecheckNote);
+            _lastFailure = ComposeRoundFailure(result, judged.Check);
 
             if (EnvironmentProblems.BlockReason(_lastFailure) is { } environmentReason)
             {
                 if (EnvironmentProblems.IsToolchainIssue(environmentReason))
                 {
-                    (string? alternate, string detail) = await _machines.SelectRetryMachineAsync(_plan, _step, start.Tier, _cancellationToken);
+                    (string? alternate, string detail) = await Machines.SelectRetryMachineAsync(_plan, _step, start.Tier, _cancellationToken);
                     if (alternate is not null)
                     {
                         _routing.WorkspaceOverride = alternate;
                         (_plan, _step) = _runner.KeepReplacementMachine(_plan, _step, alternate);
-                        _store.AddEvent(_plan.Id,
+                        Store.AddEvent(_plan.Id,
                             RunEvents.ForStep(_step.Id, start.Attempt, start.Tier, RunEventKind.RecoveryRouted, $"The worker check reported a missing or incompatible runtime. {detail}")
                                 with { WorkspaceNode = alternate, Rung = _ladder.Rung, Round = start.Round });
 
@@ -39,20 +39,68 @@ internal sealed partial class StepRunner
                     }
                 }
 
-                _parking.ParkForEnvironment(_plan, _step, start.Attempt, start.Tier, model.ModelNode, _lastFailure, environmentReason);
+                Parking.ParkForEnvironment(_plan, _step, start.Attempt, start.Tier, model.ModelNode, _lastFailure, environmentReason);
                 return RoundResult.StepStopped;
             }
 
             StepEventScope checkAt = StepEventScope.For(_plan, _step, start.Attempt, start.Tier, model.ModelNode, model.Machine, _ladder.Rung, start.Round);
-            _store.AddEvent(checkAt.PlanId, checkAt.Event(
+            Store.AddEvent(checkAt.PlanId, checkAt.Event(
                 _step.Id == _plan.Steps.Max(candidate => candidate.Id) ? RunEventKind.FinalValidationFailed : RunEventKind.CheckFailed,
                 _lastFailure ?? string.Empty)
                 with { OutcomeClass = CheckOutcomeName(result, checkedRound.TimedOut), Seconds = checkedRound.Seconds });
-            _plan = _store.Get(_plan.Id)!;
+            _plan = Store.Get(_plan.Id)!;
 
-            (_best, _rollback, _lastFailure) = await _runner.KeepBestOrRollBackAsync(_plan, _step, start.Attempt, start.Tier, model, _ladder.Rung,
-                start.Round, judged.CheckPassed, judged.Change, result, judged.Outcome, _best, _lastFailure, _cancellationToken);
+            await KeepBestOrRollBackAsync(start, model, judged);
             return null;
+        }
+
+        /// <summary>What the next round is told about a failed one: the check output, with the notes and hints that apply.</summary>
+        private string ComposeRoundFailure(StepCompletion result, RoundCheck check)
+        {
+            CheckedRound checkedRound = check.Checked;
+            string lastFailure = StartingState.WithStrayNote(_plan, _step, result.Output ?? result.Message);
+            if (check.RestoredNow.Count > 0) lastFailure = $"{FrozenTestKeeper.RestoredNote(check.RestoredNow)}\n\n{lastFailure}";
+            if (checkedRound.Note is not null)
+            {
+                lastFailure = $"{lastFailure}\n\n{checkedRound.Note}";
+            }
+            if (checkedRound.TypecheckNote is not null && !result.Done)
+            {
+                lastFailure = $"{lastFailure}\n\n{checkedRound.TypecheckNote}";
+            }
+            if (!result.Done && FailureHints.For(result.Output ?? result.Message, _plan.WorkingDirectory) is { } failureHint)
+            {
+                lastFailure = $"{lastFailure}\n\n{failureHint}";
+            }
+
+            return lastFailure;
+        }
+
+        /// <summary>Keeps the best state of a step, or undoes a round that left it worse. Sets the best state, the rollback note and the failure.</summary>
+        private async Task KeepBestOrRollBackAsync(RoundStart start, ModelAttemptResult model, JudgedRound judged)
+        {
+            // The best state the project has been in so far is kept; a round that leaves it worse is undone before the
+            // next one, so a repair loop cannot end up further from passing than it has been. A round whose own check passed
+            // is left out: an extra round it was given (the whole-project check, debugging output) puts a message in its
+            // completion, and that message is not a check output, so its failures are not a score the round can be judged by.
+            if (judged.CheckPassed || judged.Change.After is not { } after ||
+                RoundScore.Of(judged.Outcome.Signature, judged.Result.Output ?? judged.Result.Message) is not { } score)
+            {
+                _rollback = null;
+                return;
+            }
+
+            if (_best is null || !score.IsWorseThan(_best.Score))
+            {
+                _best = new StepCheckpoint(_ladder.Rung, start.Round, score, judged.Outcome.Signature.Value, judged.Outcome.Signature.Items, _lastFailure, after);
+                _rollback = null;
+                return;
+            }
+
+            StepCheckpoint best = _best;
+            RollbackNote? rollback = await _runner.RollBackAsync(At(start, model), score, judged.Outcome, best, _cancellationToken);
+            _rollback = rollback;
+            _lastFailure = rollback is null ? _lastFailure : best.Output;
         }
 
         /// <summary>
@@ -74,7 +122,7 @@ internal sealed partial class StepRunner
 
             if (improved)
             {
-                _logger.LogInformation(
+                Logger.LogInformation(
                     "Plan {PlanId} step {StepId} round {Round} left {Failing} failing, fewer than before: it does not use up the rung's rounds.",
                     _plan.Id, _step.Id, start.Round, failingNow);
             }
@@ -82,7 +130,7 @@ internal sealed partial class StepRunner
             {
                 // A round whose check hit the time limit, a crash or an open handle says little about the work: a few per attempt
                 // are not charged to the rung, so the ladder does not climb for what the environment did.
-                if (judged.StuckInfra && _chat.UnchargedRounds < _options.Harness.StuckUnchargedRoundsPerAttempt)
+                if (judged.StuckInfra && _chat.UnchargedRounds < Harness.StuckUnchargedRoundsPerAttempt)
                 {
                     _chat.UnchargedRounds++;
                 }
@@ -98,7 +146,7 @@ internal sealed partial class StepRunner
         // An independent model may rule on a test. A corrected test gives the rung its rounds back.
         private async Task RuleOnRoundAsync(RoundStart start, ModelAttemptResult model, JudgedRound judged)
         {
-            (TestRulingOutcome ruling, _plan) = await _testRulings.ArbitrateRoundAsync(_rulings, _plan, _step, start.Attempt, start.Tier, model,
+            (TestRulingOutcome ruling, _plan) = await TestRulings.ArbitrateRoundAsync(_rulings, _plan, _step, start.Attempt, start.Tier, model,
                 judged.Change.Files, judged.Result, _ladder.Rung, start.Round, _cancellationToken);
 
             if (ruling.TestCorrected)
@@ -135,9 +183,7 @@ internal sealed partial class StepRunner
                 tooSlow && !judged.Outcome.NoChange ? "the worker ran out of time on this round" : NoChangeReason(judged.Outcome), hubRung);
             if (decision.Move != RepairMove.NextRound)
             {
-                (_ladder.Rung, _ladder.RoundsInRung, _routing.ModelOverride, _chat.Over, _gaveUp, _handover) = await _runner.MoveAsync(
-                    _plan, _step, decision, _ladder.Rung, start.Attempt, start.Tier, model, _routing.ModelOverride, _routing.WorkspaceOverride, _hub,
-                    _hubAllowed, _cancellationToken);
+                await MoveAsync(start, model, decision);
                 if (_chat.Over)
                 {
                     _chat.Session = null;

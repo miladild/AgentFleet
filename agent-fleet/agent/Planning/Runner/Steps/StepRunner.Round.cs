@@ -4,37 +4,6 @@ namespace AgentFleet;
 internal sealed partial class StepRunner
 {
     /// <summary>
-    /// What a round is sent. A rewrite asks for the files whole; a conversation that goes on gets the failed check back;
-    /// a new one after earlier rounds gets a brief of them, with the packet where it fits. All empty for a first round.
-    /// </summary>
-    private (string? RepairMessage, string? Brief, bool BriefHasPacket) ComposeRoundMessage(PlanRecord plan, PlanStep step, bool rewrite,
-        IStepSession conversation, string? lastFailure, int round, RoundOutcome? lastRound, string? handover, RollbackNote? rollback,
-        string? answering)
-    {
-        if (rewrite)
-        {
-            return (RewriteMessage(plan, step, lastFailure!), null, false);
-        }
-
-        if (conversation.HasHistory)
-        {
-            string repairMessage = BuildRepairMessage(plan, step, lastFailure, round, lastRound, handover, rollback, answering);
-            if (_options.IsTestFirstTestsStep(step)) repairMessage = PlanTestsStepPrompt.Append(repairMessage, plan.Requirements);
-            return (repairMessage, null, false);
-        }
-
-        if (RepairMessages.Brief(_store.StepEventsSinceRetry(plan.Id, step.Id),
-                PlanRunnerServices.SmallWindow(_services.ContextWindowOf(answering, step.Tier)) ? RepairMessages.SmallWindowRounds : RepairMessages.BriefRounds)
-            is not { Length: > 0 } earlierRounds)
-        {
-            return (null, null, false);
-        }
-
-        string? packet = ContextPacketFor(plan, step, lastFailure, rollback, answering, fresh: true);
-        return (null, packet is null ? earlierRounds : packet + "\n" + earlierRounds, packet is not null);
-    }
-
-    /// <summary>
     /// A step whose chosen worker is replaced keeps the replacement, so a later restart goes on using it. A step with no
     /// chosen worker is left as it is.
     /// </summary>
@@ -46,35 +15,12 @@ internal sealed partial class StepRunner
         }
 
         PlanStep moved = step with { Machine = alternate };
-        _store.Update(plan.Id, current => current.WithStep(moved.Id,
+        Store.Update(plan.Id, current => current.WithStep(moved.Id,
             currentStep => currentStep with { Machine = alternate }));
-        return (_store.Get(plan.Id)!, moved);
+        return (Store.Get(plan.Id)!, moved);
     }
 
-    /// <summary>Keeps the best state of a step, or undoes a round that left it worse.</summary>
-    private async Task<(StepCheckpoint? Best, RollbackNote? Rollback, string? LastFailure)> KeepBestOrRollBackAsync(PlanRecord plan,
-        PlanStep step, int attempt, string tier, ModelAttemptResult model, int rung, int round, bool checkPassed, WorkChange change,
-        StepCompletion result, RoundOutcome outcome, StepCheckpoint? best, string? lastFailure, CancellationToken cancellationToken)
-    {
-        // The best state the project has been in so far is kept; a round that leaves it worse is undone before the
-        // next one, so a repair loop cannot end up further from passing than it has been. A round whose own check passed
-        // is left out: an extra round it was given (the whole-project check, debugging output) puts a message in its
-        // completion, and that message is not a check output, so its failures are not a score the round can be judged by.
-        if (checkPassed || change.After is not { } after || RoundScore.Of(outcome.Signature, result.Output ?? result.Message) is not { } score)
-        {
-            return (best, null, lastFailure);
-        }
-
-        if (best is null || !score.IsWorseThan(best.Score))
-        {
-            return (new StepCheckpoint(rung, round, score, outcome.Signature.Value, outcome.Signature.Items, lastFailure, after), null, lastFailure);
-        }
-
-        RollbackNote? rollback = await RollBackAsync(plan, step, attempt, tier, model, rung, round, score, outcome, best, cancellationToken);
-        return (best, rollback, rollback is null ? lastFailure : best.Output);
-    }
-
-    /// <summary>The next feedback with the note of a streak of the same infrastructure outcome, when there is one.</summary>
+    // The next feedback with the note of a streak of the same infrastructure outcome, when there is one.
     private static string? WithStuckNote(string? lastFailure, StuckDecision stuck, bool endsConversation)
     {
         if (stuck.Action == StuckAction.Note)
@@ -90,5 +36,80 @@ internal sealed partial class StepRunner
         // The sentence that says the conversation ends is left out when it does not.
         string diagnosis = endsConversation ? stuck.Note! : stuck.Note!.Replace(" " + StuckStepGuard.StopSentence, string.Empty, StringComparison.Ordinal);
         return $"{diagnosis}\n\n{lastFailure}";
+    }
+
+    private sealed partial class StepRun
+    {
+        /// <summary>
+        /// What a round is sent. A rewrite asks for the files whole; a conversation that goes on gets the failed check back;
+        /// a new one after earlier rounds gets a brief of them, with the packet where it fits. All empty for a first round.
+        /// </summary>
+        private (string? RepairMessage, string? Brief, bool BriefHasPacket) ComposeRoundMessage(bool rewrite, int round, string? answering)
+        {
+            if (rewrite)
+            {
+                return (_runner.RewriteMessage(_plan, _step, _lastFailure!), null, false);
+            }
+
+            if (Conversation.HasHistory)
+            {
+                string repairMessage = BuildRepairMessage(round, answering);
+                if (Options.IsTestFirstTestsStep(_step)) repairMessage = PlanTestsStepPrompt.Append(repairMessage, _plan.Requirements);
+                return (repairMessage, null, false);
+            }
+
+            if (RepairMessages.Brief(Store.StepEventsSinceRetry(_plan.Id, _step.Id),
+                    PlanRunnerServices.SmallWindow(Services.ContextWindowOf(answering, _step.Tier)) ? RepairMessages.SmallWindowRounds : RepairMessages.BriefRounds)
+                is not { Length: > 0 } earlierRounds)
+            {
+                return (null, null, false);
+            }
+
+            string? packet = ContextPacketFor(answering, fresh: true);
+            return (null, packet is null ? earlierRounds : packet + "\n" + earlierRounds, packet is not null);
+        }
+
+        // The message that tells a conversation which check failed, with the tried lines, the rollback note and the packet where it fits.
+        private string BuildRepairMessage(int round, string? node)
+        {
+            IReadOnlyList<string> current = _lastRound is not null
+                ? _lastRound.Signature.Items
+                : PlanFailure.FailureSignature(_lastFailure).Items;
+            IReadOnlyList<string> previous = _lastRound is null ? [] : RepairMessages.FailingNames(_lastRound.PreviousSignature);
+            return RepairMessages.Build(_plan, _step, _lastFailure ?? string.Empty, round, previous, current, _lastRound?.SameAsPrevious ?? false,
+                _lastRound is { FilesKnown: true } ? _lastRound.ChangedFiles : null, _handover, _rollback,
+                ContextPacketFor(node));
+        }
+
+        // The packet for a repair round (null when it is switched off, or the project folder or the check's output is not there to read).
+        // A fresh conversation's first message already holds the step's text, and its brief tells the earlier rounds, so its packet
+        // leaves both out. A small window gets no packet at all: the first message and the newest follow-up are never shortened,
+        // and with copies of the files in them nothing else fitted; what failed is said without it and the files are a tool call away.
+        private string? ContextPacketFor(string? node, bool fresh = false)
+        {
+            if (!Harness.EnableContextPacket || string.IsNullOrWhiteSpace(_lastFailure) || string.IsNullOrWhiteSpace(_plan.WorkingDirectory))
+            {
+                return null;
+            }
+
+            int? window = Services.ContextWindowOf(node, _step.Tier);
+            if (PlanRunnerServices.SmallWindow(window))
+            {
+                return null;
+            }
+
+            try
+            {
+                return RepairPacket.Build(_plan, _step, _lastFailure, Baselines.FilesAtStart(_plan, _step) ?? new HashSet<string>(),
+                    Baselines.ContentAtStart(_plan, _step) ?? new Dictionary<string, string>(), Harness.EnableRevertNotes ? _rollback : null,
+                    fresh ? [] : RepairMessages.TriedLines(Store.StepEventsSinceRetry(_plan.Id, _step.Id)),
+                    MachineProfile.PacketTokenBudget(window, Harness.MaxPacketTokens), showStep: !fresh);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                Logger.LogWarning(exception, "Plan {PlanId} step {StepId}: the repair packet could not be read; the round goes on without it.", _plan.Id, _step.Id);
+                return null;
+            }
+        }
     }
 }

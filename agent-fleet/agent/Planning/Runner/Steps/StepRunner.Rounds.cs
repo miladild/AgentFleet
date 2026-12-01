@@ -1,6 +1,7 @@
 namespace AgentFleet;
 
-// Repair rounds: the ladder a stuck step climbs, rolling back a worse round and the message for the next one.
+// Repair rounds: the hub's availability, rolling back a worse round, and the time a round is allowed. The ladder's moves are in
+// StepRunner.Ladder.cs and the messages of a round in StepRunner.Round.cs.
 internal sealed partial class StepRunner
 {
     // The attempt was counted when its model call began. A first message that failed before any verdict never started a
@@ -12,7 +13,7 @@ internal sealed partial class StepRunner
             return;
         }
 
-        _store.Update(planId, current => current.WithStep(stepId, currentStep => currentStep with
+        Store.Update(planId, current => current.WithStep(stepId, currentStep => currentStep with
         {
             Attempts = Math.Min(currentStep.Attempts, attempt - 1)
         }));
@@ -33,19 +34,19 @@ internal sealed partial class StepRunner
 
         // Without routing information the tier tells: a heavy step on the hub's own tier already runs there.
         return modelNode is not null ||
-               !string.Equals(_services.Fleet?.Nodes.SingleOrDefault(node => node.Fallback)?.Tier, step.Tier, StringComparison.OrdinalIgnoreCase);
+               !string.Equals(Services.Fleet?.Nodes.SingleOrDefault(node => node.Fallback)?.Tier, step.Tier, StringComparison.OrdinalIgnoreCase);
     }
 
     private async Task<bool> HubReadyAsync(string hub, CancellationToken cancellationToken)
     {
-        if (_services.Health is null)
+        if (Health is null)
         {
             return false;
         }
 
         try
         {
-            return (await _services.Health.GetNodeAsync(hub, cancellationToken, forceProbe: true, forceInferenceProbe: true)).Ready;
+            return (await Health.GetNodeAsync(hub, cancellationToken, forceProbe: true, forceInferenceProbe: true)).Ready;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -53,161 +54,25 @@ internal sealed partial class StepRunner
         }
         catch (Exception exception)
         {
-            _logger.LogWarning(exception, "Could not check hub model {Machine} before climbing the repair ladder.", hub);
+            Logger.LogWarning(exception, "Could not check hub model {Machine} before climbing the repair ladder.", hub);
             return false;
-        }
-    }
-
-    /// <summary>
-    /// Acts on a ladder decision that is not "another round": climbs to rung 2 (the same conversation on the hub) or rung 3
-    /// (a fresh conversation), or gives up. The hub is only used when recovery scope and Hub mode allow it and its inference
-    /// answers right now; otherwise rung 3 is a fresh conversation on the workers, and the reason says so.
-    /// </summary>
-    private async Task<(int Rung, int RoundsInRung, string? ModelOverride, bool ConversationOver, bool GaveUp, string? Handover)> MoveAsync(
-        PlanRecord plan,
-        PlanStep step,
-        RepairDecision decision,
-        int rung,
-        int attempt,
-        string tier,
-        ModelAttemptResult model,
-        string? modelOverride,
-        string? workspaceOverride,
-        string? hub,
-        bool hubAllowed,
-        CancellationToken cancellationToken)
-    {
-        if (decision.Move == RepairMove.GiveUp)
-        {
-            return (rung, 0, modelOverride, true, true, null);
-        }
-
-        if (decision.Move == RepairMove.ContinueOnHub && !await HubReadyAsync(hub!, cancellationToken))
-        {
-            decision = new RepairDecision(RepairMove.FreshConversation, RepairLadder.FreshRung,
-                $"{decision.Why}; the hub did not answer a probe, so this stays on the workers");
-        }
-
-        string? newOverride = await ClimbAsync(plan, step, decision, rung, attempt, tier, modelOverride, workspaceOverride ?? model.Machine, model.ModelNode, hub, hubAllowed, cancellationToken);
-        string? handover = decision.Move == RepairMove.ContinueOnHub
-            ? "A more capable model (the hub) has taken over this conversation because the earlier rounds did not get the check passing. Find the root cause first, then fix it."
-            : null;
-        return (decision.ToRung, 0, newOverride, decision.Move == RepairMove.FreshConversation, false, handover);
-    }
-
-    // Writes the climb into the run log and returns the model machine the new rung uses.
-    private async Task<string?> ClimbAsync(
-        PlanRecord plan,
-        PlanStep step,
-        RepairDecision decision,
-        int fromRung,
-        int attempt,
-        string tier,
-        string? modelOverride,
-        string? workspace,
-        string? currentModel,
-        string? hub,
-        bool hubAllowed,
-        CancellationToken cancellationToken)
-    {
-        string? target = modelOverride;
-        if (decision.Move == RepairMove.ContinueOnHub)
-        {
-            target = hub;
-        }
-        else if (decision.Move == RepairMove.FreshConversation)
-        {
-            // Rung 3 uses the hub when the plan allows it and it answers; otherwise whatever machine routing gives.
-            bool onHub = string.Equals(modelOverride, hub, StringComparison.OrdinalIgnoreCase) && modelOverride is not null;
-            if (hubAllowed && hub is not null && (onHub || await HubReadyAsync(hub, cancellationToken)))
-            {
-                target = hub;
-            }
-            else if (onHub)
-            {
-                target = null;
-            }
-        }
-
-        string where = target ?? currentModel ?? "the machine routing picks";
-        string detail = $"Climbing from rung {fromRung} ({RepairLadder.Name(fromRung)}) to rung {decision.ToRung} ({RepairLadder.Name(decision.ToRung)}) on {where}: {decision.Why}.";
-        if (hub is not null && _services.HubModeDeclineReason(plan, step) is { } modeReason)
-            detail += $" {modeReason}";
-        _logger.LogInformation("Plan {PlanId} step {StepId}: {Detail}", plan.Id, step.Id, detail);
-        _store.AddEvent(plan.Id,
-            RunEvents.ForStep(step.Id, attempt, tier, RunEventKind.RungChanged, detail)
-                with { Node = target, ModelNode = target, WorkspaceNode = workspace, Rung = decision.ToRung });
-        return target;
-    }
-
-    private string BuildRepairMessage(PlanRecord plan, PlanStep step, string? failure, int round, RoundOutcome? last, string? handover,
-        RollbackNote? rollback = null, string? node = null)
-    {
-        IReadOnlyList<string> current = last is not null
-            ? last.Signature.Items
-            : PlanFailure.FailureSignature(failure).Items;
-        IReadOnlyList<string> previous = last is null ? [] : RepairMessages.FailingNames(last.PreviousSignature);
-        return RepairMessages.Build(plan, step, failure ?? string.Empty, round, previous, current, last?.SameAsPrevious ?? false,
-            last is { FilesKnown: true } ? last.ChangedFiles : null, handover, rollback,
-            ContextPacketFor(plan, step, failure, rollback, node));
-    }
-
-    // The packet for a repair round (null when it is switched off, or the project folder or the check's output is not there to read).
-    // A fresh conversation's first message already holds the step's text, and its brief tells the earlier rounds, so its packet
-    // leaves both out. A small window gets no packet at all: the first message and the newest follow-up are never shortened,
-    // and with copies of the files in them nothing else fitted; what failed is said without it and the files are a tool call away.
-    private string? ContextPacketFor(PlanRecord plan, PlanStep step, string? failure, RollbackNote? rollback, string? node,
-        bool fresh = false)
-    {
-        if (!_options.Harness.EnableContextPacket || string.IsNullOrWhiteSpace(failure) || string.IsNullOrWhiteSpace(plan.WorkingDirectory))
-        {
-            return null;
-        }
-
-        int? window = _services.ContextWindowOf(node, step.Tier);
-        if (PlanRunnerServices.SmallWindow(window))
-        {
-            return null;
-        }
-
-        try
-        {
-            return RepairPacket.Build(plan, step, failure, _baselines.FilesAtStart(plan, step) ?? new HashSet<string>(),
-                _baselines.ContentAtStart(plan, step) ?? new Dictionary<string, string>(), _options.Harness.EnableRevertNotes ? rollback : null,
-                fresh ? [] : RepairMessages.TriedLines(_store.StepEventsSinceRetry(plan.Id, step.Id)),
-                MachineProfile.PacketTokenBudget(window, _options.Harness.MaxPacketTokens), showStep: !fresh);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            _logger.LogWarning(exception, "Plan {PlanId} step {StepId}: the repair packet could not be read; the round goes on without it.", plan.Id, step.Id);
-            return null;
         }
     }
 
     // Puts the project back to the best round's files after a round that left it worse, and writes that into the run log.
     // Null when the files could not be put back (the log then says why); the step goes on from the files as they are.
-    private async Task<RollbackNote?> RollBackAsync(
-        PlanRecord plan,
-        PlanStep step,
-        int attempt,
-        string tier,
-        ModelAttemptResult model,
-        int rung,
-        int round,
-        RoundScore worse,
-        RoundOutcome outcome,
-        StepCheckpoint best,
+    private async Task<RollbackNote?> RollBackAsync(RoundAt at, RoundScore worse, RoundOutcome outcome, StepCheckpoint best,
         CancellationToken cancellationToken)
     {
-        PlanTools.WorkRestore restored = await _tools.RestoreToSnapshotAsync(plan, best.Snapshot, cancellationToken);
+        PlanTools.WorkRestore restored = await Tools.RestoreToSnapshotAsync(at.Plan, best.Snapshot, cancellationToken);
         if (restored.Refusal is not null)
         {
-            _logger.LogWarning("Plan {PlanId} step {StepId}: round {Round} left the step worse but could not be undone: {Reason}.",
-                plan.Id, step.Id, round, restored.Refusal);
-            StepEventScope refusedAt = StepEventScope.Of(plan, step, attempt, tier, model, rung, round);
-            _store.AddEvent(refusedAt.PlanId, refusedAt.Event(RunEventKind.RoundRolledBack,
-                    $"Round {round} left {worse.Describe()}, worse than round {best.Round}'s {best.Score.Describe()}, but it could not be undone ({restored.Refusal}). The step goes on from the files as they are.")
-                with { Node = model.ModelNode, FailureClass = "Refused" });
+            Logger.LogWarning("Plan {PlanId} step {StepId}: round {Round} left the step worse but could not be undone: {Reason}.",
+                at.Plan.Id, at.Step.Id, at.Round, restored.Refusal);
+            StepEventScope refusedAt = at.Scope;
+            Store.AddEvent(refusedAt.PlanId, refusedAt.Event(RunEventKind.RoundRolledBack,
+                    $"Round {at.Round} left {worse.Describe()}, worse than round {best.Round}'s {best.Score.Describe()}, but it could not be undone ({restored.Refusal}). The step goes on from the files as they are.")
+                with { Node = at.Model.ModelNode, FailureClass = "Refused" });
             return null;
         }
 
@@ -216,21 +81,21 @@ internal sealed partial class StepRunner
             ? string.Empty
             : $" {restored.Left.Count} changed file(s) could not be put back: {string.Join(", ", restored.Left.Take(5))}.";
         string files = restored.Restored.Count == 0 ? "nothing needed putting back" : string.Join(", ", restored.Restored.Take(8)) + (restored.Restored.Count > 8 ? ", ..." : string.Empty);
-        string detail = $"Round {round} (rung {rung}) left {worse.Describe()} where round {best.Round} had {best.Score.Describe()}, so it was undone: " +
+        string detail = $"Round {at.Round} (rung {at.Rung}) left {worse.Describe()} where round {best.Round} had {best.Score.Describe()}, so it was undone: " +
                         $"{files}, as they were after round {best.Round}.{left}";
-        _logger.LogInformation("Plan {PlanId} step {StepId}: {Detail}", plan.Id, step.Id, detail);
-        StepEventScope rolledBackAt = StepEventScope.Of(plan, step, attempt, tier, model, rung, round);
-        _store.AddEvent(rolledBackAt.PlanId, rolledBackAt.Event(RunEventKind.RoundRolledBack, detail)
+        Logger.LogInformation("Plan {PlanId} step {StepId}: {Detail}", at.Plan.Id, at.Step.Id, detail);
+        StepEventScope rolledBackAt = at.Scope;
+        Store.AddEvent(rolledBackAt.PlanId, rolledBackAt.Event(RunEventKind.RoundRolledBack, detail)
             with
             {
-                Node = model.ModelNode,
+                Node = at.Model.ModelNode,
                 FailureClass = "RolledBack",
                 FailureSignature = best.Signature,
                 FailureSignatureSize = best.Score.Failures,
                 FilesChanged = restored.Restored.Count,
                 ChangedFiles = restored.Restored,
             });
-        return new RollbackNote(round, worse, best.Round, best.Score, newFailures, restored.Restored);
+        return new RollbackNote(at.Round, worse, best.Round, best.Score, newFailures, restored.Restored);
     }
 
     private static string NoChangeReason(RoundOutcome outcome)
@@ -244,16 +109,16 @@ internal sealed partial class StepRunner
     private CallLimit? LimitFor(PlanRecord plan, TimeSpan worked)
     {
         CallLimit? limit = null;
-        TimeSpan left = _options.StepClock - worked;
-        if (left < _options.AttemptTimeout)
+        TimeSpan left = Options.StepClock - worked;
+        if (left < Options.AttemptTimeout)
         {
             limit = new CallLimit(left, "the step's working time ran out");
         }
 
         if (plan.RunDeadlineUtc is { } deadline)
         {
-            TimeSpan untilDeadline = deadline - _clock.UtcNow();
-            if (untilDeadline < (limit?.Duration ?? _options.AttemptTimeout))
+            TimeSpan untilDeadline = deadline - Clock.UtcNow();
+            if (untilDeadline < (limit?.Duration ?? Options.AttemptTimeout))
             {
                 limit = new CallLimit(untilDeadline, "the plan's run deadline arrived");
             }

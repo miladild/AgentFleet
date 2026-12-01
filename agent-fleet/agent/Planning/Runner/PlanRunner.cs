@@ -284,8 +284,8 @@ internal sealed partial class PlanRunner
         cancellationToken.ThrowIfCancellationRequested();
 
         // A step the user retried while the run went on starts from what the log says went wrong, as one retried at approval does.
-        if (await _stepRunner.RunAsync(current, step, cancellationToken, firstAttempt: step.Attempts + 1,
-                previousFailure: LastStepFailures.Read(current).GetValueOrDefault(step.Id)) ||
+        if (await _stepRunner.RunAsync(current, step, cancellationToken,
+                new StepStart(FirstAttempt: step.Attempts + 1, PreviousFailure: LastStepFailures.Read(current).GetValueOrDefault(step.Id))) ||
             _store.Get(planId)!.Status != PlanStatus.Blocked)
         {
             return true;

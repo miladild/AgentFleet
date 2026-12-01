@@ -11,17 +11,16 @@ internal sealed partial class StepRunner
     private static readonly TimeSpan ReviewTimeLimit = TimeSpan.FromMinutes(8);
 
     /// <returns>The reviewer's findings when it rejected the step; null when the step may be accepted.</returns>
-    private async Task<string?> ReviewAcceptedStepAsync(
-        PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model, IReadOnlyList<string> changedFiles,
-        int rung, int round, CancellationToken cancellationToken)
+    private async Task<string?> ReviewAcceptedStepAsync(RoundAt at, IReadOnlyList<string> changedFiles, CancellationToken cancellationToken)
     {
-        PlanRecord latest = _store.Get(plan.Id) ?? plan;
+        PlanStep step = at.Step;
+        PlanRecord latest = Store.Get(at.Plan.Id) ?? at.Plan;
         if (!PlanSecondOpinion.IsOn(latest, step) || step.Files.Count == 0)
         {
             return null;
         }
 
-        var notes = new ReviewNotes(_store, StepEventScope.For(plan, step, attempt, tier, null, null, rung, round));
+        var notes = new ReviewNotes(Store, StepEventScope.For(at.Plan, step, at.Attempt, at.Tier, null, null, at.Rung, at.Round));
         List<(string Path, string Content)> files = IndependentReviewers.ReadFilesToReview(latest, step, changedFiles);
         if (files.Count == 0)
         {
@@ -29,8 +28,8 @@ internal sealed partial class StepRunner
             return null;
         }
 
-        notes.HubReason = HubDeclineReason(latest, step, model);
-        (string reviewerTier, string? reviewer, string? unavailable) = _reviewers.ChooseReviewer(latest, step, model);
+        notes.HubReason = HubDeclineReason(latest, step, at.Model);
+        (string reviewerTier, string? reviewer, string? unavailable) = Reviewers.ChooseReviewer(latest, step, at.Model);
         if (reviewer is null)
         {
             notes.Add($"No independent reviewer is available ({unavailable}); the step is accepted on its check.", "Skipped");
@@ -45,16 +44,16 @@ internal sealed partial class StepRunner
     // The reason the hub declines to review a step whose author was another machine, when the step may be rescued on the hub; null otherwise.
     private string? HubDeclineReason(PlanRecord latest, PlanStep step, ModelAttemptResult model)
     {
-        string? hub = _services.Fleet?.Nodes.SingleOrDefault(node => !node.Vision && node.Fallback)?.Name;
+        string? hub = Services.Fleet?.Nodes.SingleOrDefault(node => !node.Vision && node.Fallback)?.Name;
         string? author = model.ModelNode ?? model.Machine;
         bool authoredElsewhere = hub is not null && !string.Equals(author, hub, StringComparison.OrdinalIgnoreCase);
-        return authoredElsewhere && PlanRecoveryScope.AllowsHubRescue(latest, step) ? _services.HubModeDeclineReason(latest, step) : null;
+        return authoredElsewhere && PlanRecoveryScope.AllowsHubRescue(latest, step) ? Services.HubModeDeclineReason(latest, step) : null;
     }
 
     // The reviewer's reply, or null when it could not answer in time or at all. The failure is logged and noted, and the step is accepted on its check.
     private async Task<StepAgentReply?> AskReviewerAsync(ReviewerCall call, string prompt, CancellationToken cancellationToken)
     {
-        IStepSession session = _agent.OpenSession(PlanRunnerToolPolicy.StepReviewRole);
+        IStepSession session = Agent.OpenSession(PlanRunnerToolPolicy.StepReviewRole);
         try
         {
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -67,7 +66,7 @@ internal sealed partial class StepRunner
             string detail = exception is OperationCanceledException
                 ? $"The reviewer ({call.Reviewer}) did not answer within {MachineAssignment.Duration(ReviewTimeLimit)}; the step is accepted on its check."
                 : $"The reviewer ({call.Reviewer}) could not be reached: {exception.Message} The step is accepted on its check.";
-            _logger.LogWarning(exception, "Plan {PlanId} step {StepId}: the step review failed.", call.Plan.Id, call.Step.Id);
+            Logger.LogWarning(exception, "Plan {PlanId} step {StepId}: the step review failed.", call.Plan.Id, call.Step.Id);
             call.Notes.Add(detail, "Unavailable", call.Reviewer);
             return null;
         }

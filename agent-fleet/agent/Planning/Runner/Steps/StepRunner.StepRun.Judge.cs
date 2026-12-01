@@ -18,9 +18,9 @@ internal sealed partial class StepRunner
             _routing.FailedModels.Clear();
             _routing.FailedWorkspaces.Clear();
             List<string> restoredNow = [];
-            bool isFinalValidation = !_options.IsTestFirstTestsStep(_step) && _step.Id == _plan.Steps.Max(candidate => candidate.Id);
+            bool isFinalValidation = !Options.IsTestFirstTestsStep(_step) && _step.Id == _plan.Steps.Max(candidate => candidate.Id);
             var round = new RepairRound(new StepAttemptSite(_plan, _step, start.Attempt, start.Tier, model), _ladder.Rung, start.Round, isFinalValidation);
-            CheckedRound checkedRound = await _checks.CheckRoundAsync(round, restoredNow, _cancellationToken);
+            CheckedRound checkedRound = await Checks.CheckRoundAsync(round, restoredNow, _cancellationToken);
             (_plan, _step) = (checkedRound.Plan, checkedRound.Step);
             return new RoundCheck(checkedRound, isFinalValidation, restoredNow);
         }
@@ -31,19 +31,18 @@ internal sealed partial class StepRunner
         /// </summary>
         private async Task<JudgedRound> JudgeRoundAsync(RoundStart start, ModelAttemptResult model, RoundCheck check)
         {
-            WorkChange change = await _tools.ChangedFilesSinceAsync(_plan, model.WorkBefore, _cancellationToken);
+            WorkChange change = await Tools.ChangedFilesSinceAsync(_plan, model.WorkBefore, _cancellationToken);
             List<string> frozenNow = [];
             StepCompletion result = await DecideCheckResultAsync(start, model, check, change, frozenNow);
             bool checkPassed = result.Done;
-            (result, bool chargedSendBack) = await _acceptance.ApplyAcceptanceRulesAsync(_plan, _step, start.Attempt, start.Tier, model, _ladder.Rung,
+            (result, bool chargedSendBack) = await Acceptance.ApplyAcceptanceRulesAsync(_plan, _step, start.Attempt, start.Tier, model, _ladder.Rung,
                 start.Round, check.IsFinal, change.Files, check.Checked.FinalCheck, result, _cancellationToken);
 
             bool extraRound = checkPassed && !result.Done && !chargedSendBack;
 
             // A check that passes is not yet a step that is done: a model that did not write the code reads it against the step.
-            string? findings = !_options.IsTestFirstTestsStep(_step) && result.Done
-                ? await _runner.ReviewAcceptedStepAsync(_plan, _step, start.Attempt, start.Tier, model, change.Files, _ladder.Rung, start.Round,
-                    _cancellationToken)
+            string? findings = !Options.IsTestFirstTestsStep(_step) && result.Done
+                ? await _runner.ReviewAcceptedStepAsync(At(start, model), change.Files, _cancellationToken)
                 : null;
             _lastReviewFailed = findings is not null;
             if (findings is not null)
@@ -52,12 +51,12 @@ internal sealed partial class StepRunner
                 result = new StepCompletion(false, rejected, rejected, result.Restored);
             }
 
-            _frozenTests.RecordFrozenTests(new RepairRound(new StepAttemptSite(_plan, _step, start.Attempt, start.Tier, model), _ladder.Rung, start.Round,
+            FrozenTests.RecordFrozenTests(new RepairRound(new StepAttemptSite(_plan, _step, start.Attempt, start.Tier, model), _ladder.Rung, start.Round,
                 check.IsFinal), frozenNow, check.RestoredNow);
-            long? verification = _contexts.CheckResult(_plan, _step, start.Attempt, result, model.ModelNode);
-            TimeSpan roundTime = _clock.UtcNow() - start.StartedAt;
+            long? verification = Contexts.CheckResult(_plan, _step, start.Attempt, result, model.ModelNode);
+            TimeSpan roundTime = Clock.UtcNow() - start.StartedAt;
             _worked += roundTime;
-            RoundOutcome outcome = await _rounds.RecordClassifiedAsync(_plan, _step, start.Attempt, model,
+            RoundOutcome outcome = await Rounds.RecordClassifiedAsync(_plan, _step, start.Attempt, model,
                 new RoundReport(result.Output ?? result.Message, result.Done, change.Files,
                     new RoundPosition(_ladder.Rung, start.Round, (int)Math.Ceiling(roundTime.TotalSeconds))));
 
@@ -74,21 +73,21 @@ internal sealed partial class StepRunner
         {
             CheckedRound checkedRound = check.Checked;
             StepCompletion result = checkedRound.Result;
-            if (_options.IsTestFirstTestsStep(_step))
+            if (Options.IsTestFirstTestsStep(_step))
             {
-                PlanTools.WorkSnapshot? baseline = _baselines.WorkSnapshotAt(_plan, _step);
-                WorkChange total = await _tools.ChangedFilesSinceAsync(_plan, baseline, _cancellationToken);
+                PlanTools.WorkSnapshot? baseline = Baselines.WorkSnapshotAt(_plan, _step);
+                WorkChange total = await Tools.ChangedFilesSinceAsync(_plan, baseline, _cancellationToken);
                 bool known = baseline is not null && total.After is not null && baseline.Uncaptured.Count == 0 &&
                     total.After.Uncaptured.Count == 0 && baseline.Head == total.After.Head;
                 IReadOnlyList<string>? accepted = known ? total.Files : null;
-                result = _frozenTests.DecideTestsStep(new RepairRound(new StepAttemptSite(_plan, _step, start.Attempt, start.Tier, model), _ladder.Rung,
+                result = FrozenTests.DecideTestsStep(new RepairRound(new StepAttemptSite(_plan, _step, start.Attempt, start.Tier, model), _ladder.Rung,
                     start.Round, check.IsFinal), result, accepted);
-                if (result.Done && accepted is not null) _frozenTests.FreezeAcceptedTests(_plan, _step, accepted, frozenNow);
+                if (result.Done && accepted is not null) FrozenTests.FreezeAcceptedTests(_plan, _step, accepted, frozenNow);
             }
 
             // A check that passes although the step changed nothing it names cannot show that the step's work is done.
-            _lastUnverified = !_options.IsTestFirstTestsStep(_step) && result.Done
-                ? _unverified.Reason(new StepAttemptSite(_plan, _step, start.Attempt, start.Tier, model), change.Files, check.IsFinal,
+            _lastUnverified = !Options.IsTestFirstTestsStep(_step) && result.Done
+                ? Unverified.Reason(new StepAttemptSite(_plan, _step, start.Attempt, start.Tier, model), change.Files, check.IsFinal,
                     result.Output ?? result.Message)
                 : null;
             if (_lastUnverified is not null)
@@ -97,7 +96,7 @@ internal sealed partial class StepRunner
                 result = new StepCompletion(false, unverified, unverified, result.Restored);
             }
 
-            if (result.Done && _lastUnverified is null && _options.FailFirst == FailFirstMode.Enforce && checkedRound.FailFirst?.Outcome == "passed-before")
+            if (result.Done && _lastUnverified is null && Options.FailFirst == FailFirstMode.Enforce && checkedRound.FailFirst?.Outcome == "passed-before")
             {
                 const string feedback = "Your tests also pass on the code as it was before this step, so they do not test your change. Add tests for what this step must make true; they must fail without your change.";
                 result = new StepCompletion(false, feedback, feedback, result.Restored);
@@ -111,16 +110,36 @@ internal sealed partial class StepRunner
         {
             StuckDecision stuck = default;
             bool stuckInfra = false;
-            if (_options.Harness.StuckGuardEnabled)
+            if (Harness.StuckGuardEnabled)
             {
                 StepCompletion given = check.Checked.CheckResult ?? result;
                 OutcomeClass checkClass = CheckOutcomeClass(given, check.Checked.TimedOut, textMayTellTimeLimit: true);
                 stuckInfra = OutcomeClassifier.IsInfra(checkClass);
-                stuck = _stuckLog.Observe(StepEventScope.For(_plan, _step, start.Attempt, start.Tier, model.ModelNode, model.Machine, _ladder.Rung, start.Round),
+                stuck = StuckLog.Observe(StepEventScope.For(_plan, _step, start.Attempt, start.Tier, model.ModelNode, model.Machine, _ladder.Rung, start.Round),
                     OutcomeClassifier.TestRunFamily, checkClass, given.Output ?? given.Message, "the check");
             }
 
             return (stuck, stuckInfra);
+        }
+
+        // Marks the step done and writes down the check that passed.
+        private void RecordPassedStep(RoundStart start, ModelAttemptResult model, JudgedRound judged)
+        {
+            StepCompletion result = judged.Result;
+            Tools.CommitStepDone(_plan.Id, _step.Id, RunText.Summarize(model.Summary));
+            StepEventScope passedAt = StepEventScope.Of(_plan, _step, start.Attempt, start.Tier, model, _ladder.Rung, start.Round);
+            Store.AddEvent(passedAt.PlanId, passedAt.Event(RunEventKind.CheckPassed,
+                    Options.IsTestFirstTestsStep(_step) ? $"`{_step.Verify}` failed on the new tests as required." : judged.Check.IsFinal ? $"Final validation passed: `{_step.Verify}`." : $"`{_step.Verify}` passed.")
+                with { OutcomeClass = CheckOutcomeName(result, judged.Check.Checked.TimedOut), Seconds = judged.Check.Checked.Seconds });
+            if (judged.Check.IsFinal)
+            {
+                Store.AddEvent(passedAt.PlanId, passedAt.Event(RunEventKind.FinalValidationPassed, $"`{_step.Verify}` passed on the final synced checkout."));
+            }
+            Store.AddEvent(_plan.Id,
+                RunEvents.ForStep(_step.Id, start.Attempt, start.Tier, RunEventKind.StepDone, StartingState.StepDoneDetail(_plan, _step, start.Attempt, result.Restored)));
+            Contexts.StepDone(_plan, _step, judged.Verification, model.ModelNode ?? model.Machine);
+            // After the step-done note: the note reads the stray files from the starting state.
+            Baselines.Forget(_plan.Id, _step.Id);
         }
     }
 }
