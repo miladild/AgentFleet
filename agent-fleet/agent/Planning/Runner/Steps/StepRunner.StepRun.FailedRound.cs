@@ -146,8 +146,8 @@ internal sealed partial class StepRunner
         // An independent model may rule on a test. A corrected test gives the rung its rounds back.
         private async Task RuleOnRoundAsync(RoundStart start, ModelAttemptResult model, JudgedRound judged)
         {
-            (TestRulingOutcome ruling, _plan) = await TestRulings.ArbitrateRoundAsync(_rulings, _plan, _step, start.Attempt, start.Tier, model,
-                judged.Change.Files, judged.Result, _ladder.Rung, start.Round, _cancellationToken);
+            var round = new LadderRound(new StepAttemptSite(_plan, _step, start.Attempt, start.Tier, model), _ladder.Rung, start.Round);
+            (TestRulingOutcome ruling, _plan) = await TestRulings.ArbitrateRoundAsync(_rulings, round, judged.Change.Files, judged.Result, _cancellationToken);
 
             if (ruling.TestCorrected)
             {

@@ -41,7 +41,7 @@ internal sealed record PlanRunnerParts(
         var startingState = new StepStartingState(store, tools, logger, options, clock, baselines, acceptance);
         var reviewers = new IndependentReviewers(services);
         var typecheck = new TypecheckAdvisor(store, tools, logger);
-        var testRulings = new TestRulingCoordinator(store, tools, core.Agent, logger, options, services, baselines, reviewers);
+        var testRulings = new TestRulingCoordinator(core, baselines, reviewers);
         var frozenTests = new FrozenTestKeeper(store, tools, logger, options);
         var rounds = new RoundRecorder(store, services.Fleet);
         var unverified = new UnverifiedPass(store);

@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json;
 
 namespace AgentFleet;
@@ -9,22 +8,16 @@ internal sealed partial class TestRulingCoordinator
     {
         RulingRound latest = round with { Plan = _store.Get(round.Plan.Id) ?? round.Plan };
         IReadOnlyList<TestFileText> frozen = ReadFrozenTestFiles(latest.Plan);
-        PlanRunEvent[] earlierRulings = _store.StepEventsSinceRetry(latest.Plan.Id, latest.Step.Id)
-            .Where(runEvent => runEvent.Kind == RunEventKind.TestRuling).ToArray();
-        int rulingsMade = earlierRulings.Count(runEvent => runEvent.FailureClass is TestWrongClass or CodeWrongClass) +
-            (CarriedRulingNote(_store, latest.Plan.Id, latest.Step.Id) is not null && !earlierRulings.Any(runEvent => runEvent.FailureClass is CodeWrongClass) ? 1 : 0);
         TestDisputeCall? dispute = latest.Model.Dispute;
-        int unresolvedAsks = earlierRulings.Count(runEvent => runEvent.FailureClass is NoVerdictClass or RefusedClass);
-        var state = new TestDisputeState(_options.TestFirst == TestFirstMode.On, !_options.IsTestFirstTestsStep(latest.Step),
-            latest.Plan.FrozenTests is { Count: > 0 }, dispute is not null, rulingsMade, unresolvedAsks);
-        TestRulingDue due = TestDispute.Evaluate(state, latest.CheckOutput, frozen);
-        if (dispute is null || !due.Due)
+        TestRulingDue due = DisputeDue(latest, frozen);
+        if (dispute is null)
         {
-            if (dispute is not null)
-            {
-                RecordRuling(latest.At, "NotDue", $"The disputed test was not ruled on: {due.Reason}.");
-            }
+            return NoRuling;
+        }
 
+        if (!due.Due)
+        {
+            RecordRuling(latest.At, "NotDue", $"The disputed test was not ruled on: {due.Reason}.");
             return NoRuling;
         }
 
@@ -37,17 +30,28 @@ internal sealed partial class TestRulingCoordinator
 
         IReadOnlyList<string> items = TestDispute.FailingItems(latest.CheckOutput);
         IReadOnlyList<TestFileText> holding = TestDispute.Holding(frozen, items);
-        // The file under dispute, when there is exactly one: a lone fenced block in the reply is taken as its text.
-        string? onlyPath = holding.Count == 1 ? holding[0].Path : null;
         var parts = new TestRulingParts(latest.Plan, latest.Step, holding, latest.CheckOutput, dispute.Reason, FilesShownToRuler(latest, []));
         string prompt = TestRuling.BuildPrompt(parts, maxCharacters: RulerProfile(ruler).RulerPromptCharacters);
-        RulerAsk ask = new(ruler, reviewerTier, prompt, onlyPath);
+        RulerAsk ask = new(ruler, reviewerTier, prompt, LoneTestPath(holding));
         if (await AskRulerAsync(latest, ask, "Plan {PlanId} step {StepId}: the test ruling failed.", cancellationToken) is not { } answer)
         {
             return NoRuling;
         }
 
         return JudgeDispute(new RulerVerdict(latest, ruler, answer.Verdict, items), frozen, answer);
+    }
+
+    // Whether a disputed frozen test is due for a ruling. The rulings and unresolved asks already made in this step count against it.
+    private TestRulingDue DisputeDue(RulingRound latest, IReadOnlyList<TestFileText> frozen)
+    {
+        PlanRunEvent[] earlierRulings = _store.StepEventsSinceRetry(latest.Plan.Id, latest.Step.Id)
+            .Where(runEvent => runEvent.Kind == RunEventKind.TestRuling).ToArray();
+        int rulingsMade = earlierRulings.Count(runEvent => runEvent.FailureClass is TestWrongClass or CodeWrongClass) +
+            (CarriedRulingNote(_store, latest.Plan.Id, latest.Step.Id) is not null && !earlierRulings.Any(runEvent => runEvent.FailureClass is CodeWrongClass) ? 1 : 0);
+        int unresolvedAsks = earlierRulings.Count(runEvent => runEvent.FailureClass is NoVerdictClass or RefusedClass);
+        var state = new TestDisputeState(_options.TestFirst == TestFirstMode.On, !_options.IsTestFirstTestsStep(latest.Step),
+            latest.Plan.FrozenTests is { Count: > 0 }, latest.Model.Dispute is not null, rulingsMade, unresolvedAsks);
+        return TestDispute.Evaluate(state, latest.CheckOutput, frozen);
     }
 
     // The ruler's verdict on a disputed frozen test: code wrong keeps the test, test wrong applies the correction.
@@ -65,8 +69,8 @@ internal sealed partial class TestRulingCoordinator
             case TestRulingKind.TestWrong:
                 return ApplyCorrection(ruling, frozen);
             default:
-                RecordRuling(round.At, nameof(TestRulingKind.NoVerdict),
-                    $"The ruler ({ruling.Ruler}) gave no usable verdict: {answer.NoVerdictLog} Nothing changes.", ruling.Ruler);
+                RecordRuling(round.At, NoVerdictClass, $"The ruler ({ruling.Ruler}) gave no usable verdict: {answer.NoVerdictLog} Nothing changes.",
+                    ruling.Ruler);
                 return NoRuling;
         }
     }
@@ -86,8 +90,7 @@ internal sealed partial class TestRulingCoordinator
         (IReadOnlyList<FileWrite> writes, RulingStop? stop) = PlanCorrectionWrites(round.Plan, ruler, ruling.Verdict.Files, frozen);
         if (stop is not null)
         {
-            RecordRuling(round.At, stop.Verdict, stop.Detail, ruler);
-            return NoRuling;
+            return StopWith(round.At, stop, ruler);
         }
 
         if (WriteAll(writes) is { } writeFailure)
@@ -114,41 +117,6 @@ internal sealed partial class TestRulingCoordinator
             true);
     }
 
-    // Reads each file the correction names and plans its write. A file outside the project, or one that changed while the ruler was working, stops the correction.
-    private static (IReadOnlyList<FileWrite> Writes, RulingStop? Stop) PlanCorrectionWrites(PlanRecord plan, string ruler,
-        IReadOnlyList<TestFileText> files, IReadOnlyList<TestFileText> frozen)
-    {
-        string root = Path.GetFullPath(plan.WorkingDirectory!);
-        var writes = new List<FileWrite>();
-        foreach (TestFileText file in files)
-        {
-            string full = Path.GetFullPath(Path.Combine(root, file.Path.Replace('/', Path.DirectorySeparatorChar)));
-            if (!full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-            {
-                return ([], new RulingStop(RefusedClass, $"The ruler ({ruler}) named a file outside the project, so nothing changed."));
-            }
-
-            string existing = File.Exists(full) ? File.ReadAllText(full) : string.Empty;
-            // The ruler read the file when the ruling began; a file changed since then is not the one the correction was made for.
-            if (frozen.FirstOrDefault(snapshot => string.Equals(snapshot.Path, file.Path, StringComparison.Ordinal)) is { } snapshot &&
-                snapshot.Text != existing)
-            {
-                return ([], new RulingStop(RefusedClass,
-                    $"The frozen test {file.Path} changed while the ruler was working, so the correction was not written and nothing changed."));
-            }
-
-            string lineEnd = existing.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
-            string text = file.Text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace("\n", lineEnd, StringComparison.Ordinal);
-            byte[]? original = File.Exists(full) ? File.ReadAllBytes(full) : null;
-            // A file that starts with a byte order mark keeps it, as the file it replaces does.
-            byte[] encoded = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(text);
-            bool bom = original is { Length: >= 3 } && original[0] == 0xEF && original[1] == 0xBB && original[2] == 0xBF;
-            writes.Add(new FileWrite(file.Path, full, bom ? [0xEF, 0xBB, 0xBF, .. encoded] : encoded, original, LineDiff.Compute(existing, text)));
-        }
-
-        return (writes, null);
-    }
-
     // The step that fixed the file and the hash it was accepted with (the hash the store holds now).
     private static (int StepId, string Sha256) FrozenHashOf(PlanRecord plan, string path)
     {
@@ -173,7 +141,7 @@ internal sealed partial class TestRulingCoordinator
         string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(plan.WorkingDirectory));
         foreach (PlanFrozenTestFile frozen in plan.FrozenTests.SelectMany(set => set.Files))
         {
-            string full = Path.GetFullPath(Path.Combine(root, frozen.Path.Replace('/', Path.DirectorySeparatorChar)));
+            string full = FullPathIn(root, frozen.Path);
             if (!full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) || !File.Exists(full))
             {
                 continue;

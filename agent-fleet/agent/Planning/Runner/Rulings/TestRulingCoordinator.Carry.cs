@@ -40,7 +40,7 @@ internal sealed partial class TestRulingCoordinator
         for (int index = events.Length - 1; index >= 0; index--)
         {
             PlanRunEvent runEvent = events[index];
-            if (runEvent.Kind == RunEventKind.RetryApproved && (runEvent.StepId is null || runEvent.StepId == stepId))
+            if (IsFreshStart(runEvent, stepId))
             {
                 return null;
             }
@@ -48,11 +48,6 @@ internal sealed partial class TestRulingCoordinator
             if (runEvent.StepId != stepId)
             {
                 continue;
-            }
-
-            if (runEvent.Kind == RunEventKind.StepRetried && !string.Equals(runEvent.FailureClass, FleetPlanStore.AutoRetryClass, StringComparison.Ordinal))
-            {
-                return null;
             }
 
             if (newestFailure is null && runEvent.Kind is RunEventKind.CheckFailed or RunEventKind.FinalValidationFailed)
@@ -67,12 +62,24 @@ internal sealed partial class TestRulingCoordinator
 
             if (runEvent.Kind == RunEventKind.TestRuling && string.Equals(runEvent.FailureClass, CodeWrongClass, StringComparison.Ordinal))
             {
-                CarriedRuling? ruling = ReadRuling(runEvent.Detail);
-                return ruling is not null && RulingFailure.StillApplies(ruling.FailureLine, newestFailure) ? ruling : null;
+                return CarriedRulingStillApplying(runEvent.Detail, newestFailure);
             }
         }
 
         return null;
+    }
+
+    // A retry or approval starts the step afresh, which drops the carried ruling. The runner's own automatic retry does not.
+    private static bool IsFreshStart(PlanRunEvent runEvent, int stepId) =>
+        (runEvent.Kind == RunEventKind.RetryApproved && (runEvent.StepId is null || runEvent.StepId == stepId)) ||
+        (runEvent.StepId == stepId && runEvent.Kind == RunEventKind.StepRetried &&
+            !string.Equals(runEvent.FailureClass, FleetPlanStore.AutoRetryClass, StringComparison.Ordinal));
+
+    // The code-wrong ruling read from its run-log detail, kept only while the newest failed check still shows the error it was made for.
+    private static CarriedRuling? CarriedRulingStillApplying(string detail, string? newestFailure)
+    {
+        CarriedRuling? carried = ReadRuling(detail);
+        return carried is not null && RulingFailure.StillApplies(carried.FailureLine, newestFailure) ? carried : null;
     }
 
     private static CarriedRuling? ReadRuling(string detail)

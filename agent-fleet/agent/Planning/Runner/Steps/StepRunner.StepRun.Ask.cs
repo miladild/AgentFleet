@@ -50,7 +50,8 @@ internal sealed partial class StepRunner
             roundActivity?.SetTag("fleet.model_node", model.ModelNode);
             roundActivity?.SetTag("fleet.workspace_node", model.Machine);
             if (Options.TestFirst == TestFirstMode.On && !Options.IsTestFirstTestsStep(_step) && model.Dispute is { } dispute)
-                TestRulings.RecordDispute(_plan, _step, start.Attempt, start.Tier, model, _ladder.Rung, start.Round, dispute);
+                TestRulings.RecordDispute(new LadderRound(new StepAttemptSite(_plan, _step, start.Attempt, start.Tier, model), _ladder.Rung, start.Round),
+                    dispute);
             if (model.Machine is not null)
             {
                 _chat.Workspace = model.Machine;

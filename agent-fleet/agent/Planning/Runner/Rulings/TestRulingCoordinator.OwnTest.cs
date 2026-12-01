@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json;
 
 namespace AgentFleet;
@@ -12,8 +11,8 @@ internal sealed partial class TestRulingCoordinator
     /// </summary>
     internal static bool OnlyOwnTestsFail(string? checkOutput, IReadOnlyList<TestFileText> ownTestFiles) =>
         ownTestFiles.Count > 0 &&
-        TestDispute.Evaluate(new TestDisputeState(TestFirstOn: true, OrdinaryStep: true, HasFrozenFiles: true, Disputed: true, RulingsMade: 0, UnresolvedAsks: 0),
-            checkOutput, ownTestFiles).Due;
+        TestDispute.Evaluate(new TestDisputeState(TestFirstOn: true, OrdinaryStep: true, HasFrozenFiles: true, Disputed: true, RulingsMade: 0,
+            UnresolvedAsks: 0), checkOutput, ownTestFiles).Due;
 
     // The run-log wording of a ruler ask that got no reply. The dispute path writes the same words (see RecordRulerTiming).
     internal const string NoReplyWording = "gave no reply after";
@@ -87,13 +86,11 @@ internal sealed partial class TestRulingCoordinator
 
         IReadOnlyList<string> items = TestDispute.FailingItems(latest.CheckOutput);
         IReadOnlyList<TestFileText> holding = TestDispute.Holding(ownTests, items);
-        // The test file under dispute, when there is exactly one: a lone fenced block in the reply is taken as its text.
-        string? onlyPath = holding.Count == 1 ? holding[0].Path : null;
         string[] testPaths = holding.Select(file => file.Path).ToArray();
         string said = string.IsNullOrWhiteSpace(latest.Model.Summary) ? "(nothing)" : RunText.Cut(latest.Model.Summary.Trim(), MaxRulerReplyCharacters);
         var parts = new TestRulingParts(latest.Plan, latest.Step, holding, latest.CheckOutput, said, FilesShownToRuler(latest, testPaths), OwnTest: true);
         string prompt = TestRuling.BuildPrompt(parts, maxCharacters: RulerProfile(ruler).RulerPromptCharacters);
-        RulerAsk ask = new(ruler, reviewerTier, prompt, onlyPath);
+        RulerAsk ask = new(ruler, reviewerTier, prompt, LoneTestPath(holding));
         if (await AskRulerAsync(latest, ask, "Plan {PlanId} step {StepId}: the ruling on the step's own test failed.", cancellationToken)
             is not { } answer)
         {
@@ -151,8 +148,7 @@ internal sealed partial class TestRulingCoordinator
         (IReadOnlyList<FileWrite> writes, RulingStop? stop) = PlanOwnTestWrites(round.Plan, ruling.Verdict.Files, ownTests, why);
         if (stop is not null)
         {
-            RecordRuling(round.At, stop.Verdict, stop.Detail, ruler);
-            return NoRuling;
+            return StopWith(round.At, stop, ruler);
         }
 
         if (WriteAll(writes) is { } writeFailure)
@@ -174,98 +170,15 @@ internal sealed partial class TestRulingCoordinator
         string detail = JsonSerializer.Serialize(new { verdict = TestWrongClass, ruler, ownTest = true, why, files = names, diff = DiffOf(writes) },
             RulingJson);
         RecordRuling(round.At, TestWrongClass, detail, ruler);
+        return new TestRulingOutcome(OwnTestCorrectionNote(names, passesNow), true, passesNow);
+    }
+
+    // The note the worker is given after its own test was corrected: whether the corrected test already passes says what the code must do.
+    private static string OwnTestCorrectionNote(string names, bool passesNow)
+    {
         string then = passesNow
             ? "With the corrected test the step's check passes now: keep it as it is and change nothing else the check does not ask for."
             : "Keep the corrected test as it is and make the code pass it.";
-        return new TestRulingOutcome(
-            $"An independent model ruled that the failing test this step wrote was wrong and corrected it: {names}. {then}", true, passesNow);
-    }
-
-    // Reads each file the correction names and plans its write. A file that cannot be read again, or changed while the ruler was working, stops the correction.
-    private static (IReadOnlyList<FileWrite> Writes, RulingStop? Stop) PlanOwnTestWrites(PlanRecord plan, IReadOnlyList<TestFileText> files,
-        IReadOnlyList<TestFileText> ownTests, string why)
-    {
-        string root = Path.GetFullPath(plan.WorkingDirectory!);
-        var writes = new List<FileWrite>();
-        foreach (TestFileText file in files)
-        {
-            string full = Path.GetFullPath(Path.Combine(root, file.Path.Replace('/', Path.DirectorySeparatorChar)));
-            TestFileText snapshot = ownTests.First(candidate => string.Equals(candidate.Path, file.Path, StringComparison.Ordinal));
-            byte[] original;
-            try
-            {
-                original = File.ReadAllBytes(full);
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                return ([], new RulingStop("Unavailable", $"{why} The test {file.Path} could not be read again ({exception.Message}), so nothing changed."));
-            }
-
-            string existing = Encoding.UTF8.GetString(original).TrimStart('﻿');
-            if (existing != snapshot.Text.TrimStart('﻿'))
-            {
-                return ([], new RulingStop(RefusedClass,
-                    $"{why} The test {file.Path} changed while the ruler was working, so the correction was not written and nothing changed."));
-            }
-
-            string lineEnd = existing.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
-            string text = file.Text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace("\n", lineEnd, StringComparison.Ordinal);
-            byte[] encoded = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(text);
-            bool bom = original is [0xEF, 0xBB, 0xBF, ..];
-            writes.Add(new FileWrite(file.Path, full, bom ? [0xEF, 0xBB, 0xBF, .. encoded] : encoded, original, LineDiff.Compute(existing, text)));
-        }
-
-        return (writes, null);
-    }
-
-    /// <summary>
-    /// Runs the step's check on the hub copy right after a correction was written, before any model round. Measured: one correction
-    /// left the same assertion failing and the step lost 20 minutes before a second ruling; another removed an import a passing test
-    /// still used. A correction is kept when the check passes, or when it fails on fewer of the same tests and on no new one. Returns
-    /// why it must be put back otherwise; a check that cannot run keeps the correction, as before this check existed.
-    /// </summary>
-    private async Task<(bool PassesNow, string? UndoBecause)> CheckCorrectionAsync(PlanRecord plan, PlanStep step, IReadOnlyList<string> before,
-        CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrWhiteSpace(step.Verify))
-        {
-            return (false, null);
-        }
-
-        (bool passed, string output) checkedRun;
-        try
-        {
-            using (WorkerWorkspaceContext.Suspend())
-            {
-                checkedRun = await _tools.RunRepairCommandAsync(plan, step.Verify, cancellationToken);
-            }
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            _logger.LogWarning(exception, "Plan {PlanId} step {StepId}: the check after a test correction could not run.", plan.Id, step.Id);
-            return (false, null);
-        }
-
-        (bool passed, string output) = checkedRun;
-        if (passed)
-        {
-            return (true, null);
-        }
-
-        if (StepAcceptance.CommandMissing(output))
-        {
-            return (false, null);
-        }
-
-        IReadOnlyList<string> after = TestDispute.FailingItems(output);
-        string[] added = after.Where(item => !before.Contains(item, StringComparer.Ordinal)).ToArray();
-        if (added.Length > 0)
-        {
-            return (false, $"with its correction the check fails on tests that did not fail before ({string.Join(", ", added.Take(StepAcceptance.FinalCheckNamesShown))})");
-        }
-
-        return after.Count > 0 && after.Count < before.Count
-            ? (false, null)
-            : (false, $"with its correction the check still fails: {RunText.Cut(output, StepAcceptance.FinalCheckDetailCharacters)}");
+        return $"An independent model ruled that the failing test this step wrote was wrong and corrected it: {names}. {then}";
     }
 }
