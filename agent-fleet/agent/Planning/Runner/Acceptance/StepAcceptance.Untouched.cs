@@ -23,7 +23,7 @@ internal sealed partial class StepAcceptance
     private async Task<IReadOnlyList<string>> UntouchedListedFilesAsync(
         PlanRecord plan, PlanStep step, bool isFinalValidation, CancellationToken cancellationToken)
     {
-        if (_options.IsTestsStep(step) || (isFinalValidation && plan.Steps.Count > 1) || string.IsNullOrWhiteSpace(plan.WorkingDirectory))
+        if (_options.IsTestFirstTestsStep(step) || (isFinalValidation && plan.Steps.Count > 1) || string.IsNullOrWhiteSpace(plan.WorkingDirectory))
         {
             return [];
         }

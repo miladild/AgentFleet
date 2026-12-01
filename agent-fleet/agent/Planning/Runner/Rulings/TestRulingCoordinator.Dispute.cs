@@ -15,7 +15,7 @@ internal sealed partial class TestRulingCoordinator
             (CarriedRulingNote(_store, latest.Plan.Id, latest.Step.Id) is not null && !earlierRulings.Any(runEvent => runEvent.FailureClass is CodeWrongClass) ? 1 : 0);
         TestDisputeCall? dispute = latest.Model.Dispute;
         int unresolvedAsks = earlierRulings.Count(runEvent => runEvent.FailureClass is NoVerdictClass or RefusedClass);
-        TestRulingDue due = TestDispute.Evaluate(_options.TestFirst == TestFirstMode.On, !_options.IsTestsStep(latest.Step),
+        TestRulingDue due = TestDispute.Evaluate(_options.TestFirst == TestFirstMode.On, !_options.IsTestFirstTestsStep(latest.Step),
             latest.Plan.FrozenTests is { Count: > 0 }, dispute is not null, rulingsMade, unresolvedAsks, latest.CheckOutput, frozen);
         if (dispute is null || !due.Due)
         {

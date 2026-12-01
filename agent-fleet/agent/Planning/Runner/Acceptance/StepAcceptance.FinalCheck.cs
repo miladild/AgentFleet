@@ -104,13 +104,13 @@ internal sealed partial class StepAcceptance
 
     private bool FinalCheckRuleApplies(PlanRecord plan, PlanStep step, bool isFinalValidation)
     {
-        if (_options.IsTestsStep(step) || isFinalValidation || plan.Steps.Count < 2 || string.IsNullOrWhiteSpace(plan.WorkingDirectory))
+        if (_options.IsTestFirstTestsStep(step) || isFinalValidation || plan.Steps.Count < 2 || string.IsNullOrWhiteSpace(plan.WorkingDirectory))
         {
             return false;
         }
 
         PlanStep last = plan.Steps.MaxBy(candidate => candidate.Id)!;
-        return !_options.IsTestsStep(last) && !string.IsNullOrWhiteSpace(last.Verify) && last.Verify != step.Verify &&
+        return !_options.IsTestFirstTestsStep(last) && !string.IsNullOrWhiteSpace(last.Verify) && last.Verify != step.Verify &&
             PlanRunnerToolPolicy.CommandRefusal(last.Verify) is null;
     }
 

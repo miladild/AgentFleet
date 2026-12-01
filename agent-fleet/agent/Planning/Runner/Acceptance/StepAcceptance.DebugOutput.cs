@@ -29,7 +29,7 @@ internal sealed partial class StepAcceptance
     private async Task<IReadOnlyList<DebugLine>> DebugOutputLinesAsync(PlanRecord plan, PlanStep step, int attempt,
         IReadOnlyList<string> changedFiles, CancellationToken cancellationToken)
     {
-        if (_options.IsTestsStep(step) || string.IsNullOrWhiteSpace(plan.WorkingDirectory))
+        if (_options.IsTestFirstTestsStep(step) || string.IsNullOrWhiteSpace(plan.WorkingDirectory))
         {
             return [];
         }

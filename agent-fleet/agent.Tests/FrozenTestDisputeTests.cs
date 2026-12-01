@@ -85,9 +85,9 @@ public sealed class FrozenTestDisputeTests : PlanTestBase
     [Fact]
     public void A_test_suspect_park_is_retryable_and_the_other_causes_are_unchanged()
     {
-        Assert.True(PlanAutoRetry.Retryable("test-suspect"));
-        Assert.True(PlanAutoRetry.Retryable("check-kept-failing"));
-        Assert.False(PlanAutoRetry.Retryable("environment"));
-        Assert.False(PlanAutoRetry.Retryable("unknown-failure"));
+        Assert.True(ParkCause.TestSuspect.Retryable);
+        Assert.True(ParkCause.CheckKeptFailing.Retryable);
+        Assert.False(ParkCause.EnvironmentIssue.Retryable);
+        Assert.False(ParkCause.UnknownFailure.Retryable);
     }
 }

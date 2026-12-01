@@ -47,7 +47,7 @@ internal sealed partial class ParallelGroupRunner
 
     private async Task<string?> ParallelFallbackReasonAsync(PlanRecord plan, IReadOnlyList<PlanStep> steps, CancellationToken cancellationToken)
     {
-        if (steps.Any(_options.IsTestsStep)) return "tests steps need an isolated step-start change baseline";
+        if (steps.Any(_options.IsTestFirstTestsStep)) return "tests steps need an isolated step-start change baseline";
         if (_services.Workers is not null)
         {
             return "worker workspaces sync each completed step to the shared project before the next one starts";

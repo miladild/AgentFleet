@@ -30,7 +30,7 @@ public sealed class PlanRejectFinalTests : PlanTestBase
             new PlanRunContexts(Store, null), new PlanRunnerOptions());
         PlanRecord latest = Store.Get(blocked.Id)!;
 
-        parking.ParkStep(latest, latest.Steps[0], "Parked for the test.", "check-kept-failing");
+        parking.ParkStep(latest, latest.Steps[0], "Parked for the test.", ParkCause.CheckKeptFailing);
 
         Assert.Equal(PlanStatus.Rejected, Store.Get(blocked.Id)!.Status);
     }

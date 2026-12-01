@@ -14,7 +14,7 @@ internal sealed partial class ModelAttemptRunner
                 ? _runner._services.Journal.Push(new FleetRequestIdentity(_contextId, _runId, "plan-runner", FleetPlanContext.StepTaskId(_plan.Id, _step.Id)))
                 : null;
             // dispute_test is offered to an ordinary step while frozen tests are in play, and a dispute from any other reply is not read.
-            bool disputeOffered = !_runner._options.IsTestsStep(_step) && _runner._options.TestFirst == TestFirstMode.On && _plan.FrozenTests is { Count: > 0 };
+            bool disputeOffered = !_runner._options.IsTestFirstTestsStep(_step) && _runner._options.TestFirst == TestFirstMode.On && _plan.FrozenTests is { Count: > 0 };
             bool webOffered = !_conversation.Rewrite && _runner.WebLookupOffered(_plan, _step);
             if (webOffered)
             {

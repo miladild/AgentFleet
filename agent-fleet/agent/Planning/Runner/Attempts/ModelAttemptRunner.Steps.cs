@@ -25,7 +25,7 @@ internal sealed partial class ModelAttemptRunner
     /// model knows; a step that is going well is not shown tools it does not need.
     /// </summary>
     private bool WebLookupOffered(PlanRecord plan, PlanStep step) =>
-        _options.Harness.EnableWebLookup && !_options.IsTestsStep(step) &&
+        _options.Harness.EnableWebLookup && !_options.IsTestFirstTestsStep(step) &&
         (_store.Get(plan.Id)?.Events ?? []).Count(runEvent => runEvent.StepId == step.Id &&
             runEvent.Kind is RunEventKind.CheckFailed or RunEventKind.FinalValidationFailed) >= _options.Harness.WebLookupAfterFailures;
 
@@ -164,7 +164,7 @@ internal sealed partial class ModelAttemptRunner
         }
 
         // The brief is read by the prompt providers, so what a tests step adds to it has to be in the data they get.
-        string? stepBrief = _options.IsTestsStep(step) ? PlanTestsStepPrompt.Append(conversation.Brief, plan.Requirements) : conversation.Brief;
+        string? stepBrief = _options.IsTestFirstTestsStep(step) ? PlanTestsStepPrompt.Append(conversation.Brief, plan.Requirements) : conversation.Brief;
         // A brief with the packet shows what the check printed, so the prompt does not print it above the brief as well.
         if (conversation.BriefIsPacket && webOffered)
         {

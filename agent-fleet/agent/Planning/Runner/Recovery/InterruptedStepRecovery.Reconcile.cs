@@ -4,7 +4,7 @@ internal sealed partial class InterruptedStepRecovery
 {
     private async Task<string?> ReconcileInterruptedWorkspaceAsync(PlanRecord plan, PlanStep step, CancellationToken cancellationToken)
     {
-        if (_options.IsTestsStep(step))
+        if (_options.IsTestFirstTestsStep(step))
             return $"Step {step.Id} was interrupted while writing tests. The original change baseline is unavailable; review it before retrying.";
 
         PlanRunEvent? staged = (plan.Events ?? [])

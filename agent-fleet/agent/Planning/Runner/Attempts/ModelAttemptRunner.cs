@@ -75,7 +75,7 @@ internal sealed partial class ModelAttemptRunner
     // fail while they are written, so it is never checked this way.
     private EditCheckGate? CreateEditCheck(PlanRecord plan, PlanStep step, IWorkerWorkspaceSession worker)
     {
-        if (!_options.EditCheck.Enabled || _options.IsTestsStep(step) || step.Kind == "tests" || string.IsNullOrWhiteSpace(step.Verify) ||
+        if (!_options.EditCheck.Enabled || PlanTestsSteps.IsTestsKind(step) || string.IsNullOrWhiteSpace(step.Verify) ||
             PlanRunnerToolPolicy.CommandRefusal(step.Verify) is not null || worker is not IEditCheckFiles files)
         {
             return null;

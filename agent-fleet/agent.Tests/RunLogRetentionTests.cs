@@ -35,7 +35,7 @@ public sealed class RunLogRetentionTests : PlanTestBase
         var parking = new StepParking(Store, NullLogger.Instance, new PlanRunnerServices(), new PlanRunnerClock(),
             new PlanRunContexts(Store, null), new PlanRunnerOptions());
         PlanRecord latest = Store.Get(plan.Id)!;
-        parking.ParkStep(latest, latest.Steps[0], "Parked for the test.", "check-kept-failing");
+        parking.ParkStep(latest, latest.Steps[0], "Parked for the test.", ParkCause.CheckKeptFailing);
 
         PlanRecord after = Store.Get(plan.Id)!;
         string[] retries = after.Events!

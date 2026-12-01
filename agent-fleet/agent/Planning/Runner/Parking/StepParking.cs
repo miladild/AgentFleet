@@ -39,7 +39,7 @@ internal sealed partial class StepParking
     /// (see TryRetryAutomatically) give it another go first, the step is then the user's to retry or skip. Cause is a few
     /// fixed words for the notice, never output.
     /// </summary>
-    internal void ParkStep(PlanRecord plan, PlanStep step, string note, string cause, string? reason = null)
+    internal void ParkStep(PlanRecord plan, PlanStep step, string note, ParkCause cause, string? reason = null)
     {
         reason ??= note;
         if (TryRetryAutomatically(plan, step, cause, reason))
@@ -54,11 +54,11 @@ internal sealed partial class StepParking
         }
 
         _store.AddEvent(plan.Id, step.Id, null, RunEventKind.StepParked, step.Tier, detail: reason,
-            workspaceNode: step.Machine, failureClass: "Parked", failureSignature: cause);
-        _logger.LogWarning("Plan {PlanId} step {StepId} ({Title}) is parked: {Cause}.", plan.Id, step.Id, step.Title, cause);
+            workspaceNode: step.Machine, failureClass: "Parked", failureSignature: cause.Text);
+        _logger.LogWarning("Plan {PlanId} step {StepId} ({Title}) is parked: {Cause}.", plan.Id, step.Id, step.Title, cause.Text);
         if (parked is not null)
         {
-            Notify(parked, "step-parked", step, cause);
+            Notify(parked, "step-parked", step, cause.Text);
         }
     }
 
@@ -69,9 +69,9 @@ internal sealed partial class StepParking
     /// retries for this step (a retry by the user starts it afresh), the causes a second pass can mend, and the run deadline.
     /// Nobody is told: the step is not stopped.
     /// </summary>
-    private bool TryRetryAutomatically(PlanRecord plan, PlanStep step, string cause, string reason)
+    private bool TryRetryAutomatically(PlanRecord plan, PlanStep step, ParkCause cause, string reason)
     {
-        if (!PlanAutoRetry.Retryable(cause))
+        if (!cause.Retryable)
         {
             return false;
         }
@@ -87,7 +87,7 @@ internal sealed partial class StepParking
         string detail = $"{reason} Trying it again automatically (retry {used + 1} of {budget}) with a fresh repair ladder, from the project as the best round left it.";
         _store.RetryStepAutomatically(plan.Id, step.Id, detail);
         _logger.LogWarning("Plan {PlanId} step {StepId} ({Title}) is retried automatically ({Used} of {Budget}): {Cause}.",
-            plan.Id, step.Id, step.Title, used + 1, budget, cause);
+            plan.Id, step.Id, step.Title, used + 1, budget, cause.Text);
         return true;
     }
 

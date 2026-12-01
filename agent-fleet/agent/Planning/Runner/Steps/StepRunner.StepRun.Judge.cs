@@ -18,7 +18,7 @@ internal sealed partial class StepRunner
             _routing.FailedModels.Clear();
             _routing.FailedWorkspaces.Clear();
             List<string> restoredNow = [];
-            bool isFinalValidation = !_runner._options.IsTestsStep(_step) && _step.Id == _plan.Steps.Max(candidate => candidate.Id);
+            bool isFinalValidation = !_runner._options.IsTestFirstTestsStep(_step) && _step.Id == _plan.Steps.Max(candidate => candidate.Id);
             CheckedRound checkedRound = await _runner._checks.CheckRoundAsync(_plan, _step, start.Attempt, start.Tier, model, _ladder.Rung, start.Round,
                 isFinalValidation, restoredNow, _cancellationToken);
             (_plan, _step) = (checkedRound.Plan, checkedRound.Step);
@@ -41,7 +41,7 @@ internal sealed partial class StepRunner
             bool extraRound = checkPassed && !result.Done && !chargedSendBack;
 
             // A check that passes is not yet a step that is done: a model that did not write the code reads it against the step.
-            string? findings = !_runner._options.IsTestsStep(_step) && result.Done
+            string? findings = !_runner._options.IsTestFirstTestsStep(_step) && result.Done
                 ? await _runner.ReviewAcceptedStepAsync(_plan, _step, start.Attempt, start.Tier, model, change.Files, _ladder.Rung, start.Round,
                     _cancellationToken)
                 : null;
@@ -72,7 +72,7 @@ internal sealed partial class StepRunner
         {
             CheckedRound checkedRound = check.Checked;
             StepCompletion result = checkedRound.Result;
-            if (_runner._options.IsTestsStep(_step))
+            if (_runner._options.IsTestFirstTestsStep(_step))
             {
                 PlanTools.WorkSnapshot? baseline = _runner._baselines.WorkSnapshotAt(_plan, _step);
                 WorkChange total = await _runner._tools.ChangedFilesSinceAsync(_plan, baseline, _cancellationToken);
@@ -84,7 +84,7 @@ internal sealed partial class StepRunner
             }
 
             // A check that passes although the step changed nothing it names cannot show that the step's work is done.
-            _lastUnverified = !_runner._options.IsTestsStep(_step) && result.Done
+            _lastUnverified = !_runner._options.IsTestFirstTestsStep(_step) && result.Done
                 ? _runner._unverified.Reason(_plan, _step, model, change.Files, check.IsFinal, result.Output ?? result.Message)
                 : null;
             if (_lastUnverified is not null)

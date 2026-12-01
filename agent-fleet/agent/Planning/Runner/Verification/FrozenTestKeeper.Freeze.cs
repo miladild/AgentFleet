@@ -18,7 +18,7 @@ internal sealed partial class FrozenTestKeeper
     // A step whose own check runs the frozen tests proves them, so it is preferred; otherwise the first code step is held to them.
     internal static PlanStep? ImplementationStepFor(IReadOnlyList<PlanStep> steps, PlanFrozenTestSet set)
     {
-        List<PlanStep> candidates = steps.Where(candidate => candidate.Id > set.StepId && candidate.Kind != "tests" &&
+        List<PlanStep> candidates = steps.Where(candidate => candidate.Id > set.StepId && !PlanTestsSteps.IsTestsKind(candidate) &&
             candidate.Files.Any(path => !TestPaths.IsTestPath(path) && TestFirst.IsCodeFile(path))).ToList();
         string command = set.Command.Trim();
         return candidates.FirstOrDefault(candidate => string.Equals(candidate.Verify?.Trim(), command, StringComparison.Ordinal))

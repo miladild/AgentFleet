@@ -8,7 +8,7 @@ internal sealed partial class StepChecks
         IWorkerWorkspaceSession workspace, bool isFinalValidation, StepCompletion result, CancellationToken cancellationToken)
     {
         FailFirstResult? failFirst = null;
-        if (!_options.IsTestsStep(step) && result.Done && !(isFinalValidation && plan.Steps.Count > 1) && _options.FailFirst != FailFirstMode.Off &&
+        if (!_options.IsTestFirstTestsStep(step) && result.Done && !(isFinalValidation && plan.Steps.Count > 1) && _options.FailFirst != FailFirstMode.Off &&
             _baselines.WorkSnapshotAt(plan, step) is { } stepStart)
         {
             WorkChange current = await _tools.ChangedFilesSinceAsync(plan, stepStart, cancellationToken);
@@ -49,7 +49,7 @@ internal sealed partial class StepChecks
                     FailFirst.Evidence(failFirst), modelNode: model.ModelNode, workspaceNode: model.Machine,
                     durationSeconds: (int)Math.Ceiling(failFirst.DurationSeconds));
         }
-        else if (!_options.IsTestsStep(step) && result.Done && !(isFinalValidation && plan.Steps.Count > 1) && _options.FailFirst != FailFirstMode.Off)
+        else if (!_options.IsTestFirstTestsStep(step) && result.Done && !(isFinalValidation && plan.Steps.Count > 1) && _options.FailFirst != FailFirstMode.Off)
         {
             failFirst = new FailFirstResult("unavailable", [], null);
             _store.AddEvent(plan.Id, step.Id, attempt, RunEventKind.FailFirst, tier, model.Machine,

@@ -14,7 +14,7 @@ internal sealed partial class StepRunner
             : $" The project is left as it was after its best round (round {best.Round}, {best.Score.Describe()}).";
         if (lastUnverified == UnverifiedPass.NoTestsRan)
         {
-            _parking.ParkStep(plan, step, $"Its check ran no test after {rounds}.", "no-tests-ran",
+            _parking.ParkStep(plan, step, $"Its check ran no test after {rounds}.", ParkCause.NoTestsRan,
                 reason: $"Step {step.Id} ({step.Title}) was not done: after {rounds} its check still passed without running a single test (the test runner counted only a file, " +
                         "which happens when the test file registers no test), so the check cannot show that the work is done. Retry it, or skip it if the work is already in place.");
             return;
@@ -23,7 +23,7 @@ internal sealed partial class StepRunner
         if (lastUnverified is not null)
         {
             bool testsOnly = lastUnverified == UnverifiedPass.NoTest;
-            _parking.ParkStep(plan, step, $"Did not do its work after {rounds}: {(testsOnly ? "no test file it names changed" : "nothing it names changed")}.", "no-change",
+            _parking.ParkStep(plan, step, $"Did not do its work after {rounds}: {(testsOnly ? "no test file it names changed" : "nothing it names changed")}.", ParkCause.NoChange,
                 reason: $"Step {step.Id} ({step.Title}) was not done: after {rounds} it still changed {(testsOnly ? "none of the test files it names" : "none of the files it names")}, " +
                         "and its check passes without that, so the check cannot show that the work is done. Retry it, or skip it if the work is already in place.");
             return;
@@ -31,7 +31,7 @@ internal sealed partial class StepRunner
 
         if (lastReviewFailed)
         {
-            _parking.ParkStep(plan, step, $"Its reviewer was not satisfied after {rounds}.{kept}", "review",
+            _parking.ParkStep(plan, step, $"Its reviewer was not satisfied after {rounds}.{kept}", ParkCause.Review,
                 reason: $"Step {step.Id} ({step.Title}) passed its check but a reviewer that did not write the code still found its requirements unmet after {rounds}: " +
                         $"every rung of the repair ladder had its rounds.{kept} The reviewer's findings are in the run log. Retry it, or skip it if the reviewer is wrong.");
             return;
@@ -40,12 +40,12 @@ internal sealed partial class StepRunner
         if (_testRulings.SuspectTestNames(plan, step, lastCheckOutput) is { } suspects)
         {
             string note = $"The model says the fixed test {suspects} is wrong, and the fixed tests still fail: look at the test.";
-            _parking.ParkStep(plan, step, note, "test-suspect",
+            _parking.ParkStep(plan, step, note, ParkCause.TestSuspect,
                 reason: $"Step {step.Id} ({step.Title}) did not pass its check after {rounds}. {note}{kept}");
             return;
         }
 
-        _parking.ParkStep(plan, step, $"Did not pass its check after {rounds}.{kept}", "check-kept-failing",
+        _parking.ParkStep(plan, step, $"Did not pass its check after {rounds}.{kept}", ParkCause.CheckKeptFailing,
             reason: $"Step {step.Id} ({step.Title}) did not pass its check after {rounds}: every rung of the repair ladder had its rounds.{kept}");
     }
 
@@ -78,7 +78,7 @@ internal sealed partial class StepRunner
         _tools.CommitStepDone(plan.Id, step.Id, RunText.Summarize(model.Summary));
         StepEventScope passedAt = StepEventScope.Of(plan, step, attempt, tier, model, rung, round);
         _store.AddEvent(passedAt.PlanId, passedAt.Event(RunEventKind.CheckPassed,
-                _options.IsTestsStep(step) ? $"`{step.Verify}` failed on the new tests as required." : isFinalValidation ? $"Final validation passed: `{step.Verify}`." : $"`{step.Verify}` passed.")
+                _options.IsTestFirstTestsStep(step) ? $"`{step.Verify}` failed on the new tests as required." : isFinalValidation ? $"Final validation passed: `{step.Verify}`." : $"`{step.Verify}` passed.")
             with { OutcomeClass = CheckOutcomeName(result, checkTimedOut), Seconds = checkSeconds });
         if (isFinalValidation)
         {

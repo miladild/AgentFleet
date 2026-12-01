@@ -127,7 +127,7 @@ internal sealed partial class ModelAttemptRunner
 
             // Climbing to the hub is the decision of the repair ladder (see StepRunner), passed in as the model machine.
             _modelMachine = _modelMachineOverride ?? MachineAssignment.ModelMachineFor(_runner._services.Mode?.Mode, _step.Machine, _machine, fallbackHub);
-            if (_runner._options.IsTestsStep(_step))
+            if (_runner._options.IsTestFirstTestsStep(_step))
             {
                 TestsWriterRoute writer = _runner.RouteTestsWriter(_plan, _step, fallbackHub);
                 _modelMachine = writer.ModelMachine;

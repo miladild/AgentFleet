@@ -107,7 +107,7 @@ internal sealed partial class TestRulingCoordinator
 
         // A test the step wrote itself may be the wrong side: after rounds in a row failing only on such tests, an
         // independent model rules on it. A step that only writes tests is left alone: its tests fail until the code exists.
-        if (_options.Harness.EnableArbiter && ruling.Note is null && step.Kind != "tests")
+        if (_options.Harness.EnableArbiter && ruling.Note is null && !PlanTestsSteps.IsTestsKind(step))
         {
             IReadOnlyList<TestFileText> ownTests = ReadOwnTestFiles(plan, step);
             rulings.OwnTestRounds = OnlyOwnTestsFail(checkText, ownTests) ? rulings.OwnTestRounds + 1 : 0;

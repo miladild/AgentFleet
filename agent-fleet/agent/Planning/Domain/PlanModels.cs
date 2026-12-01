@@ -169,10 +169,6 @@ internal static class PlanAutoRetry
 
     /// <summary>A step's own number, when it has one, wins over the plan's.</summary>
     public static int For(PlanRecord plan, PlanStep step) => Math.Clamp(step.AutoRetries ?? plan.AutoRetries ?? Default, 0, Max);
-
-    // The causes a pass from the best state may fix: the ladder was spent, nothing changed, the step ran out of time. An
-    // environment, a broken check or an unknown failure is not made better by trying again.
-    public static bool Retryable(string cause) => cause is "check-kept-failing" or "no-change" or "working-time" or "review" or "test-suspect";
 }
 
 internal sealed partial record PlanStep(

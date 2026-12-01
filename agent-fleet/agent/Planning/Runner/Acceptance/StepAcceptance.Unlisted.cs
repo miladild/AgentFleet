@@ -25,7 +25,7 @@ internal sealed partial class StepAcceptance
     /// </summary>
     private IReadOnlyList<string> UnlistedNewFiles(PlanRecord plan, PlanStep step, bool isFinalValidation)
     {
-        if (_options.IsTestsStep(step) || string.IsNullOrWhiteSpace(plan.WorkingDirectory))
+        if (_options.IsTestFirstTestsStep(step) || string.IsNullOrWhiteSpace(plan.WorkingDirectory))
         {
             return [];
         }

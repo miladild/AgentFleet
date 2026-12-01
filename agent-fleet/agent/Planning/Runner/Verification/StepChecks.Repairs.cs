@@ -24,7 +24,7 @@ internal sealed partial class StepChecks
     /// </summary>
     private async Task<CheckRun> RunCheckWithRepairsAsync(RoundCheck check, CancellationToken cancellationToken)
     {
-        if (_options.IsTestsStep(check.Step))
+        if (_options.IsTestFirstTestsStep(check.Step))
         {
             return new CheckRun(await _tools.TryCompleteStepAsync(check.Plan.Id, check.Step.Id, RunText.Summarize(check.Model.Summary),
                 cancellationToken, deferCommit: true, fullCheckOutput: true), check.Step, null, null);

@@ -71,7 +71,7 @@ internal sealed partial class FrozenTestKeeper
     // Only the last tests step is held to the whole list: the tests of every tests step count toward it, and an earlier
     // tests step may cover a part of it.
     private static bool IsLastTestsStep(PlanRecord plan, PlanStep step) =>
-        plan.Steps.Where(candidate => candidate.Kind == "tests").Select(candidate => candidate.Id).DefaultIfEmpty(0).Max() == step.Id;
+        plan.Steps.Where(PlanTestsSteps.IsTestsKind).Select(candidate => candidate.Id).DefaultIfEmpty(0).Max() == step.Id;
 
     // The test files of every tests step, as the hub checkout holds them: a worker's edits are synced there before the check's
     // result is decided. The step being decided also counts the test files it changed, because a model may write its named
@@ -86,7 +86,7 @@ internal sealed partial class FrozenTestKeeper
 
         string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(plan.WorkingDirectory));
         StringComparison comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        foreach (PlanStep step in plan.Steps.Where(candidate => candidate.Kind == "tests"))
+        foreach (PlanStep step in plan.Steps.Where(PlanTestsSteps.IsTestsKind))
         {
             IEnumerable<string> paths = step.Files.Where(TestPaths.IsTestPath);
             if (step.Id == decided.Id && changedFiles is not null)

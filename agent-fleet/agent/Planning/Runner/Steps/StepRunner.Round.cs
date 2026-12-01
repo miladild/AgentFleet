@@ -19,7 +19,7 @@ internal sealed partial class StepRunner
         if (conversation.HasHistory)
         {
             string repairMessage = BuildRepairMessage(plan, step, lastFailure, round, lastRound, handover, rollback, answering);
-            if (_options.IsTestsStep(step)) repairMessage = PlanTestsStepPrompt.Append(repairMessage, plan.Requirements);
+            if (_options.IsTestFirstTestsStep(step)) repairMessage = PlanTestsStepPrompt.Append(repairMessage, plan.Requirements);
             return (repairMessage, null, false);
         }
 

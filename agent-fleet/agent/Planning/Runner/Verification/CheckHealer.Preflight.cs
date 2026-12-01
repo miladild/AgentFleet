@@ -12,7 +12,7 @@ internal sealed partial class CheckHealer
         {
             PlanRecord plan = _store.Get(planId)!;
             PlanStep? step = plan.Steps.FirstOrDefault(candidate => candidate.Id == stepId);
-            if (step is null || _options.IsTestsStep(step) || step.Status != StepStatus.Pending || string.IsNullOrWhiteSpace(step.Verify) ||
+            if (step is null || _options.IsTestFirstTestsStep(step) || step.Status != StepStatus.Pending || string.IsNullOrWhiteSpace(step.Verify) ||
                 CheckDefects.FromCommand(step.Verify, plan.WorkingDirectory) is not { } defect)
             {
                 continue;

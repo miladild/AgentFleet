@@ -12,7 +12,7 @@ internal sealed partial class StepRunner
     // Only the fresh rung, only a step with a check whose listed files are plain files, small enough for the answering machine's window.
     private bool Rewrites(PlanRecord plan, PlanStep step, int rung, string? node)
     {
-        if (rung != RepairLadder.FreshRung || !_options.Harness.EnableFileRewrite || step.Verify is null || _options.IsTestsStep(step) ||
+        if (rung != RepairLadder.FreshRung || !_options.Harness.EnableFileRewrite || step.Verify is null || _options.IsTestFirstTestsStep(step) ||
             string.IsNullOrWhiteSpace(plan.WorkingDirectory) || step.Files.Count is 0 or > RewriteFileRules.MaxRewriteFiles)
         {
             return false;

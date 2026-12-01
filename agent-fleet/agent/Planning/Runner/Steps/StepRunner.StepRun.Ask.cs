@@ -50,7 +50,7 @@ internal sealed partial class StepRunner
                 limit: _runner.LimitFor(_plan, _worked));
             roundActivity?.SetTag("fleet.model_node", model.ModelNode);
             roundActivity?.SetTag("fleet.workspace_node", model.Machine);
-            if (_runner._options.TestFirst == TestFirstMode.On && !_runner._options.IsTestsStep(_step) && model.Dispute is { } dispute)
+            if (_runner._options.TestFirst == TestFirstMode.On && !_runner._options.IsTestFirstTestsStep(_step) && model.Dispute is { } dispute)
                 _runner._testRulings.RecordDispute(_plan, _step, start.Attempt, start.Tier, model, _ladder.Rung, start.Round, dispute);
             if (model.Machine is not null)
             {

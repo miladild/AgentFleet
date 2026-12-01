@@ -22,7 +22,7 @@ internal sealed class PlanEnvironmentContextProvider : PlanStepPromptProvider
     private static void AppendExistingTests(StringBuilder text, PlanStepPromptData data)
     {
         PlanRecord plan = data.Plan;
-        if (!string.Equals(data.Step.Kind, "tests", StringComparison.Ordinal) || plan.WorkingDirectory is null)
+        if (!PlanTestsSteps.IsTestsKind(data.Step) || plan.WorkingDirectory is null)
         {
             return;
         }
