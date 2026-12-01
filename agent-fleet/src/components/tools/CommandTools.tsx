@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { sendJson } from "../shared/apiClient";
 import { CommandToolCard } from "./CommandToolCard";
 import { CommandToolForm } from "./CommandToolForm";
-import { EMPTY, TEMPLATES, placeholders, toForm, toTool, type CommandToolConfig, type CommandToolStatus, type Form } from "./commandToolModel";
+import { type CommandToolConfig, type CommandToolStatus } from "./commandToolModel";
+import { useCommandToolForm } from "./useCommandToolForm";
 
 /**
  * Tools made from a command, in the Tools tab. The command runs as a program with separate arguments, never through a
@@ -21,83 +21,16 @@ export function CommandTools({
   saving: boolean;
   onSave: (tools: Record<string, CommandToolConfig>) => Promise<boolean>;
 }) {
-  const [form, setForm] = useState<Form | null>(null);
   const [trying, setTrying] = useState<string | null>(null);
-  const [testValues, setTestValues] = useState<Record<string, string>>({});
-  const [test, setTest] = useState<{ ok: boolean; output: string; milliseconds: number; ran?: string } | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const used = form ? [...new Set([...placeholders(form.command), ...placeholders(form.workingDirectory)])] : [];
-
-  function validate(): string | null {
-    if (!form) return null;
-    const name = form.name.trim();
-    if (!/^[a-z][a-z0-9_]{1,47}$/.test(name)) return "Name: 2 to 48 lowercase letters, digits or underscores, starting with a letter, for example run_tests.";
-    if (form.editing !== name && tools[name]) return `There is already a tool called ${name}.`;
-    if (!form.description.trim()) return "Say what it does: the model decides when to use it from this.";
-    if (!form.command.trim()) return "Enter the command, for example dotnet test {project}.";
-    if (placeholders(form.command.trim().split(/\s+/)[0] ?? "").length) return "The program itself must be fixed; placeholders only fill in its arguments.";
-    return null;
-  }
-
-  async function runTest() {
-    const error = validate();
-    if (error) return setProblem(error);
-    setProblem(null);
-    setBusy(true);
-    setTest(null);
-    try {
-      const res = await sendJson("/api/tools/custom/test", "POST", { name: form!.name.trim(), tool: toTool(form!, true), arguments: testValues });
-      const data = await res.json();
-      if (!res.ok) setProblem(data.error ?? `HTTP ${res.status}`);
-      else setTest(data);
-    } catch {
-      setProblem("Could not reach the backend.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function save() {
-    const error = validate();
-    if (error) return setProblem(error);
-    const name = form!.name.trim();
-    const next = { ...tools };
-    if (form!.editing && form!.editing !== name) delete next[form!.editing];
-    next[name] = toTool(form!, form!.editing ? (tools[form!.editing]?.enabled ?? true) : true);
-    if (await onSave(next)) {
-      setForm(null);
-      setTest(null);
-      setProblem(null);
-    }
-  }
-
-  function startEdit(name: string, tool: CommandToolConfig) {
-    setForm(toForm(name, tool, name));
-    setTest(null);
-    setProblem(null);
-  }
-
-  function startFrom(template: (typeof TEMPLATES)[number]) {
-    setForm(toForm(template.name, template.tool, null));
-    setTest(null);
-    setProblem(null);
-    setTestValues({});
-  }
-
-  function closeForm() {
-    setForm(null);
-    setTest(null);
-    setProblem(null);
-  }
+  const editor = useCommandToolForm(tools, onSave);
+  const { form, setForm, testValues, setTestValues, test, problem, busy, used } = editor;
 
   return (
     <div className="space-y-2">
       <div className="flex items-baseline justify-between">
         <h3 className="text-xs uppercase tracking-wide text-neutral-500">Your own tools</h3>
         {!form && (
-          <button type="button" onClick={() => { setForm({ ...EMPTY }); setTest(null); setProblem(null); }} className="text-[11px] text-sky-400 hover:underline">
+          <button type="button" onClick={editor.startNew} className="text-[11px] text-sky-400 hover:underline">
             + New tool from a command
           </button>
         )}
@@ -119,7 +52,7 @@ export function CommandTools({
           onSave={onSave}
           trying={trying}
           setTrying={setTrying}
-          onEdit={startEdit}
+          onEdit={editor.startEdit}
         />
       ))}
 
@@ -134,10 +67,10 @@ export function CommandTools({
           saving={saving}
           problem={problem}
           test={test}
-          onStartFrom={startFrom}
-          onCancel={closeForm}
-          runTest={runTest}
-          save={save}
+          onStartFrom={editor.startFrom}
+          onCancel={editor.closeForm}
+          runTest={editor.runTest}
+          save={editor.save}
         />
       )}
     </div>
