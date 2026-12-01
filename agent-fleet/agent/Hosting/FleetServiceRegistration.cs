@@ -1,0 +1,58 @@
+using Microsoft.Agents.AI.Hosting.AGUI.AspNetCore;
+
+namespace AgentFleet;
+
+/// <summary>The service registrations of the fleet backend, in the order they were always made.</summary>
+internal static class FleetServiceRegistration
+{
+    /// <summary>The AG-UI server, the config store and the loaded fleet options. Returns the last two for the rest of the setup.</summary>
+    public static (FleetConfigStore ConfigStore, FleetOptions Options) AddFleetCoreServices(this WebApplicationBuilder builder)
+    {
+        builder.Services.AddAGUIServer();
+        var fleetConfigStore = new FleetConfigStore(builder.Configuration);
+        builder.Services.AddSingleton(fleetConfigStore);
+        FleetOptions fleetOptions = FleetOptions.Load(builder.Configuration, fleetConfigStore);
+        builder.Services.AddSingleton(fleetOptions);
+        return (fleetConfigStore, fleetOptions);
+    }
+
+    /// <summary>The named HTTP clients, each with its own timeout.</summary>
+    public static void AddFleetHttpClients(this WebApplicationBuilder builder)
+    {
+        builder.Services.AddHttpClient(FleetHealthMonitor.HttpClientName, client =>
+            client.Timeout = Timeout.InfiniteTimeSpan);
+        builder.Services.AddHttpClient(WebTools.HttpClientName, client =>
+            client.Timeout = TimeSpan.FromSeconds(20));
+        // The diagram checker starts a Node process on first use, so allow it some time.
+        builder.Services.AddHttpClient(FrontendDiagramValidator.HttpClientName, client =>
+            client.Timeout = TimeSpan.FromSeconds(30));
+        // The Ollama update check and downloads happen only when the owner clicks a button (see OllamaUpdateService).
+        builder.Services.AddHttpClient(OllamaUpdateService.ReleaseClientName, client =>
+            client.Timeout = TimeSpan.FromSeconds(20));
+        builder.Services.AddHttpClient(OllamaUpdateService.DownloadClientName, client =>
+            client.Timeout = Timeout.InfiniteTimeSpan);
+    }
+
+    /// <summary>The long-lived singletons and hosted services of the runtime.</summary>
+    public static void AddFleetRuntimeServices(this WebApplicationBuilder builder, FleetConfigStore fleetConfigStore)
+    {
+        builder.Services.AddSingleton<FleetPlanStore>();
+        builder.Services.AddSingleton<MeasuringMachines>();
+        builder.Services.AddSingleton<FleetHealthMonitor>();
+        builder.Services.AddHostedService<FleetHealthBackgroundService>();
+        builder.Services.AddSingleton<FleetModeService>();
+        builder.Services.AddSingleton<FleetPlanModeService>();
+        builder.Services.AddSingleton<FleetActivityLog>();
+        builder.Services.AddSingleton<FleetContextStore>();
+        builder.Services.AddSingleton<FleetRequestContext>();
+        builder.Services.AddSingleton<ContextRetentionService>();
+        builder.Services.AddSingleton<ModelPullService>();
+        builder.Services.AddSingleton<FitProbeService>();
+        // Chat tool calls can wait for the user when the config turns that on (see ChatApprovals). The wait is read at each call.
+        builder.Services.AddSingleton(services => new ChatApprovals(
+            TimeProvider.System,
+            () => fleetConfigStore.Current.ChatApprovalSettings.TimeoutSeconds,
+            services.GetRequiredService<ILoggerFactory>().CreateLogger("AgentFleet.ChatApprovals")));
+        builder.Services.AddHostedService(services => services.GetRequiredService<ContextRetentionService>());
+    }
+}

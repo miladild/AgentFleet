@@ -1,72 +1,16 @@
 using AgentFleet;
 using Microsoft.Agents.AI;
-using Microsoft.Agents.AI.Hosting.AGUI.AspNetCore;
 using Microsoft.Extensions.AI;
-using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// No-ops when run normally (dotnet run, F5, etc.) - only changes behavior when
-// Windows Service Control Manager actually launches this as a service, so dev
-// workflow is unaffected. Lets this run as a real background Windows Service
-// without IIS: see "Run it all the time" in docs/getting-started.md (scripts/Install-Autostart.ps1).
-builder.Host.UseWindowsService();
+// Host setup: the Windows service hook and the rolling log file (see FleetHostLogging).
+builder.UseFleetHost();
 
-// Deployed as a Windows Service, stdout goes nowhere and nothing was reaching
-// Windows Event Log either - there was no way to see what the backend was
-// doing short of attaching a debugger. A plain rolling text file next to the
-// exe fixes that: `tail`/open logs\agent-*.log to watch requests, routing
-// decisions, and errors as they happen.
-builder.Host.UseSerilog((context, loggerConfiguration) => loggerConfiguration
-    .MinimumLevel.Information()
-    // ASP.NET Core's own request/HttpClient logging at Information level floods
-    // the file with framework noise for every hop - raised to Warning so the
-    // log reads as "what the fleet did," not "what ASP.NET Core did."
-    .MinimumLevel.Override("Microsoft", Serilog.Events.LogEventLevel.Warning)
-    .MinimumLevel.Override("System", Serilog.Events.LogEventLevel.Warning)
-    .Enrich.FromLogContext()
-    .WriteTo.Console()
-    .WriteTo.File(
-        Path.Combine(AppContext.BaseDirectory, "logs", "agent-.log"),
-        rollingInterval: RollingInterval.Day,
-        retainedFileCountLimit: 14,
-        outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] {SourceContext}: {Message:lj}{NewLine}{Exception}"));
-
-builder.Services.AddAGUIServer();
-var fleetConfigStore = new FleetConfigStore(builder.Configuration);
-builder.Services.AddSingleton(fleetConfigStore);
-FleetOptions fleetOptions = FleetOptions.Load(builder.Configuration, fleetConfigStore);
-builder.Services.AddSingleton(fleetOptions);
-builder.Services.AddHttpClient(FleetHealthMonitor.HttpClientName, client =>
-    client.Timeout = Timeout.InfiniteTimeSpan);
-builder.Services.AddHttpClient(WebTools.HttpClientName, client =>
-    client.Timeout = TimeSpan.FromSeconds(20));
-// The diagram checker starts a Node process on first use, so allow it some time.
-builder.Services.AddHttpClient(FrontendDiagramValidator.HttpClientName, client =>
-    client.Timeout = TimeSpan.FromSeconds(30));
-// The Ollama update check and downloads happen only when the owner clicks a button (see OllamaUpdateService).
-builder.Services.AddHttpClient(OllamaUpdateService.ReleaseClientName, client =>
-    client.Timeout = TimeSpan.FromSeconds(20));
-builder.Services.AddHttpClient(OllamaUpdateService.DownloadClientName, client =>
-    client.Timeout = Timeout.InfiniteTimeSpan);
-builder.Services.AddSingleton<FleetPlanStore>();
-builder.Services.AddSingleton<MeasuringMachines>();
-builder.Services.AddSingleton<FleetHealthMonitor>();
-builder.Services.AddHostedService<FleetHealthBackgroundService>();
-builder.Services.AddSingleton<FleetModeService>();
-builder.Services.AddSingleton<FleetPlanModeService>();
-builder.Services.AddSingleton<FleetActivityLog>();
-builder.Services.AddSingleton<FleetContextStore>();
-builder.Services.AddSingleton<FleetRequestContext>();
-builder.Services.AddSingleton<ContextRetentionService>();
-builder.Services.AddSingleton<ModelPullService>();
-builder.Services.AddSingleton<FitProbeService>();
-// Chat tool calls can wait for the user when the config turns that on (see ChatApprovals). The wait is read at each call.
-builder.Services.AddSingleton(services => new ChatApprovals(
-    TimeProvider.System,
-    () => fleetConfigStore.Current.ChatApprovalSettings.TimeoutSeconds,
-    services.GetRequiredService<ILoggerFactory>().CreateLogger("AgentFleet.ChatApprovals")));
-builder.Services.AddHostedService(services => services.GetRequiredService<ContextRetentionService>());
+// Service registrations, in the order they are made (see FleetServiceRegistration).
+var (fleetConfigStore, fleetOptions) = builder.AddFleetCoreServices();
+builder.AddFleetHttpClients();
+builder.AddFleetRuntimeServices(fleetConfigStore);
 
 // How much conversation each model sees, when a machine does not set its own (see OllamaNodeClient).
 int defaultContextLength = OllamaNodeClient.ConfiguredDefault(builder.Configuration["FLEET_CONTEXT_LENGTH"]);
@@ -223,30 +167,10 @@ string agentInstructions = AgentInstructions.Build();
 AIAgent fleetAgent = FleetHarness.BuildAgent(agentClient, agentInstructions, agentTools, [new MachinePathContextProvider()], loggerFactory);
 AIAgent instrumentedFleetAgent = FleetTelemetry.Instrument(fleetAgent, app.Services);
 
-// Optional: a message to a LAN address when a plan needs the user (a step parked, the run ended with steps waiting, done,
-// the run deadline). Off unless "notifyUrl" is set in the fleet config.
-IPlanNotifier? planNotifier = null;
-WebhookPlanNotifier? webhookNotifier = null;
-if (!string.IsNullOrWhiteSpace(fleetConfigStore.Current.NotifyUrl))
-{
-    if (WebhookPlanNotifier.Problem(fleetConfigStore.Current.NotifyUrl) is { } notifyProblem)
-    {
-        loggerFactory.CreateLogger("AgentFleet.PlanNotices").LogWarning("Plan notices are off: {Problem}", notifyProblem);
-    }
-    else
-    {
-        webhookNotifier = new WebhookPlanNotifier(
-            new HttpClient(WebhookPlanNotifier.CreateHandler()) { Timeout = WebhookPlanNotifier.Timeout },
-            fleetConfigStore.Current.NotifyUrl.Trim(),
-            loggerFactory.CreateLogger("AgentFleet.PlanNotices"));
-        planNotifier = webhookNotifier;
-    }
-}
+var (planNotifier, webhookNotifier) = FleetPlanNotices.Create(fleetConfigStore, loggerFactory);
 
-// Executes approved plans in the background, one verified step or explicitly grouped parallel set at a time. Approving a plan (the
-// button, the API, or typing the approval word) raises the store's event, which starts it; plans
-// that were mid-run when the backend last stopped resume on startup.
-// The fail-first check (FLEET_PLAN_FAIL_FIRST) is read once here: off unless set to warn or enforce.
+// Executes approved plans in the background: see FleetStartupTasks. The fail-first check (FLEET_PLAN_FAIL_FIRST) is read once
+// here: off unless set to warn or enforce.
 FailFirstMode failFirstMode = FailFirst.ParseMode(builder.Configuration["FLEET_PLAN_FAIL_FIRST"], loggerFactory.CreateLogger("AgentFleet.FailFirst"));
 var planRunner = new PlanRunner(
     planStore,
@@ -278,20 +202,13 @@ var planRunner = new PlanRunner(
         TestWriterNode = () => fleetConfigStore.Current.Plan?.TestWriterNode
     });
 planStore.Approved += planRunner.Enqueue;
-app.Lifetime.ApplicationStarted.Register(() => planRunner.Start(app.Lifetime.ApplicationStopping));
+app.StartFleetPlanRunner(planRunner);
 
-StatusEndpoints.Map(app, healthMonitor, fleetOptions, modeService, planModeService, activityLog);
-
-ConfigEndpoints.Map(app, new ConfigEndpoints.Dependencies(fleetConfigStore, fleetOptions, defaultContextLength,
-    new ConfigEndpoints.ToolSurface(toolRegistry, toolDescriptions, builtInTools, sandbox), router, loggerFactory));
-
-PlanEndpoints.Map(app, planStore, planRunner, planTools, fleetOptions, fleetConfigStore, contextStore, contextJournal);
-
-ApprovalEndpoints.Map(app, chatApprovals);
-
-SessionEndpoints.Map(app, contextStore, planStore, fleetConfigStore);
-
-ToolEndpoints.Map(app, builtInTools, sandbox, toolRegistry, fleetConfigStore);
+app.MapFleetStatusEndpoints(healthMonitor, fleetOptions, modeService, planModeService, activityLog);
+app.MapFleetConfigEndpoints(fleetConfigStore, fleetOptions, defaultContextLength, toolRegistry, toolDescriptions,
+    builtInTools, sandbox, router, loggerFactory);
+app.MapFleetPlanEndpoints(planStore, planRunner, planTools, fleetOptions, fleetConfigStore, contextStore, contextJournal);
+app.MapFleetChatEndpoints(chatApprovals, contextStore, planStore, fleetConfigStore, builtInTools, sandbox, toolRegistry);
 
 // ---- Setup: the web UI's checklist, and the fixes it can make itself --------------------------------------
 // Downloading models, starting Ollama, and setting up the code sandbox (including over SSH) from the browser,
@@ -315,7 +232,7 @@ var modelRegressionNotifier = webhookNotifier is null
 // The weekly fit measurement of the workers (see WeeklyFitProbeService). Off unless the config's weeklyProbe block turns it on.
 var weeklyFitProbe = new WeeklyFitProbeService(fitProbeService, fleetConfigStore, fleetOptions, planStore, httpClientFactory,
     TimeProvider.System, webhookNotifier, loggerFactory.CreateLogger("AgentFleet.WeeklyFitProbe"));
-app.Lifetime.ApplicationStarted.Register(() => _ = weeklyFitProbe.StartAsync(app.Lifetime.ApplicationStopping));
+app.StartFleetWeeklyFitProbe(weeklyFitProbe);
 var setupService = new FleetSetupService(fleetConfigStore,
     new FleetSetupProbes(fleetOptions, healthMonitor, httpClientFactory), sandbox,
     new FleetSetupModelSources(planStore, fitProbeService, modelRegressionNotifier, weeklyFitProbe));
@@ -323,14 +240,9 @@ var setupService = new FleetSetupService(fleetConfigStore,
 // Benchmark batches imported by hand (see BenchResults.cs). They sit in the same lab folder as the fit history.
 BenchResultStore benchResults = new(fitProbeService.LabDirectory);
 
-LabEndpoints.Map(app, fitProbeService, weeklyFitProbe, planStore, benchResults);
-
-SetupEndpoints.Map(app, setupService, modelPulls, toolRegistry, healthMonitor, fleetOptions);
-
-OllamaUpdateEndpoints.Map(app, ollamaUpdates);
-
-SandboxEndpoints.Map(app, fleetConfigStore, sandbox, sandboxLogger, builder.Configuration);
-
-app.MapAGUIServer("/", instrumentedFleetAgent);
+app.MapFleetLabAndSetupEndpoints(fitProbeService, weeklyFitProbe, planStore, benchResults, setupService, modelPulls,
+    toolRegistry, healthMonitor, fleetOptions);
+app.MapFleetOllamaAndSandboxEndpoints(ollamaUpdates, fleetConfigStore, sandbox, sandboxLogger, builder.Configuration);
+app.MapFleetAgentEndpoint(instrumentedFleetAgent);
 
 await app.RunAsync();
