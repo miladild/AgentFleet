@@ -38,11 +38,11 @@ internal sealed partial class StepStartingState
     // The starting state of a step (see StepBaselines): the files the project held, the text of the files it lists, the files it
     // must create and the work snapshot. It is recorded once, before the step's first model call, and kept on disk until the step is
     // done, so a retry, a re-approval or a restart reads the same state. Nothing is walked when a state is already recorded.
-    internal void RecordStartingState(PlanRecord plan, PlanStep step, int attempt, string tier, string? machine, string? modelMachine,
-        int rung, int round, PlanTools.WorkSnapshot? work)
+    internal void RecordStartingState(StepAttempt stepAttempt, AttemptPlacement placement, PlanTools.WorkSnapshot? work)
     {
+        (PlanRecord plan, PlanStep step, _, _) = stepAttempt;
         BaselineRecording? recording = _baselines.Ensure(plan, step, () => TakeStartingState(plan, step, work));
-        WriteBaselineEvents(plan, step, attempt, tier, machine, modelMachine, rung, round, recording);
+        WriteBaselineEvents(stepAttempt, placement, recording);
     }
 
     // A step that starts again after it stopped: its starting state is kept, or taken again when the project changed while the step
@@ -55,7 +55,7 @@ internal sealed partial class StepStartingState
             PlanTools.WorkSnapshot? work = await _tools.SnapshotWorkAsync(plan, cancellationToken);
             return TakeStartingState(plan, step, work) with { FilesToCreate = carried };
         });
-        WriteBaselineEvents(plan, step, attempt, step.Tier, machine: null, modelMachine: null, rung: null, round: null, recording);
+        WriteBaselineEvents(new StepAttempt(plan, step, attempt, step.Tier), new AttemptPlacement(null, null, null, null), recording);
     }
 
     // Marks a step that stopped (see StepBaselines.Leave). It runs in finally blocks, so a failure to read or write the store is logged
@@ -79,14 +79,15 @@ internal sealed partial class StepStartingState
         }
     }
 
-    private void WriteBaselineEvents(PlanRecord plan, PlanStep step, int attempt, string tier, string? machine, string? modelMachine,
-        int? rung, int? round, BaselineRecording? recording)
+    private void WriteBaselineEvents(StepAttempt stepAttempt, AttemptPlacement placement, BaselineRecording? recording)
     {
         if (recording is null)
         {
             return;
         }
 
+        (PlanRecord plan, PlanStep step, int attempt, string tier) = stepAttempt;
+        (string? machine, string? modelMachine, int? rung, int? round) = placement;
         StepBaseline baseline = recording.Baseline;
         if (recording.RetakenReason is { } reason)
         {

@@ -29,27 +29,16 @@ internal static class RepairPacket
         return content;
     }
 
-    /// <param name="filesAtStart">Every file of the project when the step began (full paths).</param>
-    /// <param name="contentAtStart">The step's files as they were then (see ReadStepFiles).</param>
-    /// <param name="tried">One line per earlier round, oldest first.</param>
-    public static string Build(
-        PlanRecord plan,
-        PlanStep step,
-        string failure,
-        IReadOnlySet<string> filesAtStart,
-        IReadOnlyDictionary<string, string> contentAtStart,
-        RollbackNote? reverted,
-        IReadOnlyList<string> tried,
-        int maxTokens,
-        bool showStep = true)
+    public static string Build(FailedStep failed, StepStartFiles start, RepairHistory history, PacketOptions options)
     {
+        (PlanRecord plan, PlanStep step, string failure) = failed;
         string root = plan.WorkingDirectory ?? string.Empty;
         string[] writable = WritableFiles(plan, step).ToArray();
         List<PacketFile> failing = FailingTestFiles(root, failure);
-        (List<PacketFile> shown, string diff) = ChangedFiles(root, writable, filesAtStart, contentAtStart);
-        (List<(string Path, string Content)> testFiles, HashSet<string> existedAtStart) = ReadTestFiles(root, filesAtStart);
-        return ContextPacket.Build(new ContextPacketInput(StepText(step), step.Files, failing, shown, diff, reverted, tried,
-            FailureReport.Build(failure, testFiles, existedAtStart), showStep), maxTokens);
+        (List<PacketFile> shown, string diff) = ChangedFiles(root, writable, start.FilesAtStart, start.ContentAtStart);
+        (List<(string Path, string Content)> testFiles, HashSet<string> existedAtStart) = ReadTestFiles(root, start.FilesAtStart);
+        return ContextPacket.Build(new ContextPacketInput(StepText(step), step.Files, failing, shown, diff, history.Reverted, history.Tried,
+            FailureReport.Build(failure, testFiles, existedAtStart), options.ShowStep), options.MaxTokens);
     }
 
     // The test files the check's stack frames name, whole, with the lines the frames point at.

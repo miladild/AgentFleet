@@ -101,10 +101,12 @@ internal sealed partial class StepRunner
 
             try
             {
-                return RepairPacket.Build(_plan, _step, _lastFailure, Baselines.FilesAtStart(_plan, _step) ?? new HashSet<string>(),
-                    Baselines.ContentAtStart(_plan, _step) ?? new Dictionary<string, string>(), Harness.EnableRevertNotes ? _rollback : null,
-                    fresh ? [] : RepairMessages.TriedLines(Store.StepEventsSinceRetry(_plan.Id, _step.Id)),
-                    MachineProfile.PacketTokenBudget(window, Harness.MaxPacketTokens), showStep: !fresh);
+                return RepairPacket.Build(new FailedStep(_plan, _step, _lastFailure),
+                    new StepStartFiles(Baselines.FilesAtStart(_plan, _step) ?? new HashSet<string>(),
+                        Baselines.ContentAtStart(_plan, _step) ?? new Dictionary<string, string>()),
+                    new RepairHistory(Harness.EnableRevertNotes ? _rollback : null,
+                        fresh ? [] : RepairMessages.TriedLines(Store.StepEventsSinceRetry(_plan.Id, _step.Id))),
+                    new PacketOptions(MachineProfile.PacketTokenBudget(window, Harness.MaxPacketTokens), ShowStep: !fresh));
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {

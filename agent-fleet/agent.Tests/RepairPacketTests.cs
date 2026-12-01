@@ -41,6 +41,10 @@ public sealed class RepairPacketTests : IDisposable
         "✖ adds an alert (2ms)\n  AssertionError: 0 !== 1\n      at Context.<anonymous> (project/test/alerts.test.ts:2:10)\n" +
         "✖ old quotes keep their order (1ms)\n  AssertionError: 1 !== 2\n      at Context.<anonymous> (project/test/quotes.test.ts:2:10)";
 
+    private static string BuildPacket(PlanRecord plan, PlanStep step, string failure, HashSet<string> atStart, Dictionary<string, string> content) =>
+        RepairPacket.Build(new FailedStep(plan, step, failure), new StepStartFiles(atStart, content), new RepairHistory(null, []),
+            new PacketOptions(24000));
+
     [Fact]
     public void The_packet_has_the_step_the_failing_tests_whole_with_the_failing_line_marked_the_files_and_the_split_failures()
     {
@@ -48,7 +52,7 @@ public sealed class RepairPacketTests : IDisposable
         var atStart = new HashSet<string>([Full("src/alerts.ts"), Full("test/quotes.test.ts")], StringComparer.OrdinalIgnoreCase);
         var content = new Dictionary<string, string> { [Full("src/alerts.ts")] = "export const limit = 5;\n" };
 
-        string packet = RepairPacket.Build(plan, step, Failure, atStart, content, null, [], 24000);
+        string packet = BuildPacket(plan, step, Failure, atStart, content);
 
         Assert.Contains("Add alerts", packet, StringComparison.Ordinal);
         Assert.Contains(">>>   assert.equal(add(), 1);", packet, StringComparison.Ordinal);
@@ -68,7 +72,7 @@ public sealed class RepairPacketTests : IDisposable
         var atStart = new HashSet<string>([Full("src/alerts.ts")], StringComparer.OrdinalIgnoreCase);
         var content = new Dictionary<string, string> { [Full("src/alerts.ts")] = "export const limit = 3;\nexport function add() {}\n" };
 
-        string packet = RepairPacket.Build(plan, step, Failure, atStart, content, null, [], 24000);
+        string packet = BuildPacket(plan, step, Failure, atStart, content);
 
         int diff = packet.IndexOf("CHANGED SINCE THE STEP BEGAN", StringComparison.Ordinal);
         Assert.True(diff >= 0);
@@ -90,7 +94,7 @@ public sealed class RepairPacketTests : IDisposable
             [Full("test/alerts.test.ts")] = File.ReadAllText(Full("test/alerts.test.ts"))
         };
 
-        string packet = RepairPacket.Build(plan, step, Failure[..Failure.IndexOf("✖ old", StringComparison.Ordinal)], atStart, content, null, [], 24000);
+        string packet = BuildPacket(plan, step, Failure[..Failure.IndexOf("✖ old", StringComparison.Ordinal)], atStart, content);
 
         Assert.DoesNotContain("CHANGED SINCE THE STEP BEGAN", packet, StringComparison.Ordinal);
         Assert.DoesNotContain("--- test/quotes.test.ts", packet, StringComparison.Ordinal);
