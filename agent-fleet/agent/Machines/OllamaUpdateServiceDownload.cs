@@ -16,35 +16,8 @@ internal sealed partial class OllamaUpdateService
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
             request.Headers.UserAgent.Add(new ProductInfoHeaderValue("agent-fleet", "1"));
             using HttpResponseMessage response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, limit.Token);
-            if (!response.IsSuccessStatusCode)
-            {
-                throw new OllamaUpdateException($"The download failed: HTTP {(int)response.StatusCode}. Nothing on this machine was changed.");
-            }
-
-            if (response.Content.Headers.ContentLength > MaxDownloadBytes)
-            {
-                throw new OllamaUpdateException("The download is larger than an Ollama installer should be, so it was refused.");
-            }
-
-            using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            await using Stream source = await response.Content.ReadAsStreamAsync(limit.Token);
-            await using FileStream target = new(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true);
-            byte[] buffer = new byte[81920];
-            long total = 0;
-            int read;
-            while ((read = await source.ReadAsync(buffer, limit.Token)) > 0)
-            {
-                total += read;
-                if (total > MaxDownloadBytes)
-                {
-                    throw new OllamaUpdateException("The download is larger than an Ollama installer should be, so it was stopped.");
-                }
-
-                hash.AppendData(buffer, 0, read);
-                await target.WriteAsync(buffer.AsMemory(0, read), limit.Token);
-            }
-
-            return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
+            EnsureDownloadable(response);
+            return await WriteWithHashAsync(response, path, limit.Token);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -54,6 +27,42 @@ internal sealed partial class OllamaUpdateService
         {
             throw new OllamaUpdateException($"The download failed: {exception.Message}. Nothing on this machine was changed.");
         }
+    }
+
+    private static void EnsureDownloadable(HttpResponseMessage response)
+    {
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new OllamaUpdateException($"The download failed: HTTP {(int)response.StatusCode}. Nothing on this machine was changed.");
+        }
+
+        if (response.Content.Headers.ContentLength > MaxDownloadBytes)
+        {
+            throw new OllamaUpdateException("The download is larger than an Ollama installer should be, so it was refused.");
+        }
+    }
+
+    private async Task<string> WriteWithHashAsync(HttpResponseMessage response, string path, CancellationToken cancellationToken)
+    {
+        using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        await using Stream source = await response.Content.ReadAsStreamAsync(cancellationToken);
+        await using FileStream target = new(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true);
+        byte[] buffer = new byte[81920];
+        long total = 0;
+        int read;
+        while ((read = await source.ReadAsync(buffer, cancellationToken)) > 0)
+        {
+            total += read;
+            if (total > MaxDownloadBytes)
+            {
+                throw new OllamaUpdateException("The download is larger than an Ollama installer should be, so it was stopped.");
+            }
+
+            hash.AppendData(buffer, 0, read);
+            await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+        }
+
+        return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
     }
 
     internal static async Task<string> ReadLimitedAsync(HttpContent content, int maxBytes, CancellationToken cancellationToken)

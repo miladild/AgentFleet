@@ -154,36 +154,47 @@ internal static partial class OllamaUpdateAssets
                 throw new OllamaReleaseException("GitHub's latest release is a draft or a pre-release, so it is not offered.");
             }
 
-            string tag = Text(root, "tag_name") ?? string.Empty;
-            string version = tag.StartsWith('v') ? tag[1..] : tag;
-            if (!IsValidVersion(version))
-            {
-                throw new OllamaReleaseException($"GitHub's latest release has a tag that is not a plain version ({Shorten(tag)}), so it is not offered.");
-            }
-
-            DateTimeOffset? published = Text(root, "published_at") is { } stamp &&
-                DateTimeOffset.TryParse(stamp, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out DateTimeOffset parsed)
-                    ? parsed
-                    : null;
-
-            List<OllamaReleaseAsset> assets = [];
-            if (root.TryGetProperty("assets", out JsonElement list) && list.ValueKind == JsonValueKind.Array)
-            {
-                foreach (JsonElement item in list.EnumerateArray().Take(500))
-                {
-                    if (item.ValueKind == JsonValueKind.Object && Text(item, "name") is { Length: > 0 and <= 200 } name)
-                    {
-                        assets.Add(new OllamaReleaseAsset(name, NormalizeDigest(Text(item, "digest"))));
-                    }
-                }
-            }
-
-            return new OllamaRelease(version, published, assets);
+            return new OllamaRelease(ReleaseVersion(root), PublishedAt(root), ReleaseAssets(root));
         }
         catch (JsonException)
         {
             throw new OllamaReleaseException("GitHub's answer could not be read.");
         }
+    }
+
+    private static string ReleaseVersion(JsonElement root)
+    {
+        string tag = Text(root, "tag_name") ?? string.Empty;
+        string version = tag.StartsWith('v') ? tag[1..] : tag;
+        if (!IsValidVersion(version))
+        {
+            throw new OllamaReleaseException($"GitHub's latest release has a tag that is not a plain version ({Shorten(tag)}), so it is not offered.");
+        }
+
+        return version;
+    }
+
+    private static DateTimeOffset? PublishedAt(JsonElement root) =>
+        Text(root, "published_at") is { } stamp &&
+        DateTimeOffset.TryParse(stamp, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out DateTimeOffset parsed)
+            ? parsed
+            : null;
+
+    private static List<OllamaReleaseAsset> ReleaseAssets(JsonElement root)
+    {
+        List<OllamaReleaseAsset> assets = [];
+        if (root.TryGetProperty("assets", out JsonElement list) && list.ValueKind == JsonValueKind.Array)
+        {
+            foreach (JsonElement item in list.EnumerateArray().Take(500))
+            {
+                if (item.ValueKind == JsonValueKind.Object && Text(item, "name") is { Length: > 0 and <= 200 } name)
+                {
+                    assets.Add(new OllamaReleaseAsset(name, NormalizeDigest(Text(item, "digest"))));
+                }
+            }
+        }
+
+        return assets;
     }
 
     private static bool Flag(JsonElement element, string name) =>

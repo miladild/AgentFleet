@@ -19,6 +19,28 @@ internal sealed partial class FleetRoutingChatClient
         RoutedStream routed = RouteRequest(request, target, routeReason, options);
         string route = routed.Route;
         var tally = new StreamTally();
+        await foreach (ChatResponseUpdate update in StreamUpdatesAsync(request, routed, target, tally, cancellationToken))
+        {
+            yield return update;
+        }
+
+        string servedBy = RecordStreamedAnswer(routed.StepRound, tally.Timing, route, tally.Text.ToString(), tally.ToolCallCount);
+
+        // Only tag the response actually shown to the user as final text, not a round
+        // that's about to be followed by a tool call and another round of this loop.
+        if (!tally.SawToolCall)
+        {
+            yield return new ChatResponseUpdate(ChatRole.Assistant, $"\n\n_— via {servedBy}_");
+        }
+
+        LogStreamCompleted(tally.ResponseFailed, servedBy);
+    }
+
+    // Reads the chosen node's stream update by update until it ends or fails. The stream is disposed when the answer ends, early or not.
+    private async IAsyncEnumerable<ChatResponseUpdate> StreamUpdatesAsync(RoutingRequest request, RoutedStream routed, FleetRouteTarget target,
+        StreamTally tally, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        string route = routed.Route;
         IAsyncEnumerator<ChatResponseUpdate>? stream = null;
 
         try
@@ -35,10 +57,7 @@ internal sealed partial class FleetRoutingChatClient
 
                 if (read.Error is not null)
                 {
-                    tally.ResponseFailed = true;
-                    string notice = PartialAnswerNotice(_journal?.ActualNode ?? route);
-                    tally.Text.Append(notice);
-                    yield return new ChatResponseUpdate(ChatRole.Assistant, notice);
+                    yield return FailedStreamNotice(tally, route);
                     break;
                 }
 
@@ -52,17 +71,15 @@ internal sealed partial class FleetRoutingChatClient
         {
             await DisposeStreamAsync(stream, route, tally.Text, cancellationToken);
         }
+    }
 
-        string servedBy = RecordStreamedAnswer(routed.StepRound, tally.Timing, route, tally.Text.ToString(), tally.ToolCallCount);
-
-        // Only tag the response actually shown to the user as final text, not a round
-        // that's about to be followed by a tool call and another round of this loop.
-        if (!tally.SawToolCall)
-        {
-            yield return new ChatResponseUpdate(ChatRole.Assistant, $"\n\n_— via {servedBy}_");
-        }
-
-        LogStreamCompleted(tally.ResponseFailed, servedBy);
+    // The answer was cut short: its text gets a notice naming the node that was serving it.
+    private ChatResponseUpdate FailedStreamNotice(StreamTally tally, string route)
+    {
+        tally.ResponseFailed = true;
+        string notice = PartialAnswerNotice(_journal?.ActualNode ?? route);
+        tally.Text.Append(notice);
+        return new ChatResponseUpdate(ChatRole.Assistant, notice);
     }
 
     // What a streamed answer leaves for its record once it ends: the text, the model's timing and the tool calls it made.

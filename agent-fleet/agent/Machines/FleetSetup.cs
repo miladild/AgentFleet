@@ -31,7 +31,6 @@ internal sealed partial class FleetSetupService(
         DateTimeOffset nowUtc = DateTimeOffset.UtcNow;
         HardwareInfo hardware = await HardwareProbe.ReadAsync(cancellationToken);
         HubInfo hub = Hub(backendUrls);
-        var checks = new List<SetupCheck>();
 
         Task<(bool Up, string? Version)> localOllama = LocalOllamaAsync(cancellationToken);
         Task<IReadOnlyList<NodeHealthSnapshot>> nodes = ProbeNodesAsync(cancellationToken);
@@ -39,24 +38,9 @@ internal sealed partial class FleetSetupService(
 
         (bool up, string? version) = await localOllama;
         bool anyLocal = fleetOptions.Nodes.Any(node => IsLocal(node.OpenAiEndpoint));
-        checks.Add(OllamaCheck(up, version, anyLocal, hub.OsFamily));
+        var checks = new List<SetupCheck> { OllamaCheck(up, version, anyLocal, hub.OsFamily) };
         checks.AddRange(NodeChecks(await nodes, up, hub));
-
-        if (await TriageCheckAsync(config, cancellationToken) is { } triage)
-        {
-            checks.Add(triage);
-        }
-
-        if (DiskCheck(hardware) is { } disk)
-        {
-            checks.Add(disk);
-        }
-
-        if (await sandboxCheck is { } sandboxResult)
-        {
-            checks.Add(sandboxResult);
-        }
-
+        checks.AddRange(await TriageDiskAndSandboxChecksAsync(config, hardware, sandboxCheck, cancellationToken));
         checks.AddRange(ToolChecks(config));
         checks.AddRange(McpChecks(mcpStatuses));
         checks.Add(NetworkCheck(hub));
@@ -73,6 +57,27 @@ internal sealed partial class FleetSetupService(
             ModelAdvisor.DefaultTriageModel,
             hub,
             checks);
+    }
+
+    private async Task<List<SetupCheck>> TriageDiskAndSandboxChecksAsync(FleetConfig config, HardwareInfo hardware, Task<SetupCheck?> sandboxCheck, CancellationToken cancellationToken)
+    {
+        var checks = new List<SetupCheck>();
+        if (await TriageCheckAsync(config, cancellationToken) is { } triage)
+        {
+            checks.Add(triage);
+        }
+
+        if (DiskCheck(hardware) is { } disk)
+        {
+            checks.Add(disk);
+        }
+
+        if (await sandboxCheck is { } sandboxResult)
+        {
+            checks.Add(sandboxResult);
+        }
+
+        return checks;
     }
 
     /// <summary>Asks every configured machine for its health at once, forcing a fresh probe.</summary>

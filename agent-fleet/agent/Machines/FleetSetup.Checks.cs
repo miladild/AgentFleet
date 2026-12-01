@@ -79,31 +79,47 @@ internal sealed partial class FleetSetupService
 
         if (snapshot.Failure is "slow" or "request_failed")
         {
-            return new SetupCheck($"node:{node.Name}", "machines", Warn, $"{node.Name}: resting after a failed request",
-                snapshot.Failure == "slow"
-                    ? $"A request to {node.Model} on {where} took longer than the time limit, so the fleet uses the fallback machine for ten minutes. " +
-                      "Usually the model does not fit in that machine's graphics memory with the context it needed."
-                    : $"A request to {node.Model} on {where} failed, so the fleet uses the fallback machine for a minute.",
-                "A smaller model, or a smaller contextLength for this machine, keeps it in graphics memory. The backend log says what happened.");
+            return RestingAfterFailureCheck(node, snapshot, where);
         }
 
         if (snapshot.Failure == "model_missing")
         {
-            double? size = ModelAdvisor.DownloadGb(node.Model);
-            return new SetupCheck($"node:{node.Name}", "machines", Fail, $"{node.Name}: {node.Model} is not downloaded yet",
-                $"Ollama answers on {where}, but this model is not there yet{(size is { } gb ? $" (about {gb:0.#} GB)" : string.Empty)}.",
-                "Download it here, or pick a model that is already installed under Machines.",
-                $"ollama pull {node.Model}",
-                new SetupAction("pull", $"Download {node.Model}", node.OpenAiEndpoint.AbsoluteUri, node.Model));
+            return ModelMissingCheck(node, where);
         }
 
         if (IsLocal(node.OpenAiEndpoint))
         {
-            return new SetupCheck($"node:{node.Name}", "machines", Fail, $"{node.Name}: Ollama on this computer is not answering",
-                localOllamaUp ? $"Ollama runs, but not at {node.OpenAiEndpoint}." : "See the Ollama item above.",
-                localOllamaUp ? "Check the address under Machines: it is normally http://127.0.0.1:11434/v1." : null);
+            return LocalNotAnsweringCheck(node, localOllamaUp);
         }
 
+        return UnreachableCheck(node, snapshot, hub, where);
+    }
+
+    private static SetupCheck RestingAfterFailureCheck(FleetNodeDefinition node, NodeHealthSnapshot snapshot, string where) =>
+        new SetupCheck($"node:{node.Name}", "machines", Warn, $"{node.Name}: resting after a failed request",
+            snapshot.Failure == "slow"
+                ? $"A request to {node.Model} on {where} took longer than the time limit, so the fleet uses the fallback machine for ten minutes. " +
+                  "Usually the model does not fit in that machine's graphics memory with the context it needed."
+                : $"A request to {node.Model} on {where} failed, so the fleet uses the fallback machine for a minute.",
+            "A smaller model, or a smaller contextLength for this machine, keeps it in graphics memory. The backend log says what happened.");
+
+    private static SetupCheck ModelMissingCheck(FleetNodeDefinition node, string where)
+    {
+        double? size = ModelAdvisor.DownloadGb(node.Model);
+        return new SetupCheck($"node:{node.Name}", "machines", Fail, $"{node.Name}: {node.Model} is not downloaded yet",
+            $"Ollama answers on {where}, but this model is not there yet{(size is { } gb ? $" (about {gb:0.#} GB)" : string.Empty)}.",
+            "Download it here, or pick a model that is already installed under Machines.",
+            $"ollama pull {node.Model}",
+            new SetupAction("pull", $"Download {node.Model}", node.OpenAiEndpoint.AbsoluteUri, node.Model));
+    }
+
+    private static SetupCheck LocalNotAnsweringCheck(FleetNodeDefinition node, bool localOllamaUp) =>
+        new SetupCheck($"node:{node.Name}", "machines", Fail, $"{node.Name}: Ollama on this computer is not answering",
+            localOllamaUp ? $"Ollama runs, but not at {node.OpenAiEndpoint}." : "See the Ollama item above.",
+            localOllamaUp ? "Check the address under Machines: it is normally http://127.0.0.1:11434/v1." : null);
+
+    private static SetupCheck UnreachableCheck(FleetNodeDefinition node, NodeHealthSnapshot snapshot, HubInfo hub, string where)
+    {
         string hubAddress = hub.Addresses.FirstOrDefault() ?? "<this computer's address>";
         return new SetupCheck($"node:{node.Name}", "machines", Fail, $"{node.Name}: cannot reach {where}",
             $"Nothing answered at {node.OpenAiEndpoint.Host}:{node.OpenAiEndpoint.Port} ({snapshot.Failure}). The computer may be off or asleep, " +

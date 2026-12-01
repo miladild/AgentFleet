@@ -157,62 +157,6 @@ internal sealed partial class ContextSizeChatClient(IChatClient inner, HttpClien
     [GeneratedRegex(@"request \((\d+) tokens\) exceeds")]
     private static partial Regex RefusedTokens();
 
-    // What to send after a refusal: the same prompt with the machine's largest window, or, when that was already asked for, a
-    // shorter prompt, at most what is left beside an answer and always shorter than the one refused. Null when nothing can go.
-    private async Task<Sized?> SmallerAsync(Sized refused, Exception refusal, CancellationToken cancellationToken)
-    {
-        if (!refused.Chosen || refused.Estimate <= 0)
-        {
-            return null;
-        }
-
-        // The prompt was longer than its window. A count says by how much; without one all that is known is that it was at least
-        // a little longer than the window, which may raise the scale and never lowers it.
-        int? counted = RefusedSize(refusal);
-        double atLeast = (double)refused.Size / refused.Estimate * 1.05;
-        if (counted is { } tokens)
-        {
-            Learn((double)tokens / refused.Estimate);
-        }
-        else if (atLeast * CountMargin > Scale)
-        {
-            Learn(atLeast);
-        }
-
-        if (refused.Size < refused.Ceiling)
-        {
-            ChatOptions wider = refused.Options.Clone();
-            wider.AdditionalProperties!["num_ctx"] = refused.Ceiling;
-            lock (_gate)
-            {
-                _kept = refused.Ceiling;
-                _keptUntil = DateTimeOffset.UtcNow + KeepSize;
-            }
-
-            logger.LogInformation("{Model} refused a prompt as longer than its {Size}-token window: sending it again with {Ceiling} tokens.",
-                model, refused.Size, refused.Ceiling);
-            return refused with { Options = wider, Size = refused.Ceiling };
-        }
-
-        // A first refusal with a count says how far to go; without one, or after a cut that was not enough, a quarter goes, so
-        // that a few tries are enough.
-        double scale = Scale;
-        double atMost = refused.Estimate * (counted is null || refused.Cut ? 0.75 : 0.9);
-        int target = (int)Math.Min(atMost, Math.Max(0, refused.Ceiling - MaxAnswerTokens) / scale);
-        IReadOnlyList<ChatMessage> fitted = await _fitter.FitAsync(refused.Messages, refused.Options, (int)(target * scale), scale, cancellationToken);
-        fitted = CutToFit(fitted, refused.Options, target);
-        int estimate = EstimateTokens(fitted, refused.Options);
-        if (estimate >= refused.Estimate)
-        {
-            return null;
-        }
-
-        logger.LogWarning(
-            "{Model} refused a prompt of about {Before} estimated tokens as longer than its {Size}-token window: sending it again at about " +
-            "{After}, with older turns left out and the middle of its longest parts removed.", model, refused.Estimate, refused.Size, estimate);
-        return refused with { Messages = fitted, Estimate = estimate, FollowedShortening = true, Cut = true };
-    }
-
     /// <summary>
     /// The last resort, for a prompt the server refused: the longest text that is not the system's loses its middle, again and
     /// again until the estimate is within the budget. The task (the first user message) goes last, and keeps its start and its
@@ -232,53 +176,5 @@ internal sealed partial class ContextSizeChatClient(IChatClient inner, HttpClien
         }
 
         return cut;
-    }
-
-    private static bool CutLongest(List<ChatMessage> messages, Func<int, bool> allowed, int excess)
-    {
-        (int Message, int Content, string Text) longest = (-1, -1, string.Empty);
-        for (int index = 0; index < messages.Count; index++)
-        {
-            if (!allowed(index) || messages[index].Role == ChatRole.System)
-            {
-                continue;
-            }
-
-            for (int part = 0; part < messages[index].Contents.Count; part++)
-            {
-                string? text = messages[index].Contents[part] switch
-                {
-                    TextContent content => content.Text,
-                    FunctionResultContent result => result.Result?.ToString(),
-                    _ => null
-                };
-                if (text is not null && text.Length > ShortestCut && text.Length > longest.Text.Length)
-                {
-                    longest = (index, part, text);
-                }
-            }
-        }
-
-        if (longest.Message < 0)
-        {
-            return false;
-        }
-
-        // Only as much as is needed, and never more than half at once. The start says what the text is, the end how it came out.
-        int keep = Math.Max(ShortestCut / 2, Math.Max(longest.Text.Length / 2, longest.Text.Length - excess - 200));
-        int head = keep * 2 / 3;
-        string shorter = $"{longest.Text[..head]}\n{RemovedMarker}\n{longest.Text[^(keep - head)..]}";
-        ChatMessage message = messages[longest.Message];
-        List<AIContent> contents = [.. message.Contents];
-        contents[longest.Content] = contents[longest.Content] is FunctionResultContent answered
-            ? new FunctionResultContent(answered.CallId, shorter)
-            : new TextContent(shorter);
-        messages[longest.Message] = new ChatMessage(message.Role, contents)
-        {
-            AuthorName = message.AuthorName,
-            MessageId = message.MessageId,
-            AdditionalProperties = message.AdditionalProperties
-        };
-        return true;
     }
 }

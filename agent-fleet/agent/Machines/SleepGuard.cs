@@ -77,46 +77,11 @@ internal sealed class SystemSleepGuard(ILogger logger) : ISleepGuard
         {
             if (OperatingSystem.IsWindows())
             {
-                // The request belongs to the thread that made it, so it gets a thread that lives until released.
-                var release = new ManualResetEventSlim();
-                var thread = new Thread(() =>
-                {
-                    uint previous = SetThreadExecutionState(EsContinuous | EsSystemRequired);
-                    if (previous == 0)
-                    {
-                        logger.LogWarning("Windows refused the request to stay awake while a plan runs.");
-                    }
-
-                    release.Wait();
-                    SetThreadExecutionState(EsContinuous);
-                })
-                {
-                    IsBackground = true,
-                    Name = "Agent Fleet stay awake"
-                };
-                thread.Start();
-                _windowsThread = thread;
-                _release = release;
+                StartWindowsStayAwake();
             }
-            else
+            else if (!StartSystemInhibitor(reason))
             {
-                string program = OperatingSystem.IsMacOS() ? "caffeinate" : "systemd-inhibit";
-                string[] arguments = OperatingSystem.IsMacOS()
-                    ? ["-i", "-w", Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture)]
-                    : ["--what=idle:sleep", "--who=Agent Fleet", $"--why={reason}", "--mode=block", "sleep", "infinity"];
-                if (QuickProcess.FindOnPath(program) is null)
-                {
-                    logger.LogInformation("{Program} is not available, so the computer's own sleep settings apply while the plan runs.", program);
-                    return;
-                }
-
-                var startInfo = new ProcessStartInfo(program) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true };
-                foreach (string argument in arguments)
-                {
-                    startInfo.ArgumentList.Add(argument);
-                }
-
-                _inhibitor = Process.Start(startInfo);
+                return;
             }
 
             logger.LogInformation("Keeping this computer awake: {Reason}.", reason);
@@ -125,6 +90,53 @@ internal sealed class SystemSleepGuard(ILogger logger) : ISleepGuard
         {
             logger.LogWarning(exception, "Could not keep the computer awake while the plan runs.");
         }
+    }
+
+    private void StartWindowsStayAwake()
+    {
+        // The request belongs to the thread that made it, so it gets a thread that lives until released.
+        var release = new ManualResetEventSlim();
+        var thread = new Thread(() =>
+        {
+            uint previous = SetThreadExecutionState(EsContinuous | EsSystemRequired);
+            if (previous == 0)
+            {
+                logger.LogWarning("Windows refused the request to stay awake while a plan runs.");
+            }
+
+            release.Wait();
+            SetThreadExecutionState(EsContinuous);
+        })
+        {
+            IsBackground = true,
+            Name = "Agent Fleet stay awake"
+        };
+        thread.Start();
+        _windowsThread = thread;
+        _release = release;
+    }
+
+    // Returns false, after saying so, when the program that keeps the computer awake is not installed.
+    private bool StartSystemInhibitor(string reason)
+    {
+        string program = OperatingSystem.IsMacOS() ? "caffeinate" : "systemd-inhibit";
+        string[] arguments = OperatingSystem.IsMacOS()
+            ? ["-i", "-w", Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture)]
+            : ["--what=idle:sleep", "--who=Agent Fleet", $"--why={reason}", "--mode=block", "sleep", "infinity"];
+        if (QuickProcess.FindOnPath(program) is null)
+        {
+            logger.LogInformation("{Program} is not available, so the computer's own sleep settings apply while the plan runs.", program);
+            return false;
+        }
+
+        var startInfo = new ProcessStartInfo(program) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true };
+        foreach (string argument in arguments)
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+
+        _inhibitor = Process.Start(startInfo);
+        return true;
     }
 
     private void Stop()

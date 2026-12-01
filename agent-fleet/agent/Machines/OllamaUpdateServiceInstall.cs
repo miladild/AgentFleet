@@ -8,6 +8,29 @@ internal sealed partial class OllamaUpdateService
 
     private async Task<string> UpdateThisMachineAsync(Job job, CancellationToken cancellationToken)
     {
+        RequireThisMachineCanBeUpdated(job);
+
+        (OllamaReleaseAsset asset, Uri url) = Verified(job.Release, OllamaUpdateAssets.WindowsInstaller);
+        DirectoryInfo folder = Directory.CreateTempSubdirectory("agentfleet-ollama-update-");
+        try
+        {
+            string installer = Path.Combine(folder.FullName, OllamaUpdateAssets.WindowsInstaller);
+            await DownloadInstallerAsync(job, asset, url, installer, cancellationToken);
+
+            job.Report("Stopping Ollama");
+            _host.StopProcesses(["ollama app", "ollama"]);
+
+            string? installerError = await RunWindowsInstallerAsync(job, installer, cancellationToken);
+            return await WaitForInstalledVersionAsync(job, installerError, cancellationToken);
+        }
+        finally
+        {
+            DeleteQuietly(folder);
+        }
+    }
+
+    private void RequireThisMachineCanBeUpdated(Job job)
+    {
         if (!_host.IsWindows)
         {
             throw new OllamaUpdateException("Updating the machine the fleet runs on is supported on Windows only. Use the manual steps for this machine.");
@@ -22,45 +45,41 @@ internal sealed partial class OllamaUpdateService
         {
             throw new OllamaUpdateException("The update method \"local\" only works for the machine the fleet itself runs on.");
         }
+    }
 
-        (OllamaReleaseAsset asset, Uri url) = Verified(job.Release, OllamaUpdateAssets.WindowsInstaller);
-        DirectoryInfo folder = Directory.CreateTempSubdirectory("agentfleet-ollama-update-");
-        try
+    private async Task DownloadInstallerAsync(Job job, OllamaReleaseAsset asset, Uri url, string installer, CancellationToken cancellationToken)
+    {
+        job.Report($"Downloading {asset.Name}");
+        string actual = await DownloadAsync(url, installer, cancellationToken);
+        if (!string.Equals(actual, OllamaUpdateAssets.Hex(asset.Digest!), StringComparison.Ordinal))
         {
-            string installer = Path.Combine(folder.FullName, OllamaUpdateAssets.WindowsInstaller);
-            job.Report($"Downloading {asset.Name}");
-            string actual = await DownloadAsync(url, installer, cancellationToken);
-            if (!string.Equals(actual, OllamaUpdateAssets.Hex(asset.Digest!), StringComparison.Ordinal))
-            {
-                throw new OllamaUpdateException("The downloaded installer's SHA-256 does not match the one GitHub lists for the release, so it was not run. Nothing on this machine was changed.");
-            }
-
-            job.Report("Stopping Ollama");
-            _host.StopProcesses(["ollama app", "ollama"]);
-
-            job.Report("Running the installer");
-            int exit = await _host.RunInstallerAsync(installer, ["/SILENT", "/NORESTART"], _timings.InstallerLimit, cancellationToken);
-            string? installerError = exit switch
-            {
-                0 => null,
-                -1 => $"The installer did not finish within {_timings.InstallerLimit.TotalMinutes:0} minutes and was ended.",
-                _ => $"The installer exited with code {exit}."
-            };
-
-            job.Report($"Waiting for Ollama to report {job.Release.Version}");
-            (string? matched, string? lastSeen) = await WaitForVersionAsync(job.Root, job.Release.Version, installerError is null ? _timings.LocalVersionWait : _timings.ServeGrace * 2, startServe: true, cancellationToken);
-            if (installerError is not null)
-            {
-                throw new OllamaUpdateException($"{installerError} Ollama {(lastSeen is null ? "is not answering" : $"is running version {lastSeen}")}.");
-            }
-
-            return matched ?? throw new OllamaUpdateException(
-                $"Ollama {(lastSeen is null ? "did not answer" : $"still reports version {lastSeen}")} and not {job.Release.Version}, {_timings.LocalVersionWait.TotalMinutes:0} minutes after the installer finished.");
+            throw new OllamaUpdateException("The downloaded installer's SHA-256 does not match the one GitHub lists for the release, so it was not run. Nothing on this machine was changed.");
         }
-        finally
+    }
+
+    private async Task<string?> RunWindowsInstallerAsync(Job job, string installer, CancellationToken cancellationToken)
+    {
+        job.Report("Running the installer");
+        int exit = await _host.RunInstallerAsync(installer, ["/SILENT", "/NORESTART"], _timings.InstallerLimit, cancellationToken);
+        return exit switch
         {
-            DeleteQuietly(folder);
+            0 => null,
+            -1 => $"The installer did not finish within {_timings.InstallerLimit.TotalMinutes:0} minutes and was ended.",
+            _ => $"The installer exited with code {exit}."
+        };
+    }
+
+    private async Task<string> WaitForInstalledVersionAsync(Job job, string? installerError, CancellationToken cancellationToken)
+    {
+        job.Report($"Waiting for Ollama to report {job.Release.Version}");
+        (string? matched, string? lastSeen) = await WaitForVersionAsync(job.Root, job.Release.Version, installerError is null ? _timings.LocalVersionWait : _timings.ServeGrace * 2, startServe: true, cancellationToken);
+        if (installerError is not null)
+        {
+            throw new OllamaUpdateException($"{installerError} Ollama {(lastSeen is null ? "is not answering" : $"is running version {lastSeen}")}.");
         }
+
+        return matched ?? throw new OllamaUpdateException(
+            $"Ollama {(lastSeen is null ? "did not answer" : $"still reports version {lastSeen}")} and not {job.Release.Version}, {_timings.LocalVersionWait.TotalMinutes:0} minutes after the installer finished.");
     }
 
     // ---- A Linux machine over SSH -----------------------------------------------------------------------------
@@ -71,43 +90,21 @@ internal sealed partial class OllamaUpdateService
         (OllamaReleaseAsset asset, Uri url) = Verified(job.Release, OllamaUpdateAssets.LinuxAmd64);
 
         using IRemoteShell shell = await _remote.OpenAsync(config, cancellationToken);
-        job.Report("Checking the machine");
-        await RequireAsync(shell, OllamaLinuxUpdate.CheckSudo, "sudo -n true", "The update account cannot use sudo without a password. Allow it the update commands in sudoers (see the Ollama updates section of the configuration guide).", cancellationToken);
-        await RequireAsync(shell, OllamaLinuxUpdate.CheckCurl, "curl", "curl is not installed on that machine.", cancellationToken);
-        await RequireAsync(shell, OllamaLinuxUpdate.CheckZstd, "zstd", "zstd is not installed on that machine (it is in the zstd package).", cancellationToken);
+        await RequireUpdateToolsAsync(job, shell, cancellationToken);
 
-        RemoteResult home = await shell.RunAsync(OllamaLinuxUpdate.ReadHome, _timings.RemoteStepLimit, cancellationToken);
-        if (home.ExitCode != 0 || !OllamaLinuxUpdate.TryWorkFolder(home.Output, out string folder))
-        {
-            throw new OllamaUpdateException("The update account's home folder could not be read, or its name has characters an update does not accept.");
-        }
-
+        string folder = await ReadWorkFolderAsync(shell, cancellationToken);
         string file = OllamaLinuxUpdate.FilePath(folder);
         string[] script = OllamaLinuxUpdate.Commands(folder, url, OllamaUpdateAssets.Hex(asset.Digest!));
         bool stopped = false;
         try
         {
-            job.Report("Preparing a download folder");
-            await RequireAsync(shell, script[OllamaLinuxUpdate.MakeFolder], "preparing the download folder", null, cancellationToken);
-            job.Report($"Downloading {asset.Name}");
-            await RequireAsync(shell, script[OllamaLinuxUpdate.Download], "the download", null, cancellationToken, _timings.DownloadLimit);
-            job.Report("Verifying the download");
-            await RequireAsync(shell, script[OllamaLinuxUpdate.Verify], "the SHA-256 check", "The SHA-256 check of the downloaded file failed: it does not match the one GitHub lists for the release, or sha256sum is not available. Nothing on that machine was changed.", cancellationToken, _timings.InstallerLimit);
+            await DownloadLinuxUpdateAsync(job, shell, script, asset, cancellationToken);
 
             stopped = true;
-            job.Report("Stopping Ollama");
-            await RequireAsync(shell, script[OllamaLinuxUpdate.Stop], "stopping Ollama", null, cancellationToken);
-            job.Report("Replacing Ollama's files");
-            await RequireAsync(shell, script[OllamaLinuxUpdate.RemoveOld], "removing the old files", null, cancellationToken);
-            await RequireAsync(shell, script[OllamaLinuxUpdate.Extract], "unpacking the new files", null, cancellationToken, _timings.InstallerLimit);
-            job.Report("Starting Ollama");
-            await RequireAsync(shell, script[OllamaLinuxUpdate.Start], "starting Ollama", null, cancellationToken);
+            await ReplaceLinuxOllamaAsync(job, shell, script, cancellationToken);
             stopped = false;
 
-            job.Report($"Waiting for Ollama to report {job.Release.Version}");
-            (string? matched, string? lastSeen) = await WaitForVersionAsync(job.Root, job.Release.Version, _timings.RemoteVersionWait, startServe: false, cancellationToken);
-            return matched ?? throw new OllamaUpdateException(
-                $"Ollama was started again but {(lastSeen is null ? "does not answer" : $"still reports version {lastSeen}")} and not {job.Release.Version}, {_timings.RemoteVersionWait.TotalMinutes:0} minutes later.");
+            return await WaitForRemoteVersionAsync(job, cancellationToken);
         }
         catch (Exception exception) when (stopped && exception is OllamaUpdateException or IOException or Renci.SshNet.Common.SshException)
         {
@@ -121,6 +118,54 @@ internal sealed partial class OllamaUpdateService
         {
             await TryAsync(shell, OllamaLinuxUpdate.Remove(file), CancellationToken.None);
         }
+    }
+
+    private async Task RequireUpdateToolsAsync(Job job, IRemoteShell shell, CancellationToken cancellationToken)
+    {
+        job.Report("Checking the machine");
+        await RequireAsync(shell, OllamaLinuxUpdate.CheckSudo, "sudo -n true", "The update account cannot use sudo without a password. Allow it the update commands in sudoers (see the Ollama updates section of the configuration guide).", cancellationToken);
+        await RequireAsync(shell, OllamaLinuxUpdate.CheckCurl, "curl", "curl is not installed on that machine.", cancellationToken);
+        await RequireAsync(shell, OllamaLinuxUpdate.CheckZstd, "zstd", "zstd is not installed on that machine (it is in the zstd package).", cancellationToken);
+    }
+
+    private async Task<string> ReadWorkFolderAsync(IRemoteShell shell, CancellationToken cancellationToken)
+    {
+        RemoteResult home = await shell.RunAsync(OllamaLinuxUpdate.ReadHome, _timings.RemoteStepLimit, cancellationToken);
+        if (home.ExitCode != 0 || !OllamaLinuxUpdate.TryWorkFolder(home.Output, out string folder))
+        {
+            throw new OllamaUpdateException("The update account's home folder could not be read, or its name has characters an update does not accept.");
+        }
+
+        return folder;
+    }
+
+    private async Task DownloadLinuxUpdateAsync(Job job, IRemoteShell shell, string[] script, OllamaReleaseAsset asset, CancellationToken cancellationToken)
+    {
+        job.Report("Preparing a download folder");
+        await RequireAsync(shell, script[OllamaLinuxUpdate.MakeFolder], "preparing the download folder", null, cancellationToken);
+        job.Report($"Downloading {asset.Name}");
+        await RequireAsync(shell, script[OllamaLinuxUpdate.Download], "the download", null, cancellationToken, _timings.DownloadLimit);
+        job.Report("Verifying the download");
+        await RequireAsync(shell, script[OllamaLinuxUpdate.Verify], "the SHA-256 check", "The SHA-256 check of the downloaded file failed: it does not match the one GitHub lists for the release, or sha256sum is not available. Nothing on that machine was changed.", cancellationToken, _timings.InstallerLimit);
+    }
+
+    private async Task ReplaceLinuxOllamaAsync(Job job, IRemoteShell shell, string[] script, CancellationToken cancellationToken)
+    {
+        job.Report("Stopping Ollama");
+        await RequireAsync(shell, script[OllamaLinuxUpdate.Stop], "stopping Ollama", null, cancellationToken);
+        job.Report("Replacing Ollama's files");
+        await RequireAsync(shell, script[OllamaLinuxUpdate.RemoveOld], "removing the old files", null, cancellationToken);
+        await RequireAsync(shell, script[OllamaLinuxUpdate.Extract], "unpacking the new files", null, cancellationToken, _timings.InstallerLimit);
+        job.Report("Starting Ollama");
+        await RequireAsync(shell, script[OllamaLinuxUpdate.Start], "starting Ollama", null, cancellationToken);
+    }
+
+    private async Task<string> WaitForRemoteVersionAsync(Job job, CancellationToken cancellationToken)
+    {
+        job.Report($"Waiting for Ollama to report {job.Release.Version}");
+        (string? matched, string? lastSeen) = await WaitForVersionAsync(job.Root, job.Release.Version, _timings.RemoteVersionWait, startServe: false, cancellationToken);
+        return matched ?? throw new OllamaUpdateException(
+            $"Ollama was started again but {(lastSeen is null ? "does not answer" : $"still reports version {lastSeen}")} and not {job.Release.Version}, {_timings.RemoteVersionWait.TotalMinutes:0} minutes later.");
     }
 
     private async Task<RemoteResult> TryAsync(IRemoteShell shell, string command, CancellationToken cancellationToken)

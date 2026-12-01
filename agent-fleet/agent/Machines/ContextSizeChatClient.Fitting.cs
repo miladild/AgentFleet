@@ -24,53 +24,57 @@ internal sealed partial class ContextSizeChatClient
         }
 
         List<ChatMessage> fitted = [.. messages];
-        bool[] gone = new bool[fitted.Count];
-        int[] resultsEnd = ResultsEnds(fitted);
         int task = fitted.FindIndex(message => message.Role == ChatRole.User);
         // The newest check follow-up says what is still failing, and nothing newer replaces it, so it stays whole like the task.
         int latest = fitted.FindLastIndex(message => message.Role == ChatRole.User && PlanMarker.FindMarkerId(message.Text) is not null);
+        FitState state = new(fitted, new bool[fitted.Count], ResultsEnds(fitted), task, latest, options, scale, budgetTokens);
 
         // The latest turns can hold whole files (measured: a retry on the hub stayed at 29000 of its 28672 tokens after
         // every older turn was shortened, because its last turns wrote a file and read it back). The older of those go
         // too when the older ones are not enough, but never the last call and its result, which the model is acting on.
-        if (!ShortenUntilItFits(0, fitted.Count - KeepRecentMessages, ShortenStep))
+        if (!ShortenUntilItFits(state, 0, fitted.Count - KeepRecentMessages, ShortenStep))
         {
-            ShortenUntilItFits(Math.Max(0, fitted.Count - KeepRecentMessages), fitted.Count - 2, 1);
+            ShortenUntilItFits(state, Math.Max(0, fitted.Count - KeepRecentMessages), fitted.Count - 2, 1);
         }
 
-        return fitted.Where((_, index) => !gone[index]).ToList();
+        return fitted.Where((_, index) => !state.Gone[index]).ToList();
+    }
 
-        // The turns older than a boundary go or are shortened, and the boundary only stops at a multiple of ShortenStep:
-        // between two such steps the oldest part of the conversation reaches the model unchanged, so Ollama keeps its work on it.
-        bool ShortenUntilItFits(int from, int to, int step)
+    // What one fitting pass works on: the conversation being shortened, which turns are already gone, and the turns that stay whole.
+    private sealed record FitState(List<ChatMessage> Fitted, bool[] Gone, int[] ResultsEnd, int TaskIndex, int LatestIndex,
+        ChatOptions? Options, double Scale, int BudgetTokens);
+
+    // The turns older than a boundary go or are shortened, and the boundary only stops at a multiple of ShortenStep:
+    // between two such steps the oldest part of the conversation reaches the model unchanged, so Ollama keeps its work on it.
+    private static bool ShortenUntilItFits(FitState state, int from, int to, int step)
+    {
+        List<ChatMessage> fitted = state.Fitted;
+        for (int index = from; index < to; index++)
         {
-            for (int index = from; index < to; index++)
+            if (!state.Gone[index] && index != state.TaskIndex && index != state.LatestIndex && fitted[index].Role != ChatRole.System)
             {
-                if (!gone[index] && index != task && index != latest && fitted[index].Role != ChatRole.System)
+                if (state.ResultsEnd[index] >= 0)
                 {
-                    if (resultsEnd[index] >= 0)
+                    // A call and its results go together, or not at all.
+                    if (state.ResultsEnd[index] < to)
                     {
-                        // A call and its results go together, or not at all.
-                        if (resultsEnd[index] < to)
-                        {
-                            Array.Fill(gone, true, index, resultsEnd[index] - index + 1);
-                        }
-                    }
-                    else if (Shortened(fitted[index]) is { } shorter)
-                    {
-                        fitted[index] = shorter;
+                        Array.Fill(state.Gone, true, index, state.ResultsEnd[index] - index + 1);
                     }
                 }
-
-                bool boundary = (index + 1) % step == 0 || index == to - 1;
-                if (boundary && EstimateTokens(fitted.Where((_, at) => !gone[at]).ToList(), options) * scale <= budgetTokens)
+                else if (Shortened(fitted[index]) is { } shorter)
                 {
-                    return true;
+                    fitted[index] = shorter;
                 }
             }
 
-            return false;
+            bool boundary = (index + 1) % step == 0 || index == to - 1;
+            if (boundary && EstimateTokens(fitted.Where((_, at) => !state.Gone[at]).ToList(), state.Options) * state.Scale <= state.BudgetTokens)
+            {
+                return true;
+            }
         }
+
+        return false;
     }
 
     // For the message that holds tool calls: the index of the last message that answers them; -1 for any other message.

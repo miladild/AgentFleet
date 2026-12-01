@@ -153,34 +153,15 @@ internal sealed partial class ModelPullService
         {
             // The health client has no overall timeout: a big model can take an hour on a slow line.
             HttpClient client = _httpClientFactory.CreateClient(FleetHealthMonitor.HttpClientName);
-            using var request = new HttpRequestMessage(HttpMethod.Post, OllamaAddress.Endpoint(job.Root, "api/pull"))
-            {
-                Content = new StringContent(JsonSerializer.Serialize(new { model = job.Model, stream = true }), Encoding.UTF8, "application/json")
-            };
+            using var request = PullRequest(job);
             using HttpResponseMessage response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, job.Cancellation.Token);
             if (!response.IsSuccessStatusCode)
             {
-                string body = await response.Content.ReadAsStringAsync(job.Cancellation.Token);
-                job.Fail(ExplainError(ReadError(body) ?? $"HTTP {(int)response.StatusCode}", job.Model));
+                await FailWithReasonAsync(job, response);
                 return;
             }
 
-            await using Stream stream = await response.Content.ReadAsStreamAsync(job.Cancellation.Token);
-            using var reader = new StreamReader(stream);
-            string? line;
-            while ((line = await reader.ReadLineAsync(job.Cancellation.Token)) is not null)
-            {
-                if (string.IsNullOrWhiteSpace(line))
-                {
-                    continue;
-                }
-
-                if (!job.Apply(line))
-                {
-                    break;
-                }
-            }
-
+            await ApplyPullLinesAsync(job, response);
             job.Complete();
         }
         catch (OperationCanceledException) when (job.Cancellation.IsCancellationRequested)

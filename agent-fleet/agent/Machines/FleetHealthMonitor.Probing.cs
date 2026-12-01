@@ -15,43 +15,57 @@ internal sealed partial class FleetHealthMonitor
         try
         {
             HttpClient client = _httpClientFactory.CreateClient(HttpClientName);
-            using HttpResponseMessage response = await client.GetAsync(node.TagsEndpoint, probeCancellation.Token);
-            if (!response.IsSuccessStatusCode)
-            {
-                _inference.TryRemove(node.Name, out _);
-                return Unavailable(node, "http_error", reachable: true);
-            }
-
-            OllamaTagsResponse? tags = await response.Content.ReadFromJsonAsync<OllamaTagsResponse>(
-                cancellationToken: probeCancellation.Token);
-            progress.ModelListed = ListsModel(tags, node);
-            if (!progress.ModelListed)
-            {
-                _inference.TryRemove(node.Name, out _);
-                return new NodeHealthSnapshot(node.Name, node.Model, true, false, false, DateTimeOffset.UtcNow, "model_missing");
-            }
-
-            return await ProbeInferenceAsync(client, node, forceInferenceProbe, progress, cancellationToken);
+            return await ProbeListedModelAsync(client, node, forceInferenceProbe, progress, probeCancellation.Token, cancellationToken);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             string failure = progress.InferenceStarted ? "inference_timeout" : "timeout";
-            if (progress.InferenceStarted) _inference[node.Name] = (DateTimeOffset.UtcNow, false, failure);
-            else _inference.TryRemove(node.Name, out _);
+            RecordProbeFailure(node, progress, failure);
             return Unavailable(node, failure, reachable: progress.InferenceStarted, modelAvailable: progress.ModelListed);
         }
         catch (HttpRequestException)
         {
-            if (progress.InferenceStarted) _inference[node.Name] = (DateTimeOffset.UtcNow, false, "unreachable");
-            else _inference.TryRemove(node.Name, out _);
+            RecordProbeFailure(node, progress, "unreachable");
             return Unavailable(node, "unreachable", modelAvailable: progress.ModelListed);
         }
         catch (JsonException)
         {
             string failure = progress.InferenceStarted ? "inference_invalid_response" : "invalid_response";
-            if (progress.InferenceStarted) _inference[node.Name] = (DateTimeOffset.UtcNow, false, failure);
-            else _inference.TryRemove(node.Name, out _);
+            RecordProbeFailure(node, progress, failure);
             return Unavailable(node, failure, reachable: true, modelAvailable: progress.ModelListed);
+        }
+    }
+
+    private async Task<NodeHealthSnapshot> ProbeListedModelAsync(HttpClient client, FleetNodeDefinition node, bool forceInferenceProbe,
+        ProbeProgress progress, CancellationToken probeToken, CancellationToken cancellationToken)
+    {
+        using HttpResponseMessage response = await client.GetAsync(node.TagsEndpoint, probeToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            _inference.TryRemove(node.Name, out _);
+            return Unavailable(node, "http_error", reachable: true);
+        }
+
+        OllamaTagsResponse? tags = await response.Content.ReadFromJsonAsync<OllamaTagsResponse>(cancellationToken: probeToken);
+        progress.ModelListed = ListsModel(tags, node);
+        if (!progress.ModelListed)
+        {
+            _inference.TryRemove(node.Name, out _);
+            return new NodeHealthSnapshot(node.Name, node.Model, true, false, false, DateTimeOffset.UtcNow, "model_missing");
+        }
+
+        return await ProbeInferenceAsync(client, node, forceInferenceProbe, progress, cancellationToken);
+    }
+
+    private void RecordProbeFailure(FleetNodeDefinition node, ProbeProgress progress, string failure)
+    {
+        if (progress.InferenceStarted)
+        {
+            _inference[node.Name] = (DateTimeOffset.UtcNow, false, failure);
+        }
+        else
+        {
+            _inference.TryRemove(node.Name, out _);
         }
     }
 
@@ -177,16 +191,7 @@ internal sealed partial class FleetHealthMonitor
 
         if (string.Equals(node.Api, "openai", StringComparison.OrdinalIgnoreCase))
         {
-            return new HttpRequestMessage(HttpMethod.Post, new Uri(node.OpenAiEndpoint.ToString().TrimEnd('/') + "/chat/completions"))
-            {
-                Content = JsonContent.Create(new
-                {
-                    model = node.Model,
-                    messages = new[] { new { role = "user", content = "Reply only OK." } },
-                    max_tokens = 32,
-                    stream = false
-                })
-            };
+            return OpenAiProbeRequest(node);
         }
 
         (int? loadedWindow, bool thisModelLoaded, bool otherModelLoaded) = await LoadedAsync(client, node, cancellationToken);
@@ -203,19 +208,9 @@ internal sealed partial class FleetHealthMonitor
             return null;
         }
 
-        int window = loadedWindow ?? ContextSizeChatClient.SmallestSize;
-        return new HttpRequestMessage(HttpMethod.Post, new Uri(node.OllamaRoot, "api/chat"))
-        {
-            Content = JsonContent.Create(new
-            {
-                model = node.Model,
-                messages = new[] { new { role = "user", content = "Reply only OK." } },
-                stream = false,
-                think = false,
-                options = new { num_ctx = window, num_predict = 16 }
-            })
-        };
+        return NativeProbeRequest(node, loadedWindow ?? ContextSizeChatClient.SmallestSize);
     }
+
 
     // What Ollama's /api/ps says is loaded: the window this node's model has right now (null when it is not loaded), and
     // whether some other model is loaded. Ollama that cannot say counts as nothing loaded.
@@ -236,35 +231,40 @@ internal sealed partial class FleetHealthMonitor
                 return (null, false, false);
             }
 
-            string expected = NormalizeModelTag(node.Model);
-            int? window = null;
-            bool thisLoaded = false;
-            bool other = false;
-            foreach (JsonElement model in models.EnumerateArray())
-            {
-                string? name = model.TryGetProperty("name", out JsonElement nameValue) && nameValue.ValueKind == JsonValueKind.String
-                    ? nameValue.GetString()
-                    : null;
-                if (!string.Equals(NormalizeModelTag(name), expected, StringComparison.Ordinal))
-                {
-                    other |= !string.IsNullOrEmpty(name);
-                    continue;
-                }
-
-                thisLoaded = true;
-                if (model.TryGetProperty("context_length", out JsonElement length) && length.ValueKind == JsonValueKind.Number &&
-                    length.TryGetInt32(out int size) && size > 0)
-                {
-                    window = size;
-                }
-            }
-
-            return (window, thisLoaded, other);
+            return LoadedState(models, node);
         }
         catch (Exception exception) when (exception is HttpRequestException or JsonException)
         {
             return (null, false, false);
         }
+    }
+
+    private static (int? Window, bool ThisModelLoaded, bool OtherModelLoaded) LoadedState(JsonElement models, FleetNodeDefinition node)
+    {
+        string expected = NormalizeModelTag(node.Model);
+        int? window = null;
+        bool thisLoaded = false;
+        bool other = false;
+        foreach (JsonElement model in models.EnumerateArray())
+        {
+            string? name = model.TryGetProperty("name", out JsonElement nameValue) && nameValue.ValueKind == JsonValueKind.String
+                ? nameValue.GetString()
+                : null;
+            if (!string.Equals(NormalizeModelTag(name), expected, StringComparison.Ordinal))
+            {
+                other |= !string.IsNullOrEmpty(name);
+                continue;
+            }
+
+            thisLoaded = true;
+            if (model.TryGetProperty("context_length", out JsonElement length) && length.ValueKind == JsonValueKind.Number &&
+                length.TryGetInt32(out int size) && size > 0)
+            {
+                window = size;
+            }
+        }
+
+        return (window, thisLoaded, other);
     }
 
     // Ollama's /api/tags returns the full "name:tag" form (e.g. "rnj-1:latest") even
