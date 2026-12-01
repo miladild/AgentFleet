@@ -81,12 +81,15 @@ internal static partial class FailureLocation
             return null;
         }
 
-        string root = Path.GetFullPath(projectRoot);
-        // node:test prints "test at <file>:<line>:<column>" before each failure. That names where the test was declared (its position is
-        // often not mapped back to the source), not where it failed, so it is not a frame.
-        string frames = string.Join('\n', output.Split('\n').Where(line => !line.TrimStart().StartsWith("test at ", StringComparison.Ordinal)));
+        var entries = EntriesFor(GroupByTest(LocateFrames(output, Path.GetFullPath(projectRoot))), writtenHere);
+        return entries.Count == 0 ? null : ComposeWithinLimit(entries);
+    }
+
+    // The frames the output names inside the project, each file and line once, with the lines of each file that is read.
+    private static List<(string Path, int Line, string[] Lines)> LocateFrames(string output, string root)
+    {
         var located = new List<(string Path, int Line, string[] Lines)>();
-        foreach ((string path, int line) in Frames(frames))
+        foreach ((string path, int line) in Frames(WithoutTestDeclarations(output)))
         {
             if (IsDependency(path) || located.Count == MaxFrames)
             {
@@ -99,7 +102,12 @@ internal static partial class FailureLocation
             }
         }
 
-        // Frames in the same test are one block, which runs down to the last of their lines.
+        return located;
+    }
+
+    // Frames in the same test are one block, which runs down to the last of their lines.
+    private static List<(string Path, int Start, int Last, string[] Lines)> GroupByTest(IEnumerable<(string Path, int Line, string[] Lines)> located)
+    {
         var groups = new List<(string Path, int Start, int Last, string[] Lines)>();
         foreach ((string path, int line, string[] lines) in located)
         {
@@ -115,6 +123,11 @@ internal static partial class FailureLocation
             }
         }
 
+        return groups;
+    }
+
+    private static List<Entry> EntriesFor(IEnumerable<(string Path, int Start, int Last, string[] Lines)> groups, Func<string, bool>? writtenHere)
+    {
         var entries = new List<Entry>();
         foreach ((string path, int start, int last, string[] lines) in groups)
         {
@@ -131,11 +144,12 @@ internal static partial class FailureLocation
             entries.Add(block.Text.Length + Heading.Length + ReservedCharacters <= MaxTextCharacters ? block : single);
         }
 
-        if (entries.Count == 0)
-        {
-            return null;
-        }
+        return entries;
+    }
 
+    // The first entries that fit the text limit, in order; Compose says how many were left out.
+    private static string ComposeWithinLimit(IReadOnlyList<Entry> entries)
+    {
         int shown = 0;
         while (shown < entries.Count && Compose(entries, shown + 1).Length <= MaxTextCharacters)
         {
@@ -144,6 +158,11 @@ internal static partial class FailureLocation
 
         return Compose(entries, shown);
     }
+
+    // node:test prints "test at <file>:<line>:<column>" before each failure. That names where the test was declared (its position is
+    // often not mapped back to the source), not where it failed, so it is not a frame.
+    private static string WithoutTestDeclarations(string output) =>
+        string.Join('\n', output.Split('\n').Where(line => !line.TrimStart().StartsWith("test at ", StringComparison.Ordinal)));
 
     /// <summary>
     /// The project files a check's stack frames name, with the line, in the order the output gives them (each file and line once, at most
@@ -157,9 +176,8 @@ internal static partial class FailureLocation
         }
 
         string root = Path.GetFullPath(projectRoot);
-        string frames = string.Join('\n', output.Split('\n').Where(line => !line.TrimStart().StartsWith("test at ", StringComparison.Ordinal)));
         var found = new List<(string Path, int Line)>();
-        foreach ((string path, int line) in Frames(frames))
+        foreach ((string path, int line) in Frames(WithoutTestDeclarations(output)))
         {
             if (!IsDependency(path) && found.Count < MaxFrames * 3 && Read(root, path, line) is { } frame && !found.Contains((frame.Path, frame.Line)))
             {

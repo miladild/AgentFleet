@@ -69,10 +69,7 @@ internal static partial class CheckGuard
         }
 
         string? root = string.IsNullOrWhiteSpace(plan.WorkingDirectory) ? null : plan.WorkingDirectory.Trim();
-        IReadOnlySet<string> originalPrograms = ProgramsOf(original);
-        Func<string, bool> exists = programExists ?? (program => QuickProcess.FindOnPath(program) is not null);
-        bool known(string program) =>
-            exists(program) || originalPrograms.Contains(Path.GetFileNameWithoutExtension(program)) || KnownPrograms.Contains(Path.GetFileNameWithoutExtension(program));
+        Func<string, bool> known = KnownProgramCheck(original, programExists);
 
         // A shell wrapper (cmd /c "...", powershell -Command "...") is how a command gets past a shell's syntax, not what
         // runs: the rules read the command inside it.
@@ -98,22 +95,12 @@ internal static partial class CheckGuard
 
         // The plan's rules read a command as && between programs; `if ($?) { npm test }` hides npm test from them.
         string plain = string.Join(" && ", proposed.Select(words => string.Join(' ', words)));
-        if (PlanReview.NeverFinishes(plain, root) is { } endless)
+        if (CommandRefusal(plain, proposed, step.Id == ordered.Max(planStep => planStep.Id), root) is { } refusal)
         {
-            return Reject($"It runs {endless}, which does not exit on its own.");
+            return refusal;
         }
 
         List<string[]> before = Segments(original);
-        if (!proposed.Any(Substantive))
-        {
-            return Reject("It only prints, waits or looks at a folder, so it would pass without the work.");
-        }
-
-        if (step.Id == ordered.Max(planStep => planStep.Id) && !PlanReview.HasFinalValidation(plain, root))
-        {
-            return Reject("It is the plan's last step: its check has to be a whole-project build or test-suite command that covers every gate the project defines.");
-        }
-
         if (Flatten(before).SequenceEqual(Flatten(proposed), StringComparer.Ordinal))
         {
             return new CheckVerdict(true, "Same programs and arguments, written so the shell accepts them.", "syntax-only");
@@ -125,6 +112,37 @@ internal static partial class CheckGuard
         }
 
         return new CheckVerdict(true, "Still runs the project's tests or build and keeps what the original validated.", "validation");
+    }
+
+    // A program counts as known when it is on the machine, named by the original check, or one a healed check may name.
+    private static Func<string, bool> KnownProgramCheck(string original, Func<string, bool>? programExists)
+    {
+        Func<string, bool> exists = programExists ?? (program => QuickProcess.FindOnPath(program) is not null);
+        IReadOnlySet<string> originalPrograms = ProgramsOf(original);
+        return program => exists(program) || originalPrograms.Contains(Path.GetFileNameWithoutExtension(program)) ||
+                          KnownPrograms.Contains(Path.GetFileNameWithoutExtension(program));
+    }
+
+    // What a proposed command must not be: one that never finishes, one that does nothing a check can prove, or a last step's check
+    // that is not the whole project's build or tests. Null when none of those holds.
+    private static CheckVerdict? CommandRefusal(string plain, List<string[]> proposed, bool isLastStep, string? root)
+    {
+        if (PlanReview.NeverFinishes(plain, root) is { } endless)
+        {
+            return Reject($"It runs {endless}, which does not exit on its own.");
+        }
+
+        if (!proposed.Any(Substantive))
+        {
+            return Reject("It only prints, waits or looks at a folder, so it would pass without the work.");
+        }
+
+        if (isLastStep && !PlanReview.HasFinalValidation(plain, root))
+        {
+            return Reject("It is the plan's last step: its check has to be a whole-project build or test-suite command that covers every gate the project defines.");
+        }
+
+        return null;
     }
 
     // The proposal's own shape: its size, one line, not the check the step already has, and the plan's command rules
@@ -197,174 +215,6 @@ internal static partial class CheckGuard
         }
 
         return null;
-    }
-
-    /// <summary>A command in the check's own words, shell glue removed: what the shell is asked to run, not how it is spelled.</summary>
-    internal static List<string[]> Segments(string command)
-    {
-        string text = Unwrap(command);
-        var segments = new List<string[]>();
-        foreach (string part in Separators().Split(text))
-        {
-            List<string> words = [];
-            foreach (Match match in PlanReview.Tokens().Matches(part))
-            {
-                string word = Clean(match.Value);
-                if (word.Length == 0)
-                {
-                    continue;
-                }
-
-                string lower = word.ToLowerInvariant();
-                if (words.Count > 0 && words[^1] is "-eq" or "-ne" && lower is "0" or "0)")
-                {
-                    continue;
-                }
-
-                if (Glue.Contains(word))
-                {
-                    continue;
-                }
-
-                words.Add(words.Count == 0 ? ProgramName(lower) : word);
-            }
-
-            // `exit $LASTEXITCODE` (its variable is glue) only hands the exit code on.
-            if (words.Count == 0 || words is ["exit"])
-            {
-                continue;
-            }
-
-            // cd /d folder is cd folder.
-            if (words[0] == "cd" && words.Count > 1 && words[1].Equals("/d", StringComparison.OrdinalIgnoreCase))
-            {
-                words.RemoveAt(1);
-            }
-
-            segments.Add([.. words]);
-        }
-
-        return segments;
-    }
-
-    private static string Unwrap(string command)
-    {
-        string text = command.Trim();
-        for (int depth = 0; depth < 2; depth++)
-        {
-            Match wrapper = ShellWrapper().Match(text);
-            if (!wrapper.Success)
-            {
-                break;
-            }
-
-            text = wrapper.Groups["inner"].Value.Trim();
-            if (text.Length >= 2 && (text[0] == '"' || text[0] == '\'') && text[^1] == text[0])
-            {
-                text = text[1..^1];
-            }
-        }
-
-        return text;
-    }
-
-    // Quotes and escapes are the shells' business, and slashes the same on both; everything else is kept as written.
-    private static string Clean(string token)
-    {
-        string word = token.Trim().Replace("\"", string.Empty).Replace("'", string.Empty).Replace("`", string.Empty).Replace('\\', '/');
-        return word.StartsWith("./", StringComparison.Ordinal) ? word[2..] : word;
-    }
-
-    private static string ProgramName(string lower) => lower switch
-    {
-        "chdir" or "set-location" or "sl" or "pushd" => "cd",
-        _ => Path.GetFileNameWithoutExtension(lower).Length > 0 ? Path.GetFileNameWithoutExtension(lower) : lower
-    };
-
-    private static IEnumerable<string> Flatten(IEnumerable<string[]> segments) => segments.SelectMany(words => words);
-
-    private static string Collapse(string text) => Regex.Replace(text.Trim(), @"\s+", " ");
-
-    private static IReadOnlySet<string> ProgramsOf(string command) =>
-        Segments(command).Select(words => words[0]).ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-    private static bool Substantive(string[] words)
-    {
-        if (TrivialPrograms.Contains(words[0]))
-        {
-            return false;
-        }
-
-        return !(words.Length >= 2 && words.Skip(1).All(word => VersionWords.Contains(word)));
-    }
-
-    /// <summary>A command that runs the project's own tests, typecheck or build (not a linter, not a script of unknown purpose).</summary>
-    internal static bool IsValidation(string[] words)
-    {
-        if (words.Length == 0)
-        {
-            return false;
-        }
-
-        string program = words[0];
-        string? second = words.ElementAtOrDefault(1)?.ToLowerInvariant();
-        switch (program)
-        {
-            case "npm" or "pnpm" or "yarn" or "bun":
-                string? script = second is "run" or "run-script" ? words.ElementAtOrDefault(2)?.ToLowerInvariant() : second;
-                return script is not null && ValidationScript(script);
-            case "npx" or "bunx" or "pnpx":
-                string? tool = words.Skip(1).FirstOrDefault(word => !word.StartsWith('-'))?.ToLowerInvariant();
-                return tool is "jest" or "vitest" or "mocha" or "ava" or "tsc" or "tap" or "playwright" or "cypress";
-            case "node":
-                return words.Skip(1).Any(word => word is "--test" or "--check");
-            case "tsc":
-                return !words.Contains("-w") && !words.Contains("--watch");
-            case "dotnet":
-                return second is "test" or "build";
-            case "pytest" or "phpunit" or "jest" or "vitest" or "mocha" or "ava":
-                return true;
-            case "python" or "python3" or "py":
-                int module = Array.IndexOf(words, "-m");
-                return module >= 0 && words.ElementAtOrDefault(module + 1) is "pytest" or "unittest" or "mypy" or "compileall";
-            case "go":
-                return second is "test" or "build" or "vet";
-            case "cargo":
-                return second is "test" or "build" or "check";
-            case "mvn" or "mvnw":
-                return words.Skip(1).Any(word => word is "test" or "verify" or "package" or "compile");
-            case "gradle" or "gradlew":
-                return words.Skip(1).Any(word => word is "test" or "build" or "check");
-            case "make" or "rake" or "deno" or "swift" or "flutter":
-                return second is "test" or "build" or "check";
-            default:
-                return false;
-        }
-    }
-
-    private static bool ValidationScript(string script) =>
-        script.StartsWith("test", StringComparison.Ordinal) || script.StartsWith("build", StringComparison.Ordinal) ||
-        script.StartsWith("typecheck", StringComparison.Ordinal) || script.StartsWith("type-check", StringComparison.Ordinal) ||
-        script.StartsWith("check", StringComparison.Ordinal) || script.StartsWith("verify", StringComparison.Ordinal) ||
-        script.StartsWith("compile", StringComparison.Ordinal) || script == "ci";
-
-    private static bool IsEndless(string[] words, string? root) =>
-        PlanReview.NeverFinishes(string.Join(' ', words), root) is not null;
-
-    // A whole-project run of the same tool contains a narrower run of it (`node --test` runs what `node --test one.test.js`
-    // ran), and so does the same run with more arguments, as long as it is still a whole-project run (`dotnet test
-    // --blame-hang-timeout 60s` is, `dotnet test --filter X` is not).
-    private static bool Covers(string[] wider, string[] narrower, string? root)
-    {
-        if (!PlanReview.IsWholeProjectValidation(string.Join(' ', wider), root))
-        {
-            return false;
-        }
-
-        bool sameTool = wider[0] == narrower[0] &&
-            string.Equals(wider.ElementAtOrDefault(1), narrower.ElementAtOrDefault(1), StringComparison.OrdinalIgnoreCase);
-        bool extendsIt = wider.Length >= narrower.Length && wider.Take(narrower.Length).SequenceEqual(narrower, StringComparer.Ordinal);
-        return sameTool && (extendsIt || !PlanReview.IsWholeProjectValidation(string.Join(' ', narrower), root));
     }
 
     private static CheckVerdict Reject(string reason) => new(false, reason);

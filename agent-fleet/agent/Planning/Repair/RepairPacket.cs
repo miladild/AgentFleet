@@ -45,7 +45,16 @@ internal static class RepairPacket
     {
         string root = plan.WorkingDirectory ?? string.Empty;
         string[] writable = WritableFiles(plan, step).ToArray();
+        List<PacketFile> failing = FailingTestFiles(root, failure);
+        (List<PacketFile> shown, string diff) = ChangedFiles(root, writable, filesAtStart, contentAtStart);
+        (List<(string Path, string Content)> testFiles, HashSet<string> existedAtStart) = ReadTestFiles(root, filesAtStart);
+        return ContextPacket.Build(new ContextPacketInput(StepText(step), step.Files, failing, shown, diff, reverted, tried,
+            FailureReport.Build(failure, testFiles, existedAtStart), showStep), maxTokens);
+    }
 
+    // The test files the check's stack frames name, whole, with the lines the frames point at.
+    private static List<PacketFile> FailingTestFiles(string root, string failure)
+    {
         var failing = new List<PacketFile>();
         foreach (IGrouping<string, (string Path, int Line)> group in FailureLocation.ProjectFrames(failure, root).GroupBy(frame => frame.Path, PathComparer))
         {
@@ -55,6 +64,13 @@ internal static class RepairPacket
             }
         }
 
+        return failing;
+    }
+
+    // The files the step may write as they are now, and the diff of each against the step's start.
+    private static (List<PacketFile> Shown, string Diff) ChangedFiles(string root, string[] writable, IReadOnlySet<string> filesAtStart,
+        IReadOnlyDictionary<string, string> contentAtStart)
+    {
         var shown = new List<PacketFile>();
         var diff = new StringBuilder();
         foreach (string file in writable)
@@ -69,6 +85,12 @@ internal static class RepairPacket
             AppendChange(diff, relative, file, now, filesAtStart, contentAtStart);
         }
 
+        return (shown, diff.ToString().TrimEnd());
+    }
+
+    // The project's test files as they are now, and which of them were there when the step began (paths as in the test files).
+    private static (List<(string Path, string Content)> TestFiles, HashSet<string> ExistedAtStart) ReadTestFiles(string root, IReadOnlySet<string> filesAtStart)
+    {
         var testFiles = new List<(string Path, string Content)>();
         var existedAtStart = new HashSet<string>(PathComparer);
         foreach (string file in FleetPlanContext.SnapshotFiles(root).Where(file => TestPaths.IsTestPath(Relative(root, file))).Take(MaxTestFiles))
@@ -84,14 +106,18 @@ internal static class RepairPacket
             }
         }
 
-        var stepText = new StringBuilder($"{step.Title}\n{step.Detail}");
+        return (testFiles, existedAtStart);
+    }
+
+    private static string StepText(PlanStep step)
+    {
+        var text = new StringBuilder($"{step.Title}\n{step.Detail}");
         if (step.Verify is not null)
         {
-            stepText.Append($"\nThe approved check: `{step.Verify}`");
+            text.Append($"\nThe approved check: `{step.Verify}`");
         }
 
-        return ContextPacket.Build(new ContextPacketInput(stepText.ToString(), step.Files, failing, shown, diff.ToString().TrimEnd(), reverted, tried,
-            FailureReport.Build(failure, testFiles, existedAtStart), showStep), maxTokens);
+        return text.ToString();
     }
 
     private static void AppendChange(StringBuilder diff, string relative, string full, string now, IReadOnlySet<string> filesAtStart,

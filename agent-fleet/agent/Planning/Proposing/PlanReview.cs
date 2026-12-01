@@ -30,25 +30,12 @@ internal static partial class PlanReview
     {
         programExists ??= program => QuickProcess.FindOnPath(program) is not null;
         var problems = new List<string>();
+        if (ProjectFolderProblem(workingDirectory) is { } folderProblem)
+        {
+            problems.Add(folderProblem);
+        }
 
-        string? root = null;
-        if (string.IsNullOrWhiteSpace(workingDirectory))
-        {
-            problems.Add("workingDirectory is missing: give the project's full folder path on the hub.");
-        }
-        else if (!Path.IsPathFullyQualified(workingDirectory.Trim()))
-        {
-            problems.Add($"workingDirectory \"{workingDirectory}\" is not a full path: give the project's full folder path on the hub.");
-        }
-        else
-        {
-            root = workingDirectory.Trim();
-            // A plan may create its project folder, but only inside one that exists.
-            if (!Directory.Exists(root) && !Directory.Exists(Path.GetDirectoryName(root.TrimEnd('\\', '/')) ?? string.Empty))
-            {
-                problems.Add($"workingDirectory \"{root}\" does not exist on the hub, and neither does its parent folder.");
-            }
-        }
+        string? root = ProjectRoot(workingDirectory);
 
         // Without checks the runner can only take the model's word for it, all night. The last step is where the
         // whole result is proven (the tests, the build), so it always needs one.
@@ -81,6 +68,33 @@ internal static partial class PlanReview
         return problems;
     }
 
+    // The project folder as a full path, trimmed; null when the plan does not give one.
+    private static string? ProjectRoot(string? workingDirectory) =>
+        string.IsNullOrWhiteSpace(workingDirectory) || !Path.IsPathFullyQualified(workingDirectory.Trim()) ? null : workingDirectory.Trim();
+
+    private static string? ProjectFolderProblem(string? workingDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(workingDirectory))
+        {
+            return "workingDirectory is missing: give the project's full folder path on the hub.";
+        }
+
+        if (!Path.IsPathFullyQualified(workingDirectory.Trim()))
+        {
+            return $"workingDirectory \"{workingDirectory}\" is not a full path: give the project's full folder path on the hub.";
+        }
+
+        string root = workingDirectory.Trim();
+
+        // A plan may create its project folder, but only inside one that exists.
+        if (!Directory.Exists(root) && !Directory.Exists(Path.GetDirectoryName(root.TrimEnd('\\', '/')) ?? string.Empty))
+        {
+            return $"workingDirectory \"{root}\" does not exist on the hub, and neither does its parent folder.";
+        }
+
+        return null;
+    }
+
     /// <summary>
     /// What is wrong with one step's check: not a command the machine can run, one that never finishes, a file it uses
     /// that nothing creates in time. Empty when the check is sound. The same rules decide a plan at proposal time and a
@@ -89,52 +103,62 @@ internal static partial class PlanReview
     internal static IReadOnlyList<string> CheckProblems(string? root, IReadOnlyList<PlanStepInput> steps, int index, Func<string, bool>? programExists = null)
     {
         programExists ??= program => QuickProcess.FindOnPath(program) is not null;
-        var found = new List<string>();
         PlanStepInput step = steps[index];
         int number = index + 1;
         if (string.IsNullOrWhiteSpace(step.Verify))
         {
-            found.Add($"Step {number} ({step.Title}) has no bounded check. Every unattended step needs a command that proves it worked.");
-            return found;
+            return [$"Step {number} ({step.Title}) has no bounded check. Every unattended step needs a command that proves it worked."];
         }
 
         string verify = step.Verify.Trim();
         if (PlanRunnerToolPolicy.CommandRefusal(verify) is { } refusal)
         {
-            found.Add($"Step {number} ({step.Title}): its check is not safe for unattended retries. {refusal}");
-            return found;
+            return [$"Step {number} ({step.Title}): its check is not safe for unattended retries. {refusal}"];
         }
 
         string? firstProgram = FirstProgram(verify);
         if (firstProgram is null || !IsRunnable(firstProgram, root, programExists))
         {
-            string launcherHint = OperatingSystem.IsWindows() &&
-                (string.Equals(firstProgram, "python", StringComparison.OrdinalIgnoreCase) || string.Equals(firstProgram, "python3", StringComparison.OrdinalIgnoreCase)) &&
-                QuickProcess.FindOnPath("py") is not null
-                ? " The Windows Python launcher is available as py; use a check such as py -3 --version if that matches the project."
-                : string.Empty;
-            found.Add(
-                $"Step {number} ({step.Title}): its check \"{Clip(verify)}\" is not a command the selected machine can run" +
-                (firstProgram is not null && LooksLikeProgram(firstProgram) ? $" ({firstProgram} is not installed on the selected machine)" : string.Empty) +
-                ". The fleet runs the check exactly as written: give a command that fails when the step did not work, such as node --test test/x.test.js, npm test or dotnet test." + launcherHint);
-            return found;
+            return [NotRunnableProblem(step, number, verify, firstProgram)];
         }
 
         if (NeverFinishes(verify, root) is { } endless)
         {
-            found.Add(
-                $"Step {number} ({step.Title}): its check \"{Clip(verify)}\" runs {endless}, which does not exit on its own, so the fleet " +
-                "would stop it at its time limit and the step would fail every attempt. Check the step with something that finishes: its " +
-                "tests, the build or the typecheck (a test can start the server, call it and stop it). A plan cannot leave a server " +
-                "running; tell the user the command that starts it instead.");
-            return found;
+            return [EndlessProblem(step, number, verify, endless)];
         }
 
         if (root is null)
         {
-            return found;
+            return [];
         }
 
+        return MissingFileProblems(steps, index, root, verify);
+    }
+
+    private static string NotRunnableProblem(PlanStepInput step, int number, string verify, string? firstProgram)
+    {
+        string launcherHint = OperatingSystem.IsWindows() &&
+            (string.Equals(firstProgram, "python", StringComparison.OrdinalIgnoreCase) || string.Equals(firstProgram, "python3", StringComparison.OrdinalIgnoreCase)) &&
+            QuickProcess.FindOnPath("py") is not null
+            ? " The Windows Python launcher is available as py; use a check such as py -3 --version if that matches the project."
+            : string.Empty;
+        return $"Step {number} ({step.Title}): its check \"{Clip(verify)}\" is not a command the selected machine can run" +
+               (firstProgram is not null && LooksLikeProgram(firstProgram) ? $" ({firstProgram} is not installed on the selected machine)" : string.Empty) +
+               ". The fleet runs the check exactly as written: give a command that fails when the step did not work, such as node --test test/x.test.js, npm test or dotnet test." + launcherHint;
+    }
+
+    private static string EndlessProblem(PlanStepInput step, int number, string verify, string endless) =>
+        $"Step {number} ({step.Title}): its check \"{Clip(verify)}\" runs {endless}, which does not exit on its own, so the fleet " +
+        "would stop it at its time limit and the step would fail every attempt. Check the step with something that finishes: its " +
+        "tests, the build or the typecheck (a test can start the server, call it and stop it). A plan cannot leave a server " +
+        "running; tell the user the command that starts it instead.";
+
+    // The files a check uses that do not exist yet: one that a later step creates, or one that no step names.
+    private static List<string> MissingFileProblems(IReadOnlyList<PlanStepInput> steps, int index, string root, string verify)
+    {
+        PlanStepInput step = steps[index];
+        int number = index + 1;
+        var found = new List<string>();
         foreach (string file in FilesIn(verify))
         {
             string full = Resolve(root, file);
@@ -160,258 +184,6 @@ internal static partial class PlanReview
 
         return found;
     }
-
-    internal static bool IsWholeProjectValidation(string command, string? root, int depth = 0)
-    {
-        if (depth > 2) return false;
-        foreach (string segment in CommandSeparators().Split(command))
-        {
-            string[] words = Tokens().Matches(segment).Select(match => match.Value.Trim('"', '\''))
-                .Where(word => word.Length > 0).ToArray();
-            if (words.Length == 0) continue;
-            string program = Path.GetFileNameWithoutExtension(words[0]).ToLowerInvariant();
-            string? subcommand = words.ElementAtOrDefault(1)?.ToLowerInvariant();
-            string? script = subcommand is "run" or "run-script" ? words.ElementAtOrDefault(2)?.ToLowerInvariant() : subcommand;
-
-            if (program is "npm" or "pnpm" or "yarn" or "bun")
-            {
-                bool scriptCommand = subcommand is "run" or "run-script";
-                if ((script is "test" or "build" or "typecheck") && words.Length <= (scriptCommand ? 3 : 2)) return true;
-                if (scriptCommand && script is not null && words.Length == 3 &&
-                    ScriptBody(root, script) is { } body && IsWholeProjectValidation(body, root, depth + 1)) return true;
-            }
-
-            if (program == "dotnet" && (subcommand is "build" or "test") && !words.Contains("--filter", StringComparer.OrdinalIgnoreCase)) return true;
-            if (program == "cargo" && (subcommand is "build" or "test") &&
-                !words.Any(word => word is "-p" or "--package" or "--test" or "--bench")) return true;
-            if (program == "go" && (subcommand is "build" or "test") && words.Contains("./...", StringComparer.Ordinal) && !words.Contains("-run", StringComparer.OrdinalIgnoreCase)) return true;
-            if (program == "mvn" && (subcommand is "test" or "verify" or "package")) return true;
-            if ((program is "gradle" or "gradlew") && (subcommand is "test" or "build" or "check")) return true;
-            if (program == "make" && (subcommand is "test" or "build" or "check") && words.Length == 2) return true;
-            if ((program is "pytest" or "phpunit") && words.Length == 1) return true;
-            if ((program is "python" or "python3" or "py") && subcommand == "-m" &&
-                (words.ElementAtOrDefault(2) is "pytest" or "unittest") && words.Length == 3) return true;
-            if (program == "node" && subcommand == "--test" &&
-                !words.Skip(2).Any(word => (word is "--test-name-pattern" or "--test-only") ||
-                    !word.StartsWith("-", StringComparison.Ordinal) &&
-                    (word.Contains(".test.", StringComparison.OrdinalIgnoreCase) || word.Contains(".spec.", StringComparison.OrdinalIgnoreCase) ||
-                     word.Contains('*') || word.Contains('/') || word.Contains('\\') || Path.HasExtension(word)))) return true;
-            if (program == "tsc" && words.Contains("--noEmit", StringComparer.OrdinalIgnoreCase) &&
-                !words.Skip(1).Any(word => Path.HasExtension(word))) return true;
-        }
-
-        return false;
-    }
-
-    internal static bool HasFinalValidation(string command, string? root)
-    {
-        if (!IsWholeProjectValidation(command, root)) return false;
-        if (root is null) return true;
-
-        // If package.json defines a build or test script, require every defined gate in the final command.
-        // A unit test alone must not silently replace a production build in a web app.
-        try
-        {
-            string packagePath = Path.Combine(root, "package.json");
-            if (!File.Exists(packagePath)) return true;
-            using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(packagePath));
-            if (!document.RootElement.TryGetProperty("scripts", out System.Text.Json.JsonElement scripts) ||
-                scripts.ValueKind != System.Text.Json.JsonValueKind.Object) return true;
-            bool hasBuild = scripts.TryGetProperty("build", out _);
-            bool hasTests = scripts.TryGetProperty("test", out _);
-            bool hasTypecheck = scripts.TryGetProperty("typecheck", out _);
-            return (!hasBuild || HasPackageScript(command, "build", root)) &&
-                   (!hasTests || HasPackageScript(command, "test", root)) &&
-                   (!hasTypecheck || HasPackageScript(command, "typecheck", root));
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
-        {
-            return false;
-        }
-    }
-
-    private static bool HasPackageScript(string command, string requestedScript, string root, int depth = 0)
-    {
-        if (depth > 2) return false;
-        foreach (string segment in CommandSeparators().Split(command))
-        {
-            string[] words = Tokens().Matches(segment).Select(match => match.Value.Trim('"', '\''))
-                .Where(word => word.Length > 0).ToArray();
-            if (words.Length == 0) continue;
-            string program = Path.GetFileNameWithoutExtension(words[0]).ToLowerInvariant();
-            if (program is not ("npm" or "pnpm" or "yarn" or "bun")) continue;
-            string? subcommand = words.ElementAtOrDefault(1)?.ToLowerInvariant();
-            string? script = subcommand is "run" or "run-script" ? words.ElementAtOrDefault(2)?.ToLowerInvariant() : subcommand;
-            if (string.Equals(script, requestedScript, StringComparison.OrdinalIgnoreCase)) return true;
-            if ((subcommand is "run" or "run-script") && script is not null && words.Length == 3 &&
-                ScriptBody(root, script) is { } body && HasPackageScript(body, requestedScript, root, depth + 1)) return true;
-        }
-
-        return false;
-    }
-
-    // npm scripts that by convention start something that keeps running.
-    private static readonly HashSet<string> ServerScripts = new(StringComparer.OrdinalIgnoreCase) { "dev", "start", "serve", "watch", "preview" };
-
-    /// <summary>
-    /// What in a check keeps running instead of finishing (a dev server, a watcher), or null. An npm, yarn, pnpm or bun
-    /// script is looked up in the project's package.json. Measured: a planner checked "Start the development server" with
-    /// `npm run dev` (tsx watch), which can never pass.
-    /// </summary>
-    public static string? NeverFinishes(string command, string? root) => NeverFinishes(command, root, depth: 0);
-
-    private static string? NeverFinishes(string command, string? root, int depth)
-    {
-        foreach (string segment in CommandSeparators().Split(command))
-        {
-            List<string> words = Tokens().Matches(segment).Select(match => match.Value.Trim('"', '\'')).Where(word => word.Length > 0).ToList();
-            if (words.Count > 0 && words[0].ToLowerInvariant() is "npx" or "bunx")
-            {
-                words.RemoveAt(0);
-            }
-
-            if (words.Count == 0)
-            {
-                continue;
-            }
-
-            if (words.Any(word => word.Equals("--watch", StringComparison.OrdinalIgnoreCase) || word.Equals("--watchAll", StringComparison.OrdinalIgnoreCase)))
-            {
-                return "a watcher (--watch)";
-            }
-
-            string program = Path.GetFileNameWithoutExtension(words[0]).ToLowerInvariant();
-            string? second = words.Count > 1 ? words[1].ToLowerInvariant() : null;
-            switch (program)
-            {
-                case "npm" or "yarn" or "pnpm" or "bun":
-                    string? script = second is "run" or "run-script" ? words.ElementAtOrDefault(2) : second;
-                    if (script is null)
-                    {
-                        break;
-                    }
-
-                    if (ServerScripts.Contains(script))
-                    {
-                        return $"the \"{script}\" script, which by convention starts a server or a watcher";
-                    }
-
-                    if (depth == 0 && ScriptBody(root, script) is { } body && NeverFinishes(body, root, depth + 1) is { } inside)
-                    {
-                        return $"the \"{script}\" script ({inside})";
-                    }
-
-                    break;
-                case "nodemon" or "live-server" or "http-server" or "webpack-dev-server" or "ts-node-dev" or "serve" or "uvicorn" or "gunicorn":
-                    return $"{program}, a server or a watcher";
-                case "next" when second is "dev" or "start":
-                case "vite" when second is null or "dev" or "serve" or "preview":
-                case "webpack" or "ng" when second == "serve":
-                case "tsx" when second == "watch":
-                case "dotnet" when second == "watch":
-                case "flask" when second == "run":
-                case "rails" when second is "s" or "server":
-                    return $"{program}{(second is null ? string.Empty : " " + second)}, a server or a watcher";
-                case "tsc" when words.Contains("-w"):
-                    return "a watcher (tsc -w)";
-                case "php" when words.Contains("serve", StringComparer.OrdinalIgnoreCase):
-                case "python" or "python3" or "py" when words.Contains("http.server", StringComparer.OrdinalIgnoreCase):
-                    return "a web server";
-            }
-        }
-
-        return null;
-    }
-
-    internal static string? ScriptBody(string? root, string script)
-    {
-        try
-        {
-            string path = Path.Combine(root ?? string.Empty, "package.json");
-            if (root is null || !File.Exists(path))
-            {
-                return null;
-            }
-
-            using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
-            return document.RootElement.TryGetProperty("scripts", out var scripts) &&
-                   scripts.ValueKind == System.Text.Json.JsonValueKind.Object &&
-                   scripts.TryGetProperty(script, out var body) &&
-                   body.ValueKind == System.Text.Json.JsonValueKind.String
-                ? body.GetString()
-                : null;
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
-        {
-            return null;
-        }
-    }
-
-    private static bool IsDirectoryChange(string word) =>
-        word.ToLowerInvariant() is "cd" or "pushd" or "chdir" or "set-location" or "sl";
-
-    // The program the check starts with, after any leading "cd folder &&".
-    internal static string? FirstProgram(string command)
-    {
-        foreach (string segment in CommandSeparators().Split(command))
-        {
-            string? first = Tokens().Matches(segment).Select(match => match.Value.Trim('"', '\'')).FirstOrDefault();
-            if (first is null)
-            {
-                continue;
-            }
-
-            if (IsDirectoryChange(first))
-            {
-                continue;
-            }
-
-            return first;
-        }
-
-        return null;
-    }
-
-    internal static IReadOnlySet<string> ProgramsUsed(string command, IReadOnlySet<string> programs)
-    {
-        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (string segment in CommandSeparators().Split(command))
-        {
-            string? first = Tokens().Matches(segment).Select(match => match.Value.Trim('"', '\'')).FirstOrDefault();
-            if (first is null || IsDirectoryChange(first))
-            {
-                continue;
-            }
-
-            if (programs.Contains(Path.GetFileNameWithoutExtension(first)))
-            {
-                used.Add(Path.GetFileNameWithoutExtension(first).ToLowerInvariant());
-            }
-        }
-
-        return used;
-    }
-
-    internal static bool IsRunnable(string program, string? root, Func<string, bool> programExists)
-    {
-        if (BuiltIns.Contains(program) || programExists(program))
-        {
-            return true;
-        }
-
-        // A script in the project: ./gradlew, .\build.ps1, scripts/check.sh.
-        if (root is not null && (program.Contains('/') || program.Contains('\\')))
-        {
-            string full = Resolve(root, program);
-            return File.Exists(full);
-        }
-
-        return false;
-    }
-
-    // Words that are clearly meant as programs, as opposed to the first word of a sentence.
-    internal static bool LooksLikeProgram(string word) =>
-        word.Length > 0 && (char.IsLower(word[0]) || word.Contains('.') || word.Contains('-'));
 
     // Arguments that look like files: a path with a slash, or a name with an extension. Flags, globs and URLs are not.
     internal static IEnumerable<string> FilesIn(string command)

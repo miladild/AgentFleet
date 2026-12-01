@@ -54,47 +54,68 @@ internal static partial class EnvironmentDoctor
             return new EnvironmentRepair("dotnet-restore", "dotnet restore", "Run `dotnet restore` in the project folder.");
         }
 
+        return NodeRepair(output, projectRoot) ?? PythonRepair(output, projectRoot, venvPython) ?? MissingEnvFileNote(output, projectRoot);
+    }
+
+    // A Node dependency the package.json declares, missing from the machine that ran the check.
+    private static EnvironmentRepair? NodeRepair(string output, string projectRoot)
+    {
         string packagePath = Path.Combine(projectRoot, "package.json");
-        if (File.Exists(packagePath))
+        if (!File.Exists(packagePath))
         {
-            HashSet<string> declared = DeclaredNodePackages(packagePath);
-            string? missing = MissingNodeModule().Matches(output).Select(match => match.Groups["module"].Value).Select(PackageName)
-                .FirstOrDefault(name => name.Length > 0 && declared.Contains(name));
-            missing ??= MissingTool().Matches(output).Select(match => match.Groups["tool"].Value)
-                .FirstOrDefault(tool => DeclaredTool(declared, tool));
-            if (missing is not null)
-            {
-                bool lock_ = File.Exists(Path.Combine(projectRoot, "package-lock.json")) || File.Exists(Path.Combine(projectRoot, "npm-shrinkwrap.json"));
-                if (File.Exists(Path.Combine(projectRoot, "yarn.lock")) || File.Exists(Path.Combine(projectRoot, "pnpm-lock.yaml")))
-                {
-                    return new EnvironmentRepair("node-modules", null,
-                        $"`{missing}` is declared in package.json but not installed on the machine that ran the check, and this project uses yarn or pnpm: install its dependencies there with that tool.");
-                }
-
-                return new EnvironmentRepair("node-modules", lock_ ? "npm ci" : "npm install",
-                    $"Install the project's declared dependencies (`{missing}` is one of them) with {(lock_ ? "npm ci" : "npm install")}.");
-            }
+            return null;
         }
 
+        HashSet<string> declared = DeclaredNodePackages(packagePath);
+        string? missing = MissingNodeModule().Matches(output).Select(match => match.Groups["module"].Value).Select(PackageName)
+            .FirstOrDefault(name => name.Length > 0 && declared.Contains(name));
+        missing ??= MissingTool().Matches(output).Select(match => match.Groups["tool"].Value)
+            .FirstOrDefault(tool => DeclaredTool(declared, tool));
+        if (missing is null)
+        {
+            return null;
+        }
+
+        bool npmLocked = File.Exists(Path.Combine(projectRoot, "package-lock.json")) || File.Exists(Path.Combine(projectRoot, "npm-shrinkwrap.json"));
+        if (File.Exists(Path.Combine(projectRoot, "yarn.lock")) || File.Exists(Path.Combine(projectRoot, "pnpm-lock.yaml")))
+        {
+            return new EnvironmentRepair("node-modules", null,
+                $"`{missing}` is declared in package.json but not installed on the machine that ran the check, and this project uses yarn or pnpm: install its dependencies there with that tool.");
+        }
+
+        return new EnvironmentRepair("node-modules", npmLocked ? "npm ci" : "npm install",
+            $"Install the project's declared dependencies (`{missing}` is one of them) with {(npmLocked ? "npm ci" : "npm install")}.");
+    }
+
+    // A Python package the requirements file declares, missing from the machine that ran the check.
+    private static EnvironmentRepair? PythonRepair(string output, string projectRoot, string? venvPython)
+    {
         string requirements = Path.Combine(projectRoot, "requirements.txt");
-        if (File.Exists(requirements))
+        if (!File.Exists(requirements))
         {
-            HashSet<string> declared = DeclaredPythonPackages(requirements);
-            string? missing = MissingPythonModule().Matches(output).Select(match => PythonPackage(match.Groups["module"].Value))
-                .FirstOrDefault(declared.Contains);
-            if (missing is not null)
-            {
-                return venvPython is null
-                    ? new EnvironmentRepair("python-requirements", null,
-                        $"`{missing}` is in requirements.txt but not installed, and the project has no virtual environment, so the fleet does not install into the machine's Python. " +
-                        "Create one in the project folder (`python -m venv .venv`, then `.venv/bin/pip install -r requirements.txt`, or `.venv\\Scripts\\pip.exe` on Windows) and run the check with it.")
-                    : new EnvironmentRepair("python-requirements", $"{venvPython} -m pip install -r requirements.txt",
-                        $"Install requirements.txt into the project's virtual environment (`{missing}` is one of them).");
-            }
+            return null;
         }
 
-        // Not repaired by the fleet: worker copies leave .env files out on purpose, and a .env made from the example would
-        // sync back into the user's own project with placeholder values. The note says exactly what to do.
+        HashSet<string> declared = DeclaredPythonPackages(requirements);
+        string? missing = MissingPythonModule().Matches(output).Select(match => PythonPackage(match.Groups["module"].Value))
+            .FirstOrDefault(declared.Contains);
+        if (missing is null)
+        {
+            return null;
+        }
+
+        return venvPython is null
+            ? new EnvironmentRepair("python-requirements", null,
+                $"`{missing}` is in requirements.txt but not installed, and the project has no virtual environment, so the fleet does not install into the machine's Python. " +
+                "Create one in the project folder (`python -m venv .venv`, then `.venv/bin/pip install -r requirements.txt`, or `.venv\\Scripts\\pip.exe` on Windows) and run the check with it.")
+            : new EnvironmentRepair("python-requirements", $"{venvPython} -m pip install -r requirements.txt",
+                $"Install requirements.txt into the project's virtual environment (`{missing}` is one of them).");
+    }
+
+    // Not repaired by the fleet: worker copies leave .env files out on purpose, and a .env made from the example would
+    // sync back into the user's own project with placeholder values. The note says exactly what to do.
+    private static EnvironmentRepair? MissingEnvFileNote(string output, string projectRoot)
+    {
         if (MissingEnvFile().IsMatch(output) && File.Exists(Path.Combine(projectRoot, ".env.example")) && !File.Exists(Path.Combine(projectRoot, ".env")))
         {
             return new EnvironmentRepair("env-file", null,

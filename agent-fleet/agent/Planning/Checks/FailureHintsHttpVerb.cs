@@ -22,6 +22,9 @@ internal static partial class FailureHints
     [GeneratedRegex(@"\b(?<name>[A-Za-z_$][A-Za-z0-9_$]*)\.status\b", RegexOptions.None, 1000)]
     private static partial Regex StatusRead();
 
+    /// <summary>A fetch call found above a failing line: the index of its line and the position of its opening bracket.</summary>
+    private sealed record FetchDeclaration(int LineIndex, int Open);
+
     /// <summary>
     /// A test that calls fetch without a method sends a GET. When the route is registered for another verb (DELETE, POST, PUT) the
     /// server answers 404, and the check prints "404 !== 204" at an assertion on that response's status. The code is then right and the
@@ -63,26 +66,13 @@ internal static partial class FailureHints
             }
 
             string name = read.Groups["name"].Value;
-            var declaration = new Regex($@"\b(?:const|let|var)\s+{Regex.Escape(name)}\s*=\s*(?:await\s+)?fetch\s*\(", RegexOptions.None, PatternTimeout);
-            for (int index = line - 2; index >= 0 && index >= line - 2 - MaxLinesLookedBack; index--)
+            if (NearestFetchDeclaration(text, starts, line, name) is { } fetch && FetchCallSetsNoMethod(text, fetch.Open))
             {
-                Match found = declaration.Match(LineText(text, starts, index));
-                if (!found.Success)
-                {
-                    continue;
-                }
-
-                int open = starts[index] + found.Index + found.Length - 1;
-                if (FetchCallSetsNoMethod(text, open))
-                {
-                    return $"Hint: the check expects status {status.Groups["expected"].Value} but gets {status.Groups["actual"].Value}, and `{name}` " +
-                           $"(read on line {line} of {file}) comes from a fetch call on line {index + 1} that has no method option. " +
-                           "A fetch without a method sends GET. If that route is registered for another verb (app.delete, app.post, app.put), " +
-                           "the server answers a GET with 404. Give that fetch call the verb the route uses, for example " +
-                           "fetch(url, { method: \"DELETE\" }), before you change the code.";
-                }
-
-                return null;
+                return $"Hint: the check expects status {status.Groups["expected"].Value} but gets {status.Groups["actual"].Value}, and `{name}` " +
+                       $"(read on line {line} of {file}) comes from a fetch call on line {fetch.LineIndex + 1} that has no method option. " +
+                       "A fetch without a method sends GET. If that route is registered for another verb (app.delete, app.post, app.put), " +
+                       "the server answers a GET with 404. Give that fetch call the verb the route uses, for example " +
+                       "fetch(url, { method: \"DELETE\" }), before you change the code.";
             }
 
             return null;
@@ -91,6 +81,22 @@ internal static partial class FailureHints
         {
             return null;
         }
+    }
+
+    /// <summary>The nearest line above the failing one that declares the variable as a fetch call, with the position of that call's opening bracket.</summary>
+    private static FetchDeclaration? NearestFetchDeclaration(string text, int[] starts, int line, string name)
+    {
+        var declaration = new Regex($@"\b(?:const|let|var)\s+{Regex.Escape(name)}\s*=\s*(?:await\s+)?fetch\s*\(", RegexOptions.None, PatternTimeout);
+        for (int index = line - 2; index >= 0 && index >= line - 2 - MaxLinesLookedBack; index--)
+        {
+            Match found = declaration.Match(LineText(text, starts, index));
+            if (found.Success)
+            {
+                return new FetchDeclaration(index, starts[index] + found.Index + found.Length - 1);
+            }
+        }
+
+        return null;
     }
 
     /// <summary>The text of a test file named in a stack frame, or null when the name leaves the project folder or the file cannot be read.</summary>

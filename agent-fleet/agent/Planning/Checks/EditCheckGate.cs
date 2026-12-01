@@ -159,35 +159,44 @@ internal sealed class EditCheckGate
             return KeepPassingEdit(path, toolReply, score, milliseconds);
         }
 
+        var edit = new CheckedEdit(path, pending, touched, output, milliseconds, scoreBeforeEdit, checkedBeforeEdit);
+        return await JudgeFailingEditAsync(edit, toolReply, score, cancellationToken);
+    }
+
+    // The check does not pass after this edit: the edit is undone when the project stops loading too often, otherwise it is kept
+    // and compared with the best state.
+    private async Task<string> JudgeFailingEditAsync(CheckedEdit edit, string toolReply, RoundScore score, CancellationToken cancellationToken)
+    {
         string? warning = null;
         if (_baselineLoads && !score.Compiles)
         {
-            int refusals = _refusals.GetValueOrDefault(pending.Key);
+            int refusals = _refusals.GetValueOrDefault(edit.Pending.Key);
             if (refusals < _settings.RefusalsBeforeKeeping)
             {
-                _refusals[pending.Key] = refusals + 1;
+                _refusals[edit.Pending.Key] = refusals + 1;
                 _refused++;
-                return await UndoAsync(path, pending, touched, output, score, milliseconds, scoreBeforeEdit, checkedBeforeEdit, cancellationToken);
+                return await UndoAsync(edit.Path, edit.Pending, edit.Touched, edit.Output, score, edit.Milliseconds,
+                    edit.ScoreBeforeEdit, edit.CheckedBeforeEdit, cancellationToken);
             }
 
-            warning = $"Warning: the project no longer loads after this edit to {path}. The edit is kept, so fix the cause in your next edit:\n{ProblemLines(output)}";
+            warning = $"Warning: the project no longer loads after this edit to {edit.Path}. The edit is kept, so fix the cause in your next edit:\n{ProblemLines(edit.Output)}";
         }
 
-        if (_best.Score.IsWorseThan(score))
+        if (_best!.Score.IsWorseThan(score))
         {
             _best = new BestState(score, Snapshot());
             _notImproving = 0;
-            _log($"edit {path}: {milliseconds} ms, loads {Yes(score)}, {score.Failures} failing, best {Best(score)}, kept as the best state");
+            _log($"edit {edit.Path}: {edit.Milliseconds} ms, loads {Yes(score)}, {score.Failures} failing, best {Best(score)}, kept as the best state");
             return $"{warning ?? toolReply}\n{SuffixLine(score, score, BestAction)}";
         }
 
         _notImproving++;
         if (_notImproving > _settings.Patience)
         {
-            return await RestoreAsync(path, toolReply, output, score, milliseconds, cancellationToken);
+            return await RestoreAsync(edit.Path, toolReply, edit.Output, score, edit.Milliseconds, cancellationToken);
         }
 
-        _log($"edit {path}: {milliseconds} ms, loads {Yes(score)}, {score.Failures} failing, best {Best(_best.Score)}, kept, not an improvement");
+        _log($"edit {edit.Path}: {edit.Milliseconds} ms, loads {Yes(score)}, {score.Failures} failing, best {Best(_best.Score)}, kept, not an improvement");
         return $"{warning ?? toolReply}\n{SuffixLine(score, _best.Score, NotBetterAction)}";
     }
 
@@ -252,8 +261,7 @@ internal sealed class EditCheckGate
     }
 
     /// <summary>The line that ends every reply the gate changes, in fixed words.</summary>
-    internal static string SuffixLine(RoundScore now, RoundScore best, string action) =>
-        $"[Check after this edit: {Now(now)}, best so far {Best(best)}. {action}]";
+    internal static string SuffixLine(RoundScore now, RoundScore best, string action) => Suffix(Now(now), best, action);
 
     /// <summary>How a state reads in the words the model is given: "6 failing", or "does not load".</summary>
     internal static string Now(RoundScore score) => score.Compiles ? $"{score.Failures} failing" : "does not load";
@@ -452,6 +460,10 @@ internal sealed class EditCheckGate
     }
 
     private sealed record PendingEdit(string Key, string Path, byte[]? Previous);
+
+    /// <summary>One edit the check ran after, with what the check said and the state the edit replaced.</summary>
+    private sealed record CheckedEdit(string Path, PendingEdit Pending, Touched Touched, string Output, long Milliseconds,
+        RoundScore? ScoreBeforeEdit, bool CheckedBeforeEdit);
 
     private sealed record BestState(RoundScore Score, Dictionary<string, byte[]?> Snapshot);
 }

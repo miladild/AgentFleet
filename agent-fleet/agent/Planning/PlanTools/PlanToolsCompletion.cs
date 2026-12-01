@@ -32,20 +32,14 @@ internal sealed partial class PlanTools
             return early;
         }
 
-        DateTimeOffset now = DateTimeOffset.UtcNow;
-        plan = _store.Update(plan.Id, current => current.WithStep(stepId, s => s with
-        {
-            Status = StepStatus.Running,
-            StartedUtc = s.StartedUtc ?? now
-        }) with { Status = PlanStatus.Running })!;
+        plan = MarkRunning(plan.Id, stepId);
         PlanStep step = plan.Steps.First(candidate => candidate.Id == stepId);
 
         // Before the check (the model's own test runs may have deleted something the check needs) and after it.
         List<string> restored = [.. await RestoreUnnamedDeletionsAsync(plan, cancellationToken)];
-        if (step.Verify is not null && PlanRunnerToolPolicy.CommandRefusal(step.Verify) is { } refusal)
+        if (PolicyRefusal(step) is { } blocked)
         {
-            string blocked = $"Blocked by unattended plan policy: the approved check cannot run safely. {refusal}";
-            return new StepCompletion(false, blocked, blocked);
+            return blocked;
         }
 
         (bool passed, string? output, int? exitCode, List<string> restoredAfter) =
@@ -76,6 +70,29 @@ internal sealed partial class PlanTools
 
         PlanRecord updated = CommitStepDone(plan.Id, stepId, note);
         return new StepCompletion(true, DoneReply(step, updated, stepId, marker), output, restoredNote, exitCode);
+    }
+
+    // Marks the plan and the step as running. The step keeps the time of its first attempt.
+    private PlanRecord MarkRunning(string planId, int stepId)
+    {
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        return _store.Update(planId, current => current.WithStep(stepId, s => s with
+        {
+            Status = StepStatus.Running,
+            StartedUtc = s.StartedUtc ?? now
+        }) with { Status = PlanStatus.Running })!;
+    }
+
+    // The approved check must be one the unattended policy allows, whatever the model asks for. Null when it is allowed.
+    private static StepCompletion? PolicyRefusal(PlanStep step)
+    {
+        if (step.Verify is null || PlanRunnerToolPolicy.CommandRefusal(step.Verify) is not { } refusal)
+        {
+            return null;
+        }
+
+        string blocked = $"Blocked by unattended plan policy: the approved check cannot run safely. {refusal}";
+        return new StepCompletion(false, blocked, blocked);
     }
 
     // The refusals that come before anything changes: the plan exists and is approved or running, the step is in it,

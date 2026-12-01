@@ -122,6 +122,33 @@ internal static class TypecheckFlags
 
     private static string? Write(JsonElement compilerOptions)
     {
+        Dictionary<string, JsonElement>? given = GivenOptions(compilerOptions);
+        if (given is null)
+        {
+            return null;
+        }
+
+        var flags = new List<string>();
+        foreach ((string name, OptionKind kind) in Reproduced)
+        {
+            if (!given.TryGetValue(name, out JsonElement value))
+            {
+                continue;
+            }
+
+            if (!TryAddFlag(flags, name, kind, value))
+            {
+                return null;
+            }
+        }
+
+        return string.Join(' ', flags);
+    }
+
+    // The options the file gives that are reproduced, or null when it gives one that is not. An option written twice takes its last
+    // value, as the compiler's own reading of the file does.
+    private static Dictionary<string, JsonElement>? GivenOptions(JsonElement compilerOptions)
+    {
         var given = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
         foreach (JsonProperty option in compilerOptions.EnumerateObject())
         {
@@ -135,65 +162,65 @@ internal static class TypecheckFlags
                 return null;
             }
 
-            // An option written twice takes its last value, as the compiler's own reading of the file does.
             given[option.Name] = option.Value;
         }
 
-        var flags = new List<string>();
-        foreach ((string name, OptionKind kind) in Reproduced)
+        return given;
+    }
+
+    // Appends the command-line flag for one option. False when the value is not of the kind the option takes, or is not plain text.
+    private static bool TryAddFlag(List<string> flags, string name, OptionKind kind, JsonElement value)
+    {
+        switch (kind)
         {
-            if (!given.TryGetValue(name, out JsonElement value))
-            {
-                continue;
-            }
+            case OptionKind.Text:
+                if (value.ValueKind != JsonValueKind.String || !IsPlain(value.GetString()))
+                {
+                    return false;
+                }
 
-            switch (kind)
-            {
-                case OptionKind.Text:
-                    if (value.ValueKind != JsonValueKind.String || !IsPlain(value.GetString()))
-                    {
-                        return null;
-                    }
+                flags.Add($"--{name} {value.GetString()}");
+                return true;
 
-                    flags.Add($"--{name} {value.GetString()}");
-                    break;
+            case OptionKind.List:
+                return TryAddListFlag(flags, name, value);
 
-                case OptionKind.List:
-                    if (value.ValueKind != JsonValueKind.Array)
-                    {
-                        return null;
-                    }
+            default:
+                if (value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                {
+                    return false;
+                }
 
-                    var items = new List<string>();
-                    foreach (JsonElement item in value.EnumerateArray())
-                    {
-                        if (item.ValueKind != JsonValueKind.String || !IsPlain(item.GetString()))
-                        {
-                            return null;
-                        }
+                flags.Add(value.ValueKind == JsonValueKind.True ? $"--{name}" : $"--{name} false");
+                return true;
+        }
+    }
 
-                        items.Add(item.GetString()!);
-                    }
-
-                    if (items.Count > 0)
-                    {
-                        flags.Add($"--{name} {string.Join(',', items)}");
-                    }
-
-                    break;
-
-                default:
-                    if (value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-                    {
-                        return null;
-                    }
-
-                    flags.Add(value.ValueKind == JsonValueKind.True ? $"--{name}" : $"--{name} false");
-                    break;
-            }
+    // An empty list adds no flag at all.
+    private static bool TryAddListFlag(List<string> flags, string name, JsonElement value)
+    {
+        if (value.ValueKind != JsonValueKind.Array)
+        {
+            return false;
         }
 
-        return string.Join(' ', flags);
+        var items = new List<string>();
+        foreach (JsonElement item in value.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.String || !IsPlain(item.GetString()))
+            {
+                return false;
+            }
+
+            items.Add(item.GetString()!);
+        }
+
+        if (items.Count > 0)
+        {
+            flags.Add($"--{name} {string.Join(',', items)}");
+        }
+
+        return true;
     }
 
     // Letters, digits and "_ . , @ / -": nothing a shell or the compiler's own argument reader treats as more than part of a word.

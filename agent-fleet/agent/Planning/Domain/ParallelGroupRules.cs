@@ -40,27 +40,13 @@ internal static class ParallelGroupRules
             return "the project folder is unavailable";
         }
 
-        string root;
-        try
-        {
-            root = Path.GetFullPath(plan.WorkingDirectory);
-        }
-        catch (Exception exception) when (exception is ArgumentException or IOException or NotSupportedException)
+        string? root = FullPathOrNull(plan.WorkingDirectory);
+        if (root is null)
         {
             return "the project folder path is invalid";
         }
 
-        string rootPrefix = root.EndsWith(Path.DirectorySeparatorChar) || root.EndsWith(Path.AltDirectorySeparatorChar)
-            ? root
-            : root + Path.DirectorySeparatorChar;
-        StringComparison comparison = OperatingSystem.IsWindows()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
-        StringComparer comparer = OperatingSystem.IsWindows()
-            ? StringComparer.OrdinalIgnoreCase
-            : StringComparer.Ordinal;
-        var filesUsedByEarlierSteps = new HashSet<string>(comparer);
-
+        var filesUsedByEarlierSteps = new HashSet<string>(PathComparer);
         foreach (PlanStep step in steps)
         {
             if (step.Files.Count == 0)
@@ -68,38 +54,10 @@ internal static class ParallelGroupRules
                 return $"step {step.Id} does not name files, so independence cannot be checked";
             }
 
-            var stepFiles = new HashSet<string>(comparer);
-            foreach (string requestedPath in step.Files)
+            (HashSet<string> stepFiles, string? problem) = ResolveStepFiles(step, root);
+            if (problem is not null)
             {
-                string path;
-                try
-                {
-                    if (string.IsNullOrWhiteSpace(requestedPath) || requestedPath.IndexOfAny(['\0', '\r', '\n']) >= 0)
-                    {
-                        return $"step {step.Id} has an invalid file path";
-                    }
-
-                    path = Path.GetFullPath(Path.IsPathFullyQualified(requestedPath)
-                        ? requestedPath
-                        : Path.Combine(root, requestedPath));
-                }
-                catch (Exception exception) when (exception is ArgumentException or IOException or NotSupportedException)
-                {
-                    return $"step {step.Id} has an invalid file path";
-                }
-
-                // A whole folder could hold the other steps' files, so it cannot be shown to be separate from them.
-                if (Directory.Exists(path) || Path.EndsInDirectorySeparator(requestedPath))
-                {
-                    return $"step {step.Id} names a whole folder";
-                }
-
-                if (!path.StartsWith(rootPrefix, comparison) || LinkedPaths.HasLinkedPathComponent(root, path))
-                {
-                    return $"step {step.Id} names a path outside the project or through a link";
-                }
-
-                stepFiles.Add(path);
+                return problem;
             }
 
             if (stepFiles.Overlaps(filesUsedByEarlierSteps))
@@ -111,5 +69,69 @@ internal static class ParallelGroupRules
         }
 
         return null;
+    }
+
+    // The full paths of the files a step names, or the reason one of them cannot be checked for independence.
+    private static (HashSet<string> Paths, string? Problem) ResolveStepFiles(PlanStep step, string root)
+    {
+        var paths = new HashSet<string>(PathComparer);
+        foreach (string requested in step.Files)
+        {
+            string? path = DeclaredFullPath(requested, root);
+            if (path is null)
+            {
+                return (paths, $"step {step.Id} has an invalid file path");
+            }
+
+            // A whole folder could hold the other steps' files, so it cannot be shown to be separate from them.
+            if (Directory.Exists(path) || Path.EndsInDirectorySeparator(requested))
+            {
+                return (paths, $"step {step.Id} names a whole folder");
+            }
+
+            if (!IsInsideProject(root, path))
+            {
+                return (paths, $"step {step.Id} names a path outside the project or through a link");
+            }
+
+            paths.Add(path);
+        }
+
+        return (paths, null);
+    }
+
+    private static StringComparison PathComparison => OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+    private static StringComparer PathComparer => OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
+    private static string? FullPathOrNull(string path)
+    {
+        try
+        {
+            return Path.GetFullPath(path);
+        }
+        catch (Exception exception) when (exception is ArgumentException or IOException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    // The full path of a file a step names, relative to the project folder, or null when the name cannot be a path.
+    private static string? DeclaredFullPath(string requested, string root)
+    {
+        if (string.IsNullOrWhiteSpace(requested) || requested.IndexOfAny(['\0', '\r', '\n']) >= 0)
+        {
+            return null;
+        }
+
+        return FullPathOrNull(Path.IsPathFullyQualified(requested) ? requested : Path.Combine(root, requested));
+    }
+
+    private static bool IsInsideProject(string root, string path)
+    {
+        string rootPrefix = root.EndsWith(Path.DirectorySeparatorChar) || root.EndsWith(Path.AltDirectorySeparatorChar)
+            ? root
+            : root + Path.DirectorySeparatorChar;
+        return path.StartsWith(rootPrefix, PathComparison) && !LinkedPaths.HasLinkedPathComponent(root, path);
     }
 }

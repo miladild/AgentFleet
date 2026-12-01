@@ -78,9 +78,7 @@ internal sealed partial class PlanTools
         List<string> problems = await PlanProblemsAsync(goal, workingDirectory, stepInputs, requirementTexts, plannerProposed, cancellationToken);
         if (problems.Count > 0)
         {
-            return "The plan was NOT saved, because it would fail when it runs:\n" +
-                   string.Join('\n', problems.Select(problem => $"- {problem}")) +
-                   "\n\nFix these and call propose_plan again with the whole plan.";
+            return UnsavedProblemsReply(problems);
         }
 
         (string? diagramRefusal, string? diagramCode, string? diagramNote) = await CheckDiagramAsync(diagram, title, cancellationToken);
@@ -118,6 +116,11 @@ internal sealed partial class PlanTools
 
         return SavedReply(plan, replaced);
     }
+
+    private static string UnsavedProblemsReply(List<string> problems) =>
+        "The plan was NOT saved, because it would fail when it runs:\n" +
+        string.Join('\n', problems.Select(problem => $"- {problem}")) +
+        "\n\nFix these and call propose_plan again with the whole plan.";
 
     // Mistakes that would only show in the night, as a blocked plan: caught now, while the planner can fix them.
     private async Task<List<string>> PlanProblemsAsync(

@@ -75,93 +75,122 @@ internal static class ContextPacket
 
         public string Name { get; } = name;
 
-        private int LineCount => Lines(_original).Length;
+        private int LineCount => LinesOf(_original).Length;
 
         /// <summary>How many lines are shown now.</summary>
         public int Shown => Math.Min(LineCount, _kept);
 
-        public string Text => _kept >= LineCount ? _original : string.Join('\n', Lines(_original).Take(_kept));
+        public string Text => _kept >= LineCount ? _original : string.Join('\n', LinesOf(_original).Take(_kept));
 
         public int Hidden => LineCount - Shown;
 
         public void Shorten(int keep) => _kept = keep;
-
-        private static string[] Lines(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd('\n').Split('\n');
     }
+
+    private static string[] LinesOf(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd('\n').Split('\n');
 
     private static string Compose(ContextPacketInput input, List<Section> files, Section diff)
     {
         var text = new StringBuilder();
         if (input.ShowStep)
         {
-            text.AppendLine("STEP");
-            text.AppendLine(input.StepText.Trim());
-            if (input.WritablePaths.Count > 0)
-            {
-                text.AppendLine($"Files this step may write: {string.Join(", ", input.WritablePaths)}.");
-            }
+            AppendStep(text, input);
         }
 
-        if (input.FailingTests.Count > 0)
-        {
-            text.AppendLine();
-            text.AppendLine("FAILING TESTS (whole files; the lines the failures point at start with >>>)");
-            foreach (PacketFile test in input.FailingTests)
-            {
-                text.AppendLine($"--- {test.Path}");
-                string[] lines = test.Content.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd('\n').Split('\n');
-                for (int index = 0; index < lines.Length; index++)
-                {
-                    text.AppendLine((test.FailingLines?.Contains(index + 1) == true ? ">>> " : "  ") + lines[index]);
-                }
-            }
-        }
-
-        if (files.Count > 0)
-        {
-            text.AppendLine();
-            text.AppendLine("FILES YOU MAY WRITE (as they are now)");
-            foreach (Section file in files)
-            {
-                text.AppendLine($"--- {file.Name}");
-                text.AppendLine(file.Text);
-                if (file.Hidden > 0)
-                {
-                    text.AppendLine($"[... {file.Hidden} lines of {file.Name} are not shown]");
-                }
-            }
-        }
-
-        if (!string.IsNullOrWhiteSpace(diff.Text))
-        {
-            text.AppendLine();
-            text.AppendLine("CHANGED SINCE THE STEP BEGAN");
-            text.AppendLine(diff.Text);
-            if (diff.Hidden > 0)
-            {
-                text.AppendLine($"[... {diff.Hidden} lines of the diff are not shown]");
-            }
-        }
-
+        AppendFailingTests(text, input.FailingTests);
+        AppendWritableFiles(text, files);
+        AppendDiff(text, diff);
         if (input.Reverted is { } reverted)
         {
             text.AppendLine();
             text.AppendLine(Note(reverted));
         }
 
-        if (input.Tried.Count > 0)
-        {
-            text.AppendLine();
-            text.AppendLine("ALREADY TRIED (do not repeat these)");
-            foreach (string line in input.Tried.TakeLast(MaxTried))
-            {
-                text.AppendLine($"- {line}");
-            }
-        }
-
+        AppendTriedRounds(text, input.Tried);
         text.AppendLine();
         text.AppendLine(input.Output.Trim());
         return text.ToString().TrimStart('\r', '\n');
+    }
+
+    private static void AppendStep(StringBuilder text, ContextPacketInput input)
+    {
+        text.AppendLine("STEP");
+        text.AppendLine(input.StepText.Trim());
+        if (input.WritablePaths.Count > 0)
+        {
+            text.AppendLine($"Files this step may write: {string.Join(", ", input.WritablePaths)}.");
+        }
+    }
+
+    private static void AppendFailingTests(StringBuilder text, IReadOnlyList<PacketFile> failingTests)
+    {
+        if (failingTests.Count == 0)
+        {
+            return;
+        }
+
+        text.AppendLine();
+        text.AppendLine("FAILING TESTS (whole files; the lines the failures point at start with >>>)");
+        foreach (PacketFile test in failingTests)
+        {
+            text.AppendLine($"--- {test.Path}");
+            string[] lines = LinesOf(test.Content);
+            for (int index = 0; index < lines.Length; index++)
+            {
+                text.AppendLine((test.FailingLines?.Contains(index + 1) == true ? ">>> " : "  ") + lines[index]);
+            }
+        }
+    }
+
+    private static void AppendWritableFiles(StringBuilder text, List<Section> files)
+    {
+        if (files.Count == 0)
+        {
+            return;
+        }
+
+        text.AppendLine();
+        text.AppendLine("FILES YOU MAY WRITE (as they are now)");
+        foreach (Section file in files)
+        {
+            text.AppendLine($"--- {file.Name}");
+            text.AppendLine(file.Text);
+            if (file.Hidden > 0)
+            {
+                text.AppendLine($"[... {file.Hidden} lines of {file.Name} are not shown]");
+            }
+        }
+    }
+
+    private static void AppendDiff(StringBuilder text, Section diff)
+    {
+        if (string.IsNullOrWhiteSpace(diff.Text))
+        {
+            return;
+        }
+
+        text.AppendLine();
+        text.AppendLine("CHANGED SINCE THE STEP BEGAN");
+        text.AppendLine(diff.Text);
+        if (diff.Hidden > 0)
+        {
+            text.AppendLine($"[... {diff.Hidden} lines of the diff are not shown]");
+        }
+    }
+
+    private static void AppendTriedRounds(StringBuilder text, IReadOnlyList<string> tried)
+    {
+        if (tried.Count == 0)
+        {
+            return;
+        }
+
+        text.AppendLine();
+        text.AppendLine("ALREADY TRIED (do not repeat these)");
+        foreach (string line in tried.TakeLast(MaxTried))
+        {
+            text.AppendLine($"- {line}");
+        }
     }
 
     // Said the way the runner undid it: which files, and how the failures went. Nothing that was undone is described as if it still stood.
@@ -253,5 +282,5 @@ internal static partial class FailureReport
         }
     }
 
-        private static string Cut(string line) => line.Length > MaxLineCharacters ? line[..MaxLineCharacters] + " ..." : line;
+    private static string Cut(string line) => line.Length > MaxLineCharacters ? line[..MaxLineCharacters] + " ..." : line;
 }

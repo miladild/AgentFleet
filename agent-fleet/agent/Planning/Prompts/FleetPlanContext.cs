@@ -281,50 +281,14 @@ internal sealed class PlanContextRecorder
         {
             PlanRecord fresh = _plans.Get(plan.Id) ?? plan;
             string stepTask = FleetPlanContext.StepTaskId(plan.Id, step.Id);
-            var artifactIds = new List<string>();
-            var sourceEvents = new List<long>();
-            if (verificationEventId is { } verification)
-            {
-                sourceEvents.Add(verification);
-            }
-
-            foreach (string path in ProjectFiles(fresh, step))
-            {
-                FleetArtifact artifact = _store.RecordArtifact(contextId, stepTask, path, MediaTypeFor(path));
-                artifactIds.Add(artifact.Id);
-                if (artifact.ProducingEventId is { } produced)
-                {
-                    sourceEvents.Add(produced);
-                }
-            }
+            IReadOnlyList<FleetArtifact> artifacts = RecordStepFiles(contextId, fresh, step, stepTask);
 
             _store.UpsertTask(contextId, stepTask, "step", StepStatus.Done, $"{step.Id}. {step.Title}", FleetPlanContext.PlanTaskId(plan.Id));
             Transition(contextId, fresh, step, StepStatus.Done, step.Note ?? "Step passed its check.");
 
             PlanStep? next = fresh.Steps.FirstOrDefault(candidate => !candidate.IsDone && candidate.Id != step.Id);
             IReadOnlyList<FleetContextEvent> pinned = _store.EventsOfKinds(contextId, [FleetContextEventKind.Decision], 30, pinnedOnly: true);
-            sourceEvents.AddRange(pinned.Select(e => e.Id));
-
-            // The final check decides whether this step is done, but it does not erase the
-            // failed attempts that got it there. Carry those into the next agent's handoff.
-            IReadOnlyList<FleetContextEvent> earlierFailures = _store.EventsOfKinds(
-                    contextId, [FleetContextEventKind.Verification, FleetContextEventKind.Error], 200)
-                .Where(e => e.TaskId == stepTask &&
-                    (e.Kind == FleetContextEventKind.Error || ContextText.Bool(e.Payload, "passed") == false))
-                .TakeLast(7)
-                .ToList();
-            sourceEvents.AddRange(earlierFailures.Select(e => e.Id));
-            var verificationEvidence = new List<string>();
-            if (earlierFailures.Count > 0)
-            {
-                verificationEvidence.AddRange(earlierFailures.Select(e => ContextText.Clip(ContextText.Describe(e), 400)));
-            }
-
-            verificationEvidence.Add(skipped
-                ? $"Step {step.Id} was skipped by the user and its check was NOT run: do not assume its work is there, check the files it names."
-                : step.Verify is null
-                    ? $"Step {step.Id} had no automatic check."
-                    : $"Step {step.Id}: `{step.Verify}` passed.");
+            IReadOnlyList<FleetContextEvent> earlierFailures = EarlierFailures(contextId, stepTask);
 
             var envelope = new HandoffEnvelope(
                 Version: 1,
@@ -341,8 +305,8 @@ internal sealed class PlanContextRecorder
                     .Select(e => ContextText.Clip(ContextText.String(e.Payload, "text"), 300)).ToList(),
                 CompletedWork: fresh.Steps.Where(s => s.IsDone)
                     .Select(s => $"{s.Id}. {s.Title}{(string.IsNullOrWhiteSpace(s.Note) ? string.Empty : $": {ContextText.Clip(s.Note, 200)}")}").ToList(),
-                ArtifactIds: artifactIds,
-                VerificationEvidence: verificationEvidence,
+                ArtifactIds: artifacts.Select(artifact => artifact.Id).ToList(),
+                VerificationEvidence: VerificationEvidence(step, skipped, earlierFailures),
                 OpenQuestions: fresh.OpenQuestions,
                 Risks: fresh.Risks,
                 NextAction: next is null
@@ -351,7 +315,7 @@ internal sealed class PlanContextRecorder
                 CompletionCondition: next is null
                     ? "All steps have passed their checks."
                     : next.Verify is null ? "No automatic check; finish when the step's work is done." : $"`{next.Verify}` succeeds.",
-                SourceEventIds: sourceEvents.Distinct().ToList());
+                SourceEventIds: SourceEvents(verificationEventId, artifacts, pinned, earlierFailures));
             _store.SaveHandoff(envelope);
             _store.SaveCheckpoint(contextId, stepTask, "step-done", State(fresh));
         }
@@ -359,6 +323,45 @@ internal sealed class PlanContextRecorder
         {
             _logger.LogWarning(exception, "Could not record the completion of plan {PlanId} step {StepId}.", plan.Id, step.Id);
         }
+    }
+
+    /// <summary>Records the step's declared files as artifacts of the step's task, in the order they are declared.</summary>
+    private IReadOnlyList<FleetArtifact> RecordStepFiles(string contextId, PlanRecord plan, PlanStep step, string stepTask) =>
+        ProjectFiles(plan, step).Select(path => _store.RecordArtifact(contextId, stepTask, path, MediaTypeFor(path))).ToList();
+
+    // The final check decides whether this step is done, but it does not erase the failed attempts that got it
+    // there. Those are carried into the next agent's handoff.
+    private IReadOnlyList<FleetContextEvent> EarlierFailures(string contextId, string stepTask) =>
+        _store.EventsOfKinds(contextId, [FleetContextEventKind.Verification, FleetContextEventKind.Error], 200)
+            .Where(e => e.TaskId == stepTask &&
+                (e.Kind == FleetContextEventKind.Error || ContextText.Bool(e.Payload, "passed") == false))
+            .TakeLast(7)
+            .ToList();
+
+    private static List<string> VerificationEvidence(PlanStep step, bool skipped, IReadOnlyList<FleetContextEvent> earlierFailures)
+    {
+        var evidence = earlierFailures.Select(e => ContextText.Clip(ContextText.Describe(e), 400)).ToList();
+        evidence.Add(skipped
+            ? $"Step {step.Id} was skipped by the user and its check was NOT run: do not assume its work is there, check the files it names."
+            : step.Verify is null
+                ? $"Step {step.Id} had no automatic check."
+                : $"Step {step.Id}: `{step.Verify}` passed.");
+        return evidence;
+    }
+
+    private static List<long> SourceEvents(long? verificationEventId, IReadOnlyList<FleetArtifact> artifacts,
+        IReadOnlyList<FleetContextEvent> pinned, IReadOnlyList<FleetContextEvent> earlierFailures)
+    {
+        var events = new List<long>();
+        if (verificationEventId is { } verification)
+        {
+            events.Add(verification);
+        }
+
+        events.AddRange(artifacts.Where(artifact => artifact.ProducingEventId is not null).Select(artifact => artifact.ProducingEventId!.Value));
+        events.AddRange(pinned.Select(e => e.Id));
+        events.AddRange(earlierFailures.Select(e => e.Id));
+        return events.Distinct().ToList();
     }
 
     public void StepBlocked(string contextId, PlanRecord plan, PlanStep step, string reason) =>
