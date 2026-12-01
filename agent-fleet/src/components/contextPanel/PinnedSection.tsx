@@ -1,9 +1,7 @@
 import type { ContextActions } from "./useContextActions";
-import type { Inspection } from "./contextModel";
+import type { ContextEvent } from "./contextModel";
 
-type PinnedEntry = Inspection["pinned"][number];
-
-function PinnedList({ pinned, onUnpin }: { pinned: PinnedEntry[]; onUnpin: (id: number) => void }) {
+function PinnedList({ pinned, onUnpin }: { pinned: ContextEvent[]; onUnpin: (id: number) => void }) {
   if (pinned.length === 0) {
     return <p className="text-xs text-neutral-600">None yet. The assistant can pin one with record_decision, or you can.</p>;
   }
@@ -47,7 +45,7 @@ function PinForm({ actions }: { actions: ContextActions }) {
   );
 }
 
-export function PinnedSection({ pinned, actions }: { pinned: PinnedEntry[]; actions: ContextActions }) {
+export function PinnedSection({ pinned, actions }: { pinned: ContextEvent[]; actions: ContextActions }) {
   return (
     <section>
       <h3 className="text-[10px] uppercase tracking-wide text-neutral-500 mb-1">Pinned decisions and constraints</h3>
