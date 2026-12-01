@@ -46,13 +46,7 @@ internal sealed partial class FleetPlanStore
                 return current;
             }
 
-            bool editable =
-                (current.Status == PlanStatus.AwaitingApproval && step.Status == StepStatus.Pending) ||
-                (current.Status == PlanStatus.Blocked && step.IsStopped && !HasRunningParallelPeer(current, step)) ||
-                (current.Status == PlanStatus.Running && step.Status == StepStatus.Parked) ||
-                ((current.Status is PlanStatus.Approved or PlanStatus.Running or PlanStatus.Blocked) &&
-                    step.Status == StepStatus.Pending && IsReady(current, step) && !HasRunningParallelPeer(current, step));
-            if (!editable)
+            if (!IsRouteEditable(current, step))
             {
                 error = step.Status == StepStatus.Running
                     ? "This step is running and cannot be moved."
@@ -65,27 +59,40 @@ internal sealed partial class FleetPlanStore
                 return current;
             }
 
-            DateTimeOffset now = DateTimeOffset.UtcNow;
-            IReadOnlyList<PlanStep> steps = current.Steps
-                .Select(candidate => candidate.Id == stepId ? candidate with { Machine = machine } : candidate)
-                .ToList();
-            var routeEvent = new PlanRunEvent(
-                now,
-                stepId,
-                null,
-                RunEventKind.MachineSelected,
-                step.Tier,
-                null,
-                machine is null
-                    ? $"Automatic routing restored; requested tier remains {step.Tier}."
-                    : $"Machine selected by the user; requested tier remains {step.Tier}.",
-                ModelNode: null,
-                WorkspaceNode: machine);
-            List<PlanRunEvent> events = RunLogTrim.Trim(steps, [.. current.Events ?? [], routeEvent]);
-            PlanRecord updated = current with { Steps = steps, Events = events, UpdatedUtc = now };
-            Save(updated);
-            return updated;
+            return ChangeRoute(current, step, machine);
         }
+    }
+
+    private static bool IsRouteEditable(PlanRecord current, PlanStep step) =>
+        (current.Status == PlanStatus.AwaitingApproval && step.Status == StepStatus.Pending) ||
+        (current.Status == PlanStatus.Blocked && step.IsStopped && !HasRunningParallelPeer(current, step)) ||
+        (current.Status == PlanStatus.Running && step.Status == StepStatus.Parked) ||
+        ((current.Status is PlanStatus.Approved or PlanStatus.Running or PlanStatus.Blocked) &&
+            step.Status == StepStatus.Pending && IsReady(current, step) && !HasRunningParallelPeer(current, step));
+
+    // Stores the new machine on the step and logs who chose it, then saves the plan.
+    private PlanRecord ChangeRoute(PlanRecord current, PlanStep step, string? machine)
+    {
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        IReadOnlyList<PlanStep> steps = current.Steps
+            .Select(candidate => candidate.Id == step.Id ? candidate with { Machine = machine } : candidate)
+            .ToList();
+        var routeEvent = new PlanRunEvent(
+            now,
+            step.Id,
+            null,
+            RunEventKind.MachineSelected,
+            step.Tier,
+            null,
+            machine is null
+                ? $"Automatic routing restored; requested tier remains {step.Tier}."
+                : $"Machine selected by the user; requested tier remains {step.Tier}.",
+            ModelNode: null,
+            WorkspaceNode: machine);
+        List<PlanRunEvent> events = RunLogTrim.Trim(steps, [.. current.Events ?? [], routeEvent]);
+        PlanRecord updated = current with { Steps = steps, Events = events, UpdatedUtc = now };
+        Save(updated);
+        return updated;
     }
 
     private static bool IsReady(PlanRecord plan, PlanStep step) => PlanGraph.IsReady(plan, step);

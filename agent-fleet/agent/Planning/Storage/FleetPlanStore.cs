@@ -96,21 +96,7 @@ internal sealed partial class FleetPlanStore
         string? recoveryScope = null,
         IReadOnlyList<string>? requirements = null)
     {
-        if (string.IsNullOrWhiteSpace(title))
-        {
-            throw new ArgumentException("A plan needs a title.");
-        }
-
-        if (steps.Count == 0)
-        {
-            throw new ArgumentException("A plan needs at least one step.");
-        }
-
-        if (steps.Count > MaxSteps)
-        {
-            throw new ArgumentException($"A plan can have at most {MaxSteps} steps; split the work into smaller plans.");
-        }
-
+        RequireNewPlanShape(title, steps);
         DateTimeOffset now = DateTimeOffset.UtcNow;
         var plan = new PlanRecord(
             Guid.NewGuid().ToString("N"),
@@ -135,6 +121,25 @@ internal sealed partial class FleetPlanStore
         plan = PlanGraph.Normalize(plan);
         Save(plan);
         return plan;
+    }
+
+    // A new plan needs a title and between one and MaxSteps steps.
+    private static void RequireNewPlanShape(string title, IReadOnlyList<PlanStepInput> steps)
+    {
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            throw new ArgumentException("A plan needs a title.");
+        }
+
+        if (steps.Count == 0)
+        {
+            throw new ArgumentException("A plan needs at least one step.");
+        }
+
+        if (steps.Count > MaxSteps)
+        {
+            throw new ArgumentException($"A plan can have at most {MaxSteps} steps; split the work into smaller plans.");
+        }
     }
 
     public PlanRecord? Get(string id)

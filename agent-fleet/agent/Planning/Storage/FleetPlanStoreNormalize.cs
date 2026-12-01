@@ -10,21 +10,15 @@ internal sealed partial class FleetPlanStore
             throw new ArgumentException($"Step {id} needs a title.");
         }
 
-        string tier = string.IsNullOrWhiteSpace(input.Tier) ? FleetTiers.Standard : input.Tier.Trim().ToLowerInvariant();
-        if (!Tiers.Contains(tier))
-        {
-            tier = FleetTiers.Standard;
-        }
-
         // The light tier is for trivial edits. A step that names several files is not one, and a small model measured on a
         // five-file step used up its whole attempt and left code that did not compile.
         IReadOnlyList<string> files = Clean(input.Files);
-        string? note = null;
-        if (tier == FleetTiers.Light && files.Count > MaxLightStepFiles)
-        {
-            tier = FleetTiers.Standard;
-            note = $"Raised from the light tier to standard: it names {files.Count} files, and the light tier is for trivial edits (at most {MaxLightStepFiles}).";
-        }
+        string requestedTier = RequestedTier(input.Tier);
+        bool tooLargeForLight = requestedTier == FleetTiers.Light && files.Count > MaxLightStepFiles;
+        string tier = tooLargeForLight ? FleetTiers.Standard : requestedTier;
+        string? note = tooLargeForLight
+            ? $"Raised from the light tier to standard: it names {files.Count} files, and the light tier is for trivial edits (at most {MaxLightStepFiles})."
+            : null;
 
         return new PlanStep(
             id,
@@ -45,6 +39,13 @@ internal sealed partial class FleetPlanStore
             Rescue: NormalizeRecoveryScope(input.Rescue),
             Review: PlanSecondOpinion.Normalize(input.Review),
             Kind: string.IsNullOrWhiteSpace(input.Kind) ? null : input.Kind.Trim());
+    }
+
+    // The tier a step asks for, trimmed and in lower case; the standard tier when it names none, or one the fleet does not know.
+    private static string RequestedTier(string? requested)
+    {
+        string tier = string.IsNullOrWhiteSpace(requested) ? FleetTiers.Standard : requested.Trim().ToLowerInvariant();
+        return Tiers.Contains(tier) ? tier : FleetTiers.Standard;
     }
 
     internal static string? NormalizeRecoveryScope(string? scope) =>

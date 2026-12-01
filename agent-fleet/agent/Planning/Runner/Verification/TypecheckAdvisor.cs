@@ -102,10 +102,11 @@ internal sealed partial class TypecheckAdvisor
             return null;
         }
 
-        string? scriptHint = await ScriptHintAsync(plan, step, attempt, tier, model, rung, round, cancellationToken);
-        string? testFilesHint = await TestFilesHintAsync(plan, step, attempt, tier, model, rung, round, checkOutput, scriptHint, cancellationToken);
+        StepEventScope scope = StepEventScope.Of(plan, step, attempt, tier, model, rung, round);
+        string? scriptHint = await ScriptHintAsync(plan, step, scope, cancellationToken);
+        string? testFilesHint = await TestFilesHintAsync(new TypecheckRound(plan, step, scope, checkOutput, scriptHint), cancellationToken);
         string? hint = scriptHint is null ? testFilesHint : testFilesHint is null ? scriptHint : $"{scriptHint}\n\n{testFilesHint}";
-        return LimitRepeatedHint(plan, step, attempt, tier, model, rung, round, hint);
+        return LimitRepeatedHint(plan, step, scope, hint);
     }
 
     // "src/a.ts(28,11): error TS2300: Duplicate identifier 'history'."
@@ -151,7 +152,7 @@ internal sealed partial class TypecheckAdvisor
 
     // The hint, or null when the same type errors already went out as often as RepeatedHintLimiter allows. A round with no hint
     // starts the count again. The run log says when a hint was left out.
-    private string? LimitRepeatedHint(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model, int rung, int round, string? hint)
+    private string? LimitRepeatedHint(PlanRecord plan, PlanStep step, StepEventScope scope, string? hint)
     {
         if (hint is null)
         {
@@ -165,8 +166,7 @@ internal sealed partial class TypecheckAdvisor
             return hint;
         }
 
-        StepEventScope repeatAt = StepEventScope.Of(plan, step, attempt, tier, model, rung, round);
-        _store.AddEvent(repeatAt.PlanId, repeatAt.Event(TypecheckHintKind,
+        _store.AddEvent(scope.PlanId, scope.Event(TypecheckHintKind,
             $"The same type errors were already sent {decision.SentBefore} times in a row and did not change, so they are repeated, not sent again."));
         return null;
     }
@@ -175,8 +175,7 @@ internal sealed partial class TypecheckAdvisor
     /// The type errors in the files the step lists, or null when the project has no typecheck script, the type check passes, or it
     /// prints nothing about those files.
     /// </summary>
-    private async Task<string?> ScriptHintAsync(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model,
-        int rung, int round, CancellationToken cancellationToken)
+    private async Task<string?> ScriptHintAsync(PlanRecord plan, PlanStep step, StepEventScope scope, CancellationToken cancellationToken)
     {
         try
         {
@@ -201,8 +200,7 @@ internal sealed partial class TypecheckAdvisor
 
             string errors = string.Join('\n', lines);
             string advice = DuplicateMemberAdvice(lines);
-            StepEventScope errorsAt = StepEventScope.Of(plan, step, attempt, tier, model, rung, round);
-            _store.AddEvent(errorsAt.PlanId, errorsAt.Event(TypecheckHintKind,
+            _store.AddEvent(scope.PlanId, scope.Event(TypecheckHintKind,
                 $"`{TypecheckScriptCommand}` reports errors in this step's files:\n{errors}{advice}"));
             return $"The project's type check (`{TypecheckScriptCommand}`) rejects this step's files. The test run does not type check, " +
                    $"so these errors may be the real reason the tests fail:\n{errors}{advice}";

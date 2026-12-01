@@ -17,6 +17,9 @@ internal sealed partial class StepAcceptance
     /// <summary>A line of a changed file that prints debugging output: its file (relative, forward slashes), its number and its text.</summary>
     internal sealed record DebugLine(string File, int Number, string Text);
 
+    /// <summary>The debugging lines found in one changed file, and whether its earlier version was missing, so its print calls went unjudged.</summary>
+    private sealed record FileDebugScan(IReadOnlyList<DebugLine> Lines, bool BaselineMissing);
+
     /// <summary>
     /// The lines in the files a step changed that print debugging output. Test files, documentation, lock and generated files and
     /// dependency folders are not read; a file that cannot be read is skipped. Empty when the rule does not apply: the tests step of
@@ -31,48 +34,15 @@ internal sealed partial class StepAcceptance
             return [];
         }
 
-        // A print call the step added to a file that existed before it counts too, unless the step asks for logging or printing.
-        bool newPrints = _options.Harness.EnableNewPrintCheck && !DebugOutputRules.StepAsksForLogging(step);
         var found = new List<DebugLine>();
         var withoutBaseline = new List<string>();
-        foreach (string file in changedFiles
-                     .Where(file => !TestPaths.IsTestPath(file) && !DebugOutputRules.DocumentExtensions.Contains(Path.GetExtension(file)) &&
-                         !RepairLadder.IsIncidentalFile(file) && !UnlistedFileRules.IsFleetOrDependencyPath(file))
-                     .Take(DebugOutputRules.DebugScanFiles))
+        foreach (string file in changedFiles.Where(IsScannedForDebugOutput).Take(DebugOutputRules.DebugScanFiles))
         {
-            string text;
-            try
+            FileDebugScan scan = await ScanFileAsync(plan, step, file, cancellationToken);
+            found.AddRange(scan.Lines);
+            if (scan.BaselineMissing && !withoutBaseline.Contains(file))
             {
-                text = DebugOutputRules.ReadStart(Path.Combine(plan.WorkingDirectory, file));
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                continue;
-            }
-
-            DebugBaseline? baseline = null;
-            string[] lines = text.Split('\n');
-            for (int index = 0; index < lines.Length; index++)
-            {
-                string trimmed = lines[index].Trim();
-                if (DebugOutputRules.DebugCallLine.IsMatch(trimmed) || trimmed is "debugger;" or "debugger")
-                {
-                    found.Add(new DebugLine(file, index + 1, trimmed));
-                }
-                else if (newPrints && DebugOutputRules.NewPrintCall.IsMatch(trimmed))
-                {
-                    baseline ??= await DebugBaselineAsync(plan, step, file, cancellationToken);
-                    if (baseline.Lines is null)
-                    {
-                        // A file the step created has no earlier version to judge its calls against; a file whose earlier version
-                        // cannot be found is left to the DEBUG rule above, and the run log says so.
-                        if (!baseline.CreatedByStep && !withoutBaseline.Contains(file)) withoutBaseline.Add(file);
-                    }
-                    else if (!baseline.Lines.Contains(trimmed))
-                    {
-                        found.Add(new DebugLine(file, index + 1, trimmed));
-                    }
-                }
+                withoutBaseline.Add(file);
             }
         }
 
@@ -83,6 +53,65 @@ internal sealed partial class StepAcceptance
         }
 
         return found;
+    }
+
+    // Test, documentation, lock and generated files and dependency folders are not read for debugging output.
+    private static bool IsScannedForDebugOutput(string file) =>
+        !TestPaths.IsTestPath(file) && !DebugOutputRules.DocumentExtensions.Contains(Path.GetExtension(file)) &&
+        !RepairLadder.IsIncidentalFile(file) && !UnlistedFileRules.IsFleetOrDependencyPath(file);
+
+    // The debugging lines of one changed file: the DEBUG and debugger lines, and the print calls that the step added.
+    private async Task<FileDebugScan> ScanFileAsync(PlanRecord plan, PlanStep step, string file, CancellationToken cancellationToken)
+    {
+        string? text = TryReadStart(plan, file);
+        if (text is null)
+        {
+            return new FileDebugScan([], BaselineMissing: false);
+        }
+
+        // A print call the step added to a file that existed before it counts too, unless the step asks for logging or printing.
+        bool newPrints = _options.Harness.EnableNewPrintCheck && !DebugOutputRules.StepAsksForLogging(step);
+        var lines = new List<DebugLine>();
+        bool baselineMissing = false;
+        DebugBaseline? baseline = null;
+        string[] fileLines = text.Split('\n');
+        for (int index = 0; index < fileLines.Length; index++)
+        {
+            string trimmed = fileLines[index].Trim();
+            if (DebugOutputRules.DebugCallLine.IsMatch(trimmed) || trimmed is "debugger;" or "debugger")
+            {
+                lines.Add(new DebugLine(file, index + 1, trimmed));
+            }
+            else if (newPrints && DebugOutputRules.NewPrintCall.IsMatch(trimmed))
+            {
+                baseline ??= await DebugBaselineAsync(plan, step, file, cancellationToken);
+                if (baseline.Lines is null)
+                {
+                    // A file the step created has no earlier version to judge its calls against; a file whose earlier version
+                    // cannot be found is left to the DEBUG rule above, and the run log says so.
+                    baselineMissing |= !baseline.CreatedByStep;
+                }
+                else if (!baseline.Lines.Contains(trimmed))
+                {
+                    lines.Add(new DebugLine(file, index + 1, trimmed));
+                }
+            }
+        }
+
+        return new FileDebugScan(lines, baselineMissing);
+    }
+
+    // The start of a changed file's text, or null when the file cannot be read.
+    private static string? TryReadStart(PlanRecord plan, string file)
+    {
+        try
+        {
+            return DebugOutputRules.ReadStart(Path.Combine(plan.WorkingDirectory!, file));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     /// <summary>The run-log kind written when a changed file's earlier version could not be found for the print-call check.</summary>

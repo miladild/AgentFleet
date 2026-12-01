@@ -21,67 +21,92 @@ internal sealed partial class StepRunner
             return null;
         }
 
-        string? hubModeReason = null;
-        void Note(string detail, string failureClass, string? node = null)
-        {
-            if (hubModeReason is not null)
-                detail = $"{detail} {hubModeReason}";
-            StepEventScope reviewAt = StepEventScope.For(plan, step, attempt, tier, null, null, rung, round);
-            _store.AddEvent(reviewAt.PlanId, reviewAt.Event(RunEventKind.StepReview, detail) with { Node = node, FailureClass = failureClass });
-        }
-
+        var notes = new ReviewNotes(_store, StepEventScope.For(plan, step, attempt, tier, null, null, rung, round));
         List<(string Path, string Content)> files = IndependentReviewers.ReadFilesToReview(latest, step, changedFiles);
         if (files.Count == 0)
         {
-            Note("Nothing the step changed could be read, so there was nothing to review.", "Skipped");
+            notes.Add("Nothing the step changed could be read, so there was nothing to review.", "Skipped");
             return null;
         }
 
-        string? hub = _services.Fleet?.Nodes.SingleOrDefault(node => !node.Vision && node.Fallback)?.Name;
-        string? author = model.ModelNode ?? model.Machine;
-        if (hub is not null && !string.Equals(author, hub, StringComparison.OrdinalIgnoreCase) &&
-            PlanRecoveryScope.AllowsHubRescue(latest, step))
-            hubModeReason = _services.HubModeDeclineReason(latest, step);
-
+        notes.HubReason = HubDeclineReason(latest, step, model);
         (string reviewerTier, string? reviewer, string? unavailable) = _reviewers.ChooseReviewer(latest, step, model);
         if (reviewer is null)
         {
-            Note($"No independent reviewer is available ({unavailable}); the step is accepted on its check.", "Skipped");
+            notes.Add($"No independent reviewer is available ({unavailable}); the step is accepted on its check.", "Skipped");
             return null;
         }
 
-        string prompt = StepReview.BuildPrompt(latest, step, files);
+        var call = new ReviewerCall(latest, step, reviewerTier, reviewer, notes);
+        StepAgentReply? reply = await AskReviewerAsync(call, StepReview.BuildPrompt(latest, step, files), cancellationToken);
+        return reply is null ? null : VerdictFindings(call, reply);
+    }
+
+    // The reason the hub declines to review a step whose author was another machine, when the step may be rescued on the hub; null otherwise.
+    private string? HubDeclineReason(PlanRecord latest, PlanStep step, ModelAttemptResult model)
+    {
+        string? hub = _services.Fleet?.Nodes.SingleOrDefault(node => !node.Vision && node.Fallback)?.Name;
+        string? author = model.ModelNode ?? model.Machine;
+        bool authoredElsewhere = hub is not null && !string.Equals(author, hub, StringComparison.OrdinalIgnoreCase);
+        return authoredElsewhere && PlanRecoveryScope.AllowsHubRescue(latest, step) ? _services.HubModeDeclineReason(latest, step) : null;
+    }
+
+    // The reviewer's reply, or null when it could not answer in time or at all. The failure is logged and noted, and the step is accepted on its check.
+    private async Task<StepAgentReply?> AskReviewerAsync(ReviewerCall call, string prompt, CancellationToken cancellationToken)
+    {
         IStepSession session = _agent.OpenSession(PlanRunnerToolPolicy.StepReviewRole);
-        StepAgentReply reply;
         try
         {
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             limit.CancelAfter(ReviewTimeLimit);
-            using IDisposable? folder = HubProjectFolderScope.For(latest);
-            reply = await session.SendAsync(prompt, reviewerTier, reviewer, limit.Token);
+            using IDisposable? folder = HubProjectFolderScope.For(call.Plan);
+            return await session.SendAsync(prompt, call.Tier, call.Reviewer, limit.Token);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             string detail = exception is OperationCanceledException
-                ? $"The reviewer ({reviewer}) did not answer within {MachineAssignment.Duration(ReviewTimeLimit)}; the step is accepted on its check."
-                : $"The reviewer ({reviewer}) could not be reached: {exception.Message} The step is accepted on its check.";
-            _logger.LogWarning(exception, "Plan {PlanId} step {StepId}: the step review failed.", plan.Id, step.Id);
-            Note(detail, "Unavailable", reviewer);
+                ? $"The reviewer ({call.Reviewer}) did not answer within {MachineAssignment.Duration(ReviewTimeLimit)}; the step is accepted on its check."
+                : $"The reviewer ({call.Reviewer}) could not be reached: {exception.Message} The step is accepted on its check.";
+            _logger.LogWarning(exception, "Plan {PlanId} step {StepId}: the step review failed.", call.Plan.Id, call.Step.Id);
+            call.Notes.Add(detail, "Unavailable", call.Reviewer);
             return null;
         }
+    }
 
+    // Notes the reviewer's verdict in the run log, and returns the findings that go back to the step when the reviewer rejected it.
+    private static string? VerdictFindings(ReviewerCall call, StepAgentReply reply)
+    {
         ReviewVerdict verdict = StepReview.Parse(reply.Text);
         switch (verdict.Kind)
         {
             case ReviewKind.Pass:
-                Note($"Reviewed by {reviewer}, which did not write the code: passed. {RunText.Summarize(verdict.Text)}".TrimEnd(), "Passed", reviewer);
+                call.Notes.Add($"Reviewed by {call.Reviewer}, which did not write the code: passed. {RunText.Summarize(verdict.Text)}".TrimEnd(), "Passed", call.Reviewer);
                 return null;
             case ReviewKind.Fail:
-                Note($"Reviewed by {reviewer}, which did not write the code: the step's requirements are not met. {RunText.Summarize(verdict.Text)}", "Failed", reviewer);
+                call.Notes.Add($"Reviewed by {call.Reviewer}, which did not write the code: the step's requirements are not met. {RunText.Summarize(verdict.Text)}", "Failed", call.Reviewer);
                 return verdict.Text.Length > 0 ? verdict.Text : "The reviewer did not say what is missing; read the step's text again and check each requirement against the code and the tests.";
             default:
-                Note($"The reviewer ({reviewer}) gave no PASS or FAIL: {RunText.Summarize(reply.Text)} The step is accepted on its check.", "NoVerdict", reviewer);
+                call.Notes.Add($"The reviewer ({call.Reviewer}) gave no PASS or FAIL: {RunText.Summarize(reply.Text)} The step is accepted on its check.", "NoVerdict", call.Reviewer);
                 return null;
         }
     }
+
+    // The run-log notes of one second opinion. Once the hub has given a reason for not reviewing, every later note carries that reason.
+    private sealed class ReviewNotes(FleetPlanStore store, StepEventScope scope)
+    {
+        public string? HubReason { get; set; }
+
+        public void Add(string detail, string failureClass, string? node = null)
+        {
+            if (HubReason is not null)
+            {
+                detail = $"{detail} {HubReason}";
+            }
+
+            store.AddEvent(scope.PlanId, scope.Event(RunEventKind.StepReview, detail) with { Node = node, FailureClass = failureClass });
+        }
+    }
+
+    // What one call to the reviewer needs: the plan as it is now, the step, the reviewer's tier and name, and the notes of this review.
+    private sealed record ReviewerCall(PlanRecord Plan, PlanStep Step, string Tier, string Reviewer, ReviewNotes Notes);
 }

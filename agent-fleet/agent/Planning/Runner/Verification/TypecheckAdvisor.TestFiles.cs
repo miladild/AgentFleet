@@ -20,6 +20,16 @@ internal sealed partial class TypecheckAdvisor
 
     private static readonly string[] TypeScriptFileEndings = [".ts", ".tsx", ".mts", ".cts"];
 
+    // A failed check of one step round, with what the test-file check needs of it: the plan and step, the round's run-log scope, the
+    // check's output, and the hint the typecheck script gave (null when it gave none).
+    private sealed record TypecheckRound(PlanRecord Plan, PlanStep Step, StepEventScope Scope, string? CheckOutput, string? ScriptHint);
+
+    // The test files of one check: the step's own, the ones the failing check names, and the ones the compiler is given.
+    private sealed record TestFileSet(
+        (string Full, string Relative)[] Own,
+        (string Full, string Relative)[] Named,
+        (string Full, string Relative)[] Tests);
+
     // A runtime error a type check could explain: a value of the wrong kind, or a name that is not there. Whole words, as printed.
     [GeneratedRegex(@"\b(?:TypeError|ReferenceError)\b", RegexOptions.CultureInvariant)]
     private static partial Regex TypecheckRuntimeError();
@@ -35,12 +45,12 @@ internal sealed partial class TypecheckAdvisor
     /// reproduced, the step lists no existing TypeScript test file, or the compiler passes, cannot run or prints nothing about them. Only
     /// errors in those files are kept: the errors in the step's other files are the typecheck script's to report. It only adds evidence:
     /// a command that cannot run is logged and never fails or holds a step. The caller has already left out a step whose own check is a
-    /// type check (see HintAsync). A test file whose errors the typecheck script's hint already names is not checked again: the
-    /// script reads it, so its errors are not sent twice.
+    /// type check (see HintAsync). A test file whose errors the typecheck script's hint already names is not checked again: the script reads
+    /// it, so its errors are not sent twice.
     /// </summary>
-    private async Task<string?> TestFilesHintAsync(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model,
-        int rung, int round, string? checkOutput, string? scriptHint, CancellationToken cancellationToken)
+    private async Task<string?> TestFilesHintAsync(TypecheckRound round, CancellationToken cancellationToken)
     {
+        string? checkOutput = round.CheckOutput;
         if (string.IsNullOrEmpty(checkOutput))
         {
             return null;
@@ -48,63 +58,90 @@ internal sealed partial class TypecheckAdvisor
 
         try
         {
-            string tsconfig = Path.Combine(plan.WorkingDirectory!, "tsconfig.json");
-            if (!File.Exists(tsconfig) || TypecheckFlags.FromTsconfig(File.ReadAllText(tsconfig)) is not { } flags)
+            string? options = ProjectCompilerOptions(round.Plan);
+            if (options is null)
             {
                 return null;
             }
 
-            // The step's own test files are checked for a TypeError or a ReferenceError; a test file the step does not list but the failing
-            // check names is checked for any failure: it existed before the step, so a call in it that no longer matches the code is a type error
-            // whatever it fails with (measured: an assertion on a 503, ten rounds of reading the wrong code).
-            (string Full, string Relative)[] own = TypecheckRuntimeError().IsMatch(checkOutput) ? TypecheckTestFiles(plan, step) : [];
-            (string Full, string Relative)[] named = NamedTestFiles(plan, step, checkOutput);
-            (string Full, string Relative)[] tests = own.Concat(named)
-                .Where(file => scriptHint is null || !scriptHint.Contains(file.Relative, StringComparison.Ordinal))
-                .DistinctBy(file => file.Relative, StringComparer.OrdinalIgnoreCase)
-                .Take(TypecheckTestFilesMax)
-                .ToArray();
-            if (tests.Length == 0)
+            TestFileSet files = SelectTestFiles(round.Plan, round.Step, checkOutput, round.ScriptHint);
+            if (files.Tests.Length == 0)
             {
                 return null;
             }
 
-            string options = flags.Length == 0 ? string.Empty : flags + " ";
-            string command = $"{TypecheckCompilerCommand} {options}{string.Join(' ', tests.Select(file => file.Relative))}";
-            (bool passed, string output) = await _tools.RunRepairCommandAsync(plan, command, cancellationToken);
+            (bool passed, string output) = await _tools.RunRepairCommandAsync(round.Plan, CompilerCommand(options, files.Tests), cancellationToken);
             if (passed)
             {
                 return null;
             }
 
             // Only the test files: the step's other files are covered by the typecheck script's errors.
-            string[] checkedFiles = tests.Select(file => file.Full).ToArray();
-            string[] lines = TypecheckErrorLines(output, path => NamesDeclared(plan, checkedFiles, path)).Take(TypecheckLinesShown).ToArray();
+            string[] lines = TestFileErrorLines(round.Plan, files.Tests, output);
             if (lines.Length == 0)
             {
                 return null;
             }
 
-            string errors = string.Join('\n', lines);
-            bool onlyNamed = tests.All(test => named.Any(file => file.Relative.Equals(test.Relative, StringComparison.OrdinalIgnoreCase)) &&
-                                               !own.Any(file => file.Relative.Equals(test.Relative, StringComparison.OrdinalIgnoreCase)));
-            StepEventScope testFilesAt = StepEventScope.Of(plan, step, attempt, tier, model, rung, round);
-            _store.AddEvent(testFilesAt.PlanId, testFilesAt.Event(TypecheckHintKind,
-                (onlyNamed
-                    ? "The failing check names test files this step does not list; type-checked with the project's own compiler options, they report errors:"
-                    : "The step's test files, type-checked with the project's own compiler options, report errors:") + $"\n{errors}"));
-            return onlyNamed
-                ? "The failing check names test files that this step does not list and that already existed. The test run does not type check. " +
-                  "The compiler, run on them with the project's own options, reports these errors: the code they call no longer matches them, " +
-                  $"because this step or an earlier one changed it. Fix the code, not the test, unless the step's text says to change the test:\n{errors}"
-                : "The test run does not type check. The compiler, run on this step's test files with the project's own options, " +
-                  $"reports these errors, which may be the real reason the tests fail:\n{errors}";
+            return ReportTestFileErrors(round, files, string.Join('\n', lines));
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            _logger.LogWarning(exception, "Plan {PlanId} step {StepId}: the type check of the test files could not run, so the failed check goes back without it.", plan.Id, step.Id);
+            _logger.LogWarning(exception, "Plan {PlanId} step {StepId}: the type check of the test files could not run, so the failed check goes back without it.", round.Plan.Id, round.Step.Id);
             return null;
         }
+    }
+
+    // The compiler options of the project's tsconfig.json, or null when there is no such file or its options cannot be reproduced.
+    private static string? ProjectCompilerOptions(PlanRecord plan)
+    {
+        string tsconfig = Path.Combine(plan.WorkingDirectory!, "tsconfig.json");
+        return File.Exists(tsconfig) ? TypecheckFlags.FromTsconfig(File.ReadAllText(tsconfig)) : null;
+    }
+
+    private static TestFileSet SelectTestFiles(PlanRecord plan, PlanStep step, string checkOutput, string? scriptHint)
+    {
+        // The step's own test files are checked for a TypeError or a ReferenceError; a test file the step does not list but the failing
+        // check names is checked for any failure: it existed before the step, so a call in it that no longer matches the code is a type error
+        // whatever it fails with (measured: an assertion on a 503, ten rounds of reading the wrong code).
+        (string Full, string Relative)[] own = TypecheckRuntimeError().IsMatch(checkOutput) ? TypecheckTestFiles(plan, step) : [];
+        (string Full, string Relative)[] named = NamedTestFiles(plan, step, checkOutput);
+        (string Full, string Relative)[] tests = own.Concat(named)
+            .Where(file => scriptHint is null || !scriptHint.Contains(file.Relative, StringComparison.Ordinal))
+            .DistinctBy(file => file.Relative, StringComparer.OrdinalIgnoreCase)
+            .Take(TypecheckTestFilesMax)
+            .ToArray();
+        return new TestFileSet(own, named, tests);
+    }
+
+    // The compiler command line: the project's options, then the test files by their relative paths.
+    private static string CompilerCommand(string compilerOptions, (string Full, string Relative)[] tests)
+    {
+        string options = compilerOptions.Length == 0 ? string.Empty : compilerOptions + " ";
+        return $"{TypecheckCompilerCommand} {options}{string.Join(' ', tests.Select(file => file.Relative))}";
+    }
+
+    private static string[] TestFileErrorLines(PlanRecord plan, (string Full, string Relative)[] tests, string output)
+    {
+        string[] checkedFiles = tests.Select(file => file.Full).ToArray();
+        return TypecheckErrorLines(output, path => NamesDeclared(plan, checkedFiles, path)).Take(TypecheckLinesShown).ToArray();
+    }
+
+    // Logs the compiler's errors for the test files, and returns the text that goes back to the worker with the failed check.
+    private string ReportTestFileErrors(TypecheckRound round, TestFileSet files, string errors)
+    {
+        bool onlyNamed = files.Tests.All(test => files.Named.Any(file => file.Relative.Equals(test.Relative, StringComparison.OrdinalIgnoreCase)) &&
+                                                 !files.Own.Any(file => file.Relative.Equals(test.Relative, StringComparison.OrdinalIgnoreCase)));
+        _store.AddEvent(round.Scope.PlanId, round.Scope.Event(TypecheckHintKind,
+            (onlyNamed
+                ? "The failing check names test files this step does not list; type-checked with the project's own compiler options, they report errors:"
+                : "The step's test files, type-checked with the project's own compiler options, report errors:") + $"\n{errors}"));
+        return onlyNamed
+            ? "The failing check names test files that this step does not list and that already existed. The test run does not type check. " +
+              "The compiler, run on them with the project's own options, reports these errors: the code they call no longer matches them, " +
+              $"because this step or an earlier one changed it. Fix the code, not the test, unless the step's text says to change the test:\n{errors}"
+            : "The test run does not type check. The compiler, run on this step's test files with the project's own options, " +
+              $"reports these errors, which may be the real reason the tests fail:\n{errors}";
     }
 
     // A TypeScript file path as a test runner prints it in a failure: relative ("test\app.test.ts:30:12") or absolute ("F:\p\test\app.test.ts:30:12").
