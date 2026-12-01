@@ -55,18 +55,13 @@ internal sealed partial class WorkerWorkspaceSession
         foreach (string relative in FilesToCompareOnSync(remoteFiles.Select(file => RelativeRemote(RemoteRoot, file)), _frozenFiles, _config.Platform))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            string path = JoinRemote(RemoteRoot, relative);
-            if (_sftp!.GetAttributes(path).Size > 20 * 1024 * 1024)
-                throw new IOException($"Worker sync refused an output larger than 20 MiB: {relative}.");
+            RefuseOversizedWorkerFile(relative);
             string local = SafeHubPath(relative);
-            using var content = new MemoryStream();
-            _sftp!.DownloadFile(path, content);
-            byte[] bytes = content.ToArray();
+            byte[] bytes = DownloadWorkerFile(relative);
             string remoteHash = HashBytes(bytes);
             remoteHashes[relative] = remoteHash;
 
             _baselineHashes.TryGetValue(relative, out string? baseline);
-            string? localHash = File.Exists(local) ? HashFile(local) : null;
             if (baseline == remoteHash)
             {
                 // This worker copy did not change the file. Keep any new hub-side edit/deletion;
@@ -74,27 +69,36 @@ internal sealed partial class WorkerWorkspaceSession
                 continue;
             }
 
-            if (baseline is not null && localHash is null)
+            string? localHash = File.Exists(local) ? HashFile(local) : null;
+            if (IsWorkerEditConflict(baseline, localHash, remoteHash))
             {
                 conflicts.Add(relative);
-                continue;
             }
-
-            if (localHash is not null && localHash != baseline && localHash != remoteHash)
+            else if (localHash != remoteHash)
             {
-                conflicts.Add(relative);
-                continue;
+                pendingWrites[relative] = bytes;
             }
-
-            if (baseline is null && localHash is not null && localHash != remoteHash)
-            {
-                conflicts.Add(relative);
-                continue;
-            }
-
-            if (localHash != remoteHash) pendingWrites[relative] = bytes;
         }
     }
+
+    private void RefuseOversizedWorkerFile(string relative)
+    {
+        if (_sftp!.GetAttributes(JoinRemote(RemoteRoot, relative)).Size > 20 * 1024 * 1024)
+            throw new IOException($"Worker sync refused an output larger than 20 MiB: {relative}.");
+    }
+
+    private byte[] DownloadWorkerFile(string relative)
+    {
+        using var content = new MemoryStream();
+        _sftp!.DownloadFile(JoinRemote(RemoteRoot, relative), content);
+        return content.ToArray();
+    }
+
+    // The worker copy differs from the hub copy (checked by the caller). It is a conflict when the hub copy was removed since the
+    // last sync, or when the hub copy was edited since then and the local copy is not already the worker's copy.
+    private static bool IsWorkerEditConflict(string? baseline, string? localHash, string remoteHash) =>
+        (baseline is not null && localHash is null) ||
+        (localHash is not null && localHash != baseline && localHash != remoteHash);
 
     // Propagate intentional workspace deletions, but only for files this manager staged and only inside
     // the original project. If SFTP could not enumerate the workspace, the guard above prevents deletion.
@@ -178,7 +182,7 @@ internal sealed partial class WorkerWorkspaceSession
 
     // Uploads one hub file. On a Linux worker a script that is meant to be run keeps the right to run (see UploadKeepingMode).
     private void UploadHubFile(string source, string destination) =>
-        UploadKeepingMode(source, destination, string.Equals(_config.Platform, "linux", StringComparison.OrdinalIgnoreCase),
+        UploadKeepingMode(new HubFileUpload(source, destination), string.Equals(_config.Platform, "linux", StringComparison.OrdinalIgnoreCase),
             (stream, path) => _sftp!.UploadFile(stream, path, canOverride: true),
             (path, mode) => _sftp!.ChangePermissions(path, mode));
 
@@ -188,16 +192,17 @@ internal sealed partial class WorkerWorkspaceSession
     /// Windows hub there is no mode to copy, so a file that starts with `#!` is taken to be a script; on a Unix hub the file's own
     /// execute bit decides. Other files are left as the upload made them, and nothing is changed for a Windows worker.
     /// </summary>
-    internal static void UploadKeepingMode(string source, string destination, bool linuxWorker, Action<Stream, string> upload, Action<string, short> setMode,
-        IReadOnlyList<TimeSpan>? openPauses = null, Action<TimeSpan>? sleep = null)
+    internal static void UploadKeepingMode(HubFileUpload file, bool linuxWorker, Action<Stream, string> upload, Action<string, short> setMode,
+        HubFileOpenRetry? openRetry = null)
     {
-        using FileStream input = OpenHubFile(source, openPauses ?? HubFileOpenPauses, sleep ?? Thread.Sleep);
-        bool executable = linuxWorker && IsMeantToBeExecuted(input, source);
+        HubFileOpenRetry retry = openRetry ?? new(HubFileOpenPauses, Thread.Sleep);
+        using FileStream input = OpenHubFile(file.Source, retry.Pauses, retry.Sleep);
+        bool executable = linuxWorker && IsMeantToBeExecuted(input, file.Source);
         input.Position = 0;
-        upload(input, destination);
+        upload(input, file.Destination);
         if (executable)
         {
-            setMode(destination, 755);
+            setMode(file.Destination, 755);
         }
     }
 

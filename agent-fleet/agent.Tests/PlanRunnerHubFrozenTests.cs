@@ -51,9 +51,9 @@ public sealed partial class PlanRunnerTests
         public Task<WorkerWorkspaceResume> ResumeInterruptedAsync(PlanRecord plan, PlanStep step, WorkerWorkspaceBaseline baseline,
             CancellationToken cancellationToken) => inner.ResumeInterruptedAsync(plan, step, baseline, cancellationToken);
 
-        public Task<FailFirstCheckResult> RunScratchCheckAsync(PlanRecord plan, PlanStep step, string machine, IWorkerWorkspaceSession workspace,
+        public Task<FailFirstCheckResult> RunScratchCheckAsync(ScratchCheckTarget target, IWorkerWorkspaceSession workspace,
             IReadOnlyDictionary<string, byte[]?> overlay, string command, CancellationToken cancellationToken) =>
-            inner.RunScratchCheckAsync(plan, step, machine, workspace, overlay, command, cancellationToken);
+            inner.RunScratchCheckAsync(target, workspace, overlay, command, cancellationToken);
     }
 
     [Fact]

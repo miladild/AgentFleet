@@ -35,10 +35,10 @@ public sealed class EditCheckWorkerTests
         }
     }
 
-    private static WorkerWorkspaceSession NewSession(FileLayer layer, params PlanFrozenTestFile[] frozen) => new("worker-edit-check",
+    private static WorkerWorkspaceSession NewSession(FileLayer layer, params PlanFrozenTestFile[] frozen) => new(new WorkerSessionSetup("worker-edit-check",
         new FleetWorkerWorkspaceConfig("worker.example.test", "fleet-test", "C:/fleet-test/key", "SHA256:synthetic-host-key",
             "/tmp/fleet-test/workspaces", "linux"),
-        "C:/fleet-test/project", NullLogger.Instance, TimeSpan.FromSeconds(1), fileAccess: layer, frozenFiles: frozen);
+        "C:/fleet-test/project", TimeSpan.FromSeconds(1)), NullLogger.Instance, fileAccess: layer, scope: new WorkerPlanScope(frozen, null));
 
     private sealed class ScriptedCheck(params string[] outputs)
     {

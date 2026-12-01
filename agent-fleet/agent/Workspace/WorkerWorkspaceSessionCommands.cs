@@ -130,18 +130,8 @@ internal sealed partial class WorkerWorkspaceSession
             : $"cd {QuotePosix(directory)} && {command}";
         using SshCommand remote = _ssh!.CreateCommand(remoteCommand);
         remote.CommandTimeout = _commandTimeout;
-        try
-        {
-            await remote.ExecuteAsync(cancellationToken);
-        }
-        catch (SshOperationTimeoutException exception)
-        {
-            throw new WorkerCommandTimeoutException(exception.Message, exception, await PartialOutputOfAsync(remote));
-        }
-        string stdout = remote.Result;
-        string result = $"Exit code: {remote.ExitStatus}\n--- stdout ---\n{stdout}";
-        if (!string.IsNullOrWhiteSpace(remote.Error)) result += $"\n--- stderr ---\n{remote.Error}";
-        return result;
+        await ExecuteWithPartialOutputAsync(remote, cancellationToken);
+        return CommandOutputText(remote);
     }
 
     internal async Task<FailFirstCheckResult> RunScratchCheckAsync(
@@ -153,38 +143,61 @@ internal sealed partial class WorkerWorkspaceSession
         try
         {
             await RunRemoteRawAsync(BuildScratchCopyCommand(_config.Platform, RemoteRoot, scratch), cancellationToken);
-            foreach ((string relative, byte[]? bytes) in overlay)
-            {
-                string path = JoinRemote(scratch, LocalRelativePath(relative));
-                if (bytes is null)
-                {
-                    if (_sftp!.Exists(path)) _sftp.DeleteFile(path);
-                    continue;
-                }
-                CreateDirectoryTree(Parent(path));
-                using var output = _sftp!.Open(path, FileMode.Create, FileAccess.Write);
-                await output.WriteAsync(bytes, cancellationToken);
-            }
-
-            string remote = _config.Platform == "windows" ? BuildWindowsCommand(scratch, command) : $"cd {QuotePosix(scratch)} && {command}";
-            var timer = Stopwatch.StartNew();
-            using SshCommand check = _ssh!.CreateCommand(remote);
-            check.CommandTimeout = _commandTimeout;
-            try { await check.ExecuteAsync(cancellationToken); }
-            catch (SshOperationTimeoutException exception)
-            {
-                throw new WorkerCommandTimeoutException(exception.Message, exception, await PartialOutputOfAsync(check));
-            }
-            timer.Stop();
-            string outputText = $"Exit code: {check.ExitStatus}\n--- stdout ---\n{check.Result}";
-            if (!string.IsNullOrWhiteSpace(check.Error)) outputText += $"\n--- stderr ---\n{check.Error}";
-            return new FailFirstCheckResult(check.ExitStatus ?? -1, outputText.Length <= 20_000 ? outputText : outputText[^20_000..], timer.Elapsed.TotalSeconds);
+            await WriteScratchOverlayAsync(scratch, overlay, cancellationToken);
+            return await RunCommandInScratchAsync(scratch, command, cancellationToken);
         }
         finally
         {
             try { await RunRemoteRawAsync(BuildScratchDeleteCommand(_config.Platform, scratch), CancellationToken.None); }
             catch { }
         }
+    }
+
+    // A file with no bytes is removed from the scratch copy, so the check sees the step's own view of the project.
+    private async Task WriteScratchOverlayAsync(string scratch, IReadOnlyDictionary<string, byte[]?> overlay, CancellationToken cancellationToken)
+    {
+        foreach ((string relative, byte[]? bytes) in overlay)
+        {
+            string path = JoinRemote(scratch, LocalRelativePath(relative));
+            if (bytes is null)
+            {
+                if (_sftp!.Exists(path)) _sftp.DeleteFile(path);
+                continue;
+            }
+            CreateDirectoryTree(Parent(path));
+            using var output = _sftp!.Open(path, FileMode.Create, FileAccess.Write);
+            await output.WriteAsync(bytes, cancellationToken);
+        }
+    }
+
+    private async Task<FailFirstCheckResult> RunCommandInScratchAsync(string scratch, string command, CancellationToken cancellationToken)
+    {
+        string remote = _config.Platform == "windows" ? BuildWindowsCommand(scratch, command) : $"cd {QuotePosix(scratch)} && {command}";
+        var timer = Stopwatch.StartNew();
+        using SshCommand check = _ssh!.CreateCommand(remote);
+        check.CommandTimeout = _commandTimeout;
+        await ExecuteWithPartialOutputAsync(check, cancellationToken);
+        timer.Stop();
+        // The end of a long output is kept: that is where a failing check prints its result.
+        string outputText = CommandOutputText(check);
+        return new FailFirstCheckResult(check.ExitStatus ?? -1, outputText.Length <= 20_000 ? outputText : outputText[^20_000..], timer.Elapsed.TotalSeconds);
+    }
+
+    // A command that outlives its timeout reports the output it printed so far, so the failure says where it got stuck.
+    private static async Task ExecuteWithPartialOutputAsync(SshCommand command, CancellationToken cancellationToken)
+    {
+        try { await command.ExecuteAsync(cancellationToken); }
+        catch (SshOperationTimeoutException exception)
+        {
+            throw new WorkerCommandTimeoutException(exception.Message, exception, await PartialOutputOfAsync(command));
+        }
+    }
+
+    private static string CommandOutputText(SshCommand command)
+    {
+        string output = $"Exit code: {command.ExitStatus}\n--- stdout ---\n{command.Result}";
+        if (!string.IsNullOrWhiteSpace(command.Error)) output += $"\n--- stderr ---\n{command.Error}";
+        return output;
     }
 
     // The scratch folder is a sibling of the plan folder, never inside it or equal to it, so a delete can only name the scratch folder.

@@ -430,7 +430,7 @@ public sealed partial class PlanNoChangeTests
         };
         var config = new FleetWorkerWorkspaceConfig("worker.example.test", "fleet-test", "C:/fleet-test/key", "SHA256:test",
             "/fleet-test/workspace", "linux");
-        using var worker = new WorkerWorkspaceSession("worker-test", config, ProjectDirectory, NullLogger.Instance, TimeSpan.FromSeconds(1));
+        using var worker = new WorkerWorkspaceSession(new WorkerSessionSetup("worker-test", config, ProjectDirectory, TimeSpan.FromSeconds(1)), NullLogger.Instance);
 
         using (WorkerWorkspaceContext.Push(worker))
         {

@@ -35,10 +35,10 @@ public sealed class FrozenTestFilesTests : PlanTestBase
     private static string Sha256Hex(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 
     private static WorkerWorkspaceSession FrozenSession(MemoryFiles files, string hubRoot, string platform = "linux",
-        params PlanFrozenTestFile[] frozen) => new("worker-test",
+        params PlanFrozenTestFile[] frozen) => new(new WorkerSessionSetup("worker-test",
             new FleetWorkerWorkspaceConfig("worker.example.test", "fleet-test", "/tmp/fleet-test/key", "SHA256:synthetic-host-key",
                 "/tmp/fleet-test/workspaces", platform),
-            hubRoot, NullLogger.Instance, TimeSpan.FromSeconds(1), fileAccess: files, frozenFiles: frozen);
+            hubRoot, TimeSpan.FromSeconds(1)), NullLogger.Instance, fileAccess: files, scope: new WorkerPlanScope(frozen, null));
 
     private static string NewHub()
     {

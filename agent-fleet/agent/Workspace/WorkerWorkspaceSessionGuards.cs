@@ -25,30 +25,7 @@ internal sealed partial class WorkerWorkspaceSession
             foreach (PlanFrozenTestFile frozen in _frozenFiles)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                string remote = JoinRemote(RemoteRoot, frozen.Path);
-                EnsureNoLinkComponents(remote);
-                byte[]? current = await ReadRemoteBytesAsync(remote, cancellationToken);
-                if (current is not null && string.Equals(HashBytes(current), frozen.Sha256, StringComparison.OrdinalIgnoreCase)) continue;
-
-                // The hub copy is the one the tests step was accepted with. It is checked here too: a copy that no longer matches
-                // must never be written to the worker.
-                string local = SafeHubPath(frozen.Path);
-                if (!File.Exists(local))
-                    throw new IOException($"Frozen test file {frozen.Path} is missing from the hub copy, so it cannot be put back on {Machine}.");
-                byte[] hubBytes = await File.ReadAllBytesAsync(local, cancellationToken);
-                if (!string.Equals(HashBytes(hubBytes), frozen.Sha256, StringComparison.OrdinalIgnoreCase))
-                    throw new IOException($"Frozen test file {frozen.Path} on the hub copy no longer matches the accepted test, so it cannot be put back on {Machine}.");
-                if (_fileAccess is not null)
-                {
-                    await WriteRemoteFileAsync(remote, Encoding.UTF8.GetString(hubBytes), cancellationToken);
-                }
-                else
-                {
-                    CreateDirectoryTree(Parent(remote));
-                    UploadHubFile(local, remote);
-                }
-
-                restored.Add(frozen.Path);
+                if (await RestoreFrozenTestIfChangedAsync(frozen, cancellationToken)) restored.Add(frozen.Path);
             }
 
             return restored;
@@ -57,6 +34,35 @@ internal sealed partial class WorkerWorkspaceSession
         {
             _gate.Release();
         }
+    }
+
+    // Returns false when the worker already holds the accepted copy, and true after putting the hub copy back on the worker.
+    private async Task<bool> RestoreFrozenTestIfChangedAsync(PlanFrozenTestFile frozen, CancellationToken cancellationToken)
+    {
+        string remote = JoinRemote(RemoteRoot, frozen.Path);
+        EnsureNoLinkComponents(remote);
+        byte[]? current = await ReadRemoteBytesAsync(remote, cancellationToken);
+        if (current is not null && string.Equals(HashBytes(current), frozen.Sha256, StringComparison.OrdinalIgnoreCase)) return false;
+
+        // The hub copy is the one the tests step was accepted with. It is checked here too: a copy that no longer matches
+        // must never be written to the worker.
+        string local = SafeHubPath(frozen.Path);
+        if (!File.Exists(local))
+            throw new IOException($"Frozen test file {frozen.Path} is missing from the hub copy, so it cannot be put back on {Machine}.");
+        byte[] hubBytes = await File.ReadAllBytesAsync(local, cancellationToken);
+        if (!string.Equals(HashBytes(hubBytes), frozen.Sha256, StringComparison.OrdinalIgnoreCase))
+            throw new IOException($"Frozen test file {frozen.Path} on the hub copy no longer matches the accepted test, so it cannot be put back on {Machine}.");
+        if (_fileAccess is not null)
+        {
+            await WriteRemoteFileAsync(remote, Encoding.UTF8.GetString(hubBytes), cancellationToken);
+        }
+        else
+        {
+            CreateDirectoryTree(Parent(remote));
+            UploadHubFile(local, remote);
+        }
+
+        return true;
     }
 
     private bool IsFrozen(string relative) => IsFrozenFile(relative, _frozenFiles, _config.Platform);

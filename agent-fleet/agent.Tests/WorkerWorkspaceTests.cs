@@ -24,10 +24,10 @@ public sealed class WorkerWorkspaceTests : PlanTestBase
         }
     }
 
-    private static WorkerWorkspaceSession FakeSession(FakeFileAccess files) => new("worker-test",
+    private static WorkerWorkspaceSession FakeSession(FakeFileAccess files) => new(new WorkerSessionSetup("worker-test",
         new FleetWorkerWorkspaceConfig("worker.example.test", "fleet-test", "C:/fleet-test/key", "SHA256:synthetic-host-key",
             "/tmp/fleet-test/workspaces", "linux"),
-        "C:/fleet-test/project", NullLogger.Instance, TimeSpan.FromSeconds(1), fileAccess: files);
+        "C:/fleet-test/project", TimeSpan.FromSeconds(1)), NullLogger.Instance, fileAccess: files);
 
     [Fact]
     public async Task Worker_edit_that_changes_nothing_returns_unchanged_without_writing()
@@ -143,10 +143,10 @@ public sealed class WorkerWorkspaceTests : PlanTestBase
         {
             using TcpClient client = await listener.AcceptTcpClientAsync();
         });
-        using var session = new WorkerWorkspaceSession("worker-a",
+        using var session = new WorkerWorkspaceSession(new WorkerSessionSetup("worker-a",
             new FleetWorkerWorkspaceConfig("localhost", "fleet-test", keyPath, "SHA256:synthetic-host-key",
                 "/tmp/fleet-test/workspaces", "linux", Port: port),
-            "C:/fleet-test/project", NullLogger.Instance, TimeSpan.FromSeconds(1));
+            "C:/fleet-test/project", TimeSpan.FromSeconds(1)), NullLogger.Instance);
 
         try
         {
@@ -395,7 +395,7 @@ public sealed class WorkerWorkspaceTests : PlanTestBase
         string uploaded = "";
         var modes = new List<(string Path, short Mode)>();
         WorkerWorkspaceSession.UploadKeepingMode(
-            source, "/work/" + Path.GetFileName(source), linuxWorker,
+            new HubFileUpload(source, "/work/" + Path.GetFileName(source)), linuxWorker,
             (stream, _) => uploaded = new StreamReader(stream).ReadToEnd(),
             (path, mode) => modes.Add((path, mode)));
         return (uploaded, modes);
@@ -412,9 +412,9 @@ public sealed class WorkerWorkspaceTests : PlanTestBase
         string uploaded = "";
         int sleeps = 0;
 
-        WorkerWorkspaceSession.UploadKeepingMode(source, "/work/late.md", linuxWorker: false,
+        WorkerWorkspaceSession.UploadKeepingMode(new HubFileUpload(source, "/work/late.md"), linuxWorker: false,
             (stream, _) => uploaded = new StreamReader(stream).ReadToEnd(), (_, _) => { },
-            ThreePauses, _ => { sleeps++; File.WriteAllText(source, "# plan\n"); });
+            new HubFileOpenRetry(ThreePauses, _ => { sleeps++; File.WriteAllText(source, "# plan\n"); }));
 
         Assert.Equal("# plan\n", uploaded);
         Assert.Equal(1, sleeps);
@@ -426,8 +426,8 @@ public sealed class WorkerWorkspaceTests : PlanTestBase
         string source = Path.Combine(PlansDirectory, "never-" + Guid.NewGuid().ToString("N") + ".md");
         int sleeps = 0;
 
-        Assert.ThrowsAny<IOException>(() => WorkerWorkspaceSession.UploadKeepingMode(source, "/work/never.md", linuxWorker: false,
-            (_, _) => { }, (_, _) => { }, ThreePauses, _ => sleeps++));
+        Assert.ThrowsAny<IOException>(() => WorkerWorkspaceSession.UploadKeepingMode(new HubFileUpload(source, "/work/never.md"), linuxWorker: false,
+            (_, _) => { }, (_, _) => { }, new HubFileOpenRetry(ThreePauses, _ => sleeps++)));
 
         Assert.Equal(ThreePauses.Length, sleeps);
     }
@@ -438,8 +438,8 @@ public sealed class WorkerWorkspaceTests : PlanTestBase
         // Opening a folder as a file is refused for a reason waiting will not change.
         int sleeps = 0;
 
-        Assert.Throws<UnauthorizedAccessException>(() => WorkerWorkspaceSession.UploadKeepingMode(PlansDirectory, "/work/folder", linuxWorker: false,
-            (_, _) => { }, (_, _) => { }, ThreePauses, _ => sleeps++));
+        Assert.Throws<UnauthorizedAccessException>(() => WorkerWorkspaceSession.UploadKeepingMode(new HubFileUpload(PlansDirectory, "/work/folder"), linuxWorker: false,
+            (_, _) => { }, (_, _) => { }, new HubFileOpenRetry(ThreePauses, _ => sleeps++)));
 
         Assert.Equal(0, sleeps);
     }

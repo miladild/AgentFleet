@@ -48,20 +48,19 @@ internal sealed partial class WorkerWorkspaceSession : IWorkerWorkspaceSession, 
     private SshClient? _ssh;
     private bool _disposed;
 
-    internal WorkerWorkspaceSession(string machine, FleetWorkerWorkspaceConfig config, string hubRoot, ILogger logger, TimeSpan commandTimeout,
-        Action<IReadOnlyDictionary<string, string>>? onSynced = null, IWorkerWorkspaceFileAccess? fileAccess = null,
-        IReadOnlyList<PlanFrozenTestFile>? frozenFiles = null, DateTimeOffset? planStartedUtc = null)
+    internal WorkerWorkspaceSession(WorkerSessionSetup setup, ILogger logger, WorkerPlanScope? scope = null,
+        Action<IReadOnlyDictionary<string, string>>? onSynced = null, IWorkerWorkspaceFileAccess? fileAccess = null)
     {
-        _planStartedUtc = planStartedUtc;
+        _planStartedUtc = scope?.PlanStartedUtc;
         _onSynced = onSynced;
         _fileAccess = fileAccess;
-        _frozenFiles = frozenFiles ?? [];
-        Machine = machine;
-        _config = config;
-        _hubRoot = hubRoot;
+        _frozenFiles = scope?.FrozenFiles ?? [];
+        Machine = setup.Machine;
+        _config = setup.Config;
+        _hubRoot = setup.HubRoot;
         _logger = logger;
-        _commandTimeout = commandTimeout;
-        RemoteRoot = JoinRemote(config.Root.TrimEnd('/'), "agentfleet", "plans", "workspace", SafePart(machine), SafePart("plan"));
+        _commandTimeout = setup.CommandTimeout;
+        RemoteRoot = JoinRemote(_config.Root.TrimEnd('/'), "agentfleet", "plans", "workspace", SafePart(Machine), SafePart("plan"));
     }
 
     public string Machine { get; }

@@ -50,8 +50,8 @@ internal sealed class WorkerWorkspaceManager(FleetOptions fleet, ILogger logger,
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        var session = new WorkerWorkspaceSession(machine, config, Path.GetFullPath(plan.WorkingDirectory), logger, commandTimeout,
-            onSynced: hashes => RecordSynced(plan.Id, machine, hashes), frozenFiles: FrozenFilesOf(plan), planStartedUtc: plan.ApprovedUtc ?? plan.CreatedUtc);
+        var session = new WorkerWorkspaceSession(new WorkerSessionSetup(machine, config, Path.GetFullPath(plan.WorkingDirectory), commandTimeout),
+            logger, PlanScopeOf(plan), onSynced: hashes => RecordSynced(plan.Id, machine, hashes));
         try
         {
             session.Connect();
@@ -143,8 +143,8 @@ internal sealed class WorkerWorkspaceManager(FleetOptions fleet, ILogger logger,
             throw new InvalidOperationException($"Worker workspace unavailable: {baseline.Machine} is not configured for workspace recovery.");
         if (string.IsNullOrWhiteSpace(plan.WorkingDirectory) || !Directory.Exists(plan.WorkingDirectory))
             throw new InvalidOperationException("Worker workspace unavailable: the plan's project folder does not exist on the hub.");
-        var session = new WorkerWorkspaceSession(baseline.Machine, node.Workspace,
-            Path.GetFullPath(plan.WorkingDirectory!), logger, commandTimeout, frozenFiles: FrozenFilesOf(plan), planStartedUtc: plan.ApprovedUtc ?? plan.CreatedUtc);
+        var session = new WorkerWorkspaceSession(new WorkerSessionSetup(baseline.Machine, node.Workspace, Path.GetFullPath(plan.WorkingDirectory!), commandTimeout),
+            logger, PlanScopeOf(plan));
         try
         {
             session.Connect();
@@ -169,9 +169,12 @@ internal sealed class WorkerWorkspaceManager(FleetOptions fleet, ILogger logger,
         }
     }
 
-    public Task<FailFirstCheckResult> RunScratchCheckAsync(PlanRecord plan, PlanStep step, string machine,
-        IWorkerWorkspaceSession workspace, IReadOnlyDictionary<string, byte[]?> overlay, string command, CancellationToken cancellationToken) =>
+    public Task<FailFirstCheckResult> RunScratchCheckAsync(ScratchCheckTarget target, IWorkerWorkspaceSession workspace,
+        IReadOnlyDictionary<string, byte[]?> overlay, string command, CancellationToken cancellationToken) =>
         workspace is WorkerWorkspaceSession session
             ? session.RunScratchCheckAsync(overlay, command, cancellationToken)
             : throw new InvalidOperationException("The worker session cannot run a scratch check.");
+
+    private static WorkerPlanScope PlanScopeOf(PlanRecord plan) =>
+        new(FrozenFilesOf(plan), plan.ApprovedUtc ?? plan.CreatedUtc);
 }

@@ -124,10 +124,10 @@ public sealed partial class PlanRunnerTests : PlanTestBase
         /// <summary>What each session's restore of frozen test files reports as put back (none by default).</summary>
         public Func<IReadOnlyList<string>>? FrozenRestore { get; set; }
 
-        public Task<FailFirstCheckResult> RunScratchCheckAsync(PlanRecord plan, PlanStep step, string machine, IWorkerWorkspaceSession workspace,
+        public Task<FailFirstCheckResult> RunScratchCheckAsync(ScratchCheckTarget target, IWorkerWorkspaceSession workspace,
             IReadOnlyDictionary<string, byte[]?> overlay, string command, CancellationToken cancellationToken)
         {
-            var call = new FakeScratchCall(plan.Id, step.Id, machine, workspace, new Dictionary<string, byte[]?>(overlay), command);
+            var call = new FakeScratchCall(target.Plan.Id, target.Step.Id, target.Machine, workspace, new Dictionary<string, byte[]?>(overlay), command);
             Methods.Add(nameof(RunScratchCheckAsync));
             ScratchCalls.Add(call);
             return ScratchBehaviour?.Invoke(call) ?? Task.FromResult(new FailFirstCheckResult(1, "Exit code: 1", 0.1));

@@ -26,25 +26,25 @@ internal sealed partial class WorkerWorkspaceSession
             if (SameFile(remote, baseline, relative)) continue;
 
             changed.Add(relative);
-            string fullPath = Path.GetFullPath(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)));
-            bool named = FleetPlanContext.DeclaredPaths(plan, step).Any(declared => FleetPlanContext.Names(declared, fullPath));
-            if (!named)
+            if (!IsDeclaredByStep(plan, step, root, relative))
             {
                 conflicts.Add(relative);
                 continue;
             }
 
             if (SameFile(hub, remote, relative)) continue;
-            if (SameFile(hub, baseline, relative))
-            {
-                apply.Add(relative);
-                continue;
-            }
-
-            conflicts.Add(relative);
+            if (SameFile(hub, baseline, relative)) apply.Add(relative);
+            else conflicts.Add(relative);
         }
 
         return new WorkerWorkspaceRecoveryAnalysis(changed, apply, conflicts.Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
+    }
+
+    // A changed file the step does not name is never applied on its own: the worker's copy would be a change nobody asked for.
+    private static bool IsDeclaredByStep(PlanRecord plan, PlanStep step, string root, string relative)
+    {
+        string fullPath = Path.GetFullPath(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)));
+        return FleetPlanContext.DeclaredPaths(plan, step).Any(declared => FleetPlanContext.Names(declared, fullPath));
     }
 
     // Two copies agree when both lack the file, or both hold it with the same hash.

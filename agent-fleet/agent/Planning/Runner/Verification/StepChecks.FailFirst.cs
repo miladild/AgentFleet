@@ -65,7 +65,7 @@ internal sealed partial class StepChecks
         ModelAttemptResult model = site.Model;
         try
         {
-            FailFirstCheckResult scratch = await _services.Workers!.RunScratchCheckAsync(plan, step, model.Machine!, workspace,
+            FailFirstCheckResult scratch = await _services.Workers!.RunScratchCheckAsync(new ScratchCheckTarget(plan, step, model.Machine!), workspace,
                 overlay, step.Verify ?? string.Empty, cancellationToken);
             return new FailFirstResult(ScratchOutcome(scratch), tests, scratch.ExitCode, scratch.DurationSeconds);
         }

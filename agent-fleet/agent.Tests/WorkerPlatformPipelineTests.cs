@@ -23,7 +23,7 @@ public sealed class WorkerPlatformPipelineTests
         });
         var config = new FleetWorkerWorkspaceConfig("worker.example.test", "fleet-test", "C:/fleet-test/key", "SHA256:test",
             platform == "linux" ? "/fleet-test/workspace" : "C:/fleet-test/workspace", platform);
-        using var worker = new WorkerWorkspaceSession("worker-test", config, "C:/fleet-test/project", NullLogger.Instance, TimeSpan.FromSeconds(1));
+        using var worker = new WorkerWorkspaceSession(new WorkerSessionSetup("worker-test", config, "C:/fleet-test/project", TimeSpan.FromSeconds(1)), NullLogger.Instance);
         var runOptions = new ChatClientAgentRunOptions(new ChatOptions
         {
             AdditionalProperties = new() { [FleetRoutingChatClient.RunnerTierKey] = "light" }

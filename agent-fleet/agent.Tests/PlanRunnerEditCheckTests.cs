@@ -69,10 +69,10 @@ public sealed partial class PlanRunnerTests
 
         public Task<IWorkerWorkspaceSession> StageAsync(PlanRecord plan, PlanStep step, string machine, CancellationToken cancellationToken)
         {
-            var session = new WorkerWorkspaceSession(machine,
-                new FleetWorkerWorkspaceConfig("worker.example.test", "fleet-test", "C:/fleet-test/key", "SHA256:synthetic-host-key",
-                    "/tmp/fleet-test/workspaces", "linux"),
-                project, NullLogger.Instance, TimeSpan.FromSeconds(1), fileAccess: layer);
+            var session = new WorkerWorkspaceSession(new WorkerSessionSetup(machine,
+                    new FleetWorkerWorkspaceConfig("worker.example.test", "fleet-test", "C:/fleet-test/key", "SHA256:synthetic-host-key",
+                        "/tmp/fleet-test/workspaces", "linux"),
+                    project, TimeSpan.FromSeconds(1)), NullLogger.Instance, fileAccess: layer);
             foreach ((string relative, string text) in seed)
             {
                 layer.Files[session.RemoteRoot + "/" + relative] = text;
