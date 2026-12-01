@@ -71,11 +71,11 @@ internal sealed partial class ModelAttemptRunner
     }
 
     // The edit check runs the step's own check after each edit a worker model makes (see EditCheckGate). It needs a worker whose
-    // files it can read and write as bytes, and a step with a check that may run. A tests step writes tests that are allowed to
+    // files it can read and write as bytes, and a step with a check that may run. The test-first tests step writes tests that are allowed to
     // fail while they are written, so it is never checked this way.
     private EditCheckGate? CreateEditCheck(PlanRecord plan, PlanStep step, IWorkerWorkspaceSession worker)
     {
-        if (!_options.EditCheck.Enabled || PlanTestsSteps.IsTestsKind(step) || string.IsNullOrWhiteSpace(step.Verify) ||
+        if (!_options.EditCheck.Enabled || _options.IsTestFirstTestsStep(step) || string.IsNullOrWhiteSpace(step.Verify) ||
             PlanRunnerToolPolicy.CommandRefusal(step.Verify) is not null || worker is not IEditCheckFiles files)
         {
             return null;

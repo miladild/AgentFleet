@@ -134,10 +134,10 @@ public sealed partial class PlanRunnerTests
     }
 
     private PlanRunner EditCheckRunner(IStepAgent agent, Func<string, string> check, IWorkerWorkspaceManager workers, (PlanRecord Plan, FleetOptions Options, FleetHealthMonitor Health, string Project) setup,
-        EditCheckSettings? settings = null, TimeSpan? timeout = null, ILogger? logger = null) =>
+        EditCheckSettings? settings = null, TimeSpan? timeout = null, ILogger? logger = null, TestFirstMode testFirst = TestFirstMode.Off) =>
         new PlanRunnerBuilder(Store).WithAgent(agent).WithChecks(check).WithLogger(logger ?? NullLogger.Instance)
             .WithAttemptTimeout(timeout).WithoutDelays().WithFleetOptions(setup.Options).WithHealthMonitor(setup.Health)
-            .WithWorkers(workers).WithEditCheck(settings).Build();
+            .WithWorkers(workers).WithEditCheck(settings).WithTestFirst(testFirst).Build();
 
     /// <summary>A model that makes the given edits to the step's file in its first round, through the file tools, then answers.</summary>
     private static FakeStepAgent EditingAgent(List<string> replies, params (string Old, string New)[] edits)
@@ -261,20 +261,36 @@ public sealed partial class PlanRunnerTests
     }
 
     [Fact]
-    public async Task A_tests_step_is_never_checked_after_its_edits()
+    public async Task A_tests_step_is_never_checked_after_its_edits_when_test_first_is_on()
     {
         var setup = EditCheckPlan(kind: "tests");
         var layer = new EditCheckLayer();
         var workers = new EditCheckWorkers(layer, setup.Project, new Dictionary<string, string> { ["src/shop.ts"] = EditCheckStart });
-        var script = new EditCheckScript(EditCheckPassing);
+        var script = new EditCheckScript(TestsFailOutput);
+        var replies = new List<string>();
+        FakeStepAgent agent = EditingAgent(replies, HoursEdit(0));
+
+        await EditCheckRunner(agent, script.Answer, workers, setup, testFirst: TestFirstMode.On).RunPlanAsync(setup.Plan.Id, default)
+            .WaitAsync(EditCheckTimeLimit);
+
+        Assert.DoesNotContain(replies, reply => reply.Contains("[Check after this edit", StringComparison.Ordinal));
+        Assert.DoesNotContain(Store.Get(setup.Plan.Id)!.Events!, e => e.Detail.Contains("Edit check:", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_tests_kind_step_with_test_first_off_is_checked_after_its_edits_like_any_other_step()
+    {
+        var setup = EditCheckPlan(kind: "tests");
+        var layer = new EditCheckLayer();
+        var workers = new EditCheckWorkers(layer, setup.Project, new Dictionary<string, string> { ["src/shop.ts"] = EditCheckStart });
+        var script = new EditCheckScript(EditCheckFailing(3), EditCheckPassing);
         var replies = new List<string>();
         FakeStepAgent agent = EditingAgent(replies, HoursEdit(0));
 
         await EditCheckRunner(agent, script.Answer, workers, setup).RunPlanAsync(setup.Plan.Id, default).WaitAsync(EditCheckTimeLimit);
 
-        Assert.DoesNotContain(replies, reply => reply.Contains("[Check after this edit", StringComparison.Ordinal));
-        Assert.Equal(1, script.Calls);
-        Assert.DoesNotContain(Store.Get(setup.Plan.Id)!.Events!, e => e.Detail.Contains("Edit check:", StringComparison.Ordinal));
+        Assert.Contains(replies, reply => reply.Contains("[Check after this edit", StringComparison.Ordinal));
+        Assert.Contains(Store.Get(setup.Plan.Id)!.Events!, e => e.Detail.Contains("Edit check:", StringComparison.Ordinal));
     }
 
     [Fact]
