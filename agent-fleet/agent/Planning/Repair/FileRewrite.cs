@@ -81,28 +81,11 @@ internal static partial class FileRewrite
             Append(text, file);
         }
 
-        if (readOnly.Count > 0)
-        {
-            text.AppendLine();
-            text.AppendLine("Files the check's output names, to read only. Do not write them:");
-            foreach (RewriteFile file in readOnly)
-            {
-                Append(text, file);
-            }
-        }
-
+        AppendReadOnly(text, readOnly);
         text.AppendLine();
         text.AppendLine(step.Verify is null ? "What went wrong:" : $"The check `{step.Verify}` fails. What it printed:");
         text.AppendLine(Shorten(failure.Trim()));
-        if (tried.Count > 0)
-        {
-            text.AppendLine();
-            text.AppendLine("What the earlier rounds led to:");
-            foreach (string line in tried.TakeLast(5))
-            {
-                text.AppendLine($"- {line}");
-            }
-        }
+        AppendTried(text, tried);
 
         if (onlyRewritten is not null)
         {
@@ -129,6 +112,36 @@ internal static partial class FileRewrite
         text.AppendLine("```");
         text.AppendLine(file.Text.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd('\n'));
         text.AppendLine("```");
+    }
+
+    private static void AppendReadOnly(StringBuilder text, IReadOnlyList<RewriteFile> readOnly)
+    {
+        if (readOnly.Count == 0)
+        {
+            return;
+        }
+
+        text.AppendLine();
+        text.AppendLine("Files the check's output names, to read only. Do not write them:");
+        foreach (RewriteFile file in readOnly)
+        {
+            Append(text, file);
+        }
+    }
+
+    private static void AppendTried(StringBuilder text, IReadOnlyList<string> tried)
+    {
+        if (tried.Count == 0)
+        {
+            return;
+        }
+
+        text.AppendLine();
+        text.AppendLine("What the earlier rounds led to:");
+        foreach (string line in tried.TakeLast(5))
+        {
+            text.AppendLine($"- {line}");
+        }
     }
 
     private static string Shorten(string output) => output.Length <= MaxOutputCharacters

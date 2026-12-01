@@ -44,12 +44,23 @@ internal static partial class TestRunnerSummary
     internal static TestRunnerTotals Read(string? output)
     {
         string text = output ?? string.Empty;
+        (int pytestTotal, int pytestSkipped, bool pytest) = ReadPytest(text);
+        (int jestTotal, int jestSkipped, bool jest) = ReadRunnerSummaries(JestTests(), text);
+        (int vitestTotal, int vitestSkipped, bool vitest) = ReadRunnerSummaries(VitestTests(), text);
+        bool found = pytest || jest || vitest;
+        return new TestRunnerTotals(
+            pytestTotal + jestTotal + vitestTotal,
+            pytestSkipped + jestSkipped + vitestSkipped,
+            found, jest, vitest,
+            NoTestFilesFound().IsMatch(text),
+            found && CollectionFailure().IsMatch(text));
+    }
+
+    private static (int Total, int Skipped, bool Found) ReadPytest(string text)
+    {
         int total = 0;
         int skipped = 0;
         bool found = false;
-        bool jest = false;
-        bool vitest = false;
-
         foreach (Match summary in PytestSummary().Matches(text))
         {
             found = true;
@@ -71,25 +82,22 @@ internal static partial class TestRunnerSummary
         }
 
         if (PytestNoTests().IsMatch(text)) found = true;
+        return (total, skipped, found);
+    }
 
-        foreach (Match summary in JestTests().Matches(text))
+    private static (int Total, int Skipped, bool Found) ReadRunnerSummaries(Regex summaries, string text)
+    {
+        int total = 0;
+        int skipped = 0;
+        MatchCollection matches = summaries.Matches(text);
+        foreach (Match summary in matches)
         {
-            found = jest = true;
             (int count, int skip) = CountSummary(summary.Groups["body"].Value);
             total += count;
             skipped += skip;
         }
 
-        foreach (Match summary in VitestTests().Matches(text))
-        {
-            found = vitest = true;
-            (int count, int skip) = CountSummary(summary.Groups["body"].Value);
-            total += count;
-            skipped += skip;
-        }
-
-        bool noTestFiles = NoTestFilesFound().IsMatch(text);
-        return new TestRunnerTotals(total, skipped, found, jest, vitest, noTestFiles, found && CollectionFailure().IsMatch(text));
+        return (total, skipped, matches.Count > 0);
     }
 
     // jest and vitest items: the total is printed by jest ("5 total") or is the sum of the items (vitest). Todo and pending tests are skipped.

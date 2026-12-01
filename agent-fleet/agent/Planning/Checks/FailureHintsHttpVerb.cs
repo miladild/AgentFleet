@@ -54,34 +54,48 @@ internal static partial class FailureHints
             }
 
             int[] starts = LineStarts(text);
-            if (line > starts.Length)
+            if (ReadFetchWithoutMethod(text, starts, line) is not { } read)
             {
                 return null;
             }
 
-            string failingLine = LineText(text, starts, line - 1);
-            if (StatusRead().Match(failingLine) is not { Success: true } read)
-            {
-                return null;
-            }
-
-            string name = read.Groups["name"].Value;
-            if (NearestFetchDeclaration(text, starts, line, name) is { } fetch && FetchCallSetsNoMethod(text, fetch.Open))
-            {
-                return $"Hint: the check expects status {status.Groups["expected"].Value} but gets {status.Groups["actual"].Value}, and `{name}` " +
-                       $"(read on line {line} of {file}) comes from a fetch call on line {fetch.LineIndex + 1} that has no method option. " +
-                       "A fetch without a method sends GET. If that route is registered for another verb (app.delete, app.post, app.put), " +
-                       "the server answers a GET with 404. Give that fetch call the verb the route uses, for example " +
-                       "fetch(url, { method: \"DELETE\" }), before you change the code.";
-            }
-
-            return null;
+            return HttpVerbHint(status, read.Name, file, line, read.Fetch);
         }
         catch (Exception exception) when (exception is RegexMatchTimeoutException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             return null;
         }
     }
+
+    /// <summary>The variable the failing line reads a status from, and the fetch call that declares it when that call sets no method.</summary>
+    private static (string Name, FetchDeclaration Fetch)? ReadFetchWithoutMethod(string text, int[] starts, int line)
+    {
+        if (line > starts.Length)
+        {
+            return null;
+        }
+
+        string failingLine = LineText(text, starts, line - 1);
+        if (StatusRead().Match(failingLine) is not { Success: true } read)
+        {
+            return null;
+        }
+
+        string name = read.Groups["name"].Value;
+        if (NearestFetchDeclaration(text, starts, line, name) is { } fetch && FetchCallSetsNoMethod(text, fetch.Open))
+        {
+            return (name, fetch);
+        }
+
+        return null;
+    }
+
+    private static string HttpVerbHint(Match status, string name, string file, int line, FetchDeclaration fetch) =>
+        $"Hint: the check expects status {status.Groups["expected"].Value} but gets {status.Groups["actual"].Value}, and `{name}` " +
+        $"(read on line {line} of {file}) comes from a fetch call on line {fetch.LineIndex + 1} that has no method option. " +
+        "A fetch without a method sends GET. If that route is registered for another verb (app.delete, app.post, app.put), " +
+        "the server answers a GET with 404. Give that fetch call the verb the route uses, for example " +
+        "fetch(url, { method: \"DELETE\" }), before you change the code.";
 
     /// <summary>The nearest line above the failing one that declares the variable as a fetch call, with the position of that call's opening bracket.</summary>
     private static FetchDeclaration? NearestFetchDeclaration(string text, int[] starts, int line, string name)

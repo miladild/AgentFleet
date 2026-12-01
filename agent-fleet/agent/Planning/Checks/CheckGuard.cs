@@ -70,7 +70,17 @@ internal static partial class CheckGuard
 
         string? root = string.IsNullOrWhiteSpace(plan.WorkingDirectory) ? null : plan.WorkingDirectory.Trim();
         Func<string, bool> known = KnownProgramCheck(original, programExists);
+        if (PlanRefusal(plan, step, candidate, root, known) is { } refusal)
+        {
+            return refusal;
+        }
 
+        return RewriteVerdict(original, candidate, root);
+    }
+
+    // The plan's rules, the failure-swallowing check and the command rules, in that order. Null when none of them refuses.
+    private static CheckVerdict? PlanRefusal(PlanRecord plan, PlanStep step, string candidate, string? root, Func<string, bool> known)
+    {
         // A shell wrapper (cmd /c "...", powershell -Command "...") is how a command gets past a shell's syntax, not what
         // runs: the rules read the command inside it.
         string inner = Unwrap(candidate);
@@ -95,11 +105,12 @@ internal static partial class CheckGuard
 
         // The plan's rules read a command as && between programs; `if ($?) { npm test }` hides npm test from them.
         string plain = string.Join(" && ", proposed.Select(words => string.Join(' ', words)));
-        if (CommandRefusal(plain, proposed, step.Id == ordered.Max(planStep => planStep.Id), root) is { } refusal)
-        {
-            return refusal;
-        }
+        return CommandRefusal(plain, proposed, step.Id == ordered.Max(planStep => planStep.Id), root);
+    }
 
+    private static CheckVerdict RewriteVerdict(string original, string candidate, string? root)
+    {
+        List<string[]> proposed = Segments(candidate);
         List<string[]> before = Segments(original);
         if (Flatten(before).SequenceEqual(Flatten(proposed), StringComparer.Ordinal))
         {

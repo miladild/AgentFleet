@@ -116,55 +116,60 @@ internal sealed class FleetStepSession(AIAgent agent, string? role = null) : ISt
         int? answerCap = _answerCap;
         _answerCap = null;
         _session ??= await _agent.CreateSessionAsync(cancellationToken);
-        AdditionalPropertiesDictionary properties = RunnerCallContext.Write(tier, machine, role, _offerDispute, _offerWebLookup, _activity);
-
-        var options = new ChatClientAgentRunOptions(new ChatOptions
-        {
-            AdditionalProperties = properties,
-            MaxOutputTokens = answerCap
-        });
-        AgentResponse response;
-        try
-        {
-            if (data is not null)
-            {
-                _session.StateBag.SetValue(PlanStepPromptProvider.StateKey, data);
-            }
-            response = await _agent.RunAsync(message, _session, options, cancellationToken);
-        }
-        finally
-        {
-            _session.StateBag.TryRemoveValue(PlanStepPromptProvider.StateKey);
-        }
+        ChatClientAgentRunOptions options = RunOptions(tier, machine, answerCap);
+        AgentResponse response = await RunTurnAsync(_session, message, data, options, cancellationToken);
         HasHistory = true;
 
         // Measured: a worker spent 75 s on one reply and ended with no tool call and no text (a thinking model that
         // only thought), which cost the step an attempt and sent it to the hub's queue. Asked once more in the same
         // session, it gets on with it.
-        FunctionCallContent[] calls = response.Messages.SelectMany(reply => reply.Contents)
-            .OfType<FunctionCallContent>()
-            .ToArray();
-        int toolCalls = calls.Length;
-        bool editToolCalled = calls.Any(IsEditTool);
-        bool readOnlyOnly = calls.Length > 0 && calls.All(call => call.Name is
-            "read_file" or "list_directory" or "find_files" or "search_files" or "project_overview" or "get_plan" or "search_context");
-        var seen = calls.ToList();
-        // A reader role has no change to make, and an answer in words is a valid result.
-        // A turn that wrote text and called no tool at all (an analysis of what is wrong, ending where the work should start) is
-        // the same: measured, a small worker wrote the right diagnosis of its failing tests and stopped there, round after round.
-        if (role is null or PlanRunnerToolPolicy.TestWriterRole && (calls.Length == 0 || readOnlyOnly))
+        FunctionCallContent[] calls = CallsIn(response);
+        if (NeedsNudge(calls))
         {
             response = await _agent.RunAsync(FleetStepAgent.Nudge, _session, options, cancellationToken);
-            FunctionCallContent[] nudgedCalls = response.Messages.SelectMany(reply => reply.Contents)
-                .OfType<FunctionCallContent>()
-                .ToArray();
-            toolCalls += nudgedCalls.Length;
-            editToolCalled |= nudgedCalls.Any(IsEditTool);
-            seen.AddRange(nudgedCalls);
+            calls = [.. calls, .. CallsIn(response)];
         }
 
-        return new StepAgentReply(response.Text, toolCalls, editToolCalled, seen.Select(AsToolCall).ToList(), CountLoopGuardNotes(response.Messages));
+        return new StepAgentReply(response.Text, calls.Length, calls.Any(IsEditTool), calls.Select(AsToolCall).ToList(),
+            CountLoopGuardNotes(response.Messages));
     }
+
+    private ChatClientAgentRunOptions RunOptions(string tier, string? machine, int? answerCap) => new(new ChatOptions
+    {
+        AdditionalProperties = RunnerCallContext.Write(tier, machine, role, _offerDispute, _offerWebLookup, _activity),
+        MaxOutputTokens = answerCap
+    });
+
+    private async Task<AgentResponse> RunTurnAsync(AgentSession session, string message, PlanStepPromptData? data,
+        ChatClientAgentRunOptions options, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (data is not null)
+            {
+                session.StateBag.SetValue(PlanStepPromptProvider.StateKey, data);
+            }
+
+            return await _agent.RunAsync(message, session, options, cancellationToken);
+        }
+        finally
+        {
+            session.StateBag.TryRemoveValue(PlanStepPromptProvider.StateKey);
+        }
+    }
+
+    // A reader role has no change to make, and an answer in words is a valid result.
+    // A turn that wrote text and called no tool at all (an analysis of what is wrong, ending where the work should start) is
+    // the same: measured, a small worker wrote the right diagnosis of its failing tests and stopped there, round after round.
+    private bool NeedsNudge(FunctionCallContent[] calls)
+    {
+        bool readOnlyOnly = calls.Length > 0 && calls.All(call => call.Name is
+            "read_file" or "list_directory" or "find_files" or "search_files" or "project_overview" or "get_plan" or "search_context");
+        return role is null or PlanRunnerToolPolicy.TestWriterRole && (calls.Length == 0 || readOnlyOnly);
+    }
+
+    private static FunctionCallContent[] CallsIn(AgentResponse response) =>
+        response.Messages.SelectMany(reply => reply.Contents).OfType<FunctionCallContent>().ToArray();
 
     internal static int CountLoopGuardNotes(IEnumerable<ChatMessage> messages) => messages
         .SelectMany(message => message.Contents.OfType<FunctionResultContent>())

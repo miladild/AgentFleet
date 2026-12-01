@@ -134,30 +134,9 @@ internal static partial class PlanRunnerToolPolicy
             return null;
         }
 
-        if (role == StepReviewRole)
+        if (role is not null && IsFixedRole(role))
         {
-            return ReviewTools.Contains(toolName)
-                ? null
-                : $"Blocked: `{toolName}` is not available while a step is being reviewed. You can read files and answer in words.";
-        }
-
-        if (role == TestRulingPromptOnlyRole)
-        {
-            return $"Blocked: `{toolName}` is not available here. Answer from the text you were given.";
-        }
-
-        if (role == TestRulingRole)
-        {
-            return ReviewTools.Contains(toolName)
-                ? null
-                : $"Blocked: `{toolName}` is not available while a disputed test is being ruled on. You can read files and answer in words.";
-        }
-
-        if (role == CheckAuditRole)
-        {
-            return AuditTools.Contains(toolName)
-                ? null
-                : $"Blocked: `{toolName}` is not available while a check is being audited. You can read files and call propose_check.";
+            return FixedRoleRefusal(toolName, role);
         }
 
         // dispute_test is offered to an ordinary step only (Offers); a call from any other role is refused, not run.
@@ -183,6 +162,34 @@ internal static partial class PlanRunnerToolPolicy
 
         if (toolName == "run_command") return CommandRefusal(command);
         return null;
+    }
+
+    private static bool IsFixedRole(string role) => role is StepReviewRole or TestRulingRole or TestRulingPromptOnlyRole or CheckAuditRole;
+
+    private static string? FixedRoleRefusal(string toolName, string role)
+    {
+        if (role == StepReviewRole)
+        {
+            return ReviewTools.Contains(toolName)
+                ? null
+                : $"Blocked: `{toolName}` is not available while a step is being reviewed. You can read files and answer in words.";
+        }
+
+        if (role == TestRulingPromptOnlyRole)
+        {
+            return $"Blocked: `{toolName}` is not available here. Answer from the text you were given.";
+        }
+
+        if (role == TestRulingRole)
+        {
+            return ReviewTools.Contains(toolName)
+                ? null
+                : $"Blocked: `{toolName}` is not available while a disputed test is being ruled on. You can read files and answer in words.";
+        }
+
+        return AuditTools.Contains(toolName)
+            ? null
+            : $"Blocked: `{toolName}` is not available while a check is being audited. You can read files and call propose_check.";
     }
 
     // The file endings a test runner loads: a file with one of these endings is judged by what it registers.
