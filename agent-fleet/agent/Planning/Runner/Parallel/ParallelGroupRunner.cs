@@ -16,19 +16,19 @@ internal sealed partial class ParallelGroupRunner
     /// The parallel-group runner. <paramref name="core"/> holds the store, the tools, the settings, the optional services and the
     /// clock; the other parts are the ones a group's steps run through. The plan runner builds one and asks it to try each group.
     /// </summary>
-    public ParallelGroupRunner(PlanRunnerCore core, StepRunner stepRunner, ModelAttemptRunner modelAttempts,
-        StepStartingState startingState, MachineAssignment machines, RoundRecorder rounds, CheckHealer healer, StepParking parking,
-        PlanRunContexts contexts, StepBaselines baselines, ChangedFilesLog changedFiles)
+    public ParallelGroupRunner(PlanRunnerCore core, ParallelGroupStepRunners runners, ParallelGroupSupport support,
+        CheckHealer healer, ChangedFilesLog changedFiles)
     {
         _store = core.Store;
         _options = core.Options;
         _services = core.Services;
         _healer = healer;
         _changedFiles = changedFiles;
-        _collaborators = new ParallelGroupRunCollaborators(core.Store, core.Tools, core.Clock, stepRunner, modelAttempts,
-            startingState, machines, rounds, parking, contexts, baselines);
+        _collaborators = new ParallelGroupRunCollaborators(core.Store, core.Tools, core.Clock, runners.StepRunner, runners.ModelAttempts,
+            support.StartingState, support.Machines, support.Rounds, support.Parking, support.Contexts, support.Baselines);
     }
 
+    // The reason the steps cannot run side by side, or null when they can. The checks run in the order the reasons are weighed.
     private async Task<string?> ParallelFallbackReasonAsync(PlanRecord plan, IReadOnlyList<PlanStep> steps, CancellationToken cancellationToken)
     {
         if (steps.Any(_options.IsTestFirstTestsStep)) return "tests steps need an isolated step-start change baseline";
@@ -55,24 +55,31 @@ internal sealed partial class ParallelGroupRunner
 
         foreach (string tier in ParallelGroupRules.DistinctTiers(steps))
         {
-            FleetNodeDefinition[] candidates = ParallelGroupEnvironment.TierCandidates(_services.Fleet, tier);
-            if (candidates.Length == 0)
+            string? unreadyReason = await TierUnreadyReasonAsync(_services.Fleet, _services.Health, tier, cancellationToken);
+            if (unreadyReason is not null)
             {
-                return $"tier '{tier}' has no configured node";
-            }
-
-            bool ready = await WaitOutShortRestAsync(
-                forceProbe => Task.WhenAll(candidates.Select(node => _services.Health.GetNodeAsync(node.Name, cancellationToken, forceProbe))),
-                ShortRestWait,
-                TimeSpan.FromSeconds(5),
-                cancellationToken);
-            if (!ready)
-            {
-                return $"no node in tier '{tier}' is ready";
+                return unreadyReason;
             }
         }
 
         return null;
+    }
+
+    // The reason a tier cannot take a step beside another, or null when one of its nodes is ready.
+    private static async Task<string?> TierUnreadyReasonAsync(FleetOptions fleet, FleetHealthMonitor health, string tier, CancellationToken cancellationToken)
+    {
+        FleetNodeDefinition[] candidates = ParallelGroupEnvironment.TierCandidates(fleet, tier);
+        if (candidates.Length == 0)
+        {
+            return $"tier '{tier}' has no configured node";
+        }
+
+        bool ready = await WaitOutShortRestAsync(
+            forceProbe => Task.WhenAll(candidates.Select(node => health.GetNodeAsync(node.Name, cancellationToken, forceProbe))),
+            ShortRestWait,
+            TimeSpan.FromSeconds(5),
+            cancellationToken);
+        return ready ? null : $"no node in tier '{tier}' is ready";
     }
 
     /// <summary>

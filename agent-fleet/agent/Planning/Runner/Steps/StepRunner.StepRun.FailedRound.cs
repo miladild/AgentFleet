@@ -12,46 +12,61 @@ internal sealed partial class StepRunner
         /// </summary>
         private async Task<RoundResult?> HandleFailedCheckAsync(RoundStart start, ModelAttemptResult model, JudgedRound judged)
         {
-            StepCompletion result = judged.Result;
-            CheckedRound checkedRound = judged.Check.Checked;
-            _lastFailure = ComposeRoundFailure(result, judged.Check);
+            _lastFailure = ComposeRoundFailure(judged.Result, judged.Check);
 
             if (EnvironmentProblems.BlockReason(_lastFailure) is { } environmentReason)
             {
-                if (EnvironmentProblems.IsToolchainIssue(environmentReason))
+                if (EnvironmentProblems.IsToolchainIssue(environmentReason) && await TryMoveToolchainFailureAsync(start))
                 {
-                    (string? alternate, string detail) = await Machines.SelectRetryMachineAsync(_plan, _step, start.Tier, _cancellationToken);
-                    if (alternate is not null)
-                    {
-                        _routing.WorkspaceOverride = alternate;
-                        (_plan, _step) = _runner.KeepReplacementMachine(_plan, _step, alternate);
-                        Store.AddEvent(_plan.Id,
-                            RunEvents.ForStep(_step.Id, start.Attempt, start.Tier, RunEventKind.RecoveryRouted, $"The worker check reported a missing or incompatible runtime. {detail}")
-                                with { WorkspaceNode = alternate, Rung = _ladder.Rung, Round = start.Round });
-
-                        // The conversation so far was held on a machine whose toolchain cannot run the check: start
-                        // a new one on the replacement, with what was tried. The round is in the log, so it counts.
-                        _ladder.RoundsInRung++;
-                        _ladder.RoundsTotal++;
-                        _chat.Session = null;
-                        _chat.Over = true;
-                        return RoundResult.Continue;
-                    }
+                    return RoundResult.Continue;
                 }
 
                 Parking.ParkForEnvironment(_plan, _step, start.Attempt, start.Tier, model.ModelNode, _lastFailure, environmentReason);
                 return RoundResult.StepStopped;
             }
 
-            StepEventScope checkAt = StepEventScope.For(_plan, _step, start.Attempt, start.Tier, model.ModelNode, model.Machine, _ladder.Rung, start.Round);
-            Store.AddEvent(checkAt.PlanId, checkAt.Event(
-                _step.Id == _plan.Steps.Max(candidate => candidate.Id) ? RunEventKind.FinalValidationFailed : RunEventKind.CheckFailed,
-                _lastFailure ?? string.Empty)
-                with { OutcomeClass = CheckOutcomeName(result, checkedRound.TimedOut), Seconds = checkedRound.Seconds });
+            RecordFailedCheck(start, model, judged);
             _plan = Store.Get(_plan.Id)!;
 
             await KeepBestOrRollBackAsync(start, model, judged);
             return null;
+        }
+
+        /// <summary>
+        /// A worker whose toolchain cannot run the check moves to another machine. True when it moved; false when no other machine
+        /// is free, so the step is parked as an environment problem instead.
+        /// </summary>
+        private async Task<bool> TryMoveToolchainFailureAsync(RoundStart start)
+        {
+            (string? alternate, string detail) = await Machines.SelectRetryMachineAsync(_plan, _step, start.Tier, _cancellationToken);
+            if (alternate is null)
+            {
+                return false;
+            }
+
+            _routing.WorkspaceOverride = alternate;
+            (_plan, _step) = _runner.KeepReplacementMachine(_plan, _step, alternate);
+            Store.AddEvent(_plan.Id,
+                RunEvents.ForStep(_step.Id, start.Attempt, start.Tier, RunEventKind.RecoveryRouted, $"The worker check reported a missing or incompatible runtime. {detail}")
+                    with { WorkspaceNode = alternate, Rung = _ladder.Rung, Round = start.Round });
+
+            // The conversation so far was held on a machine whose toolchain cannot run the check: start
+            // a new one on the replacement, with what was tried. The round is in the log, so it counts.
+            _ladder.RoundsInRung++;
+            _ladder.RoundsTotal++;
+            _chat.Session = null;
+            _chat.Over = true;
+            return true;
+        }
+
+        private void RecordFailedCheck(RoundStart start, ModelAttemptResult model, JudgedRound judged)
+        {
+            CheckedRound checkedRound = judged.Check.Checked;
+            StepEventScope checkAt = StepEventScope.For(_plan, _step, start.Attempt, start.Tier, model.ModelNode, model.Machine, _ladder.Rung, start.Round);
+            Store.AddEvent(checkAt.PlanId, checkAt.Event(
+                _step.Id == _plan.Steps.Max(candidate => candidate.Id) ? RunEventKind.FinalValidationFailed : RunEventKind.CheckFailed,
+                _lastFailure ?? string.Empty)
+                with { OutcomeClass = CheckOutcomeName(judged.Result, checkedRound.TimedOut), Seconds = checkedRound.Seconds });
         }
 
         /// <summary>What the next round is told about a failed one: the check output, with the notes and hints that apply.</summary>

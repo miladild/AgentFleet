@@ -125,31 +125,15 @@ internal sealed partial class StepRunner
                 return false;
             }
 
-            if (roundClass == FailureClass.Infra)
+            if (roundClass == FailureClass.Infra && await TryRouteAroundFailedModelAsync(start, model))
             {
-                _routing.FailedModels.Add(model.ModelNode ?? string.Empty);
-                string? route = MachineAssignment.IsWorkerTransportFailure(model.FailureException)
-                    ? null
-                    : await Machines.RouteFailedModelAsync(new FailedAttempt(_plan, _step, start.Tier, start.Attempt, model.ModelNode, model.Machine),
-                        _cancellationToken, recentlyFailed: _routing.FailedModels);
-                if (route is not null)
-                {
-                    _routing.ModelOverride = route;
-                    return true;
-                }
+                return true;
             }
 
             _runner.GiveBackAttempt(_plan.Id, _step.Id, start.Attempt, Conversation);
             if (roundClass == FailureClass.Unknown)
             {
-                TimeSpan delay = Machines.DelayWithinRunDeadline(_plan, TimeSpan.FromSeconds(20 * unknownFailures));
-                string failedNode = model.ModelNode ?? "the selected model machine";
-                StepEventScope unknownAt = StepEventScope.Of(_plan, _step, start.Attempt, start.Tier, model, _ladder.Rung, start.Round);
-                Store.AddEvent(unknownAt.PlanId, unknownAt.Event(RunEventKind.Waiting,
-                        $"Unknown failure on {failedNode}: {RunText.Summarize(model.Failure ?? "unknown failure")}. Waiting at least {MachineAssignment.Duration(delay)} (unknown failure {unknownFailures} of 5) before retrying; this does not count as an attempt.")
-                    with { Node = model.ModelNode });
-                await Machines.DelayBeforeRetryAsync(delay, _cancellationToken);
-                _routing.FailedModels.Clear();
+                await WaitBeforeUnknownFailureRetryAsync(start, model, unknownFailures);
                 return true;
             }
 
@@ -158,6 +142,35 @@ internal sealed partial class StepRunner
                 new FailedAttempt(_plan, _step, start.Tier, start.Attempt, model.ModelNode, model.Machine), model.Failure, _routing.Waits, _cancellationToken,
                 allowRoute: !MachineAssignment.IsWorkerTransportFailure(model.FailureException));
             return true;
+        }
+
+        /// <summary>True when another model machine was chosen for the next attempt.</summary>
+        private async Task<bool> TryRouteAroundFailedModelAsync(RoundStart start, ModelAttemptResult model)
+        {
+            _routing.FailedModels.Add(model.ModelNode ?? string.Empty);
+            string? route = MachineAssignment.IsWorkerTransportFailure(model.FailureException)
+                ? null
+                : await Machines.RouteFailedModelAsync(new FailedAttempt(_plan, _step, start.Tier, start.Attempt, model.ModelNode, model.Machine),
+                    _cancellationToken, recentlyFailed: _routing.FailedModels);
+            if (route is null)
+            {
+                return false;
+            }
+
+            _routing.ModelOverride = route;
+            return true;
+        }
+
+        private async Task WaitBeforeUnknownFailureRetryAsync(RoundStart start, ModelAttemptResult model, int unknownFailures)
+        {
+            TimeSpan delay = Machines.DelayWithinRunDeadline(_plan, TimeSpan.FromSeconds(20 * unknownFailures));
+            string failedNode = model.ModelNode ?? "the selected model machine";
+            StepEventScope unknownAt = StepEventScope.Of(_plan, _step, start.Attempt, start.Tier, model, _ladder.Rung, start.Round);
+            Store.AddEvent(unknownAt.PlanId, unknownAt.Event(RunEventKind.Waiting,
+                    $"Unknown failure on {failedNode}: {RunText.Summarize(model.Failure ?? "unknown failure")}. Waiting at least {MachineAssignment.Duration(delay)} (unknown failure {unknownFailures} of 5) before retrying; this does not count as an attempt.")
+                with { Node = model.ModelNode });
+            await Machines.DelayBeforeRetryAsync(delay, _cancellationToken);
+            _routing.FailedModels.Clear();
         }
     }
 }

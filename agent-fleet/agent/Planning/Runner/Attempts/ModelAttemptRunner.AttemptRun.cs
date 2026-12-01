@@ -154,19 +154,8 @@ internal sealed partial class ModelAttemptRunner
 
             if (_services.Workers is not null && _machine is null)
             {
-                try
-                {
-                    _machine = await _machines.SelectWorkspaceMachineAsync(_plan, _step, _tier, _cancellationToken);
-                }
-                catch (InvalidOperationException exception) when (exception.Message.StartsWith("Worker workspace unavailable:", StringComparison.OrdinalIgnoreCase))
-                {
-                    StepEventScope failed = StepEventScope.For(_plan, _step, _attempt, _tier, null, null, _conversation.Rung, _conversation.Round);
-                    _store.AddEvent(failed.PlanId, failed.Event(RunEventKind.AttemptStarted, exception.Message));
-                    return new ModelAttemptResult(_step.Id, string.Empty, exception.Message, ShouldVerify: false,
-                        WorkspaceFailure: exception.Message,
-                        ReroutableWorkspaceFailure: MachineAssignment.IsWorkerSelectionTemporarilyUnavailable(exception.Message),
-                        Session: _conversation.Session);
-                }
+                ModelAttemptResult? unavailable = await SelectWorkspaceMachineAsync();
+                if (unavailable is not null) return unavailable;
             }
 
             _attemptDetail = AttemptStartDetail();
@@ -174,20 +163,44 @@ internal sealed partial class ModelAttemptRunner
 
             // Climbing to the hub is the decision of the repair ladder (see StepRunner), passed in as the model machine.
             _modelMachine = _modelMachineOverride ?? MachineAssignment.ModelMachineFor(_services.Mode?.Mode, _step.Machine, _machine, fallbackHub);
-            if (_options.IsTestFirstTestsStep(_step))
+            return _options.IsTestFirstTestsStep(_step) ? RouteTestsWriterStep(fallbackHub) : null;
+        }
+
+        // The attempt's workspace machine. Returns the failed attempt when no worker workspace is available, else null.
+        private async Task<ModelAttemptResult?> SelectWorkspaceMachineAsync()
+        {
+            try
             {
-                TestsWriterRoute writer = RouteTestsWriter(fallbackHub);
-                _modelMachine = writer.ModelMachine;
-                if (writer.HubDeclined)
-                {
-                    _tier = FleetTiers.Heavy;
-                    _attemptDetail += " The test writer hub is not allowed by recovery scope or fleet mode; using the heavy tier in the same worker workspace.";
-                    if (_modelMachine is null)
-                        return new ModelAttemptResult(_step.Id, string.Empty, "No non-hub heavy-tier test writer is configured.", ShouldVerify: false, Machine: _machine);
-                }
+                _machine = await _machines.SelectWorkspaceMachineAsync(_plan, _step, _tier, _cancellationToken);
+                return null;
+            }
+            catch (InvalidOperationException exception) when (exception.Message.StartsWith("Worker workspace unavailable:", StringComparison.OrdinalIgnoreCase))
+            {
+                StepEventScope failed = StepEventScope.For(_plan, _step, _attempt, _tier, null, null, _conversation.Rung, _conversation.Round);
+                _store.AddEvent(failed.PlanId, failed.Event(RunEventKind.AttemptStarted, exception.Message));
+                return new ModelAttemptResult(_step.Id, string.Empty, exception.Message, ShouldVerify: false,
+                    WorkspaceFailure: exception.Message,
+                    ReroutableWorkspaceFailure: MachineAssignment.IsWorkerSelectionTemporarilyUnavailable(exception.Message),
+                    Session: _conversation.Session);
+            }
+        }
+
+        // A tests step's writer may be the hub, which the recovery scope or fleet mode can decline: the heavy tier then writes the
+        // tests in the same worker workspace. Returns the failed attempt when no heavy-tier writer is configured, else null.
+        private ModelAttemptResult? RouteTestsWriterStep(string? fallbackHub)
+        {
+            TestsWriterRoute writer = RouteTestsWriter(fallbackHub);
+            _modelMachine = writer.ModelMachine;
+            if (!writer.HubDeclined)
+            {
+                return null;
             }
 
-            return null;
+            _tier = FleetTiers.Heavy;
+            _attemptDetail += " The test writer hub is not allowed by recovery scope or fleet mode; using the heavy tier in the same worker workspace.";
+            return _modelMachine is null
+                ? new ModelAttemptResult(_step.Id, string.Empty, "No non-hub heavy-tier test writer is configured.", ShouldVerify: false, Machine: _machine)
+                : null;
         }
 
         // Logs a change of hub mode and the started event, and makes the attempt's clock and cancellation source.

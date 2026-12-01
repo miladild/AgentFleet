@@ -26,14 +26,7 @@ internal sealed partial class ModelAttemptRunner
                 _frozenTests.HealFrozenHubCopies(_plan);
                 _worker = await _services.Workers.StageAsync(_plan, _step, _machine, _attemptCancellation.Token);
                 _stagingWorkerWorkspace = false;
-                try
-                {
-                    _store.SaveWorkerBaseline(_plan.Id, _step.Id, _attempt, _machine, _worker.BaselineHashes());
-                }
-                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-                {
-                    throw new InvalidOperationException("Worker workspace unavailable: could not save the staged file baseline for restart recovery.", exception);
-                }
+                SaveStagedBaseline(_machine, _worker);
                 _store.AddEvent(_plan.Id,
                     RunEvents.ForStep(_step.Id, _attempt, _tier, RunEventKind.WorkspaceStaged, "Staged the project on this worker. File tools and this step's verification command run in that worker workspace.")
                         with { Node = _machine, ModelNode = _modelMachine, WorkspaceNode = _machine });
@@ -45,6 +38,19 @@ internal sealed partial class ModelAttemptRunner
                     StepEventScope.For(_plan, _step, _attempt, _tier, _modelMachine, _machine, _conversation.Rung, _conversation.Round),
                     _worker, _attemptCancellation.Token);
                 _editCheck = _conversation.Rewrite ? null : CreateEditCheck(_worker);
+            }
+        }
+
+        // The staged files are the baseline a restart compares against, so a baseline that cannot be saved means the worker is not usable.
+        private void SaveStagedBaseline(string machine, IWorkerWorkspaceSession worker)
+        {
+            try
+            {
+                _store.SaveWorkerBaseline(_plan.Id, _step.Id, _attempt, machine, worker.BaselineHashes());
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                throw new InvalidOperationException("Worker workspace unavailable: could not save the staged file baseline for restart recovery.", exception);
             }
         }
 

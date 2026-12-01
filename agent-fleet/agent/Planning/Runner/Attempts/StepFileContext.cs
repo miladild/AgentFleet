@@ -28,10 +28,22 @@ internal static class StepFileContext
         }
 
         var result = new StringBuilder();
+        int skipped = await AppendNamedFilesAsync(result, step.Files, root, maxCharacters, cancellationToken);
+        if (skipped > 0)
+        {
+            result.AppendLine($"({skipped} named file(s) were omitted from prompt context because they were missing, outside the project folder, linked, binary, unreadable, or over the context limit.)");
+        }
+
+        return result.ToString().TrimEnd();
+    }
+
+    // Shows the requested files in order, up to the file count and the character limit. Returns how many were left out.
+    private static async Task<int> AppendNamedFilesAsync(StringBuilder result, IEnumerable<string> requestedPaths, string root, int maxCharacters,
+        CancellationToken cancellationToken)
+    {
         int filesAdded = 0;
         int skipped = 0;
-
-        foreach (string requestedPath in step.Files)
+        foreach (string requestedPath in requestedPaths)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (filesAdded >= MaxStepContextFiles || result.Length >= maxCharacters)
@@ -51,12 +63,7 @@ internal static class StepFileContext
             filesAdded++;
         }
 
-        if (skipped > 0)
-        {
-            result.AppendLine($"({skipped} named file(s) were omitted from prompt context because they were missing, outside the project folder, linked, binary, unreadable, or over the context limit.)");
-        }
-
-        return result.ToString().TrimEnd();
+        return skipped;
     }
 
     // The full path of the project folder, or the note to show in its place when there is no usable folder.

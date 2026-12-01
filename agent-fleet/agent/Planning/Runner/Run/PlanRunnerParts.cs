@@ -52,12 +52,14 @@ internal sealed record PlanRunnerParts(
             new CheckHelpers(unverified, typecheck, frozenTests, healer, environment));
         var changedFiles = new ChangedFilesLog(store, tools, logger);
         var recovery = new InterruptedStepRecovery(core, history, new StepRecording(contexts, rounds, changedFiles), machines, parking);
-        var modelAttempts = new ModelAttemptRunner(core, contexts, hubMode, startingState, machines, frozenTests, environment, stuckLog,
-            acceptance, typecheck, recovery);
+        var modelAttempts = new ModelAttemptRunner(core, new ModelAttemptRunner.AttemptRunLog(contexts, hubMode, stuckLog),
+            new ModelAttemptRunner.AttemptWorkspace(startingState, machines, frozenTests, environment),
+            new ModelAttemptRunner.AttemptChecks(acceptance, typecheck, recovery));
         var stepRunner = new StepRunner(new StepRunCollaborators(core, new StepRecords(contexts, parking, startingState, baselines, rounds),
             new StepAttempts(modelAttempts, machines, reviewers, stuckLog), new StepVerification(checks, unverified, frozenTests, testRulings, acceptance)));
-        var parallel = new ParallelGroupRunner(core, stepRunner, modelAttempts, startingState, machines, rounds, healer, parking,
-            contexts, baselines, changedFiles);
+        var parallel = new ParallelGroupRunner(core, new ParallelGroupRunner.ParallelGroupStepRunners(stepRunner, modelAttempts),
+            new ParallelGroupRunner.ParallelGroupSupport(startingState, machines, rounds, parking, contexts, baselines),
+            healer, changedFiles);
 
         return new PlanRunnerParts(
             store,

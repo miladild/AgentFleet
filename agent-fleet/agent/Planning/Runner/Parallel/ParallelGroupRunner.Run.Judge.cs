@@ -101,39 +101,55 @@ internal sealed partial class ParallelGroupRunner
             {
                 _store.Update(_plan.Id, current => current.WithStep(step.Id,
                     currentStep => currentStep with { Attempts = Math.Min(currentStep.Attempts, 0) }));
-                if (failureClass == FailureClass.Unknown)
+                if (failureClass != FailureClass.Unknown)
                 {
-                    int unknownFailures = _store.CountClassifiedRounds(_plan.Id, step.Id, FailureClass.Unknown);
-                    if (unknownFailures >= 5)
-                    {
-                        _parking.ParkForUnknown(_plan, step, 1, attempt.FailureException, attempt.Failure);
-                        _failedSteps.Add(step);
-                        return;
-                    }
-
-                    TimeSpan delay = _machines.DelayWithinRunDeadline(_plan, TimeSpan.FromSeconds(20 * unknownFailures));
-                    _store.AddEvent(_plan.Id,
-                        RunEvents.ForStep(step.Id, 1, step.Tier, RunEventKind.Waiting, $"Unknown failure on {attempt.ModelNode ?? "the selected model machine"}: {RunText.Summarize(attempt.Failure ?? "unknown failure")}. Waiting at least {MachineAssignment.Duration(delay)} (unknown failure {unknownFailures} of 5) before retrying; this does not count as an attempt.")
-                            with { Node = attempt.ModelNode, ModelNode = attempt.ModelNode, WorkspaceNode = attempt.Machine });
-                    await _machines.DelayBeforeRetryAsync(delay, _cancellationToken);
+                    modelOverride = await ChooseModelAfterInfrastructureFailureAsync(step, attempt);
                 }
-                else
+                else if (!await WaitBeforeUnknownFailureRetryAsync(step, attempt))
                 {
-                    bool workerTransportFailure = MachineAssignment.IsWorkerTransportFailure(attempt.FailureException);
-                    modelOverride = workerTransportFailure
-                        ? null
-                        : await _machines.RouteFailedModelAsync(
-                            new FailedAttempt(_plan, step, step.Tier, 1, attempt.ModelNode, attempt.Machine), _cancellationToken);
-                    if (modelOverride is null)
-                    {
-                        (modelOverride, _) = await _machines.WaitForInfrastructureRecoveryAsync(
-                            new FailedAttempt(_plan, step, step.Tier, 1, attempt.ModelNode, attempt.Machine), attempt.Failure,
-                            _store.CountWaitingEvents(_plan.Id, step.Id), _cancellationToken, allowRoute: !workerTransportFailure);
-                    }
+                    _failedSteps.Add(step);
+                    return;
                 }
             }
 
             _retry.Add((step.Id, attempt.Failure ?? "The model call did not complete.", noAttemptSpent ? 1 : 2, modelOverride, null, attempt.Session));
+        }
+
+        // The model machine for the retry: another one when the failure allows it, else the wait for the infrastructure to recover.
+        private async Task<string?> ChooseModelAfterInfrastructureFailureAsync(PlanStep step, ModelAttemptResult attempt)
+        {
+            bool workerTransportFailure = MachineAssignment.IsWorkerTransportFailure(attempt.FailureException);
+            string? modelOverride = workerTransportFailure
+                ? null
+                : await _machines.RouteFailedModelAsync(
+                    new FailedAttempt(_plan, step, step.Tier, 1, attempt.ModelNode, attempt.Machine), _cancellationToken);
+            if (modelOverride is not null)
+            {
+                return modelOverride;
+            }
+
+            (modelOverride, _) = await _machines.WaitForInfrastructureRecoveryAsync(
+                new FailedAttempt(_plan, step, step.Tier, 1, attempt.ModelNode, attempt.Machine), attempt.Failure,
+                _store.CountWaitingEvents(_plan.Id, step.Id), _cancellationToken, allowRoute: !workerTransportFailure);
+            return modelOverride;
+        }
+
+        // Waits before retrying an unknown failure. False when there were too many of them and the step was parked instead.
+        private async Task<bool> WaitBeforeUnknownFailureRetryAsync(PlanStep step, ModelAttemptResult attempt)
+        {
+            int unknownFailures = _store.CountClassifiedRounds(_plan.Id, step.Id, FailureClass.Unknown);
+            if (unknownFailures >= 5)
+            {
+                _parking.ParkForUnknown(_plan, step, 1, attempt.FailureException, attempt.Failure);
+                return false;
+            }
+
+            TimeSpan delay = _machines.DelayWithinRunDeadline(_plan, TimeSpan.FromSeconds(20 * unknownFailures));
+            _store.AddEvent(_plan.Id,
+                RunEvents.ForStep(step.Id, 1, step.Tier, RunEventKind.Waiting, $"Unknown failure on {attempt.ModelNode ?? "the selected model machine"}: {RunText.Summarize(attempt.Failure ?? "unknown failure")}. Waiting at least {MachineAssignment.Duration(delay)} (unknown failure {unknownFailures} of 5) before retrying; this does not count as an attempt.")
+                    with { Node = attempt.ModelNode, ModelNode = attempt.ModelNode, WorkspaceNode = attempt.Machine });
+            await _machines.DelayBeforeRetryAsync(delay, _cancellationToken);
+            return true;
         }
 
         // The first attempt produced work: run the step's check. A passing check completes the step. A failing check is
