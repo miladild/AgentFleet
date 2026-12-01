@@ -402,13 +402,14 @@ public sealed class VisionModeTests : IDisposable
         return new FleetRoutingChatClient(
             new RecordingClient(),
             targets,
-            new FleetHealthMonitor(options, new Factory(new Machine("{\"models\":[]}"))),
-            new FleetModeService(store),
-            new FleetPlanModeService(store),
-            new FleetPlanStore(Configuration()),
-            new HashSet<string>(),
-            new FleetActivityLog(),
-            NullLogger.Instance);
+            new FleetRouterServices(
+                new FleetHealthMonitor(options, new Factory(new Machine("{\"models\":[]}"))),
+                new FleetModeService(store),
+                new FleetPlanModeService(store),
+                new FleetPlanStore(Configuration()),
+                new HashSet<string>(),
+                new FleetActivityLog(),
+                NullLogger.Instance));
     }
 
     private static List<ChatMessage> ImageQuestion() =>

@@ -11,8 +11,8 @@ public sealed class CheckOutputPathsTests : PlanTestBase
         Directory.CreateDirectory(project);
         try
         {
-            PlanRecord plan = Store.Create("Fix", "Fix the parser", project, [], [], [], null, null,
-                [new PlanStepInput("Fix the parser", "Make parse work", ["src/a.js"], "node --test", "light")]);
+            PlanRecord plan = Store.Create(new PlanDraft("Fix", "Fix the parser", project, [], [], [], null, null,
+                [new PlanStepInput("Fix the parser", "Make parse work", ["src/a.js"], "node --test", "light")]));
             Store.Approve(plan.Id, exportToProject: false);
             string worker = $"C:{Backslash}Work{Backslash}plans{Backslash}{plan.Id}{Backslash}worker-a{Backslash}project{Backslash}src{Backslash}a.js:7:3";
             var tools = new PlanTools(Store, new FakeValidator(code => new DiagramCheck(true, true, code, null)),

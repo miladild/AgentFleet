@@ -558,11 +558,11 @@ public sealed partial class PlanNoChangeTests
     {
         File.WriteAllText(Path.Combine(ProjectDirectory, "setup.json"), "");
         WriteProjectFile("validate.js", "const v = 1;\n");
-        PlanRecord plan = Store.Approve(Store.Create("Two-step plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+        PlanRecord plan = Store.Approve(Store.Create(new PlanDraft("Two-step plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
             [
                 TestSteps.Named("setup", "setup.json"),
                 StepListing("validate", "validate.js")
-            ]).Id)!;
+            ])).Id)!;
         int validating = 0;
         var agent = new FakeStepAgent((prompt, _, _) =>
         {

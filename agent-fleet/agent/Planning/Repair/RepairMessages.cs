@@ -2,6 +2,33 @@ using System.Text;
 
 namespace AgentFleet;
 
+/// <summary>
+/// What a repair message is about: the check's failure in its round. The packet, the handover and the undone round are
+/// said with it when they apply.
+/// </summary>
+/// <param name="Failure">The check's output, or the failure text when there is no packet.</param>
+/// <param name="Round">The round the message is for.</param>
+/// <param name="Packet">The context packet (see ContextPacket): said first, with the check's output in its last section and the undone round in its note.</param>
+/// <param name="Handover">Said first when a more capable model has just taken over the conversation.</param>
+/// <param name="Rollback">Said instead of the comparison with the round before when that round was undone.</param>
+internal sealed record RepairSubject(
+    string Failure,
+    int Round,
+    string? Packet = null,
+    string? Handover = null,
+    RollbackNote? Rollback = null);
+
+/// <summary>How the failing checks changed between the round before and this one.</summary>
+/// <param name="PreviousFailing">The failing names after the round before this one (empty when there was none, or no names).</param>
+/// <param name="CurrentFailing">The failing names now.</param>
+/// <param name="SameOutput">The check printed what it printed after the round before.</param>
+/// <param name="ChangedFiles">The files the last round changed; null when that could not be told.</param>
+internal sealed record RoundComparison(
+    IReadOnlyList<string> PreviousFailing,
+    IReadOnlyList<string> CurrentFailing,
+    bool SameOutput,
+    IReadOnlyList<string>? ChangedFiles);
+
 /// <summary>The words the runner says to a model between rounds, and the brief a fresh conversation starts from.</summary>
 internal static partial class RepairMessages
 {
@@ -22,26 +49,16 @@ internal static partial class RepairMessages
     /// prompt is not sent again: the model has it, and everything it did since. What changed since the round before is
     /// said in a stable form (names fixed, names new, files changed) so the model can see whether it is getting closer.
     /// </summary>
-    /// <param name="previousFailing">The failing names after the round before this one (empty when there was none, or no names).</param>
-    /// <param name="currentFailing">The failing names now.</param>
-    /// <param name="sameOutput">The check printed what it printed after the round before.</param>
-    /// <param name="changedFiles">The files the last round changed; null when that could not be told.</param>
-    /// <param name="handover">Said first when a more capable model has just taken over the conversation.</param>
-    /// <param name="rollback">Said instead of the comparison with the round before when that round was undone.</param>
-    /// <param name="packet">The context packet (see ContextPacket): said first, with the check's output in its last section and the undone round in its note.</param>
+    /// <param name="subject">What the message is about (see RepairSubject).</param>
+    /// <param name="comparison">How the checks changed since the round before (see RoundComparison).</param>
     public static string Build(
         PlanRecord plan,
         PlanStep step,
-        string failure,
-        int round,
-        IReadOnlyList<string> previousFailing,
-        IReadOnlyList<string> currentFailing,
-        bool sameOutput,
-        IReadOnlyList<string>? changedFiles,
-        string? handover = null,
-        RollbackNote? rollback = null,
-        string? packet = null)
+        RepairSubject subject,
+        RoundComparison comparison)
     {
+        var (failure, round, packet, handover, rollback) = subject;
+        var (previousFailing, currentFailing, sameOutput, changedFiles) = comparison;
         var text = new StringBuilder();
         if (!string.IsNullOrWhiteSpace(handover))
         {

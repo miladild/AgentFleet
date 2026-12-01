@@ -151,13 +151,13 @@ Do it.
         string file = Path.Combine(ProjectDirectory, "a.txt");
         File.WriteAllText(file, "content");
 
-        PlanRecord plan = Store.Create("Test", "goal", ProjectDirectory, ["a"], ["q"], ["r"], null, null,
+        PlanRecord plan = Store.Create(new PlanDraft("Test", "goal", ProjectDirectory, ["a"], ["q"], ["r"], null, null,
             [
                 new PlanStepInput("step1", "detail", ["a.txt"], "check", "standard",
                     Retries: 9, Rescue: "WORKER-ONLY", Review: "Off"),
                 new PlanStepInput("step2", "detail", ["a.txt"], "check", "standard",
                     Retries: -3, Rescue: "banana", Review: "maybe")
-            ], PlanRecoveryScope.WorkerOnly);
+            ], PlanRecoveryScope.WorkerOnly));
 
         PlanStep step1 = plan.Steps[0];
         Assert.Equal(5, step1.AutoRetries);  // Clamped from 9
@@ -176,10 +176,10 @@ Do it.
         string file = Path.Combine(ProjectDirectory, "a.txt");
         File.WriteAllText(file, "content");
 
-        PlanRecord planWithChoices = Store.Create("Test", "goal", ProjectDirectory, ["a"], ["q"], ["r"], null, null,
+        PlanRecord planWithChoices = Store.Create(new PlanDraft("Test", "goal", ProjectDirectory, ["a"], ["q"], ["r"], null, null,
             [new PlanStepInput("step1", "detail", ["a.txt"], "check", "standard",
                 Retries: 2, Rescue: "allow-hub-rescue", Review: "off")
-            ], PlanRecoveryScope.AllowHubRescue);
+            ], PlanRecoveryScope.AllowHubRescue));
 
         string markdown = FleetPlanStore.ToMarkdown(planWithChoices);
         Assert.Contains("- Retries: 2", markdown);
@@ -187,9 +187,9 @@ Do it.
         Assert.Contains("- Review: off", markdown);
 
         // Plan without step-level choices should not have these lines
-        PlanRecord planWithoutChoices = Store.Create("Test2", "goal", ProjectDirectory, ["a"], ["q"], ["r"], null, null,
+        PlanRecord planWithoutChoices = Store.Create(new PlanDraft("Test2", "goal", ProjectDirectory, ["a"], ["q"], ["r"], null, null,
             [new PlanStepInput("step1", "detail", ["a.txt"], "check", "standard")
-            ], PlanRecoveryScope.AllowHubRescue);
+            ], PlanRecoveryScope.AllowHubRescue));
 
         string markdownWithout = FleetPlanStore.ToMarkdown(planWithoutChoices);
         // Check that the step's section doesn't contain these three lines (they might be elsewhere like headers)
@@ -223,9 +223,9 @@ Do it.
             File.WriteAllText(Path.Combine(project, file), "content");
         }
 
-        PlanRecord plan = Store.Create("Test", "goal", project, ["a"], ["q"], ["r"], null, null,
+        PlanRecord plan = Store.Create(new PlanDraft("Test", "goal", project, ["a"], ["q"], ["r"], null, null,
             [new PlanStepInput("step", "detail", files.ToArray(), "check", tier)
-            ], PlanRecoveryScope.WorkerOnly);
+            ], PlanRecoveryScope.WorkerOnly));
 
         PlanStep step = plan.Steps[0];
         Assert.Equal(expectedTier, step.Tier);
@@ -248,8 +248,8 @@ Do it.
         File.WriteAllText(filePath, "initial");
 
         var step = new PlanStepInput("fix", "detail", ["data.txt"], "check", "standard", Retries: 0);
-        PlanRecord plan = Store.Create("Plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
-            [step], PlanRecoveryScope.WorkerOnly);
+        PlanRecord plan = Store.Create(new PlanDraft("Plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+            [step], PlanRecoveryScope.WorkerOnly));
         plan = Store.Approve(plan.Id, recoveryScope: PlanRecoveryScope.WorkerOnly, autoRetries: 2)!;
 
         var agent = new FakeStepAgent((_, _, _) =>
@@ -279,8 +279,8 @@ Do it.
         File.WriteAllText(filePath, "initial");
 
         var step = new PlanStepInput("fix", "detail", ["data.txt"], "check", "standard", Retries: 1);
-        PlanRecord plan = Store.Create("Plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
-            [step], PlanRecoveryScope.WorkerOnly);
+        PlanRecord plan = Store.Create(new PlanDraft("Plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+            [step], PlanRecoveryScope.WorkerOnly));
         plan = Store.Approve(plan.Id, recoveryScope: PlanRecoveryScope.WorkerOnly, autoRetries: 0)!;
 
         int modelCall = 0;
@@ -318,8 +318,8 @@ Do it.
         File.WriteAllText(filePath, "initial");
 
         var step = new PlanStepInput("work", "detail", ["test.txt"], "check", "standard", Rescue: "worker-only");
-        PlanRecord plan = Store.Create("Plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
-            [step], PlanRecoveryScope.AllowHubRescue);
+        PlanRecord plan = Store.Create(new PlanDraft("Plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+            [step], PlanRecoveryScope.AllowHubRescue));
         plan = Store.SelectMachine(plan.Id, 1, "worker-a", out _)!;
         plan = Store.Approve(plan.Id, recoveryScope: PlanRecoveryScope.AllowHubRescue, autoRetries: 0)!;
 
@@ -348,8 +348,8 @@ Do it.
         File.WriteAllText(filePath, "initial");
 
         var step = new PlanStepInput("work", "detail", ["test.txt"], "check", "standard", Rescue: "allow-hub-rescue");
-        PlanRecord plan = Store.Create("Plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
-            [step], PlanRecoveryScope.WorkerOnly);
+        PlanRecord plan = Store.Create(new PlanDraft("Plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+            [step], PlanRecoveryScope.WorkerOnly));
         plan = Store.SelectMachine(plan.Id, 1, "worker-a", out _)!;
         plan = Store.Approve(plan.Id, recoveryScope: PlanRecoveryScope.WorkerOnly, autoRetries: 0)!;
 
@@ -385,8 +385,8 @@ Do it.
         File.WriteAllText(filePath, "initial");
 
         var step = new PlanStepInput("work", "detail", ["test.txt"], "check", "standard", Review: "off");
-        PlanRecord plan = Store.Create("Plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
-            [step], PlanRecoveryScope.AllowHubRescue);
+        PlanRecord plan = Store.Create(new PlanDraft("Plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+            [step], PlanRecoveryScope.AllowHubRescue));
         plan = Store.SelectMachine(plan.Id, 1, "worker-a", out _)!;
         plan = Store.Approve(plan.Id, recoveryScope: PlanRecoveryScope.AllowHubRescue, autoRetries: 0, review: PlanSecondOpinion.Auto)!;
 
@@ -417,8 +417,8 @@ Do it.
         File.WriteAllText(filePath, "initial");
 
         var step = new PlanStepInput("work", "detail", ["test.txt"], "check", "standard", Review: "auto");
-        PlanRecord plan = Store.Create("Plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
-            [step], PlanRecoveryScope.AllowHubRescue);
+        PlanRecord plan = Store.Create(new PlanDraft("Plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+            [step], PlanRecoveryScope.AllowHubRescue));
         plan = Store.SelectMachine(plan.Id, 1, "worker-a", out _)!;
         plan = Store.Approve(plan.Id, recoveryScope: PlanRecoveryScope.AllowHubRescue, autoRetries: 0, review: PlanSecondOpinion.Off)!;
 

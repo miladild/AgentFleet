@@ -208,8 +208,8 @@ public sealed class OpenHandleCheckTests : PlanTestBase
 
     private async Task<(StepCompletion Result, List<string> Ran)> CheckAsync(string verify, Func<string, string> output)
     {
-        PlanRecord plan = Store.Create("Fix", "Fix the parser", null, [], [], [], null, null,
-            [new PlanStepInput("Fix the parser", "Make parse work", ["src/a.js"], verify, "light")]);
+        PlanRecord plan = Store.Create(new PlanDraft("Fix", "Fix the parser", null, [], [], [], null, null,
+            [new PlanStepInput("Fix the parser", "Make parse work", ["src/a.js"], verify, "light")]));
         Store.Approve(plan.Id, exportToProject: false);
         var ran = new List<string>();
         var tools = new PlanTools(Store, new FakeValidator(code => new DiagramCheck(true, true, code, null)), (command, _, _) =>

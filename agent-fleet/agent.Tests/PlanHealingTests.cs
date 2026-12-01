@@ -26,8 +26,8 @@ public sealed partial class PlanRunnerTests
     private PlanRecord HealPlan(string verify, string? healChecks = null, string scope = PlanRecoveryScope.AllowHubRescue, string? machine = null,
         string[]? files = null)
     {
-        PlanRecord plan = Store.Create("Heal", "Make the project work", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
-            [new PlanStepInput("Run the project", "Make it work", files ?? [], verify, "standard")]);
+        PlanRecord plan = Store.Create(new PlanDraft("Heal", "Make the project work", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+            [new PlanStepInput("Run the project", "Make it work", files ?? [], verify, "standard")]));
         if (machine is not null)
         {
             plan = Store.SelectMachine(plan.Id, 1, machine, out string? error)!;
@@ -534,8 +534,8 @@ public sealed partial class PlanRunnerTests
     [Fact]
     public async Task A_step_without_a_check_whose_file_was_never_created_fails_normally_and_is_not_audited()
     {
-        PlanRecord plan = Store.Approve(Store.Create("No check", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
-            [new PlanStepInput("Write a.cs", "Write it", ["a.cs"], null, "standard")]).Id, autoRetries: 0)!;
+        PlanRecord plan = Store.Approve(Store.Create(new PlanDraft("No check", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+            [new PlanStepInput("Write a.cs", "Write it", ["a.cs"], null, "standard")])).Id, autoRetries: 0)!;
         FakeStepAgent agent = Healer(_ => throw new InvalidOperationException("no audit is needed"));
         agent = new FakeStepAgent((_, _, _) => Task.FromResult("I did nothing.")) { Auditor = agent.Auditor };
 

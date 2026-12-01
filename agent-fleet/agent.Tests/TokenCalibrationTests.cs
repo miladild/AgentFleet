@@ -165,8 +165,8 @@ public sealed class TokenCalibrationTests
     public async Task A_refusal_that_says_how_big_the_prompt_was_is_cut_to_what_fits_and_no_further()
     {
         var server = new Refusing();
-        IChatClient client = OllamaNodeClient.Create(new Uri("http://node:11434/v1"), "m", null, 16384, TimeSpan.FromSeconds(30),
-            NullLogger.Instance, NodeThinking.Off, server);
+        IChatClient client = OllamaNodeClient.Create(new OllamaNodeConnection(new Uri("http://node:11434/v1"), "m", null, 16384, TimeSpan.FromSeconds(30),
+            NodeThinking.Off, server), NullLogger.Instance);
 
         await client.GetResponseAsync(
         [

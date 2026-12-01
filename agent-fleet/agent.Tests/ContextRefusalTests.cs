@@ -40,8 +40,8 @@ public sealed class ContextRefusalTests
     }
 
     private static IChatClient Client(Server server, int contextLength = 16384) =>
-        OllamaNodeClient.Create(new Uri("http://node:11434/v1"), "m", null, contextLength, TimeSpan.FromSeconds(30),
-            NullLogger.Instance, NodeThinking.Off, server);
+        OllamaNodeClient.Create(new OllamaNodeConnection(new Uri("http://node:11434/v1"), "m", null, contextLength, TimeSpan.FromSeconds(30),
+            NodeThinking.Off, server), NullLogger.Instance);
 
     private static int Characters(JsonElement body) =>
         body.GetProperty("messages").EnumerateArray().Sum(message => message.TryGetProperty("content", out JsonElement content) ? content.GetString()?.Length ?? 0 : 0);

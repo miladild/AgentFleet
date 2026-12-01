@@ -41,8 +41,8 @@ public sealed partial class PlanNoChangeTests
     {
         SeedFiles("src/a.ts", "test/a.test.ts");
         string[] listed = files ?? ["src/a.ts", "test/a.test.ts"];
-        PlanRecord plan = Store.Approve(Store.Create("One step", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
-            [Listed("write a", "check1", listed)]).Id)!;
+        PlanRecord plan = Store.Approve(Store.Create(new PlanDraft("One step", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+            [Listed("write a", "check1", listed)])).Id)!;
         var commands = new List<string>();
         int writes = 0;
         var agent = new FakeStepAgent((_, _, _) =>
@@ -333,8 +333,8 @@ public sealed partial class PlanNoChangeTests
     {
         WriteProjectFile("tsconfig.json", ProjectOptions);
         SeedFiles("src/a.ts", "test/a.test.ts");
-        PlanRecord plan = Store.Approve(Store.Create("One step", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
-            [Listed("write a", "npx tsc --noEmit", "src/a.ts", "test/a.test.ts")]).Id)!;
+        PlanRecord plan = Store.Approve(Store.Create(new PlanDraft("One step", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+            [Listed("write a", "npx tsc --noEmit", "src/a.ts", "test/a.test.ts")])).Id)!;
         var commands = new List<string>();
         int writes = 0;
         var agent = new FakeStepAgent((_, _, _) =>

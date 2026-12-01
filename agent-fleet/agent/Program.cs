@@ -300,10 +300,11 @@ modelPulls.Finished += _ => healthMonitor.Forget();
 var ollamaUpdates = new OllamaUpdateService(
     httpClientFactory,
     () => fleetConfigStore.Current,
-    new HttpOllamaVersionProbe(httpClientFactory),
-    new WindowsOllamaHost(),
-    new SshRemoteShellFactory(),
-    () => planStore.List().Any(plan => plan.Status is PlanStatus.Running or PlanStatus.Approved),
+    new OllamaUpdateSeams(
+        new HttpOllamaVersionProbe(httpClientFactory),
+        new WindowsOllamaHost(),
+        new SshRemoteShellFactory(),
+        () => planStore.List().Any(plan => plan.Status is PlanStatus.Running or PlanStatus.Approved)),
     loggerFactory.CreateLogger("AgentFleet.OllamaUpdate"));
 ollamaUpdates.Finished += _ => healthMonitor.Forget();
 var modelRegressionNotifier = webhookNotifier is null

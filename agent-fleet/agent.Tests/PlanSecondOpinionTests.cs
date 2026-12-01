@@ -132,7 +132,7 @@ public sealed class PlanSecondOpinionTests : PlanTestBase
         File.WriteAllText(filePath, "initial");
 
         var step = new PlanStepInput("review me", $"Write to {fileName}", [fileName], "check", "standard");
-        PlanRecord plan = Store.Create("Plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null, [step], scope);
+        PlanRecord plan = Store.Create(new PlanDraft("Plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null, [step], scope));
         return Store.SelectMachine(plan.Id, 1, "worker-a", out _)!;
     }
 
@@ -336,8 +336,8 @@ public sealed class PlanSecondOpinionTests : PlanTestBase
             new("first", "Write the first file", ["first.txt"], "check", "standard"),
             new("second", "Write the second file", ["second.txt"], "check", "standard")
         ];
-        PlanRecord plan = Store.Create("Plan", "goal", project, ["a"], ["q?"], ["r"], null, null,
-            steps, PlanRecoveryScope.WorkerOnly);
+        PlanRecord plan = Store.Create(new PlanDraft("Plan", "goal", project, ["a"], ["q?"], ["r"], null, null,
+            steps, PlanRecoveryScope.WorkerOnly));
         Store.SelectMachine(plan.Id, 1, "worker-a", out _);
         Store.Approve(plan.Id, recoveryScope: PlanRecoveryScope.WorkerOnly, autoRetries: 0);
 

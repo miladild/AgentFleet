@@ -55,7 +55,7 @@ public sealed class PlanRunnerPassedCheckNotRolledBackTests : PlanTestBase
         new PlanRunnerBuilder(Store).WithAgent(agent).WithTools(RepairTools(verify)).WithoutDelays().Build();
 
     private PlanRecord Plan(params PlanStepInput[] steps) =>
-        Store.Approve(Store.Create("Plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null, steps).Id)!;
+        Store.Approve(Store.Create(new PlanDraft("Plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null, steps)).Id)!;
 
     private static PlanStepInput Listed(string title, string? verify, params string[] files) => new(title, "detail", files, verify, "standard");
 

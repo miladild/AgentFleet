@@ -114,7 +114,7 @@ public sealed class FailureLocationTests : IDisposable
         string failure = "TypeError: Cannot read properties of undefined\n    at validate (C:\\x\\project\\src\\semver.js:4:28)";
         const string line = "- src/semver.js line 4: const ids = prerelease.split('.');";
 
-        string followUp = RepairMessages.Build(plan, step, failure, 2, [], [], sameOutput: false, changedFiles: null);
+        string followUp = RepairMessages.Build(plan, step, new RepairSubject(failure, 2), new RoundComparison([], [], SameOutput: false, ChangedFiles: null));
         string retry = PlanPromptComposition.BuildPrompt(plan, step, 2, failure);
 
         foreach (string message in new[] { followUp, retry })
@@ -123,7 +123,7 @@ public sealed class FailureLocationTests : IDisposable
             Assert.True(message.IndexOf(line, StringComparison.Ordinal) > message.IndexOf("semver.js:4:28", StringComparison.Ordinal), "after the failure it is about");
         }
 
-        string without = RepairMessages.Build(plan with { WorkingDirectory = null }, step, failure, 2, [], [], sameOutput: false, changedFiles: null);
+        string without = RepairMessages.Build(plan with { WorkingDirectory = null }, step, new RepairSubject(failure, 2), new RoundComparison([], [], SameOutput: false, ChangedFiles: null));
         Assert.DoesNotContain("Where it failed", without);
     }
 

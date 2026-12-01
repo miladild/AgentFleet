@@ -3,6 +3,19 @@ using System.Net.Http.Headers;
 
 namespace AgentFleet;
 
+/// <summary>The outside calls the update service makes: the version probe, the host's own actions, the remote shell and the plan check.</summary>
+internal sealed record OllamaUpdateSeams(
+    IOllamaVersionProbe Probe,
+    IOllamaHostActions Host,
+    IRemoteShellFactory Remote,
+    Func<bool> PlanRunning);
+
+/// <summary>How the update service paces itself and tells its own machine apart. Production uses the defaults.</summary>
+internal sealed record OllamaUpdateTuning(
+    OllamaUpdateTimings? Timings = null,
+    Func<Uri, bool>? IsThisMachine = null,
+    TimeProvider? Clock = null);
+
 /// <summary>
 /// Updates Ollama on fleet machines when the owner clicks Update in the web UI, one machine at a time, in the background.
 /// Nothing here runs by itself: no timer, no start-up call. GitHub is asked only by <see cref="CheckLatestAsync"/> (the
@@ -44,25 +57,20 @@ internal sealed partial class OllamaUpdateService
     public OllamaUpdateService(
         IHttpClientFactory clients,
         Func<FleetConfig> config,
-        IOllamaVersionProbe probe,
-        IOllamaHostActions host,
-        IRemoteShellFactory remote,
-        Func<bool> planRunning,
+        OllamaUpdateSeams seams,
         ILogger logger,
-        OllamaUpdateTimings? timings = null,
-        Func<Uri, bool>? isThisMachine = null,
-        TimeProvider? clock = null)
+        OllamaUpdateTuning? tuning = null)
     {
         _clients = clients;
         _config = config;
-        _probe = probe;
-        _host = host;
-        _remote = remote;
-        _planRunning = planRunning;
+        _probe = seams.Probe;
+        _host = seams.Host;
+        _remote = seams.Remote;
+        _planRunning = seams.PlanRunning;
         _logger = logger;
-        _timings = timings ?? OllamaUpdateTimings.Default;
-        _isThisMachine = isThisMachine ?? OllamaAddress.IsThisMachine;
-        _clock = clock ?? TimeProvider.System;
+        _timings = tuning?.Timings ?? OllamaUpdateTimings.Default;
+        _isThisMachine = tuning?.IsThisMachine ?? OllamaAddress.IsThisMachine;
+        _clock = tuning?.Clock ?? TimeProvider.System;
     }
 
     /// <summary>Raised when an update finishes, successfully or not, so cached health can be refreshed.</summary>

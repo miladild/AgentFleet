@@ -66,13 +66,14 @@ public sealed class RoutedModelTimingsTests : ContextTestBase
         return new FleetRoutingChatClient(
             node,
             [new FleetRouteTarget(options.Nodes[0], node)],
-            new FleetHealthMonitor(options, new Factory()),
-            new FleetModeService(configStore),
-            new FleetPlanModeService(configStore),
-            new FleetPlanStore(configuration),
-            new HashSet<string>(),
-            new FleetActivityLog(),
-            NullLogger.Instance,
+            new FleetRouterServices(
+                new FleetHealthMonitor(options, new Factory()),
+                new FleetModeService(configStore),
+                new FleetPlanModeService(configStore),
+                new FleetPlanStore(configuration),
+                new HashSet<string>(),
+                new FleetActivityLog(),
+                NullLogger.Instance),
             Journal);
     }
 

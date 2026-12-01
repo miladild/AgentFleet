@@ -42,8 +42,8 @@ public sealed class PlanAutoRetryTests : PlanTestBase
             .WithoutDelays().WithNotifier(notifier).Build();
 
     private PlanRecord OneStepPlan(PlanStepInput step, int autoRetries) =>
-        Store.Approve(Store.Create("Plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null, [step],
-            PlanRecoveryScope.WorkerOnly).Id, recoveryScope: PlanRecoveryScope.WorkerOnly, autoRetries: autoRetries)!;
+        Store.Approve(Store.Create(new PlanDraft("Plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null, [step],
+            PlanRecoveryScope.WorkerOnly)).Id, recoveryScope: PlanRecoveryScope.WorkerOnly, autoRetries: autoRetries)!;
 
     [Fact]
     public async Task A_step_whose_ladder_is_spent_is_retried_by_the_runner_and_finishes_without_anyone_being_told()

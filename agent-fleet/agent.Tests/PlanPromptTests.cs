@@ -258,7 +258,7 @@ public sealed class PlanPromptTests : PlanTestBase
     [Fact]
     public void A_steps_commands_run_in_its_project_folder_and_the_prompt_says_so()
     {
-        PlanRecord plan = Store.Approve(Store.Create("Board", "Test it", PlansDirectory, [], [], [], null, null, [Step("add a runner")]).Id)!;
+        PlanRecord plan = Store.Approve(Store.Create(new PlanDraft("Board", "Test it", PlansDirectory, [], [], [], null, null, [Step("add a runner")])).Id)!;
         string prompt = PlanPromptComposition.BuildPrompt(plan, plan.Steps[0], 1, null);
         var tools = new PlanTools(Store, new FakeValidator(code => new DiagramCheck(true, true, code, null)), (_, _, _) => Task.FromResult("Exit code: 0"));
 

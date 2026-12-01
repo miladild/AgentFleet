@@ -128,8 +128,8 @@ public sealed class PlanRepairLogicTests
     {
         PlanRecord plan = PlanWithOneStep(out PlanStep step);
 
-        string message = RepairMessages.Build(plan, step, "FAILED widget::a", 2, previousFailing: [], currentFailing: ["widget::a"],
-            sameOutput: false, changedFiles: null);
+        string message = RepairMessages.Build(plan, step, new RepairSubject("FAILED widget::a", 2),
+            new RoundComparison(PreviousFailing: [], CurrentFailing: ["widget::a"], SameOutput: false, ChangedFiles: null));
 
         Assert.Contains(PlanStepPromptProvider.ActFirst, message);
         Assert.True(message.IndexOf(PlanStepPromptProvider.ActFirst, StringComparison.Ordinal) > message.IndexOf("FAILED widget::a", StringComparison.Ordinal),
@@ -141,9 +141,9 @@ public sealed class PlanRepairLogicTests
     {
         PlanRecord plan = PlanWithOneStep(out PlanStep step);
 
-        string message = RepairMessages.Build(plan, step, "FAILED widget::b\nFAILED widget::c", 3,
-            previousFailing: ["widget::a", "widget::b"], currentFailing: ["widget::b", "widget::c"], sameOutput: false,
-            changedFiles: ["a.cs"]);
+        string message = RepairMessages.Build(plan, step, new RepairSubject("FAILED widget::b\nFAILED widget::c", 3),
+            new RoundComparison(PreviousFailing: ["widget::a", "widget::b"], CurrentFailing: ["widget::b", "widget::c"], SameOutput: false,
+                ChangedFiles: ["a.cs"]));
 
         Assert.Contains("Round 3: the approved check did not pass yet", message);
         Assert.Contains("`npm test`", message);
@@ -164,8 +164,8 @@ public sealed class PlanRepairLogicTests
         PlanRecord plan = new PlanRecord("0123456789abcdef0123456789abcdef", "t", "Fix the hours", PlanStatus.Running, null, [], [], [], null, null,
             [step], DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, null);
 
-        string message = RepairMessages.Build(plan, step, "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal", 2,
-            previousFailing: ["hours::a"], currentFailing: ["hours::a"], sameOutput: false, changedFiles: ["src/hours.ts"]);
+        string message = RepairMessages.Build(plan, step, new RepairSubject("AssertionError [ERR_ASSERTION]: Expected values to be strictly equal", 2),
+            new RoundComparison(PreviousFailing: ["hours::a"], CurrentFailing: ["hours::a"], SameOutput: false, ChangedFiles: ["src/hours.ts"]));
 
         int hint = message.IndexOf("the rule in your code is wrong", StringComparison.Ordinal);
         Assert.True(hint >= 0, "the rule hint is present");
@@ -180,8 +180,9 @@ public sealed class PlanRepairLogicTests
     {
         PlanRecord plan = PlanWithOneStep(out PlanStep step);
 
-        string message = RepairMessages.Build(plan, step, "Exit code: 1\nboom", 2, [], [], sameOutput: true, changedFiles: [],
-            handover: "A more capable model (the hub) has taken over this conversation.");
+        string message = RepairMessages.Build(plan, step,
+            new RepairSubject("Exit code: 1\nboom", 2, Handover: "A more capable model (the hub) has taken over this conversation."),
+            new RoundComparison([], [], SameOutput: true, ChangedFiles: []));
 
         Assert.StartsWith("A more capable model (the hub) has taken over this conversation.", message);
         Assert.Contains("the check printed the same as after the round before", message);
@@ -220,8 +221,8 @@ public sealed class PlanRepairLogicTests
         PlanRecord plan = PlanWithOneStep(out PlanStep step);
         var rollback = new RollbackNote(3, new RoundScore(true, 9), 2, new RoundScore(true, 6), ["widget::b", "widget::c"], ["src/a.ts"]);
 
-        string message = RepairMessages.Build(plan, step, "FAILED widget::a", 4, ["widget::a"], ["widget::a"], sameOutput: false,
-            changedFiles: ["src/a.ts"], rollback: rollback);
+        string message = RepairMessages.Build(plan, step, new RepairSubject("FAILED widget::a", 4, Rollback: rollback),
+            new RoundComparison(["widget::a"], ["widget::a"], SameOutput: false, ChangedFiles: ["src/a.ts"]));
 
         Assert.Contains("Round 3 made the check worse, so the fleet undid it: it left 9 failing where round 2 had 6 failing. It broke: widget::b, widget::c.", message);
         Assert.Contains("back as they were after round 2 (src/a.ts)", message);

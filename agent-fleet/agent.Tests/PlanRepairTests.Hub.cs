@@ -158,8 +158,8 @@ public sealed partial class PlanRunnerTests
             new("first", "Write the first file.", ["first.cs"], "check first", "standard"),
             new("second", "Write the second file.", ["second.cs"], "check second", "standard")
         ];
-        PlanRecord plan = Store.Create("Flip mode", "Complete two steps", ProjectDirectory, ["first", "second"], ["q?"], ["r"],
-            null, null, steps, PlanRecoveryScope.AllowHubRescue);
+        PlanRecord plan = Store.Create(new PlanDraft("Flip mode", "Complete two steps", ProjectDirectory, ["first", "second"], ["q?"], ["r"],
+            null, null, steps, PlanRecoveryScope.AllowHubRescue));
         plan = Store.SelectMachine(plan.Id, 1, "worker-a", out string? firstError)!;
         Assert.Null(firstError);
         plan = Store.SelectMachine(plan.Id, 2, "worker-a", out string? secondError)!;
@@ -262,20 +262,20 @@ public sealed partial class PlanRunnerTests
     public void A_plan_with_no_recorded_scope_is_approved_with_hub_rescue_allowed()
     {
         // A plan created with no scope and approved with no scope argument gets AllowHubRescue.
-        PlanRecord plan = Store.Create("Plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
-            [Step("one", "dotnet build", "standard")]);
+        PlanRecord plan = Store.Create(new PlanDraft("Plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+            [Step("one", "dotnet build", "standard")]));
         PlanRecord approved = Store.Approve(plan.Id, autoRetries: 0)!;
         Assert.Equal(PlanRecoveryScope.AllowHubRescue, approved.RecoveryScope);
 
         // A plan approved with an explicit WorkerOnly scope gets WorkerOnly.
-        PlanRecord plan2 = Store.Create("Plan2", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
-            [Step("one", "dotnet build", "standard")]);
+        PlanRecord plan2 = Store.Create(new PlanDraft("Plan2", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+            [Step("one", "dotnet build", "standard")]));
         PlanRecord approved2 = Store.Approve(plan2.Id, recoveryScope: PlanRecoveryScope.WorkerOnly, autoRetries: 0)!;
         Assert.Equal(PlanRecoveryScope.WorkerOnly, approved2.RecoveryScope);
 
         // A plan created with a stored scope keeps it when approved without a scope argument.
-        PlanRecord plan3 = Store.Create("Plan3", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
-            [Step("one", "dotnet build", "standard")], recoveryScope: PlanRecoveryScope.WorkerOnly);
+        PlanRecord plan3 = Store.Create(new PlanDraft("Plan3", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+            [Step("one", "dotnet build", "standard")], RecoveryScope: PlanRecoveryScope.WorkerOnly));
         PlanRecord approved3 = Store.Approve(plan3.Id, autoRetries: 0)!;
         Assert.Equal(PlanRecoveryScope.WorkerOnly, approved3.RecoveryScope);
     }

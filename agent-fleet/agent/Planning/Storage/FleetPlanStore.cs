@@ -4,6 +4,22 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace AgentFleet;
 
 /// <summary>
+/// What a new plan is made from: the title, goal and notes the model gave, the steps and the optional scope and requirements.
+/// </summary>
+internal sealed record PlanDraft(
+    string Title,
+    string Goal,
+    string? WorkingDirectory,
+    IEnumerable<string>? Assumptions,
+    IEnumerable<string>? OpenQuestions,
+    IEnumerable<string>? Risks,
+    string? Diagram,
+    string? DiagramNote,
+    IReadOnlyList<PlanStepInput> Steps,
+    string? RecoveryScope = null,
+    IReadOnlyList<string>? Requirements = null);
+
+/// <summary>
 /// Plans as files: one JSON document per plan in a "plans" folder next to the running
 /// exe (or FLEET_PLANS_DIR), same convention as sessions/ and logs/ so a redeploy never
 /// overwrites them. Ids are 32 hex characters and validated on every access, which closes
@@ -65,19 +81,9 @@ internal sealed partial class FleetPlanStore
         }
     }
 
-    public PlanRecord Create(
-        string title,
-        string goal,
-        string? workingDirectory,
-        IEnumerable<string>? assumptions,
-        IEnumerable<string>? openQuestions,
-        IEnumerable<string>? risks,
-        string? diagram,
-        string? diagramNote,
-        IReadOnlyList<PlanStepInput> steps,
-        string? recoveryScope = null,
-        IReadOnlyList<string>? requirements = null)
+    public PlanRecord Create(PlanDraft draft)
     {
+        var (title, goal, workingDirectory, assumptions, openQuestions, risks, diagram, diagramNote, steps, recoveryScope, requirements) = draft;
         RequireNewPlanShape(title, steps);
         DateTimeOffset now = DateTimeOffset.UtcNow;
         var plan = new PlanRecord(

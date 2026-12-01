@@ -369,7 +369,7 @@ public sealed partial class PlanNoChangeTests
     // The same plan with the step pinned to a machine, so the model node of each attempt is set and the run log names it.
     private PlanRecord PinnedOneStepPlan(params PlanStepInput[] steps)
     {
-        PlanRecord created = Store.Create("Plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null, steps);
+        PlanRecord created = Store.Create(new PlanDraft("Plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null, steps));
         PlanRecord? pinned = Store.SelectMachine(created.Id, 1, "worker-a", out string? error);
         Assert.Null(error);
         return Store.Approve(pinned!.Id)!;
@@ -377,12 +377,12 @@ public sealed partial class PlanNoChangeTests
 
     private PlanRecord PinnedThreeStepPlan(string[] lastFiles)
     {
-        PlanRecord created = Store.Create("Three-step plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+        PlanRecord created = Store.Create(new PlanDraft("Three-step plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
             [
                 Listed("setup", "check1", "a.txt"),
                 Listed("break", "check2", "b.txt"),
                 Listed("last", FinalCheckCommand, lastFiles)
-            ]);
+            ]));
         PlanRecord? pinned = Store.SelectMachine(created.Id, 2, "worker-a", out string? error);
         Assert.Null(error);
         return Store.Approve(pinned!.Id)!;

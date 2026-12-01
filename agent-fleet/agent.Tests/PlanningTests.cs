@@ -29,7 +29,7 @@ public abstract class PlanTestBase : IDisposable
         new(title, "detail of " + title, ["a.cs"], verify, tier);
 
     internal PlanRecord NewPlan(params PlanStepInput[] steps) =>
-        Store.Create("Add a rate limiter", "Limit requests", @"C:\work", ["a"], ["q?"], ["r"], null, null, steps.Length > 0 ? steps : [Step("one")]);
+        Store.Create(new PlanDraft("Add a rate limiter", "Limit requests", @"C:\work", ["a"], ["q?"], ["r"], null, null, steps.Length > 0 ? steps : [Step("one")]));
 }
 
 public sealed class FleetPlanStoreTests : PlanTestBase
@@ -49,10 +49,10 @@ public sealed class FleetPlanStoreTests : PlanTestBase
     [Fact]
     public void A_plan_needs_a_title_and_between_one_and_twenty_steps()
     {
-        Assert.Throws<ArgumentException>(() => Store.Create("", "g", null, null, null, null, null, null, [Step("a")]));
-        Assert.Throws<ArgumentException>(() => Store.Create("t", "g", null, null, null, null, null, null, []));
-        Assert.Throws<ArgumentException>(() => Store.Create("t", "g", null, null, null, null, null, null, Enumerable.Range(0, 21).Select(i => Step("s" + i)).ToList()));
-        Assert.Throws<ArgumentException>(() => Store.Create("t", "g", null, null, null, null, null, null, [new PlanStepInput("", "d")]));
+        Assert.Throws<ArgumentException>(() => Store.Create(new PlanDraft("", "g", null, null, null, null, null, null, [Step("a")])));
+        Assert.Throws<ArgumentException>(() => Store.Create(new PlanDraft("t", "g", null, null, null, null, null, null, [])));
+        Assert.Throws<ArgumentException>(() => Store.Create(new PlanDraft("t", "g", null, null, null, null, null, null, Enumerable.Range(0, 21).Select(i => Step("s" + i)).ToList())));
+        Assert.Throws<ArgumentException>(() => Store.Create(new PlanDraft("t", "g", null, null, null, null, null, null, [new PlanStepInput("", "d")])));
     }
 
     [Fact]
@@ -124,7 +124,7 @@ public sealed class FleetPlanStoreTests : PlanTestBase
     [Fact]
     public void Markdown_carries_the_marker_status_boxes_and_a_fenced_diagram()
     {
-        PlanRecord plan = Store.Create("T", "G", null, null, null, null, "flowchart TD\n  A-->B", null, [Step("a"), Step("b")]);
+        PlanRecord plan = Store.Create(new PlanDraft("T", "G", null, null, null, null, "flowchart TD\n  A-->B", null, [Step("a"), Step("b")]));
         plan = Store.Update(plan.Id, p => p with { Steps = p.Steps.Select(s => s.Id == 1 ? s with { Status = StepStatus.Done } : s).ToList() })!;
 
         string markdown = FleetPlanStore.ToMarkdown(plan);

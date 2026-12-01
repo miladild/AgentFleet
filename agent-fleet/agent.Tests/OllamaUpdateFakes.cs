@@ -116,13 +116,9 @@ internal sealed class OllamaUpdateFixture : IDisposable
         return new OllamaUpdateService(
             new Factory(handler),
             () => _config,
-            Host.AsProbe(),
-            Host,
-            Remote,
-            () => PlanRunning,
+            new OllamaUpdateSeams(Host.AsProbe(), Host, Remote, () => PlanRunning),
             NullLogger.Instance,
-            Timings,
-            isThisMachine: root => root.IsLoopback);
+            new OllamaUpdateTuning(Timings, IsThisMachine: root => root.IsLoopback));
     }
 
     public void Dispose()

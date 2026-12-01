@@ -76,9 +76,10 @@ internal sealed partial class StepRunner
                 ? _lastRound.Signature.Items
                 : PlanFailure.FailureSignature(_lastFailure).Items;
             IReadOnlyList<string> previous = _lastRound is null ? [] : RepairMessages.FailingNames(_lastRound.PreviousSignature);
-            return RepairMessages.Build(_plan, _step, _lastFailure ?? string.Empty, round, previous, current, _lastRound?.SameAsPrevious ?? false,
-                _lastRound is { FilesKnown: true } ? _lastRound.ChangedFiles : null, _handover, _rollback,
-                ContextPacketFor(node));
+            return RepairMessages.Build(_plan, _step,
+                new RepairSubject(_lastFailure ?? string.Empty, round, ContextPacketFor(node), _handover, _rollback),
+                new RoundComparison(previous, current, _lastRound?.SameAsPrevious ?? false,
+                    _lastRound is { FilesKnown: true } ? _lastRound.ChangedFiles : null));
         }
 
         // The packet for a repair round (null when it is switched off, or the project folder or the check's output is not there to read).

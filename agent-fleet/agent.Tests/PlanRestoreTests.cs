@@ -73,8 +73,8 @@ public sealed class PlanRestoreTests : PlanTestBase, IDisposable
         string deleteBoth = OperatingSystem.IsWindows()
             ? @"del config\watchlist.json && del src\old.ts"
             : "rm config/watchlist.json src/old.ts";
-        PlanRecord plan = Store.Create("Clean up", "Remove the old module", project, [], [], [], null, null,
-            [new PlanStepInput("Remove the old module", "Delete src/old.ts", ["src/old.ts"], deleteBoth, "light")]);
+        PlanRecord plan = Store.Create(new PlanDraft("Clean up", "Remove the old module", project, [], [], [], null, null,
+            [new PlanStepInput("Remove the old module", "Delete src/old.ts", ["src/old.ts"], deleteBoth, "light")]));
         Store.Approve(plan.Id, exportToProject: false);
         var tools = new PlanTools(Store, new FakeValidator(code => new DiagramCheck(true, true, code, null)), Run);
 
@@ -98,11 +98,11 @@ public sealed class PlanRestoreTests : PlanTestBase, IDisposable
             await Must(command, project);
         }
 
-        PlanRecord plan = Store.Create("Board", "Build it", project, [], [], [], null, null,
+        PlanRecord plan = Store.Create(new PlanDraft("Board", "Build it", project, [], [], [], null, null,
         [
             new PlanStepInput("Change a", "Change a", ["src/a.ts", "src/new.ts"], "node -v", "light"),
             new PlanStepInput("Add b", "Add b", ["src/b.ts"], "node -v", "light")
-        ]);
+        ]));
         Store.Approve(plan.Id, exportToProject: false);
         plan = Store.Update(plan.Id, current => current.WithStep(1, step => step with { Status = StepStatus.Done }))!;
         var tools = new PlanTools(Store, new FakeValidator(code => new DiagramCheck(true, true, code, null)), Run);
@@ -147,8 +147,8 @@ public sealed class PlanRestoreTests : PlanTestBase, IDisposable
             await Must(command, _project);
         }
 
-        PlanRecord plan = Store.Create("Fix", "Fix it", _project, [], [], [], null, null,
-            [new PlanStepInput("Fix it", "Fix it", ["src/a.ts"], "node -v", "light")]);
+        PlanRecord plan = Store.Create(new PlanDraft("Fix", "Fix it", _project, [], [], [], null, null,
+            [new PlanStepInput("Fix it", "Fix it", ["src/a.ts"], "node -v", "light")]));
         Store.Approve(plan.Id, exportToProject: false);
         return (new PlanTools(Store, new FakeValidator(code => new DiagramCheck(true, true, code, null)), Run), Store.Get(plan.Id)!);
     }

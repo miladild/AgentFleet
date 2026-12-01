@@ -102,13 +102,14 @@ public sealed class SessionAuditPipelineTests : ContextTestBase
         IChatClient router = new FleetRoutingChatClient(
             routeModel,
             [new FleetRouteTarget(Assert.Single(fleetOptions.Nodes), model)],
-            new FleetHealthMonitor(fleetOptions, new StubHttpClientFactory()),
-            new FleetModeService(configStore),
-            new FleetPlanModeService(configStore, RequestContext),
-            new FleetPlanStore(configuration),
-            new HashSet<string>(),
-            new FleetActivityLog(),
-            NullLogger.Instance,
+            new FleetRouterServices(
+                new FleetHealthMonitor(fleetOptions, new StubHttpClientFactory()),
+                new FleetModeService(configStore),
+                new FleetPlanModeService(configStore, RequestContext),
+                new FleetPlanStore(configuration),
+                new HashSet<string>(),
+                new FleetActivityLog(),
+                NullLogger.Instance),
             Journal);
         var registry = new FleetToolRegistry(configStore, [], new SwappableNameSet([]), NullLoggerFactory.Instance);
         var plans = new FleetPlanStore(configuration);

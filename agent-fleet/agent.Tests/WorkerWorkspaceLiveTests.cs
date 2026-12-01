@@ -42,8 +42,8 @@ public sealed class WorkerWorkspaceLiveTests : PlanTestBase
         string hubFile = Path.Combine(project, "a.txt");
         File.WriteAllText(hubFile, "one");
         File.WriteAllText(Path.Combine(project, "b.txt"), "keep");
-        PlanRecord plan = Store.Create("Live", "goal", project, ["a"], ["q?"], ["r"], null, null,
-            [new PlanStepInput("edit a", "detail", ["a.txt"], "check", "standard")]);
+        PlanRecord plan = Store.Create(new PlanDraft("Live", "goal", project, ["a"], ["q?"], ["r"], null, null,
+            [new PlanStepInput("edit a", "detail", ["a.txt"], "check", "standard")]));
         PlanStep step = plan.Steps[0];
         var manager = new WorkerWorkspaceManager(options, NullLogger.Instance, TimeSpan.FromSeconds(60));
         CancellationToken ct = CancellationToken.None;

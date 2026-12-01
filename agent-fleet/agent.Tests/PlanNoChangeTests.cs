@@ -50,7 +50,7 @@ public sealed partial class PlanNoChangeTests : PlanTestBase
             .WithoutDelays().Build();
 
     private PlanRecord OneStepPlan(params PlanStepInput[] steps) =>
-        Store.Approve(Store.Create("Plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null, steps).Id)!;
+        Store.Approve(Store.Create(new PlanDraft("Plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null, steps)).Id)!;
 
     private static PlanStepInput StepNoFiles(string title, string? verify = "check") =>
         new(title, "detail", [], verify, "standard");
@@ -149,11 +149,11 @@ public sealed partial class PlanNoChangeTests : PlanTestBase
         File.WriteAllText(Path.Combine(ProjectDirectory, "setup.json"), "");
         File.WriteAllText(Path.Combine(ProjectDirectory, "report.txt"), "");
 
-        PlanRecord plan = Store.Approve(Store.Create("Two-step plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+        PlanRecord plan = Store.Approve(Store.Create(new PlanDraft("Two-step plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
             [
                 TestSteps.Named("setup", "setup.json"),
                 TestSteps.Named("validate", "report.txt")
-            ]).Id)!;
+            ])).Id)!;
 
         var agent = new FakeStepAgent((prompt, _, _) =>
         {
@@ -186,11 +186,11 @@ public sealed partial class PlanNoChangeTests : PlanTestBase
     [Fact]
     public async Task A_first_step_that_changes_nothing_parks_and_later_steps_never_run()
     {
-        PlanRecord plan = Store.Approve(Store.Create("Two-step plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+        PlanRecord plan = Store.Approve(Store.Create(new PlanDraft("Two-step plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
             [
                 TestSteps.Named("write-x", "x.txt"),
                 TestSteps.Named("write-y", "y.txt")
-            ]).Id)!;
+            ])).Id)!;
 
         var agent = new FakeStepAgent((prompt, _, _) => Task.FromResult("Done."), toolCalls: 0, editToolCalled: false);
 

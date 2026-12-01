@@ -5,6 +5,16 @@ namespace AgentFleet;
 
 internal sealed record FleetRouteTarget(FleetNodeDefinition Node, IChatClient Client);
 
+/// <summary>The services a router works with. They travel together so the router's constructor takes a short list.</summary>
+internal sealed record FleetRouterServices(
+    FleetHealthMonitor HealthMonitor,
+    FleetModeService ModeService,
+    FleetPlanModeService PlanModeService,
+    FleetPlanStore PlanStore,
+    IReadOnlySet<string> ReadOnlyTools,
+    FleetActivityLog ActivityLog,
+    ILogger Logger);
+
 /// <summary>
 /// Sends each request to one of the configured nodes. Which nodes exist, what tier each
 /// serves, which one handles images and which one is the fallback all come from
@@ -50,13 +60,7 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
     public FleetRoutingChatClient(
         IChatClient triageClient,
         IReadOnlyList<FleetRouteTarget> targets,
-        FleetHealthMonitor healthMonitor,
-        FleetModeService modeService,
-        FleetPlanModeService planModeService,
-        FleetPlanStore planStore,
-        IReadOnlySet<string> readOnlyTools,
-        FleetActivityLog activityLog,
-        ILogger logger,
+        FleetRouterServices services,
         FleetContextJournal? journal = null,
         TestFirstMode testFirst = TestFirstMode.Off)
     {
@@ -64,13 +68,13 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
         _journal = journal;
         _triageClient = triageClient;
         _targets = targets;
-        _healthMonitor = healthMonitor;
-        _modeService = modeService;
-        _planModeService = planModeService;
-        _planStore = planStore;
-        _readOnlyTools = readOnlyTools;
-        _activityLog = activityLog;
-        _logger = logger;
+        _healthMonitor = services.HealthMonitor;
+        _modeService = services.ModeService;
+        _planModeService = services.PlanModeService;
+        _planStore = services.PlanStore;
+        _readOnlyTools = services.ReadOnlyTools;
+        _activityLog = services.ActivityLog;
+        _logger = services.Logger;
 
         _textTargets = targets.Where(target => !target.Node.Vision).ToList();
         // A vision machine the owner turned off is never routed to; images then get the note that says how to turn it on.

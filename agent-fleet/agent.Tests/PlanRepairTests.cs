@@ -70,8 +70,8 @@ public sealed partial class PlanRunnerTests
 
     private PlanRecord RepairPlan(string? machine, string scope)
     {
-        PlanRecord plan = Store.Create("Repair", "Fix the widget", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
-            [Step("fix the widget", "dotnet build", "standard")]);
+        PlanRecord plan = Store.Create(new PlanDraft("Repair", "Fix the widget", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+            [Step("fix the widget", "dotnet build", "standard")]));
         if (machine is not null)
         {
             plan = Store.SelectMachine(plan.Id, 1, machine, out string? error)!;
@@ -330,8 +330,8 @@ public sealed partial class PlanRunnerTests
         FleetNodeConfig worker = new("worker-a", "http://worker-a.example.test/v1", "m", "worker", "standard", ContextLength: 16384);
         FleetOptions options = OptionsWithNodes(new FleetNodeConfig("hub", "http://hub.example.test/v1", "m", "hub", "heavy", Fallback: true), worker);
         var health = new FleetHealthMonitor(options, new HealthyNodeFactory());
-        PlanRecord plan = Store.Create("Repair", "Fix the widget", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
-            [new PlanStepInput("fix the widget", "detail", ["a.cs", "b.cs"], "dotnet build", "standard")]);
+        PlanRecord plan = Store.Create(new PlanDraft("Repair", "Fix the widget", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+            [new PlanStepInput("fix the widget", "detail", ["a.cs", "b.cs"], "dotnet build", "standard")]));
         plan = Store.SelectMachine(plan.Id, 1, "worker-a", out _)!;
         plan = Store.Approve(plan.Id, recoveryScope: PlanRecoveryScope.WorkerOnly, autoRetries: 0, review: PlanSecondOpinion.Off)!;
         int rewrites = 0;
@@ -363,8 +363,8 @@ public sealed partial class PlanRunnerTests
         FleetNodeConfig worker = new("worker-a", "http://worker-a.example.test/v1", "m", "worker", "standard", ContextLength: 16384);
         FleetOptions options = OptionsWithNodes(new FleetNodeConfig("hub", "http://hub.example.test/v1", "m", "hub", "heavy", Fallback: true), worker);
         var health = new FleetHealthMonitor(options, new HealthyNodeFactory());
-        PlanRecord plan = Store.Create("Repair", "Fix the app", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
-            [new PlanStepInput("fix the app", "detail", ["test/app.test.ts"], "dotnet build", "standard")]);
+        PlanRecord plan = Store.Create(new PlanDraft("Repair", "Fix the app", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+            [new PlanStepInput("fix the app", "detail", ["test/app.test.ts"], "dotnet build", "standard")]));
         plan = Store.SelectMachine(plan.Id, 1, "worker-a", out _)!;
         plan = Store.Approve(plan.Id, recoveryScope: PlanRecoveryScope.WorkerOnly, autoRetries: 0, review: PlanSecondOpinion.Off)!;
         var agent = new FakeStepAgent((_, _, _) => Task.FromResult("Looked at it.")) { ToolsOf = _ => (2, false) };

@@ -245,7 +245,7 @@ public sealed class SharedTempFileHintWiringTests : IDisposable
     {
         var (plan, step) = Plan();
 
-        string message = RepairMessages.Build(plan, step, Failure, 2, [], [], sameOutput: false, changedFiles: null);
+        string message = RepairMessages.Build(plan, step, new RepairSubject(Failure, 2), new RoundComparison([], [], SameOutput: false, ChangedFiles: null));
 
         string hint = SharedTempFileHint.Hint(Failure, _root)!;
         Assert.Equal("test/alerts.test.js line 2 writes to a fixed name in the temp folder, so a later test or round sees what an earlier one left. " +
@@ -273,7 +273,7 @@ public sealed class SharedTempFileHintWiringTests : IDisposable
         var (plan, step) = Plan();
         const string passing = "ReferenceError: loadAlerts is not defined\n    at socket (src/web/board.js:4:5)\nℹ fail 0";
 
-        string message = RepairMessages.Build(plan, step, passing, 2, [], [], sameOutput: false, changedFiles: null);
+        string message = RepairMessages.Build(plan, step, new RepairSubject(passing, 2), new RoundComparison([], [], SameOutput: false, ChangedFiles: null));
         string prompt = PlanPromptComposition.BuildPrompt(plan, step, 2, passing);
 
         Assert.DoesNotContain("writes to a fixed name", message);

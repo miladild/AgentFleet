@@ -194,8 +194,8 @@ public sealed class ContextRetentionTests : ContextTestBase
     public void The_plan_store_reports_the_contexts_of_unfinished_plans_only()
     {
         var plans = new FleetPlanStore(Configuration);
-        PlanRecord waiting = plans.Create("t", "g", null, null, null, null, null, null, [new PlanStepInput("step", "do it")]);
-        PlanRecord done = plans.Create("t", "g", null, null, null, null, null, null, [new PlanStepInput("step", "do it")]);
+        PlanRecord waiting = plans.Create(new PlanDraft("t", "g", null, null, null, null, null, null, [new PlanStepInput("step", "do it")]));
+        PlanRecord done = plans.Create(new PlanDraft("t", "g", null, null, null, null, null, null, [new PlanStepInput("step", "do it")]));
         string waitingContext = NewContextId();
         string doneContext = NewContextId();
         plans.Update(waiting.Id, plan => plan with { ContextId = waitingContext });

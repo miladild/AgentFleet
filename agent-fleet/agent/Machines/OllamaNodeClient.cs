@@ -5,6 +5,18 @@ using OpenAI;
 
 namespace AgentFleet;
 
+/// <summary>Everything needed to reach one Ollama node and talk to its model. The test handler and the context fitter are optional.</summary>
+internal sealed record OllamaNodeConnection(
+    Uri OpenAiEndpoint,
+    string Model,
+    string? Api,
+    int ContextLength,
+    TimeSpan NetworkTimeout,
+    string Thinking = NodeThinking.Off,
+    HttpMessageHandler? Handler = null,
+    IContextWindowFitter? Fitter = null,
+    string? NodeName = null);
+
 internal static class OllamaNodeClient
 {
     /// <summary>
@@ -19,41 +31,32 @@ internal static class OllamaNodeClient
     public static int ConfiguredDefault(string? environmentValue) =>
         int.TryParse(environmentValue, out int value) && value is >= 2048 and <= 1_048_576 ? value : DefaultContextLength;
 
-    public static IChatClient Create(
-        Uri openAiEndpoint,
-        string model,
-        string? api,
-        int contextLength,
-        TimeSpan networkTimeout,
-        ILogger logger,
-        string thinking = NodeThinking.Off,
-        HttpMessageHandler? handler = null,
-        IContextWindowFitter? fitter = null,
-        string? nodeName = null)
+    public static IChatClient Create(OllamaNodeConnection connection, ILogger logger)
     {
+        Uri endpoint = connection.OpenAiEndpoint;
         IChatClient raw;
-        if (string.Equals(api, "openai", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(connection.Api, "openai", StringComparison.OrdinalIgnoreCase))
         {
             var client = new OpenAIClient(
                 new ApiKeyCredential("ollama"), // Servers that ignore the key still need one.
-                new OpenAIClientOptions { Endpoint = openAiEndpoint, NetworkTimeout = networkTimeout });
-            raw = client.GetChatClient(model).AsIChatClient();
+                new OpenAIClientOptions { Endpoint = endpoint, NetworkTimeout = connection.NetworkTimeout });
+            raw = client.GetChatClient(connection.Model).AsIChatClient();
         }
         else
         {
-            var root = new UriBuilder(openAiEndpoint.Scheme, openAiEndpoint.Host, openAiEndpoint.IsDefaultPort ? -1 : openAiEndpoint.Port, "/").Uri;
-            var http = new HttpClient(new OllamaErrorBodyHandler(new OllamaNoTruncationHandler(handler ?? new HttpClientHandler()), logger, model))
+            var root = new UriBuilder(endpoint.Scheme, endpoint.Host, endpoint.IsDefaultPort ? -1 : endpoint.Port, "/").Uri;
+            var http = new HttpClient(new OllamaErrorBodyHandler(new OllamaNoTruncationHandler(connection.Handler ?? new HttpClientHandler()), logger, connection.Model))
             {
                 BaseAddress = root,
-                Timeout = networkTimeout
+                Timeout = connection.NetworkTimeout
             };
-            raw = new ContextSizeChatClient(new OllamaApiClient(http, model), http, model, contextLength, logger,
-                thinkingOff: NodeThinking.Normalize(thinking) == NodeThinking.Off, fitter: fitter, nodeName: nodeName);
+            raw = new ContextSizeChatClient(new OllamaApiClient(http, connection.Model), http, connection.Model, connection.ContextLength, logger,
+                thinkingOff: NodeThinking.Normalize(connection.Thinking) == NodeThinking.Off, fitter: connection.Fitter, nodeName: connection.NodeName);
         }
 
         // Only with telemetry on: the Ollama client already tags its own spans, and off must leave the graph unchanged.
         if (FleetTelemetry.Enabled && raw is not ContextSizeChatClient)
-            raw = new NodeTelemetryChatClient(raw, nodeName, model);
+            raw = new NodeTelemetryChatClient(raw, connection.NodeName, connection.Model);
 
         // Works around a known, open Ollama bug (ollama/ollama#18530, #18563) where its qwen3-coder tool-call parser can
         // silently fail to structure a tool call, leaking it as plain <function=...> text instead. No-op otherwise.

@@ -32,12 +32,12 @@ public sealed partial class PlanNoChangeTests
 
     // The same, with the files the middle step lists named too (to make a file that the middle and the last step both list).
     private PlanRecord ThreeStepPlan(string[] middleFiles, string[] lastFiles) =>
-        Store.Approve(Store.Create("Three-step plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+        Store.Approve(Store.Create(new PlanDraft("Three-step plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
             [
                 Listed("setup", "check1", "a.txt"),
                 Listed("break", "check2", middleFiles),
                 Listed("last", FinalCheckCommand, lastFiles)
-            ]).Id)!;
+            ])).Id)!;
 
     private FakeStepAgent ThreeStepAgent(string breakText, string repairText, bool lastStepEditsSource = false, params string[] middleStepAlsoWrites) => new((prompt, _, _) =>
     {
@@ -271,11 +271,11 @@ public sealed partial class PlanNoChangeTests
     public async Task A_last_step_whose_check_is_the_same_as_this_steps_is_not_run_a_second_time()
     {
         SeedFiles("a.txt", "c.txt");
-        PlanRecord plan = Store.Approve(Store.Create("Two-step plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+        PlanRecord plan = Store.Approve(Store.Create(new PlanDraft("Two-step plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
             [
                 Listed("first", FinalCheckCommand, "a.txt"),
                 Listed("second", FinalCheckCommand, "c.txt")
-            ]).Id)!;
+            ])).Id)!;
         var commands = new List<string>();
         var agent = new FakeStepAgent((prompt, _, _) =>
         {
@@ -294,11 +294,11 @@ public sealed partial class PlanNoChangeTests
     public async Task A_last_step_without_a_check_means_no_whole_project_command_is_run()
     {
         SeedFiles("a.txt");
-        PlanRecord plan = Store.Approve(Store.Create("Two-step plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+        PlanRecord plan = Store.Approve(Store.Create(new PlanDraft("Two-step plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
             [
                 Listed("first", "check1", "a.txt"),
                 Listed("second", null, "c.txt")
-            ]).Id)!;
+            ])).Id)!;
         var commands = new List<string>();
         var agent = new FakeStepAgent((prompt, _, _) =>
         {
@@ -316,11 +316,11 @@ public sealed partial class PlanNoChangeTests
     public async Task A_last_step_check_the_command_policy_refuses_is_never_run_as_the_whole_project_check()
     {
         SeedFiles("a.txt");
-        PlanRecord plan = Store.Approve(Store.Create("Two-step plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+        PlanRecord plan = Store.Approve(Store.Create(new PlanDraft("Two-step plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
             [
                 Listed("first", "check1", "a.txt"),
                 Listed("second", "git status", "c.txt")
-            ]).Id)!;
+            ])).Id)!;
         var commands = new List<string>();
         var agent = new FakeStepAgent((prompt, _, _) =>
         {
@@ -338,11 +338,11 @@ public sealed partial class PlanNoChangeTests
     [Fact]
     public async Task A_tests_step_that_comes_last_is_not_run_as_the_whole_project_check()
     {
-        PlanRecord plan = Store.Approve(Store.Create("Test-first plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+        PlanRecord plan = Store.Approve(Store.Create(new PlanDraft("Test-first plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
             [
                 Listed("Implement limits", "check1", "src/limits.cs"),
                 new PlanStepInput("Write limits tests", "Reject zero", ["tests/LimitTests.cs"], "tests-cmd", "standard", Kind: "tests")
-            ]).Id)!;
+            ])).Id)!;
         var commands = new List<string>();
         var agent = new FakeStepAgent((prompt, _, _) =>
         {
@@ -365,11 +365,11 @@ public sealed partial class PlanNoChangeTests
     [Fact]
     public async Task The_tests_step_of_test_first_mode_does_not_run_the_whole_project_check()
     {
-        PlanRecord plan = Store.Approve(Store.Create("Test-first plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+        PlanRecord plan = Store.Approve(Store.Create(new PlanDraft("Test-first plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
             [
                 new PlanStepInput("Write limits tests", "Reject zero", ["tests/LimitTests.cs"], "tests-cmd", "standard", Kind: "tests"),
                 Listed("Implement limits", FinalCheckCommand, "src/limits.cs")
-            ]).Id)!;
+            ])).Id)!;
         var commands = new List<string>();
         int testWrites = 0;
         var agent = new FakeStepAgent((prompt, _, _) =>
@@ -467,11 +467,11 @@ public sealed partial class PlanNoChangeTests
     public async Task A_whole_project_check_that_cannot_run_neither_fails_the_step_nor_gives_a_round()
     {
         SeedFiles("a.txt");
-        PlanRecord plan = Store.Approve(Store.Create("Two-step plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+        PlanRecord plan = Store.Approve(Store.Create(new PlanDraft("Two-step plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
             [
                 Listed("first", "check1", "a.txt"),
                 Listed("second", FinalCheckCommand, "c.txt")
-            ]).Id)!;
+            ])).Id)!;
         // The first run of the whole-project command (after the first step) cannot reach the worker; the second step's check is answered.
         var agent = new FakeStepAgent((prompt, _, _) =>
         {

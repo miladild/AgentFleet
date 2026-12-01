@@ -177,7 +177,7 @@ public sealed class TestFirstTests
             var inputs = PlanTools.ToSteps(JsonSerializer.SerializeToElement(new[] { new { title = "Write limits tests", detail = "Cover zero", files = new[] { "tests/LimitsTests.cs" }, kind = "tests" } }));
             var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["FLEET_PLANS_DIR"] = folder }).Build();
             var store = new FleetPlanStore(configuration);
-            PlanRecord plan = store.Create("Limits", "Reject zero", null, [], [], [], null, null, inputs);
+            PlanRecord plan = store.Create(new PlanDraft("Limits", "Reject zero", null, [], [], [], null, null, inputs));
             PlanRecord read = new FleetPlanStore(configuration).Get(plan.Id)!;
             Assert.Equal("tests", read.Steps[0].Kind);
             Assert.Contains("Kind: tests", FleetPlanStore.ToMarkdown(read));

@@ -125,11 +125,11 @@ public sealed partial class PlanRunnerTests
             WorkerNode("worker-a", "standard"),
             WorkerNode("worker-b", "light"));
         var health = new FleetHealthMonitor(options, new HealthyNodeFactory());
-        PlanRecord plan = Store.Approve(Store.Create("Group", "Two workers at once", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+        PlanRecord plan = Store.Approve(Store.Create(new PlanDraft("Group", "Two workers at once", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
         [
             new PlanStepInput("write the first file", "detail", ["one.txt"], "check one", "standard", ParallelGroup: "pair"),
             new PlanStepInput("write the second file", "detail", ["two.txt"], "check two", "light", ParallelGroup: "pair")
-        ]).Id, recoveryScope: PlanRecoveryScope.WorkerOnly, autoRetries: 0)!;
+        ])).Id, recoveryScope: PlanRecoveryScope.WorkerOnly, autoRetries: 0)!;
         PlanRunner runner = Runner(agent, verify, workerWorkspaces: workers, fleetOptions: options, healthMonitor: health);
         return (runner, plan);
     }

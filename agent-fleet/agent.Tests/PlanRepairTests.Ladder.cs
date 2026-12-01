@@ -232,12 +232,12 @@ public sealed partial class PlanRunnerTests
             new FleetNodeConfig("worker-a", "http://worker-a.example.test/v1", "m", "worker", "standard"),
             new FleetNodeConfig("worker-b", "http://worker-b.example.test/v1", "m", "worker", "light"));
         var health = new FleetHealthMonitor(options, new HealthyNodeFactory());
-        PlanRecord plan = Store.Approve(Store.Create("Group", "Two at once", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+        PlanRecord plan = Store.Approve(Store.Create(new PlanDraft("Group", "Two at once", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
         [
             new PlanStepInput("write the first file", "detail", ["one.txt"], "check one", "standard", ParallelGroup: "pair"),
             new PlanStepInput("write the second file", "detail", ["two.txt"], "check two", "light", ParallelGroup: "pair"),
             new PlanStepInput("validate everything", "detail", ["a.cs"], "check all", "standard")
-        ]).Id, recoveryScope: PlanRecoveryScope.WorkerOnly, autoRetries: 0)!;
+        ])).Id, recoveryScope: PlanRecoveryScope.WorkerOnly, autoRetries: 0)!;
         int firstChecks = 0;
         var agent = new FakeStepAgent((prompt, _, _) =>
         {

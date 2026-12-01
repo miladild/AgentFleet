@@ -44,7 +44,7 @@ public sealed class PlanContextTests : ContextTestBase
 
     private PlanRecord Approved(FleetPlanStore plans, params PlanStepInput[] steps)
     {
-        PlanRecord plan = plans.Create("Rate limiting", "Limit login attempts", _project, ["requests are keyed by address"], [], ["shared NAT"], null, null, steps);
+        PlanRecord plan = plans.Create(new PlanDraft("Rate limiting", "Limit login attempts", _project, ["requests are keyed by address"], [], ["shared NAT"], null, null, steps));
         return plans.Approve(plan.Id, autoRetries: 0)!;
     }
 
@@ -546,8 +546,8 @@ public sealed class PlanContextTests : ContextTestBase
     public async Task A_check_that_never_finishes_and_cannot_be_healed_blocks_the_plan_before_any_attempt_and_says_why()
     {
         File.WriteAllText(Path.Combine(_project, "package.json"), """{ "scripts": { "dev": "tsx watch src/index.ts" } }""");
-        PlanRecord plan = Plans.Approve(Plans.Create("Run it", "Run the project", _project, [], [], [], null, null,
-            [new PlanStepInput("Start the development server", "npm run dev", ["src/index.ts"], "npm run dev", "standard")]).Id, autoRetries: 0)!;
+        PlanRecord plan = Plans.Approve(Plans.Create(new PlanDraft("Run it", "Run the project", _project, [], [], [], null, null,
+            [new PlanStepInput("Start the development server", "npm run dev", ["src/index.ts"], "npm run dev", "standard")])).Id, autoRetries: 0)!;
         var agent = new FakeStepAgent((_, _, _) => Task.FromResult("Started."));
 
         await Runner(agent).RunPlanAsync(plan.Id, default);

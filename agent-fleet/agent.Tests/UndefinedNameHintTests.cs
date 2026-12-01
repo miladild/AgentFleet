@@ -143,8 +143,8 @@ public sealed class UndefinedNameHintTests : IDisposable
         var plan = new PlanRecord("0123456789abcdef0123456789abcdef", "t", "Price alerts", PlanStatus.Running, null, [], [], [], null, null,
             [step], DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, null) with { WorkingDirectory = _root };
 
-        string message = RepairMessages.Build(plan, step, Node, 2, [], [], sameOutput: false, changedFiles: null);
-        string quiet = RepairMessages.Build(plan, step, "AssertionError: values differ", 2, [], [], sameOutput: false, changedFiles: null);
+        string message = RepairMessages.Build(plan, step, new RepairSubject(Node, 2), new RoundComparison([], [], SameOutput: false, ChangedFiles: null));
+        string quiet = RepairMessages.Build(plan, step, new RepairSubject("AssertionError: values differ", 2), new RoundComparison([], [], SameOutput: false, ChangedFiles: null));
 
         Assert.Equal(1, Occurrences(message, hint));
         Assert.DoesNotContain("is declared in", quiet);

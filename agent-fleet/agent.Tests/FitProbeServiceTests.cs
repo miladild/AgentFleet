@@ -123,8 +123,8 @@ public sealed class FitProbeServiceTests : IDisposable
 
     private PlanRecord ApprovedPlan()
     {
-        PlanRecord plan = _plans.Create("title", "goal", null, [], [], [], null, null,
-            [new PlanStepInput("one", "detail", [], null, null)]);
+        PlanRecord plan = _plans.Create(new PlanDraft("title", "goal", null, [], [], [], null, null,
+            [new PlanStepInput("one", "detail", [], null, null)]));
         return _plans.Approve(plan.Id)!;
     }
 
@@ -133,8 +133,8 @@ public sealed class FitProbeServiceTests : IDisposable
     [InlineData(PlanStatus.Approved)]
     public void A_running_or_approved_plan_refuses_a_measurement(string status)
     {
-        PlanRecord plan = _plans.Create("title", "goal", null, [], [], [], null, null,
-            [new PlanStepInput("one", "detail", [], null, null)]);
+        PlanRecord plan = _plans.Create(new PlanDraft("title", "goal", null, [], [], [], null, null,
+            [new PlanStepInput("one", "detail", [], null, null)]));
         _plans.Update(plan.Id, current => current with { Status = status });
         FitProbeService service = Service(new FakeApi());
 

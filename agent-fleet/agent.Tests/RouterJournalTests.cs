@@ -89,13 +89,14 @@ public sealed class RouterJournalTests : ContextTestBase
         _router = new FleetRoutingChatClient(
             new RecordingClient(),
             [new FleetRouteTarget(options.Nodes[0], _node)],
-            new FleetHealthMonitor(options, new Factory()),
-            new FleetModeService(configStore),
-            new FleetPlanModeService(configStore),
-            new FleetPlanStore(configuration),
-            new HashSet<string>(),
-            new FleetActivityLog(),
-            NullLogger.Instance,
+            new FleetRouterServices(
+                new FleetHealthMonitor(options, new Factory()),
+                new FleetModeService(configStore),
+                new FleetPlanModeService(configStore),
+                new FleetPlanStore(configuration),
+                new HashSet<string>(),
+                new FleetActivityLog(),
+                NullLogger.Instance),
             Journal);
     }
 
@@ -203,13 +204,14 @@ public sealed class RouterJournalTests : ContextTestBase
         var router = new FleetRoutingChatClient(
             new RecordingClient(),
             [new FleetRouteTarget(hub, hubRaw), new FleetRouteTarget(worker, workerRaw)],
-            new FleetHealthMonitor(options, new Factory()),
-            modeService,
-            new FleetPlanModeService(configStore),
-            new FleetPlanStore(configuration),
-            new HashSet<string>(),
-            new FleetActivityLog(),
-            NullLogger.Instance,
+            new FleetRouterServices(
+                new FleetHealthMonitor(options, new Factory()),
+                modeService,
+                new FleetPlanModeService(configStore),
+                new FleetPlanStore(configuration),
+                new HashSet<string>(),
+                new FleetActivityLog(),
+                NullLogger.Instance),
             Journal);
         var requestOptions = new ChatOptions
         {
@@ -253,13 +255,14 @@ public sealed class RouterJournalTests : ContextTestBase
         var router = new FleetRoutingChatClient(
             new RecordingClient(),
             [new FleetRouteTarget(hub, hubRaw), new FleetRouteTarget(worker, workerRaw)],
-            new FleetHealthMonitor(options, new Factory()),
-            modeService,
-            new FleetPlanModeService(configStore),
-            new FleetPlanStore(configuration),
-            new HashSet<string>(),
-            new FleetActivityLog(),
-            NullLogger.Instance,
+            new FleetRouterServices(
+                new FleetHealthMonitor(options, new Factory()),
+                modeService,
+                new FleetPlanModeService(configStore),
+                new FleetPlanStore(configuration),
+                new HashSet<string>(),
+                new FleetActivityLog(),
+                NullLogger.Instance),
             Journal);
         var requestOptions = new ChatOptions
         {
@@ -306,13 +309,14 @@ public sealed class RouterJournalTests : ContextTestBase
         var router = new FleetRoutingChatClient(
             new RecordingClient(),
             [new FleetRouteTarget(hub, hubRaw)],
-            new FleetHealthMonitor(options, new Factory()),
-            modeService,
-            new FleetPlanModeService(configStore),
-            new FleetPlanStore(configuration),
-            new HashSet<string>(),
-            new FleetActivityLog(),
-            NullLogger.Instance,
+            new FleetRouterServices(
+                new FleetHealthMonitor(options, new Factory()),
+                modeService,
+                new FleetPlanModeService(configStore),
+                new FleetPlanStore(configuration),
+                new HashSet<string>(),
+                new FleetActivityLog(),
+                NullLogger.Instance),
             Journal);
         var requestOptions = new ChatOptions
         {
@@ -386,13 +390,14 @@ public sealed class RouterJournalTests : ContextTestBase
         var router = new FleetRoutingChatClient(
             new RecordingClient(),
             [new FleetRouteTarget(hub, fallback), new FleetRouteTarget(worker, workerClient)],
-            health,
-            new FleetModeService(configStore),
-            new FleetPlanModeService(configStore),
-            new FleetPlanStore(configuration),
-            new HashSet<string>(),
-            new FleetActivityLog(),
-            NullLogger.Instance,
+            new FleetRouterServices(
+                health,
+                new FleetModeService(configStore),
+                new FleetPlanModeService(configStore),
+                new FleetPlanStore(configuration),
+                new HashSet<string>(),
+                new FleetActivityLog(),
+                NullLogger.Instance),
             Journal);
         var optionsForWorker = new ChatOptions
         {

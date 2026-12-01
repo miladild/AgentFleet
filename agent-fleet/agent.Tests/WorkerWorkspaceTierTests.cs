@@ -39,8 +39,8 @@ public sealed class WorkerWorkspaceTierTests : PlanTestBase
     {
         string project = Path.Combine(PlansDirectory, "project");
         Directory.CreateDirectory(project);
-        PlanRecord plan = Store.Create("Tier", "goal", project, ["a"], ["q?"], ["r"], null, null,
-            [new PlanStepInput("edit a", "detail", ["a.txt"], "check", tier)]);
+        PlanRecord plan = Store.Create(new PlanDraft("Tier", "goal", project, ["a"], ["q?"], ["r"], null, null,
+            [new PlanStepInput("edit a", "detail", ["a.txt"], "check", tier)]));
         return (Options(nodes), plan);
     }
 

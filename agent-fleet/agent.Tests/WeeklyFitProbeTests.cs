@@ -251,8 +251,8 @@ public sealed class WeeklyFitProbeTests : IDisposable
         Configure();
         UseNodes(HubNode, WorkerA);
         WindowClock clock = Clock(SundayAt(2, 30));
-        PlanRecord plan = _plans.Create("title", "goal", null, [], [], [], null, null,
-            [new PlanStepInput("one", "detail", [], null, null)]);
+        PlanRecord plan = _plans.Create(new PlanDraft("title", "goal", null, [], [], [], null, null,
+            [new PlanStepInput("one", "detail", [], null, null)]));
         _plans.Update(plan.Id, current => current with { Status = status });
         FitProbeService fit = Fit();
         WeeklyFitProbeService weekly = Weekly(fit, clock);

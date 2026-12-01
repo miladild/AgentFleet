@@ -90,7 +90,7 @@ internal sealed partial class PlanTools
         PlanRecord plan;
         try
         {
-            plan = _store.Create(
+            plan = _store.Create(new PlanDraft(
                 title,
                 goal,
                 workingDirectory,
@@ -104,7 +104,7 @@ internal sealed partial class PlanTools
                 // unattended, so a step its worker cannot fix is offered to the hub unless the user keeps the plan on
                 // its workers at approval, where the choice is shown.
                 PlanRecoveryScope.AllowHubRescue,
-                requirements: requirementTexts is { Count: > 0 } ? requirementTexts : null);
+                Requirements: requirementTexts is { Count: > 0 } ? requirementTexts : null));
         }
         catch (ArgumentException exception)
         {

@@ -305,11 +305,11 @@ public sealed partial class PlanNoChangeTests
         File.WriteAllText(Path.Combine(ProjectDirectory, "setup.json"), "");
         File.WriteAllText(Path.Combine(ProjectDirectory, "a.txt"), "old a");
         File.WriteAllText(Path.Combine(ProjectDirectory, "b.txt"), "old b");
-        PlanRecord plan = Store.Approve(Store.Create("Two-step plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+        PlanRecord plan = Store.Approve(Store.Create(new PlanDraft("Two-step plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
             [
                 TestSteps.Named("setup", "setup.json"),
                 StepListing("validate", "a.txt", "b.txt")
-            ]).Id)!;
+            ])).Id)!;
         var agent = new FakeStepAgent((prompt, _, _) =>
         {
             if (prompt.Contains("(1 of 2)"))

@@ -65,8 +65,8 @@ public sealed class FleetInvokerLeftoversTests : ContextTestBase
         string plansDir = Path.Combine(Root, "plans-leftovers");
         Directory.CreateDirectory(plansDir);
         var plans = TestPlanStores.Open(plansDir);
-        PlanRecord plan = plans.Approve(plans.Create("Plan", "goal", repo, ["a"], ["q?"], ["r"], null, null,
-            [new PlanStepInput("edit a", "detail", ["a.txt"], "check", "standard")]).Id)!;
+        PlanRecord plan = plans.Approve(plans.Create(new PlanDraft("Plan", "goal", repo, ["a"], ["q?"], ["r"], null, null,
+            [new PlanStepInput("edit a", "detail", ["a.txt"], "check", "standard")])).Id)!;
         var tools = new PlanTools(plans, new FakeValidator(code => new DiagramCheck(true, true, code, null)),
             (command, directory, _) => Task.FromResult(command.StartsWith("git ", StringComparison.Ordinal)
                 ? PlanRunLeftoversTests.RunGit(command, directory)

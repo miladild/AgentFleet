@@ -54,8 +54,8 @@ public sealed class FleetTelemetryTests
     [Fact]
     public void With_telemetry_off_a_node_client_has_no_telemetry_layer()
     {
-        IChatClient client = OllamaNodeClient.Create(new Uri("http://127.0.0.1:11434/v1"), "synthetic-model", "openai", 8192,
-            TimeSpan.FromSeconds(30), NullLogger.Instance, nodeName: "worker-a");
+        IChatClient client = OllamaNodeClient.Create(new OllamaNodeConnection(new Uri("http://127.0.0.1:11434/v1"), "synthetic-model", "openai", 8192,
+            TimeSpan.FromSeconds(30), NodeName: "worker-a"), NullLogger.Instance);
 
         Assert.Null(client.GetService<NodeTelemetryChatClient>());
     }

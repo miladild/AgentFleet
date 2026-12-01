@@ -286,8 +286,8 @@ public sealed class NodeHealthProbeAndThinkingTests : IDisposable
     public async Task A_machines_client_follows_its_nodes_thinking_setting(string? thinking, bool toldNotToThink)
     {
         var ollama = new FakeOllama("{\"models\":[]}");
-        IChatClient client = OllamaNodeClient.Create(new Uri("http://node:11434/v1"), "m", null, 32768, TimeSpan.FromSeconds(30),
-            NullLogger.Instance, thinking ?? NodeThinking.Off, ollama);
+        IChatClient client = OllamaNodeClient.Create(new OllamaNodeConnection(new Uri("http://node:11434/v1"), "m", null, 32768, TimeSpan.FromSeconds(30),
+            thinking ?? NodeThinking.Off, ollama), NullLogger.Instance);
 
         await client.GetResponseAsync([new ChatMessage(ChatRole.User, "write the file")]);
 
