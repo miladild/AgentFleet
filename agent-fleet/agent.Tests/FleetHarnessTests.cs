@@ -10,13 +10,13 @@ namespace AgentFleet.Tests;
 /// </summary>
 public sealed class FleetHarnessTests : ContextTestBase
 {
-    private sealed class RecordingChatClient : IChatClient
+    private sealed class RecordingChatClient : ChatClientStub
     {
         public ChatOptions? LastOptions { get; private set; }
         public int Requests { get; private set; }
         public IReadOnlyList<ChatMessage>? LastMessages { get; private set; }
 
-        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+        public override Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
         {
             Requests++;
             LastOptions = options;
@@ -24,13 +24,6 @@ public sealed class FleetHarnessTests : ContextTestBase
             ChatMessage reply = new ChatMessage(ChatRole.Assistant, "done");
             return Task.FromResult(new ChatResponse(reply));
         }
-
-        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public object? GetService(Type serviceType, object? serviceKey = null) => null;
-
-        public void Dispose() { }
     }
 
     private static FleetToolRegistry CreateRegistry()
@@ -227,12 +220,12 @@ public sealed class FleetHarnessTests : ContextTestBase
     }
 
     // Asks for one web search, then answers.
-    private sealed class SearchingModel : IChatClient
+    private sealed class SearchingModel : ChatClientStub
     {
         public List<string[]> OfferedTools { get; } = [];
         public string? ToolResult { get; private set; }
 
-        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+        public override Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
         {
             ChatMessage[] list = messages.ToArray();
             OfferedTools.Add(options?.Tools?.Select(tool => tool.Name).ToArray() ?? []);
@@ -245,12 +238,6 @@ public sealed class FleetHarnessTests : ContextTestBase
             return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant,
                 [new FunctionCallContent("w1", "web_search", new Dictionary<string, object?> { ["query"] = "node test server close" })])));
         }
-
-        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public object? GetService(Type serviceType, object? serviceKey = null) => null;
-        public void Dispose() { }
     }
 
     [Theory]

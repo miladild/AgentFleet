@@ -34,11 +34,11 @@ public sealed partial class FleetFunctionInvokerTests
             approvals is null ? null : new ChatApprovalPolicy(approvals, () => approvalLevel));
     }
 
-    private sealed class ScriptedModel(Func<int, FunctionCallContent?> call) : IChatClient
+    private sealed class ScriptedModel(Func<int, FunctionCallContent?> call) : ChatClientStub
     {
         public int Requests { get; private set; }
 
-        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+        public override Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
         {
             Requests++;
             FunctionCallContent? next = call(Requests - 1);
@@ -47,13 +47,6 @@ public sealed partial class FleetFunctionInvokerTests
                 : new ChatMessage(ChatRole.Assistant, [next]);
             return Task.FromResult(new ChatResponse(reply));
         }
-
-        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public object? GetService(Type serviceType, object? serviceKey = null) => null;
-
-        public void Dispose() { }
     }
 
     private async Task<string[]> RunAsync(FleetFunctionInvoker invoker, ScriptedModel model, AITool tool, bool runner, string? role = null, string? contextId = null, CancellationToken cancellationToken = default, StepToolActivity? activity = null)

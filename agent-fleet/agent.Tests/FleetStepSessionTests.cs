@@ -6,7 +6,7 @@ namespace AgentFleet.Tests;
 
 public sealed class FleetStepSessionTests
 {
-    private sealed class ScriptedChatClient(Func<int, Exception?> failure, Func<int, string>? reply = null) : IChatClient
+    private sealed class ScriptedChatClient(Func<int, Exception?> failure, Func<int, string>? reply = null) : ChatClientStub
     {
         private int _calls;
 
@@ -14,7 +14,7 @@ public sealed class FleetStepSessionTests
 
         public List<ChatOptions?> Options { get; } = [];
 
-        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+        public override Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
         {
             int call = ++_calls;
             Requests.Add(messages.ToArray());
@@ -25,15 +25,6 @@ public sealed class FleetStepSessionTests
             }
 
             return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, reply?.Invoke(call) ?? $"answer {call}")));
-        }
-
-        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public object? GetService(Type serviceType, object? serviceKey = null) => null;
-
-        public void Dispose()
-        {
         }
     }
 
@@ -128,22 +119,13 @@ public sealed class FleetStepSessionTests
         Assert.Equal("environment", CheckAudit.BlockerFrom(reply)!.Kind);
     }
 
-    private sealed class CallingChatClient(params AIContent[] contents) : IChatClient
+    private sealed class CallingChatClient(params AIContent[] contents) : ChatClientStub
     {
         private int _sent;
 
-        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
+        public override Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
             // The tools are not registered with the agent, so the invocation loop asks once more; a model answers in words then.
             Task.FromResult(new ChatResponse(_sent++ == 0 ? new ChatMessage(ChatRole.Assistant, [.. contents]) : new ChatMessage(ChatRole.Assistant, "done")));
-
-        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public object? GetService(Type serviceType, object? serviceKey = null) => null;
-
-        public void Dispose()
-        {
-        }
     }
 
     [Fact]

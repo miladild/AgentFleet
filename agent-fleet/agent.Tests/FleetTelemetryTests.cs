@@ -14,22 +14,19 @@ namespace AgentFleet.Tests;
 [Collection(ContextTestBase.SqliteRecordCollection)]
 public sealed class FleetTelemetryTests
 {
-    private sealed class Model(HttpStatusCode? failure = null) : IChatClient
+    private sealed class Model(HttpStatusCode? failure = null) : ChatClientStub
     {
-        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+        public override Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
         {
             if (failure is { } status) throw new HttpRequestException("synthetic failure", null, status);
             return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "ok")));
         }
 
-        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
+        public override async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
             [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             yield return new ChatResponseUpdate(ChatRole.Assistant, [new TextContent((await GetResponseAsync(messages, options, cancellationToken)).Text)]);
         }
-
-        public object? GetService(Type serviceType, object? serviceKey = null) => null;
-        public void Dispose() { }
     }
 
     private sealed class ModelInfo : HttpMessageHandler

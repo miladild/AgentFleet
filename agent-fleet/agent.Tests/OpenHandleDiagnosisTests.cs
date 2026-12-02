@@ -35,26 +35,6 @@ public sealed class OpenHandleInvokerTests : ContextTestBase
         return new FleetFunctionInvoker(Journal, NullLogger.Instance, new FleetPlanCallPolicy(new FleetPlanModeService(configStore, RequestContext), plans, new SwappableNameSet(PlanGate.BuiltInReadOnlyTools), tools, 25));
     }
 
-    private sealed class ScriptedModel(params string[] commands) : IChatClient
-    {
-        public int Requests { get; private set; }
-
-        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
-        {
-            int round = Requests++;
-            ChatMessage reply = round < commands.Length
-                ? new ChatMessage(ChatRole.Assistant, [new FunctionCallContent($"call-{round}", "run_command", new Dictionary<string, object?> { ["command"] = commands[round] })])
-                : new ChatMessage(ChatRole.Assistant, "done");
-            return Task.FromResult(new ChatResponse(reply));
-        }
-
-        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public object? GetService(Type serviceType, object? serviceKey = null) => null;
-
-        public void Dispose() { }
-    }
 
     // Runs the commands one per request as a plan step's worker. "ran" holds what the tool was really given, in order.
     private async Task<(List<string> Results, List<string> Ran, int Requests)> RunAsync(Func<string, int, string> script, params string[] commands)
@@ -66,7 +46,7 @@ public sealed class OpenHandleInvokerTests : ContextTestBase
             ran.Add(command);
             return script(command, ran.Count);
         }, "run_command", "Runs a command.");
-        var model = new ScriptedModel(commands);
+        var model = ScriptedToolCallModel.RunCommands(commands);
         IChatClient client = new ChatClientBuilder(model).UseFunctionInvocation(null, options =>
         {
             options.IncludeDetailedErrors = true;

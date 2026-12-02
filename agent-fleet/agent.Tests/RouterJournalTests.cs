@@ -9,21 +9,21 @@ namespace AgentFleet.Tests;
 /// <summary>The router with a fake machine: what it hands the model, and what it writes into the durable record.</summary>
 public sealed class RouterJournalTests : ContextTestBase
 {
-    private sealed class RecordingClient : IChatClient
+    private sealed class RecordingClient : ChatClientStub
     {
         public List<IReadOnlyList<ChatMessage>> Calls { get; } = [];
         public List<ChatOptions?> Options { get; } = [];
         public bool FailAfterFirstChunk { get; set; }
         public bool FailBeforeFirstChunk { get; set; }
 
-        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+        public override Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
         {
             Calls.Add(messages.ToList());
             Options.Add(options);
             return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "hello")));
         }
 
-        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+        public override async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
             IEnumerable<ChatMessage> messages,
             ChatOptions? options = null,
             [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
@@ -43,12 +43,6 @@ public sealed class RouterJournalTests : ContextTestBase
 
             yield return new ChatResponseUpdate(ChatRole.Assistant, "lo");
             await Task.CompletedTask;
-        }
-
-        public object? GetService(Type serviceType, object? serviceKey = null) => null;
-
-        public void Dispose()
-        {
         }
     }
 

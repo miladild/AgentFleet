@@ -9,12 +9,12 @@ namespace AgentFleet.Tests;
 // properties (tier, machine, role) still reach the routing client.
 public sealed class HarnessAgentPipelineTests
 {
-    private sealed class Model : IChatClient
+    private sealed class Model : ChatClientStub
     {
         public List<(string? Instructions, string[] Tools, object? Tier)> Seen { get; } = [];
         private int _calls;
 
-        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+        public override Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
         {
             object? tier = null;
             options?.AdditionalProperties?.TryGetValue(FleetRoutingChatClient.RunnerTierKey, out tier);
@@ -25,15 +25,12 @@ public sealed class HarnessAgentPipelineTests
                 : new ChatResponse(new ChatMessage(ChatRole.Assistant, "done")));
         }
 
-        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
+        public override async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
             [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             ChatResponse response = await GetResponseAsync(messages, options, cancellationToken);
             foreach (ChatResponseUpdate update in response.ToChatResponseUpdates()) yield return update;
         }
-
-        public object? GetService(Type serviceType, object? serviceKey = null) => null;
-        public void Dispose() { }
     }
 
     private static (AIAgent Agent, Model Model, Func<int> HookCalls) Build()

@@ -38,32 +38,12 @@ public sealed class StuckGuardInvokerTests : ContextTestBase
     }
 
     /// <summary>Calls run_command with each given command in turn, one per request, then answers.</summary>
-    private sealed class ScriptedModel(params string[] commands) : IChatClient
-    {
-        public int Requests { get; private set; }
-
-        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
-        {
-            int round = Requests++;
-            ChatMessage reply = round < commands.Length
-                ? new ChatMessage(ChatRole.Assistant, [new FunctionCallContent($"call-{round}", "run_command", new Dictionary<string, object?> { ["command"] = commands[round] })])
-                : new ChatMessage(ChatRole.Assistant, "done");
-            return Task.FromResult(new ChatResponse(reply));
-        }
-
-        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public object? GetService(Type serviceType, object? serviceKey = null) => null;
-
-        public void Dispose() { }
-    }
 
     private async Task<(List<string> Results, int Requests, StuckStepGuard Guard)> RunAsync(HarnessOptions? harness, Func<string, string> script, params string[] commands)
     {
         var guard = new StuckStepGuard(harness ?? new HarnessOptions());
         AITool runCommand = AIFunctionFactory.Create(string (string command, string? workingDirectory = null) => script(command), "run_command", "Runs a command.");
-        var model = new ScriptedModel(commands);
+        var model = ScriptedToolCallModel.RunCommands(commands);
         IChatClient client = new ChatClientBuilder(model).UseFunctionInvocation(null, options =>
         {
             options.IncludeDetailedErrors = true;
@@ -182,7 +162,7 @@ public sealed class StuckGuardInvokerTests : ContextTestBase
     public async Task A_step_with_no_guard_attached_runs_as_before()
     {
         AITool runCommand = AIFunctionFactory.Create(string (string command, string? workingDirectory = null) => TimedOut, "run_command", "Runs a command.");
-        var model = new ScriptedModel(ThreeWaysToRunTests);
+        var model = ScriptedToolCallModel.RunCommands(ThreeWaysToRunTests);
         IChatClient client = new ChatClientBuilder(model).UseFunctionInvocation(null, options =>
         {
             options.IncludeDetailedErrors = true;

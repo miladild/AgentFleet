@@ -15,12 +15,12 @@ public sealed class ContextWindowFitterTests
         }
     }
 
-    private sealed class Reports(params long[] promptTokens) : IChatClient
+    private sealed class Reports(params long[] promptTokens) : ChatClientStub
     {
         public readonly List<int> Sizes = [];
         public Action<IReadOnlyList<ChatMessage>>? Seen;
 
-        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+        public override Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
         {
             Seen?.Invoke(messages.ToList());
             Sizes.Add((int)options!.AdditionalProperties!["num_ctx"]!);
@@ -30,16 +30,10 @@ public sealed class ContextWindowFitterTests
             });
         }
 
-        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+        public override async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             ChatResponse response = await GetResponseAsync(messages, options, cancellationToken);
             yield return new ChatResponseUpdate(ChatRole.Assistant, [new TextContent(response.Text), new UsageContent(response.Usage!)]);
-        }
-
-        public object? GetService(Type serviceType, object? serviceKey = null) => null;
-
-        public void Dispose()
-        {
         }
     }
 

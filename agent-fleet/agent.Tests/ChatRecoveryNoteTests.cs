@@ -4,26 +4,23 @@ namespace AgentFleet.Tests;
 
 public sealed class ChatRecoveryNoteTests : ContextTestBase
 {
-    private sealed class CaptureClient : IChatClient
+    private sealed class CaptureClient : ChatClientStub
     {
         public IReadOnlyList<ChatMessage>? Input { get; private set; }
 
-        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+        public override Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
         {
             Input = messages.ToArray();
             return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "ok")));
         }
 
-        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
+        public override async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
             [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             Input = messages.ToArray();
             yield return new ChatResponseUpdate(ChatRole.Assistant, "ok");
             await Task.CompletedTask;
         }
-
-        public object? GetService(Type serviceType, object? serviceKey = null) => null;
-        public void Dispose() { }
     }
 
     [Theory]

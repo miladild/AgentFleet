@@ -28,26 +28,6 @@ public sealed class ReadBudgetInvokerTests : ContextTestBase
     }
 
     /// <summary>Makes the scripted tool calls one per request, then answers.</summary>
-    private sealed class ScriptedModel(params string[] tools) : IChatClient
-    {
-        public int Requests { get; private set; }
-
-        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
-        {
-            int round = Requests++;
-            ChatMessage reply = round < tools.Length
-                ? new ChatMessage(ChatRole.Assistant, [new FunctionCallContent($"call-{round}", tools[round], new Dictionary<string, object?> { ["path"] = $"src/f{round}.ts" })])
-                : new ChatMessage(ChatRole.Assistant, "done");
-            return Task.FromResult(new ChatResponse(reply));
-        }
-
-        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public object? GetService(Type serviceType, object? serviceKey = null) => null;
-
-        public void Dispose() { }
-    }
 
     private async Task<(List<string> Ran, List<string> Results, StepToolActivity Activity)> RunRoundAsync(HarnessOptions? harness, bool repair, params string[] calls)
     {
@@ -55,7 +35,9 @@ public sealed class ReadBudgetInvokerTests : ContextTestBase
         AITool[] real = new[] { "read_file", "edit_file" }
             .Select(name => (AITool)AIFunctionFactory.Create(string (string path) => { ran.Add(name); return "ok"; }, name, "A tool."))
             .ToArray();
-        var model = new ScriptedModel(calls);
+        var model = new ScriptedToolCallModel(round => round < calls.Length
+            ? new FunctionCallContent($"call-{round}", calls[round], new Dictionary<string, object?> { ["path"] = $"src/f{round}.ts" })
+            : null);
         IChatClient client = new ChatClientBuilder(model).UseFunctionInvocation(null, options =>
         {
             options.IncludeDetailedErrors = true;

@@ -21,27 +21,6 @@ public sealed class EditMissGuardTests : IDisposable
         new(id, "edit_file", new Dictionary<string, object?> { ["path"] = path, ["oldText"] = oldText, ["newText"] = newText });
 
     // A model that makes the scripted calls one per request, then says it is done.
-    private sealed class ScriptedModel(IReadOnlyList<FunctionCallContent> script) : IChatClient
-    {
-        private int _next;
-
-        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
-        {
-            ChatMessage reply = _next < script.Count
-                ? new ChatMessage(ChatRole.Assistant, [script[_next++]])
-                : new ChatMessage(ChatRole.Assistant, "done");
-            return Task.FromResult(new ChatResponse(reply));
-        }
-
-        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public object? GetService(Type serviceType, object? serviceKey = null) => null;
-
-        public void Dispose()
-        {
-        }
-    }
 
     // The same wiring Program.cs gives the plan runner: the guard looks at every finished call, the hub edit tool does the work.
     private static async Task<string[]> RunAsync(IReadOnlyList<FunctionCallContent> script)
@@ -49,7 +28,7 @@ public sealed class EditMissGuardTests : IDisposable
         AITool edit = AIFunctionFactory.Create(
             (string path, string oldText, string newText) => HubFileSystemTools.EditFileAsync(path, oldText, newText, null, default),
             "edit_file", "Edits a file.");
-        IChatClient client = new ChatClientBuilder(new ScriptedModel(script))
+        IChatClient client = new ChatClientBuilder(ScriptedToolCallModel.Script(script))
             .UseFunctionInvocation(null, options =>
             {
                 options.MaximumIterationsPerRequest = script.Count + 2;

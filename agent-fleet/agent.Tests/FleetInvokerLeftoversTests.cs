@@ -24,26 +24,6 @@ public sealed class FleetInvokerLeftoversTests : ContextTestBase
     }
 
     // Calls one tool with the arguments of each scripted call in turn, then answers.
-    private sealed class ToolCallingModel(string tool, params Dictionary<string, object?>[] calls) : IChatClient
-    {
-        private int _requests;
-
-        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
-        {
-            int round = _requests++;
-            ChatMessage reply = round < calls.Length
-                ? new ChatMessage(ChatRole.Assistant, [new FunctionCallContent($"call-{round}", tool, calls[round])])
-                : new ChatMessage(ChatRole.Assistant, "done");
-            return Task.FromResult(new ChatResponse(reply));
-        }
-
-        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public object? GetService(Type serviceType, object? serviceKey = null) => null;
-
-        public void Dispose() { }
-    }
 
     private static string Repository(string folder)
     {
@@ -89,7 +69,7 @@ public sealed class FleetInvokerLeftoversTests : ContextTestBase
             return "Exit code: 0";
         }, "run_command", "Runs a command.");
 
-        var model = new ToolCallingModel("run_command", new Dictionary<string, object?> { ["command"] = "npm test" },
+        var model = ScriptedToolCallModel.Calling("run_command", new Dictionary<string, object?> { ["command"] = "npm test" },
             new Dictionary<string, object?> { ["command"] = "echo hello" });
         IChatClient client = new ChatClientBuilder(model).UseFunctionInvocation(null, options =>
         {

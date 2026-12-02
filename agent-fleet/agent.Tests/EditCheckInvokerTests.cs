@@ -36,28 +36,8 @@ public sealed class EditCheckInvokerTests : ContextTestBase
         return new FleetFunctionInvoker(Journal, NullLogger.Instance, new FleetPlanCallPolicy(PlanModeOff(), plans, new SwappableNameSet(PlanGate.BuiltInReadOnlyTools), tools, 25));
     }
 
-    private sealed class ScriptedModel(int editRounds) : IChatClient
-    {
-        public int Requests { get; private set; }
 
-        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
-        {
-            int round = Requests++;
-            ChatMessage reply = round < editRounds
-                ? new ChatMessage(ChatRole.Assistant, [new FunctionCallContent($"call-{round}", "edit_file", new Dictionary<string, object?> { ["path"] = $"file-{round}.ts" })])
-                : new ChatMessage(ChatRole.Assistant, "done");
-            return Task.FromResult(new ChatResponse(reply));
-        }
-
-        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public object? GetService(Type serviceType, object? serviceKey = null) => null;
-
-        public void Dispose() { }
-    }
-
-    private async Task RunRunnerRoundAsync(FleetFunctionInvoker invoker, ScriptedModel model, AITool tool)
+    private async Task RunRunnerRoundAsync(FleetFunctionInvoker invoker, ScriptedToolCallModel model, AITool tool)
     {
         IChatClient client = new ChatClientBuilder(model).UseFunctionInvocation(null, o =>
         {
@@ -103,7 +83,7 @@ public sealed class EditCheckInvokerTests : ContextTestBase
     {
         EditCheckGate gate = NewGate(Passing);
         var calls = new List<string>();
-        var model = new ScriptedModel(editRounds: 2);
+        var model = ScriptedToolCallModel.EditFiles(2);
 
         using (EditCheckContext.Push(gate))
         {
@@ -120,7 +100,7 @@ public sealed class EditCheckInvokerTests : ContextTestBase
     {
         EditCheckGate gate = NewGate(Failing);
         var calls = new List<string>();
-        var model = new ScriptedModel(editRounds: 2);
+        var model = ScriptedToolCallModel.EditFiles(2);
 
         using (EditCheckContext.Push(gate))
         {
@@ -137,7 +117,7 @@ public sealed class EditCheckInvokerTests : ContextTestBase
     {
         EditCheckGate gate = NewGate(Passing);
         var calls = new List<string>();
-        var model = new ScriptedModel(editRounds: 2);
+        var model = ScriptedToolCallModel.EditFiles(2);
 
         await RunRunnerRoundAsync(NewInvoker(), model, ProbeTool(gate, calls));
 

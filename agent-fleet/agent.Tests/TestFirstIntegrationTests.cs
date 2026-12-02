@@ -68,18 +68,15 @@ public sealed class TestFirstIntegrationTests : PlanTestBase
         Assert.Equal(FleetStepAgent.Nudge, client.LastMessage);
     }
 
-    private sealed class TextOnlyClient : IChatClient
+    private sealed class TextOnlyClient : ChatClientStub
     {
         public int Calls { get; private set; }
         public string? LastMessage { get; private set; }
-        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+        public override Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
         {
             Calls++;
             LastMessage = messages.Last().Text;
             return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "Wrote the tests.")));
         }
-        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public object? GetService(Type serviceType, object? serviceKey = null) => null;
-        public void Dispose() { }
     }
 }

@@ -132,14 +132,14 @@ public sealed class HotReloadTests : IDisposable
         Assert.Equal(3, factory.InferenceCalls);
     }
 
-    private sealed class Named(string text) : IChatClient
+    private sealed class Named(string text) : ChatClientStub
     {
         public bool Disposed { get; private set; }
 
-        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
+        public override Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
             Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, text)));
 
-        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+        public override async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
             IEnumerable<ChatMessage> messages,
             ChatOptions? options = null,
             [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
@@ -148,9 +148,7 @@ public sealed class HotReloadTests : IDisposable
             await Task.CompletedTask;
         }
 
-        public object? GetService(Type serviceType, object? serviceKey = null) => null;
-
-        public void Dispose() => Disposed = true;
+        public override void Dispose() => Disposed = true;
     }
 
     [Fact]

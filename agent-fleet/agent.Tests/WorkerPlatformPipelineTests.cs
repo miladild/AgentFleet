@@ -78,7 +78,7 @@ public sealed class WorkerPlatformPipelineTests
         }
     }
 
-    private sealed class RecordingClient : IChatClient
+    private sealed class RecordingClient : ChatClientStub
     {
         internal sealed record Request(string Instructions, string? Platform, string? Tier);
         public List<Request> Requests { get; } = [];
@@ -88,22 +88,19 @@ public sealed class WorkerPlatformPipelineTests
             WorkerWorkspaceContext.Current?.Platform,
             options?.AdditionalProperties?.TryGetValue(FleetRoutingChatClient.RunnerTierKey, out object? tier) == true ? tier?.ToString() : null));
 
-        public async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+        public override async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
         {
             await Task.Yield();
             Record(messages, options);
             return new ChatResponse(new ChatMessage(ChatRole.Assistant, "Done."));
         }
 
-        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
+        public override async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
             [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             await Task.Yield();
             Record(messages, options);
             yield return new ChatResponseUpdate(ChatRole.Assistant, "Done.");
         }
-
-        public object? GetService(Type serviceType, object? serviceKey = null) => null;
-        public void Dispose() { }
     }
 }

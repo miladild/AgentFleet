@@ -136,23 +136,14 @@ public sealed class ToolRegistryTests : IDisposable
         Assert.True(ContextTools.ShouldOffer("read_file", hasContext: false, planModeOn: false, fromPlanRunner: false, "hey"));
     }
 
-    private sealed class CapturingClient : IChatClient
+    private sealed class CapturingClient : ChatClientStub
     {
         public ChatOptions? Seen { get; private set; }
 
-        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+        public override Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
         {
             Seen = options;
             return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "ok")));
-        }
-
-        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public object? GetService(Type serviceType, object? serviceKey = null) => null;
-
-        public void Dispose()
-        {
         }
     }
 

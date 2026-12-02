@@ -7,17 +7,17 @@ public sealed partial class VisionModeTests
 {
     // ---- Routing ----
 
-    private sealed class RecordingClient : IChatClient
+    private sealed class RecordingClient : ChatClientStub
     {
         public List<IReadOnlyList<ChatMessage>> Calls { get; } = [];
 
-        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+        public override Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
         {
             Calls.Add(messages.ToList());
             return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "hello")));
         }
 
-        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+        public override async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
             IEnumerable<ChatMessage> messages,
             ChatOptions? options = null,
             [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
@@ -25,12 +25,6 @@ public sealed partial class VisionModeTests
             Calls.Add(messages.ToList());
             yield return new ChatResponseUpdate(ChatRole.Assistant, "hello");
             await Task.CompletedTask;
-        }
-
-        public object? GetService(Type serviceType, object? serviceKey = null) => null;
-
-        public void Dispose()
-        {
         }
     }
 

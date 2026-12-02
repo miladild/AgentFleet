@@ -12,14 +12,14 @@ public sealed class ToolCallRescueStreamingTests
     private static readonly ChatMessage[] Question = [new(ChatRole.User, "hello")];
 
     // Yields its updates one at a time and records each pull, so a test can see when the wrapper asks for the next one.
-    private sealed class ScriptedClient(params ChatResponseUpdate[] updates) : IChatClient
+    private sealed class ScriptedClient(params ChatResponseUpdate[] updates) : ChatClientStub
     {
         public List<string> Events { get; } = [];
 
-        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
+        public override Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
-        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
+        public override async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
             [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             foreach (ChatResponseUpdate update in updates)
@@ -29,12 +29,6 @@ public sealed class ToolCallRescueStreamingTests
             }
 
             Events.Add("model:end");
-        }
-
-        public object? GetService(Type serviceType, object? serviceKey = null) => null;
-
-        public void Dispose()
-        {
         }
     }
 

@@ -84,26 +84,17 @@ public sealed class ToolLoopGuardTests
         Assert.Equal(noProgress, ToolLoopGuard.IsNoProgress(result));
 
     // A model that answers every request with the same call until it has made `calls` of them, then says it is done.
-    private sealed class RepeatingModel(Func<int, FunctionCallContent> call, int calls) : IChatClient
+    private sealed class RepeatingModel(Func<int, FunctionCallContent> call, int calls) : ChatClientStub
     {
         public int Requests { get; private set; }
 
-        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+        public override Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
         {
             Requests++;
             ChatMessage reply = Requests <= calls
                 ? new ChatMessage(ChatRole.Assistant, [call(Requests)])
                 : new ChatMessage(ChatRole.Assistant, "I gave up.");
             return Task.FromResult(new ChatResponse(reply));
-        }
-
-        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public object? GetService(Type serviceType, object? serviceKey = null) => null;
-
-        public void Dispose()
-        {
         }
     }
 

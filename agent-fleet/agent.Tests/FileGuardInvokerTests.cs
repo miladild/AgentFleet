@@ -32,26 +32,6 @@ public sealed class FileGuardInvokerTests : ContextTestBase
     }
 
     /// <summary>Calls one tool with the arguments of each scripted call in turn, then answers.</summary>
-    private sealed class ScriptedModel(string tool, params Dictionary<string, object?>[] calls) : IChatClient
-    {
-        public int Requests { get; private set; }
-
-        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
-        {
-            int round = Requests++;
-            ChatMessage reply = round < calls.Length
-                ? new ChatMessage(ChatRole.Assistant, [new FunctionCallContent($"call-{round}", tool, calls[round])])
-                : new ChatMessage(ChatRole.Assistant, "done");
-            return Task.FromResult(new ChatResponse(reply));
-        }
-
-        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public object? GetService(Type serviceType, object? serviceKey = null) => null;
-
-        public void Dispose() { }
-    }
 
     private async Task<(List<string> Ran, List<string> Results, int Requests)> RunRoundAsync(HarnessOptions? harness, string tool, string argument, params string[] values)
     {
@@ -60,7 +40,7 @@ public sealed class FileGuardInvokerTests : ContextTestBase
         AITool real = tool == "run_command"
             ? AIFunctionFactory.Create(string (string command) => { ran.Add(command); return "ok"; }, tool, "A tool.")
             : AIFunctionFactory.Create(string (string path) => { ran.Add(path); return "ok"; }, tool, "A tool.");
-        var model = new ScriptedModel(tool, values.Select(value => new Dictionary<string, object?> { [argument] = value }).ToArray());
+        var model = ScriptedToolCallModel.Calling(tool, values.Select(value => new Dictionary<string, object?> { [argument] = value }).ToArray());
         IChatClient client = new ChatClientBuilder(model).UseFunctionInvocation(null, options =>
         {
             options.IncludeDetailedErrors = true;

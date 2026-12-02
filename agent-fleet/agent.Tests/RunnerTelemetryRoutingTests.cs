@@ -27,11 +27,11 @@ public sealed class RunnerTelemetryRoutingTests : ContextTestBase
     private sealed record Call(string Text, string[] Keys, Activity? Span);
 
     // The inner model: records what each call carried and the span it ran under, and can hold a call open.
-    private sealed class RecordingModel(Func<string, CancellationToken, Task>? hold = null) : IChatClient
+    private sealed class RecordingModel(Func<string, CancellationToken, Task>? hold = null) : ChatClientStub
     {
         public List<Call> Calls { get; } = [];
 
-        public async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
+        public override async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
             CancellationToken cancellationToken = default)
         {
             string text = string.Concat(messages.Select(message => message.Text));
@@ -48,14 +48,11 @@ public sealed class RunnerTelemetryRoutingTests : ContextTestBase
             return new ChatResponse(new ChatMessage(ChatRole.Assistant, "ok"));
         }
 
-        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
+        public override async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
             [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             yield return new ChatResponseUpdate(ChatRole.Assistant, [new TextContent((await GetResponseAsync(messages, options, cancellationToken)).Text)]);
         }
-
-        public object? GetService(Type serviceType, object? serviceKey = null) => null;
-        public void Dispose() { }
     }
 
     private sealed class ModelInfo : HttpMessageHandler

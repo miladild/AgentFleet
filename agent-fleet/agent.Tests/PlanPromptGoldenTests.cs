@@ -95,18 +95,14 @@ public sealed class PlanPromptGoldenTests
 
     internal sealed record Message(string Role, string Text);
     internal sealed record Request(Message[] Messages, string? Instructions);
-    internal sealed class RecordingClient : IChatClient
+    internal sealed class RecordingClient : ChatClientStub
     {
         public List<Request> Requests { get; } = [];
-        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
+        public override Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
             CancellationToken cancellationToken = default)
         {
             Requests.Add(new Request(messages.Select(message => new Message(message.Role.Value, message.Text ?? "")).ToArray(), options?.Instructions));
             return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "Done.")));
         }
-        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages,
-            ChatOptions? options = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public object? GetService(Type serviceType, object? serviceKey = null) => null;
-        public void Dispose() { }
     }
 }

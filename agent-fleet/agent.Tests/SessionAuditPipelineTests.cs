@@ -19,7 +19,7 @@ namespace AgentFleet.Tests;
 
 public sealed class SessionAuditPipelineTests : ContextTestBase
 {
-    private sealed class ScriptedModel(bool crashOnThirdRequest) : IChatClient
+    private sealed class ScriptedModel(bool crashOnThirdRequest) : ChatClientStub
     {
         private readonly List<IReadOnlyList<ChatMessage>> _inputs = [];
         private int _requests;
@@ -29,7 +29,7 @@ public sealed class SessionAuditPipelineTests : ContextTestBase
             get { lock (_inputs) return _inputs.ToArray(); }
         }
 
-        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+        public override Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
         {
             ChatMessage[] input = messages.ToArray();
             int request = Record(input);
@@ -48,7 +48,7 @@ public sealed class SessionAuditPipelineTests : ContextTestBase
             return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "finished")));
         }
 
-        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
+        public override async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
             [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             ChatMessage[] input = messages.ToArray();
@@ -77,9 +77,6 @@ public sealed class SessionAuditPipelineTests : ContextTestBase
             lock (_inputs) _inputs.Add(input);
             return Interlocked.Increment(ref _requests);
         }
-
-        public object? GetService(Type serviceType, object? serviceKey = null) => null;
-        public void Dispose() { }
     }
 
     private async Task<(IHost Host, ScriptedModel Model, int[] Invocations)> BuildHost(bool crashOnThirdRequest, bool registerSessionStore, bool recoveryNoteEnabled = false)

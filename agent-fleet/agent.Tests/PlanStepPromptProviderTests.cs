@@ -153,12 +153,12 @@ public sealed class PlanStepPromptProviderTests
         _ => new PlanContinuationContextProvider()
     };
 
-    private sealed class SessionInspectingClient(bool failFirst) : IChatClient
+    private sealed class SessionInspectingClient(bool failFirst) : ChatClientStub
     {
         public Func<string> State { get; set; } = () => "";
         public List<string> States { get; } = [];
         public List<ChatMessage[]> Requests { get; } = [];
-        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
+        public override Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
             CancellationToken cancellationToken = default)
         {
             States.Add(State());
@@ -166,9 +166,5 @@ public sealed class PlanStepPromptProviderTests
             if (failFirst && Requests.Count == 1) throw new InvalidOperationException("Synthetic model failure.");
             return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "Done.")));
         }
-        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages,
-            ChatOptions? options = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public object? GetService(Type serviceType, object? serviceKey = null) => null;
-        public void Dispose() { }
     }
 }
