@@ -27,14 +27,14 @@ public sealed partial class WeeklyFitProbeTests : IDisposable
         WeeklyFitRegressionView stillOpen = weekly.Status().Nodes.Single().Regression!;
         Assert.Equal(firstSince, stillOpen.Since);
         Assert.Contains("from 24576 to 16384", stillOpen.Summary);
-        Assert.Equal(FleetSetupService.Warn, weekly.Check()!.Status);
+        Assert.Equal(SetupCheckStatus.Warn, weekly.Check()!.Status);
 
         clock.UtcNow = clock.UtcNow.AddDays(7);
         _api.Behaviour = _ => (1.0, 100);
         await RunWeeklyAsync(weekly, fit);
         Assert.Single(sender.Notices);
         Assert.Null(weekly.Status().Nodes.Single().Regression);
-        Assert.Equal(FleetSetupService.Ok, weekly.Check()!.Status);
+        Assert.Equal(SetupCheckStatus.Ok, weekly.Check()!.Status);
 
         clock.UtcNow = clock.UtcNow.AddDays(7);
         _api.Behaviour = context => (1.0, context == 32768 ? 50 : 100);

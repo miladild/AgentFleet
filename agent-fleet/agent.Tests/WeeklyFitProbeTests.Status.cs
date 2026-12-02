@@ -58,7 +58,7 @@ public sealed partial class WeeklyFitProbeTests : IDisposable
 
         SetupCheck check = Weekly(Fit(), Clock(SundayAt(2, 30))).Check()!;
 
-        Assert.Equal(FleetSetupService.Info, check.Status);
+        Assert.Equal(SetupCheckStatus.Info, check.Status);
         Assert.Equal("Weekly fit measurement", check.Title);
         Assert.Equal("No weekly measurement has run yet.", check.Detail);
     }
@@ -72,7 +72,7 @@ public sealed partial class WeeklyFitProbeTests : IDisposable
             [new WeeklyFitNodeStatus("worker-a", "model-x", since, new WeeklyFitRegressionView(since, "the recommended context went from 32768 to 24576"))],
             since);
 
-        Assert.Equal(FleetSetupService.Warn, check.Status);
+        Assert.Equal(SetupCheckStatus.Warn, check.Status);
         Assert.Equal(
             "worker-a (model-x): the recommended context went from 32768 to 24576. Speed only, not coding skill.",
             check.Detail);
@@ -83,7 +83,7 @@ public sealed partial class WeeklyFitProbeTests : IDisposable
     {
         SetupCheck check = WeeklyFitCheck.Build([new WeeklyFitNodeStatus("worker-a", "model-x", null, null)], SundayAt(2, 30));
 
-        Assert.Equal(FleetSetupService.Ok, check.Status);
+        Assert.Equal(SetupCheckStatus.Ok, check.Status);
         Assert.Equal("No regression in the last weekly measurement (2026-10-18 UTC).", check.Detail);
     }
 

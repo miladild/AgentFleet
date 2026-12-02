@@ -43,7 +43,7 @@ public sealed partial class VisionModeTests
 
         SetupCheck check = FleetSetupService.NodeCheck(vision, TurnedOff("vision"), false, FleetSetupService.Hub(Array.Empty<string>()));
 
-        Assert.Equal(FleetSetupService.Info, check.Status);
+        Assert.Equal(SetupCheckStatus.Info, check.Status);
         Assert.Contains("turned off", check.Title);
     }
 }

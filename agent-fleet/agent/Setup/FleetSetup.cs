@@ -12,11 +12,6 @@ internal sealed partial class FleetSetupService(
     SandboxHolder sandbox,
     FleetSetupModelSources modelSources)
 {
-    public const string Ok = "ok";
-    public const string Warn = "warn";
-    public const string Fail = "fail";
-    public const string Info = "info";
-
     public async Task<SetupReport> BuildAsync(
         IReadOnlyList<McpServerStatus> mcpStatuses,
         IReadOnlyList<string> backendUrls,

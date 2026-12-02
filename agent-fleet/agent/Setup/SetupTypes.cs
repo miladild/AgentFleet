@@ -1,20 +1,9 @@
-
 namespace AgentFleet;
 
-internal sealed record SetupAction(string Kind, string Label, string? Url = null, string? Model = null, string? Tab = null);
-
-internal sealed record SetupCheck(
-    string Id,
-    string Area,
-    string Status,
-    string Title,
-    string Detail,
-    string? Fix = null,
-    string? Command = null,
-    SetupAction? Action = null);
-
+/// <summary>What the hub is reachable as: its name, its operating system, its addresses and the backend URLs on the local network.</summary>
 internal sealed record HubInfo(string Hostname, string OsFamily, IReadOnlyList<string> Addresses, bool BackendOnLan, IReadOnlyList<string> BackendUrls);
 
+/// <summary>The whole setup checklist as the web UI receives it: first-run state, readiness, hardware, suggestions and the checks.</summary>
 internal sealed record SetupReport(
     bool FirstRun,
     bool Ready,

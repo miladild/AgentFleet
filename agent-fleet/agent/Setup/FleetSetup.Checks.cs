@@ -16,7 +16,7 @@ internal sealed partial class FleetSetupService
 
     private static SetupCheck? DiskCheck(HardwareInfo hardware) =>
         hardware.FreeDiskGb is { } free && free < 15
-            ? new SetupCheck("disk", "machines", free < 5 ? Fail : Warn,
+            ? new SetupCheck("disk", "machines", free < 5 ? SetupCheckStatus.Fail : SetupCheckStatus.Warn,
                 $"Only {free:0.#} GB free where Ollama keeps models",
                 $"Models are several gigabytes each and are stored in {hardware.ModelsFolder}.",
                 "Free up space on that drive, or move Ollama's models elsewhere by setting OLLAMA_MODELS to a folder on a bigger drive and restarting Ollama.")
@@ -26,11 +26,11 @@ internal sealed partial class FleetSetupService
     {
         if (up)
         {
-            return new SetupCheck("ollama", "machines", Ok, $"Ollama {version} is running on this computer".Replace("  ", " "),
+            return new SetupCheck("ollama", "machines", SetupCheckStatus.Ok, $"Ollama {version} is running on this computer".Replace("  ", " "),
                 "It runs the models. The fleet talks to it on port 11434.");
         }
 
-        string status = anyLocal ? Fail : Info;
+        string status = anyLocal ? SetupCheckStatus.Fail : SetupCheckStatus.Info;
         if (OllamaInstalled())
         {
             string how = osFamily switch
@@ -67,13 +67,13 @@ internal sealed partial class FleetSetupService
         string where = IsLocal(node.OpenAiEndpoint) ? "this computer" : node.OpenAiEndpoint.Host;
         if (snapshot.TurnedOff)
         {
-            return new SetupCheck($"node:{node.Name}", "machines", Info, $"{node.Name}: vision machine turned off",
+            return new SetupCheck($"node:{node.Name}", "machines", SetupCheckStatus.Info, $"{node.Name}: vision machine turned off",
                 "It is not contacted and takes no graphics memory. Images are answered with a note saying so until it is turned on.");
         }
 
         if (snapshot.Ready)
         {
-            return new SetupCheck($"node:{node.Name}", "machines", Ok, $"{node.Name}: {node.Model} is ready",
+            return new SetupCheck($"node:{node.Name}", "machines", SetupCheckStatus.Ok, $"{node.Name}: {node.Model} is ready",
                 $"On {where}.");
         }
 
@@ -96,7 +96,7 @@ internal sealed partial class FleetSetupService
     }
 
     private static SetupCheck RestingAfterFailureCheck(FleetNodeDefinition node, NodeHealthSnapshot snapshot, string where) =>
-        new SetupCheck($"node:{node.Name}", "machines", Warn, $"{node.Name}: resting after a failed request",
+        new SetupCheck($"node:{node.Name}", "machines", SetupCheckStatus.Warn, $"{node.Name}: resting after a failed request",
             snapshot.Failure == "slow"
                 ? $"A request to {node.Model} on {where} took longer than the time limit, so the fleet uses the fallback machine for ten minutes. " +
                   "Usually the model does not fit in that machine's graphics memory with the context it needed."
@@ -106,7 +106,7 @@ internal sealed partial class FleetSetupService
     private static SetupCheck ModelMissingCheck(FleetNodeDefinition node, string where)
     {
         double? size = ModelAdvisor.DownloadGb(node.Model);
-        return new SetupCheck($"node:{node.Name}", "machines", Fail, $"{node.Name}: {node.Model} is not downloaded yet",
+        return new SetupCheck($"node:{node.Name}", "machines", SetupCheckStatus.Fail, $"{node.Name}: {node.Model} is not downloaded yet",
             $"Ollama answers on {where}, but this model is not there yet{(size is { } gb ? $" (about {gb:0.#} GB)" : string.Empty)}.",
             "Download it here, or pick a model that is already installed under Machines.",
             $"ollama pull {node.Model}",
@@ -114,14 +114,14 @@ internal sealed partial class FleetSetupService
     }
 
     private static SetupCheck LocalNotAnsweringCheck(FleetNodeDefinition node, bool localOllamaUp) =>
-        new SetupCheck($"node:{node.Name}", "machines", Fail, $"{node.Name}: Ollama on this computer is not answering",
+        new SetupCheck($"node:{node.Name}", "machines", SetupCheckStatus.Fail, $"{node.Name}: Ollama on this computer is not answering",
             localOllamaUp ? $"Ollama runs, but not at {node.OpenAiEndpoint}." : "See the Ollama item above.",
             localOllamaUp ? "Check the address under Machines: it is normally http://127.0.0.1:11434/v1." : null);
 
     private static SetupCheck UnreachableCheck(FleetNodeDefinition node, NodeHealthSnapshot snapshot, HubInfo hub, string where)
     {
         string hubAddress = hub.Addresses.FirstOrDefault() ?? "<this computer's address>";
-        return new SetupCheck($"node:{node.Name}", "machines", Fail, $"{node.Name}: cannot reach {where}",
+        return new SetupCheck($"node:{node.Name}", "machines", SetupCheckStatus.Fail, $"{node.Name}: cannot reach {where}",
             $"Nothing answered at {node.OpenAiEndpoint.Host}:{node.OpenAiEndpoint.Port} ({snapshot.Failure}). The computer may be off or asleep, " +
             "Ollama may not be listening on the network, or its firewall may not let this computer in.",
             $"On {where}: install Ollama, then run the worker setup from Agent Fleet's scripts folder, with this computer's address. " +
@@ -146,12 +146,12 @@ internal sealed partial class FleetSetupService
         string wanted = Tagged(config.TriageModel);
         if (installed.Any(model => Tagged(model) == wanted))
         {
-            return new SetupCheck("triage", "machines", Ok, $"Routing model {config.TriageModel} is ready",
+            return new SetupCheck("triage", "machines", SetupCheckStatus.Ok, $"Routing model {config.TriageModel} is ready",
                 $"It picks a machine for each message, on {fallback.Name}.");
         }
 
         double? size = ModelAdvisor.DownloadGb(config.TriageModel);
-        return new SetupCheck("triage", "machines", Fail, $"Routing model {config.TriageModel} is not downloaded",
+        return new SetupCheck("triage", "machines", SetupCheckStatus.Fail, $"Routing model {config.TriageModel} is not downloaded",
             $"With more than one machine, a small model on {fallback.Name} picks which one answers each message. Until it is there, everything goes to {fallback.Name}" +
             (size is { } gb ? $". It is about {gb:0.#} GB." : "."),
             "Download it, or pick another small model under Routing.",
@@ -166,21 +166,21 @@ internal sealed partial class FleetSetupService
         switch (options.Mode)
         {
             case SandboxMode.Off:
-                return new SetupCheck("sandbox", "sandbox", Info, "The code sandbox is off",
+                return new SetupCheck("sandbox", "sandbox", SetupCheckStatus.Info, "The code sandbox is off",
                     "run_sandboxed_code, which runs snippets in a throwaway Docker container, is not offered. Everything else works.",
                     "Optional: install Docker here, or use Docker on another machine over SSH.", Action: setUp with { Label = "Set it up" });
             case SandboxMode.Local:
                 SandboxProbe probe = await SandboxSetup.ProbeLocalDockerAsync(cancellationToken);
                 return probe.Ok
-                    ? new SetupCheck("sandbox", "sandbox", Ok, $"Code sandbox: Docker {probe.Detail} on this computer",
+                    ? new SetupCheck("sandbox", "sandbox", SetupCheckStatus.Ok, $"Code sandbox: Docker {probe.Detail} on this computer",
                         "Snippets run in a locked-down, throwaway container.", Action: setUp)
-                    : new SetupCheck("sandbox", "sandbox", Warn, "Code sandbox: Docker is not ready", probe.Detail, probe.Hint, Action: setUp);
+                    : new SetupCheck("sandbox", "sandbox", SetupCheckStatus.Warn, "Code sandbox: Docker is not ready", probe.Detail, probe.Hint, Action: setUp);
             default:
                 return options.HostKey is null
-                    ? new SetupCheck("sandbox", "sandbox", Warn, $"Code sandbox: Docker on {options.Host} over SSH",
+                    ? new SetupCheck("sandbox", "sandbox", SetupCheckStatus.Warn, $"Code sandbox: Docker on {options.Host} over SSH",
                         "The fleet does not know that machine's identity yet, so it cannot tell it apart from an impostor.",
                         "Open Sandbox settings and press Test, then Save: the fleet remembers the machine's key and refuses a different one.", Action: setUp)
-                    : new SetupCheck("sandbox", "sandbox", Ok, $"Code sandbox: Docker on {options.Host} over SSH",
+                    : new SetupCheck("sandbox", "sandbox", SetupCheckStatus.Ok, $"Code sandbox: Docker on {options.Host} over SSH",
                         $"As {options.User}, with a key. The machine's identity is remembered.", Action: setUp);
         }
     }
@@ -222,25 +222,25 @@ internal sealed partial class FleetSetupService
             .ToHashSet(StringComparer.Ordinal);
 
     private static SetupCheck GitMissingCheck(string os) =>
-        new("git", "tools", Warn, "git is not installed",
+        new("git", "tools", SetupCheckStatus.Warn, "git is not installed",
             "The run_git_command tool needs it.",
             "Install git, then restart the fleet so it sees it.",
             os switch { "windows" => "winget install Git.Git", "macos" => "xcode-select --install", _ => "sudo apt install git" });
 
     private static SetupCheck NodeMissingCheck(string os) =>
-        new("npx", "tools", Fail, "Node.js is not on the backend's PATH",
+        new("npx", "tools", SetupCheckStatus.Fail, "Node.js is not on the backend's PATH",
             "An MCP server you added starts with npx, which comes with Node.js.",
             "Install Node.js 20 or newer (https://nodejs.org). If it is installed, the backend's account cannot see it: restart the fleet after installing.",
             os == "windows" ? "winget install OpenJS.NodeJS.LTS" : null);
 
     private static SetupCheck UvMissingCheck(string os) =>
-        new("uvx", "tools", Fail, "uv is not installed",
+        new("uvx", "tools", SetupCheckStatus.Fail, "uv is not installed",
             "An MCP server you added starts with uvx, which comes with uv (a Python tool runner).",
             "Install uv, then restart the fleet so it sees it.",
             os == "windows" ? "winget install astral-sh.uv" : "curl -LsSf https://astral.sh/uv/install.sh | sh");
 
     private static SetupCheck DockerMissingCheck() =>
-        new("docker-mcp", "tools", Fail, "Docker is not installed",
+        new("docker-mcp", "tools", SetupCheckStatus.Fail, "Docker is not installed",
             "An MCP server you added starts with docker.", "Install Docker Desktop (Windows, macOS) or Docker Engine (Linux).");
 
     private static IEnumerable<SetupCheck> McpChecks(IReadOnlyList<McpServerStatus> statuses)
@@ -248,7 +248,7 @@ internal sealed partial class FleetSetupService
         foreach (McpServerStatus status in statuses.Where(status => status.Enabled && !status.Connected))
         {
             string firstLine = (status.Error ?? "It did not start.").Split('\n')[0];
-            yield return new SetupCheck($"mcp:{status.Name}", "tools", Fail, $"Tool server {status.Name} did not start",
+            yield return new SetupCheck($"mcp:{status.Name}", "tools", SetupCheckStatus.Fail, $"Tool server {status.Name} did not start",
                 firstLine.Length > 300 ? firstLine[..300] + "..." : firstLine,
                 "Open Tools to see everything it printed, fix it or turn it off.",
                 Action: new SetupAction("tab", "Tools", Tab: "tools"));
@@ -257,9 +257,9 @@ internal sealed partial class FleetSetupService
 
     private static SetupCheck NetworkCheck(HubInfo hub) =>
         hub.BackendOnLan
-            ? new SetupCheck("network", "network", Warn, "Other computers on your network can use the fleet",
+            ? new SetupCheck("network", "network", SetupCheckStatus.Warn, "Other computers on your network can use the fleet",
                 "The backend answers on the network. There is no login: anyone who can reach it can read and change files and run commands on this computer through its tools.",
                 "Keep this only on a network you trust, or reinstall without -ListenOnLan so it answers this computer only. See docs/security.md.")
-            : new SetupCheck("network", "network", Ok, "Only this computer can use the fleet",
+            : new SetupCheck("network", "network", SetupCheckStatus.Ok, "Only this computer can use the fleet",
                 "The backend answers on localhost only. Your other machines do not need to reach it: it reaches them.");
 }

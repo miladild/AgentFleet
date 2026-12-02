@@ -11,13 +11,13 @@ internal static class WeeklyFitCheck
             .ToArray();
         if (regressed.Length > 0)
         {
-            return new SetupCheck("weekly-fit", "machines", FleetSetupService.Warn, "Weekly fit measurement", string.Join(" ", regressed));
+            return new SetupCheck("weekly-fit", "machines", SetupCheckStatus.Warn, "Weekly fit measurement", string.Join(" ", regressed));
         }
 
         return lastRunUtc is { } last
-            ? new SetupCheck("weekly-fit", "machines", FleetSetupService.Ok, "Weekly fit measurement",
+            ? new SetupCheck("weekly-fit", "machines", SetupCheckStatus.Ok, "Weekly fit measurement",
                 $"No regression in the last weekly measurement ({last:yyyy-MM-dd} UTC).")
-            : new SetupCheck("weekly-fit", "machines", FleetSetupService.Info, "Weekly fit measurement",
+            : new SetupCheck("weekly-fit", "machines", SetupCheckStatus.Info, "Weekly fit measurement",
                 "No weekly measurement has run yet.");
     }
 }

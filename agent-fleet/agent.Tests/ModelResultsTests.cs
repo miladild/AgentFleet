@@ -14,7 +14,7 @@ public sealed class ModelResultsTests : IDisposable
             Results(4, 1), Results(4, 4));
 
         Assert.Empty(found);
-        Assert.Equal(FleetSetupService.Ok, ModelResults.Check(found, [], Now).Status);
+        Assert.Equal(SetupCheckStatus.Ok, ModelResults.Check(found, [], Now).Status);
     }
 
     [Fact]
@@ -27,7 +27,7 @@ public sealed class ModelResultsTests : IDisposable
         Assert.Equal("node-a.example.test", regression.Node);
         Assert.Equal("model-a", regression.Model);
         SetupCheck check = ModelResults.Check(found, [], Now);
-        Assert.Equal(FleetSetupService.Fail, check.Status);
+        Assert.Equal(SetupCheckStatus.Fail, check.Status);
         Assert.Equal("Model results", check.Title);
         Assert.Contains("4 of 5 last week, 1 of 6 this week on model-a", check.Detail);
     }
@@ -39,7 +39,7 @@ public sealed class ModelResultsTests : IDisposable
             Results(6, 3), Results(5, 4));
 
         SetupCheck check = ModelResults.Check(found, ["node-a.example.test (model-a)"], Now);
-        Assert.Equal(FleetSetupService.Warn, check.Status);
+        Assert.Equal(SetupCheckStatus.Warn, check.Status);
         Assert.Contains("Stale fit measurements: node-a.example.test (model-a)", check.Detail);
     }
 

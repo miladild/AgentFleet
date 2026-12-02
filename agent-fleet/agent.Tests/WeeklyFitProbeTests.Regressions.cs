@@ -17,7 +17,7 @@ public sealed partial class WeeklyFitProbeTests : IDisposable
         Assert.Equal("complete", first.State);
         Assert.Empty(sender.Notices);
         Assert.Null(weekly.Status().Nodes.Single().Regression);
-        Assert.Equal(FleetSetupService.Ok, weekly.Check()!.Status);
+        Assert.Equal(SetupCheckStatus.Ok, weekly.Check()!.Status);
     }
 
     [Fact]
@@ -44,7 +44,7 @@ public sealed partial class WeeklyFitProbeTests : IDisposable
         Assert.NotNull(node.LastMeasuredUtc);
         Assert.Contains("from 32768 to 24576", node.Regression!.Summary);
         SetupCheck check = weekly.Check()!;
-        Assert.Equal(FleetSetupService.Warn, check.Status);
+        Assert.Equal(SetupCheckStatus.Warn, check.Status);
         Assert.Contains("worker-a (model-x)", check.Detail);
         Assert.Contains("Speed only, not coding skill.", check.Detail);
     }

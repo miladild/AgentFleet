@@ -56,9 +56,9 @@ internal static class ModelResults
         IReadOnlyList<string> staleMeasurements,
         DateTimeOffset nowUtc)
     {
-        string status = regressions.Count > 0 ? FleetSetupService.Fail
-            : staleMeasurements.Count > 0 ? FleetSetupService.Warn
-            : FleetSetupService.Ok;
+        string status = regressions.Count > 0 ? SetupCheckStatus.Fail
+            : staleMeasurements.Count > 0 ? SetupCheckStatus.Warn
+            : SetupCheckStatus.Ok;
         var details = regressions.Select(Describe).ToList();
         if (staleMeasurements.Count > 0)
         {
