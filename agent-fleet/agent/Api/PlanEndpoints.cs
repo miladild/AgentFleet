@@ -3,13 +3,15 @@ namespace AgentFleet;
 /// <summary>Plans: reading them, approving, steering a run and taking a plan written outside the fleet.</summary>
 internal static partial class PlanEndpoints
 {
-    public static void Map(WebApplication app, FleetPlanStore planStore, PlanRunner planRunner, PlanTools planTools, FleetOptions fleetOptions, FleetConfigStore fleetConfigStore, FleetContextStore contextStore, FleetContextJournal contextJournal)
+    public static void Map(WebApplication app, PlanEndpointServices services)
     {
+        FleetPlanStore planStore = services.PlanStore;
+        PlanRunner planRunner = services.PlanRunner;
         MapReadRoutes(app, planStore);
-        MapMachineRoutes(app, planStore, fleetOptions);
+        MapMachineRoutes(app, planStore, services.Options);
         MapExportRoutes(app, planStore);
         MapApprovalRoutes(app, planStore, planRunner);
-        MapSubmitRoute(app, new PlanSubmitServices(planStore, planTools, fleetConfigStore, contextStore, contextJournal));
+        MapSubmitRoute(app, services.Submission);
         MapStopRoute(app, planStore, planRunner);
     }
 

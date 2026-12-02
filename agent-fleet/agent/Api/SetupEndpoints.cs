@@ -3,8 +3,10 @@ namespace AgentFleet;
 /// <summary>The setup checklist in the web UI: model downloads and starting Ollama.</summary>
 internal static class SetupEndpoints
 {
-    public static void Map(WebApplication app, FleetSetupService setupService, ModelPullService modelPulls, FleetToolRegistry toolRegistry, FleetHealthMonitor healthMonitor, FleetOptions fleetOptions)
+    public static void Map(WebApplication app, SetupEndpointServices services)
     {
+        FleetSetupService setupService = services.SetupService;
+        FleetToolRegistry toolRegistry = services.ToolRegistry;
         IReadOnlyList<string> BackendUrls() =>
             app.Services.GetRequiredService<Microsoft.AspNetCore.Hosting.Server.IServer>()
                 .Features.Get<Microsoft.AspNetCore.Hosting.Server.Features.IServerAddressesFeature>()?.Addresses.ToList() ?? [];
@@ -14,8 +16,12 @@ internal static class SetupEndpoints
 
         app.MapGet("/api/setup/hub", () => Results.Json(FleetSetupService.Hub(BackendUrls())));
 
-        MapModelPullRoutes(app, modelPulls, fleetOptions);
+        MapModelPullRoutes(app, services.ModelPulls, services.Options);
+        MapStartOllamaRoute(app, setupService, services.HealthMonitor);
+    }
 
+    private static void MapStartOllamaRoute(WebApplication app, FleetSetupService setupService, FleetHealthMonitor healthMonitor)
+    {
         app.MapPost("/api/setup/start-ollama", async (CancellationToken cancellationToken) =>
         {
             // A service runs in its own session and account: a program it opens would not be the user's Ollama.

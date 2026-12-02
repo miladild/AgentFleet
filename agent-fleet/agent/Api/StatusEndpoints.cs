@@ -3,11 +3,11 @@ namespace AgentFleet;
 /// <summary>Health, the fleet and plan modes, machine status and the log tail.</summary>
 internal static class StatusEndpoints
 {
-    public static void Map(WebApplication app, FleetHealthMonitor healthMonitor, FleetOptions fleetOptions, FleetModeService modeService, FleetPlanModeService planModeService, FleetActivityLog activityLog)
+    public static void Map(WebApplication app, StatusEndpointServices services)
     {
-        MapHealth(app, healthMonitor, fleetOptions);
-        MapModes(app, modeService, planModeService);
-        MapFleetStatus(app, healthMonitor, fleetOptions, modeService, planModeService, activityLog);
+        MapHealth(app, services.HealthMonitor, services.Options);
+        MapModes(app, services.ModeService, services.PlanModeService);
+        MapFleetStatus(app, services);
         MapLogTail(app);
     }
 
@@ -67,8 +67,14 @@ internal static class StatusEndpoints
         });
     }
 
-    private static void MapFleetStatus(WebApplication app, FleetHealthMonitor healthMonitor, FleetOptions fleetOptions, FleetModeService modeService, FleetPlanModeService planModeService, FleetActivityLog activityLog)
+    private static void MapFleetStatus(WebApplication app, StatusEndpointServices services)
     {
+        FleetHealthMonitor healthMonitor = services.HealthMonitor;
+        FleetOptions fleetOptions = services.Options;
+        FleetModeService modeService = services.ModeService;
+        FleetPlanModeService planModeService = services.PlanModeService;
+        FleetActivityLog activityLog = services.ActivityLog;
+
         app.MapGet("/api/fleet-status", async (CancellationToken cancellationToken) =>
         {
             IReadOnlyList<NodeHealthSnapshot> nodes = await healthMonitor.GetAllAsync(cancellationToken);

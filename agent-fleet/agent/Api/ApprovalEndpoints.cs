@@ -13,8 +13,8 @@ internal static class ApprovalEndpoints
             contextId = item.ContextId,
             tool = item.Tool,
             arguments = item.Arguments,
-            requestedAtUtc = item.RequestedAtUtc,
-            expiresAtUtc = item.ExpiresAtUtc,
+            requestedAtUtc = item.Window.RequestedAtUtc,
+            expiresAtUtc = item.Window.ExpiresAtUtc,
             secondsLeft = item.SecondsLeft(DateTimeOffset.UtcNow)
         })));
 

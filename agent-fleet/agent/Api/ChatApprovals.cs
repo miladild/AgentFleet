@@ -19,11 +19,10 @@ internal sealed record PendingApproval(
     string ContextId,
     string Tool,
     string Arguments,
-    DateTimeOffset RequestedAtUtc,
-    DateTimeOffset ExpiresAtUtc)
+    ApprovalWindow Window)
 {
     /// <summary>Whole seconds left before the call is refused, never negative.</summary>
-    public int SecondsLeft(DateTimeOffset now) => Math.Max(0, (int)(ExpiresAtUtc - now).TotalSeconds);
+    public int SecondsLeft(DateTimeOffset now) => Math.Max(0, (int)(Window.ExpiresAtUtc - now).TotalSeconds);
 }
 
 /// <summary>
@@ -71,8 +70,7 @@ internal sealed class ChatApprovals
             contextId,
             tool,
             Shorten(argumentsJson),
-            now,
-            now + lifetime);
+            new ApprovalWindow(now, now + lifetime));
         var entry = new Entry(item, _time.GetTimestamp() + (long)(lifetime.TotalSeconds * _time.TimestampFrequency));
 
         // The timer is set before the call is listed, so every call the list shows can time out.
@@ -116,9 +114,9 @@ internal sealed class ChatApprovals
             return _pending.Values
                 .Select(entry => entry.Item with
                 {
-                    ExpiresAtUtc = now + _time.GetElapsedTime(timestamp, entry.Deadline)
+                    Window = entry.Item.Window with { ExpiresAtUtc = now + _time.GetElapsedTime(timestamp, entry.Deadline) }
                 })
-                .OrderBy(item => item.RequestedAtUtc)
+                .OrderBy(item => item.Window.RequestedAtUtc)
                 .ThenBy(item => item.Id, StringComparer.Ordinal)
                 .ToList();
         }

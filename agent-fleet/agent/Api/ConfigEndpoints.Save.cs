@@ -6,7 +6,7 @@ internal static partial class ConfigEndpoints
     private static void MapSaveRoutes(WebApplication app, Dependencies dependencies)
     {
         MapSaveConfigRoute(app, dependencies);
-        MapNodeContextRoute(app, dependencies.Store, dependencies.Router);
+        MapNodeContextRoute(app, dependencies.Source.Store, dependencies.Router);
     }
 
     // Saves the whole config from the Config panel and applies it: tools and MCP servers first, then machines and the triage model.
@@ -16,7 +16,7 @@ internal static partial class ConfigEndpoints
 
     private static async Task<IResult> SaveConfigAsync(Dependencies dependencies, FleetConfigUpdateRequest request, CancellationToken cancellationToken)
     {
-        FleetConfigStore fleetConfigStore = dependencies.Store;
+        FleetConfigStore fleetConfigStore = dependencies.Source.Store;
         ToolSurface surface = dependencies.Tools;
         try
         {
@@ -44,7 +44,7 @@ internal static partial class ConfigEndpoints
                 LogMachineReload(dependencies.LoggerFactory, saved);
             }
 
-            return Results.Json(SavedConfigPayload(saved, version, machinesChanged, dependencies.DefaultContextLength, surface));
+            return Results.Json(SavedConfigPayload(saved, version, machinesChanged, dependencies.Source.DefaultContextLength, surface));
         }
         catch (InvalidOperationException exception)
         {

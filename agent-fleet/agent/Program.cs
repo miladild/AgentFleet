@@ -204,11 +204,13 @@ var planRunner = new PlanRunner(
 planStore.Approved += planRunner.Enqueue;
 app.StartFleetPlanRunner(planRunner);
 
-app.MapFleetStatusEndpoints(healthMonitor, fleetOptions, modeService, planModeService, activityLog);
-app.MapFleetConfigEndpoints(fleetConfigStore, fleetOptions, defaultContextLength, toolRegistry, toolDescriptions,
-    builtInTools, sandbox, router, loggerFactory);
-app.MapFleetPlanEndpoints(planStore, planRunner, planTools, fleetOptions, fleetConfigStore, contextStore, contextJournal);
-app.MapFleetChatEndpoints(chatApprovals, contextStore, planStore, fleetConfigStore, builtInTools, sandbox, toolRegistry);
+app.MapFleetStatusEndpoints(new StatusEndpointServices(healthMonitor, fleetOptions, modeService, planModeService, activityLog));
+var toolSurface = new ConfigEndpoints.ToolSurface(toolRegistry, toolDescriptions, builtInTools, sandbox);
+app.MapFleetConfigEndpoints(new ConfigEndpoints.Dependencies(
+    new FleetConfigSource(fleetConfigStore, fleetOptions, defaultContextLength), toolSurface, router, loggerFactory));
+app.MapFleetPlanEndpoints(new PlanEndpointServices(planStore, planRunner, fleetOptions,
+    new PlanSubmitServices(planStore, planTools, fleetConfigStore, contextStore, contextJournal)));
+app.MapFleetChatEndpoints(new ChatEndpointServices(chatApprovals, contextStore, planStore, fleetConfigStore, toolSurface));
 
 // ---- Setup: the web UI's checklist, and the fixes it can make itself --------------------------------------
 // Downloading models, starting Ollama, and setting up the code sandbox (including over SSH) from the browser,
@@ -240,9 +242,11 @@ var setupService = new FleetSetupService(fleetConfigStore,
 // Benchmark batches imported by hand (see BenchResults.cs). They sit in the same lab folder as the fit history.
 BenchResultStore benchResults = new(fitProbeService.LabDirectory);
 
-app.MapFleetLabAndSetupEndpoints(fitProbeService, weeklyFitProbe, planStore, benchResults, setupService, modelPulls,
-    toolRegistry, healthMonitor, fleetOptions);
-app.MapFleetOllamaAndSandboxEndpoints(ollamaUpdates, fleetConfigStore, sandbox, sandboxLogger, builder.Configuration);
+app.MapFleetLabAndSetupEndpoints(
+    new LabEndpointServices(fitProbeService, weeklyFitProbe, planStore, benchResults),
+    new SetupEndpointServices(setupService, modelPulls, toolRegistry, healthMonitor, fleetOptions));
+app.MapFleetOllamaAndSandboxEndpoints(ollamaUpdates,
+    new SandboxEndpointServices(fleetConfigStore, sandbox, sandboxLogger, builder.Configuration));
 app.MapFleetAgentEndpoint(instrumentedFleetAgent);
 
 await app.RunAsync();

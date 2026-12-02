@@ -2,14 +2,6 @@ namespace AgentFleet;
 
 internal static partial class PlanEndpoints
 {
-    /// <summary>What a submitted plan is reviewed, stored and recorded with.</summary>
-    private sealed record PlanSubmitServices(
-        FleetPlanStore PlanStore,
-        PlanTools PlanTools,
-        FleetConfigStore ConfigStore,
-        FleetContextStore ContextStore,
-        FleetContextJournal ContextJournal);
-
     /// <summary>The chat a submitted plan is recorded under, with the wording it is handed out with.</summary>
     private sealed record PlanSubmission(string ContextId, string Title, string Goal, string Source)
     {

@@ -7,43 +7,34 @@ namespace AgentFleet;
 /// <summary>The HTTP endpoints of the fleet backend. Each group keeps the order the endpoints were always mapped in.</summary>
 internal static class FleetEndpointMapping
 {
-    public static void MapFleetStatusEndpoints(this WebApplication app, FleetHealthMonitor healthMonitor, FleetOptions fleetOptions,
-        FleetModeService modeService, FleetPlanModeService planModeService, FleetActivityLog activityLog) =>
-        StatusEndpoints.Map(app, healthMonitor, fleetOptions, modeService, planModeService, activityLog);
+    public static void MapFleetStatusEndpoints(this WebApplication app, StatusEndpointServices services) =>
+        StatusEndpoints.Map(app, services);
 
-    public static void MapFleetConfigEndpoints(this WebApplication app, FleetConfigStore fleetConfigStore, FleetOptions fleetOptions,
-        int defaultContextLength, FleetToolRegistry toolRegistry, Dictionary<string, string> toolDescriptions,
-        (string Name, AITool Tool)[] builtInTools, SandboxHolder sandbox, ReloadableRouter router, ILoggerFactory loggerFactory) =>
-        ConfigEndpoints.Map(app, new ConfigEndpoints.Dependencies(fleetConfigStore, fleetOptions, defaultContextLength,
-            new ConfigEndpoints.ToolSurface(toolRegistry, toolDescriptions, builtInTools, sandbox), router, loggerFactory));
+    public static void MapFleetConfigEndpoints(this WebApplication app, ConfigEndpoints.Dependencies dependencies) =>
+        ConfigEndpoints.Map(app, dependencies);
 
-    public static void MapFleetPlanEndpoints(this WebApplication app, FleetPlanStore planStore, PlanRunner planRunner, PlanTools planTools,
-        FleetOptions fleetOptions, FleetConfigStore fleetConfigStore, FleetContextStore contextStore, FleetContextJournal contextJournal) =>
-        PlanEndpoints.Map(app, planStore, planRunner, planTools, fleetOptions, fleetConfigStore, contextStore, contextJournal);
+    public static void MapFleetPlanEndpoints(this WebApplication app, PlanEndpointServices services) =>
+        PlanEndpoints.Map(app, services);
 
     /// <summary>The endpoints the chat uses: approvals, sessions and tools.</summary>
-    public static void MapFleetChatEndpoints(this WebApplication app, ChatApprovals chatApprovals, FleetContextStore contextStore,
-        FleetPlanStore planStore, FleetConfigStore fleetConfigStore, (string Name, AITool Tool)[] builtInTools, SandboxHolder sandbox,
-        FleetToolRegistry toolRegistry)
+    public static void MapFleetChatEndpoints(this WebApplication app, ChatEndpointServices services)
     {
-        ApprovalEndpoints.Map(app, chatApprovals);
-        SessionEndpoints.Map(app, contextStore, planStore, fleetConfigStore);
-        ToolEndpoints.Map(app, builtInTools, sandbox, toolRegistry, fleetConfigStore);
+        ApprovalEndpoints.Map(app, services.Approvals);
+        SessionEndpoints.Map(app, services.ContextStore, services.PlanStore, services.ConfigStore);
+        ToolEndpoints.Map(app, services.Tools.BuiltInTools, services.Tools.Sandbox, services.Tools.Registry, services.ConfigStore);
     }
 
-    public static void MapFleetLabAndSetupEndpoints(this WebApplication app, FitProbeService fitProbeService,
-        WeeklyFitProbeService weeklyFitProbe, FleetPlanStore planStore, BenchResultStore benchResults, FleetSetupService setupService,
-        ModelPullService modelPulls, FleetToolRegistry toolRegistry, FleetHealthMonitor healthMonitor, FleetOptions fleetOptions)
+    public static void MapFleetLabAndSetupEndpoints(this WebApplication app, LabEndpointServices lab, SetupEndpointServices setup)
     {
-        LabEndpoints.Map(app, fitProbeService, weeklyFitProbe, planStore, benchResults);
-        SetupEndpoints.Map(app, setupService, modelPulls, toolRegistry, healthMonitor, fleetOptions);
+        LabEndpoints.Map(app, lab.FitProbes, lab.WeeklyFitProbe, lab.PlanStore, lab.BenchResults);
+        SetupEndpoints.Map(app, setup);
     }
 
     public static void MapFleetOllamaAndSandboxEndpoints(this WebApplication app, OllamaUpdateService ollamaUpdates,
-        FleetConfigStore fleetConfigStore, SandboxHolder sandbox, Microsoft.Extensions.Logging.ILogger sandboxLogger, IConfiguration configuration)
+        SandboxEndpointServices services)
     {
         OllamaUpdateEndpoints.Map(app, ollamaUpdates);
-        SandboxEndpoints.Map(app, fleetConfigStore, sandbox, sandboxLogger, configuration);
+        SandboxEndpoints.Map(app, services.ConfigStore, services.Sandbox, services.SandboxLogger, services.Configuration);
     }
 
     public static void MapFleetAgentEndpoint(this WebApplication app, AIAgent agent) =>

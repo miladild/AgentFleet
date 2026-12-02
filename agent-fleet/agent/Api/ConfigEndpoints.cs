@@ -10,13 +10,12 @@ internal static partial class ConfigEndpoints
         (string Name, AITool Tool)[] BuiltInTools, SandboxHolder Sandbox);
 
     /// <summary>What the configuration endpoints are built from, handed in once by the host.</summary>
-    internal sealed record Dependencies(FleetConfigStore Store, FleetOptions Options, int DefaultContextLength, ToolSurface Tools,
-        ReloadableRouter Router, ILoggerFactory LoggerFactory);
+    internal sealed record Dependencies(FleetConfigSource Source, ToolSurface Tools, ReloadableRouter Router, ILoggerFactory LoggerFactory);
 
     public static void Map(WebApplication app, Dependencies dependencies)
     {
         MapReadRoutes(app, dependencies);
-        MapCheckRoutes(app, dependencies.Options, dependencies.LoggerFactory);
+        MapCheckRoutes(app, dependencies.Source.Options, dependencies.LoggerFactory);
         MapSaveRoutes(app, dependencies);
     }
 
@@ -24,13 +23,13 @@ internal static partial class ConfigEndpoints
     private static void MapReadRoutes(WebApplication app, Dependencies dependencies)
     {
         MapFleetConfigRoute(app, dependencies);
-        MapFleetToolsRoute(app, dependencies.Store, dependencies.Tools.Registry);
+        MapFleetToolsRoute(app, dependencies.Source.Store, dependencies.Tools.Registry);
     }
 
     private static void MapFleetConfigRoute(WebApplication app, Dependencies dependencies)
     {
-        FleetConfigStore fleetConfigStore = dependencies.Store;
-        int defaultContextLength = dependencies.DefaultContextLength;
+        FleetConfigStore fleetConfigStore = dependencies.Source.Store;
+        int defaultContextLength = dependencies.Source.DefaultContextLength;
         ToolSurface surface = dependencies.Tools;
         FleetToolRegistry toolRegistry = surface.Registry;
 
