@@ -4,7 +4,7 @@ import { watchChatApprovals } from "./chatApprovals";
 import { readRound } from "./chatRoundStream";
 import { showToolResult } from "./chatRender";
 import { type WireMessage } from "./fleetLink";
-import { toAGUITool } from "./languageModelProvider";
+import { fleetRunRequest } from "./aguiRequest";
 import { type ToolCallState, clip, randomId } from "./text";
 
 // The tool loop of one @fleet turn. Each round posts the conversation to the fleet and reads its streamed answer (see
@@ -59,17 +59,16 @@ export async function runToolRounds(run: TurnRun): Promise<RoundsEnd> {
 }
 
 function roundRequestBody(run: TurnRun, runId: string) {
-  return {
+  return fleetRunRequest({
     threadId: run.threadId,
     runId,
-    tools: run.clientTools.map(toAGUITool),
+    tools: run.clientTools,
     // buildEditorContext already carries this path for @fleet. Avoid duplicating it in a system-context block.
     context: [],
     // "/plan" earlier in this chat: plan mode for this chat only, whatever the web UI's switch says.
     forwardedProps: run.planMode ? { fleetSurface: "vscode", fleetPlanMode: true } : { fleetSurface: "vscode" },
-    state: {},
     messages: run.messages,
-  };
+  });
 }
 
 // Posts one round. Returns the reply's stream, or null after the failure has been written to the chat.

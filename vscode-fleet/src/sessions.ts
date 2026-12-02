@@ -2,7 +2,7 @@ import * as vscode from "vscode";
 import {
 type WireMessage
 } from "./fleetLink";
-import { backendFetch, sessionsUrl } from "./backend";
+import { backendFetch, backendJson, sessionsUrl } from "./backend";
 import { isHyphenatedGuid } from "./approvalPrompts";
 
 export function deriveTitle(messages: readonly WireMessage[]): string {
@@ -94,9 +94,9 @@ export interface SessionSummary {
 // The saved transcript of a fleet conversation, or null when it cannot be read (deleted, or no backend).
 export async function loadTranscript(contextId: string): Promise<unknown | null> {
   try {
-    const res = await backendFetch(`${sessionsUrl()}/${contextId}`);
+    const res = await backendJson(`${sessionsUrl()}/${contextId}`);
     if (!res.ok) return null;
-    return ((await res.json()) as { messages?: unknown }).messages ?? null;
+    return ((res.data as { messages?: unknown }).messages) ?? null;
   } catch {
     return null;
   }

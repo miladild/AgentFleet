@@ -42,6 +42,20 @@ export async function backendFetch(url: string, init: RequestInit = {}, timeoutM
   }
 }
 
+/**
+ * Calls the backend with backendFetch and reads its JSON body. A failed status is returned without reading the body,
+ * and the data is typed unknown so each caller checks what it receives and decides what a failure means.
+ */
+export async function backendJson(
+  url: string,
+  init?: RequestInit,
+  timeoutMs?: number,
+): Promise<{ ok: true; data: unknown } | { ok: false; status: number }> {
+  const response = await backendFetch(url, init, timeoutMs);
+  if (!response.ok) return { ok: false, status: response.status };
+  return { ok: true, data: await response.json() };
+}
+
 export function backendBase(): string {
   const configured = vscode.workspace.getConfiguration("agentFleet").get<string>("backendUrl", DEFAULT_BACKEND);
   return (configured || DEFAULT_BACKEND).trim().replace(/\/+$/, "");

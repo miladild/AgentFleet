@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { LONG_TIMEOUT_MS, backendBase, backendFetch, plansUrl } from "./backend";
+import { LONG_TIMEOUT_MS, backendBase, backendFetch, backendJson, plansUrl } from "./backend";
 
 export const PLAN_MARKER = /\[plan:([0-9a-f]{32})\]/;
 
@@ -43,9 +43,9 @@ export interface PlanSummaryWire {
 
 // The backend's plan list. Throws when the backend answers with an error.
 export async function fetchPlanList(): Promise<PlanSummaryWire[]> {
-  const res = await backendFetch(plansUrl());
+  const res = await backendJson(plansUrl());
   if (!res.ok) throw new Error(`Fleet backend returned HTTP ${res.status}.`);
-  return (await res.json()) as PlanSummaryWire[];
+  return res.data as PlanSummaryWire[];
 }
 
 // The plan that matters now: one running, then one waiting to start, one waiting for approval, one blocked,

@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { backendFetch, fleetToolsUrl } from "./backend";
+import { backendJson, fleetToolsUrl } from "./backend";
 import { canonicalJson } from "./text";
 
 interface FleetMcpTool {
@@ -10,9 +10,9 @@ interface FleetMcpTool {
 
 export async function loadFleetMcpTools(): Promise<FleetMcpTool[]> {
   try {
-    const response = await backendFetch(fleetToolsUrl());
+    const response = await backendJson(fleetToolsUrl());
     if (!response.ok) return [];
-    const body = (await response.json()) as { tools?: unknown };
+    const body = response.data as { tools?: unknown };
     if (!Array.isArray(body.tools)) return [];
     return body.tools.filter(
       (tool): tool is FleetMcpTool =>

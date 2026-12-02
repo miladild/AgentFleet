@@ -8,18 +8,13 @@ import { type PickerRouting, pickerMessageId, routePickerRequest, workspaceConte
 import { type ReplyState, streamReply } from "./languageModelReply";
 import { CONTEXT_MIME, contextIdFromRequestMessages, stableMessageIds } from "./sessions";
 import { clip, errorText } from "./text";
+import { fleetRunRequest } from "./aguiRequest";
 
 // The fleet as a chat model named Fleet Router: VS Code sends a chat request here, and the fleet's streamed answer and
 // tool calls come back as VS Code's own response parts (see languageModelReply.ts). Tools that VS Code runs are handed
 // back to it to run.
 
-export function toAGUITool(tool: Pick<vscode.LanguageModelChatTool, "name" | "description" | "inputSchema">) {
-  return {
-    name: tool.name,
-    description: tool.description,
-    parameters: tool.inputSchema ?? { type: "object", properties: {} },
-  };
-}
+export { toAGUITool } from "./aguiRequest";
 
 const fleetChatModel: vscode.LanguageModelChatInformation = {
   id: "fleet-router",
@@ -108,17 +103,16 @@ async function postChatRequest(
   signal: AbortSignal,
 ): Promise<ReplyBody> {
   const response = await postToFleet(
-    {
+    fleetRunRequest({
       threadId: routing.threadId,
       runId: randomUUID(),
-      tools: tools.map(toAGUITool),
+      tools,
       context: workspaceContext(backendUrl(), vscode.workspace.workspaceFolders?.map((folder) => folder.uri) ?? []),
       // "journal": this chat joined a conversation; record it without replacing that conversation's
       // transcript with VS Code's (the backend hands the model the conversation's latest turns instead).
       forwardedProps: routing.journalOnly ? { fleetSurface: "vscode-model", fleetTranscript: "journal" } : { fleetSurface: "vscode-model" },
-      state: {},
       messages,
-    },
+    }),
     signal,
   );
 

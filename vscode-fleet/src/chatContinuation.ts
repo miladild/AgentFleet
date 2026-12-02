@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { backendFetch, sessionsUrl } from "./backend";
+import { backendJson, sessionsUrl } from "./backend";
 import { describeSession } from "./fleetLink";
 import { type SessionSummary, isContextId } from "./sessions";
 
@@ -74,9 +74,9 @@ async function continueChat(): Promise<void> {
 // The fleet's saved chats that can be continued. Undefined after the failure has been shown.
 async function listFleetChats(): Promise<SessionSummary[] | undefined> {
   try {
-    const res = await backendFetch(sessionsUrl());
+    const res = await backendJson(sessionsUrl());
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return ((await res.json()) as SessionSummary[]).filter((session) => isContextId(session.id));
+    return (res.data as SessionSummary[]).filter((session) => isContextId(session.id));
   } catch (error) {
     void vscode.window.showErrorMessage(`Could not list the fleet's chats at ${sessionsUrl()}: ${error}`);
     return undefined;
