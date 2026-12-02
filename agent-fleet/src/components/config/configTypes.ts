@@ -5,6 +5,7 @@ import type { CommandToolConfig,CommandToolStatus } from "../tools/commandToolMo
 import type { WeeklyProbeConfig } from "../setup/weeklyPresentation";
 import type { LiveNode } from "@/wire/live";
 
+/** One machine in the fleet configuration, as the config page reads it and saves it back. */
 export type FleetConfigNode = {
   name: string;
   url: string;
@@ -38,6 +39,7 @@ type WorkerWorkspaceConfig = {
   port: number;
 };
 
+/** The whole fleet configuration that the config page loads, edits and saves. */
 export type FleetConfigData = {
   version: string;
   defaultContextLength: number;
@@ -56,8 +58,11 @@ export type FleetConfigData = {
 /** A machine's up/down status: the fields of a fleet machine that the machine card reads (see the wire module). */
 export type NodeStatus = Pick<LiveNode, "name" | "ready" | "reachable" | "listsModels" | "answers" | "reason">;
 
+/** Thumbs up and down counts that the chat has recorded for one machine's answers. */
 export type FeedbackCount = { node: string; up: number; down: number };
 
+/** A model name and its size, as a machine reports them in its model list. */
 export type FetchedModel = { name: string; sizeBytes: number };
 
+/** The sections of the config dialog, one per tab. */
 export type Tab = "setup" | "machines" | "tools" | "sandbox" | "routing" | "history" | "models";

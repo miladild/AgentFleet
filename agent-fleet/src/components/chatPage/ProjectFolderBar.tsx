@@ -5,7 +5,7 @@ import { setProjectFolder, useProjectFolder } from "./projectFolder";
 import { sendJson } from "../shared/apiClient";
 
 /**
- * "Working on: C:\projects\shop". Every message then carries that folder as context, so "run the tests" or "where
+ * "Working on: <project folder>". Every message then carries that folder as context, so "run the tests" or "where
  * is login handled?" work without typing the path. The assistant can also set it when you name a project in chat.
  */
 export function ProjectFolderBar() {

@@ -4,12 +4,16 @@ import type { SessionSummary } from "@/wire/session";
 /** A saved conversation in the sessions list (see the wire module). */
 export type { SessionSummary };
 
+/** The agent handle that the chat hook returns, typed from the library so it follows the library's version. */
 export type ChatAgent = ReturnType<typeof useAgent>["agent"];
 
+/** A plan that is live for a chat session, with the fields the session list needs to link to it. */
 export type PlanLink = { planId: string; title: string; status: string };
 
+/** The local storage key that remembers which saved chat is open, so a page reload can resume it. */
 export const ACTIVE_SESSION_KEY = "fleet-active-session";
 const RESUME_WITHIN_MS = 12 * 60 * 60 * 1000;
+/** How long the chat waits after the last change before it saves the session, so typing does not save on every key. */
 export const AUTOSAVE_DEBOUNCE_MS = 800;
 
 const TITLE_LENGTH = 42;
@@ -39,6 +43,7 @@ export function deriveTitle(messages: readonly unknown[]): string {
   return text.length > TITLE_LENGTH ? `${text.slice(0, TITLE_LENGTH).trimEnd()}…` : text;
 }
 
+/** Formats a timestamp as a short age such as "now", "5m", "3h" or "2d", so the session list stays compact. */
 export function relativeTime(iso: string, now: number = Date.now()): string {
   const mins = Math.floor((now - new Date(iso).getTime()) / 60000);
   if (mins < 1) return "now";
@@ -53,6 +58,7 @@ export function isStaleSession(updatedAtUtc: string | undefined, now: number): b
   return updatedAtUtc ? now - Date.parse(updatedAtUtc) > RESUME_WITHIN_MS : false;
 }
 
+/** Keeps the sessions whose title contains the search text, ignoring case; a blank search keeps them all. */
 export function filterSessions(sessions: SessionSummary[], search: string): SessionSummary[] {
   const query = search.trim().toLowerCase();
   return query ? sessions.filter((s) => s.title.toLowerCase().includes(query)) : sessions;

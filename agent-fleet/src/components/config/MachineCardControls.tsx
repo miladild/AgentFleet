@@ -3,11 +3,13 @@ import type { FeedbackCount, FleetConfigNode, NodeStatus } from "./configTypes";
 import { NODE_ROLES } from "./configConstants";
 import { machineDotClass, machineDotTitle } from "./machineCardModel";
 
+/** The coloured dot on a machine card, toned from the machine's live status; its title says why. */
 export function MachineStatusDot({ status }: { status: NodeStatus | undefined }) {
   const tone = statusTone(status);
   return <span className={`w-2 h-2 rounded-full shrink-0 ${machineDotClass(tone)}`} title={machineDotTitle(status, tone)} />;
 }
 
+/** The name, role and model fields of a machine card; the name is kept in lower case to match the fleet's name rule. */
 export function MachineNameFields({ node, onChange }: { node: FleetConfigNode; onChange: (node: FleetConfigNode) => void }) {
   return (
     <>
@@ -36,6 +38,7 @@ export function MachineNameFields({ node, onChange }: { node: FleetConfigNode; o
   );
 }
 
+/** Shows a machine's thumbs up and down counts, and nothing until it has feedback. */
 export function FeedbackBadge({ feedback }: { feedback: FeedbackCount | undefined }) {
   if (!feedback || feedback.up + feedback.down === 0) return null;
   return (
@@ -45,6 +48,7 @@ export function FeedbackBadge({ feedback }: { feedback: FeedbackCount | undefine
   );
 }
 
+/** The radio that makes a machine the fallback; it is disabled for a vision machine, which cannot take that role. */
 export function FallbackToggle({ node, onMakeFallback }: { node: FleetConfigNode; onMakeFallback: () => void }) {
   return (
     <label
@@ -57,6 +61,7 @@ export function FallbackToggle({ node, onMakeFallback }: { node: FleetConfigNode
   );
 }
 
+/** Opens or closes the edit section of a machine card. */
 export function EditToggle({ open, onToggle }: { open: boolean; onToggle: () => void }) {
   return (
     <button type="button" onClick={onToggle} className="text-[11px] text-sky-400 hover:underline">
@@ -65,6 +70,7 @@ export function EditToggle({ open, onToggle }: { open: boolean; onToggle: () => 
   );
 }
 
+/** Removes a machine from the fleet; it is disabled when the caller says the fleet must keep this machine, such as when it is the last one. */
 export function RemoveMachineButton({ node, canRemove, onRemove }: { node: FleetConfigNode; canRemove: boolean; onRemove: () => void }) {
   return (
     <button
