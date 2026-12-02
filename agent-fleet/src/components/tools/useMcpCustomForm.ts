@@ -1,12 +1,13 @@
 "use client";
 
+import { BACKEND_UNREACHABLE } from "@/components/shared/messages";
 import { useState, type Dispatch, type SetStateAction } from "react";
 import { sendJson } from "../shared/apiClient";
 import type { CatalogEntry, McpServerConfig } from "./mcpCatalog";
 import { validateMcpForm } from "./mcpFormModel";
-import { EMPTY_FORM, formToServer, serverToForm, type Form, type TestResult, type ToolConfig } from "./toolsForm";
+import { EMPTY_FORM, formToServer, serverToForm, type McpServerForm, type McpTestResult, type ToolConfig } from "./toolsForm";
 
-type Inputs = {
+type McpCustomFormInputs = {
   servers: Record<string, McpServerConfig>;
   tools: Record<string, ToolConfig>;
   onSave: (servers: Record<string, McpServerConfig>, tools: Record<string, ToolConfig>) => Promise<boolean>;
@@ -16,9 +17,9 @@ type Inputs = {
 };
 
 /** The custom server form: filling it from a catalog entry or an existing server, testing it, and saving it. */
-export function useMcpCustomForm({ servers, tools, onSave, setProblem, setExpanded, openCustomTab }: Inputs) {
-  const [form, setForm] = useState<Form>(EMPTY_FORM);
-  const [test, setTest] = useState<TestResult | null>(null);
+export function useMcpCustomForm({ servers, tools, onSave, setProblem, setExpanded, openCustomTab }: McpCustomFormInputs) {
+  const [form, setForm] = useState<McpServerForm>(EMPTY_FORM);
+  const [test, setTest] = useState<McpTestResult | null>(null);
   const [testing, setTesting] = useState(false);
 
   function pick(entry: CatalogEntry) {
@@ -51,7 +52,7 @@ export function useMcpCustomForm({ servers, tools, onSave, setProblem, setExpand
       const data = await res.json();
       setTest(res.ok ? data : { ok: false, tools: [], error: data.error ?? `HTTP ${res.status}` });
     } catch {
-      setTest({ ok: false, tools: [], error: "Could not reach the backend." });
+      setTest({ ok: false, tools: [], error: BACKEND_UNREACHABLE });
     } finally {
       setTesting(false);
     }

@@ -1,5 +1,6 @@
 import type { Plan, PlanRunEvent } from "../plan/PlanCard";
 import { failureLine } from "./why";
+import { kindWords } from "@/components/shared/textFormat";
 import type { LiveEvent, LiveNode } from "@/wire/live";
 
 /** One line of the live view's log (see the wire module). */
@@ -129,11 +130,11 @@ function runText(event: PlanRunEvent): string {
     case "step-review":
     case "environment-repaired":
     case "blocker-reported":
-      return firstLine || event.kind.replace(/-/g, " ");
+      return firstLine || kindWords(event.kind);
     case "check-passed":
       return `✔ check passed${tail(firstLine)}`;
     default:
-      return `${event.kind.replace(/-/g, " ")}${routeText}${tail(firstLine)}`;
+      return `${kindWords(event.kind)}${routeText}${tail(firstLine)}`;
   }
 }
 

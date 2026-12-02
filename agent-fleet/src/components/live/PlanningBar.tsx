@@ -4,9 +4,7 @@ import { Clock } from "./LiveTopBar";
 import type { LiveNode } from "./liveFeedModel";
 import type { PlanningSummary } from "./planningModel";
 import type { Turn } from "./usePlanningFeed";
-import type { useMachineColors } from "./liveHelpers";
-
-type ColorOf = ReturnType<typeof useMachineColors>;
+import type { ColorOf } from "./liveHelpers";
 
 /** The top bar of the planning page: the request, its state, the clock and the machines. */
 export function PlanningBar({

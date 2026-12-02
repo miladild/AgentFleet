@@ -1,5 +1,6 @@
 import type { PlanRunEvent } from "./planModel";
 import { EVENT_STYLE } from "./planPresentation";
+import { formatTime, kindWords } from "@/components/shared/textFormat";
 
 /** What the plan runner did and when: the answer to "what happened while I was asleep". */
 export function RunLog({ planId, events }: { planId: string; events: PlanRunEvent[] }) {
@@ -15,9 +16,9 @@ export function RunLog({ planId, events }: { planId: string; events: PlanRunEven
           const via = [e.tier, e.modelNode ?? e.node, e.workspaceNode ? `workspace ${e.workspaceNode}` : null].filter(Boolean).join(" / ");
           return (
             <div key={i} className="text-[11px] leading-snug">
-              <span className="text-neutral-600">{new Date(e.atUtc).toLocaleTimeString()}</span>{" "}
+              <span className="text-neutral-600">{formatTime(e.atUtc)}</span>{" "}
               <span className="text-neutral-500">{where}</span>{" "}
-              <span className={EVENT_STYLE[e.kind] ?? "text-neutral-300"}>{e.kind.replace(/-/g, " ")}</span>
+              <span className={EVENT_STYLE[e.kind] ?? "text-neutral-300"}>{kindWords(e.kind)}</span>
               {via && <span className="text-neutral-600"> ({via})</span>}
               {e.kind === "round-classified" && (
                 <span className="text-neutral-600"> (model: {e.model ?? "not recorded"}; context: {e.contextCeiling ?? "not recorded"}; loop guard notes: {e.loopGuardNotes ?? "not recorded"})</span>

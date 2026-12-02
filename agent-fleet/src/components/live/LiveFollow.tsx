@@ -1,11 +1,13 @@
 "use client";
 
+import { BACKEND_UNREACHABLE } from "@/components/shared/messages";
 import { useEffect, useState } from "react";
 import { LivePlanning } from "./LivePlanning";
 import { LiveRun } from "./LiveRun";
 import { type LiveCurrent } from "./liveCurrent";
 import { getResponse, getJson } from "../shared/apiClient";
 import { startChainedPolling } from "../shared/pollingLoop";
+import { formatDateTime, statusWords } from "@/components/shared/textFormat";
 import type { PlanSummary } from "@/wire/plan";
 
 const STATUS_COLOR: Record<string, string> = {
@@ -84,7 +86,7 @@ function PlanList() {
     getJson<PlanSummary[]>("/api/plans")
       .then((res) => (res.ok ? res.data : Promise.reject(new Error())))
       .then((data: PlanSummary[]) => setPlans(data))
-      .catch(() => setError("Could not reach the backend."));
+      .catch(() => setError(BACKEND_UNREACHABLE));
   }, []);
 
   return (
@@ -121,10 +123,10 @@ function PlanList() {
                   className="live-machine"
                   style={{ display: "flex", gap: 12, marginBottom: 6, textDecoration: "none", ["--m" as string]: STATUS_COLOR[plan.status] }}
                 >
-                  <span style={{ color: STATUS_COLOR[plan.status] ?? "var(--fg)", width: 150 }}>{plan.status.replace("-", " ")}</span>
+                  <span style={{ color: STATUS_COLOR[plan.status] ?? "var(--fg)", width: 150 }}>{statusWords(plan.status)}</span>
                   <span style={{ flex: 1, color: "var(--fg)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{plan.title}</span>
                   <span style={{ color: "var(--muted)" }}>
-                    {plan.stepsDone}/{plan.stepsTotal} · {new Date(plan.updatedUtc).toLocaleString()}
+                    {plan.stepsDone}/{plan.stepsTotal} · {formatDateTime(plan.updatedUtc)}
                   </span>
                 </a>
               ))}

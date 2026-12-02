@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { hhmmss, useMachineColors, useReducedMotion } from "./liveHelpers";
+import { hhmmss, useMachineColors, useReducedMotion, type ColorOf } from "./liveHelpers";
 import { LiveEmpty } from "./LiveEmpty";
 import { LogPane } from "./LiveLog";
 import { ScanMap } from "./PlanningScanMap";
@@ -10,8 +10,6 @@ import { planningLogLines, planningSummary, type PlanningSummary } from "./plann
 import { targetsOf } from "./planningTargets";
 import { useDocumentHidden } from "./useDocumentHidden";
 import { usePlanningFeed, type Turn } from "./usePlanningFeed";
-
-type ColorOf = ReturnType<typeof useMachineColors>;
 
 const PHASES = ["read the code", "propose a plan", "your approval", "the fleet runs it"];
 

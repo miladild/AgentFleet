@@ -1,7 +1,7 @@
 import type { MouseEvent } from "react";
-import { relativeTime, type LivePlan, type SessionSummary } from "./sessionModel";
+import { relativeTime, type PlanLink, type SessionSummary } from "./sessionModel";
 
-function SessionLiveLink({ plan }: { plan: LivePlan }) {
+function SessionLiveLink({ plan }: { plan: PlanLink }) {
   return (
     <a
       href={`/live/${plan.planId}`}
@@ -29,7 +29,7 @@ export function SessionRow({
 }: {
   session: SessionSummary;
   active: boolean;
-  livePlan: LivePlan | undefined;
+  livePlan: PlanLink | undefined;
   onOpen: () => void;
   onDelete: (event: MouseEvent) => void;
 }) {

@@ -1,5 +1,6 @@
 "use client";
 
+import { BACKEND_UNREACHABLE } from "@/components/shared/messages";
 import { useState } from "react";
 import { pluralize, type BenchImport } from "./modelsPresentation";
 import { readJson, type Message } from "./modelsTabShared";
@@ -27,7 +28,7 @@ export function useRemoveImport(load: () => Promise<void>) {
       }
       await load();
     } catch {
-      setRemoveMessage({ text: "Could not reach the backend.", error: true });
+      setRemoveMessage({ text: BACKEND_UNREACHABLE, error: true });
     } finally {
       setRemoving(null);
       setConfirming(null);

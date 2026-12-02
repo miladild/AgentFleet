@@ -1,4 +1,5 @@
 import { describe, KIND_STYLE, type Artifact, type ContextEvent, type Delivery } from "./contextModel";
+import { formatTime } from "@/components/shared/textFormat";
 
 export function FilesSection({ artifacts }: { artifacts: Artifact[] }) {
   return (
@@ -29,7 +30,7 @@ export function DeliveriesSection({ deliveries }: { deliveries: Delivery[] }) {
           <li key={d.id}>
             <details>
               <summary className="cursor-pointer text-[11px] text-neutral-400">
-                {new Date(d.atUtc).toLocaleTimeString()} - {d.node ?? "?"} - {d.payload.supplemental ? "additional note" : `${d.payload.eventIds?.length ?? 0} events`}
+                {formatTime(d.atUtc)} - {d.node ?? "?"} - {d.payload.supplemental ? "additional note" : `${d.payload.eventIds?.length ?? 0} events`}
               </summary>
               <pre className="mt-1 text-[10px] text-neutral-400 whitespace-pre-wrap bg-neutral-950 border border-neutral-800 rounded p-2 max-h-40 overflow-y-auto">
                 {d.payload.text}
@@ -49,7 +50,7 @@ export function TimelineSection({ recentEvents }: { recentEvents: ContextEvent[]
       <div className="max-h-64 overflow-y-auto space-y-0.5">
         {[...recentEvents].reverse().map((e) => (
           <div key={e.id} className="text-[11px] leading-snug">
-            <span className="text-neutral-600">{new Date(e.atUtc).toLocaleTimeString()}</span>{" "}
+            <span className="text-neutral-600">{formatTime(e.atUtc)}</span>{" "}
             <span className={KIND_STYLE[e.kind] ?? "text-neutral-300"}>{e.kind}</span>
             {e.node && <span className="text-neutral-600"> [{e.node}]</span>}{" "}
             <span className="text-neutral-400 break-words">{describe(e)}</span>

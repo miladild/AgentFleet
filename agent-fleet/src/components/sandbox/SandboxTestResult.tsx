@@ -1,4 +1,4 @@
-import { button, type SandboxConfig, type SandboxPayload, type TestResult } from "./sandboxSettingsModel";
+import { button, type SandboxConfig, type SandboxPayload, type SandboxTestResult as TestResult } from "./sandboxSettingsModel";
 
 /** What a Test press found: each step, the machine's identity, and the offer to download the container images. */
 export function SandboxTestResult({

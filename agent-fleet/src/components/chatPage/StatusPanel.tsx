@@ -4,6 +4,7 @@ import { getResponse } from "@/components/shared/apiClient";
 import { usePolling } from "@/components/shared/usePolling";
 import { SessionPanel } from "@/components/chatPage/SessionPanel";
 import { SetupBanner } from "@/components/setup/SetupBanner";
+import { formatTime } from "@/components/shared/textFormat";
 import type { FleetMode } from "./FleetToggles";
 import type { LiveNode } from "@/wire/live";
 
@@ -79,7 +80,7 @@ export function StatusPanel() {
                     <span className="capitalize text-neutral-300">{entry.node}</span>
                     <span className="truncate">{entry.reason}</span>
                     <span>
-                      {new Date(entry.timestampUtc).toLocaleTimeString()}
+                      {formatTime(entry.timestampUtc)}
                     </span>
                   </div>
                 ))}

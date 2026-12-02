@@ -13,10 +13,10 @@ export function missingHint(requires: "npx" | "uvx", os: string): string {
 }
 export type McpStatus = { name: string; type: string; enabled: boolean; connected: boolean; toolCount: number; error: string | null };
 
-export type TestResult = { ok: boolean; tools: { name: string; description: string; readOnly: boolean }[]; error: string | null };
+export type McpTestResult = { ok: boolean; tools: { name: string; description: string; readOnly: boolean }[]; error: string | null };
 
 export type Pair = { key: string; value: string };
-export type Form = {
+export type McpServerForm = {
   editing: string | null;
   name: string;
   type: "stdio" | "http";
@@ -29,7 +29,7 @@ export type Form = {
   fills: Record<string, string>;
 };
 
-export const EMPTY_FORM: Form = { editing: null, name: "", type: "stdio", commandLine: "", url: "", env: [], headers: [], setup: null, fills: {} };
+export const EMPTY_FORM: McpServerForm = { editing: null, name: "", type: "stdio", commandLine: "", url: "", env: [], headers: [], setup: null, fills: {} };
 export const NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,31}$/;
 
 const toPairs = (map?: Record<string, string> | null): Pair[] => Object.entries(map ?? {}).map(([key, value]) => ({ key, value }));
@@ -38,17 +38,17 @@ const toMap = (pairs: Pair[]): Record<string, string> | null => {
   return entries.length ? Object.fromEntries(entries) : null;
 };
 
-export function formToServer(form: Form): McpServerConfig {
+export function formToServer(form: McpServerForm): McpServerConfig {
   return form.type === "http"
     ? { type: "http", url: fillPlaceholders(form.url.trim(), form.fills), headers: toMap(form.headers), env: null, enabled: true }
     : { type: "stdio", ...splitCommandLine(fillPlaceholders(form.commandLine.trim(), form.fills)), env: toMap(form.env), enabled: true };
 }
 
-export function formPlaceholders(form: Form): string[] {
+export function formPlaceholders(form: McpServerForm): string[] {
   return catalogPlaceholders(form.type === "http" ? form.url : form.commandLine);
 }
 
-export function serverToForm(name: string, server: McpServerConfig, setup: string | null = null, editing: string | null = null): Form {
+export function serverToForm(name: string, server: McpServerConfig, setup: string | null = null, editing: string | null = null): McpServerForm {
   return {
     editing,
     name,

@@ -1,5 +1,6 @@
 "use client";
 
+import { BACKEND_UNREACHABLE, type Notice } from "@/components/shared/messages";
 import { useEffect, useState } from "react";
 import { getResponse, sendJson } from "../shared/apiClient";
 
@@ -14,7 +15,7 @@ export function McpImportPanel({ onImported }: { onImported: () => void }) {
   const [sources, setSources] = useState<Source[] | null>(null);
   const [picked, setPicked] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState<string | null>(null);
-  const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
+  const [message, setMessage] = useState<Notice | null>(null);
 
   async function load() {
     try {
@@ -22,7 +23,7 @@ export function McpImportPanel({ onImported }: { onImported: () => void }) {
       setSources(res.ok ? await res.json() : []);
     } catch {
       setSources([]);
-      setMessage({ text: "Could not reach the backend.", error: true });
+      setMessage({ text: BACKEND_UNREACHABLE, error: true });
     }
   }
 
@@ -51,7 +52,7 @@ export function McpImportPanel({ onImported }: { onImported: () => void }) {
       onImported();
       await load();
     } catch {
-      setMessage({ text: "Could not reach the backend.", error: true });
+      setMessage({ text: BACKEND_UNREACHABLE, error: true });
     } finally {
       setBusy(null);
     }

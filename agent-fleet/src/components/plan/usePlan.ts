@@ -1,3 +1,4 @@
+import { BACKEND_UNREACHABLE } from "@/components/shared/messages";
 import { useCallback, useState } from "react";
 import type { Plan } from "./planModel";
 import { LIVE_STATUSES } from "./planPresentation";
@@ -20,7 +21,7 @@ export function usePlan(planId: string) {
       setError(null);
       return data;
     } catch {
-      setError("Could not reach the backend.");
+      setError(BACKEND_UNREACHABLE);
       return null;
     }
   }, [planId]);

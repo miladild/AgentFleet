@@ -9,7 +9,7 @@ export type ModelPull = {
   error: string | null;
 };
 
-export type SetupAction = { kind: "pull" | "start-ollama" | "tab"; label: string; url?: string | null; model?: string | null; tab?: string | null };
+type SetupAction = { kind: "pull" | "start-ollama" | "tab"; label: string; url?: string | null; model?: string | null; tab?: string | null };
 
 export type SetupCheck = {
   id: string;
@@ -22,7 +22,7 @@ export type SetupCheck = {
   action?: SetupAction | null;
 };
 
-export type ModelSuggestion = { model: string; downloadGb: number | null; why: string; recommended: boolean };
+type ModelSuggestion = { model: string; downloadGb: number | null; why: string; recommended: boolean };
 
 export type HubInfo = { hostname: string; osFamily: "windows" | "linux" | "macos"; addresses: string[]; backendOnLan: boolean; backendUrls: string[] };
 

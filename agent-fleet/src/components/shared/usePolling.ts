@@ -1,7 +1,7 @@
 import { useEffect, useRef, type DependencyList } from "react";
 import { startChainedPolling, startPolling, type ChainedPollingOptions, type PollTask } from "./pollingLoop";
 
-export type PollingOptions = {
+type PollingOptions = {
   /** False stops the timer (and does not run the task). Defaults to true. */
   enabled?: boolean;
   /** Whether the first run happens at once, not after the first interval. Defaults to true. */

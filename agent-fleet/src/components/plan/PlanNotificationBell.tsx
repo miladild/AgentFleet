@@ -2,6 +2,7 @@ import type { Dispatch, RefObject, SetStateAction } from "react";
 import { planEvidenceClass, planEvidenceLabel } from "./planEvidence";
 import { notificationBadge } from "./planNotifications";
 import type { PlanNotification } from "./plansPanelModel";
+import { planProgressText } from "@/components/shared/textFormat";
 
 /** The bell in the Plans row: a count of new plan results and parked steps, and the list of them to open or dismiss. */
 export function PlanNotificationBell({
@@ -76,7 +77,7 @@ export function PlanNotificationBell({
               <p className="mt-1 text-xs text-neutral-400">
                 {notice.notificationType === "parked" && notice.parkedStep
                   ? `Step ${notice.parkedStep.stepId} (${notice.parkedStep.title}) needs attention${notice.parkedStep.cause ? ` · ${notice.parkedStep.cause}` : ""}. The plan continues.`
-                  : `${notice.stepsDone} of ${notice.stepsTotal} steps - ${new Date(notice.updatedUtc).toLocaleString()}`}
+                  : planProgressText(notice)}
               </p>
               {notice.status === "done" && planEvidenceLabel(notice.evidence) && (
                 <span className={`mt-2 inline-flex rounded-full border px-2 py-0.5 text-[10px] ${planEvidenceClass(notice.evidence)}`}>

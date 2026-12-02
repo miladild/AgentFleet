@@ -6,10 +6,10 @@ export type { SessionSummary };
 
 export type ChatAgent = ReturnType<typeof useAgent>["agent"];
 
-export type LivePlan = { planId: string; title: string; status: string };
+export type PlanLink = { planId: string; title: string; status: string };
 
 export const ACTIVE_SESSION_KEY = "fleet-active-session";
-export const RESUME_WITHIN_MS = 12 * 60 * 60 * 1000;
+const RESUME_WITHIN_MS = 12 * 60 * 60 * 1000;
 export const AUTOSAVE_DEBOUNCE_MS = 800;
 
 const TITLE_LENGTH = 42;

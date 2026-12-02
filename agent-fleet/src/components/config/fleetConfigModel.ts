@@ -1,7 +1,9 @@
+import type { Notice } from "@/components/shared/messages";
 import { nodesForSave } from "../shared/visionPresentation";
 import type { FleetConfigData } from "./configTypes";
 
-export type FleetMessage = { text: string; error: boolean; reload?: boolean };
+/** A config-page status line; `reload` asks the page to re-read the saved configuration. */
+export type FleetMessage = Notice & { reload?: boolean };
 
 /** What the draft looks like when it matches the saved configuration; comparing two snapshots tells whether anything changed. */
 export const snapshot = (data: FleetConfigData) => JSON.stringify({ nodes: data.nodes, triageModel: data.triageModel });

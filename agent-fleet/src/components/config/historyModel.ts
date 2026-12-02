@@ -1,5 +1,5 @@
 export type HistoryStorage = { bytes: number; contexts: number; chats: number; events: number; oldestActivityUtc: string | null };
-export type CleanupItem = { id: string; title: string; lastActivityUtc: string; messageCount: number };
+type CleanupItem = { id: string; title: string; lastActivityUtc: string; messageCount: number };
 export type CleanupResult = {
   dryRun: boolean;
   olderThanDays: number | null;

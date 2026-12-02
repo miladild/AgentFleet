@@ -1,3 +1,4 @@
+import { BACKEND_UNREACHABLE } from "@/components/shared/messages";
 import { useState, type Dispatch, type SetStateAction } from "react";
 import { getJson, sendJson } from "../shared/apiClient";
 import { announceFleetChanged } from "../setup/setupApi";
@@ -34,7 +35,7 @@ export function useFleetEdits({ draft, setDraft, setSaved, setMessage, loadStatu
       announceFleetChanged();
       return true;
     } catch {
-      setMessage({ text: "Could not reach the backend.", error: true });
+      setMessage({ text: BACKEND_UNREACHABLE, error: true });
       return false;
     } finally {
       setSaving(false);

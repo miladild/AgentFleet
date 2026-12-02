@@ -5,6 +5,9 @@ import { type LiveNode } from "./useLiveFeed";
 
 const PALETTE = ["#bb9af7", "#7dcfff", "#9ece6a", "#ff9e64", "#e0af68", "#2ac3de", "#ff4fa3", "#73daca"];
 
+/** The function that gives a machine its colour, as returned by `useMachineColors`. */
+export type ColorOf = ReturnType<typeof useMachineColors>;
+
 /** Each machine keeps one colour everywhere: its card, its badge on a step and its name in the log. */
 export function useMachineColors(nodes: LiveNode[]) {
   return useMemo(() => {

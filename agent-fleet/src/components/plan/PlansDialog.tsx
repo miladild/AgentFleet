@@ -1,5 +1,6 @@
 import { PlanCard } from "./PlanCard";
 import type { PlanSummary } from "./plansPanelModel";
+import { planProgressText, statusWords } from "@/components/shared/textFormat";
 
 const DOT: Record<string, string> = {
   "awaiting-approval": "bg-amber-400",
@@ -71,8 +72,7 @@ export function PlansDialog({
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm text-neutral-200 truncate">{plan.title}</span>
                     <span className="block text-[11px] text-neutral-500">
-                      {plan.status.replace("-", " ")} - {plan.stepsDone} of {plan.stepsTotal} steps -{" "}
-                      {new Date(plan.updatedUtc).toLocaleString()}
+                      {statusWords(plan.status)} - {planProgressText(plan)}
                     </span>
                   </span>
                 </button>

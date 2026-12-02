@@ -1,5 +1,6 @@
 "use client";
 
+import { BACKEND_UNREACHABLE } from "@/components/shared/messages";
 import { useState } from "react";
 import { sendJson } from "../shared/apiClient";
 import { useJsonResource } from "../shared/useJsonResource";
@@ -49,7 +50,7 @@ export function useWeeklySave(
       announceFleetChanged();
       void loadStatus();
     } catch {
-      setError("Could not reach the backend.");
+      setError(BACKEND_UNREACHABLE);
     } finally {
       setSaving(false);
       setChosen(null);

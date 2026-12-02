@@ -1,5 +1,5 @@
 import { CopyCommand } from "../setup/setupApi";
-import { button, input, type Form, type SandboxPayload } from "./sandboxSettingsModel";
+import { button, input, type SandboxForm, type SandboxPayload } from "./sandboxSettingsModel";
 
 /** The SSH part of the Sandbox tab: the machine and account, the fleet's key, and how the key gets onto the machine. */
 export function SandboxSshFields({
@@ -12,8 +12,8 @@ export function SandboxSshFields({
   onCreateKey: createKey,
   onInstallKey: installKey,
 }: {
-  form: Form;
-  change: (patch: Partial<Form>) => void;
+  form: SandboxForm;
+  change: (patch: Partial<SandboxForm>) => void;
   keyInfo: SandboxPayload["key"] | null;
   busy: string | null;
   password: string;

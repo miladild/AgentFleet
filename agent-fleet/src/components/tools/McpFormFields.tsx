@@ -1,10 +1,10 @@
 import type { Dispatch, SetStateAction } from "react";
-import { formPlaceholders, type Form } from "./toolsForm";
+import { formPlaceholders, type McpServerForm } from "./toolsForm";
 
-type SetForm = Dispatch<SetStateAction<Form>>;
+type SetForm = Dispatch<SetStateAction<McpServerForm>>;
 
 /** The name of the server and whether it runs as a command on the hub or is a web address. */
-export function McpNameAndRuns({ form, setForm }: { form: Form; setForm: SetForm }) {
+export function McpNameAndRuns({ form, setForm }: { form: McpServerForm; setForm: SetForm }) {
   return (
     <div className="flex flex-wrap gap-3">
       <div>
@@ -34,7 +34,7 @@ export function McpNameAndRuns({ form, setForm }: { form: Form; setForm: SetForm
 }
 
 /** The command line of a stdio server, or the address of an http one. */
-export function McpTargetField({ form, setForm }: { form: Form; setForm: SetForm }) {
+export function McpTargetField({ form, setForm }: { form: McpServerForm; setForm: SetForm }) {
   if (form.type === "http") {
     return (
       <div>
@@ -63,7 +63,7 @@ export function McpTargetField({ form, setForm }: { form: Form; setForm: SetForm
 }
 
 /** One input for each value the catalog entry asks for, such as a folder or a token. */
-export function McpFillIns({ form, setForm }: { form: Form; setForm: SetForm }) {
+export function McpFillIns({ form, setForm }: { form: McpServerForm; setForm: SetForm }) {
   const placeholders = formPlaceholders(form);
   if (placeholders.length === 0) return null;
   return (

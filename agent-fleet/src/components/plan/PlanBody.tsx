@@ -4,6 +4,7 @@ import { PlanSteps } from "./PlanSteps";
 import { RequirementsSection, Section } from "./PlanSections";
 import { RunLog } from "./RunLog";
 import type { Plan } from "./planModel";
+import { formatDateTime } from "@/components/shared/textFormat";
 
 /** The goal, the lists, the diagram, the steps and the run log of a plan. */
 export function PlanBody({ plan }: { plan: Plan }) {
@@ -16,7 +17,7 @@ export function PlanBody({ plan }: { plan: Plan }) {
           {planEvidenceLabel(plan.evidence)}
         </span>
       )}
-      {plan.runDeadlineUtc && <p className="text-[11px] text-neutral-500">Run deadline: {new Date(plan.runDeadlineUtc).toLocaleString()}</p>}
+      {plan.runDeadlineUtc && <p className="text-[11px] text-neutral-500">Run deadline: {formatDateTime(plan.runDeadlineUtc)}</p>}
       <Section title="Open questions" items={plan.openQuestions} />
       <Section title="Assumptions" items={plan.assumptions} />
       <RequirementsSection requirements={plan.requirements} />

@@ -1,4 +1,4 @@
-export type CommandToolParameter = { name: string; description?: string | null; required: boolean };
+type CommandToolParameter = { name: string; description?: string | null; required: boolean };
 
 export type CommandToolConfig = {
   description: string;
@@ -12,7 +12,7 @@ export type CommandToolConfig = {
 
 export type CommandToolStatus = { name: string; enabled: boolean; offered: boolean; problem: string | null };
 
-export type Form = {
+export type CommandToolForm = {
   editing: string | null;
   name: string;
   description: string;
@@ -23,7 +23,7 @@ export type Form = {
   parameters: Record<string, { description: string; required: boolean }>;
 };
 
-export const EMPTY: Form = { editing: null, name: "", description: "", command: "", workingDirectory: "", timeoutSeconds: "", readOnly: false, parameters: {} };
+export const EMPTY: CommandToolForm = { editing: null, name: "", description: "", command: "", workingDirectory: "", timeoutSeconds: "", readOnly: false, parameters: {} };
 
 // Starting points for the commands people most often want as a tool.
 export const TEMPLATES: { label: string; name: string; tool: CommandToolConfig }[] = [
@@ -79,7 +79,7 @@ export const TEMPLATES: { label: string; name: string; tool: CommandToolConfig }
 
 export const placeholders = (text: string) => [...new Set([...text.matchAll(/\{([A-Za-z_][A-Za-z0-9_]{0,40})\}/g)].map((m) => m[1]))];
 
-export function toForm(name: string, tool: CommandToolConfig, editing: string | null): Form {
+export function toForm(name: string, tool: CommandToolConfig, editing: string | null): CommandToolForm {
   return {
     editing,
     name,
@@ -92,7 +92,7 @@ export function toForm(name: string, tool: CommandToolConfig, editing: string | 
   };
 }
 
-export function toTool(form: Form, enabled: boolean): CommandToolConfig {
+export function toTool(form: CommandToolForm, enabled: boolean): CommandToolConfig {
   const used = [...new Set([...placeholders(form.command), ...placeholders(form.workingDirectory)])];
   return {
     description: form.description.trim(),

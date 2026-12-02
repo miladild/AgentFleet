@@ -3,7 +3,7 @@ export type PollTask = (isCurrent: () => boolean) => unknown;
 
 type IntervalHandle = ReturnType<typeof setInterval>;
 
-export type PollTimers = {
+type PollTimers = {
   setInterval: (handler: () => void, ms: number) => IntervalHandle;
   clearInterval: (timer: IntervalHandle) => void;
 };

@@ -1,3 +1,4 @@
+import { BACKEND_UNREACHABLE } from "@/components/shared/messages";
 import { useState } from "react";
 import { sendJson } from "../shared/apiClient";
 import { cleanupDoneMessage, type CleanupResult } from "./historyModel";
@@ -27,7 +28,7 @@ export function useHistoryCleanup({ days, load, setError }: CleanupOptions) {
       setDone(cleanupDoneMessage(data as CleanupResult));
       await load(days);
     } catch {
-      setError("Could not reach the backend.");
+      setError(BACKEND_UNREACHABLE);
     } finally {
       setDeleting(false);
       setConfirming(false);

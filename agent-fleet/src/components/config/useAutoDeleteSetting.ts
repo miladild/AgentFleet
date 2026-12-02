@@ -1,3 +1,4 @@
+import { BACKEND_UNREACHABLE } from "@/components/shared/messages";
 import { useState } from "react";
 import { sendJson } from "../shared/apiClient";
 import { savedAutoDeleteMessage } from "./historyModel";
@@ -22,7 +23,7 @@ export function useAutoDeleteSetting({ setError, onSaved }: AutoDeleteOptions) {
       }
       onSaved(data.history?.deleteAfterDays ?? value, savedAutoDeleteMessage(value));
     } catch {
-      setError("Could not reach the backend.");
+      setError(BACKEND_UNREACHABLE);
     } finally {
       setSavingAuto(false);
     }

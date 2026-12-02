@@ -1,5 +1,6 @@
 "use client";
 
+import { BACKEND_UNREACHABLE } from "@/components/shared/messages";
 import { useState, type FormEvent } from "react";
 import { importBody, importSummary, modelFor, nodeNamesFromResults, type BenchImportResult } from "./modelsPresentation";
 import { readJson, type Message } from "./modelsTabShared";
@@ -44,7 +45,7 @@ export function useModelsImport({ resultsFile, runFile, models, label, load, onI
       onImported();
       await load();
     } catch {
-      setImportMessage({ text: "Could not reach the backend.", error: true });
+      setImportMessage({ text: BACKEND_UNREACHABLE, error: true });
     } finally {
       setImporting(false);
     }

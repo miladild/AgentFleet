@@ -1,3 +1,4 @@
+import { BACKEND_UNREACHABLE } from "@/components/shared/messages";
 import { useCallback, useState } from "react";
 import { getResponse } from "../shared/apiClient";
 import type { HistoryStorageResponse } from "./historyModel";
@@ -17,7 +18,7 @@ export function useHistoryStorage() {
       setInfo(await res.json());
       setError(null);
     } catch {
-      setError("Could not reach the backend.");
+      setError(BACKEND_UNREACHABLE);
     }
   }, []);
 

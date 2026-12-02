@@ -1,5 +1,6 @@
 "use client";
 
+import { BACKEND_UNREACHABLE } from "@/components/shared/messages";
 import { useState } from "react";
 import { sendJson } from "../shared/apiClient";
 import { APPROVAL_LEVEL_TEXT, type ApprovalLevel } from "./approvalPresentation";
@@ -51,7 +52,7 @@ export function ApprovalSettings({
         `Saved. ${APPROVAL_LEVEL_TEXT[saved.mode]}`,
       );
     } catch {
-      setError("Could not reach the backend.");
+      setError(BACKEND_UNREACHABLE);
     } finally {
       setSaving(false);
       setChosen(null);

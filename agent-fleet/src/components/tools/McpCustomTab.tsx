@@ -2,7 +2,7 @@ import type { Dispatch, SetStateAction } from "react";
 import { PairsEditor } from "./PairsEditor";
 import { McpFillIns, McpNameAndRuns, McpTargetField } from "./McpFormFields";
 import { McpTestResult } from "./McpTestResult";
-import { EMPTY_FORM, type Form, type TestResult } from "./toolsForm";
+import { EMPTY_FORM, type McpServerForm as Form, type McpTestResult as TestResult } from "./toolsForm";
 
 export function McpCustomTab({
   form,

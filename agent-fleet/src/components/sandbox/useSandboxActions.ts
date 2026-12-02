@@ -1,16 +1,17 @@
 "use client";
 
+import { BACKEND_UNREACHABLE } from "@/components/shared/messages";
 import { useState } from "react";
 import { sendJson } from "../shared/apiClient";
 import { announceFleetChanged } from "../setup/setupApi";
-import { isSameMachine, rememberedHostKey, toConfig, toForm, type Form, type SandboxPayload, type TestResult } from "./sandboxSettingsModel";
+import { isSameMachine, rememberedHostKey, toConfig, toForm, type SandboxForm, type SandboxPayload, type SandboxTestResult } from "./sandboxSettingsModel";
 import type { SandboxMessage } from "./useSandboxData";
 
 type ActionInputs = {
   payload: SandboxPayload | null;
-  form: Form | null;
+  form: SandboxForm | null;
   setPayload: (payload: SandboxPayload) => void;
-  setForm: (form: Form) => void;
+  setForm: (form: SandboxForm) => void;
   setMessage: (message: SandboxMessage | null) => void;
   load: (resetForm: boolean, keyPath?: string) => Promise<void>;
 };
@@ -31,7 +32,7 @@ function useSandboxRequest(setMessage: ActionInputs["setMessage"]) {
       }
       return data;
     } catch {
-      setMessage({ text: "Could not reach the backend.", error: true });
+      setMessage({ text: BACKEND_UNREACHABLE, error: true });
       return null;
     } finally {
       setBusy(null);
@@ -43,19 +44,19 @@ function useSandboxRequest(setMessage: ActionInputs["setMessage"]) {
 
 /** The sandbox's buttons: change a field, test, save, create or install a key, and prepare the image. */
 export function useSandboxActions({ payload, form, setPayload, setForm, setMessage, load }: ActionInputs) {
-  const [test, setTest] = useState<TestResult | null>(null);
+  const [test, setTest] = useState<SandboxTestResult | null>(null);
   const [password, setPassword] = useState("");
   const { busy, call } = useSandboxRequest(setMessage);
   const hostKey = payload && form ? rememberedHostKey(test, form, payload.saved) : null;
 
-  function change(patch: Partial<Form>) {
+  function change(patch: Partial<SandboxForm>) {
     setForm({ ...form!, ...patch });
     if (patch.host !== undefined || patch.port !== undefined || patch.mode !== undefined || patch.user !== undefined) setTest(null);
     setMessage(null);
   }
 
   async function runTest() {
-    const result: TestResult | null = await call("test", "/api/setup/sandbox/test", "POST", toConfig(form!, hostKey));
+    const result: SandboxTestResult | null = await call("test", "/api/setup/sandbox/test", "POST", toConfig(form!, hostKey));
     if (result) setTest(result);
   }
 

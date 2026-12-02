@@ -1,4 +1,4 @@
-import { MODES, button, input, type Form, type SandboxPayload } from "./sandboxSettingsModel";
+import { MODES, button, input, type SandboxForm, type SandboxPayload } from "./sandboxSettingsModel";
 import type { SandboxMessage } from "./useSandboxData";
 
 /** What the sandbox tool does, and what is in use now. */
@@ -16,7 +16,7 @@ export function SandboxIntro({ summary }: { summary: string }) {
 }
 
 /** The choice of where the sandbox runs, one card per mode. */
-export function SandboxModes({ mode, onChange }: { mode: Form["mode"]; onChange: (mode: Form["mode"]) => void }) {
+export function SandboxModes({ mode, onChange }: { mode: SandboxForm["mode"]; onChange: (mode: SandboxForm["mode"]) => void }) {
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
       {MODES.map((option) => (
@@ -38,7 +38,7 @@ export function SandboxModes({ mode, onChange }: { mode: Form["mode"]; onChange:
 }
 
 /** Shown for the local modes when Docker is not on this computer. */
-export function DockerMissingNote({ mode }: { mode: Form["mode"] }) {
+export function DockerMissingNote({ mode }: { mode: SandboxForm["mode"] }) {
   return (
     <p className="text-xs text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded p-2">
       Docker is not installed on this computer, so {mode === "auto" ? "Automatic means off" : "this will not work yet"}. Install
@@ -67,7 +67,7 @@ export function SandboxButtons({
   onTest,
   onSave,
 }: {
-  mode: Form["mode"];
+  mode: SandboxForm["mode"];
   busy: string | null;
   dirty: boolean;
   needsHost: boolean;

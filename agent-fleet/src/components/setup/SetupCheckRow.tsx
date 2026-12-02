@@ -1,3 +1,4 @@
+import { BACKEND_UNREACHABLE } from "@/components/shared/messages";
 import { useState } from "react";
 import { CopyCommand, DownloadButton, type SetupCheck } from "./setupApi";
 import { sendJson } from "../shared/apiClient";
@@ -32,7 +33,7 @@ export function CheckRow({
       setNote(data.error ?? data.message ?? null);
       onChanged();
     } catch {
-      setNote("Could not reach the backend.");
+      setNote(BACKEND_UNREACHABLE);
     } finally {
       setBusy(false);
     }

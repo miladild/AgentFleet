@@ -1,5 +1,5 @@
 import { ToolOutput } from "./ToolTry";
-import { TEMPLATES, input, type Form } from "./commandToolModel";
+import { TEMPLATES, input, type CommandToolForm as Form } from "./commandToolModel";
 
 /** The form to make a tool from a command, or to change one: its fields, the parameters the model fills in, Try it and Save. */
 export function CommandToolForm({

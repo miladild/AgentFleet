@@ -6,6 +6,7 @@ import type { useMachineColors } from "./liveHelpers";
 import type { useNewer } from "./liveCurrent";
 import type { stagesOf } from "./pipelineLayout";
 import type { useLiveFeed } from "./useLiveFeed";
+import { statusWords } from "@/components/shared/textFormat";
 import type { Why } from "./why";
 
 type PipelineProps = ComponentProps<typeof Pipeline>;
@@ -74,7 +75,7 @@ function NewerBanner({ newer }: { newer: Exclude<Newer, { kind: "none" }> }) {
         <span>a new plan is being worked out in this conversation</span>
       ) : (
         <span>
-          newer in this conversation: <b>{newer.title}</b> ({newer.status.replace("-", " ")})
+          newer in this conversation: <b>{newer.title}</b> ({statusWords(newer.status)})
         </span>
       )}
       <span className="go">watch ▸</span>

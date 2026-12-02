@@ -1,10 +1,12 @@
+import { BACKEND_UNREACHABLE } from "@/components/shared/messages";
 import { type FetchedModel } from "./configTypes";
 import { getResponse } from "../shared/apiClient";
+import { BYTES_PER_GIB, BYTES_PER_MIB } from "@/components/shared/textFormat";
 
 export function formatSize(bytes: number): string {
   if (bytes <= 0) return "";
-  const gb = bytes / 1024 / 1024 / 1024;
-  return gb >= 0.1 ? `${gb.toFixed(1)} GB` : `${Math.round(bytes / 1024 / 1024)} MB`;
+  const gb = bytes / BYTES_PER_GIB;
+  return gb >= 0.1 ? `${gb.toFixed(1)} GB` : `${Math.round(bytes / BYTES_PER_MIB)} MB`;
 }
 
 /** Accept an address, host:port or URL and normalize it to the model API base URL. */
@@ -29,6 +31,6 @@ export async function fetchModels(url: string): Promise<{ models: FetchedModel[]
     const data = await res.json();
     return res.ok ? { models: data.models ?? [] } : { error: data.error ?? "Could not reach that machine." };
   } catch {
-    return { error: "Could not reach the backend." };
+    return { error: BACKEND_UNREACHABLE };
   }
 }

@@ -23,7 +23,7 @@ export type FitJob = {
   reason: string | null;
 };
 
-export type FitJobProgress = {
+type FitJobProgress = {
   progress: number;
   position: number;
   remaining: string;

@@ -1,15 +1,17 @@
 "use client";
 
+import { BACKEND_UNREACHABLE, type Notice } from "@/components/shared/messages";
 import { useCallback, useEffect, useState } from "react";
 import { getResponse } from "../shared/apiClient";
-import { toForm, type Form, type SandboxPayload } from "./sandboxSettingsModel";
+import { toForm, type SandboxForm, type SandboxPayload } from "./sandboxSettingsModel";
 
-export type SandboxMessage = { text: string; error: boolean };
+/** The sandbox tab's status line; the same shape as the shared notice. */
+export type SandboxMessage = Notice;
 
 /** The sandbox settings as the backend reports them, and the form they fill; follows a running image download and a typed key path. */
 export function useSandboxData() {
   const [payload, setPayload] = useState<SandboxPayload | null>(null);
-  const [form, setForm] = useState<Form | null>(null);
+  const [form, setForm] = useState<SandboxForm | null>(null);
   const [message, setMessage] = useState<SandboxMessage | null>(null);
 
   const load = useCallback(async (resetForm: boolean, keyPath?: string) => {
@@ -20,7 +22,7 @@ export function useSandboxData() {
       setPayload(data);
       if (resetForm) setForm(toForm(data));
     } catch {
-      setMessage({ text: "Could not reach the backend.", error: true });
+      setMessage({ text: BACKEND_UNREACHABLE, error: true });
     }
   }, []);
 

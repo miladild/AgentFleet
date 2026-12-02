@@ -1,6 +1,7 @@
 import { useEffect,useState } from "react";
 import { type LiveNode,type LivePlan } from "./useLiveFeed";
 import { statusTone } from "../shared/visionPresentation";
+import { statusWords } from "@/components/shared/textFormat";
 import { duration } from "./liveHelpers";
 import { type Stage } from "./pipelineLayout";
 import { usePlanAction } from "./liveActions";
@@ -67,7 +68,7 @@ export function TopBar({
       </span>
       <span className={`mod live-status ${plan.status}`}>
         <span className="dot" />
-        {plan.status.replace("-", " ")}
+        {statusWords(plan.status)}
       </span>
       <span className="mod">◆ {done}/{plan.steps.length}</span>
       {plan.steps.some((step) => step.status === "parked") && (

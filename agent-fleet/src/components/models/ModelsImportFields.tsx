@@ -1,4 +1,5 @@
 import type { Dispatch, SetStateAction } from "react";
+import type { Notice } from "@/components/shared/messages";
 import { modelFor } from "./modelsPresentation";
 
 /** One file picker of the import form, with the problem found in its file. */
@@ -67,7 +68,7 @@ export function ImportFooter({
 }: {
   canImport: boolean;
   importing: boolean;
-  message: { text: string; error: boolean } | null;
+  message: Notice | null;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-3">

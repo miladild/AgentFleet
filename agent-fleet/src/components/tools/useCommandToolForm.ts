@@ -1,15 +1,16 @@
 "use client";
 
+import { BACKEND_UNREACHABLE } from "@/components/shared/messages";
 import { useState } from "react";
 import { sendJson } from "../shared/apiClient";
-import { EMPTY, TEMPLATES, placeholders, toForm, toTool, type CommandToolConfig, type Form } from "./commandToolModel";
+import { EMPTY, TEMPLATES, placeholders, toForm, toTool, type CommandToolConfig, type CommandToolForm } from "./commandToolModel";
 import { validateCommandTool } from "./commandToolFormModel";
 
-export type CommandTestResult = { ok: boolean; output: string; milliseconds: number; ran?: string };
+type CommandTestResult = { ok: boolean; output: string; milliseconds: number; ran?: string };
 
 /** The form for a command tool: starting from a template or an existing tool, testing it, and saving it. */
 export function useCommandToolForm(tools: Record<string, CommandToolConfig>, onSave: (tools: Record<string, CommandToolConfig>) => Promise<boolean>) {
-  const [form, setForm] = useState<Form | null>(null);
+  const [form, setForm] = useState<CommandToolForm | null>(null);
   const [testValues, setTestValues] = useState<Record<string, string>>({});
   const [test, setTest] = useState<CommandTestResult | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -29,7 +30,7 @@ export function useCommandToolForm(tools: Record<string, CommandToolConfig>, onS
       if (!res.ok) setProblem(data.error ?? `HTTP ${res.status}`);
       else setTest(data);
     } catch {
-      setProblem("Could not reach the backend.");
+      setProblem(BACKEND_UNREACHABLE);
     } finally {
       setBusy(false);
     }

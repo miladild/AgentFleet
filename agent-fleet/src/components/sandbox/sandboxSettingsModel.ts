@@ -23,20 +23,20 @@ export type SandboxPayload = {
 };
 
 type TestStep = { name: string; ok: boolean; detail: string; hint: string | null };
-export type TestResult = { ok: boolean; steps: TestStep[]; hostKey: string | null; missingImages: string[] };
+export type SandboxTestResult = { ok: boolean; steps: TestStep[]; hostKey: string | null; missingImages: string[] };
 
-export type Form = { mode: "auto" | "off" | "local" | "ssh"; host: string; port: string; user: string; keyPath: string; sudo: boolean; timeoutSeconds: string };
+export type SandboxForm = { mode: "auto" | "off" | "local" | "ssh"; host: string; port: string; user: string; keyPath: string; sudo: boolean; timeoutSeconds: string };
 
-export const MODES: { value: Form["mode"]; label: string; hint: string }[] = [
+export const MODES: { value: SandboxForm["mode"]; label: string; hint: string }[] = [
   { value: "auto", label: "Automatic", hint: "Docker on this computer if it has it, otherwise off." },
   { value: "local", label: "This computer", hint: "Docker Desktop (Windows, macOS) or Docker Engine (Linux) here." },
   { value: "ssh", label: "Another machine, over SSH", hint: "A Linux machine with Docker. The fleet signs in with its own key." },
   { value: "off", label: "Off", hint: "No sandbox tool. Everything else works." },
 ];
 
-export function toForm(payload: SandboxPayload): Form {
+export function toForm(payload: SandboxPayload): SandboxForm {
   const saved = payload.saved;
-  const mode = (saved.mode ?? "auto") as Form["mode"];
+  const mode = (saved.mode ?? "auto") as SandboxForm["mode"];
   return {
     mode: MODES.some((m) => m.value === mode) ? mode : "auto",
     host: saved.host ?? "",
@@ -48,7 +48,7 @@ export function toForm(payload: SandboxPayload): Form {
   };
 }
 
-export function toConfig(form: Form, hostKey: string | null): SandboxConfig {
+export function toConfig(form: SandboxForm, hostKey: string | null): SandboxConfig {
   const ssh = form.mode === "ssh";
   return {
     mode: form.mode,
@@ -63,12 +63,12 @@ export function toConfig(form: Form, hostKey: string | null): SandboxConfig {
 }
 
 /** Whether the form names the machine the saved settings name, on the same port. */
-export function isSameMachine(form: Form, saved: SandboxConfig): boolean {
+export function isSameMachine(form: SandboxForm, saved: SandboxConfig): boolean {
   return (form.host.trim() || null) === (saved.host ?? null) && (Number(form.port) || 22) === (saved.port ?? 22);
 }
 
 /** The identity to remember: what the last test saw, or what is already remembered for this same machine. */
-export function rememberedHostKey(test: TestResult | null, form: Form, saved: SandboxConfig): string | null {
+export function rememberedHostKey(test: SandboxTestResult | null, form: SandboxForm, saved: SandboxConfig): string | null {
   return test?.hostKey ?? (isSameMachine(form, saved) ? saved.hostKey : null);
 }
 

@@ -4,7 +4,7 @@ import { useState, type Dispatch, type SetStateAction } from "react";
 import { parsePastedServers, type McpServerConfig } from "./mcpCatalog";
 import type { ToolConfig } from "./toolsForm";
 
-type Inputs = {
+type McpPasteInputs = {
   servers: Record<string, McpServerConfig>;
   tools: Record<string, ToolConfig>;
   onSave: (servers: Record<string, McpServerConfig>, tools: Record<string, ToolConfig>) => Promise<boolean>;
@@ -12,7 +12,7 @@ type Inputs = {
 };
 
 /** The "Paste mcp.json" tab: the pasted text, its preview, and adding the servers it names. */
-export function useMcpPaste({ servers, tools, onSave, setProblem }: Inputs) {
+export function useMcpPaste({ servers, tools, onSave, setProblem }: McpPasteInputs) {
   const [pasted, setPasted] = useState("");
   const pastedPreview = pasted.trim() ? parsePastedServers(pasted) : null;
 

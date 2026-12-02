@@ -1,3 +1,4 @@
+import { BACKEND_UNREACHABLE } from "@/components/shared/messages";
 import { useState } from "react";
 import { sendJson } from "../shared/apiClient";
 import { confirmQuestion, type OllamaMachine, type OllamaVersionsReport } from "./ollamaUpdatePresentation";
@@ -23,7 +24,7 @@ export function useOllamaActions({ report, setError, load, loadJobs }: OllamaAct
       if (!res.ok) setError(data?.error ?? `HTTP ${res.status}`);
       await load();
     } catch {
-      setError("Could not reach the backend.");
+      setError(BACKEND_UNREACHABLE);
     } finally {
       setChecking(false);
     }
@@ -41,7 +42,7 @@ export function useOllamaActions({ report, setError, load, loadJobs }: OllamaAct
       await loadJobs();
       await load();
     } catch {
-      setError("Could not reach the backend.");
+      setError(BACKEND_UNREACHABLE);
     } finally {
       setStarting(false);
     }

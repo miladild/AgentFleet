@@ -1,5 +1,6 @@
 "use client";
 
+import { BACKEND_UNREACHABLE } from "@/components/shared/messages";
 import { useState } from "react";
 import { sendJson } from "../shared/apiClient";
 import { refusalMessage } from "./planActionError";
@@ -24,7 +25,7 @@ export function usePlanActions(planId: string, refresh: () => Promise<unknown>) 
       await refresh();
       onApproved(approved);
     } catch {
-      setActionError("Could not reach the backend.");
+      setActionError(BACKEND_UNREACHABLE);
     } finally {
       setBusy(false);
     }

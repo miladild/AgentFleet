@@ -1,5 +1,6 @@
 "use client";
 
+import { BACKEND_UNREACHABLE } from "@/components/shared/messages";
 import { useCallback, useEffect, useState } from "react";
 import type { BenchModels } from "./modelsPresentation";
 import { readJson } from "./modelsTabShared";
@@ -25,7 +26,7 @@ export function useBenchModels() {
       });
       setLoadError(null);
     } catch {
-      setLoadError("Could not reach the backend.");
+      setLoadError(BACKEND_UNREACHABLE);
     }
   }, []);
 

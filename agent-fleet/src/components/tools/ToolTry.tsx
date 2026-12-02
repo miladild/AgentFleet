@@ -1,5 +1,6 @@
 "use client";
 
+import { BACKEND_UNREACHABLE } from "@/components/shared/messages";
 import { useState } from "react";
 import { sendJson } from "../shared/apiClient";
 
@@ -48,7 +49,7 @@ export function ToolTry({ name, parameters, onClose }: { name: string; parameter
       if (!res.ok) setProblem(data.error ?? `HTTP ${res.status}`);
       else setResult(data);
     } catch {
-      setProblem("Could not reach the backend.");
+      setProblem(BACKEND_UNREACHABLE);
     } finally {
       setRunning(false);
     }
