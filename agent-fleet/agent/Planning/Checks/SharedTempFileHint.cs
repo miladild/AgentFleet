@@ -11,6 +11,7 @@ namespace AgentFleet;
 /// </summary>
 internal static partial class SharedTempFileHint
 {
+    /// <summary>Files larger than this are not scanned for the hint, so a large generated file costs nothing to skip.</summary>
     internal const long MaxFileBytes = 200_000;
 
     private static readonly string[] FolderNames = ["test", "tests", "__tests__", "spec"];

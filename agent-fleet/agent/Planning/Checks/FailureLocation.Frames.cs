@@ -2,13 +2,16 @@ using System.Text.RegularExpressions;
 
 namespace AgentFleet;
 
+/// <summary>
+/// Finds the file and line that a check's output names, in the formats the common runners and compilers print, and says
+/// whether any of them is a file of the project rather than a dependency.
+/// </summary>
 internal static partial class FailureLocation
 {
     // file.ext:line or file.ext:line:column, as Node, Jest, Vitest, pytest and many compilers print it.
     [GeneratedRegex(@"(?<path>(?:[A-Za-z]:)?[^\s():""'<>|*?]+\.[A-Za-z0-9]{1,5}):(?<line>\d+)(?::\d+)?")]
     private static partial Regex Colon();
 
-    // File "path", line 12 (Python).
     [GeneratedRegex(@"File ""(?<path>[^""]+)"", line (?<line>\d+)")]
     private static partial Regex Python();
 

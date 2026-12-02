@@ -2,7 +2,9 @@ using System.Text.RegularExpressions;
 
 namespace AgentFleet;
 
-// Reads the commands a check is made of: the words of each command, the program it starts, and whether one command covers another.
+/// <summary>
+/// Reads the commands a check is made of: the words of each command, the program it starts, and whether one command covers another.
+/// </summary>
 internal static partial class CheckGuard
 {
     /// <summary>A command in the check's own words, shell glue removed: what the shell is asked to run, not how it is spelled.</summary>
@@ -95,6 +97,7 @@ internal static partial class CheckGuard
 
     private static string Collapse(string text) => Regex.Replace(text.Trim(), @"\s+", " ");
 
+    /// <summary>The programs a check starts, each once, compared without case.</summary>
     internal static IReadOnlySet<string> ProgramsOf(string command) =>
         Segments(command).Select(words => words[0]).ToHashSet(StringComparer.OrdinalIgnoreCase);
 

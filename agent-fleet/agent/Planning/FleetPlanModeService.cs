@@ -12,6 +12,7 @@ internal sealed class FleetPlanModeService
     private readonly FleetRequestContext? _requestContext;
     private volatile bool _enabled;
 
+    /// <summary>Reads the saved switch. Without a request context only the global switch applies.</summary>
     public FleetPlanModeService(FleetConfigStore configStore, FleetRequestContext? requestContext = null)
     {
         _configStore = configStore;
@@ -25,6 +26,7 @@ internal sealed class FleetPlanModeService
     /// <summary>What applies to the request being handled: its own choice when it made one, else the switch.</summary>
     public bool Effective => _requestContext?.Current?.PlanMode ?? _enabled;
 
+    /// <summary>Changes the global switch now and saves it to the config file.</summary>
     public void SetEnabled(bool enabled)
     {
         _enabled = enabled;

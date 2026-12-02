@@ -12,12 +12,14 @@ internal interface IEditCheckFiles
     /// <summary>Writes the bytes as they are, or deletes the file when they are null.</summary>
     Task WriteBytesAsync(string path, byte[]? contents, CancellationToken cancellationToken);
 
+    /// <summary>The key for a file, the same for every spelling of its path.</summary>
     string Canonical(string path);
 }
 
 /// <summary>How the edit check behaves. On by default; the kill switch turns it into a no-op.</summary>
 internal sealed record EditCheckSettings
 {
+    /// <summary>Whether the check runs. False switches it off, and the gate then does nothing.</summary>
     public bool Enabled { get; init; } = true;
 
     /// <summary>The longest one check may take. A check that runs longer than this when it is measured disables the gate.</summary>

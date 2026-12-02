@@ -2,8 +2,10 @@ using System.Text.RegularExpressions;
 
 namespace AgentFleet;
 
-// Finds the test files that cannot check anything. Their tests assert a fixed failure, so they fail before any code exists and the
-// fail-first check would accept them while proving nothing about the step.
+/// <summary>
+/// Finds the test files that cannot check anything. Their tests assert a fixed failure, so they fail before any code exists and
+/// the fail-first check would accept them while proving nothing about the step.
+/// </summary>
 internal static class PlaceholderTests
 {
     // Statements that fail whatever the code does. assert.fail, Assert.Fail, self.fail and pytest.fail are left out on purpose: they
@@ -18,6 +20,10 @@ internal static class PlaceholderTests
         @"^(?:test|it|specify)(?:\.only|\.skip)?\(|^def test_|^\[(?:Fact|Theory|Test|TestCase)(?:\(|\])",
         RegexOptions.CultureInvariant);
 
+    /// <summary>
+    /// One line per placeholder statement in a test file, or nothing when the file is not mostly placeholders. Commented-out
+    /// lines are skipped.
+    /// </summary>
     internal static IReadOnlyList<string> Find(string relativePath, string text)
     {
         var placeholders = new List<string>();

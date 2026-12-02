@@ -2,19 +2,32 @@ using System.Text.RegularExpressions;
 
 namespace AgentFleet;
 
+/// <summary>The kinds of defect a check can show. Each one names a way the check, not the work, is at fault.</summary>
 internal enum CheckDefectKind
 {
+    /// <summary>The check runs a program that does not exit on its own, such as a watch mode or a server.</summary>
     NeverFinishes,
+
+    /// <summary>The shell cannot parse the check as written.</summary>
     ShellSyntax,
+
+    /// <summary>The check starts a program that is not installed.</summary>
     ProgramMissing,
+
+    /// <summary>The check names a file that does not exist and that no step creates.</summary>
     FileMissing,
+
+    /// <summary>The check hit its time limit twice with the same output.</summary>
     TimedOut,
+
+    /// <summary>The model reported that the check cannot pass, and its evidence is in the output.</summary>
     ReportedByModel
 }
 
 /// <summary>A sign that the check, not the work, is what is wrong. A sign is only a reason to ask the auditor.</summary>
 internal sealed record CheckDefect(CheckDefectKind Kind, string Evidence)
 {
+    /// <summary>The defect in words for the auditor, such as "the check never finishes".</summary>
     public string Name => Kind switch
     {
         CheckDefectKind.NeverFinishes => "the check never finishes",
@@ -76,6 +89,10 @@ internal static partial class CheckDefects
             ? new CheckDefect(CheckDefectKind.NeverFinishes, $"`{verify}` runs {what}, which does not exit on its own.")
             : null;
 
+    /// <summary>
+    /// True for a runtime or package manager such as node, dotnet or python. Its absence is a problem of the machine, with its
+    /// own handling, and not a defect of the check.
+    /// </summary>
     internal static bool IsRuntimeProgram(string program) =>
         program.Equals("dotnet", StringComparison.OrdinalIgnoreCase) ||
         program.Equals("node", StringComparison.OrdinalIgnoreCase) ||
@@ -144,6 +161,7 @@ internal static partial class CheckDefects
         return null;
     }
 
+    /// <summary>True when the output says the command was killed at its time limit.</summary>
     public static bool IsTimeout(string output) => TimedOutOutput().IsMatch(output);
 
     /// <summary>The same output, but for the numbers in it (a duration, a pid, a port) and spacing.</summary>
@@ -177,7 +195,7 @@ internal static partial class CheckDefects
         return evidence.Split('\n').Select(Collapse).Any(line => line.Length >= 12 && haystack.Contains(line, StringComparison.OrdinalIgnoreCase));
     }
 
-    /// <summary>The shell a check runs in, in words for the auditor: where the machine is Windows, a check with && or || goes through cmd and the rest through PowerShell.</summary>
+    /// <summary>The shell a check runs in, in words for the auditor: where the machine is Windows, a check with <c>&amp;&amp;</c> or <c>||</c> goes through cmd and the rest through PowerShell.</summary>
     public static string ShellDescription(string? workerPlatform, string verify)
     {
         bool chained = verify.Contains("&&", StringComparison.Ordinal) || verify.Contains("||", StringComparison.Ordinal);

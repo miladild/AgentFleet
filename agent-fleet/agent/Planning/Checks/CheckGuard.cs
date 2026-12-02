@@ -15,6 +15,7 @@ internal sealed record CheckVerdict(bool Accepted, string Reason, string Kind = 
 /// </summary>
 internal static partial class CheckGuard
 {
+    /// <summary>The longest a proposed check may be, in characters.</summary>
     public const int MaxLength = 600;
 
     // Programs that say nothing about the project: they print, wait, or look at a folder.
@@ -55,6 +56,10 @@ internal static partial class CheckGuard
     [GeneratedRegex(@"&&|\|\||;|\||\r?\n")]
     private static partial Regex Separators();
 
+    /// <summary>
+    /// Decides whether a proposed check replaces the step's current one. The verdict says whether the proposal is accepted,
+    /// why, and what kind of rewrite it is.
+    /// </summary>
     public static CheckVerdict Validate(PlanRecord plan, PlanStep step, string original, string? proposal, Func<string, bool>? programExists = null)
     {
         string? candidate = proposal?.Trim();

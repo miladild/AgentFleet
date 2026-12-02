@@ -58,8 +58,10 @@ internal static partial class WorkerTestCommands
         return and < 0 ? other : other < 0 ? and : Math.Min(and, other);
     }
 
-    // The command with the flags put right after its first "--test" flag, or null when the command is empty, chains or pipes
-    // commands, or is not a node test command.
+    /// <summary>
+    /// The command with the flags put right after its first "--test" flag, or null when the command is empty, chains or pipes
+    /// commands, or is not a node test command.
+    /// </summary>
     internal static string? WithFlagsAfterTest(string? command, string flags)
     {
         if (string.IsNullOrWhiteSpace(command) || FirstChainOperator(command) >= 0)

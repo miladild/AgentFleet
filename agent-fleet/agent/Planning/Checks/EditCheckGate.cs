@@ -40,6 +40,7 @@ internal sealed partial class EditCheckGate
     private bool _disabled;
     private string? _disabledReason;
 
+    /// <summary>Creates the gate for one attempt. A settings value that switches it off makes every call do nothing.</summary>
     public EditCheckGate(IEditCheckFiles files, Func<CancellationToken, Task<string>> runCheck, Func<string, RoundScore?> scoreOf,
         EditCheckSettings settings, Action<string> log)
     {

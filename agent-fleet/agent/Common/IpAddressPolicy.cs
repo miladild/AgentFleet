@@ -3,8 +3,16 @@ using System.Net.Sockets;
 
 namespace AgentFleet;
 
+/// <summary>
+/// Classifies IP addresses for the fleet's LAN-only rule: which addresses count as private, and which IPv4 address an
+/// IPv6 address carries.
+/// </summary>
 internal static class IpAddressPolicy
 {
+    /// <summary>
+    /// True for loopback and for the private ranges: RFC 1918, link-local, the 100.64.0.0/10 range that VPN meshes use, and
+    /// the IPv6 link-local, unique-local and site-local ranges. An IPv4-mapped IPv6 address is judged by its IPv4 form.
+    /// </summary>
     public static bool IsPrivate(IPAddress address)
     {
         if (IPAddress.IsLoopback(address))
@@ -30,9 +38,11 @@ internal static class IpAddressPolicy
                (bytes[0] == 100 && bytes[1] is >= 64 and <= 127);
     }
 
-    // IPv6 forms that carry an IPv4 address and reach it: IPv4-compatible (::/96), 6to4 (2002::/16) and
-    // NAT64 (64:ff9b::/96). Plain :: and ::1 return null so they keep their IPv6 classification.
-    // IsPrivate deliberately does not use this: the webhook notifier needs its answer unchanged.
+    /// <summary>
+    /// The IPv4 address an IPv6 address carries, for the forms that reach one: IPv4-compatible (::/96), 6to4 (2002::/16) and
+    /// NAT64 (64:ff9b::/96). Plain :: and ::1 return null so they keep their IPv6 classification. IsPrivate deliberately does
+    /// not use this: the webhook notifier needs its answer unchanged.
+    /// </summary>
     public static IPAddress? EmbeddedIPv4(IPAddress address)
     {
         if (address.AddressFamily != AddressFamily.InterNetworkV6 ||
@@ -61,6 +71,10 @@ internal static class IpAddressPolicy
         return null;
     }
 
+    /// <summary>
+    /// True for addresses that cannot name one host: 0.0.0.0/8 and the IPv6 unspecified address, multicast, and the IPv4
+    /// broadcast address.
+    /// </summary>
     public static bool IsUnspecifiedMulticastOrBroadcast(IPAddress address)
     {
         if (address.IsIPv4MappedToIPv6)

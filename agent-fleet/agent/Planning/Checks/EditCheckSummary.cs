@@ -8,6 +8,7 @@ internal sealed record EditCheckSummary(
     bool Stopped,
     EditCheckSwitch Switch)
 {
+    /// <summary>One line for the run log: the counts, the best state, and whether the check was switched off.</summary>
     public string Describe()
     {
         string best = Best is { } score ? EditCheckGate.Now(score) : "no baseline";

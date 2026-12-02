@@ -10,10 +10,16 @@ internal interface ISleepGuard
     IDisposable Hold(string reason);
 }
 
+/// <summary>
+/// The sleep guard that holds nothing. It is the default where the computer's own sleep settings are left alone, such as
+/// the runner's default services and the test builders.
+/// </summary>
 internal sealed class NoSleepGuard : ISleepGuard
 {
+    /// <summary>The shared instance; the guard has no state, so one is enough.</summary>
     public static NoSleepGuard Instance { get; } = new();
 
+    /// <summary>Returns a handle whose disposal does nothing, so callers hold and release it the same way as the real guard.</summary>
     public IDisposable Hold(string reason) => new Released();
 
     private sealed class Released : IDisposable
@@ -47,6 +53,10 @@ internal sealed class SystemSleepGuard(ILogger logger) : ISleepGuard
     private static extern uint SetThreadExecutionState(uint flags);
 #pragma warning restore SYSLIB1054
 
+    /// <summary>
+    /// Marks one plan run as needing the computer awake. The first holder starts the stay-awake request; the handle returned
+    /// releases this holder, and the last release ends the request.
+    /// </summary>
     public IDisposable Hold(string reason)
     {
         lock (_gate)

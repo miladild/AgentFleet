@@ -12,7 +12,9 @@ internal sealed record ModelBlocker(string Kind, string Evidence);
 /// </summary>
 internal static class CheckAudit
 {
+    /// <summary>The tool name the auditor calls with a replacement check.</summary>
     public const string ProposeTool = "propose_check";
+    /// <summary>The tool name the step's model calls to report a blocker.</summary>
     public const string BlockerTool = "report_blocker";
 
     private static readonly HashSet<string> BlockerKinds = new(StringComparer.OrdinalIgnoreCase)
@@ -20,6 +22,7 @@ internal static class CheckAudit
         "check_cannot_pass", "environment", "missing_dependency", "other"
     };
 
+    /// <summary>Builds the audit request: the step, the saved check, why the fleet suspects it, its last output, and the rules for a replacement.</summary>
     public static string BuildPrompt(PlanRecord plan, PlanStep step, string check, CheckProblem problem, string shell)
     {
         bool last = step.Id == plan.Steps.Max(candidate => candidate.Id);
@@ -82,6 +85,7 @@ internal static class CheckAudit
         text.AppendLine("A replacement that breaks one of these is refused and the step stops for the user.");
     }
 
+    /// <summary>The message sent back to the auditor when its replacement was refused: the reason and the choices it still has.</summary>
     public static string RejectionMessage(string proposed, string reason) =>
         $"The fleet refused `{proposed}`: {reason}\nPropose one replacement that follows the rules with {ProposeTool}, or answer in words that the check is not defective.";
 

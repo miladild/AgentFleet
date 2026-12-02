@@ -6,6 +6,9 @@ namespace AgentFleet;
 /// What the final summaries of pytest, jest and vitest say about the tests that were counted. Total includes the skipped tests.
 /// Found is set when one of those summaries was read; Jest and Vitest say which runner printed it.
 /// </summary>
+/// <param name="Total">Every test counted, skipped ones included.</param>
+/// <param name="Skipped">The tests that were skipped, todo or pending.</param>
+/// <param name="Found">Whether one of the runners' summaries was read.</param>
 /// <param name="Runner">Which runner printed the summary when it was Jest or Vitest.</param>
 /// <param name="Problems">What the output says went wrong before any test ran.</param>
 internal sealed record TestRunnerTotals(int Total, int Skipped, bool Found, SummaryRunner Runner, TestRunProblems Problems);
@@ -43,6 +46,10 @@ internal static partial class TestRunnerSummary
     [GeneratedRegex(@"ERROR collecting |error during collection|^\s*●\s+Test suite failed to run|Failed Suites \d+", RegexOptions.IgnoreCase | RegexOptions.Multiline)]
     private static partial Regex CollectionFailure();
 
+    /// <summary>
+    /// Reads the totals from every runner summary in the output. A runner that printed no summary adds nothing, and Found says
+    /// whether any summary was read.
+    /// </summary>
     internal static TestRunnerTotals Read(string? output)
     {
         string text = output ?? string.Empty;

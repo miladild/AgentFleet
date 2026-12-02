@@ -9,7 +9,11 @@ namespace AgentFleet;
 /// The few moments of a plan run that are worth telling the user about, each told once: a step was parked, the run ended
 /// with steps that need the user, the plan is done, the run deadline passed. Kind is the run event's name.
 /// </summary>
+/// <param name="Kind">The run event's name, as the run log writes it.</param>
+/// <param name="Plan">The plan's id, title and step counts at the time of the event.</param>
+/// <param name="Step">The step the event is about: its id and title.</param>
 /// <param name="Cause">What stopped a parked step, in a few fixed words ("check", "environment", "working-time", "no-change"...). Never output or file contents.</param>
+/// <param name="AtUtc">When the event happened, in UTC.</param>
 internal sealed record PlanNotice(
     string Kind,
     NoticePlan Plan,
@@ -26,6 +30,7 @@ internal sealed record PlanNotice(
 /// </summary>
 internal sealed class WebhookPlanNotifier(HttpClient client, string url, ILogger logger) : IPlanNotifier, IModelRegressionNoticeSender, IWeeklyFitNoticeSender
 {
+    /// <summary>The longest a notice may take to send, from connecting to the answer.</summary>
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
 
     /// <summary>
@@ -62,6 +67,7 @@ internal sealed class WebhookPlanNotifier(HttpClient client, string url, ILogger
     /// <summary>Why a URL cannot be a notice address, or null when it can. See <see cref="NoticeAddress.Problem"/>.</summary>
     public static string? Problem(string? url) => NoticeAddress.Problem(url);
 
+    /// <summary>The JSON body of a plan notice: the event name, the plan and step counts, and the cause word when there is one.</summary>
     public static string Body(PlanNotice notice) => JsonSerializer.Serialize(new
     {
         @event = notice.Kind,
@@ -76,6 +82,7 @@ internal sealed class WebhookPlanNotifier(HttpClient client, string url, ILogger
         at = notice.AtUtc
     });
 
+    /// <summary>The JSON body of a model-results regression notice.</summary>
     public static string Body(ModelRegressionNotice notice) => JsonSerializer.Serialize(new
     {
         @event = "model-results-regressed",
@@ -88,6 +95,7 @@ internal sealed class WebhookPlanNotifier(HttpClient client, string url, ILogger
         weekStartUtc = notice.WeekStartUtc
     });
 
+    /// <summary>The JSON body of a weekly fit regression notice, including a sentence for people to read.</summary>
     public static string Body(WeeklyFitNotice notice) => JsonSerializer.Serialize(new
     {
         @event = "weekly-fit-regressed",
@@ -98,12 +106,16 @@ internal sealed class WebhookPlanNotifier(HttpClient client, string url, ILogger
         since = notice.SinceUtc
     });
 
+    /// <summary>Sends a plan notice in the background, so a slow or unreachable webhook never holds up the plan.</summary>
     public void Notify(PlanNotice notice) => _ = Task.Run(() => SendAsync(notice));
 
+    /// <summary>Sends a plan notice. Failures are logged, never thrown.</summary>
     internal Task SendAsync(PlanNotice notice) => SendBodyAsync(Body(notice));
 
+    /// <summary>Sends a model-results regression notice. Failures are logged, never thrown.</summary>
     public Task SendAsync(ModelRegressionNotice notice) => SendBodyAsync(Body(notice));
 
+    /// <summary>Sends a weekly fit regression notice. Failures are logged, never thrown.</summary>
     public Task SendAsync(WeeklyFitNotice notice) => SendBodyAsync(Body(notice));
 
     private async Task SendBodyAsync(string body)
