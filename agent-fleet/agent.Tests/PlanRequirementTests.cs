@@ -11,7 +11,7 @@ public sealed class PlanRequirementTests : PlanTestBase
     private PlanTools Tools(TestFirstMode mode = TestFirstMode.On) =>
         new(Store, AlwaysValid, (_, _, _) => Task.FromResult("Exit code: 0\n--- stdout ---\nok"), null, new PlanToolsOptions(TestFirst: mode));
 
-    private static JsonElement Json(string json) => JsonDocument.Parse(json).RootElement.Clone();
+    private static JsonElement Json(string json) => TestJson.Element(json);
 
     // A tests step followed by the code step that makes its tests pass: the shape the test-first review expects.
     private static JsonElement? TestFirstSteps() => JsonSerializer.SerializeToElement(new[]

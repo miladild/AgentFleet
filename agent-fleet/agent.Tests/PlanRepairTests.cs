@@ -23,8 +23,7 @@ public sealed partial class PlanRunnerTests
 
     private string SourceFile => Path.Combine(ProjectDirectory, "a.cs");
 
-    private static string FailWith(params string[] failing) =>
-        "Exit code: 1\n--- stdout ---\n" + string.Join("\n", failing.Select(name => "FAILED " + name));
+    private static string FailWith(params string[] failing) => TestDoubles.FailWith(failing);
 
     // Git as the runner sees it, over the real project folder: every file in it is "changed or new", so a file the model
     // writes (or rewrites with other content) shows up in the runner's before and after snapshots.

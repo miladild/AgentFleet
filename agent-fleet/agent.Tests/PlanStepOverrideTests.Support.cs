@@ -17,7 +17,7 @@ public sealed partial class PlanStepOverrideTests : PlanTestBase
         }
     }
 
-    private static string Fail(string _) => "Exit code: 1\n--- stdout ---\nerror";
+    private static string Fail(string _) => TestDoubles.FailWithError(_);
 
     private PlanTools RepairTools(Func<string, string> verify)
     {

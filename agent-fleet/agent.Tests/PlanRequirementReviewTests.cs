@@ -5,7 +5,7 @@ namespace AgentFleet.Tests;
 // Requirement list and coverage rules that a review found open: skipped tests, helper methods, literal forms of names, and bounds.
 public sealed class PlanRequirementReviewTests
 {
-    private static JsonElement Json(string json) => JsonDocument.Parse(json).RootElement.Clone();
+    private static JsonElement Json(string json) => TestJson.Element(json);
 
     private static List<PlanRequirement> Requirements(params string[] texts) =>
         texts.Select((text, index) => new PlanRequirement("R" + (index + 1), text, [])).ToList();

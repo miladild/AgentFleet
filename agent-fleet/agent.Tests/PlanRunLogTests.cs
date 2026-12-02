@@ -9,7 +9,7 @@ public sealed class PlanRunLogTests : PlanTestBase
     private PlanRunner Runner(FakeStepAgent agent, Func<string, string> verify) =>
         new PlanRunnerBuilder(Store).WithAgent(agent).WithChecks(verify).Build();
 
-    private static string Fail(string _) => "Exit code: 1\n--- stdout ---\nAssertionError: expected 3 got 2";
+    private static string Fail(string _) => TestDoubles.FailAssertion(_);
 
     private const string GitStatus = "git status --short";
 

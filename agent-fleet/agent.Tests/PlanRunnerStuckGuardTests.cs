@@ -33,8 +33,7 @@ public sealed class PlanRunnerStuckGuardTests : PlanTestBase
     private static string CrashedAfter(string printed) =>
         $"Exit code: -1073740791\n--- stdout ---\nok {printed}\n--- stderr ---\nAssertion failed: !(handle->flags & UV_HANDLE_CLOSING)";
 
-    private static string FailWith(params string[] failing) =>
-        "Exit code: 1\n--- stdout ---\n" + string.Join("\n", failing.Select(name => "FAILED " + name));
+    private static string FailWith(params string[] failing) => TestDoubles.FailWith(failing);
 
     private static string ReadSource(string path) => File.Exists(path) ? File.ReadAllText(path) : string.Empty;
 

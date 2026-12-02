@@ -18,7 +18,7 @@ public sealed class PlanAutoRetryTests : PlanTestBase
 
     private static readonly Func<string, string> Pass = TestDoubles.Pass;
 
-    private static string Fail(string _) => "Exit code: 1\n--- stdout ---\nerror";
+    private static string Fail(string _) => TestDoubles.FailWithError(_);
 
     private PlanTools RepairTools(Func<string, string> verify)
     {

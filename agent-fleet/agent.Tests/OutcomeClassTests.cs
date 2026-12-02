@@ -172,7 +172,7 @@ public sealed class OutcomeClassRunLogTests : PlanTestBase
 
     private static FakeStepAgent Agent() => new((_, _, _) => Task.FromResult("Wrote it.\n\n_— via worker1_"));
 
-    private static string Fail(string _) => "Exit code: 1\n--- stdout ---\nAssertionError: expected 3 got 2";
+    private static string Fail(string _) => TestDoubles.FailAssertion(_);
 
     [Fact]
     public void An_event_written_before_the_outcome_fields_existed_still_loads_with_them_empty()

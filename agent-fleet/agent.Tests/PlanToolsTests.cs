@@ -11,7 +11,7 @@ public sealed partial class PlanToolsTests : PlanTestBase
 
     private static readonly Func<string, string> Pass = TestDoubles.Pass;
 
-    private static string Fail(string _) => "Exit code: 1\n--- stdout ---\nerror CS1002: ; expected";
+    private static string Fail(string _) => TestDoubles.FailCompile(_);
 
     private static JsonElement? Steps(params PlanStepInput[] steps) => JsonSerializer.SerializeToElement(steps);
 
@@ -99,7 +99,7 @@ public sealed partial class PlanToolsTests : PlanTestBase
         Assert.Contains("no plan", Tools(Pass).GetPlan("0000"), StringComparison.OrdinalIgnoreCase);
     }
 
-    private static JsonElement Json(string json) => JsonDocument.Parse(json).RootElement.Clone();
+    private static JsonElement Json(string json) => TestJson.Element(json);
 
     // Proposes a plan with the arguments the fleet's own model sent; only the steps differ between calls.
     private Task<string> ProposeWithModelArguments(JsonElement steps) => Tools(Pass).ProposePlanAsync(

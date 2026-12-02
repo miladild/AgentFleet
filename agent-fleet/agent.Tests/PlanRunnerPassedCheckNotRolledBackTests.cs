@@ -29,8 +29,7 @@ public sealed class PlanRunnerPassedCheckNotRolledBackTests : PlanTestBase
 
     private string SourceFile => Path.Combine(ProjectDirectory, "a.cs");
 
-    private static string FailWith(params string[] failing) =>
-        "Exit code: 1\n--- stdout ---\n" + string.Join("\n", failing.Select(name => "FAILED " + name));
+    private static string FailWith(params string[] failing) => TestDoubles.FailWith(failing);
 
     private static string ReadSource(string path) => File.Exists(path) ? File.ReadAllText(path) : string.Empty;
 

@@ -20,7 +20,7 @@ public sealed partial class PlanRunnerTests : PlanTestBase
 
     private static readonly Func<string, string> Pass = TestDoubles.Pass;
 
-    private static string Fail(string _) => "Exit code: 1\n--- stdout ---\nerror CS1002: ; expected";
+    private static string Fail(string _) => TestDoubles.FailCompile(_);
 
     private PlanRecord ApprovedPlan(params PlanStepInput[] steps) => Store.Approve(NewPlan(steps).Id, autoRetries: 0)!;
 

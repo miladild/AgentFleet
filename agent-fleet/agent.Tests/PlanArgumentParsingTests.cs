@@ -4,7 +4,7 @@ namespace AgentFleet.Tests;
 
 public sealed class PlanArgumentParsingTests
 {
-    private static JsonElement Json(string json) => JsonDocument.Parse(json).RootElement.Clone();
+    private static JsonElement Json(string json) => TestJson.Element(json);
 
     [Fact]
     public void Lists_are_accepted_as_arrays_or_text_and_placeholders_are_dropped()
