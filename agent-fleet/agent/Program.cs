@@ -202,7 +202,7 @@ var planRunner = new PlanRunner(
             Journal = contextJournal,
             SleepGuard = new SystemSleepGuard(loggerFactory.CreateLogger("AgentFleet.Power")),
             Notifier = planNotifier,
-            FitProbes = fitProbeService,
+            CancelFitProbes = reason => fitProbeService.CancelAll(reason),
             TestWriterNode = () => fleetConfigStore.Current.Plan?.TestWriterNode
         }));
 planStore.Approved += planRunner.Enqueue;

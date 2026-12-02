@@ -30,8 +30,8 @@ internal sealed record PlanRunnerServices
     /// <summary>Sends a message when a plan needs the user or has ended.</summary>
     public IPlanNotifier? Notifier { get; init; }
 
-    /// <summary>Model fit tests in progress, which are stopped when a plan starts.</summary>
-    public FitProbeService? FitProbes { get; init; }
+    /// <summary>Stops the model fit tests in progress when a plan starts; the argument is the reason shown to the user.</summary>
+    public Action<string>? CancelFitProbes { get; init; }
 
     /// <summary>The machine set to write the tests of a tests step, read each time it is needed. Null means no choice.</summary>
     public Func<string?>? TestWriterNode { get; init; }

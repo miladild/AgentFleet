@@ -157,7 +157,7 @@ internal sealed class PlanRunnerBuilder(FleetPlanStore store)
 
     public PlanRunnerBuilder WithFitProbes(FitProbeService? fitProbes)
     {
-        _services = _services with { FitProbes = fitProbes };
+        _services = _services with { CancelFitProbes = fitProbes is null ? null : reason => fitProbes.CancelAll(reason) };
         return this;
     }
 

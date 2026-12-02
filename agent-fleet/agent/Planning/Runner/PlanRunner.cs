@@ -145,7 +145,7 @@ internal sealed partial class PlanRunner
             return;
         }
 
-        _services.FitProbes?.CancelAll("Stopped: a plan needed this machine. Nothing changed.");
+        _services.CancelFitProbes?.Invoke("Stopped: a plan needed this machine. Nothing changed.");
 
         // A plan left running overnight must not be stopped by the computer going to sleep.
         using IDisposable awake = _services.SleepGuard.Hold($"Agent Fleet is running the plan \"{plan.Title}\"");
