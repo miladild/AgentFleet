@@ -14,7 +14,8 @@ internal static partial class PlanEndpoints
     // Starts an awaiting or blocked plan, after reading the approval options from the request body.
     private static void MapApproveRoute(WebApplication app, FleetPlanStore planStore)
     {
-        app.MapPost("/api/plans/{id}/approve", async (string id, HttpRequest http, CancellationToken cancellationToken) =>
+        var group = app.MapGroup("/api/plans");
+        group.MapPost("/{id}/approve", async (string id, HttpRequest http, CancellationToken cancellationToken) =>
         {
             (PlanApprovalRequest? body, string? bodyError) = await PlanApprovalBody.ReadAsync(http, cancellationToken);
             if (body is null)
@@ -50,10 +51,11 @@ internal static partial class PlanEndpoints
     // Skips one step of a plan, and optionally resumes a blocked plan with it.
     private static void MapSkipRoute(WebApplication app, FleetPlanStore planStore, PlanRunner planRunner)
     {
+        var group = app.MapGroup("/api/plans");
         // A plan the user carries past one step: the step counts as done without its check. A blocked plan, with resume, is
         // approved again at once and goes on with what was waiting; a plan that is still running just goes on, because only the
         // steps that depended on the skipped one were waiting. The other parked steps stay parked.
-        app.MapPost("/api/plans/{id}/skip", (string id, int step, bool resume = false) =>
+        group.MapPost("/{id}/skip", (string id, int step, bool resume = false) =>
         {
             PlanRecord? plan = planStore.Get(id);
             if (plan is null || plan.Steps.All(candidate => candidate.Id != step))
@@ -80,9 +82,10 @@ internal static partial class PlanEndpoints
     // Tries one step again, and approves a blocked plan so it goes on with that step.
     private static void MapRetryRoute(WebApplication app, FleetPlanStore planStore)
     {
+        var group = app.MapGroup("/api/plans");
         // One parked or stopped step tried again with a fresh repair ladder, the rest of the plan left alone. A plan that is still
         // running picks the step up by itself; a blocked plan is approved again to go on with it (the other parked steps stay parked).
-        app.MapPost("/api/plans/{id}/retry", (string id, int step) =>
+        group.MapPost("/{id}/retry", (string id, int step) =>
         {
             PlanRecord? plan = planStore.Get(id);
             if (plan is null || plan.Steps.All(candidate => candidate.Id != step))
@@ -113,7 +116,8 @@ internal static partial class PlanEndpoints
     // Rejects a plan that is not done yet.
     private static void MapRejectRoute(WebApplication app, FleetPlanStore planStore, PlanRunner planRunner)
     {
-        app.MapPost("/api/plans/{id}/reject", (string id) => RejectPlan(planStore, planRunner, id));
+        var group = app.MapGroup("/api/plans");
+        group.MapPost("/{id}/reject", (string id) => RejectPlan(planStore, planRunner, id));
     }
 
     // The reject call itself, apart from the route so a test can make it without a server. A plan that runs, or that the runner
@@ -149,7 +153,8 @@ internal static partial class PlanEndpoints
     // Stopping a running plan.
     private static void MapStopRoute(WebApplication app, FleetPlanStore planStore, PlanRunner planRunner)
     {
-        app.MapPost("/api/plans/{id}/stop", (string id) =>
+        var group = app.MapGroup("/api/plans");
+        group.MapPost("/{id}/stop", (string id) =>
             planStore.Get(id) is null
                 ? Results.NotFound()
                 : planRunner.Stop(id)

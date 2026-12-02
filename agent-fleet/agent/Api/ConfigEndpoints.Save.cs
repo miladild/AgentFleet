@@ -11,7 +11,7 @@ internal static partial class ConfigEndpoints
 
     // Saves the whole config from the Config panel and applies it: tools and MCP servers first, then machines and the triage model.
     private static void MapSaveConfigRoute(WebApplication app, Dependencies dependencies) =>
-        app.MapPut("/api/fleet-config", (FleetConfigUpdateRequest request, CancellationToken cancellationToken) =>
+        app.MapGroup("/api/fleet-config").MapPut("", (FleetConfigUpdateRequest request, CancellationToken cancellationToken) =>
             SaveConfigAsync(dependencies, request, cancellationToken));
 
     private static async Task<IResult> SaveConfigAsync(Dependencies dependencies, FleetConfigUpdateRequest request, CancellationToken cancellationToken)
@@ -114,7 +114,8 @@ internal static partial class ConfigEndpoints
     // Changes one node's context length in place, without saving the whole config.
     private static void MapNodeContextRoute(WebApplication app, FleetConfigStore fleetConfigStore, ReloadableRouter router)
     {
-        app.MapPatch("/api/fleet-config/nodes/{name}/context", (string name, FleetConfigContextUpdateRequest request) =>
+        var group = app.MapGroup("/api/fleet-config/nodes/{name}/context");
+        group.MapPatch("", (string name, FleetConfigContextUpdateRequest request) =>
         {
             FleetContextPatchResult result = fleetConfigStore.PatchNodeContext(name, request.ContextLength, request.IfVersion);
             if (FleetConfigResponses.ContextPatchFailure(result) is { } failure)

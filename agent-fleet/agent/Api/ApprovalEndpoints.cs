@@ -5,9 +5,10 @@ internal static class ApprovalEndpoints
 {
     public static void Map(WebApplication app, ChatApprovals chatApprovals)
     {
+        var group = app.MapGroup("/api/approvals");
         // Chat tool calls waiting for the user (see ChatApprovals). The list is what to decide from; approve or reject answers one
         // call, and the chat that made it carries on. A call that was already answered, or timed out, is not found.
-        app.MapGet("/api/approvals", () => Results.Json(chatApprovals.Pending().Select(item => new
+        group.MapGet("", () => Results.Json(chatApprovals.Pending().Select(item => new
         {
             id = item.Id,
             contextId = item.ContextId,
@@ -18,10 +19,10 @@ internal static class ApprovalEndpoints
             secondsLeft = item.SecondsLeft(DateTimeOffset.UtcNow)
         })));
 
-        app.MapPost("/api/approvals/{id}/approve", (string id) =>
+        group.MapPost("/{id}/approve", (string id) =>
             chatApprovals.Decide(id, approve: true) ? Results.Json(new { decided = true }) : Results.NotFound());
 
-        app.MapPost("/api/approvals/{id}/reject", (string id) =>
+        group.MapPost("/{id}/reject", (string id) =>
             chatApprovals.Decide(id, approve: false) ? Results.Json(new { decided = true }) : Results.NotFound());
     }
 }

@@ -15,17 +15,18 @@ internal static class SessionEndpoints
     // The visible chats: listing, reading, saving and deleting them.
     private static void MapSessionRoutes(WebApplication app, FleetContextStore contextStore, FleetPlanStore planStore)
     {
+        var group = app.MapGroup("/api/sessions");
         // Sessions are the visible chats of the durable journal: the same record the AG-UI runs write
         // into, so a conversation started in one surface can be resumed in another.
-        app.MapGet("/api/sessions", () => Results.Json(contextStore.ListSessions()));
+        group.MapGet("", () => Results.Json(contextStore.ListSessions()));
 
-        app.MapGet("/api/sessions/{id}", (string id) =>
+        group.MapGet("/{id}", (string id) =>
         {
             SessionRecord? record = contextStore.GetSessionRecord(id);
             return record is null ? Results.NotFound() : Results.Json(record);
         });
 
-        app.MapPut("/api/sessions/{id}", (string id, SessionUpsertRequest request) =>
+        group.MapPut("/{id}", (string id, SessionUpsertRequest request) =>
         {
             try
             {
@@ -38,7 +39,7 @@ internal static class SessionEndpoints
         });
 
         // Deleting a chat that a plan runs in only removes it from the list: the plan's record must survive.
-        app.MapDelete("/api/sessions/{id}", (string id) =>
+        group.MapDelete("/{id}", (string id) =>
             planStore.UsesContext(id)
                 ? (contextStore.ClearMessages(id) ? Results.Ok() : Results.NotFound())
                 : (contextStore.DeleteContext(id) ? Results.Ok() : Results.NotFound()));
@@ -47,11 +48,12 @@ internal static class SessionEndpoints
     // The record as a whole: its list, how big it is, and the cleanup that deletes old chats.
     private static void MapHistoryRoutes(WebApplication app, FleetContextStore contextStore, FleetPlanStore planStore, FleetConfigStore fleetConfigStore)
     {
+        var group = app.MapGroup("/api/contexts");
         // The durable record itself: what an agent was handed, what happened, what is pinned.
-        app.MapGet("/api/contexts", () => Results.Json(contextStore.ListContexts()));
+        group.MapGet("", () => Results.Json(contextStore.ListContexts()));
 
         // How big the record is, and which chats a cleanup would delete (nothing is deleted here).
-        app.MapGet("/api/contexts/storage", (int? olderThanDays) =>
+        group.MapGet("/storage", (int? olderThanDays) =>
         {
             int configured = fleetConfigStore.Current.History?.DeleteAfterDays ?? 0;
             int days = Math.Clamp(olderThanDays ?? configured, 0, FleetConfig.MaxHistoryDays);
@@ -65,7 +67,7 @@ internal static class SessionEndpoints
         });
 
         // Deletes the chats not used for the given number of days now, then shrinks the file.
-        app.MapPost("/api/contexts/cleanup", (ContextCleanupRequest request) =>
+        group.MapPost("/cleanup", (ContextCleanupRequest request) =>
         {
             if (request.OlderThanDays is < 1 or > FleetConfig.MaxHistoryDays)
             {
@@ -87,16 +89,17 @@ internal static class SessionEndpoints
     // Reading one chat's record: its summary, recent events, handoffs, artifacts, and what an agent would be handed.
     private static void MapInspectionRoutes(WebApplication app, FleetContextStore contextStore)
     {
+        var group = app.MapGroup("/api/contexts");
         MapContextSummaryRoute(app, contextStore);
         MapContextEventsRoute(app, contextStore);
 
         // What each agent actually received: the assembled blocks the router handed to a model, newest last.
-        app.MapGet("/api/contexts/{id}/deliveries", (string id, int? limit) =>
+        group.MapGet("/{id}/deliveries", (string id, int? limit) =>
             contextStore.GetContext(id) is null
                 ? Results.NotFound()
                 : Results.Json(contextStore.EventsOfKinds(id, [FleetContextEventKind.ContextAssembled], limit ?? 20)));
 
-        app.MapGet("/api/contexts/{id}/artifacts", (string id) =>
+        group.MapGet("/{id}/artifacts", (string id) =>
             contextStore.GetContext(id) is null
                 ? Results.NotFound()
                 : Results.Json(contextStore.VerifyArtifacts(id)));
@@ -104,7 +107,8 @@ internal static class SessionEndpoints
 
     private static void MapContextSummaryRoute(WebApplication app, FleetContextStore contextStore)
     {
-        app.MapGet("/api/contexts/{id}", (string id, string? taskId) =>
+        var group = app.MapGroup("/api/contexts");
+        group.MapGet("/{id}", (string id, string? taskId) =>
         {
             if (contextStore.GetContext(id) is not { } summary)
             {
@@ -127,7 +131,8 @@ internal static class SessionEndpoints
     // kind may list several ("route,assistant-output"), so a caller can leave out the tool results that hold whole files.
     private static void MapContextEventsRoute(WebApplication app, FleetContextStore contextStore)
     {
-        app.MapGet("/api/contexts/{id}/events", (string id, int? limit, string? kind, long? afterEventId) =>
+        var group = app.MapGroup("/api/contexts");
+        group.MapGet("/{id}/events", (string id, int? limit, string? kind, long? afterEventId) =>
             contextStore.GetContext(id) is null
                 ? Results.NotFound()
                 : afterEventId is >= 0
@@ -158,13 +163,14 @@ internal static class SessionEndpoints
     // Notes added to a chat: pinned decisions and constraints, answer feedback, pinning, and compacting old history.
     private static void MapAnnotationRoutes(WebApplication app, FleetContextStore contextStore)
     {
+        var group = app.MapGroup("/api/contexts");
         MapDecisionRoute(app, contextStore);
         MapFeedbackRoutes(app, contextStore);
 
-        app.MapPost("/api/contexts/{id}/events/{eventId:long}/pin", (string id, long eventId, bool? pinned) =>
+        group.MapPost("/{id}/events/{eventId:long}/pin", (string id, long eventId, bool? pinned) =>
             contextStore.PinEvent(id, eventId, pinned ?? true) ? Results.Ok() : Results.NotFound());
 
-        app.MapPost("/api/contexts/{id}/compact", (string id) =>
+        group.MapPost("/{id}/compact", (string id) =>
         {
             if (contextStore.GetContext(id) is null)
             {
@@ -180,7 +186,8 @@ internal static class SessionEndpoints
 
     private static void MapDecisionRoute(WebApplication app, FleetContextStore contextStore)
     {
-        app.MapPost("/api/contexts/{id}/decisions", (string id, ContextDecisionRequest request) =>
+        var group = app.MapGroup("/api/contexts");
+        group.MapPost("/{id}/decisions", (string id, ContextDecisionRequest request) =>
         {
             if (contextStore.GetContext(id) is null)
             {
@@ -206,7 +213,8 @@ internal static class SessionEndpoints
     // which models answer well.
     private static void MapFeedbackRoutes(WebApplication app, FleetContextStore contextStore)
     {
-        app.MapPost("/api/contexts/{id}/feedback", (string id, ContextFeedbackRequest request) =>
+        var group = app.MapGroup("/api/contexts");
+        group.MapPost("/{id}/feedback", (string id, ContextFeedbackRequest request) =>
         {
             if (contextStore.GetContext(id) is null)
             {
@@ -234,7 +242,8 @@ internal static class SessionEndpoints
     // A plain JSON export of the whole record, for backup or moving a conversation elsewhere.
     private static void MapExportRoutes(WebApplication app, FleetContextStore contextStore)
     {
-        app.MapGet("/api/contexts/{id}/export", (string id) =>
+        var group = app.MapGroup("/api/contexts");
+        group.MapGet("/{id}/export", (string id) =>
         {
             if (contextStore.GetContext(id) is not { } summary)
             {

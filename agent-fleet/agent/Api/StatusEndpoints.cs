@@ -13,7 +13,8 @@ internal static class StatusEndpoints
 
     private static void MapHealth(WebApplication app, FleetHealthMonitor healthMonitor, FleetOptions fleetOptions)
     {
-        app.MapGet("/health", async (CancellationToken cancellationToken) =>
+        var group = app.MapGroup("/health");
+        group.MapGet("", async (CancellationToken cancellationToken) =>
         {
             IReadOnlyList<NodeHealthSnapshot> nodes = await healthMonitor.GetAllAsync(cancellationToken);
             string fallbackName = fleetOptions.Nodes.Single(node => node.Fallback).Name;
@@ -42,9 +43,11 @@ internal static class StatusEndpoints
 
     private static void MapModes(WebApplication app, FleetModeService modeService, FleetPlanModeService planModeService)
     {
-        app.MapGet("/api/fleet-mode", () => Results.Json(new { mode = modeService.Mode.ToString().ToLowerInvariant() }));
+        var fleetModeGroup = app.MapGroup("/api/fleet-mode");
+        var planModeGroup = app.MapGroup("/api/plan-mode");
+        fleetModeGroup.MapGet("", () => Results.Json(new { mode = modeService.Mode.ToString().ToLowerInvariant() }));
 
-        app.MapPost("/api/fleet-mode", (FleetModeRequest request) =>
+        fleetModeGroup.MapPost("", (FleetModeRequest request) =>
         {
             if (!Enum.TryParse(request.Mode, ignoreCase: true, out FleetMode parsed))
             {
@@ -58,9 +61,9 @@ internal static class StatusEndpoints
             return Results.Json(new { mode = modeService.Mode.ToString().ToLowerInvariant() });
         });
 
-        app.MapGet("/api/plan-mode", () => Results.Json(new { enabled = planModeService.Enabled }));
+        planModeGroup.MapGet("", () => Results.Json(new { enabled = planModeService.Enabled }));
 
-        app.MapPost("/api/plan-mode", (FleetPlanModeRequest request) =>
+        planModeGroup.MapPost("", (FleetPlanModeRequest request) =>
         {
             planModeService.SetEnabled(request.Enabled);
             return Results.Json(new { enabled = planModeService.Enabled });
@@ -69,13 +72,14 @@ internal static class StatusEndpoints
 
     private static void MapFleetStatus(WebApplication app, StatusEndpointServices services)
     {
+        var group = app.MapGroup("/api/fleet-status");
         FleetHealthMonitor healthMonitor = services.HealthMonitor;
         FleetOptions fleetOptions = services.Options;
         FleetModeService modeService = services.ModeService;
         FleetPlanModeService planModeService = services.PlanModeService;
         FleetActivityLog activityLog = services.ActivityLog;
 
-        app.MapGet("/api/fleet-status", async (CancellationToken cancellationToken) =>
+        group.MapGet("", async (CancellationToken cancellationToken) =>
         {
             IReadOnlyList<NodeHealthSnapshot> nodes = await healthMonitor.GetAllAsync(cancellationToken);
             return Results.Json(new
@@ -108,7 +112,8 @@ internal static class StatusEndpoints
 
     private static void MapLogTail(WebApplication app)
     {
-        app.MapGet("/api/logs/tail", (int? lines) =>
+        var group = app.MapGroup("/api/logs/tail");
+        group.MapGet("", (int? lines) =>
         {
             int count = Math.Clamp(lines ?? 150, 10, 1000);
             string logsDir = Path.Combine(AppContext.BaseDirectory, "logs");

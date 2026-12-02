@@ -13,11 +13,12 @@ internal static class SandboxEndpoints
     // The saved sandbox settings: reading them and saving them.
     private static void MapSettingsRoutes(WebApplication app, FleetConfigStore fleetConfigStore, SandboxHolder sandbox, IConfiguration configuration)
     {
+        var group = app.MapGroup("/api/setup/sandbox");
         // keyPath: describe that key instead (the settings form asks while someone types a path).
-        app.MapGet("/api/setup/sandbox", (string? keyPath) =>
+        group.MapGet("", (string? keyPath) =>
             Results.Json(SandboxPayload(fleetConfigStore, sandbox, keyPathAsked: string.IsNullOrWhiteSpace(keyPath) ? null : keyPath.Trim())));
 
-        app.MapPut("/api/setup/sandbox", (FleetSandboxConfig request) =>
+        group.MapPut("", (FleetSandboxConfig request) =>
         {
             FleetSandboxConfig cleaned = CleanSandbox(fleetConfigStore, request);
             (DockerSandboxOptions? options, string? error) = ResolveSandbox(configuration, cleaned);
@@ -35,13 +36,14 @@ internal static class SandboxEndpoints
     // The SSH key and the connection to the sandbox machine: making a key, testing the connection, installing the key.
     private static void MapKeyAndConnectionRoutes(WebApplication app, FleetConfigStore fleetConfigStore, IConfiguration configuration)
     {
-        app.MapPost("/api/setup/sandbox/key", (SandboxKeyRequest request) => CreateKey(request));
+        var group = app.MapGroup("/api/setup/sandbox");
+        group.MapPost("/key", (SandboxKeyRequest request) => CreateKey(request));
 
-        app.MapPost("/api/setup/sandbox/test", (FleetSandboxConfig request, CancellationToken cancellationToken) =>
+        group.MapPost("/test", (FleetSandboxConfig request, CancellationToken cancellationToken) =>
             TestConnectionAsync(fleetConfigStore, configuration, request, cancellationToken));
 
         // The password is used for this one connection and is never stored or logged.
-        app.MapPost("/api/setup/sandbox/install-key", (SandboxKeyInstallRequest request, CancellationToken cancellationToken) =>
+        group.MapPost("/install-key", (SandboxKeyInstallRequest request, CancellationToken cancellationToken) =>
             InstallKeyAsync(request, cancellationToken));
     }
 
@@ -93,7 +95,8 @@ internal static class SandboxEndpoints
     // Starting the preparation of the sandbox machine.
     private static void MapPrepareRoutes(WebApplication app, FleetConfigStore fleetConfigStore, Microsoft.Extensions.Logging.ILogger sandboxLogger, IConfiguration configuration)
     {
-        app.MapPost("/api/setup/sandbox/prepare", (FleetSandboxConfig request) =>
+        var group = app.MapGroup("/api/setup/sandbox");
+        group.MapPost("/prepare", (FleetSandboxConfig request) =>
         {
             (DockerSandboxOptions? options, string? error) = ResolveSandbox(configuration, CleanSandbox(fleetConfigStore, request));
             if (options is null || options.Mode == SandboxMode.Off)

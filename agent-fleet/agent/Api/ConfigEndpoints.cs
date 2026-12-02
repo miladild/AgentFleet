@@ -28,12 +28,13 @@ internal static partial class ConfigEndpoints
 
     private static void MapFleetConfigRoute(WebApplication app, Dependencies dependencies)
     {
+        var group = app.MapGroup("/api/fleet-config");
         FleetConfigStore fleetConfigStore = dependencies.Source.Store;
         int defaultContextLength = dependencies.Source.DefaultContextLength;
         ToolSurface surface = dependencies.Tools;
         FleetToolRegistry toolRegistry = surface.Registry;
 
-        app.MapGet("/api/fleet-config", () =>
+        group.MapGet("", () =>
         {
             FleetConfig config = fleetConfigStore.Current;
             return Results.Json(new
@@ -62,7 +63,8 @@ internal static partial class ConfigEndpoints
     // expose the full fleet config (which can contain server headers and URLs).
     private static void MapFleetToolsRoute(WebApplication app, FleetConfigStore fleetConfigStore, FleetToolRegistry toolRegistry)
     {
-        app.MapGet("/api/fleet-tools", () =>
+        var group = app.MapGroup("/api/fleet-tools");
+        group.MapGet("", () =>
         {
             FleetConfig config = fleetConfigStore.Current;
             return Results.Json(new

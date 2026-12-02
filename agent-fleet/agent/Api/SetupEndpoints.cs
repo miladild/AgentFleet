@@ -5,16 +5,17 @@ internal static class SetupEndpoints
 {
     public static void Map(WebApplication app, SetupEndpointServices services)
     {
+        var group = app.MapGroup("/api/setup");
         FleetSetupService setupService = services.SetupService;
         FleetToolRegistry toolRegistry = services.ToolRegistry;
         IReadOnlyList<string> BackendUrls() =>
             app.Services.GetRequiredService<Microsoft.AspNetCore.Hosting.Server.IServer>()
                 .Features.Get<Microsoft.AspNetCore.Hosting.Server.Features.IServerAddressesFeature>()?.Addresses.ToList() ?? [];
 
-        app.MapGet("/api/setup", async (CancellationToken cancellationToken) =>
+        group.MapGet("", async (CancellationToken cancellationToken) =>
             Results.Json(await setupService.BuildAsync(toolRegistry.Mcp.Statuses, BackendUrls(), cancellationToken)));
 
-        app.MapGet("/api/setup/hub", () => Results.Json(FleetSetupService.Hub(BackendUrls())));
+        group.MapGet("/hub", () => Results.Json(FleetSetupService.Hub(BackendUrls())));
 
         MapModelPullRoutes(app, services.ModelPulls, services.Options);
         MapStartOllamaRoute(app, setupService, services.HealthMonitor);
@@ -22,7 +23,8 @@ internal static class SetupEndpoints
 
     private static void MapStartOllamaRoute(WebApplication app, FleetSetupService setupService, FleetHealthMonitor healthMonitor)
     {
-        app.MapPost("/api/setup/start-ollama", async (CancellationToken cancellationToken) =>
+        var group = app.MapGroup("/api/setup");
+        group.MapPost("/start-ollama", async (CancellationToken cancellationToken) =>
         {
             // A service runs in its own session and account: a program it opens would not be the user's Ollama.
             if (Microsoft.Extensions.Hosting.WindowsServices.WindowsServiceHelpers.IsWindowsService())
@@ -51,7 +53,8 @@ internal static class SetupEndpoints
 
     private static void MapModelPullRoutes(WebApplication app, ModelPullService modelPulls, FleetOptions fleetOptions)
     {
-        app.MapPost("/api/setup/pull", (ModelPullRequest request) =>
+        var group = app.MapGroup("/api/setup");
+        group.MapPost("/pull", (ModelPullRequest request) =>
         {
             if (!OllamaAddress.TryGetRoot(request.Url, out Uri root))
             {
@@ -73,9 +76,9 @@ internal static class SetupEndpoints
             }
         });
 
-        app.MapGet("/api/setup/pulls", () => Results.Json(modelPulls.List()));
+        group.MapGet("/pulls", () => Results.Json(modelPulls.List()));
 
-        app.MapPost("/api/setup/pulls/{id}/cancel", (string id) => modelPulls.Cancel(id) ? Results.Ok() : Results.NotFound());
+        group.MapPost("/pulls/{id}/cancel", (string id) => modelPulls.Cancel(id) ? Results.Ok() : Results.NotFound());
     }
 
     private static void OpenOllamaApp(string ollamaApp)

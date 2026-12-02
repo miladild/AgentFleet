@@ -10,10 +10,11 @@ internal static class OllamaUpdateEndpoints
 {
     public static void Map(IEndpointRouteBuilder app, OllamaUpdateService updates)
     {
-        app.MapGet("/api/setup/ollama-versions", async (CancellationToken cancellationToken) =>
+        var group = app.MapGroup("/api/setup");
+        group.MapGet("/ollama-versions", async (CancellationToken cancellationToken) =>
             Results.Json(await updates.ListAsync(cancellationToken)));
 
-        app.MapPost("/api/setup/ollama-versions/check", async (CancellationToken cancellationToken) =>
+        group.MapPost("/ollama-versions/check", async (CancellationToken cancellationToken) =>
         {
             try
             {
@@ -26,7 +27,7 @@ internal static class OllamaUpdateEndpoints
         });
 
         // Which file is downloaded and what runs is decided in the backend from the checked release; the body only names the machine.
-        app.MapPost("/api/setup/ollama-update", async (OllamaUpdateRequest request, CancellationToken cancellationToken) =>
+        group.MapPost("/ollama-update", async (OllamaUpdateRequest request, CancellationToken cancellationToken) =>
         {
             try
             {
@@ -43,6 +44,6 @@ internal static class OllamaUpdateEndpoints
             }
         });
 
-        app.MapGet("/api/setup/ollama-updates", () => Results.Json(updates.List()));
+        group.MapGet("/ollama-updates", () => Results.Json(updates.List()));
     }
 }

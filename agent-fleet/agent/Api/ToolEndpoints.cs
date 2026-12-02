@@ -27,7 +27,8 @@ internal static class ToolEndpoints
     // Which helper programs are on this computer, so the tool catalog can say what a server needs before it is added.
     private static void MapPrerequisitesRoute(WebApplication app)
     {
-        app.MapGet("/api/tools/prerequisites", () => Results.Json(new
+        var group = app.MapGroup("/api/tools");
+        group.MapGet("/prerequisites", () => Results.Json(new
         {
             npx = QuickProcess.FindOnPath("npx") is not null,
             uvx = QuickProcess.FindOnPath("uvx") is not null,
@@ -40,7 +41,8 @@ internal static class ToolEndpoints
     // Runs one tool with the given arguments, as the model would, and returns what it would have seen.
     private static void MapToolRunRoute(WebApplication app, Dictionary<string, AITool> builtInByName, HashSet<string> notRunnableAlone, SandboxHolder sandbox, FleetToolRegistry toolRegistry)
     {
-        app.MapPost("/api/tools/run", async (ToolRunRequest request, CancellationToken cancellationToken) =>
+        var group = app.MapGroup("/api/tools");
+        group.MapPost("/run", async (ToolRunRequest request, CancellationToken cancellationToken) =>
         {
             string name = request.Name?.Trim() ?? string.Empty;
             if (notRunnableAlone.Contains(name))
@@ -102,8 +104,9 @@ internal static class ToolEndpoints
 
     private static void MapCustomToolTest(WebApplication app)
     {
+        var group = app.MapGroup("/api/tools");
         // Runs a command tool that is not saved yet, to try it from the form.
-        app.MapPost("/api/tools/custom/test", async (CustomToolTestRequest request, CancellationToken cancellationToken) =>
+        group.MapPost("/custom/test", async (CustomToolTestRequest request, CancellationToken cancellationToken) =>
         {
             string name = string.IsNullOrWhiteSpace(request.Name) ? "my_tool" : request.Name.Trim();
             try
@@ -125,9 +128,10 @@ internal static class ToolEndpoints
 
     private static void MapMcpImports(WebApplication app, FleetToolRegistry toolRegistry, FleetConfigStore fleetConfigStore)
     {
-        app.MapGet("/api/tools/import", () => Results.Json(McpImport.Scan(fleetConfigStore.Current)));
+        var group = app.MapGroup("/api/tools");
+        group.MapGet("/import", () => Results.Json(McpImport.Scan(fleetConfigStore.Current)));
 
-        app.MapPost("/api/tools/import", async (McpImportRequest request, CancellationToken cancellationToken) =>
+        group.MapPost("/import", async (McpImportRequest request, CancellationToken cancellationToken) =>
         {
             if (request.Names is not { Count: > 0 })
             {

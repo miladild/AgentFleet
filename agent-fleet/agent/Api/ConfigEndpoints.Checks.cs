@@ -14,7 +14,8 @@ internal static partial class ConfigEndpoints
     // on other sites out.
     private static void MapMcpTestRoute(WebApplication app, ILoggerFactory loggerFactory)
     {
-        app.MapPost("/api/mcp/test", async (McpTestRequest request, CancellationToken cancellationToken) =>
+        var group = app.MapGroup("/api/mcp/test");
+        group.MapPost("", async (McpTestRequest request, CancellationToken cancellationToken) =>
         {
             string name = string.IsNullOrWhiteSpace(request.Name) ? "test" : request.Name.Trim();
             FleetMcpServerConfig server = request.Server with { Type = (request.Server.Type ?? string.Empty).Trim().ToLowerInvariant() };
@@ -39,7 +40,8 @@ internal static partial class ConfigEndpoints
 
     private static void MapModelListRoute(WebApplication app, FleetOptions fleetOptions)
     {
-        app.MapGet("/api/fleet-config/models", async (string url, IHttpClientFactory httpClientFactory, CancellationToken cancellationToken) =>
+        var group = app.MapGroup("/api/fleet-config/models");
+        group.MapGet("", async (string url, IHttpClientFactory httpClientFactory, CancellationToken cancellationToken) =>
         {
             if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? endpoint) || endpoint.Scheme is not ("http" or "https"))
             {

@@ -18,16 +18,18 @@ internal static partial class PlanEndpoints
     // Reading the saved plans, one at a time or as a list.
     private static void MapReadRoutes(WebApplication app, FleetPlanStore planStore)
     {
-        app.MapGet("/api/plans", () => Results.Json(planStore.List()));
+        var group = app.MapGroup("/api/plans");
+        group.MapGet("", () => Results.Json(planStore.List()));
 
-        app.MapGet("/api/plans/{id}", (string id) =>
+        group.MapGet("/{id}", (string id) =>
             planStore.Get(id) is { } plan ? Results.Json(plan) : Results.NotFound());
     }
 
     // Choosing which configured worker runs a step.
     private static void MapMachineRoutes(WebApplication app, FleetPlanStore planStore, FleetOptions fleetOptions)
     {
-        app.MapPost("/api/plans/{id}/machine", (string id, StepMachineRequest request) =>
+        var group = app.MapGroup("/api/plans");
+        group.MapPost("/{id}/machine", (string id, StepMachineRequest request) =>
         {
             if (planStore.Get(id) is null)
             {
@@ -84,13 +86,14 @@ internal static partial class PlanEndpoints
     // The plan as Markdown, and what happened while it ran, for reading in the morning.
     private static void MapExportRoutes(WebApplication app, FleetPlanStore planStore)
     {
-        app.MapGet("/api/plans/{id}/markdown", (string id) =>
+        var group = app.MapGroup("/api/plans");
+        group.MapGet("/{id}/markdown", (string id) =>
             planStore.Get(id) is { } plan
                 ? Results.Text(FleetPlanStore.ToMarkdown(plan), "text/markdown")
                 : Results.NotFound());
 
         // What happened while the plan ran, for reading in the morning.
-        app.MapGet("/api/plans/{id}/report", (string id) =>
+        group.MapGet("/{id}/report", (string id) =>
             planStore.Get(id) is { } plan
                 ? Results.Text(FleetPlanStore.ToReportMarkdown(plan), "text/markdown")
                 : Results.NotFound());

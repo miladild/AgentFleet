@@ -17,7 +17,7 @@ internal static partial class PlanEndpoints
     // that runs a step is handed the plan's history. dryRun only reviews it; approve starts it at once, for a caller that
     // already had the user confirm it.
     private static void MapSubmitRoute(WebApplication app, PlanSubmitServices services) =>
-        app.MapPost("/api/plans", (PlanSubmitRequest request, CancellationToken cancellationToken) =>
+        app.MapGroup("/api/plans").MapPost("", (PlanSubmitRequest request, CancellationToken cancellationToken) =>
             SubmitPlanAsync(request, services, cancellationToken));
 
     private static async Task<IResult> SubmitPlanAsync(PlanSubmitRequest request, PlanSubmitServices services, CancellationToken cancellationToken)
