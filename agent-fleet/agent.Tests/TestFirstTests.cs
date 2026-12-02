@@ -20,9 +20,9 @@ public sealed class TestFirstTests
     [Fact]
     public void Unknown_mode_warns_once_and_is_off()
     {
-        var logger = new WarningLog();
+        var logger = new RecordingLogger();
         Assert.Equal(TestFirstMode.Off, TestFirst.ParseMode("invalid", logger));
-        Assert.Equal(1, logger.Warnings);
+        Assert.Single(logger.Warnings);
     }
 
     [Theory]
@@ -186,12 +186,4 @@ public sealed class TestFirstTests
         finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
     }
 
-    private sealed class WarningLog : ILogger
-    {
-        public int Warnings { get; private set; }
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-        public bool IsEnabled(LogLevel level) => true;
-        public void Log<TState>(LogLevel level, EventId id, TState state, Exception? error, Func<TState, Exception?, string> formatter)
-        { if (level == LogLevel.Warning) Warnings++; }
-    }
 }

@@ -102,18 +102,6 @@ public sealed partial class PlanRunnerTests
         }
     }
 
-    private sealed class EditCheckLog : ILogger
-    {
-        public List<string> Lines { get; } = [];
-
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
-            Lines.Add(formatter(state, exception));
-    }
-
     private (PlanRecord Plan, FleetOptions Options, FleetHealthMonitor Health, string Project) EditCheckPlan(string? kind = null)
     {
         string project = ScratchPaths.Unique("fleet-edit-check-");
@@ -313,7 +301,7 @@ public sealed partial class PlanRunnerTests
         var layer = new EditCheckLayer();
         var workers = new EditCheckWorkers(layer, setup.Project, new Dictionary<string, string> { ["src/shop.ts"] = EditCheckStart });
         var script = new EditCheckScript(EditCheckFailing(3), EditCheckFailing(2), EditCheckFailing(5), EditCheckPassing);
-        var log = new EditCheckLog();
+        var log = new RecordingLogger();
         int round = 0;
         var agent = new FakeStepAgent(async (_, _, cancellationToken) =>
         {
@@ -329,6 +317,6 @@ public sealed partial class PlanRunnerTests
 
         // The timed-out round is the first attempt; its worker is the first one staged, and it is synced before anything else.
         Assert.Equal("const hours = 1;\n", SyncedShop(workers.Workers[0].Synced[0]));
-        Assert.Equal(1, log.Lines.Count(line => line.Contains("attempt 1: edit check finished", StringComparison.Ordinal)));
+        Assert.Equal(1, log.Messages.Count(line => line.Contains("attempt 1: edit check finished", StringComparison.Ordinal)));
     }
 }

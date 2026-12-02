@@ -229,7 +229,7 @@ public sealed class FailFirstTests : IDisposable
     [InlineData("OFF")]
     public void Unset_empty_and_off_are_off_without_a_warning(string? value)
     {
-        var logger = new WarningLogger();
+        var logger = new RecordingLogger();
 
         Assert.Equal(FailFirstMode.Off, FailFirst.ParseMode(value, logger));
         Assert.Empty(logger.Warnings);
@@ -242,7 +242,7 @@ public sealed class FailFirstTests : IDisposable
     [InlineData("Enforce", "Enforce")]
     public void Warn_and_enforce_are_read_without_regard_to_case_and_surrounding_spaces(string value, string expected)
     {
-        var logger = new WarningLogger();
+        var logger = new RecordingLogger();
 
         Assert.Equal(expected, FailFirst.ParseMode(value, logger).ToString());
         Assert.Empty(logger.Warnings);
@@ -254,7 +254,7 @@ public sealed class FailFirstTests : IDisposable
     [InlineData("1")]
     public void An_unknown_value_is_off_and_logs_one_warning_that_names_the_accepted_values(string value)
     {
-        var logger = new WarningLogger();
+        var logger = new RecordingLogger();
 
         Assert.Equal(FailFirstMode.Off, FailFirst.ParseMode(value, logger));
         string warning = Assert.Single(logger.Warnings);
@@ -268,18 +268,4 @@ public sealed class FailFirstTests : IDisposable
         Assert.Equal(FailFirstMode.Off, FailFirst.ParseMode("maybe", null));
     }
 
-    // Keeps the warnings a test expects to see, and nothing else.
-    private sealed class WarningLogger : ILogger
-    {
-        public List<string> Warnings { get; } = [];
-
-        IDisposable? ILogger.BeginScope<TState>(TState state) => null;
-
-        bool ILogger.IsEnabled(LogLevel logLevel) => true;
-
-        void ILogger.Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-        {
-            if (logLevel == LogLevel.Warning) Warnings.Add(formatter(state, exception));
-        }
-    }
 }

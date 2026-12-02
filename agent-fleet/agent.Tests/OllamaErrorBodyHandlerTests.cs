@@ -12,16 +12,6 @@ public sealed class OllamaErrorBodyHandlerTests
             Task.FromResult(response);
     }
 
-    private sealed class CollectingLogger : ILogger
-    {
-        public List<string> Messages { get; } = [];
-        public bool IsEnabled(LogLevel logLevel) => true;
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
-            Func<TState, Exception?, string> formatter) => Messages.Add(formatter(state, exception));
-    }
-
     private sealed class ReadTrackingStream(byte[] bytes) : MemoryStream(bytes)
     {
         public bool WasRead { get; private set; }
@@ -33,7 +23,7 @@ public sealed class OllamaErrorBodyHandlerTests
         { WasRead = true; return base.ReadAsync(buffer, offset, count, cancellationToken); }
     }
 
-    private static HttpClient Client(HttpResponseMessage response, CollectingLogger logger) =>
+    private static HttpClient Client(HttpResponseMessage response, RecordingLogger logger) =>
         new(new OllamaErrorBodyHandler(new Respond(response), logger, "hub/model"));
 
     [Fact]
@@ -43,7 +33,7 @@ public sealed class OllamaErrorBodyHandlerTests
         {
             Content = new StringContent("{\"error\":\"boom\"}", Encoding.UTF8, "application/json")
         };
-        var logger = new CollectingLogger();
+        var logger = new RecordingLogger();
         using HttpClient client = Client(response, logger);
 
         using HttpResponseMessage actual = await client.GetAsync("http://ollama.example.test/api/chat");
@@ -64,7 +54,7 @@ public sealed class OllamaErrorBodyHandlerTests
         var stream = new ReadTrackingStream(Encoding.UTF8.GetBytes("stream"));
         var content = new StreamContent(stream);
         var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
-        var logger = new CollectingLogger();
+        var logger = new RecordingLogger();
         using HttpClient client = Client(response, logger);
         using var request = new HttpRequestMessage(HttpMethod.Post, "http://ollama.example.test/api/chat");
 
@@ -79,7 +69,7 @@ public sealed class OllamaErrorBodyHandlerTests
     public async Task Does_not_log_errors_outside_chat_or_generate()
     {
         var response = new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("missing") };
-        var logger = new CollectingLogger();
+        var logger = new RecordingLogger();
         using HttpClient client = Client(response, logger);
 
         using HttpResponseMessage actual = await client.GetAsync("http://ollama.example.test/api/show");
@@ -95,7 +85,7 @@ public sealed class OllamaErrorBodyHandlerTests
         {
             Content = new StringContent(new string('x', 1000) + "z")
         };
-        var logger = new CollectingLogger();
+        var logger = new RecordingLogger();
         using HttpClient client = Client(response, logger);
 
         using HttpResponseMessage actual = await client.GetAsync("http://ollama.example.test/api/generate");

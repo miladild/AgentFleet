@@ -179,7 +179,7 @@ public sealed class ChatApprovalsTests
     [Fact]
     public async Task A_failing_log_write_does_not_leave_the_call_listed()
     {
-        var approvals = new ChatApprovals(new ManualClock(), () => 240, new FailingLogger());
+        var approvals = new ChatApprovals(new ManualClock(), () => 240, new ThrowingLogger());
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => approvals.RequestAsync("chat-1", "write_file", "{}", CancellationToken.None));
 
@@ -203,16 +203,5 @@ public sealed class ChatApprovalsTests
 
         clock.Advance(TimeSpan.FromSeconds(140));
         Assert.Equal(ApprovalDecision.TimedOut, await wait.WaitAsync(SafetyLimit));
-    }
-
-    // A log sink that fails on every write, as a broken logging pipeline can.
-    private sealed class FailingLogger : ILogger
-    {
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
-            throw new InvalidOperationException("The log sink failed.");
     }
 }
