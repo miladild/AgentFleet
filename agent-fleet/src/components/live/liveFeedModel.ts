@@ -1,30 +1,15 @@
 import type { Plan, PlanRunEvent } from "../plan/PlanCard";
 import { failureLine } from "./why";
+import type { LiveEvent, LiveNode } from "@/wire/live";
 
-export type LiveEvent = {
-  id: number;
-  at: string;
-  step: number | null;
-  kind: string;
-  node: string | null;
-  text: string;
-  ok?: boolean;
-  tool?: string;
-  target?: string;
-};
+/** One line of the live view's log (see the wire module). */
+export type { LiveEvent };
 
-export type LiveNode = {
-  name: string;
-  model: string;
-  tier?: string | null;
-  ready: boolean;
-  reachable?: boolean;
-  listsModels?: boolean;
-  answers?: boolean;
-  reason?: string | null;
-  vision?: boolean;
-  workspace?: boolean;
-};
+/** One machine of the fleet as the live view shows it (see the wire module). */
+export type { LiveNode };
+
+/** The statuses of a plan that is still moving (see the wire module). */
+export { LIVE_STATUSES } from "@/wire/plan";
 
 export type LivePlan = Plan & { approvedUtc?: string | null; createdUtc?: string | null };
 
@@ -68,7 +53,6 @@ const CLASS_WORDS: Record<string, string> = {
   Unknown: "unknown failure",
 };
 
-export const LIVE_STATUSES = new Set(["awaiting-approval", "approved", "running", "blocked"]);
 export const MAX_EVENTS = 800;
 
 const RUN_TONE: Record<string, LogLine["tone"]> = {

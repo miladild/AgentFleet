@@ -2,20 +2,14 @@
 // turn while the strongest machine works out a plan. Shared by the live routes; nothing here reaches the browser as is.
 
 import { backendRequest } from "../backend";
+import type { LiveEvent, LiveNode } from "@/wire/live";
+import type { PlanSummary } from "@/wire/plan";
 
-/** One line of the live view's log, cut down from an event of the durable record. */
-export type LiveEvent = {
-  id: number;
-  at: string;
-  step: number | null;
-  kind: string;
-  node: string | null;
-  text: string;
-  ok?: boolean;
-  /** For a tool call: the tool, and the file, folder, search or command it was given. */
-  tool?: string;
-  target?: string;
-};
+/** One line of the live view's log (see the wire module). */
+export type { LiveEvent };
+
+/** A plan's row in the plan list (see the wire module). */
+export type { PlanSummary };
 
 export type RecordEvent = {
   id: number;
@@ -28,16 +22,6 @@ export type RecordEvent = {
 
 export type ContextSummary = { id: string; title: string; updatedAtUtc: string };
 
-export type PlanSummary = {
-  id: string;
-  title: string;
-  status: string;
-  stepsDone: number;
-  stepsTotal: number;
-  updatedUtc: string;
-  contextId?: string | null;
-};
-
 export async function backend<T>(path: string): Promise<T | null> {
   try {
     const res = await backendRequest(path, { cache: "no-store" });
@@ -47,8 +31,9 @@ export async function backend<T>(path: string): Promise<T | null> {
   }
 }
 
-export const nodesOf = () =>
-  backend<{ nodes?: { name: string; model: string; tier?: string | null; ready: boolean; reachable?: boolean; listsModels?: boolean; answers?: boolean; reason?: string | null; vision?: boolean; workspace?: boolean }[] }>("/api/fleet-status").then((status) => status?.nodes ?? []);
+/** The fleet's machines and whether each is up, read from the backend's fleet status. */
+export const nodesOf = (): Promise<LiveNode[]> =>
+  backend<{ nodes?: LiveNode[] }>("/api/fleet-status").then((status) => status?.nodes ?? []);
 
 const MAX_TEXT = 220;
 
@@ -136,7 +121,7 @@ export function toLive(event: RecordEvent, planId: string, root: string | null):
   return step === null ? null : toLine(event, step, root);
 }
 
-/** An event of the conversation itself (not of a plan's step): the planner's model calls and tool calls. */
+/** An event of the conversation itself (not of a plan's step): the model calls and tool calls of the turn that writes the plan. */
 export function toTurnLine(event: RecordEvent, root: string | null): LiveEvent | null {
   if (event.kind === "plan-transition" && (event.payload ?? {}).to === "awaiting-approval") {
     return { id: event.id, at: event.atUtc, step: null, kind: event.kind, node: null, text: clip((event.payload ?? {}).note ?? "plan proposed"), ok: true };
@@ -145,7 +130,7 @@ export function toTurnLine(event: RecordEvent, root: string | null): LiveEvent |
 }
 
 /**
- * The folder the planner is working in, so its lines say "src/app.ts": the folder it asked an overview of, or else the
+ * The folder the model that writes the plan is working in, so its lines say "src/app.ts": the folder it asked an overview of, or else the
  * deepest folder every full path it read shares.
  */
 export function projectRoot(events: RecordEvent[]): string | null {

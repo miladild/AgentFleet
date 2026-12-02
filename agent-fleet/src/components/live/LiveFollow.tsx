@@ -5,8 +5,7 @@ import { LivePlanning } from "./LivePlanning";
 import { LiveRun } from "./LiveRun";
 import { type LiveCurrent } from "./liveCurrent";
 import { getResponse, getJson } from "../shared/apiClient";
-
-type PlanSummary = { id: string; title: string; status: string; stepsDone: number; stepsTotal: number; updatedUtc: string };
+import type { PlanSummary } from "@/wire/plan";
 
 const STATUS_COLOR: Record<string, string> = {
   running: "var(--cyan)",

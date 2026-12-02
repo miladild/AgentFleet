@@ -1,9 +1,5 @@
 import { backend, isActive, planningTurn, TURN_KINDS, type ContextSummary, type PlanSummary, type RecordEvent } from "../record";
-
-type LiveCurrent =
-  | { kind: "plan"; planId: string; status: string; title: string; contextId: string | null }
-  | { kind: "planning"; contextId: string; title: string; ended: boolean }
-  | { kind: "none" };
+import type { LiveCurrent } from "@/wire/plan";
 
 const LIVE = new Set(["running", "approved"]);
 

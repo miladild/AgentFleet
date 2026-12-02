@@ -2,11 +2,10 @@ import { useEffect,useState } from "react";
 import { type LivePlan } from "./useLiveFeed";
 import { getJson } from "../shared/apiClient";
 import { usePolling } from "../shared/usePolling";
+import type { LiveCurrent } from "@/wire/plan";
 
-export type LiveCurrent =
-  | { kind: "plan"; planId: string; status: string; title: string; contextId: string | null }
-  | { kind: "planning"; contextId: string; title: string; ended: boolean }
-  | { kind: "none" };
+/** What the live view should show now (see the wire module). */
+export type { LiveCurrent };
 
 /**
  * Something newer in this plan's conversation (a plan being worked out, or a newer plan), checked every ten seconds

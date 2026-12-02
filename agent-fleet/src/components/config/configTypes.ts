@@ -3,6 +3,7 @@ import { type ApprovalLevel } from "../approvals/approvalPresentation";
 import { type McpStatus,type ToolConfig } from "../tools/toolsForm";
 import type { CommandToolConfig,CommandToolStatus } from "../tools/commandToolModel";
 import type { WeeklyProbeConfig } from "../setup/weeklyPresentation";
+import type { LiveNode } from "@/wire/live";
 
 export type FleetConfigNode = {
   name: string;
@@ -52,7 +53,8 @@ export type FleetConfigData = {
   customStatus?: CommandToolStatus[];
 };
 
-export type NodeStatus = { name: string; ready: boolean; reachable: boolean; listsModels?: boolean; answers?: boolean; reason?: string | null };
+/** A machine's up/down status: the fields of a fleet machine that the machine card reads (see the wire module). */
+export type NodeStatus = Pick<LiveNode, "name" | "ready" | "reachable" | "listsModels" | "answers" | "reason">;
 
 export type FeedbackCount = { node: string; up: number; down: number };
 

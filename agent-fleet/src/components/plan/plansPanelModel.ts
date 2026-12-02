@@ -1,22 +1,7 @@
-import type { PlanEvidence } from "./planEvidence";
+import type { ParkedStepSummary, PlanSummary } from "@/wire/plan";
 
-export type PlanSummary = {
-  id: string;
-  title: string;
-  status: string;
-  stepsDone: number;
-  stepsTotal: number;
-  updatedUtc: string;
-  evidence?: PlanEvidence | null;
-  parkedSteps?: ParkedStepSummary[] | null;
-};
-
-type ParkedStepSummary = {
-  stepId: number;
-  title: string;
-  parkedAtUtc: string | null;
-  cause: string | null;
-};
+/** A plan's row in the plan list (see the wire module). */
+export type { PlanSummary };
 
 export type PlanNotification = PlanSummary & {
   notificationKey: string;

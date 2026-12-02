@@ -5,11 +5,12 @@ import { usePolling } from "@/components/shared/usePolling";
 import { SessionPanel } from "@/components/chatPage/SessionPanel";
 import { SetupBanner } from "@/components/setup/SetupBanner";
 import type { FleetMode } from "./FleetToggles";
+import type { LiveNode } from "@/wire/live";
 
 type FleetStatus = {
   mode: FleetMode;
   planMode: boolean;
-  nodes: { name: string; model: string; ready: boolean; reachable: boolean; listsModels?: boolean; answers?: boolean }[];
+  nodes: Pick<LiveNode, "name" | "model" | "ready" | "reachable" | "listsModels" | "answers">[];
   recentActivity: { timestampUtc: string; node: string; reason: string }[];
 };
 

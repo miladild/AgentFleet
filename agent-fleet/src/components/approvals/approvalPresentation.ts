@@ -1,3 +1,8 @@
+import type { PendingApproval } from "@/wire/approval";
+
+/** A chat tool call that waits for the user's answer (see the wire module). */
+export type { PendingApproval };
+
 export type ApprovalLevel = "off" | "risky" | "all";
 
 export const DEFAULT_APPROVAL_CONFIG = { mode: "risky" as ApprovalLevel, enabled: true, timeoutSeconds: 240 };
@@ -6,17 +11,6 @@ export const APPROVAL_LEVEL_TEXT: Record<ApprovalLevel, string> = {
   off: "Chat tools run without asking.",
   risky: "Ask before shell commands, Git commands and HTTP requests.",
   all: "Ask before every tool that is not read-only or fleet bookkeeping, including connected tools.",
-};
-
-/** A chat tool call that waits for the user's answer, as GET /api/approvals lists it. */
-export type PendingApproval = {
-  id: string;
-  contextId: string;
-  tool: string;
-  arguments: string;
-  requestedAtUtc: string;
-  expiresAtUtc: string;
-  secondsLeft: number;
 };
 
 // Enough to name the tool and the start of a short request; the card's own block shows the whole text.

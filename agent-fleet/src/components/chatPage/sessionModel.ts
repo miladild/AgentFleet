@@ -1,14 +1,10 @@
 import type { useAgent } from "@copilotkit/react-core/v2";
+import type { SessionSummary } from "@/wire/session";
+
+/** A saved conversation in the sessions list (see the wire module). */
+export type { SessionSummary };
 
 export type ChatAgent = ReturnType<typeof useAgent>["agent"];
-
-export type SessionSummary = {
-  id: string;
-  title: string;
-  createdAtUtc: string;
-  updatedAtUtc: string;
-  messageCount: number;
-};
 
 export type LivePlan = { planId: string; title: string; status: string };
 

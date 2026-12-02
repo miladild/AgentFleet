@@ -15,7 +15,8 @@ export const STEP_ICON: Record<string, { glyph: string; className: string }> = {
   parked: { glyph: "⏸", className: "text-amber-400" },
 };
 
-export const LIVE_STATUSES = new Set(["awaiting-approval", "approved", "running", "blocked"]);
+/** The statuses of a plan that is still moving (see the wire module). */
+export { LIVE_STATUSES } from "@/wire/plan";
 
 export const EVENT_STYLE: Record<string, string> = {
   "parallel-started": "text-violet-300",
