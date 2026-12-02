@@ -1,0 +1,167 @@
+using static AgentFleet.Tests.TestDoubles;
+
+namespace AgentFleet.Tests;
+
+public sealed partial class PlanSecondOpinionTests : PlanTestBase
+{
+    [Fact]
+    public async Task A_step_whose_check_passes_is_read_by_the_hub_and_accepted_on_PASS()
+    {
+        (FleetOptions options, FleetHealthMonitor health) = HubFleet();
+        PlanRecord plan = CreateOneStepPlan("test.txt", PlanRecoveryScope.AllowHubRescue);
+        ApproveForReview(plan, PlanRecoveryScope.AllowHubRescue);
+
+        int call = 0;
+        var agent = new FakeStepAgent((_, _, _) =>
+        {
+            File.WriteAllText(Path.Combine(ProjectDirectory, "test.txt"), $"version {++call}");
+            return Task.FromResult("Done.");
+        })
+        {
+            Auditor = _ => new StepAgentReply("PASS\nThe rule and its test agree.", 0, false)
+        };
+
+        await RepairRunner(agent, _ => Pass("check"), options, health).RunPlanAsync(plan.Id, default);
+
+        PlanRecord after = Store.Get(plan.Id)!;
+        Assert.Equal(PlanStatus.Done, after.Status);
+        Assert.Equal(StepStatus.Done, after.Steps[0].Status);
+
+        // Exactly one audit call
+        FakeAuditCall[] audits = agent.Audits.Where(a => a.Role == PlanRunnerToolPolicy.StepReviewRole).ToArray();
+        Assert.Single(audits);
+        FakeAuditCall audit = audits[0];
+        Assert.Equal("step-review", audit.Role);
+        Assert.Equal("hub", audit.Machine);
+        Assert.Equal("heavy", audit.Tier);
+        Assert.Contains("review me", audit.Message);
+        Assert.Contains("FAIL", audit.Message);
+        Assert.Contains("version 1", audit.Message);
+
+        // StepReview event with FailureClass "Passed"
+        PlanRunEvent[] reviews = after.Events!.Where(e => e.Kind == RunEventKind.StepReview && e.FailureClass == "Passed").ToArray();
+        Assert.Single(reviews);
+        Assert.Contains("Reviewed by hub", reviews[0].Detail);
+        PlanRunEvent stepDone = Assert.Single(after.Events!, e => e.Kind == RunEventKind.StepDone);
+        Assert.Contains("Evidence: own check and a second opinion agreed.", stepDone.Detail);
+        Assert.Equal(PlanEvidence.SecondOpinionAgreed, after.Steps[0].Evidence);
+        Assert.Equal(PlanEvidence.SecondOpinionAgreed, after.Evidence);
+        PlanRunEvent planDone = Assert.Single(after.Events!, e => e.Kind == RunEventKind.PlanDone);
+        Assert.Equal("Every step passed its check. Independent review: 1 of 1 steps.", planDone.Detail);
+    }
+
+    [Fact]
+    public async Task A_FAIL_goes_back_to_the_model_as_a_failed_round_and_the_next_pass_is_accepted()
+    {
+        (FleetOptions options, FleetHealthMonitor health) = HubFleet();
+        PlanRecord plan = CreateOneStepPlan("test.txt", PlanRecoveryScope.AllowHubRescue);
+        ApproveForReview(plan, PlanRecoveryScope.AllowHubRescue);
+
+        int call = 0;
+
+        // Each review is a conversation of its own, so the answer is chosen by how many reviews there have been.
+        int reviews = 0;
+        var agent = new FakeStepAgent((_, _, _) =>
+        {
+            File.WriteAllText(Path.Combine(ProjectDirectory, "test.txt"), $"version {++call}");
+            return Task.FromResult("Worked on it.");
+        })
+        {
+            Auditor = _ => ++reviews == 1
+                ? new StepAgentReply("FAIL\n1. src.cs: the July 3 rule is wrong", 0, false)
+                : new StepAgentReply("PASS\nNow the rule and its test agree.", 0, false)
+        };
+
+        await RepairRunner(agent, _ => Pass("check"), options, health).RunPlanAsync(plan.Id, default);
+
+        PlanRecord after = Store.Get(plan.Id)!;
+        Assert.Equal(PlanStatus.Done, after.Status);
+        Assert.Equal(2, agent.Audits.Count(a => a.Role == PlanRunnerToolPolicy.StepReviewRole));
+
+        // The step's model is told, in the same conversation, why its passing check was not enough.
+        FakeStepSession session = Assert.Single(agent.Sessions);
+        Assert.Equal(2, session.Messages.Count);
+        Assert.Contains("Not accepted: a reviewer", session.Messages[1].Text);
+        Assert.Contains("the July 3 rule is wrong", session.Messages[1].Text);
+
+        Assert.Equal(new[] { "Failed", "Passed" },
+            after.Events!.Where(e => e.Kind == RunEventKind.StepReview).Select(e => e.FailureClass).ToArray());
+    }
+
+    [Fact]
+    public async Task A_reviewer_that_keeps_rejecting_parks_the_step_with_cause_review()
+    {
+        (FleetOptions options, FleetHealthMonitor health) = HubFleet();
+        PlanRecord plan = CreateOneStepPlan("test.txt", PlanRecoveryScope.AllowHubRescue);
+        ApproveForReview(plan, PlanRecoveryScope.AllowHubRescue);
+
+        var agent = ReviewedAgent("version X", _ => new StepAgentReply("FAIL\nStill not right.", 0, false));
+
+        await RepairRunner(agent, _ => Pass("check"), options, health).RunPlanAsync(plan.Id, default);
+
+        PlanRecord after = Store.Get(plan.Id)!;
+        Assert.NotEqual(PlanStatus.Done, after.Status);
+        Assert.Equal(StepStatus.Parked, after.Steps[0].Status);
+        Assert.Null(after.Steps[0].Evidence);
+        Assert.Null(after.Evidence);
+
+        // StepParked event with FailureSignature "review"
+        PlanRunEvent? parked = after.Events?.FirstOrDefault(e => e.Kind == RunEventKind.StepParked);
+        Assert.NotNull(parked);
+        Assert.Equal("review", parked.FailureSignature);
+    }
+
+    [Fact]
+    public async Task A_reviewer_that_cannot_be_reached_never_blocks_the_step()
+    {
+        (FleetOptions options, FleetHealthMonitor health) = HubFleet();
+        PlanRecord plan = CreateOneStepPlan("test.txt", PlanRecoveryScope.AllowHubRescue);
+        ApproveForReview(plan, PlanRecoveryScope.AllowHubRescue);
+
+        var agent = ReviewedAgent("version 1", _ => throw new HttpRequestException("down"));
+
+        await RepairRunner(agent, _ => Pass("check"), options, health).RunPlanAsync(plan.Id, default);
+
+        PlanRecord after = Store.Get(plan.Id)!;
+        Assert.Equal(PlanStatus.Done, after.Status);
+
+        // StepReview event with FailureClass "Unavailable"
+        PlanRunEvent? review = after.Events?.FirstOrDefault(e => e.Kind == RunEventKind.StepReview && e.FailureClass == "Unavailable");
+        Assert.NotNull(review);
+    }
+
+    [Fact]
+    public async Task A_reviewer_that_gives_no_verdict_never_blocks_the_step()
+    {
+        (FleetOptions options, FleetHealthMonitor health) = HubFleet();
+        PlanRecord plan = CreateOneStepPlan("test.txt", PlanRecoveryScope.AllowHubRescue);
+        ApproveForReview(plan, PlanRecoveryScope.AllowHubRescue);
+
+        var agent = ReviewedAgent("version 1", _ => new StepAgentReply("I think it is fine", 0, false));
+
+        await RepairRunner(agent, _ => Pass("check"), options, health).RunPlanAsync(plan.Id, default);
+
+        PlanRecord after = Store.Get(plan.Id)!;
+        Assert.Equal(PlanStatus.Done, after.Status);
+
+        // StepReview event with FailureClass "NoVerdict"
+        PlanRunEvent? review = after.Events?.FirstOrDefault(e => e.Kind == RunEventKind.StepReview && e.FailureClass == "NoVerdict");
+        Assert.NotNull(review);
+    }
+
+    [Theory]
+    [InlineData("PASS", "Pass")]
+    [InlineData("PASS: it matches", "Pass")]
+    [InlineData("FAIL\n1. a is wrong", "Fail")]
+    [InlineData("**FAIL**\n1. x", "Fail")]
+    [InlineData("Let me look at it.\nFAIL\n1. y", "Fail")]
+    [InlineData("Passing tests are not a verdict", "None")]
+    [InlineData("The code fails the example", "None")]
+    [InlineData("", "None")]
+    [InlineData(null, "None")]
+    public void The_verdict_is_read_from_the_first_line_that_starts_with_PASS_or_FAIL(string? input, string expectedKind)
+    {
+        ReviewVerdict verdict = StepReview.Parse(input);
+        Assert.Equal(expectedKind, verdict.Kind.ToString());
+    }
+}
