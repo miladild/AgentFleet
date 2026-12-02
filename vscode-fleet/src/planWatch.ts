@@ -8,8 +8,10 @@ import { clip, errorText } from "./text";
 // and one message when it is blocked, done or rejected. Watches are remembered in the extension's global state so a
 // restart of VS Code picks them up again. The live view opens beside the code.
 
-// The live view in VS Code's own Simple Browser, beside the code; the system browser if that is turned off. A plan's
-// own page, a conversation's (its plan being worked out, then the plan), or whatever the fleet is doing.
+/**
+ * Opens the live view beside the code, in VS Code's Simple Browser, or in the system browser when that is turned off.
+ * It shows the page of one plan, or of a conversation's plan (being worked out, then the plan), or what the fleet is doing.
+ */
 export async function watchPlanLive(planId?: string, contextId?: string): Promise<void> {
   const url = `${webBase()}/live${planId ? `/${planId}` : contextId ? `?context=${encodeURIComponent(contextId)}` : ""}`;
   try {
@@ -90,7 +92,7 @@ async function watchUntilFinished(planId: string, progress: Progress): Promise<v
   }
 }
 
-// The plan from the backend's list, or undefined when the list no longer has it. While the backend cannot be reached,
+// The plan from the backend's list, or undefined when the list does not contain it. While the backend cannot be reached,
 // the progress shows that and the watch tries again.
 async function fetchPlanWhenReachable(planId: string, progress: Progress): Promise<PlanSummaryWire | undefined> {
   while (true) {
@@ -155,7 +157,7 @@ async function followUpOn(choice: string | undefined, planId: string): Promise<v
   if (choice === "Watch it live") await watchPlanLive(planId);
 }
 
-// The end of a watch, however it ended: the plan is no longer monitored, and it is no longer remembered for a restart.
+// The end of a watch, however it ended: the plan is not monitored any more, and it is dropped from the list kept for a restart.
 function stopMonitoring(planId: string): void {
   rememberParkedTold(planId, 0);
   monitoredPlans.delete(planId);
@@ -167,6 +169,10 @@ function stopMonitoring(planId: string): void {
   }
 }
 
+/**
+ * Starts following a plan that was just submitted: it is remembered in the global state so a restart of VS Code picks
+ * it up again, a progress notification tracks it, and its live view opens beside the code.
+ */
 export async function followPlan(planId: string): Promise<void> {
   if (planWatchState) {
     const ids = planWatchState.get<string[]>(PLAN_WATCHES_KEY, []);
@@ -180,7 +186,7 @@ export async function followPlan(planId: string): Promise<void> {
   void watchPlanLive(planId);
 }
 
-// Called once from activate(): the watches saved by an earlier session start again.
+/** Called once from activate(): the watches saved by an earlier session start again. */
 export function resumePlanWatches(globalState: vscode.Memento): void {
   planWatchState = globalState;
   for (const planId of planWatchState.get<string[]>(PLAN_WATCHES_KEY, [])) monitorPlan(planId);

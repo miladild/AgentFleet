@@ -103,6 +103,10 @@ function planConfirmation(payload: ReturnType<typeof planPayload>, machines?: st
 // prepared the call, or the plan had problems) is at most saved to wait for approval, never started.
 const confirmedPlans = new Set<string>();
 
+/**
+ * The language model tool that sends a plan to the fleet. The plan starts only when the user confirms the dialog that
+ * prepareInvocation shows; otherwise the fleet saves it to wait for approval.
+ */
 export class RunPlanTool implements vscode.LanguageModelTool<PlanToolInput> {
   async prepareInvocation(
     options: vscode.LanguageModelToolInvocationPrepareOptions<PlanToolInput>,
@@ -184,6 +188,10 @@ function refusalText(body: PlanSubmitResult): string {
   );
 }
 
+/**
+ * The language model tool that reports how a plan is going: the report for the given plan, or for the plan that matters
+ * most when none is given, followed by the other plans.
+ */
 export class PlanStatusTool implements vscode.LanguageModelTool<{ planId?: string }> {
   prepareInvocation(): vscode.PreparedToolInvocation {
     return { invocationMessage: "Asking Agent Fleet how the plan is going" };
