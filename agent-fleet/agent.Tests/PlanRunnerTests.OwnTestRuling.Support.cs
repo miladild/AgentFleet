@@ -32,15 +32,5 @@ public sealed partial class PlanRunnerTests
         };
     }
 
-    private static async Task RunThenDeleteTreeAsync(string project, Func<Task> body)
-    {
-        try
-        {
-            await body();
-        }
-        finally
-        {
-            ScratchPaths.DeleteTree(project);
-        }
-    }
+    private static Task RunThenDeleteTreeAsync(string project, Func<Task> body) => ScratchProject.RunAsync(project, body);
 }

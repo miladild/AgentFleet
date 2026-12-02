@@ -166,7 +166,7 @@ public sealed partial class PlanRunnerTests
     public async Task A_ruler_corrected_files_reply_of_prose_and_one_fence_is_written_to_the_one_test_file_under_dispute_and_the_step_passes()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = DisputePlan(project, TestsStep(), ImplementationStep("dotnet test"));
             var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
@@ -189,15 +189,14 @@ public sealed partial class PlanRunnerTests
             PlanRunEvent ruling = Assert.Single(after.Events!, e => e.Kind == RunEventKind.TestRuling);
             Assert.Equal("TestWrong", ruling.FailureClass);
             Assert.Contains("+ " + "    public void rejects_zero() { Assert.True(true); } // CORRECTED", ruling.Detail, StringComparison.Ordinal);
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 
     [Fact]
     public async Task A_ruler_lone_fenced_block_that_changes_nothing_is_refused_by_the_guard_and_nothing_is_written()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = DisputePlan(project, TestsStep(), ImplementationStep("dotnet test"));
             var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
@@ -219,15 +218,14 @@ public sealed partial class PlanRunnerTests
             Assert.Equal("Refused", ruling.FailureClass);
             Assert.Contains("the correction changes nothing", ruling.Detail, StringComparison.Ordinal);
             Assert.Equal(Sha256Upper(WrongTest), Assert.Single(Assert.Single(after.FrozenTests!).Files).Sha256);
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 
     [Fact]
     public async Task A_ruler_reply_with_two_fences_and_no_file_line_is_no_verdict_and_the_log_says_how_many_fences_it_held()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = DisputePlan(project, TestsStep(), ImplementationStep("dotnet test"));
             var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
@@ -252,15 +250,14 @@ public sealed partial class PlanRunnerTests
             Assert.Contains("Nothing changes", ruling.Detail, StringComparison.Ordinal);
             PlanRunEvent timing = after.Events!.Where(e => e.Kind == TestRulingCoordinator.RulerTimingEvent).Last();
             Assert.Contains("and it held no file: the reply held 2 fenced block(s) and 0 FILE line(s).", timing.Detail, StringComparison.Ordinal);
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 
     [Fact]
     public async Task A_ruler_lone_fenced_correction_of_the_test_the_step_wrote_itself_is_written_and_the_step_passes()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = DisputePlan(project, StepWithItsOwnTest());
             var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
@@ -280,7 +277,6 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(PlanStatus.Done, after.Status);
             Assert.Equal(CorrectedTest, File.ReadAllText(Path.Combine(project, "tests", "LimitTests.cs")));
             Assert.Equal("TestWrong", Assert.Single(after.Events!, e => e.Kind == RunEventKind.TestRuling).FailureClass);
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 }

@@ -105,15 +105,7 @@ public sealed partial class PlanRunnerTests
     }
 
     // Runs one test against a new git project and removes the project afterwards, even when the test fails.
-    private static async Task WithGitProjectAsync(Func<string, Task> test)
-    {
-        string project = NewGitProject();
-        try
-        {
-            await test(project);
-        }
-        finally { ScratchPaths.DeleteTree(project); }
-    }
+    private static Task WithGitProjectAsync(Func<string, Task> test) => ScratchProject.WithGitProjectAsync(test);
 
     // A workspace manager with no recovery to do, for a test whose worker never needs one.
     private static FakeWorkerWorkspaceManager NoWorkspaceRecovery() => new(NothingToRecover);

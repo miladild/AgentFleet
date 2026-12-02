@@ -6,7 +6,7 @@ public sealed partial class PlanRunnerTests
     public async Task A_finished_plan_has_no_starting_state_folder_left()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             PlanRecord plan = ApprovedInProject(project, CodeOnlyStep());
             var agent = new FakeStepAgent((_, _, _) =>
@@ -19,18 +19,14 @@ public sealed partial class PlanRunnerTests
 
             Assert.Equal(PlanStatus.Done, Store.Get(plan.Id)!.Status);
             Assert.False(Directory.Exists(Path.Combine(PlansDirectory, "step-baselines", plan.Id)));
-        }
-        finally
-        {
-            ScratchPaths.DeleteTree(project);
-        }
+        });
     }
 
     [Fact]
     public async Task A_finished_first_step_has_no_folder_while_the_second_step_runs()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             PlanRecord plan = ApprovedInProject(project, CodeOnlyStep(), CodeOnlyStep() with { Title = "Change the limit again" });
             int calls = 0;
@@ -54,18 +50,14 @@ public sealed partial class PlanRunnerTests
             Assert.True(firstGone);
             Assert.True(secondStarted);
             Assert.Equal(PlanStatus.Done, Store.Get(plan.Id)!.Status);
-        }
-        finally
-        {
-            ScratchPaths.DeleteTree(project);
-        }
+        });
     }
 
     [Fact]
     public void Starting_the_runner_removes_the_folders_of_finished_plans_and_steps_and_keeps_the_others()
     {
         string project = NewGitProject();
-        try
+        ScratchProject.Run(project, () =>
         {
             PlanRecord done = Store.Update(NewPlan(CodeOnlyStep()).Id, current => current with { Status = PlanStatus.Done })!;
             PlanRecord rejected = Store.Update(NewPlan(CodeOnlyStep()).Id, current => current with { Status = PlanStatus.Rejected })!;
@@ -92,18 +84,14 @@ public sealed partial class PlanRunnerTests
             Assert.False(Directory.Exists(BaselineFolder(partly.Id, 1)));
             Assert.True(Directory.Exists(BaselineFolder(partly.Id, 2)));
             Assert.True(Directory.Exists(BaselineFolder(waiting.Id, 1)));
-        }
-        finally
-        {
-            ScratchPaths.DeleteTree(project);
-        }
+        });
     }
 
     [Fact]
     public void Skipping_a_step_removes_its_starting_state_folder()
     {
         string project = NewGitProject();
-        try
+        ScratchProject.Run(project, () =>
         {
             PlanRecord plan = Store.Update(NewPlan(CodeOnlyStep()).Id, current => current with
             {
@@ -118,10 +106,6 @@ public sealed partial class PlanRunnerTests
 
             Assert.Equal(StepStatus.Done, Store.Get(plan.Id)!.Steps[0].Status);
             Assert.False(Directory.Exists(BaselineFolder(plan.Id, 1)));
-        }
-        finally
-        {
-            ScratchPaths.DeleteTree(project);
-        }
+        });
     }
 }

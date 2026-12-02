@@ -8,22 +8,10 @@ public sealed partial class PlanRunnerTests
     private static FakeWorkerWorkspaceManager CleanWorkspaces() => new(NothingToRecover);
 
     // A git project committed in its state before the step: src/limit.cs holds the old code and there are no tests yet.
-    private static string NewGitProject()
-    {
-        string project = NewFolderProject();
-        TestGit.Init(project);
-        TestGit.CommitAll(project, "start");
-        return project;
-    }
+    private static string NewGitProject() => ScratchProject.NewGitProject();
 
     // A project folder with the old code in src/limit.cs and no git repository.
-    private static string NewFolderProject()
-    {
-        string project = ScratchPaths.Unique("fleet-failfirst-run-");
-        Directory.CreateDirectory(Path.Combine(project, "src"));
-        File.WriteAllText(Path.Combine(project, "src", "limit.cs"), "old code\n");
-        return project;
-    }
+    private static string NewFolderProject() => ScratchProject.NewFolderProject();
 
     // A worker plan on the same fake worker as the sync tests, with each step given the worker.
     private (PlanRecord Plan, FleetOptions Options, FleetHealthMonitor Health) WorkerPlan(string project, params PlanStepInput[] steps)

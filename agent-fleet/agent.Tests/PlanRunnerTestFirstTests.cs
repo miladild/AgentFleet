@@ -31,7 +31,7 @@ public sealed partial class PlanRunnerTests
     public async Task Test_first_Failing_tests_are_accepted_with_writer_role_guidance_and_one_decision()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = WorkerPlan(project, TestsStep());
             var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
@@ -45,8 +45,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal("accepted", OutcomeOf(Assert.Single(after.Events!, e => e.Kind == RunEventKind.TestFirst)));
             Assert.DoesNotContain(after.Events!, e => e.Kind is RunEventKind.CheckAudit or RunEventKind.CheckHealed or RunEventKind.FailFirst or RunEventKind.StepReview);
             Assert.Contains(after.Events!, e => e.Kind == RunEventKind.CheckPassed && e.Detail.Contains("failed on the new tests as required"));
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 
     [Theory]
@@ -57,7 +56,7 @@ public sealed partial class PlanRunnerTests
     public async Task Test_first_Rejected_checks_get_feedback_and_a_later_round_uses_the_same_rule(string firstOutput, string outcome, string feedback)
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = WorkerPlan(project, TestsStep());
             var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
@@ -71,15 +70,14 @@ public sealed partial class PlanRunnerTests
             Assert.Contains(feedback, fake.Calls[1].Prompt);
             Assert.Contains(feedback, fake.Calls[2].Prompt);
             Assert.DoesNotContain(after.Events!, e => e.Kind is RunEventKind.CheckAudit or RunEventKind.CheckHealed);
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 
     [Fact]
     public async Task Test_first_An_implementation_edit_in_an_earlier_round_cannot_be_hidden_by_a_tests_only_later_round()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = WorkerPlan(project, TestsStep());
             int calls = 0;
@@ -97,15 +95,14 @@ public sealed partial class PlanRunnerTests
             Assert.True(fake.Calls.Count > 1);
             Assert.All(after.Events!.Where(e => e.Kind == RunEventKind.TestFirst), e => Assert.Equal("non-test-changed", OutcomeOf(e)));
             Assert.Contains("src/limit.cs", fake.Calls[1].Prompt);
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 
     [Fact]
     public async Task Test_first_An_attempt_that_changes_no_file_is_never_accepted()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = WorkerPlan(project, TestsStep());
             var fake = FakeStepAgent.Replying();
@@ -116,15 +113,14 @@ public sealed partial class PlanRunnerTests
             Assert.NotEmpty(fake.Calls);
             Assert.All(after.Events!.Where(e => e.Kind == RunEventKind.TestFirst), e => Assert.Equal("no-test-changes", OutcomeOf(e)));
             Assert.Contains("no test file was written or changed in this step", fake.Calls[1].Prompt);
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 
     [Fact]
     public async Task Test_first_Off_treats_tests_kind_as_an_ordinary_step()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = WorkerPlan(project, TestsStep());
             var fake = WritesTestsOnly(project);
@@ -136,8 +132,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal([null], agent.Roles);
             Assert.DoesNotContain(PlanTestsStepPrompt.Addendum, Assert.Single(fake.Calls).Prompt);
             Assert.DoesNotContain(after.Events!, e => e.Kind == RunEventKind.TestFirst);
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 
     [Theory]
@@ -146,7 +141,7 @@ public sealed partial class PlanRunnerTests
     public async Task Test_first_Writer_route_is_separate_from_the_worker_and_hub_mode_is_respected(bool conservative)
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = WorkerPlan(project, TestsStep());
             FleetNodeConfig worker = new("worker-a", "http://worker.example.test/v1", "m", "worker", "standard",
@@ -167,15 +162,14 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(conservative ? "heavy" : "writer", Assert.Single(fake.Calls).Machine);
             Assert.Equal("worker-a", Assert.Single(workspaces.Sessions).Machine);
             if (conservative) Assert.Contains(after.Events!, e => e.Kind == RunEventKind.AttemptStarted && e.Detail.Contains("using the heavy tier"));
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 
     [Fact]
     public async Task Test_first_Unknown_initial_change_baseline_is_never_accepted()
     {
         string project = NewFolderProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = WorkerPlan(project, TestsStep());
             var fake = WritesTestsOnly(project);
@@ -184,8 +178,7 @@ public sealed partial class PlanRunnerTests
             PlanRecord after = Store.Get(setup.Plan.Id)!;
             Assert.NotEqual(StepStatus.Done, after.Steps[0].Status);
             Assert.All(after.Events!.Where(e => e.Kind == RunEventKind.TestFirst), e => Assert.Equal("unreadable", OutcomeOf(e)));
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 
     [Fact]

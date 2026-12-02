@@ -33,7 +33,7 @@ public sealed partial class PlanRunnerTests
     public async Task Test_first_The_requirement_list_and_the_naming_rule_reach_the_tests_step_prompt()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = WorkerPlan(project, LimitTestsStep());
             Store.Update(setup.Plan.Id, current => current with { Requirements = PlanRequirementsOf("Rejects zero") });
@@ -44,15 +44,14 @@ public sealed partial class PlanRunnerTests
             Assert.Contains(PlanTestsStepPrompt.Addendum, prompt);
             Assert.Contains("R1: Rejects zero", prompt);
             Assert.Contains("start with the ids of the requirements it covers", prompt);
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 
     [Fact]
     public async Task Test_first_A_last_tests_step_covering_every_requirement_is_accepted_and_the_names_are_stored()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = WorkerPlan(project, LimitTestsStep());
             Store.Update(setup.Plan.Id, current => current with { Requirements = PlanRequirementsOf("Rejects zero", "Rejects negatives") });
@@ -64,15 +63,14 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(["accepted"], AcceptedOutcomes(after));
             Assert.Equal(["R1_rejects_zero"], after.Requirements![0].CoveredBy);
             Assert.Equal(["R2_rejects_negatives"], after.Requirements![1].CoveredBy);
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 
     [Fact]
     public async Task Test_first_An_uncovered_requirement_refuses_the_step_and_is_named_by_id_and_text_in_the_feedback()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = WorkerPlan(project, LimitTestsStep());
             Store.Update(setup.Plan.Id, current => current with { Requirements = PlanRequirementsOf("Rejects zero", "Rejects negatives") });
@@ -84,15 +82,14 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(PlanStatus.Done, after.Status);
             Assert.Equal(["uncovered", "accepted"], AcceptedOutcomes(after));
             Assert.Contains("R2 (Rejects negatives)", fake.Calls[1].Prompt);
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 
     [Fact]
     public async Task Test_first_Only_the_last_tests_step_is_held_to_full_coverage()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = WorkerPlan(project, LimitTestsStep("tests/A.cs"), LimitTestsStep("tests/B.cs"));
             Store.Update(setup.Plan.Id, current => current with { Requirements = PlanRequirementsOf("Rejects zero", "Rejects negatives") });
@@ -113,8 +110,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(["accepted", "accepted"], AcceptedOutcomes(after));
             Assert.Equal(["R1_rejects_zero"], after.Requirements![0].CoveredBy);
             Assert.Equal(["R2_rejects_negatives"], after.Requirements![1].CoveredBy);
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 
     // An earlier tests step covers only part of the list and must still be accepted; the last one covers the rest.
@@ -123,7 +119,7 @@ public sealed partial class PlanRunnerTests
     public async Task Test_first_An_earlier_tests_step_is_accepted_with_part_of_the_list_and_the_last_completes_it()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = WorkerPlan(project, LimitTestsStep("tests/A.cs"), LimitTestsStep("tests/B.cs"));
             Store.Update(setup.Plan.Id, current => current with { Requirements = PlanRequirementsOf("Rejects zero", "Rejects negatives") });
@@ -142,8 +138,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(PlanStatus.Done, after.Status);
             Assert.Equal(2, fake.Calls.Count);
             Assert.Equal(["accepted", "accepted"], AcceptedOutcomes(after));
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 
     // The covering names are read back through a new store instance over the same folder, so only persisted data counts.
@@ -151,7 +146,7 @@ public sealed partial class PlanRunnerTests
     public async Task Test_first_The_covering_names_are_persisted_in_order_and_read_back_from_a_new_store()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var step = new PlanStepInput("Write limit tests", "Reject zero and negative input", ["tests/LimitTests.cs", "tests/notes.rb"],
                 "dotnet test", "standard", Kind: "tests");
@@ -172,8 +167,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(PlanStatus.Done, persisted.Status);
             Assert.Equal(["R1_rejects_zero", "tests/notes.rb (text match)"], persisted.Requirements![0].CoveredBy);
             Assert.Equal(["R2_rejects_negatives"], persisted.Requirements![1].CoveredBy);
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 
     // A retry of a tests step is sent with the requirement list and the naming rule, not only the first round.
@@ -181,7 +175,7 @@ public sealed partial class PlanRunnerTests
     public async Task Test_first_The_retry_message_of_a_tests_step_carries_the_requirement_list_and_the_naming_rule()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = WorkerPlan(project, LimitTestsStep());
             Store.Update(setup.Plan.Id, current => current with { Requirements = PlanRequirementsOf("Rejects zero", "Rejects negatives") });
@@ -193,8 +187,7 @@ public sealed partial class PlanRunnerTests
             string retry = fake.Calls[1].Prompt;
             Assert.Contains("- R2: Rejects negatives", retry);
             Assert.Contains("start with the ids of the requirements it covers", retry);
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 
     // A test the step wrote into a file it did not declare counts toward coverage, when its name carries the id.
@@ -202,7 +195,7 @@ public sealed partial class PlanRunnerTests
     public async Task Test_first_Tests_written_into_an_undeclared_test_file_count_toward_the_last_step_coverage()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var step = new PlanStepInput("Write limit tests", "Reject zero", ["tests/a.test.mjs"], "node --test", "standard", Kind: "tests");
             var setup = WorkerPlan(project, step);
@@ -219,8 +212,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(PlanStatus.Done, after.Status);
             Assert.Equal(["accepted"], AcceptedOutcomes(after));
             Assert.Equal(["R1: rejects zero"], after.Requirements![0].CoveredBy);
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 
     // A skipped test in the last tests step runs nothing, so the requirement it names is refused as uncovered.
@@ -228,7 +220,7 @@ public sealed partial class PlanRunnerTests
     public async Task Test_first_A_skipped_test_does_not_cover_a_requirement_on_the_last_tests_step()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var step = new PlanStepInput("Write limit tests", "Reject zero", ["tests/a.test.mjs"], "node --test", "standard", Kind: "tests");
             var setup = WorkerPlan(project, step);
@@ -245,8 +237,7 @@ public sealed partial class PlanRunnerTests
             Assert.NotEmpty(AcceptedOutcomes(after));
             Assert.DoesNotContain("accepted", AcceptedOutcomes(after));
             Assert.Empty(after.Requirements![0].CoveredBy);
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 
     // A declared test file whose name the file system refuses must not stop the decision: the other files still count.
@@ -254,7 +245,7 @@ public sealed partial class PlanRunnerTests
     public async Task Test_first_A_test_file_name_the_file_system_refuses_is_skipped_and_the_others_still_count()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var step = new PlanStepInput("Write limit tests", "Reject zero", ["tests/bad<name>.cs", "tests/LimitTests.cs"], "dotnet test", "standard", Kind: "tests");
             var setup = WorkerPlan(project, step);
@@ -265,15 +256,14 @@ public sealed partial class PlanRunnerTests
             PlanRecord after = Store.Get(setup.Plan.Id)!;
             Assert.Equal(PlanStatus.Done, after.Status);
             Assert.Equal(["R1_rejects_zero"], after.Requirements![0].CoveredBy);
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 
     [Fact]
     public async Task Test_first_Off_does_not_check_requirement_coverage()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = WorkerPlan(project, TestsStep());
             Store.Update(setup.Plan.Id, current => current with { Requirements = PlanRequirementsOf("Rejects zero") });
@@ -284,7 +274,6 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(PlanStatus.Done, after.Status);
             Assert.DoesNotContain(after.Events!, e => e.Kind == RunEventKind.TestFirst);
             Assert.All(after.Requirements!, requirement => Assert.Empty(requirement.CoveredBy));
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 }

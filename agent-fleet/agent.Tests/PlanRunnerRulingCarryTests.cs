@@ -122,7 +122,7 @@ public sealed partial class PlanRunnerTests
     public async Task A_step_that_starts_with_a_carried_ruling_is_not_ruled_on_again_and_its_later_rounds_carry_the_ruling()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = DisputePlan(project, StepWithItsOwnTest());
             RulingEvent(setup.Plan.Id, 1, "CodeWrong");
@@ -138,15 +138,14 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(0, budget.Calls);
             Assert.True(fake.Calls.Count >= 4, $"only {fake.Calls.Count} rounds ran");
             Assert.All(fake.Calls.Skip(1), call => Assert.Contains(CarriedParagraph, call.Prompt, StringComparison.Ordinal));
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 
     [Fact]
     public async Task A_disputed_test_is_not_ruled_on_again_after_the_runners_own_retry_kept_a_code_wrong_ruling()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = DisputePlan(project, TestsStep(), ImplementationStep("dotnet test"));
             RulingEvent(setup.Plan.Id, 2, "CodeWrong");
@@ -159,15 +158,14 @@ public sealed partial class PlanRunnerTests
 
             Assert.Equal(0, budget.Calls);
             Assert.Contains(Store.Get(setup.Plan.Id)!.Events!, e => e.Kind == RunEventKind.TestRuling && e.Detail.Contains("not ruled on: already-ruled"));
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 
     [Fact]
     public async Task A_code_wrong_ruling_is_logged_with_the_note_the_worker_was_given()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = DisputePlan(project, StepWithItsOwnTest());
             var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
@@ -179,7 +177,6 @@ public sealed partial class PlanRunnerTests
             PlanRunEvent ruling = Assert.Single(Store.Get(setup.Plan.Id)!.Events!, e => e.Kind == RunEventKind.TestRuling);
             Assert.Contains(TestRulingCoordinator.RulingNoteMarker + "An independent model read the failing test this step wrote and found it right, so the code must change: The limit must refuse zero",
                 ruling.Detail, StringComparison.Ordinal);
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 }

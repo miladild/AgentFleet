@@ -8,7 +8,7 @@ public sealed partial class PlanRunnerTests
     public async Task Fail_first_after_a_restart_compares_the_new_tests_with_the_code_from_before_the_step()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = WorkerPlan(project, CodeAndTestsStep() with { RetrySafe = true });
             var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover)
@@ -41,11 +41,7 @@ public sealed partial class PlanRunnerTests
             PlanRecord after = Store.Get(setup.Plan.Id)!;
             Assert.Equal(PlanStatus.Done, after.Status);
             Assert.Equal("failed-before", OutcomeOf(Assert.Single(FailFirstEvents(after))));
-        }
-        finally
-        {
-            ScratchPaths.DeleteTree(project);
-        }
+        });
     }
 
     // The scratch check is given the project as the step started, with the code from before the step in the overlay.
@@ -56,7 +52,7 @@ public sealed partial class PlanRunnerTests
     public async Task Fail_first_after_a_re_approval_in_the_same_runner_compares_with_the_code_from_before_the_step()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = WorkerPlan(project, CodeAndTestsStep() with { RetrySafe = true });
             var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover)
@@ -91,10 +87,6 @@ public sealed partial class PlanRunnerTests
             PlanRecord after = Store.Get(setup.Plan.Id)!;
             Assert.Equal(PlanStatus.Done, after.Status);
             Assert.Equal("failed-before", OutcomeOf(Assert.Single(FailFirstEvents(after))));
-        }
-        finally
-        {
-            ScratchPaths.DeleteTree(project);
-        }
+        });
     }
 }

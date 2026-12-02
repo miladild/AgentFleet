@@ -6,7 +6,7 @@ public sealed partial class PlanRunnerTests
     public async Task A_file_the_user_adds_while_the_step_is_parked_is_not_charged_to_it()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             bool checksPass = false;
             PlanRunner runner = GitRunner(HelperWriter(project), command => checksPass ? Pass(command) : Fail(command));
@@ -21,11 +21,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(PlanStatus.Done, Store.Get(plan.Id)!.Status);
             Assert.Single(EventsOf(Store, plan.Id, BaselineRetakenEvent));
             AssertUserNotesNotCharged(plan.Id);
-        }
-        finally
-        {
-            ScratchPaths.DeleteTree(project);
-        }
+        });
     }
 
     [Theory]
@@ -34,7 +30,7 @@ public sealed partial class PlanRunnerTests
     public async Task A_parked_step_with_no_edit_while_parked_keeps_the_file_it_created_charged_to_it(bool restart)
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             bool checksPass = false;
             FakeStepAgent agent = HelperWriter(project);
@@ -54,11 +50,7 @@ public sealed partial class PlanRunnerTests
             Assert.Empty(EventsOf(Store, plan.Id, BaselineRetakenEvent));
             PlanRunEvent unlisted = Assert.Single(EventsOf(Store, plan.Id, UnlistedFilesEvent));
             Assert.Contains("helper.js", unlisted.Detail, StringComparison.Ordinal);
-        }
-        finally
-        {
-            ScratchPaths.DeleteTree(project);
-        }
+        });
     }
 
     [Theory]
@@ -67,7 +59,7 @@ public sealed partial class PlanRunnerTests
     public async Task A_file_the_user_adds_during_a_clean_shutdown_is_not_charged_after_the_restart(bool userAddsFile)
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             PlanRecord plan = ApprovedInProject(project, CodeOnlyStep() with { RetrySafe = true });
             using var cut = new CancellationTokenSource();
@@ -103,18 +95,14 @@ public sealed partial class PlanRunnerTests
                 Assert.Empty(EventsOf(Store, plan.Id, BaselineRetakenEvent));
                 Assert.Contains("scratch.js", Assert.Single(DetailsOf(Store, plan.Id, UnlistedFilesEvent)), StringComparison.Ordinal);
             }
-        }
-        finally
-        {
-            ScratchPaths.DeleteTree(project);
-        }
+        });
     }
 
     [Fact]
     public async Task A_file_the_step_must_create_is_still_required_after_its_starting_state_is_taken_again()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             PlanRecord plan = ApprovedInProject(project,
                 new PlanStepInput("add the module", "detail", ["src/limit.cs", "src/new.ts"], "dotnet build", "standard", RetrySafe: true));
@@ -147,18 +135,14 @@ public sealed partial class PlanRunnerTests
             Assert.Single(EventsOf(Store, plan.Id, BaselineRetakenEvent));
             Assert.NotEqual(StepStatus.Done, Store.Get(plan.Id)!.Steps[0].Status);
             Assert.NotEqual(PlanStatus.Done, Store.Get(plan.Id)!.Status);
-        }
-        finally
-        {
-            ScratchPaths.DeleteTree(project);
-        }
+        });
     }
 
     [Fact]
     public async Task A_step_blocked_after_a_restart_does_not_charge_a_file_the_user_added_while_the_runner_was_down()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             PlanRecord plan = ApprovedInProject(project,
                 new PlanStepInput("edit the limit", "detail", ["src/limit.cs"], "dotnet build", "standard", RetrySafe: false));
@@ -186,11 +170,7 @@ public sealed partial class PlanRunnerTests
             PlanRecord after = Store.Get(plan.Id)!;
             Assert.Equal(PlanStatus.Done, after.Status);
             AssertUserNotesNotCharged(plan.Id);
-        }
-        finally
-        {
-            ScratchPaths.DeleteTree(project);
-        }
+        });
     }
 
     [Fact]

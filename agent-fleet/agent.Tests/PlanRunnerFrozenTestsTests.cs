@@ -36,7 +36,7 @@ public sealed partial class PlanRunnerTests
     public async Task Frozen_implementation_step_is_accepted_when_the_frozen_tests_pass_and_the_tests_are_frozen()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = WorkerPlan(project, TestsStep(), ImplementationStep());
             var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
@@ -54,8 +54,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal("dotnet test", set.Command);
             Assert.Equal("tests/LimitTests.cs", Assert.Single(set.Files).Path);
             Assert.Contains(after.Events!, e => e.Kind == RunEventKind.FrozenTests && e.Detail.Contains("tests/LimitTests.cs"));
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 
     [Theory]
@@ -64,7 +63,7 @@ public sealed partial class PlanRunnerTests
     public async Task Frozen_implementation_step_is_refused_when_the_frozen_tests_fail_or_do_not_run(string frozenOutput, string reason)
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = WorkerPlan(project, TestsStep(), ImplementationStep());
             var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
@@ -77,15 +76,14 @@ public sealed partial class PlanRunnerTests
             PlanRecord after = Store.Get(setup.Plan.Id)!;
             Assert.NotEqual(StepStatus.Done, after.Steps[1].Status);
             Assert.Contains(fake.Calls, call => call.Prompt.Contains(reason));
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 
     [Fact]
     public async Task Frozen_tests_are_run_only_for_the_implementation_step()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = WorkerPlan(project, TestsStep(), ImplementationStep(), OtherStep());
             var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
@@ -98,15 +96,14 @@ public sealed partial class PlanRunnerTests
             PlanRecord after = Store.Get(setup.Plan.Id)!;
             Assert.Equal(PlanStatus.Done, after.Status);
             Assert.Equal(2, testRuns);
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 
     [Fact]
     public async Task Frozen_files_are_restored_before_the_check_and_the_next_round_names_them()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = WorkerPlan(project, TestsStep(), ImplementationStep());
             var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
@@ -139,15 +136,14 @@ public sealed partial class PlanRunnerTests
             Assert.Contains("These fixed test files were changed and have been put back; change the code, not the tests: tests/LimitTests.cs",
                 fake.Calls[2].Prompt);
             Assert.Contains(after.Events!, e => e.Kind == RunEventKind.FrozenTests && e.Detail.Contains("tests/LimitTests.cs"));
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 
     [Fact]
     public async Task With_the_setting_off_no_frozen_set_is_made_and_no_frozen_test_is_run_or_restored()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = WorkerPlan(project, TestsStep(), ImplementationStep());
             Store.AddFrozenTests(setup.Plan.Id, new PlanFrozenTestSet(1, "dotnet test", [new PlanFrozenTestFile("tests/LimitTests.cs", "00")]));
@@ -165,8 +161,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(1, testRuns);
             Assert.Equal(0, restores);
             Assert.DoesNotContain(after.Events!, e => e.Kind == RunEventKind.FrozenTests);
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 
     private static PlanStepInput OtherTestsStep(string verify = "dotnet test --other") =>
@@ -176,7 +171,7 @@ public sealed partial class PlanRunnerTests
     public async Task Every_frozen_set_must_pass_when_two_tests_steps_name_the_same_implementation_step_and_one_fails()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = WorkerPlan(project, TestsStep(), OtherTestsStep(), ImplementationStep());
             var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
@@ -193,15 +188,14 @@ public sealed partial class PlanRunnerTests
             PlanRecord after = Store.Get(setup.Plan.Id)!;
             Assert.NotEqual(StepStatus.Done, after.Steps[2].Status);
             Assert.Contains(fake.Calls, call => call.Prompt.Contains("the fixed tests still fail. Make `dotnet test --other` pass"));
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 
     [Fact]
     public async Task Every_frozen_set_is_run_and_the_implementation_step_is_accepted_when_all_of_them_pass()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = WorkerPlan(project, TestsStep(), OtherTestsStep(), ImplementationStep());
             var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
@@ -219,15 +213,14 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(PlanStatus.Done, after.Status);
             Assert.Equal(2, limitRuns);
             Assert.Equal(2, otherRuns);
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 
     [Fact]
     public async Task Two_frozen_sets_with_the_same_command_run_that_command_once()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = WorkerPlan(project, TestsStep(), OtherTestsStep("dotnet test"), ImplementationStep());
             var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
@@ -241,15 +234,14 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(PlanStatus.Done, after.Status);
             Assert.Equal(2, after.FrozenTests!.Count);
             Assert.Equal(3, testRuns);
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 
     [Fact]
     public async Task A_step_that_names_only_a_test_file_is_not_held_to_the_frozen_tests_but_a_code_step_after_it_is()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = WorkerPlan(project, TestsStep(),
                 new PlanStepInput("Add the test helpers", "Shared helpers for the tests", ["tests/Helpers.cs"], "dotnet build", "standard"),
@@ -263,7 +255,6 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(StepStatus.Done, after.Steps[1].Status);
             Assert.NotEqual(StepStatus.Done, after.Steps[2].Status);
             Assert.Contains(fake.Calls, call => call.Prompt.Contains("the fixed tests still fail"));
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 }

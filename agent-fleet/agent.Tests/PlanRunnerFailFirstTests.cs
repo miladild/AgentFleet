@@ -61,7 +61,7 @@ public sealed partial class PlanRunnerTests
     public async Task Tests_that_fail_on_the_old_code_are_accepted_and_the_evidence_says_so()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = WorkerPlan(project, CodeAndTestsStep());
             var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
@@ -76,18 +76,14 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(["StageAsync", "RunScratchCheckAsync"], workspaces.Methods);
             Assert.Same(workspaces.Sessions[0], workspaces.ScratchCalls[0].Workspace);
             Assert.Equal("new code\n", File.ReadAllText(Path.Combine(project, "src", "limit.cs")));
-        }
-        finally
-        {
-            ScratchPaths.DeleteTree(project);
-        }
+        });
     }
 
     [Fact]
     public async Task A_scratch_check_whose_tests_also_pass_on_the_old_code_is_recorded_and_accepted_in_warn()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = WorkerPlan(project, CodeAndTestsStep());
             var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover)
@@ -102,18 +98,14 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(PlanStatus.Done, after.Status);
             Assert.Single(agent.Calls);
             Assert.Equal("passed-before", OutcomeOf(Assert.Single(FailFirstEvents(after))));
-        }
-        finally
-        {
-            ScratchPaths.DeleteTree(project);
-        }
+        });
     }
 
     [Fact]
     public async Task In_enforce_tests_that_also_pass_on_the_old_code_are_sent_back_with_the_feedback_and_the_round_counts()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = WorkerPlan(project, CodeAndTestsStep());
             int scratchChecks = 0;
@@ -134,18 +126,14 @@ public sealed partial class PlanRunnerTests
             Assert.Contains(PassedBeforeFeedback, agent.Calls[1].Prompt, StringComparison.Ordinal);
             Assert.All(agent.Calls, call => Assert.Equal("standard", call.Tier));
             Assert.Equal(["passed-before", "failed-before"], FailFirstEvents(after).Select(OutcomeOf));
-        }
-        finally
-        {
-            ScratchPaths.DeleteTree(project);
-        }
+        });
     }
 
     [Fact]
     public async Task A_step_that_changed_no_test_file_runs_no_scratch_check_and_is_accepted()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = WorkerPlan(project, CodeOnlyStep());
             var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
@@ -157,18 +145,14 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(PlanStatus.Done, after.Status);
             Assert.Empty(workspaces.ScratchCalls);
             Assert.Equal("no-test-changes", OutcomeOf(Assert.Single(FailFirstEvents(after))));
-        }
-        finally
-        {
-            ScratchPaths.DeleteTree(project);
-        }
+        });
     }
 
     [Fact]
     public async Task A_step_that_only_changed_test_files_runs_no_scratch_check_and_is_accepted()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             // The step names only the test file: a step that also named a code file this model never wrote would be sent back for it.
             var setup = WorkerPlan(project, new PlanStepInput("Write the rate limit tests", "Limit requests per client",
@@ -182,11 +166,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(PlanStatus.Done, after.Status);
             Assert.Empty(workspaces.ScratchCalls);
             Assert.Equal("tests-only", OutcomeOf(Assert.Single(FailFirstEvents(after))));
-        }
-        finally
-        {
-            ScratchPaths.DeleteTree(project);
-        }
+        });
     }
 
     [Fact]
@@ -194,7 +174,7 @@ public sealed partial class PlanRunnerTests
     {
         // A folder that is not a git project has no snapshot, so there is nothing to restore the old code from.
         string project = NewFolderProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = WorkerPlan(project, CodeAndTestsStep());
             var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
@@ -206,18 +186,14 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(PlanStatus.Done, after.Status);
             Assert.Empty(workspaces.ScratchCalls);
             Assert.Equal("unavailable", OutcomeOf(Assert.Single(FailFirstEvents(after))));
-        }
-        finally
-        {
-            ScratchPaths.DeleteTree(project);
-        }
+        });
     }
 
     [Fact]
     public async Task A_scratch_check_that_throws_is_unavailable_and_the_step_is_accepted()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = WorkerPlan(project, CodeAndTestsStep());
             var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover)
@@ -232,18 +208,14 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(PlanStatus.Done, after.Status);
             Assert.Single(workspaces.ScratchCalls);
             Assert.Equal("unavailable", OutcomeOf(Assert.Single(FailFirstEvents(after))));
-        }
-        finally
-        {
-            ScratchPaths.DeleteTree(project);
-        }
+        });
     }
 
     [Fact]
     public async Task A_scratch_check_that_reports_a_timeout_is_timed_out_and_the_step_is_accepted()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = WorkerPlan(project, CodeAndTestsStep());
             var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover)
@@ -257,18 +229,14 @@ public sealed partial class PlanRunnerTests
             PlanRecord after = Store.Get(setup.Plan.Id)!;
             Assert.Equal(PlanStatus.Done, after.Status);
             Assert.Equal("timed-out", OutcomeOf(Assert.Single(FailFirstEvents(after))));
-        }
-        finally
-        {
-            ScratchPaths.DeleteTree(project);
-        }
+        });
     }
 
     [Fact]
     public async Task A_scratch_check_that_throws_a_worker_timeout_is_timed_out_and_the_step_is_accepted()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = WorkerPlan(project, CodeAndTestsStep());
             var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover)
@@ -282,18 +250,14 @@ public sealed partial class PlanRunnerTests
             PlanRecord after = Store.Get(setup.Plan.Id)!;
             Assert.Equal(PlanStatus.Done, after.Status);
             Assert.Equal("timed-out", OutcomeOf(Assert.Single(FailFirstEvents(after))));
-        }
-        finally
-        {
-            ScratchPaths.DeleteTree(project);
-        }
+        });
     }
 
     [Fact]
     public async Task With_the_mode_off_no_scratch_check_runs_and_no_evidence_is_written()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = WorkerPlan(project, CodeAndTestsStep());
             var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
@@ -306,18 +270,14 @@ public sealed partial class PlanRunnerTests
             Assert.Empty(workspaces.ScratchCalls);
             Assert.Equal(["StageAsync"], workspaces.Methods);
             Assert.Empty(FailFirstEvents(after));
-        }
-        finally
-        {
-            ScratchPaths.DeleteTree(project);
-        }
+        });
     }
 
     [Fact]
     public async Task The_whole_project_final_step_of_a_multi_step_plan_is_not_checked_on_the_old_code()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = WorkerPlan(project, CodeAndTestsStep(), new PlanStepInput("Whole project check", "Check the whole project",
                 ["src/limit.cs"], "dotnet test", "standard"));
@@ -331,18 +291,14 @@ public sealed partial class PlanRunnerTests
             // Only the first step's check is compared with the old code; the final step never is.
             Assert.Equal([1], workspaces.ScratchCalls.Select(call => call.StepId).Distinct());
             Assert.DoesNotContain(FailFirstEvents(after), runEvent => runEvent.StepId == 2);
-        }
-        finally
-        {
-            ScratchPaths.DeleteTree(project);
-        }
+        });
     }
 
     [Fact]
     public async Task The_overlay_comes_from_the_steps_first_round_not_from_the_work_a_later_round_starts_from()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = WorkerPlan(project, CodeAndTestsStep());
             var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
@@ -359,18 +315,14 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(2, agent.Calls.Count);
             FakeScratchCall scratch = Assert.Single(workspaces.ScratchCalls);
             Assert.Equal("old code\n", System.Text.Encoding.UTF8.GetString(scratch.Overlay["src/limit.cs"]!));
-        }
-        finally
-        {
-            ScratchPaths.DeleteTree(project);
-        }
+        });
     }
 
     [Fact]
     public async Task An_enforce_runner_refuses_passed_before_without_any_environment_variable()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = WorkerPlan(project, CodeAndTestsStep());
             int scratchChecks = 0;
@@ -386,10 +338,6 @@ public sealed partial class PlanRunnerTests
 
             Assert.Equal(2, agent.Calls.Count);
             Assert.Contains(PassedBeforeFeedback, agent.Calls[1].Prompt, StringComparison.Ordinal);
-        }
-        finally
-        {
-            ScratchPaths.DeleteTree(project);
-        }
+        });
     }
 }

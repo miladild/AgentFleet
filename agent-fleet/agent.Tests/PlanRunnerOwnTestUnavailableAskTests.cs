@@ -42,7 +42,7 @@ public sealed partial class PlanRunnerTests
     public async Task OwnTest_ruler_that_never_answers_is_asked_twice_and_no_third_time()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = DisputePlan(project, StepWithItsOwnTest());
             var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
@@ -72,15 +72,14 @@ public sealed partial class PlanRunnerTests
                 Assert.Contains("could not be reached", ruling.Detail, StringComparison.Ordinal);
             });
             Assert.Equal(2, after.Events!.Count(e => e.Kind == TestRulingCoordinator.RulerTimingEvent && e.Detail.Contains("gave no reply after", StringComparison.Ordinal)));
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 
     [Fact]
     public async Task OwnTest_ruler_skipped_because_its_machine_was_not_ready_is_not_counted_and_is_asked_once_it_is_ready()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = DisputePlan(project, StepWithItsOwnTest());
             setup.Health.MarkUnavailable("worker-b", "unreachable");
@@ -108,7 +107,6 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(1, budget.Calls);
             Assert.Equal(0, budget.Violations);
             Assert.Equal(PlanStatus.Done, after.Status);
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 }

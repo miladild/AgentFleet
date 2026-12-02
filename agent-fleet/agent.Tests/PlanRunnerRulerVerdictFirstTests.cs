@@ -16,7 +16,7 @@ public sealed partial class PlanRunnerTests
     public async Task A_ruler_whose_code_wrong_follow_up_asks_for_the_verdict_alone_with_a_400_token_cap_and_no_third_ask()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = DisputePlan(project, TestsStep(), ImplementationStep("dotnet test"));
             var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
@@ -40,15 +40,14 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(WrongTest, File.ReadAllText(Path.Combine(project, "tests", "LimitTests.cs")));
             Assert.Equal("CodeWrong", Assert.Single(after.Events!, e => e.Kind == RunEventKind.TestRuling).FailureClass);
             Assert.Contains(fake.Calls, call => call.Prompt.Contains("found it right: The limit must refuse zero", StringComparison.Ordinal));
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 
     [Fact]
     public async Task A_ruler_whose_test_wrong_follow_up_asks_for_the_corrected_files_in_a_third_ask_with_a_3000_token_cap_and_writes_them()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = DisputePlan(project, TestsStep(), ImplementationStep("dotnet test"));
             var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
@@ -80,8 +79,7 @@ public sealed partial class PlanRunnerTests
             Assert.Contains("+ " + "    public void rejects_zero() { Assert.True(true); } // CORRECTED", ruling.Detail, StringComparison.Ordinal);
             PlanRunEvent timing = after.Events!.Where(e => e.Kind == TestRulingCoordinator.RulerTimingEvent).Last();
             Assert.Contains("asked for the corrected file(s), it answered after", timing.Detail, StringComparison.Ordinal);
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 
     [Theory]
@@ -90,7 +88,7 @@ public sealed partial class PlanRunnerTests
     public async Task A_ruler_that_says_test_wrong_but_sends_no_corrected_file_is_no_verdict_and_nothing_changes(bool thirdAskFails)
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = DisputePlan(project, TestsStep(), ImplementationStep("dotnet test"));
             var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
@@ -114,8 +112,7 @@ public sealed partial class PlanRunnerTests
             Assert.Equal("NoVerdict", ruling.FailureClass);
             Assert.Contains("The verdict was TEST-WRONG, but no corrected file arrived", ruling.Detail, StringComparison.Ordinal);
             Assert.Contains("Nothing changes", ruling.Detail, StringComparison.Ordinal);
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 
     [Theory]
@@ -125,7 +122,7 @@ public sealed partial class PlanRunnerTests
     public async Task A_ruler_on_a_machine_with_a_small_window_rules_from_the_prompt_with_no_tool_to_read_with(int? window, string expectedRole)
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             ReviewerWindow = window;
             var setup = DisputePlan(project, TestsStep(), ImplementationStep("dotnet test"));
@@ -137,15 +134,14 @@ public sealed partial class PlanRunnerTests
 
             Assert.Equal(expectedRole, Assert.Single(RulerAsks(fake)).Role);
             Assert.Equal(0, budget.Violations);
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 
     [Fact]
     public async Task A_ruler_whose_first_reply_is_empty_is_asked_once_for_the_verdict_alone_and_that_verdict_is_used()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = DisputePlan(project, TestsStep(), ImplementationStep("dotnet test"));
             var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
@@ -169,15 +165,14 @@ public sealed partial class PlanRunnerTests
             Assert.Contains("answered after", timing.Detail, StringComparison.Ordinal);
             Assert.Contains("with 0 characters (", timing.Detail, StringComparison.Ordinal);
             Assert.Contains("asked again for the verdict alone, it answered after", timing.Detail, StringComparison.Ordinal);
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 
     [Fact]
     public async Task A_ruler_that_answers_with_nothing_twice_is_no_verdict_after_two_asks_and_says_so()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = DisputePlan(project, TestsStep(), ImplementationStep("dotnet test"));
             var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
@@ -194,15 +189,14 @@ public sealed partial class PlanRunnerTests
             Assert.Contains("It gave no text.", ruling.Detail, StringComparison.Ordinal);
             // One ruling that ended without an answer is one unresolved ask, however many times the ruler was asked inside it.
             Assert.Equal(1, TestRulingCoordinator.UnresolvedAsks(after.Events!));
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 
     [Fact]
     public async Task A_ruler_whose_first_answer_has_a_verdict_gets_no_follow_up_and_no_third_ask()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = DisputePlan(project, TestsStep(), ImplementationStep("dotnet test"));
             var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
@@ -219,8 +213,7 @@ public sealed partial class PlanRunnerTests
             PlanRecord after = Store.Get(setup.Plan.Id)!;
             Assert.Equal(CorrectedTest, File.ReadAllText(Path.Combine(project, "tests", "LimitTests.cs")));
             Assert.Equal("TestWrong", Assert.Single(after.Events!, e => e.Kind == RunEventKind.TestRuling).FailureClass);
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 }
 

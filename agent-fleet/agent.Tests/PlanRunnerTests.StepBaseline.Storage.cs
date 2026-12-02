@@ -8,7 +8,7 @@ public sealed partial class PlanRunnerTests
     public async Task An_old_plan_without_a_starting_state_folder_runs_normally_and_records_each_step_once()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             PlanRecord plan = ApprovedInProject(project, CodeOnlyStep(), CodeOnlyStep() with { Title = "Change the limit again" });
             var agent = new FakeStepAgent((_, _, _) =>
@@ -23,18 +23,14 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(PlanStatus.Done, after.Status);
             Assert.Equal(2, EventsOf(Store, plan.Id, BaselineTakenEvent).Count);
             Assert.Empty(EventsOf(Store, plan.Id, BaselineRetakenEvent));
-        }
-        finally
-        {
-            ScratchPaths.DeleteTree(project);
-        }
+        });
     }
 
     [Fact]
     public async Task A_damaged_stored_starting_state_is_recorded_again_with_its_reason()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             PlanRecord plan = ApprovedInProject(project, CodeOnlyStep());
             Directory.CreateDirectory(BaselineFolder(plan.Id, 1));
@@ -54,18 +50,14 @@ public sealed partial class PlanRunnerTests
             Assert.Contains("could not be read", retaken.Detail, StringComparison.Ordinal);
             Assert.True(readableDuringRun);
             Assert.Equal(PlanStatus.Done, Store.Get(plan.Id)!.Status);
-        }
-        finally
-        {
-            ScratchPaths.DeleteTree(project);
-        }
+        });
     }
 
     [Fact]
     public async Task A_starting_state_that_cannot_be_saved_still_lets_the_step_complete_and_says_so()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             PlanRecord plan = ApprovedInProject(project, CodeOnlyStep());
             // A file where the plan's folder should be: nothing can be created under it.
@@ -81,10 +73,6 @@ public sealed partial class PlanRunnerTests
 
             Assert.Equal(PlanStatus.Done, Store.Get(plan.Id)!.Status);
             Assert.Single(EventsOf(Store, plan.Id, BaselineUnsavedEvent));
-        }
-        finally
-        {
-            ScratchPaths.DeleteTree(project);
-        }
+        });
     }
 }

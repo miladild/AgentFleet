@@ -10,7 +10,7 @@ public sealed partial class PlanRunnerTests
     public async Task Test_first_A_placeholder_tests_step_is_refused_and_the_feedback_says_why()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = WorkerPlan(project, TestsStep());
             var fake = WritesTestRounds(project, "tests/LimitTests.cs", PlaceholderLimitTests, RealFailingLimitTests);
@@ -22,15 +22,14 @@ public sealed partial class PlanRunnerTests
             Assert.Equal(["placeholder", "accepted"], AcceptedOutcomes(after));
             Assert.Contains("These tests fail by construction", fake.Calls[1].Prompt);
             Assert.Contains("tests/LimitTests.cs line 7: Assert.True(false);", fake.Calls[1].Prompt);
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 
     [Fact]
     public async Task Test_first_A_placeholder_refusal_is_not_marked_as_covering_a_requirement()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = WorkerPlan(project, LimitTestsStep());
             Store.Update(setup.Plan.Id, current => current with { Requirements = PlanRequirementsOf("Rejects zero", "Rejects negatives") });
@@ -44,15 +43,14 @@ public sealed partial class PlanRunnerTests
             Assert.NotEmpty(AcceptedOutcomes(after));
             Assert.All(AcceptedOutcomes(after), outcome => Assert.Equal("placeholder", outcome));
             Assert.All(after.Requirements!, requirement => Assert.Empty(requirement.CoveredBy));
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 
     [Fact]
     public async Task Test_first_A_tests_step_of_real_failing_tests_is_still_accepted()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = WorkerPlan(project, TestsStep());
             var fake = WritesTestRounds(project, "tests/LimitTests.cs", RealFailingLimitTests);
@@ -61,7 +59,6 @@ public sealed partial class PlanRunnerTests
             PlanRecord after = Store.Get(setup.Plan.Id)!;
             Assert.Equal(PlanStatus.Done, after.Status);
             Assert.Equal(["accepted"], AcceptedOutcomes(after));
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 }

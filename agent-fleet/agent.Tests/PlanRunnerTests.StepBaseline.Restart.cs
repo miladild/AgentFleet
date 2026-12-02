@@ -8,7 +8,7 @@ public sealed partial class PlanRunnerTests
     public async Task A_required_file_still_missing_after_a_restart_refuses_the_step()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             PlanRecord plan = ApprovedInProject(project,
                 new PlanStepInput("add the module", "detail", ["src/limit.cs", "src/new.ts"], "dotnet build", "standard", RetrySafe: true));
@@ -35,18 +35,14 @@ public sealed partial class PlanRunnerTests
             PlanRecord after = Store.Get(plan.Id)!;
             Assert.NotEqual(StepStatus.Done, after.Steps[0].Status);
             Assert.NotEqual(PlanStatus.Done, after.Status);
-        }
-        finally
-        {
-            ScratchPaths.DeleteTree(project);
-        }
+        });
     }
 
     [Fact]
     public async Task A_stray_file_left_before_a_restart_is_named_in_the_extra_round()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             PlanRecord plan = ApprovedInProject(project,
                 new PlanStepInput("edit the limit", "detail", ["src/limit.cs"], "dotnet build", "standard", RetrySafe: true));
@@ -71,11 +67,7 @@ public sealed partial class PlanRunnerTests
 
             PlanRunEvent unlisted = Assert.Single(EventsOf(Store, plan.Id, UnlistedFilesEvent));
             Assert.Contains("scratch.js", unlisted.Detail, StringComparison.Ordinal);
-        }
-        finally
-        {
-            ScratchPaths.DeleteTree(project);
-        }
+        });
     }
 
     [Theory]
@@ -138,7 +130,7 @@ public sealed partial class PlanRunnerTests
     {
         string project = NewFolderProject();
         File.WriteAllText(Path.Combine(project, "a.cs"), "baseline");
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             PlanRecord plan = Store.Update(NewPlan(new PlanStepInput("recover worker work", "detail", ["a.cs", "new.cs"], "dotnet build", "standard",
                 RetrySafe: true)).Id, current => current with { WorkingDirectory = project })!;
@@ -174,10 +166,6 @@ public sealed partial class PlanRunnerTests
             PlanRecord after = Store.Get(plan.Id)!;
             Assert.NotEqual(StepStatus.Done, after.Steps[0].Status);
             Assert.NotEqual(PlanStatus.Done, after.Status);
-        }
-        finally
-        {
-            ScratchPaths.DeleteTree(project);
-        }
+        });
     }
 }

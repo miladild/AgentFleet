@@ -188,7 +188,7 @@ public sealed partial class PlanRunnerTests
     public async Task A_carried_ruling_is_not_given_to_the_worker_after_the_check_fails_differently()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = DisputePlan(project, StepWithItsOwnTest());
             Store.AddEvent(setup.Plan.Id, RunEvents.ForStep(1, 1, null, RunEventKind.CheckFailed, ComparisonFailure));
@@ -211,15 +211,14 @@ public sealed partial class PlanRunnerTests
             PlanRunEvent dropped = Assert.Single(Store.Get(setup.Plan.Id)!.Events!, e => e.Kind == RunEventKind.TestRuling && e.FailureClass == "Dropped");
             Assert.Contains("TypeError: Cannot read properties of undefined (reading 'price')", dropped.Detail, StringComparison.Ordinal);
             Assert.Contains(ComparisonLine, dropped.Detail, StringComparison.Ordinal);
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 
     [Fact]
     public async Task A_carried_ruling_is_given_in_every_round_while_the_check_keeps_failing_the_same_way()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = DisputePlan(project, StepWithItsOwnTest());
             Store.AddEvent(setup.Plan.Id, RunEvents.ForStep(1, 1, null, RunEventKind.CheckFailed, ComparisonFailure));
@@ -237,15 +236,14 @@ public sealed partial class PlanRunnerTests
             Assert.True(fake.Calls.Count >= 4, $"only {fake.Calls.Count} rounds ran");
             Assert.All(fake.Calls.Skip(1), call => Assert.Contains(CarriedParagraph, call.Prompt, StringComparison.Ordinal));
             Assert.DoesNotContain(Store.Get(setup.Plan.Id)!.Events!, e => e.Kind == RunEventKind.TestRuling && e.FailureClass == "Dropped");
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 
     [Fact]
     public async Task A_new_code_wrong_ruling_is_logged_with_the_failure_line_it_was_made_for()
     {
         string project = NewGitProject();
-        try
+        await ScratchProject.RunAsync(project, async () =>
         {
             var setup = DisputePlan(project, StepWithItsOwnTest());
             var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
@@ -257,7 +255,6 @@ public sealed partial class PlanRunnerTests
 
             PlanRunEvent ruling = Assert.Single(Store.Get(setup.Plan.Id)!.Events!, e => e.Kind == RunEventKind.TestRuling && e.FailureClass == "CodeWrong");
             Assert.Contains(TestRulingCoordinator.RulingFailureMarker + ComparisonLine + TestRulingCoordinator.RulingNoteMarker, ruling.Detail, StringComparison.Ordinal);
-        }
-        finally { ScratchPaths.DeleteTree(project); }
+        });
     }
 }
