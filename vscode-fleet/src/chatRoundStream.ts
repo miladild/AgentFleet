@@ -1,6 +1,7 @@
-import { type ReplyBody, type ReplyReader, parseSseEvent } from "./backend";
+import { type ReplyBody, parseSseEvent } from "./backend";
 import { showPlanProposal, showToolResult } from "./chatRender";
 import type { TurnRun } from "./chatToolRounds";
+import { readSseLines } from "./sseLines";
 import { type ToolCallState, clip, errorText, randomId, toolResultText } from "./text";
 
 // Reads one round of a @fleet turn: the fleet's streamed answer, written to the chat as it comes, and the VS Code tool
@@ -17,44 +18,16 @@ interface RoundCalls {
 // error, a cancellation or a failed stream): the turn then stops. The approval watch of the round stops and the reader is
 // released however the read ends.
 export async function readRound(run: TurnRun, body: ReplyBody, stopApprovals: () => void): Promise<ToolCallState[] | null> {
-  const reader = body.getReader();
   const calls: RoundCalls = { pendingClientToolCalls: [], toolCalls: new Map<string, ToolCallState>() };
   try {
-    const completed = await readEvents(run, reader, calls);
-    return completed ? calls.pendingClientToolCalls : null;
+    // A trailing line with no newline is dropped, and lines are kept as sent: the parser skips what it cannot read.
+    const result = await readSseLines(body, run.token, (line) => applyLine(run, calls, line), { flushTrailing: false, trimEnd: false });
+    return result === "done" ? calls.pendingClientToolCalls : null;
   } catch (error) {
     reportStreamFailure(run, error);
     return null;
   } finally {
     stopApprovals();
-    reader.releaseLock();
-  }
-}
-
-// Reads the stream line by line until it ends. Returns false when the reply stopped early: the request was cancelled, or
-// the fleet reported a run error (already written to the chat).
-async function readEvents(run: TurnRun, reader: ReplyReader, calls: RoundCalls): Promise<boolean> {
-  const decoder = new TextDecoder();
-  let buffer = "";
-  while (true) {
-    if (run.token.isCancellationRequested) {
-      await reader.cancel();
-      return false;
-    }
-
-    const { done, value } = await reader.read();
-    if (done) {
-      return true;
-    }
-    buffer += decoder.decode(value, { stream: true });
-
-    const lines = buffer.split("\n");
-    buffer = lines.pop() ?? "";
-    for (const line of lines) {
-      if (applyLine(run, calls, line) === "runError") {
-        return false;
-      }
-    }
   }
 }
 
@@ -66,14 +39,14 @@ function reportStreamFailure(run: TurnRun, error: unknown): void {
   run.stream.markdown(`\n\n**Agent Fleet stream error:** ${clip(errorText(error), 1600)}\n\nUse @fleet /status to check whether a plan is still running.`);
 }
 
-// Handles one line of the stream. "runError" ends the reply: the error is already written to the chat.
-function applyLine(run: TurnRun, calls: RoundCalls, line: string): "continue" | "runError" {
+// Handles one line of the stream. "stop" ends the reply: the error is already written to the chat.
+function applyLine(run: TurnRun, calls: RoundCalls, line: string): "continue" | "stop" {
   const event = parseSseEvent(line);
   return event === undefined ? "continue" : applyStreamEvent(run, calls, event);
 }
 
-// Handles one parsed event. "runError" ends the reply: the error is already written to the chat.
-function applyStreamEvent(run: TurnRun, calls: RoundCalls, event: Record<string, unknown>): "continue" | "runError" {
+// Handles one parsed event. "stop" ends the reply: the error is already written to the chat.
+function applyStreamEvent(run: TurnRun, calls: RoundCalls, event: Record<string, unknown>): "continue" | "stop" {
   switch (event.type) {
     case "TEXT_MESSAGE_CONTENT":
       if (typeof event.delta === "string") {
@@ -95,7 +68,7 @@ function applyStreamEvent(run: TurnRun, calls: RoundCalls, event: Record<string,
       return "continue";
     case "RUN_ERROR":
       run.stream.markdown(`\n\n**Fleet error:** ${JSON.stringify(event.message ?? event)}`);
-      return "runError";
+      return "stop";
     default:
       return "continue"; // RUN_STARTED, TEXT_MESSAGE_START/END, TOOL_CALL_END, RUN_FINISHED: nothing to show.
   }

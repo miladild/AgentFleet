@@ -2,6 +2,7 @@ import * as vscode from "vscode";
 import { randomUUID } from "node:crypto";
 import { type ReplyBody, parseSseEvent } from "./backend";
 import { planMarkdown } from "./planApi";
+import { readSseLines } from "./sseLines";
 import { type ToolCallState, toolResultText } from "./text";
 
 // Turns the fleet's streamed reply into the parts VS Code shows for a Fleet Router response: text, and the tool calls that
@@ -101,27 +102,16 @@ function flushAllToolCalls(state: ReplyState): void {
 
 // Reads the reply until it ends. Returns false when the request was cancelled first.
 export async function streamReply(body: ReplyBody, token: vscode.CancellationToken, state: ReplyState): Promise<boolean> {
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  try {
-    while (true) {
-      if (token.isCancellationRequested) {
-        await reader.cancel();
-        return false;
-      }
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split("\n");
-      buffer = lines.pop() ?? "";
-      for (const line of lines) applyReplyLine(state, line.trimEnd());
-    }
-    buffer += decoder.decode();
-    if (buffer) applyReplyLine(state, buffer.trimEnd());
-    flushAllToolCalls(state);
-    return true;
-  } finally {
-    reader.releaseLock();
-  }
+  const result = await readSseLines(
+    body,
+    token,
+    (line) => {
+      applyReplyLine(state, line);
+      return "continue";
+    },
+    { flushTrailing: true, trimEnd: true },
+  );
+  if (result !== "done") return false;
+  flushAllToolCalls(state);
+  return true;
 }
