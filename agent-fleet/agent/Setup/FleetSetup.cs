@@ -12,6 +12,7 @@ internal sealed partial class FleetSetupService(
     SandboxHolder sandbox,
     FleetSetupModelSources modelSources)
 {
+    /// <summary>Builds the whole setup report: the hub, its hardware, each machine, the tools, the network and the model checks.</summary>
     public async Task<SetupReport> BuildAsync(
         IReadOnlyList<McpServerStatus> mcpStatuses,
         IReadOnlyList<string> backendUrls,
@@ -113,6 +114,7 @@ internal sealed partial class FleetSetupService(
         }))).OfType<string>().ToArray();
     }
 
+    /// <summary>Describes this computer as the hub: its name, operating system, private address and the addresses the backend listens on.</summary>
     public static HubInfo Hub(IReadOnlyList<string> backendUrls) => new(
         Environment.MachineName,
         HardwareProbe.OsFamily(),
@@ -123,6 +125,7 @@ internal sealed partial class FleetSetupService(
     private static bool IsLocal(Uri endpoint) =>
         OllamaAddress.TryGetRoot(endpoint.AbsoluteUri, out Uri root) && OllamaAddress.IsThisMachine(root);
 
+    /// <summary>Whether a listening address is reachable only from this computer. Wildcard listeners such as +, * and 0.0.0.0 count as reachable from the network.</summary>
     internal static bool IsLoopbackBinding(string url)
     {
         if (!Uri.TryCreate(url.Replace("://+", "://0.0.0.0").Replace("://*", "://0.0.0.0"), UriKind.Absolute, out Uri? uri))
@@ -133,6 +136,7 @@ internal sealed partial class FleetSetupService(
         return uri.IsLoopback || string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>Whether Ollama answers on this computer, and its version when it does.</summary>
     public async Task<(bool Up, string? Version)> LocalOllamaAsync(CancellationToken cancellationToken)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -167,8 +171,10 @@ internal sealed partial class FleetSetupService(
         return OperatingSystem.IsMacOS() && Directory.Exists("/Applications/Ollama.app") ? "/Applications/Ollama.app" : null;
     }
 
+    /// <summary>Whether Ollama is installed on this computer, as a program on the PATH or as the Ollama app.</summary>
     public static bool OllamaInstalled() => QuickProcess.FindOnPath("ollama") is not null || OllamaApp() is not null;
 
+    /// <summary>The model names an Ollama server at the address has installed; null when the address is not valid or the server cannot be reached.</summary>
     public async Task<IReadOnlyList<string>?> InstalledModelsAsync(string address, CancellationToken cancellationToken)
     {
         if (!OllamaAddress.TryGetRoot(address, out Uri root))

@@ -6,6 +6,7 @@ internal sealed record WeeklyFitRegression(string Model, DateTimeOffset Since, s
 /// <summary>An open regression as the status endpoint shows it.</summary>
 internal sealed record WeeklyFitRegressionView(DateTimeOffset Since, string Summary);
 
+/// <summary>One machine in the weekly measurement: when it was last measured and any regression that is still open.</summary>
 internal sealed record WeeklyFitNodeStatus(string Name, string Model, DateTimeOffset? LastMeasuredUtc, WeeklyFitRegressionView? Regression);
 
 /// <summary>The weekly measurement's settings, when its next window opens, when it last completed, and each machine it covers.</summary>

@@ -14,6 +14,7 @@ internal static class WeeklyFitWindow
         return opened <= local ? opened : opened.AddDays(-7);
     }
 
+    /// <summary>Whether the window is open at the given local time.</summary>
     public static bool IsOpen(DateTime local, FleetWeeklyProbeConfig settings) =>
         local < OpenedAt(local, settings).AddHours(settings.Hours);
 

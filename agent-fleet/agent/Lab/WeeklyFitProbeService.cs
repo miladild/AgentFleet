@@ -9,9 +9,10 @@ namespace AgentFleet;
 /// </summary>
 internal sealed partial class WeeklyFitProbeService : BackgroundService
 {
+    /// <summary>How often the weekly check wakes up to look for a machine to measure.</summary>
     internal static readonly TimeSpan Interval = TimeSpan.FromMinutes(10);
 
-    // A machine whose newest measurement is this recent is left alone, so each window measures each machine about once.
+    /// <summary>A machine whose newest measurement is this recent is left alone, so each window measures each machine about once.</summary>
     internal static readonly TimeSpan MaximumAge = TimeSpan.FromDays(6);
 
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(5);
@@ -31,6 +32,7 @@ internal sealed partial class WeeklyFitProbeService : BackgroundService
     private readonly HashSet<string> _weeklyJobs = new(StringComparer.Ordinal);
     private readonly WeeklyFitState _state;
 
+    /// <summary>Creates the weekly service, which starts measurements through the fit probes and listens for their results.</summary>
     public WeeklyFitProbeService(
         FitProbeService fitProbes,
         FitProbeDependencies dependencies,
@@ -51,6 +53,7 @@ internal sealed partial class WeeklyFitProbeService : BackgroundService
         _fitProbes.Finished += OnFitFinished;
     }
 
+    /// <summary>The background loop: checks for work on each wake-up until the host stops.</summary>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(Interval, _time);

@@ -4,6 +4,7 @@ using System.Text.Json;
 
 namespace AgentFleet;
 
+/// <summary>One machine's health as the probes saw it: whether it is reachable, has its model, answers a question, and why not when it failed.</summary>
 internal sealed record NodeHealthSnapshot(
     string Name,
     string Model,
@@ -16,14 +17,17 @@ internal sealed record NodeHealthSnapshot(
     /// <summary>The failure of a vision machine the owner turned off. Nothing was asked of it, so it is not a problem.</summary>
     public const string TurnedOffFailure = "turned_off";
 
+    /// <summary>True when the machine is reachable, has its model and answered the question.</summary>
     public bool Ready => Reachable && ModelAvailable && Answers;
 
+    /// <summary>True when the machine was turned off on purpose, so nothing is asked of it.</summary>
     public bool TurnedOff => Failure == TurnedOffFailure;
 }
 
 /// <summary>The overall status /health reports. A machine turned off on purpose does not make the fleet degraded.</summary>
 internal static class FleetHealthRollup
 {
+    /// <summary>ok when every machine that is not turned off is ready, degraded when only the hub is ready, unhealthy when the hub is not.</summary>
     public static string Status(IReadOnlyList<NodeHealthSnapshot> nodes, string fallbackName)
     {
         bool hubReady = nodes.Single(node => node.Name == fallbackName).Ready;
@@ -32,10 +36,14 @@ internal static class FleetHealthRollup
     }
 }
 
+/// <summary>Probes the fleet's machines for health and keeps the latest result per machine, so a status check does not repeat a probe that is still fresh.</summary>
 internal sealed partial class FleetHealthMonitor
 {
+    /// <summary>The name of the HTTP client that health probes use.</summary>
     public const string HttpClientName = "fleet-health";
+    /// <summary>How long one machine's answer to the inference question is reused before the question is asked again.</summary>
     internal static readonly TimeSpan InferenceProbeInterval = TimeSpan.FromMinutes(5);
+    /// <summary>How long the inference question may take before the machine counts as failed.</summary>
     internal static readonly TimeSpan InferenceProbeTimeout = TimeSpan.FromSeconds(120);
 
     private readonly FleetOptions _options;
@@ -46,6 +54,7 @@ internal sealed partial class FleetHealthMonitor
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _probeLocks = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, (DateTimeOffset Until, string Failure)> _coolingDown = new(StringComparer.Ordinal);
 
+    /// <summary>Creates the monitor from the fleet settings, the HTTP client factory and, when present, the measurement tracker.</summary>
     public FleetHealthMonitor(FleetOptions options, IHttpClientFactory httpClientFactory, MeasuringMachines? measuringMachines = null)
     {
         _options = options;
@@ -53,6 +62,7 @@ internal sealed partial class FleetHealthMonitor
         _measuringMachines = measuringMachines;
     }
 
+    /// <summary>The health of one machine. A fresh cached result is returned when there is one; otherwise the machine is probed, one probe at a time per machine.</summary>
     public async Task<NodeHealthSnapshot> GetNodeAsync(
         string nodeName,
         CancellationToken cancellationToken = default,
@@ -145,6 +155,7 @@ internal sealed partial class FleetHealthMonitor
         return probedSnapshot;
     }
 
+    /// <summary>The health of every configured machine, probed in parallel.</summary>
     public async Task<IReadOnlyList<NodeHealthSnapshot>> GetAllAsync(CancellationToken cancellationToken = default)
     {
         Task<NodeHealthSnapshot>[] probes = _options.Nodes
@@ -188,6 +199,7 @@ internal sealed partial class FleetHealthMonitor
         }
     }
 
+    /// <summary>Records that a machine failed with the given reason, without probing it.</summary>
     public void MarkUnavailable(string nodeName, string failure)
     {
         if (!_options.TryGetNode(nodeName, out FleetNodeDefinition? node))
@@ -216,6 +228,7 @@ internal sealed partial class FleetHealthMonitor
         _snapshots[node.Name] = new NodeHealthSnapshot(node.Name, node.Model, true, true, true, now, null);
     }
 
+    /// <summary>Records that a real inference request to a machine failed with the given reason.</summary>
     public void MarkInferenceFailed(string nodeName, string failure)
     {
         if (!_options.TryGetNode(nodeName, out FleetNodeDefinition? node)) return;

@@ -1,5 +1,6 @@
 namespace AgentFleet;
 
+/// <summary>Counts for one machine and model over a window of plan runs.</summary>
 internal sealed record ModelScorecard(
     string? Node,
     string Model,
@@ -13,6 +14,7 @@ internal sealed record ModelScorecard(
     int LoopGuardNotes,
     double? MedianRoundSeconds);
 
+/// <summary>The per-model scorecards for a window, plus the rounds and parks that could not be charged to a model.</summary>
 internal sealed record ModelScorecardsResult(
     IReadOnlyList<ModelScorecard> Models,
     int InfrastructureRounds,
@@ -27,6 +29,7 @@ internal sealed record ModelScorecardsResult(
 /// <summary>Counts plan-round results by the machine and model that did the work; it never ranks models.</summary>
 internal static class ModelScorecards
 {
+    /// <summary>Builds the scorecards from the plans' run logs, counting only the events inside the window.</summary>
     public static ModelScorecardsResult Build(IReadOnlyList<PlanRecord> plans, DateTimeOffset sinceUtc, DateTimeOffset? untilUtc = null)
     {
         var tally = new BuildTally
@@ -164,6 +167,7 @@ internal static class ModelScorecards
         }
     }
 
+    /// <summary>Turns a window in days (1 to 90, default 7) into its start time; returns false when the window is out of range.</summary>
     public static bool TrySinceUtc(int? days, DateTimeOffset nowUtc, out DateTimeOffset sinceUtc)
     {
         int window = days ?? 7;

@@ -18,13 +18,17 @@ internal sealed partial class ContextSizeChatClient(IChatClient inner, HttpClien
 
     private static readonly int[] Sizes = [SmallestSize, 12288, 16384, 24576, 32768, 49152, 65536, 98304, 131072, 196608, 262144];
     private static readonly TimeSpan KeepSize = TimeSpan.FromMinutes(20);
+    /// <summary>The most tokens one answer may use; it is also the room kept for the answer in every request.</summary>
     internal const int MaxAnswerTokens = 4096;
 
-    // Measured on fleet traffic with a Qwen tokenizer: tool calls and results, full of Windows paths and JSON, run
-    // 2.57 characters per token; code about 3.75, prose about 4.1. Estimating at 2.5 keeps the worst case in the window.
+    /// <summary>
+    /// Characters per token used to estimate a prompt's size. Measured on fleet traffic with a Qwen tokenizer: tool calls and
+    /// results, full of Windows paths and JSON, run 2.57 characters per token; code about 3.75, prose about 4.1. Estimating at
+    /// 2.5 keeps the worst case in the window.
+    /// </summary>
     internal const double CharactersPerToken = 2.5;
 
-    // A prompt this close to the window's end ate the room kept for the answer.
+    /// <summary>How close to the window's end a prompt must come to count as full, leaving no room for the answer.</summary>
     internal const int FullMargin = MaxAnswerTokens / 2;
 
     // The estimate is corrected by what the server counted. Measured over 236 requests of one plan: the real size was 0.67 to
@@ -52,9 +56,10 @@ internal sealed partial class ContextSizeChatClient(IChatClient inner, HttpClien
     private readonly IContextWindowFitter _fitter = settings.Fitter ?? ClassicContextWindowFitter.Instance;
     private SentRequest? _lastSent; // Guarded by _gate.
 
-    // The latest turns stay whole when a conversation is shortened to fit: the model is in the middle of them.
+    /// <summary>The most recent messages that stay whole when a conversation is shortened: the model is in the middle of them.</summary>
     internal const int KeepRecentMessages = 6;
 
+    /// <summary>A request ready to send: its options, its estimated size, the window it asks for, and the messages actually sent.</summary>
     internal sealed record Sized(ChatOptions Options, int Estimate, int Size, bool Chosen, IReadOnlyList<ChatMessage> Messages, bool FollowedShortening = false,
         int Ceiling = 0, bool Cut = false);
 
@@ -83,6 +88,7 @@ internal sealed partial class ContextSizeChatClient(IChatClient inner, HttpClien
         }
     }
 
+    /// <summary>Sends a request and returns the answer. The window is sized to the request; when the answer filled its window, the request is asked again with the bigger window.</summary>
     public override async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
     {
         IReadOnlyList<ChatMessage> list = messages as IReadOnlyList<ChatMessage> ?? messages.ToList();

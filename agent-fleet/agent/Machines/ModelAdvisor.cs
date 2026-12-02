@@ -1,11 +1,13 @@
 
 namespace AgentFleet;
 
+/// <summary>A model to suggest: its name, its approximate download size, why it fits, and whether it is the first choice.</summary>
 internal sealed record ModelSuggestion(string Model, double? DownloadGb, string Why, bool Recommended);
 
 /// <summary>Which models to suggest for which hardware. The same ladder the setup scripts use.</summary>
 internal static class ModelAdvisor
 {
+    /// <summary>The small routing model the setup suggests for choosing a machine for each message.</summary>
     public const string DefaultTriageModel = "llama3.2:latest";
 
     // Approximate download sizes from the Ollama library, to show before someone starts a download.
@@ -26,9 +28,11 @@ internal static class ModelAdvisor
         ["llava:7b"] = 4.7,
     };
 
+    /// <summary>The approximate download size in GB of a model, or null when the size is not known.</summary>
     public static double? DownloadGb(string model) =>
         DownloadSizes.TryGetValue(model.Contains(':') ? model : $"{model}:latest", out double gb) ? gb : null;
 
+    /// <summary>The coding models to suggest for this hardware, best first; the first one is the recommended choice.</summary>
     public static IReadOnlyList<ModelSuggestion> ForCoding(HardwareInfo hardware)
     {
         double gpu = hardware.ModelMemoryGb;

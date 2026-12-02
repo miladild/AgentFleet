@@ -3,6 +3,7 @@ namespace AgentFleet;
 /// <summary>The Setup line for the weekly measurement: a warning for a regression, ok when the last run found none.</summary>
 internal static class WeeklyFitCheck
 {
+    /// <summary>Builds the weekly-measurement Setup line from the machines' open regressions and the time of the last run.</summary>
     public static SetupCheck Build(IReadOnlyList<WeeklyFitNodeStatus> nodes, DateTimeOffset? lastRunUtc)
     {
         string[] regressed = nodes

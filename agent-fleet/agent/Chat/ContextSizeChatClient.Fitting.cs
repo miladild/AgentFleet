@@ -2,8 +2,10 @@ using Microsoft.Extensions.AI;
 
 namespace AgentFleet;
 
-// Shortening a conversation that is too long for the model's window: the oldest tool calls leave with their results,
-// and the output and follow-ups that stay are cut down, keeping the task and the latest turns.
+/// <summary>
+/// Shortening a conversation that is too long for the model's window: the oldest tool calls leave with their results,
+/// and the output and follow-ups that stay are cut down, keeping the task and the latest turns.
+/// </summary>
 internal sealed partial class ContextSizeChatClient
 {
     /// <summary>
@@ -134,8 +136,8 @@ internal sealed partial class ContextSizeChatClient
                     break;
                 // The check output of an earlier round of a plan step, sent back to the model as a follow-up message: the newer
                 // rounds say what is still failing, so the old text can go. (FitToWindow never passes the task, the first user
-                // message, or the newest such follow-up, which stays whole; neither is anyone's own message in a chat. Only an
-                // older follow-up that carries a plan's marker is shortened here.)
+                // message, or the newest such follow-up, which stays whole. Only an older follow-up that carries a plan's marker
+                // is shortened here.)
                 case TextContent text when message.Role == ChatRole.User && text.Text is { Length: > 4 * LongPart } &&
                                            PlanMarker.FindMarkerId(text.Text) is not null:
                     contents.Add(new TextContent(text.Text[..(2 * LongPart)] + Removed));

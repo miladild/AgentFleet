@@ -2,7 +2,9 @@ using System.Text.Json;
 
 namespace AgentFleet;
 
-// Asking one machine whether it is up, has its model and answers a question, and what Ollama says is loaded on it.
+/// <summary>
+/// Asking one machine whether it is up, has its model and answers a question, and what Ollama says is loaded on it.
+/// </summary>
 internal sealed partial class FleetHealthMonitor
 {
     // Asks one machine whether it is up, has its model and answers a question, and records what it found.
@@ -182,14 +184,18 @@ internal sealed partial class FleetHealthMonitor
             ? snapshot
             : new NodeHealthSnapshot(node.Name, node.Model, true, true, true, DateTimeOffset.UtcNow, "being measured");
 
-    // Ollama's OpenAI-compatible endpoint takes no num_ctx, so a probe through it loads the model at Ollama's own default
-    // window (measured on a worker: 262144 tokens, two thirds of the model out of graphics memory and slow), and the next
-    // real request reloads it at the size the work needs, 10 to 25 seconds each way. A probe went out every five minutes.
-    // Through the native API, at the window the model already has, it changes nothing; with nothing loaded it asks for the
-    // smallest window the fleet uses. A server that is not Ollama (api "openai") is probed through its OpenAI endpoint.
-    // A routine probe returns null when a different model is loaded on the machine and this one is not: loading a second
-    // model to ask it a question can push the working one out of graphics memory (measured: the vision model and the coding
-    // model on one worker took turns). A forced probe, which a plan asks for after an outage, always goes through.
+    /// <summary>
+    /// The question a probe sends, in the form the machine's API takes, and the cases where a probe is skipped altogether.
+    /// Ollama's OpenAI-compatible endpoint takes no num_ctx, so a probe through it loads the model at Ollama's own default
+    /// window (measured on a worker: 262144 tokens, two thirds of the model out of graphics memory and slow), and the next
+    /// real request reloads it at the size the work needs, 10 to 25 seconds each way. Probing every five minutes meant that
+    /// reload every five minutes. Through the native API, at the window the model already has, it changes nothing; with
+    /// nothing loaded it asks for the smallest window the fleet uses. A server that is not Ollama (api "openai") is probed
+    /// through its OpenAI endpoint. A routine probe returns null when a different model is loaded on the machine and this
+    /// one is not: loading a second model to ask it a question can push the working one out of graphics memory (measured:
+    /// the vision model and the coding model on one worker took turns). A forced probe, which a plan asks for after an
+    /// outage, always goes through.
+    /// </summary>
     internal static async Task<HttpRequestMessage?> InferenceProbeRequestAsync(
         HttpClient client, FleetNodeDefinition node, bool force, CancellationToken cancellationToken)
     {
@@ -277,11 +283,9 @@ internal sealed partial class FleetHealthMonitor
         return (window, thisLoaded, other);
     }
 
-    // Ollama's /api/tags returns the full "name:tag" form (e.g. "rnj-1:latest") even
-    // when a model was pulled and referenced without an explicit tag. Comparing raw
-    // strings made every untagged model in FleetOptions register as "missing" even
-    // though it was pulled and working - this normalizes both sides the same way
-    // Ollama itself treats a missing tag (defaulting to "latest").
+    // Ollama's /api/tags returns the full "name:tag" form (for example "mymodel:latest") even when a model is referenced
+    // without an explicit tag. Both sides are normalized the way Ollama treats a missing tag (as "latest"), so an untagged
+    // model is found in the list.
     private static string NormalizeModelTag(string? modelName) =>
         string.IsNullOrEmpty(modelName)
             ? string.Empty

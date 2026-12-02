@@ -3,6 +3,7 @@ namespace AgentFleet;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 
+/// <summary>One model on one machine, with its own-step results for last week and this week.</summary>
 internal sealed record ModelRegression(
     string? Node,
     string Model,
@@ -11,8 +12,10 @@ internal sealed record ModelRegression(
     int CurrentStepsDoneOnOwn,
     int CurrentStepsWorked);
 
+/// <summary>Finds week-on-week drops in models' own-step results and turns them into a Setup line.</summary>
 internal static class ModelResults
 {
+    /// <summary>The models whose own-step results this week are at most half of last week's. Only models with at least five worked steps in both weeks are compared.</summary>
     public static IReadOnlyList<ModelRegression> FindRegressions(ModelScorecardsResult current, ModelScorecardsResult previous)
     {
         var previousByKey = previous.Models.ToDictionary(scorecard => (scorecard.Node, scorecard.Model));
@@ -32,11 +35,13 @@ internal static class ModelResults
             .ToArray();
     }
 
+    /// <summary>One line of text for a regression, with the machine's name when it is known.</summary>
     public static string Describe(ModelRegression regression) =>
         $"{regression.PreviousStepsDoneOnOwn} of {regression.PreviousStepsWorked} last week, " +
         $"{regression.CurrentStepsDoneOnOwn} of {regression.CurrentStepsWorked} this week on {regression.Model}" +
         (regression.Node is null ? "." : $" ({regression.Node}).");
 
+    /// <summary>The Setup line for model results: a fail for any regression, a warning for stale fit measurements, and ok otherwise.</summary>
     public static SetupCheck Check(
         IReadOnlyList<ModelRegression> regressions,
         IReadOnlyList<string> staleMeasurements,
@@ -69,6 +74,7 @@ internal sealed class ModelRegressionNotifier
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly HashSet<string> _sent = new(StringComparer.Ordinal);
 
+    /// <summary>Loads the keys of the notices already sent, so a restart does not send them again.</summary>
     public ModelRegressionNotifier(IModelRegressionNoticeSender sender, string labDirectory, ILogger logger)
     {
         _sender = sender;
@@ -80,6 +86,7 @@ internal sealed class ModelRegressionNotifier
         }
     }
 
+    /// <summary>Sends one notice per machine for each week's regressions, skipping any already sent that week.</summary>
     public async Task NotifyOnceAsync(IReadOnlyList<ModelRegression> regressions, DateTimeOffset nowUtc)
     {
         DateTimeOffset weekStart = WeekStartUtc(nowUtc);
@@ -95,6 +102,7 @@ internal sealed class ModelRegressionNotifier
         }
     }
 
+    /// <summary>The Monday at midnight UTC of the week that contains the given time.</summary>
     internal static DateTimeOffset WeekStartUtc(DateTimeOffset nowUtc)
     {
         DateTime utcDay = nowUtc.UtcDateTime.Date;

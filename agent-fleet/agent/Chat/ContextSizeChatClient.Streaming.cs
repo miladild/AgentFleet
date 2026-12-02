@@ -3,9 +3,12 @@ using Microsoft.Extensions.AI;
 
 namespace AgentFleet;
 
-// Streaming a reply: opening the stream, retrying with a smaller window when Ollama refuses, and recording the outcome.
+/// <summary>
+/// Streaming a reply: opening the stream, retrying with a smaller window when Ollama refuses, and recording the outcome.
+/// </summary>
 internal sealed partial class ContextSizeChatClient
 {
+    /// <summary>Streams a reply update by update. A refused prompt is retried with a smaller window before anything is passed on.</summary>
     public override async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
         IEnumerable<ChatMessage> messages,
         ChatOptions? options = null,
@@ -65,6 +68,7 @@ internal sealed partial class ContextSizeChatClient
         }
     }
 
+    /// <summary>The options a request would be sent with, including the window size it asks for, without sending anything.</summary>
     internal async Task<ChatOptions> WithContextAsync(IReadOnlyList<ChatMessage> messages, ChatOptions? options, CancellationToken cancellationToken) =>
         (await PrepareAsync(messages, options, cancellationToken)).Options;
 

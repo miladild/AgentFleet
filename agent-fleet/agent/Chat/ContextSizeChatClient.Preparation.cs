@@ -5,7 +5,9 @@ using OllamaChatRequest = OllamaSharp.Models.Chat.ChatRequest;
 
 namespace AgentFleet;
 
-// Preparing a request: fitting the conversation into the window, shortening it when it is too long, and estimating its size.
+/// <summary>
+/// Preparing a request: fitting the conversation into the window, shortening it when it is too long, and estimating its size.
+/// </summary>
 internal sealed partial class ContextSizeChatClient
 {
     private async Task<Sized> PrepareAsync(IReadOnlyList<ChatMessage> messages, ChatOptions? options, CancellationToken cancellationToken)
@@ -174,7 +176,10 @@ internal sealed partial class ContextSizeChatClient
         return hash.ToHashCode();
     }
 
-    // See CharactersPerToken; erring high only costs a little memory.
+    /// <summary>
+    /// Estimates a request's size in tokens from its characters: messages, tool calls and results, the instructions and the tool
+    /// list. An image counts as a fixed budget. Erring high only costs a little memory.
+    /// </summary>
     internal static int EstimateTokens(IReadOnlyList<ChatMessage> messages, ChatOptions? options)
     {
         long characters = options?.Instructions?.Length ?? 0;
@@ -229,7 +234,10 @@ internal sealed partial class ContextSizeChatClient
         return _modelMaximum;
     }
 
-    // model_info carries "<architecture>.context_length"; a model with a scaled window reports the scaled one there.
+    /// <summary>
+    /// The model's context length from its api/show reply: model_info carries "architecture.context_length", and a model with a
+    /// scaled window reports the scaled one there. Null when the reply has none.
+    /// </summary>
     internal static int? MaxContext(JsonElement show)
     {
         if (!show.TryGetProperty("model_info", out JsonElement info) || info.ValueKind != JsonValueKind.Object)

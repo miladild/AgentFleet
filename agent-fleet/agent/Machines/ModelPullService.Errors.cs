@@ -2,6 +2,7 @@ using System.Text.Json;
 
 namespace AgentFleet;
 
+/// <summary>Reads Ollama's error replies and turns the common ones into plain sentences.</summary>
 internal sealed partial class ModelPullService
 {
     private static string? ReadError(string body)
@@ -17,6 +18,7 @@ internal sealed partial class ModelPullService
         }
     }
 
+    /// <summary>A plain sentence for a model download error: a missing model name, a full disk, or otherwise the error as Ollama wrote it.</summary>
     internal static string ExplainError(string error, string model) =>
         error.Contains("file does not exist", StringComparison.OrdinalIgnoreCase) ||
         error.Contains("manifest unknown", StringComparison.OrdinalIgnoreCase)

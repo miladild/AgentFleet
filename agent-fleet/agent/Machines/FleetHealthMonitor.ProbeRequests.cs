@@ -1,6 +1,8 @@
 namespace AgentFleet;
 
-// The one question a health probe asks a machine, sent in the form that machine's API takes.
+/// <summary>
+/// The one question a health probe asks a machine, sent in the form that machine's API takes.
+/// </summary>
 internal sealed partial class FleetHealthMonitor
 {
     private static HttpRequestMessage OpenAiProbeRequest(FleetNodeDefinition node) =>

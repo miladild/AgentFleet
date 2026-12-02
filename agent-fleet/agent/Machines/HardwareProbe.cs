@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace AgentFleet;
 
+/// <summary>What this computer has: operating system, memory, graphics card, the folder Ollama keeps models in, and the free space there.</summary>
 internal sealed record HardwareInfo(
     string Os,
     string OsFamily,
@@ -25,6 +26,7 @@ internal static class HardwareProbe
     private static readonly SemaphoreSlim Gate = new(1, 1);
     private static (string? Name, double Gb)? _gpu;
 
+    /// <summary>Reads this computer's memory, graphics card, models folder and free disk space.</summary>
     public static async Task<HardwareInfo> ReadAsync(CancellationToken cancellationToken)
     {
         double ramGb = Math.Round(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 1024d / 1024 / 1024, 1);
@@ -42,6 +44,7 @@ internal static class HardwareProbe
             FreeDiskGb(models));
     }
 
+    /// <summary>The operating system family the fleet uses in its messages: windows, macos or linux.</summary>
     public static string OsFamily() =>
         OperatingSystem.IsWindows() ? "windows" : OperatingSystem.IsMacOS() ? "macos" : "linux";
 

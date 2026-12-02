@@ -2,6 +2,7 @@ using System.Text.Json;
 
 namespace AgentFleet;
 
+/// <summary>Runs context-fit measurements on one machine at a time and keeps their results in the lab's history file.</summary>
 internal sealed partial class FitProbeService
 {
     private static readonly int[] CandidateContexts = [12288, 16384, 24576, 32768];
@@ -23,6 +24,7 @@ internal sealed partial class FitProbeService
     private readonly HashSet<string> _activeAddresses = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _historyGate = new();
 
+    /// <summary>Sets up the lab folder and marks measurements that a restart interrupted as incomplete.</summary>
     public FitProbeService(
         FitProbeDependencies dependencies,
         IConfiguration configuration,
@@ -47,10 +49,13 @@ internal sealed partial class FitProbeService
         LoadInterruptedJobs();
     }
 
+    /// <summary>Raised when a measurement job reaches its final state.</summary>
     public event Action<FitProbeJobSnapshot>? Finished;
 
+    /// <summary>The folder that holds the measurement history and the job markers.</summary>
     internal string LabDirectory => _labDirectory;
 
+    /// <summary>Starts a measurement on the named machine unless a refusal applies; the result carries the new job or the reason it was refused.</summary>
     public FitProbeStartResult Start(string? requestedNode, bool force = false, bool confirmHub = false)
     {
         string name = requestedNode?.Trim() ?? string.Empty;
@@ -109,6 +114,7 @@ internal sealed partial class FitProbeService
         return null;
     }
 
+    /// <summary>The twenty most recent measurement jobs, newest first.</summary>
     public IReadOnlyList<FitProbeJobSnapshot> List()
     {
         lock (_gate)
@@ -122,6 +128,7 @@ internal sealed partial class FitProbeService
         }
     }
 
+    /// <summary>Asks the job with the given id to stop; returns true when a stop was requested.</summary>
     public bool Cancel(string id)
     {
         lock (_gate)
@@ -130,6 +137,7 @@ internal sealed partial class FitProbeService
         }
     }
 
+    /// <summary>Asks every job to stop with the given reason; returns how many accepted the request.</summary>
     public int CancelAll(string reason)
     {
         lock (_gate)
@@ -144,7 +152,7 @@ internal sealed partial class FitProbeService
         }
     }
 
-    // Why the newest stored result no longer describes the machine, or null when it still does. Asks the machine only
+    // Why the newest stored result is out of date for the machine, or null when it still matches. Asks the machine only
     // when the model name matches, since a different model is stale already.
     private async Task<string?> StaleReasonAsync(FleetNodeDefinition node, FitProbeHistoryEntry newest, CancellationToken cancellationToken)
     {
@@ -167,6 +175,7 @@ internal sealed partial class FitProbeService
         return null;
     }
 
+    /// <summary>The newest stored measurement of the named machine, with its recommendation and whether it is stale; null when there is none or the machine is turned off.</summary>
     public async Task<FitProbeLatestResult?> LatestAsync(string? requestedNode, CancellationToken cancellationToken)
     {
         string name = requestedNode?.Trim() ?? string.Empty;

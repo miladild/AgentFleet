@@ -1,6 +1,8 @@
 namespace AgentFleet;
 
-// Turning what was found into the setup checklist: each check's status, its explanation and what the owner can do about it.
+/// <summary>
+/// Turning what was found into the setup checklist: each check's status, its explanation and what the owner can do about it.
+/// </summary>
 internal sealed partial class FleetSetupService
 {
     private IEnumerable<SetupCheck> NodeChecks(IEnumerable<NodeHealthSnapshot> snapshots, bool localOllamaUp, HubInfo hub)
@@ -62,6 +64,7 @@ internal sealed partial class FleetSetupService
             });
     }
 
+    /// <summary>The setup check for one machine: ready, turned off, resting after a failure, model missing, or not reachable.</summary>
     internal static SetupCheck NodeCheck(FleetNodeDefinition node, NodeHealthSnapshot snapshot, bool localOllamaUp, HubInfo hub)
     {
         string where = IsLocal(node.OpenAiEndpoint) ? "this computer" : node.OpenAiEndpoint.Host;

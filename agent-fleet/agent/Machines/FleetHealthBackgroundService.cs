@@ -30,6 +30,7 @@ internal sealed class FleetHealthBackgroundService : BackgroundService
     private readonly Dictionary<string, bool> _lastReady = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _lastSourceAddress = new(StringComparer.Ordinal);
 
+    /// <summary>Creates the background service from the health monitor and the fleet settings it refreshes.</summary>
     public FleetHealthBackgroundService(
         FleetHealthMonitor healthMonitor,
         FleetOptions options,
@@ -40,6 +41,7 @@ internal sealed class FleetHealthBackgroundService : BackgroundService
         _logger = logger;
     }
 
+    /// <summary>The background loop: probes every machine once per health-cache period until the host stops.</summary>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(_options.HealthCacheDuration);
@@ -50,7 +52,7 @@ internal sealed class FleetHealthBackgroundService : BackgroundService
         while (!stoppingToken.IsCancellationRequested && await timer.WaitForNextTickAsync(stoppingToken));
     }
 
-    // A turned-off vision machine is not looked up or probed, so it is left out here, before any DNS or UDP lookup.
+    /// <summary>The machines a background probe visits. A turned-off vision machine is left out before any DNS or UDP lookup.</summary>
     internal static IReadOnlyList<FleetNodeDefinition> MachinesToProbe(IEnumerable<FleetNodeDefinition> nodes) =>
         nodes.Where(node => !node.IsTurnedOff).ToList();
 
