@@ -21,11 +21,7 @@ internal sealed class SwappableChatClient : IChatClient
         IChatClient previous = Interlocked.Exchange(ref _current, next);
         if (!ReferenceEquals(previous, next))
         {
-            _ = Task.Run(async () =>
-            {
-                await Task.Delay(RetireDelay);
-                previous.Dispose();
-            });
+            Retire.Later(previous, RetireDelay);
         }
     }
 

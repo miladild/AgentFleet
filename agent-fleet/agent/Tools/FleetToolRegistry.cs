@@ -144,11 +144,7 @@ internal sealed class FleetToolRegistry : IAsyncDisposable
             return;
         }
 
-        _ = Task.Run(async () =>
-        {
-            await Task.Delay(RetireDelay);
-            await previous.DisposeAsync();
-        });
+        Retire.Later(previous, RetireDelay);
     }
 
     private void ReloadCustom()
