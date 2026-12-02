@@ -28,7 +28,7 @@ internal sealed partial class StepBaselineStore
                 }
 
                 Directory.CreateDirectory(folder);
-                StepBaselineFiles.WriteAtomically(path, JsonSerializer.SerializeToUtf8Bytes(
+                AtomicFile.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(
                     new StoredStopMark(CurrentVersion, DateTimeOffset.UtcNow, projectFingerprint), Options));
                 return true;
             }

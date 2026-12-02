@@ -12,12 +12,9 @@ internal sealed partial class FleetPlanStore
         string hash = Convert.ToHexString(SHA256.HashData(bytes));
         string folder = FrozenContentDirectory(planId);
         string path = Path.Combine(folder, hash);
-        string temporary = path + ".tmp";
         lock (_lock)
         {
-            Directory.CreateDirectory(folder);
-            File.WriteAllBytes(temporary, bytes);
-            File.Move(temporary, path, overwrite: true);
+            AtomicFile.WriteAllBytes(path, bytes);
         }
 
         return hash;

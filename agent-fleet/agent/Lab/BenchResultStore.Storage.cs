@@ -20,9 +20,7 @@ internal sealed partial class BenchResultStore
             }
 
             if (removed == 0) return null;
-            string temporary = _path + ".tmp";
-            File.WriteAllLines(temporary, kept, Utf8);
-            File.Move(temporary, _path, overwrite: true);
+            AtomicFile.WriteAllText(_path, string.Concat(kept.Select(line => line + Environment.NewLine)), new AtomicWrite(Encoding: Utf8));
             return removed;
         }
     }

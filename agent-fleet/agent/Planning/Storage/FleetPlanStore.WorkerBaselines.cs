@@ -8,13 +8,10 @@ internal sealed partial class FleetPlanStore
     internal void SaveWorkerBaseline(string planId, int stepId, int attempt, string machine, IReadOnlyDictionary<string, string> hashes)
     {
         string path = WorkerBaselinePath(planId, stepId, attempt);
-        string temporary = path + ".tmp";
         lock (_lock)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(temporary, JsonSerializer.Serialize(new WorkerWorkspaceBaseline(machine,
-                new Dictionary<string, string>(hashes, StringComparer.OrdinalIgnoreCase)), SerializerOptions), new UTF8Encoding(false));
-            File.Move(temporary, path, overwrite: true);
+            JsonFile.Write(path, new WorkerWorkspaceBaseline(machine,
+                new Dictionary<string, string>(hashes, StringComparer.OrdinalIgnoreCase)), SerializerOptions);
         }
     }
 

@@ -126,9 +126,9 @@ internal sealed partial class StepBaselineStore
         Directory.CreateDirectory(folder);
         foreach ((string sha, byte[] bytes) in blobs)
         {
-            StepBaselineFiles.WriteAtomically(Path.Combine(folder, StepBaselineFiles.BlobsFolder, sha), bytes);
+            AtomicFile.WriteAllBytes(Path.Combine(folder, StepBaselineFiles.BlobsFolder, sha), bytes);
         }
 
-        StepBaselineFiles.WriteAtomically(path, JsonSerializer.SerializeToUtf8Bytes(stored, Options));
+        AtomicFile.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(stored, Options));
     }
 }

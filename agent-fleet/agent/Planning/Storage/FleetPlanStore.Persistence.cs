@@ -19,30 +19,11 @@ internal sealed partial class FleetPlanStore
     private void Save(PlanRecord plan)
     {
         string path = PathFor(plan.Id);
-        string temp = path + ".tmp";
         byte[] json = System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(plan, SerializerOptions));
 
-        // The plan file is what a restart resumes from, so it must never be half written: written to a temporary file,
-        // flushed to the disk (a power cut then cannot leave an empty file behind the rename), then swapped in. A
-        // virus scanner holding the file for a moment is waited out rather than stopping a plan in the night.
-        for (int tries = 1; ; tries++)
-        {
-            try
-            {
-                using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
-                {
-                    stream.Write(json);
-                    stream.Flush(flushToDisk: true);
-                }
-
-                File.Move(temp, path, overwrite: true);
-                break;
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException && tries < 5)
-            {
-                Thread.Sleep(200 * tries);
-            }
-        }
+        // The plan file is what a restart resumes from, so it must never be half written. It is flushed to the disk before the swap,
+        // and a virus scanner holding the file for a moment is waited out rather than stopping a plan in the night.
+        AtomicFile.WriteAllBytes(path, json, new AtomicWrite(Flush: true, Retries: 4));
 
         WriteReadableCopies(plan);
     }

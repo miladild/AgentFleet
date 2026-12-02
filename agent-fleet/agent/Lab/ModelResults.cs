@@ -88,19 +88,9 @@ internal sealed class ModelRegressionNotifier
         _sender = sender;
         _statePath = Path.Combine(labDirectory, "model-regression-notices.json");
         _logger = logger;
-        try
+        foreach (string? key in JsonFile.TryRead<string[]>(_statePath, null, _logger, "the model-results notice history") ?? [])
         {
-            if (File.Exists(_statePath))
-            {
-                foreach (string? key in JsonSerializer.Deserialize<string[]>(File.ReadAllText(_statePath)) ?? [])
-                {
-                    if (!string.IsNullOrWhiteSpace(key)) _sent.Add(key);
-                }
-            }
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
-        {
-            _logger.LogWarning(exception, "Could not read the model-results notice history.");
+            if (!string.IsNullOrWhiteSpace(key)) _sent.Add(key);
         }
     }
 
@@ -136,10 +126,7 @@ internal sealed class ModelRegressionNotifier
             _sent.Add(key);
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(_statePath)!);
-                string temporary = _statePath + ".tmp";
-                File.WriteAllText(temporary, JsonSerializer.Serialize(_sent.Order(StringComparer.Ordinal), JsonOptions));
-                File.Move(temporary, _statePath, overwrite: true);
+                JsonFile.Write(_statePath, _sent.Order(StringComparer.Ordinal), JsonOptions);
                 return true;
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)

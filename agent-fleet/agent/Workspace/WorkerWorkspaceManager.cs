@@ -75,14 +75,11 @@ internal sealed class WorkerWorkspaceManager(FleetOptions fleet, ILogger logger,
         if (_syncRecordDirectory is null || !PlanId.IsValid(planId)) return;
 
         string path = Path.Combine(_syncRecordDirectory, SyncRecordFileName(planId, machine));
-        string temporary = path + ".tmp";
         try
         {
-            string json = JsonSerializer.Serialize(new Dictionary<string, string>(hashes, StringComparer.OrdinalIgnoreCase));
             lock (_syncRecordLock)
             {
-                File.WriteAllText(temporary, json, new UTF8Encoding(false));
-                File.Move(temporary, path, overwrite: true);
+                JsonFile.Write(path, new Dictionary<string, string>(hashes, StringComparer.OrdinalIgnoreCase), null);
             }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
