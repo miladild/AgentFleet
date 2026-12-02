@@ -9,15 +9,29 @@ export function planMarkdown(resultText: string): string {
   return (start >= 0 ? resultText.slice(start + 1) : resultText).replace(PLAN_MARKER, "").trim();
 }
 
-// The plan states that still need the user or the fleet to act; the plan list shows them first.
-const ACTIVE_STATUSES = ["running", "approved", "awaiting-approval", "blocked"];
+/** The plan statuses the backend reports, by the names the extension compares against. */
+export const PLAN_STATUS = {
+  awaitingApproval: "awaiting-approval",
+  approved: "approved",
+  running: "running",
+  blocked: "blocked",
+  done: "done",
+  rejected: "rejected",
+} as const;
 
-// A status as words for the chat: "awaiting-approval" reads "awaiting approval".
+/** One of the plan statuses in {@link PLAN_STATUS}. */
+export type PlanStatus = (typeof PLAN_STATUS)[keyof typeof PLAN_STATUS];
+
+// The plan states that still need the user or the fleet to act; the plan list shows them first.
+const ACTIVE_STATUSES: readonly string[] = [PLAN_STATUS.running, PLAN_STATUS.approved, PLAN_STATUS.awaitingApproval, PLAN_STATUS.blocked];
+
+/** A status as words for the chat: "awaiting-approval" reads "awaiting approval". */
 export function statusWords(status: string): string {
-  return status.replace("-", " ");
+  return status.replace(/-/g, " ");
 }
 
-function unreachableMessage(error: unknown): string {
+/** The message shown when the backend cannot be reached, naming the address that was tried. */
+export function unreachableMessage(error: unknown): string {
   return `Could not reach the fleet backend at ${backendBase()}: ${error}`;
 }
 
@@ -57,48 +71,6 @@ function pickPlan(plans: PlanSummaryWire[]): PlanSummaryWire | undefined {
     const rb = rank(b.status) < 0 ? 99 : rank(b.status);
     return ra !== rb ? ra - rb : Date.parse(b.updatedUtc) - Date.parse(a.updatedUtc);
   })[0];
-}
-
-// The buttons under a plan's status message in the chat, by the plan's state.
-function planStatusButtons(stream: vscode.ChatResponseStream, plan: PlanSummaryWire): void {
-  if (plan.status === "running" || plan.status === "approved") {
-    stream.button({ command: "agentFleet.stopPlan", title: "Stop it", arguments: [plan.id] });
-  } else if (plan.status === "blocked") {
-    stream.button({ command: "agentFleet.approvePlan", title: "Approve and resume", arguments: [plan.id] });
-  } else if (plan.status === "awaiting-approval") {
-    stream.button({ command: "agentFleet.approvePlan", title: "Approve and run", arguments: [plan.id] });
-    stream.button({ command: "agentFleet.rejectPlan", title: "Reject", arguments: [plan.id] });
-  }
-  if (plan.status !== "rejected") {
-    stream.button({ command: "agentFleet.watchPlan", title: "Watch it live", arguments: [plan.id] });
-  }
-  stream.button({ command: "agentFleet.showPlan", title: "Open the report", arguments: [plan.id] });
-}
-
-// "@fleet /status": the run report in the chat, with the buttons that fit the plan's state.
-export async function showStatusInChat(stream: vscode.ChatResponseStream): Promise<void> {
-  let found: Awaited<ReturnType<typeof planReport>>;
-  try {
-    found = await planReport();
-  } catch (error) {
-    stream.markdown(unreachableMessage(error));
-    return;
-  }
-
-  const { plan, report, others } = found;
-  if (!plan) {
-    stream.markdown("There are no plans yet. Start one with `@fleet /plan` and what you want done, for example `@fleet /plan add input validation to the signup form`.");
-    return;
-  }
-
-  stream.markdown(report + "\n\n");
-  planStatusButtons(stream, plan);
-
-  if (others.length > 0) {
-    stream.markdown(
-      "\n\nAlso: " + others.map((other) => `${other.title} (${statusWords(other.status)}, ${other.stepsDone} of ${other.stepsTotal} steps)`).join("; ") + ".",
-    );
-  }
 }
 
 // The run report: how far the plan got, per-step attempts, the timeline and the files changed.

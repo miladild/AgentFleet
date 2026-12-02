@@ -13,7 +13,7 @@ import {
   readOtherTurns,
   saveFinishedTurn,
 } from "./chatTurnSetup";
-import { showStatusInChat } from "./planApi";
+import { showStatusInChat } from "./planStatusChat";
 
 // The @fleet chat participant: answers a chat request by streaming the fleet's reply, runs the VS Code tools the fleet
 // asks for, and saves the conversation so that a continued chat picks it up again. The steps of the handler are below in

@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
 import { webBase } from "./backend";
 import { parkedNotice } from "./planNotices";
-import { type PlanSummaryWire, fetchPlanList, planReport, showPlanStatus } from "./planApi";
+import { PLAN_STATUS, type PlanSummaryWire, fetchPlanList, planReport, showPlanStatus, statusWords } from "./planApi";
 import { clip, errorText } from "./text";
 
 // Watches the plans the fleet is running: a progress notification while one runs, a warning when a step is parked,
@@ -27,7 +27,7 @@ const PLAN_WATCHES_KEY = "agentFleet.planWatches";
 const PARKED_TOLD_KEY = "agentFleet.parkedTold";
 
 // The statuses that end a watch with one message. A blocked plan stops and needs the user; the others are finished.
-const WATCH_ENDS_STATUSES = ["blocked", "done", "rejected"];
+const WATCH_ENDS_STATUSES: readonly string[] = [PLAN_STATUS.blocked, PLAN_STATUS.done, PLAN_STATUS.rejected];
 
 let planWatchState: vscode.Memento | undefined;
 
@@ -105,7 +105,7 @@ async function fetchPlanWhenReachable(planId: string, progress: Progress): Promi
 }
 
 function progressMessage(plan: PlanSummaryWire): string {
-  return `${plan.title}: ${plan.status.replace(/-/g, " ")} · ${plan.stepsDone}/${plan.stepsTotal} steps${plan.stepsParked ? ` · ${plan.stepsParked} parked` : ""}`;
+  return `${plan.title}: ${statusWords(plan.status)} · ${plan.stepsDone}/${plan.stepsTotal} steps${plan.stepsParked ? ` · ${plan.stepsParked} parked` : ""}`;
 }
 
 // A step that gets stuck is parked and the plan goes on: that is one message of its own, shown without holding up the
@@ -113,7 +113,7 @@ function progressMessage(plan: PlanSummaryWire): string {
 function announceParkedSteps(planId: string, told: number, plan: PlanSummaryWire): number {
   const parked = parkedNotice(told, plan);
   if (parked.announced !== told) rememberParkedTold(planId, parked.announced);
-  if (parked.text && plan.status !== "blocked") {
+  if (parked.text && plan.status !== PLAN_STATUS.blocked) {
     void vscode.window.showWarningMessage(parked.text, "Open report", "Watch it live").then((choice) => followUpOn(choice, planId));
   }
   return parked.announced;
@@ -121,12 +121,12 @@ function announceParkedSteps(planId: string, told: number, plan: PlanSummaryWire
 
 // The one message that ends a watch: an error with the reason when the plan is blocked, else done or rejected.
 async function announceOutcome(planId: string, plan: PlanSummaryWire): Promise<void> {
-  if (plan.status === "blocked") {
+  if (plan.status === PLAN_STATUS.blocked) {
     const message = blockedMessage(plan, await blockedReason(planId));
     await followUpOn(await vscode.window.showErrorMessage(message, "Open report", "Watch it live"), planId);
     return;
   }
-  const message = plan.status === "done"
+  const message = plan.status === PLAN_STATUS.done
     ? `Agent Fleet finished "${plan.title}" (${plan.stepsDone}/${plan.stepsTotal} steps).`
     : `Agent Fleet rejected "${plan.title}".`;
   await followUpOn(await vscode.window.showInformationMessage(message, "Open report", "Watch it live"), planId);

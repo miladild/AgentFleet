@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
 import { QUICK_TIMEOUT_MS, backendBase, backendFetch, backendIsOnThisMachine, plansUrl } from "./backend";
 import { RUN_PLAN_TOOL } from "./chatParticipant";
-import { planReport, statusWords } from "./planApi";
+import { PLAN_STATUS, planReport, statusWords } from "./planApi";
 import { followPlan } from "./planWatch";
 import { canonicalJson, escapeMarkdown, inlineCode } from "./text";
 
@@ -140,7 +140,7 @@ async function sendPlan(input: PlanToolInput, approve: boolean, token: vscode.Ca
 
 async function describeSubmission(ok: boolean, body: PlanSubmitResult): Promise<string> {
   if (!ok || !body.id) return refusalText(body);
-  if (body.status === "approved" || body.status === "running") {
+  if (body.status === PLAN_STATUS.approved || body.status === PLAN_STATUS.running) {
     await followPlan(body.id);
     return (
       `Agent Fleet accepted the plan "${body.title}" (id ${body.id}) and started it. It runs in the background on the user's ` +
