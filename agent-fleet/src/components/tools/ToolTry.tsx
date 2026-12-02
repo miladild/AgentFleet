@@ -4,6 +4,7 @@ import { BACKEND_UNREACHABLE } from "@/components/shared/messages";
 import { useState } from "react";
 import { sendJson } from "../shared/apiClient";
 
+/** One parameter of a tool as the try-it form needs it: its name, JSON type, description and whether it is required. */
 export type ToolParameter = { name: string; type: string; description: string | null; required: boolean };
 
 type RunResult = { ok: boolean; output: string; milliseconds: number; ran?: string };
@@ -97,6 +98,7 @@ export function ToolTry({ name, parameters, onClose }: { name: string; parameter
   );
 }
 
+/** Shows the result of a tool test run: whether it succeeded, how long it took, the command that ran when known, and its output. */
 export function ToolOutput({ result }: { result: RunResult }) {
   return (
     <div className="space-y-1">

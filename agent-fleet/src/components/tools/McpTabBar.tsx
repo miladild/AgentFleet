@@ -1,3 +1,4 @@
+/** The four tabs of the MCP add panel: the ready-made list, import from other apps, the custom form and pasted mcp.json. */
 export type McpTab = "catalog" | "custom" | "paste" | "import";
 
 /** The four ways to add an MCP server, as a tab strip. */

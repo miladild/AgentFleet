@@ -1,5 +1,6 @@
 type CommandToolParameter = { name: string; description?: string | null; required: boolean };
 
+/** The saved shape of one command tool. The command may hold {name} placeholders, and each one becomes a parameter of the tool. */
 export type CommandToolConfig = {
   description: string;
   command: string;
@@ -10,8 +11,10 @@ export type CommandToolConfig = {
   enabled: boolean;
 };
 
+/** Whether a command tool is enabled and offered to the model, and the problem that stops it when it is not. */
 export type CommandToolStatus = { name: string; enabled: boolean; offered: boolean; problem: string | null };
 
+/** The form state while one command tool is edited. editing holds the tool's name as saved, or null for a new tool. */
 export type CommandToolForm = {
   editing: string | null;
   name: string;
@@ -23,9 +26,10 @@ export type CommandToolForm = {
   parameters: Record<string, { description: string; required: boolean }>;
 };
 
+/** A blank command-tool form, the starting state when a new tool is added. */
 export const EMPTY: CommandToolForm = { editing: null, name: "", description: "", command: "", workingDirectory: "", timeoutSeconds: "", readOnly: false, parameters: {} };
 
-// Starting points for the commands people most often want as a tool.
+/** Ready-made command tools (tests, npm scripts, pytest, C# formatting) that the add form offers as starting points. */
 export const TEMPLATES: { label: string; name: string; tool: CommandToolConfig }[] = [
   {
     label: ".NET tests",
@@ -77,8 +81,10 @@ export const TEMPLATES: { label: string; name: string; tool: CommandToolConfig }
   },
 ];
 
+/** The distinct {name} placeholders in a text, in the order they first appear, so the form can ask for a value for each. */
 export const placeholders = (text: string) => [...new Set([...text.matchAll(/\{([A-Za-z_][A-Za-z0-9_]{0,40})\}/g)].map((m) => m[1]))];
 
+/** Turns a saved command tool into form state so the editor can show and change it. */
 export function toForm(name: string, tool: CommandToolConfig, editing: string | null): CommandToolForm {
   return {
     editing,
@@ -92,6 +98,7 @@ export function toForm(name: string, tool: CommandToolConfig, editing: string | 
   };
 }
 
+/** Turns the form back into the saved shape: trims the text and makes each placeholder used in the command or working folder a parameter. */
 export function toTool(form: CommandToolForm, enabled: boolean): CommandToolConfig {
   const used = [...new Set([...placeholders(form.command), ...placeholders(form.workingDirectory)])];
   return {
@@ -109,4 +116,5 @@ export function toTool(form: CommandToolForm, enabled: boolean): CommandToolConf
   };
 }
 
+/** The shared CSS class string for the command-tool form's text inputs, so they all look the same. */
 export const input = "text-xs px-2 py-1 rounded bg-neutral-950 border border-neutral-700 text-neutral-200";

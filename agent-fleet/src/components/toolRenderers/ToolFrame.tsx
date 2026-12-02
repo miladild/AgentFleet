@@ -1,3 +1,4 @@
+/** A bordered card for one tool call: a header with the tool's label and a short detail, then the renderer's own content. */
 export function ToolFrame({
   label,
   detail,
@@ -18,6 +19,7 @@ export function ToolFrame({
   );
 }
 
+/** A scrollable monospace block for command or tool output, so long text stays inside its card. */
 export function CodeBlock({ text }: { text: string }) {
   return (
     <pre className="px-3 py-2 overflow-x-auto text-xs text-neutral-200 whitespace-pre-wrap break-words max-h-72 overflow-y-auto">

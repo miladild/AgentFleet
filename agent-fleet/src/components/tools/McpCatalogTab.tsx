@@ -2,6 +2,7 @@ import type { Dispatch, SetStateAction } from "react";
 import { CATALOG_CATEGORIES, MCP_CATALOG, describeServer, type CatalogEntry, type McpServerConfig } from "./mcpCatalog";
 import { missingHint, type Prerequisites } from "./toolsForm";
 
+/** The catalog tab of the MCP add panel: category chips and a search box over the ready-made servers, with a warning when a program a server needs is missing. */
 export function McpCatalogTab({
   servers,
   prerequisites,

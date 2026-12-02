@@ -1,6 +1,7 @@
 import { looksLikeInlineSecret } from "./mcpCatalog";
 import type { Pair } from "./toolsForm";
 
+/** An editor for name and value pairs such as environment variables or headers, with a warning when a value looks like a real secret typed in plain text. */
 export function PairsEditor({ label, hint, pairs, onChange }: { label: string; hint: string; pairs: Pair[]; onChange: (pairs: Pair[]) => void }) {
   return (
     <div>

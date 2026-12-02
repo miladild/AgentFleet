@@ -2,6 +2,7 @@ import { useRenderTool } from "@copilotkit/react-core/v2";
 import { z } from "zod";
 import { CodeBlock, ToolFrame } from "./ToolFrame";
 
+/** Registers the chat cards for the git, shell command and HTTP request tools. Each card shows the call while it runs and the result once it finishes, in red when it failed. */
 export function useCommandToolRenderers() {
   useRenderTool(
     {

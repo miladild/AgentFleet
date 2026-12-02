@@ -2,6 +2,7 @@ import { useRenderTool } from "@copilotkit/react-core/v2";
 import { z } from "zod";
 import { ToolFrame } from "./ToolFrame";
 
+/** Registers the chat cards for move_file and delete_file. A failure shows the error text instead of the success label. */
 export function useFileMoveAndDeleteRenderers() {
   useRenderTool(
     {

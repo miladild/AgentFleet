@@ -1,3 +1,4 @@
+/** One MCP server as the hub stores it: a transport type (stdio or http), its command or URL, optional environment and headers, and whether it is switched on. */
 export type McpServerConfig = {
   type: string;
   command?: string | null;
@@ -8,6 +9,7 @@ export type McpServerConfig = {
   enabled: boolean;
 };
 
+/** One ready-made server in the pick-from-a-list tab: its title and purpose, what it needs on the hub, and the server saved when it is picked. */
 export type CatalogEntry = {
   id: string;
   title: string;
@@ -21,9 +23,11 @@ export type CatalogEntry = {
   setup?: string;
 };
 
-// Servers that are useful for coding and known to work with this fleet. {name} in an argument is filled in in the form
-// (for example the folder a server may use). Anything else can be added with the Custom form, by pasting an mcp.json
-// entry, or by importing it from another app.
+/**
+ * Servers that are useful for coding and known to work with this fleet. {name} in an argument is filled in in the form
+ * (for example the folder a server may use). Anything else can be added with the Custom form, by pasting an mcp.json
+ * entry, or by importing it from another app.
+ */
 export const MCP_CATALOG: CatalogEntry[] = [
   {
     id: "microsoft-learn",
@@ -154,6 +158,7 @@ export const MCP_CATALOG: CatalogEntry[] = [
   },
 ];
 
+/** The category names the catalog groups its servers under, in the order the filter chips show them. */
 export const CATALOG_CATEGORIES = ["Docs and search", "Browser", "Code and files", "Thinking and memory", "Cloud"] as const;
 
 /** The {name} placeholders in a server's command, arguments or address that still need filling in. */
@@ -161,16 +166,18 @@ export function catalogPlaceholders(text: string): string[] {
   return [...new Set([...text.matchAll(/\{([a-zA-Z_][a-zA-Z0-9_]*)\}/g)].map((match) => match[1]))];
 }
 
+/** Replaces each {name} in the text with its trimmed value. A placeholder with no value stays as written, so the form still shows what is missing. */
 export function fillPlaceholders(text: string, values: Record<string, string>): string {
   return text.replace(/\{([a-zA-Z_][a-zA-Z0-9_]*)\}/g, (whole, key: string) => values[key]?.trim() || whole);
 }
 
-// Splits "npx -y @scope/server --flag" into command and arguments, keeping "quoted text" together.
+/** Splits a typed command line such as "npx -y @scope/server" into the program and its arguments, keeping a quoted part together as one argument. */
 export function splitCommandLine(line: string): { command: string; args: string[] } {
   const parts = (line.match(/"[^"]*"|\S+/g) ?? []).map((part) => part.replace(/^"|"$/g, ""));
   return { command: parts[0] ?? "", args: parts.slice(1) };
 }
 
+/** Joins a server's command and arguments back into one line, quoting any argument that contains a space. */
 export function joinCommandLine(server: McpServerConfig): string {
   return [server.command, ...(server.args ?? [])]
     .filter((part): part is string => !!part)
@@ -178,6 +185,7 @@ export function joinCommandLine(server: McpServerConfig): string {
     .join(" ");
 }
 
+/** The one-line description of a server shown in lists: its URL for an http server, otherwise its command line. */
 export function describeServer(server: McpServerConfig): string {
   return server.type === "http" ? (server.url ?? "") : joinCommandLine(server);
 }

@@ -3,6 +3,7 @@ import { ToolTry } from "./ToolTry";
 import type { McpServerConfig } from "./mcpCatalog";
 import type { SaveToolsSettings, ToolConfig } from "./toolsForm";
 
+/** The built-in tools section of the tools settings: a checkbox per tool that saves on change, and a Try button for tools that can be run from here. */
 export function BuiltInTools({
   servers,
   tools,

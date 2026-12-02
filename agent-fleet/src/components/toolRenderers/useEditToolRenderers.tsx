@@ -9,6 +9,7 @@ const prefixLines = (text: string, prefix: string) =>
     .map((line) => prefix + line)
     .join("\n");
 
+/** Registers the chat card for edit_file: the old and new text as a diff, then the result, in red when the edit did not apply. */
 export function useEditFileRenderer() {
   useRenderTool(
     {
@@ -57,6 +58,7 @@ export function useEditFileRenderer() {
   );
 }
 
+/** Registers the chat card for search_files: the pattern while it runs, then the matches or the error. */
 export function useSearchFilesRenderer() {
   useRenderTool(
     {
@@ -85,6 +87,7 @@ export function useSearchFilesRenderer() {
   );
 }
 
+/** Registers the chat card for find_files: the pattern while it runs, then the list of matching files. */
 export function useFindFilesRenderer() {
   useRenderTool(
     {

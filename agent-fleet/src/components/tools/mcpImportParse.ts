@@ -2,7 +2,7 @@ import type { McpServerConfig } from "./mcpCatalog";
 import { isRecord } from "../shared/guards.ts";
 
 /**
- * Reads what people paste: a whole VS Code mcp.json ({"servers": {...}}), a Claude/Cursor style file
+ * Reads what people paste: a whole VS Code mcp.json ({"servers": {...}}), a file in the style desktop apps use
  * ({"mcpServers": {...}}), or just the servers object ({"name": {...}}).
  */
 export function parsePastedServers(text: string): { servers: Record<string, McpServerConfig>; error: string | null } {

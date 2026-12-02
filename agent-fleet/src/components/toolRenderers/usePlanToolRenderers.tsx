@@ -5,6 +5,7 @@ import { ToolFrame } from "./ToolFrame";
 
 const PLAN_MARKER = /\[plan:([0-9a-f]{32})\]/;
 
+/** Registers the chat cards for the plan tools. A saved plan shows as its plan card, and a plan that was not saved shows the reason. */
 export function usePlanToolRenderers() {
   useRenderTool(
     {

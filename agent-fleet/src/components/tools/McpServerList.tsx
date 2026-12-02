@@ -10,6 +10,7 @@ function StatusBadge({ server, status }: { server: McpServerConfig; status?: Mcp
   return <span className="text-[11px] text-red-400">failed to start</span>;
 }
 
+/** The configured MCP servers with their connection status, on/off, edit and remove actions, and each server's own tools. */
 export function McpServerList({
   servers,
   statuses,

@@ -2,6 +2,7 @@ import type { Dispatch, SetStateAction } from "react";
 import { describeServer } from "./mcpCatalog";
 import { parsePastedServers } from "./mcpImportParse";
 
+/** The paste tab of the MCP add panel: previews the servers found in a pasted JSON block and adds them once the paste is valid. */
 export function McpPasteTab({
   pasted,
   setPasted,
