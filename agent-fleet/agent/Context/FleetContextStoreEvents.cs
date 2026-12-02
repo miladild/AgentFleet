@@ -15,10 +15,10 @@ internal sealed partial class FleetContextStore
         {
             using SqliteConnection connection = OpenConnection();
             using SqliteTransaction transaction = connection.BeginTransaction();
-            EnsureContextRow(connection, transaction, contextId);
+            EnsureContextRow(transaction, contextId);
             long id = InsertEvent(connection, transaction,
                 new EventRow(contextId, kind, DateTimeOffset.UtcNow, json, who.TaskId, who.Actor, who.Agent, who.Node, who.Pinned));
-            TouchContext(connection, transaction, contextId);
+            TouchContext(transaction, contextId);
             transaction.Commit();
             return id;
         }
@@ -27,21 +27,10 @@ internal sealed partial class FleetContextStore
     public IReadOnlyList<FleetContextEvent> RecentEvents(string contextId, int limit = 80)
     {
         limit = Math.Clamp(limit, 1, 500);
-        using SqliteConnection connection = OpenConnection();
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = """
+        List<FleetContextEvent> events = Read(connection => connection.Query("""
             SELECT id, context_id, task_id, kind, actor, agent, node, at_utc, payload_json, pinned
             FROM events WHERE context_id=@context ORDER BY id DESC LIMIT @limit;
-            """;
-        command.Parameters.AddWithValue("@context", contextId);
-        command.Parameters.AddWithValue("@limit", limit);
-        using SqliteDataReader reader = command.ExecuteReader();
-        var events = new List<FleetContextEvent>();
-        while (reader.Read())
-        {
-            events.Add(ReadEvent(reader));
-        }
-
+            """, ReadEvent, ("@context", contextId), ("@limit", limit)));
         events.Reverse();
         return events;
     }
@@ -49,41 +38,21 @@ internal sealed partial class FleetContextStore
     public IReadOnlyList<FleetContextEvent> SearchEvents(string contextId, string query, int limit = 40)
     {
         limit = Math.Clamp(limit, 1, 200);
-        using SqliteConnection connection = OpenConnection();
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = """
+        List<FleetContextEvent> events = Read(connection => connection.Query("""
             SELECT id, context_id, task_id, kind, actor, agent, node, at_utc, payload_json, pinned
             FROM events
             WHERE context_id=@context AND payload_json LIKE @query ESCAPE '\'
             ORDER BY id DESC LIMIT @limit;
-            """;
-        command.Parameters.AddWithValue("@context", contextId);
-        command.Parameters.AddWithValue("@query", $"%{EscapeLike(query)}%");
-        command.Parameters.AddWithValue("@limit", limit);
-        using SqliteDataReader reader = command.ExecuteReader();
-        var events = new List<FleetContextEvent>();
-        while (reader.Read())
-        {
-            events.Add(ReadEvent(reader));
-        }
-
+            """, ReadEvent,
+            ("@context", contextId), ("@query", $"%{EscapeLike(query)}%"), ("@limit", limit)));
         events.Reverse();
         return events;
     }
 
-    public FleetContextEvent? GetEvent(string contextId, long eventId)
-    {
-        using SqliteConnection connection = OpenConnection();
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = """
-            SELECT id, context_id, task_id, kind, actor, agent, node, at_utc, payload_json, pinned
-            FROM events WHERE context_id=@context AND id=@id;
-            """;
-        command.Parameters.AddWithValue("@context", contextId);
-        command.Parameters.AddWithValue("@id", eventId);
-        using SqliteDataReader reader = command.ExecuteReader();
-        return reader.Read() ? ReadEvent(reader) : null;
-    }
+    public FleetContextEvent? GetEvent(string contextId, long eventId) => Read(connection => connection.Query("""
+        SELECT id, context_id, task_id, kind, actor, agent, node, at_utc, payload_json, pinned
+        FROM events WHERE context_id=@context AND id=@id;
+        """, ReadEvent, ("@context", contextId), ("@id", eventId)).FirstOrDefault());
 
     public IReadOnlyList<FleetContextEvent> EventsOfKinds(string contextId, IReadOnlyCollection<string> kinds, int limit = 40, bool pinnedOnly = false)
     {
@@ -92,30 +61,20 @@ internal sealed partial class FleetContextStore
             return [];
         }
 
-        using SqliteConnection connection = OpenConnection();
-        using SqliteCommand command = connection.CreateCommand();
         string[] names = kinds.Select((_, index) => $"@k{index}").ToArray();
-        command.CommandText = $"""
+        string sql = $"""
             SELECT id, context_id, task_id, kind, actor, agent, node, at_utc, payload_json, pinned
             FROM events
             WHERE context_id=@context AND kind IN ({string.Join(',', names)}){(pinnedOnly ? " AND pinned=1" : string.Empty)}
             ORDER BY id DESC LIMIT @limit;
             """;
-        command.Parameters.AddWithValue("@context", contextId);
-        command.Parameters.AddWithValue("@limit", Math.Clamp(limit, 1, 500));
-        int index = 0;
-        foreach (string kind in kinds)
+        var parameters = new List<(string Name, object? Value)>
         {
-            command.Parameters.AddWithValue(names[index++], kind);
-        }
-
-        using SqliteDataReader reader = command.ExecuteReader();
-        var events = new List<FleetContextEvent>();
-        while (reader.Read())
-        {
-            events.Add(ReadEvent(reader));
-        }
-
+            ("@context", contextId),
+            ("@limit", Math.Clamp(limit, 1, 500)),
+        };
+        parameters.AddRange(names.Zip(kinds, (name, kind) => (name, (object?)kind)));
+        List<FleetContextEvent> events = Read(connection => connection.Query(sql, ReadEvent, parameters.ToArray()));
         events.Reverse();
         return events;
     }
@@ -123,21 +82,15 @@ internal sealed partial class FleetContextStore
     /// <summary>Thumbs up and down given in the chats, counted per machine that answered, across every conversation.</summary>
     public IReadOnlyList<FeedbackCount> FeedbackByNode()
     {
-        using SqliteConnection connection = OpenConnection();
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = """
+        List<(string Node, string? Rating, int Count)> rows = Read(connection => connection.Query("""
             SELECT COALESCE(node, ''), json_extract(payload_json, '$.rating'), COUNT(*)
             FROM events WHERE kind=@kind
             GROUP BY 1, 2;
-            """;
-        command.Parameters.AddWithValue("@kind", FleetContextEventKind.Feedback);
-        using SqliteDataReader reader = command.ExecuteReader();
+            """, reader => (Node: reader.GetString(0), Rating: reader.IsDBNull(1) ? null : reader.GetString(1), Count: reader.GetInt32(2)),
+            ("@kind", FleetContextEventKind.Feedback)));
         var counts = new Dictionary<string, (int Up, int Down)>(StringComparer.Ordinal);
-        while (reader.Read())
+        foreach ((string node, string? rating, int count) in rows)
         {
-            string node = reader.GetString(0);
-            string? rating = reader.IsDBNull(1) ? null : reader.GetString(1);
-            int count = reader.GetInt32(2);
             (int up, int down) = counts.GetValueOrDefault(node);
             counts[node] = rating == "up" ? (up + count, down) : rating == "down" ? (up, down + count) : (up, down);
         }
@@ -146,40 +99,15 @@ internal sealed partial class FleetContextStore
     }
 
     /// <summary>Every event of a context, oldest first. For compaction and export, not for prompts.</summary>
-    public IReadOnlyList<FleetContextEvent> AllEvents(string contextId, long afterEventId = 0, int limit = 20000)
-    {
-        using SqliteConnection connection = OpenConnection();
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = """
-            SELECT id, context_id, task_id, kind, actor, agent, node, at_utc, payload_json, pinned
-            FROM events WHERE context_id=@context AND id>@after ORDER BY id ASC LIMIT @limit;
-            """;
-        command.Parameters.AddWithValue("@context", contextId);
-        command.Parameters.AddWithValue("@after", afterEventId);
-        command.Parameters.AddWithValue("@limit", Math.Clamp(limit, 1, 100000));
-        using SqliteDataReader reader = command.ExecuteReader();
-        var events = new List<FleetContextEvent>();
-        while (reader.Read())
-        {
-            events.Add(ReadEvent(reader));
-        }
+    public IReadOnlyList<FleetContextEvent> AllEvents(string contextId, long afterEventId = 0, int limit = 20000) => Read(connection => connection.Query("""
+        SELECT id, context_id, task_id, kind, actor, agent, node, at_utc, payload_json, pinned
+        FROM events WHERE context_id=@context AND id>@after ORDER BY id ASC LIMIT @limit;
+        """, ReadEvent,
+        ("@context", contextId), ("@after", afterEventId), ("@limit", Math.Clamp(limit, 1, 100000))));
 
-        return events;
-    }
-
-    public bool PinEvent(string contextId, long eventId, bool pinned)
-    {
-        lock (_writeLock)
-        {
-            using SqliteConnection connection = OpenConnection();
-            using SqliteCommand command = connection.CreateCommand();
-            command.CommandText = "UPDATE events SET pinned=@pinned WHERE context_id=@context AND id=@id;";
-            command.Parameters.AddWithValue("@pinned", pinned ? 1 : 0);
-            command.Parameters.AddWithValue("@context", contextId);
-            command.Parameters.AddWithValue("@id", eventId);
-            return command.ExecuteNonQuery() > 0;
-        }
-    }
+    public bool PinEvent(string contextId, long eventId, bool pinned) => Write(connection => connection.Execute(
+        "UPDATE events SET pinned=@pinned WHERE context_id=@context AND id=@id;",
+        ("@pinned", pinned ? 1 : 0), ("@context", contextId), ("@id", eventId)) > 0);
 
     private static FleetContextEvent ReadEvent(SqliteDataReader reader)
     {

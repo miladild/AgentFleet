@@ -15,16 +15,14 @@ internal sealed partial class FleetContextStore
             return null;
         }
 
-        using SqliteConnection connection = OpenConnection();
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = "SELECT id, title, created_utc, updated_utc, messages_json FROM contexts WHERE id=@id;";
-        command.Parameters.AddWithValue("@id", contextId);
-        using SqliteDataReader reader = command.ExecuteReader();
-        if (!reader.Read())
-        {
-            return null;
-        }
+        return Read(connection => connection.Query(
+            "SELECT id, title, created_utc, updated_utc, messages_json FROM contexts WHERE id=@id;",
+            ReadSessionRecord,
+            ("@id", contextId)).FirstOrDefault());
+    }
 
+    private static SessionRecord ReadSessionRecord(SqliteDataReader reader)
+    {
         using JsonDocument document = JsonDocument.Parse(reader.GetString(4));
         return new SessionRecord(
             reader.GetString(0),
@@ -39,21 +37,15 @@ internal sealed partial class FleetContextStore
         string sessionStoreId = key.SessionId;
         JsonElement serialized = await agent.SerializeSessionAsync(session, JsonOptions, cancellationToken);
         string agentName = agent.Name ?? agent.GetType().Name;
-        lock (_writeLock)
-        {
-            using SqliteConnection connection = OpenConnection();
-            using SqliteCommand command = connection.CreateCommand();
-            command.CommandText = """
-                INSERT INTO agent_sessions(agent_name, context_id, state_json, updated_utc)
-                VALUES(@agent,@context,@state,@updated)
-                ON CONFLICT(agent_name, context_id) DO UPDATE SET state_json=excluded.state_json, updated_utc=excluded.updated_utc;
-                """;
-            command.Parameters.AddWithValue("@agent", agentName);
-            command.Parameters.AddWithValue("@context", sessionStoreId);
-            command.Parameters.AddWithValue("@state", serialized.GetRawText());
-            command.Parameters.AddWithValue("@updated", Format(DateTimeOffset.UtcNow));
-            command.ExecuteNonQuery();
-        }
+        Write(connection => connection.Execute("""
+            INSERT INTO agent_sessions(agent_name, context_id, state_json, updated_utc)
+            VALUES(@agent,@context,@state,@updated)
+            ON CONFLICT(agent_name, context_id) DO UPDATE SET state_json=excluded.state_json, updated_utc=excluded.updated_utc;
+            """,
+            ("@agent", agentName),
+            ("@context", sessionStoreId),
+            ("@state", serialized.GetRawText()),
+            ("@updated", Format(DateTimeOffset.UtcNow))));
 
         if (FleetRequestContext.IsValidContextId(sessionStoreId))
         {
@@ -67,15 +59,10 @@ internal sealed partial class FleetContextStore
     {
         string sessionStoreId = key.SessionId;
         string agentName = agent.Name ?? agent.GetType().Name;
-        string? state;
-        using (SqliteConnection connection = OpenConnection())
-        using (SqliteCommand command = connection.CreateCommand())
-        {
-            command.CommandText = "SELECT state_json FROM agent_sessions WHERE agent_name=@agent AND context_id=@context;";
-            command.Parameters.AddWithValue("@agent", agentName);
-            command.Parameters.AddWithValue("@context", sessionStoreId);
-            state = command.ExecuteScalar() as string;
-        }
+        string? state = Read(connection => connection.Scalar(
+            "SELECT state_json FROM agent_sessions WHERE agent_name=@agent AND context_id=@context;",
+            ("@agent", agentName),
+            ("@context", sessionStoreId)) as string);
 
         if (state is null)
         {
@@ -87,46 +74,20 @@ internal sealed partial class FleetContextStore
     }
 
     /// <summary>The chats that have messages, newest first: what the Sessions list shows.</summary>
-    public IReadOnlyList<SessionSummary> ListSessions()
-    {
-        using SqliteConnection connection = OpenConnection();
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = """
-            SELECT id, title, created_utc, updated_utc, message_count
-            FROM contexts WHERE message_count > 0 ORDER BY updated_utc DESC;
-            """;
-        using SqliteDataReader reader = command.ExecuteReader();
-        var sessions = new List<SessionSummary>();
-        while (reader.Read())
-        {
-            sessions.Add(new SessionSummary(
-                reader.GetString(0), reader.GetString(1), ParseTime(reader.GetString(2)), ParseTime(reader.GetString(3)), reader.GetInt32(4)));
-        }
+    public IReadOnlyList<SessionSummary> ListSessions() => Read(connection => connection.Query("""
+        SELECT id, title, created_utc, updated_utc, message_count
+        FROM contexts WHERE message_count > 0 ORDER BY updated_utc DESC;
+        """, reader => new SessionSummary(
+            reader.GetString(0), reader.GetString(1), ParseTime(reader.GetString(2)), ParseTime(reader.GetString(3)), reader.GetInt32(4))));
 
-        return sessions;
-    }
+    private bool IsMigrated(string id) => Read(connection => connection.Scalar(
+        "SELECT 1 FROM metadata WHERE key=@key;",
+        ("@key", "migrated:" + id)) is not null);
 
-    private bool IsMigrated(string id)
-    {
-        using SqliteConnection connection = OpenConnection();
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = "SELECT 1 FROM metadata WHERE key=@key;";
-        command.Parameters.AddWithValue("@key", "migrated:" + id);
-        return command.ExecuteScalar() is not null;
-    }
-
-    private void MarkMigrated(string id)
-    {
-        lock (_writeLock)
-        {
-            using SqliteConnection connection = OpenConnection();
-            using SqliteCommand command = connection.CreateCommand();
-            command.CommandText = "INSERT INTO metadata(key, value) VALUES(@key, @value) ON CONFLICT(key) DO NOTHING;";
-            command.Parameters.AddWithValue("@key", "migrated:" + id);
-            command.Parameters.AddWithValue("@value", Format(DateTimeOffset.UtcNow));
-            command.ExecuteNonQuery();
-        }
-    }
+    private void MarkMigrated(string id) => Write(connection => connection.Execute(
+        "INSERT INTO metadata(key, value) VALUES(@key, @value) ON CONFLICT(key) DO NOTHING;",
+        ("@key", "migrated:" + id),
+        ("@value", Format(DateTimeOffset.UtcNow))));
 
     // Each old JSON session is imported exactly once. Importing again on every start would overwrite
     // a chat continued since with the stale file, so a marker records which ones are done. The JSON

@@ -18,7 +18,7 @@ internal sealed partial class FleetContextStore
             using SqliteTransaction transaction = connection.BeginTransaction();
             DateTimeOffset now = DateTimeOffset.UtcNow;
             (string resolvedTitle, DateTimeOffset createdAt) = ReadContextHeader(connection, transaction, contextId, title, now);
-            WriteTranscript(connection, transaction, new TranscriptWrite(contextId, resolvedTitle, createdAt, now, messages));
+            WriteTranscript(transaction, new TranscriptWrite(contextId, resolvedTitle, createdAt, now, messages));
             SyncMessages(new JournalBatch(connection, transaction, contextId, surface, now), messages);
             transaction.Commit();
             return new SessionSummary(contextId, resolvedTitle, createdAt, now, messages.GetArrayLength());
@@ -40,9 +40,9 @@ internal sealed partial class FleetContextStore
             using SqliteConnection connection = OpenConnection();
             using SqliteTransaction transaction = connection.BeginTransaction();
             DateTimeOffset now = DateTimeOffset.UtcNow;
-            EnsureContextRow(connection, transaction, contextId);
+            EnsureContextRow(transaction, contextId);
             SyncMessages(new JournalBatch(connection, transaction, contextId, surface, now), messages);
-            TouchContext(connection, transaction, contextId);
+            TouchContext(transaction, contextId);
             transaction.Commit();
         }
     }
@@ -55,15 +55,10 @@ internal sealed partial class FleetContextStore
             return false;
         }
 
-        lock (_writeLock)
-        {
-            using SqliteConnection connection = OpenConnection();
-            using SqliteCommand command = connection.CreateCommand();
-            command.CommandText = "UPDATE contexts SET messages_json='[]', message_count=0, updated_utc=@now WHERE id=@id;";
-            command.Parameters.AddWithValue("@id", contextId);
-            command.Parameters.AddWithValue("@now", Format(DateTimeOffset.UtcNow));
-            return command.ExecuteNonQuery() > 0;
-        }
+        return Write(connection => connection.Execute(
+            "UPDATE contexts SET messages_json='[]', message_count=0, updated_utc=@now WHERE id=@id;",
+            ("@id", contextId),
+            ("@now", Format(DateTimeOffset.UtcNow))) > 0);
     }
 
     private static void RequireMessageArray(JsonElement messages)
@@ -101,11 +96,9 @@ internal sealed partial class FleetContextStore
         return (resolvedTitle, ParseTime(reader.GetString(0)));
     }
 
-    private static void WriteTranscript(SqliteConnection connection, SqliteTransaction transaction, TranscriptWrite write)
+    private static void WriteTranscript(SqliteTransaction transaction, TranscriptWrite write)
     {
-        using SqliteCommand upsert = connection.CreateCommand();
-        upsert.Transaction = transaction;
-        upsert.CommandText = """
+        transaction.Execute("""
             INSERT INTO contexts(id, title, status, created_utc, updated_utc, messages_json, message_count)
             VALUES(@id, @title, 'active', @created, @updated, @messages, @count)
             ON CONFLICT(id) DO UPDATE SET
@@ -114,14 +107,13 @@ internal sealed partial class FleetContextStore
                 updated_utc=excluded.updated_utc,
                 messages_json=excluded.messages_json,
                 message_count=excluded.message_count;
-            """;
-        upsert.Parameters.AddWithValue("@id", write.ContextId);
-        upsert.Parameters.AddWithValue("@title", write.Title);
-        upsert.Parameters.AddWithValue("@created", Format(write.CreatedAt));
-        upsert.Parameters.AddWithValue("@updated", Format(write.UpdatedAt));
-        upsert.Parameters.AddWithValue("@messages", write.Messages.GetRawText());
-        upsert.Parameters.AddWithValue("@count", write.Messages.GetArrayLength());
-        upsert.ExecuteNonQuery();
+            """,
+            ("@id", write.ContextId),
+            ("@title", write.Title),
+            ("@created", Format(write.CreatedAt)),
+            ("@updated", Format(write.UpdatedAt)),
+            ("@messages", write.Messages.GetRawText()),
+            ("@count", write.Messages.GetArrayLength()));
     }
 
     private static void SyncMessages(JournalBatch batch, JsonElement messages)
@@ -169,12 +161,10 @@ internal sealed partial class FleetContextStore
 
     private static string? ReadStoredHash(JournalBatch batch, string externalId)
     {
-        using SqliteCommand existing = batch.Connection.CreateCommand();
-        existing.Transaction = batch.Transaction;
-        existing.CommandText = "SELECT content_hash FROM message_index WHERE context_id=@context AND external_id=@external;";
-        existing.Parameters.AddWithValue("@context", batch.ContextId);
-        existing.Parameters.AddWithValue("@external", externalId);
-        return existing.ExecuteScalar() as string;
+        return batch.Transaction.Scalar(
+            "SELECT content_hash FROM message_index WHERE context_id=@context AND external_id=@external;",
+            ("@context", batch.ContextId),
+            ("@external", externalId)) as string;
     }
 
     private static string MessageEventKind(string? oldHash, string role) =>
@@ -200,20 +190,17 @@ internal sealed partial class FleetContextStore
 
     private static void UpsertMessageIndex(JournalBatch batch, string externalId, string hash, long eventId)
     {
-        using SqliteCommand indexCommand = batch.Connection.CreateCommand();
-        indexCommand.Transaction = batch.Transaction;
-        indexCommand.CommandText = """
+        batch.Transaction.Execute("""
             INSERT INTO message_index(context_id, external_id, content_hash, event_id)
             VALUES(@context, @external, @hash, @event)
             ON CONFLICT(context_id, external_id) DO UPDATE SET
                 content_hash=excluded.content_hash,
                 event_id=excluded.event_id;
-            """;
-        indexCommand.Parameters.AddWithValue("@context", batch.ContextId);
-        indexCommand.Parameters.AddWithValue("@external", externalId);
-        indexCommand.Parameters.AddWithValue("@hash", hash);
-        indexCommand.Parameters.AddWithValue("@event", eventId);
-        indexCommand.ExecuteNonQuery();
+            """,
+            ("@context", batch.ContextId),
+            ("@external", externalId),
+            ("@hash", hash),
+            ("@event", eventId));
     }
 
     private static void InsertToolCallEvents(JournalBatch batch, JsonElement message)

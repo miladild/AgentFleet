@@ -81,24 +81,33 @@ internal sealed partial class FleetContextStore : AgentSessionStore
     {
         var connection = new SqliteConnection(_connectionString);
         connection.Open();
-        using SqliteCommand command = connection.CreateCommand();
         // secure_delete: the record holds file contents the assistant read, so a deleted chat is
         // overwritten in the file instead of lingering in free pages.
-        command.CommandText = "PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA secure_delete=ON;";
-        command.ExecuteNonQuery();
+        connection.Execute("PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA secure_delete=ON;");
         return connection;
     }
 
-    private void Initialize()
+    /// <summary>Runs work on a new connection while holding the write lock, so writes never interleave.</summary>
+    private T Write<T>(Func<SqliteConnection, T> work)
     {
         lock (_writeLock)
         {
             using SqliteConnection connection = OpenConnection();
-            using SqliteCommand command = connection.CreateCommand();
-            command.CommandText = SchemaBatch();
-            command.Parameters.AddWithValue("@schema", SchemaVersion.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            command.ExecuteNonQuery();
+            return work(connection);
         }
+    }
+
+    /// <summary>Runs read-only work on a new connection, without the write lock.</summary>
+    private T Read<T>(Func<SqliteConnection, T> work)
+    {
+        using SqliteConnection connection = OpenConnection();
+        return work(connection);
+    }
+
+    private void Initialize()
+    {
+        Write(connection => connection.Execute(SchemaBatch(),
+            ("@schema", SchemaVersion.ToString(System.Globalization.CultureInfo.InvariantCulture))));
     }
 
     public FleetContextSummary EnsureContext(string contextId, string? title = null)
@@ -109,48 +118,29 @@ internal sealed partial class FleetContextStore : AgentSessionStore
             using SqliteConnection connection = OpenConnection();
             using SqliteTransaction transaction = connection.BeginTransaction();
             DateTimeOffset now = DateTimeOffset.UtcNow;
-            using (SqliteCommand command = connection.CreateCommand())
-            {
-                command.Transaction = transaction;
-                command.CommandText = """
-                    INSERT INTO contexts(id, title, status, created_utc, updated_utc, messages_json, message_count)
-                    VALUES(@id, @title, 'active', @now, @now, '[]', 0)
-                    ON CONFLICT(id) DO UPDATE SET
-                        title=CASE WHEN @replaceTitle = 1 THEN excluded.title ELSE contexts.title END,
-                        updated_utc=excluded.updated_utc;
-                    """;
-                command.Parameters.AddWithValue("@id", contextId);
-                command.Parameters.AddWithValue("@title", CleanTitle(title));
-                command.Parameters.AddWithValue("@replaceTitle", string.IsNullOrWhiteSpace(title) ? 0 : 1);
-                command.Parameters.AddWithValue("@now", Format(now));
-                command.ExecuteNonQuery();
-            }
-
+            transaction.Execute("""
+                INSERT INTO contexts(id, title, status, created_utc, updated_utc, messages_json, message_count)
+                VALUES(@id, @title, 'active', @now, @now, '[]', 0)
+                ON CONFLICT(id) DO UPDATE SET
+                    title=CASE WHEN @replaceTitle = 1 THEN excluded.title ELSE contexts.title END,
+                    updated_utc=excluded.updated_utc;
+                """,
+                ("@id", contextId),
+                ("@title", CleanTitle(title)),
+                ("@replaceTitle", string.IsNullOrWhiteSpace(title) ? 0 : 1),
+                ("@now", Format(now)));
             transaction.Commit();
             return GetContext(contextId)!;
         }
     }
 
-    public IReadOnlyList<FleetContextSummary> ListContexts()
-    {
-        using SqliteConnection connection = OpenConnection();
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = """
-            SELECT c.id, c.title, c.status, c.created_utc, c.updated_utc, c.message_count,
-                   (SELECT COUNT(*) FROM events e WHERE e.context_id = c.id),
-                   (SELECT MAX(sequence) FROM checkpoints p WHERE p.context_id = c.id)
-            FROM contexts c
-            ORDER BY c.updated_utc DESC;
-            """;
-        using SqliteDataReader reader = command.ExecuteReader();
-        var contexts = new List<FleetContextSummary>();
-        while (reader.Read())
-        {
-            contexts.Add(ReadContextSummary(reader));
-        }
-
-        return contexts;
-    }
+    public IReadOnlyList<FleetContextSummary> ListContexts() => Read(connection => connection.Query("""
+        SELECT c.id, c.title, c.status, c.created_utc, c.updated_utc, c.message_count,
+               (SELECT COUNT(*) FROM events e WHERE e.context_id = c.id),
+               (SELECT MAX(sequence) FROM checkpoints p WHERE p.context_id = c.id)
+        FROM contexts c
+        ORDER BY c.updated_utc DESC;
+        """, ReadContextSummary));
 
     public FleetContextSummary? GetContext(string contextId)
     {
@@ -159,42 +149,27 @@ internal sealed partial class FleetContextStore : AgentSessionStore
             return null;
         }
 
-        using SqliteConnection connection = OpenConnection();
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = """
+        return Read(connection => connection.Query("""
             SELECT c.id, c.title, c.status, c.created_utc, c.updated_utc, c.message_count,
                    (SELECT COUNT(*) FROM events e WHERE e.context_id = c.id),
                    (SELECT MAX(sequence) FROM checkpoints p WHERE p.context_id = c.id)
             FROM contexts c WHERE c.id = @id;
-            """;
-        command.Parameters.AddWithValue("@id", contextId);
-        using SqliteDataReader reader = command.ExecuteReader();
-        return reader.Read() ? ReadContextSummary(reader) : null;
+            """, ReadContextSummary, ("@id", contextId)).FirstOrDefault());
     }
 
-    private static void EnsureContextRow(SqliteConnection connection, SqliteTransaction transaction, string contextId)
+    private static void EnsureContextRow(SqliteTransaction transaction, string contextId)
     {
-        string now = Format(DateTimeOffset.UtcNow);
-        using SqliteCommand command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = """
+        transaction.Execute("""
             INSERT INTO contexts(id, title, status, created_utc, updated_utc, messages_json, message_count)
             VALUES(@id, 'Untitled', 'active', @now, @now, '[]', 0)
             ON CONFLICT(id) DO NOTHING;
-            """;
-        command.Parameters.AddWithValue("@id", contextId);
-        command.Parameters.AddWithValue("@now", now);
-        command.ExecuteNonQuery();
+            """, ("@id", contextId), ("@now", Format(DateTimeOffset.UtcNow)));
     }
 
-    private static void TouchContext(SqliteConnection connection, SqliteTransaction transaction, string contextId)
+    private static void TouchContext(SqliteTransaction transaction, string contextId)
     {
-        using SqliteCommand command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = "UPDATE contexts SET updated_utc=@updated WHERE id=@id;";
-        command.Parameters.AddWithValue("@updated", Format(DateTimeOffset.UtcNow));
-        command.Parameters.AddWithValue("@id", contextId);
-        command.ExecuteNonQuery();
+        transaction.Execute("UPDATE contexts SET updated_utc=@updated WHERE id=@id;",
+            ("@updated", Format(DateTimeOffset.UtcNow)), ("@id", contextId));
     }
 
     private static string CleanTitle(string? title)

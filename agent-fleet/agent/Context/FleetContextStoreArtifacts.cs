@@ -29,25 +29,20 @@ internal sealed partial class FleetContextStore
         {
             using SqliteConnection connection = OpenConnection();
             using SqliteTransaction transaction = connection.BeginTransaction();
-            EnsureContextRow(connection, transaction, draft.ContextId);
-            int version = NextArtifactVersion(connection, transaction, draft.ContextId, draft.FullPath);
+            EnsureContextRow(transaction, draft.ContextId);
+            int version = NextArtifactVersion(transaction, draft.ContextId, draft.FullPath);
             long eventId = InsertArtifactEvent(connection, transaction, draft, version);
-            InsertArtifactRow(connection, transaction, draft, version, eventId);
-            TouchContext(connection, transaction, draft.ContextId);
+            InsertArtifactRow(transaction, draft, version, eventId);
+            TouchContext(transaction, draft.ContextId);
             transaction.Commit();
             return (version, eventId);
         }
     }
 
-    private static int NextArtifactVersion(SqliteConnection connection, SqliteTransaction transaction, string contextId, string path)
-    {
-        using SqliteCommand versionCommand = connection.CreateCommand();
-        versionCommand.Transaction = transaction;
-        versionCommand.CommandText = "SELECT COALESCE(MAX(version), 0) + 1 FROM artifacts WHERE context_id=@context AND path=@path;";
-        versionCommand.Parameters.AddWithValue("@context", contextId);
-        versionCommand.Parameters.AddWithValue("@path", path);
-        return Convert.ToInt32((long)versionCommand.ExecuteScalar()!, System.Globalization.CultureInfo.InvariantCulture);
-    }
+    private static int NextArtifactVersion(SqliteTransaction transaction, string contextId, string path) =>
+        Convert.ToInt32((long)transaction.Scalar(
+            "SELECT COALESCE(MAX(version), 0) + 1 FROM artifacts WHERE context_id=@context AND path=@path;",
+            ("@context", contextId), ("@path", path))!, System.Globalization.CultureInfo.InvariantCulture);
 
     private static long InsertArtifactEvent(SqliteConnection connection, SqliteTransaction transaction, ArtifactDraft draft, int version)
     {
@@ -59,61 +54,50 @@ internal sealed partial class FleetContextStore
             new EventRow(draft.ContextId, kind, draft.RecordedUtc, payload, TaskId: draft.TaskId, Actor: "runner", Agent: "fleet", Pinned: true));
     }
 
-    private static void InsertArtifactRow(SqliteConnection connection, SqliteTransaction transaction, ArtifactDraft draft, int version, long eventId)
+    private static void InsertArtifactRow(SqliteTransaction transaction, ArtifactDraft draft, int version, long eventId)
     {
-        using SqliteCommand command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = """
+        transaction.Execute("""
             INSERT INTO artifacts(id, context_id, task_id, producing_event_id, path, media_type, sha256, length, version, created_utc, metadata_json)
             VALUES(@id,@context,@task,@event,@path,@media,@hash,@length,@version,@created,@metadata);
-            """;
-        command.Parameters.AddWithValue("@id", draft.Id);
-        command.Parameters.AddWithValue("@context", draft.ContextId);
-        command.Parameters.AddWithValue("@task", (object?)draft.TaskId ?? DBNull.Value);
-        command.Parameters.AddWithValue("@event", eventId);
-        command.Parameters.AddWithValue("@path", draft.FullPath);
-        command.Parameters.AddWithValue("@media", draft.MediaType);
-        command.Parameters.AddWithValue("@hash", (object?)draft.Sha256 ?? DBNull.Value);
-        command.Parameters.AddWithValue("@length", (object?)draft.Length ?? DBNull.Value);
-        command.Parameters.AddWithValue("@version", version);
-        command.Parameters.AddWithValue("@created", Format(draft.RecordedUtc));
-        command.Parameters.AddWithValue("@metadata", draft.Metadata is null ? DBNull.Value : JsonSerializer.Serialize(draft.Metadata, JsonOptions));
-        command.ExecuteNonQuery();
+            """,
+            ("@id", draft.Id),
+            ("@context", draft.ContextId),
+            ("@task", (object?)draft.TaskId ?? DBNull.Value),
+            ("@event", eventId),
+            ("@path", draft.FullPath),
+            ("@media", draft.MediaType),
+            ("@hash", (object?)draft.Sha256 ?? DBNull.Value),
+            ("@length", (object?)draft.Length ?? DBNull.Value),
+            ("@version", version),
+            ("@created", Format(draft.RecordedUtc)),
+            ("@metadata", draft.Metadata is null ? (object)DBNull.Value : JsonSerializer.Serialize(draft.Metadata, JsonOptions)));
     }
 
-    public IReadOnlyList<FleetArtifact> ListArtifacts(string contextId, int limit = 100)
-    {
-        using SqliteConnection connection = OpenConnection();
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = """
-            SELECT id, context_id, task_id, producing_event_id, path, media_type, sha256, length, version, created_utc, metadata_json
-            FROM artifacts WHERE context_id=@context ORDER BY created_utc DESC LIMIT @limit;
-            """;
-        command.Parameters.AddWithValue("@context", contextId);
-        command.Parameters.AddWithValue("@limit", Math.Clamp(limit, 1, 500));
-        using SqliteDataReader reader = command.ExecuteReader();
-        var artifacts = new List<FleetArtifact>();
-        while (reader.Read())
-        {
-            string path = reader.GetString(4);
-            string? recordedHash = reader.IsDBNull(6) ? null : reader.GetString(6);
-            bool exists = File.Exists(path);
-            string? currentHash = exists ? HashFile(path) : null;
-            JsonElement? metadata = null;
-            if (!reader.IsDBNull(10))
-            {
-                using JsonDocument document = JsonDocument.Parse(reader.GetString(10));
-                metadata = document.RootElement.Clone();
-            }
+    public IReadOnlyList<FleetArtifact> ListArtifacts(string contextId, int limit = 100) => Read(connection => connection.Query("""
+        SELECT id, context_id, task_id, producing_event_id, path, media_type, sha256, length, version, created_utc, metadata_json
+        FROM artifacts WHERE context_id=@context ORDER BY created_utc DESC LIMIT @limit;
+        """, ReadArtifact, ("@context", contextId), ("@limit", Math.Clamp(limit, 1, 500))));
 
-            artifacts.Add(new FleetArtifact(
-                reader.GetString(0), reader.GetString(1), reader.IsDBNull(2) ? null : reader.GetString(2),
-                reader.IsDBNull(3) ? null : reader.GetInt64(3), path, reader.GetString(5), recordedHash,
-                reader.IsDBNull(7) ? null : reader.GetInt64(7), reader.GetInt32(8), ParseTime(reader.GetString(9)),
-                exists, Matches(exists, recordedHash, currentHash), metadata));
+    // Each row is checked against the disk as it is read: whether the file exists now and whether it still
+    // matches the hash recorded for it.
+    private static FleetArtifact ReadArtifact(SqliteDataReader reader)
+    {
+        string path = reader.GetString(4);
+        string? recordedHash = reader.IsDBNull(6) ? null : reader.GetString(6);
+        bool exists = File.Exists(path);
+        string? currentHash = exists ? HashFile(path) : null;
+        JsonElement? metadata = null;
+        if (!reader.IsDBNull(10))
+        {
+            using JsonDocument document = JsonDocument.Parse(reader.GetString(10));
+            metadata = document.RootElement.Clone();
         }
 
-        return artifacts;
+        return new FleetArtifact(
+            reader.GetString(0), reader.GetString(1), reader.IsDBNull(2) ? null : reader.GetString(2),
+            reader.IsDBNull(3) ? null : reader.GetInt64(3), path, reader.GetString(5), recordedHash,
+            reader.IsDBNull(7) ? null : reader.GetInt64(7), reader.GetInt32(8), ParseTime(reader.GetString(9)),
+            exists, Matches(exists, recordedHash, currentHash), metadata);
     }
 
     /// <summary>The newest recorded version of each file, checked against the disk. Older versions are history, not drift.</summary>
