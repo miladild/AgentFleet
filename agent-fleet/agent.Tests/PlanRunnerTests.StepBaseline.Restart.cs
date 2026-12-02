@@ -167,7 +167,7 @@ public sealed partial class PlanRunnerTests
             Assert.True(new StepBaselineStore(PlansDirectory, NullLogger.Instance).Save(plan.Id, 1, project, starting));
 
             var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis(["a.cs"], ["a.cs"], []));
-            FakeStepAgent agent = Agent();
+            FakeStepAgent agent = FakeStepAgent.Replying();
 
             await Runner(agent, Pass, workerWorkspaces: workspaces).RunPlanAsync(plan.Id, default);
 

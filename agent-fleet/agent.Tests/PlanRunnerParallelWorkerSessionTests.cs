@@ -113,7 +113,7 @@ public sealed partial class PlanRunnerTests
 
         public Task<WorkerWorkspaceResume> ResumeInterruptedAsync(PlanRecord plan, PlanStep step, WorkerWorkspaceBaseline baseline,
             CancellationToken cancellationToken) =>
-            Task.FromResult(new WorkerWorkspaceResume(null, new WorkerWorkspaceRecoveryAnalysis([], [], [])));
+            Task.FromResult(new WorkerWorkspaceResume(null, NothingToRecover));
     }
 
     // Two steps of one parallel group on two workers (one tier each), run through the group runner directly. The public run

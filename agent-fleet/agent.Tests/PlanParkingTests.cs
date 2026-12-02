@@ -41,7 +41,7 @@ public sealed partial class PlanRunnerTests
     public async Task A_chain_whose_second_step_parks_leaves_the_later_steps_unrun_and_the_plan_blocked_with_a_report()
     {
         PlanRecord plan = Graph(Node("one"), Node("two"), Node("three"));
-        FakeStepAgent agent = Agent();
+        FakeStepAgent agent = FakeStepAgent.Replying();
         var notifier = new RecordingNotifier();
 
         await Runner(agent, PassingExcept("check two"), notifier: notifier).RunPlanAsync(plan.Id, default);
@@ -80,7 +80,7 @@ public sealed partial class PlanRunnerTests
     {
         // 1 passes, 2 parks, 3 needs only 1, 4 is the final step and needs everything.
         PlanRecord plan = Graph(Node("one"), Node("two", 1), Node("three", 1), Node("four", 1, 2, 3));
-        FakeStepAgent agent = Agent();
+        FakeStepAgent agent = FakeStepAgent.Replying();
 
         await Runner(agent, PassingExcept("check two")).RunPlanAsync(plan.Id, default);
 
@@ -102,7 +102,7 @@ public sealed partial class PlanRunnerTests
         PlanRecord plan = Graph(Node("one"), Node("two", 1), Node("three", 1));
         Assert.Equal([1, 2], plan.Steps[2].DependsOn);
 
-        await Runner(Agent(), PassingExcept("check two")).RunPlanAsync(plan.Id, default);
+        await Runner(FakeStepAgent.Replying(), PassingExcept("check two")).RunPlanAsync(plan.Id, default);
 
         PlanRecord after = Store.Get(plan.Id)!;
         Assert.Equal(StepStatus.Pending, after.Steps[2].Status);
@@ -113,7 +113,7 @@ public sealed partial class PlanRunnerTests
     {
         PlanRecord plan = Graph(Node("one"), Node("two", 1), Node("three", 1), Node("four", 1, 2, 3));
         bool twoWorks = false;
-        FakeStepAgent agent = Agent();
+        FakeStepAgent agent = FakeStepAgent.Replying();
         Func<string, string> verify = command => command == "check two" && !twoWorks ? Fail(command) : Pass(command);
         await Runner(agent, verify).RunPlanAsync(plan.Id, default);
         Assert.Equal(StepStatus.Parked, Store.Get(plan.Id)!.Steps[1].Status);
@@ -186,7 +186,7 @@ public sealed partial class PlanRunnerTests
             ? "Exit code: 1\n--- stdout ---\nFAILED secret::password_is_hunter2"
             : Pass(command);
 
-        await Runner(Agent(), verify, notifier: notifier).RunPlanAsync(plan.Id, default);
+        await Runner(FakeStepAgent.Replying(), verify, notifier: notifier).RunPlanAsync(plan.Id, default);
 
         Assert.Equal(["step-parked", "plan-needs-attention"], notifier.Notices.Select(notice => notice.Kind));
         PlanNotice parked = notifier.Notices[0];
@@ -202,7 +202,7 @@ public sealed partial class PlanRunnerTests
         twoWorks = true;
         Store.RetryStep(plan.Id, 2);
         Store.Approve(plan.Id, retryStopped: false, autoRetries: 0);
-        await Runner(Agent(), verify, notifier: notifier).RunPlanAsync(plan.Id, default);
+        await Runner(FakeStepAgent.Replying(), verify, notifier: notifier).RunPlanAsync(plan.Id, default);
 
         Assert.Equal(["step-parked", "plan-needs-attention", "plan-done"], notifier.Notices.Select(notice => notice.Kind));
         Assert.Equal(PlanStatus.Done, Store.Get(plan.Id)!.Status);
@@ -216,7 +216,7 @@ public sealed partial class PlanRunnerTests
         DateTimeOffset now = DateTimeOffset.UtcNow;
         Store.Update(plan.Id, current => current with { RunDeadlineUtc = now.AddMinutes(-1) });
 
-        await Runner(Agent(), Pass, utcNow: () => now, notifier: notifier).RunPlanAsync(plan.Id, default);
+        await Runner(FakeStepAgent.Replying(), Pass, utcNow: () => now, notifier: notifier).RunPlanAsync(plan.Id, default);
 
         PlanRecord after = Store.Get(plan.Id)!;
         Assert.Equal(PlanStatus.Blocked, after.Status);
@@ -239,7 +239,7 @@ public sealed partial class PlanRunnerTests
         Store.Update(plan.Id, current => current.WithStep(1, step => step with { Verify = "check one" }));
         Store.Update(plan.Id, current => current.WithStep(2, step => step with { Verify = "npm run dev" }));
 
-        await Runner(Agent(), Pass).RunPlanAsync(plan.Id, default);
+        await Runner(FakeStepAgent.Replying(), Pass).RunPlanAsync(plan.Id, default);
 
         PlanRecord after = Store.Get(plan.Id)!;
         Assert.Equal([StepStatus.Done, StepStatus.Parked, StepStatus.Done, StepStatus.Pending], after.Steps.Select(step => step.Status));

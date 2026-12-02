@@ -14,7 +14,7 @@ public sealed partial class PlanRunnerTests
         Store.AddEvent(plan.Id,
             RunEvents.ForStep(1, 1, "standard", RunEventKind.WorkspaceStaged, "Staged the project on this worker.")
                 with { Node = "worker-a", ModelNode = "worker-a", WorkspaceNode = "worker-a" });
-        FakeStepAgent agent = Agent();
+        FakeStepAgent agent = FakeStepAgent.Replying();
 
         await Runner(agent, Pass).RunPlanAsync(plan.Id, default);
 
@@ -39,7 +39,7 @@ public sealed partial class PlanRunnerTests
         Store.AddEvent(plan.Id,
             RunEvents.ForStep(1, 1, "standard", RunEventKind.WorkspaceReconciled, "The snapshot was compared with the hub and safely re-staged.")
                 with { Node = "worker-a", ModelNode = "worker-a", WorkspaceNode = "worker-a" });
-        FakeStepAgent agent = Agent();
+        FakeStepAgent agent = FakeStepAgent.Replying();
 
         await Runner(agent, Pass).RunPlanAsync(plan.Id, default);
 
@@ -53,9 +53,9 @@ public sealed partial class PlanRunnerTests
     public async Task Restart_with_unchanged_worker_files_replays_the_same_attempt()
     {
         PlanRecord plan = InterruptedWorkerPlan(out _);
-        var recovery = new WorkerWorkspaceRecoveryAnalysis([], [], []);
+        var recovery = NothingToRecover;
         var workspaces = new FakeWorkerWorkspaceManager(recovery);
-        FakeStepAgent agent = Agent();
+        FakeStepAgent agent = FakeStepAgent.Replying();
 
         await Runner(agent, Pass, workerWorkspaces: workspaces).RunPlanAsync(plan.Id, default);
 
@@ -74,7 +74,7 @@ public sealed partial class PlanRunnerTests
         PlanRecord plan = InterruptedWorkerPlan(out _);
         var recovery = new WorkerWorkspaceRecoveryAnalysis(["a.cs"], ["a.cs"], []);
         var workspaces = new FakeWorkerWorkspaceManager(recovery);
-        FakeStepAgent agent = Agent();
+        FakeStepAgent agent = FakeStepAgent.Replying();
         int checks = 0;
 
         await Runner(agent, command => { if (command == "dotnet build") checks++; return Pass(command); }, workerWorkspaces: workspaces)
@@ -95,7 +95,7 @@ public sealed partial class PlanRunnerTests
         PlanRecord plan = InterruptedWorkerPlan(out _);
         var recovery = new WorkerWorkspaceRecoveryAnalysis(["a.cs"], [], ["a.cs"]);
         var workspaces = new FakeWorkerWorkspaceManager(recovery);
-        FakeStepAgent agent = Agent();
+        FakeStepAgent agent = FakeStepAgent.Replying();
         int checks = 0;
 
         await Runner(agent, command => { if (command == "dotnet build") checks++; return Pass(command); }, workerWorkspaces: workspaces)

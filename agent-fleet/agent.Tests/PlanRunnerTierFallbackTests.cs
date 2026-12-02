@@ -36,12 +36,12 @@ public sealed partial class PlanRunnerTests
             PlanRecord plan = NewPlan(Step("build the feature", tier: tier));
             plan = Store.Update(plan.Id, current => current with { WorkingDirectory = project })!;
             plan = Store.Approve(plan.Id, autoRetries: 0)!;
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
             PlanRunner? runner = null;
             Func<TimeSpan, CancellationToken, Task>? stopOnWait = stopAtFirstWait
                 ? (_, _) => { runner!.Stop(plan.Id); return Task.CompletedTask; }
                 : null;
-            runner = Runner(Agent(), Pass, workerWorkspaces: workspaces, fleetOptions: options, healthMonitor: health, delayAsync: stopOnWait);
+            runner = Runner(FakeStepAgent.Replying(), Pass, workerWorkspaces: workspaces, fleetOptions: options, healthMonitor: health, delayAsync: stopOnWait);
 
             try
             {
@@ -184,9 +184,9 @@ public sealed partial class PlanRunnerTests
             plan = Store.SelectMachine(plan.Id, 1, "light-worker", out string? selectionError)!;
             Assert.Null(selectionError);
             plan = Store.Approve(plan.Id, autoRetries: 0)!;
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
 
-            await Runner(Agent(), Pass, workerWorkspaces: workspaces, fleetOptions: options, healthMonitor: health)
+            await Runner(FakeStepAgent.Replying(), Pass, workerWorkspaces: workspaces, fleetOptions: options, healthMonitor: health)
                 .RunPlanAsync(plan.Id, default);
 
             PlanRecord after = Store.Get(plan.Id)!;

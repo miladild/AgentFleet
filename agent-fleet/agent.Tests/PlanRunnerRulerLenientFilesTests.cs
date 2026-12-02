@@ -169,7 +169,7 @@ public sealed partial class PlanRunnerTests
         try
         {
             var setup = DisputePlan(project, TestsStep(), ImplementationStep("dotnet test"));
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
             var budget = new RulingBudget(3, call => call.Number switch
             {
                 1 => new StepAgentReply(AnalysisOnlyRulerReply, 0, false),
@@ -200,7 +200,7 @@ public sealed partial class PlanRunnerTests
         try
         {
             var setup = DisputePlan(project, TestsStep(), ImplementationStep("dotnet test"));
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
             var budget = new RulingBudget(3, call => call.Number switch
             {
                 1 => new StepAgentReply(AnalysisOnlyRulerReply, 0, false),
@@ -230,7 +230,7 @@ public sealed partial class PlanRunnerTests
         try
         {
             var setup = DisputePlan(project, TestsStep(), ImplementationStep("dotnet test"));
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
             var budget = new RulingBudget(3, call => call.Number switch
             {
                 1 => new StepAgentReply(AnalysisOnlyRulerReply, 0, false),
@@ -263,7 +263,7 @@ public sealed partial class PlanRunnerTests
         try
         {
             var setup = DisputePlan(project, StepWithItsOwnTest());
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
             var budget = new RulingBudget(3, call => call.Number switch
             {
                 1 => new StepAgentReply(AnalysisOnlyRulerReply, 0, false),

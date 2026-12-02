@@ -23,14 +23,14 @@ public sealed class PlanRunLogTests : PlanTestBase
 
     private PlanRecord Approved(params PlanStepInput[] steps) => Store.Approve(NewPlan(steps).Id, review: PlanSecondOpinion.Off)!;
 
-    private static FakeStepAgent Agent(string reply = "Wrote it.\n\n_— via worker1_") => new((_, _, _) => Task.FromResult(reply));
+    private const string WroteIt = "Wrote it.\n\n_— via worker1_";
 
     [Fact]
     public async Task A_passing_run_records_start_each_attempt_its_check_and_the_end()
     {
         PlanRecord plan = Approved(Step("first", tier: "light"), Step("second", tier: "heavy"));
 
-        await Runner(Agent(), PassOutsideRepo).RunPlanAsync(plan.Id, default);
+        await Runner(FakeStepAgent.Replying(WroteIt), PassOutsideRepo).RunPlanAsync(plan.Id, default);
 
         IReadOnlyList<PlanRunEvent> events = Store.Get(plan.Id)!.Events!;
         Assert.Equal(
@@ -55,7 +55,7 @@ public sealed class PlanRunLogTests : PlanTestBase
     {
         PlanRecord plan = Approved(Step("only"));
 
-        await Runner(Agent(), PassInRepo).RunPlanAsync(plan.Id, default);
+        await Runner(FakeStepAgent.Replying(WroteIt), PassInRepo).RunPlanAsync(plan.Id, default);
 
         PlanRecord after = Store.Get(plan.Id)!;
         PlanRunEvent last = after.Events![^1];
@@ -72,7 +72,7 @@ public sealed class PlanRunLogTests : PlanTestBase
     {
         PlanRecord plan = Approved(Step("hard one"));
 
-        await Runner(Agent(), command => command == GitStatus ? PassInRepo(command) : Fail(command)).RunPlanAsync(plan.Id, default);
+        await Runner(FakeStepAgent.Replying(WroteIt), command => command == GitStatus ? PassInRepo(command) : Fail(command)).RunPlanAsync(plan.Id, default);
 
         IReadOnlyList<PlanRunEvent> events = Store.Get(plan.Id)!.Events!;
         Assert.Equal(RunEventKind.PlanBlocked, events[^2].Kind);
@@ -84,7 +84,7 @@ public sealed class PlanRunLogTests : PlanTestBase
     {
         PlanRecord plan = Approved(Step("only"));
 
-        await Runner(Agent(), command => command == GitStatus ? "Exit code: 0\n--- stdout ---\n" : Pass(command)).RunPlanAsync(plan.Id, default);
+        await Runner(FakeStepAgent.Replying(WroteIt), command => command == GitStatus ? "Exit code: 0\n--- stdout ---\n" : Pass(command)).RunPlanAsync(plan.Id, default);
 
         Assert.Contains("no changed files", Store.Get(plan.Id)!.Events![^1].Detail);
     }
@@ -117,7 +117,7 @@ public sealed class PlanRunLogTests : PlanTestBase
         PlanRecord plan = Approved(Step("hard", tier: "standard"), Step("all tests"));
         int checks = 0;
 
-        await Runner(Agent(), command => ++checks < 3 ? Fail(command) : Pass(command)).RunPlanAsync(plan.Id, default);
+        await Runner(FakeStepAgent.Replying(WroteIt), command => ++checks < 3 ? Fail(command) : Pass(command)).RunPlanAsync(plan.Id, default);
 
         IReadOnlyList<PlanRunEvent> events = Store.Get(plan.Id)!.Events!;
         PlanRunEvent[] failures = events.Where(e => e.Kind == RunEventKind.CheckFailed).ToArray();
@@ -134,7 +134,7 @@ public sealed class PlanRunLogTests : PlanTestBase
         PlanRecord plan = Approved(Step("everything", tier: "standard"));
         int checks = 0;
 
-        await Runner(Agent(), command => ++checks < 3 ? Fail(command) : Pass(command)).RunPlanAsync(plan.Id, default);
+        await Runner(FakeStepAgent.Replying(WroteIt), command => ++checks < 3 ? Fail(command) : Pass(command)).RunPlanAsync(plan.Id, default);
 
         IReadOnlyList<PlanRunEvent> events = Store.Get(plan.Id)!.Events!;
         PlanRunEvent[] failures = events.Where(e => e.Kind == RunEventKind.FinalValidationFailed).ToArray();
@@ -150,7 +150,7 @@ public sealed class PlanRunLogTests : PlanTestBase
     {
         PlanRecord plan = Approved(Step("hard one"));
 
-        await Runner(Agent(), Fail).RunPlanAsync(plan.Id, default);
+        await Runner(FakeStepAgent.Replying(WroteIt), Fail).RunPlanAsync(plan.Id, default);
 
         PlanRecord after = Store.Get(plan.Id)!;
         Assert.Contains(after.Events!, e => e.Kind == RunEventKind.PlanBlocked && e.StepId == 1);

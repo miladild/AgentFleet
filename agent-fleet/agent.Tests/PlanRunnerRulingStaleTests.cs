@@ -194,7 +194,7 @@ public sealed partial class PlanRunnerTests
             Store.AddEvent(setup.Plan.Id, RunEvents.ForStep(1, 1, null, RunEventKind.CheckFailed, ComparisonFailure));
             RulingEvent(setup.Plan.Id, 1, "CodeWrong", CodeWrongDetailFor(ComparisonLine));
             RetryEvent(setup.Plan.Id, 1, automatic: true);
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
             var budget = new RulingBudget(0, _ => new StepAgentReply("", 0, false));
             var fake = WritesItsOwnTest(project, budget);
             int checks = 0;
@@ -225,7 +225,7 @@ public sealed partial class PlanRunnerTests
             Store.AddEvent(setup.Plan.Id, RunEvents.ForStep(1, 1, null, RunEventKind.CheckFailed, ComparisonFailure));
             RulingEvent(setup.Plan.Id, 1, "CodeWrong", CodeWrongDetailFor(ComparisonLine));
             RetryEvent(setup.Plan.Id, 1, automatic: true);
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
             var budget = new RulingBudget(0, _ => new StepAgentReply("", 0, false));
             var fake = WritesItsOwnTest(project, budget);
             int checks = 0;
@@ -248,7 +248,7 @@ public sealed partial class PlanRunnerTests
         try
         {
             var setup = DisputePlan(project, StepWithItsOwnTest());
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
             var budget = new RulingBudget(1, _ => new StepAgentReply(CodeWrongRuling, 0, false));
             var fake = WritesItsOwnTest(project, budget);
             await OwnTestRunner(new RulingAgent(fake), workspaces, setup.Options, setup.Health,

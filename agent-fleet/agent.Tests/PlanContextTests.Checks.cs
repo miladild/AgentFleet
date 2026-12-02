@@ -33,7 +33,7 @@ public sealed partial class PlanContextTests : ContextTestBase
     {
         PlanRecord plan = Approved(Plans, Step("Write the tests", "a.txt"));
 
-        await Runner(new FakeStepAgent((_, _, _) => Task.FromResult("Done."))).RunPlanAsync(plan.Id, default);
+        await Runner(FakeStepAgent.Replying()).RunPlanAsync(plan.Id, default);
 
         PlanRecord after = Plans.Get(plan.Id)!;
         Assert.Equal(PlanStatus.Blocked, after.Status);

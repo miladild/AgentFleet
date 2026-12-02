@@ -68,6 +68,9 @@ internal sealed class FakeStepAgent(
     internal static StepAgentReply Proposes(string check, string why = "the check could not run") =>
         new(string.Empty, 1, false, [new AgentToolCall("propose_check", new Dictionary<string, string?> { ["check"] = check, ["why"] = why })]);
 
+    /// <summary>A stand-in model that answers every message with the same reply.</summary>
+    internal static FakeStepAgent Replying(string reply = "Done.") => new((_, _, _) => Task.FromResult(reply));
+
     public Task<StepAgentReply> RunStepAsync(string prompt, string tier, CancellationToken cancellationToken)
         => RunStepAsync(prompt, tier, null, cancellationToken);
 

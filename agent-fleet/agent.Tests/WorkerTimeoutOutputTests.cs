@@ -18,8 +18,8 @@ public sealed partial class PlanRunnerTests
     private async Task<(string Retry, PlanRecord After)> RunWithKilledCheck(string? partialOutput)
     {
         PlanRecord plan = InterruptedWorkerPlan(out _);
-        var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], [])) { WorkerAnswers = true };
-        var agent = Agent("I will make the check finish.");
+        var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover) { WorkerAnswers = true };
+        var agent = FakeStepAgent.Replying("I will make the check finish.");
         Exception timeout = new WorkerCommandTimeoutException("Operation has timed out.",
             new Renci.SshNet.Common.SshOperationTimeoutException("Operation has timed out."), partialOutput);
         int checks = 0;
@@ -71,14 +71,14 @@ public sealed partial class PlanRunnerTests
     public async Task A_killed_check_whose_files_cannot_be_synced_back_is_an_environment_park()
     {
         PlanRecord plan = InterruptedWorkerPlan(out _);
-        var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []))
+        var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover)
         {
             WorkerAnswers = true,
             SyncsBeforeFailures = 1,
             SyncFailures = 1,
             SyncFailure = new IOException("Worker sync on worker-a found hub-side edits made during this attempt.")
         };
-        var agent = Agent("I will make the check finish.");
+        var agent = FakeStepAgent.Replying("I will make the check finish.");
         Exception timeout = new WorkerCommandTimeoutException("Operation has timed out.",
             new Renci.SshNet.Common.SshOperationTimeoutException("Operation has timed out."), "✖ create a new alert\n");
         int checks = 0;
@@ -161,8 +161,8 @@ public sealed partial class PlanRunnerTests
     public async Task A_failing_node_test_check_reports_its_forced_exit_run_and_the_original_command_is_not_run_while_it_fails()
     {
         PlanRecord plan = InterruptedWorkerPlan(out _, verify: NodeTestCheck);
-        var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], [])) { WorkerAnswers = true };
-        var agent = Agent("I will fix the test.");
+        var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover) { WorkerAnswers = true };
+        var agent = FakeStepAgent.Replying("I will fix the test.");
         var commands = new List<string>();
         int forcedRuns = 0;
 
@@ -189,7 +189,7 @@ public sealed partial class PlanRunnerTests
     public async Task A_hub_node_test_check_that_fails_is_reported_from_its_forced_exit_run_alone()
     {
         PlanRecord plan = ApprovedPlan(new PlanStepInput("fix the test", "detail", [], NodeTestCheck, null));
-        var agent = Agent("I will fix the test.");
+        var agent = FakeStepAgent.Replying("I will fix the test.");
         var commands = new List<string>();
         int forcedRuns = 0;
 
@@ -215,8 +215,8 @@ public sealed partial class PlanRunnerTests
     public async Task A_node_test_check_that_passes_when_forced_still_runs_the_original_and_its_timeout_fails_the_round()
     {
         PlanRecord plan = InterruptedWorkerPlan(out _, verify: NodeTestCheck);
-        var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], [])) { WorkerAnswers = true };
-        var agent = Agent("I will fix the test.");
+        var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover) { WorkerAnswers = true };
+        var agent = FakeStepAgent.Replying("I will fix the test.");
         var commands = new List<string>();
         Exception timeout = new WorkerCommandTimeoutException("Operation has timed out.",
             new Renci.SshNet.Common.SshOperationTimeoutException("Operation has timed out."), "✖ create an alert (4 ms)\n");
@@ -254,8 +254,8 @@ public sealed partial class PlanRunnerTests
     public async Task A_check_that_is_not_a_plain_node_test_command_runs_once_without_the_force_exit_flags(string verify)
     {
         PlanRecord plan = InterruptedWorkerPlan(out _, verify: verify);
-        var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], [])) { WorkerAnswers = true };
-        var agent = Agent("I will make the check finish.");
+        var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover) { WorkerAnswers = true };
+        var agent = FakeStepAgent.Replying("I will make the check finish.");
         var commands = new List<string>();
 
         string Verify(string command)

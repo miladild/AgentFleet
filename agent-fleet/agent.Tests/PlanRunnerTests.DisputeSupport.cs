@@ -116,7 +116,7 @@ public sealed partial class PlanRunnerTests
     }
 
     // A workspace manager with no recovery to do, for a test whose worker never needs one.
-    private static FakeWorkerWorkspaceManager NoWorkspaceRecovery() => new(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+    private static FakeWorkerWorkspaceManager NoWorkspaceRecovery() => new(NothingToRecover);
 
     // The usual dispute plan: a tests step first, then the implementation step that runs the tests.
     private (PlanRecord Plan, FleetOptions Options, FleetHealthMonitor Health) DisputeWithTests(string project) =>

@@ -16,7 +16,7 @@ public sealed partial class PlanRunnerTests
             }
 
             var setup = WorkerPlan(project, CodeOnlyStep(), CodeOnlyStep());
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
             List<string> log = [];
             int writes = 0;
             var agent = new FakeStepAgent((_, _, _) =>

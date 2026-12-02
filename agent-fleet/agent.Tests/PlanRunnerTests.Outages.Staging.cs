@@ -48,7 +48,7 @@ public sealed partial class PlanRunnerTests
             plan = Store.Update(plan.Id, current => current with { RunDeadlineUtc = fakeNow.AddSeconds(10) })!;
 
             var workspaces = new WorkerWorkspaceManager(options, NullLogger.Instance, TimeSpan.FromSeconds(1));
-            var runner = new PlanRunnerBuilder(Store).WithAgent(Agent()).WithFleetOptions(options).WithWorkers(workspaces)
+            var runner = new PlanRunnerBuilder(Store).WithAgent(FakeStepAgent.Replying()).WithFleetOptions(options).WithWorkers(workspaces)
                 .WithTransientDelay(_ => TimeSpan.FromSeconds(10))
                 .WithDelayAsync((delay, cancellationToken) => { cancellationToken.ThrowIfCancellationRequested(); fakeNow += delay; return Task.CompletedTask; })
                 .WithUtcNow(() => fakeNow).Build();

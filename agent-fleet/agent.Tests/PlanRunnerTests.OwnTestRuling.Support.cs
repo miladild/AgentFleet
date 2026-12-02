@@ -33,9 +33,6 @@ public sealed partial class PlanRunnerTests
         };
     }
 
-    private static FakeWorkerWorkspaceManager CleanWorkspaces() =>
-        new(new WorkerWorkspaceRecoveryAnalysis([], [], []));
-
     private static async Task RunThenDeleteTreeAsync(string project, Func<Task> body)
     {
         try

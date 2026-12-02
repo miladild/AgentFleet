@@ -47,7 +47,7 @@ public sealed partial class PlanRunnerTests
         try
         {
             var setup = WorkerPlan(project, TestsStep(), ImplementationStep());
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
             var fake = WritesFilesInTurn(project, "tests/LimitTests.cs", "src/limit.cs");
             int testRuns = 0;
             await FrozenRunner(new WriterAgent(fake), workspaces, setup.Options, setup.Health,
@@ -75,7 +75,7 @@ public sealed partial class PlanRunnerTests
         try
         {
             var setup = WorkerPlan(project, TestsStep(), ImplementationStep());
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
             var fake = WritesFilesInTurn(project, "tests/LimitTests.cs", "src/limit.cs");
             int testRuns = 0;
             await FrozenRunner(new WriterAgent(fake), workspaces, setup.Options, setup.Health,
@@ -96,7 +96,7 @@ public sealed partial class PlanRunnerTests
         try
         {
             var setup = WorkerPlan(project, TestsStep(), ImplementationStep(), OtherStep());
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
             var fake = WritesFilesInTurn(project, "tests/LimitTests.cs", "src/limit.cs", "src/other.cs");
             int testRuns = 0;
             await FrozenRunner(new WriterAgent(fake), workspaces, setup.Options, setup.Health,
@@ -117,7 +117,7 @@ public sealed partial class PlanRunnerTests
         try
         {
             var setup = WorkerPlan(project, TestsStep(), ImplementationStep());
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
             var restores = new List<string>();
             workspaces.FrozenRestore = () =>
             {
@@ -159,7 +159,7 @@ public sealed partial class PlanRunnerTests
         {
             var setup = WorkerPlan(project, TestsStep(), ImplementationStep());
             Store.AddFrozenTests(setup.Plan.Id, new PlanFrozenTestSet(1, "dotnet test", [new PlanFrozenTestFile("tests/LimitTests.cs", "00")]));
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
             int restores = 0;
             workspaces.FrozenRestore = () => { restores++; return []; };
             var fake = WritesFilesInTurn(project, "tests/LimitTests.cs", "src/limit.cs");
@@ -187,7 +187,7 @@ public sealed partial class PlanRunnerTests
         try
         {
             var setup = WorkerPlan(project, TestsStep(), OtherTestsStep(), ImplementationStep());
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
             var fake = WritesFilesInTurn(project, "tests/LimitTests.cs", "tests/OtherTests.cs", "src/limit.cs");
             int limitRuns = 0;
             await FrozenRunner(new WriterAgent(fake), workspaces, setup.Options, setup.Health,
@@ -212,7 +212,7 @@ public sealed partial class PlanRunnerTests
         try
         {
             var setup = WorkerPlan(project, TestsStep(), OtherTestsStep(), ImplementationStep());
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
             var fake = WritesFilesInTurn(project, "tests/LimitTests.cs", "tests/OtherTests.cs", "src/limit.cs");
             int limitRuns = 0, otherRuns = 0;
             await FrozenRunner(new WriterAgent(fake), workspaces, setup.Options, setup.Health,
@@ -238,7 +238,7 @@ public sealed partial class PlanRunnerTests
         try
         {
             var setup = WorkerPlan(project, TestsStep(), OtherTestsStep("dotnet test"), ImplementationStep());
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
             var fake = WritesFilesInTurn(project, "tests/LimitTests.cs", "tests/OtherTests.cs", "src/limit.cs");
             int testRuns = 0;
             await FrozenRunner(new WriterAgent(fake), workspaces, setup.Options, setup.Health,
@@ -262,7 +262,7 @@ public sealed partial class PlanRunnerTests
             var setup = WorkerPlan(project, TestsStep(),
                 new PlanStepInput("Add the test helpers", "Shared helpers for the tests", ["tests/Helpers.cs"], "dotnet build", "standard"),
                 new PlanStepInput("Implement limits", "Reject zero", ["src/limits.cs"], "dotnet build", "standard"));
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
             var fake = WritesFilesInTurn(project, "tests/LimitTests.cs", "tests/Helpers.cs", "src/limits.cs");
             await FrozenRunner(new WriterAgent(fake), workspaces, setup.Options, setup.Health,
                 command => command == "dotnet test" ? TestsFailOutput : BuildPassOutput).RunPlanAsync(setup.Plan.Id, default);

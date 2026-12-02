@@ -11,7 +11,7 @@ public sealed partial class PlanRunnerTests
         await RunThenDeleteTreeAsync(project, async () =>
         {
             var setup = DisputePlan(project, TestsStep(), ImplementationStep("dotnet test"));
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
             var budget = new RulingBudget(1, _ => new StepAgentReply(TestWrongRuling, 0, false));
             var fake = DisputingImplementer(project, message => message == 0, budget);
             await FrozenRunner(new RulingAgent(fake), workspaces, setup.Options, setup.Health, CheckReadsTheTestFile(project, "CORRECTED"))

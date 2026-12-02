@@ -285,10 +285,10 @@ public sealed partial class PlanRunnerTests
     public async Task A_worker_without_byte_access_gets_no_edit_check()
     {
         var setup = EditCheckPlan();
-        var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+        var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
         var script = new EditCheckScript(EditCheckPassing);
 
-        await EditCheckRunner(Agent(), script.Answer, workspaces, setup).RunPlanAsync(setup.Plan.Id, default).WaitAsync(EditCheckTimeLimit);
+        await EditCheckRunner(FakeStepAgent.Replying(), script.Answer, workspaces, setup).RunPlanAsync(setup.Plan.Id, default).WaitAsync(EditCheckTimeLimit);
 
         Assert.Equal(1, script.Calls);
         Assert.DoesNotContain(Store.Get(setup.Plan.Id)!.Events!, e => e.Detail.Contains("Edit check:", StringComparison.Ordinal));

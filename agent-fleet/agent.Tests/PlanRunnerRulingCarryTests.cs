@@ -127,7 +127,7 @@ public sealed partial class PlanRunnerTests
             var setup = DisputePlan(project, StepWithItsOwnTest());
             RulingEvent(setup.Plan.Id, 1, "CodeWrong");
             RetryEvent(setup.Plan.Id, 1, automatic: true);
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
             var budget = new RulingBudget(0, _ => new StepAgentReply(TestWrongRuling, 0, false));
             var fake = WritesItsOwnTest(project, budget);
             int checks = 0;
@@ -151,7 +151,7 @@ public sealed partial class PlanRunnerTests
             var setup = DisputePlan(project, TestsStep(), ImplementationStep("dotnet test"));
             RulingEvent(setup.Plan.Id, 2, "CodeWrong");
             RetryEvent(setup.Plan.Id, 2, automatic: true);
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
             var budget = new RulingBudget(0, _ => new StepAgentReply(TestWrongRuling, 0, false));
             var fake = DisputingImplementer(project, _ => true, budget);
             await FrozenRunner(new RulingAgent(fake), workspaces, setup.Options, setup.Health, CheckReadsTheTestFile(project, "CORRECTED"))
@@ -170,7 +170,7 @@ public sealed partial class PlanRunnerTests
         try
         {
             var setup = DisputePlan(project, StepWithItsOwnTest());
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
             var budget = new RulingBudget(1, _ => new StepAgentReply(CodeWrongRuling, 0, false));
             var fake = WritesItsOwnTest(project, budget);
             await OwnTestRunner(new RulingAgent(fake), workspaces, setup.Options, setup.Health, CheckReadsTheTestFile(project, "CORRECTED"))

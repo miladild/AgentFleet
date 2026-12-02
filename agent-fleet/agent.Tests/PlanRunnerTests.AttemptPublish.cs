@@ -65,14 +65,14 @@ public sealed partial class PlanRunnerTests
         try
         {
             var reachedReconnectWait = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var workspaces = new CountingWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new CountingWorkerWorkspaceManager(NothingToRecover);
             Task Delay(TimeSpan delay, CancellationToken cancellationToken)
             {
                 reachedReconnectWait.TrySetResult(true);
                 return Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
             }
 
-            PlanRunner runner = Runner(Agent(), Pass, delayAsync: Delay, workerWorkspaces: workspaces,
+            PlanRunner runner = Runner(FakeStepAgent.Replying(), Pass, delayAsync: Delay, workerWorkspaces: workspaces,
                 fleetOptions: setup.Options, healthMonitor: setup.Health);
             Task running = runner.RunPlanAsync(setup.Plan.Id, default);
             await reachedReconnectWait.Task.WaitAsync(TimeSpan.FromSeconds(30));

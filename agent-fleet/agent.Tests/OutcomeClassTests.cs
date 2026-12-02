@@ -170,7 +170,6 @@ public sealed class OutcomeClassRunLogTests : PlanTestBase
 
     private PlanRecord Approved(params PlanStepInput[] steps) => Store.Approve(NewPlan(steps).Id, review: PlanSecondOpinion.Off)!;
 
-    private static FakeStepAgent Agent() => new((_, _, _) => Task.FromResult("Wrote it.\n\n_— via worker1_"));
 
     private static string Fail(string _) => TestDoubles.FailAssertion(_);
 
@@ -228,7 +227,7 @@ public sealed class OutcomeClassRunLogTests : PlanTestBase
     {
         PlanRecord plan = Approved(Step("hard one"));
 
-        await Runner(Agent(), Fail).RunPlanAsync(plan.Id, default);
+        await Runner(FakeStepAgent.Replying("Wrote it.\n\n_— via worker1_"), Fail).RunPlanAsync(plan.Id, default);
 
         PlanRunEvent failed = Store.Get(plan.Id)!.Events!.First(e => e.Kind is RunEventKind.CheckFailed or RunEventKind.FinalValidationFailed);
         Assert.Equal("test-failure", failed.OutcomeClass);
@@ -240,7 +239,7 @@ public sealed class OutcomeClassRunLogTests : PlanTestBase
     {
         PlanRecord plan = Approved(Step("easy one"));
 
-        await Runner(Agent(), Pass).RunPlanAsync(plan.Id, default);
+        await Runner(FakeStepAgent.Replying("Wrote it.\n\n_— via worker1_"), Pass).RunPlanAsync(plan.Id, default);
 
         PlanRunEvent passed = Store.Get(plan.Id)!.Events!.First(e => e.Kind is RunEventKind.CheckPassed or RunEventKind.FinalValidationPassed);
         Assert.Equal("pass", passed.OutcomeClass);

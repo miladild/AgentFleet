@@ -14,7 +14,7 @@ public sealed partial class PlanRunnerTests
         {
             var setup = WorkerPlan(project, TestsStep());
             var fake = WritesTestRounds(project, "tests/LimitTests.cs", PlaceholderLimitTests, RealFailingLimitTests);
-            await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], [])),
+            await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(NothingToRecover),
                 setup.Options, setup.Health, () => TestsFailOutput).RunPlanAsync(setup.Plan.Id, default);
             PlanRecord after = Store.Get(setup.Plan.Id)!;
             Assert.Equal(PlanStatus.Done, after.Status);
@@ -37,7 +37,7 @@ public sealed partial class PlanRunnerTests
             // The placeholder names the first requirement, and the second requirement has no test at all. The refusal must come
             // first, so the outcome is the placeholder one and not the uncovered one.
             var fake = WritesTestRounds(project, "tests/LimitTests.cs", PlaceholderLimitTests.Replace("Rejects_zero", "R1_rejects_zero"));
-            await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], [])),
+            await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(NothingToRecover),
                 setup.Options, setup.Health, () => TestsFailOutput).RunPlanAsync(setup.Plan.Id, default);
             PlanRecord after = Store.Get(setup.Plan.Id)!;
             Assert.NotEqual(StepStatus.Done, after.Steps[0].Status);
@@ -56,7 +56,7 @@ public sealed partial class PlanRunnerTests
         {
             var setup = WorkerPlan(project, TestsStep());
             var fake = WritesTestRounds(project, "tests/LimitTests.cs", RealFailingLimitTests);
-            await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], [])),
+            await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(NothingToRecover),
                 setup.Options, setup.Health, () => TestsFailOutput).RunPlanAsync(setup.Plan.Id, default);
             PlanRecord after = Store.Get(setup.Plan.Id)!;
             Assert.Equal(PlanStatus.Done, after.Status);

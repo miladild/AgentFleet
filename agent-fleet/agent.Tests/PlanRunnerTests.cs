@@ -46,7 +46,6 @@ public sealed partial class PlanRunnerTests : PlanTestBase
         return Store.Get(plan.Id)!;
     }
 
-    private static FakeStepAgent Agent(string reply = "Done.") => new((_, _, _) => Task.FromResult(reply));
 
     private FleetOptions OptionsWithNodes(params FleetNodeConfig[] nodes)
     {
@@ -223,7 +222,7 @@ public sealed partial class PlanRunnerTests : PlanTestBase
         PlanRecord plan = ApprovedPlan(Step("one"), Step("two"));
         var guard = new CountingSleepGuard();
 
-        await Runner(Agent(), Pass, sleepGuard: guard).RunPlanAsync(plan.Id, default);
+        await Runner(FakeStepAgent.Replying(), Pass, sleepGuard: guard).RunPlanAsync(plan.Id, default);
 
         Assert.Equal(1, guard.Held);
         Assert.Equal(1, guard.Released);
@@ -256,7 +255,7 @@ public sealed partial class PlanRunnerTests : PlanTestBase
                 _ => s with { Status = StepStatus.Failed }
             }).ToList()
         });
-        FakeStepAgent agent = Agent();
+        FakeStepAgent agent = FakeStepAgent.Replying();
 
         await Runner(agent, Pass).RunPlanAsync(plan.Id, default);
 
@@ -275,7 +274,7 @@ public sealed partial class PlanRunnerTests : PlanTestBase
     {
         PlanRecord plan = NewPlan(Step("x"));
         Store.Update(plan.Id, p => p with { Status = status });
-        FakeStepAgent agent = Agent();
+        FakeStepAgent agent = FakeStepAgent.Replying();
 
         await Runner(agent, Pass).RunPlanAsync(plan.Id, default);
 
@@ -308,7 +307,7 @@ public sealed partial class PlanRunnerTests : PlanTestBase
     {
         PlanRecord queued = ApprovedPlan(Step("x"));
         PlanRecord waiting = NewPlan(Step("y"));
-        PlanRunner runner = Runner(Agent(), Pass);
+        PlanRunner runner = Runner(FakeStepAgent.Replying(), Pass);
 
         Assert.True(runner.Stop(queued.Id));
         Assert.Equal(PlanStatus.Blocked, Store.Get(queued.Id)!.Status);

@@ -19,7 +19,7 @@ public sealed partial class PlanRunnerTests
         try
         {
             var setup = DisputePlan(project, TestsStep(), ImplementationStep("dotnet test"));
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
             var budget = new RulingBudget(2, call => call.Number == 1
                 ? new StepAgentReply(AnalysisOnlyRulerReply, 0, false)
                 : new StepAgentReply(CodeWrongRuling, 0, false));
@@ -51,7 +51,7 @@ public sealed partial class PlanRunnerTests
         try
         {
             var setup = DisputePlan(project, TestsStep(), ImplementationStep("dotnet test"));
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
             var budget = new RulingBudget(3, call => call.Number switch
             {
                 1 => new StepAgentReply(AnalysisOnlyRulerReply, 0, false),
@@ -93,7 +93,7 @@ public sealed partial class PlanRunnerTests
         try
         {
             var setup = DisputePlan(project, TestsStep(), ImplementationStep("dotnet test"));
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
             var budget = new RulingBudget(3, call =>
             {
                 if (call.Number == 1) return new StepAgentReply(AnalysisOnlyRulerReply, 0, false);
@@ -129,7 +129,7 @@ public sealed partial class PlanRunnerTests
         {
             ReviewerWindow = window;
             var setup = DisputePlan(project, TestsStep(), ImplementationStep("dotnet test"));
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
             var budget = new RulingBudget(1, _ => new StepAgentReply(TestWrongRuling, 0, false));
             var fake = DisputingImplementer(project, message => message == 0, budget);
             await FrozenRunner(new RulingAgent(fake), workspaces, setup.Options, setup.Health, CheckReadsTheTestFile(project, "CORRECTED"))
@@ -148,7 +148,7 @@ public sealed partial class PlanRunnerTests
         try
         {
             var setup = DisputePlan(project, TestsStep(), ImplementationStep("dotnet test"));
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
             var budget = new RulingBudget(2, call => call.Number == 1
                 ? new StepAgentReply(string.Empty, 0, false)
                 : new StepAgentReply(CodeWrongRuling, 0, false));
@@ -180,7 +180,7 @@ public sealed partial class PlanRunnerTests
         try
         {
             var setup = DisputePlan(project, TestsStep(), ImplementationStep("dotnet test"));
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
             var budget = new RulingBudget(2, _ => new StepAgentReply(string.Empty, 0, false));
             var fake = DisputingImplementer(project, message => message == 0, budget);
             await FrozenRunner(new RulingAgent(fake), workspaces, setup.Options, setup.Health, CheckReadsTheTestFile(project, "CORRECTED"))
@@ -205,7 +205,7 @@ public sealed partial class PlanRunnerTests
         try
         {
             var setup = DisputePlan(project, TestsStep(), ImplementationStep("dotnet test"));
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
             var budget = new RulingBudget(1, _ => new StepAgentReply(TestWrongRuling, 0, false));
             var fake = DisputingImplementer(project, message => message == 0, budget);
             await FrozenRunner(new RulingAgent(fake), workspaces, setup.Options, setup.Health, CheckReadsTheTestFile(project, "CORRECTED"))

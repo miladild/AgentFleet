@@ -38,7 +38,7 @@ public sealed partial class PlanRunnerTests
             var setup = WorkerPlan(project, LimitTestsStep());
             Store.Update(setup.Plan.Id, current => current with { Requirements = PlanRequirementsOf("Rejects zero") });
             var fake = WritesTestRounds(project, "tests/LimitTests.cs", LimitTestsCoveringBoth);
-            await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], [])),
+            await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(NothingToRecover),
                 setup.Options, setup.Health, () => TestsFailOutput).RunPlanAsync(setup.Plan.Id, default);
             string prompt = Assert.Single(fake.Calls).Prompt;
             Assert.Contains(PlanTestsStepPrompt.Addendum, prompt);
@@ -57,7 +57,7 @@ public sealed partial class PlanRunnerTests
             var setup = WorkerPlan(project, LimitTestsStep());
             Store.Update(setup.Plan.Id, current => current with { Requirements = PlanRequirementsOf("Rejects zero", "Rejects negatives") });
             var fake = WritesTestRounds(project, "tests/LimitTests.cs", LimitTestsCoveringBoth);
-            await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], [])),
+            await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(NothingToRecover),
                 setup.Options, setup.Health, () => TestsFailOutput).RunPlanAsync(setup.Plan.Id, default);
             PlanRecord after = Store.Get(setup.Plan.Id)!;
             Assert.Equal(PlanStatus.Done, after.Status);
@@ -78,7 +78,7 @@ public sealed partial class PlanRunnerTests
             Store.Update(setup.Plan.Id, current => current with { Requirements = PlanRequirementsOf("Rejects zero", "Rejects negatives") });
             var fake = WritesTestRounds(project, "tests/LimitTests.cs",
                 "public class LimitTests\n{\n    [Fact] public void R1_rejects_zero() { }\n}\n", LimitTestsCoveringBoth);
-            await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], [])),
+            await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(NothingToRecover),
                 setup.Options, setup.Health, () => TestsFailOutput).RunPlanAsync(setup.Plan.Id, default);
             PlanRecord after = Store.Get(setup.Plan.Id)!;
             Assert.Equal(PlanStatus.Done, after.Status);
@@ -106,7 +106,7 @@ public sealed partial class PlanRunnerTests
                 File.WriteAllText(Path.Combine(project, relative), text);
                 return Task.FromResult("Done.");
             });
-            await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], [])),
+            await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(NothingToRecover),
                 setup.Options, setup.Health, () => TestsFailOutput).RunPlanAsync(setup.Plan.Id, default);
             PlanRecord after = Store.Get(setup.Plan.Id)!;
             Assert.Equal(PlanStatus.Done, after.Status);
@@ -136,7 +136,7 @@ public sealed partial class PlanRunnerTests
                 File.WriteAllText(Path.Combine(project, relative), text);
                 return Task.FromResult("Done.");
             });
-            await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], [])),
+            await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(NothingToRecover),
                 setup.Options, setup.Health, () => TestsFailOutput).RunPlanAsync(setup.Plan.Id, default);
             PlanRecord after = Store.Get(setup.Plan.Id)!;
             Assert.Equal(PlanStatus.Done, after.Status);
@@ -164,7 +164,7 @@ public sealed partial class PlanRunnerTests
                 File.WriteAllText(Path.Combine(project, "tests", "notes.rb"), "# R1 is also noted here\n");
                 return Task.FromResult("Done.");
             });
-            await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], [])),
+            await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(NothingToRecover),
                 setup.Options, setup.Health, () => TestsFailOutput).RunPlanAsync(setup.Plan.Id, default);
 
             var reopened = TestPlanStores.Open(PlansDirectory);
@@ -187,7 +187,7 @@ public sealed partial class PlanRunnerTests
             Store.Update(setup.Plan.Id, current => current with { Requirements = PlanRequirementsOf("Rejects zero", "Rejects negatives") });
             var fake = WritesTestRounds(project, "tests/LimitTests.cs",
                 "public class LimitTests\n{\n    [Fact] public void R1_rejects_zero() { }\n}\n", LimitTestsCoveringBoth);
-            await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], [])),
+            await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(NothingToRecover),
                 setup.Options, setup.Health, () => TestsFailOutput).RunPlanAsync(setup.Plan.Id, default);
             Assert.Equal(["uncovered", "accepted"], AcceptedOutcomes(Store.Get(setup.Plan.Id)!));
             string retry = fake.Calls[1].Prompt;
@@ -213,7 +213,7 @@ public sealed partial class PlanRunnerTests
                 File.WriteAllText(Path.Combine(project, "tests", "b.test.mjs"), "test(\"R1: rejects zero\", () => {});\n");
                 return Task.FromResult("Done.");
             });
-            await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], [])),
+            await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(NothingToRecover),
                 setup.Options, setup.Health, () => TestsFailOutput).RunPlanAsync(setup.Plan.Id, default);
             PlanRecord after = Store.Get(setup.Plan.Id)!;
             Assert.Equal(PlanStatus.Done, after.Status);
@@ -239,7 +239,7 @@ public sealed partial class PlanRunnerTests
                 File.WriteAllText(Path.Combine(project, "tests", "a.test.mjs"), "test.skip(\"R1: rejects zero\", () => {});\n");
                 return Task.FromResult("Done.");
             });
-            await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], [])),
+            await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(NothingToRecover),
                 setup.Options, setup.Health, () => TestsFailOutput).RunPlanAsync(setup.Plan.Id, default).WaitAsync(TimeSpan.FromSeconds(60));
             PlanRecord after = Store.Get(setup.Plan.Id)!;
             Assert.NotEmpty(AcceptedOutcomes(after));
@@ -260,7 +260,7 @@ public sealed partial class PlanRunnerTests
             var setup = WorkerPlan(project, step);
             Store.Update(setup.Plan.Id, current => current with { Requirements = PlanRequirementsOf("Rejects zero") });
             var fake = WritesTestRounds(project, "tests/LimitTests.cs", "[Fact] public void R1_rejects_zero() { }\n");
-            await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], [])),
+            await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(NothingToRecover),
                 setup.Options, setup.Health, () => TestsFailOutput).RunPlanAsync(setup.Plan.Id, default).WaitAsync(TimeSpan.FromSeconds(60));
             PlanRecord after = Store.Get(setup.Plan.Id)!;
             Assert.Equal(PlanStatus.Done, after.Status);
@@ -278,7 +278,7 @@ public sealed partial class PlanRunnerTests
             var setup = WorkerPlan(project, TestsStep());
             Store.Update(setup.Plan.Id, current => current with { Requirements = PlanRequirementsOf("Rejects zero") });
             var fake = WritesTestsOnly(project);
-            await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], [])),
+            await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(NothingToRecover),
                 setup.Options, setup.Health, () => TestsPassOutput, enabled: false).RunPlanAsync(setup.Plan.Id, default);
             PlanRecord after = Store.Get(setup.Plan.Id)!;
             Assert.Equal(PlanStatus.Done, after.Status);

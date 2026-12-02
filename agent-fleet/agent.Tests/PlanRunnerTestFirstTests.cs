@@ -35,7 +35,7 @@ public sealed partial class PlanRunnerTests
         try
         {
             var setup = WorkerPlan(project, TestsStep());
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
             var fake = WritesTestsOnly(project);
             var agent = new WriterAgent(fake);
             await TestFirstRunner(agent, workspaces, setup.Options, setup.Health, () => TestsFailOutput).RunPlanAsync(setup.Plan.Id, default);
@@ -61,7 +61,7 @@ public sealed partial class PlanRunnerTests
         try
         {
             var setup = WorkerPlan(project, TestsStep());
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
             var fake = WritesTestsOnly(project);
             int checks = 0;
             await TestFirstRunner(new WriterAgent(fake), workspaces, setup.Options, setup.Health,
@@ -91,7 +91,7 @@ public sealed partial class PlanRunnerTests
                 File.WriteAllText(Path.Combine(project, "tests", "LimitTests.cs"), "tests round " + calls);
                 return Task.FromResult("Done.");
             });
-            await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], [])),
+            await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(NothingToRecover),
                 setup.Options, setup.Health, () => TestsFailOutput).RunPlanAsync(setup.Plan.Id, default);
             PlanRecord after = Store.Get(setup.Plan.Id)!;
             Assert.NotEqual(StepStatus.Done, after.Steps[0].Status);
@@ -109,8 +109,8 @@ public sealed partial class PlanRunnerTests
         try
         {
             var setup = WorkerPlan(project, TestsStep());
-            var fake = new FakeStepAgent((_, _, _) => Task.FromResult("Done."));
-            await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], [])),
+            var fake = FakeStepAgent.Replying();
+            await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(NothingToRecover),
                 setup.Options, setup.Health, () => TestsFailOutput).RunPlanAsync(setup.Plan.Id, default);
             PlanRecord after = Store.Get(setup.Plan.Id)!;
             Assert.NotEqual(StepStatus.Done, after.Steps[0].Status);
@@ -130,7 +130,7 @@ public sealed partial class PlanRunnerTests
             var setup = WorkerPlan(project, TestsStep());
             var fake = WritesTestsOnly(project);
             var agent = new WriterAgent(fake);
-            await TestFirstRunner(agent, new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], [])),
+            await TestFirstRunner(agent, new FakeWorkerWorkspaceManager(NothingToRecover),
                 setup.Options, setup.Health, () => TestsPassOutput, enabled: false).RunPlanAsync(setup.Plan.Id, default);
             PlanRecord after = Store.Get(setup.Plan.Id)!;
             Assert.Equal(PlanStatus.Done, after.Status);
@@ -160,7 +160,7 @@ public sealed partial class PlanRunnerTests
                 { ["FLEET_CONFIG_PATH"] = Path.Combine(PlansDirectory, "fleet.config.json") }).Build();
             var mode = new FleetModeService(new FleetConfigStore(configuration));
             var fake = WritesTestsOnly(project);
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
             await TestFirstRunner(new WriterAgent(fake), workspaces, options, health, () => TestsFailOutput,
                 writer: conservative ? null : "writer", mode: mode).RunPlanAsync(setup.Plan.Id, default);
             PlanRecord after = Store.Get(setup.Plan.Id)!;
@@ -180,7 +180,7 @@ public sealed partial class PlanRunnerTests
         {
             var setup = WorkerPlan(project, TestsStep());
             var fake = WritesTestsOnly(project);
-            await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], [])),
+            await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(NothingToRecover),
                 setup.Options, setup.Health, () => TestsFailOutput).RunPlanAsync(setup.Plan.Id, default);
             PlanRecord after = Store.Get(setup.Plan.Id)!;
             Assert.NotEqual(StepStatus.Done, after.Steps[0].Status);
@@ -195,8 +195,8 @@ public sealed partial class PlanRunnerTests
         PlanRecord plan = InterruptedWorkerPlan(out _);
         Store.Update(plan.Id, current => current with { Steps = current.Steps.Select(s => s with { Kind = "tests" }).ToArray() });
         FleetOptions options = OptionsWithNodes(new FleetNodeConfig("worker-a", "http://worker.example.test/v1", "m", "worker", "standard"));
-        var fake = Agent();
-        await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], [])),
+        var fake = FakeStepAgent.Replying();
+        await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(NothingToRecover),
             options, new FleetHealthMonitor(options, TestHttpClientFactory.Healthy()), () => TestsPassOutput).RunPlanAsync(plan.Id, default);
         Assert.NotEqual(StepStatus.Done, Store.Get(plan.Id)!.Steps[0].Status);
         Assert.Empty(fake.Calls);

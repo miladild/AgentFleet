@@ -17,7 +17,7 @@ public sealed partial class PlanRunnerTests
     public async Task Steps_run_in_order_each_on_its_own_tier_and_the_plan_finishes()
     {
         PlanRecord plan = ApprovedPlan(Step("first", tier: "light"), Step("second", tier: "heavy"));
-        FakeStepAgent agent = Agent("Did the thing.\n\n_— via worker1_");
+        FakeStepAgent agent = FakeStepAgent.Replying("Did the thing.\n\n_— via worker1_");
 
         await Runner(agent, Pass).RunPlanAsync(plan.Id, default);
 
@@ -32,7 +32,7 @@ public sealed partial class PlanRunnerTests
     public async Task Each_step_prompt_carries_only_that_step_the_marker_and_how_it_will_be_checked()
     {
         PlanRecord plan = ApprovedPlan(Step("alpha", verify: "dotnet build"), Step("beta", verify: "dotnet test"));
-        FakeStepAgent agent = Agent("ok");
+        FakeStepAgent agent = FakeStepAgent.Replying("ok");
 
         await Runner(agent, Pass).RunPlanAsync(plan.Id, default);
 
@@ -53,7 +53,7 @@ public sealed partial class PlanRunnerTests
     {
         PlanRecord plan = ApprovedPlan(Step("build it", tier: "standard"));
         int verifications = 0;
-        FakeStepAgent agent = Agent();
+        FakeStepAgent agent = FakeStepAgent.Replying();
 
         await Runner(agent, command => ++verifications < 3 ? Fail(command) : Pass(command)).RunPlanAsync(plan.Id, default);
 
@@ -100,7 +100,7 @@ public sealed partial class PlanRunnerTests
         Assert.Null(error);
         Assert.Equal("worker-b", routed!.Steps[0].Machine);
         plan = Store.Approve(plan.Id, autoRetries: 0)!;
-        FakeStepAgent agent = Agent();
+        FakeStepAgent agent = FakeStepAgent.Replying();
 
         await Runner(agent, Pass).RunPlanAsync(plan.Id, default);
 
@@ -133,7 +133,7 @@ public sealed partial class PlanRunnerTests
     public async Task A_blocked_failed_step_can_be_routed_before_retry_but_a_running_or_waiting_step_cannot()
     {
         PlanRecord plan = ApprovedPlan(Step("fails"), Step("waits"));
-        await Runner(Agent(), Fail).RunPlanAsync(plan.Id, default);
+        await Runner(FakeStepAgent.Replying(), Fail).RunPlanAsync(plan.Id, default);
 
         PlanRecord? routed = Store.SelectMachine(plan.Id, 1, "worker-a", out string? failedError);
         Assert.Null(failedError);
@@ -174,7 +174,7 @@ public sealed partial class PlanRunnerTests
     public async Task A_step_that_never_passes_blocks_the_plan_and_leaves_later_steps_untouched()
     {
         PlanRecord plan = ApprovedPlan(Step("hard one"), Step("never reached"));
-        FakeStepAgent agent = Agent();
+        FakeStepAgent agent = FakeStepAgent.Replying();
 
         await Runner(agent, Fail).RunPlanAsync(plan.Id, default);
 
@@ -239,7 +239,7 @@ public sealed partial class PlanRunnerTests
         Assert.Null(selectionError);
         plan = Store.Approve(plan.Id, autoRetries: 0)!;
 
-        await Runner(Agent(), Pass, fleetOptions: options).RunPlanAsync(plan.Id, default);
+        await Runner(FakeStepAgent.Replying(), Pass, fleetOptions: options).RunPlanAsync(plan.Id, default);
 
         PlanRunEvent round = Assert.Single(Store.Get(plan.Id)!.Events!, runEvent => runEvent.Kind == RunEventKind.RoundClassified);
         Assert.Equal("model-example:latest", round.Model);

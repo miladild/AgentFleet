@@ -43,8 +43,8 @@ public sealed partial class PlanRunnerTests
     public async Task An_unsafe_step_whose_logged_round_made_no_changing_call_is_replayed_when_no_file_changed()
     {
         PlanRecord plan = UnsafeInterruptedWorker(logged: true);
-        var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
-        FakeStepAgent agent = Agent();
+        var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
+        FakeStepAgent agent = FakeStepAgent.Replying();
 
         await Runner(agent, Pass, workerWorkspaces: workspaces).RunPlanAsync(plan.Id, default);
 
@@ -59,7 +59,7 @@ public sealed partial class PlanRunnerTests
     {
         PlanRecord plan = UnsafeInterruptedWorker(logged: true);
         var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis(["a.cs"], ["a.cs"], []));
-        FakeStepAgent agent = Agent();
+        FakeStepAgent agent = FakeStepAgent.Replying();
 
         await Runner(agent, Fail, workerWorkspaces: workspaces).RunPlanAsync(plan.Id, default);
 
@@ -73,8 +73,8 @@ public sealed partial class PlanRunnerTests
     public async Task An_unsafe_step_whose_round_is_not_in_the_run_log_stays_blocked()
     {
         PlanRecord plan = UnsafeInterruptedWorker(logged: false);
-        var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
-        FakeStepAgent agent = Agent();
+        var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
+        FakeStepAgent agent = FakeStepAgent.Replying();
 
         await Runner(agent, Pass, workerWorkspaces: workspaces).RunPlanAsync(plan.Id, default);
 
@@ -88,8 +88,8 @@ public sealed partial class PlanRunnerTests
     public async Task An_unsafe_step_whose_logged_round_made_a_changing_call_stays_blocked()
     {
         PlanRecord plan = UnsafeInterruptedWorker(logged: true, changingTool: "run_command");
-        var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
-        FakeStepAgent agent = Agent();
+        var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
+        FakeStepAgent agent = FakeStepAgent.Replying();
 
         await Runner(agent, Pass, workerWorkspaces: workspaces).RunPlanAsync(plan.Id, default);
 
@@ -106,7 +106,7 @@ public sealed partial class PlanRunnerTests
         plan = Store.SelectMachine(plan.Id, 1, "worker-a", out string? selectionError)!;
         Assert.Null(selectionError);
         plan = Store.Approve(plan.Id, autoRetries: 0)!;
-        var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+        var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
         var agent = new ScriptedAgent((activity, _) =>
         {
             activity.Record("read_file");
@@ -132,7 +132,7 @@ public sealed partial class PlanRunnerTests
         plan = Store.SelectMachine(plan.Id, 1, "worker-a", out string? selectionError)!;
         Assert.Null(selectionError);
         plan = Store.Approve(plan.Id, autoRetries: 0)!;
-        var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+        var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
         var agent = new ScriptedAgent((activity, _) =>
         {
             activity.Record("run_command", "node --test --test-force-exit test/a.test.ts " + new string('x', 400));

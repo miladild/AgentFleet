@@ -45,7 +45,7 @@ public sealed partial class PlanRunnerTests
         try
         {
             var setup = DisputePlan(project, StepWithItsOwnTest());
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
             var budget = new RulingBudget(2, _ => throw new InvalidOperationException("the ruler is down"));
             var fake = WritesItsOwnTest(project, budget);
             int checks = 0;
@@ -84,7 +84,7 @@ public sealed partial class PlanRunnerTests
         {
             var setup = DisputePlan(project, StepWithItsOwnTest());
             setup.Health.MarkUnavailable("worker-b", "unreachable");
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
             var budget = new RulingBudget(1, _ => new StepAgentReply(TestWrongRuling, 0, false));
             var fake = WritesItsOwnTest(project, budget);
             int checks = 0;

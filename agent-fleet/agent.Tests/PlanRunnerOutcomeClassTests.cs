@@ -6,8 +6,8 @@ public sealed partial class PlanRunnerTests
     public async Task A_worker_check_that_hits_the_time_limit_is_logged_as_a_time_limit_with_how_long_it_ran()
     {
         PlanRecord plan = InterruptedWorkerPlan(out _);
-        var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], [])) { WorkerAnswers = true };
-        var agent = Agent("I will make the check finish.");
+        var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover) { WorkerAnswers = true };
+        var agent = FakeStepAgent.Replying("I will make the check finish.");
         Exception timeout = new WorkerCommandTimeoutException("Operation has timed out.",
             new Renci.SshNet.Common.SshOperationTimeoutException("Operation has timed out."));
         int checks = 0;

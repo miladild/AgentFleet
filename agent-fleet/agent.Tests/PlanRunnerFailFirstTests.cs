@@ -105,7 +105,7 @@ public sealed partial class PlanRunnerTests
         try
         {
             var setup = WorkerPlan(project, CodeAndTestsStep());
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
             FakeStepAgent agent = WritesCodeAndTests(project);
 
             await WorkerRunner(agent, workspaces, setup.Options, setup.Health, FailFirstMode.Warn).RunPlanAsync(setup.Plan.Id, default);
@@ -131,7 +131,7 @@ public sealed partial class PlanRunnerTests
         try
         {
             var setup = WorkerPlan(project, CodeAndTestsStep());
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []))
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover)
             {
                 ScratchBehaviour = _ => Task.FromResult(new FailFirstCheckResult(0, "Exit code: 0", 0.2))
             };
@@ -158,7 +158,7 @@ public sealed partial class PlanRunnerTests
         {
             var setup = WorkerPlan(project, CodeAndTestsStep());
             int scratchChecks = 0;
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []))
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover)
             {
                 // The first check passes on the old code, the repaired one fails on it.
                 ScratchBehaviour = _ => Task.FromResult(++scratchChecks == 1
@@ -189,7 +189,7 @@ public sealed partial class PlanRunnerTests
         try
         {
             var setup = WorkerPlan(project, CodeOnlyStep());
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
 
             await WorkerRunner(WritesCodeOnly(project), workspaces, setup.Options, setup.Health, FailFirstMode.Enforce)
                 .RunPlanAsync(setup.Plan.Id, default);
@@ -214,7 +214,7 @@ public sealed partial class PlanRunnerTests
             // The step names only the test file: a step that also named a code file this model never wrote would be sent back for it.
             var setup = WorkerPlan(project, new PlanStepInput("Write the rate limit tests", "Limit requests per client",
                 ["tests/LimitTests.cs"], "dotnet test", "standard"));
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
 
             await WorkerRunner(WritesTestsOnly(project), workspaces, setup.Options, setup.Health, FailFirstMode.Enforce)
                 .RunPlanAsync(setup.Plan.Id, default);
@@ -238,7 +238,7 @@ public sealed partial class PlanRunnerTests
         try
         {
             var setup = WorkerPlan(project, CodeAndTestsStep());
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
 
             await WorkerRunner(WritesCodeAndTests(project), workspaces, setup.Options, setup.Health, FailFirstMode.Enforce)
                 .RunPlanAsync(setup.Plan.Id, default);
@@ -261,7 +261,7 @@ public sealed partial class PlanRunnerTests
         try
         {
             var setup = WorkerPlan(project, CodeAndTestsStep());
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []))
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover)
             {
                 ScratchBehaviour = _ => throw new InvalidOperationException("Synthetic scratch failure.")
             };
@@ -287,7 +287,7 @@ public sealed partial class PlanRunnerTests
         try
         {
             var setup = WorkerPlan(project, CodeAndTestsStep());
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []))
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover)
             {
                 ScratchBehaviour = _ => Task.FromResult(new FailFirstCheckResult(-1, "Timed out", 120, TimedOut: true))
             };
@@ -312,7 +312,7 @@ public sealed partial class PlanRunnerTests
         try
         {
             var setup = WorkerPlan(project, CodeAndTestsStep());
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []))
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover)
             {
                 ScratchBehaviour = _ => throw new WorkerCommandTimeoutException("Synthetic timeout.", new TimeoutException())
             };
@@ -337,7 +337,7 @@ public sealed partial class PlanRunnerTests
         try
         {
             var setup = WorkerPlan(project, CodeAndTestsStep());
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
 
             await WorkerRunner(WritesCodeAndTests(project), workspaces, setup.Options, setup.Health, FailFirstMode.Off)
                 .RunPlanAsync(setup.Plan.Id, default);
@@ -362,7 +362,7 @@ public sealed partial class PlanRunnerTests
         {
             var setup = WorkerPlan(project, CodeAndTestsStep(), new PlanStepInput("Whole project check", "Check the whole project",
                 ["src/limit.cs"], "dotnet test", "standard"));
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
 
             await WorkerRunner(WritesCodeAndTests(project), workspaces, setup.Options, setup.Health, FailFirstMode.Enforce)
                 .RunPlanAsync(setup.Plan.Id, default);
@@ -386,7 +386,7 @@ public sealed partial class PlanRunnerTests
         try
         {
             var setup = WorkerPlan(project, CodeAndTestsStep());
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
             FakeStepAgent agent = WritesCodeAndTests(project);
             int checks = 0;
 
@@ -415,7 +415,7 @@ public sealed partial class PlanRunnerTests
         {
             var setup = WorkerPlan(project, CodeAndTestsStep());
             int scratchChecks = 0;
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []))
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover)
             {
                 ScratchBehaviour = _ => Task.FromResult(++scratchChecks == 1
                     ? new FailFirstCheckResult(0, "Exit code: 0", 0.2)

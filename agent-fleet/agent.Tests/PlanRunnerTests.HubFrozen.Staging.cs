@@ -19,7 +19,7 @@ public sealed partial class PlanRunnerTests
             string hash = Sha256Hex(AcceptedTestText);
             if (stored) Store.SaveFrozenContent(setup.Plan.Id, Encoding.UTF8.GetBytes(AcceptedTestText));
             Store.AddFrozenTests(setup.Plan.Id, new PlanFrozenTestSet(0, "dotnet test", [new PlanFrozenTestFile("tests/LimitTests.cs", hash)]));
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
             string? seenAtStage = null;
             var probe = new StagingProbe(workspaces, () => seenAtStage ??= File.ReadAllText(test));
             var fake = CappedAgent(_ => Task.FromResult("Done."));

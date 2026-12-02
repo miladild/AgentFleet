@@ -8,8 +8,8 @@ public sealed partial class PlanRunnerTests
     public async Task A_worker_check_timeout_with_a_live_session_is_a_failed_check(bool wrapTimeout)
     {
         PlanRecord plan = InterruptedWorkerPlan(out _);
-        var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], [])) { WorkerAnswers = true };
-        var agent = Agent("I will make the check finish.");
+        var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover) { WorkerAnswers = true };
+        var agent = FakeStepAgent.Replying("I will make the check finish.");
         Exception timeout = new WorkerCommandTimeoutException("Operation has timed out.",
             new Renci.SshNet.Common.SshOperationTimeoutException("Operation has timed out."));
         if (wrapTimeout) timeout = new InvalidOperationException("wrapped timeout", timeout);
@@ -39,8 +39,8 @@ public sealed partial class PlanRunnerTests
     public async Task A_worker_check_timeout_with_a_dead_session_remains_an_environment_park()
     {
         PlanRecord plan = InterruptedWorkerPlan(out _);
-        var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], [])) { WorkerAnswers = false };
-        FakeStepAgent agent = Agent();
+        var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover) { WorkerAnswers = false };
+        FakeStepAgent agent = FakeStepAgent.Replying();
 
         var delays = new List<TimeSpan>();
         await Runner(agent, _ => throw new WorkerCommandTimeoutException("Operation has timed out.",
@@ -65,10 +65,10 @@ public sealed partial class PlanRunnerTests
     public async Task A_worker_transport_failure_during_a_check_reconnects_and_retries_the_check()
     {
         var setup = NewWorkerSyncPlan();
-        var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
+        var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
         await RunThenDeleteProjectAsync(setup.Project, async () =>
         {
-            FakeStepAgent agent = Agent();
+            FakeStepAgent agent = FakeStepAgent.Replying();
             int checks = 0;
             string Verify(string command)
             {
@@ -95,7 +95,7 @@ public sealed partial class PlanRunnerTests
         await RunThenDeleteProjectAsync(setup.Project, async () =>
         {
             var reachedLongPause = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []))
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover)
             {
                 SyncFailure = new Renci.SshNet.Common.SshConnectionException("Client not connected."),
                 SyncFailures = 3
@@ -112,7 +112,7 @@ public sealed partial class PlanRunnerTests
                 return Task.CompletedTask;
             }
 
-            var runner = Runner(Agent(), Pass, delayAsync: Delay, workerWorkspaces: workspaces,
+            var runner = Runner(FakeStepAgent.Replying(), Pass, delayAsync: Delay, workerWorkspaces: workspaces,
                 fleetOptions: setup.Options, healthMonitor: setup.Health);
             Task running = runner.RunPlanAsync(setup.Plan.Id, default);
             await reachedLongPause.Task.WaitAsync(TimeSpan.FromSeconds(3));
@@ -131,8 +131,8 @@ public sealed partial class PlanRunnerTests
     public async Task A_plain_ssh_timeout_with_a_live_worker_remains_an_environment_park()
     {
         PlanRecord plan = InterruptedWorkerPlan(out _);
-        var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], [])) { WorkerAnswers = true };
-        FakeStepAgent agent = Agent();
+        var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover) { WorkerAnswers = true };
+        FakeStepAgent agent = FakeStepAgent.Replying();
 
         await Runner(agent, _ => throw new Renci.SshNet.Common.SshOperationTimeoutException("Operation has timed out."),
             workerWorkspaces: workspaces).RunPlanAsync(plan.Id, default);

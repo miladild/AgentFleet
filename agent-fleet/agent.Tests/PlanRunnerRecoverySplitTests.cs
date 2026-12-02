@@ -22,8 +22,8 @@ public sealed partial class PlanRunnerTests
     {
         PlanRecord plan = InterruptedWorkerPlan(out _);
         Store.Update(plan.Id, current => current with { Steps = current.Steps.Select(step => step with { Kind = "tests" }).ToList() });
-        var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []));
-        FakeStepAgent agent = Agent();
+        var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
+        FakeStepAgent agent = FakeStepAgent.Replying();
 
         await TestFirstRunner(agent, workspaces).RunPlanAsync(plan.Id, default);
 
@@ -40,7 +40,7 @@ public sealed partial class PlanRunnerTests
         PlanRecord plan = InterruptedWorkerPlan(out _);
         Store.DeleteWorkerBaseline(plan.Id, 1, 1);
         var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis(["a.cs"], ["a.cs"], []));
-        FakeStepAgent agent = Agent();
+        FakeStepAgent agent = FakeStepAgent.Replying();
 
         await Runner(agent, Pass, workerWorkspaces: workspaces).RunPlanAsync(plan.Id, default);
 
@@ -55,7 +55,7 @@ public sealed partial class PlanRunnerTests
     public async Task An_interrupted_worker_whose_resume_throws_is_blocked_with_its_workspace_preserved()
     {
         PlanRecord plan = InterruptedWorkerPlan(out _);
-        FakeStepAgent agent = Agent();
+        FakeStepAgent agent = FakeStepAgent.Replying();
 
         await Runner(agent, Pass, workerWorkspaces: new ResumeFailsManager()).RunPlanAsync(plan.Id, default);
 
@@ -72,7 +72,7 @@ public sealed partial class PlanRunnerTests
     {
         PlanRecord plan = InterruptedWorkerPlan(out _);
         var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis(["a.cs"], ["a.cs"], []));
-        FakeStepAgent agent = Agent();
+        FakeStepAgent agent = FakeStepAgent.Replying();
         int checks = 0;
 
         await Runner(agent, command => command == "dotnet build" && checks++ == 0 ? Fail(command) : Pass(command), workerWorkspaces: workspaces)
@@ -90,7 +90,7 @@ public sealed partial class PlanRunnerTests
     {
         PlanRecord plan = InterruptedWorkerPlan(out _);
         var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis(["a.cs"], ["a.cs"], []));
-        FakeStepAgent agent = Agent();
+        FakeStepAgent agent = FakeStepAgent.Replying();
 
         await Runner(agent, command => command == "dotnet build"
                 ? "Exit code: 1\n--- stdout ---\nNo compatible .NET SDK was found."
@@ -114,7 +114,7 @@ public sealed partial class PlanRunnerTests
             SyncFailure = new InvalidOperationException("Synthetic sync failure."),
             SyncFailures = 1
         };
-        FakeStepAgent agent = Agent();
+        FakeStepAgent agent = FakeStepAgent.Replying();
 
         await Runner(agent, Pass, workerWorkspaces: workspaces).RunPlanAsync(plan.Id, default);
 

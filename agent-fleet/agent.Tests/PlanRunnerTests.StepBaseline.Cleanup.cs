@@ -114,7 +114,7 @@ public sealed partial class PlanRunnerTests
             Directory.CreateDirectory(BaselineFolder(plan.Id, 1));
             File.WriteAllText(Path.Combine(BaselineFolder(plan.Id, 1), "baseline.json"), "{}");
 
-            Runner(Agent(), Pass).SkipStep(plan.Id, 1);
+            Runner(FakeStepAgent.Replying(), Pass).SkipStep(plan.Id, 1);
 
             Assert.Equal(StepStatus.Done, Store.Get(plan.Id)!.Steps[0].Status);
             Assert.False(Directory.Exists(BaselineFolder(plan.Id, 1)));

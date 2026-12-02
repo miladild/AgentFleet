@@ -25,13 +25,13 @@ public sealed partial class PlanRunnerTests
         var setup = NewWorkerSyncPlan();
         await RunThenDeleteProjectAsync(setup.Project, async () =>
         {
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []))
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover)
             {
                 SyncFailure = new Renci.SshNet.Common.SshConnectionException("Connection lost."),
                 SyncFailures = 1
             };
 
-            await Runner(Agent(), Pass, workerWorkspaces: workspaces, fleetOptions: setup.Options, healthMonitor: setup.Health)
+            await Runner(FakeStepAgent.Replying(), Pass, workerWorkspaces: workspaces, fleetOptions: setup.Options, healthMonitor: setup.Health)
                 .RunPlanAsync(setup.Plan.Id, default);
 
             PlanRecord after = Store.Get(setup.Plan.Id)!;
@@ -67,13 +67,13 @@ public sealed partial class PlanRunnerTests
         await RunThenDeleteProjectAsync(setup.Project, async () =>
         {
             var delays = new List<TimeSpan>();
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []))
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover)
             {
                 SyncFailure = new Renci.SshNet.Common.SshConnectionException("Connection lost."),
                 SyncFailures = 8
             };
 
-            await Runner(Agent(), Pass, delayAsync: (delay, _) => { delays.Add(delay); return Task.CompletedTask; },
+            await Runner(FakeStepAgent.Replying(), Pass, delayAsync: (delay, _) => { delays.Add(delay); return Task.CompletedTask; },
                     workerWorkspaces: workspaces, fleetOptions: setup.Options, healthMonitor: setup.Health)
                 .RunPlanAsync(setup.Plan.Id, default);
 
@@ -98,13 +98,13 @@ public sealed partial class PlanRunnerTests
         await RunThenDeleteProjectAsync(setup.Project, async () =>
         {
             var delays = new List<TimeSpan>();
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []))
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover)
             {
                 SyncFailure = new InvalidOperationException("Synthetic sync failure."),
                 SyncFailures = 1
             };
 
-            await Runner(Agent(), Pass, delayAsync: (delay, _) => { delays.Add(delay); return Task.CompletedTask; },
+            await Runner(FakeStepAgent.Replying(), Pass, delayAsync: (delay, _) => { delays.Add(delay); return Task.CompletedTask; },
                     workerWorkspaces: workspaces, fleetOptions: setup.Options, healthMonitor: setup.Health)
                 .RunPlanAsync(setup.Plan.Id, default);
 

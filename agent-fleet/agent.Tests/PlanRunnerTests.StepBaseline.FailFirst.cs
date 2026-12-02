@@ -11,7 +11,7 @@ public sealed partial class PlanRunnerTests
         try
         {
             var setup = WorkerPlan(project, CodeAndTestsStep() with { RetrySafe = true });
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []))
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover)
             {
                 ScratchBehaviour = call => Task.FromResult(OldCodeInOverlay(call)
                     ? new FailFirstCheckResult(1, "Exit code: 1", 0.1)
@@ -59,7 +59,7 @@ public sealed partial class PlanRunnerTests
         try
         {
             var setup = WorkerPlan(project, CodeAndTestsStep() with { RetrySafe = true });
-            var workspaces = new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], []))
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover)
             {
                 ScratchBehaviour = call => Task.FromResult(OldCodeInOverlay(call)
                     ? new FailFirstCheckResult(1, "Exit code: 1", 0.1)

@@ -39,7 +39,7 @@ public sealed class PlanRunnerWorkspaceLifetimeTests : PlanTestBase
         PlanRecord plan = WorkerPlan();
         var workspaces = new CountingWorkspaceManager();
 
-        await Runner(new FakeStepAgent((_, _, _) => Task.FromResult("Done.")), Pass, workspaces).RunPlanAsync(plan.Id, default);
+        await Runner(FakeStepAgent.Replying(), Pass, workspaces).RunPlanAsync(plan.Id, default);
 
         Assert.Equal(PlanStatus.Done, Store.Get(plan.Id)!.Status);
         AssertEverySessionDisposedOnceAndNeverUsedAfter(workspaces);
@@ -113,7 +113,7 @@ public sealed class PlanRunnerWorkspaceLifetimeTests : PlanTestBase
         PlanRecord plan = WorkerPlan();
         var workspaces = new CountingWorkspaceManager { SyncFailuresRemaining = 1 };
 
-        await Runner(Agent(), Pass, workspaces).RunPlanAsync(plan.Id, default);
+        await Runner(FakeStepAgent.Replying(), Pass, workspaces).RunPlanAsync(plan.Id, default);
 
         AssertEverySessionDisposedOnceAndNeverUsedAfter(workspaces);
     }
@@ -136,7 +136,6 @@ public sealed class PlanRunnerWorkspaceLifetimeTests : PlanTestBase
         AssertEverySessionDisposedOnceAndNeverUsedAfter(workspaces);
     }
 
-    private static FakeStepAgent Agent() => new((_, _, _) => Task.FromResult("Done."));
 
     // Hands out a counting session for each staging. Its fake sync can fail once to exercise the sync-failure path.
     private sealed class CountingWorkspaceManager : IWorkerWorkspaceManager
