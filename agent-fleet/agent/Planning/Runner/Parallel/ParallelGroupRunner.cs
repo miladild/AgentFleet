@@ -1,8 +1,10 @@
 namespace AgentFleet;
 
-// Steps of one parallel group: whether they can run side by side, and running them. The pure rules are in Domain/ParallelGroupRules.cs,
-// the checks that read the project folder and the fleet settings are in ParallelGroupEnvironment.cs, and the run of one group is in
-// ParallelGroupRunner.Run.cs.
+/// <summary>
+/// Steps of one parallel group: whether they can run side by side, and running them. The pure rules are in Domain/ParallelGroupRules.cs,
+/// the checks that read the project folder and the fleet settings are in ParallelGroupEnvironment.cs, and the run of one group is in
+/// ParallelGroupRunner.Run.cs.
+/// </summary>
 internal sealed partial class ParallelGroupRunner
 {
     private readonly FleetPlanStore _store;
@@ -90,6 +92,10 @@ internal sealed partial class ParallelGroupRunner
     /// </summary>
     internal static readonly TimeSpan ShortRestWait = TimeSpan.FromSeconds(75);
 
+    /// <summary>
+    /// Polls the nodes of a tier until one is ready. It gives up when the failures are not a short rest, or when the wait has run
+    /// out. Returns whether a node became ready.
+    /// </summary>
     internal static async Task<bool> WaitOutShortRestAsync(
         Func<bool, Task<NodeHealthSnapshot[]>> check,
         TimeSpan wait,
@@ -117,8 +123,13 @@ internal sealed partial class ParallelGroupRunner
     /// <summary>What the plan runner does next after a try: run the step on its own, pick the ready steps again, or end the run.</summary>
     internal enum ParallelTurn
     {
+        /// <summary>Run the step on its own, one at a time.</summary>
         RunOneStep,
+
+        /// <summary>Pick the ready steps again: the group had no pending step left, or it ran through without a harder stop.</summary>
         PickAgain,
+
+        /// <summary>End the run, because a harder stop was recorded.</summary>
         EndRun
     }
 

@@ -1,7 +1,9 @@
 namespace AgentFleet;
 
-// One model attempt: the conversation, its edit check and the check that follows. The attempt's state and phases are in
-// ModelAttemptRunner.AttemptRun*.cs; this class holds the collaborators they use and runs one attempt.
+/// <summary>
+/// One model attempt: the conversation, its edit check and the check that follows. The attempt's state and phases are in
+/// ModelAttemptRunner.AttemptRun*.cs; this class holds the collaborators they use and runs one attempt.
+/// </summary>
 internal sealed partial class ModelAttemptRunner
 {
     // The tools that only read. Any other tool call, however small, counts as one that may have changed something.

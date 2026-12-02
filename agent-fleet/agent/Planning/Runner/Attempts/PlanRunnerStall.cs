@@ -11,6 +11,7 @@ internal sealed class ModelStallWatch(TimeSpan limit, TimeSpan grace)
 {
     private long _lastProgress = Stopwatch.GetTimestamp();
 
+    /// <summary>Records that the model call made progress, which starts its silence count again.</summary>
     public void Progress() => Interlocked.Exchange(ref _lastProgress, Stopwatch.GetTimestamp());
 
     /// <summary>
@@ -57,5 +58,6 @@ internal sealed class ModelStallWatch(TimeSpan limit, TimeSpan grace)
 /// <summary>A model call that stayed silent for the whole stall limit and was left behind.</summary>
 internal sealed class ModelStalledException(TimeSpan limit) : Exception("The model call stopped answering.")
 {
+    /// <summary>The silence limit that the call stayed quiet for, as the stall watch was given it.</summary>
     public TimeSpan Limit { get; } = limit;
 }

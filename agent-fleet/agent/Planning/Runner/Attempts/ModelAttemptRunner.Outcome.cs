@@ -1,6 +1,8 @@
 namespace AgentFleet;
 
-// What is written down when a model attempt starts and ends, and the result of one that failed.
+/// <summary>
+/// What is written down when a model attempt starts and ends, and the result of one that failed.
+/// </summary>
 internal sealed partial class ModelAttemptRunner
 {
     /// <summary>The run-log kind of the line that says, for one round, how long the model spent reading the prompt and writing the answer.</summary>
@@ -53,8 +55,8 @@ internal sealed partial class ModelAttemptRunner
             // Whatever the model managed to change is still worth checking below.
             _logger.LogWarning("Plan {PlanId} step {StepId} attempt {Attempt} timed out.", _plan.Id, _step.Id, _attempt);
             // The attempt's own timer did not fire: one model call got no reply within the network timeout (a worker that
-            // makes 11 tokens a second is silent for minutes while it writes a file). It used to be reported as "ran out of
-            // time after 20 minutes" although it had run for 12 and 9, and answered with the hint about a hung command.
+            // makes 11 tokens a second is silent for minutes while it writes a file). The message names that cause, and not the
+            // attempt's time limit, so a call that went silent is not reported as one that ran out of time.
             string failure = !attemptCancelled
                 ? $"A model call got no reply within {MachineAssignment.Duration(_services.Fleet?.NetworkTimeout ?? TimeSpan.FromMinutes(15))}: what it was writing was too long to finish, and is lost."
                 : _limit is null

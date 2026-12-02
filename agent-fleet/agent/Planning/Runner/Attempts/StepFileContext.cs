@@ -2,18 +2,23 @@ using System.Text;
 
 namespace AgentFleet;
 
-// The project files a step names, as the model is shown them: the text of each file the step may read, cut to the per-file and
-// total limits, with a note on the named files that were left out. Nothing is written to the project.
+/// <summary>
+/// The project files a step names, as the model is shown them: the text of each file the step may read, cut to the per-file and
+/// total limits, with a note on the named files that were left out. Nothing is written to the project.
+/// </summary>
 internal static class StepFileContext
 {
     private const int MaxStepContextFiles = 8;
 
     private const int MaxStepContextBytesPerFile = 32 * 1024;
 
+    /// <summary>The most characters of step file context that one message carries.</summary>
     internal const int MaxStepContextCharacters = 48_000;
 
-    // The text shown for the files of a step, or a note in its place when the project folder cannot be used. A file that cannot be
-    // shown is left out and counted in a note at the end. Cancellation is thrown, not counted.
+    /// <summary>
+    /// The text shown for the files of a step, or a note in its place when the project folder cannot be used. A file that cannot be
+    /// shown is left out and counted in a note at the end. Cancellation is thrown, not counted.
+    /// </summary>
     internal static async Task<string> LoadAsync(PlanRecord plan, PlanStep step, int maxCharacters, CancellationToken cancellationToken)
     {
         if (step.Files.Count == 0)

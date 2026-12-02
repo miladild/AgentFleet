@@ -1,5 +1,9 @@
 namespace AgentFleet;
 
+/// <summary>
+/// The reconcile part of the interrupted-step recovery: it compares a worker's files with the baseline staged before the stop,
+/// and decides what can carry on.
+/// </summary>
 internal sealed partial class InterruptedStepRecovery
 {
     private async Task<string?> ReconcileInterruptedWorkspaceAsync(PlanRecord plan, PlanStep step, CancellationToken cancellationToken)

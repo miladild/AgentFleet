@@ -1,9 +1,11 @@
 namespace AgentFleet;
 
-// The state of one model attempt, and its phases in the order they run. The try / catch / finally is in ExecuteAsync. The work
-// and staging phases are in ModelAttemptRunner.AttemptRun.Work.cs, the model call and its ambient scopes in
-// ModelAttemptRunner.AttemptRun.Model.cs, the steps around the call in ModelAttemptRunner.Steps.cs, the outcomes in
-// ModelAttemptRunner.Outcome.cs and the publish of the work in ModelAttemptRunner.Publish.cs.
+/// <summary>
+/// The state of one model attempt, and its phases in the order they run. The try / catch / finally is in ExecuteAsync. The work
+/// and staging phases are in ModelAttemptRunner.AttemptRun.Work.cs, the model call and its ambient scopes in
+/// ModelAttemptRunner.AttemptRun.Model.cs, the steps around the call in ModelAttemptRunner.Steps.cs, the outcomes in
+/// ModelAttemptRunner.Outcome.cs and the publish of the work in ModelAttemptRunner.Publish.cs.
+/// </summary>
 internal sealed partial class ModelAttemptRunner
 {
     /// <summary>What the attempts use beyond the plan runner's core. The attempt runner builds it once and hands it to every attempt.</summary>

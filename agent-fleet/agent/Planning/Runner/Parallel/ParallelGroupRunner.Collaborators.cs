@@ -1,7 +1,9 @@
 namespace AgentFleet;
 
-// The collaborators the parallel-group runner is built from, grouped by what they do together. The plan runner passes each group
-// as one record, so the runner's constructor stays short.
+/// <summary>
+/// The collaborators the parallel-group runner is built from, grouped by what they do together. The plan runner passes each group
+/// as one record, so the runner's constructor stays short.
+/// </summary>
 internal sealed partial class ParallelGroupRunner
 {
     /// <summary>The runners one step of a group goes through: the step runner for checks and rounds, the attempt runner for model calls.</summary>

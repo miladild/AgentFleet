@@ -2,10 +2,13 @@ using System.Text.RegularExpressions;
 
 namespace AgentFleet;
 
-// Reads the output of a failed check for a problem with the worker's setup (a missing tool or SDK, or a workspace that
-// cannot run the step), as opposed to a problem with the step's own code.
+/// <summary>
+/// Reads the output of a failed check for a problem with the worker's setup (a missing tool or SDK, or a workspace that
+/// cannot run the step), as opposed to a problem with the step's own code.
+/// </summary>
 internal static class EnvironmentProblems
 {
+    /// <summary>The reason the output points at a problem with the worker's setup, or null when it points at the step's own code.</summary>
     internal static string? BlockReason(string output)
     {
         if (output.StartsWith("Blocked by unattended plan policy:", StringComparison.OrdinalIgnoreCase))
@@ -39,6 +42,7 @@ internal static class EnvironmentProblems
         return null;
     }
 
+    /// <summary>Whether a reason from BlockReason is about a missing toolchain: the .NET SDK, or a program that is not on the worker's PATH.</summary>
     internal static bool IsToolchainIssue(string reason) =>
         reason.StartsWith("the required .NET SDK", StringComparison.OrdinalIgnoreCase) ||
         reason.StartsWith("the required ", StringComparison.OrdinalIgnoreCase) &&

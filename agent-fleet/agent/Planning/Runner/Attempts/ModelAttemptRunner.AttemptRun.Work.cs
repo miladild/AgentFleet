@@ -1,6 +1,8 @@
 namespace AgentFleet;
 
-// The work and staging phases of one model attempt (see ModelAttemptRunner.AttemptRun.cs for the order).
+/// <summary>
+/// The work and staging phases of one model attempt. The order they run in is set out in ModelAttemptRunner.AttemptRun.cs.
+/// </summary>
 internal sealed partial class ModelAttemptRunner
 {
     private sealed partial class AttemptRun

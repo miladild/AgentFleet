@@ -1,14 +1,16 @@
 namespace AgentFleet;
 
-// The parts of the side-by-side check that read the project folder and the fleet settings. The rules that need only the plan
-// and its steps are in ParallelGroupRules (Planning/Domain).
+/// <summary>
+/// The parts of the side-by-side check that read the project folder and the fleet settings. The rules that need only the plan
+/// and its steps are in ParallelGroupRules (Planning/Domain).
+/// </summary>
 internal static class ParallelGroupEnvironment
 {
-    // The machines of a tier that may take a step: a vision machine is never chosen for one.
+    /// <summary>The machines of a tier that may take a step. A vision machine is never chosen for one.</summary>
     public static FleetNodeDefinition[] TierCandidates(FleetOptions fleet, string tier) =>
         fleet.Nodes.Where(node => !node.Vision && node.Tier == tier).ToArray();
 
-    // The reason the steps cannot be checked for independence (the file they name, or the folder they name), or null when they do not overlap.
+    /// <summary>The reason the steps cannot be checked for independence (the file they name, or the folder they name), or null when they do not overlap.</summary>
     public static string? FileOverlapReason(PlanRecord plan, IReadOnlyList<PlanStep> steps)
     {
         if (string.IsNullOrWhiteSpace(plan.WorkingDirectory) || !Directory.Exists(plan.WorkingDirectory))

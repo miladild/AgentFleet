@@ -6,8 +6,10 @@ namespace AgentFleet;
 /// <summary>Runs one focused piece of work with a model of the requested tier.</summary>
 internal interface IStepAgent
 {
+    /// <summary>Runs one message as a fresh conversation and returns the model's reply.</summary>
     Task<StepAgentReply> RunStepAsync(string prompt, string tier, CancellationToken cancellationToken);
 
+    /// <summary>Runs one message as a fresh conversation on the named machine. Doubles that have no machines ignore it.</summary>
     Task<StepAgentReply> RunStepAsync(string prompt, string tier, string? machine, CancellationToken cancellationToken) =>
         RunStepAsync(prompt, tier, cancellationToken);
 
@@ -37,6 +39,7 @@ internal interface IStepSession
     /// </summary>
     bool HasHistory { get; }
 
+    /// <summary>Sets the prompt data that the next message is built from. Doubles ignore it.</summary>
     void ConfigurePrompt(PlanStepPromptData? data) { }
 
     /// <summary>Whether the next message may offer dispute_test (an ordinary step while frozen tests are in play). Off by default.</summary>
@@ -54,12 +57,14 @@ internal interface IStepSession
     /// </summary>
     void CapAnswer(int? maxOutputTokens) { }
 
+    /// <summary>Sends one message in this conversation, on the given tier and machine, and returns the reply.</summary>
     Task<StepAgentReply> SendAsync(string message, string tier, string? machine, CancellationToken cancellationToken);
 }
 
 /// <summary>A tool the model called during a turn, with its arguments as text.</summary>
 internal sealed record AgentToolCall(string Name, IReadOnlyDictionary<string, string?> Arguments);
 
+/// <summary>The model's reply to one message: its text, how many tool calls it made, whether one of them was an edit, and its loop-guard notes.</summary>
 internal sealed record StepAgentReply(string Text, int ToolCalls, bool EditToolCalled, IReadOnlyList<AgentToolCall>? Calls = null, int LoopGuardNotes = 0);
 
 /// <summary>
@@ -69,20 +74,28 @@ internal sealed record StepAgentReply(string Text, int ToolCalls, bool EditToolC
 /// </summary>
 internal sealed class FleetStepAgent(AIAgent agent) : IStepAgent
 {
+    /// <summary>The message sent once more when a turn ended with no change and no tool call, asking the model to finish the step now.</summary>
     internal const string Nudge =
         "Your last turn only inspected files or gave no usable result. Finish this step now: make the change it asks for with your tools. The fleet runs the approved check afterwards, and a step that names files to change is not done until the work has changed at least one of them. " + PlanStepPromptProvider.ActFirst;
 
+    /// <summary>Runs one message as a fresh conversation, with no machine chosen.</summary>
     public Task<StepAgentReply> RunStepAsync(string prompt, string tier, CancellationToken cancellationToken) =>
         RunStepAsync(prompt, tier, null, cancellationToken);
 
+    /// <summary>Runs one message as a fresh conversation on the named machine.</summary>
     public Task<StepAgentReply> RunStepAsync(string prompt, string tier, string? machine, CancellationToken cancellationToken) =>
         OpenSession().SendAsync(prompt, tier, machine, cancellationToken);
 
+    /// <summary>Opens a conversation that has no role.</summary>
     public IStepSession OpenSession() => new FleetStepSession(agent);
 
+    /// <summary>Opens a conversation for the given role, such as the check audit, or an ordinary step when the role is null.</summary>
     public IStepSession OpenSession(string? role) => new FleetStepSession(agent, role);
 }
 
+/// <summary>
+/// One conversation with a model: its agent session, the prompt data and offers for the next message, and the reply each message gets.
+/// </summary>
 internal sealed class FleetStepSession(AIAgent agent, string? role = null) : IStepSession
 {
     private readonly AIAgent _agent = agent.AsBuilder().UseAIContextProviders(
@@ -91,24 +104,34 @@ internal sealed class FleetStepSession(AIAgent agent, string? role = null) : ISt
     private PlanStepPromptData? _promptData;
     private bool _offerDispute;
 
+    /// <summary>Sets the prompt data that the next message is sent with.</summary>
     public void ConfigurePrompt(PlanStepPromptData? data) => _promptData = data;
 
+    /// <summary>Sets whether the next message offers dispute_test.</summary>
     public void OfferDispute(bool offered) => _offerDispute = offered;
 
     private bool _offerWebLookup;
 
+    /// <summary>Sets whether the next message offers the web lookup tools.</summary>
     public void OfferWebLookup(bool offered) => _offerWebLookup = offered;
 
     private StepToolActivity? _activity;
 
+    /// <summary>Sets where the next message's tool calls are counted.</summary>
     public void TrackActivity(StepToolActivity activity) => _activity = activity;
 
     private int? _answerCap;
 
+    /// <summary>Caps the answer of the next message only, in tokens. Null leaves the answer to the node.</summary>
     public void CapAnswer(int? maxOutputTokens) => _answerCap = maxOutputTokens;
 
+    /// <summary>True once a message in this conversation has been answered.</summary>
     public bool HasHistory { get; private set; }
 
+    /// <summary>
+    /// Sends one message in this conversation and returns the reply. A turn that ends with no tool call, or only reads, is sent
+    /// a nudge once more for an ordinary step or a tests writer.
+    /// </summary>
     public async Task<StepAgentReply> SendAsync(string message, string tier, string? machine, CancellationToken cancellationToken)
     {
         PlanStepPromptData? data = _promptData;
@@ -171,6 +194,7 @@ internal sealed class FleetStepSession(AIAgent agent, string? role = null) : ISt
     private static FunctionCallContent[] CallsIn(AgentResponse response) =>
         response.Messages.SelectMany(reply => reply.Contents).OfType<FunctionCallContent>().ToArray();
 
+    /// <summary>The number of tool results in a turn that the tool loop guard answered, counted from the result text.</summary>
     internal static int CountLoopGuardNotes(IEnumerable<ChatMessage> messages) => messages
         .SelectMany(message => message.Contents.OfType<FunctionResultContent>())
         .Count(result => result.Result?.ToString()?.Contains(ToolLoopGuard.Marker, StringComparison.Ordinal) == true);

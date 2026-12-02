@@ -1,5 +1,8 @@
 namespace AgentFleet;
 
+/// <summary>
+/// The analysis part of the interrupted-step recovery: it reads the run log to tell what an interrupted attempt did before it stopped.
+/// </summary>
 internal sealed partial class InterruptedStepRecovery
 {
     // The run log is the only record of an interrupted round's tool calls. The round is known to have made no changing call only
@@ -14,6 +17,7 @@ internal sealed partial class InterruptedStepRecovery
         return mark >= 0 && !events.Skip(mark + 1).Any(runEvent => runEvent.Kind == ToolCallLogKinds.ChangingToolEvent);
     }
 
+    /// <summary>Whether the step already has an attempt in the run log, so that a further attempt is a retry.</summary>
     internal bool HasPriorAttempt(string planId, int stepId) =>
         _store.Get(planId)?.Events?.Any(runEvent =>
             runEvent.StepId == stepId && (runEvent.Kind is RunEventKind.AttemptStarted or RunEventKind.AttemptEnded)) == true;

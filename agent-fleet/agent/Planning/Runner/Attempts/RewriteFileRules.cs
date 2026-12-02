@@ -9,10 +9,11 @@ namespace AgentFleet;
 /// </summary>
 internal static partial class RewriteFileRules
 {
+    /// <summary>The most files one whole-file rewrite may write in a single reply.</summary>
     internal const int MaxRewriteFiles = 8;
     private const long MaxRewriteFileBytes = 200_000;
 
-    // The full path of a file the step lists, or null when it is not a path inside the project.
+    /// <summary>The full path of a file the step lists, or null when it is not a path inside the project.</summary>
     internal static string? RewritePath(string root, string listed)
     {
         string normal = FileRewrite.Normalize(listed);
@@ -25,7 +26,7 @@ internal static partial class RewriteFileRules
         return LinkedPaths.HasLinkedPathComponent(Path.GetFullPath(root), full) ? null : full;
     }
 
-    // The most characters of files shown to read only.
+    /// <summary>The most characters of the files shown to a model that may only read them.</summary>
     internal const int MaxReadOnlyCharacters = 12_000;
 
     // A relative module specifier of a JavaScript or TypeScript import, export-from, require or dynamic import.
@@ -34,7 +35,7 @@ internal static partial class RewriteFileRules
 
     private static readonly string[] ModuleEndings = ["", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", "/index.ts", "/index.js"];
 
-    // The project files the given files import by a relative path, as project-relative paths, in the order they are named.
+    /// <summary>The project files that the given files import by a relative path, as project-relative paths, in the order they are named.</summary>
     internal static IEnumerable<string> Imported(string root, IReadOnlyList<RewriteFile> files)
     {
         string fullRoot = Path.GetFullPath(root);
@@ -62,7 +63,7 @@ internal static partial class RewriteFileRules
 
     private const int SameFileRounds = 3;
 
-    // The one file the last rounds of the rewrite rung changed, when they all changed only it and the check got no better.
+    /// <summary>The one file that the last rounds of the rewrite rung changed, when they all changed only it and the check got no better.</summary>
     internal static string? OnlyRewritten(IReadOnlyList<PlanRunEvent> events)
     {
         PlanRunEvent[] last = events.Where(runEvent => RepairLadder.IsVerdictRound(runEvent) && runEvent.Rung == RepairLadder.FreshRung)
@@ -76,6 +77,7 @@ internal static partial class RewriteFileRules
         return RepairLadder.Improved(RepairLadder.FailingCount(last[^1]), RepairLadder.FailingCount(last[0])) ? null : last[0].ChangedFiles![0];
     }
 
+    /// <summary>The text of a file for a rewrite, or null when there is no such file, it is over the size limit or it cannot be read.</summary>
     internal static string? ReadRewriteFile(string? full)
     {
         try

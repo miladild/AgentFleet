@@ -6,10 +6,13 @@ namespace AgentFleet;
 /// </summary>
 internal sealed class StepToolActivity
 {
+    /// <summary>The key under which the attempt's activity object is carried in a model call's properties.</summary>
     public const string Key = "fleet.runner.activity";
 
+    /// <summary>The number of tool calls the model has made in this attempt so far.</summary>
     public int ToolCalls { get; private set; }
 
+    /// <summary>Whether any tool call so far was an edit to a file.</summary>
     public bool EditToolCalled { get; private set; }
 
     /// <summary>How many model calls the round made, and the sum of what Ollama reported for them (see OllamaTimings).</summary>
@@ -18,6 +21,7 @@ internal sealed class StepToolActivity
     private OllamaCallTiming _total;
     private string? _doneReason;
 
+    /// <summary>Adds one model call's timings, as Ollama reported them, to the round's totals.</summary>
     public void RecordModelCall(OllamaCallTiming timing)
     {
         lock (this)
@@ -70,6 +74,7 @@ internal sealed class StepToolActivity
     /// <summary>Told of each web lookup a stuck step's model makes, with its query or URL, so the run log shows what left the LAN.</summary>
     public Action<string, string>? WebLookup { get; set; }
 
+    /// <summary>Passes one web lookup of a stuck step's model to the <see cref="WebLookup"/> observer, when one is set.</summary>
     public void RecordWebLookup(string toolName, string target) => WebLookup?.Invoke(toolName, target);
 
     /// <summary>
@@ -78,6 +83,7 @@ internal sealed class StepToolActivity
     /// </summary>
     public Func<string, OutcomeClass, string?, StuckDecision>? StuckGuard { get; set; }
 
+    /// <summary>Counts one tool call the model made, and tells the observer of the attempt about it.</summary>
     /// <param name="toolName">The tool the model called.</param>
     /// <param name="command">For a command call, the command that runs (after any change the fleet made to it), so the run log shows what a round spent its time on.</param>
     public void Record(string toolName, string? command = null)
@@ -89,6 +95,7 @@ internal sealed class StepToolActivity
         Observed?.Invoke(toolName, logged);
     }
 
+    /// <summary>Whether a tool changes a file: the tools that write, edit, move or delete one.</summary>
     public static bool IsEdit(string toolName) => toolName is "write_file" or "edit_file" or "move_file" or "delete_file";
 
     /// <summary>Whether this is a repair round: one that starts with the step's files in its message (see HarnessOptions.EnableBudgetFilter).</summary>

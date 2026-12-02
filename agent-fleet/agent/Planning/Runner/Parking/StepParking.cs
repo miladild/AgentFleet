@@ -158,7 +158,7 @@ internal sealed partial class StepParking
     private static string Numbered(IEnumerable<PlanStep> steps) =>
         string.Join(", ", steps.Select(step => $"#{step.Id} ({step.Title})"));
 
-    // A told-once moment of the run. The notifier never blocks and never throws into the run.
+    /// <summary>Hands the owner one notice for a moment of the run. The notifier never blocks the run and never throws into it.</summary>
     internal void Notify(PlanRecord plan, string kind, PlanStep? step = null, string? cause = null)
     {
         if (_services.Notifier is null)

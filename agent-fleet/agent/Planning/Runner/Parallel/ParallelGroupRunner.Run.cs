@@ -1,6 +1,8 @@
 namespace AgentFleet;
 
-// The run of one parallel group: its state and its phases. The judging of each first attempt is in ParallelGroupRunner.Run.Judge.cs.
+/// <summary>
+/// The run of one parallel group: its state and its phases. The judging of each first attempt is in ParallelGroupRunner.Run.Judge.cs.
+/// </summary>
 internal sealed partial class ParallelGroupRunner
 {
     /// <summary>What one parallel group's run uses. The parallel-group runner builds it once and hands it to every group run.</summary>

@@ -16,11 +16,13 @@ internal static partial class PlanRunnerToolPolicy
     // step to look things up rather than rely on what the model knows. Each call is logged in the run log with its query or URL.
     private static readonly HashSet<string> WebLookupTools = new(StringComparer.Ordinal) { "web_search", "web_fetch" };
 
+    /// <summary>Whether a tool is one of the web lookup tools, which are offered only to a stuck step.</summary>
     internal static bool IsWebLookup(string toolName) => WebLookupTools.Contains(toolName);
 
     /// <summary>The role of a model asked whether a step's check is broken.</summary>
     public const string CheckAuditRole = "check-audit";
 
+    /// <summary>The role of a model that writes the tests of a tests step.</summary>
     public const string TestWriterRole = "test-writer";
 
     // The auditor reads and proposes. It cannot run a command, write a file or call anything else.
@@ -84,9 +86,9 @@ internal static partial class PlanRunnerToolPolicy
             return fromRunner && (role == CheckAuditRole ? toolName == "propose_check" : toolName == "report_blocker");
         }
 
-        // A model carrying out a step is shown the tools it may call and no others. It used to be shown all nineteen (web search,
-        // HTTP requests, the sandbox, diagrams, decision records: refused if called) at about 1000 tokens, and a small model is
-        // tempted by what it sees.
+        // A model carrying out a step is shown the tools it may call and no others. Showing it every other tool (web search, HTTP
+        // requests, the sandbox, diagrams and decision records, all refused if called) would cost about 1000 tokens, and a small
+        // model is tempted by what it sees.
         if (fromRunner && role is null or TestWriterRole)
         {
             return AllowedTools.Contains(toolName);
@@ -127,6 +129,7 @@ internal static partial class PlanRunnerToolPolicy
     [GeneratedRegex(@"\b(?:git(?:\.exe)?|gh(?:\.exe)?)\b", RegexOptions.IgnoreCase)]
     private static partial Regex RepositoryCli();
 
+    /// <summary>The reason a tool call is refused, or null when it may run. The answer depends on the tool, the role of the caller and the command given.</summary>
     public static string? Refusal(string toolName, string? command = null, string? role = null, bool webOffered = false)
     {
         if (IsWebLookup(toolName) && webOffered && role is null)
@@ -232,6 +235,7 @@ internal static partial class PlanRunnerToolPolicy
                "and asserts is not counted as a test. Put the existing code inside test blocks, then write the file again.";
     }
 
+    /// <summary>The reason a shell command may not run during a plan, or null when it may. Git and GitHub commands, machine changes and unsafe paths are refused.</summary>
     public static string? CommandRefusal(string? command)
     {
         if (string.IsNullOrWhiteSpace(command)) return null;

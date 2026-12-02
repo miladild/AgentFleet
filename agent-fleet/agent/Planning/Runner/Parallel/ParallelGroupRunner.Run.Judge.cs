@@ -1,6 +1,8 @@
 namespace AgentFleet;
 
-// The judging of the first attempts of a parallel group: each attempt either produced work to check, or it failed before that.
+/// <summary>
+/// The judging of the first attempts of a parallel group: each attempt either produced work to check, or it failed before that.
+/// </summary>
 internal sealed partial class ParallelGroupRunner
 {
     private sealed partial class ParallelGroupRun

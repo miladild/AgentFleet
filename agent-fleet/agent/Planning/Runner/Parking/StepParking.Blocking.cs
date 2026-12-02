@@ -1,8 +1,11 @@
 namespace AgentFleet;
 
-// Ending an attempt that cannot go on: parked or blocked, and the reason shown.
+/// <summary>
+/// Ending an attempt that cannot go on: parked or blocked, and the reason shown.
+/// </summary>
 internal sealed partial class StepParking
 {
+    /// <summary>Parks a step after too many unknown failures, with the last exception or failure text as the reason.</summary>
     internal void ParkForUnknown(PlanRecord plan, PlanStep step, int attempt, Exception? exception, string? failure)
     {
         string exceptionName = exception?.GetType().Name ?? "unclassified failure";
@@ -12,6 +15,7 @@ internal sealed partial class StepParking
         ParkStep(plan, step, reason, ParkCause.UnknownFailure);
     }
 
+    /// <summary>Parks a step whose worker cannot run or verify it, and records the check output that shows why.</summary>
     internal void ParkForEnvironment(StepAttempt attempt, string? node, string output, string cause)
     {
         (PlanRecord plan, PlanStep step, int number, string tier) = attempt;
@@ -23,6 +27,7 @@ internal sealed partial class StepParking
         ParkStep(plan, step, reason, ParkCause.EnvironmentIssue);
     }
 
+    /// <summary>Ends a step that was due to run after the plan's run deadline, and blocks the plan unless the caller defers the block.</summary>
     internal void BlockForDeadline(PlanRecord plan, PlanStep step, int attempt, bool deferPlanBlock)
     {
         string deadline = plan.RunDeadlineUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss zzz") ?? "the plan deadline";
@@ -35,6 +40,7 @@ internal sealed partial class StepParking
         Notify(plan, "plan-deadline", step, "run-deadline");
     }
 
+    /// <summary>Parks a step that used up its working-time clock without passing its check, with the best round that was kept.</summary>
     internal void ParkForStepClock(PlanRecord plan, PlanStep step, int attempt, TimeSpan worked, StepCheckpoint? best)
     {
         string kept = best is null
@@ -48,6 +54,7 @@ internal sealed partial class StepParking
         ParkStep(plan, step, reason, ParkCause.WorkingTime);
     }
 
+    /// <summary>Records that the plan is blocked at a step, with the reason, in the step's context and in the run log.</summary>
     internal void AddBlockedEvent(string planId, PlanStep step, string? reason = null)
     {
         reason ??= $"Step {step.Id} ({step.Title}) did not pass after {PlanRunner.MaxAttemptsPerStep} attempts.";
@@ -57,5 +64,6 @@ internal sealed partial class StepParking
         _logger.LogWarning("Plan {PlanId} is blocked at step {StepId} ({Title}).", planId, step.Id, step.Title);
     }
 
+    /// <summary>Parks a step for a check that cannot be finished, with the given reason.</summary>
     internal void ParkForCheck(PlanRecord plan, PlanStep step, string reason) => ParkStep(plan, step, reason, ParkCause.Check);
 }

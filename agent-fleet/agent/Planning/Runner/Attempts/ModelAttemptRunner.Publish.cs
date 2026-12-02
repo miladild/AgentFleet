@@ -1,6 +1,8 @@
 namespace AgentFleet;
 
-// Bringing a model attempt's changes to the hub.
+/// <summary>
+/// Bringing a model attempt's changes to the hub, and giving the worker the same files back.
+/// </summary>
 internal sealed partial class ModelAttemptRunner
 {
     private sealed partial class AttemptRun
