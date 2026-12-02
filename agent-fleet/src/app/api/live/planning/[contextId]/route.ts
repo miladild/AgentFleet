@@ -1,4 +1,6 @@
-import { backend, nodesOf, planningTurn, projectRoot, toTurnLine, TURN_KINDS, type ContextSummary, type LiveEvent, type RecordEvent } from "../../record";
+import { backend, nodesOf, type ContextSummary, type RecordEvent } from "../../liveRecord";
+import { planningTurn, projectRoot, toTurnLine, TURN_KINDS } from "../../liveEventText";
+import type { LiveEvent } from "@/wire/live";
 
 /**
  * The strongest machine working out a plan in one conversation, for the live view: what was asked, the files and

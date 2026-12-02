@@ -1,5 +1,7 @@
 import { demoPayload } from "./demo";
-import { backend, nodesOf, toLive, type LiveEvent, type RecordEvent } from "../record";
+import { backend, nodesOf, type RecordEvent } from "../liveRecord";
+import { toLive } from "../liveEventText";
+import type { LiveEvent } from "@/wire/live";
 import { backendRequest } from "../../backend";
 
 type Plan = {

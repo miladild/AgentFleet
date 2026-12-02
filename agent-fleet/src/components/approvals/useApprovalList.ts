@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { sortApprovals, type PendingApproval } from "./approvalPresentation";
 import { getJson } from "../shared/apiClient";
+import { isRecord } from "../shared/guards.ts";
 import { useChainedPolling } from "../shared/usePolling";
 
 const POLL_MS = 2000;
@@ -12,6 +13,15 @@ export const REQUEST_TIMEOUT_MS = 10000;
 
 // A waiting request as this page holds it: when it runs out on this browser's clock, so the countdown can run between polls.
 export type Shown = PendingApproval & { dueAtMs: number };
+
+/**
+ * A row of the approvals answer with the fields the card and the countdown read. A row without them is skipped, so one
+ * bad row cannot hide the others; the extension's approval list skips the same rows.
+ */
+export function isPendingApproval(row: unknown): row is PendingApproval {
+  return isRecord(row) && typeof row.id === "string" && typeof row.contextId === "string" &&
+    typeof row.tool === "string" && typeof row.secondsLeft === "number";
+}
 
 /**
  * The waiting requests, read every two seconds while the tab is visible and once when it comes back. The clock ticks
@@ -30,7 +40,7 @@ export function useApprovalList() {
       if (!answer.ok) return;
       const data = answer.data;
       const received = Date.now();
-      const pending = Array.isArray(data) ? (data as PendingApproval[]) : [];
+      const pending = Array.isArray(data) ? data.filter(isPendingApproval) : [];
       const listed = new Set(pending.map((item) => item.id));
       for (const id of answered.current) {
         if (!listed.has(id)) answered.current.delete(id);

@@ -36,6 +36,8 @@ export function useChatSession(agent: ChatAgent, isReady: boolean) {
       .then((data: { id: string; messages: unknown[] } | null) => {
         if (!data) return;
         skipNextAutosaveRef.current = true;
+        // The saved messages arrive as untyped JSON, and the agent's setter takes the agent's own message shape, which
+        // this file does not declare; the list is passed through as never for that reason.
         agent.setMessages(data.messages as never);
         agent.threadId = data.id;
         setActiveSessionId(data.id);

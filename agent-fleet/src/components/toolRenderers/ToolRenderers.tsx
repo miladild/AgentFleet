@@ -6,6 +6,7 @@ import { useFileMoveAndDeleteRenderers } from "./useFileMoveAndDeleteRenderers";
 import { useFileToolRenderers } from "./useFileToolRenderers";
 import { usePlanToolRenderers } from "./usePlanToolRenderers";
 import { CodeBlock, ToolFrame } from "./ToolFrame";
+import { isRecord } from "../shared/guards.ts";
 
 /** Registers renderers for the fleet's tools, replacing plain prose descriptions
  * with a small code-block-style view (path/language header, output or new content
@@ -22,7 +23,7 @@ export function ToolRenderers() {
   useDefaultRenderTool(
     {
       render: ({ name, parameters, status, result }) => {
-        const args = parameters && typeof parameters === "object" ? (parameters as Record<string, unknown>) : {};
+        const args = isRecord(parameters) ? parameters : {};
         const firstText = Object.values(args).find((value): value is string => typeof value === "string") ?? "";
         const detail = firstText.length > 80 ? `${firstText.slice(0, 80)}...` : firstText;
         const argsText = Object.keys(args).length > 0 ? JSON.stringify(args, null, 2) : "";

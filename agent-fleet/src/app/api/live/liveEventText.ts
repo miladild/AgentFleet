@@ -1,39 +1,8 @@
-// Reading the fleet's durable record for the live view: the events of a plan's steps, and of a conversation's latest
-// turn while the strongest machine works out a plan. Shared by the live routes; nothing here reaches the browser as is.
+// Turns the record's events into the live view's log lines, and reads a conversation's latest turn from them.
 
-import { backendRequest } from "../backend";
-import type { LiveEvent, LiveNode } from "@/wire/live";
-import type { PlanSummary } from "@/wire/plan";
-
-/** One line of the live view's log (see the wire module). */
-export type { LiveEvent };
-
-/** A plan's row in the plan list (see the wire module). */
-export type { PlanSummary };
-
-export type RecordEvent = {
-  id: number;
-  taskId: string | null;
-  kind: string;
-  node: string | null;
-  atUtc: string;
-  payload: Record<string, unknown> | null;
-};
-
-export type ContextSummary = { id: string; title: string; updatedAtUtc: string };
-
-export async function backend<T>(path: string): Promise<T | null> {
-  try {
-    const res = await backendRequest(path, { cache: "no-store" });
-    return res.ok ? ((await res.json()) as T) : null;
-  } catch {
-    return null;
-  }
-}
-
-/** The fleet's machines and whether each is up, read from the backend's fleet status. */
-export const nodesOf = (): Promise<LiveNode[]> =>
-  backend<{ nodes?: LiveNode[] }>("/api/fleet-status").then((status) => status?.nodes ?? []);
+import type { LiveEvent } from "@/wire/live";
+import type { RecordEvent } from "./liveRecord";
+import { isRecord } from "../../../components/shared/guards.ts";
 
 const MAX_TEXT = 220;
 
@@ -176,7 +145,7 @@ function messageText(message: unknown): string | null {
     typeof content === "string"
       ? content
       : Array.isArray(content)
-        ? content.map((part) => (typeof part === "object" && part && "text" in part ? String((part as { text: unknown }).text) : "")).join(" ")
+        ? content.map((part) => (isRecord(part) && "text" in part ? String(part.text) : "")).join(" ")
         : "";
   // VS Code adds the editor's context below a "---" line; the request is what comes before it.
   const request = text.split(/\n\s*---\s*\n/)[0].trim();

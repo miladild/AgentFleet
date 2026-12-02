@@ -1,4 +1,4 @@
-// The live view's shapes: one line of its log, cut down from the durable record in app/api/live/record.ts, and one
+// The live view's shapes: one line of its log, cut down from the durable record in the live record modules, and one
 // machine's status as the fleet status endpoint reports it (Api/StatusEndpoints.cs).
 
 /** One line of the live view's log, cut down from an event of the durable record. */

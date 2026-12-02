@@ -1,4 +1,6 @@
-import { backend, isActive, planningTurn, TURN_KINDS, type ContextSummary, type PlanSummary, type RecordEvent } from "../record";
+import { backend, type ContextSummary, type RecordEvent } from "../liveRecord";
+import { isActive, planningTurn, TURN_KINDS } from "../liveEventText";
+import type { PlanSummary } from "@/wire/plan";
 import type { LiveCurrent } from "@/wire/plan";
 
 const LIVE = new Set(["running", "approved"]);

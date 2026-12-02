@@ -1,6 +1,8 @@
 // Words and counts for the Models tab. Nothing here ranks models, orders them by how well they did, or shows speed:
 // the table keeps the order the backend sends, and every number is a count of runs.
 
+import { isRecord } from "../shared/guards.ts";
+
 type BenchModelGroup = {
   node: string;
   model: string;
@@ -141,8 +143,8 @@ function namedMachines(line: string): string | null {
   } catch {
     return null;
   }
-  if (typeof row !== "object" || row === null) return null;
-  const { planId, task, status, models } = row as Record<string, unknown>;
+  if (!isRecord(row)) return null;
+  const { planId, task, status, models } = row;
   if (!isText(planId) || !isText(task) || !isText(status)) return null;
   return typeof models === "string" ? models : "";
 }

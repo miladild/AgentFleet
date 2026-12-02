@@ -1,4 +1,4 @@
-import type { LiveEvent } from "../record";
+import type { LiveEvent } from "@/wire/live";
 
 // /live/demo: a made-up plan that runs on a loop of two and a half minutes, so the live view can be seen, and its
 // cost measured, without a real plan running. Nothing here touches the backend.

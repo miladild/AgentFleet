@@ -1,5 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
-import { describeServer, parsePastedServers } from "./mcpCatalog";
+import { describeServer } from "./mcpCatalog";
+import { parsePastedServers } from "./mcpImportParse";
 
 export function McpPasteTab({
   pasted,

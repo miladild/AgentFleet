@@ -1,12 +1,5 @@
 import type { OllamaLatest, OllamaMachine, OllamaUpdateJob, OllamaVersionsReport } from "./ollamaUpdatePresentation";
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function strings(value: unknown): string[] {
-  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
-}
+import { isRecord, strings } from "../shared/guards.ts";
 
 /** The machines answer, checked before the panel reads it. An answer without a machines list is refused; a machine
  * or step with a missing or wrong-typed list gets an empty one, so its row still shows. */

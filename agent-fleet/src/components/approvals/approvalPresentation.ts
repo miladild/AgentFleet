@@ -1,4 +1,5 @@
 import type { PendingApproval } from "@/wire/approval";
+import { isRecord } from "../shared/guards.ts";
 
 /** A chat tool call that waits for the user's answer (see the wire module). */
 export type { PendingApproval };
@@ -28,7 +29,7 @@ function parseArguments(raw: unknown): Record<string, unknown> | null {
   if (typeof raw !== "string") return null;
   try {
     const value: unknown = JSON.parse(raw);
-    return value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+    return isRecord(value) ? value : null;
   } catch {
     return null;
   }
