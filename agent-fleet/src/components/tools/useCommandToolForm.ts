@@ -6,6 +6,7 @@ import { sendJson } from "../shared/apiClient";
 import { EMPTY, TEMPLATES, placeholders, toForm, toTool, type CommandToolConfig, type CommandToolForm } from "./commandToolModel";
 import { validateCommandTool } from "./commandToolFormModel";
 
+/** The outcome of running a command tool test: whether it succeeded, its output, how long it took and the command that ran. */
 type CommandTestResult = { ok: boolean; output: string; milliseconds: number; ran?: string };
 
 /** The form for a command tool: starting from a template or an existing tool, testing it, and saving it. */
