@@ -134,6 +134,7 @@ internal static partial class OllamaUpdateAssets
     /// <summary>Builds the GitHub download address for a plain version and an allowed file, or returns false when either is not valid.</summary>
     public static bool TryDownloadUrl(string? version, string? assetName, out Uri url)
     {
+        // Placeholder only: callers read url after a true result, and the true path assigns it below.
         url = null!;
         if (!IsValidVersion(version) || !IsAllowedAsset(assetName))
         {

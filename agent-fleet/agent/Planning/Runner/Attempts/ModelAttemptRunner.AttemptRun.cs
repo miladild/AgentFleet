@@ -57,6 +57,7 @@ internal sealed partial class ModelAttemptRunner
         private string? _modelMachine;
         private string _attemptDetail = string.Empty;
         private StepEventScope _at;
+        // Each of the five below is set by RecordStart or WatchTools, which RunAsync calls before any code reads it.
         private System.Diagnostics.Stopwatch _stopwatch = null!;
         private CancellationTokenSource _attemptCancellation = null!;
         private ModelAttemptResult _result = null!;

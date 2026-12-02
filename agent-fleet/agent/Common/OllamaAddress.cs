@@ -12,6 +12,7 @@ internal static class OllamaAddress
     /// <summary>"http://host:11434/v1", "http://host:11434" or "host" become the machine's API root.</summary>
     public static bool TryGetRoot(string? address, out Uri root)
     {
+        // Placeholder only: callers read root after a true result, and every true path assigns it below.
         root = null!;
         string value = (address ?? string.Empty).Trim();
         if (value.Length == 0)
