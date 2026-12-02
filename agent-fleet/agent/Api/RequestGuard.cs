@@ -4,7 +4,7 @@ namespace AgentFleet;
 
 /// <summary>
 /// Protects a service that has no login from being driven by a web page. A page you visit in a
-/// browser can make your browser send requests to this backend (http://localhost:8000), and with
+/// browser can make your browser send requests to this backend on this machine, and with
 /// DNS rebinding a hostile site can even make those requests look same-origin. Both are stopped
 /// by insisting that the address the request was sent to is one this machine is meant to answer to.
 ///
@@ -16,11 +16,13 @@ namespace AgentFleet;
 /// </summary>
 internal static class RequestGuard
 {
+    /// <summary>Splits the allowed-hosts setting into names, separated by commas, semicolons or spaces.</summary>
     public static IReadOnlyList<string> ParseAllowedNames(string? setting) =>
         (setting ?? string.Empty)
             .Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .ToList();
 
+    /// <summary>Says whether a Host header names this computer, an IP address, or one of the listed names.</summary>
     public static bool IsAllowedHost(string? hostHeader, IReadOnlyCollection<string> extraNames)
     {
         if (string.IsNullOrWhiteSpace(hostHeader))
@@ -48,6 +50,7 @@ internal static class RequestGuard
         return IsMachineName(host) || extraNames.Contains(host, StringComparer.OrdinalIgnoreCase);
     }
 
+    /// <summary>Says whether an Origin header comes from a page that may use this backend, under the narrower rule for browser requests.</summary>
     public static bool IsAllowedOrigin(string? origin, string? hostHeader, IReadOnlyCollection<string> extraNames)
     {
         if (!Uri.TryCreate(origin, UriKind.Absolute, out Uri? uri) || uri.Scheme is not ("http" or "https"))
@@ -97,6 +100,7 @@ internal static class RequestGuard
         return colon >= 0 ? hostHeader[..colon] : hostHeader;
     }
 
+    /// <summary>Puts the host and origin check in front of the whole app: a request that fails it gets 403 and never reaches a route.</summary>
     public static void Use(IApplicationBuilder app, IReadOnlyCollection<string> extraNames)
     {
         app.Use(async (context, next) =>

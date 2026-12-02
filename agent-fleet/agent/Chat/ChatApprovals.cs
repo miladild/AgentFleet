@@ -4,12 +4,21 @@ namespace AgentFleet;
 /// <summary>How a chat tool call that waited for the user ended.</summary>
 internal enum ApprovalDecision
 {
+    /// <summary>The user approved the call, so it runs.</summary>
     Approved,
+
+    /// <summary>The user refused the call, so it does not run.</summary>
     Rejected,
+
+    /// <summary>No answer came before the time ran out, so the call is refused.</summary>
     TimedOut
 }
 
 /// <summary>A chat tool call waiting for the user, as the web UI lists it.</summary>
+/// <param name="Id">The request's unique id, which the approve and reject calls use.</param>
+/// <param name="ContextId">The chat the call belongs to.</param>
+/// <param name="Tool">The name of the tool the call runs.</param>
+/// <param name="Window">When the call was requested and when it is refused if nobody answers.</param>
 /// <param name="Arguments">
 /// The call's arguments as JSON, cut to <see cref="ChatApprovals.MaxArgumentCharacters"/> characters. The list is for
 /// deciding; the call itself is still written into the durable record when it runs.
@@ -34,6 +43,7 @@ internal sealed record PendingApproval(
 /// </summary>
 internal sealed class ChatApprovals
 {
+    /// <summary>The longest argument text the list keeps, in characters. Longer arguments are cut.</summary>
     public const int MaxArgumentCharacters = 2000;
 
     private readonly TimeProvider _time;
@@ -44,11 +54,17 @@ internal sealed class ChatApprovals
     private readonly object _gate = new();
     private readonly Dictionary<string, Entry> _pending = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// Creates the list. The clock and the timeout are passed in, so a test can run them without waiting in real time.
+    /// </summary>
     /// <param name="time">
     /// The clock the timeout runs on. Tests pass a manual clock, so no test waits for real time.
     /// </param>
     /// <param name="timeoutSeconds">
     /// Read for each call, so a change to the setting applies to the next call that waits.
+    /// </param>
+    /// <param name="logger">
+    /// Records each wait and how it ended.
     /// </param>
     public ChatApprovals(TimeProvider time, Func<int> timeoutSeconds, ILogger logger)
     {

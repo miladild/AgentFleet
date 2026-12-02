@@ -3,6 +3,7 @@ namespace AgentFleet;
 /// <summary>The lab: context-fit measurements, the weekly run, scorecards and imported benchmark counts.</summary>
 internal static class LabEndpoints
 {
+    /// <summary>Maps the lab routes: fit measurements, the weekly run, model scorecards and imported benchmark results.</summary>
     public static void Map(WebApplication app, FitProbeService fitProbeService, WeeklyFitProbeService weeklyFitProbe, FleetPlanStore planStore, BenchResultStore benchResults)
     {
         var group = app.MapGroup("/api/lab");

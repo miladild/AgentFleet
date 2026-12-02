@@ -3,6 +3,7 @@ namespace AgentFleet;
 /// <summary>Health, the fleet and plan modes, machine status and the log tail.</summary>
 internal static class StatusEndpoints
 {
+    /// <summary>Maps the status routes: health, fleet and plan modes, machine status and the log tail.</summary>
     public static void Map(WebApplication app, StatusEndpointServices services)
     {
         MapHealth(app, services.HealthMonitor, services.Options);

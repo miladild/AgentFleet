@@ -1,5 +1,6 @@
 namespace AgentFleet;
 
+/// <summary>The routes that decide a plan: approve it, skip a step, retry a step, reject it and stop it.</summary>
 internal static partial class PlanEndpoints
 {
     // Approving a plan, and the decisions taken on one step or on the whole plan: skip, try again, reject.
@@ -120,8 +121,10 @@ internal static partial class PlanEndpoints
         group.MapPost("/{id}/reject", (string id) => RejectPlan(planStore, planRunner, id));
     }
 
-    // The reject call itself, apart from the route so a test can make it without a server. A plan that runs, or that the runner
-    // holds, must be stopped first. A done or rejected plan is final, so the store keeps it as it is; the messages here say why.
+    /// <summary>
+    /// The reject call itself, apart from the route so a test can make it without a server. A plan that runs, or that the
+    /// runner holds, must be stopped first. A done or rejected plan is final, so the store keeps it as it is.
+    /// </summary>
     internal static IResult RejectPlan(FleetPlanStore planStore, PlanRunner planRunner, string id)
     {
         PlanRecord? plan = planStore.Get(id);

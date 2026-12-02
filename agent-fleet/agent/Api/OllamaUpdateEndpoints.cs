@@ -1,5 +1,6 @@
 namespace AgentFleet;
 
+/// <summary>The body of a request to update one machine's Ollama, or all of them when All is set.</summary>
 internal sealed record OllamaUpdateRequest(string? Url = null, bool All = false);
 
 /// <summary>
@@ -8,6 +9,7 @@ internal sealed record OllamaUpdateRequest(string? Url = null, bool All = false)
 /// </summary>
 internal static class OllamaUpdateEndpoints
 {
+    /// <summary>Maps the Ollama versions routes: reading the installed versions, checking for the latest release, and starting an update.</summary>
     public static void Map(IEndpointRouteBuilder app, OllamaUpdateService updates)
     {
         var group = app.MapGroup("/api/setup");

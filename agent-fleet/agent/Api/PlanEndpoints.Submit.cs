@@ -1,5 +1,6 @@
 namespace AgentFleet;
 
+/// <summary>The routes that take a plan written outside the fleet, and the chat it is recorded under.</summary>
 internal static partial class PlanEndpoints
 {
     /// <summary>The chat a submitted plan is recorded under, with the wording it is handed out with.</summary>

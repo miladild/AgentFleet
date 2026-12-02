@@ -1,8 +1,9 @@
 namespace AgentFleet;
 
-// The instructions the chat agent receives as its system text. The text is constant, and Program.cs reads it once at startup.
+/// <summary>The system text the chat agent receives. The text is constant, so Program.cs reads it once at startup.</summary>
 internal static class AgentInstructions
 {
+    /// <summary>Returns the chat agent's system text.</summary>
     public static string Build() => """
         You are a local coding assistant. Give direct, accurate answers for the user's
         coding request.

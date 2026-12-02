@@ -1,12 +1,16 @@
 namespace AgentFleet;
 
+/// <summary>Builds the style rules (caveman and ponytail, each at lite, full or ultra) that a machine's config adds to a model call.</summary>
 internal static class AgentStylePrompt
 {
+    /// <summary>The level that adds no rule. A blank setting means this level.</summary>
     public const string Off = "off";
     private static readonly HashSet<string> Levels = new(StringComparer.Ordinal) { Off, "lite", "full", "ultra" };
 
+    /// <summary>Trims and lower-cases a style level, and treats a blank value as off.</summary>
     public static string Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? Off : value.Trim().ToLowerInvariant();
 
+    /// <summary>Says whether a style level is one the config accepts.</summary>
     public static bool IsValid(string? value) => value is not null && Levels.Contains(value);
 
     /// <summary>The rule text for each style and level. A level that is not listed adds no rule.</summary>
@@ -20,6 +24,7 @@ internal static class AgentStylePrompt
         [("ponytail", "ultra")] = "Ponytail ultra: for code tasks, do only the smallest correct requested change after tracing the root cause. Do not add speculative work, abstractions, or dependencies. Never simplify away validation, error handling, security, or an explicit requirement.",
     };
 
+    /// <summary>The rule text for a machine's styles, or null when neither style is on.</summary>
     public static string? Build(FleetNodeDefinition node)
     {
         var rules = new List<string>();

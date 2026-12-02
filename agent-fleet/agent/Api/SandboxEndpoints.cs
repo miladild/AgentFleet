@@ -3,6 +3,7 @@ namespace AgentFleet;
 /// <summary>The code sandbox settings: saving, its SSH key, testing and preparing it.</summary>
 internal static class SandboxEndpoints
 {
+    /// <summary>Maps the sandbox routes: saved settings, the SSH key and connection, and preparing the sandbox.</summary>
     public static void Map(WebApplication app, FleetConfigStore fleetConfigStore, SandboxHolder sandbox, Microsoft.Extensions.Logging.ILogger sandboxLogger, IConfiguration configuration)
     {
         MapSettingsRoutes(app, fleetConfigStore, sandbox, configuration);

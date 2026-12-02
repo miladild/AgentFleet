@@ -2,12 +2,13 @@ using System.Text.Json;
 
 namespace AgentFleet;
 
-// The Live page resumes a blocked plan with a bare POST: no body and no content type, like its other plan buttons. A bound
-// body parameter answers that with 415 even when an empty body is allowed (the content type is checked first), so the
-// options are read here, and only when a JSON body is really there. Without one they are all left out, which keeps
-// the settings the plan already has.
+/// <summary>
+/// Reads the approval options from a plan approve call. A bare POST with no body and no content type is allowed, and it
+/// keeps the options the plan already has; a bound body parameter would refuse that call with 415 before the body is checked.
+/// </summary>
 internal static class PlanApprovalBody
 {
+    /// <summary>Returns the options from the body, empty when there is no JSON body, or the error when the body is not valid JSON.</summary>
     internal static async Task<(PlanApprovalRequest? Request, string? Error)> ReadAsync(HttpRequest http, CancellationToken cancellationToken)
     {
         if (http.ContentLength is null or 0 || !http.HasJsonContentType())

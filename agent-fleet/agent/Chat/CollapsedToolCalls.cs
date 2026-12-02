@@ -170,7 +170,6 @@ internal static class CollapsedToolCalls
             var textContent = (TextContent)msg.Contents[0];
             string originalText = textContent.Text;
 
-            // Remove EarlierToolCallPrefix
             string withoutPrefix = originalText.StartsWith(EarlierToolCallPrefix, StringComparison.Ordinal)
                 ? originalText[EarlierToolCallPrefix.Length..]
                 : originalText;

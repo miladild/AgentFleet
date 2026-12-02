@@ -10,6 +10,7 @@ namespace AgentFleet;
 /// </summary>
 internal interface IContextWindowFitter
 {
+    /// <summary>The policy's name, as the fitting setting spells it.</summary>
     string Name { get; }
 
     /// <summary>
@@ -25,10 +26,13 @@ internal interface IContextWindowFitter
 /// </summary>
 internal sealed class ClassicContextWindowFitter : IContextWindowFitter
 {
+    /// <summary>The shared instance. The policy keeps no state, so one instance serves every call.</summary>
     public static readonly ClassicContextWindowFitter Instance = new();
 
+    /// <summary>The setting value that selects this policy.</summary>
     public string Name => "classic";
 
+    /// <summary>Fits the messages to the token budget with the classic rules, through the shared fitting routine.</summary>
     public ValueTask<IReadOnlyList<ChatMessage>> FitAsync(IReadOnlyList<ChatMessage> messages, ChatOptions? options, int budgetTokens, double scale, CancellationToken cancellationToken) =>
         ValueTask.FromResult(ContextSizeChatClient.FitToWindow(messages, options, budgetTokens, scale));
 }

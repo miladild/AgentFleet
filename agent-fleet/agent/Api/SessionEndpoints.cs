@@ -3,6 +3,7 @@ namespace AgentFleet;
 /// <summary>The saved chats and the durable record behind them.</summary>
 internal static class SessionEndpoints
 {
+    /// <summary>Maps the saved-chat routes: the chat list and each chat, its history, inspection, annotations and export.</summary>
     public static void Map(WebApplication app, FleetContextStore contextStore, FleetPlanStore planStore, FleetConfigStore fleetConfigStore)
     {
         MapSessionRoutes(app, contextStore, planStore);

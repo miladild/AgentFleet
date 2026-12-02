@@ -3,6 +3,7 @@ namespace AgentFleet;
 /// <summary>The setup checklist in the web UI: model downloads and starting Ollama.</summary>
 internal static class SetupEndpoints
 {
+    /// <summary>Maps the setup routes, including starting Ollama and downloading a model.</summary>
     public static void Map(WebApplication app, SetupEndpointServices services)
     {
         var group = app.MapGroup("/api/setup");

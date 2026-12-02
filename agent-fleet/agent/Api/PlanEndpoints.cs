@@ -3,6 +3,7 @@ namespace AgentFleet;
 /// <summary>Plans: reading them, approving, steering a run and taking a plan written outside the fleet.</summary>
 internal static partial class PlanEndpoints
 {
+    /// <summary>Maps the plan routes, grouped by what they do: reading, choosing machines, export, approval and decisions, submission and stop.</summary>
     public static void Map(WebApplication app, PlanEndpointServices services)
     {
         FleetPlanStore planStore = services.PlanStore;

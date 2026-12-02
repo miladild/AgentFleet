@@ -2,8 +2,10 @@ using Microsoft.Extensions.AI;
 
 namespace AgentFleet;
 
-// What happens to a call's result once it has run: the notes the result gets, the flags that end the turn, and the
-// repair round's count. The notes go in the tool's result, never as messages of their own.
+/// <summary>
+/// What happens to a call's result once it has run: the notes the result gets, the flags that end the turn, and the
+/// repair round's count. The notes go in the tool's result, never as messages of their own.
+/// </summary>
 internal sealed partial class FleetFunctionInvoker
 {
     // A run with the preload that ended because something stayed open after its tests is explained once: the stuck-step guard's own
@@ -68,7 +70,7 @@ internal sealed partial class FleetFunctionInvoker
     // These only set the flag; the result does not change.
     private void EndTurnIfNeeded(FunctionInvocationContext context, string toolName, bool fromRunner, object? result)
     {
-        // A saved plan ends the turn. The planner has nothing left to do, but it has been seen proposing again and
+        // A saved plan ends the turn. The model that writes the plan has nothing left to do, but it has been seen proposing again and
         // again in one reply, and each proposal replaces the last, so a later, worse version won (measured: six
         // proposals in one turn, the last a one-step plan). The plan itself is the answer the user sees.
         if (toolName == "propose_plan" && result?.ToString()?.StartsWith("Plan saved", StringComparison.Ordinal) == true)

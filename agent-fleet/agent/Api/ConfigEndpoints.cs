@@ -12,6 +12,7 @@ internal static partial class ConfigEndpoints
     /// <summary>What the configuration endpoints are built from, handed in once by the host.</summary>
     internal sealed record Dependencies(FleetConfigSource Source, ToolSurface Tools, ReloadableRouter Router, ILoggerFactory LoggerFactory);
 
+    /// <summary>Maps the configuration routes: the reads, the checks made before saving, and the save routes.</summary>
     public static void Map(WebApplication app, Dependencies dependencies)
     {
         MapReadRoutes(app, dependencies);

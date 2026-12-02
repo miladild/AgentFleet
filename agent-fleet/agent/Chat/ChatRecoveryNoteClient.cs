@@ -5,9 +5,11 @@ namespace AgentFleet;
 /// <summary>Adds a per-call reminder for tool executions omitted from the current transcript.</summary>
 internal sealed class ChatRecoveryNoteClient(IChatClient inner, FleetContextJournal journal, bool enabled) : DelegatingChatClient(inner)
 {
+    /// <summary>Adds the recovery note to the transcript, then sends the call on to the inner client.</summary>
     public override Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
         base.GetResponseAsync(Prepare(messages, options), options, cancellationToken);
 
+    /// <summary>The streaming form of GetResponseAsync: adds the same note, then streams the inner client's updates.</summary>
     public override IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
         base.GetStreamingResponseAsync(Prepare(messages, options), options, cancellationToken);
 
@@ -32,7 +34,7 @@ internal sealed class ChatRecoveryNoteClient(IChatClient inner, FleetContextJour
         return transcript.Take(at).Append(new ChatMessage(ChatRole.System, note)).Concat(transcript.Skip(at)).ToArray();
     }
 
-    // One line for each of the latest ten tool calls of the context that the transcript no longer holds.
+    // One line for each of the latest ten tool calls of the context that the transcript does not hold, so the model is told about them.
     private string[] LostCallLines(ChatMessage[] transcript, string contextId)
     {
         var seen = transcript.SelectMany(message => message.Contents.Select(content => content switch

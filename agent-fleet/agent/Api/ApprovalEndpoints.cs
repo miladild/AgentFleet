@@ -3,6 +3,7 @@ namespace AgentFleet;
 /// <summary>Chat tool calls waiting for the user to approve them.</summary>
 internal static class ApprovalEndpoints
 {
+    /// <summary>Maps the approval routes: listing the calls that wait for the user, and approving or rejecting one.</summary>
     public static void Map(WebApplication app, ChatApprovals chatApprovals)
     {
         var group = app.MapGroup("/api/approvals");

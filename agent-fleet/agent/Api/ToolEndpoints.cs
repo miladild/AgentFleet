@@ -5,6 +5,7 @@ namespace AgentFleet;
 /// <summary>Trying a tool out, command tools, and importing MCP servers from other apps.</summary>
 internal static class ToolEndpoints
 {
+    /// <summary>Maps the tool routes: trying a tool, running command tools, testing custom tools, and importing MCP servers.</summary>
     public static void Map(WebApplication app, (string Name, AITool Tool)[] builtInTools, SandboxHolder sandbox, FleetToolRegistry toolRegistry, FleetConfigStore fleetConfigStore)
     {
         // ---- Tools: trying one out, command tools, and importing MCP servers from other apps -----------------------
