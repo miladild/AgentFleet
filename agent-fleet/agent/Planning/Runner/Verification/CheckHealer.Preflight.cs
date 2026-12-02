@@ -1,10 +1,13 @@
 namespace AgentFleet;
 
+/// <summary>
+/// Checks each pending step's check before the steps start, so a check that can never finish is healed or its step is parked.
+/// </summary>
 internal sealed partial class CheckHealer
 {
     /// <summary>
     /// Before a step starts: a check that can never finish is healed, or the step is parked with the reason, instead of
-    /// spending every attempt on a step that cannot pass. Replaces the older rule that always stopped such a plan.
+    /// spending every attempt on a step that cannot pass.
     /// </summary>
     internal async Task PreflightChecksAsync(string planId, IReadOnlyList<int> stepIds, CancellationToken cancellationToken)
     {

@@ -2,6 +2,10 @@ using System.Text;
 
 namespace AgentFleet;
 
+/// <summary>
+/// The brief a fresh conversation is given about the rounds before it, built from the step's run-log events, so the new
+/// conversation does not start blind.
+/// </summary>
 internal static partial class RepairMessages
 {
     private const int MaxSaidCharacters = 160;

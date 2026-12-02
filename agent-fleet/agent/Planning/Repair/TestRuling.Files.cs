@@ -2,7 +2,9 @@ using System.Text.RegularExpressions;
 
 namespace AgentFleet;
 
-// Reading the corrected test files from a ruler's reply: FILE lines and the fenced blocks after them.
+/// <summary>
+/// Reads the corrected test files from a ruler's reply: the FILE lines and the fenced blocks after them.
+/// </summary>
 internal static partial class TestRuling
 {
     /// <summary>
@@ -10,6 +12,7 @@ internal static partial class TestRuling
     /// them. The reply may open with the test-wrong verdict line again. When the strict form gives no file, a lenient reading is
     /// tried (see LenientFilesFrom), which takes onlyPath as the file of a lone fenced block. A reply with no file is NoVerdict.
     /// </summary>
+    /// <param name="reply">The ruler's reply text; a blank reply gives NoVerdict.</param>
     /// <param name="onlyPath">The one test file under dispute, or null when there is not exactly one.</param>
     public static TestRulingVerdict ParseFiles(string? reply, string? onlyPath = null)
     {

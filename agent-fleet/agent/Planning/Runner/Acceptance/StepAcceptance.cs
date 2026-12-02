@@ -1,6 +1,9 @@
 namespace AgentFleet;
 
-// What a passing check still has to get through before its step is done.
+/// <summary>
+/// The rules a passing check still has to pass before its step is accepted: the listed files it left untouched, the files
+/// the plan does not name, the whole-project check and the debugging output.
+/// </summary>
 internal sealed partial class StepAcceptance
 {
     private readonly FleetPlanStore _store;

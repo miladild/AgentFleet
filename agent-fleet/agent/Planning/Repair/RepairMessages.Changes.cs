@@ -1,5 +1,9 @@
 namespace AgentFleet;
 
+/// <summary>
+/// What changed since the round before, as the repair messages list it for the model: the failing names that moved and
+/// the files the round changed.
+/// </summary>
 internal static partial class RepairMessages
 {
     /// <summary>

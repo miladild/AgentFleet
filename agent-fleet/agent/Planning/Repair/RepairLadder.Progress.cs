@@ -1,5 +1,9 @@
 namespace AgentFleet;
 
+/// <summary>
+/// Where a step stands on the repair ladder: the rung it is on and the rounds charged to that rung, read back from the
+/// step's run-log events. A round that leaves fewer failing names than the best round so far is progress, so it is not charged.
+/// </summary>
 internal static partial class RepairLadder
 {
     /// <summary>

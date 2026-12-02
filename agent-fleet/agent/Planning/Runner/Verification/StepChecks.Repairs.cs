@@ -1,5 +1,9 @@
 namespace AgentFleet;
 
+/// <summary>
+/// The repair loop behind a step's check: a failure that is not the work is repaired or healed, and the check runs again
+/// in the same workspace.
+/// </summary>
 internal sealed partial class StepChecks
 {
     private sealed record CheckRun(StepCompletion Result, PlanStep Step, string? ParkReason, string? Note);

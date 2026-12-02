@@ -2,6 +2,10 @@ using System.Text.RegularExpressions;
 
 namespace AgentFleet;
 
+/// <summary>
+/// Files that do not count as progress on a repair round: package-manager lock files, build caches and logs, and the files a
+/// test run leaves behind. Each one changes on every build or test run, so a round that only touched them did not move the step.
+/// </summary>
 internal static partial class RepairLadder
 {
     /// <summary>

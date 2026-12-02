@@ -2,7 +2,9 @@ using System.Text.RegularExpressions;
 
 namespace AgentFleet;
 
-// Reading a ruler's reply: finding its one verdict line and the paragraph that follows a code-wrong verdict.
+/// <summary>
+/// Reads a ruler's reply: finds its one verdict line and, for a code-wrong verdict, the paragraph that follows it.
+/// </summary>
 internal static partial class TestRuling
 {
     /// <summary>Reads a ruler's reply. Anything that is not one clear verdict in the expected form is NoVerdict.</summary>

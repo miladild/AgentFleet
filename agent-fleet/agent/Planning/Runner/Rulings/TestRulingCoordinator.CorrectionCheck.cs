@@ -1,5 +1,9 @@
 namespace AgentFleet;
 
+/// <summary>
+/// Runs the step's check right after a test correction is written, and says whether the correction has to be put back. It
+/// runs before any model round, so a correction that makes things worse is caught at once.
+/// </summary>
 internal sealed partial class TestRulingCoordinator
 {
     /// <summary>

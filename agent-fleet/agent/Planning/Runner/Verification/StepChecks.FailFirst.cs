@@ -1,6 +1,8 @@
 namespace AgentFleet;
 
-// Running a step's new tests against the code from before the step.
+/// <summary>
+/// Runs a step's new tests against the code as it was before the step, to show that the tests catch the change.
+/// </summary>
 internal sealed partial class StepChecks
 {
     /// <summary>Whether the step's new tests fail on the code as it was before the step; null when that is not asked.</summary>
