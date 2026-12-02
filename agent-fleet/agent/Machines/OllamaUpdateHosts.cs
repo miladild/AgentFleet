@@ -23,35 +23,8 @@ internal sealed class HttpOllamaVersionProbe(IHttpClientFactory clients) : IOlla
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
 
-    public async Task<string?> GetVersionAsync(Uri root, CancellationToken cancellationToken)
-    {
-        using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(Timeout);
-        try
-        {
-            HttpClient client = clients.CreateClient(FleetHealthMonitor.HttpClientName);
-            using HttpResponseMessage response = await client.GetAsync(OllamaAddress.Endpoint(root, "api/version"), HttpCompletionOption.ResponseHeadersRead, timeout.Token);
-            if (!response.IsSuccessStatusCode)
-            {
-                return null;
-            }
-
-            string body = await OllamaUpdateService.ReadLimitedAsync(response.Content, 64 * 1024, timeout.Token);
-            using JsonDocument document = JsonDocument.Parse(body);
-            return document.RootElement.TryGetProperty("version", out JsonElement version) && version.ValueKind == JsonValueKind.String
-                ? version.GetString()
-                : null;
-        }
-        catch (Exception exception) when (exception is HttpRequestException or JsonException or OperationCanceledException or InvalidOperationException)
-        {
-            if (cancellationToken.IsCancellationRequested)
-            {
-                throw;
-            }
-
-            return null;
-        }
-    }
+    public Task<string?> GetVersionAsync(Uri root, CancellationToken cancellationToken) =>
+        OllamaApi.VersionAsync(clients.CreateClient(FleetHealthMonitor.HttpClientName), root, Timeout, cancellationToken);
 }
 
 /// <summary>What the update of the machine this backend runs on needs from the operating system. Faked in tests.</summary>
@@ -98,7 +71,7 @@ internal sealed class WindowsOllamaHost : IOllamaHostActions
                 {
                     try
                     {
-                        process.Kill(entireProcessTree: true);
+                        ProcessTools.KillTree(process);
                         process.WaitForExit(10_000);
                     }
                     catch (Exception exception) when (exception is InvalidOperationException or Win32Exception or NotSupportedException)
@@ -124,15 +97,7 @@ internal sealed class WindowsOllamaHost : IOllamaHostActions
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            try
-            {
-                process.Kill(entireProcessTree: true);
-            }
-            catch (Exception exception) when (exception is InvalidOperationException or Win32Exception)
-            {
-                // It finished at the last moment.
-            }
-
+            ProcessTools.KillTree(process);
             return -1;
         }
     }

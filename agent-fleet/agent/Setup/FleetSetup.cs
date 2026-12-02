@@ -176,27 +176,8 @@ internal sealed partial class FleetSetupService(
             return null;
         }
 
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(5));
-        try
-        {
-            HttpClient client = probes.HttpClients.CreateClient(FleetHealthMonitor.HttpClientName);
-            using HttpResponseMessage response = await client.GetAsync(OllamaAddress.Endpoint(root, "api/tags"), timeout.Token);
-            if (!response.IsSuccessStatusCode)
-            {
-                return null;
-            }
-
-            using JsonDocument document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(timeout.Token));
-            return document.RootElement.TryGetProperty("models", out JsonElement models) && models.ValueKind == JsonValueKind.Array
-                ? models.EnumerateArray().Select(model => model.TryGetProperty("name", out JsonElement name) ? name.GetString() : null)
-                    .OfType<string>().ToList()
-                : [];
-        }
-        catch (Exception exception) when (exception is HttpRequestException or OperationCanceledException or JsonException)
-        {
-            return null;
-        }
+        HttpClient client = probes.HttpClients.CreateClient(FleetHealthMonitor.HttpClientName);
+        return await OllamaApi.TagsAsync(client, root, TimeSpan.FromSeconds(5), cancellationToken);
     }
 
     private static string Tagged(string model) => model.Contains(':') ? model : $"{model}:latest";

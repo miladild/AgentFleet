@@ -3,6 +3,12 @@ namespace AgentFleet;
 /// <summary>Where an Ollama machine's native API lives, from any of the forms people and the config use.</summary>
 internal static class OllamaAddress
 {
+    /// <summary>The path of Ollama's version call, relative to the API root.</summary>
+    public const string VersionPath = "api/version";
+
+    /// <summary>The path of Ollama's model list call, relative to the API root.</summary>
+    public const string TagsPath = "api/tags";
+
     /// <summary>"http://host:11434/v1", "http://host:11434" or "host" become the machine's API root.</summary>
     public static bool TryGetRoot(string? address, out Uri root)
     {
@@ -30,6 +36,11 @@ internal static class OllamaAddress
         return true;
     }
 
+    /// <summary>The scheme, host and port of any address, with the path set to "/" and nothing else kept.</summary>
+    public static Uri RootOf(Uri address) =>
+        new UriBuilder(address.Scheme, address.Host, address.IsDefaultPort ? -1 : address.Port, "/").Uri;
+
+    /// <summary>The address of one Ollama path under the API root.</summary>
     public static Uri Endpoint(Uri root, string path) => new(root, path);
 
     /// <summary>True for this machine's own addresses: the ones a hub's local Ollama answers on.</summary>

@@ -22,13 +22,10 @@ internal sealed record FleetNodeDefinition(
     public bool IsTurnedOff => Vision && VisionMode == NodeVisionMode.Off;
 
     /// <summary>The machine's Ollama root, http://host:11434/, for the native API.</summary>
-    public Uri OllamaRoot => new UriBuilder(OpenAiEndpoint.Scheme, OpenAiEndpoint.Host, OpenAiEndpoint.IsDefaultPort ? -1 : OpenAiEndpoint.Port, "/").Uri;
+    public Uri OllamaRoot => OllamaAddress.RootOf(OpenAiEndpoint);
 
-    public Uri TagsEndpoint => new UriBuilder(
-        OpenAiEndpoint.Scheme,
-        OpenAiEndpoint.Host,
-        OpenAiEndpoint.IsDefaultPort ? -1 : OpenAiEndpoint.Port,
-        "api/tags").Uri;
+    /// <summary>The machine's model list address, used by the health probe.</summary>
+    public Uri TagsEndpoint => OllamaAddress.Endpoint(OllamaRoot, OllamaAddress.TagsPath);
 }
 
 /// <summary>

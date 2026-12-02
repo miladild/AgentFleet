@@ -58,7 +58,7 @@ internal static partial class ConfigEndpoints
     /// <summary>The models a machine's Ollama lists at its tags address, sorted by name; a 502 when it cannot be read.</summary>
     private static async Task<IResult> InstalledModelsResultAsync(Uri endpoint, IHttpClientFactory httpClientFactory, CancellationToken cancellationToken)
     {
-        Uri tagsEndpoint = ModelTagsAddress(endpoint);
+        Uri tagsEndpoint = OllamaAddress.Endpoint(OllamaAddress.RootOf(endpoint), OllamaAddress.TagsPath);
 
         using CancellationTokenSource timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutSource.CancelAfter(TimeSpan.FromSeconds(5));
@@ -86,13 +86,6 @@ internal static partial class ConfigEndpoints
             return BadGateway($"Could not reach {tagsEndpoint}: {exception.Message}");
         }
     }
-
-    private static Uri ModelTagsAddress(Uri endpoint) =>
-        new UriBuilder(
-            endpoint.Scheme,
-            endpoint.Host,
-            endpoint.IsDefaultPort ? -1 : endpoint.Port,
-            "api/tags").Uri;
 
     private static IResult BadGateway(string error) =>
         Results.Json(new { error }, statusCode: StatusCodes.Status502BadGateway);

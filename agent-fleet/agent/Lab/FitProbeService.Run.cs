@@ -197,7 +197,7 @@ internal sealed partial class FitProbeService
         timeout.CancelAfter(MetadataTimeout);
         try
         {
-            using HttpResponseMessage response = await client.GetAsync(OllamaAddress.Endpoint(root, "api/tags"), timeout.Token);
+            using HttpResponseMessage response = await client.GetAsync(OllamaAddress.Endpoint(root, OllamaAddress.TagsPath), timeout.Token);
             if (response.IsSuccessStatusCode)
             {
                 using JsonDocument tags = JsonDocument.Parse(await response.Content.ReadAsStringAsync(timeout.Token));
@@ -211,7 +211,7 @@ internal sealed partial class FitProbeService
         if (cancellationToken.IsCancellationRequested) cancellationToken.ThrowIfCancellationRequested();
         try
         {
-            using HttpResponseMessage response = await client.GetAsync(OllamaAddress.Endpoint(root, "api/version"), timeout.Token);
+            using HttpResponseMessage response = await client.GetAsync(OllamaAddress.Endpoint(root, OllamaAddress.VersionPath), timeout.Token);
             if (response.IsSuccessStatusCode)
             {
                 using JsonDocument document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(timeout.Token));
