@@ -87,8 +87,8 @@ internal static class ContextRetention
 /// </summary>
 internal sealed class ContextRetentionService(
     FleetContextStore store,
-    FleetPlanStore plans,
-    FleetConfigStore config,
+    Func<int?> deleteAfterDays,
+    Func<IReadOnlySet<string>> unfinishedContextIds,
     ILogger<ContextRetentionService> logger) : BackgroundService
 {
     private static readonly TimeSpan FirstRun = TimeSpan.FromMinutes(5);
@@ -114,8 +114,8 @@ internal sealed class ContextRetentionService(
     {
         try
         {
-            int? days = config.Current.History?.DeleteAfterDays;
-            ContextCleanupResult result = ContextRetention.Run(store, new ContextCleanupOptions(days, DryRun: false), plans.UnfinishedContextIds(), DateTimeOffset.UtcNow);
+            int? days = deleteAfterDays();
+            ContextCleanupResult result = ContextRetention.Run(store, new ContextCleanupOptions(days, DryRun: false), unfinishedContextIds(), DateTimeOffset.UtcNow);
             if (result.Chats.Count > 0 || result.DeliveriesTrimmed > 0)
             {
                 logger.LogInformation(

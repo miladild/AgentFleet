@@ -45,7 +45,11 @@ internal static class FleetServiceRegistration
         builder.Services.AddSingleton<FleetActivityLog>();
         builder.Services.AddSingleton<FleetContextStore>();
         builder.Services.AddSingleton<FleetRequestContext>();
-        builder.Services.AddSingleton<ContextRetentionService>();
+        builder.Services.AddSingleton(services => new ContextRetentionService(
+            services.GetRequiredService<FleetContextStore>(),
+            () => fleetConfigStore.Current.History?.DeleteAfterDays,
+            services.GetRequiredService<FleetPlanStore>().UnfinishedContextIds,
+            services.GetRequiredService<ILogger<ContextRetentionService>>()));
         builder.Services.AddSingleton<ModelPullService>();
         builder.Services.AddSingleton(services => new FitProbeDependencies(
             services.GetRequiredService<FleetOptions>(),
