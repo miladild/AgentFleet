@@ -29,8 +29,6 @@ internal readonly partial record struct OllamaVersion(int Major, int Minor, int 
         return true;
     }
 
-    public bool IsPreRelease => PreRelease is not null;
-
     public int CompareTo(OllamaVersion other)
     {
         int numbers = Major != other.Major ? Major.CompareTo(other.Major)

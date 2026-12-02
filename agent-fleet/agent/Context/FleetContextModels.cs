@@ -12,7 +12,6 @@ internal static class FleetContextEventKind
     public const string ToolResult = "tool-result";
     public const string Route = "route";
     public const string Decision = "decision";
-    public const string Approval = "approval";
     public const string Verification = "verification";
     public const string Error = "error";
     public const string PlanTransition = "plan-transition";
