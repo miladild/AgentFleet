@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace AgentFleet;
@@ -137,7 +136,7 @@ internal sealed partial class FrozenTestKeeper
     }
 
     private static bool FrozenFileMatches(string full, string sha256) =>
-        File.Exists(full) && Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(full))) == sha256;
+        File.Exists(full) && Sha256Hex.Upper(File.ReadAllBytes(full)) == sha256;
 
     // The hub's file tools refuse to change the frozen files of a plan step that runs on the hub, as the worker's tools do.
     internal IDisposable? HubFrozenScopeFor(PlanRecord plan)

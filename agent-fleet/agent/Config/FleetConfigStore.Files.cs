@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace AgentFleet;
@@ -32,7 +31,7 @@ internal sealed partial class FleetConfigStore
     private string ReadVersion()
     {
         using FileStream file = new(_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        return Convert.ToHexString(SHA256.HashData(file)).ToLowerInvariant()[..16];
+        return Sha256Hex.Lower(file)[..16];
     }
 
     private void WriteAtomically(FleetConfig config)

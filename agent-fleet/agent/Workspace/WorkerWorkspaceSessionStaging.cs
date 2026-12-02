@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.RegularExpressions;
 using Renci.SshNet;
 
@@ -16,7 +14,7 @@ internal sealed partial class WorkerWorkspaceSession
         string contents = string.Join('\n', _baselineHashes
             .OrderBy(file => file.Key, StringComparer.Ordinal)
             .Select(file => $"{file.Key}\0{file.Value}"));
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(contents)))[..16].ToLowerInvariant();
+        return Sha256Hex.Lower(contents)[..16];
     }
     public Dictionary<string, string> BaselineHashes() => new(_baselineHashes, StringComparer.OrdinalIgnoreCase);
 

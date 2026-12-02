@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 
 namespace AgentFleet;
 
@@ -29,7 +27,7 @@ internal sealed partial class StepBaselines(StepBaselineStore store)
 
     /// <summary>The fingerprint of a step: upper-case hex SHA-256 of its kind and listed files. A change to either makes a stored state stale.</summary>
     internal static string FingerprintOf(PlanStep step) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes((step.Kind ?? string.Empty) + "\n" + string.Join("\n", step.Files))));
+        Sha256Hex.Upper((step.Kind ?? string.Empty) + "\n" + string.Join("\n", step.Files));
 
     /// <summary>
     /// The step's recorded starting state, from memory or from disk, or null when there is none. A memory entry whose fingerprint

@@ -1,6 +1,4 @@
 using System.Collections.Concurrent;
-using System.Security.Cryptography;
-using System.Text;
 
 namespace AgentFleet;
 
@@ -116,7 +114,7 @@ internal sealed class FleetContextJournal
                     name,
                     result = Clip(result, MaxToolResultCharacters),
                     length = result.Length,
-                    sha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(result))).ToLowerInvariant(),
+                    sha256 = Sha256Hex.Lower(result),
                     isError
                 },
                 new FleetEventAttribution(identity.TaskId, Actor: "tool", Agent: "fleet"));
@@ -199,7 +197,7 @@ internal sealed class FleetContextJournal
     private void RecordDeliveryIfChanged(FleetRequestIdentity identity, string? node, ContextAssemblyPreview preview)
     {
         string key = $"{identity.ContextId}|{identity.TaskId}|{node}";
-        string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(preview.Text)));
+        string hash = Sha256Hex.Upper(preview.Text);
         if (_lastDelivered.TryGetValue(key, out string? last) && last == hash)
         {
             return;

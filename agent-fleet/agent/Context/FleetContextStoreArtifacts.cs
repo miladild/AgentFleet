@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 
@@ -187,7 +186,7 @@ internal sealed partial class FleetContextStore
         return diverged;
     }
 
-    private static string Sha256(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+    private static string Sha256(byte[] bytes) => Sha256Hex.Lower(bytes);
 
     // A file is "the same" when it exists and matches what was recorded. A file recorded as absent is the
     // same while it stays absent. A file that exists but cannot be read right now (another program holds it
@@ -217,7 +216,7 @@ internal sealed partial class FleetContextStore
             }
 
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            string hash = Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
+            string hash = Sha256Hex.Lower(stream);
             if (settled)
             {
                 if (HashCache.Count > 5000)

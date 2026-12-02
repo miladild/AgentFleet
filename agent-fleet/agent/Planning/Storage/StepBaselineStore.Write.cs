@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 
@@ -103,7 +102,7 @@ internal sealed partial class StepBaselineStore
                 return false;
             }
 
-            string sha = Convert.ToHexString(SHA256.HashData(bytes));
+            string sha = Sha256Hex.Upper(bytes);
             files[relative] = sha;
             blobs.Add((sha, bytes));
         }

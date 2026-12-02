@@ -1,5 +1,4 @@
 using System.Text;
-using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 
 namespace AgentFleet;
@@ -203,10 +202,10 @@ internal sealed partial class WorkerWorkspaceSession
     private static string HashFile(string path)
     {
         using FileStream stream = File.OpenRead(path);
-        return Convert.ToHexString(SHA256.HashData(stream));
+        return Sha256Hex.Upper(stream);
     }
 
-    private static string HashBytes(byte[] content) => Convert.ToHexString(SHA256.HashData(content));
+    private static string HashBytes(byte[] content) => Sha256Hex.Upper(content);
 
     private static string QuotePosix(string value) => "'" + value.Replace("'", "'\\''", StringComparison.Ordinal) + "'";
 

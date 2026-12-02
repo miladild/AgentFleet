@@ -1,6 +1,4 @@
 using System.Collections.Concurrent;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.RegularExpressions;
 
 namespace AgentFleet;
@@ -79,7 +77,7 @@ internal sealed partial class ModelPullService
     }
 
     private static string IdOf(Uri root, string model) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{root.AbsoluteUri}|{model.ToLowerInvariant()}")))[..16].ToLowerInvariant();
+        Sha256Hex.Lower($"{root.AbsoluteUri}|{model.ToLowerInvariant()}")[..16];
 
     private void Prune()
     {

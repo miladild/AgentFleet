@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 
 namespace AgentFleet;
 
@@ -49,6 +47,6 @@ internal static class ProjectFingerprint
         }
 
         lines.Sort(StringComparer.Ordinal);
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', lines))));
+        return Sha256Hex.Upper(string.Join('\n', lines));
     }
 }

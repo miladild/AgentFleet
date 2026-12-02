@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-
 namespace AgentFleet;
 
 internal sealed partial class FleetPlanStore
@@ -9,7 +7,7 @@ internal sealed partial class FleetPlanStore
     internal string SaveFrozenContent(string planId, byte[] bytes)
     {
         if (!PlanId.IsValid(planId)) throw new ArgumentException("Invalid plan id.", nameof(planId));
-        string hash = Convert.ToHexString(SHA256.HashData(bytes));
+        string hash = Sha256Hex.Upper(bytes);
         string folder = FrozenContentDirectory(planId);
         string path = Path.Combine(folder, hash);
         lock (_lock)
@@ -35,7 +33,7 @@ internal sealed partial class FleetPlanStore
             {
                 if (!File.Exists(path)) return null;
                 byte[] bytes = File.ReadAllBytes(path);
-                return Convert.ToHexString(SHA256.HashData(bytes)) == sha256 ? bytes : null;
+                return Sha256Hex.Upper(bytes) == sha256 ? bytes : null;
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {

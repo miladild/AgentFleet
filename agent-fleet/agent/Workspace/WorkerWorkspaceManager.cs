@@ -1,6 +1,5 @@
 using System.Text;
 using System.Text.Json;
-using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 
 namespace AgentFleet;
@@ -124,7 +123,7 @@ internal sealed class WorkerWorkspaceManager(FleetOptions fleet, ILogger logger,
     {
         string safe = Regex.Replace(machine, "[^A-Za-z0-9_-]", "_");
         if (!string.Equals(safe, machine, StringComparison.Ordinal))
-            safe += "-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(machine)))[..8].ToLowerInvariant();
+            safe += "-" + Sha256Hex.Lower(machine)[..8];
         return $"{planId}.{safe}.synced";
     }
 

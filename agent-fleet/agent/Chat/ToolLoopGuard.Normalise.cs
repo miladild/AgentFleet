@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.AI;
@@ -28,7 +26,7 @@ internal static partial class ToolLoopGuard
             arguments = string.Join(',', call.Arguments?.Keys ?? []);
         }
 
-        return $"{call.Name}:{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(arguments)))}";
+        return $"{call.Name}:{Sha256Hex.Upper(arguments)}";
     }
 
     // The error text without the guard's own notes, timings and timestamps: "ran in 12 ms" and "ran in 14 ms" are the same failure.
@@ -40,6 +38,6 @@ internal static partial class ToolLoopGuard
         string text = cut >= 0 ? result[..cut] : result;
         text = Timing().Replace(text, "<time>");
         text = Spaces().Replace(text, " ").Trim();
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+        return Sha256Hex.Upper(text);
     }
 }

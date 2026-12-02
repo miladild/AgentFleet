@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 
 namespace AgentFleet;
 
@@ -19,6 +18,6 @@ internal static class StepBaselineFiles
         }
 
         byte[] bytes = File.ReadAllBytes(path);
-        return Convert.ToHexString(SHA256.HashData(bytes)) == sha ? bytes : null;
+        return Sha256Hex.Upper(bytes) == sha ? bytes : null;
     }
 }
