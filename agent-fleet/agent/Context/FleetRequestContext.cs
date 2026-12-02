@@ -84,26 +84,28 @@ internal sealed record FleetRunRequest(FleetRequestIdentity Identity, JsonElemen
 
 internal sealed class FleetRequestContext
 {
-    private static readonly AsyncLocal<RequestScope?> Ambient = new();
+    private static readonly AmbientScope<RequestScope> Ambient = new();
 
-    public FleetRequestIdentity? Current => Ambient.Value?.Identity;
+    /// <summary>The identity of the request in scope, or null outside a request.</summary>
+    public FleetRequestIdentity? Current => Ambient.Current?.Identity;
 
-    public string? ActualNode => Ambient.Value?.ActualNode;
+    /// <summary>The node that actually ran the request, or null when none has been recorded.</summary>
+    public string? ActualNode => Ambient.Current?.ActualNode;
 
+    /// <summary>Records the node that actually ran the request in scope; does nothing outside a request.</summary>
+    /// <param name="node">The node name.</param>
     public void SetActualNode(string node)
     {
-        if (Ambient.Value is { } scope)
+        if (Ambient.Current is { } scope)
         {
             scope.ActualNode = node;
         }
     }
 
-    public IDisposable Push(FleetRequestIdentity identity)
-    {
-        RequestScope? prior = Ambient.Value;
-        Ambient.Value = new RequestScope(identity);
-        return new PopWhenDisposed(prior);
-    }
+    /// <summary>Makes the identity the request in scope until the returned value is disposed.</summary>
+    /// <param name="identity">The request identity.</param>
+    /// <returns>A value that restores the previous request when disposed.</returns>
+    public IDisposable Push(FleetRequestIdentity identity) => Ambient.Push(new RequestScope(identity));
 
     // Only the plain hyphenated form. The same GUID written another way (no hyphens, braces) would
     // otherwise become a second, separate context.
@@ -185,21 +187,5 @@ internal sealed class FleetRequestContext
     {
         public FleetRequestIdentity Identity { get; } = identity;
         public string? ActualNode { get; set; }
-    }
-
-    private sealed class PopWhenDisposed(RequestScope? prior) : IDisposable
-    {
-        private bool _disposed;
-
-        public void Dispose()
-        {
-            if (_disposed)
-            {
-                return;
-            }
-
-            Ambient.Value = prior;
-            _disposed = true;
-        }
     }
 }

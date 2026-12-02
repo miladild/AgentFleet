@@ -3,18 +3,11 @@ namespace AgentFleet;
 /// <summary>An edit check gate is ambient only while a worker's model is making its edits, like the worker scope.</summary>
 internal static class EditCheckContext
 {
-    private static readonly AsyncLocal<EditCheckGate?> CurrentGate = new();
-    public static EditCheckGate? Current => CurrentGate.Value;
+    private static readonly AmbientScope<EditCheckGate> Scope = new();
 
-    public static IDisposable Push(EditCheckGate gate)
-    {
-        EditCheckGate? previous = CurrentGate.Value;
-        CurrentGate.Value = gate;
-        return new Restore(previous);
-    }
+    /// <summary>The gate for the worker's edits, or null outside an edit check scope.</summary>
+    public static EditCheckGate? Current => Scope.Current;
 
-    private sealed class Restore(EditCheckGate? previous) : IDisposable
-    {
-        public void Dispose() => CurrentGate.Value = previous;
-    }
+    /// <summary>Makes the gate the edit check scope until the returned value is disposed.</summary>
+    public static IDisposable Push(EditCheckGate gate) => Scope.Push(gate);
 }

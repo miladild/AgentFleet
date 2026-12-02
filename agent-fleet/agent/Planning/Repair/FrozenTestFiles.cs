@@ -70,7 +70,7 @@ internal static class FrozenTestFiles
 /// </summary>
 internal sealed class HubFrozenTestScope
 {
-    private static readonly AsyncLocal<HubFrozenTestScope?> CurrentScope = new();
+    private static readonly AmbientScope<HubFrozenTestScope> CurrentScope = new();
     private readonly string _root;
     private readonly IReadOnlyList<PlanFrozenTestFile> _files;
 
@@ -80,14 +80,12 @@ internal sealed class HubFrozenTestScope
         _files = files;
     }
 
-    public static HubFrozenTestScope? Current => CurrentScope.Value;
+    /// <summary>The frozen test scope of the running hub attempt, or null outside one.</summary>
+    public static HubFrozenTestScope? Current => CurrentScope.Current;
 
-    public static IDisposable Push(string projectRoot, IReadOnlyList<PlanFrozenTestFile> files)
-    {
-        HubFrozenTestScope? previous = CurrentScope.Value;
-        CurrentScope.Value = new HubFrozenTestScope(Path.GetFullPath(projectRoot), files);
-        return new Restore(previous);
-    }
+    /// <summary>Makes a frozen test scope for the project root and files current until the returned value is disposed.</summary>
+    public static IDisposable Push(string projectRoot, IReadOnlyList<PlanFrozenTestFile> files) =>
+        CurrentScope.Push(new HubFrozenTestScope(Path.GetFullPath(projectRoot), files));
 
     /// <summary>The refusal for the first given path that names a frozen file, or null when none does.</summary>
     public string? Refusal(params string[] paths) => Check(covering: false, paths);
@@ -120,11 +118,6 @@ internal sealed class HubFrozenTestScope
         }
 
         return null;
-    }
-
-    private sealed class Restore(HubFrozenTestScope? previous) : IDisposable
-    {
-        public void Dispose() => CurrentScope.Value = previous;
     }
 }
 

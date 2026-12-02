@@ -112,7 +112,7 @@ internal static class RunnerCallContext
             return true;
         }
 
-        Telemetry? carried = Carried.Value;
+        Telemetry? carried = Carried.Current;
         value = carried?.Tier;
         return carried?.HasTier == true;
     }
@@ -125,7 +125,7 @@ internal static class RunnerCallContext
             return true;
         }
 
-        Telemetry? carried = Carried.Value;
+        Telemetry? carried = Carried.Current;
         value = carried?.Role;
         return carried?.HasRole == true;
     }
@@ -153,22 +153,13 @@ internal static class RunnerCallContext
     /// cannot be serialised into a model request. Open it only around a call into the router's model client, after Strip has
     /// been read; the router opens it around each awaited call and disposes it in the same method.
     /// </summary>
-    internal static IDisposable EnterTelemetry(Telemetry? telemetry)
-    {
-        Telemetry? previous = Carried.Value;
-        Carried.Value = telemetry;
-        return new Restore(previous);
-    }
+    internal static IDisposable EnterTelemetry(Telemetry? telemetry) =>
+        telemetry is null ? Carried.Suspend() : Carried.Push(telemetry);
 
     /// <summary>The tags a runner call's model calls record: the tier and role the runner set, each present only when its key was present.</summary>
     internal sealed record Telemetry(bool HasTier, object? Tier, bool HasRole, object? Role);
 
-    private static readonly AsyncLocal<Telemetry?> Carried = new();
-
-    private sealed class Restore(Telemetry? previous) : IDisposable
-    {
-        public void Dispose() => Carried.Value = previous;
-    }
+    private static readonly AmbientScope<Telemetry> Carried = new();
 
     /// <summary>
     /// The options with every runner key removed, or the same instance when none is present. The caller passes the result on

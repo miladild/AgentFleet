@@ -7,23 +7,15 @@ namespace AgentFleet;
 /// </summary>
 internal static class HubProjectFolderScope
 {
-    private static readonly AsyncLocal<string?> CurrentFolder = new();
+    private static readonly AmbientScope<string> Scope = new();
 
-    public static string? Current => CurrentFolder.Value;
+    /// <summary>The full path of the project folder in scope, or null when none is.</summary>
+    public static string? Current => Scope.Current;
 
-    public static IDisposable Push(string projectFolder)
-    {
-        string? previous = CurrentFolder.Value;
-        CurrentFolder.Value = Path.GetFullPath(projectFolder);
-        return new Restore(previous);
-    }
+    /// <summary>Makes the folder (resolved to a full path) the project folder until the returned value is disposed.</summary>
+    public static IDisposable Push(string projectFolder) => Scope.Push(Path.GetFullPath(projectFolder));
 
     /// <summary>The scope for a plan's folder, or null when the plan has none.</summary>
     public static IDisposable? For(PlanRecord plan) =>
         string.IsNullOrWhiteSpace(plan.WorkingDirectory) ? null : Push(plan.WorkingDirectory);
-
-    private sealed class Restore(string? previous) : IDisposable
-    {
-        public void Dispose() => CurrentFolder.Value = previous;
-    }
 }
