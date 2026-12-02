@@ -51,10 +51,9 @@ public sealed class FleetHarnessTests : ContextTestBase
         string plansDir = ScratchPaths.Unique("fleet-harness-plans-");
         Directory.CreateDirectory(plansDir);
         var plans = TestPlanStores.Open(plansDir);
-        var validator = new FakeValidator(code => new DiagramCheck(true, true, code, null));
         Func<string, string?, CancellationToken, Task<string>> checkCommand = (command, _, _) =>
             Task.FromResult("Exit code: 0\n--- stdout ---\nok");
-        var tools = new PlanTools(plans, validator, checkCommand);
+        var tools = new PlanTools(plans, TestDoubles.Valid, checkCommand);
         return new FleetFunctionInvoker(Journal, NullLogger.Instance, new FleetPlanCallPolicy(PlanMode(planMode), plans, new SwappableNameSet(PlanGate.BuiltInReadOnlyTools), tools, rounds));
     }
 

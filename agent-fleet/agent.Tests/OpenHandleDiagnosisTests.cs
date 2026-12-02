@@ -19,22 +19,6 @@ public sealed class OpenHandleInvokerTests : ContextTestBase
 
     private const string Crash = "Exit code: 1\n--- stderr ---\nAssertion failed: !(handle->flags & UV_HANDLE_CLOSING), file src\\win\\async.c, line 94";
 
-    private FleetFunctionInvoker NewInvoker()
-    {
-        string configPath = Path.Combine(Path.GetTempPath(), $"fleet-{Guid.NewGuid():N}.json");
-        File.WriteAllText(configPath, """
-            { "triageModel": "t", "mode": "conservative", "planModeEnabled": false,
-              "nodes": [{ "name": "hub", "url": "http://127.0.0.1:11434/v1", "model": "m", "purpose": "", "fallback": true }], "tools": {} }
-            """);
-        var configStore = TestFleetConfig.Open(configPath);
-        string plansDir = Path.Combine(Root, "plans-open-handle");
-        Directory.CreateDirectory(plansDir);
-        var plans = TestPlanStores.Open(plansDir);
-        var tools = new PlanTools(plans, new FakeValidator(code => new DiagramCheck(true, true, code, null)), (_, _, _) => Task.FromResult("ok"));
-        return new FleetFunctionInvoker(Journal, NullLogger.Instance, new FleetPlanCallPolicy(new FleetPlanModeService(configStore, RequestContext), plans, new SwappableNameSet(PlanGate.BuiltInReadOnlyTools), tools, 25));
-    }
-
-
     // Runs the commands one per request as a plan step's worker. "ran" holds what the tool was really given, in order.
     private async Task<(List<string> Results, List<string> Ran, int Requests)> RunAsync(Func<string, int, string> script, params string[] commands)
     {
@@ -46,13 +30,7 @@ public sealed class OpenHandleInvokerTests : ContextTestBase
             return script(command, ran.Count);
         }, "run_command", "Runs a command.");
         var model = ScriptedToolCallModel.RunCommands(commands);
-        IChatClient client = new ChatClientBuilder(model).UseFunctionInvocation(null, options =>
-        {
-            options.IncludeDetailedErrors = true;
-            options.MaximumIterationsPerRequest = 200;
-            options.MaximumConsecutiveErrorsPerRequest = 6;
-            options.FunctionInvoker = NewInvoker().InvokeAsync;
-        }).Build();
+        IChatClient client = FunctionLoop(model, NewInvoker(plansSubfolder: "plans-open-handle"));
         var activity = new StepToolActivity
         {
             StuckGuard = (family, outcome, output) => guard.Observe(new StepAttemptKey("plan-1", 1, 1), family, outcome, output)
@@ -190,7 +168,7 @@ public sealed class OpenHandleCheckTests : PlanTestBase
             [new PlanStepInput("Fix the parser", "Make parse work", ["src/a.js"], verify, "light")]));
         Store.Approve(plan.Id, exportToProject: false);
         var ran = new List<string>();
-        var tools = new PlanTools(Store, new FakeValidator(code => new DiagramCheck(true, true, code, null)), (command, _, _) =>
+        var tools = new PlanTools(Store, TestDoubles.Valid, (command, _, _) =>
         {
             ran.Add(command);
             return Task.FromResult(output(command));

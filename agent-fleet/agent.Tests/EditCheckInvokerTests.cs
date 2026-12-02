@@ -29,22 +29,15 @@ public sealed class EditCheckInvokerTests : ContextTestBase
         string plansDir = Path.Combine(Root, "plans-edit-check");
         Directory.CreateDirectory(plansDir);
         var plans = TestPlanStores.Open(plansDir);
-        var validator = new FakeValidator(code => new DiagramCheck(true, true, code, null));
         Func<string, string?, CancellationToken, Task<string>> checkCommand = (_, _, _) => Task.FromResult(Passing);
-        var tools = new PlanTools(plans, validator, checkCommand);
+        var tools = new PlanTools(plans, TestDoubles.Valid, checkCommand);
         return new FleetFunctionInvoker(Journal, NullLogger.Instance, new FleetPlanCallPolicy(PlanModeOff(), plans, new SwappableNameSet(PlanGate.BuiltInReadOnlyTools), tools, 25));
     }
 
 
     private async Task RunRunnerRoundAsync(FleetFunctionInvoker invoker, ScriptedToolCallModel model, AITool tool)
     {
-        IChatClient client = new ChatClientBuilder(model).UseFunctionInvocation(null, o =>
-        {
-            o.IncludeDetailedErrors = true;
-            o.MaximumIterationsPerRequest = 200;
-            o.MaximumConsecutiveErrorsPerRequest = 6;
-            o.FunctionInvoker = invoker.InvokeAsync;
-        }).Build();
+        IChatClient client = FunctionLoop(model, invoker);
 
         var options = new ChatOptions
         {

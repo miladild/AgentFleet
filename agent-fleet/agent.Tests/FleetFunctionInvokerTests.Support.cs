@@ -25,10 +25,9 @@ public sealed partial class FleetFunctionInvokerTests
     {
         Directory.CreateDirectory(_plansDir);
         var plans = TestPlanStores.Open(_plansDir);
-        var validator = new FakeValidator(code => new DiagramCheck(true, true, code, null));
         Func<string, string?, CancellationToken, Task<string>> checkCommand = (command, _, _) =>
             Task.FromResult("Exit code: 0\n--- stdout ---\nok");
-        var tools = new PlanTools(plans, validator, checkCommand);
+        var tools = new PlanTools(plans, TestDoubles.Valid, checkCommand);
         return new FleetFunctionInvoker(Journal, NullLogger.Instance, new FleetPlanCallPolicy(PlanMode(planMode), plans, new SwappableNameSet(readOnly ?? PlanGate.BuiltInReadOnlyTools), tools, rounds),
             approvals is null ? null : new ChatApprovalPolicy(approvals, () => approvalLevel));
     }
@@ -50,13 +49,7 @@ public sealed partial class FleetFunctionInvokerTests
 
     private async Task<string[]> RunAsync(FleetFunctionInvoker invoker, ScriptedModel model, AITool tool, bool runner, string? role = null, string? contextId = null, CancellationToken cancellationToken = default, StepToolActivity? activity = null)
     {
-        IChatClient client = new ChatClientBuilder(model).UseFunctionInvocation(null, o =>
-        {
-            o.IncludeDetailedErrors = true;
-            o.MaximumIterationsPerRequest = 200;
-            o.MaximumConsecutiveErrorsPerRequest = 6;
-            o.FunctionInvoker = invoker.InvokeAsync;
-        }).Build();
+        IChatClient client = FunctionLoop(model, invoker);
 
         var options = new ChatOptions { Tools = [tool] };
         if (runner)

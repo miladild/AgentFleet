@@ -15,21 +15,6 @@ public sealed class FileGuardInvokerTests : ContextTestBase
     // Whether the scripted round is the plan runner's (a plan step's worker) or an ordinary chat turn.
     private bool _runnerCall = true;
 
-    private FleetFunctionInvoker NewInvoker(HarnessOptions? harness)
-    {
-        string configPath = Path.Combine(Path.GetTempPath(), $"fleet-{Guid.NewGuid():N}.json");
-        File.WriteAllText(configPath, """
-            { "triageModel": "t", "mode": "conservative", "planModeEnabled": false,
-              "nodes": [{ "name": "hub", "url": "http://127.0.0.1:11434/v1", "model": "m", "purpose": "", "fallback": true }], "tools": {} }
-            """);
-        var configStore = TestFleetConfig.Open(configPath);
-        string plansDir = Path.Combine(Root, "plans-file-guard");
-        Directory.CreateDirectory(plansDir);
-        var plans = TestPlanStores.Open(plansDir);
-        var tools = new PlanTools(plans, new FakeValidator(code => new DiagramCheck(true, true, code, null)), (_, _, _) => Task.FromResult("ok"));
-        return new FleetFunctionInvoker(Journal, NullLogger.Instance, new FleetPlanCallPolicy(new FleetPlanModeService(configStore, RequestContext), plans, new SwappableNameSet(PlanGate.BuiltInReadOnlyTools), tools, 25), harness: harness);
-    }
-
     /// <summary>Calls one tool with the arguments of each scripted call in turn, then answers.</summary>
 
     private async Task<(List<string> Ran, List<string> Results, int Requests)> RunRoundAsync(HarnessOptions? harness, string tool, string argument, params string[] values)
@@ -44,7 +29,7 @@ public sealed class FileGuardInvokerTests : ContextTestBase
         {
             options.IncludeDetailedErrors = true;
             options.MaximumIterationsPerRequest = 200;
-            options.FunctionInvoker = NewInvoker(harness).InvokeAsync;
+            options.FunctionInvoker = NewInvoker(harness, plansSubfolder: "plans-file-guard").InvokeAsync;
         }).Build();
         var chatOptions = new ChatOptions
         {

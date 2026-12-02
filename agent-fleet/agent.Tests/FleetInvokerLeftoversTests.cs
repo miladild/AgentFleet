@@ -42,7 +42,7 @@ public sealed class FleetInvokerLeftoversTests : ContextTestBase
         var plans = TestPlanStores.Open(plansDir);
         PlanRecord plan = plans.Approve(plans.Create(new PlanDraft("Plan", "goal", repo, ["a"], ["q?"], ["r"], null, null,
             [new PlanStepInput("edit a", "detail", ["a.txt"], "check", "standard")])).Id)!;
-        var tools = new PlanTools(plans, new FakeValidator(code => new DiagramCheck(true, true, code, null)),
+        var tools = new PlanTools(plans, TestDoubles.Valid,
             (command, directory, _) => Task.FromResult(command.StartsWith("git ", StringComparison.Ordinal)
                 ? PlanRunLeftoversTests.RunGit(command, directory)
                 : "Exit code: 0\n--- stdout ---\nok"));

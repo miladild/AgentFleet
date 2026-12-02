@@ -110,7 +110,7 @@ public sealed class SessionAuditPipelineTests : ContextTestBase
             Journal);
         var registry = new FleetToolRegistry(configStore, [], new SwappableNameSet([]), NullLoggerFactory.Instance);
         var plans = new FleetPlanStore(configuration);
-        var planTools = new PlanTools(plans, new FakeValidator(code => new DiagramCheck(true, true, code, null)),
+        var planTools = new PlanTools(plans, TestDoubles.Valid,
             (_, _, _) => Task.FromResult("Exit code: 0\n--- stdout ---\nok"));
         var invoker = new FleetFunctionInvoker(Journal, NullLogger.Instance, new FleetPlanCallPolicy(new FleetPlanModeService(configStore, RequestContext), plans, new SwappableNameSet(PlanGate.BuiltInReadOnlyTools), planTools, 25));
         IChatClient client = FleetHarness.BuildAgentClient(router,

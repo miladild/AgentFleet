@@ -11,21 +11,6 @@ namespace AgentFleet.Tests;
 [Collection(ContextTestBase.SqliteRecordCollection)]
 public sealed class ReadBudgetInvokerTests : ContextTestBase
 {
-    private FleetFunctionInvoker NewInvoker(HarnessOptions? harness)
-    {
-        string configPath = Path.Combine(Path.GetTempPath(), $"fleet-{Guid.NewGuid():N}.json");
-        File.WriteAllText(configPath, """
-            { "triageModel": "t", "mode": "conservative", "planModeEnabled": false,
-              "nodes": [{ "name": "hub", "url": "http://127.0.0.1:11434/v1", "model": "m", "purpose": "", "fallback": true }], "tools": {} }
-            """);
-        var configStore = TestFleetConfig.Open(configPath);
-        string plansDir = Path.Combine(Root, "plans-read-budget");
-        Directory.CreateDirectory(plansDir);
-        var plans = TestPlanStores.Open(plansDir);
-        var tools = new PlanTools(plans, new FakeValidator(code => new DiagramCheck(true, true, code, null)), (_, _, _) => Task.FromResult("ok"));
-        return new FleetFunctionInvoker(Journal, NullLogger.Instance, new FleetPlanCallPolicy(new FleetPlanModeService(configStore, RequestContext), plans, new SwappableNameSet(PlanGate.BuiltInReadOnlyTools), tools, 25), harness: harness);
-    }
-
     /// <summary>Makes the scripted tool calls one per request, then answers.</summary>
 
     private async Task<(List<string> Ran, List<string> Results, StepToolActivity Activity)> RunRoundAsync(HarnessOptions? harness, bool repair, params string[] calls)
@@ -41,7 +26,7 @@ public sealed class ReadBudgetInvokerTests : ContextTestBase
         {
             options.IncludeDetailedErrors = true;
             options.MaximumIterationsPerRequest = 200;
-            options.FunctionInvoker = NewInvoker(harness).InvokeAsync;
+            options.FunctionInvoker = NewInvoker(harness, plansSubfolder: "plans-read-budget").InvokeAsync;
         }).Build();
         var activity = new StepToolActivity { RepairRound = repair };
         var chatOptions = new ChatOptions

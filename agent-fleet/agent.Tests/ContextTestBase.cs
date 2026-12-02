@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -61,6 +62,39 @@ public abstract class ContextTestBase : IDisposable
 
     internal static JsonElement Messages(params (string Id, string Role, string Text)[] messages) =>
         JsonSerializer.SerializeToElement(messages.Select(m => new { id = m.Id, role = m.Role, content = m.Text }).ToArray());
+
+    /// <summary>
+    /// A function invoker over a scratch plan store at <paramref name="plansSubfolder"/> under the test root. Its plan mode
+    /// follows <paramref name="planMode"/>, every diagram is accepted, and a check command prints "ok". Internal rather than
+    /// protected because the invoker type is internal.
+    /// </summary>
+    internal FleetFunctionInvoker NewInvoker(HarnessOptions? harness = null, bool planMode = false, int rounds = 25, string plansSubfolder = "plans")
+    {
+        string configPath = Path.Combine(Path.GetTempPath(), $"fleet-{Guid.NewGuid():N}.json");
+        File.WriteAllText(configPath, $$"""
+            { "triageModel": "t", "mode": "conservative", "planModeEnabled": {{(planMode ? "true" : "false")}},
+              "nodes": [{ "name": "hub", "url": "http://127.0.0.1:11434/v1", "model": "m", "purpose": "", "fallback": true }], "tools": {} }
+            """);
+        var configStore = TestFleetConfig.Open(configPath);
+        string plansDir = Path.Combine(Root, plansSubfolder);
+        Directory.CreateDirectory(plansDir);
+        var plans = TestPlanStores.Open(plansDir);
+        var tools = new PlanTools(plans, TestDoubles.Valid, (_, _, _) => Task.FromResult("ok"));
+        return new FleetFunctionInvoker(Journal, NullLogger.Instance, new FleetPlanCallPolicy(new FleetPlanModeService(configStore, RequestContext), plans, new SwappableNameSet(PlanGate.BuiltInReadOnlyTools), tools, rounds), harness: harness);
+    }
+
+    /// <summary>
+    /// Runs a scripted model through the function-invocation loop, sending every tool call to <paramref name="invoker"/>.
+    /// The loop allows 200 model turns and six consecutive tool errors before it stops.
+    /// </summary>
+    internal static IChatClient FunctionLoop(IChatClient model, FleetFunctionInvoker invoker) =>
+        new ChatClientBuilder(model).UseFunctionInvocation(null, o =>
+        {
+            o.IncludeDetailedErrors = true;
+            o.MaximumIterationsPerRequest = 200;
+            o.MaximumConsecutiveErrorsPerRequest = 6;
+            o.FunctionInvoker = invoker.InvokeAsync;
+        }).Build();
 
     public void Dispose()
     {

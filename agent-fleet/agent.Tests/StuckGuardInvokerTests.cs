@@ -21,21 +21,6 @@ public sealed class StuckGuardInvokerTests : ContextTestBase
         "npm test"
     ];
 
-    private FleetFunctionInvoker NewInvoker(HarnessOptions? harness)
-    {
-        string configPath = Path.Combine(Path.GetTempPath(), $"fleet-{Guid.NewGuid():N}.json");
-        File.WriteAllText(configPath, """
-            { "triageModel": "t", "mode": "conservative", "planModeEnabled": false,
-              "nodes": [{ "name": "hub", "url": "http://127.0.0.1:11434/v1", "model": "m", "purpose": "", "fallback": true }], "tools": {} }
-            """);
-        var configStore = TestFleetConfig.Open(configPath);
-        string plansDir = Path.Combine(Root, "plans-stuck-guard");
-        Directory.CreateDirectory(plansDir);
-        var plans = TestPlanStores.Open(plansDir);
-        var tools = new PlanTools(plans, new FakeValidator(code => new DiagramCheck(true, true, code, null)), (_, _, _) => Task.FromResult("ok"));
-        return new FleetFunctionInvoker(Journal, NullLogger.Instance, new FleetPlanCallPolicy(new FleetPlanModeService(configStore, RequestContext), plans, new SwappableNameSet(PlanGate.BuiltInReadOnlyTools), tools, 25), harness: harness);
-    }
-
     /// <summary>Calls run_command with each given command in turn, one per request, then answers.</summary>
 
     private async Task<(List<string> Results, int Requests, StuckStepGuard Guard)> RunAsync(HarnessOptions? harness, Func<string, string> script, params string[] commands)
@@ -43,13 +28,7 @@ public sealed class StuckGuardInvokerTests : ContextTestBase
         var guard = new StuckStepGuard(harness ?? new HarnessOptions());
         AITool runCommand = AIFunctionFactory.Create(string (string command, string? workingDirectory = null) => script(command), "run_command", "Runs a command.");
         var model = ScriptedToolCallModel.RunCommands(commands);
-        IChatClient client = new ChatClientBuilder(model).UseFunctionInvocation(null, options =>
-        {
-            options.IncludeDetailedErrors = true;
-            options.MaximumIterationsPerRequest = 200;
-            options.MaximumConsecutiveErrorsPerRequest = 6;
-            options.FunctionInvoker = NewInvoker(harness).InvokeAsync;
-        }).Build();
+        IChatClient client = FunctionLoop(model, NewInvoker(harness, plansSubfolder: "plans-stuck-guard"));
         var activity = new StepToolActivity
         {
             StuckGuard = (family, outcome, output) => guard.Observe(new StepAttemptKey("plan-1", 1, 1), family, outcome, output)
@@ -165,7 +144,7 @@ public sealed class StuckGuardInvokerTests : ContextTestBase
         IChatClient client = new ChatClientBuilder(model).UseFunctionInvocation(null, options =>
         {
             options.IncludeDetailedErrors = true;
-            options.FunctionInvoker = NewInvoker(null).InvokeAsync;
+            options.FunctionInvoker = NewInvoker(null, plansSubfolder: "plans-stuck-guard").InvokeAsync;
         }).Build();
         var chatOptions = new ChatOptions
         {
