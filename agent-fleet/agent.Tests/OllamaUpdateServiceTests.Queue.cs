@@ -21,10 +21,10 @@ public sealed partial class OllamaUpdateServiceTests
         Assert.Contains("already running", refused.Message);
         Assert.False(machine.CanUpdate);
         Assert.True((await fixture.Service.ListAsync(CancellationToken.None)).UpdateRunning);
-        Assert.Equal(OllamaUpdateService.Running, Assert.Single(fixture.Service.List()).State);
+        Assert.Equal("running", Assert.Single(fixture.Service.List()).State);
 
         release.SetResult();
-        Assert.Equal(OllamaUpdateService.Done, (await FinishedAsync(fixture.Service, Hub)).State);
+        Assert.Equal("done", (await FinishedAsync(fixture.Service, Hub)).State);
     }
 
     [Fact]
@@ -51,7 +51,7 @@ public sealed partial class OllamaUpdateServiceTests
         await FinishedAsync(fixture.Service, Worker);
 
         Assert.Equal([Worker, Second], started.Select(job => job.Url));
-        Assert.Equal([OllamaUpdateService.Done, OllamaUpdateService.Done], fixture.Service.List().Select(job => job.State));
+        Assert.Equal(["done", "done"], fixture.Service.List().Select(job => job.State));
         Assert.Equal(2, fixture.Remote.Opened);
         Assert.Equal(1, fixture.Remote.MostAtOnce);
         Assert.Equal(2, fixture.Remote.Commands.Count(command => command == "sudo -n systemctl stop ollama"));
@@ -77,9 +77,9 @@ public sealed partial class OllamaUpdateServiceTests
         await FinishedAsync(fixture.Service, Worker);
 
         IReadOnlyList<OllamaUpdateStatus> jobs = fixture.Service.List();
-        Assert.Equal(OllamaUpdateService.Done, jobs.Single(job => job.Url == Worker).State);
+        Assert.Equal("done", jobs.Single(job => job.Url == Worker).State);
         OllamaUpdateStatus skipped = jobs.Single(job => job.Url == Second);
-        Assert.Equal(OllamaUpdateService.Failed, skipped.State);
+        Assert.Equal("failed", skipped.State);
         Assert.Contains("plan started", skipped.Error);
         Assert.Equal(1, fixture.Remote.Opened);
     }
@@ -96,6 +96,6 @@ public sealed partial class OllamaUpdateServiceTests
         await FinishedAsync(fixture.Service, Worker);
 
         OllamaUpdateStatus only = Assert.Single(finished);
-        Assert.Equal(OllamaUpdateService.Done, only.State);
+        Assert.Equal("done", only.State);
     }
 }

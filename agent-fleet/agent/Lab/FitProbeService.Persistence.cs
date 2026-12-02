@@ -37,8 +37,8 @@ internal sealed partial class FitProbeService
                     Thresholds(), persisted.StartedAtUtc);
                 foreach (FitProbeHistoryEntry entry in ReadHistory().Where(entry => entry.JobId == persisted.Id).OrderBy(entry => entry.Context))
                     recovered.AddResult(ToResult(entry));
-                recovered.Finish("incomplete", "The service restarted while this measurement was running.");
-                _jobs[persisted.Id] = recovered;
+                recovered.Finish(JobState.Incomplete, "The service restarted while this measurement was running.");
+                _jobs.Add(persisted.Id, recovered);
                 File.Delete(path);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)

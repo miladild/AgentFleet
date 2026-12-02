@@ -6,11 +6,9 @@ internal sealed partial class OllamaUpdateService
 {
     // ---- A job -----------------------------------------------------------------------------------------------
 
-    private sealed class Job
+    private sealed class Job : BackgroundJob
     {
-        private readonly object _gate = new();
-
-        private Job(string id, Endpoint endpoint, OllamaUpdateTarget target, DateTimeOffset queuedAt)
+        private Job(string id, Endpoint endpoint, OllamaUpdateTarget target, DateTimeOffset queuedAt) : base(JobState.Queued, queuedAt)
         {
             Id = id;
             Root = endpoint.Root;
@@ -19,7 +17,6 @@ internal sealed partial class OllamaUpdateService
             FromVersion = target.FromVersion;
             Release = target.Release;
             UpdateConfig = endpoint.Updatable?.OllamaUpdate;
-            StartedAtUtc = queuedAt;
         }
 
         public string Id { get; }
@@ -36,33 +33,25 @@ internal sealed partial class OllamaUpdateService
 
         public FleetOllamaUpdateConfig? UpdateConfig { get; }
 
-        public DateTimeOffset StartedAtUtc { get; }
-
-        public string State { get; private set; } = Queued;
-
         public string Status { get; private set; } = "waiting for its turn";
 
         public string? FinalVersion { get; private set; }
-
-        public string? Error { get; private set; }
-
-        public DateTimeOffset? FinishedAtUtc { get; private set; }
 
         public static Job Begin(Endpoint endpoint, OllamaUpdateTarget target, DateTimeOffset queuedAt) =>
             new(Guid.NewGuid().ToString("N")[..16], endpoint, target, queuedAt);
 
         public void MarkRunning()
         {
-            lock (_gate)
+            lock (Gate)
             {
-                State = Running;
+                State = JobState.Running;
                 Status = "starting";
             }
         }
 
         public void Report(string status)
         {
-            lock (_gate)
+            lock (Gate)
             {
                 Status = status;
             }
@@ -70,9 +59,9 @@ internal sealed partial class OllamaUpdateService
 
         public void Succeed(string finalVersion)
         {
-            lock (_gate)
+            lock (Gate)
             {
-                State = Done;
+                State = JobState.Done;
                 Status = $"updated to {finalVersion}";
                 FinalVersion = finalVersion;
                 FinishedAtUtc = DateTimeOffset.UtcNow;
@@ -81,9 +70,9 @@ internal sealed partial class OllamaUpdateService
 
         public void Fail(string error)
         {
-            lock (_gate)
+            lock (Gate)
             {
-                State = Failed;
+                State = JobState.Failed;
                 Status = "failed";
                 Error = error;
                 FinishedAtUtc = DateTimeOffset.UtcNow;
@@ -92,9 +81,9 @@ internal sealed partial class OllamaUpdateService
 
         public OllamaUpdateStatus Snapshot()
         {
-            lock (_gate)
+            lock (Gate)
             {
-                return new OllamaUpdateStatus(Id, Root.AbsoluteUri, Nodes, Method, State, Status, FromVersion, Release.Version, FinalVersion, Error, StartedAtUtc, FinishedAtUtc);
+                return new OllamaUpdateStatus(Id, Root.AbsoluteUri, Nodes, Method, State.ToWire(), Status, FromVersion, Release.Version, FinalVersion, Error, StartedAtUtc, FinishedAtUtc);
             }
         }
     }

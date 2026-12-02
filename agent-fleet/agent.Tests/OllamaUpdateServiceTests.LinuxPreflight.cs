@@ -17,7 +17,7 @@ public sealed partial class OllamaUpdateServiceTests
         await fixture.Service.StartAsync(Worker, CancellationToken.None);
         OllamaUpdateStatus job = await FinishedAsync(fixture.Service, Worker);
 
-        Assert.Equal(OllamaUpdateService.Failed, job.State);
+        Assert.Equal("failed", job.State);
         Assert.Contains(expected, job.Error);
         Assert.DoesNotContain(fixture.Remote.Commands, command => command.StartsWith("curl", StringComparison.Ordinal) || command.Contains("systemctl"));
     }
@@ -39,7 +39,7 @@ public sealed partial class OllamaUpdateServiceTests
         await fixture.Service.StartAsync(Worker, CancellationToken.None);
         OllamaUpdateStatus job = await FinishedAsync(fixture.Service, Worker);
 
-        Assert.Equal(OllamaUpdateService.Failed, job.State);
+        Assert.Equal("failed", job.State);
         Assert.DoesNotContain(fixture.Remote.Commands, command => command.StartsWith("mkdir", StringComparison.Ordinal) || command.StartsWith("curl", StringComparison.Ordinal));
     }
 }

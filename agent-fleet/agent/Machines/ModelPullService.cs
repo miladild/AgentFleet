@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
 
 namespace AgentFleet;
@@ -10,16 +9,9 @@ namespace AgentFleet;
 /// </summary>
 internal sealed partial class ModelPullService
 {
-    public const string Running = "running";
-    public const string Done = "done";
-    public const string Failed = "failed";
-    public const string Cancelled = "cancelled";
-
-    private static readonly TimeSpan KeepFinished = TimeSpan.FromMinutes(15);
-
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly ILogger _logger;
-    private readonly ConcurrentDictionary<string, Job> _jobs = new(StringComparer.Ordinal);
+    private readonly JobRegistry<Job> _jobs = new();
 
     public ModelPullService(IHttpClientFactory httpClientFactory, ILogger<ModelPullService> logger)
     {
@@ -44,12 +36,9 @@ internal sealed partial class ModelPullService
             throw new ArgumentException($"'{model}' is not a model name Ollama accepts, for example qwen2.5-coder:7b.", nameof(model));
         }
 
-        Prune();
+        _jobs.Prune(DateTimeOffset.UtcNow);
         string id = IdOf(root, model);
-        Job job = _jobs.AddOrUpdate(
-            id,
-            _ => Job.Begin(id, root, model),
-            (_, existing) => existing.State == Running ? existing : Job.Begin(id, root, model));
+        Job job = _jobs.Upsert(id, existing => existing is { State: JobState.Running } ? existing : Job.Begin(id, root, model));
 
         if (job.TryClaimStart())
         {
@@ -61,15 +50,15 @@ internal sealed partial class ModelPullService
 
     public IReadOnlyList<ModelPullStatus> List()
     {
-        Prune();
-        return _jobs.Values.Select(job => job.Snapshot()).OrderBy(status => status.StartedAtUtc).ToList();
+        _jobs.Prune(DateTimeOffset.UtcNow);
+        return _jobs.All().Select(job => job.Snapshot()).OrderBy(status => status.StartedAtUtc).ToList();
     }
 
     public bool Cancel(string id)
     {
-        if (_jobs.TryGetValue(id, out Job? job) && job.State == Running)
+        if (_jobs.Get(id) is { State: JobState.Running } job)
         {
-            job.Cancellation.Cancel();
+            job.RequestCancel();
             return true;
         }
 
@@ -78,16 +67,4 @@ internal sealed partial class ModelPullService
 
     private static string IdOf(Uri root, string model) =>
         Sha256Hex.Lower($"{root.AbsoluteUri}|{model.ToLowerInvariant()}")[..16];
-
-    private void Prune()
-    {
-        DateTimeOffset cutoff = DateTimeOffset.UtcNow - KeepFinished;
-        foreach ((string id, Job job) in _jobs)
-        {
-            if (job.State != Running && job.FinishedAtUtc < cutoff)
-            {
-                _jobs.TryRemove(id, out _);
-            }
-        }
-    }
 }

@@ -14,7 +14,7 @@ public sealed partial class OllamaUpdateServiceTests
         await fixture.Service.StartAsync(Hub, CancellationToken.None);
         OllamaUpdateStatus job = await FinishedAsync(fixture.Service, Hub);
 
-        Assert.Equal(OllamaUpdateService.Failed, job.State);
+        Assert.Equal("failed", job.State);
         Assert.Contains("exited with code 5", job.Error);
         Assert.Contains("is not answering", job.Error);
         Assert.Equal(1, fixture.Host.ServeStarts);
@@ -33,7 +33,7 @@ public sealed partial class OllamaUpdateServiceTests
         await fixture.Service.StartAsync(Hub, CancellationToken.None);
         OllamaUpdateStatus job = await FinishedAsync(fixture.Service, Hub);
 
-        Assert.Equal(OllamaUpdateService.Done, job.State);
+        Assert.Equal("done", job.State);
         Assert.Equal(1, fixture.Host.ServeStarts);
     }
 
@@ -47,7 +47,7 @@ public sealed partial class OllamaUpdateServiceTests
         await fixture.Service.StartAsync(Hub, CancellationToken.None);
         OllamaUpdateStatus job = await FinishedAsync(fixture.Service, Hub);
 
-        Assert.Equal(OllamaUpdateService.Failed, job.State);
+        Assert.Equal("failed", job.State);
         Assert.Contains("still reports version 0.12.0", job.Error);
         Assert.Equal(0, fixture.Host.ServeStarts);
         Assert.False(Directory.Exists(Path.GetDirectoryName(fixture.Host.InstallerPath)));

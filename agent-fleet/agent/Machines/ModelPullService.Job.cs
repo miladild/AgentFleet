@@ -4,13 +4,12 @@ namespace AgentFleet;
 
 internal sealed partial class ModelPullService
 {
-    private sealed class Job
+    private sealed class Job : BackgroundJob
     {
-        private readonly object _gate = new();
         private readonly Dictionary<string, (long Completed, long Total)> _layers = new(StringComparer.Ordinal);
         private int _started;
 
-        private Job(string id, Uri root, string model)
+        private Job(string id, Uri root, string model) : base(JobState.Running, DateTimeOffset.UtcNow)
         {
             Id = id;
             Root = root;
@@ -23,17 +22,7 @@ internal sealed partial class ModelPullService
 
         public string Model { get; }
 
-        public CancellationTokenSource Cancellation { get; } = new();
-
-        public string State { get; private set; } = Running;
-
         public string Status { get; private set; } = "starting";
-
-        public string? Error { get; private set; }
-
-        public DateTimeOffset StartedAtUtc { get; } = DateTimeOffset.UtcNow;
-
-        public DateTimeOffset? FinishedAtUtc { get; private set; }
 
         public static Job Begin(string id, Uri root, string model) => new(id, root, model);
 
@@ -44,12 +33,12 @@ internal sealed partial class ModelPullService
         {
             using JsonDocument document = JsonDocument.Parse(line);
             JsonElement root = document.RootElement;
-            lock (_gate)
+            lock (Gate)
             {
                 if (root.TryGetProperty("error", out JsonElement error))
                 {
                     Error = ExplainError(error.GetString() ?? "Ollama reported an error.", Model);
-                    State = Failed;
+                    State = JobState.Failed;
                     FinishedAtUtc = DateTimeOffset.UtcNow;
                     return false;
                 }
@@ -72,9 +61,9 @@ internal sealed partial class ModelPullService
 
         public void Complete()
         {
-            lock (_gate)
+            lock (Gate)
             {
-                if (State != Running)
+                if (State != JobState.Running)
                 {
                     return;
                 }
@@ -82,11 +71,11 @@ internal sealed partial class ModelPullService
                 // Ollama ends a good download with "success"; a stream that stops short of it did not finish.
                 if (string.Equals(Status, "success", StringComparison.OrdinalIgnoreCase))
                 {
-                    State = Done;
+                    State = JobState.Done;
                 }
                 else
                 {
-                    State = Failed;
+                    State = JobState.Failed;
                     Error = "The download stopped before it finished. Try again; Ollama resumes where it left off.";
                 }
 
@@ -96,9 +85,9 @@ internal sealed partial class ModelPullService
 
         public void Fail(string error)
         {
-            lock (_gate)
+            lock (Gate)
             {
-                State = Failed;
+                State = JobState.Failed;
                 Error = error;
                 FinishedAtUtc = DateTimeOffset.UtcNow;
             }
@@ -106,9 +95,9 @@ internal sealed partial class ModelPullService
 
         public void Cancel()
         {
-            lock (_gate)
+            lock (Gate)
             {
-                State = Cancelled;
+                State = JobState.Cancelled;
                 Status = "cancelled";
                 FinishedAtUtc = DateTimeOffset.UtcNow;
             }
@@ -116,11 +105,11 @@ internal sealed partial class ModelPullService
 
         public ModelPullStatus Snapshot()
         {
-            lock (_gate)
+            lock (Gate)
             {
                 long completed = _layers.Values.Sum(layer => layer.Completed);
                 long total = _layers.Values.Sum(layer => layer.Total);
-                return new ModelPullStatus(Id, Root.AbsoluteUri, Model, State, Status, completed, total, Error, StartedAtUtc, FinishedAtUtc);
+                return new ModelPullStatus(Id, Root.AbsoluteUri, Model, State.ToWire(), Status, completed, total, Error, StartedAtUtc, FinishedAtUtc);
             }
         }
     }

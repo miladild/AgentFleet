@@ -19,7 +19,7 @@ internal sealed partial class FitProbeService
     private readonly TimeSpan _sizeCap;
     private readonly TimeSpan _jobCap;
     private readonly object _gate = new();
-    private readonly Dictionary<string, Job> _jobs = new(StringComparer.Ordinal);
+    private readonly JobRegistry<Job> _jobs = new();
     private readonly HashSet<string> _activeAddresses = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _historyGate = new();
 
@@ -77,7 +77,7 @@ internal sealed partial class FitProbeService
             WriteJobMarker(job);
             _jobs.Add(job.Id, job);
             _activeAddresses.Add(address);
-            PruneJobs();
+            _jobs.Prune(DateTimeOffset.UtcNow);
             _ = Task.Run(() => RunAsync(job));
             return new FitProbeStartResult(job.Snapshot(), null);
         }
@@ -113,8 +113,8 @@ internal sealed partial class FitProbeService
     {
         lock (_gate)
         {
-            PruneJobs();
-            return _jobs.Values
+            _jobs.Prune(DateTimeOffset.UtcNow);
+            return _jobs.All()
                 .Select(job => job.Snapshot())
                 .OrderByDescending(job => job.StartedAtUtc)
                 .Take(20)
@@ -126,7 +126,7 @@ internal sealed partial class FitProbeService
     {
         lock (_gate)
         {
-            return _jobs.TryGetValue(id, out Job? job) && job.RequestCancel("Stopped by request.");
+            return _jobs.Get(id) is { } job && job.RequestCancel("Stopped by request.");
         }
     }
 
@@ -135,7 +135,7 @@ internal sealed partial class FitProbeService
         lock (_gate)
         {
             int cancelled = 0;
-            foreach (Job job in _jobs.Values)
+            foreach (Job job in _jobs.All())
             {
                 if (job.RequestCancel(reason)) cancelled++;
             }
@@ -199,13 +199,4 @@ internal sealed partial class FitProbeService
             thresholds.FullFitShare);
     }
 
-    private void PruneJobs()
-    {
-        foreach (Job old in _jobs.Values
-                     .Where(job => job.State != "running" && job.FinishedAtUtc < DateTimeOffset.UtcNow - TimeSpan.FromMinutes(15))
-                     .ToArray())
-        {
-            _jobs.Remove(old.Id);
-        }
-    }
 }

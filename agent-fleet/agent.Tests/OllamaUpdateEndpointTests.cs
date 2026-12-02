@@ -112,7 +112,7 @@ public sealed class OllamaUpdateEndpointTests
         {
             JsonElement list = await (await client.GetAsync("/api/setup/ollama-updates")).Content.ReadFromJsonAsync<JsonElement>();
             job = list[0];
-            if (job.GetProperty("state").GetString() == OllamaUpdateService.Done)
+            if (job.GetProperty("state").GetString() == "done")
             {
                 break;
             }
@@ -120,7 +120,7 @@ public sealed class OllamaUpdateEndpointTests
             await Task.Delay(10);
         }
 
-        Assert.Equal(OllamaUpdateService.Done, job.GetProperty("state").GetString());
+        Assert.Equal("done", job.GetProperty("state").GetString());
         Assert.Equal("0.13.0", job.GetProperty("finalVersion").GetString());
         Assert.Equal("0.12.0", job.GetProperty("fromVersion").GetString());
     }

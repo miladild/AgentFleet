@@ -108,7 +108,7 @@ internal sealed partial class WeeklyFitProbeService : BackgroundService
     // FitProbeService refuses a measurement during a plan as well. Checking here first means no machine is contacted meanwhile.
     private bool IsPlanOrMeasurementBusy() =>
         _plans.List().Any(plan => plan.Status is PlanStatus.Running or PlanStatus.Approved) ||
-        _fitProbes.List().Any(job => job.State == "running");
+        _fitProbes.List().Any(job => job.State == JobState.Running.ToWire());
 
     // Returns false when the machine's measurement waits, so the next machine is tried.
     private bool TryStartMeasurement(FleetNodeDefinition node)

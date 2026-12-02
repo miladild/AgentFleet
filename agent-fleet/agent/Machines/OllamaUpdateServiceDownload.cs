@@ -111,17 +111,6 @@ internal sealed partial class OllamaUpdateService
         }
     }
 
-    private void Prune()
-    {
-        DateTimeOffset cutoff = _clock.GetUtcNow() - KeepFinished;
-        foreach ((string id, Job job) in _jobs)
-        {
-            if (job.State is Done or Failed && job.FinishedAtUtc < cutoff)
-            {
-                _jobs.TryRemove(id, out _);
-            }
-        }
-    }
 
     // ---- Describing machines ----------------------------------------------------------------------------------
 

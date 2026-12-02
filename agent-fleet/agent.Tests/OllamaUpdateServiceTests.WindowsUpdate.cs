@@ -16,7 +16,7 @@ public sealed partial class OllamaUpdateServiceTests
         await fixture.Service.StartAsync(Worker, CancellationToken.None);
         OllamaUpdateStatus job = await FinishedAsync(fixture.Service, Worker);
 
-        Assert.Equal(OllamaUpdateService.Failed, job.State);
+        Assert.Equal("failed", job.State);
         Assert.Contains("still reports version 0.12.0", job.Error);
         Assert.Null(job.FinalVersion);
     }
@@ -32,7 +32,7 @@ public sealed partial class OllamaUpdateServiceTests
         await fixture.Service.StartAsync(Hub, CancellationToken.None);
         OllamaUpdateStatus job = await FinishedAsync(fixture.Service, Hub);
 
-        Assert.Equal(OllamaUpdateService.Done, job.State);
+        Assert.Equal("done", job.State);
         Assert.Equal("0.13.0", job.FinalVersion);
         Assert.Equal("https://github.com/ollama/ollama/releases/download/v0.13.0/OllamaSetup.exe", fixture.Requests[^1]);
         Assert.Equal(["stop", "install"], fixture.Host.Events);
@@ -54,7 +54,7 @@ public sealed partial class OllamaUpdateServiceTests
         await fixture.Service.StartAsync(Hub, CancellationToken.None);
         OllamaUpdateStatus job = await FinishedAsync(fixture.Service, Hub);
 
-        Assert.Equal(OllamaUpdateService.Failed, job.State);
+        Assert.Equal("failed", job.State);
         Assert.Contains("SHA-256 does not match", job.Error);
         Assert.Empty(fixture.Host.Events);
         Assert.Null(fixture.Host.InstallerPath);
@@ -71,7 +71,7 @@ public sealed partial class OllamaUpdateServiceTests
         await fixture.Service.StartAsync(Hub, CancellationToken.None);
         OllamaUpdateStatus job = await FinishedAsync(fixture.Service, Hub);
 
-        Assert.Equal(OllamaUpdateService.Failed, job.State);
+        Assert.Equal("failed", job.State);
         Assert.Contains("HTTP 404", job.Error);
         Assert.Empty(fixture.Host.Events);
     }
@@ -86,7 +86,7 @@ public sealed partial class OllamaUpdateServiceTests
         await fixture.Service.StartAsync(Hub, CancellationToken.None);
         OllamaUpdateStatus job = await FinishedAsync(fixture.Service, Hub);
 
-        Assert.Equal(OllamaUpdateService.Failed, job.State);
+        Assert.Equal("failed", job.State);
         Assert.Contains("something nobody expected", job.Error);
         Assert.False(fixture.Service.IsUpdating);
     }

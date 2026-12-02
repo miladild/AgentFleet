@@ -13,12 +13,12 @@ internal static partial class SandboxSetup
     {
         lock (PrepareGate)
         {
-            if (_prepare?.State == ModelPullService.Running)
+            if (_prepare?.State == JobState.Running.ToWire())
             {
                 return false;
             }
 
-            _prepare = new SandboxPrepareStatus(ModelPullService.Running, "starting", null, null, DateTimeOffset.UtcNow);
+            _prepare = new SandboxPrepareStatus(JobState.Running.ToWire(), "starting", null, null, DateTimeOffset.UtcNow);
         }
 
         _ = Task.Run(() => RunPrepareAsync(options, logger));
@@ -38,7 +38,7 @@ internal static partial class SandboxSetup
             string problem = exception is SshConnectionException && exception.Message.Contains("Host key", StringComparison.OrdinalIgnoreCase)
                 ? SandboxSsh.HostKeyChanged
                 : exception.Message;
-            _prepare = new SandboxPrepareStatus(ModelPullService.Failed, _prepare?.Step ?? "starting", null, problem, started);
+            _prepare = new SandboxPrepareStatus(JobState.Failed.ToWire(), _prepare?.Step ?? "starting", null, problem, started);
         }
     }
 
@@ -51,7 +51,7 @@ internal static partial class SandboxSetup
             string? problem = await PullAsync(options, image);
             if (problem is not null)
             {
-                return new SandboxPrepareStatus(ModelPullService.Failed, $"downloading {image}", null, problem, started);
+                return new SandboxPrepareStatus(JobState.Failed.ToWire(), $"downloading {image}", null, problem, started);
             }
         }
 
@@ -64,12 +64,12 @@ internal static partial class SandboxSetup
         var executor = new DockerSandboxExecutor(options, logger);
         SandboxExecutionResult result = await executor.ExecuteAsync("python", "print('hello from the sandbox')", CancellationToken.None);
         return result.Succeeded && result.Output.Contains("hello from the sandbox", StringComparison.Ordinal)
-            ? new SandboxPrepareStatus(ModelPullService.Done, "done", result.Output.Trim(), null, started)
-            : new SandboxPrepareStatus(ModelPullService.Failed, "running a test snippet", result.Output, result.Error ?? $"Exit code {result.ExitCode}.", started);
+            ? new SandboxPrepareStatus(JobState.Done.ToWire(), "done", result.Output.Trim(), null, started)
+            : new SandboxPrepareStatus(JobState.Failed.ToWire(), "running a test snippet", result.Output, result.Error ?? $"Exit code {result.ExitCode}.", started);
     }
 
     private static void ReportPrepareStep(string step, DateTimeOffset started) =>
-        _prepare = new SandboxPrepareStatus(ModelPullService.Running, step, null, null, started);
+        _prepare = new SandboxPrepareStatus(JobState.Running.ToWire(), step, null, null, started);
 
     private static async Task<string?> PullAsync(DockerSandboxOptions options, string image)
     {

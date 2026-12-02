@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Net.Http.Headers;
 
 namespace AgentFleet;
@@ -27,15 +26,10 @@ internal sealed partial class OllamaUpdateService
 {
     public const string ReleaseClientName = "ollama-release-check";
     public const string DownloadClientName = "ollama-update-download";
-    public const string Running = "running";
-    public const string Queued = "queued";
-    public const string Done = "done";
-    public const string Failed = "failed";
 
     private const int MaxReleaseBytes = 2 * 1024 * 1024;
     private const long MaxDownloadBytes = 8L * 1024 * 1024 * 1024;
     private static readonly TimeSpan ReleaseTimeout = TimeSpan.FromSeconds(15);
-    private static readonly TimeSpan KeepFinished = TimeSpan.FromMinutes(15);
 
     private readonly IHttpClientFactory _clients;
     private readonly Func<FleetConfig> _config;
@@ -49,7 +43,7 @@ internal sealed partial class OllamaUpdateService
     private readonly TimeProvider _clock;
 
     private readonly object _gate = new();
-    private readonly ConcurrentDictionary<string, Job> _jobs = new(StringComparer.Ordinal);
+    private readonly JobRegistry<Job> _jobs = new();
     private OllamaRelease? _release;
     private DateTimeOffset _checkedAtUtc;
     private bool _updating;
@@ -97,8 +91,8 @@ internal sealed partial class OllamaUpdateService
 
     public IReadOnlyList<OllamaUpdateStatus> List()
     {
-        Prune();
-        return _jobs.Values.Select(job => job.Snapshot()).OrderBy(status => status.StartedAtUtc).ThenBy(status => status.Url, StringComparer.Ordinal).ToList();
+        _jobs.Prune(_clock.GetUtcNow());
+        return _jobs.All().Select(job => job.Snapshot()).OrderBy(status => status.StartedAtUtc).ThenBy(status => status.Url, StringComparer.Ordinal).ToList();
     }
 
     public bool IsUpdating
@@ -192,10 +186,10 @@ internal sealed partial class OllamaUpdateService
         }
 
         ClaimUpdating();
-        Prune();
+        _jobs.Prune(_clock.GetUtcNow());
         foreach (Job job in jobs)
         {
-            _jobs[job.Id] = job;
+            _jobs.Add(job.Id, job);
         }
 
         _ = Task.Run(() => RunQueueAsync(jobs));

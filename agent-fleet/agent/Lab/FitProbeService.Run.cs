@@ -12,7 +12,7 @@ internal sealed partial class FitProbeService
 
     private async Task RunAsync(Job job)
     {
-        string finalState = "complete";
+        JobState finalState = JobState.Complete;
         string? finalReason = null;
         bool measuring = false;
         using CancellationTokenSource jobLimit = new();
@@ -34,7 +34,7 @@ internal sealed partial class FitProbeService
         catch (Exception exception)
         {
             // Any other error also ends the run as failed: a run that did not finish must never be recorded as complete.
-            finalState = "failed";
+            finalState = JobState.Failed;
             finalReason = exception.Message;
             _logger.LogWarning(exception, "A fit measurement for {Node} stopped unexpectedly.", job.Node);
         }
@@ -65,16 +65,16 @@ internal sealed partial class FitProbeService
 
     // A stop the user asked for wins over whatever state the run reached. Reaching the job limit before a complete run
     // marks it incomplete, so a run cut short is never recorded as complete.
-    private static (string State, string? Reason) StopReasonFor(Job job, CancellationTokenSource jobLimit, string state, string? reason)
+    private static (JobState State, string? Reason) StopReasonFor(Job job, CancellationTokenSource jobLimit, JobState state, string? reason)
     {
         if (job.CancelReason is { } cancelReason)
         {
-            return ("cancelled", cancelReason);
+            return (JobState.Cancelled, cancelReason);
         }
 
-        if (jobLimit.IsCancellationRequested && state == "complete")
+        if (jobLimit.IsCancellationRequested && state == JobState.Complete)
         {
-            return ("incomplete", JobLimitReason);
+            return (JobState.Incomplete, JobLimitReason);
         }
 
         return (state, reason);
@@ -138,19 +138,19 @@ internal sealed partial class FitProbeService
     }
 
     // The final state of a measurement that was cancelled: stopped with a reason, or stopped by the 20 minute limit.
-    private static (string State, string Reason) CancelledOutcome(Job job, CancellationTokenSource jobLimit)
+    private static (JobState State, string Reason) CancelledOutcome(Job job, CancellationTokenSource jobLimit)
     {
         if (job.CancelReason is { } reason)
         {
-            return ("cancelled", reason);
+            return (JobState.Cancelled, reason);
         }
 
         if (jobLimit.IsCancellationRequested)
         {
-            return ("incomplete", JobLimitReason);
+            return (JobState.Incomplete, JobLimitReason);
         }
 
-        return ("cancelled", "The measurement was stopped.");
+        return (JobState.Cancelled, "The measurement was stopped.");
     }
 
     // Once a measurement has ended, it leaves the active addresses and the listeners hear its final state. A failing listener is logged only.

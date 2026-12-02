@@ -56,7 +56,7 @@ public sealed class SetupTests
 
         Assert.True(OllamaAddress.TryGetRoot("10.0.0.5", out Uri root));
         ModelPullStatus started = service.Start(root, "qwen2.5-coder:7b");
-        Assert.Equal(ModelPullService.Running, started.State);
+        Assert.Equal("running", started.State);
 
         ModelPullStatus result = await finished.Task.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Contains("\"model\":\"qwen2.5-coder:7b\"", handler.Bodies.Single());
@@ -75,7 +75,7 @@ public sealed class SetupTests
             """{"status":"verifying sha256 digest"}""",
             """{"status":"success"}"""));
 
-        Assert.Equal(ModelPullService.Done, result.State);
+        Assert.Equal("done", result.State);
         Assert.Equal(1500, result.Total);
         Assert.Equal(1500, result.Completed);
         Assert.Null(result.Error);
@@ -86,7 +86,7 @@ public sealed class SetupTests
     {
         ModelPullStatus result = await PullAsync("""{"status":"pulling manifest"}""" + "\n" + """{"error":"pull model manifest: file does not exist"}""");
 
-        Assert.Equal(ModelPullService.Failed, result.State);
+        Assert.Equal("failed", result.State);
         Assert.Contains("no model called qwen2.5-coder:7b", result.Error);
     }
 
@@ -95,7 +95,7 @@ public sealed class SetupTests
     {
         ModelPullStatus result = await PullAsync("""{"status":"pulling a1","digest":"sha256:a1","total":1000,"completed":10}""");
 
-        Assert.Equal(ModelPullService.Failed, result.State);
+        Assert.Equal("failed", result.State);
         Assert.Contains("stopped before it finished", result.Error);
     }
 
@@ -104,7 +104,7 @@ public sealed class SetupTests
     {
         ModelPullStatus result = await PullAsync("""{"error":"no space left on device"}""", HttpStatusCode.InternalServerError);
 
-        Assert.Equal(ModelPullService.Failed, result.State);
+        Assert.Equal("failed", result.State);
         Assert.Contains("ran out of disk space", result.Error);
     }
 

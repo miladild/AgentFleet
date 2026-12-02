@@ -30,7 +30,7 @@ public sealed partial class OllamaUpdateServiceTests
                 $"rm -f '{file}'"
             ],
             fixture.Remote.Commands);
-        Assert.Equal(OllamaUpdateService.Done, job.State);
+        Assert.Equal("done", job.State);
         Assert.Equal("0.12.0", job.FromVersion);
         Assert.Equal("0.13.0", job.TargetVersion);
         Assert.Equal("0.13.0", job.FinalVersion);
@@ -51,7 +51,7 @@ public sealed partial class OllamaUpdateServiceTests
         await fixture.Service.StartAsync(Worker, CancellationToken.None);
         OllamaUpdateStatus job = await FinishedAsync(fixture.Service, Worker);
 
-        Assert.Equal(OllamaUpdateService.Failed, job.State);
+        Assert.Equal("failed", job.State);
         Assert.Contains("SHA-256", job.Error);
         Assert.Contains("Nothing on that machine was changed", job.Error);
         Assert.DoesNotContain(fixture.Remote.Commands, command => command.Contains("systemctl") || command.Contains("rm -rf") || command.Contains("tar -I"));
@@ -72,7 +72,7 @@ public sealed partial class OllamaUpdateServiceTests
         await fixture.Service.StartAsync(Worker, CancellationToken.None);
         OllamaUpdateStatus job = await FinishedAsync(fixture.Service, Worker);
 
-        Assert.Equal(OllamaUpdateService.Failed, job.State);
+        Assert.Equal("failed", job.State);
         Assert.Contains("unpacking the new files", job.Error);
         Assert.Contains("exit 2", job.Error);
         Assert.Contains("Unexpected EOF", job.Error);
