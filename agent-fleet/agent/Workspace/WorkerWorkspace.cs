@@ -7,7 +7,7 @@ namespace AgentFleet;
 /// An SSH/SFTP session for one plan attempt. Paths exposed to tools are confined to its staged project; shell
 /// commands run as the configured worker account, whose OS permissions must be limited to its own workspace.
 /// </summary>
-internal sealed partial class WorkerWorkspaceSession : IWorkerWorkspaceSession, IEditCheckFiles
+internal sealed partial class WorkerWorkspaceSession : IWorkerWorkspaceSession, IEditCheckFiles, IWorkspaceTools
 {
     private static readonly HashSet<string> SkippedDirectories = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -48,6 +48,7 @@ internal sealed partial class WorkerWorkspaceSession : IWorkerWorkspaceSession, 
     private SshClient? _ssh;
     private bool _disposed;
 
+    /// <summary>Creates the session for one plan attempt on one worker; nothing is connected until it is used.</summary>
     internal WorkerWorkspaceSession(WorkerSessionSetup setup, ILogger logger, WorkerPlanScope? scope = null,
         Action<IReadOnlyDictionary<string, string>>? onSynced = null, IWorkerWorkspaceFileAccess? fileAccess = null)
     {
@@ -63,9 +64,13 @@ internal sealed partial class WorkerWorkspaceSession : IWorkerWorkspaceSession, 
         RemoteRoot = JoinRemote(_config.Root.TrimEnd('/'), "agentfleet", "plans", "workspace", SafePart(Machine), SafePart("plan"));
     }
 
+    /// <summary>The machine this session runs on.</summary>
     public string Machine { get; }
+    /// <summary>The worker's operating system, as configured.</summary>
     public string Platform => _config.Platform;
+    /// <summary>How long a command may run on the worker before it is ended.</summary>
     public TimeSpan CommandTimeout => _commandTimeout;
+    /// <summary>The folder on the worker that holds this plan attempt's staged project.</summary>
     public string RemoteRoot { get; private set; }
 
     // SSH.NET reads a command's output streams, which can stay open after a timeout; a read that waits on them must not hold up the failure.
