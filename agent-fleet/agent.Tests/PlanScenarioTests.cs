@@ -365,6 +365,10 @@ public sealed partial class PlanRunnerTests
 
         public Task<WorkerWorkspaceResume> ResumeInterruptedAsync(PlanRecord plan, PlanStep step, WorkerWorkspaceBaseline baseline, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
+
+        public Task<FailFirstCheckResult> RunScratchCheckAsync(ScratchCheckTarget target, IWorkerWorkspaceSession workspace,
+            IReadOnlyDictionary<string, byte[]?> overlay, string command, CancellationToken cancellationToken) =>
+            Task.FromException<FailFirstCheckResult>(new NotSupportedException("Scratch checks are not supported by this workspace manager."));
     }
 
     [Fact]

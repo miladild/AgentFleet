@@ -85,6 +85,10 @@ public sealed partial class PlanRunnerTests
 
         public Task<WorkerWorkspaceResume> ResumeInterruptedAsync(PlanRecord plan, PlanStep step, WorkerWorkspaceBaseline baseline,
             CancellationToken cancellationToken) => Task.FromException<WorkerWorkspaceResume>(new NotSupportedException("No interrupted worker in these tests."));
+
+        public Task<FailFirstCheckResult> RunScratchCheckAsync(ScratchCheckTarget target, IWorkerWorkspaceSession workspace,
+            IReadOnlyDictionary<string, byte[]?> overlay, string command, CancellationToken cancellationToken) =>
+            Task.FromException<FailFirstCheckResult>(new NotSupportedException("Scratch checks are not supported by this workspace manager."));
     }
 
     /// <summary>Answers the step's check in order and repeats the last answer. Other commands are passing and are not counted.</summary>

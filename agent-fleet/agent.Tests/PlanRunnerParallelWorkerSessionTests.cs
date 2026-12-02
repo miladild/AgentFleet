@@ -6,7 +6,9 @@ namespace AgentFleet.Tests;
 /// </summary>
 public sealed partial class PlanRunnerTests
 {
-    private sealed class CountedWorkerSession(string machine, int stepId, Action<int> onSync) : IWorkerWorkspaceSession
+    // Counts disposals and any use after the first disposal. The sync reports the step it came from, so the manager can
+    // signal when step 1 has synced its files.
+    private sealed class CountedWorkerSession(string machine, int stepId, Action<int> onSync) : StubWorkerSession(machine)
     {
         public int StepId => stepId;
 
@@ -22,67 +24,56 @@ public sealed partial class PlanRunnerTests
             }
         }
 
-        public string Machine => machine;
-        public string Platform => "linux";
-        public TimeSpan CommandTimeout => TimeSpan.FromMinutes(2);
-
-        public Task<bool> AnswersAsync(CancellationToken cancellationToken)
+        public override Task<bool> AnswersAsync(CancellationToken cancellationToken)
         {
             Use();
             return Task.FromResult(true);
         }
 
-        public string SnapshotId()
+        public override string SnapshotId()
         {
             Use();
             return "synthetic-snapshot";
         }
 
-        public Dictionary<string, string> BaselineHashes()
+        public override Dictionary<string, string> BaselineHashes()
         {
             Use();
             return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["a.cs"] = "baseline" };
         }
 
-        public IDisposable Enter()
+        public override IDisposable Enter()
         {
             Use();
-            return new NoScopeHandle();
+            return NoopDisposable.Instance;
         }
 
-        public Task SyncToHubAsync(CancellationToken cancellationToken)
+        public override Task SyncToHubAsync(CancellationToken cancellationToken)
         {
             Use();
             onSync(stepId);
             return Task.CompletedTask;
         }
 
-        public Task RefreshFromHubAsync(CancellationToken cancellationToken)
+        public override Task RefreshFromHubAsync(CancellationToken cancellationToken)
         {
             Use();
             return Task.CompletedTask;
         }
 
-        public Task ReconnectAsync(CancellationToken cancellationToken)
+        public override Task ReconnectAsync(CancellationToken cancellationToken)
         {
             Use();
             return Task.CompletedTask;
         }
 
-        public Task<IReadOnlyList<string>> RestoreFrozenTestsAsync(CancellationToken cancellationToken)
+        public override Task<IReadOnlyList<string>> RestoreFrozenTestsAsync(CancellationToken cancellationToken)
         {
             Use();
             return Task.FromResult<IReadOnlyList<string>>([]);
         }
 
-        public void Dispose() => DisposeCalls++;
-
-        private sealed class NoScopeHandle : IDisposable
-        {
-            public void Dispose()
-            {
-            }
-        }
+        public override void Dispose() => DisposeCalls++;
     }
 
     private sealed class CountedWorkerManager : IWorkerWorkspaceManager
@@ -114,6 +105,10 @@ public sealed partial class PlanRunnerTests
         public Task<WorkerWorkspaceResume> ResumeInterruptedAsync(PlanRecord plan, PlanStep step, WorkerWorkspaceBaseline baseline,
             CancellationToken cancellationToken) =>
             Task.FromResult(new WorkerWorkspaceResume(null, NothingToRecover));
+
+        public Task<FailFirstCheckResult> RunScratchCheckAsync(ScratchCheckTarget target, IWorkerWorkspaceSession workspace,
+            IReadOnlyDictionary<string, byte[]?> overlay, string command, CancellationToken cancellationToken) =>
+            Task.FromException<FailFirstCheckResult>(new NotSupportedException("Scratch checks are not supported by this workspace manager."));
     }
 
     // Two steps of one parallel group on two workers (one tier each), run through the group runner directly. The public run

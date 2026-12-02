@@ -23,8 +23,8 @@ internal interface IWorkerWorkspaceSession : IDisposable
     Task RefreshFromHubAsync(CancellationToken cancellationToken);
     Task ReconnectAsync(CancellationToken cancellationToken);
 
-    // A session that does not hold frozen test files has none to put back.
-    Task<IReadOnlyList<string>> RestoreFrozenTestsAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<string>>([]);
+    // Puts back the frozen test files this session holds and returns their paths; a session without any returns an empty list.
+    Task<IReadOnlyList<string>> RestoreFrozenTestsAsync(CancellationToken cancellationToken);
 }
 
 internal sealed class WorkerCommandTimeoutException(string message, Exception innerException, string? partialOutput = null)
@@ -41,8 +41,7 @@ internal interface IWorkerWorkspaceManager
     Task<IWorkerWorkspaceSession> StageAsync(PlanRecord plan, PlanStep step, string machine, CancellationToken cancellationToken);
     Task<WorkerWorkspaceResume> ResumeInterruptedAsync(PlanRecord plan, PlanStep step, WorkerWorkspaceBaseline baseline, CancellationToken cancellationToken);
     Task<FailFirstCheckResult> RunScratchCheckAsync(ScratchCheckTarget target, IWorkerWorkspaceSession workspace,
-        IReadOnlyDictionary<string, byte[]?> overlay, string command, CancellationToken cancellationToken) =>
-        Task.FromException<FailFirstCheckResult>(new NotSupportedException("Scratch checks are not supported by this workspace manager."));
+        IReadOnlyDictionary<string, byte[]?> overlay, string command, CancellationToken cancellationToken);
 }
 
 internal sealed record FailFirstCheckResult(int ExitCode, string Output, double DurationSeconds, bool TimedOut = false);

@@ -8,7 +8,11 @@ namespace AgentFleet.Tests;
 public sealed class PlanRunnerWorkspaceLifetimeTests : PlanTestBase
 {
 
-    private PlanRunner Runner(IStepAgent agent, Func<string, string> verify, CountingWorkspaceManager workspaces, TimeSpan? timeout = null,
+    // Stages a counting session for each attempt; the first sync of each fails this many times to exercise the sync-failure path.
+    private static StubWorkerManager CountingWorkspaces(int syncFailures = 0) =>
+        StubWorkerManager.Stage(machine => new CountingWorkspaceSession(machine) { SyncFailuresRemaining = syncFailures });
+
+    private PlanRunner Runner(IStepAgent agent, Func<string, string> verify, StubWorkerManager workspaces, TimeSpan? timeout = null,
         TimeSpan? stallLimit = null, TimeSpan? stallGrace = null) =>
         new PlanRunnerBuilder(Store).WithAgent(agent).WithChecks(verify).WithAttemptTimeout(timeout).WithStallLimit(stallLimit)
             .WithStallGrace(stallGrace).WithWorkers(workspaces).WithoutDelays().Build();
@@ -22,12 +26,12 @@ public sealed class PlanRunnerWorkspaceLifetimeTests : PlanTestBase
         return Store.Approve(plan.Id, autoRetries: 0)!;
     }
 
-    private static void AssertEverySessionDisposedOnceAndNeverUsedAfter(CountingWorkspaceManager workspaces)
+    private static void AssertEverySessionDisposedOnceAndNeverUsedAfter(StubWorkerManager workspaces)
     {
         Assert.NotEmpty(workspaces.Sessions);
         for (int i = 0; i < workspaces.Sessions.Count; i++)
         {
-            CountingWorkspaceSession session = workspaces.Sessions[i];
+            var session = (CountingWorkspaceSession)workspaces.Sessions[i];
             Assert.True(session.DisposeCalls == 1, $"session {i} was disposed {session.DisposeCalls} times");
             Assert.True(session.UseAfterDispose == 0, $"session {i} was used {session.UseAfterDispose} times after it was disposed");
         }
@@ -37,7 +41,7 @@ public sealed class PlanRunnerWorkspaceLifetimeTests : PlanTestBase
     public async Task A_successful_attempt_disposes_its_session_once_after_the_check()
     {
         PlanRecord plan = WorkerPlan();
-        var workspaces = new CountingWorkspaceManager();
+        var workspaces = CountingWorkspaces();
 
         await Runner(FakeStepAgent.Replying(), Pass, workspaces).RunPlanAsync(plan.Id, default);
 
@@ -49,7 +53,7 @@ public sealed class PlanRunnerWorkspaceLifetimeTests : PlanTestBase
     public async Task A_model_call_that_fails_after_staging_disposes_its_session_once_and_the_retry_finishes()
     {
         PlanRecord plan = WorkerPlan();
-        var workspaces = new CountingWorkspaceManager();
+        var workspaces = CountingWorkspaces();
         int calls = 0;
         var agent = new FakeStepAgent((_, _, _) => ++calls == 1
             ? throw new InvalidOperationException("unexpected model failure")
@@ -66,7 +70,7 @@ public sealed class PlanRunnerWorkspaceLifetimeTests : PlanTestBase
     public async Task A_model_call_that_runs_out_of_time_after_staging_disposes_its_session_once()
     {
         PlanRecord plan = WorkerPlan();
-        var workspaces = new CountingWorkspaceManager();
+        var workspaces = CountingWorkspaces();
         int calls = 0;
         var agent = new FakeStepAgent(async (_, _, ct) =>
         {
@@ -88,7 +92,7 @@ public sealed class PlanRunnerWorkspaceLifetimeTests : PlanTestBase
     public async Task A_model_that_stops_answering_after_staging_disposes_its_session_once()
     {
         PlanRecord plan = WorkerPlan();
-        var workspaces = new CountingWorkspaceManager();
+        var workspaces = CountingWorkspaces();
         int calls = 0;
         var agent = new FakeStepAgent(async (_, _, ct) =>
         {
@@ -111,7 +115,7 @@ public sealed class PlanRunnerWorkspaceLifetimeTests : PlanTestBase
     public async Task A_worker_that_cannot_sync_after_the_model_answers_has_its_session_disposed_once()
     {
         PlanRecord plan = WorkerPlan();
-        var workspaces = new CountingWorkspaceManager { SyncFailuresRemaining = 1 };
+        var workspaces = CountingWorkspaces(syncFailures: 1);
 
         await Runner(FakeStepAgent.Replying(), Pass, workspaces).RunPlanAsync(plan.Id, default);
 
@@ -122,7 +126,7 @@ public sealed class PlanRunnerWorkspaceLifetimeTests : PlanTestBase
     public async Task A_run_stopped_while_the_model_is_working_still_disposes_the_session_it_staged()
     {
         PlanRecord plan = WorkerPlan();
-        var workspaces = new CountingWorkspaceManager();
+        var workspaces = CountingWorkspaces();
         var started = new TaskCompletionSource();
         var agent = new FakeStepAgent(async (_, _, ct) => { started.TrySetResult(); await Task.Delay(Timeout.Infinite, ct); return string.Empty; });
         PlanRunner runner = Runner(agent, Pass, workspaces);
@@ -137,25 +141,9 @@ public sealed class PlanRunnerWorkspaceLifetimeTests : PlanTestBase
     }
 
 
-    // Hands out a counting session for each staging. Its fake sync can fail once to exercise the sync-failure path.
-    private sealed class CountingWorkspaceManager : IWorkerWorkspaceManager
-    {
-        public List<CountingWorkspaceSession> Sessions { get; } = [];
-        public int SyncFailuresRemaining { get; init; }
-
-        public Task<IWorkerWorkspaceSession> StageAsync(PlanRecord plan, PlanStep step, string machine, CancellationToken cancellationToken)
-        {
-            var session = new CountingWorkspaceSession(machine) { SyncFailuresRemaining = SyncFailuresRemaining };
-            Sessions.Add(session);
-            return Task.FromResult<IWorkerWorkspaceSession>(session);
-        }
-
-        public Task<WorkerWorkspaceResume> ResumeInterruptedAsync(PlanRecord plan, PlanStep step, WorkerWorkspaceBaseline baseline,
-            CancellationToken cancellationToken) =>
-            throw new InvalidOperationException("No interrupted worker is part of these tests.");
-    }
-
-    private sealed class CountingWorkspaceSession(string machine) : IWorkerWorkspaceSession
+    // Counts the disposals of one staged session and any call that arrives after the first disposal. A sync can fail
+    // this many times before it succeeds.
+    private sealed class CountingWorkspaceSession(string machine) : StubWorkerSession(machine)
     {
         public int DisposeCalls { get; private set; }
 
@@ -164,40 +152,36 @@ public sealed class PlanRunnerWorkspaceLifetimeTests : PlanTestBase
 
         public int SyncFailuresRemaining { get; set; }
 
-        public string Machine => machine;
-        public string Platform => "linux";
-        public TimeSpan CommandTimeout { get; set; } = TimeSpan.FromMinutes(2);
-
         private void Use()
         {
             if (DisposeCalls > 0) UseAfterDispose++;
         }
 
-        public Task<bool> AnswersAsync(CancellationToken cancellationToken)
+        public override Task<bool> AnswersAsync(CancellationToken cancellationToken)
         {
             Use();
             return Task.FromResult(true);
         }
 
-        public string SnapshotId()
+        public override string SnapshotId()
         {
             Use();
             return "synthetic-snapshot";
         }
 
-        public Dictionary<string, string> BaselineHashes()
+        public override Dictionary<string, string> BaselineHashes()
         {
             Use();
             return new(StringComparer.OrdinalIgnoreCase) { ["a.cs"] = "baseline" };
         }
 
-        public IDisposable Enter()
+        public override IDisposable Enter()
         {
             Use();
-            return new NoopScope();
+            return NoopDisposable.Instance;
         }
 
-        public Task SyncToHubAsync(CancellationToken cancellationToken)
+        public override Task SyncToHubAsync(CancellationToken cancellationToken)
         {
             Use();
             if (SyncFailuresRemaining > 0)
@@ -209,31 +193,24 @@ public sealed class PlanRunnerWorkspaceLifetimeTests : PlanTestBase
             return Task.CompletedTask;
         }
 
-        public Task RefreshFromHubAsync(CancellationToken cancellationToken)
+        public override Task RefreshFromHubAsync(CancellationToken cancellationToken)
         {
             Use();
             return Task.CompletedTask;
         }
 
-        public Task ReconnectAsync(CancellationToken cancellationToken)
+        public override Task ReconnectAsync(CancellationToken cancellationToken)
         {
             Use();
             return Task.CompletedTask;
         }
 
-        public Task<IReadOnlyList<string>> RestoreFrozenTestsAsync(CancellationToken cancellationToken)
+        public override Task<IReadOnlyList<string>> RestoreFrozenTestsAsync(CancellationToken cancellationToken)
         {
             Use();
             return Task.FromResult<IReadOnlyList<string>>([]);
         }
 
-        public void Dispose() => DisposeCalls++;
-
-        private sealed class NoopScope : IDisposable
-        {
-            public void Dispose()
-            {
-            }
-        }
+        public override void Dispose() => DisposeCalls++;
     }
 }

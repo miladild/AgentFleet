@@ -3,16 +3,6 @@ namespace AgentFleet.Tests;
 // Characterization tests for the recovery paths of an interrupted worker step that had no test of their own.
 public sealed partial class PlanRunnerTests
 {
-    private sealed class ResumeFailsManager : IWorkerWorkspaceManager
-    {
-        public Task<IWorkerWorkspaceSession> StageAsync(PlanRecord plan, PlanStep step, string machine, CancellationToken cancellationToken) =>
-            Task.FromException<IWorkerWorkspaceSession>(new NotSupportedException("No staging in these tests."));
-
-        public Task<WorkerWorkspaceResume> ResumeInterruptedAsync(PlanRecord plan, PlanStep step, WorkerWorkspaceBaseline baseline,
-            CancellationToken cancellationToken) =>
-            Task.FromException<WorkerWorkspaceResume>(new InvalidOperationException("Synthetic resume failure."));
-    }
-
     private PlanRunner TestFirstRunner(IStepAgent agent, IWorkerWorkspaceManager workspaces) =>
         new PlanRunnerBuilder(Store).WithAgent(agent).WithChecks(Pass).WithWorkers(workspaces).WithoutDelays()
             .WithTestFirst(TestFirstMode.On).Build();
@@ -57,7 +47,7 @@ public sealed partial class PlanRunnerTests
         PlanRecord plan = InterruptedWorkerPlan(out _);
         FakeStepAgent agent = FakeStepAgent.Replying();
 
-        await Runner(agent, Pass, workerWorkspaces: new ResumeFailsManager()).RunPlanAsync(plan.Id, default);
+        await Runner(agent, Pass, workerWorkspaces: StubWorkerManager.ResumeFails(new InvalidOperationException("Synthetic resume failure."))).RunPlanAsync(plan.Id, default);
 
         PlanRecord after = Store.Get(plan.Id)!;
         Assert.Equal(PlanStatus.Blocked, after.Status);

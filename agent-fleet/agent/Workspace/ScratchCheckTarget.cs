@@ -1,4 +1,4 @@
 namespace AgentFleet;
 
-// The step a scratch check verifies and the machine it runs on: passed together to every workspace manager.
-internal sealed record ScratchCheckTarget(PlanRecord Plan, PlanStep Step, string Machine);
+// The plan, step and machine a scratch check verifies: passed as plain values to every workspace manager.
+internal sealed record ScratchCheckTarget(string PlanId, string? WorkingDirectory, int StepId, string Machine);
