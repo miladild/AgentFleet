@@ -51,8 +51,15 @@ internal static class HubShellTools
         Func<string, bool>? stopWhenLine = null)
     {
         using var process = new Process { StartInfo = CreateStartInfo(command), EnableRaisingEvents = true };
-        var run = new CommandRun(process, new StringBuilder(), new StringBuilder(), new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
-        AttachOutputCollectors(process, run.Stdout, run.Stderr, stopWhenLine, run.StopLineSeen);
+        var stopLineSeen = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        OutputBuffers output = OutputBuffers.Attach(process, line =>
+        {
+            if (stopWhenLine is not null && stopWhenLine(line))
+            {
+                stopLineSeen.TrySetResult();
+            }
+        });
+        var run = new CommandRun(process, output.Stdout, output.Stderr, stopLineSeen);
 
         string? startError = TryStartProcess(process, command.FileName);
         if (startError is not null)
@@ -143,35 +150,6 @@ internal static class HubShellTools
         return startInfo;
     }
 
-    private static void AttachOutputCollectors(
-        Process process,
-        StringBuilder stdout,
-        StringBuilder stderr,
-        Func<string, bool>? stopWhenLine,
-        TaskCompletionSource stopLineSeen)
-    {
-        void Collect(StringBuilder into, string? line)
-        {
-            if (line is null)
-            {
-                return;
-            }
-
-            lock (into)
-            {
-                into.AppendLine(line);
-            }
-
-            if (stopWhenLine is not null && stopWhenLine(line))
-            {
-                stopLineSeen.TrySetResult();
-            }
-        }
-
-        process.OutputDataReceived += (_, e) => Collect(stdout, e.Data);
-        process.ErrorDataReceived += (_, e) => Collect(stderr, e.Data);
-    }
-
     // Returns the error text when the process could not start, or null when it did.
     private static string? TryStartProcess(Process process, string fileName)
     {
@@ -217,7 +195,7 @@ internal static class HubShellTools
         double timeoutSeconds = settings.Options.ExecutionTimeout.TotalSeconds;
         settings.Logger.LogWarning("Command '{FileName} {Arguments}' exceeded {Timeout}s; killing it.",
             command.FileName, command.DescribeArguments(), timeoutSeconds);
-        TryKill(process);
+        ProcessTools.KillTree(process);
         return $"Error: command exceeded the {timeoutSeconds}s timeout and was killed.\n" +
                $"--- partial stdout ---\n{stdout}\n--- partial stderr ---\n{stderr}";
     }
@@ -256,26 +234,13 @@ internal static class HubShellTools
     {
         try
         {
-            await Task.Run(() => TryKill(process)).WaitAsync(EarlyEndLimit);
+            await Task.Run(() => ProcessTools.KillTree(process)).WaitAsync(EarlyEndLimit);
             using var limit = new CancellationTokenSource(EarlyEndLimit);
             await process.WaitForExitAsync(limit.Token);
         }
         catch (Exception exception) when (exception is TimeoutException or OperationCanceledException)
         {
             // The tree did not end in time: what was printed is returned anyway.
-        }
-    }
-
-    private static void TryKill(Process process)
-    {
-        try
-        {
-            process.Kill(entireProcessTree: true);
-        }
-        catch (Exception)
-        {
-            // Best-effort - the process may have already exited between the timeout
-            // firing and this call.
         }
     }
 }

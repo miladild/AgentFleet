@@ -5,8 +5,15 @@ namespace AgentFleet;
 /// <summary>Runs a small command and waits for it, for checks such as "is git installed".</summary>
 internal static class QuickProcess
 {
+    /// <summary>The exit code and the trimmed output of a finished run; ExitCode is -1 when the run was stopped for taking too long.</summary>
     public sealed record Result(int ExitCode, string Output, string Error, bool TimedOut);
 
+    /// <summary>Starts the program, waits for it up to the timeout, and returns what it printed.</summary>
+    /// <param name="fileName">The program to start.</param>
+    /// <param name="arguments">Arguments passed one by one.</param>
+    /// <param name="timeout">How long to wait before the process tree is stopped.</param>
+    /// <param name="cancellationToken">Cancels the wait.</param>
+    /// <param name="workingDirectory">The folder to start in; null keeps the current folder.</param>
     /// <returns>Null when the program could not be started at all (usually: it is not installed).</returns>
     public static async Task<Result?> RunAsync(
         string fileName,
@@ -29,23 +36,7 @@ internal static class QuickProcess
 
     private static Process? StartProcess(string fileName, IEnumerable<string> arguments, string? workingDirectory)
     {
-        var startInfo = new ProcessStartInfo(fileName)
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
-        if (!string.IsNullOrWhiteSpace(workingDirectory))
-        {
-            startInfo.WorkingDirectory = workingDirectory;
-        }
-
-        foreach (string argument in arguments)
-        {
-            startInfo.ArgumentList.Add(argument);
-        }
-
+        ProcessStartInfo startInfo = ProcessTools.NewStartInfo(fileName, arguments, workingDirectory);
         try
         {
             return Process.Start(startInfo) ?? throw new InvalidOperationException();
@@ -68,15 +59,7 @@ internal static class QuickProcess
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            try
-            {
-                process.Kill(entireProcessTree: true);
-            }
-            catch (Exception)
-            {
-                // Already gone.
-            }
-
+            ProcessTools.KillTree(process);
             return new Result(-1, string.Empty, string.Empty, TimedOut: true);
         }
 

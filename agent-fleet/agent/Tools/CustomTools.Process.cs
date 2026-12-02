@@ -47,15 +47,7 @@ internal static partial class CustomToolRunner
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            try
-            {
-                process.Kill(entireProcessTree: true);
-            }
-            catch (Exception)
-            {
-                // Already gone.
-            }
-
+            ProcessTools.KillTree(process);
             return new CustomToolResult(false,
                 $"Error: it did not finish within {timeout.TotalSeconds:0} seconds and was stopped.\n{Format(null, started.Stdout, started.Stderr)}", stopwatch.ElapsedMilliseconds);
         }

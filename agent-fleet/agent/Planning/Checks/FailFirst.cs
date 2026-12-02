@@ -121,14 +121,9 @@ internal static class FailFirst
 
     private static GitResult RunGit(string directory, string[] arguments)
     {
-        using var process = new Process { StartInfo = new ProcessStartInfo("git")
-        {
-            WorkingDirectory = directory, RedirectStandardOutput = true, RedirectStandardError = true,
-            UseShellExecute = false, CreateNoWindow = true
-        }};
+        using var process = new Process { StartInfo = ProcessTools.NewStartInfo("git", arguments, directory) };
         // Git's wording is matched above, so the messages are asked for in English whatever the machine's language.
         process.StartInfo.Environment["LC_ALL"] = "C";
-        foreach (string argument in arguments) process.StartInfo.ArgumentList.Add(argument);
         try
         {
             process.Start();

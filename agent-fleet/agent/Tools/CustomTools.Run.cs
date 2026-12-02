@@ -128,10 +128,7 @@ internal static partial class CustomToolRunner
         }
 
         var process = new Process { StartInfo = startInfo };
-        var stdout = new StringBuilder();
-        var stderr = new StringBuilder();
-        process.OutputDataReceived += (_, e) => { if (e.Data is not null) lock (stdout) stdout.AppendLine(e.Data); };
-        process.ErrorDataReceived += (_, e) => { if (e.Data is not null) lock (stderr) stderr.AppendLine(e.Data); };
+        OutputBuffers output = OutputBuffers.Attach(process);
         try
         {
             process.Start();
@@ -144,6 +141,6 @@ internal static partial class CustomToolRunner
 
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
-        return (new ToolProcess(process, stdout, stderr), null);
+        return (new ToolProcess(process, output.Stdout, output.Stderr), null);
     }
 }

@@ -76,7 +76,7 @@ internal sealed partial class DockerSandboxExecutor
         catch (OperationCanceledException) when (timeoutSource.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
             LogTimeout(containerName);
-            TryKill(process);
+            ProcessTools.KillTree(process);
             await KillLocalContainerAsync(containerName);
             return false;
         }
@@ -84,47 +84,17 @@ internal sealed partial class DockerSandboxExecutor
 
     private ProcessStartInfo LocalStartInfo(List<string> dockerArguments)
     {
-        var startInfo = new ProcessStartInfo("docker")
-        {
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            StandardInputEncoding = new UTF8Encoding(false),
-        };
-        foreach (string argument in dockerArguments)
-        {
-            startInfo.ArgumentList.Add(argument);
-        }
-
+        ProcessStartInfo startInfo = ProcessTools.NewStartInfo("docker", dockerArguments);
+        startInfo.RedirectStandardInput = true;
+        startInfo.StandardInputEncoding = new UTF8Encoding(false);
         return startInfo;
-    }
-
-
-    private static void TryKill(Process process)
-    {
-        try
-        {
-            process.Kill(entireProcessTree: true);
-        }
-        catch (Exception)
-        {
-            // Already gone.
-        }
     }
 
     private async Task KillLocalContainerAsync(string containerName)
     {
         try
         {
-            using Process? kill = Process.Start(new ProcessStartInfo("docker", ["kill", containerName])
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            });
+            using Process? kill = Process.Start(ProcessTools.NewStartInfo("docker", ["kill", containerName]));
             if (kill is not null)
             {
                 await kill.WaitForExitAsync(new CancellationTokenSource(TimeSpan.FromSeconds(10)).Token);
