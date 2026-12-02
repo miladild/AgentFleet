@@ -18,10 +18,3 @@ internal sealed record WeeklyFitStatus(
     DateTimeOffset? LastRunUtc,
     IReadOnlyList<WeeklyFitNodeStatus> Nodes);
 
-/// <summary>A regression that is new. It is sent once, and not again while the same regression stays open.</summary>
-internal sealed record WeeklyFitNotice(string Node, string Model, string Summary, DateTimeOffset SinceUtc);
-
-internal interface IWeeklyFitNoticeSender
-{
-    Task SendAsync(WeeklyFitNotice notice);
-}

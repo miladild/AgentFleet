@@ -11,20 +11,6 @@ internal sealed record ModelRegression(
     int CurrentStepsDoneOnOwn,
     int CurrentStepsWorked);
 
-internal sealed record ModelRegressionNotice(
-    string? Node,
-    string Model,
-    int PreviousStepsDoneOnOwn,
-    int PreviousStepsWorked,
-    int CurrentStepsDoneOnOwn,
-    int CurrentStepsWorked,
-    DateTimeOffset WeekStartUtc);
-
-internal interface IModelRegressionNoticeSender
-{
-    Task SendAsync(ModelRegressionNotice notice);
-}
-
 internal static class ModelResults
 {
     public static IReadOnlyList<ModelRegression> FindRegressions(ModelScorecardsResult current, ModelScorecardsResult previous)

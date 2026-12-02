@@ -17,12 +17,6 @@ internal sealed record PlanNotice(
     string? Cause,
     DateTimeOffset AtUtc);
 
-internal interface IPlanNotifier
-{
-    /// <summary>Fire and forget: telling the user must never hold up, or break, the run.</summary>
-    void Notify(PlanNotice notice);
-}
-
 /// <summary>
 /// An optional webhook (<c>notifyUrl</c> in the fleet config, off by default) for plan notices, model-results regressions and
 /// weekly fit regressions.
