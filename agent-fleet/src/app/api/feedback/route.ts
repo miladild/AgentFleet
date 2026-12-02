@@ -1,10 +1,9 @@
-import { backendRequest, relayJson } from "../backend";
+import { proxyJson } from "../backend";
 
 // Thumbs up and down per machine, for the Machines tab.
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    const upstream = await backendRequest("/api/feedback", { cache: "no-store" });
-    return await relayJson(upstream);
+    return await proxyJson(request, "/api/feedback", "GET");
   } catch {
     return Response.json([], { status: 502 });
   }

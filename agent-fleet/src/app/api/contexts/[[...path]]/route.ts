@@ -1,26 +1,27 @@
-import { backendRequest, relayPassThrough } from "../../backend";
+import { forwardAllowed, PathParams } from "../../backend";
 
 // Only the durable-record API is forwarded: the list, one context, the few actions on it, and the
 // storage view and cleanup of the History settings, and thumbs up or down on an answer.
 const ALLOWED = /^(|storage|cleanup|[0-9a-f-]{36}(\/(events|deliveries|artifacts|decisions|compact|export|feedback|events\/\d+\/pin))?)$/;
 
+// No catch here: a backend that cannot be reached makes this route fail with a server error, not the 502 answer.
 async function forward(request: Request, path: string[] | undefined, method: "GET" | "POST") {
-  const joined = (path ?? []).join("/");
-  if (!ALLOWED.test(joined)) return new Response("Not found", { status: 404 });
-  const search = new URL(request.url).search;
-  const upstream = await backendRequest(`/api/contexts${joined ? `/${joined}` : ""}${search}`, {
+  return forwardAllowed({
+    prefix: "/api/contexts",
+    request,
+    segments: path ?? [],
+    isAllowed: (joined) => ALLOWED.test(joined),
     method,
-    headers: method === "POST" ? { "content-type": "application/json" } : undefined,
-    body: method === "POST" ? await request.text() : undefined,
-    cache: "no-store",
+    relay: "passThrough",
+    catchUnreachable: false,
+    keepQuery: true,
   });
-  return relayPassThrough(upstream);
 }
 
-export async function GET(request: Request, { params }: { params: Promise<{ path?: string[] }> }) {
+export async function GET(request: Request, { params }: PathParams) {
   return forward(request, (await params).path, "GET");
 }
 
-export async function POST(request: Request, { params }: { params: Promise<{ path?: string[] }> }) {
+export async function POST(request: Request, { params }: PathParams) {
   return forward(request, (await params).path, "POST");
 }
