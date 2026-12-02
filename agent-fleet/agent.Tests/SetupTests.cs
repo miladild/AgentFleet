@@ -152,7 +152,7 @@ public sealed class SetupTests
     [InlineData("172.32.0.1", false)]
     [InlineData("8.8.8.8", false)]
     public void Private_addresses_are_recognised(string address, bool isPrivate) =>
-        Assert.Equal(isPrivate, HubNetwork.IsPrivate(IPAddress.Parse(address)));
+        Assert.Equal(isPrivate, IpAddressPolicy.IsLanIPv4(IPAddress.Parse(address)));
 
     [Fact]
     public void A_created_key_is_a_real_ssh_key_and_is_never_overwritten()

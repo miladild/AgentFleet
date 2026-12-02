@@ -36,7 +36,7 @@ internal static class HubNetwork
                 .Where(nic => nic.OperationalStatus == OperationalStatus.Up && nic.NetworkInterfaceType != NetworkInterfaceType.Loopback)
                 .Select(nic => (Properties: nic.GetIPProperties(), Nic: nic))
                 .SelectMany(entry => entry.Properties.UnicastAddresses
-                    .Where(address => address.Address.AddressFamily == AddressFamily.InterNetwork && IsPrivate(address.Address))
+                    .Where(address => address.Address.AddressFamily == AddressFamily.InterNetwork && IpAddressPolicy.IsLanIPv4(address.Address))
                     .Select(address => (Address: address.Address.ToString(), HasGateway: entry.Properties.GatewayAddresses.Any(gateway =>
                         gateway.Address.AddressFamily == AddressFamily.InterNetwork && !gateway.Address.Equals(IPAddress.Any)))))
                 .OrderByDescending(entry => entry.HasGateway)
@@ -50,13 +50,5 @@ internal static class HubNetwork
         {
             return [];
         }
-    }
-
-    /// <summary>RFC 1918 ranges, plus 100.64.0.0/10 which VPN meshes such as Tailscale use.</summary>
-    public static bool IsPrivate(IPAddress address)
-    {
-        byte[] b = address.GetAddressBytes();
-        return b.Length == 4 && (b[0] == 10 || (b[0] == 172 && b[1] is >= 16 and <= 31) || (b[0] == 192 && b[1] == 168) ||
-                                 (b[0] == 100 && b[1] is >= 64 and <= 127));
     }
 }

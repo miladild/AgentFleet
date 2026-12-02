@@ -78,4 +78,15 @@ internal static class IpAddressPolicy
                (bytes[0] is >= 224 and <= 239) ||
                address.Equals(IPAddress.Broadcast);
     }
+
+    /// <summary>
+    /// True for an IPv4 address on a home or office network: the RFC 1918 ranges, plus 100.64.0.0/10 which VPN meshes use.
+    /// Unlike <see cref="IsPrivate"/> it is IPv4 only and does not count loopback or link-local addresses.
+    /// </summary>
+    public static bool IsLanIPv4(IPAddress address)
+    {
+        byte[] b = address.GetAddressBytes();
+        return b.Length == 4 && (b[0] == 10 || (b[0] == 172 && b[1] is >= 16 and <= 31) || (b[0] == 192 && b[1] == 168) ||
+                                 (b[0] == 100 && b[1] is >= 64 and <= 127));
+    }
 }
