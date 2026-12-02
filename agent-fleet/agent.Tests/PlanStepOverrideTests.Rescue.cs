@@ -13,7 +13,7 @@ public sealed partial class PlanStepOverrideTests
         File.WriteAllText(filePath, "initial");
 
         var step = new PlanStepInput("work", "detail", ["test.txt"], "check", "standard", Rescue: "worker-only");
-        PlanRecord plan = Store.Create(new PlanDraft("Plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+        PlanRecord plan = Store.Create(TestPlans.Draft("Plan", "goal", ProjectDirectory,
             [step], PlanRecoveryScope.AllowHubRescue));
         plan = Store.SelectMachine(plan.Id, 1, "worker-a", out _)!;
         plan = Store.Approve(plan.Id, recoveryScope: PlanRecoveryScope.AllowHubRescue, autoRetries: 0)!;
@@ -43,7 +43,7 @@ public sealed partial class PlanStepOverrideTests
         File.WriteAllText(filePath, "initial");
 
         var step = new PlanStepInput("work", "detail", ["test.txt"], "check", "standard", Rescue: "allow-hub-rescue");
-        PlanRecord plan = Store.Create(new PlanDraft("Plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+        PlanRecord plan = Store.Create(TestPlans.Draft("Plan", "goal", ProjectDirectory,
             [step], PlanRecoveryScope.WorkerOnly));
         plan = Store.SelectMachine(plan.Id, 1, "worker-a", out _)!;
         plan = Store.Approve(plan.Id, recoveryScope: PlanRecoveryScope.WorkerOnly, autoRetries: 0)!;

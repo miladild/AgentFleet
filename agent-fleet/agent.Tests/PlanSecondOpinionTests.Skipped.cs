@@ -33,7 +33,7 @@ public sealed partial class PlanSecondOpinionTests : PlanTestBase
             new("first", "Write the first file", ["first.txt"], "check", "standard"),
             new("second", "Write the second file", ["second.txt"], "check", "standard")
         ];
-        PlanRecord plan = Store.Create(new PlanDraft("Plan", "goal", project, ["a"], ["q?"], ["r"], null, null,
+        PlanRecord plan = Store.Create(TestPlans.Draft("Plan", "goal", project,
             steps, PlanRecoveryScope.WorkerOnly));
         Store.SelectMachine(plan.Id, 1, "worker-a", out _);
         Store.Approve(plan.Id, recoveryScope: PlanRecoveryScope.WorkerOnly, autoRetries: 0);

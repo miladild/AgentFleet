@@ -25,7 +25,7 @@ public sealed partial class PlanNoChangeTests
     private (PlanRecord Plan, FakeStepAgent Agent, List<string> Commands, Func<string, string> Verify) TypecheckPlan(string typecheckOutput)
     {
         SeedFiles("src/a.ts");
-        PlanRecord plan = Store.Approve(Store.Create(new PlanDraft("One step", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+        PlanRecord plan = Store.Approve(Store.Create(TestPlans.Draft("One step", "goal", ProjectDirectory,
             [Listed("write a", "check1", "src/a.ts")])).Id)!;
         var commands = new List<string>();
         int writes = 0;
@@ -124,7 +124,7 @@ public sealed partial class PlanNoChangeTests
     {
         WritePackageScripts("\"typecheck\": \"tsc --noEmit\"");
         SeedFiles("src/a.ts");
-        PlanRecord plan = Store.Approve(Store.Create(new PlanDraft("One step", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+        PlanRecord plan = Store.Approve(Store.Create(TestPlans.Draft("One step", "goal", ProjectDirectory,
             [Listed("write a", TypecheckCommand, "src/a.ts")])).Id)!;
         var commands = new List<string>();
         int writes = 0;
@@ -150,7 +150,7 @@ public sealed partial class PlanNoChangeTests
     {
         WritePackageScripts("\"typecheck\": \"tsc --noEmit\"");
         SeedFiles("src/a.ts");
-        PlanRecord plan = Store.Approve(Store.Create(new PlanDraft("One step", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+        PlanRecord plan = Store.Approve(Store.Create(TestPlans.Draft("One step", "goal", ProjectDirectory,
             [Listed("write a", "check1", "src/a.ts")])).Id)!;
         // The worker never changes the file, so every failed check carries the same type errors.
         var agent = new FakeStepAgent((_, _, _) =>

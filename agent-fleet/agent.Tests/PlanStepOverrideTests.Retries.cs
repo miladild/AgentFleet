@@ -11,7 +11,7 @@ public sealed partial class PlanStepOverrideTests
         File.WriteAllText(filePath, "initial");
 
         var step = new PlanStepInput("fix", "detail", ["data.txt"], "check", "standard", Retries: 0);
-        PlanRecord plan = Store.Create(new PlanDraft("Plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+        PlanRecord plan = Store.Create(TestPlans.Draft("Plan", "goal", ProjectDirectory,
             [step], PlanRecoveryScope.WorkerOnly));
         plan = Store.Approve(plan.Id, recoveryScope: PlanRecoveryScope.WorkerOnly, autoRetries: 2)!;
 
@@ -42,7 +42,7 @@ public sealed partial class PlanStepOverrideTests
         File.WriteAllText(filePath, "initial");
 
         var step = new PlanStepInput("fix", "detail", ["data.txt"], "check", "standard", Retries: 1);
-        PlanRecord plan = Store.Create(new PlanDraft("Plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+        PlanRecord plan = Store.Create(TestPlans.Draft("Plan", "goal", ProjectDirectory,
             [step], PlanRecoveryScope.WorkerOnly));
         plan = Store.Approve(plan.Id, recoveryScope: PlanRecoveryScope.WorkerOnly, autoRetries: 0)!;
 

@@ -47,7 +47,7 @@ public sealed class PlanRunnerStuckStreakTests : PlanTestBase
     }
 
     private PlanRecord OneStepPlan() =>
-        Store.Approve(Store.Create(new PlanDraft("Plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+        Store.Approve(Store.Create(TestPlans.Draft("Plan", "goal", ProjectDirectory,
             [new PlanStepInput("edit a", "detail", ["a.cs"], "check1", "standard")])).Id)!;
 
     // A model that writes a different a.cs each round, so no round changes nothing.

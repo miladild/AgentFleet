@@ -83,7 +83,7 @@ public sealed partial class PlanRunnerTests
     [Fact]
     public async Task A_backend_that_dies_in_the_middle_of_a_round_resumes_in_a_new_conversation_from_a_brief_and_keeps_the_rung_and_the_clock()
     {
-        PlanRecord plan = Store.Approve(Store.Create(new PlanDraft("Restart", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+        PlanRecord plan = Store.Approve(Store.Create(TestPlans.Draft("Restart", "goal", ProjectDirectory,
             [new PlanStepInput("fix the widget", "Fix it", ["a.cs"], "dotnet build", "standard", RetrySafe: true)])).Id)!;
         using var killed = new CancellationTokenSource();
         int calls = 0;
@@ -142,7 +142,7 @@ public sealed partial class PlanRunnerTests
         File.WriteAllText(Path.Combine(ProjectDirectory, "package.json"), """{"scripts":{"dev":"tsx watch src/index.ts","build":"tsc","test":"node --test"}}""");
         PlanStepInput Part(string title, string verify, params int[] dependsOn) =>
             new(title, "do " + title, [], verify, "standard", RetrySafe: true, DependsOn: dependsOn.Length > 0 ? dependsOn : null);
-        PlanRecord plan = Store.Approve(Store.Create(new PlanDraft("The long night", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+        PlanRecord plan = Store.Approve(Store.Create(TestPlans.Draft("The long night", "goal", ProjectDirectory,
         [
             Part("one", "check one"),
             Part("two", "npm run build && npm test"),
@@ -388,7 +388,7 @@ public sealed partial class PlanRunnerTests
             new FleetNodeConfig("worker-a", "http://worker-a.example.test/v1", "m", "worker", "standard", Workspace: Workspace()),
             new FleetNodeConfig("worker-b", "http://worker-b.example.test/v1", "m", "worker", "standard", Workspace: Workspace()));
         var health = new FleetHealthMonitor(options, TestHttpClientFactory.Healthy());
-        PlanRecord plan = Store.Approve(Store.Create(new PlanDraft("Two workers down", "goal", project, ["a"], ["q?"], ["r"], null, null,
+        PlanRecord plan = Store.Approve(Store.Create(TestPlans.Draft("Two workers down", "goal", project,
             [new PlanStepInput("stage it", "Do it", [], "dotnet build", "standard", RetrySafe: true)])).Id)!;
         DateTimeOffset now = DateTimeOffset.UtcNow;
         Store.Update(plan.Id, current => current with { RunDeadlineUtc = now.AddHours(1) });

@@ -33,5 +33,5 @@ public abstract class PlanTestBase : IDisposable
             new PlanRunnerClock());
 
     internal PlanRecord NewPlan(params PlanStepInput[] steps) =>
-        Store.Create(new PlanDraft("Add a rate limiter", "Limit requests", @"C:\work", ["a"], ["q?"], ["r"], null, null, steps.Length > 0 ? steps : [Step("one")]));
+        Store.Create(TestPlans.Draft("Add a rate limiter", "Limit requests", @"C:\work", steps.Length > 0 ? steps : [Step("one")]));
 }

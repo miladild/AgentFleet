@@ -27,7 +27,7 @@ public sealed partial class PlanRunnerTests
     private static PlanStepInput Node(string name, params int[] dependsOn) =>
         new(name, "do " + name, [], "check " + name, "standard", DependsOn: dependsOn.Length > 0 ? dependsOn : null);
 
-    private PlanRecord Graph(params PlanStepInput[] steps) => Store.Approve(Store.Create(new PlanDraft("Graph", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null, steps)).Id, autoRetries: 0)!;
+    private PlanRecord Graph(params PlanStepInput[] steps) => Store.Approve(Store.Create(TestPlans.Draft("Graph", "goal", ProjectDirectory, steps)).Id, autoRetries: 0)!;
 
     private static Func<string, string> PassingExcept(params string[] failing) =>
         command => failing.Contains(command, StringComparer.Ordinal) ? Fail(command) : Pass(command);
@@ -228,7 +228,7 @@ public sealed partial class PlanRunnerTests
     public async Task A_step_whose_check_cannot_run_is_parked_with_that_reason_and_independent_work_goes_on()
     {
         File.WriteAllText(Path.Combine(ProjectDirectory, "package.json"), """{"scripts":{"dev":"tsx watch src/index.ts","build":"tsc"}}""");
-        PlanRecord plan = Store.Approve(Store.Create(new PlanDraft("Mixed", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+        PlanRecord plan = Store.Approve(Store.Create(TestPlans.Draft("Mixed", "goal", ProjectDirectory,
         [
             new PlanStepInput("serve", "start it", [], "npm run dev", "standard"),
             new PlanStepInput("build", "build it", [], "check build", "standard", DependsOn: [1]),

@@ -42,7 +42,7 @@ public sealed class PlanAutoRetryTests : PlanTestBase
             .WithoutDelays().WithNotifier(notifier).Build();
 
     private PlanRecord OneStepPlan(PlanStepInput step, int autoRetries) =>
-        Store.Approve(Store.Create(new PlanDraft("Plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null, [step],
+        Store.Approve(Store.Create(TestPlans.Draft("Plan", "goal", ProjectDirectory, [step],
             PlanRecoveryScope.WorkerOnly)).Id, recoveryScope: PlanRecoveryScope.WorkerOnly, autoRetries: autoRetries)!;
 
     [Fact]

@@ -69,7 +69,7 @@ public sealed partial class PlanRunnerTests
 
     private PlanRecord RepairPlan(string? machine, string scope)
     {
-        PlanRecord plan = Store.Create(new PlanDraft("Repair", "Fix the widget", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+        PlanRecord plan = Store.Create(TestPlans.Draft("Repair", "Fix the widget", ProjectDirectory,
             [Step("fix the widget", "dotnet build", "standard")]));
         if (machine is not null)
         {
@@ -329,7 +329,7 @@ public sealed partial class PlanRunnerTests
         FleetNodeConfig worker = new("worker-a", "http://worker-a.example.test/v1", "m", "worker", "standard", ContextLength: 16384);
         FleetOptions options = OptionsWithNodes(new FleetNodeConfig("hub", "http://hub.example.test/v1", "m", "hub", "heavy", Fallback: true), worker);
         var health = new FleetHealthMonitor(options, TestHttpClientFactory.Healthy());
-        PlanRecord plan = Store.Create(new PlanDraft("Repair", "Fix the widget", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+        PlanRecord plan = Store.Create(TestPlans.Draft("Repair", "Fix the widget", ProjectDirectory,
             [new PlanStepInput("fix the widget", "detail", ["a.cs", "b.cs"], "dotnet build", "standard")]));
         plan = Store.SelectMachine(plan.Id, 1, "worker-a", out _)!;
         plan = Store.Approve(plan.Id, recoveryScope: PlanRecoveryScope.WorkerOnly, autoRetries: 0, review: PlanSecondOpinion.Off)!;
@@ -362,7 +362,7 @@ public sealed partial class PlanRunnerTests
         FleetNodeConfig worker = new("worker-a", "http://worker-a.example.test/v1", "m", "worker", "standard", ContextLength: 16384);
         FleetOptions options = OptionsWithNodes(new FleetNodeConfig("hub", "http://hub.example.test/v1", "m", "hub", "heavy", Fallback: true), worker);
         var health = new FleetHealthMonitor(options, TestHttpClientFactory.Healthy());
-        PlanRecord plan = Store.Create(new PlanDraft("Repair", "Fix the app", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+        PlanRecord plan = Store.Create(TestPlans.Draft("Repair", "Fix the app", ProjectDirectory,
             [new PlanStepInput("fix the app", "detail", ["test/app.test.ts"], "dotnet build", "standard")]));
         plan = Store.SelectMachine(plan.Id, 1, "worker-a", out _)!;
         plan = Store.Approve(plan.Id, recoveryScope: PlanRecoveryScope.WorkerOnly, autoRetries: 0, review: PlanSecondOpinion.Off)!;

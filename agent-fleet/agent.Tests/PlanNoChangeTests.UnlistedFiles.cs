@@ -156,7 +156,7 @@ public sealed partial class PlanNoChangeTests
     {
         File.WriteAllText(Path.Combine(ProjectDirectory, "setup.json"), "");
         File.WriteAllText(Path.Combine(ProjectDirectory, "a.txt"), "old a");
-        PlanRecord plan = Store.Approve(Store.Create(new PlanDraft("Two-step plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+        PlanRecord plan = Store.Approve(Store.Create(TestPlans.Draft("Two-step plan", "goal", ProjectDirectory,
             [
                 TestSteps.Named("setup", "setup.json"),
                 StepListing("validate", "a.txt")
@@ -187,7 +187,7 @@ public sealed partial class PlanNoChangeTests
         const string artifact = "$null";
         File.WriteAllText(Path.Combine(ProjectDirectory, "setup.json"), "");
         File.WriteAllText(Path.Combine(ProjectDirectory, "a.txt"), "old a");
-        PlanRecord plan = Store.Approve(Store.Create(new PlanDraft("Two-step plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+        PlanRecord plan = Store.Approve(Store.Create(TestPlans.Draft("Two-step plan", "goal", ProjectDirectory,
             [
                 TestSteps.Named("setup", "setup.json"),
                 StepListing("validate", "a.txt")

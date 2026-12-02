@@ -32,7 +32,7 @@ public sealed partial class PlanNoChangeTests
 
     // The same, with the files the middle step lists named too (to make a file that the middle and the last step both list).
     private PlanRecord ThreeStepPlan(string[] middleFiles, string[] lastFiles) =>
-        Store.Approve(Store.Create(new PlanDraft("Three-step plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+        Store.Approve(Store.Create(TestPlans.Draft("Three-step plan", "goal", ProjectDirectory,
             [
                 Listed("setup", "check1", "a.txt"),
                 Listed("break", "check2", middleFiles),

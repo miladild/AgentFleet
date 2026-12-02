@@ -14,7 +14,7 @@ public sealed partial class PlanNoChangeTests
     {
         WriteProjectFile("test/mine.test.js", "test('keeps quotes', () => {\n  assert.equal(quotes.length, 0);\n});");
         WriteProjectFile("src/a.ts", "old");
-        PlanRecord plan = Store.Approve(Store.Create(new PlanDraft("One step", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+        PlanRecord plan = Store.Approve(Store.Create(TestPlans.Draft("One step", "goal", ProjectDirectory,
             [Listed("write a", "check1", stepFiles)])).Id)!;
         int writes = 0;
         var agent = new FakeStepAgent((_, _, _) =>

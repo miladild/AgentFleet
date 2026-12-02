@@ -89,7 +89,7 @@ public sealed partial class PlanSecondOpinionTests : PlanTestBase
         File.WriteAllText(filePath, "initial");
 
         var step = new PlanStepInput("review me", $"Write to {fileName}", [fileName], "check", "standard");
-        PlanRecord plan = Store.Create(new PlanDraft("Plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null, [step], scope));
+        PlanRecord plan = Store.Create(TestPlans.Draft("Plan", "goal", ProjectDirectory, [step], scope));
         return Store.SelectMachine(plan.Id, 1, "worker-a", out _)!;
     }
 

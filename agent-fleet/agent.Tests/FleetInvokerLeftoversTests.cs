@@ -40,7 +40,7 @@ public sealed class FleetInvokerLeftoversTests : ContextTestBase
         string plansDir = Path.Combine(Root, "plans-leftovers");
         Directory.CreateDirectory(plansDir);
         var plans = TestPlanStores.Open(plansDir);
-        PlanRecord plan = plans.Approve(plans.Create(new PlanDraft("Plan", "goal", repo, ["a"], ["q?"], ["r"], null, null,
+        PlanRecord plan = plans.Approve(plans.Create(TestPlans.Draft("Plan", "goal", repo,
             [new PlanStepInput("edit a", "detail", ["a.txt"], "check", "standard")])).Id)!;
         var tools = new PlanTools(plans, TestDoubles.Valid,
             (command, directory, _) => Task.FromResult(command.StartsWith("git ", StringComparison.Ordinal)

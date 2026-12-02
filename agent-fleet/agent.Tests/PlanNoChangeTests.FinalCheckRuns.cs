@@ -28,7 +28,7 @@ public sealed partial class PlanNoChangeTests
     public async Task A_last_step_whose_check_is_the_same_as_this_steps_is_not_run_a_second_time()
     {
         SeedFiles("a.txt", "c.txt");
-        PlanRecord plan = Store.Approve(Store.Create(new PlanDraft("Two-step plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+        PlanRecord plan = Store.Approve(Store.Create(TestPlans.Draft("Two-step plan", "goal", ProjectDirectory,
             [
                 Listed("first", FinalCheckCommand, "a.txt"),
                 Listed("second", FinalCheckCommand, "c.txt")
@@ -51,7 +51,7 @@ public sealed partial class PlanNoChangeTests
     public async Task A_last_step_without_a_check_means_no_whole_project_command_is_run()
     {
         SeedFiles("a.txt");
-        PlanRecord plan = Store.Approve(Store.Create(new PlanDraft("Two-step plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+        PlanRecord plan = Store.Approve(Store.Create(TestPlans.Draft("Two-step plan", "goal", ProjectDirectory,
             [
                 Listed("first", "check1", "a.txt"),
                 Listed("second", null, "c.txt")
@@ -73,7 +73,7 @@ public sealed partial class PlanNoChangeTests
     public async Task A_last_step_check_the_command_policy_refuses_is_never_run_as_the_whole_project_check()
     {
         SeedFiles("a.txt");
-        PlanRecord plan = Store.Approve(Store.Create(new PlanDraft("Two-step plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+        PlanRecord plan = Store.Approve(Store.Create(TestPlans.Draft("Two-step plan", "goal", ProjectDirectory,
             [
                 Listed("first", "check1", "a.txt"),
                 Listed("second", "git status", "c.txt")
@@ -95,7 +95,7 @@ public sealed partial class PlanNoChangeTests
     [Fact]
     public async Task A_tests_step_that_comes_last_is_not_run_as_the_whole_project_check()
     {
-        PlanRecord plan = Store.Approve(Store.Create(new PlanDraft("Test-first plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+        PlanRecord plan = Store.Approve(Store.Create(TestPlans.Draft("Test-first plan", "goal", ProjectDirectory,
             [
                 Listed("Implement limits", "check1", "src/limits.cs"),
                 new PlanStepInput("Write limits tests", "Reject zero", ["tests/LimitTests.cs"], "tests-cmd", "standard", Kind: "tests")
@@ -122,7 +122,7 @@ public sealed partial class PlanNoChangeTests
     [Fact]
     public async Task The_tests_step_of_test_first_mode_does_not_run_the_whole_project_check()
     {
-        PlanRecord plan = Store.Approve(Store.Create(new PlanDraft("Test-first plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+        PlanRecord plan = Store.Approve(Store.Create(TestPlans.Draft("Test-first plan", "goal", ProjectDirectory,
             [
                 new PlanStepInput("Write limits tests", "Reject zero", ["tests/LimitTests.cs"], "tests-cmd", "standard", Kind: "tests"),
                 Listed("Implement limits", FinalCheckCommand, "src/limits.cs")

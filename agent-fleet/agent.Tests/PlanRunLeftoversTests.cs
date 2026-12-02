@@ -48,7 +48,7 @@ public sealed partial class PlanRunLeftoversTests : PlanTestBase
             .WithoutDelays().Build();
 
     private PlanRecord OnePlan(string folder, string file) =>
-        Store.Approve(Store.Create(new PlanDraft("Plan", "goal", folder, ["a"], ["q?"], ["r"], null, null,
+        Store.Approve(Store.Create(TestPlans.Draft("Plan", "goal", folder,
             [new PlanStepInput("edit a", "detail", [file], "check", "standard")])).Id)!;
 
     // What a check that runs tests leaves behind: ten files in a data folder, as one test run did.

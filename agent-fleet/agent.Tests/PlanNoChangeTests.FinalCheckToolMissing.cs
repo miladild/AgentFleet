@@ -72,7 +72,7 @@ public sealed partial class PlanNoChangeTests
     public async Task A_whole_project_check_that_cannot_run_neither_fails_the_step_nor_gives_a_round()
     {
         SeedFiles("a.txt");
-        PlanRecord plan = Store.Approve(Store.Create(new PlanDraft("Two-step plan", "goal", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+        PlanRecord plan = Store.Approve(Store.Create(TestPlans.Draft("Two-step plan", "goal", ProjectDirectory,
             [
                 Listed("first", "check1", "a.txt"),
                 Listed("second", FinalCheckCommand, "c.txt")

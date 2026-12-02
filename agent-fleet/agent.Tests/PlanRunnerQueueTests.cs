@@ -5,7 +5,7 @@ public sealed partial class PlanRunnerTests
 {
     private PlanRecord QueuePlan(string title)
     {
-        PlanRecord plan = Store.Create(new PlanDraft(title, "Make the project work", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
+        PlanRecord plan = Store.Create(TestPlans.Draft(title, "Make the project work", ProjectDirectory,
             [new PlanStepInput("Run the project", "Make it work", [], "npm run build", "standard")]));
         return Store.Approve(plan.Id, autoRetries: 0, review: PlanSecondOpinion.Off)!;
     }
