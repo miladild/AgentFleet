@@ -6,12 +6,14 @@ namespace AgentFleet;
 /// <summary>Small helpers for reading the journal's JSON payloads.</summary>
 internal static class ContextText
 {
+    /// <summary>Flattens line breaks to spaces, trims the text and cuts it to at most the limit.</summary>
     public static string Clip(string? text, int limit)
     {
         string value = (text ?? string.Empty).ReplaceLineEndings(" ").Trim();
         return TextClip.Cut(value, limit, trimEnd: true);
     }
 
+    /// <summary>Reads a string property from a JSON object, or null when it is missing or not a string.</summary>
     public static string? String(JsonElement payload, string name) =>
         payload.ValueKind == JsonValueKind.Object &&
         payload.TryGetProperty(name, out JsonElement value) &&
@@ -19,6 +21,7 @@ internal static class ContextText
             ? value.GetString()
             : null;
 
+    /// <summary>Reads a true or false property from a JSON object, or null when it is missing or not a boolean.</summary>
     public static bool? Bool(JsonElement payload, string name) =>
         payload.ValueKind == JsonValueKind.Object &&
         payload.TryGetProperty(name, out JsonElement value) &&
@@ -63,6 +66,7 @@ internal static class ContextText
         return text.ToString();
     }
 
+    /// <summary>The role of a message payload, such as "user" or "assistant", or an empty string when it has none.</summary>
     public static string Role(JsonElement payload) => String(payload, "role") ?? string.Empty;
 
     /// <summary>Returns the same JSON with any string longer than the limit cut short and marked.</summary>
@@ -77,8 +81,7 @@ internal static class ContextText
         switch (node)
         {
             // Only a node that was actually replaced is put back: assigning a node to the slot it already sits in
-            // throws ("the node already has a parent"), which made every message with an array (tool calls, image
-            // parts) impossible to save.
+            // throws ("the node already has a parent"), so unchanged arrays such as tool calls and image parts are left as they are.
             case System.Text.Json.Nodes.JsonObject obj:
                 foreach (KeyValuePair<string, System.Text.Json.Nodes.JsonNode?> pair in obj.ToList())
                 {
@@ -163,5 +166,6 @@ internal static class ContextText
                (partial.Length == 0 ? string.Empty : " Partial output before failure: " + Clip(partial, 160));
     }
 
+    /// <summary>The first ten characters of a hash for display, or "(none)" when there is no hash.</summary>
     public static string ShortHash(string? hash) => string.IsNullOrEmpty(hash) ? "(none)" : hash[..Math.Min(10, hash.Length)];
 }

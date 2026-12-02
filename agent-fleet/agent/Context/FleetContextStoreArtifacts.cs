@@ -3,9 +3,13 @@ using Microsoft.Data.Sqlite;
 
 namespace AgentFleet;
 
-// Recorded files: saving each version, listing them, and checking the recorded hashes against the disk.
+/// <summary>The recorded files of the context store: saving each version, listing them, and checking the recorded hashes against the disk.</summary>
 internal sealed partial class FleetContextStore
 {
+    /// <summary>
+    /// Saves a new version of a file as it is on disk now, with its hash and size, and writes the matching event.
+    /// A file that is missing is recorded as absent, so a later check can report it.
+    /// </summary>
     public FleetArtifact RecordArtifact(string contextId, string? taskId, string path, string mediaType = "text/plain", object? metadata = null)
     {
         ValidateContextId(contextId);
@@ -73,6 +77,7 @@ internal sealed partial class FleetContextStore
             ("@metadata", draft.Metadata is null ? (object)DBNull.Value : JsonSerializer.Serialize(draft.Metadata, JsonOptions)));
     }
 
+    /// <summary>Lists the recorded versions of a chat's files, newest first, each checked against the disk as it is read.</summary>
     public IReadOnlyList<FleetArtifact> ListArtifacts(string contextId, int limit = 100) => Read(connection => connection.Query("""
         SELECT id, context_id, task_id, producing_event_id, path, media_type, sha256, length, version, created_utc, metadata_json
         FROM artifacts WHERE context_id=@context ORDER BY created_utc DESC LIMIT @limit;
@@ -111,6 +116,7 @@ internal sealed partial class FleetContextStore
             .ToList();
     }
 
+    /// <summary>Checks the newest version of each recorded file, optionally only for one task, and reports whether each still matches the disk.</summary>
     public IReadOnlyList<ArtifactVerification> VerifyArtifacts(string contextId, string? taskId = null)
     {
         return LatestArtifacts(contextId)

@@ -3,9 +3,10 @@ using Microsoft.Data.Sqlite;
 
 namespace AgentFleet;
 
-// Appending, reading, searching and pinning a context's events, and counting the feedback given on them.
+/// <summary>The events of the context store: appending, reading, searching and pinning them, and counting the feedback given on them.</summary>
 internal sealed partial class FleetContextStore
 {
+    /// <summary>Appends one event to a chat, creating the chat when needed, and returns the event's id. A payload that is already JSON is stored as it is.</summary>
     public long AppendEvent(string contextId, string kind, object? payload, FleetEventAttribution? attribution = null)
     {
         ValidateContextId(contextId);
@@ -24,6 +25,7 @@ internal sealed partial class FleetContextStore
         }
     }
 
+    /// <summary>Returns the newest events of a chat, oldest first.</summary>
     public IReadOnlyList<FleetContextEvent> RecentEvents(string contextId, int limit = 80)
     {
         limit = Math.Clamp(limit, 1, 500);
@@ -35,6 +37,7 @@ internal sealed partial class FleetContextStore
         return events;
     }
 
+    /// <summary>Returns the newest events of a chat whose payload contains the text, oldest first.</summary>
     public IReadOnlyList<FleetContextEvent> SearchEvents(string contextId, string query, int limit = 40)
     {
         limit = Math.Clamp(limit, 1, 200);
@@ -49,11 +52,13 @@ internal sealed partial class FleetContextStore
         return events;
     }
 
+    /// <summary>Reads one event of a chat by its id, or null when it is not there.</summary>
     public FleetContextEvent? GetEvent(string contextId, long eventId) => Read(connection => connection.Query("""
         SELECT id, context_id, task_id, kind, actor, agent, node, at_utc, payload_json, pinned
         FROM events WHERE context_id=@context AND id=@id;
         """, ReadEvent, ("@context", contextId), ("@id", eventId)).FirstOrDefault());
 
+    /// <summary>Returns the newest events of the given kinds in a chat, oldest first, optionally only the pinned ones.</summary>
     public IReadOnlyList<FleetContextEvent> EventsOfKinds(string contextId, IReadOnlyCollection<string> kinds, int limit = 40, bool pinnedOnly = false)
     {
         if (kinds.Count == 0)
@@ -105,6 +110,7 @@ internal sealed partial class FleetContextStore
         """, ReadEvent,
         ("@context", contextId), ("@after", afterEventId), ("@limit", Math.Clamp(limit, 1, 100000))));
 
+    /// <summary>Pins or unpins one event of a chat. Returns true when the event was found.</summary>
     public bool PinEvent(string contextId, long eventId, bool pinned) => Write(connection => connection.Execute(
         "UPDATE events SET pinned=@pinned WHERE context_id=@context AND id=@id;",
         ("@pinned", pinned ? 1 : 0), ("@context", contextId), ("@id", eventId)) > 0);

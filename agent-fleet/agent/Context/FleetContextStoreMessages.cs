@@ -4,9 +4,10 @@ using Microsoft.Data.Sqlite;
 
 namespace AgentFleet;
 
-// Saving a chat's messages to its transcript and journal, and clearing a chat from the sessions list.
+/// <summary>The messages of the context store: saving a chat's transcript and journaling its messages, and clearing a chat's messages from the sessions list.</summary>
 internal sealed partial class FleetContextStore
 {
+    /// <summary>Saves a chat's full message list as its transcript and journals each new or changed message. Returns the chat's session summary.</summary>
     public SessionSummary UpsertMessages(string contextId, string? title, JsonElement messages, string surface = "unknown")
     {
         ValidateContextId(contextId);

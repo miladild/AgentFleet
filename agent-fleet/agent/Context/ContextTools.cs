@@ -35,6 +35,7 @@ internal sealed partial class ContextTools
         return hasContext && (planModeOn || fromPlanRunner || AsksToRemember(lastUserText));
     }
 
+    /// <summary>Whether a user message asks for something to be remembered, decided or kept, by a keyword check.</summary>
     internal static bool AsksToRemember(string? text) =>
         !string.IsNullOrWhiteSpace(text) && RememberRequest().IsMatch(text);
 
@@ -45,8 +46,13 @@ internal sealed partial class ContextTools
 
     private readonly FleetContextJournal _journal;
 
+    /// <summary>Creates the tools over the journal that holds the conversation's durable record.</summary>
     public ContextTools(FleetContextJournal journal) => _journal = journal;
 
+    /// <summary>
+    /// Pins a decision or constraint to the conversation's record so every later agent receives it. Returns the reply
+    /// the model reads, which says so plainly when nothing could be saved.
+    /// </summary>
     public string RecordDecision(string decision, string? reason = null, string? category = null)
     {
         if (string.IsNullOrWhiteSpace(decision))
@@ -66,6 +72,10 @@ internal sealed partial class ContextTools
             : $"Pinned as #{id} ({kind}). It is handed to every agent that continues this work, even after a machine change or a restart.";
     }
 
+    /// <summary>
+    /// Searches the conversation's record for a word or phrase and returns the newest matches with their event ids.
+    /// The blocks of context the fleet handed out are left out, since they would match everything they quote.
+    /// </summary>
     public string SearchContext(string query, int? limit = null)
     {
         if (string.IsNullOrWhiteSpace(query))

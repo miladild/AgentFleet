@@ -10,6 +10,10 @@ namespace AgentFleet;
 /// </summary>
 internal static class FleetContextMiddleware
 {
+    /// <summary>
+    /// Adds the run journal to the request pipeline. Each run request is journaled first, then the rest of the
+    /// pipeline runs with that run's identity in scope.
+    /// </summary>
     public static void Use(IApplicationBuilder app, FleetContextStore store, FleetRequestContext requestContext, ILogger logger)
     {
         app.Use(async (context, next) =>
@@ -38,6 +42,10 @@ internal static class FleetContextMiddleware
         });
     }
 
+    /// <summary>
+    /// Writes one run into the record: the chat, its messages (or only the messages a joining surface sent), and a
+    /// run-input entry. It never throws, so a journal failure cannot fail the chat.
+    /// </summary>
     internal static void RecordRun(FleetContextStore store, FleetRunRequest run, ILogger logger)
     {
         string id = run.Identity.ContextId;
@@ -78,6 +86,7 @@ internal static class FleetContextMiddleware
         }
     }
 
+    /// <summary>The chat title taken from the first user message that has text: its first line, cut to 42 characters.</summary>
     internal static string? DeriveTitle(JsonElement? messages)
     {
         if (messages is not { ValueKind: JsonValueKind.Array } array)

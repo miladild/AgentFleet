@@ -8,6 +8,7 @@ namespace AgentFleet;
 /// </summary>
 internal static class ContextSections
 {
+    /// <summary>Adds the current task line, when there is one, as a required section so it is never cut.</summary>
     public static void AddCurrentTask(List<(string Text, bool Required)> sections, string? currentTask)
     {
         if (!string.IsNullOrWhiteSpace(currentTask))
@@ -16,6 +17,10 @@ internal static class ContextSections
         }
     }
 
+    /// <summary>
+    /// Adds the pinned constraints and decisions as a required section and records their event ids. Each line says
+    /// who pinned it, so a note the assistant wrote is never presented as an instruction from the user.
+    /// </summary>
     public static void AddPinned(List<(string Text, bool Required)> sections, IReadOnlyList<FleetContextEvent> pinned, List<long> eventIds)
     {
         if (pinned.Count == 0)
@@ -38,6 +43,10 @@ internal static class ContextSections
         sections.Add((text.ToString().TrimEnd(), true));
     }
 
+    /// <summary>
+    /// Adds the handoff from the previous step as a required section. Constraints that repeat a pinned fact are left
+    /// out, so the section carries only what is new, and its source event ids are recorded.
+    /// </summary>
     public static void AddHandoff(
         List<(string Text, bool Required)> sections,
         FleetHandoffRecord? handoff,
@@ -66,6 +75,7 @@ internal static class ContextSections
         sections.Add((text.ToString().TrimEnd(), true));
     }
 
+    /// <summary>Adds the latest visible turns as an optional section, for a conversation continued from another front end.</summary>
     public static void AddTranscript(List<(string Text, bool Required)> sections, IReadOnlyList<(string Role, string Text)> turns)
     {
         if (turns.Count == 0)
@@ -83,6 +93,10 @@ internal static class ContextSections
         sections.Add((text.ToString().TrimEnd(), false));
     }
 
+    /// <summary>
+    /// Adds the files earlier work recorded, each with its state (missing, changed or unchanged), and records their
+    /// ids. A changed or missing file is flagged so the agent reads it again before relying on it.
+    /// </summary>
     public static void AddArtifacts(
         List<(string Text, bool Required)> sections,
         IReadOnlyList<FleetArtifact> artifacts,
@@ -109,6 +123,7 @@ internal static class ContextSections
         sections.Add((text.ToString().TrimEnd(), false));
     }
 
+    /// <summary>Adds the summary of earlier work as an optional section, when the record has one.</summary>
     public static void AddSummary(List<(string Text, bool Required)> sections, FleetContextSummaryRecord? summary)
     {
         if (summary is not null)
@@ -117,6 +132,7 @@ internal static class ContextSections
         }
     }
 
+    /// <summary>Adds the recent checks and errors as an optional section and records their event ids.</summary>
     public static void AddRecent(List<(string Text, bool Required)> sections, IReadOnlyList<FleetContextEvent> recent, List<long> eventIds)
     {
         if (recent.Count == 0)
@@ -135,9 +151,14 @@ internal static class ContextSections
         sections.Add((text.ToString().TrimEnd(), false));
     }
 
-    // Lays the sections out in order within the character budget. Required sections always fit; an optional one
-    // that does not fit is cut at the budget when a useful part of it remains, otherwise dropped. Sets truncated when any
-    // section was cut or dropped.
+    /// <summary>
+    /// Lays the sections out in order within the character budget. Required sections always fit; an optional one that
+    /// does not fit is cut at the budget when a useful part of it remains, otherwise dropped.
+    /// </summary>
+    /// <param name="sections">The sections in priority order, each with its text and whether it is required.</param>
+    /// <param name="maxCharacters">The character budget for the joined text.</param>
+    /// <param name="truncated">Set to true when any section was cut or dropped.</param>
+    /// <returns>The joined text, with the trailing whitespace removed.</returns>
     public static string JoinWithinBudget(List<(string Text, bool Required)> sections, int maxCharacters, out bool truncated)
     {
         truncated = false;

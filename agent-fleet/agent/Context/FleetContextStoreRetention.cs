@@ -2,9 +2,10 @@ using Microsoft.Data.Sqlite;
 
 namespace AgentFleet;
 
-// Deleting and trimming old contexts, and compacting the database file and the storage figures.
+/// <summary>The retention side of the context store: deleting and trimming old chats, and compacting the database file and reading its storage figures.</summary>
 internal sealed partial class FleetContextStore
 {
+    /// <summary>Deletes one chat and its agent sessions, then flushes the deletion out of the write-ahead log. Returns false when the id is not valid or the chat did not exist.</summary>
     public bool DeleteContext(string contextId)
     {
         if (!FleetRequestContext.IsValidContextId(contextId))
@@ -36,6 +37,7 @@ internal sealed partial class FleetContextStore
         }
     }
 
+    /// <summary>Reads the size of the database on disk and the counts of chats, chats with messages, and events.</summary>
     public FleetContextStorage Storage()
     {
         using SqliteConnection connection = OpenConnection();

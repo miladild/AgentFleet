@@ -2,6 +2,14 @@ using System.Text.Json;
 
 namespace AgentFleet;
 
+/// <summary>
+/// What the prompt assembly needs to know about one conversation: which context to read, the task the prompt is
+/// for, the task text to show first, and the size budget for the prompt text.
+/// </summary>
+/// <param name="ContextId">The conversation whose durable record is read.</param>
+/// <param name="TaskId">The task the prompt is for. Null reads the record without a task filter.</param>
+/// <param name="CurrentTask">The task text placed near the top of the prompt, when there is one.</param>
+/// <param name="MaxCharacters">The character budget for the assembled prompt text.</param>
 /// <param name="IncludeTranscript">
 /// Add the conversation's latest visible turns: for a caller that joined the conversation from another front end,
 /// whose own message list does not have them.
@@ -35,6 +43,10 @@ internal static class ContextAssembler
         FleetContextEventKind.Error
     ];
 
+    /// <summary>
+    /// Builds the prompt text for one request and lists the event and artifact ids it drew on, so the caller can
+    /// show exactly what the agent was given. Returns an empty preview when the record holds nothing for the context.
+    /// </summary>
     public static ContextAssemblyPreview Assemble(FleetContextStore store, ContextAssemblyRequest request)
     {
         AssemblySources sources = ReadSources(store, request);

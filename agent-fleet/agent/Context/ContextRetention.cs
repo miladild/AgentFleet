@@ -24,8 +24,13 @@ internal sealed record ContextCleanupResult(
 /// </summary>
 internal static class ContextRetention
 {
+    /// <summary>How many of each chat's newest delivered context blocks survive a cleanup; older ones are trimmed.</summary>
     public const int KeepDeliveriesPerContext = 30;
 
+    /// <summary>
+    /// Runs one cleanup pass. Deletes idle chats when the retention period is set, trims old delivered context blocks,
+    /// and shrinks the database file when asked. A dry run only reports what would go.
+    /// </summary>
     public static ContextCleanupResult Run(
         FleetContextStore store,
         ContextCleanupOptions options,
@@ -94,6 +99,7 @@ internal sealed class ContextRetentionService(
     private static readonly TimeSpan FirstRun = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan Interval = TimeSpan.FromHours(6);
 
+    /// <summary>The background loop: waits a few minutes after startup, then runs a cleanup every six hours until stopped.</summary>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         try
@@ -110,6 +116,10 @@ internal sealed class ContextRetentionService(
         }
     }
 
+    /// <summary>
+    /// Runs one cleanup pass with the current retention setting. Returns null after logging a storage failure, so the
+    /// next interval can try again.
+    /// </summary>
     internal ContextCleanupResult? RunOnce()
     {
         try

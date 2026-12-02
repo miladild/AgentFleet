@@ -24,6 +24,10 @@ internal sealed partial class FleetContextStore : AgentSessionStore
         WriteIndented = false
     };
 
+    /// <summary>
+    /// Opens the database in the configured contexts folder and creates it when needed. A damaged file is moved aside
+    /// and a new one started, so the backend keeps running. Legacy JSON session files are imported afterwards.
+    /// </summary>
     public FleetContextStore(IConfiguration configuration)
     {
         string directory = configuration["FLEET_CONTEXTS_DIR"]
@@ -55,6 +59,7 @@ internal sealed partial class FleetContextStore : AgentSessionStore
         MigrateLegacySessions();
     }
 
+    /// <summary>The full path of the SQLite database file.</summary>
     internal string DatabasePath => _databasePath;
 
     /// <summary>Where a damaged database was moved to at startup, or null if it was healthy.</summary>
@@ -110,6 +115,9 @@ internal sealed partial class FleetContextStore : AgentSessionStore
             ("@schema", SchemaVersion.ToString(System.Globalization.CultureInfo.InvariantCulture))));
     }
 
+    /// <summary>
+    /// Creates the chat when it is missing and sets its title when a non-blank one is given. Returns the chat's summary.
+    /// </summary>
     public FleetContextSummary EnsureContext(string contextId, string? title = null)
     {
         ValidateContextId(contextId);
@@ -134,6 +142,7 @@ internal sealed partial class FleetContextStore : AgentSessionStore
         }
     }
 
+    /// <summary>Lists every chat with its size and counts, the most recently active first.</summary>
     public IReadOnlyList<FleetContextSummary> ListContexts() => Read(connection => connection.Query("""
         SELECT c.id, c.title, c.status, c.created_utc, c.updated_utc, c.message_count,
                (SELECT COUNT(*) FROM events e WHERE e.context_id = c.id),
@@ -142,6 +151,7 @@ internal sealed partial class FleetContextStore : AgentSessionStore
         ORDER BY c.updated_utc DESC;
         """, ReadContextSummary));
 
+    /// <summary>Reads one chat's summary, or null when the id is not a valid context id or the chat does not exist.</summary>
     public FleetContextSummary? GetContext(string contextId)
     {
         if (!FleetRequestContext.IsValidContextId(contextId))
@@ -198,4 +208,5 @@ internal sealed partial class FleetContextStore : AgentSessionStore
     }
 }
 
+/// <summary>The thumbs up and thumbs down count given on the answers one machine produced.</summary>
 internal sealed record FeedbackCount(string Node, int Up, int Down);

@@ -12,6 +12,10 @@ internal static class ContextCompactor
 {
     private const int MaxLines = 60;
 
+    /// <summary>
+    /// Writes a new summary of the older events in a context, when there are enough of them to be worth one.
+    /// Returns null when nothing new can be summarised, so the caller knows no summary was written.
+    /// </summary>
     public static FleetContextSummaryRecord? Compact(FleetContextStore store, string contextId, int keepRecentMessages = 6, int minimumEvents = 12)
     {
         IReadOnlyList<FleetContextEvent> events = store.AllEvents(contextId);

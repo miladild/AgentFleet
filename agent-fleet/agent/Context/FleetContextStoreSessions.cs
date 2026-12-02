@@ -5,9 +5,10 @@ using Microsoft.Data.Sqlite;
 
 namespace AgentFleet;
 
-// Reading a chat's session record, listing chats, saving, loading and deleting agent sessions, and the one-time import of old session files.
+/// <summary>The session side of the context store: reading a chat's session record, listing chats, saving and loading agent sessions, and the one-time import of old session files.</summary>
 internal sealed partial class FleetContextStore
 {
+    /// <summary>Reads a chat's session record (title, times and messages), or null when the id is not valid or the chat does not exist.</summary>
     public SessionRecord? GetSessionRecord(string contextId)
     {
         if (!FleetRequestContext.IsValidContextId(contextId))
@@ -32,6 +33,7 @@ internal sealed partial class FleetContextStore
             document.RootElement.Clone());
     }
 
+    /// <summary>Saves the agent's session state for a chat. For a valid chat id it also makes sure the chat exists and records a checkpoint.</summary>
     public override async ValueTask SaveSessionAsync(AIAgent agent, AgentSessionStoreKey key, AgentSession session, CancellationToken cancellationToken = default)
     {
         string sessionStoreId = key.SessionId;
@@ -54,7 +56,7 @@ internal sealed partial class FleetContextStore
         }
     }
 
-    // Like the framework's own stores, a session that was never saved comes back as a fresh one.
+    /// <summary>Loads the agent's saved session for a chat. A session that was never saved comes back as a fresh one, as the framework's own stores do.</summary>
     public override async ValueTask<AgentSession?> GetSessionAsync(AIAgent agent, AgentSessionStoreKey key, CancellationToken cancellationToken = default)
     {
         string sessionStoreId = key.SessionId;

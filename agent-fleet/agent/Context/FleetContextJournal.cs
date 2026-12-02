@@ -19,6 +19,7 @@ internal sealed class FleetContextJournal
     private readonly ILogger _logger;
     private readonly ConcurrentDictionary<string, string> _lastDelivered = new(StringComparer.Ordinal);
 
+    /// <summary>Creates the journal over the store, the request context that holds the run identity, and the logger.</summary>
     public FleetContextJournal(FleetContextStore store, FleetRequestContext requestContext, ILogger logger)
     {
         Store = store;
@@ -26,14 +27,19 @@ internal sealed class FleetContextJournal
         _logger = logger;
     }
 
+    /// <summary>The store the journal writes to.</summary>
     public FleetContextStore Store { get; }
 
+    /// <summary>The identity of the run in scope, or null when the call has no conversation attached.</summary>
     public FleetRequestIdentity? Current => _requestContext.Current;
 
+    /// <summary>The machine that served the current run, once a route has been recorded.</summary>
     public string? ActualNode => _requestContext.ActualNode;
 
+    /// <summary>Puts an identity in scope until the returned object is disposed.</summary>
     public IDisposable Push(FleetRequestIdentity identity) => _requestContext.Push(identity);
 
+    /// <summary>Records which machine a call was sent to, with the phase and reason, and remembers it as the run's machine.</summary>
     public void RecordRoute(string node, string? tier, string phase, string reason)
     {
         _requestContext.SetActualNode(node);
@@ -42,6 +48,10 @@ internal sealed class FleetContextJournal
             new FleetEventAttribution(identity.TaskId, Actor: "router", Agent: "fleet", Node: node)));
     }
 
+    /// <summary>
+    /// Records the text an assistant produced in one model call and how many tool calls it made. Output with no text
+    /// and no tool calls is not recorded.
+    /// </summary>
     public void RecordAssistantOutput(string? node, string text, int toolCalls) =>
         Try("assistant output", identity =>
         {
@@ -57,6 +67,7 @@ internal sealed class FleetContextJournal
                 new FleetEventAttribution(identity.TaskId, Actor: "assistant", Agent: "fleet", Node: node));
         });
 
+    /// <summary>Records a failure and returns its event id, or null when no conversation is in scope or the write failed.</summary>
     public long? RecordError(string? node, string source, string message, string? partialOutput = null)
     {
         FleetRequestIdentity? identity = Current;
@@ -257,6 +268,7 @@ internal sealed class FleetContextJournal
 /// <summary>Puts the assembled context in front of a model call, after the leading system messages.</summary>
 internal static class ContextInjection
 {
+    /// <summary>Returns the messages with the injected context inserted after the leading system messages; unchanged when there is no context.</summary>
     public static IReadOnlyList<Microsoft.Extensions.AI.ChatMessage> Apply(
         IReadOnlyList<Microsoft.Extensions.AI.ChatMessage> messages,
         string? injection)
