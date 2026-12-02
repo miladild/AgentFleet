@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace AgentFleet;
 
-// One step's section: the field lines at its top, then the instructions, which are kept exactly as written.
+/// <summary>Reads one step's section of a plan document: the field lines at its top, then the instructions, which are kept exactly as written.</summary>
 internal static partial class PlanFile
 {
     private static PlanStepInput Step(string title, string[] body)

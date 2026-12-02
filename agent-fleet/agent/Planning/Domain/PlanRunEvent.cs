@@ -4,7 +4,20 @@ namespace AgentFleet;
 /// One line of the run log: what the plan runner did and when. The log is what answers "what
 /// happened while I was asleep" without reading the backend's log file.
 /// </summary>
+/// <param name="AtUtc">When the event happened, in UTC.</param>
+/// <param name="StepId">The step the event belongs to; null for an event about the whole plan.</param>
+/// <param name="Attempt">The attempt number within the step; null when no attempt applies.</param>
+/// <param name="Kind">The kind of event, one of the values of the run event kind constants.</param>
+/// <param name="Tier">The tier the step asked for or ran on, when known.</param>
 /// <param name="Node">The machine that answered, when known.</param>
+/// <param name="ModelNode">The machine that ran the model call, when known.</param>
+/// <param name="WorkspaceNode">The machine that held the project workspace, when known.</param>
+/// <param name="FailureClass">The failure class the round was sorted into, when it was classified.</param>
+/// <param name="FailureSignature">A fingerprint of the failure, so that repeats of the same failure can be counted.</param>
+/// <param name="FailureSignatureSize">The number of items the failure signature was built from.</param>
+/// <param name="FilesChanged">How many project files the round changed.</param>
+/// <param name="ToolCalls">How many tool calls the model made in the round.</param>
+/// <param name="EditToolCalled">Whether the model called an edit tool in the round.</param>
 /// <param name="Detail">Short text: what the model said it did, or the failing check's output.</param>
 /// <param name="Rung">The repair ladder's rung the step was on (1 requested tier, 2 hub model, 3 fresh conversation).</param>
 /// <param name="Round">

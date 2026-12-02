@@ -2,6 +2,7 @@ using System.Text;
 
 namespace AgentFleet;
 
+/// <summary>Writes a plan's markdown export into the plan's project folder, under the folder's agent-fleet plans directory.</summary>
 internal sealed partial class FleetPlanStore
 {
     private static string ExportToProject(PlanRecord plan)

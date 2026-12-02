@@ -1,5 +1,6 @@
 namespace AgentFleet;
 
+/// <summary>Writes the handoff and checkpoint that a finished plan step leaves for the next step's agent.</summary>
 internal sealed partial class PlanContextRecorder
 {
     /// <summary>The step passed: record its files, leave the handoff for the next step, checkpoint.</summary>

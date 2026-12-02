@@ -2,6 +2,7 @@ using System.Text.Json;
 
 namespace AgentFleet;
 
+/// <summary>Reads and writes a plan's JSON record, and the readable copies kept beside it.</summary>
 internal sealed partial class FleetPlanStore
 {
     private PlanRecord? TryRead(string path)

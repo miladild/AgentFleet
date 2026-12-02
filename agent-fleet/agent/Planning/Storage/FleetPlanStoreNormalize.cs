@@ -1,6 +1,6 @@
 namespace AgentFleet;
 
-// Turning the step input a model sent into stored steps, and cleaning and shortening its values.
+/// <summary>Turns the step input a model sent into stored steps, and cleans and shortens its values.</summary>
 internal sealed partial class FleetPlanStore
 {
     private static PlanStep ToStep(PlanStepInput input, int id)

@@ -1,5 +1,6 @@
 namespace AgentFleet;
 
+/// <summary>Keeps the hashes of the test files a plan's accepted tests steps froze, so a later step cannot silently change them.</summary>
 internal sealed partial class FleetPlanStore
 {
     /// <summary>

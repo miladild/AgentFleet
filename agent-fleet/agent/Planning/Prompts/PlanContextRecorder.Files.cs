@@ -1,5 +1,6 @@
 namespace AgentFleet;
 
+/// <summary>Records the files a plan step declares as artifacts, and maps each file to a media type for the context store.</summary>
 internal sealed partial class PlanContextRecorder
 {
     /// <summary>Records the step's declared files as artifacts of the step's task, in the order they are declared.</summary>
