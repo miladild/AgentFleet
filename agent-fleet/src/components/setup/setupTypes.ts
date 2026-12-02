@@ -1,3 +1,4 @@
+/** One model download as the setup page tracks it, with its progress as completed and total amounts. */
 export type ModelPull = {
   id: string;
   url: string;
@@ -11,6 +12,7 @@ export type ModelPull = {
 
 type SetupAction = { kind: "pull" | "start-ollama" | "tab"; label: string; url?: string | null; model?: string | null; tab?: string | null };
 
+/** One line of the setup report: a check, its result, and the fix or action it suggests. */
 export type SetupCheck = {
   id: string;
   area: "machines" | "sandbox" | "tools" | "network";
@@ -24,8 +26,10 @@ export type SetupCheck = {
 
 type ModelSuggestion = { model: string; downloadGb: number | null; why: string; recommended: boolean };
 
+/** What the hub reports about itself: its name, operating system, addresses, and whether the backend is reachable over the LAN. */
 export type HubInfo = { hostname: string; osFamily: "windows" | "linux" | "macos"; addresses: string[]; backendOnLan: boolean; backendUrls: string[] };
 
+/** The setup report: hardware, model suggestions, the checks, and whether the fleet is ready to run. */
 export type SetupReport = {
   firstRun: boolean;
   ready: boolean;

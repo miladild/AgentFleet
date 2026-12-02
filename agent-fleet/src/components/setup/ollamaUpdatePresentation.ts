@@ -8,6 +8,7 @@ type OllamaManualStep = {
   note: string;
 };
 
+/** One Ollama machine as the versions report describes it: what it runs, whether it can be updated from here, and the manual steps when it cannot. */
 export type OllamaMachine = {
   url: string;
   nodes: string[];
@@ -21,8 +22,10 @@ export type OllamaMachine = {
   manualSteps: OllamaManualStep[];
 };
 
+/** The newest stable Ollama release and when the backend last checked for it. */
 export type OllamaLatest = { version: string; publishedAtUtc: string | null; checkedAtUtc: string };
 
+/** The versions report: every machine, the latest release, and whether a plan or an update is running, which blocks Update all. */
 export type OllamaVersionsReport = {
   machines: OllamaMachine[];
   latest: OllamaLatest | null;
@@ -30,6 +33,7 @@ export type OllamaVersionsReport = {
   updateRunning: boolean;
 };
 
+/** One update job for a machine, from queued through running to done or failed. */
 export type OllamaUpdateJob = {
   id: string;
   url: string;
@@ -44,6 +48,7 @@ export type OllamaUpdateJob = {
 
 const PLATFORM_NAMES: Record<string, string> = { windows: "Windows", linux: "Linux", macos: "macOS" };
 
+/** The display name for a platform value from the backend, or "unknown system" when the machine did not report one. */
 export function platformName(platform: string | null): string {
   return platform ? (PLATFORM_NAMES[platform] ?? platform) : "unknown system";
 }
@@ -126,6 +131,7 @@ export function jobFor(jobs: OllamaUpdateJob[], url: string): OllamaUpdateJob | 
   return [...jobs].reverse().find((job) => job.url === url);
 }
 
+/** Whether any update job is still queued or running. */
 export function anyJobActive(jobs: OllamaUpdateJob[]): boolean {
   return jobs.some((job) => job.state === "queued" || job.state === "running");
 }
