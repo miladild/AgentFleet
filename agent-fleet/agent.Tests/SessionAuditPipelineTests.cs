@@ -100,7 +100,7 @@ public sealed class SessionAuditPipelineTests : ContextTestBase
             routeModel,
             [new FleetRouteTarget(Assert.Single(fleetOptions.Nodes), model)],
             new FleetRouterServices(
-                new FleetHealthMonitor(fleetOptions, new StubHttpClientFactory()),
+                new FleetHealthMonitor(fleetOptions, new TestHttpClientFactory(() => new StubHandler(), infiniteTimeout: false)),
                 new FleetModeService(configStore),
                 new FleetPlanModeService(configStore, RequestContext),
                 new FleetPlanStore(configuration),
@@ -145,11 +145,6 @@ public sealed class SessionAuditPipelineTests : ContextTestBase
                 }))
             .StartAsync();
         return (host, model, invocations);
-    }
-
-    private sealed class StubHttpClientFactory : IHttpClientFactory
-    {
-        public HttpClient CreateClient(string name) => new(new StubHandler());
     }
 
     private sealed class StubHandler : HttpMessageHandler

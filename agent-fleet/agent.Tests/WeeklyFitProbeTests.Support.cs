@@ -105,11 +105,6 @@ public sealed partial class WeeklyFitProbeTests : IDisposable
         public override TimeZoneInfo LocalTimeZone => zone;
     }
 
-    private sealed class Factory(HttpMessageHandler handler) : IHttpClientFactory
-    {
-        public HttpClient CreateClient(string name) => new(handler, disposeHandler: false) { Timeout = Timeout.InfiniteTimeSpan };
-    }
-
     private sealed class RecordingSender : IWeeklyFitNoticeSender
     {
         private readonly List<WeeklyFitNotice> _notices = [];

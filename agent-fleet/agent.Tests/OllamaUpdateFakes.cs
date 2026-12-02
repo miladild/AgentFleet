@@ -114,7 +114,7 @@ internal sealed class OllamaUpdateFixture : IDisposable
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(InstallerBytes) };
         });
         return new OllamaUpdateService(
-            new Factory(handler),
+            TestHttpClientFactory.Shared(handler, infiniteTimeout: false),
             () => _config,
             new OllamaUpdateSeams(Host.AsProbe(), Host, Remote, () => PlanRunning),
             NullLogger.Instance,
@@ -123,11 +123,6 @@ internal sealed class OllamaUpdateFixture : IDisposable
 
     public void Dispose()
     {
-    }
-
-    private sealed class Factory(HttpMessageHandler handler) : IHttpClientFactory
-    {
-        public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
     }
 }
 

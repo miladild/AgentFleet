@@ -234,29 +234,15 @@ public sealed partial class PlanRunnerTests
     }
 
     // A machine that answers its probes only while the given switch says it is up.
-    private sealed class SwitchableNodeHandler(Func<bool> up) : HttpMessageHandler
+    private static TestHttpClientFactory SwitchableNodes(Func<bool> up) => new(() => new ReplyHandler(request =>
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        if (!up())
         {
-            if (!up())
-            {
-                throw new HttpRequestException("No connection could be made because the target machine actively refused it.");
-            }
-
-            string body = request.Method == HttpMethod.Post
-                ? "{\"choices\":[{\"message\":{\"content\":\"OK\"},\"finish_reason\":\"stop\"}]}"
-                : "{\"models\":[{\"name\":\"m:latest\"}]}";
-            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
-            {
-                Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json")
-            });
+            throw new HttpRequestException("No connection could be made because the target machine actively refused it.");
         }
-    }
 
-    private sealed class SwitchableNodeFactory(Func<bool> up) : IHttpClientFactory
-    {
-        public HttpClient CreateClient(string name) => new(new SwitchableNodeHandler(up)) { Timeout = Timeout.InfiniteTimeSpan };
-    }
+        return HealthyNodeHandler.Reply(request);
+    }));
 
     [Fact]
     public async Task A_machine_that_comes_back_three_minutes_into_a_fifteen_minute_pause_ends_the_pause_there()
@@ -264,7 +250,7 @@ public sealed partial class PlanRunnerTests
         (FleetOptions options, _) = HubFleet();
         DateTimeOffset start = DateTimeOffset.UtcNow;
         DateTimeOffset now = start;
-        var health = new FleetHealthMonitor(options, new SwitchableNodeFactory(() => now >= start.AddMinutes(3)));
+        var health = new FleetHealthMonitor(options, SwitchableNodes(() => now >= start.AddMinutes(3)));
         PlanRecord plan = RepairPlan("worker-a", PlanRecoveryScope.WorkerOnly);
         var agent = new FakeStepAgent((_, _, _) =>
         {
@@ -302,7 +288,7 @@ public sealed partial class PlanRunnerTests
         (FleetOptions options, _) = HubFleet();
         DateTimeOffset start = DateTimeOffset.UtcNow;
         DateTimeOffset now = start;
-        var health = new FleetHealthMonitor(options, new SwitchableNodeFactory(() => true));
+        var health = new FleetHealthMonitor(options, SwitchableNodes(() => true));
         PlanRecord plan = RepairPlan("worker-a", PlanRecoveryScope.WorkerOnly);
         int calls = 0;
         var agent = new FakeStepAgent((_, _, _) =>
@@ -335,7 +321,7 @@ public sealed partial class PlanRunnerTests
     {
         (FleetOptions options, _) = HubFleet();
         DateTimeOffset now = DateTimeOffset.UtcNow;
-        var health = new FleetHealthMonitor(options, new SwitchableNodeFactory(() => false));
+        var health = new FleetHealthMonitor(options, SwitchableNodes(() => false));
         PlanRecord plan = RepairPlan("worker-a", PlanRecoveryScope.WorkerOnly);
         Store.Update(plan.Id, current => current with { RunDeadlineUtc = now.AddHours(1) });
         var agent = new FakeStepAgent((_, _, _) => throw new HttpRequestException("No connection could be made because the target machine actively refused it."));
@@ -397,7 +383,7 @@ public sealed partial class PlanRunnerTests
             new FleetNodeConfig("hub", "http://hub.example.test/v1", "m", "hub", "heavy", Fallback: true),
             new FleetNodeConfig("worker-a", "http://worker-a.example.test/v1", "m", "worker", "standard", Workspace: Workspace()),
             new FleetNodeConfig("worker-b", "http://worker-b.example.test/v1", "m", "worker", "standard", Workspace: Workspace()));
-        var health = new FleetHealthMonitor(options, new HealthyNodeFactory());
+        var health = new FleetHealthMonitor(options, TestHttpClientFactory.Healthy());
         PlanRecord plan = Store.Approve(Store.Create(new PlanDraft("Two workers down", "goal", project, ["a"], ["q?"], ["r"], null, null,
             [new PlanStepInput("stage it", "Do it", [], "dotnet build", "standard", RetrySafe: true)])).Id)!;
         DateTimeOffset now = DateTimeOffset.UtcNow;

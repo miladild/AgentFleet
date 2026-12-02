@@ -8,7 +8,7 @@ public sealed partial class PlanSecondOpinionTests : PlanTestBase
     public async Task Conservative_mode_uses_another_worker_for_the_second_opinion_and_says_why()
     {
         FleetOptions options = OptionsWithNodes(HubNode(), WorkerNode("worker-a"), WorkerNode("worker-b"));
-        var health = new FleetHealthMonitor(options, new HealthyNodeFactory());
+        var health = new FleetHealthMonitor(options, TestHttpClientFactory.Healthy());
         FleetModeService mode = ModeService(FleetMode.Conservative);
         PlanRecord plan = CreateOneStepPlan("test.txt", PlanRecoveryScope.AllowHubRescue);
         ApproveForReview(plan, PlanRecoveryScope.AllowHubRescue);
@@ -44,7 +44,7 @@ public sealed partial class PlanSecondOpinionTests : PlanTestBase
     public async Task A_worker_only_plan_is_reviewed_by_another_worker_never_by_the_hub()
     {
         FleetOptions options = OptionsWithNodes(HubNode(), WorkerNode("worker-a"), WorkerNode("worker-b", "light"));
-        var health = new FleetHealthMonitor(options, new HealthyNodeFactory());
+        var health = new FleetHealthMonitor(options, TestHttpClientFactory.Healthy());
 
         PlanRecord plan = CreateOneStepPlan("test.txt", PlanRecoveryScope.WorkerOnly);
         ApproveForReview(plan, PlanRecoveryScope.WorkerOnly);
@@ -67,7 +67,7 @@ public sealed partial class PlanSecondOpinionTests : PlanTestBase
     public async Task A_second_opinion_is_not_asked_of_a_worker_that_is_not_ready_and_goes_to_the_next_ready_one()
     {
         FleetOptions options = OptionsWithNodes(HubNode(), WorkerNode("worker-a"), WorkerNode("worker-b"), WorkerNode("worker-c"));
-        var health = new FleetHealthMonitor(options, new SomeNodesDownFactory("worker-b.example.test"));
+        var health = new FleetHealthMonitor(options, SomeNodesDown("worker-b.example.test"));
         await health.GetAllAsync();
 
         PlanRecord plan = CreateOneStepPlan("test.txt", PlanRecoveryScope.WorkerOnly);
@@ -86,7 +86,7 @@ public sealed partial class PlanSecondOpinionTests : PlanTestBase
     public async Task Aggressive_mode_does_not_ask_a_hub_that_is_not_ready_and_uses_the_next_ready_worker()
     {
         FleetOptions options = OptionsWithNodes(HubNode(), WorkerNode("worker-a"), WorkerNode("worker-b"));
-        var health = new FleetHealthMonitor(options, new SomeNodesDownFactory("hub.example.test"));
+        var health = new FleetHealthMonitor(options, SomeNodesDown("hub.example.test"));
         await health.GetAllAsync();
         FleetModeService mode = ModeService(FleetMode.Aggressive);
 

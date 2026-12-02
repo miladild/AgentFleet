@@ -66,51 +66,21 @@ public sealed partial class PlanSecondOpinionTests : PlanTestBase
     private static FleetNodeConfig WorkerNode(string name, string tier = "standard") =>
         new(name, $"http://{name}.example.test/v1", "m", "worker", tier);
 
-    // Probe and chat requests both get a successful answer.
-    private static HttpResponseMessage HealthyReply(HttpRequestMessage request)
-    {
-        string body = request.Method == HttpMethod.Post
-            ? "{\"choices\":[{\"message\":{\"content\":\"OK\"},\"finish_reason\":\"stop\"}]}"
-            : "{\"models\":[{\"name\":\"m:latest\"}]}";
-        var content = new StringContent(body, Encoding.UTF8);
-        content.Headers.ContentType = new("application/json");
-        return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
-    }
-
-    private sealed class HealthyNodeFactory : IHttpClientFactory
-    {
-        public HttpClient CreateClient(string name) => new(new HealthyNodeHandler()) { Timeout = Timeout.InfiniteTimeSpan };
-    }
-
-    private sealed class HealthyNodeHandler : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(HealthyReply(request));
-    }
-
     // Every machine answers its probe except the hosts named, whose probes fail the way an unreachable machine's do.
-    private sealed class SomeNodesDownFactory(params string[] downHosts) : IHttpClientFactory
+    private static TestHttpClientFactory SomeNodesDown(params string[] downHosts) => new(() => new ReplyHandler(request =>
     {
-        public HttpClient CreateClient(string name) => new(new SomeNodesDownHandler(downHosts)) { Timeout = Timeout.InfiniteTimeSpan };
-    }
-
-    private sealed class SomeNodesDownHandler(string[] downHosts) : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        if (downHosts.Contains(request.RequestUri!.Host, StringComparer.OrdinalIgnoreCase))
         {
-            if (downHosts.Contains(request.RequestUri!.Host, StringComparer.OrdinalIgnoreCase))
-            {
-                return Task.FromException<HttpResponseMessage>(new HttpRequestException("connection refused"));
-            }
-
-            return Task.FromResult(HealthyReply(request));
+            throw new HttpRequestException("connection refused");
         }
-    }
+
+        return HealthyNodeHandler.Reply(request);
+    }));
 
     private (FleetOptions Options, FleetHealthMonitor Health) HubFleet()
     {
         FleetOptions options = OptionsWithNodes(HubNode(), WorkerNode("worker-a"));
-        return (options, new FleetHealthMonitor(options, new HealthyNodeFactory()));
+        return (options, new FleetHealthMonitor(options, TestHttpClientFactory.Healthy()));
     }
 
     private PlanRecord CreateOneStepPlan(string fileName, string scope)

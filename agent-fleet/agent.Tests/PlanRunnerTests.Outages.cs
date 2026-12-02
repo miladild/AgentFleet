@@ -50,9 +50,9 @@ public sealed partial class PlanRunnerTests
             hub,
             workerA,
             new FleetNodeConfig("worker-b", "http://worker-b.example.test/v1", "m", "worker", "standard"));
-        var workerHealth = new FleetHealthMonitor(workerOptions, new HealthyNodeFactory());
+        var workerHealth = new FleetHealthMonitor(workerOptions, TestHttpClientFactory.Healthy());
         FleetOptions hubOptions = OptionsWithNodes(hub, workerA);
-        var hubHealth = new FleetHealthMonitor(hubOptions, new HealthyNodeFactory());
+        var hubHealth = new FleetHealthMonitor(hubOptions, TestHttpClientFactory.Healthy());
 
         async Task<(string[] Machines, PlanRecord Plan)> RunPinnedAsync(FleetOptions options, FleetHealthMonitor health, bool allowHub)
         {
@@ -92,7 +92,7 @@ public sealed partial class PlanRunnerTests
         FleetNodeConfig hub = new("hub", "http://hub.example.test/v1", "m", "hub", "heavy", Fallback: true);
         FleetNodeConfig worker = new("worker-a", "http://worker.example.test/v1", "m", "worker", "standard");
         FleetOptions options = OptionsWithNodes(hub, worker);
-        var health = new FleetHealthMonitor(options, new HealthyNodeFactory());
+        var health = new FleetHealthMonitor(options, TestHttpClientFactory.Healthy());
         PlanRecord plan = NewPlan(Step("recover worker connection", tier: "standard"));
         plan = Store.SelectMachine(plan.Id, 1, "worker-a", out string? selectionError)!;
         Assert.Null(selectionError);

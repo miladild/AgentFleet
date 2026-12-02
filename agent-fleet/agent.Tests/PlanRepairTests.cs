@@ -85,7 +85,7 @@ public sealed partial class PlanRunnerTests
         FleetNodeConfig hub = new("hub", "http://hub.example.test/v1", "m", "hub", "heavy", Fallback: true);
         FleetNodeConfig workerA = new("worker-a", "http://worker-a.example.test/v1", "m", "worker", "standard");
         FleetOptions options = OptionsWithNodes(hub, workerA);
-        return (options, new FleetHealthMonitor(options, new HealthyNodeFactory()));
+        return (options, new FleetHealthMonitor(options, TestHttpClientFactory.Healthy()));
     }
 
     [Fact]
@@ -215,7 +215,7 @@ public sealed partial class PlanRunnerTests
     {
         FleetNodeConfig worker = new("worker-a", "http://worker-a.example.test/v1", "m", "worker", "standard", ContextLength: window);
         FleetOptions options = OptionsWithNodes(new FleetNodeConfig("hub", "http://hub.example.test/v1", "m", "hub", "heavy", Fallback: true), worker);
-        var health = new FleetHealthMonitor(options, new HealthyNodeFactory());
+        var health = new FleetHealthMonitor(options, TestHttpClientFactory.Healthy());
         PlanRecord plan = RepairPlan("worker-a", PlanRecoveryScope.WorkerOnly);
         int calls = 0;
         var agent = new FakeStepAgent((_, _, _) =>
@@ -256,7 +256,7 @@ public sealed partial class PlanRunnerTests
         File.WriteAllText(SourceFile, string.Join('\n', Enumerable.Range(1, 2000).Select(number => $"// line {number:0000}")) + "\n// LAST-LINE");
         FleetNodeConfig worker = new("worker-a", "http://worker-a.example.test/v1", "m", "worker", "standard", ContextLength: window);
         FleetOptions options = OptionsWithNodes(new FleetNodeConfig("hub", "http://hub.example.test/v1", "m", "hub", "heavy", Fallback: true), worker);
-        var health = new FleetHealthMonitor(options, new HealthyNodeFactory());
+        var health = new FleetHealthMonitor(options, TestHttpClientFactory.Healthy());
 
         (string first, string fresh) = await FirstMessages(null, options, health, "worker-a");
 
@@ -273,7 +273,7 @@ public sealed partial class PlanRunnerTests
     {
         FleetNodeConfig worker = new("worker-a", "http://worker-a.example.test/v1", "m", "worker", "standard", ContextLength: 16384);
         FleetOptions options = OptionsWithNodes(new FleetNodeConfig("hub", "http://hub.example.test/v1", "m", "hub", "heavy", Fallback: true), worker);
-        var health = new FleetHealthMonitor(options, new HealthyNodeFactory());
+        var health = new FleetHealthMonitor(options, TestHttpClientFactory.Healthy());
         PlanRecord plan = RepairPlan("worker-a", PlanRecoveryScope.WorkerOnly);
         int rewrites = 0;
         FakeStepAgent agent = null!;
@@ -328,7 +328,7 @@ public sealed partial class PlanRunnerTests
     {
         FleetNodeConfig worker = new("worker-a", "http://worker-a.example.test/v1", "m", "worker", "standard", ContextLength: 16384);
         FleetOptions options = OptionsWithNodes(new FleetNodeConfig("hub", "http://hub.example.test/v1", "m", "hub", "heavy", Fallback: true), worker);
-        var health = new FleetHealthMonitor(options, new HealthyNodeFactory());
+        var health = new FleetHealthMonitor(options, TestHttpClientFactory.Healthy());
         PlanRecord plan = Store.Create(new PlanDraft("Repair", "Fix the widget", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
             [new PlanStepInput("fix the widget", "detail", ["a.cs", "b.cs"], "dotnet build", "standard")]));
         plan = Store.SelectMachine(plan.Id, 1, "worker-a", out _)!;
@@ -361,7 +361,7 @@ public sealed partial class PlanRunnerTests
             "import { Store } from \"../src/store\";\nimport express from \"express\";\n");
         FleetNodeConfig worker = new("worker-a", "http://worker-a.example.test/v1", "m", "worker", "standard", ContextLength: 16384);
         FleetOptions options = OptionsWithNodes(new FleetNodeConfig("hub", "http://hub.example.test/v1", "m", "hub", "heavy", Fallback: true), worker);
-        var health = new FleetHealthMonitor(options, new HealthyNodeFactory());
+        var health = new FleetHealthMonitor(options, TestHttpClientFactory.Healthy());
         PlanRecord plan = Store.Create(new PlanDraft("Repair", "Fix the app", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
             [new PlanStepInput("fix the app", "detail", ["test/app.test.ts"], "dotnet build", "standard")]));
         plan = Store.SelectMachine(plan.Id, 1, "worker-a", out _)!;

@@ -47,15 +47,10 @@ public sealed class SetupTests
         }
     }
 
-    private sealed class FakeFactory(HttpMessageHandler handler) : IHttpClientFactory
-    {
-        public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
-    }
-
     private static async Task<ModelPullStatus> PullAsync(string ndjson, HttpStatusCode status = HttpStatusCode.OK)
     {
         var handler = new FakeHandler(_ => new HttpResponseMessage(status) { Content = new StringContent(ndjson, Encoding.UTF8, "application/x-ndjson") });
-        var service = new ModelPullService(new FakeFactory(handler), NullLogger<ModelPullService>.Instance);
+        var service = new ModelPullService(TestHttpClientFactory.Shared(handler, infiniteTimeout: false), NullLogger<ModelPullService>.Instance);
         var finished = new TaskCompletionSource<ModelPullStatus>();
         service.Finished += result => finished.TrySetResult(result);
 

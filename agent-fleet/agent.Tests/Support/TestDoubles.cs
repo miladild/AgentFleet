@@ -1,3 +1,6 @@
+using System.Net;
+using System.Text;
+
 namespace AgentFleet.Tests;
 
 // Shared fakes for the plan runner tests.
@@ -31,6 +34,15 @@ internal static class TestDoubles
     public static string FailAssertion(string _) => Failed("AssertionError: expected 3 got 2");
 
     private static string Failed(string stdout) => "Exit code: 1\n--- stdout ---\n" + stdout;
+
+    /// <summary>
+    /// Builds an HTTP reply whose body is the given JSON text.
+    /// </summary>
+    /// <param name="body">The JSON text of the reply.</param>
+    /// <param name="status">The status code of the reply.</param>
+    /// <returns>The reply.</returns>
+    public static HttpResponseMessage JsonReply(string body, HttpStatusCode status = HttpStatusCode.OK) =>
+        new(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
 
     private sealed class AlwaysValidDiagramValidator : IDiagramValidator
     {

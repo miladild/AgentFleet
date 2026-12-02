@@ -89,7 +89,7 @@ public sealed class OvernightTests
     {
         FleetConfigStore store = Store(false);
         FleetOptions options = FleetOptions.Load(new ConfigurationBuilder().Build(), store);
-        var health = new FleetHealthMonitor(options, new NoHttp());
+        var health = new FleetHealthMonitor(options, NoHttp());
         FleetNodeDefinition node = options.Nodes[0];
         // Seen as ready, so the worker is tried first.
         health.MarkUnavailable(node.Name, "x");
@@ -100,10 +100,8 @@ public sealed class OvernightTests
         return (new ResilientChatClient(worker, new FleetNodeContext(node, health, NullLogger.Instance), new FleetFallback(fallback)), health);
     }
 
-    private sealed class NoHttp : IHttpClientFactory
-    {
-        public HttpClient CreateClient(string name) => new();
-    }
+    // Clients with the default handler, so a request sent through them would reach the network.
+    private static TestHttpClientFactory NoHttp() => new(() => new HttpClientHandler(), infiniteTimeout: false);
 
     [Fact]
     public async Task A_chat_whose_machine_fails_before_its_first_word_is_answered_by_the_fallback()
@@ -249,7 +247,7 @@ public sealed class OvernightTests
     {
         FleetConfigStore store = Store(false);
         FleetOptions options = FleetOptions.Load(new ConfigurationBuilder().Build(), store);
-        var health = new FleetHealthMonitor(options, new NoHttp());
+        var health = new FleetHealthMonitor(options, NoHttp());
 
         health.CoolDown("hub", "slow", TimeSpan.FromMinutes(10));
 

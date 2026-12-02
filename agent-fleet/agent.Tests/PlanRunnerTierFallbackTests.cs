@@ -17,29 +17,8 @@ public sealed partial class PlanRunnerTests
     private static readonly FleetNodeConfig TierHub = new("hub", "http://hub.example.test/v1", "m", "hub", "heavy", Fallback: true);
 
     // Answers every probe as healthy, except for the hosts named as unready, which refuse every request.
-    private sealed class TierWorkerNodeHandler(IReadOnlySet<string> unready) : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            if (unready.Contains(request.RequestUri!.Host))
-            {
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
-            }
-
-            string body = request.Method == HttpMethod.Post
-                ? "{\"choices\":[{\"message\":{\"content\":\"OK\"},\"finish_reason\":\"stop\"}]}"
-                : "{\"models\":[{\"name\":\"m:latest\"}]}";
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent(body, Encoding.UTF8, "application/json")
-            });
-        }
-    }
-
-    private sealed class TierWorkerFactory(IReadOnlySet<string> unready) : IHttpClientFactory
-    {
-        public HttpClient CreateClient(string name) => new(new TierWorkerNodeHandler(unready)) { Timeout = Timeout.InfiniteTimeSpan };
-    }
+    private static TestHttpClientFactory TierWorkers(IReadOnlySet<string> unready) => TestHttpClientFactory.Healthy(refuse: request =>
+        unready.Contains(request.RequestUri!.Host) ? HttpStatusCode.ServiceUnavailable : (HttpStatusCode?)null);
 
     // Runs one unpinned step at the given tier on a fleet with the given nodes, and returns the plan after the run and the
     // workspace manager that was asked to stage it.
@@ -53,7 +32,7 @@ public sealed partial class PlanRunnerTests
         {
             File.WriteAllText(Path.Combine(project, "a.cs"), "class Sample { }\n");
             FleetOptions options = OptionsWithNodes(nodes);
-            var health = new FleetHealthMonitor(options, new TierWorkerFactory(new HashSet<string>(unready.Select(name => name + ".example.test"))));
+            var health = new FleetHealthMonitor(options, TierWorkers(new HashSet<string>(unready.Select(name => name + ".example.test"))));
             PlanRecord plan = NewPlan(Step("build the feature", tier: tier));
             plan = Store.Update(plan.Id, current => current with { WorkingDirectory = project })!;
             plan = Store.Approve(plan.Id, autoRetries: 0)!;
@@ -199,7 +178,7 @@ public sealed partial class PlanRunnerTests
         {
             File.WriteAllText(Path.Combine(project, "a.cs"), "class Sample { }\n");
             FleetOptions options = OptionsWithNodes(TierHub, TierWorker("standard-worker", "standard"), TierWorker("light-worker", "light"));
-            var health = new FleetHealthMonitor(options, new TierWorkerFactory(new HashSet<string>()));
+            var health = new FleetHealthMonitor(options, TierWorkers(new HashSet<string>()));
             PlanRecord plan = NewPlan(Step("build the feature", tier: "heavy"));
             plan = Store.Update(plan.Id, current => current with { WorkingDirectory = project })!;
             plan = Store.SelectMachine(plan.Id, 1, "light-worker", out string? selectionError)!;

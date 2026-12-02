@@ -42,15 +42,11 @@ public sealed class HotReloadTests : IDisposable
         }
     }
 
-    private sealed class Factory(string model, HttpStatusCode inferenceStatus = HttpStatusCode.OK) : IHttpClientFactory
-    {
-        public int InferenceCalls { get; private set; }
+    private int _inferenceCalls;
 
-        public HttpClient CreateClient(string name) => new(new Tags(model, inferenceStatus, () => InferenceCalls++))
-        {
-            Timeout = Timeout.InfiniteTimeSpan
-        };
-    }
+    // A machine that answers probes with the model given and counts each inference probe in _inferenceCalls.
+    private TestHttpClientFactory HotFactory(string model, HttpStatusCode inferenceStatus = HttpStatusCode.OK) =>
+        new(() => new Tags(model, inferenceStatus, () => _inferenceCalls++));
 
     private FleetConfig WithNodes(params FleetNodeConfig[] nodes) => _store.Save(_store.Current with { Nodes = nodes });
 
@@ -58,7 +54,7 @@ public sealed class HotReloadTests : IDisposable
     public async Task A_machine_added_and_another_removed_are_seen_by_health_without_a_restart()
     {
         FleetOptions options = FleetOptions.Load(_configuration, _store);
-        var health = new FleetHealthMonitor(options, new Factory("m:latest"));
+        var health = new FleetHealthMonitor(options, HotFactory("m:latest"));
         Assert.Equal(["hub"], options.Nodes.Select(n => n.Name));
 
         options.ReplaceNodes(WithNodes(
@@ -82,7 +78,7 @@ public sealed class HotReloadTests : IDisposable
     public async Task A_changed_model_is_probed_afresh_after_forget_instead_of_serving_the_cached_answer()
     {
         FleetOptions options = FleetOptions.Load(_configuration, _store);
-        var health = new FleetHealthMonitor(options, new Factory("old:latest"));
+        var health = new FleetHealthMonitor(options, HotFactory("old:latest"));
         options.ReplaceNodes(WithNodes(new FleetNodeConfig("hub", "http://127.0.0.1:11434/v1", "old", "", "heavy", Fallback: true)));
         Assert.True((await health.GetNodeAsync("hub")).Ready);
 
@@ -99,7 +95,7 @@ public sealed class HotReloadTests : IDisposable
     {
         FleetOptions options = FleetOptions.Load(_configuration, _store);
         options.ReplaceNodes(WithNodes(new FleetNodeConfig("hub", "http://127.0.0.1:11434/v1", "m", "", "heavy", Fallback: true)));
-        var health = new FleetHealthMonitor(options, new Factory("m:latest", HttpStatusCode.InternalServerError));
+        var health = new FleetHealthMonitor(options, HotFactory("m:latest", HttpStatusCode.InternalServerError));
 
         NodeHealthSnapshot status = await health.GetNodeAsync("hub");
 
@@ -115,21 +111,21 @@ public sealed class HotReloadTests : IDisposable
     {
         FleetOptions options = FleetOptions.Load(_configuration, _store);
         options.ReplaceNodes(WithNodes(new FleetNodeConfig("hub", "http://127.0.0.1:11434/v1", "m", "", "heavy", Fallback: true)));
-        var factory = new Factory("m:latest");
+        var factory = HotFactory("m:latest");
         var health = new FleetHealthMonitor(options, factory);
 
         Assert.True((await health.GetNodeAsync("hub")).Ready);
         Assert.True((await health.GetNodeAsync("hub", forceProbe: true)).Ready);
-        Assert.Equal(1, factory.InferenceCalls);
+        Assert.Equal(1, _inferenceCalls);
 
         Assert.True((await health.GetNodeAsync("hub", forceProbe: true, forceInferenceProbe: true)).Ready);
-        Assert.Equal(2, factory.InferenceCalls);
+        Assert.Equal(2, _inferenceCalls);
 
         health.CoolDown("hub", "request_failed", TimeSpan.FromMinutes(1));
         Assert.False((await health.GetNodeAsync("hub", forceProbe: true)).Ready);
         Assert.True((await health.GetNodeAsync("hub", forceProbe: true, forceInferenceProbe: true)).Ready);
         Assert.True((await health.GetNodeAsync("hub")).Ready);
-        Assert.Equal(3, factory.InferenceCalls);
+        Assert.Equal(3, _inferenceCalls);
     }
 
     private sealed class Named(string text) : ChatClientStub

@@ -70,32 +70,13 @@ public sealed partial class PlanRunnerTests : PlanTestBase
             Workspace: new FleetWorkerWorkspaceConfig("worker.example.test", "worker", "C:/fleet-test/worker-key.pem",
                 "SHA256:synthetic-host-key", "/tmp/fleet-test/workspaces", "linux"));
         FleetOptions options = OptionsWithNodes(worker);
-        var health = new FleetHealthMonitor(options, new HealthyNodeFactory());
+        var health = new FleetHealthMonitor(options, TestHttpClientFactory.Healthy());
         PlanRecord plan = NewPlan(Step("sync worker edits", tier: "standard"));
         plan = Store.Update(plan.Id, current => current with { WorkingDirectory = project })!;
         plan = Store.SelectMachine(plan.Id, 1, "worker-a", out string? selectionError)!;
         Assert.Null(selectionError);
         plan = Store.Approve(plan.Id, autoRetries: 0)!;
         return (plan, options, health, project);
-    }
-
-    private sealed class HealthyNodeHandler : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            string body = request.Method == HttpMethod.Post
-                ? "{\"choices\":[{\"message\":{\"content\":\"OK\"},\"finish_reason\":\"stop\"}]}"
-                : "{\"models\":[{\"name\":\"m:latest\"}]}";
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent(body, Encoding.UTF8, "application/json")
-            });
-        }
-    }
-
-    private sealed class HealthyNodeFactory : IHttpClientFactory
-    {
-        public HttpClient CreateClient(string name) => new(new HealthyNodeHandler()) { Timeout = Timeout.InfiniteTimeSpan };
     }
 
     private sealed class FakeWorkerWorkspaceManager(WorkerWorkspaceRecoveryAnalysis recovery) : IWorkerWorkspaceManager

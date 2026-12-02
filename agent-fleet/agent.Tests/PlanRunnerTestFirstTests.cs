@@ -155,7 +155,7 @@ public sealed partial class PlanRunnerTests
             FleetOptions options = OptionsWithNodes(new FleetNodeConfig("hub", "http://hub.example.test/v1", "m", "hub", "heavy", Fallback: true),
                 worker, new FleetNodeConfig("writer", "http://writer.example.test/v1", "m", "writer", "standard"),
                 new FleetNodeConfig("heavy", "http://heavy.example.test/v1", "m", "heavy", "heavy"));
-            var health = new FleetHealthMonitor(options, new HealthyNodeFactory());
+            var health = new FleetHealthMonitor(options, TestHttpClientFactory.Healthy());
             var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
                 { ["FLEET_CONFIG_PATH"] = Path.Combine(PlansDirectory, "fleet.config.json") }).Build();
             var mode = new FleetModeService(new FleetConfigStore(configuration));
@@ -197,7 +197,7 @@ public sealed partial class PlanRunnerTests
         FleetOptions options = OptionsWithNodes(new FleetNodeConfig("worker-a", "http://worker.example.test/v1", "m", "worker", "standard"));
         var fake = Agent();
         await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(new WorkerWorkspaceRecoveryAnalysis([], [], [])),
-            options, new FleetHealthMonitor(options, new HealthyNodeFactory()), () => TestsPassOutput).RunPlanAsync(plan.Id, default);
+            options, new FleetHealthMonitor(options, TestHttpClientFactory.Healthy()), () => TestsPassOutput).RunPlanAsync(plan.Id, default);
         Assert.NotEqual(StepStatus.Done, Store.Get(plan.Id)!.Steps[0].Status);
         Assert.Empty(fake.Calls);
     }

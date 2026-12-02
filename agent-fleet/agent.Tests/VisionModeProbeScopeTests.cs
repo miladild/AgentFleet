@@ -58,11 +58,6 @@ public sealed class VisionModeProbeScopeTests : IDisposable
         }
     }
 
-    private sealed class Factory(HttpMessageHandler handler) : IHttpClientFactory
-    {
-        public HttpClient CreateClient(string name) => new(handler, disposeHandler: false) { Timeout = Timeout.InfiniteTimeSpan };
-    }
-
     // A vision machine in the given mode, with one stored measurement of its model, as an earlier measurement would have left it.
     private (FitProbeService Service, Machine Machine) FitService(string mode)
     {
@@ -89,7 +84,7 @@ public sealed class VisionModeProbeScopeTests : IDisposable
 
         var machine = new Machine();
         var service = new FitProbeService(
-            new FitProbeDependencies(options, new FleetPlanStore(configuration), store, new Factory(machine)),
+            new FitProbeDependencies(options, new FleetPlanStore(configuration), store, TestHttpClientFactory.Shared(machine)),
             configuration,
             NullLogger<FitProbeService>.Instance,
             new MeasuringMachines());

@@ -61,11 +61,6 @@ public sealed class RunnerTelemetryRoutingTests : ContextTestBase
             Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}", Encoding.UTF8, "application/json") });
     }
 
-    private sealed class HttpFactory : IHttpClientFactory
-    {
-        public HttpClient CreateClient(string name) => new(new ModelInfo());
-    }
-
     // A node as a live one is built, telemetry layer included: context sizing over the model, traced like the model call span.
     private static IChatClient Node(IChatClient model) => new ChatClientBuilder(
             new ContextSizeChatClient(model, new HttpClient(new ModelInfo()) { BaseAddress = new Uri("http://127.0.0.1/") },
@@ -90,7 +85,7 @@ public sealed class RunnerTelemetryRoutingTests : ContextTestBase
             node,
             [new FleetRouteTarget(options.Nodes[0], node)],
             new FleetRouterServices(
-                new FleetHealthMonitor(options, new HttpFactory()),
+                new FleetHealthMonitor(options, new TestHttpClientFactory(() => new ModelInfo(), infiniteTimeout: false)),
                 new FleetModeService(configStore),
                 new FleetPlanModeService(configStore),
                 new FleetPlanStore(configuration),

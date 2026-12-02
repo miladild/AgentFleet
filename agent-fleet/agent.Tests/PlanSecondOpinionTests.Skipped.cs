@@ -79,7 +79,7 @@ public sealed partial class PlanSecondOpinionTests : PlanTestBase
     public async Task A_second_opinion_is_skipped_at_once_and_the_log_says_the_other_machines_are_not_ready()
     {
         FleetOptions options = OptionsWithNodes(HubNode(), WorkerNode("worker-a"), WorkerNode("worker-b"));
-        var health = new FleetHealthMonitor(options, new SomeNodesDownFactory("worker-b.example.test"));
+        var health = new FleetHealthMonitor(options, SomeNodesDown("worker-b.example.test"));
         await health.GetAllAsync();
 
         PlanRecord plan = CreateOneStepPlan("test.txt", PlanRecoveryScope.WorkerOnly);
@@ -100,7 +100,7 @@ public sealed partial class PlanSecondOpinionTests : PlanTestBase
     public async Task With_no_other_machine_the_step_is_accepted_on_its_check_and_the_log_says_why()
     {
         FleetOptions options = OptionsWithNodes(HubNode(), WorkerNode("worker-a"));
-        var health = new FleetHealthMonitor(options, new HealthyNodeFactory());
+        var health = new FleetHealthMonitor(options, TestHttpClientFactory.Healthy());
 
         PlanRecord plan = CreateOneStepPlan("test.txt", PlanRecoveryScope.WorkerOnly);
         ApproveForReview(plan, PlanRecoveryScope.WorkerOnly);

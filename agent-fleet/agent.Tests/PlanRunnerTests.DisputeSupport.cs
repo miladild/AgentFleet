@@ -91,7 +91,7 @@ public sealed partial class PlanRunnerTests
                 "SHA256:synthetic-host-key", "/tmp/fleet-test/workspaces", "linux"));
         var reviewer = new FleetNodeConfig("worker-b", "http://reviewer.example.test/v1", "m", "worker", "standard", ContextLength: ReviewerWindow);
         FleetOptions options = OptionsWithNodes(worker, reviewer);
-        var health = new FleetHealthMonitor(options, new HealthyNodeFactory());
+        var health = new FleetHealthMonitor(options, TestHttpClientFactory.Healthy());
         PlanRecord plan = NewPlan(steps);
         plan = Store.Update(plan.Id, current => current with { WorkingDirectory = project })!;
         for (int id = 1; id <= steps.Length; id++)

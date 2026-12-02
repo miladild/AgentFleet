@@ -69,11 +69,11 @@ public sealed partial class WeeklyFitProbeTests : IDisposable
     private void Configure(bool enabled = true, string day = "sunday", int startHour = 2, int hours = 4) =>
         _configStore.Save(_configStore.Current with { WeeklyProbe = new FleetWeeklyProbeConfig(enabled, day, startHour, hours) });
 
-    private FitProbeService Fit() => new(new FitProbeDependencies(_options, _plans, _configStore, new Factory(_api)), _configuration,
+    private FitProbeService Fit() => new(new FitProbeDependencies(_options, _plans, _configStore, TestHttpClientFactory.Shared(_api)), _configuration,
         NullLogger<FitProbeService>.Instance, _measuringMachines);
 
     private WeeklyFitProbeService Weekly(FitProbeService fit, TimeProvider clock, IWeeklyFitNoticeSender? sender = null) =>
-        new(fit, new FitProbeDependencies(_options, _plans, _configStore, new Factory(_api)), clock, sender, NullLogger.Instance);
+        new(fit, new FitProbeDependencies(_options, _plans, _configStore, TestHttpClientFactory.Shared(_api)), clock, sender, NullLogger.Instance);
 
     // A clock at the real time, with the window set to open at this hour on this weekday for twelve hours. The probe stamps
     // its history with the real time, so a clock started from it keeps the history's age in step, and each week after is

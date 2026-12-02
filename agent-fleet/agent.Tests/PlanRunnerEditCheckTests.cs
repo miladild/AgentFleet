@@ -123,7 +123,7 @@ public sealed partial class PlanRunnerTests
             Workspace: new FleetWorkerWorkspaceConfig("worker.example.test", "worker", "C:/fleet-test/worker-key.pem",
                 "SHA256:synthetic-host-key", "/tmp/fleet-test/workspaces", "linux"));
         FleetOptions options = OptionsWithNodes(worker);
-        var health = new FleetHealthMonitor(options, new HealthyNodeFactory());
+        var health = new FleetHealthMonitor(options, TestHttpClientFactory.Healthy());
         PlanRecord plan = NewPlan(new PlanStepInput("Keep the shop hours right", "Edit the shop hours", ["src/shop.ts"], EditCheckCommand, "standard",
             Kind: kind));
         plan = Store.Update(plan.Id, current => current with { WorkingDirectory = project })!;

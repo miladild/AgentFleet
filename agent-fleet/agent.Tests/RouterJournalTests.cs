@@ -46,24 +46,8 @@ public sealed class RouterJournalTests : ContextTestBase
         }
     }
 
-    private sealed class TagsHandler : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            string body = request.Method == HttpMethod.Post
-                ? "{\"choices\":[{\"message\":{\"content\":\"OK\"},\"finish_reason\":\"stop\"}]}"
-                : "{\"models\":[{\"name\":\"test-model:latest\"}]}";
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent(body, Encoding.UTF8, "application/json")
-            });
-        }
-    }
-
-    private sealed class Factory : IHttpClientFactory
-    {
-        public HttpClient CreateClient(string name) => new(new TagsHandler());
-    }
+    // Answers probes with the test model listed, and every chat request with "OK".
+    private static TestHttpClientFactory TagsFactory() => new(() => new HealthyNodeHandler("test-model:latest"), infiniteTimeout: false);
 
     private readonly RecordingClient _node = new();
     private readonly FleetRoutingChatClient _router;
@@ -84,7 +68,7 @@ public sealed class RouterJournalTests : ContextTestBase
             new RecordingClient(),
             [new FleetRouteTarget(options.Nodes[0], _node)],
             new FleetRouterServices(
-                new FleetHealthMonitor(options, new Factory()),
+                new FleetHealthMonitor(options, TagsFactory()),
                 new FleetModeService(configStore),
                 new FleetPlanModeService(configStore),
                 new FleetPlanStore(configuration),
@@ -199,7 +183,7 @@ public sealed class RouterJournalTests : ContextTestBase
             new RecordingClient(),
             [new FleetRouteTarget(hub, hubRaw), new FleetRouteTarget(worker, workerRaw)],
             new FleetRouterServices(
-                new FleetHealthMonitor(options, new Factory()),
+                new FleetHealthMonitor(options, TagsFactory()),
                 modeService,
                 new FleetPlanModeService(configStore),
                 new FleetPlanStore(configuration),
@@ -250,7 +234,7 @@ public sealed class RouterJournalTests : ContextTestBase
             new RecordingClient(),
             [new FleetRouteTarget(hub, hubRaw), new FleetRouteTarget(worker, workerRaw)],
             new FleetRouterServices(
-                new FleetHealthMonitor(options, new Factory()),
+                new FleetHealthMonitor(options, TagsFactory()),
                 modeService,
                 new FleetPlanModeService(configStore),
                 new FleetPlanStore(configuration),
@@ -304,7 +288,7 @@ public sealed class RouterJournalTests : ContextTestBase
             new RecordingClient(),
             [new FleetRouteTarget(hub, hubRaw)],
             new FleetRouterServices(
-                new FleetHealthMonitor(options, new Factory()),
+                new FleetHealthMonitor(options, TagsFactory()),
                 modeService,
                 new FleetPlanModeService(configStore),
                 new FleetPlanStore(configuration),
@@ -376,7 +360,7 @@ public sealed class RouterJournalTests : ContextTestBase
         FleetOptions options = FleetOptions.Load(configuration, configStore);
         FleetNodeDefinition hub = options.Nodes.Single(node => node.Fallback);
         FleetNodeDefinition worker = options.Nodes.Single(node => node.Name == "worker");
-        var health = new FleetHealthMonitor(options, new Factory());
+        var health = new FleetHealthMonitor(options, TagsFactory());
         var fallbackRaw = new RecordingClient();
         var workerRaw = new RecordingClient { FailBeforeFirstChunk = true };
         IChatClient fallback = new ResilientChatClient(fallbackRaw, new FleetNodeContext(hub, health, NullLogger.Instance), journal: Journal);

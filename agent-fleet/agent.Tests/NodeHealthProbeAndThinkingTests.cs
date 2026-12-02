@@ -60,11 +60,6 @@ public sealed class NodeHealthProbeAndThinkingTests : IDisposable
         }
     }
 
-    private sealed class Factory(HttpMessageHandler handler) : IHttpClientFactory
-    {
-        public HttpClient CreateClient(string name) => new(handler, disposeHandler: false) { Timeout = Timeout.InfiniteTimeSpan };
-    }
-
     private FleetConfigStore ConfigStore()
     {
         IConfiguration configuration = new ConfigurationBuilder()
@@ -89,7 +84,7 @@ public sealed class NodeHealthProbeAndThinkingTests : IDisposable
             ["FLEET_CONFIG_PATH"] = Path.Combine(_directory, "fleet.config.json")
         }).Build(), store);
         var ollama = new FakeOllama(psJson);
-        return (new FleetHealthMonitor(options, new Factory(ollama), measuringMachines), ollama);
+        return (new FleetHealthMonitor(options, TestHttpClientFactory.Shared(ollama), measuringMachines), ollama);
     }
 
     private static Seen Only(FakeOllama ollama, string path) => Assert.Single(ollama.Requests, r => r.Path == path);

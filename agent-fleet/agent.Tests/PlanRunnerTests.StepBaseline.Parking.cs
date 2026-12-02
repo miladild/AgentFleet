@@ -200,7 +200,7 @@ public sealed partial class PlanRunnerTests
         FleetOptions options = OptionsWithNodes(hub,
             new FleetNodeConfig("worker-a", "http://worker-a.example.test/v1", "m", "worker", "standard"),
             new FleetNodeConfig("worker-b", "http://worker-b.example.test/v1", "m", "worker", "light"));
-        var health = new FleetHealthMonitor(options, new HealthyNodeFactory());
+        var health = new FleetHealthMonitor(options, TestHttpClientFactory.Healthy());
         PlanRecord plan = Store.Approve(Store.Create(new PlanDraft("Group", "Two at once", ProjectDirectory, ["a"], ["q?"], ["r"], null, null,
         [
             new PlanStepInput("write the first file", "detail", ["one.txt"], "check one", "standard", ParallelGroup: "pair"),

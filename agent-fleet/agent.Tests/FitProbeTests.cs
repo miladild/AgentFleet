@@ -55,7 +55,7 @@ public sealed class FitProbeTests
             {
                 case "/api/ps":
                     int index = Math.Min(_psCalls++, PsReplies.Count - 1);
-                    return Json(HttpStatusCode.OK, PsReplies[index]);
+                    return TestDoubles.JsonReply(PsReplies[index]);
                 case "/api/chat":
                     if (CancelOnChat is not null)
                     {
@@ -63,14 +63,11 @@ public sealed class FitProbeTests
                         await Task.Delay(Timeout.Infinite, cancellationToken);
                     }
 
-                    return Json(ChatStatus, ChatBody);
+                    return TestDoubles.JsonReply(ChatBody, ChatStatus);
                 default:
-                    return Json(HttpStatusCode.OK, "{}");
+                    return TestDoubles.JsonReply("{}");
             }
         }
-
-        private static HttpResponseMessage Json(HttpStatusCode status, string json) =>
-            new(status) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
     }
 
     private static (FitProbe Probe, FakeOllama Fake) Probe(FakeOllama fake) => (new FitProbe(new HttpClient(fake)), fake);

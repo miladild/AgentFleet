@@ -80,18 +80,13 @@ public sealed partial class VisionModeTests : IDisposable
         }
     }
 
-    private sealed class Factory(HttpMessageHandler handler) : IHttpClientFactory
-    {
-        public HttpClient CreateClient(string name) => new(handler, disposeHandler: false) { Timeout = Timeout.InfiniteTimeSpan };
-    }
-
     private (FleetHealthMonitor Monitor, FleetOptions Options, Machine Machine) Health(FleetConfig config, string psJson = "{\"models\":[]}")
     {
         FleetConfigStore store = ConfigStore();
         store.Save(config);
         FleetOptions options = FleetOptions.Load(Configuration(), store);
         var machine = new Machine(psJson);
-        return (new FleetHealthMonitor(options, new Factory(machine)), options, machine);
+        return (new FleetHealthMonitor(options, TestHttpClientFactory.Shared(machine)), options, machine);
     }
 
     // ---- Saving and loading the setting ----

@@ -32,21 +32,8 @@ public sealed class RoutedModelTimingsTests : ContextTestBase
             Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/x-ndjson") });
     }
 
-    private sealed class TagsHandler : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent(request.Method == HttpMethod.Post
-                    ? "{\"choices\":[{\"message\":{\"content\":\"OK\"},\"finish_reason\":\"stop\"}]}"
-                    : "{\"models\":[{\"name\":\"test-model:latest\"}]}", Encoding.UTF8, "application/json")
-            });
-    }
-
-    private sealed class Factory : IHttpClientFactory
-    {
-        public HttpClient CreateClient(string name) => new(new TagsHandler());
-    }
+    // Answers probes with the test model listed, and every chat request with "OK".
+    private static TestHttpClientFactory TagsFactory() => new(() => new HealthyNodeHandler("test-model:latest"), infiniteTimeout: false);
 
     private FleetRoutingChatClient NewRouter(string body = Chunk + Done)
     {
@@ -67,7 +54,7 @@ public sealed class RoutedModelTimingsTests : ContextTestBase
             node,
             [new FleetRouteTarget(options.Nodes[0], node)],
             new FleetRouterServices(
-                new FleetHealthMonitor(options, new Factory()),
+                new FleetHealthMonitor(options, TagsFactory()),
                 new FleetModeService(configStore),
                 new FleetPlanModeService(configStore),
                 new FleetPlanStore(configuration),

@@ -53,29 +53,11 @@ public sealed partial class PlanStepOverrideTests : PlanTestBase
         return FleetOptions.Load(configuration, configStore);
     }
 
-    private sealed class HealthyNodeFactory : IHttpClientFactory
-    {
-        public HttpClient CreateClient(string name) => new(new HealthyNodeHandler()) { Timeout = Timeout.InfiniteTimeSpan };
-    }
-
-    private sealed class HealthyNodeHandler : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            string body = request.Method == HttpMethod.Post
-                ? "{\"choices\":[{\"message\":{\"content\":\"OK\"},\"finish_reason\":\"stop\"}]}"
-                : "{\"models\":[{\"name\":\"m:latest\"}]}";
-            var content = new StringContent(body, Encoding.UTF8);
-            content.Headers.ContentType = new("application/json");
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
-        }
-    }
-
     private (FleetOptions Options, FleetHealthMonitor Health) HubFleet()
     {
         FleetNodeConfig hub = new("hub", "http://hub.example.test/v1", "m", "hub", "heavy", Fallback: true);
         FleetNodeConfig workerA = new("worker-a", "http://worker-a.example.test/v1", "m", "worker", "standard");
         FleetOptions options = OptionsWithNodes(hub, workerA);
-        return (options, new FleetHealthMonitor(options, new HealthyNodeFactory()));
+        return (options, new FleetHealthMonitor(options, TestHttpClientFactory.Healthy()));
     }
 }

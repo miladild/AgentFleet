@@ -90,16 +90,8 @@ public sealed class FitProbeServiceTests : IDisposable
         }
     }
 
-    private sealed class Factory(HttpMessageHandler handler) : IHttpClientFactory
-    {
-        public HttpClient CreateClient(string name) => new(handler, disposeHandler: false)
-        {
-            Timeout = Timeout.InfiniteTimeSpan
-        };
-    }
-
     private FitProbeService Service(FakeApi api, TimeSpan? sizeCap = null, TimeSpan? jobCap = null) => new(
-        new FitProbeDependencies(_options, _plans, _configStore, new Factory(api)),
+        new FitProbeDependencies(_options, _plans, _configStore, TestHttpClientFactory.Shared(api)),
         _configuration,
         NullLogger<FitProbeService>.Instance,
         _measuringMachines,
