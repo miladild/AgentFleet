@@ -10,7 +10,7 @@ public sealed partial class PlanRunnerTests
         {
             // The test file was in the project before the step began: a failure in it is a regression, the code's to fix.
             WriteProjectFile(project, LimitTestFile, WrongTest);
-            await FailFirstTests.RunShell("git add -A && git commit -q -m tests", project, default);
+            await TestGit.RunShellAsync("git add -A && git commit -q -m tests", project, default);
             var setup = DisputePlan(project, StepWithItsOwnTest());
             var workspaces = CleanWorkspaces();
             var budget = new RulingBudget(0, _ => new StepAgentReply(TestWrongRuling, 0, false));

@@ -27,12 +27,9 @@ public sealed class FleetInvokerLeftoversTests : ContextTestBase
 
     private static string Repository(string folder)
     {
-        Directory.CreateDirectory(folder);
-        TestGit.Run(folder, "init", "-q");
+        TestGit.Init(folder);
         File.WriteAllText(Path.Combine(folder, "a.txt"), "old a");
-        TestGit.Run(folder, "add", "-A");
-        TestGit.Run(folder, "commit", "-q", "-m", "baseline");
-        ScratchPaths.ClearReadOnly(folder);
+        TestGit.CommitAll(folder);
 
         return folder;
     }

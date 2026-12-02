@@ -90,10 +90,10 @@ public sealed class TestFirstTests
         try
         {
             File.WriteAllText(Path.Combine(folder, "limits.test.mjs"), "import test from 'node:test'; import assert from 'node:assert/strict'; test('rejects zero', () => assert.equal(0, 1));");
-            string failed = await FailFirstTests.RunShell("node --test --test-reporter=tap limits.test.mjs", folder, default);
+            string failed = await TestGit.RunShellAsync("node --test --test-reporter=tap limits.test.mjs", folder, default);
             Assert.Equal("accepted", TestFirst.Evaluate(failed, ["limits.test.mjs"]).Outcome);
             File.WriteAllText(Path.Combine(folder, "limits.test.mjs"), "import './missing-module.mjs';");
-            string broken = await FailFirstTests.RunShell("node --test --test-reporter=tap limits.test.mjs", folder, default);
+            string broken = await TestGit.RunShellAsync("node --test --test-reporter=tap limits.test.mjs", folder, default);
             Assert.Equal("no-test-ran", TestFirst.Evaluate(broken, ["limits.test.mjs"]).Outcome);
         }
         finally { Directory.Delete(folder, true); }

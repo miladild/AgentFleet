@@ -20,9 +20,8 @@ public sealed partial class PlanRunnerTests
     private static string NewGitProject()
     {
         string project = NewFolderProject();
-        TestGit.Run(project, "init", "-q");
-        TestGit.Run(project, "add", "-A");
-        TestGit.Run(project, "commit", "-qm", "start");
+        TestGit.Init(project);
+        TestGit.CommitAll(project, "start");
         return project;
     }
 
@@ -60,7 +59,7 @@ public sealed partial class PlanRunnerTests
         FailFirstMode mode, Func<string, string>? verify = null) =>
         new PlanRunnerBuilder(Store)
             .WithTools(new PlanTools(Store, Valid, (command, directory, cancellationToken) => command.StartsWith("git ", StringComparison.Ordinal)
-                ? FailFirstTests.RunShell(command, directory, cancellationToken)
+                ? TestGit.RunShellAsync(command, directory, cancellationToken)
                 : Task.FromResult((verify ?? Pass)(command))))
             .WithAgent(agent)
             .WithTransientDelay(_ => TimeSpan.Zero)

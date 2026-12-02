@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 
 namespace AgentFleet.Tests;
@@ -141,25 +140,8 @@ public sealed class FailFirstTests : IDisposable
     private string CreateRepository()
     {
         string repo = Path.Combine(_root, "repo-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(repo);
-        TestGit.Run(repo, "init", "-q");
+        TestGit.Init(repo);
         return repo;
-    }
-
-    // Runs a shell command the way the restore tests do, so the runner's git probes see the real repository.
-    internal static async Task<string> RunShell(string command, string? directory, CancellationToken cancellationToken)
-    {
-        var start = OperatingSystem.IsWindows()
-            ? new ProcessStartInfo("cmd.exe", $"/c {command}")
-            : new ProcessStartInfo("/bin/sh", ["-c", command]);
-        start.WorkingDirectory = directory ?? Environment.CurrentDirectory;
-        start.RedirectStandardOutput = true;
-        start.RedirectStandardError = true;
-        using Process process = Process.Start(start)!;
-        string stdout = await process.StandardOutput.ReadToEndAsync(cancellationToken);
-        string stderr = await process.StandardError.ReadToEndAsync(cancellationToken);
-        await process.WaitForExitAsync(cancellationToken);
-        return $"Exit code: {process.ExitCode}\n--- stdout ---\n{stdout}\n--- stderr ---\n{stderr}";
     }
 
     [Fact]

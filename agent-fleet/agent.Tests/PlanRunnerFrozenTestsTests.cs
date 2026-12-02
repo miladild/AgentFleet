@@ -36,7 +36,7 @@ public sealed partial class PlanRunnerTests
         Func<string, string> run, bool enabled = true, HarnessOptions? harness = null) =>
         new PlanRunnerBuilder(Store).WithAgent(agent)
             .WithTools(new PlanTools(Store, Valid, (command, directory, token) => command.StartsWith("git ", StringComparison.Ordinal)
-                ? FailFirstTests.RunShell(command, directory, token) : Task.FromResult(run(command))))
+                ? TestGit.RunShellAsync(command, directory, token) : Task.FromResult(run(command))))
             .WithFleetOptions(options).WithHealthMonitor(health).WithWorkers(workspaces).WithoutDelays()
             .WithRoundsPerRung(2).WithFailFirst(FailFirstMode.Off).WithTestFirst(enabled ? TestFirstMode.On : TestFirstMode.Off).WithHarness(harness).Build();
 
