@@ -39,7 +39,10 @@ const ARGUMENTS_LIMIT = 300;
 
 const HYPHENATED_GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Only a hyphenated GUID gives a chat a durable context on the backend, so only such a chat's calls carry its id. */
+/**
+ * Only a hyphenated GUID gives a chat a durable context on the backend, so only such a chat's calls carry its id.
+ * This is the one GUID check in the extension; sessions.ts uses it too.
+ */
 export function isHyphenatedGuid(value: string): boolean {
   return HYPHENATED_GUID.test(value);
 }

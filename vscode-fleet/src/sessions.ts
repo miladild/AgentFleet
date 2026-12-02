@@ -3,6 +3,7 @@ import {
 type WireMessage
 } from "./fleetLink";
 import { backendFetch, sessionsUrl } from "./backend";
+import { isHyphenatedGuid } from "./approvalPrompts";
 
 export function deriveTitle(messages: readonly WireMessage[]): string {
   const firstUser = messages.find((m) => m.role === "user" && typeof m.content === "string");
@@ -22,9 +23,7 @@ export function deriveTitle(messages: readonly WireMessage[]): string {
 // pinned decisions, plans, handoffs) and the web UI, @fleet and plan runs all join it by this id, so a chat
 // started here can be continued in the web UI and back. It must be a hyphenated GUID: anything else is
 // not journaled, which is also how a request opts out.
-const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export const isContextId = (value: unknown): value is string => typeof value === "string" && GUID.test(value);
+export const isContextId = (value: unknown): value is string => typeof value === "string" && isHyphenatedGuid(value);
 
 export const CONTEXT_MIME = "application/vnd.agent-fleet.context+json";
 

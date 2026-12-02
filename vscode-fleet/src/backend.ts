@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { webUiBase } from "./fleetLink";
+import { isLoopbackUrl, webUiBase } from "./fleetLink";
 
 // Talks directly to the .NET AG-UI backend - no CopilotKit, no Next.js proxy,
 // no Copilot model or tokens involved at any point. The address is the
@@ -63,12 +63,7 @@ export const webBase = () => webUiBase(backendBase(), vscode.workspace.getConfig
 // The hub's tools read files by path on the hub. When VS Code runs on that same machine, the paths
 // VS Code shows are valid for them; from another machine they are not, and only the content helps.
 export function backendIsOnThisMachine(): boolean {
-  try {
-    const host = new URL(backendBase()).hostname.replace(/^\[|\]$/g, "").toLowerCase();
-    return host === "localhost" || host === "127.0.0.1" || host === "::1";
-  } catch {
-    return false;
-  }
+  return isLoopbackUrl(backendBase());
 }
 
 // The body of a streamed reply (server-sent events), and its reader.
