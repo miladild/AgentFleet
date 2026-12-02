@@ -2,6 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { approvalsFor, approvalText, isHyphenatedGuid, sleepUnlessAborted, watchApprovals } = require("../out/approvalPrompts.js");
+const { flush } = require("./support/vscodeHarness.js");
 
 const call = (id, extra = {}) => ({
   id,
@@ -13,10 +14,6 @@ const call = (id, extra = {}) => ({
   secondsLeft: 240,
   ...extra,
 });
-
-// The watch runs one round per turn of the event loop, without waiting for real time.
-const yieldSleep = () => new Promise((resolve) => setImmediate(resolve));
-const flush = () => new Promise((resolve) => setImmediate(resolve));
 
 test("only the calls of this chat are listed", () => {
   const list = [call("a"), call("b", { contextId: "thread-2" }), call("c")];
@@ -115,7 +112,7 @@ test("a call that stays on the list is asked once", { timeout: 5000 }, async () 
   await watchApprovals({
     threadId: "thread-1",
     signal: controller.signal,
-    sleep: yieldSleep,
+    sleep: flush,
     list: async () => {
       rounds += 1;
       if (rounds === 5) controller.abort();
@@ -141,7 +138,7 @@ test("a second call is shown while the first prompt is still open", { timeout: 5
   const watch = watchApprovals({
     threadId: "thread-1",
     signal: controller.signal,
-    sleep: yieldSleep,
+    sleep: flush,
     list: async () => {
       rounds += 1;
       if (rounds === 1) return [call("a")];
@@ -175,7 +172,7 @@ test("approve and reject reach decide with the call's id and the matching flag",
   await watchApprovals({
     threadId: "thread-1",
     signal: controller.signal,
-    sleep: yieldSleep,
+    sleep: flush,
     list: async () => {
       rounds += 1;
       if (rounds > 1) controller.abort();
@@ -198,7 +195,7 @@ test("a dismissed prompt decides nothing, and the call is not asked again", { ti
   await watchApprovals({
     threadId: "thread-1",
     signal: controller.signal,
-    sleep: yieldSleep,
+    sleep: flush,
     list: async () => {
       rounds += 1;
       if (rounds === 3) controller.abort();
@@ -224,7 +221,7 @@ test("an answer given after the watch is stopped is not sent", { timeout: 5000 }
   await watchApprovals({
     threadId: "thread-1",
     signal: controller.signal,
-    sleep: yieldSleep,
+    sleep: flush,
     list: async () => {
       rounds += 1;
       if (rounds === 1) return [call("a")];
@@ -253,7 +250,7 @@ test("errors from the list, a prompt or an answer do not stop the watch", { time
   await watchApprovals({
     threadId: "thread-1",
     signal: controller.signal,
-    sleep: yieldSleep,
+    sleep: flush,
     list: async () => {
       rounds += 1;
       if (rounds === 1) throw new Error("backend unreachable");
@@ -284,7 +281,7 @@ test("no backend list call is made once the watch is stopped", { timeout: 5000 }
   await watchApprovals({
     threadId: "thread-1",
     signal: stopped.signal,
-    sleep: yieldSleep,
+    sleep: flush,
     list: async () => {
       calls += 1;
       return [];
@@ -299,7 +296,7 @@ test("no backend list call is made once the watch is stopped", { timeout: 5000 }
   await watchApprovals({
     threadId: "thread-1",
     signal: controller.signal,
-    sleep: yieldSleep,
+    sleep: flush,
     list: async () => {
       rounds += 1;
       if (rounds === 2) controller.abort();
@@ -322,7 +319,7 @@ test("the watch shows calls with no chat id only when it is told to", { timeout:
       threadId: "thread-1",
       includeUnattributed,
       signal: controller.signal,
-      sleep: yieldSleep,
+      sleep: flush,
       list: async () => {
         rounds += 1;
         if (rounds === 2) controller.abort();

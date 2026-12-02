@@ -5,7 +5,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const harness = require("./support/vscodeHarness.js");
 
-const { state, BACKEND } = harness;
+const { state, BACKEND, flush, jsonResponse } = harness;
 const { loadFleetMcpTools } = require("../out/mcpTools.js");
 const { loadTranscript, saveSession } = require("../out/sessions.js");
 const { planAction, planReport, showPlanStatus } = require("../out/planApi.js");
@@ -22,8 +22,6 @@ harness.installHarness();
 test.beforeEach(() => test.mock.timers.enable({ apis: ["setTimeout"] }));
 test.afterEach(() => test.mock.timers.reset());
 
-const flush = () => new Promise((resolve) => setImmediate(resolve));
-
 // Records each request. A reply from `answer(url, init)` comes at once; with no reply the request never answers, and
 // it ends only when the caller's signal aborts, the way a real request does.
 function serve(answer = () => undefined) {
@@ -38,10 +36,6 @@ function serve(answer = () => undefined) {
     });
   };
   return calls;
-}
-
-function jsonReply(body) {
-  return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
 }
 
 // Waits until `ms` have passed on the mocked clock. The call must still be waiting one millisecond before, and must have
@@ -109,7 +103,7 @@ test("the plan list of a report gives up after 15 seconds", async () => {
 
 test("the report text of a plan gives up after 60 seconds, not 15", async () => {
   const plan = { id: PLAN_ID, title: "A plan", status: "running", stepsDone: 1, stepsTotal: 3, updatedUtc: "2026-11-30T00:00:00Z" };
-  serve((url) => (url === `${BACKEND}/api/plans` ? jsonReply([plan]) : undefined));
+  serve((url) => (url === `${BACKEND}/api/plans` ? jsonResponse([plan]) : undefined));
   const outcome = await endsAt(LONG, planReport(PLAN_ID));
   assert.equal(outcome.error.name, "TimeoutError");
   assert.match(outcome.error.message, /did not answer within 60 seconds/);

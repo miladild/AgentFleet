@@ -4,7 +4,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const harness = require("./support/vscodeHarness.js");
-const { BACKEND, state, vscode, requests, chatRuns, saves, ev, sseRun, reply, httpReply, unreachable, makeToken, chatPosts, waitFor, Uri } = harness;
+const { BACKEND, state, vscode, requests, chatRuns, saves, ev, sseRun, reply, httpReply, unreachable, makeToken, chatPosts, sentBody, waitFor, Uri } = harness;
 const { FleetLanguageModelProvider, toAGUITool } = require("../out/languageModelProvider.js");
 const { registerChatContinuation, takePendingContinuation } = require("../out/chatContinuation.js");
 const { pickerMessageId } = require("../out/fleetLink.js");
@@ -50,8 +50,6 @@ async function answer(messages, options = {}, token = makeToken()) {
   );
   return progress.parts;
 }
-
-const sentBody = (index) => chatPosts()[index].body;
 
 const memento = {
   data: new Map(),

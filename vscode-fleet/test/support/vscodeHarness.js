@@ -412,6 +412,12 @@ function chatPosts() {
   return requests.filter((request) => request.method === "POST" && request.url === `${BACKEND}/`);
 }
 
+// The body of the Nth chat request the handler sent.
+const sentBody = (index) => chatPosts()[index].body;
+
+// Lets the pending promise callbacks and the watch loops run one round, without waiting for real time.
+const flush = () => new Promise((resolve) => setImmediate(resolve));
+
 function approvalPolls() {
   return requests.filter((request) => request.method === "GET" && request.url === `${BACKEND}/api/approvals`);
 }
@@ -521,8 +527,12 @@ module.exports = {
   makeToken,
   recordingStream,
   chatPosts,
+  sentBody,
   approvalPolls,
   waitFor,
+  flush,
+  frame,
+  jsonResponse,
   installHarness,
   Uri,
 };
