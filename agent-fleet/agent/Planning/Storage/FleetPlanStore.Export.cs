@@ -95,7 +95,7 @@ internal sealed partial class FleetPlanStore
         string temporary = Path.Combine(Path.GetDirectoryName(target)!, $".{plan.Id}.{Guid.NewGuid():N}.tmp");
         try
         {
-            File.WriteAllText(temporary, ToMarkdown(plan with { ExportedPlanPath = target }), new UTF8Encoding(false));
+            File.WriteAllText(temporary, PlanDocuments.ToMarkdown(plan with { ExportedPlanPath = target }), new UTF8Encoding(false));
             File.Move(temporary, target, overwrite: true);
         }
         finally

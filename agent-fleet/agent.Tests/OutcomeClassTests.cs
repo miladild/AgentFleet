@@ -216,7 +216,7 @@ public sealed class OutcomeClassRunLogTests : PlanTestBase
                 with { OutcomeClass = "time-limit", Seconds = 31 });
         Store.AddEvent(plan.Id, RunEvents.ForStep(1, 2, null, RunEventKind.CheckFailed, "Check failed without a class."));
 
-        string report = FleetPlanStore.ToReportMarkdown(Store.Get(plan.Id)!);
+        string report = PlanDocuments.ToReportMarkdown(Store.Get(plan.Id)!);
 
         Assert.Contains("  > outcome time-limit, took 31 s", report);
         Assert.Single(report.Split('\n'), line => line.Contains("outcome ") || line.Contains("took "));

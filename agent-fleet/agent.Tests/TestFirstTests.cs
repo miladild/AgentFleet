@@ -180,7 +180,7 @@ public sealed class TestFirstTests
             PlanRecord plan = store.Create(new PlanDraft("Limits", "Reject zero", null, [], [], [], null, null, inputs));
             PlanRecord read = new FleetPlanStore(configuration).Get(plan.Id)!;
             Assert.Equal("tests", read.Steps[0].Kind);
-            Assert.Contains("Kind: tests", FleetPlanStore.ToMarkdown(read));
+            Assert.Contains("Kind: tests", PlanDocuments.ToMarkdown(read));
             Assert.Null(JsonSerializer.Deserialize<PlanStepInput>("{\"Title\":\"Old\",\"Detail\":\"Old\"}")!.Kind);
         }
         finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }

@@ -62,7 +62,7 @@ public sealed class PlanRunLogTests : PlanTestBase
         Assert.Equal(RunEventKind.FilesChanged, last.Kind);
         Assert.Contains("M src/Login.cs", last.Detail);
         Assert.Contains("?? src/RateLimiter.cs", last.Detail);
-        string report = FleetPlanStore.ToReportMarkdown(after);
+        string report = PlanDocuments.ToReportMarkdown(after);
         Assert.Contains("## Files changed (git status)", report);
         Assert.Contains("src/RateLimiter.cs", report);
     }
@@ -154,7 +154,7 @@ public sealed class PlanRunLogTests : PlanTestBase
 
         PlanRecord after = Store.Get(plan.Id)!;
         Assert.Contains(after.Events!, e => e.Kind == RunEventKind.PlanBlocked && e.StepId == 1);
-        string report = FleetPlanStore.ToReportMarkdown(after);
+        string report = PlanDocuments.ToReportMarkdown(after);
         Assert.Contains("Status: **blocked**", report);
         Assert.Contains("## Where it stopped", report);
         Assert.Contains("expected 3 got 2", report);
@@ -269,7 +269,7 @@ public sealed class PlanRunLogTests : PlanTestBase
         PlanRecord reloaded = Store.Get(plan.Id)!;
 
         Assert.Null(reloaded.Events);
-        Assert.Contains("Nothing recorded yet.", FleetPlanStore.ToReportMarkdown(reloaded));
+        Assert.Contains("Nothing recorded yet.", PlanDocuments.ToReportMarkdown(reloaded));
     }
 
     [Fact]

@@ -2,9 +2,14 @@ using System.Text;
 
 namespace AgentFleet;
 
-// The plan's Markdown copy: the header, goal, diagram and steps, as a person reads a plan file.
-internal sealed partial class FleetPlanStore
+/// <summary>
+/// The plan's Markdown copy: the header, goal, diagram and steps, as a person reads a plan file.
+/// </summary>
+internal static partial class PlanDocuments
 {
+    /// <summary>
+    /// The plan as the Markdown text a person reads: header, goal, diagram and steps, ending with one newline.
+    /// </summary>
     public static string ToMarkdown(PlanRecord plan)
     {
         var text = new StringBuilder();

@@ -79,7 +79,7 @@ public sealed class PlanRequirementTests : PlanTestBase
 
         PlanRecord reloaded = Store.Get(saved.Id)!;
         Assert.Equal("R1", Assert.Single(reloaded.Requirements!).Id);
-        string markdown = FleetPlanStore.ToMarkdown(reloaded);
+        string markdown = PlanDocuments.ToMarkdown(reloaded);
         Assert.Contains("## Requirements", markdown);
         Assert.Contains("R1: Rejects zero", markdown);
     }

@@ -2,8 +2,10 @@ using System.Text;
 
 namespace AgentFleet;
 
-// The run report's step list: each step with the models, workspaces, healing, wait and repair ladder its events show.
-internal sealed partial class FleetPlanStore
+/// <summary>
+/// The run report's step list: each step with the models, workspaces, healing, wait and repair ladder its events show.
+/// </summary>
+internal static partial class PlanDocuments
 {
     private static void AppendReportSteps(StringBuilder text, PlanRecord plan, IReadOnlyList<PlanRunEvent> events)
     {

@@ -141,7 +141,7 @@ public sealed partial class PlanRunnerTests
         Assert.Contains("Round 2 made the check worse", message);
         Assert.Contains("code that does not build (1 error code) where round 1 had 2 failing. It broke: TS2322.", message);
         Assert.Contains("Repair ladder: 2 failed rounds, reached rung 1 (the requested tier); 1 round was undone because the check got worse",
-            FleetPlanStore.ToReportMarkdown(after));
+            PlanDocuments.ToReportMarkdown(after));
     }
 
     [Fact]

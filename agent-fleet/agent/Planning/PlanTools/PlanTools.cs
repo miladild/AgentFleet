@@ -189,7 +189,7 @@ internal sealed partial class PlanTools
         "The plan is waiting for the user's approval and nothing has been changed. Stop here. In two or three sentences " +
         "tell the user the plan is ready to review (in the Plans panel, or reply APPROVE), and mention any open question. " +
         "Do not start the work.\n\n" +
-        FleetPlanStore.ToMarkdown(plan);
+        PlanDocuments.ToMarkdown(plan);
 
     private const long MaxSnapshotFileBytes = 2_000_000;
     private const long MaxSnapshotBytes = 50_000_000;

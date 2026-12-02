@@ -250,7 +250,7 @@ internal static partial class PlanGate
 
         Where the plan stands right now:
 
-        {FleetPlanStore.ToMarkdown(plan)}
+        {PlanDocuments.ToMarkdown(plan)}
         """;
 
     public static bool IsApproval(string? text) =>

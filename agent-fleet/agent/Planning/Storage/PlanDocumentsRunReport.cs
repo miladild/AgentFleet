@@ -2,8 +2,10 @@ using System.Text;
 
 namespace AgentFleet;
 
-// The run report: the morning-after view of a plan's run, from its header down to the repairs made along the way.
-internal sealed partial class FleetPlanStore
+/// <summary>
+/// The run report: the morning-after view of a plan's run, from its header down to the repairs made along the way.
+/// </summary>
+internal static partial class PlanDocuments
 {
     /// <summary>
     /// The morning-after view of a run: how it ended, what each step took, and the timeline. Times are

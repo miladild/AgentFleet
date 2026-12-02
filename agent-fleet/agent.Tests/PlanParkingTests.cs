@@ -63,7 +63,7 @@ public sealed partial class PlanRunnerTests
         Assert.Contains("#3 (three)", attention.Detail);
         Assert.Contains("Not run, because they wait for a step that stopped: #3 (three)", Assert.Single(after.Events!, e => e.Kind == RunEventKind.PlanBlocked).Detail);
 
-        string report = FleetPlanStore.ToReportMarkdown(after);
+        string report = PlanDocuments.ToReportMarkdown(after);
         Assert.Contains("## Where it stopped", report);
         Assert.Contains("Step 2, two", report);
         Assert.Contains("(cause: check-kept-failing)", report);

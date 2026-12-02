@@ -13,7 +13,7 @@ public sealed partial class PlanStepOverrideTests
                 Retries: 2, Rescue: "allow-hub-rescue", Review: "off")
             ], PlanRecoveryScope.AllowHubRescue));
 
-        string markdown = FleetPlanStore.ToMarkdown(planWithChoices);
+        string markdown = PlanDocuments.ToMarkdown(planWithChoices);
         Assert.Contains("- Retries: 2", markdown);
         Assert.Contains("- Rescue: allow-hub-rescue", markdown);
         Assert.Contains("- Review: off", markdown);
@@ -23,7 +23,7 @@ public sealed partial class PlanStepOverrideTests
             [new PlanStepInput("step1", "detail", ["a.txt"], "check", "standard")
             ], PlanRecoveryScope.AllowHubRescue));
 
-        string markdownWithout = FleetPlanStore.ToMarkdown(planWithoutChoices);
+        string markdownWithout = PlanDocuments.ToMarkdown(planWithoutChoices);
         // Check that the step's section doesn't contain these three lines (they might be elsewhere like headers)
         string[] lines = markdownWithout.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None);
         int stepStart = Array.FindIndex(lines, l => l.Contains("1. step1"));

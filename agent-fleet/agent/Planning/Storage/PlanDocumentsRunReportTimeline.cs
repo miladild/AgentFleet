@@ -2,8 +2,10 @@ using System.Text;
 
 namespace AgentFleet;
 
-// The run report's timeline: every run-log event in order, with its step, attempt, ladder position and measured time.
-internal sealed partial class FleetPlanStore
+/// <summary>
+/// The run report's timeline: every run-log event in order, with its step, attempt, ladder position and measured time.
+/// </summary>
+internal static partial class PlanDocuments
 {
     private static void AppendReportTimeline(StringBuilder text, IReadOnlyList<PlanRunEvent> events)
     {

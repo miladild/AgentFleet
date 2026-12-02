@@ -34,10 +34,10 @@ internal sealed partial class FleetPlanStore
     {
         try
         {
-            File.WriteAllText(Path.Combine(_directory, plan.Id + ".md"), ToMarkdown(plan));
+            File.WriteAllText(Path.Combine(_directory, plan.Id + ".md"), PlanDocuments.ToMarkdown(plan));
             if (plan.Events is { Count: > 0 })
             {
-                File.WriteAllText(Path.Combine(_directory, plan.Id + ".report.md"), ToReportMarkdown(plan));
+                File.WriteAllText(Path.Combine(_directory, plan.Id + ".report.md"), PlanDocuments.ToReportMarkdown(plan));
             }
         }
         catch (IOException)

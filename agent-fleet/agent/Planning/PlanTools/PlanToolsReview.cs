@@ -111,7 +111,7 @@ internal sealed partial class PlanTools
         PlanRecord? plan = string.IsNullOrWhiteSpace(planId) ? _store.FindActive() : _store.Get(planId.Trim());
         return plan is null
             ? "There is no plan to show."
-            : $"{PlanMarker.Marker(plan.Id)}\n{FleetPlanStore.ToMarkdown(plan)}";
+            : $"{PlanMarker.Marker(plan.Id)}\n{PlanDocuments.ToMarkdown(plan)}";
     }
 
     public async Task<string> ValidateDiagramAsync(string code, CancellationToken cancellationToken)

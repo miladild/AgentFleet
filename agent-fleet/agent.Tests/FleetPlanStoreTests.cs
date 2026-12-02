@@ -95,7 +95,7 @@ public sealed class FleetPlanStoreTests : PlanTestBase
         PlanRecord plan = Store.Create(new PlanDraft("T", "G", null, null, null, null, "flowchart TD\n  A-->B", null, [Step("a"), Step("b")]));
         plan = Store.Update(plan.Id, p => p with { Steps = p.Steps.Select(s => s.Id == 1 ? s with { Status = StepStatus.Done } : s).ToList() })!;
 
-        string markdown = FleetPlanStore.ToMarkdown(plan);
+        string markdown = PlanDocuments.ToMarkdown(plan);
 
         Assert.Contains($"[plan:{plan.Id}]", markdown);
         Assert.Contains("- [x] **1. a**", markdown);

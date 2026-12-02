@@ -89,13 +89,13 @@ internal static partial class PlanEndpoints
         var group = app.MapGroup("/api/plans");
         group.MapGet("/{id}/markdown", (string id) =>
             planStore.Get(id) is { } plan
-                ? Results.Text(FleetPlanStore.ToMarkdown(plan), "text/markdown")
+                ? Results.Text(PlanDocuments.ToMarkdown(plan), "text/markdown")
                 : Results.NotFound());
 
         // What happened while the plan ran, for reading in the morning.
         group.MapGet("/{id}/report", (string id) =>
             planStore.Get(id) is { } plan
-                ? Results.Text(FleetPlanStore.ToReportMarkdown(plan), "text/markdown")
+                ? Results.Text(PlanDocuments.ToReportMarkdown(plan), "text/markdown")
                 : Results.NotFound());
     }
 }

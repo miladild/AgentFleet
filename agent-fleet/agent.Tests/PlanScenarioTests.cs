@@ -77,7 +77,7 @@ public sealed partial class PlanRunnerTests
         Assert.Single(after.Events!, e => e.Kind == RunEventKind.RunDeadlineExceeded);
         Assert.DoesNotContain(after.Events!, e => e.Kind is RunEventKind.CheckFailed or RunEventKind.StepParked);
         Assert.Equal(["plan-deadline"], notifier.Notices.Select(notice => notice.Kind));
-        Assert.Contains("run deadline", FleetPlanStore.ToReportMarkdown(after), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("run deadline", PlanDocuments.ToReportMarkdown(after), StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -209,7 +209,7 @@ public sealed partial class PlanRunnerTests
         Assert.Equal(["step-parked", "plan-needs-attention"], notifier.Notices.Select(notice => notice.Kind));
 
         // What a person reads in the morning.
-        string report = FleetPlanStore.ToReportMarkdown(morning);
+        string report = PlanDocuments.ToReportMarkdown(morning);
         Assert.Contains("## Where it stopped", report);
         Assert.Contains("Step 4, four", report);
         Assert.Contains("## What to do next", report);

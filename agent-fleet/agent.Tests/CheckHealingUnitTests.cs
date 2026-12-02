@@ -396,11 +396,11 @@ public sealed class CheckHealingStoreTests : PlanTestBase
                 with { FailureClass = "Repaired", FailureSignature = "node-modules" });
         PlanRecord after = Store.Get(plan.Id)!;
 
-        string markdown = FleetPlanStore.ToMarkdown(after);
+        string markdown = PlanDocuments.ToMarkdown(after);
         Assert.Contains("Runner final validation: `npm run build`", markdown);
         Assert.Contains("Check changed by the fleet: it was `npm run dev`", markdown);
 
-        string report = FleetPlanStore.ToReportMarkdown(after);
+        string report = PlanDocuments.ToReportMarkdown(after);
         Assert.Contains("## Checks changed by Fleet", report);
         Assert.Contains("`npm run dev` became `npm run build`", report);
         Assert.Contains("## Environment repairs", report);
@@ -409,7 +409,7 @@ public sealed class CheckHealingStoreTests : PlanTestBase
         Assert.Contains("check: `npm run dev` -> `npm run build`", report);
 
         PlanRecord untouched = NewPlan();
-        Assert.DoesNotContain("Checks changed by Fleet", FleetPlanStore.ToReportMarkdown(untouched));
+        Assert.DoesNotContain("Checks changed by Fleet", PlanDocuments.ToReportMarkdown(untouched));
     }
 
     [Fact]

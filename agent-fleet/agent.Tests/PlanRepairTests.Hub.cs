@@ -44,7 +44,7 @@ public sealed partial class PlanRunnerTests
         Assert.Equal(1, after.Steps[0].Attempts);
 
         // The morning report says how far up the ladder the step had to go.
-        string report = FleetPlanStore.ToReportMarkdown(after);
+        string report = PlanDocuments.ToReportMarkdown(after);
         Assert.Contains("Repair ladder: 1 failed round, reached rung 2 (the hub model, same conversation)", report);
         Assert.Contains("attempt 1, rung 1 round 1", report);
         Assert.Contains("attempt 1, rung 2", report);

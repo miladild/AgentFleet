@@ -47,7 +47,7 @@ internal static partial class PlanEndpoints
 
         // The chat the plan came from is not the fleet's, so the record starts with the plan itself: the Sessions list
         // shows it, and "Continue a fleet chat" can pick it up later.
-        string markdown = FleetPlanStore.ToMarkdown(plan);
+        string markdown = PlanDocuments.ToMarkdown(plan);
         services.ContextStore.UpsertMessages(submission.ContextId, title, HandoffMessages(submission.ContextId, submission.Source, submission.Goal, markdown), submission.Source);
 
         if (request.Approve)
