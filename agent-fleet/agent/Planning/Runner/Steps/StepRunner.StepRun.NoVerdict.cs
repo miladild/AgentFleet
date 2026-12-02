@@ -1,6 +1,9 @@
 namespace AgentFleet;
 
-// The round in which the model gave no verdict: its call failed or its workspace could not be staged before any check ran.
+/// <summary>
+/// A round in which the model gave no verdict: its call failed or its workspace could not be staged before any check ran, so
+/// the round never reaches the check.
+/// </summary>
 internal sealed partial class StepRunner
 {
     private sealed partial class StepRun

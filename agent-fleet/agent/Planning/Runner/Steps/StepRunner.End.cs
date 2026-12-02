@@ -1,6 +1,9 @@
 namespace AgentFleet;
 
-// How a step that did not get done is parked.
+/// <summary>
+/// How a step that did not get done is parked: the reason is recorded on the park so that whoever reads the plan can see why
+/// the step stopped.
+/// </summary>
 internal sealed partial class StepRunner
 {
     private sealed partial class StepRun

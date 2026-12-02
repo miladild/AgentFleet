@@ -1,7 +1,9 @@
 namespace AgentFleet;
 
-// One step from its first attempt to done, parked or blocked. The loop of a step is in StepRunner.StepRun*.cs; the rest of the
-// step's parts are in the other StepRunner*.cs files.
+/// <summary>
+/// One step from its first attempt to done, parked or blocked. The step's loop is in the StepRunner.StepRun*.cs files and its
+/// other parts in the remaining StepRunner*.cs files, so each concern stays in one place.
+/// </summary>
 internal sealed partial class StepRunner
 {
     // The collaborators the step's parts share with the plan runner. This is the only copy the step runner keeps of them.

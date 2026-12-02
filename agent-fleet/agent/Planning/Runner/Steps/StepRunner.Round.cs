@@ -1,6 +1,8 @@
 namespace AgentFleet;
 
-// What one round of a step is sent, and what is kept of what it did.
+/// <summary>
+/// What one round of a step is sent to the model, and what of the round's result is kept for the rounds after it.
+/// </summary>
 internal sealed partial class StepRunner
 {
     /// <summary>

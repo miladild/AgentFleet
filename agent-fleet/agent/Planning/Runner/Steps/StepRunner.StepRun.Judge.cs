@@ -1,6 +1,8 @@
 namespace AgentFleet;
 
-// The check of a round that gave a verdict, and the judgement of what the check said.
+/// <summary>
+/// The check of a round that gave a verdict, and the judgement of what the check said about the step.
+/// </summary>
 internal sealed partial class StepRunner
 {
     private sealed partial class StepRun

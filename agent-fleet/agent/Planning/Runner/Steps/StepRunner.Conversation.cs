@@ -1,6 +1,9 @@
 namespace AgentFleet;
 
-// The open model conversation of one step, kept between its rounds and attempts.
+/// <summary>
+/// The model conversation of one step, kept open between its rounds and attempts so that each round continues the exchange
+/// before it instead of starting cold.
+/// </summary>
 internal sealed partial class StepRunner
 {
     /// <summary>

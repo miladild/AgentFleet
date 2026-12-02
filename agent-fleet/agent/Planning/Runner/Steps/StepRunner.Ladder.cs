@@ -1,6 +1,9 @@
 namespace AgentFleet;
 
-// Where a step stands on the repair ladder while its loop runs: the rung, the rounds spent on it and the rounds spent in all.
+/// <summary>
+/// Where a step stands on the repair ladder while its loop runs: the current rung, the rounds spent on that rung and the rounds
+/// spent in all. The step's limits are checked against these counts.
+/// </summary>
 internal sealed partial class StepRunner
 {
     /// <summary>The rung and round counters of one step, moved as the step climbs the ladder and as rounds are charged to it.</summary>

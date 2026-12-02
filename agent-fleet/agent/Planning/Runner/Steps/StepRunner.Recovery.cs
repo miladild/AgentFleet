@@ -1,6 +1,9 @@
 namespace AgentFleet;
 
-// Which machines a step goes to next. What happens to a round that a failing machine gave no verdict is in StepRunner.StepRun.NoVerdict.cs.
+/// <summary>
+/// Which machine and workspace a step's next call goes to, and the failures that steer that choice. A round that a failing
+/// machine gave no verdict is handled in StepRunner.StepRun.NoVerdict.cs.
+/// </summary>
 internal sealed partial class StepRunner
 {
     /// <summary>Where the next call and the next workspace of a step go, and what failed lately.</summary>

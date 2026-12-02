@@ -2,7 +2,10 @@ using System.Diagnostics;
 
 namespace AgentFleet;
 
-// The loop of one step: its state, its attempts and rounds. The phases of a round are in the other StepRunner.StepRun files.
+/// <summary>
+/// The loop of one step: its state, its attempts and its rounds. The phases of a round are in the other StepRunner.StepRun
+/// files, so each phase can be read on its own.
+/// </summary>
 internal sealed partial class StepRunner
 {
     /// <summary>

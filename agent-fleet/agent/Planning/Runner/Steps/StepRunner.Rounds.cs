@@ -1,7 +1,9 @@
 namespace AgentFleet;
 
-// Repair rounds: the hub's availability, rolling back a worse round, and the time a round is allowed. The ladder's moves are in
-// StepRunner.Ladder.cs and the messages of a round in StepRunner.Round.cs.
+/// <summary>
+/// Repair rounds: the hub's availability, rolling back a round that left the step worse, and the time a round is allowed. The
+/// ladder's moves are in StepRunner.Ladder.cs and a round's messages in StepRunner.Round.cs.
+/// </summary>
 internal sealed partial class StepRunner
 {
     // The attempt was counted when its model call began. A first message that failed before any verdict never started a
