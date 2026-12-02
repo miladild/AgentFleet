@@ -3,12 +3,13 @@ using Renci.SshNet;
 
 namespace AgentFleet;
 
-// Copying the hub project to the worker, recording its baseline, and recovering work left by an interrupted step.
+/// <summary>Copies the hub project to the worker, records the copy as the baseline, and creates the workspace's git metadata.</summary>
 internal sealed partial class WorkerWorkspaceSession
 {
     // Hub files above this size are not staged. A worker file above it stops staging or recovery, so it is preserved.
     private const long MaxStagedFileBytes = 20 * 1024 * 1024;
 
+    /// <summary>Fingerprints the staged baseline as the first 16 hex digits of a SHA-256 over its sorted path and hash pairs.</summary>
     public string SnapshotId()
     {
         string contents = string.Join('\n', _baselineHashes
@@ -16,8 +17,13 @@ internal sealed partial class WorkerWorkspaceSession
             .Select(file => $"{file.Key}\0{file.Value}"));
         return Sha256Hex.Lower(contents)[..16];
     }
+    /// <summary>Returns a copy of the staged baseline whose path lookups ignore case, because one file can be named with different case.</summary>
     public Dictionary<string, string> BaselineHashes() => new(_baselineHashes, StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Copies the hub project into the worker's staged folder for the plan, after reconciling any files an earlier attempt left
+    /// there, and records each copied file's hash as the baseline.
+    /// </summary>
     internal void Stage(string planId, PlanStep step, IReadOnlyDictionary<string, string>? lastSynced, CancellationToken cancellationToken)
     {
         ValidatePlanId(planId);

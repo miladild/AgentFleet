@@ -2,19 +2,22 @@ using Renci.SshNet.Common;
 
 namespace AgentFleet;
 
-// Bringing the worker's changes back to the hub, refreshing the worker from the hub, and uploading hub files.
+/// <summary>Brings the worker's changes back to the hub, refreshes the worker from the hub, and uploads hub files.</summary>
 internal sealed partial class WorkerWorkspaceSession
 {
-    // The remote files a sync compares with the hub. A frozen test file is never one of them, under any spelling the platform
-    // reads as the same name, so the hub copy stays the accepted one.
+    /// <summary>
+    /// The remote files a sync compares with the hub. A frozen test file is never one of them, under any spelling the platform
+    /// reads as the same name, so the hub copy stays the accepted one.
+    /// </summary>
     internal static IReadOnlyList<string> FilesToCompareOnSync(IEnumerable<string> relatives, IReadOnlyList<PlanFrozenTestFile> frozen, string platform) =>
         relatives.Where(relative => AllowedRelative(relative) && !IsFrozenFile(relative, frozen, platform)).ToArray();
 
-    // The staged files a sync may propagate as deleted: gone from the worker, named by the step, and not a frozen test file.
+    /// <summary>The staged files a sync may propagate as deleted: gone from the worker, named by the step, and not a frozen test file.</summary>
     internal static IReadOnlyList<string> DeletionCandidates(IEnumerable<string> staged, IReadOnlySet<string> remaining,
         IReadOnlyList<PlanFrozenTestFile> frozen, string platform, Func<string, bool> namedByStep) =>
         staged.Where(path => !remaining.Contains(path) && !IsFrozenFile(path, frozen, platform) && namedByStep(path)).ToArray();
 
+    /// <summary>Copies the worker's changes back to the hub; when any file conflicts with a hub-side edit, nothing from the sync is applied.</summary>
     public async Task SyncToHubAsync(CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken);
@@ -140,6 +143,7 @@ internal sealed partial class WorkerWorkspaceSession
         _onSynced?.Invoke(new Dictionary<string, string>(remoteHashes, StringComparer.OrdinalIgnoreCase));
     }
 
+    /// <summary>Uploads every hub file up to the size limit to the worker and records it as the new baseline; larger files are skipped.</summary>
     public async Task RefreshFromHubAsync(CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken);
@@ -170,6 +174,7 @@ internal sealed partial class WorkerWorkspaceSession
     private bool MayDeleteOnHub(string relative) =>
         IsNamedByStep(relative) || CreatedSincePlanStarted(SafeHubPath(relative), _planStartedUtc);
 
+    /// <summary>Reports whether a hub file was created at or after the plan started, which tells a file the run made from one the project already had.</summary>
     internal static bool CreatedSincePlanStarted(string localPath, DateTimeOffset? planStartedUtc) =>
         planStartedUtc is { } started && File.Exists(localPath) && new DateTimeOffset(File.GetCreationTimeUtc(localPath), TimeSpan.Zero) >= started;
 
@@ -206,7 +211,10 @@ internal sealed partial class WorkerWorkspaceSession
         }
     }
 
-    // A file error (not found, in use) is tried again after each pause; any other error, and the last attempt's, is thrown.
+    /// <summary>
+    /// Opens a hub file for reading. A file error (not found, in use) is tried again after each pause; any other error, and the
+    /// error from the last attempt, is thrown.
+    /// </summary>
     internal static FileStream OpenHubFile(string source, IReadOnlyList<TimeSpan> pauses, Action<TimeSpan> sleep)
     {
         for (int attempt = 0; ; attempt++)
@@ -222,6 +230,7 @@ internal sealed partial class WorkerWorkspaceSession
         }
     }
 
+    /// <summary>Reports whether a hub file is meant to be run: on a Unix hub its execute bit decides, on a Windows hub a leading #! line does.</summary>
     internal static bool IsMeantToBeExecuted(FileStream input, string path)
     {
         if (!OperatingSystem.IsWindows())

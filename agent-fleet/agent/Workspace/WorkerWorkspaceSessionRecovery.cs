@@ -1,7 +1,12 @@
 namespace AgentFleet;
 
+/// <summary>Reads what an interrupted step left on the worker and brings the part that is safe to apply back to the hub.</summary>
 internal sealed partial class WorkerWorkspaceSession
 {
+    /// <summary>
+    /// Compares the worker's copy of the project with the staged baseline and the hub, applies the changes that are safe, and
+    /// re-stages the hub copy so later tools see one consistent project. Nothing is applied when a conflict blocks recovery.
+    /// </summary>
     internal async Task<WorkerWorkspaceRecoveryAnalysis> ReconcileInterruptedAsync(
         PlanRecord plan,
         PlanStep step,

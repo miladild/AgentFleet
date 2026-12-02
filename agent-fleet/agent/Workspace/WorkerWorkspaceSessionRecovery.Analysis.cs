@@ -1,7 +1,12 @@
 namespace AgentFleet;
 
+/// <summary>Decides, file by file, which changes an interrupted step left on the worker are safe to bring back to the hub.</summary>
 internal sealed partial class WorkerWorkspaceSession
 {
+    /// <summary>
+    /// Sorts each file the interrupted step touched into changed, safe to apply, or conflicting, by comparing the staged baseline,
+    /// the worker's copy and the hub's copy. A file the step does not name is never marked safe on its own.
+    /// </summary>
     internal static WorkerWorkspaceRecoveryAnalysis AnalyzeInterruptedFiles(
         PlanRecord plan,
         PlanStep step,
