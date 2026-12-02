@@ -213,7 +213,7 @@ internal sealed partial class FleetContextStore
 
             return hash;
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (FileErrors.IsExpected(exception))
         {
             return null;
         }

@@ -47,7 +47,7 @@ internal static partial class ProjectTools
                 Directory.GetDirectories(directory).OrderBy(d => d, StringComparer.OrdinalIgnoreCase).ToArray(),
                 Directory.GetFiles(directory).OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToArray());
         }
-        catch (Exception exception) when (exception is UnauthorizedAccessException or IOException)
+        catch (Exception exception) when (FileErrors.IsExpected(exception))
         {
             return null;
         }
@@ -84,7 +84,7 @@ internal static partial class ProjectTools
             int folders = Directory.EnumerateDirectories(folder).Take(1000).Count();
             return $"{files} files, {folders} folders";
         }
-        catch (Exception exception) when (exception is UnauthorizedAccessException or IOException)
+        catch (Exception exception) when (FileErrors.IsExpected(exception))
         {
             return "not readable";
         }

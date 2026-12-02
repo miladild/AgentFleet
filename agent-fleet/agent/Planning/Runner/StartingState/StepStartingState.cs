@@ -72,7 +72,7 @@ internal sealed partial class StepStartingState
 
             _baselines.Leave(current, currentStep);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        catch (Exception exception) when (FileErrors.IsExpectedOrJson(exception))
         {
             _logger.LogWarning(exception, "The starting state of plan {PlanId} step {StepId} could not be marked as stopped.", planId, stepId);
         }

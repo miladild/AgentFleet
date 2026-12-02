@@ -140,7 +140,7 @@ internal static class StepFileContext
 
             return new FilePrefix(bytes, truncated);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (FileErrors.IsExpected(exception))
         {
             return null;
         }

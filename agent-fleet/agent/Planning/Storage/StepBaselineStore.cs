@@ -70,7 +70,7 @@ internal sealed partial class StepBaselineStore(string plansDirectory, ILogger l
         {
             return File.Exists(Path.Combine(StepFolder(planId, stepId), BaselineFile));
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        catch (Exception exception) when (FileErrors.IsExpectedOrArgument(exception))
         {
             return false;
         }
@@ -130,7 +130,7 @@ internal sealed partial class StepBaselineStore(string plansDirectory, ILogger l
                     Directory.Delete(folder, recursive: true);
                 }
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            catch (Exception exception) when (FileErrors.IsExpected(exception))
             {
                 _logger.LogWarning(exception, "A step baseline folder could not be deleted; the next sweep retries it.");
             }
@@ -145,7 +145,7 @@ internal sealed partial class StepBaselineStore(string plansDirectory, ILogger l
                 ? Directory.EnumerateDirectories(folder).Select(path => Path.GetFileName(path)).OfType<string>().ToList()
                 : [];
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (FileErrors.IsExpected(exception))
         {
             return [];
         }

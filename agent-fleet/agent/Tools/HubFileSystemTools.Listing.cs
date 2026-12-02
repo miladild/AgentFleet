@@ -42,7 +42,7 @@ internal static partial class HubFileSystemTools
                 subdirectories = Directory.EnumerateDirectories(directory);
                 files = Directory.EnumerateFiles(directory);
             }
-            catch (Exception exception) when (exception is UnauthorizedAccessException or IOException)
+            catch (Exception exception) when (FileErrors.IsExpected(exception))
             {
                 continue;
             }
@@ -86,7 +86,7 @@ internal static partial class HubFileSystemTools
             lines = File.ReadAllText(file).Split('\n');
             return true;
         }
-        catch (Exception exception) when (exception is UnauthorizedAccessException or IOException)
+        catch (Exception exception) when (FileErrors.IsExpected(exception))
         {
             return false;
         }

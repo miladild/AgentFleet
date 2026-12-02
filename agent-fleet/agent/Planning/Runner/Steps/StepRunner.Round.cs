@@ -108,7 +108,7 @@ internal sealed partial class StepRunner
                         fresh ? [] : RepairMessages.TriedLines(Store.StepEventsSinceRetry(_plan.Id, _step.Id))),
                     new PacketOptions(MachineProfile.PacketTokenBudget(window, Harness.MaxPacketTokens), ShowStep: !fresh));
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            catch (Exception exception) when (FileErrors.IsExpected(exception))
             {
                 Logger.LogWarning(exception, "Plan {PlanId} step {StepId}: the repair packet could not be read; the round goes on without it.", _plan.Id, _step.Id);
                 return null;

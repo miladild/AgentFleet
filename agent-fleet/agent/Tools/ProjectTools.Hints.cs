@@ -66,7 +66,7 @@ internal static partial class ProjectTools
 
             return $"{manager} install (no scripts)";
         }
-        catch (Exception exception) when (exception is JsonException or IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (FileErrors.IsExpectedOrJson(exception))
         {
             return "present but not readable as JSON";
         }
@@ -78,7 +78,7 @@ internal static partial class ProjectTools
         {
             return Directory.GetFiles(root, pattern);
         }
-        catch (Exception exception) when (exception is UnauthorizedAccessException or IOException)
+        catch (Exception exception) when (FileErrors.IsExpected(exception))
         {
             return [];
         }
@@ -90,7 +90,7 @@ internal static partial class ProjectTools
         {
             return File.ReadLines(path).Take(200).ToArray();
         }
-        catch (Exception exception) when (exception is UnauthorizedAccessException or IOException)
+        catch (Exception exception) when (FileErrors.IsExpected(exception))
         {
             return [];
         }

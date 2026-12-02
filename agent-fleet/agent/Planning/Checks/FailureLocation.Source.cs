@@ -61,7 +61,7 @@ internal static partial class FailureLocation
             string[] lines = File.ReadAllLines(full);
             return line > lines.Length || lines[line - 1].Trim().Length == 0 ? null : lines;
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (FileErrors.IsExpected(exception))
         {
             return null;
         }

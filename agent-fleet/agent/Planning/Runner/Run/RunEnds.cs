@@ -56,7 +56,7 @@ internal sealed class RunEnds(FleetPlanStore store, ILogger logger, StepBaseline
                 baselines.ForgetPlanMemory(planId);
             }
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        catch (Exception exception) when (FileErrors.IsExpectedOrJson(exception))
         {
             logger.LogWarning(exception, "Plan {PlanId} could not be read to tidy its starting states; they are kept on disk.", planId);
             baselines.ForgetPlanMemory(planId);

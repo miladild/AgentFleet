@@ -223,7 +223,7 @@ internal static partial class EnvironmentDoctor
                 }
             }
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception exception) when (FileErrors.IsExpectedOrJson(exception))
         {
         }
 
@@ -250,7 +250,7 @@ internal static partial class EnvironmentDoctor
                 }
             }
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (FileErrors.IsExpected(exception))
         {
         }
 

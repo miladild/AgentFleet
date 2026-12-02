@@ -33,7 +33,7 @@ internal static class LinkedPaths
 
             return false;
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (FileErrors.IsExpected(exception))
         {
             return true;
         }

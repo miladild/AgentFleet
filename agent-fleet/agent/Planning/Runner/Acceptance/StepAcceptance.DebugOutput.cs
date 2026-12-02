@@ -108,7 +108,7 @@ internal sealed partial class StepAcceptance
         {
             return DebugOutputRules.ReadStart(Path.Combine(plan.WorkingDirectory!, file));
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (FileErrors.IsExpected(exception))
         {
             return null;
         }

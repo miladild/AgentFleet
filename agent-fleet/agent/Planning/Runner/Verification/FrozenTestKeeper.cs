@@ -118,7 +118,7 @@ internal sealed partial class FrozenTestKeeper
                 {
                     files.Add(new TestFileText(relative, File.ReadAllText(path)));
                 }
-                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                catch (Exception exception) when (FileErrors.IsExpected(exception))
                 {
                     continue;
                 }

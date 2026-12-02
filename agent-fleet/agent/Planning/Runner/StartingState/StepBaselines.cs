@@ -214,7 +214,7 @@ internal sealed partial class StepBaselines(StepBaselineStore store)
                 {
                     plan = getPlan(planId);
                 }
-                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+                catch (Exception exception) when (FileErrors.IsExpectedOrJson(exception))
                 {
                     continue;
                 }

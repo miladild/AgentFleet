@@ -53,7 +53,7 @@ internal static class SandboxEndpoints
         {
             return Results.Json(SandboxSetup.CreateKey(request.Path));
         }
-        catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
+        catch (Exception exception) when (FileErrors.IsExpectedOrArgument(exception))
         {
             return Results.BadRequest(new { error = exception.Message });
         }

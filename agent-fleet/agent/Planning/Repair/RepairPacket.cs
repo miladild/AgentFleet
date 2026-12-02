@@ -171,7 +171,7 @@ internal static class RepairPacket
             byte[] bytes = File.ReadAllBytes(full);
             return Array.IndexOf(bytes, (byte)0) >= 0 ? null : Encoding.UTF8.GetString(bytes);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        catch (Exception exception) when (FileErrors.IsExpectedOrArgument(exception))
         {
             return null;
         }

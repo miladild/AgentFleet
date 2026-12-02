@@ -84,7 +84,7 @@ internal sealed partial class FrozenTestKeeper
                 Directory.CreateDirectory(Path.GetDirectoryName(full)!);
                 File.WriteAllBytes(full, accepted);
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            catch (Exception exception) when (FileErrors.IsExpected(exception))
             {
                 // Something the file system will not replace (a folder, a locked or read-only file) stands where the test belongs.
                 throw new FrozenTestsUnrestorableException($"The fixed test file {frozen.Path} was changed and could not be put back, " +
@@ -109,7 +109,7 @@ internal sealed partial class FrozenTestKeeper
                 Directory.CreateDirectory(Path.GetDirectoryName(full)!);
                 File.WriteAllBytes(full, accepted);
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            catch (Exception exception) when (FileErrors.IsExpected(exception))
             {
                 _logger.LogWarning(exception, "Could not put the accepted copy of frozen test {Path} back in the plan folder.", frozen.Path);
             }

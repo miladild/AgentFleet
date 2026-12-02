@@ -12,7 +12,7 @@ internal sealed partial class FitProbeService
             string line = JsonSerializer.Serialize(entry, JsonOptions) + Environment.NewLine;
             lock (_historyGate) File.AppendAllText(_historyPath, line);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (FileErrors.IsExpected(exception))
         {
             _logger.LogWarning(exception, "Could not save a fit measurement for {Node}.", entry.Node);
         }
@@ -41,7 +41,7 @@ internal sealed partial class FitProbeService
                 _jobs.Add(persisted.Id, recovered);
                 File.Delete(path);
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+            catch (Exception exception) when (FileErrors.IsExpectedOrJson(exception))
             {
                 _logger.LogWarning(exception, "Could not recover an interrupted fit measurement.");
             }
@@ -55,7 +55,7 @@ internal sealed partial class FitProbeService
             string path = MarkerPath(id);
             if (File.Exists(path)) File.Delete(path);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (FileErrors.IsExpected(exception))
         {
             _logger.LogWarning(exception, "Could not clear a fit measurement marker.");
         }
@@ -76,7 +76,7 @@ internal sealed partial class FitProbeService
                     .OfType<FitProbeHistoryEntry>()
                     .ToArray();
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            catch (Exception exception) when (FileErrors.IsExpected(exception))
             {
                 _logger.LogWarning(exception, "Could not read fit measurement history.");
                 return [];

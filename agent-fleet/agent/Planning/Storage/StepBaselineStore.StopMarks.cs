@@ -65,7 +65,7 @@ internal sealed partial class StepBaselineStore
             {
                 File.Delete(path);
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            catch (Exception exception) when (FileErrors.IsExpected(exception))
             {
                 _logger.LogWarning(exception, "A step stop mark could not be deleted for plan {PlanId} step {StepId}.", planId, stepId);
                 return string.Empty;

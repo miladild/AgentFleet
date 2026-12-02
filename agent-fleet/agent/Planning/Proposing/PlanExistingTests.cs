@@ -32,7 +32,7 @@ internal static class PlanExistingTests
             AddTopLevelTestFiles(root, excluded, candidates);
             return RankByImports(root, candidates);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (FileErrors.IsExpected(exception))
         {
             return [];
         }

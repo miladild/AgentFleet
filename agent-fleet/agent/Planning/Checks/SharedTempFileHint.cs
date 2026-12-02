@@ -52,7 +52,7 @@ internal static partial class SharedTempFileHint
                 }
             }
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (FileErrors.IsExpected(exception))
         {
         }
 
@@ -73,7 +73,7 @@ internal static partial class SharedTempFileHint
             int index = Array.FindIndex(lines, IsFixedName);
             return index >= 0 ? index + 1 : null;
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (FileErrors.IsExpected(exception))
         {
             return null;
         }

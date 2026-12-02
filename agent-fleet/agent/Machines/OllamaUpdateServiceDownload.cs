@@ -90,7 +90,7 @@ internal sealed partial class OllamaUpdateService
         {
             folder.Delete(recursive: true);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (FileErrors.IsExpected(exception))
         {
             _logger.LogWarning("The temporary update folder could not be removed: {Reason}", exception.Message);
         }

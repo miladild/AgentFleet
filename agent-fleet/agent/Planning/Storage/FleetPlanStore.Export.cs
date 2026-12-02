@@ -22,7 +22,7 @@ internal sealed partial class FleetPlanStore
         {
             throw;
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        catch (Exception exception) when (FileErrors.IsExpectedOrArgument(exception))
         {
             throw new PlanExportException($"Could not export the plan into its project folder: {exception.Message}");
         }
@@ -137,7 +137,7 @@ internal sealed partial class FleetPlanStore
             return (Directory.Exists(path) || File.Exists(path)) &&
                    (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (FileErrors.IsExpected(exception))
         {
             // If link status cannot be checked, fail closed for this optional write.
             return true;

@@ -152,7 +152,7 @@ internal sealed partial class TestRulingCoordinator
             {
                 files.Add(new TestFileText(frozen.Path, File.ReadAllText(full)));
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            catch (Exception exception) when (FileErrors.IsExpected(exception))
             {
                 continue;
             }

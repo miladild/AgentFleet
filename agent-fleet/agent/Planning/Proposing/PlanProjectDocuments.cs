@@ -43,7 +43,7 @@ internal static class PlanProjectDocuments
 
             return found;
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (FileErrors.IsExpected(exception))
         {
             return [];
         }

@@ -24,7 +24,7 @@ internal sealed partial class WeeklyFitProbeService
         {
             JsonFile.Write(_statePath, _state, JsonOptions);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (FileErrors.IsExpected(exception))
         {
             _logger.LogWarning(exception, "Could not save the weekly fit measurement state.");
         }

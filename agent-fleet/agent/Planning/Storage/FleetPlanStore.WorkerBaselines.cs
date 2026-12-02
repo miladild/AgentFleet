@@ -25,7 +25,7 @@ internal sealed partial class FleetPlanStore
             {
                 return JsonSerializer.Deserialize<WorkerWorkspaceBaseline>(File.ReadAllText(path), SerializerOptions);
             }
-            catch (Exception exception) when (exception is JsonException or IOException or UnauthorizedAccessException)
+            catch (Exception exception) when (FileErrors.IsExpectedOrJson(exception))
             {
                 return null;
             }

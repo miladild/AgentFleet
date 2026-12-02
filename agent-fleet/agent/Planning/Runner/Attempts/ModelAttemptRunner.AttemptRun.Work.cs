@@ -48,7 +48,7 @@ internal sealed partial class ModelAttemptRunner
             {
                 _store.SaveWorkerBaseline(_plan.Id, _step.Id, _attempt, machine, worker.BaselineHashes());
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            catch (Exception exception) when (FileErrors.IsExpected(exception))
             {
                 throw new InvalidOperationException("Worker workspace unavailable: could not save the staged file baseline for restart recovery.", exception);
             }

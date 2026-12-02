@@ -35,7 +35,7 @@ internal sealed partial class FleetPlanStore
                 byte[] bytes = File.ReadAllBytes(path);
                 return Sha256Hex.Upper(bytes) == sha256 ? bytes : null;
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            catch (Exception exception) when (FileErrors.IsExpected(exception))
             {
                 return null;
             }

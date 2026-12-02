@@ -69,7 +69,7 @@ internal static partial class McpImport
                     UsesInputs(pair.Value),
                     current.McpServerMap.Values.Any(existing => SameServer(existing, pair.Value)))).ToList(), null));
             }
-            catch (Exception exception) when (exception is JsonException or IOException or UnauthorizedAccessException)
+            catch (Exception exception) when (FileErrors.IsExpectedOrJson(exception))
             {
                 sources.Add(new McpImportSource(app, path, [], $"Could not read it: {exception.Message}"));
             }

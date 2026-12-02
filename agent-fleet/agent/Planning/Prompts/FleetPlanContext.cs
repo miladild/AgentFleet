@@ -47,7 +47,7 @@ internal static partial class FleetPlanContext
                     }
                 }
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            catch (Exception exception) when (FileErrors.IsExpected(exception))
             {
                 // A folder that cannot be read simply is not part of the snapshot.
             }

@@ -35,7 +35,7 @@ internal static partial class ProjectTools
                 Directory.Move(from, to);
             }
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (FileErrors.IsExpected(exception))
         {
             return $"Error: could not move {from}: {exception.Message}";
         }
@@ -68,7 +68,7 @@ internal static partial class ProjectTools
                 return $"Deleted the empty folder {target}.";
             }
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (FileErrors.IsExpected(exception))
         {
             return $"Error: could not delete {target}: {exception.Message}";
         }

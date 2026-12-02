@@ -64,7 +64,7 @@ internal static class StepBaselinePaths
             full = candidate;
             return true;
         }
-        catch (Exception exception) when (exception is ArgumentException or IOException or NotSupportedException or UnauthorizedAccessException)
+        catch (Exception exception) when (FileErrors.IsExpectedOrArgument(exception))
         {
             return false;
         }

@@ -41,7 +41,7 @@ internal static class ProjectFingerprint
                 lines.Add($"{relative.Length}:{relative}|{info.Length}|{info.LastWriteTimeUtc.Ticks}");
             }
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (FileErrors.IsExpected(exception))
         {
             return null;
         }

@@ -23,7 +23,7 @@ internal sealed partial class TestRulingCoordinator
             {
                 original = File.ReadAllBytes(full);
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            catch (Exception exception) when (FileErrors.IsExpected(exception))
             {
                 return ([], new RulingStop("Unavailable", $"{why} The test {file.Path} could not be read again ({exception.Message}), so nothing changed."));
             }
@@ -107,7 +107,7 @@ internal sealed partial class TestRulingCoordinator
 
             return null;
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (FileErrors.IsExpected(exception))
         {
             RestoreOriginals(written);
             return exception.Message;

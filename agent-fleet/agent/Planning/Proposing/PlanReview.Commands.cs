@@ -69,7 +69,7 @@ internal static partial class PlanReview
                    (!hasTests || HasPackageScript(command, "test", root)) &&
                    (!hasTypecheck || HasPackageScript(command, "typecheck", root));
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        catch (Exception exception) when (FileErrors.IsExpectedOrJson(exception))
         {
             return false;
         }
@@ -200,7 +200,7 @@ internal static partial class PlanReview
                 ? body.GetString()
                 : null;
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        catch (Exception exception) when (FileErrors.IsExpectedOrJson(exception))
         {
             return null;
         }

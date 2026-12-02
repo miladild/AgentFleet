@@ -25,7 +25,7 @@ internal static class JsonFile
         {
             return File.Exists(path) ? JsonSerializer.Deserialize<T>(File.ReadAllText(path), options) : default;
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception exception) when (FileErrors.IsExpectedOrJson(exception))
         {
             logger.LogWarning(exception, "Could not read {What}.", what);
             return default;

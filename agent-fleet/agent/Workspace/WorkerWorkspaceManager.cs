@@ -81,7 +81,7 @@ internal sealed class WorkerWorkspaceManager(FleetOptions fleet, ILogger logger,
                 JsonFile.Write(path, new Dictionary<string, string>(hashes, StringComparer.OrdinalIgnoreCase), null);
             }
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        catch (Exception exception) when (FileErrors.IsExpectedOrArgument(exception))
         {
             logger.LogWarning(exception, "Could not save the last sync record of plan {PlanId} on worker {Machine}; it is kept in memory only.", planId, machine);
         }

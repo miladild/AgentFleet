@@ -46,7 +46,7 @@ internal static class AtomicFile
                 File.Move(temporary, path, overwrite: true);
                 return;
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException && attempt <= write.Retries)
+            catch (Exception exception) when (FileErrors.IsExpected(exception) && attempt <= write.Retries)
             {
                 Thread.Sleep(200 * attempt);
             }

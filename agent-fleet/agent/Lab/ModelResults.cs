@@ -115,7 +115,7 @@ internal sealed class ModelRegressionNotifier
                 JsonFile.Write(_statePath, _sent.Order(StringComparer.Ordinal), JsonOptions);
                 return true;
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            catch (Exception exception) when (FileErrors.IsExpected(exception))
             {
                 _sent.Remove(key);
                 _logger.LogWarning(exception, "Could not record the weekly model-results notice.");

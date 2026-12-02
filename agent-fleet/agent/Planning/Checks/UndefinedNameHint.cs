@@ -58,7 +58,7 @@ internal static partial class UndefinedNameHint
 
                 lines = File.ReadAllLines(full);
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            catch (Exception exception) when (FileErrors.IsExpected(exception))
             {
                 continue;
             }
@@ -114,7 +114,7 @@ internal static partial class UndefinedNameHint
         {
             return new DirectoryInfo(folder).GetFileSystemInfos();
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (FileErrors.IsExpected(exception))
         {
             return [];
         }

@@ -83,7 +83,7 @@ internal sealed class IndependentReviewers(PlanRunnerServices services)
         {
             content = File.ReadAllText(full);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (FileErrors.IsExpected(exception))
         {
             return null;
         }

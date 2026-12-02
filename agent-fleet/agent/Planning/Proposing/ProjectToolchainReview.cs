@@ -150,7 +150,7 @@ internal static class ProjectToolchainReview
                 ? version.GetString()
                 : null;
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception exception) when (FileErrors.IsExpectedOrJson(exception))
         {
             return null;
         }
@@ -184,7 +184,7 @@ internal static class ProjectToolchainReview
                 pins.Add(pin);
             }
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception exception) when (FileErrors.IsExpectedOrJson(exception))
         {
             // package.json is optional for this check; explicit version files still apply.
         }
@@ -198,7 +198,7 @@ internal static class ProjectToolchainReview
         {
             return File.Exists(path) ? ParsePin(File.ReadAllText(path), Path.GetFileName(path)) : null;
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (FileErrors.IsExpected(exception))
         {
             return null;
         }
