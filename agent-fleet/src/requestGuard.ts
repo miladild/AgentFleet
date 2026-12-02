@@ -18,6 +18,10 @@ type GuardRequest = {
 
 type GuardVerdict = "allowed" | "refused";
 
+/**
+ * Decides whether the web UI answers a request. A request is refused when its Host is not this machine, or when a
+ * browser's Origin is not this machine either.
+ */
 export function decideRequest(request: GuardRequest): GuardVerdict {
   const names = parseAllowedNames(request.allowedHosts);
   if (!isAllowedHost(request.host, request.machineName, names)) {

@@ -22,10 +22,12 @@ async function forward(request: Request, path: string[] | undefined) {
   });
 }
 
+/** Passes the approval list request to the backend, so the page can show what is waiting for an answer. */
 export async function GET(request: Request, { params }: PathParams) {
   return forward(request, (await params).path);
 }
 
+/** Passes an approve or reject answer to the backend; only those two answer paths are forwarded. */
 export async function POST(request: Request, { params }: PathParams) {
   return forward(request, (await params).path);
 }

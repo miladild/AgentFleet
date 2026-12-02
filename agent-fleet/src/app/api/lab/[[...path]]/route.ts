@@ -17,14 +17,17 @@ async function forward(request: Request, path: string[] | undefined) {
   });
 }
 
+/** Proxies a lab read to the backend when its path is on the lab allow-list. */
 export async function GET(request: Request, { params }: PathParams) {
   return forward(request, (await params).path);
 }
 
+/** Proxies a lab delete, such as a stored benchmark result, to the backend when its path is on the lab allow-list. */
 export async function DELETE(request: Request, { params }: PathParams) {
   return forward(request, (await params).path);
 }
 
+/** Proxies a lab action, such as starting a fit or importing results, to the backend when its path is on the lab allow-list. */
 export async function POST(request: Request, { params }: PathParams) {
   return forward(request, (await params).path);
 }

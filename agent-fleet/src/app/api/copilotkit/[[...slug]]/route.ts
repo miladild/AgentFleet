@@ -68,9 +68,16 @@ async function repackImageAttachments(request: Request): Promise<Request> {
   return rebuild(changed ? JSON.stringify(body) : bodyText);
 }
 
+/** Hands a GET to the CopilotKit runtime endpoint unchanged. */
 export const GET = rawHandler;
+
+/** Hands a chat request to the CopilotKit runtime, after its image attachments are repacked as text the backend reads. */
 export async function POST(request: Request) {
   return rawHandler(await repackImageAttachments(request));
 }
+
+/** Hands a PATCH to the CopilotKit runtime endpoint unchanged. */
 export const PATCH = rawHandler;
+
+/** Hands a DELETE to the CopilotKit runtime endpoint unchanged. */
 export const DELETE = rawHandler;

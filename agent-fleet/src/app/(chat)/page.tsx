@@ -11,6 +11,7 @@ import { LogPanel } from "@/components/chatPage/LogPanel";
 import { FleetModeToggle, PlanModeToggle } from "@/components/chatPage/FleetToggles";
 import { StatusPanel } from "@/components/chatPage/StatusPanel";
 
+/** The chat page: the chat, its panels and toggles, and the fleet sidebar, laid out on one screen. */
 export default function AgentFleetPage() {
   return (
     <main className="h-screen flex items-center justify-center bg-neutral-950 text-neutral-100 relative">

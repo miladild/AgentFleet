@@ -16,6 +16,10 @@ const STEPS = [
 
 const ACTIONS = ["read_file", "edit_file", "run_command", "search_files", "write_file", "read_file", "run_command"];
 
+/**
+ * The demo plan and its events for one poll: the loop's state at the current second, with only the events after the
+ * given id. The live view reads it in place of a real plan.
+ */
 export function demoPayload(after: number) {
   const nowSec = Math.floor(Date.now() / 1000);
   const cycleStart = nowSec - (nowSec % CYCLE);

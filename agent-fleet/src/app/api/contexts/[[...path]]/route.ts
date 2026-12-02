@@ -18,10 +18,12 @@ async function forward(request: Request, path: string[] | undefined, method: "GE
   });
 }
 
+/** Passes a read of the durable record to the backend; a path outside the allow-list gets a 404 instead. */
 export async function GET(request: Request, { params }: PathParams) {
   return forward(request, (await params).path, "GET");
 }
 
+/** Passes an action on the durable record, such as a cleanup or a feedback mark, to the backend under the same allow-list. */
 export async function POST(request: Request, { params }: PathParams) {
   return forward(request, (await params).path, "POST");
 }

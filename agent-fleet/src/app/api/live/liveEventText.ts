@@ -123,7 +123,7 @@ export function projectRoot(events: RecordEvent[]): string | null {
   return common.length > 1 ? common.join("/") : null;
 }
 
-/** The latest turn of a conversation: what was asked, whether the strongest machine is planning, and how it ended. */
+/** One conversation turn as planningTurn summarizes it. */
 type PlanningTurn = {
   startId: number;
   startedAt: string;
@@ -136,7 +136,7 @@ type PlanningTurn = {
   answer: string | null;
 };
 
-// The kinds that say how a turn is going, without the tool results (a read_file result holds the whole file).
+/** The record kinds that say how a turn is going, without the tool results (a read_file result holds the whole file). */
 export const TURN_KINDS = "run-input,message,message-updated,route,assistant-output,plan-transition";
 
 function messageText(message: unknown): string | null {
@@ -152,6 +152,10 @@ function messageText(message: unknown): string | null {
   return request ? clip(request, 400) : null;
 }
 
+/**
+ * Reads the latest turn of a conversation from its record events: what was asked, whether the strongest machine is
+ * planning, and how the turn ended. Null when the record holds no turn.
+ */
 export function planningTurn(events: RecordEvent[]): PlanningTurn | null {
   let start = -1;
   for (let index = events.length - 1; index >= 0; index--) {

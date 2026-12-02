@@ -2,6 +2,7 @@ import { backendRequest, backendUnreachable, relayPassThrough } from "../../../.
 
 type Context = { params: Promise<{ name: string }> };
 
+/** Proxies a change to one machine's context setting to the backend, after checking the machine name is well formed. */
 export async function PATCH(request: Request, { params }: Context) {
   const { name } = await params;
   if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(name)) return new Response("Not found", { status: 404 });
