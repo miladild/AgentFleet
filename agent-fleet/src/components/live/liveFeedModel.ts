@@ -12,6 +12,7 @@ export type { LiveNode };
 /** The statuses of a plan that is still moving (see the wire module). */
 export { LIVE_STATUSES } from "@/wire/plan";
 
+/** A plan as the live view holds it: the plan plus when it was created and approved, where the backend sends that. */
 export type LivePlan = Plan & { approvedUtc?: string | null; createdUtc?: string | null };
 
 /** A line of the log: an event of the plan's record or of its run log, in one shape. */
@@ -25,6 +26,7 @@ export type LogLine = {
   tone: "info" | "good" | "bad" | "warn" | "dim" | "accent";
 };
 
+/** What the live view knows about one step's activity: where it runs, its last action, and how many tool calls and repair rounds it has had. */
 export type StepActivity = {
   node: string | null;
   workspaceNode: string | null;
@@ -54,6 +56,7 @@ const CLASS_WORDS: Record<string, string> = {
   Unknown: "unknown failure",
 };
 
+/** The most events the live feed keeps when it merges new ones; the oldest beyond this are dropped. */
 export const MAX_EVENTS = 800;
 
 const RUN_TONE: Record<string, LogLine["tone"]> = {

@@ -1,6 +1,7 @@
 import type { LiveEvent, LiveNode, LogLine } from "./liveFeedModel";
 import type { Turn } from "./usePlanningFeed";
 
+/** What the planning page shows about the current turn: whether it is working, which machine runs the model that writes the plan, and how far it has got. */
 export type PlanningSummary = {
   working: boolean;
   started: number | null;
@@ -22,7 +23,7 @@ function toneOf(event: LiveEvent): LogLine["tone"] {
   return "info";
 }
 
-/** Tool calls and results carry no machine in the record: they are the planner's, the machine of the latest route event. */
+/** Tool calls and results carry no machine in the record: they belong to the machine of the latest route event, which runs the model that writes the plan. */
 export function planningLogLines(events: LiveEvent[]): LogLine[] {
   let planner: string | null = null;
   return events.map((event) => {

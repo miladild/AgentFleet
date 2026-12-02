@@ -2,14 +2,19 @@ import { type PlanStep } from "../plan/PlanCard";
 
 // ---------- layout of the pipeline ----------
 
+/** The steps that run side by side in one stage of the pipeline. */
 export type Stage = PlanStep[];
 
+/** A step with its top-left corner on the pipeline canvas and the index of the stage it sits in. */
 export type Placed = { step: PlanStep; x: number; y: number; stage: number };
 
+/** A drawn link between two placed steps, with the SVG path data of its curve. */
 export type Edge = { from: Placed; to: Placed; d: string };
 
+/** Width of one step card on the pipeline canvas. */
 export const NODE_W = 236;
 
+/** Height of one step card on the pipeline canvas. */
 export const NODE_H = 108;
 
 const GAP_MAIN = 66;
@@ -81,6 +86,10 @@ export function drawnDependencies(steps: PlanStep[]): Array<[number, number]> | 
   return pairs;
 }
 
+/**
+ * Places the stages as columns (or rows when vertical) and works out the links between them. With no explicit pairs,
+ * every step is linked to every step of the next stage; with pairs, only the listed step ids are linked.
+ */
 export function layout(stages: Stage[], vertical: boolean, pairs: Array<[number, number]> | null) {
   const along = vertical ? NODE_H : NODE_W;
   const across = vertical ? NODE_W : NODE_H;

@@ -11,6 +11,7 @@ import { useFitStart } from "./useFitStart";
 import { useFitWork } from "./useFitWork";
 import { formatFitWorkLine } from "./workPresentation";
 
+/** The context-size check for one machine's model: its summary, the Measure button, and the measurement panel when it is open. */
 export function FitProbe({
   node,
   version,

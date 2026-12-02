@@ -4,6 +4,7 @@ import { getResponse } from "../shared/apiClient";
 import { startChainedPolling } from "../shared/pollingLoop";
 import { mergeEvents, nextAfter } from "./liveFeedModel";
 
+/** One request to the planning model, from its start to its end, with the plan it produced if it produced one. */
 export type Turn = {
   startId: number;
   startedAt: string;

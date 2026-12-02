@@ -3,6 +3,7 @@ import type { Edge, Stage } from "./pipelineLayout";
 import type { StepActivity } from "./useLiveFeed";
 import type { Why } from "./why";
 
+/** Whether the user skipped the step by hand: it counts as done with nothing checked, and its note says so. */
 export function isSkippedStep(step: PlanStep): boolean {
   return step.status === "done" && Boolean(step.note?.startsWith("Skipped by the user"));
 }

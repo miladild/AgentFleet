@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { PlanStep } from "../plan/PlanCard";
 
+/** The one-off flash a step shows after a status change: a burst when it finished, a glitch when it failed or parked. */
 export type StepFlash = "burst" | "glitch";
 
 const FLASH_MS = 1200;

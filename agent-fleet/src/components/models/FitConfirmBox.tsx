@@ -1,3 +1,4 @@
+/** Asks before a context measurement starts on this computer, since loading the model takes minutes and can slow other apps. */
 export function FitConfirmBox({
   model,
   starting,

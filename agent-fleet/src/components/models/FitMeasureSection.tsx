@@ -4,6 +4,7 @@ import { FitJobProgressBlock } from "./FitJobProgressBlock";
 import { FitRecommendation } from "./FitRecommendation";
 import type { FitSave } from "./useFitSave";
 
+/** The panel that shows a context measurement: its progress while a job runs, and the recommendation once a result exists. */
 export function FitMeasureSection({
   job,
   latest,

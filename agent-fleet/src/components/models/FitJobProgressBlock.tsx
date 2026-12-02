@@ -1,6 +1,7 @@
 import { fitResultStatus, formatFitSize } from "./fitPresentation";
 import { CONTEXTS, type FitJob } from "./fitProbeModel";
 
+/** The progress of a measurement job: its size count, a bar, a line per tested size, and a cancel button while it runs. */
 export function FitJobProgressBlock({
   job,
   progress,

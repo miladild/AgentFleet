@@ -1,8 +1,10 @@
 import type { LiveEvent } from "./useLiveFeed";
 
-// ---------- what the planner looked at ----------
+// ---------- what the model that writes the plan looked at ----------
 
+/** What a tool call looked at: a file, a folder, a search, the web, a blocked call, a decision, or another tool. */
 export type TargetKind = "file" | "folder" | "search" | "web" | "blocked" | "decision" | "tool";
+/** One thing the planning model looked at, counted across its calls and given a place on the scan map. */
 export type Target = { key: string; kind: TargetKind; label: string; full: string; count: number; lastId: number; slot: number };
 
 function kindOf(tool: string): TargetKind {
@@ -25,16 +27,24 @@ function labelOf(kind: TargetKind, target: string): string {
   return target.length > 22 ? `${target.slice(0, 21)}…` : target;
 }
 
-// Orbits around the planner: six places on the inner one, ten, then fourteen. A target keeps its place.
+/** Width of the scan map's drawing area. */
 export const W = 1000;
+/** Height of the scan map's drawing area. */
 export const H = 560;
+/** Horizontal centre of the scan map, where the model that writes the plan is drawn. */
 export const CX = W / 2;
+/** Vertical centre of the scan map, where the model that writes the plan is drawn. */
 export const CY = H / 2;
+/**
+ * The three orbits around the centre: six places on the inner one, ten on the next and fourteen on the outer. Each ring
+ * has its radii and the angle its first place starts at.
+ */
 export const RINGS = [
   { rx: 210, ry: 108, count: 6, offset: 0 },
   { rx: 330, ry: 176, count: 10, offset: Math.PI / 10 },
   { rx: 420, ry: 236, count: 14, offset: 0 },
 ];
+/** Every place on the rings as a point on the map, inner ring first; a target keeps the place it was given. */
 export const SLOTS = RINGS.flatMap((ring) =>
   Array.from({ length: ring.count }, (_, index) => {
     const angle = ring.offset + (index / ring.count) * Math.PI * 2 - Math.PI / 2;
@@ -43,6 +53,10 @@ export const SLOTS = RINGS.flatMap((ring) =>
 );
 
 
+/**
+ * Groups the tool calls of a feed by what they looked at and counts them. Returns one target per place on the map (the
+ * newest holder of a place wins once there are more targets than places) and the number of distinct targets.
+ */
 export function targetsOf(events: LiveEvent[]): { targets: Target[]; total: number } {
   const byKey = new Map<string, Target>();
   let order = 0;
