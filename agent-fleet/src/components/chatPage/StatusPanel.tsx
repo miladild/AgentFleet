@@ -23,6 +23,7 @@ function StatusDot({ ready }: { ready: boolean }) {
   );
 }
 
+/** The start panel: the setup banner, project folder and sessions, then the node status and recent activity, polled every 4 seconds. */
 export function StatusPanel() {
   const [status, setStatus] = useState<FleetStatus | null>(null);
 

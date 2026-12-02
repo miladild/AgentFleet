@@ -7,6 +7,7 @@ import { SessionRow } from "./SessionRow";
 import { useChatSession } from "./useChatSession";
 import { useLivePlans } from "./useLivePlans";
 
+/** The sessions list in the sidebar: a search box, a new-chat button, and open and delete for each saved session. */
 export function SessionPanel() {
   const { agent, isReady } = useAgent({ updates: [UseAgentUpdate.OnMessagesChanged] });
   const [search, setSearch] = useState("");

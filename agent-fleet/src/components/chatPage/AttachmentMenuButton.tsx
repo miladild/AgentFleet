@@ -12,6 +12,7 @@ type AttachmentMenuButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   onAddFile?: () => void;
 };
 
+/** The plus button that opens the chat's attachment and tools menu; it is disabled when there is nothing to show. */
 export function AttachmentMenuButton({
   className,
   toolsMenu,

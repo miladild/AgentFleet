@@ -20,6 +20,7 @@ function SessionLiveLink({ plan }: { plan: PlanLink }) {
   );
 }
 
+/** One saved session in the list. It shows a live link when the session has a plan, and a delete button on hover. */
 export function SessionRow({
   session,
   active,

@@ -17,6 +17,7 @@ function read(): string {
 
 let current: string | null = null;
 
+/** Sets the project folder (trimmed), saves it in this browser if storage allows, and tells the components that read it. */
 export function setProjectFolder(folder: string) {
   current = folder.trim();
   try {
@@ -38,6 +39,7 @@ function snapshot(): string {
   return current;
 }
 
+/** The current project folder as React state. The server has no browser storage, so it renders an empty folder. */
 export function useProjectFolder(): string {
   return useSyncExternalStore(subscribe, snapshot, () => "");
 }

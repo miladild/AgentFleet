@@ -72,6 +72,7 @@ function renderMarkdown(markdown: string) {
   });
 }
 
+/** The "?" button and the panel it opens with the usage guide; the guide is fetched the first time the panel opens. */
 export function HelpPanel() {
   const [open, setOpen] = useState(false);
   const [guide, setGuide] = useState<string | null>(null);

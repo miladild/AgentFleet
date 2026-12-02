@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { getResponse, sendJson } from "../shared/apiClient";
 
+/** The hub routing modes: "conservative" (day) keeps ordinary chat off the hub, "aggressive" (night) routes it there too. */
 export type FleetMode = "conservative" | "aggressive";
 
+/** Button that flips the fleet between the two modes. It reads the mode from the backend and writes the change back, so it shows what the fleet is doing. */
 export function FleetModeToggle() {
   const [mode, setMode] = useState<FleetMode | null>(null);
   const [pending, setPending] = useState(false);
@@ -50,6 +52,7 @@ export function FleetModeToggle() {
   );
 }
 
+/** Button that turns plan mode on or off. When it is on, the agent proposes a plan and waits for a CONFIRM reply before it writes files or runs code. */
 export function PlanModeToggle() {
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [pending, setPending] = useState(false);

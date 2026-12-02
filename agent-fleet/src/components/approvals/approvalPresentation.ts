@@ -4,10 +4,13 @@ import { isRecord } from "../shared/guards.ts";
 /** A chat tool call that waits for the user's answer (see the wire module). */
 export type { PendingApproval };
 
+/** How much the chat asks before a tool runs: never ("off"), before risky tools ("risky"), or before every non-read-only tool ("all"). */
 export type ApprovalLevel = "off" | "risky" | "all";
 
+/** The approval settings used when the saved configuration has none: ask before risky tools, with a 240-second answer window. */
 export const DEFAULT_APPROVAL_CONFIG = { mode: "risky" as ApprovalLevel, enabled: true, timeoutSeconds: 240 };
 
+/** The sentence the settings show under each approval level, so the user sees what the choice means. */
 export const APPROVAL_LEVEL_TEXT: Record<ApprovalLevel, string> = {
   off: "Chat tools run without asking.",
   risky: "Ask before shell commands, Git commands and HTTP requests.",

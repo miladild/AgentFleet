@@ -1,14 +1,17 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
 
+/** Node.js runtime, because the check starts a child process, which the edge runtime cannot do. */
 export const runtime = "nodejs";
 
 const MAX_CODE_LENGTH = 20000;
 const TIMEOUT_MS = 25000;
 
-// Called by the backend when the model proposes a plan with a diagram, so a syntax error
-// is caught inside the tool loop and the model can fix it, instead of the user finding a
-// broken picture later. Runs the check in a child process (see scripts/validate-mermaid.mjs).
+/**
+ * Checks a Mermaid diagram in a child process and reports whether it parses. The backend calls this when the model
+ * proposes a diagram, so a syntax error is caught inside the tool loop and the model can fix it, instead of the user
+ * finding a broken picture later. Answers 400 for a missing or oversized code string and 504 past the time limit.
+ */
 export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   const code = body?.code;

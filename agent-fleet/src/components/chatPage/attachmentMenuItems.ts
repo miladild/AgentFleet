@@ -1,5 +1,6 @@
 import type { ToolsMenuItem } from "@copilotkit/react-core/v2";
 
+/** One entry of the attachment menu: a label and the action it runs when chosen, if it has one. */
 export type FlatMenuItem = {
   label: string;
   action?: () => void;

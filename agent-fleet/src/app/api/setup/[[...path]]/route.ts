@@ -17,14 +17,17 @@ async function forward(request: Request, path: string[] | undefined, method: "GE
   });
 }
 
+/** Proxies a setup GET to the backend when its path is on the setup allow-list; any other path gets a 404. */
 export async function GET(request: Request, { params }: PathParams) {
   return forward(request, (await params).path, "GET");
 }
 
+/** Proxies a setup POST to the backend when its path is on the setup allow-list; any other path gets a 404. */
 export async function POST(request: Request, { params }: PathParams) {
   return forward(request, (await params).path, "POST");
 }
 
+/** Proxies a setup PUT to the backend when its path is on the setup allow-list; any other path gets a 404. */
 export async function PUT(request: Request, { params }: PathParams) {
   return forward(request, (await params).path, "PUT");
 }

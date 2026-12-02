@@ -17,10 +17,12 @@ async function forward(request: Request, path: string[] | undefined, method: "GE
   });
 }
 
+/** Proxies a tools GET to the backend when its path is one of the tool endpoints; any other path gets a 404. */
 export async function GET(request: Request, { params }: PathParams) {
   return forward(request, (await params).path, "GET");
 }
 
+/** Proxies a tools POST to the backend when its path is one of the tool endpoints; any other path gets a 404. */
 export async function POST(request: Request, { params }: PathParams) {
   return forward(request, (await params).path, "POST");
 }

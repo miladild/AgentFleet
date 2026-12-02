@@ -4,6 +4,7 @@ import { usePolling } from "@/components/shared/usePolling";
 
 type LogTail = { file: string | null; lines: string[] };
 
+/** The Logs button and the panel that shows the tail of the backend's request log, refreshed every 3 seconds while it is open. */
 export function LogPanel() {
   const [open, setOpen] = useState(false);
   const [tail, setTail] = useState<LogTail | null>(null);

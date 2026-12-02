@@ -8,10 +8,10 @@ import { useChainedPolling } from "../shared/usePolling";
 
 const POLL_MS = 2000;
 const TICK_MS = 1000;
-// A request that never returns would stop every later poll, or leave an answer hidden with no message, so each gives up.
+/** How long one approvals request may take. A request that never returns would stop every later poll, or leave an answer hidden with no message. */
 export const REQUEST_TIMEOUT_MS = 10000;
 
-// A waiting request as this page holds it: when it runs out on this browser's clock, so the countdown can run between polls.
+/** A waiting request with the time it runs out on this browser's clock, so the countdown keeps running between polls. */
 export type Shown = PendingApproval & { dueAtMs: number };
 
 /**
