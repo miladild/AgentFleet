@@ -13,10 +13,12 @@ interface RoundCalls {
   toolCalls: Map<string, ToolCallState>;
 }
 
-// Reads one round's server-sent events until the reply ends, and writes its text, tool progress and plan proposals to the
-// chat as they come. Returns the VS Code tool calls the fleet asked for, or null when the reply stopped in the chat (a run
-// error, a cancellation or a failed stream): the turn then stops. The approval watch of the round stops and the reader is
-// released however the read ends.
+/**
+ * Reads one round's server-sent events until the reply ends, and writes its text, tool progress and plan proposals to the
+ * chat as they come. Returns the VS Code tool calls the fleet asked for, or null when the reply stopped in the chat (a run
+ * error, a cancellation or a failed stream): the turn then stops. The approval watch of the round stops and the reader is
+ * released however the read ends.
+ */
 export async function readRound(run: TurnRun, body: ReplyBody, stopApprovals: () => void): Promise<ToolCallState[] | null> {
   const calls: RoundCalls = { pendingClientToolCalls: [], toolCalls: new Map<string, ToolCallState>() };
   try {

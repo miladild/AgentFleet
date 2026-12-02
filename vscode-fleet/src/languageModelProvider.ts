@@ -14,6 +14,7 @@ import { fleetRunRequest } from "./aguiRequest";
 // tool calls come back as VS Code's own response parts (see languageModelReply.ts). Tools that VS Code runs are handed
 // back to it to run.
 
+/** Re-exported for the callers that build the tool list of a request (see aguiRequest.ts). */
 export { toAGUITool } from "./aguiRequest";
 
 const fleetChatModel: vscode.LanguageModelChatInformation = {
@@ -123,6 +124,10 @@ async function postChatRequest(
   return response.body;
 }
 
+/**
+ * The "Fleet Router" chat model that VS Code lists under the language models. Its requests go to the fleet backend, and
+ * the backend's answer is shown as the model's answer.
+ */
 export class FleetLanguageModelProvider implements vscode.LanguageModelChatProvider {
   provideLanguageModelChatInformation(): vscode.ProviderResult<vscode.LanguageModelChatInformation[]> {
     return [fleetChatModel];

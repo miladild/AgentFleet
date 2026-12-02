@@ -1,6 +1,8 @@
-// How a VS Code chat joins a fleet conversation. Kept free of the vscode module so it can be tested with
-// plain Node (see test/fleetLink.test.js). The topics live in pickerRouting.ts, chatText.ts and webUi.ts; this file
-// re-exports them so existing imports keep working.
+/**
+ * How a VS Code chat joins a fleet conversation. Kept free of the vscode module so it can be tested with plain Node
+ * (see test/fleetLink.test.js). The topics live in pickerRouting.ts, chatText.ts and webUi.ts; this file re-exports
+ * them so existing imports keep working.
+ */
 export * from "./pickerRouting";
 export * from "./chatText";
 export * from "./webUi";

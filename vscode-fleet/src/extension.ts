@@ -7,6 +7,10 @@ import { refusalMessage } from "./planRefusal";
 import { PlanStatusTool, RunPlanTool } from "./planTools";
 import { followPlan, resumePlanWatches, watchPlanLive } from "./planWatch";
 
+/**
+ * Called by VS Code when the extension starts: registers the chat participant, the language model provider, the two plan
+ * tools and the plan commands, and resumes the saved plan watches.
+ */
 export function activate(context: vscode.ExtensionContext) {
   resumePlanWatches(context.globalState);
   context.subscriptions.push(vscode.lm.registerLanguageModelChatProvider("agent-fleet", new FleetLanguageModelProvider()));
@@ -64,4 +68,5 @@ async function showRefusal(res: Response, fallback: string): Promise<void> {
   void vscode.window.showErrorMessage(refusalMessage(body, fallback));
 }
 
+/** Called by VS Code when the extension stops. Nothing needs cleaning up: the subscriptions are disposed by VS Code. */
 export function deactivate() {}

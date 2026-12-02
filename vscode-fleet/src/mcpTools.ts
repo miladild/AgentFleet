@@ -9,7 +9,10 @@ interface FleetMcpTool {
   inputSchema: unknown;
 }
 
-// The backend's fleet tool list. A row that is not a complete tool is skipped.
+/**
+ * The MCP tools the fleet backend reports, keeping only the entries with the fields a tool needs. Returns an empty list
+ * when the backend does not answer or its list is not in the expected shape, so the turn still runs without them.
+ */
 export async function loadFleetMcpTools(): Promise<FleetMcpTool[]> {
   try {
     const response = await backendJson(fleetToolsUrl());
@@ -30,9 +33,11 @@ function toolFingerprint(description: string, inputSchema: unknown): string | nu
   return `${normalizedDescription}\u0000${canonicalJson(inputSchema)}`;
 }
 
-// Compare the full description and normalized input schema, and only suppress an
-// unambiguous one-to-one match. Similar descriptions alone are not enough to hide
-// a tool from the model.
+/**
+ * The names of the VS Code client tools that duplicate a fleet MCP tool, so they can be left out of the request. Compares
+ * the full description and normalized input schema, and only suppresses an unambiguous one-to-one match. Similar
+ * descriptions alone are not enough to hide a tool from the model.
+ */
 export function duplicateFleetMcpToolNames(
   clientTools: readonly vscode.LanguageModelToolInformation[],
   fleetTools: readonly FleetMcpTool[],

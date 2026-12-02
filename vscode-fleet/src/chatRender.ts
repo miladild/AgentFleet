@@ -32,6 +32,10 @@ function toolArgumentSummary(argsText: string): string {
   }
 }
 
+/**
+ * Writes one tool call and its result into the chat as a fenced block, shortened to fit. A missing result is shown as
+ * a line saying the tool returned no text.
+ */
 export function showToolResult(stream: vscode.ChatResponseStream, name: string, argsText: string, result: unknown): void {
   const text = toolResultText(result).trim();
   const visible = clip(text || "The tool returned no text.", 1800);
@@ -42,8 +46,10 @@ export function showToolResult(stream: vscode.ChatResponseStream, name: string, 
   );
 }
 
-// Shows a proposed plan as markdown with approve and reject buttons. Without this, VS Code only
-// ever saw the model's two-sentence summary of the plan, not the plan.
+/**
+ * Shows a proposed plan as markdown with approve and reject buttons. The plan itself goes into the chat, not only the
+ * model's short summary of it.
+ */
 export function showPlanProposal(stream: vscode.ChatResponseStream, resultText: string): void {
   const id = PLAN_MARKER.exec(resultText)?.[1];
   if (!id) return; // the plan was not saved (for example a diagram error): the model will retry

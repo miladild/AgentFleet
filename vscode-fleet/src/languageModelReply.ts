@@ -8,7 +8,7 @@ import { type ToolCallState, toolResultText } from "./text";
 // Turns the fleet's streamed reply into the parts VS Code shows for a Fleet Router response: text, and the tool calls that
 // VS Code runs (handed back to it, once each, when complete).
 
-// What one reply adds up to: where its parts go, which tools VS Code runs, and the tool calls seen so far.
+/** What one reply adds up to: where its parts go, which tools VS Code runs, and the tool calls seen so far. */
 export interface ReplyState {
   progress: vscode.Progress<vscode.LanguageModelResponsePart>;
   clientToolNames: ReadonlySet<string>;
@@ -100,7 +100,7 @@ function flushAllToolCalls(state: ReplyState): void {
   for (const call of state.calls.values()) flushLanguageModelToolCall(state, call);
 }
 
-// Reads the reply until it ends. Returns false when the request was cancelled first.
+/** Reads the reply until it ends. Returns false when the request was cancelled first. */
 export async function streamReply(body: ReplyBody, token: vscode.CancellationToken, state: ReplyState): Promise<boolean> {
   const result = await readSseLines(
     body,

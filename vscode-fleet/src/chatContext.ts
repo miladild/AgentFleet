@@ -10,6 +10,7 @@ export type FleetMessage = WireMessage & {
   content: string;
 };
 
+/** The text of a chat response turn: the markdown and text parts joined in order, without the other kinds of part. */
 export function responseText(turn: vscode.ChatResponseTurn): string {
   return turn.response
     .map((part) => {
@@ -25,8 +26,11 @@ export function responseText(turn: vscode.ChatResponseTurn): string {
     .join("");
 }
 
-// chatContext.history holds only @fleet's own earlier turns: VS Code leaves out the turns with other participants
-// (checked in VS Code 1.138: only the default agent sees the whole chat). readWholeChat fetches the rest.
+/**
+ * The chat's earlier turns as backend messages. chatContext.history holds only @fleet's own earlier turns: VS Code
+ * leaves out the turns with other participants (checked in VS Code 1.138: only the default agent sees the whole chat).
+ * readWholeChat fetches the rest.
+ */
 export function buildHistory(history: readonly (vscode.ChatRequestTurn | vscode.ChatResponseTurn)[]): FleetMessage[] {
   const messages: FleetMessage[] = [];
 
@@ -44,10 +48,13 @@ export function buildHistory(history: readonly (vscode.ChatRequestTurn | vscode.
   return messages;
 }
 
-// The whole chat as text, including the turns with GitHub Copilot that VS Code does not give @fleet, so "@fleet run the
-// plan above" can see the plan. There is no API for it: the chat view's own "Copy All" command (the chat's context menu)
-// copies the chat that last had focus, which is the one this request came from. The clipboard is put back afterwards;
-// only text can be put back, so an image on the clipboard is lost. agentFleet.readWholeChat turns this off.
+/**
+ * The whole chat as text, including the turns with GitHub Copilot that VS Code does not give @fleet, so "@fleet run the
+ * plan above" can see the plan. There is no API for it: the chat view's own "Copy All" command (the chat's context menu)
+ * copies the chat that last had focus, which is the one this request came from. The clipboard is put back afterwards;
+ * only text can be put back, so an image on the clipboard is lost. agentFleet.readWholeChat turns this off.
+ * Returns null when the setting is off, the clipboard is unavailable, or the command does not answer.
+ */
 export async function readWholeChat(): Promise<string | null> {
   if (!vscode.workspace.getConfiguration("agentFleet").get<boolean>("readWholeChat", true)) return null;
   let saved: string;
@@ -79,12 +86,6 @@ export async function readWholeChat(): Promise<string | null> {
   }
 }
 
-// Reads the workspace's custom instructions file, if any, so @fleet's model gets the same
-// project-specific guidance Copilot itself would use - fleet never goes through Copilot's
-// own context-assembly pipeline, so this file would otherwise be invisible to it. Which
-// files count is the agentFleet.instructionFiles setting (default: Copilot's official
-// .github/copilot-instructions.md); the first one found wins. Re-read and re-sent on every
-// turn, since the backend is stateless and replays the full message list each time anyway.
 const MAX_INSTRUCTIONS_CHARS = 20000;
 
 function instructionFiles(): string[] {
@@ -98,6 +99,13 @@ function instructionFiles(): string[] {
   );
 }
 
+/**
+ * Reads the workspace's custom instructions file, if any, so @fleet's model gets the same project-specific guidance
+ * Copilot itself would use. Fleet never goes through Copilot's own context-assembly pipeline, so this file would
+ * otherwise be invisible to it. Which files count is the agentFleet.instructionFiles setting (default: Copilot's
+ * official .github/copilot-instructions.md); the first one found wins. Re-read and re-sent on every turn, since the
+ * backend is stateless and replays the full message list each time anyway.
+ */
 export async function loadCustomInstructions(): Promise<{ path: string; text: string } | null> {
   const folders = vscode.workspace.workspaceFolders;
   if (!folders || folders.length === 0) {
@@ -118,9 +126,6 @@ export async function loadCustomInstructions(): Promise<{ path: string; text: st
   return null;
 }
 
-// What the user attached to the chat message (files, selections, #file variables) and what is open in
-// the editor. Fleet never goes through Copilot's own context assembly, so without this the model would
-// know nothing of "this file" or the selected lines. Kept small: local models have short context.
 const MAX_CONTEXT_CHARS = 24000;
 
 const MAX_ITEM_CHARS = 12000;
@@ -138,6 +143,11 @@ async function readTextFile(uri: vscode.Uri): Promise<string | null> {
 // How a path is shown to the model: the full path when the backend is on this machine, else relative to the workspace.
 type PathLabel = (uri: vscode.Uri) => string;
 
+/**
+ * The text of what the user attached to the chat message (files, selections, #file variables) and what is open in the
+ * editor, or null when there is none. Fleet never goes through Copilot's own context assembly, so without this the model
+ * would know nothing of "this file" or the selected lines. Kept small: local models have short context.
+ */
 export async function buildEditorContext(request: vscode.ChatRequest): Promise<string | null> {
   const local = backendIsOnThisMachine();
   const label: PathLabel = (uri) => (local ? uri.fsPath : vscode.workspace.asRelativePath(uri));

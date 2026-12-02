@@ -19,10 +19,13 @@ import { showStatusInChat } from "./planStatusChat";
 // asks for, and saves the conversation so that a continued chat picks it up again. The steps of the handler are below in
 // order; the setup steps live in chatTurnSetup.ts and the tool rounds in chatToolRounds.ts.
 
-// Tools for Copilot (and any other chat model in VS Code): hand a finished plan to the fleet, and ask how it is going.
-// A plan written with a strong model then runs overnight on the user's own machines, each step checked by the fleet.
+/**
+ * The name of the language model tool that hands a finished plan to the fleet, for Copilot and any other chat model in
+ * VS Code. A plan written with a strong model then runs overnight on the user's own machines, each step checked by the fleet.
+ */
 export const RUN_PLAN_TOOL = "agentFleet_runPlan";
 
+/** The name of the language model tool that reports how a plan on the fleet is going. */
 export const PLAN_STATUS_TOOL = "agentFleet_planStatus";
 
 const OWN_TOOLS = new Set([RUN_PLAN_TOOL, PLAN_STATUS_TOOL]);
@@ -33,6 +36,7 @@ const BARE_PLAN_HELP =
   "each step on a machine that suits it and checked before the next starts. `@fleet /status` shows how it is going. " +
   "If you worked out a plan with Copilot earlier in this chat, `@fleet /plan` alone hands that plan to the fleet.";
 
+/** The handler of the @fleet chat participant: runs one turn of a fleet chat, or answers /status and /plan. */
 export const fleetChatHandler: vscode.ChatRequestHandler = async (request, chatContext, stream, token) => {
   // Step 1: the chat's durable context, handed back as the result metadata of every return below.
   const { contextId, continued } = chatIdentity(chatContext.history);

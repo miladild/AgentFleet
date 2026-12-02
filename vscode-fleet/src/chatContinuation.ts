@@ -19,6 +19,7 @@ let workspaceState: vscode.Memento | undefined;
 
 let statusItem: vscode.StatusBarItem | undefined;
 
+/** The conversation the chat's model picker is linked to, or undefined when no valid link is stored. */
 export function modelPickerLink(): { id: string; title: string } | undefined {
   const link = workspaceState?.get<{ id: string; title: string }>(LINK_KEY);
   return link && isContextId(link.id) ? link : undefined;
@@ -144,7 +145,7 @@ async function linkModelPicker(id: string, title: string): Promise<void> {
   );
 }
 
-// The chat's next request takes the conversation picked for the next new @fleet chat, once.
+/** Takes the conversation picked for the next new @fleet chat. It is returned once and then cleared, so later calls get undefined. */
 export function takePendingContinuation(): { id: string; title: string } | undefined {
   const pending = pendingContinuation;
   if (pending) {
@@ -154,7 +155,7 @@ export function takePendingContinuation(): { id: string; title: string } | undef
   return pending;
 }
 
-// Called once from activate(): the status bar item, the continue and unlink commands, and the first status refresh.
+/** Called once from activate(): sets up the status bar item, the continue and unlink commands, and the first status refresh. */
 export function registerChatContinuation(context: vscode.ExtensionContext): void {
   workspaceState = context.workspaceState;
   statusItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 90);

@@ -15,7 +15,7 @@ import { type ToolCallState, clip, randomId } from "./text";
 // round follows, so it is kept in the saved conversation and never reaches the fleet.
 const MAX_TOOL_ROUNDS = 6;
 
-// What one turn works with, from the request and the setup steps.
+/** What one turn works with, from the request and the setup steps. */
 export interface TurnRun {
   stream: vscode.ChatResponseStream;
   token: vscode.CancellationToken;
@@ -33,6 +33,12 @@ export interface TurnRun {
 // not saved. "finished": the fleet has answered, and the turn can be saved.
 type RoundsEnd = "stopped" | "finished";
 
+/**
+ * Runs the rounds of one turn. Each round streams the fleet's reply; when the fleet asks for VS Code tools, they are run
+ * and their results sent on in the next round. The loop ends at the first round that asks for no tools, or after
+ * MAX_TOOL_ROUNDS rounds. Returns "stopped" when the reply ended in the chat (a failed stream, a cancellation or a run
+ * error), otherwise "finished".
+ */
 export async function runToolRounds(run: TurnRun): Promise<RoundsEnd> {
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
     const runId = randomId();

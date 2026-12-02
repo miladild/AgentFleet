@@ -5,9 +5,10 @@ import type { PlanSummaryWire } from "./wire";
 
 export type { PlanStatus, PlanSummaryWire } from "./wire";
 
+/** Matches the marker line that propose_plan puts in its result; the first capture group is the plan id. */
 export const PLAN_MARKER = /\[plan:([0-9a-f]{32})\]/;
 
-// The plan's markdown from the result of propose_plan: from its heading on, without the marker line.
+/** The plan's markdown from the result of propose_plan: from its heading on, without the marker line. */
 export function planMarkdown(resultText: string): string {
   const start = resultText.indexOf("\n# ");
   return (start >= 0 ? resultText.slice(start + 1) : resultText).replace(PLAN_MARKER, "").trim();
@@ -36,6 +37,10 @@ export function unreachableMessage(error: unknown): string {
   return `Could not reach the fleet backend at ${backendBase()}: ${error}`;
 }
 
+/**
+ * Sends an approve, reject or stop action for a plan to the backend. Returns the response (the caller checks its status),
+ * or null after showing an error when the backend cannot be reached.
+ */
 export async function planAction(planId: string, action: "approve" | "reject" | "stop"): Promise<Response | null> {
   try {
     return await backendFetch(`${plansUrl()}/${planId}/${action}`, { method: "POST" }, LONG_TIMEOUT_MS);
@@ -45,7 +50,7 @@ export async function planAction(planId: string, action: "approve" | "reject" | 
   }
 }
 
-// The backend's plan list. Throws when the backend answers with an error or not with a list; a row that is not a plan is skipped.
+/** Fetches the backend's plan list. Throws when the backend answers with an error or not with a list; a row that is not a plan is skipped. */
 export async function fetchPlanList(): Promise<PlanSummaryWire[]> {
   const res = await backendJson(plansUrl());
   if (!res.ok) throw new Error(`Fleet backend returned HTTP ${res.status}.`);
@@ -64,7 +69,7 @@ function pickPlan(plans: PlanSummaryWire[]): PlanSummaryWire | undefined {
   })[0];
 }
 
-// The run report: how far the plan got, per-step attempts, the timeline and the files changed.
+/** Opens the run report of a plan in a document: how far the plan got, per-step attempts, the timeline and the files changed. */
 export async function showPlanStatus(planId: string): Promise<void> {
   try {
     const res = await backendFetch(`${plansUrl()}/${planId}/report`, {}, LONG_TIMEOUT_MS);
@@ -79,7 +84,10 @@ export async function showPlanStatus(planId: string): Promise<void> {
   }
 }
 
-// The run report of the plan that matters now (or of a given plan), as text.
+/**
+ * The run report of the plan that matters now (or of a given plan), as text, with the other plans that are still active.
+ * Without a usable report from the backend, the report is the plan's title and status.
+ */
 export async function planReport(planId?: string): Promise<{ plan?: PlanSummaryWire; report: string; others: PlanSummaryWire[] }> {
   const plans = await fetchPlanList();
   const plan = planId ? plans.find((candidate) => candidate.id === planId.trim()) : pickPlan(plans);

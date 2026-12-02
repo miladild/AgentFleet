@@ -2,9 +2,11 @@ import * as vscode from "vscode";
 import { approvalText,isHyphenatedGuid,watchApprovals } from "./approvalPrompts";
 import { approvalsUrl } from "./backend";
 
-// A tool call the backend holds for an answer (the chatApprovals setting) is answered here as well as in the web UI,
-// because a chat started from VS Code has no card there. Only this chat's calls are shown (see includeUnattributed).
-// The returned function ends the watch; the watch also ends by itself when the request is cancelled.
+/**
+ * Watches for tool calls the backend holds for an answer (the chatApprovals setting) and answers them here as well as in
+ * the web UI, because a chat started from VS Code has no card there. Only this chat's calls are shown (see
+ * includeUnattributed). The returned function ends the watch; the watch also ends by itself when the request is cancelled.
+ */
 export function watchChatApprovals(threadId: string, token: vscode.CancellationToken): () => void {
   const controller = new AbortController();
   const cancellation = token.onCancellationRequested(() => controller.abort());
