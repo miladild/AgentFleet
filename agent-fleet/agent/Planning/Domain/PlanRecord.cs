@@ -33,6 +33,7 @@ internal sealed partial record PlanRecord(
     IReadOnlyList<PlanRequirement>? Requirements = null,
     IReadOnlyList<PlanFrozenTestSet>? FrozenTests = null)
 {
+    /// <summary>The weakest evidence across the steps; null until every step is done.</summary>
     [JsonConverter(typeof(NullablePlanEvidenceJsonConverter))]
     public PlanEvidence? Evidence => PlanEvidenceRules.Weakest(Steps);
 }

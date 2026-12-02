@@ -86,6 +86,7 @@ internal static class PlanGraph
             .Select(dependency => dependency!)
             .ToList();
 
+    /// <summary>Whether a step can start now: every step it waits for is done.</summary>
     public static bool IsReady(PlanRecord plan, PlanStep step) => Unmet(plan, step).Count == 0;
 
     /// <summary>
@@ -132,7 +133,7 @@ internal static class PlanGraph
     }
 
     // A step that waits for a later one is either a cycle (that one waits for this one, through other steps or directly) or
-    // an order the runner would have to turn around; both are the planner's to fix.
+    // an order the runner would have to turn around; both are for the model that writes the plan to fix.
     private static string DependsOnLater(IReadOnlyList<PlanStepInput> steps, int number, int later)
     {
         string name = $"Step {number} ({steps[number - 1].Title}) depends on step {later}, which comes after it";

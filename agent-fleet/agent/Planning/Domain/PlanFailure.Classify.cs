@@ -1,7 +1,15 @@
 namespace AgentFleet;
 
+/// <summary>
+/// Classification of a failed round: the environment, the infrastructure, a broken check, code progress, a stall or
+/// no edit at all.
+/// </summary>
 internal static partial class PlanFailure
 {
+    /// <summary>
+    /// Sorts a round's failure into the class that decides what the runner does next. The exception is read first,
+    /// then the check output; a repeated output is compared with the previous round.
+    /// </summary>
     public static FailureClass Classify(
         FailureCause? exception,
         string? checkOutput,

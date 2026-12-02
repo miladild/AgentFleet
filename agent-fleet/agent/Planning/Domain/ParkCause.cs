@@ -6,31 +6,33 @@ namespace AgentFleet;
 /// </summary>
 internal readonly record struct ParkCause
 {
-    // The ladder of the step was spent and its check still passes, but no test ran.
+    /// <summary>The ladder of the step was spent and its check still passes, but no test ran.</summary>
     public static readonly ParkCause NoTestsRan = new("no-tests-ran", retryable: false);
 
-    // The step changed none of the files it names (or none of its test files), so its passing check shows nothing.
+    /// <summary>
+    /// The step changed none of the files it names (or none of its test files), so its passing check shows nothing.
+    /// </summary>
     public static readonly ParkCause NoChange = new("no-change", retryable: true);
 
-    // A reviewer that did not write the code still found the requirements unmet.
+    /// <summary>A reviewer that did not write the code still found the requirements unmet.</summary>
     public static readonly ParkCause Review = new("review", retryable: true);
 
-    // The model says a fixed test is wrong, and the fixed tests still fail.
+    /// <summary>The model says a fixed test is wrong, and the fixed tests still fail.</summary>
     public static readonly ParkCause TestSuspect = new("test-suspect", retryable: true);
 
-    // The ladder was spent and the check still fails.
+    /// <summary>The ladder was spent and the check still fails.</summary>
     public static readonly ParkCause CheckKeptFailing = new("check-kept-failing", retryable: true);
 
-    // The step used its working time without passing its check.
+    /// <summary>The step used its working time without passing its check.</summary>
     public static readonly ParkCause WorkingTime = new("working-time", retryable: true);
 
-    // The worker cannot run or verify the step. Trying again does not change the environment.
+    /// <summary>The worker cannot run or verify the step. Trying again does not change the environment.</summary>
     public static readonly ParkCause EnvironmentIssue = new("environment", retryable: false);
 
-    // A failure nobody classified. Trying again is not expected to help.
+    /// <summary>A failure nobody classified. Trying again is not expected to help.</summary>
     public static readonly ParkCause UnknownFailure = new("unknown-failure", retryable: false);
 
-    // A check that is broken beyond what the check healer can repair.
+    /// <summary>A check that is broken beyond what the check healer can repair.</summary>
     public static readonly ParkCause Check = new("check", retryable: false);
 
     private static readonly ParkCause[] Named =
@@ -68,5 +70,6 @@ internal readonly record struct ParkCause
         return new ParkCause(text, retryable: false);
     }
 
+    /// <summary>The cause's word, the same as Text.</summary>
     public override string ToString() => Text;
 }

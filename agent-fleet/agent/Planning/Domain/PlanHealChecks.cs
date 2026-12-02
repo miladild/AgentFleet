@@ -6,10 +6,15 @@ namespace AgentFleet;
 /// </summary>
 internal static class PlanHealChecks
 {
+    /// <summary>The mode in which the runner fixes a broken check by itself.</summary>
     public const string Auto = "auto";
+    /// <summary>The mode in which a broken check is parked with its proposal and the user decides.</summary>
     public const string Ask = "ask";
 
-    // A plan saved before the setting existed heals by itself, like a new one: nobody is there to ask at night.
+    /// <summary>
+    /// Whether the runner heals broken checks by itself. A plan saved before the setting existed heals by itself,
+    /// like a new one: nobody is there to ask at night.
+    /// </summary>
     public static bool IsAuto(string? mode) => !string.Equals(mode, Ask, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The mode as it is written in a plan (any case, surrounding spaces allowed), or null when it is not one of the modes.</summary>

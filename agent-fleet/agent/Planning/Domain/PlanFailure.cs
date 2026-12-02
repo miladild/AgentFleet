@@ -4,19 +4,31 @@ using System.Text.RegularExpressions;
 
 namespace AgentFleet;
 
+/// <summary>The class a failed round falls into. The class decides whether the repair ladder goes on.</summary>
 internal enum FailureClass
 {
+    /// <summary>The model server or the infrastructure failed, not the step.</summary>
     Infra,
+    /// <summary>The worker's machine or toolchain cannot run the step.</summary>
     Environment,
+    /// <summary>
+    /// The verify command itself is broken, for example a syntax or missing-input error in the check.
+    /// </summary>
     CheckDefect,
+    /// <summary>The round changed code or narrowed the failures, so another round may help.</summary>
     CodeProgress,
+    /// <summary>The same failures came back and no file changed.</summary>
     Stall,
+    /// <summary>The model made no edit and changed no file.</summary>
     NoOp,
+    /// <summary>A failure the rules do not recognise.</summary>
     Unknown
 }
 
+/// <summary>The short signature of a check's output: its value, how many items it holds and those items.</summary>
 internal sealed record FailureFingerprint(string Value, int Size, IReadOnlyList<string> Items);
 
+/// <summary>What one repair round left behind, for the next round's classification to compare with.</summary>
 internal sealed record FailureRound(
     string? Signature,
     int SignatureSize,
@@ -29,14 +41,20 @@ internal sealed record FailureRound(
 /// </summary>
 internal sealed record FailureCause(string Text, FailureCauseKind Kind);
 
+/// <summary>The kinds of exception that end a round. Each kind maps to a failure class.</summary>
 internal enum FailureCauseKind
 {
+    /// <summary>The round tried to use a path that the runner refuses.</summary>
     PathRefused,
+    /// <summary>The model server or the backend could not be reached.</summary>
     Infrastructure,
+    /// <summary>The model or the service refused the request for lack of credentials.</summary>
     Unauthorized,
+    /// <summary>Any other exception.</summary>
     Other
 }
 
+/// <summary>Failure classification and the failure signature of a check's output.</summary>
 internal static partial class PlanFailure
 {
     [GeneratedRegex(@"\b(?:error|fatal error)\s+(?<code>(?:CS|TS|MSB|NETSDK)\d+)\b", RegexOptions.IgnoreCase)]
@@ -125,6 +143,10 @@ internal static partial class PlanFailure
         return items.ToArray();
     }
 
+    /// <summary>
+    /// The signature of a check's output: the failing test names when there are any, otherwise a hash of its last
+    /// lines, so that two rounds can be compared.
+    /// </summary>
     public static FailureFingerprint FailureSignature(string? checkOutput)
     {
         string output = AnsiEscape().Replace(checkOutput ?? string.Empty, string.Empty);

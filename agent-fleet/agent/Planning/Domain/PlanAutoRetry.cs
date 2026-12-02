@@ -6,9 +6,12 @@ namespace AgentFleet;
 /// </summary>
 internal static class PlanAutoRetry
 {
+    /// <summary>The automatic retries a plan gets when it does not say.</summary>
     public const int Default = 2;
+    /// <summary>The most automatic retries a plan or a step may ask for.</summary>
     public const int Max = 5;
 
+    /// <summary>The automatic retries the plan allows, kept within 0 to Max.</summary>
     public static int For(PlanRecord plan) => Math.Clamp(plan.AutoRetries ?? Default, 0, Max);
 
     /// <summary>A step's own number, when it has one, wins over the plan's.</summary>

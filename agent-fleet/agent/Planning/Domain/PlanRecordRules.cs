@@ -2,8 +2,10 @@ using System.Text.Json.Serialization;
 
 namespace AgentFleet;
 
-// Rules that a plan and its steps answer for themselves. Every computed property here carries JsonIgnore: the records are
-// saved to disk and sent to the web API, and a property that is not stored must not appear in either.
+/// <summary>
+/// Rules that a plan and its steps answer for themselves. Every computed property here carries JsonIgnore: the
+/// records are saved to disk and sent to the web API, and a property that is not stored must not appear in either.
+/// </summary>
 internal sealed partial record PlanRecord
 {
     /// <summary>The step with this id, or null when the plan has no such step.</summary>
@@ -34,9 +36,11 @@ internal sealed partial record PlanRecord
 
 internal sealed partial record PlanStep
 {
+    /// <summary>Whether the step is done.</summary>
     [JsonIgnore]
     public bool IsDone => Status == StepStatus.Done;
 
+    /// <summary>Whether the step has stopped short of done: it failed or was parked.</summary>
     [JsonIgnore]
     public bool IsStopped => StepStatus.IsStopped(Status);
 }

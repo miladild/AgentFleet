@@ -1,10 +1,17 @@
 namespace AgentFleet;
 
+/// <summary>
+/// How far the runner may go to recover a step after a restart: on the worker only, or also through a rescue on the
+/// hub.
+/// </summary>
 internal static class PlanRecoveryScope
 {
+    /// <summary>Recovery stays on the worker that ran the step.</summary>
     public const string WorkerOnly = "worker-only";
+    /// <summary>Recovery may also be attempted by the hub.</summary>
     public const string AllowHubRescue = "allow-hub-rescue";
 
+    /// <summary>Whether a scope word allows the hub to rescue a step.</summary>
     public static bool AllowsHubRescue(string? scope) =>
         string.Equals(scope, AllowHubRescue, StringComparison.OrdinalIgnoreCase);
 

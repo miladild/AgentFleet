@@ -3,21 +3,27 @@ using System.Text.RegularExpressions;
 namespace AgentFleet;
 
 /// <summary>
-/// The review of a planner's requirement list (test-first on): a plan whose goal is more than one sentence must say what
+/// The review of a plan's requirement list (test-first on): a plan whose goal is more than one sentence must say what
 /// its tests have to cover, and each requirement must be a real, distinct line of text.
 /// </summary>
 internal static partial class PlanRequirements
 {
+    /// <summary>The goal length, in characters, above which a goal counts as long.</summary>
     internal const int LongGoalCharacters = 160;
 
     /// <summary>The most requirements a plan may list, and the longest one: they go into every tests step prompt and retry.</summary>
     internal const int MaxRequirements = 40;
+    /// <summary>The longest a single requirement may be, in characters.</summary>
     internal const int MaxRequirementCharacters = 200;
 
     /// <summary>A goal is long when it runs to two or more sentences or is over 160 characters.</summary>
     internal static bool IsLongGoal(string goal) =>
         goal.Trim().Length > LongGoalCharacters || SentenceEnd().Matches(goal).Count >= 2;
 
+    /// <summary>
+    /// What is wrong with a plan's requirement list: a long goal with none, too many requirements, an empty or
+    /// over-long one, or one listed twice. Empty when the list is fine.
+    /// </summary>
     internal static IReadOnlyList<string> Problems(string goal, IReadOnlyList<string> texts)
     {
         var problems = new List<string>();
