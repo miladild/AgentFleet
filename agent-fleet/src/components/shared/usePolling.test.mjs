@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { register } from "node:module";
 import { test } from "node:test";
 import { JSDOM } from "jsdom";
+import { fakeIntervals } from "./testTimers.mjs";
 
 // usePolling.ts imports ./pollingLoop without an extension, which Node does not resolve for .ts files. This resolver adds it.
 const resolverSource = `
@@ -26,32 +27,6 @@ const React = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { usePolling } = await import("./usePolling.ts");
 const { act } = React;
-
-/** Replaces the interval timers for one test, so the test fires each tick by hand. */
-function fakeIntervals() {
-  const timers = new Map();
-  let next = 1;
-  const realSet = globalThis.setInterval;
-  const realClear = globalThis.clearInterval;
-  globalThis.setInterval = (handler, ms) => {
-    const id = next++;
-    timers.set(id, { handler, ms });
-    return id;
-  };
-  globalThis.clearInterval = (id) => {
-    timers.delete(id);
-  };
-  return {
-    timers,
-    fire() {
-      for (const { handler } of [...timers.values()]) handler();
-    },
-    restore() {
-      globalThis.setInterval = realSet;
-      globalThis.clearInterval = realClear;
-    },
-  };
-}
 
 function Probe({ task, enabled, restartKey }) {
   usePolling(task, 5000, { enabled, restartKey });

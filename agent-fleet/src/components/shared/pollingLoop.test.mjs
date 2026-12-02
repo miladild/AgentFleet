@@ -1,26 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { startPolling } from "./pollingLoop.ts";
-
-/** Fake timers: the test fires the interval by hand, so no real time passes. */
-function fakeTimers() {
-  const timers = new Map();
-  let next = 1;
-  return {
-    timers,
-    setInterval(handler, ms) {
-      const id = next++;
-      timers.set(id, { handler, ms });
-      return id;
-    },
-    clearInterval(id) {
-      timers.delete(id);
-    },
-    fire() {
-      for (const { handler } of [...timers.values()]) handler();
-    },
-  };
-}
+import { fakeTimers } from "./testTimers.mjs";
 
 test("an immediate poll runs once at start and then on each tick", () => {
   const clock = fakeTimers();
