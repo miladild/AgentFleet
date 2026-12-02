@@ -16,6 +16,7 @@ internal sealed record TestRulingDue(bool Due, string Reason);
 /// </summary>
 internal static partial class TestDispute
 {
+    /// <summary>The name of the tool a model calls to dispute a frozen test.</summary>
     public const string Tool = "dispute_test";
 
     /// <summary>How many ruler calls ending in no usable answer or a refused correction a step may make before disputes stop.</summary>
@@ -151,6 +152,7 @@ internal static partial class TestDispute
         return words.Count >= name.Count && words.Skip(words.Count - name.Count).SequenceEqual(name);
     }
 
+    /// <summary>The names of the tests a test file holds, as the requirement reader finds them; none when it cannot tell.</summary>
     internal static IReadOnlyList<string> TestNamesOf(TestFileText file) => RequirementCoverage.TestNames(file.Path, file.Text) ?? [];
 
     /// <summary>The frozen files that hold a test one of the failing items names.</summary>

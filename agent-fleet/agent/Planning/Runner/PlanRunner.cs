@@ -17,6 +17,7 @@ namespace AgentFleet;
 /// </summary>
 internal sealed partial class PlanRunner
 {
+    /// <summary>The most attempts a step gets to pass its check before the runner stops it.</summary>
     public const int MaxAttemptsPerStep = 3;
 
     /// <summary>Called as soon as a run can be stopped. Tests press Stop here.</summary>
@@ -69,10 +70,13 @@ internal sealed partial class PlanRunner
     /// <summary>The parallel-group runner, which the tests run a group through directly.</summary>
     internal ParallelGroupRunner ParallelGroups => _parallel;
 
+    /// <summary>Queues an approved plan to run after the plans already waiting.</summary>
     public void Enqueue(string planId) => _queue.Enqueue(planId);
 
-    // Starts the worker and picks up anything in flight: a plan approved or running when the backend
-    // last stopped (a reboot overnight, say) carries on instead of being forgotten.
+    /// <summary>
+    /// Starts the worker and picks up anything in flight: a plan approved or running when the backend last stopped (a reboot
+    /// overnight, say) carries on instead of being forgotten.
+    /// </summary>
     public void Start(CancellationToken stopping)
     {
         _baselines.Sweep(_store.Get);
@@ -80,7 +84,7 @@ internal sealed partial class PlanRunner
         _ = Task.Run(() => WorkQueueAsync(stopping));
     }
 
-    // Cancels a run in progress, or blocks a plan that is queued but not started.
+    /// <summary>Cancels a run in progress, or blocks a plan that is queued but not started. Returns false when there is nothing to stop.</summary>
     public bool Stop(string planId)
     {
         if (_queue.TryCancelActive(planId))
@@ -99,7 +103,7 @@ internal sealed partial class PlanRunner
         return true;
     }
 
-    // True while the runner holds the plan: a run for it is in progress here.
+    /// <summary>True while the runner holds the plan: a run for it is in progress here.</summary>
     public bool IsRunning(string planId) => _queue.IsActive(planId);
 
     /// <summary>
@@ -125,6 +129,10 @@ internal sealed partial class PlanRunner
         return after;
     }
 
+    /// <summary>
+    /// Runs one queued plan: claims it, takes its run lease and keeps the machine awake while it runs, then records a user stop
+    /// or the end of the run and releases the claim.
+    /// </summary>
     internal async Task RunPlanAsync(string planId, CancellationToken stopping)
     {
         PlanRecord? plan = _store.Get(planId);

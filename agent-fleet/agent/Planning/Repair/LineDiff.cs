@@ -1,18 +1,22 @@
 namespace AgentFleet;
 
 /// <summary>The lines a correction removed from and added to an old file, in order.</summary>
+/// <param name="Removed">The lines of the old file that the correction takes out, in order.</param>
+/// <param name="Added">The lines that the correction puts in, in order.</param>
 /// <param name="OldLines">How many lines the old file has.</param>
 /// <param name="TooLarge">True when a file has more lines than the comparison takes; then Removed and Added are empty.</param>
 internal sealed record LineChange(IReadOnlyList<string> Removed, IReadOnlyList<string> Added, int OldLines, bool TooLarge);
 
 /// <summary>
-/// A plain longest-common-subsequence line diff, used to show a ruling's correction and to refuse one that rewrites too much
+/// A plain longest-common-subsequence line diff that shows a ruling's correction and refuses one that rewrites too much
 /// of a test file. Line endings are ignored. Test files are small, so the comparison is kept simple and bounded in size.
 /// </summary>
 internal static class LineDiff
 {
+    /// <summary>The longest file, in lines, that is compared; a longer one is reported as too large.</summary>
     public const int MaxLines = 4000;
 
+    /// <summary>Compares two texts line by line and returns the lines removed from the old one and added in the new one.</summary>
     public static LineChange Compute(string oldText, string newText)
     {
         string[] a = Lines(oldText);

@@ -1,7 +1,9 @@
 namespace AgentFleet;
 
-// The model call of one model attempt. The ambient scopes (journal, hub, worker, edit check) are opened in the method that awaits
-// the call, because an AsyncLocal set in a method that is awaited does not flow back to its caller.
+/// <summary>
+/// The model call of one model attempt. The ambient scopes (journal, hub, worker, edit check) are opened in the method that awaits
+/// the call, because an AsyncLocal set in a method that is awaited does not flow back to its caller.
+/// </summary>
 internal sealed partial class ModelAttemptRunner
 {
     private sealed partial class AttemptRun

@@ -2,7 +2,7 @@ using System.Text;
 
 namespace AgentFleet;
 
-// Checking that corrected test files are safe to write, and formatting the files as text.
+/// <summary>Checks that corrected test files are safe to write, and formats the files as text for the ruling prompt.</summary>
 internal static partial class TestRuling
 {
     /// <summary>

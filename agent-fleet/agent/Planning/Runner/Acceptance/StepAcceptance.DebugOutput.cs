@@ -4,7 +4,7 @@ namespace AgentFleet;
 
 /// <summary>
 /// A passing check does not accept a step whose changed files still print debugging output: a print or log call that names the
-/// uppercase word DEBUG, or a debugger statement, left behind after it was used to find a bug. A console.log or print call the step
+/// uppercase word DEBUG, or a debugger statement, left in the code after someone debugged a problem with them. A console.log or print call the step
 /// added to a file that existed before it counts too, unless the step's own text asks for logging or printing. The worker gets one extra round in
 /// the same conversation to remove those lines, once per attempt. After that round the step is accepted even if lines remain, and
 /// the step-done note names them.

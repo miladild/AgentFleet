@@ -6,8 +6,8 @@ namespace AgentFleet;
 internal readonly record struct RoundScore(bool Compiles, int Failures)
 {
     /// <summary>
-    /// Worse than the best round so far: code that stopped building where it used to build, or more failing names. Fewer
-    /// failures that come with code that no longer builds do not count as better: no test ran.
+    /// Worse than the best round so far: code that does not build when the best round did, or more failing names. Fewer
+    /// failures that come with code that does not build do not count as better: no test ran.
     /// </summary>
     public bool IsWorseThan(RoundScore best) =>
         (best.Compiles && !Compiles) || (Compiles == best.Compiles && Failures > best.Failures);
@@ -26,6 +26,7 @@ internal readonly record struct RoundScore(bool Compiles, int Failures)
         return PlanFailure.BuildBroken(checkOutput) ? new RoundScore(false, 1) : null;
     }
 
+    /// <summary>The score as the run log words it: the failing count, or that the code does not build.</summary>
     public string Describe() => Compiles
         ? $"{Failures} failing"
         : $"code that does not build ({Failures} error code{(Failures == 1 ? string.Empty : "s")})";

@@ -26,22 +26,31 @@ internal static class DebugOutputRules
     private const string DebugCallPattern =
         @"\b(?:console\.(?:log|debug|info|warn|error|trace)|print|println|Console\.Write(?:Line)?|Debug\.Write(?:Line)?|log\.(?:Print|Printf|Println)|logger\.\w+)\s*\(.*\bDEBUG\b";
 
+    /// <summary>Matches a line that prints DEBUG through one of the print or log calls named in the pattern above it.</summary>
     internal static readonly Regex DebugCallLine = new(DebugCallPattern, RegexOptions.CultureInvariant);
 
-    // Documentation is not code: a markdown example or a changelog line that shows a print call is not left-over output.
+    /// <summary>
+    /// The extensions of documentation files, which are not read for debugging output: a markdown example or a changelog line
+    /// that shows a print call is not left-over output.
+    /// </summary>
     internal static readonly HashSet<string> DocumentExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".md", ".mdx", ".markdown", ".rst", ".adoc", ".txt"
     };
 
-    // A print or log call a step adds is output the step's text did not ask for, unless the text speaks of logging or printing.
+    /// <summary>
+    /// Matches a console.log or print call that is not a member of another object. A step that adds one prints output its text
+    /// did not ask for, unless the text speaks of logging or printing.
+    /// </summary>
     internal static readonly Regex NewPrintCall = new(@"(?<![\w.])(?:console\.log|print)\s*\(", RegexOptions.CultureInvariant);
 
     private static readonly Regex LoggingWords = new(@"\b(?:log|logs|logging|logger|print|prints|printing|console)\b",
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 
+    /// <summary>Whether the step's title or text speaks of logging or printing, so a print call it adds is what it asked for.</summary>
     internal static bool StepAsksForLogging(PlanStep step) => LoggingWords.IsMatch($"{step.Title} {step.Detail}");
 
+    /// <summary>The start of a file, up to the scan's byte limit, read as UTF-8 text.</summary>
     internal static string ReadStart(string path)
     {
         using FileStream stream = File.OpenRead(path);
@@ -50,6 +59,7 @@ internal static class DebugOutputRules
         return Encoding.UTF8.GetString(buffer, 0, read);
     }
 
+    /// <summary>The text cut to the message's length, with three dots when it is cut.</summary>
     internal static string ShortenedText(string text) =>
         text.Length <= DebugTextShown ? text : text[..(DebugTextShown - 3)] + "...";
 }

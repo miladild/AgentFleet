@@ -9,7 +9,10 @@ namespace AgentFleet;
 /// </summary>
 internal static partial class TestRuling
 {
+    /// <summary>The verdict of a ruler who finds the test wrong; the ruler then writes the corrected test files.</summary>
     public const string TestWrongVerdict = "TEST-WRONG";
+
+    /// <summary>The verdict of a ruler who finds the code wrong; the ruler then says what the code must do.</summary>
     public const string CodeWrongVerdict = "CODE-WRONG";
 
     private const int MaxTestCharacters = 12000;

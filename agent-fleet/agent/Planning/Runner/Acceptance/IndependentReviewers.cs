@@ -8,8 +8,10 @@ internal sealed class IndependentReviewers(PlanRunnerServices services)
 {
     private readonly PlanRunnerServices _services = services;
 
-    // The files the step changed in any of its rounds (the ones it names first), as the hub holds them now. Where nothing is
-    // known to have changed (git could not tell), the files the step names stand for them.
+    /// <summary>
+    /// The files the step changed in any of its rounds (the ones it names first), as the hub holds them now. Where nothing is
+    /// known to have changed (git could not tell), the files the step names stand for them.
+    /// </summary>
     internal static List<(string Path, string Content)> ReadFilesToReview(PlanRecord plan, PlanStep step, IReadOnlyList<string> changedFiles)
     {
         var files = new List<(string Path, string Content)>();
@@ -98,10 +100,12 @@ internal sealed class IndependentReviewers(PlanRunnerServices services)
             : content;
     }
 
-    // A model that did not write the code: the hub when the plan lets it be used and it did not do the work itself, else a
-    // machine other than the author's. A machine whose last health check failed is passed over, since asking it would only
-    // wait out its connect timeout; when every candidate is passed over, the reason says so. Without a candidate the step is
-    // accepted on its check, and the log says why.
+    /// <summary>
+    /// Picks a model that did not write the code: the hub when the plan lets it be used and it did not do the work itself, else a
+    /// machine other than the author's. A machine whose last health check failed is passed over, since asking it would only
+    /// wait out its connect timeout; when every candidate is passed over, the reason says so. Without a candidate the step is
+    /// accepted on its check, and the log says why.
+    /// </summary>
     internal (string Tier, string? Machine, string? Unavailable) ChooseReviewer(PlanRecord plan, PlanStep step, ModelAttemptResult model)
     {
         FleetNodeDefinition[] nodes = _services.Fleet?.Nodes.Where(node => !node.Vision).ToArray() ?? [];

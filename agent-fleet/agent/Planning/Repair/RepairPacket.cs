@@ -29,6 +29,7 @@ internal static class RepairPacket
         return content;
     }
 
+    /// <summary>The repair packet for a failed step, as the text the model is sent before its next round.</summary>
     public static string Build(FailedStep failed, StepStartFiles start, RepairHistory history, PacketOptions options)
     {
         (PlanRecord plan, PlanStep step, string failure) = failed;

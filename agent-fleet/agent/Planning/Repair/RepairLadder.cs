@@ -8,11 +8,19 @@ namespace AgentFleet;
 /// </summary>
 internal static partial class RepairLadder
 {
+    /// <summary>The rounds a rung gets before the step climbs, when the settings do not give another number.</summary>
     public const int DefaultRoundsPerRung = FleetSettings.DefaultPlanRoundsPerRung;
+
+    /// <summary>Rung 1: the model tier the step was asked for.</summary>
     public const int RequestedTierRung = 1;
+
+    /// <summary>Rung 2: the hub model, continuing the same conversation.</summary>
     public const int HubRung = 2;
+
+    /// <summary>Rung 3: a fresh conversation, started from a brief of what was tried.</summary>
     public const int FreshRung = 3;
 
+    /// <summary>The name of a rung as the messages to the model say it.</summary>
     public static string Name(int rung) => rung switch
     {
         RequestedTierRung => "the requested tier",

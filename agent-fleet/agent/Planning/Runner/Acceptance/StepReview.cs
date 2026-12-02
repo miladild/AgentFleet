@@ -3,14 +3,21 @@ using System.Text.RegularExpressions;
 
 namespace AgentFleet;
 
+/// <summary>The verdict word a reviewer's reply starts with.</summary>
 internal enum ReviewKind
 {
     /// <summary>The reply did not start with PASS or FAIL: it counts for nothing.</summary>
     None,
+
+    /// <summary>The reviewer answered PASS: the step is accepted.</summary>
     Pass,
+
+    /// <summary>The reviewer answered FAIL: its problems go back to the step's model as a failed round.</summary>
     Fail
 }
 
+/// <summary>The reviewer's verdict, and the text that goes with it.</summary>
+/// <param name="Kind">Pass, Fail, or None when the reply had no verdict.</param>
 /// <param name="Text">After PASS: the reviewer's sentence. After FAIL: its numbered problems.</param>
 internal sealed record ReviewVerdict(ReviewKind Kind, string Text);
 
@@ -21,10 +28,16 @@ internal sealed record ReviewVerdict(ReviewKind Kind, string Text);
 /// </summary>
 internal static partial class StepReview
 {
+    /// <summary>The most changed files shown to the reviewer.</summary>
     public const int MaxFiles = 8;
+
+    /// <summary>The most characters of one file shown to the reviewer; a longer file is cut.</summary>
     public const int MaxCharactersPerFile = 12_000;
+
+    /// <summary>The most characters of all the files shown to the reviewer together.</summary>
     public const int MaxCharactersInTotal = 40_000;
 
+    /// <summary>The prompt that asks the reviewer to judge the step's files against the step's text.</summary>
     public static string BuildPrompt(PlanRecord plan, PlanStep step, IReadOnlyList<(string Path, string Content)> files)
     {
         var text = new StringBuilder();

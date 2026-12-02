@@ -32,8 +32,10 @@ internal sealed record RoundComparison(
 /// <summary>The words the runner says to a model between rounds, and the brief a fresh conversation starts from.</summary>
 internal static partial class RepairMessages
 {
-    /// <summary>How many earlier rounds a fresh conversation is told about, and how many on a small window.</summary>
+    /// <summary>How many earlier rounds a fresh conversation is told about.</summary>
     internal const int BriefRounds = 9;
+
+    /// <summary>How many earlier rounds the brief tells about when the model has a small context window.</summary>
     internal const int SmallWindowRounds = 4;
 
     private const int MaxListed = 8;
@@ -49,6 +51,8 @@ internal static partial class RepairMessages
     /// prompt is not sent again: the model has it, and everything it did since. What changed since the round before is
     /// said in a stable form (names fixed, names new, files changed) so the model can see whether it is getting closer.
     /// </summary>
+    /// <param name="plan">The plan the step belongs to.</param>
+    /// <param name="step">The step whose check failed.</param>
     /// <param name="subject">What the message is about (see RepairSubject).</param>
     /// <param name="comparison">How the checks changed since the round before (see RoundComparison).</param>
     public static string Build(

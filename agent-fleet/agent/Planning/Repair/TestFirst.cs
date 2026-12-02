@@ -2,15 +2,27 @@ using System.Text.RegularExpressions;
 
 namespace AgentFleet;
 
-internal enum TestFirstMode { Off, On }
+/// <summary>The test-first setting of a plan.</summary>
+internal enum TestFirstMode
+{
+    /// <summary>The test-first rules do not apply.</summary>
+    Off,
 
+    /// <summary>The test-first rules apply: the tests come first and must fail on the missing behaviour.</summary>
+    On
+}
+
+/// <summary>The outcome of judging a tests step's check: the outcome name, how many tests ran and failed, and the feedback the model is given.</summary>
 internal sealed record TestFirstDecision(string Outcome, int Executed, int Failing, string Feedback)
 {
+    /// <summary>True when the outcome is accepted: the new tests ran and failed on the missing behaviour as required.</summary>
     public bool Accepted => Outcome == "accepted";
 }
 
+/// <summary>Judges the tests a test-first step wrote, and checks the layout of a plan's tests steps.</summary>
 internal static partial class TestFirst
 {
+    /// <summary>Reads the FLEET_PLAN_TEST_FIRST setting; an unknown value is logged and treated as off.</summary>
     internal static TestFirstMode ParseMode(string? value, ILogger? logger)
     {
         string? trimmed = value?.Trim();
@@ -37,6 +49,10 @@ internal static partial class TestFirst
     [GeneratedRegex(@"(?m)^\s*not ok \d+(?:\s*-\s*|\s+)(?<name>.+?)\s*$")]
     private static partial Regex TapFailures();
 
+    /// <summary>
+    /// Judges the output of a tests step's check against the files the step changed. The outcome is accepted only when the new
+    /// tests ran and failed on the missing behaviour; any other outcome comes with the reason, as the feedback the model is given.
+    /// </summary>
     internal static TestFirstDecision Evaluate(string? output, IReadOnlyList<string>? changedFiles)
     {
         string text = output ?? string.Empty;
@@ -121,8 +137,13 @@ internal static partial class TestFirst
         ".cs", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".py", ".go", ".rs", ".java", ".kt", ".rb", ".php", ".c", ".cpp", ".h"
     };
 
+    /// <summary>Whether a path has the extension of a source code file.</summary>
     internal static bool IsCodeFile(string path) => CodeExtensions.Contains(Path.GetExtension(path));
 
+    /// <summary>
+    /// The problems with a plan's test-first layout, one message each: an unknown kind, a tests step with no files, a file that
+    /// is not a test, no verify command, a tests step last in the plan, or a behaviour change with no earlier tests step.
+    /// </summary>
     internal static IEnumerable<string> PlanProblems(IReadOnlyList<PlanStepInput> steps)
     {
         bool earlierTests = false;

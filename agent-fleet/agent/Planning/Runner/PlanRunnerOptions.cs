@@ -18,8 +18,8 @@ internal sealed record PlanRunnerOptions
     /// The most a step may work (its model calls and its checks, not the time it waits for a machine) before it stops with
     /// everything it tried. This is a backstop and not the rule: what stops a step that is not getting anywhere is the repair
     /// ladder (rounds that change nothing or do not improve climb a rung, and the last rung parks), and a step that is getting
-    /// closer is never stopped for how long it has been at it. It used to be 45 minutes, which cut off slow machines while
-    /// their code was partly right. A retry gives the step a fresh clock.
+    /// closer is never stopped for how long it has been at it. The limit is long enough that a slow machine whose code is partly
+    /// right is not cut off. A retry gives the step a fresh clock.
     /// </summary>
     public static readonly TimeSpan DefaultStepClock = TimeSpan.FromMinutes(FleetSettings.DefaultPlanStepMinutes);
 

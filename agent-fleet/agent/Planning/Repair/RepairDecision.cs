@@ -1,5 +1,6 @@
 namespace AgentFleet;
 
+/// <summary>The moves the repair ladder can make after a failed round.</summary>
 internal enum RepairMove
 {
     /// <summary>Stay on this rung: the failure goes back into the same conversation.</summary>
