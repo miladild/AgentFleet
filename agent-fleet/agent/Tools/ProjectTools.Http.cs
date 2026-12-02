@@ -85,6 +85,8 @@ internal static partial class ProjectTools
         }
     }
 
+    private static readonly JsonSerializerOptions PrettyJsonOptions = new() { WriteIndented = true };
+
     // A JSON body comes back pretty-printed; a body that is not valid JSON is returned as it came.
     private static string PrettyPrintJson(string text, string? mediaType)
     {
@@ -93,7 +95,7 @@ internal static partial class ProjectTools
             try
             {
                 using JsonDocument document = JsonDocument.Parse(text);
-                text = JsonSerializer.Serialize(document.RootElement, new JsonSerializerOptions { WriteIndented = true });
+                text = JsonSerializer.Serialize(document.RootElement, PrettyJsonOptions);
             }
             catch (JsonException)
             {

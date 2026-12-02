@@ -33,6 +33,8 @@ internal enum FailFirstMode
 
 internal static class FailFirst
 {
+    private static readonly JsonSerializerOptions EvidenceOptions = new(JsonSerializerDefaults.Web);
+
     /// <summary>
     /// Parses the FLEET_PLAN_FAIL_FIRST setting. Unset, empty and "off" are off; "warn" and "enforce" are read without regard to case.
     /// Any other value is ignored with one warning, and the mode is off.
@@ -54,7 +56,7 @@ internal static class FailFirst
     // Git says "does not exist in" or "exists on disk, but not in" for a path that is not in the commit. Git exits 128 for that
     // and for every other failure too, so only this message counts as absent; a bad commit or a missing repository is a failure.
     /// <summary>The run event's detail: a camel-case JSON object, as the run log's other evidence is written.</summary>
-    internal static string Evidence(FailFirstResult result) => JsonSerializer.Serialize(result, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+    internal static string Evidence(FailFirstResult result) => JsonSerializer.Serialize(result, EvidenceOptions);
 
     private static readonly Regex PathNotInCommit =new("^fatal: path '.*' (does not exist in|exists on disk, but not in) '", RegexOptions.Multiline | RegexOptions.CultureInvariant);
 
