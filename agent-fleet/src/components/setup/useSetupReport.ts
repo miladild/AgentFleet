@@ -1,40 +1,26 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { getJson, getResponse } from "../shared/apiClient";
+import { useJsonResource } from "../shared/useJsonResource";
 import type { FitLatestResult } from "../models/fitPresentation";
 import { isLocalAddress, type NodeLite } from "./setupModel";
 import { type SetupReport } from "./setupApi";
 
 /** The fleet's setup checks, read on mount and again whenever the fleet changes. */
 export function useSetupReport() {
-  const [report, setReport] = useState<SetupReport | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await getJson<SetupReport>("/api/setup");
-      if (!res.ok) throw new Error();
-      const data = res.data;
-      setReport(data);
-      setError(null);
-    } catch {
-      setError("Could not reach the backend. If you just started the fleet, give it a few seconds.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const { data, error, loading, load } = useJsonResource<SetupReport>("/api/setup", {
+    failure: "Could not reach the backend. If you just started the fleet, give it a few seconds.",
+    loadOnMount: true,
+  });
 
   useEffect(() => {
-    void load();
     const again = () => void load();
     window.addEventListener("fleet:changed", again);
     return () => window.removeEventListener("fleet:changed", again);
   }, [load]);
 
-  return { report, error, loading, load };
+  return { report: data, error, loading, load };
 }
 
 /** The machine that is this computer, with its measured fit and the models already downloaded on it. */

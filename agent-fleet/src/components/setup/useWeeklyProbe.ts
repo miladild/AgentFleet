@@ -1,31 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { getJson, sendJson } from "../shared/apiClient";
+import { useState } from "react";
+import { sendJson } from "../shared/apiClient";
+import { useJsonResource } from "../shared/useJsonResource";
 import { announceFleetChanged } from "./setupApi";
 import type { WeeklyProbeConfig, WeeklyStatus } from "./weeklyPresentation";
 
 /** The weekly measurement's status from the backend, read on mount and again on demand. */
 export function useWeeklyStatus() {
-  const [status, setStatus] = useState<WeeklyStatus | null>(null);
-  const [statusError, setStatusError] = useState<string | null>(null);
+  const { data, error, load } = useJsonResource<WeeklyStatus>("/api/lab/weekly", {
+    failure: "Could not load the weekly measurement status from the backend.",
+    loadOnMount: true,
+  });
 
-  const loadStatus = useCallback(async () => {
-    try {
-      const res = await getJson<WeeklyStatus>("/api/lab/weekly");
-      if (!res.ok) throw new Error();
-      setStatus(res.data);
-      setStatusError(null);
-    } catch {
-      setStatusError("Could not load the weekly measurement status from the backend.");
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadStatus();
-  }, [loadStatus]);
-
-  return { status, statusError, loadStatus };
+  return { status: data, statusError: error, loadStatus: load };
 }
 
 /** Saves the whole weekly block. The choice shows while it is saved; a failed save puts the saved value back. */
