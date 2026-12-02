@@ -7,6 +7,8 @@ namespace AgentFleet;
 /// What a ruling changed for the step: a note for the next round's feedback, and whether a frozen test was corrected (which
 /// gives the step's rung its rounds back).
 /// </summary>
+/// <param name="Note">The note for the next round's feedback, or null when the ruling leaves none.</param>
+/// <param name="TestCorrected">A frozen test was corrected, which gives the step's rung its rounds back.</param>
 /// <param name="PassesNow">The corrected test passes the step's check, so no model round is needed to say so.</param>
 internal sealed record TestRulingOutcome(string? Note, bool TestCorrected, bool PassesNow = false);
 
@@ -54,6 +56,9 @@ internal sealed partial class TestRulingCoordinator
 
     private static readonly JsonSerializerOptions RulingJson = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
+    /// <summary>
+    /// Writes the run-log line for a frozen test the step disputed: the tests it names and the reason it gives.
+    /// </summary>
     internal void RecordDispute(LadderRound round, TestDisputeCall dispute)
     {
         StepEventScope at = round.Scope;
@@ -134,7 +139,7 @@ internal sealed partial class TestRulingCoordinator
         }
 
         // The failure the ruling was made for is gone and the check fails with another error: the note would send the
-        // worker after something that is no longer there (measured, 13 rounds). The ruling is not given again.
+        // worker after something that is not there (measured, 13 rounds). The ruling is not given again.
         RecordRulingDropped(at, rulings.FailureLine, RulingFailure.Line(checkText));
         rulings.Note = null;
         rulings.FailureLine = null;

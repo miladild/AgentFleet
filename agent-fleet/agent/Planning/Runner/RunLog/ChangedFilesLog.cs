@@ -1,12 +1,17 @@
 namespace AgentFleet;
 
-// Writes the files changed by a plan's run into its run log.
+/// <summary>
+/// Writes the files changed by a plan's run into its run log.
+/// </summary>
 internal sealed class ChangedFilesLog
 {
     private readonly FleetPlanStore _store;
     private readonly PlanTools _tools;
     private readonly ILogger _logger;
 
+    /// <summary>
+    /// Creates the log writer over the store, the plan tools that ask git for the changed files, and the logger.
+    /// </summary>
     public ChangedFilesLog(FleetPlanStore store, PlanTools tools, ILogger logger)
     {
         _store = store;
@@ -14,9 +19,10 @@ internal sealed class ChangedFilesLog
         _logger = logger;
     }
 
-    // The morning question is "what did it change?". When the project is a git repository, the run
-    // log ends with git's own list of changed files. Best effort: never lets a failure here hide how
-    // the run ended.
+    /// <summary>
+    /// Writes git's list of changed files into the run log at the end of a run, when the project is a git repository, so the log says
+    /// what the run changed. Best effort: a failure here never hides how the run ended.
+    /// </summary>
     public async Task RecordAsync(string planId)
     {
         try

@@ -21,6 +21,10 @@ internal sealed record PlanRunnerParts(
     PlanRunContexts Contexts,
     StepBaselines Baselines)
 {
+    /// <summary>
+    /// Builds the parts from the core. Each part that holds state is built once here and passed to every part that uses it, so they
+    /// share one state.
+    /// </summary>
     public static PlanRunnerParts Create(PlanRunnerCore core)
     {
         FleetPlanStore store = core.Store;

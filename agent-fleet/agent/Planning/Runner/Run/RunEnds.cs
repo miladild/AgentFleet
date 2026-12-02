@@ -7,7 +7,9 @@ namespace AgentFleet;
 internal sealed class RunEnds(FleetPlanStore store, ILogger logger, StepBaselines baselines, StuckStepGuard stuckGuard,
     PlanRunContexts contexts, ChangedFilesLog changedFiles)
 {
-    // The user stopped the run: its running steps are pending again, and the plan stays blocked until the user decides.
+    /// <summary>
+    /// Records that the user stopped the run: its running steps are pending again, and the plan stays blocked until the user decides.
+    /// </summary>
     public async Task RecordUserStopAsync(string planId)
     {
         store.Update(planId, PlanRunTransitions.StopByUser);
@@ -17,8 +19,10 @@ internal sealed class RunEnds(FleetPlanStore store, ILogger logger, StepBaseline
         logger.LogInformation("Plan {PlanId} was stopped by the user.", planId);
     }
 
-    // The run failed outside its own handling: the running step is marked failed and the plan blocked, with the reason written
-    // into the run log, so the plan is not left marked as running.
+    /// <summary>
+    /// Records a run that failed outside its own handling: the running step is marked failed and the plan blocked, with the reason
+    /// written into the run log, so the plan is not left marked as running.
+    /// </summary>
     public async Task RecordUnexpectedStopAsync(string planId, Exception exception)
     {
         PlanRecord? failed = store.Update(planId, PlanRunTransitions.BlockAfterUnexpectedStop);
@@ -33,7 +37,9 @@ internal sealed class RunEnds(FleetPlanStore store, ILogger logger, StepBaseline
         }
     }
 
-    // Once a run is over: the starting states of a finished plan are deleted, and those of an open one are kept on disk.
+    /// <summary>
+    /// Tidies up once a run is over: the starting states of a finished plan are deleted, and those of an open one are kept on disk.
+    /// </summary>
     public void TidyFinishedRun(string planId)
     {
         ForgetRunBaselines(planId);

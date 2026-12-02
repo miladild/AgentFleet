@@ -23,6 +23,9 @@ internal sealed partial class StepStartingState
     private readonly StepBaselines _baselines;
     private readonly StepAcceptance _acceptance;
 
+    /// <summary>
+    /// Creates the starting-state recorder over the run's core, its starting-state store and its acceptance checks.
+    /// </summary>
     public StepStartingState(PlanRunnerCore core, StepBaselines baselines, StepAcceptance acceptance)
     {
         _store = core.Store;
@@ -34,9 +37,11 @@ internal sealed partial class StepStartingState
         _acceptance = acceptance;
     }
 
-    // The starting state of a step (see StepBaselines): the files the project held, the text of the files it lists, the files it
-    // must create and the work snapshot. It is recorded once, before the step's first model call, and kept on disk until the step is
-    // done, so a retry, a re-approval or a restart reads the same state. Nothing is walked when a state is already recorded.
+    /// <summary>
+    /// Records the step's starting state (see StepBaselines): the files the project held, the text of the files it lists, the files it
+    /// must create and the work snapshot. It is recorded once, before the step's first model call, and kept on disk until the step is
+    /// done, so a retry, a re-approval or a restart reads the same state. Nothing is walked when a state is already recorded.
+    /// </summary>
     internal void RecordStartingState(StepAttempt stepAttempt, AttemptPlacement placement, PlanTools.WorkSnapshot? work)
     {
         (PlanRecord plan, PlanStep step, _, _) = stepAttempt;
@@ -44,9 +49,11 @@ internal sealed partial class StepStartingState
         WriteBaselineEvents(stepAttempt, placement, recording);
     }
 
-    // A step that starts again after it stopped: its starting state is kept, or taken again when the project changed while the step
-    // was stopped (see StepBaselines.EnterAsync). It runs before the step writes anything into the project. Nothing is taken again
-    // with the files the step had to create changed: they are carried over.
+    /// <summary>
+    /// Handles a step that starts again after it stopped: its starting state is kept, or taken again when the project changed while the
+    /// step was stopped (see StepBaselines.EnterAsync). It runs before the step writes anything into the project. Nothing is taken again
+    /// with the files the step had to create changed: they are carried over.
+    /// </summary>
     internal async Task EnterStepAsync(PlanRecord plan, PlanStep step, int attempt, CancellationToken cancellationToken)
     {
         BaselineRecording? recording = await _baselines.EnterAsync(plan, step, async carried =>
@@ -57,8 +64,10 @@ internal sealed partial class StepStartingState
         WriteBaselineEvents(new StepAttempt(plan, step, attempt, step.Tier), new AttemptPlacement(null, null, null, null), recording);
     }
 
-    // Marks a step that stopped (see StepBaselines.Leave). It runs in finally blocks, so a failure to read or write the store is logged
-    // and not thrown: the step's own outcome is what the caller reports.
+    /// <summary>
+    /// Marks a step that stopped (see StepBaselines.Leave). It runs in finally blocks, so a failure to read or write the store is logged
+    /// and not thrown: the step's own outcome is what the caller reports.
+    /// </summary>
     internal void LeaveStep(string planId, int stepId)
     {
         try
@@ -123,6 +132,10 @@ internal sealed partial class StepStartingState
         return new StepBaseline(StepBaselines.FingerprintOf(step), _clock.UtcNow(), filesAtStart, contentAtStart, filesToCreate, work);
     }
 
+    /// <summary>
+    /// Sets the step's evidence from its review, and returns the note its done event carries: files the step created that the plan does
+    /// not name, leftover files, the restored note when one is given, and the evidence rule.
+    /// </summary>
     internal string StepDoneDetail(PlanRecord plan, PlanStep step, int attempt, string? restored, bool allowReview = true)
     {
         PlanEvidence evidence = allowReview && StepReview.PassedIn(_store.Get(plan.Id)!, step.Id, attempt)
@@ -137,6 +150,7 @@ internal sealed partial class StepStartingState
         return RunText.JoinNotes(RunText.JoinNotes(RunText.JoinNotes(StrayDetail(plan, step), _acceptance.LeftoversDetail(plan, step)), restored), PlanEvidenceRules.Detail(evidence));
     }
 
+    /// <summary>The files the step must create, from its starting state, or null when none is recorded.</summary>
     internal IReadOnlyList<string>? FilesToCreate(PlanRecord plan, PlanStep step) => _baselines.FilesToCreate(plan, step);
 
     private string StrayDetail(PlanRecord plan, PlanStep step)
@@ -145,6 +159,9 @@ internal sealed partial class StepStartingState
         return strays.Length == 0 ? string.Empty : $"Also created files the plan does not name: {string.Join(", ", strays)}.";
     }
 
+    /// <summary>
+    /// Adds a note to a failure message when the step created files the plan does not name; the failure is returned as it is otherwise.
+    /// </summary>
     internal string WithStrayNote(PlanRecord plan, PlanStep step, string failure)
     {
         string[] strays = _baselines.StrayFiles(plan, step);

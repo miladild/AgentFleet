@@ -31,8 +31,10 @@ internal sealed class RunLifecycle(FleetPlanStore store, HubModeLog hubMode, Pla
         hubMode.RunStarted(planId);
     }
 
-    // Nothing can run now. The run is closed in one update, so a step the user retried a moment ago is not missed. Returns true when
-    // nothing is left to run; a plan with steps still open is blocked by the same update.
+    /// <summary>
+    /// Closes the run when nothing can run now. The run is closed in one update, so a step the user retried a moment ago is not missed.
+    /// Returns true when nothing is left to run; a plan with steps still open is blocked by the same update.
+    /// </summary>
     public bool CloseRunIfNothingReady(string planId)
     {
         bool nothingElse = false;

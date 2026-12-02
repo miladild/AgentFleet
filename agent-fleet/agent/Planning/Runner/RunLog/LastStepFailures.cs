@@ -6,6 +6,10 @@ namespace AgentFleet;
 /// </summary>
 internal static class LastStepFailures
 {
+    /// <summary>
+    /// The detail of the latest failure of each unfinished step, keyed by step id. Only check failures, final validation failures,
+    /// model failures and timeouts count.
+    /// </summary>
     public static Dictionary<int, string> Read(PlanRecord plan)
     {
         var failures = new Dictionary<int, string>();

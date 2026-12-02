@@ -2,21 +2,29 @@ using System.Text.RegularExpressions;
 
 namespace AgentFleet;
 
-// Small text helpers that more than one part of the runner shares: cutting a long text, joining two notes, and reading the
-// summary and the machine out of a model's reply.
+/// <summary>
+/// Small text helpers that more than one part of the runner shares: cutting a long text, joining two notes, and reading the
+/// summary and the machine out of a model's reply.
+/// </summary>
 internal static partial class RunText
 {
     private static readonly char[] LineBreaks = ['\r', '\n'];
 
-    // The text cut to at most the limit characters; a shorter text is returned as it is.
+    /// <summary>
+    /// The text cut to at most the limit characters; a shorter text is returned as it is.
+    /// </summary>
     internal static string Cut(string text, int limit) => TextClip.Cut(text, limit, "");
 
-    // Joins two notes with a space. A second note that is empty or blank is left out, and so is an empty first one.
+    /// <summary>
+    /// Joins two notes with a space. A second note that is empty or blank is left out, and so is an empty first one.
+    /// </summary>
     internal static string JoinNotes(string first, string? second) =>
         string.IsNullOrWhiteSpace(second) ? first : string.IsNullOrWhiteSpace(first) ? second : $"{first} {second}";
 
-    // The model's closing sentence becomes the step's note. The router appends a "via <node>"
-    // footer to every answer; that is not part of what was done.
+    /// <summary>
+    /// The model's closing sentence becomes the step's note. The router appends a footer that names the machine that answered ("via"
+    /// and the machine name) to every answer; that footer is not part of what was done.
+    /// </summary>
     internal static string Summarize(string text)
     {
         string cleaned = ViaFooter().Replace(text ?? string.Empty, string.Empty).Trim();
@@ -24,7 +32,9 @@ internal static partial class RunText
         return TextClip.Cut(oneLine, 300, trimEnd: true);
     }
 
-    // The machine that answered, from the router's "via <node>" footer.
+    /// <summary>
+    /// The machine that answered, read from the footer the router appends to its reply.
+    /// </summary>
     internal static string? ViaNode(string? text)
     {
         Match match = ViaFooter().Match(text ?? string.Empty);

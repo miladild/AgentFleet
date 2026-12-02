@@ -31,7 +31,7 @@ internal sealed partial class StepBaselines(StepBaselineStore store)
 
     /// <summary>
     /// The step's recorded starting state, from memory or from disk, or null when there is none. A memory entry whose fingerprint
-    /// no longer matches the step is dropped.
+    /// that differs from the step's fingerprint is dropped.
     /// </summary>
     internal StepBaseline? Get(PlanRecord plan, PlanStep step)
     {
@@ -200,7 +200,7 @@ internal sealed partial class StepBaselines(StepBaselineStore store)
     }
 
     /// <summary>
-    /// Removes the starting states that are no longer needed, on disk: a plan that is missing, done or rejected loses its whole folder;
+    /// Removes the starting states that a plan does not need, on disk: a plan that is missing, done or rejected loses its whole folder;
     /// any other plan loses the folders of its steps that are missing or done. A plan that cannot be read keeps its folder.
     /// </summary>
     internal void Sweep(Func<string, PlanRecord?> getPlan)
@@ -234,12 +234,16 @@ internal sealed partial class StepBaselines(StepBaselineStore store)
         }
     }
 
+    /// <summary>The names of the project files the step found when it started, or null when no starting state is recorded.</summary>
     internal IReadOnlySet<string>? FilesAtStart(PlanRecord plan, PlanStep step) => Get(plan, step)?.FilesAtStart;
 
+    /// <summary>The text of the files the step lists, as read when it started, or null when no starting state is recorded.</summary>
     internal IReadOnlyDictionary<string, string>? ContentAtStart(PlanRecord plan, PlanStep step) => Get(plan, step)?.ContentAtStart;
 
+    /// <summary>The files the step must create that did not exist when it started, or null when no starting state is recorded.</summary>
     internal IReadOnlyList<string>? FilesToCreate(PlanRecord plan, PlanStep step) => Get(plan, step)?.FilesToCreate;
 
+    /// <summary>The git work snapshot taken when the step started, or null when none was taken or no starting state is recorded.</summary>
     internal PlanTools.WorkSnapshot? WorkSnapshotAt(PlanRecord plan, PlanStep step) => Get(plan, step)?.Work;
 
     private StepBaseline? GetLocked(PlanRecord plan, PlanStep step)

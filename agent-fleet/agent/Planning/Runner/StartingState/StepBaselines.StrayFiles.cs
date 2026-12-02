@@ -1,11 +1,16 @@
 namespace AgentFleet;
 
+/// <summary>
+/// Reports the files a step created that no step of the plan names.
+/// </summary>
 internal sealed partial class StepBaselines
 {
-    // Files a step created that no step of the plan names. Small models leave scratch files behind ("test-slug.js"
-    // next to the real test) and a check such as `node --test` then picks them up. Reported, never deleted: the
-    // fleet does not remove files it did not write.
-    // The notes name the first ten; the extra round for unnamed files asks for all of them, so it can say how many more there are.
+    /// <summary>
+    /// Lists the files a step created that no step of the plan names, relative to the project folder, up to the limit. Small models leave
+    /// scratch files behind ("test-slug.js" next to the real test) and a check such as `node --test` then picks them up. Reported, never
+    /// deleted: the fleet does not remove files it did not write. The notes name the first ten; the extra round for unnamed files asks for
+    /// all of them, so it can say how many more there are.
+    /// </summary>
     internal string[] StrayFiles(PlanRecord plan, PlanStep step, int limit = 10)
     {
         if (FilesAtStart(plan, step) is not { } before || before.Count == 0 && !Directory.Exists(plan.WorkingDirectory ?? string.Empty))

@@ -2,6 +2,10 @@ using System.Text.Json;
 
 namespace AgentFleet;
 
+/// <summary>
+/// The own-test rulings of a step: when a step's check keeps failing only on tests the step wrote itself, an independent model rules
+/// on whether the test or the code is wrong.
+/// </summary>
 internal sealed partial class TestRulingCoordinator
 {
     private const int MaxRulerReplyCharacters = 2000;
@@ -14,7 +18,9 @@ internal sealed partial class TestRulingCoordinator
         TestDispute.Evaluate(new TestDisputeState(TestFirstOn: true, OrdinaryStep: true, HasFrozenFiles: true, Disputed: true,
             Rulings: new RulingTally(0, 0)), checkOutput, ownTestFiles).Due;
 
-    // The run-log wording of a ruler ask that got no reply. The dispute path writes the same words (see RecordRulerTiming).
+    /// <summary>
+    /// The run-log wording of a ruler ask that got no reply. The dispute path writes the same words (see RecordRulerTiming).
+    /// </summary>
     internal const string NoReplyWording = "gave no reply after";
 
     /// <summary>

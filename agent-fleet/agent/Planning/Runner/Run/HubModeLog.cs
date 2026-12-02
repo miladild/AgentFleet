@@ -14,7 +14,9 @@ internal sealed class HubModeLog(FleetPlanStore store, FleetModeService? mode)
     // The hub mode each running plan last wrote to its log, so a change made while it runs is logged where it took effect.
     private readonly ConcurrentDictionary<string, FleetMode> _logged = new(StringComparer.Ordinal);
 
-    // Written at the start of a run, after the harness options line.
+    /// <summary>
+    /// Records the hub mode when a run starts, after the harness options line, and remembers it so a later change is logged.
+    /// </summary>
     public void RunStarted(string planId)
     {
         if (mode is null)
@@ -26,7 +28,10 @@ internal sealed class HubModeLog(FleetPlanStore store, FleetModeService? mode)
         store.AddEvent(planId, RunEvents.ForPlan(FleetModeKind, $"Hub mode at the start of the run: {ModeName(mode.Mode)}."));
     }
 
-    // Before each attempt: the mode decides which machines a round may use, so a change mid-run explains a change of machine.
+    /// <summary>
+    /// Logs a change of hub mode made during the run, before an attempt. The mode decides which machines a round may use, so a change
+    /// mid-run explains a change of machine.
+    /// </summary>
     public void BeforeAttempt(string planId, int stepId, int attempt)
     {
         if (mode is null)
