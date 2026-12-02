@@ -8,5 +8,5 @@ internal sealed record StepAttemptSite(PlanRecord Plan, PlanStep Step, int Attem
 internal sealed record RepairRound(StepAttemptSite Site, int Rung, int Round, bool IsFinalValidation)
 {
     // The run-log scope of the round, from its attempt's model result.
-    public StepEventScope Scope => StepEventScope.Of(Site.Plan, Site.Step, Site.Attempt, Site.Tier, Site.Model, Rung, Round);
+    public StepEventScope Scope => StepEventScope.Of(Site, Rung, Round);
 }

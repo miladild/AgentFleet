@@ -66,13 +66,13 @@ internal sealed partial class MachineAssignment
         CancellationToken cancellationToken,
         bool allowRoute = true)
     {
-        while (!DeadlinePassed(failed.Plan))
+        while (!DeadlinePassed(failed.Attempt.Plan))
         {
             int waitNumber = ++waits;
-            TimeSpan delay = DelayWithinRunDeadline(failed.Plan, _clock.TransientDelay(waitNumber - 1));
+            TimeSpan delay = DelayWithinRunDeadline(failed.Attempt.Plan, _clock.TransientDelay(waitNumber - 1));
             AnnounceInfrastructureWait(failed, failure, delay, waitNumber);
             NodeHealthSnapshot? early = await WaitUnlessItAnswersAsync(delay, failed.FailedModel, cancellationToken);
-            if (DeadlinePassed(failed.Plan) || _services.Health is null || failed.FailedModel is null)
+            if (DeadlinePassed(failed.Attempt.Plan) || _services.Health is null || failed.FailedModel is null)
             {
                 break;
             }
@@ -84,7 +84,7 @@ internal sealed partial class MachineAssignment
                 return (failed.FailedModel, waits);
             }
 
-            if (allowRoute && !DeadlinePassed(failed.Plan))
+            if (allowRoute && !DeadlinePassed(failed.Attempt.Plan))
             {
                 string? route = await RouteFailedModelAsync(failed, cancellationToken);
                 if (route is not null)
@@ -104,14 +104,14 @@ internal sealed partial class MachineAssignment
     {
         string failedNode = failed.FailedNodeName;
         _logger.LogWarning("Plan {PlanId} step {StepId}: infrastructure failure on {Machine}; waiting {Delay} without spending an attempt.",
-            failed.Plan.Id, failed.Step.Id, failedNode, delay);
-        _store.AddEvent(failed.Plan.Id,
-            RunEvents.ForStep(failed.Step.Id, failed.Attempt, failed.Tier, RunEventKind.Waiting, $"Infra failure on {failedNode}: {RunText.Summarize(failure ?? "unknown failure")}. Waiting {Duration(delay)} (wait {waitNumber}) before probing and retrying; this does not count as an attempt.")
+            failed.Attempt.Plan.Id, failed.Attempt.Step.Id, failedNode, delay);
+        _store.AddEvent(failed.Attempt.Plan.Id,
+            RunEvents.ForStep(failed.Attempt.Step.Id, failed.Attempt.Number, failed.Attempt.Tier, RunEventKind.Waiting, $"Infra failure on {failedNode}: {RunText.Summarize(failure ?? "unknown failure")}. Waiting {Duration(delay)} (wait {waitNumber}) before probing and retrying; this does not count as an attempt.")
                 with { Node = failed.FailedModel, ModelNode = failed.FailedModel, WorkspaceNode = failed.Workspace });
     }
 
     private void RecordInferenceProbePassed(FailedAttempt failed, NodeHealthSnapshot? early, TimeSpan delay) =>
-        _store.AddEvent(failed.Plan.Id, RunEvents.ForStep(failed.Step.Id, failed.Attempt, failed.Tier, RunEventKind.InferenceProbePassed, early is null
+        _store.AddEvent(failed.Attempt.Plan.Id, RunEvents.ForStep(failed.Attempt.Step.Id, failed.Attempt.Number, failed.Attempt.Tier, RunEventKind.InferenceProbePassed, early is null
                 ? $"A small inference probe passed on {failed.FailedModel}; retrying the model attempt now."
                 : $"{failed.FailedModel} answered a small inference probe again before the pause ({Duration(delay)}) was over; retrying the model attempt now.") with { Node = failed.FailedModel, ModelNode = failed.FailedModel, WorkspaceNode = failed.Workspace });
 }

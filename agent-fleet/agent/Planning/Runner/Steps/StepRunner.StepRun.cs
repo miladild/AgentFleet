@@ -162,8 +162,8 @@ internal sealed partial class StepRunner
         private IStepSession Conversation => _chat.Session!;
 
         // Where the round stands now, for the methods that take a round's position as one value.
-        private RoundAt At(RoundStart start, ModelAttemptResult model) =>
-            new(_plan, _step, start.Attempt, start.Tier, model, _ladder.Rung, start.Round);
+        private LadderRound At(RoundStart start, ModelAttemptResult model) =>
+            new(new StepAttemptSite(_plan, _step, start.Attempt, start.Tier, model), _ladder.Rung, start.Round);
 
         // Stops the step before a round starts when the plan's run deadline or the step's clock has run out.
         private RoundResult StopForRunLimits(int attempt)

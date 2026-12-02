@@ -8,7 +8,7 @@ internal sealed partial class MachineAssignment
     /// </summary>
     internal async Task<string?> RouteFailedModelAsync(FailedAttempt failed, CancellationToken cancellationToken, IReadOnlySet<string>? recentlyFailed = null)
     {
-        (string? alternate, string detail) = await SelectRetryMachineAsync(failed.Plan, failed.Step, failed.Tier, cancellationToken, modelRoute: true);
+        (string? alternate, string detail) = await SelectRetryMachineAsync(failed.Attempt.Plan, failed.Attempt.Step, failed.Attempt.Tier, cancellationToken, modelRoute: true);
         if (alternate is not null && recentlyFailed?.Contains(alternate) == true)
         {
             alternate = null;
@@ -36,17 +36,17 @@ internal sealed partial class MachineAssignment
             return null;
         }
 
-        if (!_services.AllowsHubRescue(failed.Plan, failed.Step))
+        if (!_services.AllowsHubRescue(failed.Attempt.Plan, failed.Attempt.Step))
         {
-            if (_services.HubModeDeclineReason(failed.Plan, failed.Step) is { } reason)
+            if (_services.HubModeDeclineReason(failed.Attempt.Plan, failed.Attempt.Step) is { } reason)
             {
-                _logger.LogInformation("Plan {PlanId} step {StepId}: {Reason}", failed.Plan.Id, failed.Step.Id, reason);
+                _logger.LogInformation("Plan {PlanId} step {StepId}: {Reason}", failed.Attempt.Plan.Id, failed.Attempt.Step.Id, reason);
             }
 
             return null;
         }
 
-        if (!await HubIsReadyAsync(failed.Plan, failed.Step, hub.Name, cancellationToken))
+        if (!await HubIsReadyAsync(failed.Attempt.Plan, failed.Attempt.Step, hub.Name, cancellationToken))
         {
             return null;
         }
@@ -76,7 +76,7 @@ internal sealed partial class MachineAssignment
     }
 
     private void RecordModelRecoveryRoute(FailedAttempt failed, string model, string detail) =>
-        _store.AddEvent(failed.Plan.Id,
-            RunEvents.ForStep(failed.Step.Id, failed.Attempt, failed.Tier, RunEventKind.RecoveryRouted, detail)
+        _store.AddEvent(failed.Attempt.Plan.Id,
+            RunEvents.ForStep(failed.Attempt.Step.Id, failed.Attempt.Number, failed.Attempt.Tier, RunEventKind.RecoveryRouted, detail)
                 with { Node = model, ModelNode = model, WorkspaceNode = failed.Workspace });
 }

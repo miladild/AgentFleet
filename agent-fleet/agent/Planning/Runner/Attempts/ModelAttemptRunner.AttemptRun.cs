@@ -128,7 +128,7 @@ internal sealed partial class ModelAttemptRunner
 
         // The run-log scope of this attempt's round, with the model's machine and the workspace's machine as given.
         private StepEventScope RoundScope(string? modelNode, string? workspaceNode) =>
-            StepEventScope.For(_plan, _step, _attempt, _tier, modelNode, workspaceNode, _conversation.Rung, _conversation.Round);
+            StepEventScope.For(new StepAttempt(_plan, _step, _attempt, _tier), modelNode, workspaceNode, _conversation.Rung, _conversation.Round);
 
         // Logs the attempt's start with its rung, round and tier.
         private void LogStart()
@@ -176,7 +176,7 @@ internal sealed partial class ModelAttemptRunner
             }
             catch (InvalidOperationException exception) when (exception.Message.StartsWith("Worker workspace unavailable:", StringComparison.OrdinalIgnoreCase))
             {
-                StepEventScope failed = StepEventScope.For(_plan, _step, _attempt, _tier, null, null, _conversation.Rung, _conversation.Round);
+                StepEventScope failed = StepEventScope.For(new StepAttempt(_plan, _step, _attempt, _tier), null, null, _conversation.Rung, _conversation.Round);
                 _store.AddEvent(failed.PlanId, failed.Event(RunEventKind.AttemptStarted, exception.Message));
                 return new ModelAttemptResult(_step.Id, string.Empty, exception.Message, ShouldVerify: false,
                     WorkspaceFailure: exception.Message,
@@ -207,7 +207,7 @@ internal sealed partial class ModelAttemptRunner
         private void RecordStart()
         {
             _hubMode.BeforeAttempt(_plan.Id, _step.Id, _attempt);
-            _at = StepEventScope.For(_plan, _step, _attempt, _tier, _modelMachine, _machine, _conversation.Rung, _conversation.Round);
+            _at = StepEventScope.For(new StepAttempt(_plan, _step, _attempt, _tier), _modelMachine, _machine, _conversation.Rung, _conversation.Round);
             _store.AddEvent(_at.PlanId, _at.Event(RunEventKind.AttemptStarted, _attemptDetail) with { Node = _modelMachine });
 
             _stopwatch = System.Diagnostics.Stopwatch.StartNew();
@@ -233,7 +233,7 @@ internal sealed partial class ModelAttemptRunner
             if (_options.Harness.StuckGuardEnabled)
             {
                 _activity.StuckGuard = (family, outcome, output) => _stuckLog.Observe(
-                    StepEventScope.For(_plan, _step, _attempt, _tier, _modelMachine, _machine, _conversation.Rung, _conversation.Round),
+                    StepEventScope.For(new StepAttempt(_plan, _step, _attempt, _tier), _modelMachine, _machine, _conversation.Rung, _conversation.Round),
                     family, outcome, output, "a test command the model ran");
             }
         }

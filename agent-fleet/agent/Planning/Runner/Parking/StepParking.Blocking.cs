@@ -12,18 +12,12 @@ internal sealed partial class StepParking
         ParkStep(plan, step, reason, ParkCause.UnknownFailure);
     }
 
-    internal void ParkForEnvironment(
-        PlanRecord plan,
-        PlanStep step,
-        int attempt,
-        string tier,
-        string? node,
-        string output,
-        string cause)
+    internal void ParkForEnvironment(StepAttempt attempt, string? node, string output, string cause)
     {
+        (PlanRecord plan, PlanStep step, int number, string tier) = attempt;
         string reason = $"Environment issue: {cause} Automatic retries stopped because the selected worker workspace cannot execute or verify this step. Configure or repair that worker, then retry the step.\n\nCheck output:\n{output}";
         _store.AddEvent(plan.Id,
-            RunEvents.ForStep(step.Id, attempt, tier, RunEventKind.CheckFailed, reason)
+            RunEvents.ForStep(step.Id, number, tier, RunEventKind.CheckFailed, reason)
                 with { Node = node });
         _logger.LogWarning("Plan {PlanId} step {StepId} stopped early because its check needs unavailable tooling: {Cause}", plan.Id, step.Id, cause);
         ParkStep(plan, step, reason, ParkCause.EnvironmentIssue);

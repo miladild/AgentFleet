@@ -12,11 +12,10 @@ internal readonly record struct StepEventScope(string PlanId, int StepId, int At
         new(default, StepId, Attempt, kind, Tier, Node, detail, ModelNode, WorkspaceNode, Rung: Rung, Round: Round);
 
     // The run-log scope of a step round, from the attempt's model result: its model node and the workspace's machine.
-    public static StepEventScope Of(PlanRecord plan, PlanStep step, int attempt, string tier, ModelAttemptResult model, int rung, int round) =>
-        For(plan, step, attempt, tier, model.ModelNode, model.Machine, rung, round);
+    public static StepEventScope Of(StepAttemptSite site, int rung, int round) =>
+        For(new StepAttempt(site.Plan, site.Step, site.Attempt, site.Tier), site.Model.ModelNode, site.Model.Machine, rung, round);
 
     // The run-log scope of a step round from its two nodes: the model's machine and the workspace's machine, either of which may be null.
-    public static StepEventScope For(PlanRecord plan, PlanStep step, int attempt, string tier, string? modelNode, string? workspaceNode,
-        int rung, int round) =>
-        new(plan.Id, step.Id, attempt, tier, modelNode, workspaceNode, rung, round);
+    public static StepEventScope For(StepAttempt attempt, string? modelNode, string? workspaceNode, int rung, int round) =>
+        new(attempt.Plan.Id, attempt.Step.Id, attempt.Number, attempt.Tier, modelNode, workspaceNode, rung, round);
 }

@@ -42,7 +42,7 @@ internal sealed partial class ParallelGroupRunner
 
             if (failureClass == FailureClass.Environment)
             {
-                _parking.ParkForEnvironment(_plan, step, 1, step.Tier, attempt.ModelNode, attempt.Failure ?? "The model route failed with an environment error.",
+                _parking.ParkForEnvironment(new StepAttempt(_plan, step, 1, step.Tier), attempt.ModelNode, attempt.Failure ?? "The model route failed with an environment error.",
                     "the selected model machine has a permission, security, or runtime problem");
                 _failedSteps.Add(step);
                 return;
@@ -57,7 +57,7 @@ internal sealed partial class ParallelGroupRunner
         {
             if (!attempt.ReroutableWorkspaceFailure)
             {
-                _parking.ParkForEnvironment(_plan, step, 1, step.Tier, attempt.Machine, workspaceFailure,
+                _parking.ParkForEnvironment(new StepAttempt(_plan, step, 1, step.Tier), attempt.Machine, workspaceFailure,
                     "the selected worker workspace is not configured or could not be staged");
                 _failedSteps.Add(step);
                 return;
@@ -122,14 +122,14 @@ internal sealed partial class ParallelGroupRunner
             string? modelOverride = workerTransportFailure
                 ? null
                 : await _machines.RouteFailedModelAsync(
-                    new FailedAttempt(_plan, step, step.Tier, 1, attempt.ModelNode, attempt.Machine), _cancellationToken);
+                    new FailedAttempt(new StepAttempt(_plan, step, 1, step.Tier), attempt.ModelNode, attempt.Machine), _cancellationToken);
             if (modelOverride is not null)
             {
                 return modelOverride;
             }
 
             (modelOverride, _) = await _machines.WaitForInfrastructureRecoveryAsync(
-                new FailedAttempt(_plan, step, step.Tier, 1, attempt.ModelNode, attempt.Machine), attempt.Failure,
+                new FailedAttempt(new StepAttempt(_plan, step, 1, step.Tier), attempt.ModelNode, attempt.Machine), attempt.Failure,
                 _store.CountWaitingEvents(_plan.Id, step.Id), _cancellationToken, allowRoute: !workerTransportFailure);
             return modelOverride;
         }
@@ -178,12 +178,12 @@ internal sealed partial class ParallelGroupRunner
             string failure = _startingState.WithStrayNote(_plan, step, check.Output ?? check.Message);
             if (EnvironmentProblems.BlockReason(failure) is { } environmentReason)
             {
-                _parking.ParkForEnvironment(_plan, step, 1, step.Tier, RunText.ViaNode(attempt.Summary), failure, environmentReason);
+                _parking.ParkForEnvironment(new StepAttempt(_plan, step, 1, step.Tier), RunText.ViaNode(attempt.Summary), failure, environmentReason);
                 _failedSteps.Add(step);
             }
             else
             {
-                StepEventScope checkAt = StepEventScope.For(_plan, step, 1, step.Tier, null, null, RepairLadder.RequestedTierRung, 1);
+                StepEventScope checkAt = StepEventScope.For(new StepAttempt(_plan, step, 1, step.Tier), null, null, RepairLadder.RequestedTierRung, 1);
                 _store.AddEvent(checkAt.PlanId, checkAt.Event(RunEventKind.CheckFailed, failure));
                 // The conversation that made the first attempt carries on: it is told what the check said.
                 _retry.Add((step.Id, failure, attempt.Session is { HasHistory: true } ? 1 : 2, null, null, attempt.Session));

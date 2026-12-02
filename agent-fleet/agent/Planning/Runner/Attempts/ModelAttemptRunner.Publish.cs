@@ -41,7 +41,7 @@ internal sealed partial class ModelAttemptRunner
                 return;
             }
 
-            await _machines.SyncToHubWithReconnectAsync(_plan, _step, _attempt, _worker, CancellationToken.None, _cancellationToken);
+            await _machines.SyncToHubWithReconnectAsync(new StepAttempt(_plan, _step, _attempt, _step.Tier), _worker, CancellationToken.None, _cancellationToken);
             _store.AddEvent(_plan.Id,
                 RunEvents.ForStep(_step.Id, _attempt, _tier, RunEventKind.WorkspaceSynced, "Synced worker file changes to the hub checkout before verification.")
                     with { Node = _machine, ModelNode = result.ModelNode ?? _modelMachine, WorkspaceNode = _machine });
@@ -74,7 +74,7 @@ internal sealed partial class ModelAttemptRunner
                 return result;
             }
 
-            await _machines.RefreshFromHubWithReconnectAsync(_plan, _step, _attempt, _worker, CancellationToken.None, _cancellationToken);
+            await _machines.RefreshFromHubWithReconnectAsync(new StepAttempt(_plan, _step, _attempt, _step.Tier), _worker, CancellationToken.None, _cancellationToken);
             return result with { Workspace = _worker };
         }
 

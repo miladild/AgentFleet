@@ -32,13 +32,13 @@ internal sealed record PlanRunnerParts(
 
         var stuckGuard = new StuckStepGuard(options.Harness);
         var contexts = new PlanRunContexts(store, services.Recorder);
-        var parking = new StepParking(store, logger, services, clock, contexts, options);
+        var parking = new StepParking(core, contexts);
         var hubMode = new HubModeLog(store, services.Mode);
         var baselines = new StepBaselines(new StepBaselineStore(store.PlansDirectory, logger));
         var stuckLog = new StuckStepLog(store, logger, stuckGuard);
         var machines = new MachineAssignment(store, logger, services, clock);
-        var acceptance = new StepAcceptance(store, tools, options, logger, baselines, new StepRoundLog(store));
-        var startingState = new StepStartingState(store, tools, logger, options, clock, baselines, acceptance);
+        var acceptance = new StepAcceptance(core, baselines, new StepRoundLog(store));
+        var startingState = new StepStartingState(core, baselines, acceptance);
         var reviewers = new IndependentReviewers(services);
         var typecheck = new TypecheckAdvisor(store, tools, logger);
         var testRulings = new TestRulingCoordinator(core, baselines, reviewers);

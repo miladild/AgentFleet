@@ -65,7 +65,7 @@ internal sealed partial class StepChecks
 
         loop.Plan = _store.Get(loop.Plan.Id) ?? loop.Plan;
         loop.Step = loop.Plan.Steps.FirstOrDefault(candidate => candidate.Id == loop.Step.Id) ?? loop.Step;
-        StepEventScope repairAt = StepEventScope.For(loop.Plan, loop.Step, site.Attempt, site.Tier, null, model.Machine, round.Rung, round.Round);
+        StepEventScope repairAt = StepEventScope.For(new StepAttempt(loop.Plan, loop.Step, site.Attempt, site.Tier), null, model.Machine, round.Rung, round.Round);
         (bool repaired, string? doctorNote) = await _environment.TryRepairEnvironmentAsync(loop.Plan, loop.Step, repairAt, output, cancellationToken);
         loop.Note = doctorNote ?? loop.Note;
         if (repaired)

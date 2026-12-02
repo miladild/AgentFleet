@@ -177,30 +177,31 @@ var planRunner = new PlanRunner(
     planTools,
     new FleetStepAgent(instrumentedFleetAgent),
     loggerFactory.CreateLogger("AgentFleet.PlanRunner"),
-    options: new PlanRunnerOptions
-    {
-        RoundsPerRung = planSettings.PlanRoundsPerRung,
-        StepClock = TimeSpan.FromMinutes(planSettings.PlanStepMinutes),
-        AttemptTimeout = TimeSpan.FromMinutes(planSettings.PlanAttemptMinutes),
-        StepGuidance = stepGuidanceEnabled,
-        FailFirst = failFirstMode,
-        TestFirst = testFirstMode,
-        EditCheck = editCheckSettings,
-        Harness = harnessOptions
-    },
-    services: new PlanRunnerServices
-    {
-        Fleet = fleetOptions,
-        Workers = workerWorkspaces,
-        Mode = modeService,
-        Health = healthMonitor,
-        Recorder = new PlanContextRecorder(contextStore, planStore, loggerFactory.CreateLogger("AgentFleet.PlanContext")),
-        Journal = contextJournal,
-        SleepGuard = new SystemSleepGuard(loggerFactory.CreateLogger("AgentFleet.Power")),
-        Notifier = planNotifier,
-        FitProbes = fitProbeService,
-        TestWriterNode = () => fleetConfigStore.Current.Plan?.TestWriterNode
-    });
+    new PlanRunnerSetup(
+        Options: new PlanRunnerOptions
+        {
+            RoundsPerRung = planSettings.PlanRoundsPerRung,
+            StepClock = TimeSpan.FromMinutes(planSettings.PlanStepMinutes),
+            AttemptTimeout = TimeSpan.FromMinutes(planSettings.PlanAttemptMinutes),
+            StepGuidance = stepGuidanceEnabled,
+            FailFirst = failFirstMode,
+            TestFirst = testFirstMode,
+            EditCheck = editCheckSettings,
+            Harness = harnessOptions
+        },
+        Services: new PlanRunnerServices
+        {
+            Fleet = fleetOptions,
+            Workers = workerWorkspaces,
+            Mode = modeService,
+            Health = healthMonitor,
+            Recorder = new PlanContextRecorder(contextStore, planStore, loggerFactory.CreateLogger("AgentFleet.PlanContext")),
+            Journal = contextJournal,
+            SleepGuard = new SystemSleepGuard(loggerFactory.CreateLogger("AgentFleet.Power")),
+            Notifier = planNotifier,
+            FitProbes = fitProbeService,
+            TestWriterNode = () => fleetConfigStore.Current.Plan?.TestWriterNode
+        }));
 planStore.Approved += planRunner.Enqueue;
 app.StartFleetPlanRunner(planRunner);
 

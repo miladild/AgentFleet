@@ -39,19 +39,12 @@ internal sealed partial class PlanRunner
     private readonly StepBaselines _baselines;
 
     /// <summary>
-    /// The runner. Each of <paramref name="options"/>, <paramref name="services"/> and <paramref name="clock"/> that is not
-    /// given is the record's default: the runner's own settings, no optional collaborators, the real delays and the system clock.
+    /// The runner. Each setting of <paramref name="setup"/> that is not given is the record's default: the runner's own settings,
+    /// no optional collaborators, the real delays and the system clock.
     /// </summary>
-    public PlanRunner(
-        FleetPlanStore store,
-        PlanTools tools,
-        IStepAgent agent,
-        ILogger logger,
-        PlanRunnerOptions? options = null,
-        PlanRunnerServices? services = null,
-        PlanRunnerClock? clock = null)
+    public PlanRunner(FleetPlanStore store, PlanTools tools, IStepAgent agent, ILogger logger, PlanRunnerSetup? setup = null)
         : this(PlanRunnerParts.Create(new PlanRunnerCore(store, tools, agent, logger,
-            options ?? new PlanRunnerOptions(), services ?? new PlanRunnerServices(), clock ?? new PlanRunnerClock())))
+            setup?.Options ?? new PlanRunnerOptions(), setup?.Services ?? new PlanRunnerServices(), setup?.Clock ?? new PlanRunnerClock())))
     {
     }
 

@@ -35,8 +35,9 @@ internal sealed partial class StepRunner
             List<string> frozenNow = [];
             StepCompletion result = await DecideCheckResultAsync(start, model, check, change, frozenNow);
             bool checkPassed = result.Done;
-            (result, bool chargedSendBack) = await Acceptance.ApplyAcceptanceRulesAsync(_plan, _step, start.Attempt, start.Tier, model, _ladder.Rung,
-                start.Round, check.IsFinal, change.Files, check.Checked.FinalCheck, result, _cancellationToken);
+            var round = new RepairRound(new StepAttemptSite(_plan, _step, start.Attempt, start.Tier, model), _ladder.Rung, start.Round, check.IsFinal);
+            (result, bool chargedSendBack) = await Acceptance.ApplyAcceptanceRulesAsync(round, change.Files, check.Checked.FinalCheck, result,
+                _cancellationToken);
 
             bool extraRound = checkPassed && !result.Done && !chargedSendBack;
 
@@ -115,7 +116,7 @@ internal sealed partial class StepRunner
                 StepCompletion given = check.Checked.CheckResult ?? result;
                 OutcomeClass checkClass = CheckOutcomeClass(given, check.Checked.TimedOut, textMayTellTimeLimit: true);
                 stuckInfra = OutcomeClassifier.IsInfra(checkClass);
-                stuck = StuckLog.Observe(StepEventScope.For(_plan, _step, start.Attempt, start.Tier, model.ModelNode, model.Machine, _ladder.Rung, start.Round),
+                stuck = StuckLog.Observe(StepEventScope.For(new StepAttempt(_plan, _step, start.Attempt, start.Tier), model.ModelNode, model.Machine, _ladder.Rung, start.Round),
                     OutcomeClassifier.TestRunFamily, checkClass, given.Output ?? given.Message, "the check");
             }
 
@@ -127,7 +128,7 @@ internal sealed partial class StepRunner
         {
             StepCompletion result = judged.Result;
             Tools.CommitStepDone(_plan.Id, _step.Id, RunText.Summarize(model.Summary));
-            StepEventScope passedAt = StepEventScope.Of(_plan, _step, start.Attempt, start.Tier, model, _ladder.Rung, start.Round);
+            StepEventScope passedAt = StepEventScope.Of(new StepAttemptSite(_plan, _step, start.Attempt, start.Tier, model), _ladder.Rung, start.Round);
             Store.AddEvent(passedAt.PlanId, passedAt.Event(RunEventKind.CheckPassed,
                     Options.IsTestFirstTestsStep(_step) ? $"`{_step.Verify}` failed on the new tests as required." : judged.Check.IsFinal ? $"Final validation passed: `{_step.Verify}`." : $"`{_step.Verify}` passed.")
                 with { OutcomeClass = CheckOutcomeName(result, judged.Check.Checked.TimedOut), Seconds = judged.Check.Checked.Seconds });

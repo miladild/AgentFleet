@@ -23,14 +23,13 @@ internal sealed partial class StepStartingState
     private readonly StepBaselines _baselines;
     private readonly StepAcceptance _acceptance;
 
-    public StepStartingState(FleetPlanStore store, PlanTools tools, ILogger logger, PlanRunnerOptions options, PlanRunnerClock clock,
-        StepBaselines baselines, StepAcceptance acceptance)
+    public StepStartingState(PlanRunnerCore core, StepBaselines baselines, StepAcceptance acceptance)
     {
-        _store = store;
-        _tools = tools;
-        _logger = logger;
-        _options = options;
-        _clock = clock;
+        _store = core.Store;
+        _tools = core.Tools;
+        _logger = core.Logger;
+        _options = core.Options;
+        _clock = core.Clock;
         _baselines = baselines;
         _acceptance = acceptance;
     }

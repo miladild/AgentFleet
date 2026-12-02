@@ -23,7 +23,7 @@ internal sealed partial class StepRunner
 
             if (roundClass == FailureClass.Environment)
             {
-                Parking.ParkForEnvironment(_plan, _step, start.Attempt, start.Tier, model.ModelNode, model.Failure ?? "The model route failed with an environment error.",
+                Parking.ParkForEnvironment(new StepAttempt(_plan, _step, start.Attempt, start.Tier), model.ModelNode, model.Failure ?? "The model route failed with an environment error.",
                     "the selected model machine has a permission, security, or runtime problem");
                 return RoundResult.StepStopped;
             }
@@ -89,7 +89,7 @@ internal sealed partial class StepRunner
                 {
                     _routing.WorkspaceOverride = alternate;
                     (_plan, _step) = _runner.KeepReplacementMachine(_plan, _step, alternate);
-                    StepEventScope routedAt = StepEventScope.For(_plan, _step, start.Attempt, start.Tier, null, alternate, _ladder.Rung, start.Round);
+                    StepEventScope routedAt = StepEventScope.For(new StepAttempt(_plan, _step, start.Attempt, start.Tier), null, alternate, _ladder.Rung, start.Round);
                     Store.AddEvent(routedAt.PlanId, routedAt.Event(RunEventKind.RecoveryRouted, $"Worker staging failed before model tools or edits. {detail}")
                         with { Node = null });
                     return true;
@@ -99,7 +99,7 @@ internal sealed partial class StepRunner
                 int waitNumber = ++_routing.Waits;
                 TimeSpan delay = Clock.TransientDelay(waitNumber - 1);
                 delay = Machines.DelayWithinRunDeadline(_plan, delay);
-                StepEventScope waitAt = StepEventScope.For(_plan, _step, start.Attempt, start.Tier, null, model.Machine, _ladder.Rung, start.Round);
+                StepEventScope waitAt = StepEventScope.For(new StepAttempt(_plan, _step, start.Attempt, start.Tier), null, model.Machine, _ladder.Rung, start.Round);
                 Store.AddEvent(waitAt.PlanId, waitAt.Event(RunEventKind.Waiting,
                     $"Worker staging failed before model tools or edits ({RunText.Summarize(workspaceFailure)}). {detail} Waiting {MachineAssignment.Duration(delay)} (wait {waitNumber}) before retrying; this does not count as a model attempt."));
                 await Machines.DelayBeforeRetryAsync(delay, _cancellationToken);
@@ -107,7 +107,7 @@ internal sealed partial class StepRunner
                 return true;
             }
 
-            Parking.ParkForEnvironment(_plan, _step, start.Attempt, start.Tier, model.Machine, workspaceFailure,
+            Parking.ParkForEnvironment(new StepAttempt(_plan, _step, start.Attempt, start.Tier), model.Machine, workspaceFailure,
                 "the selected worker workspace is not configured or could not be staged");
             return false;
         }
@@ -139,7 +139,7 @@ internal sealed partial class StepRunner
 
             _routing.FailedModels.Clear();
             (_routing.ModelOverride, _routing.Waits) = await Machines.WaitForInfrastructureRecoveryAsync(
-                new FailedAttempt(_plan, _step, start.Tier, start.Attempt, model.ModelNode, model.Machine), model.Failure, _routing.Waits, _cancellationToken,
+                new FailedAttempt(new StepAttempt(_plan, _step, start.Attempt, start.Tier), model.ModelNode, model.Machine), model.Failure, _routing.Waits, _cancellationToken,
                 allowRoute: !MachineAssignment.IsWorkerTransportFailure(model.FailureException));
             return true;
         }
@@ -150,7 +150,7 @@ internal sealed partial class StepRunner
             _routing.FailedModels.Add(model.ModelNode ?? string.Empty);
             string? route = MachineAssignment.IsWorkerTransportFailure(model.FailureException)
                 ? null
-                : await Machines.RouteFailedModelAsync(new FailedAttempt(_plan, _step, start.Tier, start.Attempt, model.ModelNode, model.Machine),
+                : await Machines.RouteFailedModelAsync(new FailedAttempt(new StepAttempt(_plan, _step, start.Attempt, start.Tier), model.ModelNode, model.Machine),
                     _cancellationToken, recentlyFailed: _routing.FailedModels);
             if (route is null)
             {
@@ -165,7 +165,7 @@ internal sealed partial class StepRunner
         {
             TimeSpan delay = Machines.DelayWithinRunDeadline(_plan, TimeSpan.FromSeconds(20 * unknownFailures));
             string failedNode = model.ModelNode ?? "the selected model machine";
-            StepEventScope unknownAt = StepEventScope.Of(_plan, _step, start.Attempt, start.Tier, model, _ladder.Rung, start.Round);
+            StepEventScope unknownAt = StepEventScope.Of(new StepAttemptSite(_plan, _step, start.Attempt, start.Tier, model), _ladder.Rung, start.Round);
             Store.AddEvent(unknownAt.PlanId, unknownAt.Event(RunEventKind.Waiting,
                     $"Unknown failure on {failedNode}: {RunText.Summarize(model.Failure ?? "unknown failure")}. Waiting at least {MachineAssignment.Duration(delay)} (unknown failure {unknownFailures} of 5) before retrying; this does not count as an attempt.")
                 with { Node = model.ModelNode });

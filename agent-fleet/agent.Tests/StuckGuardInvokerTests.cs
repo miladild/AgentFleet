@@ -73,7 +73,7 @@ public sealed class StuckGuardInvokerTests : ContextTestBase
         }).Build();
         var activity = new StepToolActivity
         {
-            StuckGuard = (family, outcome, output) => guard.Observe("plan-1", 1, 1, family, outcome, output)
+            StuckGuard = (family, outcome, output) => guard.Observe(new StepAttemptKey("plan-1", 1, 1), family, outcome, output)
         };
         var chatOptions = new ChatOptions
         {

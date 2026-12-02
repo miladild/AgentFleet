@@ -195,6 +195,6 @@ internal sealed class PlanRunnerBuilder(FleetPlanStore store)
     {
         IStepAgent agent = _agent ?? throw new InvalidOperationException("WithAgent must be called before Build.");
         PlanTools tools = _tools ?? new PlanTools(store, TestDoubles.Valid, (command, _, _) => Task.FromResult(_checks(command)));
-        return new PlanRunner(store, tools, agent, _logger, _options, _services, _clock);
+        return new PlanRunner(store, tools, agent, _logger, new PlanRunnerSetup(_options, _services, _clock));
     }
 }

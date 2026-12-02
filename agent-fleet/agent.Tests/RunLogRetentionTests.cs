@@ -32,8 +32,8 @@ public sealed class RunLogRetentionTests : PlanTestBase
         FinishSecondStep(plan.Id);
         AddFinishedStepEvents(plan.Id, RunLogTrim.MaxEvents + 50);
 
-        var parking = new StepParking(Store, NullLogger.Instance, new PlanRunnerServices(), new PlanRunnerClock(),
-            new PlanRunContexts(Store, null), new PlanRunnerOptions());
+        var parking = new StepParking(CoreFor(),
+            new PlanRunContexts(Store, null));
         PlanRecord latest = Store.Get(plan.Id)!;
         parking.ParkStep(latest, latest.Steps[0], "Parked for the test.", ParkCause.CheckKeptFailing);
 

@@ -53,9 +53,9 @@ internal sealed partial class StuckStepGuard
     /// Counts one result of a command family for the attempt and says what to do about it.
     /// </summary>
     /// <param name="output">What the command printed; read only for the name of an open resource.</param>
-    public StuckDecision Observe(string planId, int stepId, int attempt, string family, OutcomeClass outcome, string? output = null)
+    public StuckDecision Observe(StepAttemptKey attemptKey, string family, OutcomeClass outcome, string? output = null)
     {
-        string key = KeyOf(planId, stepId, attempt);
+        string key = KeyOf(attemptKey.PlanId, attemptKey.StepId, attemptKey.Attempt);
         int repeats;
         lock (_gate)
         {

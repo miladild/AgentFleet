@@ -14,13 +14,12 @@ internal sealed partial class StepAcceptance
     /// The acceptance rules of one runner. They read the store, the plan tools, the step baselines and the runner's options
     /// directly, and write their run-log events through the step round log, so the rules can be read and debugged on their own.
     /// </summary>
-    internal StepAcceptance(FleetPlanStore store, PlanTools tools, PlanRunnerOptions options, ILogger logger, StepBaselines baselines,
-        StepRoundLog events)
+    internal StepAcceptance(PlanRunnerCore core, StepBaselines baselines, StepRoundLog events)
     {
-        _store = store;
-        _tools = tools;
-        _options = options;
-        _logger = logger;
+        _store = core.Store;
+        _tools = core.Tools;
+        _options = core.Options;
+        _logger = core.Logger;
         _baselines = baselines;
         _events = events;
     }
@@ -34,12 +33,10 @@ internal sealed partial class StepAcceptance
     /// files the plan does not name, the whole-project check and debugging output. Each may send the step back for one more
     /// round. ChargedSendBack: that round counts against the rung.
     /// </summary>
-    internal async Task<(StepCompletion Result, bool ChargedSendBack)> ApplyAcceptanceRulesAsync(PlanRecord plan, PlanStep step, int attempt,
-        string tier, ModelAttemptResult model, int rung, int round, bool isFinalValidation, IReadOnlyList<string> changedFiles,
+    internal async Task<(StepCompletion Result, bool ChargedSendBack)> ApplyAcceptanceRulesAsync(RepairRound round, IReadOnlyList<string> changedFiles,
         FinalCheckFailure? finalCheckFailure, StepCompletion result, CancellationToken cancellationToken)
     {
-        var accepted = new AcceptedRound(plan, step, model, StepEventScope.Of(plan, step, attempt, tier, model, rung, round), isFinalValidation,
-            changedFiles);
+        var accepted = new AcceptedRound(round.Site.Plan, round.Site.Step, round.Site.Model, round.Scope, round.IsFinalValidation, changedFiles);
         (result, bool chargedSendBack) = await ApplyUntouchedRuleAsync(accepted, result, cancellationToken);
         result = ApplyUnlistedRule(accepted, result);
 
@@ -47,8 +44,7 @@ internal sealed partial class StepAcceptance
         // It comes before the review, so a step sent back for it is not reviewed first.
         if (finalCheckFailure is not null)
         {
-            result = WithFinalCheckRound(new LadderRound(new StepAttemptSite(plan, step, attempt, tier, model), rung, round), result,
-                finalCheckFailure);
+            result = WithFinalCheckRound(new LadderRound(round.Site, round.Rung, round.Round), result, finalCheckFailure);
         }
 
         result = await ApplyDebugOutputRuleAsync(accepted, result, cancellationToken);

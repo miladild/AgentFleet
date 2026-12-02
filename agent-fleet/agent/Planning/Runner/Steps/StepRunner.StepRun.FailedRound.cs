@@ -21,7 +21,7 @@ internal sealed partial class StepRunner
                     return RoundResult.Continue;
                 }
 
-                Parking.ParkForEnvironment(_plan, _step, start.Attempt, start.Tier, model.ModelNode, _lastFailure, environmentReason);
+                Parking.ParkForEnvironment(new StepAttempt(_plan, _step, start.Attempt, start.Tier), model.ModelNode, _lastFailure, environmentReason);
                 return RoundResult.StepStopped;
             }
 
@@ -62,7 +62,7 @@ internal sealed partial class StepRunner
         private void RecordFailedCheck(RoundStart start, ModelAttemptResult model, JudgedRound judged)
         {
             CheckedRound checkedRound = judged.Check.Checked;
-            StepEventScope checkAt = StepEventScope.For(_plan, _step, start.Attempt, start.Tier, model.ModelNode, model.Machine, _ladder.Rung, start.Round);
+            StepEventScope checkAt = StepEventScope.For(new StepAttempt(_plan, _step, start.Attempt, start.Tier), model.ModelNode, model.Machine, _ladder.Rung, start.Round);
             Store.AddEvent(checkAt.PlanId, checkAt.Event(
                 _step.Id == _plan.Steps.Max(candidate => candidate.Id) ? RunEventKind.FinalValidationFailed : RunEventKind.CheckFailed,
                 _lastFailure ?? string.Empty)

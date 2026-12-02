@@ -23,15 +23,14 @@ internal sealed partial class StepParking
     /// Parks and blocks the steps of one runner. It writes the store and the run log, logs, hands the owner its notices, and
     /// reads the clock for the run deadline and the automatic retries. It holds only what the runner gives it.
     /// </summary>
-    internal StepParking(FleetPlanStore store, ILogger logger, PlanRunnerServices services, PlanRunnerClock clock,
-        PlanRunContexts contexts, PlanRunnerOptions options)
+    internal StepParking(PlanRunnerCore core, PlanRunContexts contexts)
     {
-        _store = store;
-        _logger = logger;
-        _services = services;
-        _clock = clock;
+        _store = core.Store;
+        _logger = core.Logger;
+        _services = core.Services;
+        _clock = core.Clock;
         _contexts = contexts;
-        _options = options;
+        _options = core.Options;
     }
 
     /// <summary>

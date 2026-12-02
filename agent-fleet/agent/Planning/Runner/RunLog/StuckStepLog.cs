@@ -10,7 +10,7 @@ internal sealed class StuckStepLog(FleetPlanStore store, ILogger logger, StuckSt
     // Counts a test run's result for the step attempt and logs a note or a stop the stuck-step guard gives for it.
     public StuckDecision Observe(StepEventScope at, string family, OutcomeClass outcome, string? output, string source)
     {
-        StuckDecision decision = guard.Observe(at.PlanId, at.StepId, at.Attempt, family, outcome, output);
+        StuckDecision decision = guard.Observe(new StepAttemptKey(at.PlanId, at.StepId, at.Attempt), family, outcome, output);
         if (decision.Action != StuckAction.None)
         {
             string what = decision.Action == StuckAction.Stop ? "stop" : "note";

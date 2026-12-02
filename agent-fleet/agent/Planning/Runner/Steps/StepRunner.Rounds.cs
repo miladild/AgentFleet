@@ -61,18 +61,18 @@ internal sealed partial class StepRunner
 
     // Puts the project back to the best round's files after a round that left it worse, and writes that into the run log.
     // Null when the files could not be put back (the log then says why); the step goes on from the files as they are.
-    private async Task<RollbackNote?> RollBackAsync(RoundAt at, RoundScore worse, RoundOutcome outcome, StepCheckpoint best,
+    private async Task<RollbackNote?> RollBackAsync(LadderRound at, RoundScore worse, RoundOutcome outcome, StepCheckpoint best,
         CancellationToken cancellationToken)
     {
-        PlanTools.WorkRestore restored = await Tools.RestoreToSnapshotAsync(at.Plan, best.Snapshot, cancellationToken);
+        PlanTools.WorkRestore restored = await Tools.RestoreToSnapshotAsync(at.Site.Plan, best.Snapshot, cancellationToken);
         if (restored.Refusal is not null)
         {
             Logger.LogWarning("Plan {PlanId} step {StepId}: round {Round} left the step worse but could not be undone: {Reason}.",
-                at.Plan.Id, at.Step.Id, at.Round, restored.Refusal);
+                at.Site.Plan.Id, at.Site.Step.Id, at.Round, restored.Refusal);
             StepEventScope refusedAt = at.Scope;
             Store.AddEvent(refusedAt.PlanId, refusedAt.Event(RunEventKind.RoundRolledBack,
                     $"Round {at.Round} left {worse.Describe()}, worse than round {best.Round}'s {best.Score.Describe()}, but it could not be undone ({restored.Refusal}). The step goes on from the files as they are.")
-                with { Node = at.Model.ModelNode, FailureClass = "Refused" });
+                with { Node = at.Site.Model.ModelNode, FailureClass = "Refused" });
             return null;
         }
 
@@ -83,12 +83,12 @@ internal sealed partial class StepRunner
         string files = restored.Restored.Count == 0 ? "nothing needed putting back" : string.Join(", ", restored.Restored.Take(8)) + (restored.Restored.Count > 8 ? ", ..." : string.Empty);
         string detail = $"Round {at.Round} (rung {at.Rung}) left {worse.Describe()} where round {best.Round} had {best.Score.Describe()}, so it was undone: " +
                         $"{files}, as they were after round {best.Round}.{left}";
-        Logger.LogInformation("Plan {PlanId} step {StepId}: {Detail}", at.Plan.Id, at.Step.Id, detail);
+        Logger.LogInformation("Plan {PlanId} step {StepId}: {Detail}", at.Site.Plan.Id, at.Site.Step.Id, detail);
         StepEventScope rolledBackAt = at.Scope;
         Store.AddEvent(rolledBackAt.PlanId, rolledBackAt.Event(RunEventKind.RoundRolledBack, detail)
             with
             {
-                Node = at.Model.ModelNode,
+                Node = at.Site.Model.ModelNode,
                 FailureClass = "RolledBack",
                 FailureSignature = best.Signature,
                 FailureSignatureSize = best.Score.Failures,

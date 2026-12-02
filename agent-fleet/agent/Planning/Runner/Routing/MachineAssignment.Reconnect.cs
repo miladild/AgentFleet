@@ -18,7 +18,7 @@ internal sealed partial class MachineAssignment
     // The worker project's files go back to the hub after a check, whether it passed or failed (or was killed).
     internal async Task SyncCheckedWorkspaceAsync(StepAttemptSite site, IWorkerWorkspaceSession workspace, CancellationToken cancellationToken)
     {
-        await SyncToHubWithReconnectAsync(site.Plan, site.Step, site.Attempt, workspace, cancellationToken, cancellationToken);
+        await SyncToHubWithReconnectAsync(new StepAttempt(site.Plan, site.Step, site.Attempt, site.Step.Tier), workspace, cancellationToken, cancellationToken);
         _store.AddEvent(site.Plan.Id,
             RunEvents.ForStep(site.Step.Id, site.Attempt, site.Tier, RunEventKind.WorkspaceSynced, "Synced the worker project after verification; the checked changes are now in the hub checkout.")
                 with { Node = site.Model.Machine, ModelNode = site.Model.ModelNode, WorkspaceNode = site.Model.Machine });
@@ -27,15 +27,15 @@ internal sealed partial class MachineAssignment
     internal Task SyncToHubWithReconnectAsync(IWorkerWorkspaceSession worker, CancellationToken cancellationToken) =>
         RunWithReconnectsAsync(worker, worker.SyncToHubAsync, new ReconnectCall("syncing changes to the hub", cancellationToken, cancellationToken));
 
-    internal Task SyncToHubWithReconnectAsync(PlanRecord plan, PlanStep step, int attempt, IWorkerWorkspaceSession worker,
+    internal Task SyncToHubWithReconnectAsync(StepAttempt attempt, IWorkerWorkspaceSession worker,
         CancellationToken operationToken, CancellationToken pauseToken) =>
         RunWithReconnectsAsync(worker, worker.SyncToHubAsync,
-            new ReconnectCall("syncing changes to the hub", operationToken, pauseToken, new ReconnectLog(plan, step, attempt, step.Tier)));
+            new ReconnectCall("syncing changes to the hub", operationToken, pauseToken, new ReconnectLog(attempt.Plan, attempt.Step, attempt.Number, attempt.Tier)));
 
-    internal Task RefreshFromHubWithReconnectAsync(PlanRecord plan, PlanStep step, int attempt, IWorkerWorkspaceSession worker,
+    internal Task RefreshFromHubWithReconnectAsync(StepAttempt attempt, IWorkerWorkspaceSession worker,
         CancellationToken operationToken, CancellationToken pauseToken) =>
         RunWithReconnectsAsync(worker, worker.RefreshFromHubAsync,
-            new ReconnectCall("refreshing from the hub", operationToken, pauseToken, new ReconnectLog(plan, step, attempt, step.Tier)));
+            new ReconnectCall("refreshing from the hub", operationToken, pauseToken, new ReconnectLog(attempt.Plan, attempt.Step, attempt.Number, attempt.Tier)));
 
     private Task RunWithReconnectsAsync(IWorkerWorkspaceSession worker, Func<CancellationToken, Task> operation, ReconnectCall call) =>
         RunWithReconnectsAsync<bool>(worker, async token =>

@@ -11,16 +11,16 @@ internal sealed partial class StepRunner
     private static readonly TimeSpan ReviewTimeLimit = TimeSpan.FromMinutes(8);
 
     /// <returns>The reviewer's findings when it rejected the step; null when the step may be accepted.</returns>
-    private async Task<string?> ReviewAcceptedStepAsync(RoundAt at, IReadOnlyList<string> changedFiles, CancellationToken cancellationToken)
+    private async Task<string?> ReviewAcceptedStepAsync(LadderRound at, IReadOnlyList<string> changedFiles, CancellationToken cancellationToken)
     {
-        PlanStep step = at.Step;
-        PlanRecord latest = Store.Get(at.Plan.Id) ?? at.Plan;
+        PlanStep step = at.Site.Step;
+        PlanRecord latest = Store.Get(at.Site.Plan.Id) ?? at.Site.Plan;
         if (!PlanSecondOpinion.IsOn(latest, step) || step.Files.Count == 0)
         {
             return null;
         }
 
-        var notes = new ReviewNotes(Store, StepEventScope.For(at.Plan, step, at.Attempt, at.Tier, null, null, at.Rung, at.Round));
+        var notes = new ReviewNotes(Store, StepEventScope.For(new StepAttempt(at.Site.Plan, step, at.Site.Attempt, at.Site.Tier), null, null, at.Rung, at.Round));
         List<(string Path, string Content)> files = IndependentReviewers.ReadFilesToReview(latest, step, changedFiles);
         if (files.Count == 0)
         {
@@ -28,8 +28,8 @@ internal sealed partial class StepRunner
             return null;
         }
 
-        notes.HubReason = HubDeclineReason(latest, step, at.Model);
-        (string reviewerTier, string? reviewer, string? unavailable) = Reviewers.ChooseReviewer(latest, step, at.Model);
+        notes.HubReason = HubDeclineReason(latest, step, at.Site.Model);
+        (string reviewerTier, string? reviewer, string? unavailable) = Reviewers.ChooseReviewer(latest, step, at.Site.Model);
         if (reviewer is null)
         {
             notes.Add($"No independent reviewer is available ({unavailable}); the step is accepted on its check.", "Skipped");

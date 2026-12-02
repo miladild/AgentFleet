@@ -59,7 +59,7 @@ internal sealed partial class InterruptedStepRecovery
 
         PlanStep blockedStep = recoveryBlock is not null ? unsafeInterrupted! : unsafeReplay!;
         string reason = recoveryBlock ?? ReplayBlockReason(blockedStep);
-        await BlockPlanAsync(planId, plan, blockedStep, reason, enteredNow: recoveryBlock is null, cancellationToken);
+        await BlockPlanAsync(new PlanStepBlock(planId, plan, blockedStep, reason), enteredNow: recoveryBlock is null, cancellationToken);
         return null;
     }
 
@@ -81,8 +81,9 @@ internal sealed partial class InterruptedStepRecovery
         ? "The tests step was interrupted and its original change baseline is unavailable; review it before retrying."
         : $"Step {step.Id} is not marked safe to replay after a backend restart. Its workspace was preserved; review the changes, then approve the plan to continue.";
 
-    private async Task BlockPlanAsync(string planId, PlanRecord plan, PlanStep blockedStep, string reason, bool enteredNow, CancellationToken cancellationToken)
+    private async Task BlockPlanAsync(PlanStepBlock block, bool enteredNow, CancellationToken cancellationToken)
     {
+        (string planId, PlanRecord plan, PlanStep blockedStep, string reason) = block;
         // A step blocked here was not entered by the reconcile above, so its starting state is checked and marked now: a change made
         // while it is blocked is then noticed when it is retried, and a change made while the runner was down is not charged to it.
         if (enteredNow)

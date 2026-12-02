@@ -17,7 +17,7 @@ internal sealed partial class StepChecks
             return RecordFailFirst(site, new FailFirstResult("unavailable", [], null), withDuration: false);
         }
 
-        FailFirstResult? failFirst = await JudgeNewTestsAsync(site, workspace, stepStart, isFinalValidation, result, cancellationToken);
+        FailFirstResult? failFirst = await JudgeNewTestsAsync(new FailFirstSubject(site, workspace, stepStart), isFinalValidation, result, cancellationToken);
         return failFirst is null ? null : RecordFailFirst(site, failFirst, withDuration: true);
     }
 
@@ -25,9 +25,10 @@ internal sealed partial class StepChecks
         !_options.IsTestFirstTestsStep(site.Step) && result.Done && !(isFinalValidation && site.Plan.Steps.Count > 1) &&
         _options.FailFirst != FailFirstMode.Off;
 
-    private async Task<FailFirstResult?> JudgeNewTestsAsync(StepAttemptSite site, IWorkerWorkspaceSession workspace, PlanTools.WorkSnapshot stepStart,
-        bool isFinalValidation, StepCompletion result, CancellationToken cancellationToken)
+    private async Task<FailFirstResult?> JudgeNewTestsAsync(FailFirstSubject subject, bool isFinalValidation, StepCompletion result,
+        CancellationToken cancellationToken)
     {
+        (StepAttemptSite site, IWorkerWorkspaceSession workspace, PlanTools.WorkSnapshot stepStart) = subject;
         PlanRecord plan = site.Plan;
         WorkChange current = await _tools.ChangedFilesSinceAsync(plan, stepStart, cancellationToken);
         string[] tests = current.Files.Where(TestPaths.IsTestPath).ToArray();

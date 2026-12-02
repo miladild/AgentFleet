@@ -6,7 +6,7 @@ public sealed class StuckStepGuardTests
     private const string TestRun = "test-run";
 
     private static StuckDecision Observe(StuckStepGuard guard, OutcomeClass outcome, string family = TestRun, int step = 1, int attempt = 1, string? output = null) =>
-        guard.Observe(Plan, step, attempt, family, outcome, output);
+        guard.Observe(new StepAttemptKey(Plan, step, attempt), family, outcome, output);
 
     [Fact]
     public void A_time_limit_is_left_alone_the_first_time_noted_the_second_time_and_stopped_the_third_time()
@@ -147,7 +147,7 @@ public sealed class StuckStepGuardTests
 
         Assert.Equal(StuckAction.None, Observe(guard, OutcomeClass.TimeLimit, step: 2, attempt: 1).Action);
         Assert.Equal(StuckAction.None, Observe(guard, OutcomeClass.TimeLimit, step: 1, attempt: 2).Action);
-        Assert.Equal(StuckAction.None, guard.Observe("plan-2", 1, 1, TestRun, OutcomeClass.TimeLimit).Action);
+        Assert.Equal(StuckAction.None, guard.Observe(new StepAttemptKey("plan-2", 1, 1), TestRun, OutcomeClass.TimeLimit).Action);
         Assert.Equal(StuckAction.Stop, Observe(guard, OutcomeClass.TimeLimit, step: 1, attempt: 1).Action);
     }
 

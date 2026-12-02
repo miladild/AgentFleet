@@ -15,7 +15,7 @@ internal sealed partial class InterruptedStepRecovery
                 RunEvents.ForStep(step.Id, attempt, step.Tier, RunEventKind.WorkspaceSynced, "Synced the reconciled worker workspace after restart verification.")
                     with { Node = baseline.Machine, ModelNode = staged.ModelNode, WorkspaceNode = baseline.Machine });
             _store.DeleteWorkerBaseline(plan.Id, step.Id, attempt);
-            await _machines.RefreshFromHubWithReconnectAsync(plan, step, attempt, session, cancellationToken, cancellationToken);
+            await _machines.RefreshFromHubWithReconnectAsync(new StepAttempt(plan, step, attempt, step.Tier), session, cancellationToken, cancellationToken);
 
             long? verification = _contexts.CheckResult(plan, step, attempt, check, staged.ModelNode);
             await RecordRecoveredRoundAsync(recovery, check, analysis);
@@ -65,7 +65,7 @@ internal sealed partial class InterruptedStepRecovery
             StepCompletion check = await _tools.TryCompleteStepAsync(plan.Id, step.Id,
                 "Recovered worker edits after a backend restart.", cancellationToken,
                 new StepCompletionOptions(_startingState.FilesToCreate(plan, step), DeferCommit: true));
-            await _machines.SyncToHubWithReconnectAsync(plan, step, attempt, session, cancellationToken, cancellationToken);
+            await _machines.SyncToHubWithReconnectAsync(new StepAttempt(plan, step, attempt, step.Tier), session, cancellationToken, cancellationToken);
             return check;
         }
     }

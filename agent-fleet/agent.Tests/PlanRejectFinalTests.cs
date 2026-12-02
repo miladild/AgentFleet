@@ -26,8 +26,8 @@ public sealed class PlanRejectFinalTests : PlanTestBase
         PlanRecord blocked = Put(PlanStatus.Blocked, StepStatus.Running);
         Store.Reject(blocked.Id);
         Store.Update(blocked.Id, plan => plan with { AutoRetries = 0 });
-        var parking = new StepParking(Store, NullLogger.Instance, new PlanRunnerServices(), new PlanRunnerClock(),
-            new PlanRunContexts(Store, null), new PlanRunnerOptions());
+        var parking = new StepParking(CoreFor(),
+            new PlanRunContexts(Store, null));
         PlanRecord latest = Store.Get(blocked.Id)!;
 
         parking.ParkStep(latest, latest.Steps[0], "Parked for the test.", ParkCause.CheckKeptFailing);
