@@ -1,7 +1,6 @@
 using System.Net;
 using System.Text;
 using Microsoft.Extensions.AI;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using OllamaSharp;
 
@@ -32,36 +31,12 @@ public sealed class RoutedModelTimingsTests : ContextTestBase
             Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/x-ndjson") });
     }
 
-    // Answers probes with the test model listed, and every chat request with "OK".
-    private static TestHttpClientFactory TagsFactory() => new(() => new HealthyNodeHandler("test-model:latest"), infiniteTimeout: false);
-
     private FleetRoutingChatClient NewRouter(string body = Chunk + Done)
     {
-        IConfiguration configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["FLEET_CONFIG_PATH"] = Path.Combine(Root, "fleet.config.json"),
-                ["FLEET_PLANS_DIR"] = Path.Combine(Root, "plans"),
-                ["HUB_OLLAMA_MODEL"] = "test-model"
-            })
-            .Build();
-        var configStore = new FleetConfigStore(configuration);
-        FleetOptions options = FleetOptions.Load(configuration, configStore);
         // The node as a live one is built: a rescue wrapper over the Ollama client.
         IChatClient node = new ToolCallRescueChatClient(
             new OllamaApiClient(new HttpClient(new OllamaHandler(body)) { BaseAddress = new Uri("http://node:11434/") }, "m"), NullLogger.Instance);
-        return new FleetRoutingChatClient(
-            node,
-            [new FleetRouteTarget(options.Nodes[0], node)],
-            new FleetRouterServices(
-                new FleetHealthMonitor(options, TagsFactory()),
-                new FleetModeService(configStore),
-                new FleetPlanModeService(configStore),
-                new FleetPlanStore(configuration),
-                new HashSet<string>(),
-                new FleetActivityLog(),
-                NullLogger.Instance),
-            Journal);
+        return RouterRig.Build(Root, "fleet.config.json", [node], mode: null, Journal).Router;
     }
 
     private static readonly ChatMessage[] Question = [new(ChatRole.User, "hello")];

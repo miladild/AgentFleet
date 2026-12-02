@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Net;
 using System.Text;
 using Microsoft.Extensions.AI;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace AgentFleet.Tests;
@@ -70,29 +69,9 @@ public sealed class RunnerTelemetryRoutingTests : ContextTestBase
 
     private FleetRoutingChatClient Router(IChatClient node, out string machine)
     {
-        IConfiguration configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["FLEET_CONFIG_PATH"] = Path.Combine(Root, "fleet.config.json"),
-                ["FLEET_PLANS_DIR"] = Path.Combine(Root, "plans"),
-                ["HUB_OLLAMA_MODEL"] = "test-model"
-            })
-            .Build();
-        var configStore = new FleetConfigStore(configuration);
-        FleetOptions options = FleetOptions.Load(configuration, configStore);
+        (FleetRoutingChatClient router, FleetOptions options) = RouterRig.Build(Root, "fleet.config.json", [node], mode: null, Journal, () => new ModelInfo());
         machine = options.Nodes[0].Name;
-        return new FleetRoutingChatClient(
-            node,
-            [new FleetRouteTarget(options.Nodes[0], node)],
-            new FleetRouterServices(
-                new FleetHealthMonitor(options, new TestHttpClientFactory(() => new ModelInfo(), infiniteTimeout: false)),
-                new FleetModeService(configStore),
-                new FleetPlanModeService(configStore),
-                new FleetPlanStore(configuration),
-                new HashSet<string>(),
-                new FleetActivityLog(),
-                NullLogger.Instance),
-            Journal);
+        return router;
     }
 
     private static ChatOptions RunnerOptions(string tier, string role, string machine) => new()

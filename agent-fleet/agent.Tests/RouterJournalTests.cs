@@ -54,28 +54,7 @@ public sealed class RouterJournalTests : ContextTestBase
 
     public RouterJournalTests()
     {
-        IConfiguration configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["FLEET_CONFIG_PATH"] = Path.Combine(Root, "fleet.config.json"),
-                ["FLEET_PLANS_DIR"] = Path.Combine(Root, "plans"),
-                ["HUB_OLLAMA_MODEL"] = "test-model"
-            })
-            .Build();
-        var configStore = new FleetConfigStore(configuration);
-        FleetOptions options = FleetOptions.Load(configuration, configStore);
-        _router = new FleetRoutingChatClient(
-            new RecordingClient(),
-            [new FleetRouteTarget(options.Nodes[0], _node)],
-            new FleetRouterServices(
-                new FleetHealthMonitor(options, TagsFactory()),
-                new FleetModeService(configStore),
-                new FleetPlanModeService(configStore),
-                new FleetPlanStore(configuration),
-                new HashSet<string>(),
-                new FleetActivityLog(),
-                NullLogger.Instance),
-            Journal);
+        (_router, _) = RouterRig.Build(Root, "fleet.config.json", [_node], mode: null, Journal);
     }
 
     private async Task<string> Ask(string text, ChatOptions? options = null)
@@ -161,36 +140,9 @@ public sealed class RouterJournalTests : ContextTestBase
     {
         string id = NewContextId();
         using IDisposable scope = Scope(id, "plan-abc-step-2");
-        IConfiguration configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["FLEET_CONFIG_PATH"] = Path.Combine(Root, "aggressive-plan.config.json"),
-                ["FLEET_PLANS_DIR"] = Path.Combine(Root, "plans"),
-                ["HUB_OLLAMA_MODEL"] = "test-model"
-            })
-            .Build();
-        var configStore = new FleetConfigStore(configuration);
-        var workerConfig = new FleetNodeConfig("worker", "http://127.0.0.1:11434/v1", "test-model", "worker", FleetTiers.Standard);
-        configStore.Save(configStore.Current with { Nodes = [configStore.Current.Nodes[0], workerConfig] });
-        var modeService = new FleetModeService(configStore);
-        modeService.SetMode(FleetMode.Aggressive);
-        FleetOptions options = FleetOptions.Load(configuration, configStore);
-        FleetNodeDefinition hub = options.Nodes.Single(node => node.Fallback);
-        FleetNodeDefinition worker = options.Nodes.Single(node => node.Name == "worker");
         var hubRaw = new RecordingClient();
         var workerRaw = new RecordingClient();
-        var router = new FleetRoutingChatClient(
-            new RecordingClient(),
-            [new FleetRouteTarget(hub, hubRaw), new FleetRouteTarget(worker, workerRaw)],
-            new FleetRouterServices(
-                new FleetHealthMonitor(options, TagsFactory()),
-                modeService,
-                new FleetPlanModeService(configStore),
-                new FleetPlanStore(configuration),
-                new HashSet<string>(),
-                new FleetActivityLog(),
-                NullLogger.Instance),
-            Journal);
+        var (router, _) = RouterRig.Build(Root, "aggressive-plan.config.json", [hubRaw, workerRaw], FleetMode.Aggressive, Journal);
         var requestOptions = new ChatOptions
         {
             AdditionalProperties = new AdditionalPropertiesDictionary { [FleetRoutingChatClient.RunnerTierKey] = FleetTiers.Light }
@@ -212,36 +164,9 @@ public sealed class RouterJournalTests : ContextTestBase
         string id = NewContextId();
         string task = "plan-abc-step-2";
         using IDisposable scope = Scope(id, task);
-        IConfiguration configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["FLEET_CONFIG_PATH"] = Path.Combine(Root, "selected-machine.config.json"),
-                ["FLEET_PLANS_DIR"] = Path.Combine(Root, "plans"),
-                ["HUB_OLLAMA_MODEL"] = "test-model"
-            })
-            .Build();
-        var configStore = new FleetConfigStore(configuration);
-        var workerConfig = new FleetNodeConfig("worker", "http://127.0.0.1:11434/v1", "test-model", "worker", FleetTiers.Standard);
-        configStore.Save(configStore.Current with { Nodes = [configStore.Current.Nodes[0], workerConfig] });
-        var modeService = new FleetModeService(configStore);
-        modeService.SetMode(FleetMode.Aggressive);
-        FleetOptions options = FleetOptions.Load(configuration, configStore);
-        FleetNodeDefinition hub = options.Nodes.Single(node => node.Fallback);
-        FleetNodeDefinition worker = options.Nodes.Single(node => node.Name == "worker");
         var hubRaw = new RecordingClient();
         var workerRaw = new RecordingClient();
-        var router = new FleetRoutingChatClient(
-            new RecordingClient(),
-            [new FleetRouteTarget(hub, hubRaw), new FleetRouteTarget(worker, workerRaw)],
-            new FleetRouterServices(
-                new FleetHealthMonitor(options, TagsFactory()),
-                modeService,
-                new FleetPlanModeService(configStore),
-                new FleetPlanStore(configuration),
-                new HashSet<string>(),
-                new FleetActivityLog(),
-                NullLogger.Instance),
-            Journal);
+        var (router, _) = RouterRig.Build(Root, "selected-machine.config.json", [hubRaw, workerRaw], FleetMode.Aggressive, Journal);
         var requestOptions = new ChatOptions
         {
             AdditionalProperties = new AdditionalPropertiesDictionary
@@ -271,31 +196,8 @@ public sealed class RouterJournalTests : ContextTestBase
     {
         string id = NewContextId();
         using IDisposable scope = Scope(id, "plan-abc-step-4");
-        IConfiguration configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["FLEET_CONFIG_PATH"] = Path.Combine(Root, "runner-keys.config.json"),
-                ["FLEET_PLANS_DIR"] = Path.Combine(Root, "plans"),
-                ["HUB_OLLAMA_MODEL"] = "test-model"
-            })
-            .Build();
-        var configStore = new FleetConfigStore(configuration);
-        var modeService = new FleetModeService(configStore);
-        FleetOptions options = FleetOptions.Load(configuration, configStore);
-        FleetNodeDefinition hub = options.Nodes.Single(node => node.Fallback);
         var hubRaw = new RecordingClient();
-        var router = new FleetRoutingChatClient(
-            new RecordingClient(),
-            [new FleetRouteTarget(hub, hubRaw)],
-            new FleetRouterServices(
-                new FleetHealthMonitor(options, TagsFactory()),
-                modeService,
-                new FleetPlanModeService(configStore),
-                new FleetPlanStore(configuration),
-                new HashSet<string>(),
-                new FleetActivityLog(),
-                NullLogger.Instance),
-            Journal);
+        var (router, _) = RouterRig.Build(Root, "runner-keys.config.json", [hubRaw], mode: null, Journal);
         var requestOptions = new ChatOptions
         {
             AdditionalProperties = new AdditionalPropertiesDictionary
