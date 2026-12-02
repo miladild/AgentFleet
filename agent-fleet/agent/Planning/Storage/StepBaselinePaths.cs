@@ -7,6 +7,7 @@ namespace AgentFleet;
 /// </summary>
 internal static class StepBaselinePaths
 {
+    /// <summary>The comparer for paths on this system: case-insensitive on Windows, exact elsewhere.</summary>
     internal static StringComparer PathComparer => OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
     /// <summary>The project folder as a full path without a trailing separator, or null when it is empty or not a valid path.</summary>
@@ -27,6 +28,7 @@ internal static class StepBaselinePaths
         }
     }
 
+    /// <summary>True when the value is a 64-character SHA-256 digest in upper-case hex.</summary>
     internal static bool IsSha256Hex(string value) =>
         value.Length == 64 && value.All(character => character is >= '0' and <= '9' or >= 'A' and <= 'F');
 
@@ -37,7 +39,11 @@ internal static class StepBaselinePaths
         return candidate.Length > prefix.Length && candidate.StartsWith(prefix, comparison);
     }
 
-    // The full path of a relative path read from disk, or false. Accepts '/' and '\' as separators and nothing else special.
+    /// <summary>
+    /// Resolves a relative path read from disk to a full path inside the root. Accepts '/' and '\' as separators and nothing
+    /// else special. Returns false when the path is empty, has a control character, a drive or stream marker or a rooted form,
+    /// has an empty, "." or ".." part, resolves outside the root, or passes through a link.
+    /// </summary>
     internal static bool TryResolveInside(string root, string relative, out string full)
     {
         full = string.Empty;
@@ -70,6 +76,7 @@ internal static class StepBaselinePaths
         }
     }
 
+    /// <summary>Resolves every relative path with TryResolveInside and adds the full paths to into. Returns false as soon as one is refused.</summary>
     internal static bool TryResolveAll(string root, IEnumerable<string>? relatives, ICollection<string> into)
     {
         foreach (string relative in relatives ?? Enumerable.Empty<string>())
@@ -85,7 +92,10 @@ internal static class StepBaselinePaths
         return true;
     }
 
-    // The stored form of a full path inside the project: '/' separators, relative to the project folder.
+    /// <summary>
+    /// The stored form of a full path inside the project: '/' separators, relative to the project folder. Returns false when
+    /// the path is outside the root.
+    /// </summary>
     internal static bool TryRelative(string root, string full, out string relative)
     {
         relative = string.Empty;
@@ -106,6 +116,7 @@ internal static class StepBaselinePaths
         }
     }
 
+    /// <summary>Converts every full path to its stored form with TryRelative. Returns false as soon as one is outside the root.</summary>
     internal static bool TryRelativeAll(string root, IEnumerable<string>? fulls, out List<string>? relatives)
     {
         relatives = [];
@@ -122,6 +133,7 @@ internal static class StepBaselinePaths
         return true;
     }
 
+    /// <summary>Converts the keys of a path-to-content map to their stored form with TryRelative. Returns false when any key is outside the root.</summary>
     internal static bool TryRelativeDictionary(string root, IReadOnlyDictionary<string, string>? contents, out Dictionary<string, string>? relatives)
     {
         relatives = [];
@@ -138,7 +150,9 @@ internal static class StepBaselinePaths
         return true;
     }
 
-    // True when every stored path would be accepted when read back, so a path that a load would refuse is caught before saving.
+    /// <summary>
+    /// True when every stored path would be accepted when read back, so a path that a load would refuse is caught before saving.
+    /// </summary>
     internal static bool AllReadBack(string root, IEnumerable<string>? relatives) =>
         (relatives ?? Enumerable.Empty<string>()).All(relative => TryResolveInside(root, relative, out _));
 }

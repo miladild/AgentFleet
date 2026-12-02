@@ -1,6 +1,9 @@
 namespace AgentFleet;
 
-// Choosing a machine for a step, the run lease, whether a step is ready to start, and appending to the run log.
+/// <summary>
+/// The plan store's scheduling calls: choosing the machine for a step, the cross-process run lease, whether a step is
+/// ready to start, and appending to the run log.
+/// </summary>
 internal sealed partial class FleetPlanStore
 {
     /// <summary>Cross-process plan lease; the OS releases it automatically if the backend exits.</summary>
@@ -101,9 +104,12 @@ internal sealed partial class FleetPlanStore
         step.ParallelGroup is not null && plan.Steps.Any(candidate =>
             candidate.Id != step.Id && candidate.ParallelGroup == step.ParallelGroup && candidate.Status == StepStatus.Running);
 
-    // Appends a run-log event to a plan. Bounded, so a plan that retries for days cannot grow its file without limit: the events that
-    // no decision reads any more go first (see RunLogTrim). The detail is cut to its kind's limit, the changed files are capped (an
-    // empty list is stored as none), the two check texts are shortened, and the time is stamped now.
+    /// <summary>
+    /// Appends a run-log event to a plan and returns the plan, or null when there is no such plan. The log is bounded so a
+    /// plan that retries for days cannot grow its file without limit: events no decision reads any more go first (see
+    /// RunLogTrim). The detail is cut to its kind's limit, the changed files are capped (an empty list is stored as none),
+    /// the two check texts are shortened, and the time is stamped now.
+    /// </summary>
     public PlanRecord? AddEvent(string id, PlanRunEvent entry)
     {
         string text = entry.Detail ?? string.Empty;

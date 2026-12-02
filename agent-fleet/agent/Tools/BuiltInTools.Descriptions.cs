@@ -1,5 +1,9 @@
 namespace AgentFleet;
 
+/// <summary>
+/// The built-in tools, one file per group. This part holds the tool descriptions, the single source that both the model
+/// and the Config panel read, so the panel never shows text that differs from what the model was told.
+/// </summary>
 internal static partial class BuiltInTools
 {
     // Single source of truth for each tool's description - used both for the AITool

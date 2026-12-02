@@ -3,9 +3,11 @@ using Microsoft.Extensions.AI;
 
 namespace AgentFleet;
 
-// The built-in tools a model can be offered: their descriptions (shown to the model and in the Config
-// panel) and the AI functions that run them. Which of them are switched on is decided per request by
-// the tool registry.
+/// <summary>
+/// The built-in tools a model can be offered: their descriptions (shown to the model and in the Config panel) and the AI
+/// functions that run them. Which of them are switched on is decided per request by the tool registry. This part holds the
+/// sandbox tool and the list of everything offered.
+/// </summary>
 internal static partial class BuiltInTools
 {
     [Description("""

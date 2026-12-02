@@ -3,6 +3,9 @@ using System.Text;
 
 namespace AgentFleet;
 
+/// <summary>
+/// Running a command tool: filling in its arguments from the model's values and starting its program with a time limit.
+/// </summary>
 internal static partial class CustomToolRunner
 {
     /// <summary>The program and its arguments with the values filled in, or the reason it cannot run.</summary>
@@ -58,6 +61,10 @@ internal static partial class CustomToolRunner
         return dropped ? null : filled;
     }
 
+    /// <summary>
+    /// Runs a command tool with the model's argument values and returns its outcome. An error result is returned, with nothing
+    /// started, when an argument is wrong or the program or its working folder cannot be used.
+    /// </summary>
     public static async Task<CustomToolResult> RunAsync(
         FleetCustomToolConfig tool,
         IReadOnlyDictionary<string, string?> values,

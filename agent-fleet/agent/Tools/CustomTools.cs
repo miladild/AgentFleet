@@ -7,7 +7,10 @@ namespace AgentFleet;
 /// <summary>Parses, checks and runs command tools.</summary>
 internal static partial class CustomToolRunner
 {
+    /// <summary>The time limit, in seconds, for a command tool that does not set one.</summary>
     public const int DefaultTimeoutSeconds = 120;
+
+    /// <summary>The longest time limit, in seconds, a command tool may set.</summary>
     public const int MaxTimeoutSeconds = 600;
     private const int MaxValueLength = 4000;
     private const int MaxOutputCharacters = 30_000;
@@ -27,6 +30,7 @@ internal static partial class CustomToolRunner
             .Select(match => match.Value.Length >= 2 && match.Value.StartsWith('"') && match.Value.EndsWith('"') ? match.Value[1..^1] : match.Value)
             .ToList();
 
+    /// <summary>The distinct parameter names written as {name} in the text, in the order they first appear.</summary>
     public static IReadOnlyList<string> Placeholders(string? text) =>
         text is null ? [] : PlaceholderPattern().Matches(text).Select(match => match.Groups[1].Value).Distinct(StringComparer.Ordinal).ToList();
 
@@ -123,6 +127,7 @@ internal static partial class CustomToolRunner
         return JsonSerializer.SerializeToElement(schema);
     }
 
+    /// <summary>Turns one argument value from the model into the text that fills a placeholder; null when there is no value.</summary>
     public static string? ValueOf(object? value) => value switch
     {
         null => null,

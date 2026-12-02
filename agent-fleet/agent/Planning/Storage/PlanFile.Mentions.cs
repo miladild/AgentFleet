@@ -4,13 +4,16 @@ using Microsoft.Extensions.AI;
 
 namespace AgentFleet;
 
-// Finding the fleet-format plan file a conversation refers to: the one the user named, or the one the planner read.
+/// <summary>
+/// Finding the fleet-format plan file a conversation refers to: the one the user named, or the one the model that writes
+/// the plan read.
+/// </summary>
 internal static partial class PlanFile
 {
     /// <summary>
-    /// The plan file a propose_plan call is copying, when the planner did not say so itself. Measured: told to pass
-    /// planFile, the planner read the file and still retyped the steps, shortening each one. A call with no planFile
-    /// whose step count matches a fleet-format plan file that the user named, or the planner read, in this
+    /// The plan file a propose_plan call is copying, when the model that writes the plan did not say so itself. Measured:
+    /// told to pass planFile, that model read the file and still retyped the steps, shortening each one. A call with no
+    /// planFile whose step count matches a fleet-format plan file that the user named, or that model read, in this
     /// conversation takes its steps from that file instead. Null when there is no such file.
     /// </summary>
     public static string? FindTranscribed(IEnumerable<ChatMessage> messages, IDictionary<string, object?> arguments)
@@ -49,9 +52,9 @@ internal static partial class PlanFile
     }
 
     /// <summary>
-    /// The fleet-format plan file the user's latest message names, until the planner has proposed a plan for it.
-    /// Measured: told to hand such a file over straight away, the planner still read 13 of the project's files first
-    /// (101 s on the hub), and a weaker planner can loop there and never propose.
+    /// The fleet-format plan file the user's latest message names, until the model that writes the plan has proposed a plan
+    /// for it. Measured: told to hand such a file over straight away, that model still read 13 of the project's files first
+    /// (101 s on the hub), and a weaker model can loop there and never propose.
     /// </summary>
     public static (string Path, int Steps)? NamedInLatestRequest(IReadOnlyList<ChatMessage> messages)
     {
@@ -64,9 +67,9 @@ internal static partial class PlanFile
 
     /// <summary>
     /// The fleet-format plan file the user's latest message names, for a propose_plan call in answer to it. Measured:
-    /// even told to hand the file over, the planner once read ten project files and proposed a two-step plan of its
+    /// even told to hand the file over, the model once read ten project files and proposed a two-step plan of its
     /// own for the file's first step, and FindTranscribed let it through because the step counts differed. A user who
-    /// names a plan file wants that plan, so the call gets the file's steps whatever the planner typed.
+    /// names a plan file wants that plan, so the call gets the file's steps whatever the model that writes the plan typed.
     /// </summary>
     public static string? NamedByLatestRequest(IReadOnlyList<ChatMessage> messages, IDictionary<string, object?> arguments)
     {
@@ -121,7 +124,7 @@ internal static partial class PlanFile
         }
     }
 
-    // Markdown files named in what the user wrote, and files the planner read.
+    // Markdown files named in what the user wrote, and Markdown files the model read with read_file.
     private static IEnumerable<string> MentionedFiles(ChatMessage message)
     {
         foreach (AIContent content in message.Contents)

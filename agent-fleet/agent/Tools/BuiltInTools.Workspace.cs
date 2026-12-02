@@ -3,6 +3,9 @@ using Microsoft.Extensions.AI;
 
 namespace AgentFleet;
 
+/// <summary>
+/// The built-in tools, one file per group. This part builds the tools that read, change and run things in the local project.
+/// </summary>
 internal static partial class BuiltInTools
 {
     // Tools that look at files and folders in the local project without changing them.

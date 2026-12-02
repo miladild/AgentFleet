@@ -3,6 +3,9 @@ using System.Text;
 
 namespace AgentFleet;
 
+/// <summary>
+/// The sandbox executor's local path: runs the container with the hub's own Docker and collects its output.
+/// </summary>
 internal sealed partial class DockerSandboxExecutor
 {
     private async Task<SandboxExecutionResult> ExecuteLocalAsync(

@@ -1,16 +1,24 @@
 namespace AgentFleet;
 
-// The calls on a plan and its steps: approve, reject, skip a step, and retry a step by hand or automatically. The rules
-// live in PlanTransitions; here the change is saved under the lock, the run log is written, and listeners are told.
+/// <summary>
+/// The calls on a plan and its steps: approve, reject, skip a step, and retry a step by hand or automatically. The rules
+/// live in PlanTransitions; here the change is saved under the lock, the run log is written, and listeners are told.
+/// </summary>
 internal sealed partial class FleetPlanStore
 {
     /// <summary>
     /// Approves a waiting or blocked plan. Null when there is no such plan; the plan unchanged when it is in any other status.
     /// </summary>
+    /// <param name="id">The plan's id.</param>
+    /// <param name="exportToProject">Whether to also write the approved plan into the project folder; the written path is kept on the plan.</param>
+    /// <param name="recoveryScope">How far recovery may reach for this plan; null keeps the plan's own setting, or the default.</param>
+    /// <param name="healChecks">How failing checks may be repaired; null keeps the plan's own setting, or the default.</param>
     /// <param name="retryStopped">
     /// Whether approving a blocked plan also gives every parked step a fresh start (the default: "approve and resume" means
     /// try again). False for a call that only goes on past one step the user skipped.
     /// </param>
+    /// <param name="autoRetries">The budget of automatic retries for the plan's steps, clamped to the allowed range; null keeps the plan's own setting.</param>
+    /// <param name="review">The second opinion on the plan's steps; null keeps the plan's own setting, or the default (off).</param>
     public PlanRecord? Approve(string id, bool exportToProject = false, string? recoveryScope = null, string? healChecks = null, bool retryStopped = true,
         int? autoRetries = null, string? review = null)
     {
@@ -107,6 +115,7 @@ internal sealed partial class FleetPlanStore
         return result is null || result.Step(stepId) is null ? null : result;
     }
 
+    /// <summary>Rejects the plan. Null when there is no such plan.</summary>
     public PlanRecord? Reject(string id) =>
         Update(id, plan => PlanTransitions.Reject(plan).Plan);
 

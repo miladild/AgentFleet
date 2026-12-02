@@ -3,9 +3,15 @@ using System.Text.RegularExpressions;
 
 namespace AgentFleet;
 
-// The Markdown parser: the title, goal, working directory and bullets above the steps, then one section per step.
+/// <summary>
+/// The Markdown parser: the title, goal, working directory and bullets above the steps, then one section per step.
+/// </summary>
 internal static partial class PlanFile
 {
+    /// <summary>
+    /// Parses a plan file's Markdown into its title, goal, working folder, notes and steps. Throws FormatException when the
+    /// text has no "## Step" section.
+    /// </summary>
     public static PlanFileContent Parse(string markdown, string? defaultWorkingDirectory, string fallbackTitle = "Plan")
     {
         string[] lines = markdown.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');

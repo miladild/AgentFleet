@@ -1,5 +1,6 @@
 namespace AgentFleet;
 
+/// <summary>The parsed content of a plan file: its title, goal, working folder, notes and steps.</summary>
 internal sealed record PlanFileContent(
     string Title,
     string Goal,
@@ -9,7 +10,7 @@ internal sealed record PlanFileContent(
 
 /// <summary>
 /// Reads a plan written as Markdown in the fleet's plan format, without a model in between. Measured: asked to carry
-/// out a detailed plan file, the planner kept every step, tier and check but cut each step's instructions to a
+/// out a detailed plan file, the model that writes the plan kept every step, tier and check but cut each step's instructions to a
 /// sentence or two, and the machine that runs a step sees only that step. Read here, every step keeps its
 /// instructions exactly as written.
 ///
@@ -35,8 +36,13 @@ internal sealed record PlanFileContent(
 /// </summary>
 internal static partial class PlanFile
 {
+    /// <summary>The largest plan file that is read, in bytes; a bigger file is refused.</summary>
     public const long MaxBytes = 200_000;
 
+    /// <summary>
+    /// Reads and parses a plan file from disk. Throws FormatException when the path is not a full path, the file does not
+    /// exist, it is not a Markdown or text file, or it is larger than MaxBytes.
+    /// </summary>
     public static PlanFileContent Read(string path)
     {
         if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path.Trim()))

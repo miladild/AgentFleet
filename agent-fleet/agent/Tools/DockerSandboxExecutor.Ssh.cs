@@ -5,6 +5,9 @@ using Renci.SshNet.Common;
 
 namespace AgentFleet;
 
+/// <summary>
+/// The sandbox executor's SSH path: runs the container on a remote Docker host over an SSH connection.
+/// </summary>
 internal sealed partial class DockerSandboxExecutor
 {
     private async Task<SandboxExecutionResult> ExecuteOverSshAsync(

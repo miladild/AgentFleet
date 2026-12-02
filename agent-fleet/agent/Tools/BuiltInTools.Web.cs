@@ -3,6 +3,10 @@ using Microsoft.Extensions.AI;
 
 namespace AgentFleet;
 
+/// <summary>
+/// The built-in tools, one file per group. This part builds the tools that reach the public internet and the hub's HTTP
+/// client.
+/// </summary>
 internal static partial class BuiltInTools
 {
     // Tools that reach the public internet and the hub's HTTP client.

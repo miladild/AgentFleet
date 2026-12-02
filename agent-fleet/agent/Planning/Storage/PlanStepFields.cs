@@ -1,25 +1,39 @@
 namespace AgentFleet;
 
-// The values one step's field lines ("- Tier: light", "- Files: ...") set. A field not listed here is the step's check.
+/// <summary>
+/// The values one step's field lines ("- Tier: light", "- Files: ...") set. A field line whose name is not one of the known
+/// fields is the step's check.
+/// </summary>
 internal sealed class PlanStepFields
 {
+    /// <summary>The requested tier in lower case (for example heavy, standard or light); null when not set.</summary>
     public string? Tier { get; private set; }
 
+    /// <summary>The name of the parallel group the step belongs to; null when the step runs on its own.</summary>
     public string? ParallelGroup { get; private set; }
 
+    /// <summary>The command that verifies the step; null when the step has none.</summary>
     public string? Check { get; private set; }
 
+    /// <summary>The rescue setting in lower case (worker-only or allow-hub-rescue); null to use the plan's.</summary>
     public string? Rescue { get; private set; }
 
+    /// <summary>The second-opinion setting in lower case (auto or off); null to use the plan's.</summary>
     public string? Review { get; private set; }
 
+    /// <summary>The files the step names, with quotes removed; empty when none are listed.</summary>
     public string[] Files { get; private set; } = [];
 
+    /// <summary>The step numbers that must finish first; null when the field is absent or names none.</summary>
     public int[]? DependsOn { get; private set; }
 
+    /// <summary>The step's own count of automatic retries; null to use the plan's.</summary>
     public int? Retries { get; private set; }
 
-    // The field's name is lower case with its spaces removed, as the field lines are read.
+    /// <summary>
+    /// Applies one field line. The name is lower case with its spaces removed, as the field lines are read, and a name that is
+    /// not a known field sets the step's check.
+    /// </summary>
     public void Apply(string name, string value)
     {
         switch (name)

@@ -1,5 +1,8 @@
 namespace AgentFleet;
 
+/// <summary>
+/// Helpers shared by the local and SSH paths of the sandbox executor: the timeout log line and the result shapes.
+/// </summary>
 internal sealed partial class DockerSandboxExecutor
 {
     private void LogTimeout(string containerName) =>
