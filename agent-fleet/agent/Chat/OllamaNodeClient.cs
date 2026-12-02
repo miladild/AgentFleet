@@ -17,6 +17,10 @@ internal sealed record OllamaNodeConnection(
     IContextWindowFitter? Fitter = null,
     string? NodeName = null);
 
+/// <summary>
+/// Builds the chat client for a node. A node that says "openai" is reached through the OpenAI-compatible API; any other node
+/// is reached through Ollama's native API, with the error-body, no-truncation and context-size layers in front of it.
+/// </summary>
 internal static class OllamaNodeClient
 {
     /// <summary>
@@ -28,9 +32,14 @@ internal static class OllamaNodeClient
     /// <summary>The routing model reads one short prompt: a large window would only take graphics memory from the others.</summary>
     public const int TriageContextLength = 8192;
 
+    /// <summary>The context length from an environment value, or the default when the value is missing or outside 2048 to 1048576.</summary>
     public static int ConfiguredDefault(string? environmentValue) =>
         int.TryParse(environmentValue, out int value) && value is >= 2048 and <= 1_048_576 ? value : DefaultContextLength;
 
+    /// <summary>
+    /// Creates the chat client for a node. Telemetry tags are added only when telemetry is on. Every client is wrapped in the
+    /// tool-call rescue, which repairs a tool call the model wrote as plain text.
+    /// </summary>
     public static IChatClient Create(OllamaNodeConnection connection, ILogger logger)
     {
         Uri endpoint = connection.OpenAiEndpoint;
@@ -59,7 +68,7 @@ internal static class OllamaNodeClient
         if (FleetTelemetry.Enabled && raw is not ContextSizeChatClient)
             raw = new NodeTelemetryChatClient(raw, connection.NodeName, connection.Model);
 
-        // Works around a known, open Ollama bug (ollama/ollama#18530, #18563) where its qwen3-coder tool-call parser can
+        // Works around an Ollama bug (ollama/ollama#18530, #18563) where its qwen3-coder tool-call parser can
         // silently fail to structure a tool call, leaking it as plain <function=...> text instead. No-op otherwise.
         return new ToolCallRescueChatClient(raw, logger);
     }

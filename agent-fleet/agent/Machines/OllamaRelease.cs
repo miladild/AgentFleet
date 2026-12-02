@@ -29,6 +29,7 @@ internal readonly partial record struct OllamaVersion(int Major, int Minor, int 
         return true;
     }
 
+    /// <summary>Orders two versions by their numbers, then by pre-release tag, where a pre-release sorts before the release it leads up to.</summary>
     public int CompareTo(OllamaVersion other)
     {
         int numbers = Major != other.Major ? Major.CompareTo(other.Major)
@@ -68,6 +69,7 @@ internal readonly partial record struct OllamaVersion(int Major, int Minor, int 
     public static bool IsOlder(string? installed, string? latest) =>
         TryParse(installed, out OllamaVersion current) && TryParse(latest, out OllamaVersion target) && current.CompareTo(target) < 0;
 
+    /// <summary>The version as text, with the pre-release tag after a dash when there is one.</summary>
     public override string ToString() => $"{Major}.{Minor}.{Patch}{(PreRelease is null ? string.Empty : "-" + PreRelease)}";
 }
 
@@ -77,6 +79,7 @@ internal sealed record OllamaReleaseAsset(string Name, string? Digest);
 /// <summary>The newest stable release as GitHub describes it.</summary>
 internal sealed record OllamaRelease(string Version, DateTimeOffset? PublishedAtUtc, IReadOnlyList<OllamaReleaseAsset> Assets)
 {
+    /// <summary>The file with this exact name, or null when the release does not have it.</summary>
     public OllamaReleaseAsset? Asset(string name) =>
         Assets.FirstOrDefault(asset => string.Equals(asset.Name, name, StringComparison.Ordinal));
 }
@@ -91,12 +94,19 @@ internal sealed class OllamaReleaseException(string message) : Exception(message
 /// </summary>
 internal static partial class OllamaUpdateAssets
 {
+    /// <summary>The Windows installer's file name.</summary>
     public const string WindowsInstaller = "OllamaSetup.exe";
+
+    /// <summary>The Linux x86-64 archive's file name.</summary>
     public const string LinuxAmd64 = "ollama-linux-amd64.tar.zst";
+
+    /// <summary>The macOS app archive's file name.</summary>
     public const string MacApp = "Ollama-darwin.zip";
 
+    /// <summary>The file names an update may download. Nothing else is fetched.</summary>
     public static readonly IReadOnlyList<string> Allowed = [WindowsInstaller, LinuxAmd64, MacApp];
 
+    /// <summary>GitHub's address for the newest stable Ollama release.</summary>
     public const string LatestReleaseUrl = "https://api.github.com/repos/ollama/ollama/releases/latest";
 
     [GeneratedRegex(@"^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}\z")]
@@ -108,6 +118,7 @@ internal static partial class OllamaUpdateAssets
     /// <summary>Three plain numbers: a stable release. Not "1.0.0;rm -rf", not "1.0.0\n", not a pre-release.</summary>
     public static bool IsValidVersion(string? version) => version is not null && VersionPattern().IsMatch(version);
 
+    /// <summary>True when the name is one of the files an update may download.</summary>
     public static bool IsAllowedAsset(string? name) => name is not null && Allowed.Contains(name, StringComparer.Ordinal);
 
     /// <summary>The digest in the one form it is used in, lower case, or null when it is anything else.</summary>
@@ -120,6 +131,7 @@ internal static partial class OllamaUpdateAssets
     /// <summary>The 64 hex digits of a digest that passed <see cref="NormalizeDigest"/>.</summary>
     public static string Hex(string digest) => digest["sha256:".Length..];
 
+    /// <summary>Builds the GitHub download address for a plain version and an allowed file, or returns false when either is not valid.</summary>
     public static bool TryDownloadUrl(string? version, string? assetName, out Uri url)
     {
         url = null!;

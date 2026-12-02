@@ -13,6 +13,7 @@ namespace AgentFleet;
 /// </summary>
 internal sealed class OllamaNoTruncationHandler(HttpMessageHandler inner) : DelegatingHandler(inner)
 {
+    /// <summary>Adds "truncate": false to each chat request before it is sent, so an oversize prompt is refused rather than cut.</summary>
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         if (request.Content is { } content && request.RequestUri?.AbsolutePath.EndsWith("/api/chat", StringComparison.Ordinal) == true)

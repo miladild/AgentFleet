@@ -9,18 +9,39 @@ namespace AgentFleet;
 /// </summary>
 internal static partial class OllamaLinuxUpdate
 {
+    /// <summary>The command that checks the update account can run sudo without a password.</summary>
     public const string CheckSudo = "sudo -n true";
+
+    /// <summary>The command that checks curl is installed.</summary>
     public const string CheckCurl = "command -v curl";
+
+    /// <summary>The command that checks zstd is installed, because the Ollama archive is zstd-compressed.</summary>
     public const string CheckZstd = "command -v zstd";
+
+    /// <summary>The command that prints the account's home folder with no trailing newline.</summary>
     public const string ReadHome = "printf '%s' \"$HOME\"";
 
     // Positions in the list Commands returns.
+
+    /// <summary>Position of the step that creates the private folder.</summary>
     public const int MakeFolder = 0;
+
+    /// <summary>Position of the step that downloads the release archive.</summary>
     public const int Download = 1;
+
+    /// <summary>Position of the step that checks the archive's SHA-256.</summary>
     public const int Verify = 2;
+
+    /// <summary>Position of the step that stops the Ollama service.</summary>
     public const int Stop = 3;
+
+    /// <summary>Position of the step that removes the installed Ollama files.</summary>
     public const int RemoveOld = 4;
+
+    /// <summary>Position of the step that unpacks the archive into /usr.</summary>
     public const int Extract = 5;
+
+    /// <summary>Position of the step that starts the Ollama service again.</summary>
     public const int Start = 6;
 
     private const string FolderName = ".ollama-update";
@@ -42,8 +63,10 @@ internal static partial class OllamaLinuxUpdate
         return true;
     }
 
+    /// <summary>The path of the archive inside the given private folder.</summary>
     public static string FilePath(string folder) => $"{folder}/{OllamaUpdateAssets.LinuxAmd64}";
 
+    /// <summary>The command that deletes a file, without failing when it is already gone.</summary>
     public static string Remove(string file) => $"rm -f '{file}'";
 
     /// <summary>The steps, in order, with the positions named above. <paramref name="sha256"/> is 64 hex digits and <paramref name="url"/> a vetted download address.</summary>

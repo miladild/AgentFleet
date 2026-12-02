@@ -3,8 +3,13 @@ using Microsoft.Extensions.AI;
 
 namespace AgentFleet;
 
+/// <summary>
+/// Wraps a chat client so each call tags the current telemetry span with the node, model, role and tier, and records the
+/// HTTP status when a call fails. Used only when telemetry is on.
+/// </summary>
 internal sealed class NodeTelemetryChatClient(IChatClient inner, string? nodeName, string model) : DelegatingChatClient(inner)
 {
+    /// <summary>Sends a one-shot chat request, tagging the span first and recording the failure if the call throws.</summary>
     public override async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
         CancellationToken cancellationToken = default)
     {
@@ -21,6 +26,7 @@ internal sealed class NodeTelemetryChatClient(IChatClient inner, string? nodeNam
         }
     }
 
+    /// <summary>Streams a chat reply from the inner client, with the same telemetry tags and failure recording as the one-shot call.</summary>
     public override async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages,
         ChatOptions? options = null, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
     {

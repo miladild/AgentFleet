@@ -3,7 +3,9 @@ using System.Security.Cryptography;
 
 namespace AgentFleet;
 
-// Downloading the release file and checking its size and hash, and the addresses that get updated.
+/// <summary>
+/// Downloads the release file while checking its size and SHA-256, and groups the configured machines by their Ollama address.
+/// </summary>
 internal sealed partial class OllamaUpdateService
 {
     private async Task<string> DownloadAsync(Uri url, string path, CancellationToken cancellationToken)
@@ -65,6 +67,7 @@ internal sealed partial class OllamaUpdateService
         return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
     }
 
+    /// <summary>Reads the whole body as text, or fails with InvalidDataException once it is longer than the limit.</summary>
     internal static async Task<string> ReadLimitedAsync(HttpContent content, int maxBytes, CancellationToken cancellationToken)
     {
         await using Stream stream = await content.ReadAsStreamAsync(cancellationToken);

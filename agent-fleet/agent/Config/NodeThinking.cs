@@ -13,5 +13,6 @@ internal static class NodeThinking
     /// <summary>The model's own behaviour.</summary>
     public const string Model = "model";
 
+    /// <summary>The thinking setting a machine uses: the trimmed, lower-case value, or off when the value is blank.</summary>
     public static string Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? Off : value.Trim().ToLowerInvariant();
 }

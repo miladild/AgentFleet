@@ -24,7 +24,10 @@ internal sealed record OllamaUpdateTuning(
 /// </summary>
 internal sealed partial class OllamaUpdateService
 {
+    /// <summary>The name of the HTTP client used for the GitHub release check.</summary>
     public const string ReleaseClientName = "ollama-release-check";
+
+    /// <summary>The name of the HTTP client used to download release files.</summary>
     public const string DownloadClientName = "ollama-update-download";
 
     private const int MaxReleaseBytes = 2 * 1024 * 1024;
@@ -48,6 +51,7 @@ internal sealed partial class OllamaUpdateService
     private DateTimeOffset _checkedAtUtc;
     private bool _updating;
 
+    /// <summary>Creates the service with its HTTP clients, the configuration reader, the seams it calls out through, and its logger.</summary>
     public OllamaUpdateService(
         IHttpClientFactory clients,
         Func<FleetConfig> config,
@@ -89,12 +93,14 @@ internal sealed partial class OllamaUpdateService
         return new OllamaVersionsReport(machines, release is null ? null : ToInfo(release, checkedAt), planRunning, IsUpdating);
     }
 
+    /// <summary>The update jobs this service knows about, oldest first, after the ones that finished long ago have been dropped.</summary>
     public IReadOnlyList<OllamaUpdateStatus> List()
     {
         _jobs.Prune(_clock.GetUtcNow());
         return _jobs.All().Select(job => job.Snapshot()).OrderBy(status => status.StartedAtUtc).ThenBy(status => status.Url, StringComparer.Ordinal).ToList();
     }
 
+    /// <summary>True from the start request until the last machine in that run is done.</summary>
     public bool IsUpdating
     {
         get

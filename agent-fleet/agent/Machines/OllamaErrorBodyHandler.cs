@@ -3,8 +3,13 @@ using System.Text;
 
 namespace AgentFleet;
 
+/// <summary>
+/// Logs the body of a failed Ollama chat or generate answer. Ollama explains a refusal in that body, and the status code
+/// alone does not say why the call failed.
+/// </summary>
 internal sealed class OllamaErrorBodyHandler(HttpMessageHandler inner, ILogger logger, string model) : DelegatingHandler(inner)
 {
+    /// <summary>Reads the body of a failed chat or generate answer, puts it back so the caller still gets the text, and logs it.</summary>
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         HttpResponseMessage response = await base.SendAsync(request, cancellationToken);

@@ -8,8 +8,13 @@ namespace AgentFleet;
 /// </summary>
 internal static class NodeVisionMode
 {
+    /// <summary>The machine is never contacted, so it takes no graphics memory.</summary>
     public const string Off = "off";
+
+    /// <summary>The model is loaded by an image and unloaded after Ollama's own idle time.</summary>
     public const string OnDemand = "ondemand";
+
+    /// <summary>The routine health check keeps the model loaded.</summary>
     public const string Always = "always";
 
     /// <summary>The choices as a person reads them in a refusal.</summary>
@@ -26,14 +31,15 @@ internal static class NodeVisionMode
         return lower is "on-demand" or "on_demand" or "on demand" ? OnDemand : lower;
     }
 
+    /// <summary>True when the canonical value is one of the three modes.</summary>
     public static bool IsKnown(string canonical) => canonical is Off or OnDemand or Always;
 
-    /// <summary>A machine that never set a mode gets ondemand, the new default for vision machines.</summary>
+    /// <summary>A machine that never set a mode gets ondemand, which is the default for vision machines.</summary>
     public static string Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? OnDemand : Canonical(value);
 
     /// <summary>
-    /// The mode a saved machine keeps when a save leaves it out. A vision machine keeps its previous mode; a text machine has none,
-    /// so a machine that was a vision machine and is now a text machine does not carry the old mode across.
+    /// The mode a saved machine keeps when a save leaves it out. A vision machine keeps the mode it has; a text machine has no mode,
+    /// so saving a machine as text drops any vision mode it had.
     /// </summary>
     public static string? Resolve(bool vision, string? requested, string? previous) => vision ? requested ?? previous : requested;
 

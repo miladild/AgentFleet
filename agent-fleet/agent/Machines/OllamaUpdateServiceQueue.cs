@@ -1,11 +1,15 @@
 
 namespace AgentFleet;
 
-// Running the queued updates one at a time, and the messages shown while a plan or an update is running.
+/// <summary>
+/// Runs the queued updates one at a time, and holds the messages shown while a plan or another update is running.
+/// </summary>
 internal sealed partial class OllamaUpdateService
 {
+    /// <summary>The refusal given when an update is asked for while a plan is running or approved.</summary>
     internal const string PlanRunningMessage = "A plan is running or approved. Wait until it has finished before updating Ollama: an update restarts it and interrupts model use.";
 
+    /// <summary>The refusal given when an update is asked for while another update is running.</summary>
     internal const string UpdateRunningMessage = "An Ollama update is already running. Wait for it to finish.";
 
     private async Task RunQueueAsync(IReadOnlyList<Job> jobs)

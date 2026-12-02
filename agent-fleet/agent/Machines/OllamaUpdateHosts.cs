@@ -10,19 +10,23 @@ namespace AgentFleet;
 /// <summary>Why an update did not happen, in words for the person who clicked. <see cref="Status"/> is the HTTP answer a request gets.</summary>
 internal sealed class OllamaUpdateException(string message, int status = StatusCodes.Status409Conflict) : Exception(message)
 {
+    /// <summary>The HTTP status the request receives: 409 Conflict unless the thrower gives another.</summary>
     public int Status { get; } = status;
 }
 
 /// <summary>Asks one Ollama server which version it runs. Null when it does not answer.</summary>
 internal interface IOllamaVersionProbe
 {
+    /// <summary>Returns the version the server reports, or null when it does not answer.</summary>
     Task<string?> GetVersionAsync(Uri root, CancellationToken cancellationToken);
 }
 
+/// <summary>Reads a server's version over HTTP, with the shared fleet health client and a five-second limit.</summary>
 internal sealed class HttpOllamaVersionProbe(IHttpClientFactory clients) : IOllamaVersionProbe
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
 
+    /// <summary>Asks the server for its version, giving up after five seconds.</summary>
     public Task<string?> GetVersionAsync(Uri root, CancellationToken cancellationToken) =>
         OllamaApi.VersionAsync(clients.CreateClient(FleetHealthMonitor.HttpClientName), root, Timeout, cancellationToken);
 }
@@ -30,6 +34,7 @@ internal sealed class HttpOllamaVersionProbe(IHttpClientFactory clients) : IOlla
 /// <summary>What the update of the machine this backend runs on needs from the operating system. Faked in tests.</summary>
 internal interface IOllamaHostActions
 {
+    /// <summary>True when the backend runs on Windows.</summary>
     bool IsWindows { get; }
 
     /// <summary>True when the backend is a Windows service: its account is not the person's, so an installer would put Ollama in the wrong profile.</summary>
@@ -48,19 +53,24 @@ internal interface IOllamaHostActions
     void StartServeHidden(string executable);
 }
 
+/// <summary>The Windows version of the host actions: the per-user Ollama install, the local process list and the Windows service check.</summary>
 internal sealed class WindowsOllamaHost : IOllamaHostActions
 {
+    /// <summary>True when the backend runs on Windows.</summary>
     public bool IsWindows => OperatingSystem.IsWindows();
 
+    /// <summary>True when the backend runs as a Windows service.</summary>
     public bool IsWindowsService => OperatingSystem.IsWindows() &&
         Microsoft.Extensions.Hosting.WindowsServices.WindowsServiceHelpers.IsWindowsService();
 
+    /// <summary>Finds ollama.exe in the per-user install folder, or returns null when it is not there.</summary>
     public string? OllamaExecutable()
     {
         string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Ollama", "ollama.exe");
         return File.Exists(path) ? path : null;
     }
 
+    /// <summary>Ends the named processes and their children, waiting up to ten seconds for each one to exit.</summary>
     public void StopProcesses(IReadOnlyList<string> names)
     {
         foreach (string name in names)
@@ -83,6 +93,7 @@ internal sealed class WindowsOllamaHost : IOllamaHostActions
         }
     }
 
+    /// <summary>Starts the installer and waits for it, ending its process tree when the time runs out.</summary>
     public async Task<int> RunInstallerAsync(string installerPath, IReadOnlyList<string> arguments, TimeSpan timeout, CancellationToken cancellationToken)
     {
         // The installer's output is not redirected: it relaunches Ollama's app, which must not be tied to a pipe this process owns.
@@ -102,6 +113,7 @@ internal sealed class WindowsOllamaHost : IOllamaHostActions
         }
     }
 
+    /// <summary>Starts "ollama serve" with no window and does not wait for it.</summary>
     public void StartServeHidden(string executable)
     {
         var start = new ProcessStartInfo(executable, ["serve"])
@@ -115,16 +127,20 @@ internal sealed class WindowsOllamaHost : IOllamaHostActions
     }
 }
 
+/// <summary>The exit code, and the trimmed output and error text, of one remote command.</summary>
 internal sealed record RemoteResult(int ExitCode, string Output, string Error);
 
 /// <summary>One SSH sign-in that runs one command after another.</summary>
 internal interface IRemoteShell : IDisposable
 {
+    /// <summary>Runs one command and returns its result. An exit code of -1 means it did not finish within the timeout.</summary>
     Task<RemoteResult> RunAsync(string command, TimeSpan timeout, CancellationToken cancellationToken);
 }
 
+/// <summary>Opens a remote shell to a machine from its update settings.</summary>
 internal interface IRemoteShellFactory
 {
+    /// <summary>Signs in to the configured machine and returns a shell for it.</summary>
     Task<IRemoteShell> OpenAsync(FleetOllamaUpdateConfig config, CancellationToken cancellationToken);
 }
 
@@ -134,6 +150,7 @@ internal interface IRemoteShellFactory
 /// </summary>
 internal sealed class SshRemoteShellFactory : IRemoteShellFactory
 {
+    /// <summary>Signs in over SSH with the configured key, user and pinned host key. Throws when the key file is missing or sign-in fails.</summary>
     public async Task<IRemoteShell> OpenAsync(FleetOllamaUpdateConfig config, CancellationToken cancellationToken)
     {
         string keyPath = Environment.ExpandEnvironmentVariables((config.KeyPath ?? string.Empty).Trim());

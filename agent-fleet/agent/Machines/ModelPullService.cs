@@ -13,6 +13,7 @@ internal sealed partial class ModelPullService
     private readonly ILogger _logger;
     private readonly JobRegistry<Job> _jobs = new();
 
+    /// <summary>Creates the service with the factory for the HTTP client that talks to Ollama, and the logger for its messages.</summary>
     public ModelPullService(IHttpClientFactory httpClientFactory, ILogger<ModelPullService> logger)
     {
         _httpClientFactory = httpClientFactory;
@@ -25,6 +26,7 @@ internal sealed partial class ModelPullService
     [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9._/:-]{0,199}$")]
     private static partial Regex ModelNamePattern();
 
+    /// <summary>True when the name fits the pattern Ollama accepts (letters, digits and . _ / : -, up to 200 characters), so it can be sent in a request.</summary>
     public static bool IsValidModelName(string? model) => model is not null && ModelNamePattern().IsMatch(model.Trim());
 
     /// <summary>Starts downloading, or returns the download of the same model to the same machine already under way.</summary>
@@ -48,12 +50,14 @@ internal sealed partial class ModelPullService
         return job.Snapshot();
     }
 
+    /// <summary>Every known download, oldest first, after the ones that finished long ago have been dropped.</summary>
     public IReadOnlyList<ModelPullStatus> List()
     {
         _jobs.Prune(DateTimeOffset.UtcNow);
         return _jobs.All().Select(job => job.Snapshot()).OrderBy(status => status.StartedAtUtc).ToList();
     }
 
+    /// <summary>Asks a running download to stop. Returns false when no download with that id is running.</summary>
     public bool Cancel(string id)
     {
         if (_jobs.Get(id) is { State: JobState.Running } job)
