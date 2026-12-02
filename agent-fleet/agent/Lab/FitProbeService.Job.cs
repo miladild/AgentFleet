@@ -5,8 +5,7 @@ internal sealed partial class FitProbeService
 {
     private sealed record PersistedJob(string Id, string Node, string Model, string Root, string Address, bool Force, DateTimeOffset StartedAtUtc);
 
-    private sealed class Job(string id, string node, string model, Uri root, string address, bool force, FitThresholds thresholds,
-        DateTimeOffset? startedAtUtc = null)
+    private sealed class Job(string id, FitProbeTarget target, bool force, FitThresholds thresholds, DateTimeOffset? startedAtUtc = null)
     {
         private readonly object _gate = new();
         private readonly List<FitProbeSizeResult> _results = [];
@@ -16,10 +15,10 @@ internal sealed partial class FitProbeService
         private string? _reason;
 
         public string Id { get; } = id;
-        public string Node { get; } = node;
-        public string Model { get; } = model;
-        public Uri Root { get; } = root;
-        public string Address { get; } = address;
+        public string Node { get; } = target.Node;
+        public string Model { get; } = target.Model;
+        public Uri Root { get; } = target.Root;
+        public string Address { get; } = target.Address;
         public bool Force { get; } = force;
         public DateTimeOffset StartedAtUtc { get; } = startedAtUtc ?? DateTimeOffset.UtcNow;
         public CancellationTokenSource Cancellation { get; } = new();

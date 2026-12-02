@@ -36,7 +36,8 @@ internal static partial class HubFileSystemTools
             newText = NormalizeToCrLf(newText);
         }
 
-        (PlannedEdit? edit, string? reply) = PlanAcceptedEdit(content, oldText, newText, replaceAll, resolved, path);
+        var replacement = new ExactTextReplacement(oldText, newText, replaceAll);
+        (PlannedEdit? edit, string? reply) = PlanAcceptedEdit(content, replacement, resolved, path);
         if (edit is null)
         {
             return reply!;
@@ -49,13 +50,11 @@ internal static partial class HubFileSystemTools
     // The edit to write, or the reply to give instead: the text is not there, is ambiguous, or the edit would change nothing.
     private static (PlannedEdit? Edit, string? Reply) PlanAcceptedEdit(
         string content,
-        string oldText,
-        string newText,
-        bool? replaceAll,
+        ExactTextReplacement replacement,
         string resolved,
         string path)
     {
-        (PlannedEdit? edit, string? reply) = PlanEdit(content, oldText, newText, replaceAll, resolved, path);
+        (PlannedEdit? edit, string? reply) = PlanEdit(content, replacement, resolved, path);
         if (edit is null)
         {
             return (null, reply);
@@ -66,7 +65,7 @@ internal static partial class HubFileSystemTools
             return (null, UnchangedEditReply(path));
         }
 
-        if (edit.Count > 1 && replaceAll != true)
+        if (edit.Count > 1 && replacement.ReplaceAll != true)
         {
             return (null, AmbiguousEditReply(resolved, edit.Count));
         }
@@ -115,8 +114,9 @@ internal static partial class HubFileSystemTools
     private sealed record PlannedEdit(int Count, int FirstIndex, string Updated, string Note);
 
     // Finds where the edit goes. Returns the edit, or the reply to give instead when the text is not there or is ambiguous.
-    private static (PlannedEdit? Edit, string? Reply) PlanEdit(string content, string oldText, string newText, bool? replaceAll, string resolved, string path)
+    private static (PlannedEdit? Edit, string? Reply) PlanEdit(string content, ExactTextReplacement replacement, string resolved, string path)
     {
+        (string oldText, string newText, bool? replaceAll) = replacement;
         int count = CountOccurrences(content, oldText);
         if (count == 0)
         {

@@ -41,7 +41,7 @@ public sealed partial class ContextSizeTests
     {
         handler = new Show(showJson);
         var http = new HttpClient(handler) { BaseAddress = new Uri("http://node:11434/") };
-        return new ContextSizeChatClient(new Nothing(), http, "m", wanted, NullLogger.Instance);
+        return new ContextSizeChatClient(new Nothing(), http, NullLogger.Instance, new ContextSizeSettings("m", wanted));
     }
 
     private static IReadOnlyList<ChatMessage> Text(int characters) => [new ChatMessage(ChatRole.User, new string('x', characters))];
@@ -75,7 +75,7 @@ public sealed partial class ContextSizeTests
     }
 
     private static ContextSizeChatClient Client(IChatClient inner) =>
-        new(inner, new HttpClient(new Show("{}")) { BaseAddress = new Uri("http://node:11434/") }, "m", 32768, NullLogger.Instance);
+        new(inner, new HttpClient(new Show("{}")) { BaseAddress = new Uri("http://node:11434/") }, NullLogger.Instance, new ContextSizeSettings("m", 32768));
 
     internal static void AssertCallsAreWholeAndAnswered(IReadOnlyList<ChatMessage> sent, IReadOnlyList<ChatMessage> original)
     {
@@ -202,5 +202,5 @@ public sealed partial class ContextSizeTests
     }
 
     private static ContextSizeChatClient LoggingClient(IChatClient inner, Entries logger) =>
-        new(inner, new HttpClient(new Show("{}")) { BaseAddress = new Uri("http://node:11434/") }, "m", 32768, logger);
+        new(inner, new HttpClient(new Show("{}")) { BaseAddress = new Uri("http://node:11434/") }, logger, new ContextSizeSettings("m", 32768));
 }

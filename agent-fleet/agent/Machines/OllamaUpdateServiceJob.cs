@@ -10,14 +10,14 @@ internal sealed partial class OllamaUpdateService
     {
         private readonly object _gate = new();
 
-        private Job(string id, Endpoint endpoint, string method, string fromVersion, OllamaRelease release, DateTimeOffset queuedAt)
+        private Job(string id, Endpoint endpoint, OllamaUpdateTarget target, DateTimeOffset queuedAt)
         {
             Id = id;
             Root = endpoint.Root;
             Nodes = endpoint.Nodes.Select(node => node.Name).ToList();
-            Method = method;
-            FromVersion = fromVersion;
-            Release = release;
+            Method = target.Method;
+            FromVersion = target.FromVersion;
+            Release = target.Release;
             UpdateConfig = endpoint.Updatable?.OllamaUpdate;
             StartedAtUtc = queuedAt;
         }
@@ -48,8 +48,8 @@ internal sealed partial class OllamaUpdateService
 
         public DateTimeOffset? FinishedAtUtc { get; private set; }
 
-        public static Job Begin(Endpoint endpoint, string method, string fromVersion, OllamaRelease release, DateTimeOffset queuedAt) =>
-            new(Guid.NewGuid().ToString("N")[..16], endpoint, method, fromVersion, release, queuedAt);
+        public static Job Begin(Endpoint endpoint, OllamaUpdateTarget target, DateTimeOffset queuedAt) =>
+            new(Guid.NewGuid().ToString("N")[..16], endpoint, target, queuedAt);
 
         public void MarkRunning()
         {

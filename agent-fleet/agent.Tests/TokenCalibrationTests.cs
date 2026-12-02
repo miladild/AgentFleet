@@ -42,7 +42,7 @@ public sealed class TokenCalibrationTests
     }
 
     private static ContextSizeChatClient Client(IChatClient inner, int window = 16384) =>
-        new(inner, new HttpClient(new NoShow()) { BaseAddress = new Uri("http://node:11434/") }, "m", window, NullLogger.Instance);
+        new(inner, new HttpClient(new NoShow()) { BaseAddress = new Uri("http://node:11434/") }, NullLogger.Instance, new ContextSizeSettings("m", window));
 
     // 2.5 characters are one token by estimate.
     private static IReadOnlyList<ChatMessage> Estimated(int tokens) => [new ChatMessage(ChatRole.User, new string('x', tokens * 5 / 2))];

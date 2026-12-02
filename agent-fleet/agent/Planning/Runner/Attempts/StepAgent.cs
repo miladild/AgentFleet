@@ -136,7 +136,7 @@ internal sealed class FleetStepSession(AIAgent agent, string? role = null) : ISt
 
     private ChatClientAgentRunOptions RunOptions(string tier, string? machine, int? answerCap) => new(new ChatOptions
     {
-        AdditionalProperties = RunnerCallContext.Write(tier, machine, role, _offerDispute, _offerWebLookup, _activity),
+        AdditionalProperties = RunnerCallContext.Write(new RunnerCallRequest(tier, machine, role, _offerDispute, _offerWebLookup), _activity),
         MaxOutputTokens = answerCap
     });
 

@@ -62,16 +62,14 @@ internal sealed class ResilientChatClient : FailoverChatClient
 
     public ResilientChatClient(
         IChatClient innerClient,
-        FleetNodeDefinition node,
-        FleetHealthMonitor healthMonitor,
-        ILogger logger,
+        FleetNodeContext nodeContext,
         FleetFallback? fallback = null,
         FleetContextJournal? journal = null)
     {
         _innerClient = innerClient;
-        _node = node;
-        _healthMonitor = healthMonitor;
-        _logger = logger;
+        _node = nodeContext.Node;
+        _healthMonitor = nodeContext.HealthMonitor;
+        _logger = nodeContext.Logger;
         _fallback = fallback;
         _journal = journal;
         // The machine, then at most the fallback.

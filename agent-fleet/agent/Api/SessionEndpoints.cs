@@ -60,7 +60,7 @@ internal static class SessionEndpoints
                 storage = contextStore.Storage(),
                 deleteAfterDays = configured,
                 keepDeliveriesPerChat = ContextRetention.KeepDeliveriesPerContext,
-                preview = ContextRetention.Run(contextStore, days, planStore.UnfinishedContextIds(), DateTimeOffset.UtcNow, dryRun: true)
+                preview = ContextRetention.Run(contextStore, new ContextCleanupOptions(days, DryRun: true), planStore.UnfinishedContextIds(), DateTimeOffset.UtcNow)
             });
         });
 
@@ -73,7 +73,10 @@ internal static class SessionEndpoints
             }
 
             ContextCleanupResult result = ContextRetention.Run(
-                contextStore, request.OlderThanDays, planStore.UnfinishedContextIds(), DateTimeOffset.UtcNow, dryRun: false, shrink: true);
+                contextStore,
+                new ContextCleanupOptions(request.OlderThanDays, DryRun: false, Shrink: true),
+                planStore.UnfinishedContextIds(),
+                DateTimeOffset.UtcNow);
             app.Logger.LogInformation(
                 "History cleanup from the web UI: deleted {Chats} chat(s) not used for {Days} days, trimmed {Deliveries} delivered context block(s).",
                 result.Chats.Count, request.OlderThanDays, result.DeliveriesTrimmed);

@@ -11,7 +11,7 @@ namespace AgentFleet;
 /// to the processor at 32K and takes minutes per call). A size, once used, is kept for twenty minutes so a conversation
 /// that grows does not make Ollama reload the model at every step down and up.
 /// </summary>
-internal sealed partial class ContextSizeChatClient(IChatClient inner, HttpClient http, string model, int maximum, ILogger logger, bool thinkingOff = false, IContextWindowFitter? fitter = null, string? nodeName = null) : DelegatingChatClient(inner)
+internal sealed partial class ContextSizeChatClient(IChatClient inner, HttpClient http, ILogger logger, ContextSizeSettings settings) : DelegatingChatClient(inner)
 {
     /// <summary>The smallest window a request asks for; the health probe asks for it when nothing is loaded.</summary>
     internal const int SmallestSize = 8192;
@@ -45,7 +45,11 @@ internal sealed partial class ContextSizeChatClient(IChatClient inner, HttpClien
     private DateTimeOffset _keptUntil;
     private readonly Queue<double> _counts = new(); // Real size over estimate, newest last. Guarded by _gate.
     private double _scale = 1.0; // Guarded by _gate.
-    private readonly IContextWindowFitter _fitter = fitter ?? ClassicContextWindowFitter.Instance;
+    private readonly string model = settings.Model;
+    private readonly int maximum = settings.Maximum;
+    private readonly bool thinkingOff = settings.ThinkingOff;
+    private readonly string? nodeName = settings.NodeName;
+    private readonly IContextWindowFitter _fitter = settings.Fitter ?? ClassicContextWindowFitter.Instance;
     private SentRequest? _lastSent; // Guarded by _gate.
 
     // The latest turns stay whole when a conversation is shortened to fit: the model is in the middle of them.

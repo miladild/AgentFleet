@@ -109,7 +109,7 @@ public sealed class OvernightTests
             .GetValue(health)!.GetType().GetMethod("set_Item")!
             .Invoke(typeof(FleetHealthMonitor).GetField("_snapshots", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(health),
                 [node.Name, new NodeHealthSnapshot(node.Name, node.Model, true, true, true, DateTimeOffset.UtcNow, null)]);
-        return (new ResilientChatClient(worker, node, health, NullLogger.Instance, new FleetFallback(fallback)), health);
+        return (new ResilientChatClient(worker, new FleetNodeContext(node, health, NullLogger.Instance), new FleetFallback(fallback)), health);
     }
 
     private sealed class NoHttp : IHttpClientFactory

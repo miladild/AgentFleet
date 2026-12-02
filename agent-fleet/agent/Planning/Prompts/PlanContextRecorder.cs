@@ -47,11 +47,11 @@ internal sealed partial class PlanContextRecorder
         Try(plan, "run start", () =>
         {
             string planTask = FleetPlanContext.PlanTaskId(plan.Id);
-            _store.UpsertTask(contextId, planTask, "plan", PlanStatus.Running, plan.Title);
+            _store.UpsertTask(contextId, planTask, new FleetTaskDetails("plan", PlanStatus.Running, plan.Title));
             foreach (PlanStep step in plan.Steps)
             {
-                _store.UpsertTask(contextId, FleetPlanContext.StepTaskId(plan.Id, step.Id), "step",
-                    step.IsDone ? StepStatus.Done : StepStatus.Pending, $"{step.Id}. {step.Title}", planTask);
+                _store.UpsertTask(contextId, FleetPlanContext.StepTaskId(plan.Id, step.Id),
+                    new FleetTaskDetails("step", step.IsDone ? StepStatus.Done : StepStatus.Pending, $"{step.Id}. {step.Title}", planTask));
             }
 
             Transition(contextId, plan, null, PlanStatus.Running, continuing
@@ -65,8 +65,8 @@ internal sealed partial class PlanContextRecorder
     {
         try
         {
-            _store.UpsertTask(contextId, FleetPlanContext.StepTaskId(plan.Id, step.Id), "step", StepStatus.Running,
-                $"{step.Id}. {step.Title}", FleetPlanContext.PlanTaskId(plan.Id));
+            _store.UpsertTask(contextId, FleetPlanContext.StepTaskId(plan.Id, step.Id),
+                new FleetTaskDetails("step", StepStatus.Running, $"{step.Id}. {step.Title}", FleetPlanContext.PlanTaskId(plan.Id)));
             Transition(contextId, plan, step, StepStatus.Running, $"Attempt {attempt} on the {tier} tier.");
             return _store.RecordArtifactDivergences(contextId, FleetPlanContext.StepTaskId(plan.Id, step.Id));
         }
@@ -103,9 +103,9 @@ internal sealed partial class PlanContextRecorder
     public void StepBlocked(string contextId, PlanRecord plan, PlanStep step, string reason) =>
         Try(plan, "block", () =>
         {
-            _store.UpsertTask(contextId, FleetPlanContext.StepTaskId(plan.Id, step.Id), "step", StepStatus.Failed,
-                $"{step.Id}. {step.Title}", FleetPlanContext.PlanTaskId(plan.Id));
-            _store.UpsertTask(contextId, FleetPlanContext.PlanTaskId(plan.Id), "plan", PlanStatus.Blocked, plan.Title);
+            _store.UpsertTask(contextId, FleetPlanContext.StepTaskId(plan.Id, step.Id),
+                new FleetTaskDetails("step", StepStatus.Failed, $"{step.Id}. {step.Title}", FleetPlanContext.PlanTaskId(plan.Id)));
+            _store.UpsertTask(contextId, FleetPlanContext.PlanTaskId(plan.Id), new FleetTaskDetails("plan", PlanStatus.Blocked, plan.Title));
             Transition(contextId, plan, step, PlanStatus.Blocked, reason);
             _store.AppendEvent(contextId, FleetContextEventKind.Error, new { message = reason },
                 new FleetEventAttribution(FleetPlanContext.StepTaskId(plan.Id, step.Id), Actor: "runner", Agent: "plan-runner"));
@@ -115,7 +115,7 @@ internal sealed partial class PlanContextRecorder
     public void PlanFinished(string contextId, PlanRecord plan, string status, string note) =>
         Try(plan, "finish", () =>
         {
-            _store.UpsertTask(contextId, FleetPlanContext.PlanTaskId(plan.Id), "plan", status, plan.Title);
+            _store.UpsertTask(contextId, FleetPlanContext.PlanTaskId(plan.Id), new FleetTaskDetails("plan", status, plan.Title));
             Transition(contextId, plan, null, status, note);
             _store.SaveCheckpoint(contextId, FleetPlanContext.PlanTaskId(plan.Id), $"plan-{status}", State(_plans.Get(plan.Id) ?? plan));
         });

@@ -18,19 +18,13 @@ internal static partial class WebTools
         CancellationToken cancellationToken)
         => await FetchUrlAsync(
             url,
-            config,
-            logger,
-            cancellationToken,
-            WebFetchPolicy.ResolveAsync,
-            WebFetchPolicy.CreateHandler);
+            new WebFetchDependencies(config, logger, WebFetchPolicy.ResolveAsync, WebFetchPolicy.CreateHandler),
+            cancellationToken);
 
     internal static async Task<string> FetchUrlAsync(
         string url,
-        FleetConfig config,
-        ILogger logger,
-        CancellationToken cancellationToken,
-        Func<string, CancellationToken, Task<IPAddress[]>> resolve,
-        Func<Uri, IReadOnlyList<IPAddress>, HttpMessageHandler> handlerFactory)
+        WebFetchDependencies dependencies,
+        CancellationToken cancellationToken)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? parsed) || parsed.Scheme is not ("http" or "https"))
         {
@@ -39,34 +33,32 @@ internal static partial class WebTools
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(20));
-        return await FollowRedirectsAsync(parsed, config, logger, timeout.Token, resolve, handlerFactory);
+        return await FollowRedirectsAsync(parsed, dependencies, timeout.Token);
     }
 
-    private static async Task<string> FollowRedirectsAsync(
-        Uri start,
-        FleetConfig config,
-        ILogger logger,
-        CancellationToken fetchToken,
-        Func<string, CancellationToken, Task<IPAddress[]>> resolve,
-        Func<Uri, IReadOnlyList<IPAddress>, HttpMessageHandler> handlerFactory)
+    private static async Task<string> FollowRedirectsAsync(Uri start, WebFetchDependencies dependencies, CancellationToken fetchToken)
     {
         IReadOnlySet<string>? fleetNodeAddresses = null;
         Uri current = start;
         for (int redirects = 0; ; redirects++)
         {
-            if (!WebFetchPolicy.IsAllowedHost(current.IdnHost, config.WebFetchAllowedHosts))
+            if (!WebFetchPolicy.IsAllowedHost(current.IdnHost, dependencies.Config.WebFetchAllowedHosts))
             {
                 return $"web_fetch only reads the hosts listed in tools.webFetch.allowedHosts; {current.IdnHost.Trim('[', ']')} is not on the list.";
             }
 
-            fleetNodeAddresses ??= await WebFetchPolicy.FleetNodeAddressesAsync(config, resolve, fetchToken);
-            (string? refusal, IPAddress[] addresses) = await CheckDestinationAsync(current, config, resolve, fleetNodeAddresses, logger, fetchToken);
+            fleetNodeAddresses ??= await WebFetchPolicy.FleetNodeAddressesAsync(dependencies.Config, dependencies.Resolve, fetchToken);
+            (string? refusal, IPAddress[] addresses) = await CheckDestinationAsync(current, dependencies, fleetNodeAddresses, fetchToken);
             if (refusal is not null)
             {
                 return refusal;
             }
 
-            PageOutcome outcome = await RequestPageAsync(new PageRequest(current, addresses, redirects < MaxRedirects), handlerFactory, logger, fetchToken);
+            PageOutcome outcome = await RequestPageAsync(
+                new PageRequest(current, addresses, redirects < MaxRedirects),
+                dependencies.HandlerFactory,
+                dependencies.Logger,
+                fetchToken);
             if (outcome.Redirect is null)
             {
                 return outcome.Text!;
@@ -78,12 +70,11 @@ internal static partial class WebTools
 
     private static async Task<(string? Refusal, IPAddress[] Addresses)> CheckDestinationAsync(
         Uri current,
-        FleetConfig config,
-        Func<string, CancellationToken, Task<IPAddress[]>> resolve,
+        WebFetchDependencies dependencies,
         IReadOnlySet<string> fleetNodeAddresses,
-        ILogger logger,
         CancellationToken fetchToken)
     {
+        FleetConfig config = dependencies.Config;
         if (WebFetchPolicy.Problem(current, config) is { } blockedHost)
         {
             return (Refused(blockedHost), Array.Empty<IPAddress>());
@@ -92,11 +83,11 @@ internal static partial class WebTools
         IPAddress[] addresses;
         try
         {
-            addresses = await resolve(current.IdnHost, fetchToken);
+            addresses = await dependencies.Resolve(current.IdnHost, fetchToken);
         }
         catch (Exception exception) when (exception is HttpRequestException or SocketException or ArgumentException or OperationCanceledException)
         {
-            logger.LogWarning(exception, "web_fetch failed for url '{Url}'.", current);
+            dependencies.Logger.LogWarning(exception, "web_fetch failed for url '{Url}'.", current);
             return ($"Error: could not reach {current}: {exception.Message}", Array.Empty<IPAddress>());
         }
 

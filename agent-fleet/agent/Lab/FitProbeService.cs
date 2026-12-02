@@ -24,19 +24,16 @@ internal sealed partial class FitProbeService
     private readonly object _historyGate = new();
 
     public FitProbeService(
-        FleetOptions options,
-        FleetPlanStore plans,
-        FleetConfigStore config,
-        IHttpClientFactory clients,
+        FitProbeDependencies dependencies,
         IConfiguration configuration,
         ILogger<FitProbeService> logger,
         MeasuringMachines measuringMachines,
         FitProbeLimits? limits = null)
     {
-        _options = options;
-        _plans = plans;
-        _config = config;
-        _clients = clients;
+        _options = dependencies.Options;
+        _plans = dependencies.Plans;
+        _config = dependencies.Config;
+        _clients = dependencies.Clients;
         _logger = logger;
         _measuringMachines = measuringMachines;
         _sizeCap = limits?.SizeCap ?? TimeSpan.FromMinutes(5);
@@ -76,7 +73,7 @@ internal sealed partial class FitProbeService
                 return Refused("A measurement is already running on this machine.");
             }
 
-            Job job = new(Guid.NewGuid().ToString("N"), node.Name, node.Model, root, address, force, Thresholds());
+            Job job = new(Guid.NewGuid().ToString("N"), new FitProbeTarget(node.Name, node.Model, root, address), force, Thresholds());
             WriteJobMarker(job);
             _jobs.Add(job.Id, job);
             _activeAddresses.Add(address);

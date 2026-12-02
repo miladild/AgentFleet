@@ -6,8 +6,9 @@ namespace AgentFleet;
 // Tasks, handoffs, checkpoints and summaries recorded for a context.
 internal sealed partial class FleetContextStore
 {
-    public void UpsertTask(string contextId, string taskId, string kind, string status, string title, string? parentTaskId = null)
+    public void UpsertTask(string contextId, string taskId, FleetTaskDetails details)
     {
+        (string kind, string status, string title, string? parentTaskId) = details;
         ValidateContextId(contextId);
         if (string.IsNullOrWhiteSpace(taskId))
         {

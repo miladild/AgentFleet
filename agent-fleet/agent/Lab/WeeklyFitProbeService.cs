@@ -33,19 +33,16 @@ internal sealed partial class WeeklyFitProbeService : BackgroundService
 
     public WeeklyFitProbeService(
         FitProbeService fitProbes,
-        FleetConfigStore config,
-        FleetOptions options,
-        FleetPlanStore plans,
-        IHttpClientFactory clients,
+        FitProbeDependencies dependencies,
         TimeProvider time,
         IWeeklyFitNoticeSender? sender,
         ILogger logger)
     {
         _fitProbes = fitProbes;
-        _config = config;
-        _options = options;
-        _plans = plans;
-        _clients = clients;
+        _config = dependencies.Config;
+        _options = dependencies.Options;
+        _plans = dependencies.Plans;
+        _clients = dependencies.Clients;
         _time = time;
         _sender = sender;
         _logger = logger;

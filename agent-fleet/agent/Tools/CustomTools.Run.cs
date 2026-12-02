@@ -82,9 +82,8 @@ internal static partial class CustomToolRunner
             return new CustomToolResult(false, startError!, stopwatch.ElapsedMilliseconds);
         }
 
-        using Process process = started.Process;
         TimeSpan timeout = TimeSpan.FromSeconds(tool.TimeoutSeconds ?? DefaultTimeoutSeconds);
-        return await WaitForToolExitAsync(process, timeout, started.Stdout, started.Stderr, cancellationToken, stopwatch);
+        return await WaitForToolExitAsync(started, timeout, cancellationToken, stopwatch);
     }
 
     // The error to report when the program or its working folder cannot be used; null when both are there. resolved is the program's full path.

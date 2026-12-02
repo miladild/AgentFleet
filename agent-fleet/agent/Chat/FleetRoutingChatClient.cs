@@ -172,7 +172,8 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
         RunnerCallContext.Telemetry? carried = RunnerCallContext.TelemetryOf(options);
         ChatOptions? strippedOptions = RunnerCallContext.Strip(options);
 
-        (IReadOnlyList<ChatMessage> sendMessages, ChatOptions? sendOptions) = FleetPlanModeInjection.ApplyPlanMode(request.Messages, strippedOptions, request.Gate, _readOnlyTools, _testFirst, _textTargets);
+        var planModeEnvironment = new PlanModeEnvironment(_readOnlyTools, _testFirst, _textTargets);
+        (IReadOnlyList<ChatMessage> sendMessages, ChatOptions? sendOptions) = FleetPlanModeInjection.ApplyPlanMode(request.Messages, strippedOptions, request.Gate, planModeEnvironment);
         sendOptions = ForRole(runnerRole, sendOptions);
         RecordRoute(target, request.Gate, request.Tier, routeReason);
         sendMessages = StartAnswer(runnerRole, InjectContext(sendMessages, target.Node));

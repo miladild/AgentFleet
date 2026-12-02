@@ -99,10 +99,7 @@ public sealed class FitProbeServiceTests : IDisposable
     }
 
     private FitProbeService Service(FakeApi api, TimeSpan? sizeCap = null, TimeSpan? jobCap = null) => new(
-        _options,
-        _plans,
-        _configStore,
-        new Factory(api),
+        new FitProbeDependencies(_options, _plans, _configStore, new Factory(api)),
         _configuration,
         NullLogger<FitProbeService>.Instance,
         _measuringMachines,

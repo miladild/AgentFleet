@@ -75,7 +75,7 @@ public sealed class FleetHarnessTests : ContextTestBase
         var registry = CreateRegistry();
         var invoker = NewInvoker();
 
-        IChatClient client = FleetHarness.BuildAgentClient(fake, registry, Journal, PlanMode(false), invoker, NullLoggerFactory.Instance);
+        IChatClient client = FleetHarness.BuildAgentClient(fake, new FleetAgentServices(registry, Journal, PlanMode(false), invoker), NullLoggerFactory.Instance);
 
         var types = new List<string>();
         object? current = client;
@@ -99,7 +99,7 @@ public sealed class FleetHarnessTests : ContextTestBase
     public void The_recovery_note_layer_is_the_outermost_layer_only_when_the_setting_is_on()
     {
         var fake = new RecordingChatClient();
-        IChatClient client = FleetHarness.BuildAgentClient(fake, CreateRegistry(), Journal, PlanMode(false), NewInvoker(), NullLoggerFactory.Instance, recoveryNoteEnabled: true);
+        IChatClient client = FleetHarness.BuildAgentClient(fake, new FleetAgentServices(CreateRegistry(), Journal, PlanMode(false), NewInvoker()), NullLoggerFactory.Instance, recoveryNoteEnabled: true);
 
         Assert.Equal(["ChatRecoveryNoteClient", "DynamicToolsChatClient", "FunctionInvokingChatClient", "RecordingChatClient"], ChainTypes(client));
     }
@@ -108,7 +108,7 @@ public sealed class FleetHarnessTests : ContextTestBase
     public async Task A_plan_runner_request_never_gets_the_recovery_note_through_the_real_chain()
     {
         var fake = new RecordingChatClient();
-        IChatClient client = FleetHarness.BuildAgentClient(fake, CreateRegistry(), Journal, PlanMode(false), NewInvoker(), NullLoggerFactory.Instance, recoveryNoteEnabled: true);
+        IChatClient client = FleetHarness.BuildAgentClient(fake, new FleetAgentServices(CreateRegistry(), Journal, PlanMode(false), NewInvoker()), NullLoggerFactory.Instance, recoveryNoteEnabled: true);
         using (Scope(NewContextId()))
         {
             Journal.RecordToolExecution("lost-call", "read_file", "{\"path\":\"a.txt\"}", "file text", false);
@@ -147,7 +147,7 @@ public sealed class FleetHarnessTests : ContextTestBase
         var registry = CreateRegistry();
         var invoker = NewInvoker();
 
-        IChatClient client = FleetHarness.BuildAgentClient(fake, registry, Journal, PlanMode(false), invoker, NullLoggerFactory.Instance);
+        IChatClient client = FleetHarness.BuildAgentClient(fake, new FleetAgentServices(registry, Journal, PlanMode(false), invoker), NullLoggerFactory.Instance);
 
         var invocationClient = client.GetService(typeof(FunctionInvokingChatClient)) as FunctionInvokingChatClient;
         Assert.NotNull(invocationClient);
@@ -164,7 +164,7 @@ public sealed class FleetHarnessTests : ContextTestBase
         var registry = CreateRegistry();
         var invoker = NewInvoker();
 
-        IChatClient client = FleetHarness.BuildAgentClient(fake, registry, Journal, PlanMode(false), invoker, NullLoggerFactory.Instance);
+        IChatClient client = FleetHarness.BuildAgentClient(fake, new FleetAgentServices(registry, Journal, PlanMode(false), invoker), NullLoggerFactory.Instance);
 
         var types = new List<string>();
         object? current = client;
@@ -205,7 +205,7 @@ public sealed class FleetHarnessTests : ContextTestBase
 
         var invoker = NewInvoker();
 
-        IChatClient client = FleetHarness.BuildAgentClient(fake, registry, Journal, PlanMode(false), invoker, NullLoggerFactory.Instance);
+        IChatClient client = FleetHarness.BuildAgentClient(fake, new FleetAgentServices(registry, Journal, PlanMode(false), invoker), NullLoggerFactory.Instance);
 
         var tools = new AITool[]
         {
@@ -265,7 +265,7 @@ public sealed class FleetHarnessTests : ContextTestBase
             .AddInMemoryCollection(new Dictionary<string, string?> { ["FLEET_CONFIG_PATH"] = Path.Combine(dir, "fleet.config.json") })
             .Build());
         var registry = new FleetToolRegistry(config, ["read_file", "web_search"], new SwappableNameSet(["read_file"]), NullLoggerFactory.Instance);
-        IChatClient client = FleetHarness.BuildAgentClient(model, registry, Journal, PlanMode(false), NewInvoker(), NullLoggerFactory.Instance);
+        IChatClient client = FleetHarness.BuildAgentClient(model, new FleetAgentServices(registry, Journal, PlanMode(false), NewInvoker()), NullLoggerFactory.Instance);
         var lookups = new List<string>();
         var activity = new StepToolActivity { WebLookup = (tool, target) => lookups.Add($"{tool}: {target}") };
         var properties = new AdditionalPropertiesDictionary

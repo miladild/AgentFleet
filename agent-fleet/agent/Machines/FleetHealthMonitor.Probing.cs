@@ -15,7 +15,7 @@ internal sealed partial class FleetHealthMonitor
         try
         {
             HttpClient client = _httpClientFactory.CreateClient(HttpClientName);
-            return await ProbeListedModelAsync(client, node, forceInferenceProbe, progress, probeCancellation.Token, cancellationToken);
+            return await ProbeListedModelAsync(new ProbeTarget(client, node, forceInferenceProbe), progress, probeCancellation.Token, cancellationToken);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -36,9 +36,13 @@ internal sealed partial class FleetHealthMonitor
         }
     }
 
-    private async Task<NodeHealthSnapshot> ProbeListedModelAsync(HttpClient client, FleetNodeDefinition node, bool forceInferenceProbe,
-        ProbeProgress progress, CancellationToken probeToken, CancellationToken cancellationToken)
+    private async Task<NodeHealthSnapshot> ProbeListedModelAsync(
+        ProbeTarget target,
+        ProbeProgress progress,
+        CancellationToken probeToken,
+        CancellationToken cancellationToken)
     {
+        (HttpClient client, FleetNodeDefinition node, bool forceInferenceProbe) = target;
         using HttpResponseMessage response = await client.GetAsync(node.TagsEndpoint, probeToken);
         if (!response.IsSuccessStatusCode)
         {

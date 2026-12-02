@@ -129,8 +129,8 @@ public sealed class FileRewriteTests
     [Fact]
     public async Task A_request_for_a_longer_answer_gets_a_window_with_room_for_it()
     {
-        var client = new ContextSizeChatClient(new Nothing(), new HttpClient(new Show()) { BaseAddress = new Uri("http://node:11434/") }, "m", 32768,
-            NullLogger.Instance);
+        var client = new ContextSizeChatClient(new Nothing(), new HttpClient(new Show()) { BaseAddress = new Uri("http://node:11434/") },
+            NullLogger.Instance, new ContextSizeSettings("m", 32768));
         List<ChatMessage> prompt = [new(ChatRole.User, new string('x', 16_000))]; // About 6 400 tokens by estimate.
 
         ChatOptions usual = await client.WithContextAsync(prompt, null, default);

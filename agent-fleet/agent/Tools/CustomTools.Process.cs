@@ -32,9 +32,13 @@ internal static partial class CustomToolRunner
         return null;
     }
 
-    private static async Task<CustomToolResult> WaitForToolExitAsync(Process process, TimeSpan timeout, StringBuilder stdout, StringBuilder stderr,
-        CancellationToken cancellationToken, Stopwatch stopwatch)
+    private static async Task<CustomToolResult> WaitForToolExitAsync(
+        ToolProcess started,
+        TimeSpan timeout,
+        CancellationToken cancellationToken,
+        Stopwatch stopwatch)
     {
+        using Process process = started.Process;
         using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutSource.CancelAfter(timeout);
         try
@@ -53,11 +57,11 @@ internal static partial class CustomToolRunner
             }
 
             return new CustomToolResult(false,
-                $"Error: it did not finish within {timeout.TotalSeconds:0} seconds and was stopped.\n{Format(null, stdout, stderr)}", stopwatch.ElapsedMilliseconds);
+                $"Error: it did not finish within {timeout.TotalSeconds:0} seconds and was stopped.\n{Format(null, started.Stdout, started.Stderr)}", stopwatch.ElapsedMilliseconds);
         }
 
         process.WaitForExit(); // Flushes the last output lines.
-        return new CustomToolResult(process.ExitCode == 0, Format(process.ExitCode, stdout, stderr), stopwatch.ElapsedMilliseconds);
+        return new CustomToolResult(process.ExitCode == 0, Format(process.ExitCode, started.Stdout, started.Stderr), stopwatch.ElapsedMilliseconds);
     }
 
     private static string Format(int? exitCode, StringBuilder stdout, StringBuilder stderr)

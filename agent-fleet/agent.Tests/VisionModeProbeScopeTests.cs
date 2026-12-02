@@ -89,10 +89,7 @@ public sealed class VisionModeProbeScopeTests : IDisposable
 
         var machine = new Machine();
         var service = new FitProbeService(
-            options,
-            new FleetPlanStore(configuration),
-            store,
-            new Factory(machine),
+            new FitProbeDependencies(options, new FleetPlanStore(configuration), store, new Factory(machine)),
             configuration,
             NullLogger<FitProbeService>.Instance,
             new MeasuringMachines());

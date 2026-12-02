@@ -55,9 +55,7 @@ internal sealed class FleetRouterBuilder(
                     Fitter: nodeClients.ContextFitter,
                     NodeName: node.Name),
                 nodeClients.LoggerFactory.CreateLogger($"AgentFleet.Node.{node.Name}")), nodeClients.LoggerFactory),
-            node,
-            dependencies.HealthMonitor,
-            nodeClients.LoggerFactory.CreateLogger($"AgentFleet.Node.{node.Name}"),
+            new FleetNodeContext(node, dependencies.HealthMonitor, nodeClients.LoggerFactory.CreateLogger($"AgentFleet.Node.{node.Name}")),
             fallback,
             contextJournal);
 
@@ -66,7 +64,5 @@ internal sealed class FleetRouterBuilder(
         new ResilientChatClient(
             FleetTelemetry.Instrument(OllamaNodeClient.Create(new OllamaNodeConnection(fallbackNode.OpenAiEndpoint, config.TriageModel, fallbackNode.Api, OllamaNodeClient.TriageContextLength,
                 fleetOptions.NetworkTimeout, NodeName: fallbackNode.Name), nodeClients.LoggerFactory.CreateLogger("AgentFleet.Triage")), nodeClients.LoggerFactory),
-            fallbackNode,
-            dependencies.HealthMonitor,
-            nodeClients.LoggerFactory.CreateLogger("AgentFleet.Triage"));
+            new FleetNodeContext(fallbackNode, dependencies.HealthMonitor, nodeClients.LoggerFactory.CreateLogger("AgentFleet.Triage")));
 }

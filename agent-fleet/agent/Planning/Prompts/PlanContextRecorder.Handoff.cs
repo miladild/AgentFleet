@@ -11,7 +11,7 @@ internal sealed partial class PlanContextRecorder
             string stepTask = FleetPlanContext.StepTaskId(plan.Id, step.Id);
             IReadOnlyList<FleetArtifact> artifacts = RecordStepFiles(contextId, fresh, step, stepTask);
 
-            _store.UpsertTask(contextId, stepTask, "step", StepStatus.Done, $"{step.Id}. {step.Title}", FleetPlanContext.PlanTaskId(plan.Id));
+            _store.UpsertTask(contextId, stepTask, new FleetTaskDetails("step", StepStatus.Done, $"{step.Id}. {step.Title}", FleetPlanContext.PlanTaskId(plan.Id)));
             Transition(contextId, fresh, step, StepStatus.Done, step.Note ?? "Step passed its check.");
 
             HandoffEnvelope envelope = BuildStepHandoff(contextId, plan, fresh, step, skipped, node, verificationEventId, artifacts);

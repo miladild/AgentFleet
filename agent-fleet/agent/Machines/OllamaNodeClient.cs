@@ -50,8 +50,9 @@ internal static class OllamaNodeClient
                 BaseAddress = root,
                 Timeout = connection.NetworkTimeout
             };
-            raw = new ContextSizeChatClient(new OllamaApiClient(http, connection.Model), http, connection.Model, connection.ContextLength, logger,
-                thinkingOff: NodeThinking.Normalize(connection.Thinking) == NodeThinking.Off, fitter: connection.Fitter, nodeName: connection.NodeName);
+            var settings = new ContextSizeSettings(connection.Model, connection.ContextLength,
+                ThinkingOff: NodeThinking.Normalize(connection.Thinking) == NodeThinking.Off, Fitter: connection.Fitter, NodeName: connection.NodeName);
+            raw = new ContextSizeChatClient(new OllamaApiClient(http, connection.Model), http, logger, settings);
         }
 
         // Only with telemetry on: the Ollama client already tags its own spans, and off must leave the graph unchanged.

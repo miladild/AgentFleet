@@ -245,7 +245,7 @@ public sealed class NodeHealthProbeAndThinkingTests : IDisposable
     {
         var ollama = new FakeOllama("{\"models\":[]}");
         var http = new HttpClient(ollama) { BaseAddress = new Uri("http://node:11434/") };
-        var client = new ContextSizeChatClient(new OllamaApiClient(http, "m"), http, "m", 32768, NullLogger.Instance, thinkingOff);
+        var client = new ContextSizeChatClient(new OllamaApiClient(http, "m"), http, NullLogger.Instance, new ContextSizeSettings("m", 32768, thinkingOff));
 
         await client.GetResponseAsync([new ChatMessage(ChatRole.User, "write the file")], options);
 

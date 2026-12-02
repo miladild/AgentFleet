@@ -385,8 +385,8 @@ public sealed class RouterJournalTests : ContextTestBase
         var health = new FleetHealthMonitor(options, new Factory());
         var fallbackRaw = new RecordingClient();
         var workerRaw = new RecordingClient { FailBeforeFirstChunk = true };
-        IChatClient fallback = new ResilientChatClient(fallbackRaw, hub, health, NullLogger.Instance, journal: Journal);
-        IChatClient workerClient = new ResilientChatClient(workerRaw, worker, health, NullLogger.Instance, new FleetFallback(fallback, hub), Journal);
+        IChatClient fallback = new ResilientChatClient(fallbackRaw, new FleetNodeContext(hub, health, NullLogger.Instance), journal: Journal);
+        IChatClient workerClient = new ResilientChatClient(workerRaw, new FleetNodeContext(worker, health, NullLogger.Instance), new FleetFallback(fallback, hub), Journal);
         var router = new FleetRoutingChatClient(
             new RecordingClient(),
             [new FleetRouteTarget(hub, fallback), new FleetRouteTarget(worker, workerClient)],

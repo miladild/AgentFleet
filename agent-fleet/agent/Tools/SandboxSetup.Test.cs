@@ -60,7 +60,8 @@ internal static partial class SandboxSetup
 
         using (client)
         {
-            SandboxTestResult? failed = await ConnectForTestAsync(client, options, steps, missing, () => seen, cancellationToken);
+            var progress = new SandboxTestProgress(steps, missing);
+            SandboxTestResult? failed = await ConnectForTestAsync(client, options, progress, () => seen, cancellationToken);
             if (failed is not null)
             {
                 return failed;
@@ -78,11 +79,11 @@ internal static partial class SandboxSetup
     private static async Task<SandboxTestResult?> ConnectForTestAsync(
         SshClient client,
         DockerSandboxOptions options,
-        List<SandboxTestStep> steps,
-        List<string> missing,
+        SandboxTestProgress progress,
         Func<string?> currentFingerprint,
         CancellationToken cancellationToken)
     {
+        (List<SandboxTestStep> steps, List<string> missing) = progress;
         try
         {
             await client.ConnectAsync(cancellationToken);

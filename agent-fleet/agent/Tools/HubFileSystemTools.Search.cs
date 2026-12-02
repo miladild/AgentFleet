@@ -81,13 +81,13 @@ internal static partial class HubFileSystemTools
 
         Regex? nameFilter = string.IsNullOrWhiteSpace(fileGlob) ? null : GlobToRegex(fileGlob);
         IEnumerable<string> candidates = files.Where(file => nameFilter is null || nameFilter.IsMatch(Path.GetFileName(file)));
-        var matches = new List<string>();
-        if (!AppendMatchingFiles(candidates, regex!, displayRoot, matches, out int filesWithMatches, out bool truncated))
+        var run = new ContentSearchRun(regex!, displayRoot, new List<string>());
+        if (!AppendMatchingFiles(candidates, run, out int filesWithMatches, out bool truncated))
         {
             return "Error: the pattern took too long to match. Use a simpler regular expression.";
         }
 
-        return FormatSearchResult(pattern, resolved, displayRoot, matches, filesWithMatches, truncated);
+        return FormatSearchResult(pattern, resolved, run, filesWithMatches, truncated);
     }
 
     private static bool TryCompileSearchRegex(string pattern, bool? ignoreCase, out Regex? regex, out string? error)
@@ -112,9 +112,7 @@ internal static partial class HubFileSystemTools
     // Returns false when the regex times out on some line. Stops early once the match cap is reached.
     private static bool AppendMatchingFiles(
         IEnumerable<string> files,
-        Regex regex,
-        string displayRoot,
-        List<string> matches,
+        ContentSearchRun run,
         out int filesWithMatches,
         out bool truncated)
     {
@@ -128,7 +126,7 @@ internal static partial class HubFileSystemTools
                 continue;
             }
 
-            if (!AppendFileMatches(file, lines!, regex, displayRoot, matches, ref truncated, out bool fileHit))
+            if (!AppendFileMatches(file, lines!, run, ref truncated, out bool fileHit))
             {
                 return false;
             }
@@ -171,19 +169,12 @@ internal static partial class HubFileSystemTools
 
     // Adds the matching lines of one file to matches, each as "path:line: text". Sets truncated when the match cap is
     // reached and reports fileHit when this file contributed a match. Returns false when the regex times out.
-    private static bool AppendFileMatches(
-        string file,
-        string[] lines,
-        Regex regex,
-        string displayRoot,
-        List<string> matches,
-        ref bool truncated,
-        out bool fileHit)
+    private static bool AppendFileMatches(string file, string[] lines, ContentSearchRun run, ref bool truncated, out bool fileHit)
     {
         fileHit = false;
         for (int i = 0; i < lines.Length; i++)
         {
-            if (!TryIsMatch(regex, lines[i], out bool hit))
+            if (!TryIsMatch(run.Regex, lines[i], out bool hit))
             {
                 return false;
             }
@@ -193,14 +184,14 @@ internal static partial class HubFileSystemTools
                 continue;
             }
 
-            if (matches.Count >= MaxSearchMatches)
+            if (run.Matches.Count >= MaxSearchMatches)
             {
                 truncated = true;
                 break;
             }
 
             fileHit = true;
-            matches.Add(FormatMatchLine(file, displayRoot, i, lines[i]));
+            run.Matches.Add(FormatMatchLine(file, run.DisplayRoot, i, lines[i]));
         }
 
         return true;
@@ -233,21 +224,15 @@ internal static partial class HubFileSystemTools
         return $"{Path.GetRelativePath(displayRoot, file).Replace('\\', '/')}:{lineIndex + 1}: {text.Trim()}";
     }
 
-    private static string FormatSearchResult(
-        string pattern,
-        string resolved,
-        string displayRoot,
-        List<string> matches,
-        int filesWithMatches,
-        bool truncated)
+    private static string FormatSearchResult(string pattern, string resolved, ContentSearchRun run, int filesWithMatches, bool truncated)
     {
-        if (matches.Count == 0)
+        if (run.Matches.Count == 0)
         {
             return $"No matches for /{pattern}/ under {resolved}.";
         }
 
-        string header = $"{matches.Count} match(es) in {filesWithMatches} file(s) under {displayRoot}:\n";
-        string body = string.Join("\n", matches);
+        string header = $"{run.Matches.Count} match(es) in {filesWithMatches} file(s) under {run.DisplayRoot}:\n";
+        string body = string.Join("\n", run.Matches);
         return truncated
             ? header + body + $"\n\n[stopped at {MaxSearchMatches} matches - narrow the pattern, path or fileGlob]"
             : header + body;

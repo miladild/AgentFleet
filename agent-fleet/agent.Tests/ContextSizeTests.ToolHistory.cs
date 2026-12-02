@@ -21,7 +21,7 @@ public sealed partial class ContextSizeTests
         }
 
         var inner = new Reports(10_000);
-        ContextSizeChatClient client = new(inner, new HttpClient(new Show("{}")) { BaseAddress = new Uri("http://node:11434/") }, "m", 32768, NullLogger.Instance);
+        ContextSizeChatClient client = new(inner, new HttpClient(new Show("{}")) { BaseAddress = new Uri("http://node:11434/") }, NullLogger.Instance, new ContextSizeSettings("m", 32768));
         IReadOnlyList<ChatMessage> sent = null!;
         inner.Seen = messages => sent = messages;
 

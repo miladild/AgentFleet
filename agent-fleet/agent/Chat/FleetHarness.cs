@@ -18,13 +18,11 @@ internal static class FleetHarness
     /// </summary>
     internal static IChatClient BuildAgentClient(
         IChatClient fleetClient,
-        FleetToolRegistry toolRegistry,
-        FleetContextJournal journal,
-        FleetPlanModeService planModeService,
-        FleetFunctionInvoker invoker,
+        FleetAgentServices services,
         ILoggerFactory loggerFactory,
         bool recoveryNoteEnabled = false)
     {
+        (FleetToolRegistry toolRegistry, FleetContextJournal journal, FleetPlanModeService planModeService, FleetFunctionInvoker invoker) = services;
         var builder = new ChatClientBuilder(fleetClient);
         if (recoveryNoteEnabled)
         {

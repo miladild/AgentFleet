@@ -92,7 +92,7 @@ internal sealed partial class PlanTools
         try
         {
             PlanRecord linked = _store.Update(plan.Id, current => current with { ContextId = identity.ContextId }) ?? plan;
-            _journal.Store.UpsertTask(identity.ContextId, FleetPlanContext.PlanTaskId(plan.Id), "plan", PlanStatus.AwaitingApproval, plan.Title);
+            _journal.Store.UpsertTask(identity.ContextId, FleetPlanContext.PlanTaskId(plan.Id), new FleetTaskDetails("plan", PlanStatus.AwaitingApproval, plan.Title));
             _journal.Store.AppendEvent(
                 identity.ContextId,
                 FleetContextEventKind.PlanTransition,

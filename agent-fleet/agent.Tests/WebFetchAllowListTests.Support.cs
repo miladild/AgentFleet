@@ -28,24 +28,27 @@ public sealed partial class WebFetchAllowListTests : IDisposable
         public string Address { get; init; } = "192.0.2.90";
         public string? Redirect { get; init; }
 
-        public Task<string> Fetch(string url, FleetConfig config) => WebTools.FetchUrlAsync(url, config,
-            NullLogger.Instance, CancellationToken.None,
-            (host, _) =>
-            {
-                Resolved.Add(host);
-                return Task.FromResult(new[] { IPAddress.Parse(Address) });
-            },
-            (_, _) =>
-            {
-                Handlers++;
-                return new ReplyHandler(request =>
+        public Task<string> Fetch(string url, FleetConfig config) => WebTools.FetchUrlAsync(url,
+            new WebFetchDependencies(
+                config,
+                NullLogger.Instance,
+                (host, _) =>
                 {
-                    Requests.Add(request.RequestUri!);
-                    return Redirect is not null && Requests.Count == 1
-                        ? new HttpResponseMessage(HttpStatusCode.Redirect) { Headers = { Location = new Uri(Redirect, UriKind.RelativeOrAbsolute) } }
-                        : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("readable page") };
-                });
-            });
+                    Resolved.Add(host);
+                    return Task.FromResult(new[] { IPAddress.Parse(Address) });
+                },
+                (_, _) =>
+                {
+                    Handlers++;
+                    return new ReplyHandler(request =>
+                    {
+                        Requests.Add(request.RequestUri!);
+                        return Redirect is not null && Requests.Count == 1
+                            ? new HttpResponseMessage(HttpStatusCode.Redirect) { Headers = { Location = new Uri(Redirect, UriKind.RelativeOrAbsolute) } }
+                            : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("readable page") };
+                    });
+                }),
+            CancellationToken.None);
     }
 
     private static string Refusal(string host) =>

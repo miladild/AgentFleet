@@ -49,7 +49,7 @@ internal sealed partial class FleetRoutingChatClient
 
             while (true)
             {
-                StreamRead read = await ReadStreamUpdateAsync(stream, routed.Carried, route, tally.Text, request.Messages.Count, cancellationToken);
+                StreamRead read = await ReadStreamUpdateAsync(stream, routed, tally.Text, request.Messages.Count, cancellationToken);
                 if (read.Ended)
                 {
                     break;
@@ -108,12 +108,16 @@ internal sealed partial class FleetRoutingChatClient
 
     // Moves the stream on by one update, inside the runner's telemetry scope. A failure is recorded and returned to the caller
     // unless the caller cancelled, in which case it propagates as it always did.
-    private async Task<StreamRead> ReadStreamUpdateAsync(IAsyncEnumerator<ChatResponseUpdate> stream, RunnerCallContext.Telemetry? carried,
-        string route, StringBuilder outputText, int messageCount, CancellationToken cancellationToken)
+    private async Task<StreamRead> ReadStreamUpdateAsync(
+        IAsyncEnumerator<ChatResponseUpdate> stream,
+        RoutedStream routed,
+        StringBuilder outputText,
+        int messageCount,
+        CancellationToken cancellationToken)
     {
         try
         {
-            using (RunnerCallContext.EnterTelemetry(carried))
+            using (RunnerCallContext.EnterTelemetry(routed.Carried))
             {
                 if (!await stream.MoveNextAsync())
                 {
@@ -126,7 +130,7 @@ internal sealed partial class FleetRoutingChatClient
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
-            RecordStreamFailure(exception, route, outputText.ToString(), messageCount);
+            RecordStreamFailure(exception, routed.Route, outputText.ToString(), messageCount);
             return new StreamRead(false, null, null, exception);
         }
     }

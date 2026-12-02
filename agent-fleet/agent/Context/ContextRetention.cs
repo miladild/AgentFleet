@@ -28,12 +28,11 @@ internal static class ContextRetention
 
     public static ContextCleanupResult Run(
         FleetContextStore store,
-        int? olderThanDays,
+        ContextCleanupOptions options,
         IReadOnlySet<string> unfinishedPlanContexts,
-        DateTimeOffset now,
-        bool dryRun,
-        bool shrink = false)
+        DateTimeOffset now)
     {
+        (int? olderThanDays, bool dryRun, bool shrink) = options;
         long before = store.Storage().Bytes;
         (List<ContextCleanupItem> chats, int keptForPlans) = SelectIdleChats(store, olderThanDays, unfinishedPlanContexts, now);
         if (dryRun)
@@ -116,7 +115,7 @@ internal sealed class ContextRetentionService(
         try
         {
             int? days = config.Current.History?.DeleteAfterDays;
-            ContextCleanupResult result = ContextRetention.Run(store, days, plans.UnfinishedContextIds(), DateTimeOffset.UtcNow, dryRun: false);
+            ContextCleanupResult result = ContextRetention.Run(store, new ContextCleanupOptions(days, DryRun: false), plans.UnfinishedContextIds(), DateTimeOffset.UtcNow);
             if (result.Chats.Count > 0 || result.DeliveriesTrimmed > 0)
             {
                 logger.LogInformation(

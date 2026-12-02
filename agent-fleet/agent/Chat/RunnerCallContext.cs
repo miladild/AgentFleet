@@ -26,9 +26,9 @@ internal static class RunnerCallContext
     /// The properties one step request carries. The tier is always written (even when it is null); the others only when set.
     /// The dispute and web flags are written only for a request that is not a role request.
     /// </summary>
-    internal static AdditionalPropertiesDictionary Write(
-        string tier, string? machine, string? role, bool offerDispute, bool offerWeb, StepToolActivity? activity)
+    internal static AdditionalPropertiesDictionary Write(RunnerCallRequest request, StepToolActivity? activity)
     {
+        (string tier, string? machine, string? role, bool offerDispute, bool offerWeb) = request;
         var properties = new AdditionalPropertiesDictionary { [FleetRoutingChatClient.RunnerTierKey] = tier };
         if (activity is not null)
         {

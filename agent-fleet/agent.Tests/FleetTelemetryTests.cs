@@ -47,7 +47,7 @@ public sealed class FleetTelemetryTests
 
     private static IChatClient Client(IChatClient model) => new ChatClientBuilder(
             new ContextSizeChatClient(model, new HttpClient(new ModelInfo()) { BaseAddress = new Uri("http://127.0.0.1/") },
-                "synthetic-model", 8192, NullLogger.Instance, fitter: new Shortener(), nodeName: "worker-a"))
+                NullLogger.Instance, new ContextSizeSettings("synthetic-model", 8192, Fitter: new Shortener(), NodeName: "worker-a")))
         .UseOpenTelemetry(NullLoggerFactory.Instance, "AgentFleet.Model", client => client.EnableSensitiveData = false)
         .Build();
 

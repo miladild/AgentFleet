@@ -108,7 +108,9 @@ var planTools = new PlanTools(
     workerWorkspacesEnabled: true, testFirst: testFirstMode);
 
 var (toolDescriptions, builtInTools, blockedByPlanTool) = BuiltInTools.Create(
-    sandbox, contextJournal, fleetConfigStore, httpClientFactory, shellOptions, shellLogger, loggerFactory, planTools);
+    sandbox, contextJournal,
+    new WebToolServices(fleetConfigStore, httpClientFactory, loggerFactory),
+    new ShellToolSettings(shellOptions, shellLogger), planTools);
 
 // MCP servers from fleet.config.json contribute their tools alongside the built-ins. Connected at
 // startup and again whenever the saved server list changes; a server that will not start is logged,
@@ -158,7 +160,8 @@ var harnessOptions = HarnessOptions.FromSettings(name => builder.Configuration[n
 var invoker = new FleetFunctionInvoker(contextJournal, toolLoopLogger,
     new FleetPlanCallPolicy(planModeService, planStore, readOnlyTools, planTools, planSettings.PlanStepToolRounds),
     new ChatApprovalPolicy(chatApprovals, () => fleetConfigStore.Current.ChatApprovalSettings.Mode!), harnessOptions);
-IChatClient agentClient = FleetHarness.BuildAgentClient(fleetClient, toolRegistry, contextJournal, planModeService, invoker, loggerFactory,
+var agentServices = new FleetAgentServices(toolRegistry, contextJournal, planModeService, invoker);
+IChatClient agentClient = FleetHarness.BuildAgentClient(fleetClient, agentServices, loggerFactory,
     string.Equals(builder.Configuration["FLEET_CHAT_RECOVERY_NOTE"], "on", StringComparison.OrdinalIgnoreCase));
 
 string agentInstructions = AgentInstructions.Build();
@@ -233,7 +236,8 @@ var modelRegressionNotifier = webhookNotifier is null
     ? null
     : new ModelRegressionNotifier(webhookNotifier, fitProbeService.LabDirectory, loggerFactory.CreateLogger("AgentFleet.ModelResults"));
 // The weekly fit measurement of the workers (see WeeklyFitProbeService). Off unless the config's weeklyProbe block turns it on.
-var weeklyFitProbe = new WeeklyFitProbeService(fitProbeService, fleetConfigStore, fleetOptions, planStore, httpClientFactory,
+var weeklyFitProbe = new WeeklyFitProbeService(fitProbeService,
+    new FitProbeDependencies(fleetOptions, planStore, fleetConfigStore, httpClientFactory),
     TimeProvider.System, webhookNotifier, loggerFactory.CreateLogger("AgentFleet.WeeklyFitProbe"));
 app.StartFleetWeeklyFitProbe(weeklyFitProbe);
 var setupService = new FleetSetupService(fleetConfigStore,

@@ -30,7 +30,7 @@ public sealed partial class WebFetchTests : IDisposable
         Func<Uri, IReadOnlyList<IPAddress>, HttpMessageHandler> handlerFactory,
         IReadOnlyList<string>? allowedHosts = null,
         string nodeUrl = "http://192.0.2.80:11434/v1") =>
-        WebTools.FetchUrlAsync(url, Config(allowedHosts, nodeUrl), NullLogger.Instance, CancellationToken.None, resolve, handlerFactory);
+        WebTools.FetchUrlAsync(url, new WebFetchDependencies(Config(allowedHosts, nodeUrl), NullLogger.Instance, resolve, handlerFactory), CancellationToken.None);
 
     private sealed class CountingStream : Stream
     {

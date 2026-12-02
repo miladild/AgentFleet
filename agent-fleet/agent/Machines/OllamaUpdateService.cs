@@ -242,7 +242,7 @@ internal sealed partial class OllamaUpdateService
                 continue;
             }
 
-            jobs.Add(Job.Begin(endpoints[index], status.UpdateMethod, versions[index]!, release, _clock.GetUtcNow()));
+            jobs.Add(Job.Begin(endpoints[index], new OllamaUpdateTarget(status.UpdateMethod, versions[index]!, release), _clock.GetUtcNow()));
         }
 
         return jobs;

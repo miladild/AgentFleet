@@ -47,6 +47,11 @@ internal static class FleetServiceRegistration
         builder.Services.AddSingleton<FleetRequestContext>();
         builder.Services.AddSingleton<ContextRetentionService>();
         builder.Services.AddSingleton<ModelPullService>();
+        builder.Services.AddSingleton(services => new FitProbeDependencies(
+            services.GetRequiredService<FleetOptions>(),
+            services.GetRequiredService<FleetPlanStore>(),
+            services.GetRequiredService<FleetConfigStore>(),
+            services.GetRequiredService<IHttpClientFactory>()));
         builder.Services.AddSingleton<FitProbeService>();
         // Chat tool calls can wait for the user when the config turns that on (see ChatApprovals). The wait is read at each call.
         builder.Services.AddSingleton(services => new ChatApprovals(

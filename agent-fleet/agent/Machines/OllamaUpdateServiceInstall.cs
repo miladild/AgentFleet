@@ -123,9 +123,9 @@ internal sealed partial class OllamaUpdateService
     private async Task RequireUpdateToolsAsync(Job job, IRemoteShell shell, CancellationToken cancellationToken)
     {
         job.Report("Checking the machine");
-        await RequireAsync(shell, OllamaLinuxUpdate.CheckSudo, "sudo -n true", "The update account cannot use sudo without a password. Allow it the update commands in sudoers (see the Ollama updates section of the configuration guide).", cancellationToken);
-        await RequireAsync(shell, OllamaLinuxUpdate.CheckCurl, "curl", "curl is not installed on that machine.", cancellationToken);
-        await RequireAsync(shell, OllamaLinuxUpdate.CheckZstd, "zstd", "zstd is not installed on that machine (it is in the zstd package).", cancellationToken);
+        await RequireAsync(shell, new RequiredRemoteStep(OllamaLinuxUpdate.CheckSudo, "sudo -n true", "The update account cannot use sudo without a password. Allow it the update commands in sudoers (see the Ollama updates section of the configuration guide)."), cancellationToken);
+        await RequireAsync(shell, new RequiredRemoteStep(OllamaLinuxUpdate.CheckCurl, "curl", "curl is not installed on that machine."), cancellationToken);
+        await RequireAsync(shell, new RequiredRemoteStep(OllamaLinuxUpdate.CheckZstd, "zstd", "zstd is not installed on that machine (it is in the zstd package)."), cancellationToken);
     }
 
     private async Task<string> ReadWorkFolderAsync(IRemoteShell shell, CancellationToken cancellationToken)
@@ -142,22 +142,22 @@ internal sealed partial class OllamaUpdateService
     private async Task DownloadLinuxUpdateAsync(Job job, IRemoteShell shell, string[] script, OllamaReleaseAsset asset, CancellationToken cancellationToken)
     {
         job.Report("Preparing a download folder");
-        await RequireAsync(shell, script[OllamaLinuxUpdate.MakeFolder], "preparing the download folder", null, cancellationToken);
+        await RequireAsync(shell, new RequiredRemoteStep(script[OllamaLinuxUpdate.MakeFolder], "preparing the download folder", null), cancellationToken);
         job.Report($"Downloading {asset.Name}");
-        await RequireAsync(shell, script[OllamaLinuxUpdate.Download], "the download", null, cancellationToken, _timings.DownloadLimit);
+        await RequireAsync(shell, new RequiredRemoteStep(script[OllamaLinuxUpdate.Download], "the download", null), cancellationToken, _timings.DownloadLimit);
         job.Report("Verifying the download");
-        await RequireAsync(shell, script[OllamaLinuxUpdate.Verify], "the SHA-256 check", "The SHA-256 check of the downloaded file failed: it does not match the one GitHub lists for the release, or sha256sum is not available. Nothing on that machine was changed.", cancellationToken, _timings.InstallerLimit);
+        await RequireAsync(shell, new RequiredRemoteStep(script[OllamaLinuxUpdate.Verify], "the SHA-256 check", "The SHA-256 check of the downloaded file failed: it does not match the one GitHub lists for the release, or sha256sum is not available. Nothing on that machine was changed."), cancellationToken, _timings.InstallerLimit);
     }
 
     private async Task ReplaceLinuxOllamaAsync(Job job, IRemoteShell shell, string[] script, CancellationToken cancellationToken)
     {
         job.Report("Stopping Ollama");
-        await RequireAsync(shell, script[OllamaLinuxUpdate.Stop], "stopping Ollama", null, cancellationToken);
+        await RequireAsync(shell, new RequiredRemoteStep(script[OllamaLinuxUpdate.Stop], "stopping Ollama", null), cancellationToken);
         job.Report("Replacing Ollama's files");
-        await RequireAsync(shell, script[OllamaLinuxUpdate.RemoveOld], "removing the old files", null, cancellationToken);
-        await RequireAsync(shell, script[OllamaLinuxUpdate.Extract], "unpacking the new files", null, cancellationToken, _timings.InstallerLimit);
+        await RequireAsync(shell, new RequiredRemoteStep(script[OllamaLinuxUpdate.RemoveOld], "removing the old files", null), cancellationToken);
+        await RequireAsync(shell, new RequiredRemoteStep(script[OllamaLinuxUpdate.Extract], "unpacking the new files", null), cancellationToken, _timings.InstallerLimit);
         job.Report("Starting Ollama");
-        await RequireAsync(shell, script[OllamaLinuxUpdate.Start], "starting Ollama", null, cancellationToken);
+        await RequireAsync(shell, new RequiredRemoteStep(script[OllamaLinuxUpdate.Start], "starting Ollama", null), cancellationToken);
     }
 
     private async Task<string> WaitForRemoteVersionAsync(Job job, CancellationToken cancellationToken)
@@ -180,8 +180,9 @@ internal sealed partial class OllamaUpdateService
         }
     }
 
-    private async Task RequireAsync(IRemoteShell shell, string command, string what, string? explanation, CancellationToken cancellationToken, TimeSpan? limit = null)
+    private async Task RequireAsync(IRemoteShell shell, RequiredRemoteStep step, CancellationToken cancellationToken, TimeSpan? limit = null)
     {
+        (string command, string what, string? explanation) = step;
         RemoteResult result = await shell.RunAsync(command, limit ?? _timings.RemoteStepLimit, cancellationToken);
         if (result.ExitCode == 0)
         {

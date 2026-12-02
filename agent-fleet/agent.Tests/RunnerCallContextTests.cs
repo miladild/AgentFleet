@@ -40,7 +40,7 @@ public sealed class RunnerCallContextTests
     [Fact]
     public void Write_TierOnly_WritesOnlyTheTier()
     {
-        AdditionalPropertiesDictionary properties = RunnerCallContext.Write("standard", null, null, false, false, null);
+        AdditionalPropertiesDictionary properties = RunnerCallContext.Write(new RunnerCallRequest("standard", null, null, false, false), null);
 
         Assert.Equal(new[] { "fleet.runner.tier" }, properties.Keys.ToArray());
         Assert.Equal("standard", properties[FleetRoutingChatClient.RunnerTierKey]);
@@ -51,7 +51,7 @@ public sealed class RunnerCallContextTests
     {
         var activity = new StepToolActivity();
 
-        AdditionalPropertiesDictionary properties = RunnerCallContext.Write("heavy", "worker", null, true, true, activity);
+        AdditionalPropertiesDictionary properties = RunnerCallContext.Write(new RunnerCallRequest("heavy", "worker", null, true, true), activity);
 
         Assert.Equal(SixKeys.Where(key => key != "fleet.runner.role").Order(), properties.Keys.Order());
         Assert.Equal("heavy", properties[FleetRoutingChatClient.RunnerTierKey]);
@@ -64,7 +64,7 @@ public sealed class RunnerCallContextTests
     [Fact]
     public void Write_RoleSuppressesDisputeAndWeb()
     {
-        AdditionalPropertiesDictionary properties = RunnerCallContext.Write("standard", null, "check-audit", true, true, null);
+        AdditionalPropertiesDictionary properties = RunnerCallContext.Write(new RunnerCallRequest("standard", null, "check-audit", true, true), null);
 
         Assert.Equal(new[] { "fleet.runner.tier", "fleet.runner.role" }, properties.Keys.ToArray());
     }
@@ -72,10 +72,10 @@ public sealed class RunnerCallContextTests
     [Fact]
     public void Write_BlankMachineAndRole_AreOmitted_ButBlankRoleStillAllowsFlags()
     {
-        AdditionalPropertiesDictionary plain = RunnerCallContext.Write("standard", "   ", "  ", false, false, null);
+        AdditionalPropertiesDictionary plain = RunnerCallContext.Write(new RunnerCallRequest("standard", "   ", "  ", false, false), null);
         Assert.Equal(new[] { "fleet.runner.tier" }, plain.Keys.ToArray());
 
-        AdditionalPropertiesDictionary flagged = RunnerCallContext.Write("standard", null, "  ", true, true, null);
+        AdditionalPropertiesDictionary flagged = RunnerCallContext.Write(new RunnerCallRequest("standard", null, "  ", true, true), null);
         Assert.Equal(new[] { "fleet.runner.tier", "fleet.runner.dispute", "fleet.runner.web" }, flagged.Keys.ToArray());
     }
 

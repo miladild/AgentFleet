@@ -55,13 +55,12 @@ internal static partial class BuiltInTools
     public static (Dictionary<string, string> Descriptions, (string Name, AITool Tool)[] Tools, AITool BlockedByPlanTool) Create(
         SandboxHolder sandbox,
         FleetContextJournal contextJournal,
-        FleetConfigStore fleetConfigStore,
-        IHttpClientFactory httpClientFactory,
-        HubShellOptions shellOptions,
-        Microsoft.Extensions.Logging.ILogger shellLogger,
-        ILoggerFactory loggerFactory,
+        WebToolServices webServices,
+        ShellToolSettings shell,
         PlanTools planTools)
     {
+        (FleetConfigStore fleetConfigStore, IHttpClientFactory httpClientFactory, ILoggerFactory loggerFactory) = webServices;
+        (HubShellOptions shellOptions, Microsoft.Extensions.Logging.ILogger shellLogger) = shell;
         Dictionary<string, string> toolDescriptions = CreateDescriptions();
 
         Dictionary<string, AITool> aiTools = new(StringComparer.Ordinal) { ["run_sandboxed_code"] = CreateSandboxTool(sandbox, toolDescriptions) };

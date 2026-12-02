@@ -33,7 +33,7 @@ internal sealed partial class FitProbeService
             {
                 PersistedJob? persisted = JsonSerializer.Deserialize<PersistedJob>(File.ReadAllText(path), JsonOptions);
                 if (persisted is null || !Uri.TryCreate(persisted.Root, UriKind.Absolute, out Uri? root)) continue;
-                Job recovered = new(persisted.Id, persisted.Node, persisted.Model, root, persisted.Address, persisted.Force,
+                Job recovered = new(persisted.Id, new FitProbeTarget(persisted.Node, persisted.Model, root, persisted.Address), persisted.Force,
                     Thresholds(), persisted.StartedAtUtc);
                 foreach (FitProbeHistoryEntry entry in ReadHistory().Where(entry => entry.JobId == persisted.Id).OrderBy(entry => entry.Context))
                     recovered.AddResult(ToResult(entry));

@@ -12,10 +12,9 @@ internal static class FleetPlanModeInjection
         IReadOnlyList<ChatMessage> messages,
         ChatOptions? options,
         PlanGateResult gate,
-        IReadOnlySet<string> readOnlyTools,
-        TestFirstMode testFirst,
-        IReadOnlyList<FleetRouteTarget> textTargets)
+        PlanModeEnvironment environment)
     {
+        (IReadOnlySet<string> readOnlyTools, TestFirstMode testFirst, IReadOnlyList<FleetRouteTarget> textTargets) = environment;
         ChatOptions? filtered = PlanGate.FilterTools(options, gate.Phase, readOnlyTools);
 
         switch (gate.Phase)

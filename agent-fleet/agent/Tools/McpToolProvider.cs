@@ -128,7 +128,7 @@ internal sealed partial class McpToolProvider : IAsyncDisposable
         var stderr = new System.Collections.Concurrent.ConcurrentQueue<string>();
         try
         {
-            client = await StartClientAsync(name, server, loggerFactory, logger, stderr, timeout.Token);
+            client = await StartClientAsync(new NamedMcpServer(name, server), loggerFactory, logger, stderr, timeout.Token);
             return await ListConnectedToolsAsync(name, server, client, logger, timeout.Token);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
@@ -145,14 +145,13 @@ internal sealed partial class McpToolProvider : IAsyncDisposable
     }
 
     private static async Task<McpClient> StartClientAsync(
-        string name,
-        FleetMcpServerConfig server,
+        NamedMcpServer named,
         ILoggerFactory loggerFactory,
         ILogger logger,
         System.Collections.Concurrent.ConcurrentQueue<string> stderr,
         CancellationToken cancellationToken)
     {
-        IClientTransport transport = CreateTransport(name, server, loggerFactory, logger, stderr);
+        IClientTransport transport = CreateTransport(named.Name, named.Server, loggerFactory, logger, stderr);
         return await McpClient.CreateAsync(
             transport,
             new McpClientOptions { ClientInfo = new Implementation { Name = "agent-fleet", Version = "1.0" } },

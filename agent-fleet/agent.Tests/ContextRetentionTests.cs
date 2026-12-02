@@ -56,7 +56,7 @@ public sealed class ContextRetentionTests : ContextTestBase
         Age(old, 40);
         Age(recent, 3);
 
-        ContextCleanupResult result = ContextRetention.Run(Store, 30, NoPlans, DateTimeOffset.UtcNow, dryRun: false);
+        ContextCleanupResult result = ContextRetention.Run(Store, new ContextCleanupOptions(30, DryRun: false), NoPlans, DateTimeOffset.UtcNow);
 
         Assert.Equal([old], result.Chats.Select(chat => chat.Id));
         Assert.Null(Store.GetContext(old));
@@ -70,7 +70,7 @@ public sealed class ContextRetentionTests : ContextTestBase
         string old = Chat("an old question");
         Age(old, 100);
 
-        ContextCleanupResult preview = ContextRetention.Run(Store, 90, NoPlans, DateTimeOffset.UtcNow, dryRun: true);
+        ContextCleanupResult preview = ContextRetention.Run(Store, new ContextCleanupOptions(90, DryRun: true), NoPlans, DateTimeOffset.UtcNow);
 
         ContextCleanupItem item = Assert.Single(preview.Chats);
         Assert.Equal(old, item.Id);
@@ -85,7 +85,7 @@ public sealed class ContextRetentionTests : ContextTestBase
         string planChat = Chat("plan a refactor");
         Age(planChat, 400);
 
-        ContextCleanupResult result = ContextRetention.Run(Store, 30, new HashSet<string> { planChat }, DateTimeOffset.UtcNow, dryRun: false);
+        ContextCleanupResult result = ContextRetention.Run(Store, new ContextCleanupOptions(30, DryRun: false), new HashSet<string> { planChat }, DateTimeOffset.UtcNow);
 
         Assert.Empty(result.Chats);
         Assert.Equal(1, result.KeptForPlans);
@@ -100,7 +100,7 @@ public sealed class ContextRetentionTests : ContextTestBase
         string old = Chat("an old question");
         Age(old, 3000);
 
-        ContextCleanupResult result = ContextRetention.Run(Store, days, NoPlans, DateTimeOffset.UtcNow, dryRun: false);
+        ContextCleanupResult result = ContextRetention.Run(Store, new ContextCleanupOptions(days, DryRun: false), NoPlans, DateTimeOffset.UtcNow);
 
         Assert.Empty(result.Chats);
         Assert.NotNull(Store.GetContext(old));
@@ -126,7 +126,7 @@ public sealed class ContextRetentionTests : ContextTestBase
         Store.AppendEvent(second, FleetContextEventKind.ContextAssembled, new { block = "only one" });
         int messagesBefore = Store.EventsOfKinds(first, [FleetContextEventKind.Message], 500).Count;
 
-        ContextCleanupResult result = ContextRetention.Run(Store, null, NoPlans, DateTimeOffset.UtcNow, dryRun: false);
+        ContextCleanupResult result = ContextRetention.Run(Store, new ContextCleanupOptions(null, DryRun: false), NoPlans, DateTimeOffset.UtcNow);
 
         Assert.Equal(ContextRetention.KeepDeliveriesPerContext + 10, result.DeliveriesTrimmed);
         IReadOnlyList<FleetContextEvent> kept = Store.EventsOfKinds(first, [FleetContextEventKind.ContextAssembled], 500);
@@ -165,7 +165,7 @@ public sealed class ContextRetentionTests : ContextTestBase
         Age(big, 60);
         long before = Store.Storage().Bytes;
 
-        ContextCleanupResult result = ContextRetention.Run(Store, 30, NoPlans, DateTimeOffset.UtcNow, dryRun: false, shrink: true);
+        ContextCleanupResult result = ContextRetention.Run(Store, new ContextCleanupOptions(30, DryRun: false, Shrink: true), NoPlans, DateTimeOffset.UtcNow);
 
         Assert.Single(result.Chats);
         Assert.True(before > 1_000_000, $"expected a large file, got {before}");

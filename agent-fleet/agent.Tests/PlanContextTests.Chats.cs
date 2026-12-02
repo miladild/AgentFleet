@@ -65,7 +65,7 @@ public sealed partial class PlanContextTests : ContextTestBase
         Store.UpsertMessages(chat, "Chat with a plan", Messages(("m1", "user", "add a limiter")));
         PlanRecord plan = Approved(Plans, Step("Only step", "a.txt"));
         Plans.Update(plan.Id, p => p with { ContextId = chat });
-        Store.UpsertTask(chat, FleetPlanContext.PlanTaskId(plan.Id), "plan", PlanStatus.Approved, plan.Title);
+        Store.UpsertTask(chat, FleetPlanContext.PlanTaskId(plan.Id), new FleetTaskDetails("plan", PlanStatus.Approved, plan.Title));
 
         Assert.True(Plans.UsesContext(chat));
         Assert.False(Plans.UsesContext(NewContextId()));

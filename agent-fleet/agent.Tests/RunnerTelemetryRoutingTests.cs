@@ -72,7 +72,7 @@ public sealed class RunnerTelemetryRoutingTests : ContextTestBase
     // A node as a live one is built, telemetry layer included: context sizing over the model, traced like the model call span.
     private static IChatClient Node(IChatClient model) => new ChatClientBuilder(
             new ContextSizeChatClient(model, new HttpClient(new ModelInfo()) { BaseAddress = new Uri("http://127.0.0.1/") },
-                "synthetic-model", 8192, NullLogger.Instance, nodeName: "worker-a"))
+                NullLogger.Instance, new ContextSizeSettings("synthetic-model", 8192, NodeName: "worker-a")))
         .UseOpenTelemetry(NullLoggerFactory.Instance, "AgentFleet.Model", client => client.EnableSensitiveData = false)
         .Build();
 
