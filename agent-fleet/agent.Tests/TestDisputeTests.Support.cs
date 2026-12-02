@@ -20,7 +20,7 @@ public sealed partial class TestDisputeTests
 
     private static TestRulingDue Due(string? output = RejectsFailure, bool testFirstOn = true, bool ordinary = true, bool hasFrozen = true,
         bool disputed = true, int rulings = 0, int asks = 0, IReadOnlyList<TestFileText>? frozen = null) =>
-        TestDispute.Evaluate(new TestDisputeState(testFirstOn, ordinary, hasFrozen, disputed, rulings, asks), output, frozen ?? FrozenFiles);
+        TestDispute.Evaluate(new TestDisputeState(testFirstOn, ordinary, hasFrozen, disputed, new RulingTally(rulings, asks)), output, frozen ?? FrozenFiles);
 
     private static TestFileText Limit(string text) => new("tests/LimitTests.cs", text);
 

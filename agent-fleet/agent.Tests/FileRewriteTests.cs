@@ -34,7 +34,7 @@ public sealed class FileRewriteTests
         var step = new PlanStep(1, "Alert store", "Store the alerts.", ["src/a.ts", "test/a.test.ts"], "npm test", "light", StepStatus.Pending,
             null, 0, null, null);
 
-        string prompt = FileRewrite.Prompt(step, [new("src/a.ts", "code"), new("test/a.test.ts", null)], [new("src/types.ts", "types")],
+        string prompt = FileRewrite.Prompt(step, new RewriteFileSet([new("src/a.ts", "code"), new("test/a.test.ts", null)], [new("src/types.ts", "types")]),
             "FAILED one", ["round 1 changed src/a.ts"]);
 
         Assert.StartsWith("The task:", prompt, StringComparison.Ordinal);
@@ -79,10 +79,10 @@ public sealed class FileRewriteTests
         var step = new PlanStep(1, "Alert store", "Store the alerts.", ["src/a.ts", "test/a.test.ts"], "npm test", "light", StepStatus.Pending,
             null, 0, null, null);
 
-        string stuck = FileRewrite.Prompt(step, [new("src/a.ts", "code")], [], "FAILED one", [], onlyRewritten: "test/a.test.ts");
+        string stuck = FileRewrite.Prompt(step, new RewriteFileSet([new("src/a.ts", "code")], []), "FAILED one", [], onlyRewritten: "test/a.test.ts");
 
         Assert.Contains("rewrote only test/a.test.ts", stuck, StringComparison.Ordinal);
-        Assert.DoesNotContain("rewrote only", FileRewrite.Prompt(step, [new("src/a.ts", "code")], [], "FAILED one", []), StringComparison.Ordinal);
+        Assert.DoesNotContain("rewrote only", FileRewrite.Prompt(step, new RewriteFileSet([new("src/a.ts", "code")], []), "FAILED one", []), StringComparison.Ordinal);
         Assert.EndsWith("your reply starts with 'FILE:'.", stuck, StringComparison.Ordinal);
     }
 

@@ -165,7 +165,7 @@ internal sealed partial class PlanTools
 
         if (!check.Passed)
         {
-            return VerifyFailure(plan, step.Id, step, marker, check.Output, check.ExitCode);
+            return VerifyFailure(plan, step, check);
         }
 
         if (options.DeferCommit)
@@ -197,14 +197,14 @@ internal sealed partial class PlanTools
             message);
     }
 
-    private StepCompletion VerifyFailure(PlanRecord plan, int stepId, PlanStep step, string marker, string? output, int? exitCode)
+    private StepCompletion VerifyFailure(PlanRecord plan, PlanStep step, StepCheckResult check)
     {
-        _store.Update(plan.Id, current => PlanRunTransitions.FailStepFailedCheck(current, stepId));
+        _store.Update(plan.Id, current => PlanRunTransitions.FailStepFailedCheck(current, step.Id));
         return new StepCompletion(
             false,
-            $"Step {stepId} is NOT done: its verify command `{step.Verify}` failed (attempt {step.Attempts}). {marker}\n{output}\n\n" +
+            $"Step {step.Id} is NOT done: its verify command `{step.Verify}` failed (attempt {step.Attempts}). {PlanMarker.Marker(plan.Id)}\n{check.Output}\n\n" +
             "Read the output, fix the cause, and try again. If you cannot fix it, say so instead of claiming it works.",
-            output, ExitCode: exitCode);
+            check.Output, ExitCode: check.ExitCode);
     }
 
     private static string DoneReply(PlanStep step, PlanRecord updated, int stepId, string marker)

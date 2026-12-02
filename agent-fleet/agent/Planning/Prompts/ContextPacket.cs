@@ -7,25 +7,17 @@ namespace AgentFleet;
 internal sealed record PacketFile(string Path, string Content, IReadOnlyCollection<int>? FailingLines = null);
 
 /// <summary>Everything a repair round is told, already read: the packet puts it in order and fits it in the limit.</summary>
-/// <param name="StepText">What the step asks for and the constraints on it.</param>
-/// <param name="WritablePaths">The files the step may write.</param>
+/// <param name="Step">The step and the files it may write.</param>
 /// <param name="FailingTests">The test files that fail, shown whole.</param>
-/// <param name="WritableFiles">The files the step may write, as they are now.</param>
-/// <param name="Diff">What changed since the step began; empty when nothing did.</param>
-/// <param name="Reverted">The round the runner undid, if the last one was.</param>
-/// <param name="Tried">One line per earlier round, oldest first.</param>
+/// <param name="Writable">The files the step may write, as they are now, and what changed in them.</param>
+/// <param name="History">The round the runner undid, if the last one was, and one line per earlier round.</param>
 /// <param name="Output">The failures, already split (see FailureReport).</param>
-/// <param name="ShowStep">False when whoever reads the packet already has the step's text.</param>
 internal sealed record ContextPacketInput(
-    string StepText,
-    IReadOnlyList<string> WritablePaths,
+    PacketStep Step,
     IReadOnlyList<PacketFile> FailingTests,
-    IReadOnlyList<PacketFile> WritableFiles,
-    string Diff,
-    RollbackNote? Reverted,
-    IReadOnlyList<string> Tried,
-    string Output,
-    bool ShowStep = true);
+    PacketChanges Writable,
+    RepairHistory History,
+    string Output);
 
 /// <summary>
 /// The message every repair round starts with, in one order that runs from what stays the same between rounds to what changes, so the
@@ -42,11 +34,11 @@ internal static class ContextPacket
 
     public static string Build(ContextPacketInput input, int maxTokens)
     {
-        var shown = input.WritableFiles
+        var shown = input.Writable.Files
             .Where(file => !input.FailingTests.Any(test => string.Equals(test.Path, file.Path, StringComparison.OrdinalIgnoreCase)))
             .Select(file => new Section(file.Path, file.Content))
             .ToList();
-        var diff = new Section("the diff", input.Diff);
+        var diff = new Section("the diff", input.Writable.Diff);
         var shortened = new List<Section>(shown) { diff };
 
         string packet = Compose(input, shown, diff);
@@ -92,33 +84,33 @@ internal static class ContextPacket
     private static string Compose(ContextPacketInput input, List<Section> files, Section diff)
     {
         var text = new StringBuilder();
-        if (input.ShowStep)
+        if (input.Step.ShowStep)
         {
-            AppendStep(text, input);
+            AppendStep(text, input.Step);
         }
 
         AppendFailingTests(text, input.FailingTests);
         AppendWritableFiles(text, files);
         AppendDiff(text, diff);
-        if (input.Reverted is { } reverted)
+        if (input.History.Reverted is { } reverted)
         {
             text.AppendLine();
             text.AppendLine(Note(reverted));
         }
 
-        AppendTriedRounds(text, input.Tried);
+        AppendTriedRounds(text, input.History.Tried);
         text.AppendLine();
         text.AppendLine(input.Output.Trim());
         return text.ToString().TrimStart('\r', '\n');
     }
 
-    private static void AppendStep(StringBuilder text, ContextPacketInput input)
+    private static void AppendStep(StringBuilder text, PacketStep step)
     {
         text.AppendLine("STEP");
-        text.AppendLine(input.StepText.Trim());
-        if (input.WritablePaths.Count > 0)
+        text.AppendLine(step.StepText.Trim());
+        if (step.WritablePaths.Count > 0)
         {
-            text.AppendLine($"Files this step may write: {string.Join(", ", input.WritablePaths)}.");
+            text.AppendLine($"Files this step may write: {string.Join(", ", step.WritablePaths)}.");
         }
     }
 
@@ -199,7 +191,7 @@ internal static class ContextPacket
         string files = reverted.Restored.Count == 0
             ? "your edits"
             : $"your edits to {(reverted.Restored.Count <= MaxListed ? string.Join(", ", reverted.Restored) : $"{string.Join(", ", reverted.Restored.Take(MaxListed))} and {reverted.Restored.Count - MaxListed} more")}";
-        return $"NOTE: {files} were reverted because failures increased from {reverted.Best.Describe()} to {reverted.Worse.Describe()}. " +
+        return $"NOTE: {files} were reverted because failures increased from {reverted.Best.Score.Describe()} to {reverted.Worse.Score.Describe()}. " +
                "The files are back to the content shown above.";
     }
 }

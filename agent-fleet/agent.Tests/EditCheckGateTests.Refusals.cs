@@ -18,7 +18,7 @@ public sealed partial class EditCheckGateTests : IDisposable
         Assert.Contains("The file is exactly as it was before this edit. Fix the cause in your next edit.", reply);
         Assert.EndsWith("[Check after this edit: does not load, best so far 3. The edit was undone.]", reply);
         EditCheckSummary summary = await gate.FinishAsync(CancellationToken.None);
-        Assert.Equal(1, summary.Refused);
+        Assert.Equal(1, summary.Counts.Refused);
     }
 
     [Fact]
@@ -69,7 +69,7 @@ public sealed partial class EditCheckGateTests : IDisposable
         Assert.Contains("ERROR: Expected", third);
         Assert.Equal("broken3", files.Text(Path3));
         EditCheckSummary summary = await gate.FinishAsync(CancellationToken.None);
-        Assert.Equal(2, summary.Refused);
+        Assert.Equal(2, summary.Counts.Refused);
     }
 
     [Fact]
@@ -109,7 +109,7 @@ public sealed partial class EditCheckGateTests : IDisposable
         Assert.DoesNotContain("Error:", broke);
         Assert.Equal("v2", files.Text(Path3));
         EditCheckSummary summary = await gate.FinishAsync(CancellationToken.None);
-        Assert.Equal(0, summary.Refused);
+        Assert.Equal(0, summary.Counts.Refused);
         Assert.Equal(5, summary.Best!.Value.Failures);
     }
 }

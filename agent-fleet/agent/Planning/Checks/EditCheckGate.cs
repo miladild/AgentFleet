@@ -134,7 +134,7 @@ internal sealed partial class EditCheckGate
             return KeepPassingEdit(path, toolReply, score, milliseconds);
         }
 
-        var edit = new CheckedEdit(path, pending, touched, output, milliseconds, scoreBeforeEdit, checkedBeforeEdit);
+        var edit = new CheckedEdit(path, pending, touched, new EditCheckRun(output, milliseconds), new LastCheckState(scoreBeforeEdit, checkedBeforeEdit));
         return await JudgeFailingEditAsync(edit, toolReply, score, cancellationToken);
     }
 
@@ -153,14 +153,14 @@ internal sealed partial class EditCheckGate
                 return await UndoAsync(edit, score, cancellationToken);
             }
 
-            warning = $"Warning: the project no longer loads after this edit to {edit.Path}. The edit is kept, so fix the cause in your next edit:\n{ProblemLines(edit.Output)}";
+            warning = $"Warning: the project no longer loads after this edit to {edit.Path}. The edit is kept, so fix the cause in your next edit:\n{ProblemLines(edit.Run.Output)}";
         }
 
         if (_best!.Score.IsWorseThan(score))
         {
             _best = new BestState(score, Snapshot());
             _notImproving = 0;
-            _log($"edit {edit.Path}: {edit.Milliseconds} ms, loads {Yes(score)}, {score.Failures} failing, best {Best(score)}, kept as the best state");
+            _log($"edit {edit.Path}: {edit.Run.Milliseconds} ms, loads {Yes(score)}, {score.Failures} failing, best {Best(score)}, kept as the best state");
             return $"{warning ?? toolReply}\n{SuffixLine(score, score, BestAction)}";
         }
 
@@ -170,7 +170,7 @@ internal sealed partial class EditCheckGate
             return await RestoreAsync(edit, toolReply, score, cancellationToken);
         }
 
-        _log($"edit {edit.Path}: {edit.Milliseconds} ms, loads {Yes(score)}, {score.Failures} failing, best {Best(_best.Score)}, kept, not an improvement");
+        _log($"edit {edit.Path}: {edit.Run.Milliseconds} ms, loads {Yes(score)}, {score.Failures} failing, best {Best(_best.Score)}, kept, not an improvement");
         return $"{warning ?? toolReply}\n{SuffixLine(score, _best.Score, NotBetterAction)}";
     }
 
@@ -239,7 +239,8 @@ internal sealed partial class EditCheckGate
             _log($"attempt end: best state ({Now(best.Score)}) put back");
         }
 
-        return new EditCheckSummary(_checks, _refused, _restores, finalRestored, _best?.Score, _stopRequested, _disabled, _disabledReason, _failedWrites);
+        return new EditCheckSummary(new EditCheckCounts(_checks, _refused, _restores, _failedWrites), finalRestored, _best?.Score, _stopRequested,
+            new EditCheckSwitch(_disabled, _disabledReason));
     }
 
     private RoundScore? Score(string output) =>
@@ -257,8 +258,7 @@ internal sealed partial class EditCheckGate
     private sealed record PendingEdit(string Key, string Path, byte[]? Previous);
 
     /// <summary>One edit the check ran after, with what the check said and the state the edit replaced.</summary>
-    private sealed record CheckedEdit(string Path, PendingEdit Pending, Touched Touched, string Output, long Milliseconds,
-        RoundScore? ScoreBeforeEdit, bool CheckedBeforeEdit);
+    private sealed record CheckedEdit(string Path, PendingEdit Pending, Touched Touched, EditCheckRun Run, LastCheckState Before);
 
     private sealed record BestState(RoundScore Score, Dictionary<string, byte[]?> Snapshot);
 }

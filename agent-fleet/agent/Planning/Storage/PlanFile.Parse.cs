@@ -22,7 +22,7 @@ internal static partial class PlanFile
         List<string> assumptions = [.. Bullets(preamble, "decisions"), .. Bullets(preamble, "assumptions")];
         List<string> risks = Bullets(preamble, "risks");
 
-        return new PlanFileContent(title, goal, workingDirectory, assumptions, risks, ParseSteps(lines, firstStep));
+        return new PlanFileContent(title, goal, workingDirectory, new PlanFileNotes(assumptions, risks), ParseSteps(lines, firstStep));
     }
 
     private static string ParseTitle(string[] preamble, string fallbackTitle)

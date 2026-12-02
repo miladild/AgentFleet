@@ -21,13 +21,13 @@ internal sealed class PlanEnvironmentContextProvider : PlanStepPromptProvider
     // the existing ones lets it copy their setup and their real assertions.
     private static void AppendExistingTests(StringBuilder text, PlanStepPromptData data)
     {
-        PlanRecord plan = data.Plan;
-        if (!PlanTestsSteps.IsTestsKind(data.Step) || plan.WorkingDirectory is null)
+        PlanRecord plan = data.Turn.Plan;
+        if (!PlanTestsSteps.IsTestsKind(data.Turn.Step) || plan.WorkingDirectory is null)
         {
             return;
         }
 
-        IReadOnlyList<string> existing = PlanExistingTests.Find(plan.WorkingDirectory, data.Step.Files);
+        IReadOnlyList<string> existing = PlanExistingTests.Find(plan.WorkingDirectory, data.Turn.Step.Files);
         if (existing.Count > 0)
         {
             text.AppendLine("Existing tests (read one with read_file and write the new test the same way: same imports, same setup, " +
@@ -51,8 +51,8 @@ internal sealed class PlanEnvironmentContextProvider : PlanStepPromptProvider
 
     protected override string Render(PlanStepPromptData data)
     {
-        PlanRecord plan = data.Plan;
-        bool workerWorkspace = data.WorkerWorkspace;
+        PlanRecord plan = data.Turn.Plan;
+        bool workerWorkspace = data.Worker.InWorkspace;
         var text = new StringBuilder();
         text.AppendLine("Unattended plan capability rules: use only local project tools and checks. External web/HTTP, MCP/custom tools, remote commands, publishing/deploying, repository history changes, and commands that escape the workspace are blocked at execution time. Do not retry a blocked capability through another tool.");
         text.AppendLine();
@@ -64,7 +64,7 @@ internal sealed class PlanEnvironmentContextProvider : PlanStepPromptProvider
             text.AppendLine($"Project folder: {plan.WorkingDirectory}");
         }
 
-        AppendShell(text, workerWorkspace, data.WorkerPlatform);
+        AppendShell(text, workerWorkspace, data.Worker.Platform);
         foreach (string assumption in plan.Assumptions)
         {
             text.AppendLine($"Assumption: {assumption}");

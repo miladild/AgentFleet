@@ -194,8 +194,8 @@ internal sealed partial class StepRunner
             bool tooSlow = model.TimedOut && hubRung && _ladder.Rung == RepairLadder.RequestedTierRung;
             // A rewrite that changed nothing (an answer that held no whole file) does not end the stage: the next one is asked afresh.
             RepairDecision decision = RepairLadder.Decide(_ladder.Rung, _ladder.RoundsInRung, _runner.RoundsAllowed(start.Rewrite),
-                !start.Rewrite && (judged.Outcome.NoChange || tooSlow),
-                tooSlow && !judged.Outcome.NoChange ? "the worker ran out of time on this round" : NoChangeReason(judged.Outcome), hubRung);
+                new RoundNoChange(!start.Rewrite && (judged.Outcome.NoChange || tooSlow),
+                    tooSlow && !judged.Outcome.NoChange ? "the worker ran out of time on this round" : NoChangeReason(judged.Outcome)), hubRung);
             if (decision.Move != RepairMove.NextRound)
             {
                 await MoveAsync(start, model, decision);

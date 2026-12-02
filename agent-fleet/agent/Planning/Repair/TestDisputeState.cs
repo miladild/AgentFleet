@@ -7,12 +7,10 @@ namespace AgentFleet;
 /// <param name="OrdinaryStep">Whether the step is an ordinary one, not the tests step itself.</param>
 /// <param name="HasFrozenFiles">Whether the plan has frozen test files.</param>
 /// <param name="Disputed">Whether the model disputed a test in this attempt.</param>
-/// <param name="RulingsMade">How many rulings the step already had.</param>
-/// <param name="UnresolvedAsks">How many ruler calls ended in no usable answer or a refused correction.</param>
+/// <param name="Rulings">The rulings the step already had and the ruler calls that gave no usable answer.</param>
 internal sealed record TestDisputeState(
     bool TestFirstOn,
     bool OrdinaryStep,
     bool HasFrozenFiles,
     bool Disputed,
-    int RulingsMade,
-    int UnresolvedAsks);
+    RulingTally Rulings);

@@ -3,7 +3,7 @@ namespace AgentFleet;
 internal sealed partial class PlanContextRecorder
 {
     /// <summary>The step passed: record its files, leave the handoff for the next step, checkpoint.</summary>
-    public void StepDone(string contextId, PlanRecord plan, PlanStep step, long? verificationEventId, string? node, bool skipped = false)
+    public void StepDone(string contextId, PlanRecord plan, PlanStep step, StepDoneEvidence evidence)
     {
         try
         {
@@ -14,7 +14,7 @@ internal sealed partial class PlanContextRecorder
             _store.UpsertTask(contextId, stepTask, new FleetTaskDetails("step", StepStatus.Done, $"{step.Id}. {step.Title}", FleetPlanContext.PlanTaskId(plan.Id)));
             Transition(contextId, fresh, step, StepStatus.Done, step.Note ?? "Step passed its check.");
 
-            HandoffEnvelope envelope = BuildStepHandoff(contextId, plan, fresh, step, skipped, node, verificationEventId, artifacts);
+            HandoffEnvelope envelope = BuildStepHandoff(contextId, fresh, step, evidence, artifacts);
             _store.SaveHandoff(envelope);
             _store.SaveCheckpoint(contextId, stepTask, "step-done", State(fresh));
         }
@@ -24,10 +24,10 @@ internal sealed partial class PlanContextRecorder
         }
     }
 
-    private HandoffEnvelope BuildStepHandoff(string contextId, PlanRecord plan, PlanRecord fresh, PlanStep step, bool skipped, string? node,
-        long? verificationEventId, IReadOnlyList<FleetArtifact> artifacts)
+    private HandoffEnvelope BuildStepHandoff(string contextId, PlanRecord fresh, PlanStep step, StepDoneEvidence evidence,
+        IReadOnlyList<FleetArtifact> artifacts)
     {
-        string stepTask = FleetPlanContext.StepTaskId(plan.Id, step.Id);
+        string stepTask = FleetPlanContext.StepTaskId(fresh.Id, step.Id);
         PlanStep? next = fresh.Steps.FirstOrDefault(candidate => !candidate.IsDone && candidate.Id != step.Id);
         IReadOnlyList<FleetContextEvent> pinned = _store.EventsOfKinds(contextId, [FleetContextEventKind.Decision], 30, pinnedOnly: true);
         IReadOnlyList<FleetContextEvent> earlierFailures = EarlierFailures(contextId, stepTask);
@@ -35,8 +35,8 @@ internal sealed partial class PlanContextRecorder
         return new HandoffEnvelope(
             Version: 1,
             ContextId: contextId,
-            TaskId: next is null ? FleetPlanContext.PlanTaskId(plan.Id) : FleetPlanContext.StepTaskId(plan.Id, next.Id),
-            FromAgent: skipped ? $"step {step.Id}, skipped by the user" : $"step {step.Id}{(node is null ? string.Empty : $" on {node}")}",
+            TaskId: next is null ? FleetPlanContext.PlanTaskId(fresh.Id) : FleetPlanContext.StepTaskId(fresh.Id, next.Id),
+            FromAgent: evidence.Skipped ? $"step {step.Id}, skipped by the user" : $"step {step.Id}{(evidence.Node is null ? string.Empty : $" on {evidence.Node}")}",
             ToAgent: next?.Title,
             CreatedAtUtc: DateTimeOffset.UtcNow,
             Goal: fresh.Goal,
@@ -48,7 +48,7 @@ internal sealed partial class PlanContextRecorder
             CompletedWork: fresh.Steps.Where(s => s.IsDone)
                 .Select(s => $"{s.Id}. {s.Title}{(string.IsNullOrWhiteSpace(s.Note) ? string.Empty : $": {ContextText.Clip(s.Note, 200)}")}").ToList(),
             ArtifactIds: artifacts.Select(artifact => artifact.Id).ToList(),
-            VerificationEvidence: VerificationEvidence(step, skipped, earlierFailures),
+            VerificationEvidence: VerificationEvidence(step, evidence.Skipped, earlierFailures),
             OpenQuestions: fresh.OpenQuestions,
             Risks: fresh.Risks,
             NextAction: next is null
@@ -57,7 +57,7 @@ internal sealed partial class PlanContextRecorder
             CompletionCondition: next is null
                 ? "All steps have passed their checks."
                 : next.Verify is null ? "No automatic check; finish when the step's work is done." : $"`{next.Verify}` succeeds.",
-            SourceEventIds: SourceEvents(verificationEventId, artifacts, pinned, earlierFailures));
+            SourceEventIds: SourceEvents(evidence.VerificationEventId, artifacts, pinned, earlierFailures));
     }
 
     // The final check decides whether this step is done, but it does not erase the failed attempts that got it

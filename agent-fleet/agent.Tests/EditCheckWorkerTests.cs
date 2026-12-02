@@ -174,7 +174,7 @@ public sealed class EditCheckWorkerTests
         Assert.EndsWith("\n[Check after this edit: 2 failing, best so far 2. This is the best state so far.]", normal);
         Assert.Equal(2, check.Calls);
         EditCheckSummary summary = await gate.FinishAsync(CancellationToken.None);
-        Assert.False(summary.Disabled);
+        Assert.False(summary.Switch.Disabled);
     }
 
     [Fact]
@@ -200,8 +200,8 @@ public sealed class EditCheckWorkerTests
         Assert.DoesNotContain("[Check after this edit", later);
         Assert.Equal(2, check.Calls);
         EditCheckSummary summary = await gate.FinishAsync(CancellationToken.None);
-        Assert.True(summary.Disabled);
-        Assert.Equal("a file was moved or deleted", summary.DisabledReason);
+        Assert.True(summary.Switch.Disabled);
+        Assert.Equal("a file was moved or deleted", summary.Switch.DisabledReason);
     }
 
     [Fact]
@@ -226,7 +226,7 @@ public sealed class EditCheckWorkerTests
         Assert.DoesNotContain("[Check after this edit", later);
         Assert.Equal(2, check.Calls);
         EditCheckSummary summary = await gate.FinishAsync(CancellationToken.None);
-        Assert.True(summary.Disabled);
-        Assert.Equal("a file was moved or deleted", summary.DisabledReason);
+        Assert.True(summary.Switch.Disabled);
+        Assert.Equal("a file was moved or deleted", summary.Switch.DisabledReason);
     }
 }

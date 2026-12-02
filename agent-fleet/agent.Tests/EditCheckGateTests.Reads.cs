@@ -17,7 +17,7 @@ public sealed partial class EditCheckGateTests : IDisposable
         Assert.Equal("Wrote src/shop.ts\n[Check after this edit: 2 failing, best so far 2. This is the best state so far.]", reply);
         Assert.Equal(2, check.Calls);
         EditCheckSummary summary = await gate.FinishAsync(CancellationToken.None);
-        Assert.False(summary.Disabled);
+        Assert.False(summary.Switch.Disabled);
     }
 
     [Fact]
@@ -34,7 +34,7 @@ public sealed partial class EditCheckGateTests : IDisposable
 
         Assert.Equal("Wrote src/shop.ts\n[Check after this edit: 2 failing, best so far 2. This is the best state so far.]", next);
         EditCheckSummary summary = await gate.FinishAsync(CancellationToken.None);
-        Assert.False(summary.Disabled);
+        Assert.False(summary.Switch.Disabled);
     }
 
     [Fact]
@@ -49,7 +49,7 @@ public sealed partial class EditCheckGateTests : IDisposable
 
         Assert.Equal("Wrote src/shop.ts", reply);
         EditCheckSummary summary = await gate.FinishAsync(CancellationToken.None);
-        Assert.True(summary.Disabled);
-        Assert.Contains("could not read", summary.DisabledReason);
+        Assert.True(summary.Switch.Disabled);
+        Assert.Contains("could not read", summary.Switch.DisabledReason);
     }
 }

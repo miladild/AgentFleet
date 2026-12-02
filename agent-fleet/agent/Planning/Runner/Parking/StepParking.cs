@@ -169,10 +169,10 @@ internal sealed partial class StepParking
         try
         {
             PlanRecord latest = _store.Get(plan.Id) ?? plan;
-            _services.Notifier.Notify(new PlanNotice(kind, plan.Id, plan.Title,
-                latest.Steps.Count(candidate => candidate.IsDone),
-                latest.Steps.Count(candidate => candidate.IsStopped),
-                latest.Steps.Count, step?.Id, step?.Title, cause, _clock.UtcNow()));
+            _services.Notifier.Notify(new PlanNotice(kind,
+                new NoticePlan(plan.Id, plan.Title, latest.Steps.Count(candidate => candidate.IsDone),
+                    latest.Steps.Count(candidate => candidate.IsStopped), latest.Steps.Count),
+                new NoticeStep(step?.Id, step?.Title), cause, _clock.UtcNow()));
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

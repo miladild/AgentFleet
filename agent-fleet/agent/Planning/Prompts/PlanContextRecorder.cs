@@ -77,7 +77,7 @@ internal sealed partial class PlanContextRecorder
         }
     }
 
-    public long? CheckResult(string contextId, PlanRecord plan, PlanStep step, int attempt, bool passed, string? output, string? node)
+    public long? CheckResult(string contextId, PlanRecord plan, PlanStep step, CheckAttempt check)
     {
         try
         {
@@ -87,11 +87,11 @@ internal sealed partial class PlanContextRecorder
                 new
                 {
                     command = step.Verify,
-                    passed,
-                    attempt,
-                    output = ContextText.Clip(output, 1200)
+                    passed = check.Passed,
+                    attempt = check.Attempt,
+                    output = ContextText.Clip(check.Output, 1200)
                 },
-                new FleetEventAttribution(FleetPlanContext.StepTaskId(plan.Id, step.Id), Actor: "runner", Agent: "plan-runner", Node: node));
+                new FleetEventAttribution(FleetPlanContext.StepTaskId(plan.Id, step.Id), Actor: "runner", Agent: "plan-runner", Node: check.Node));
         }
         catch (Exception exception)
         {

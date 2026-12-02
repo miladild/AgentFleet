@@ -28,19 +28,17 @@ internal sealed partial class PlanTools
     private readonly TestFirstMode _testFirst;
     private readonly ConcurrentDictionary<string, int> _diagramAttempts = new(StringComparer.Ordinal);
 
-    /// <param name="programExists">Whether a check's program is installed; defaults to looking on PATH (a seam for tests).</param>
     public PlanTools(
         FleetPlanStore store,
         IDiagramValidator validator,
         Func<string, string?, CancellationToken, Task<string>> runCommand,
         FleetContextJournal? journal = null,
-        Func<string, bool>? programExists = null,
-        bool workerWorkspacesEnabled = false,
-        TestFirstMode testFirst = TestFirstMode.Off)
+        PlanToolsOptions? options = null)
     {
-        _testFirst = testFirst;
-        _programExists = programExists;
-        _workerWorkspacesEnabled = workerWorkspacesEnabled;
+        options ??= new PlanToolsOptions();
+        _testFirst = options.TestFirst;
+        _programExists = options.ProgramExists;
+        _workerWorkspacesEnabled = options.WorkerWorkspacesEnabled;
         _store = store;
         _validator = validator;
         _runCommand = runCommand;
@@ -64,8 +62,8 @@ internal sealed partial class PlanTools
         CancellationToken cancellationToken,
         bool plannerProposed = true,
         JsonElement? requirements = null) =>
-        SaveProposalAsync(new PlanProposal(title, goal, workingDirectory, assumptions, openQuestions, risks, diagram, steps,
-            requirements, plannerProposed), cancellationToken);
+        SaveProposalAsync(new PlanProposal(new PlanProposalText(title, goal, workingDirectory, diagram),
+            new PlanProposalNotes(assumptions, openQuestions, risks), steps, requirements, plannerProposed), cancellationToken);
 
     private async Task<string> SaveProposalAsync(PlanProposal proposal, CancellationToken cancellationToken)
     {
@@ -78,7 +76,7 @@ internal sealed partial class PlanTools
 
         // Only a planner's plan under the test-first setting has a requirement list; the other routes and the setting off ignore it.
         List<string>? requirementTexts = proposal.PlannerProposed && _testFirst == TestFirstMode.On ? ToRequirementTexts(proposal.Requirements) : null;
-        var candidate = new PlanCandidate(proposal.Goal, proposal.WorkingDirectory, stepInputs, requirementTexts, proposal.PlannerProposed);
+        var candidate = new PlanCandidate(proposal.Text.Goal, proposal.Text.WorkingDirectory, stepInputs, requirementTexts, proposal.PlannerProposed);
 
         List<string> problems = await PlanProblemsAsync(candidate, cancellationToken);
         if (problems.Count > 0)
@@ -86,7 +84,7 @@ internal sealed partial class PlanTools
             return UnsavedProblemsReply(problems);
         }
 
-        (string? diagramRefusal, string? diagramCode, string? diagramNote) = await CheckDiagramAsync(proposal.Diagram, proposal.Title, cancellationToken);
+        (string? diagramRefusal, string? diagramCode, string? diagramNote) = await CheckDiagramAsync(proposal.Text.Diagram, proposal.Text.Title, cancellationToken);
         if (diagramRefusal is not null)
         {
             return diagramRefusal;
@@ -101,12 +99,12 @@ internal sealed partial class PlanTools
         try
         {
             plan = _store.Create(new PlanDraft(
-                proposal.Title,
-                proposal.Goal,
-                proposal.WorkingDirectory,
-                ToStringList(proposal.Assumptions),
-                ToStringList(proposal.OpenQuestions),
-                ToStringList(proposal.Risks),
+                proposal.Text.Title,
+                proposal.Text.Goal,
+                proposal.Text.WorkingDirectory,
+                ToStringList(proposal.Notes.Assumptions),
+                ToStringList(proposal.Notes.OpenQuestions),
+                ToStringList(proposal.Notes.Risks),
                 diagramCode,
                 diagramNote,
                 candidate.Steps,

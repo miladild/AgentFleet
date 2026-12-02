@@ -8,9 +8,9 @@ internal sealed class PlanFilesContextProvider : PlanStepPromptProvider
 
     protected override string Render(PlanStepPromptData data)
     {
-        PlanStep step = data.Step;
-        bool stepGuidance = data.StepGuidance;
-        string? fileContext = data.FileContext;
+        PlanStep step = data.Turn.Step;
+        bool stepGuidance = data.Options.StepGuidance;
+        string? fileContext = data.Turn.FileContext;
         var text = new StringBuilder();
         if (stepGuidance && PlanStepGuidance.AppliesTo(step.Files))
         {

@@ -138,7 +138,7 @@ public sealed partial class TestDisputeTests
     {
         PlanRecord plan = NewPlan(Step("limit"));
 
-        string prompt = TestRuling.BuildPrompt(new TestRulingParts(plan, plan.Steps[0], [Limit("x")], "output", "reason", []));
+        string prompt = TestRuling.BuildPrompt(new TestRulingParts(plan, plan.Steps[0], new TestRulingFiles([Limit("x")], []), new TestRulingEvidence("output", "reason")));
 
         Assert.Contains("Start your answer with the VERDICT line", prompt);
         Assert.Contains("paragraph saying what the code must do to satisfy the test, and why", prompt);

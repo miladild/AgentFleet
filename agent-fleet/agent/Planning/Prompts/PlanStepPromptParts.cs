@@ -41,11 +41,7 @@ internal sealed record PlanStepPromptParts(string Role, string Step, string Chec
     }
 }
 
-internal sealed record PlanStepPromptData(
-    PlanRecord Plan, PlanStep Step, int Attempt, string? LastFailure, string? FileContext = null,
-    bool ParallelGroup = false, bool DurableContext = false, string? RetryRoute = null,
-    bool WorkerWorkspace = false, string? WorkerMachine = null, string? WorkerPlatform = null,
-    string? Brief = null, bool StepGuidance = false, bool FailureInBrief = false)
+internal sealed record PlanStepPromptData(PlanStepTurn Turn, PlanStepWorker Worker, PlanStepRepair Repair, PlanStepOptions Options)
 {
-    public PlanStepPromptParts Parts { get; } = PlanStepPromptParts.Create(Plan, Step, ParallelGroup, WorkerWorkspace, WorkerMachine);
+    public PlanStepPromptParts Parts { get; } = PlanStepPromptParts.Create(Turn.Plan, Turn.Step, Options.ParallelGroup, Worker.InWorkspace, Worker.Machine);
 }

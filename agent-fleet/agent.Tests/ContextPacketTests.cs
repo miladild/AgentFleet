@@ -10,7 +10,8 @@ public sealed class ContextPacketTests
     private static ContextPacketInput Input(
         IReadOnlyList<PacketFile>? failing = null, IReadOnlyList<PacketFile>? writable = null, string diff = "", RollbackNote? reverted = null,
         IReadOnlyList<string>? tried = null, string output = "output") =>
-        new("Add the alerts store.", ["src/alerts.ts", "test/alerts.test.ts"], failing ?? [], writable ?? [], diff, reverted, tried ?? [], output);
+        new(new PacketStep("Add the alerts store.", ["src/alerts.ts", "test/alerts.test.ts"]), failing ?? [], new PacketChanges(writable ?? [], diff),
+            new RepairHistory(reverted, tried ?? []), output);
 
     private static string Lines(int count, string prefix = "line") => string.Join('\n', Enumerable.Range(1, count).Select(number => $"{prefix} {number}"));
 
@@ -21,7 +22,7 @@ public sealed class ContextPacketTests
             failing: [new PacketFile("test/alerts.test.ts", "test('adds', () => {\n  assert.equal(1, 2);\n});", [2])],
             writable: [new PacketFile("src/alerts.ts", "export const a = 1;")],
             diff: "src/alerts.ts: +1 -0",
-            reverted: new RollbackNote(2, new RoundScore(true, 5), 1, new RoundScore(true, 3), ["x"], ["src/alerts.ts"]),
+            reverted: new RollbackNote(new ScoredRound(2, new RoundScore(true, 5)), new ScoredRound(1, new RoundScore(true, 3)), ["x"], ["src/alerts.ts"]),
             tried: ["round 1 changed src/alerts.ts; the check then failed on adds"],
             output: "FAILURES"), 24000);
 
@@ -74,7 +75,7 @@ public sealed class ContextPacketTests
     [Fact]
     public void An_undone_round_is_said_with_the_files_and_the_failure_counts_and_that_the_files_are_as_shown()
     {
-        var reverted = new RollbackNote(3, new RoundScore(true, 7), 2, new RoundScore(true, 4), ["x", "y"], ["src/a.ts", "src/b.ts"]);
+        var reverted = new RollbackNote(new ScoredRound(3, new RoundScore(true, 7)), new ScoredRound(2, new RoundScore(true, 4)), ["x", "y"], ["src/a.ts", "src/b.ts"]);
 
         string packet = ContextPacket.Build(Input(reverted: reverted), 24000);
 

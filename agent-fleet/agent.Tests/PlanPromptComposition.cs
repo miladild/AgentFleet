@@ -9,8 +9,9 @@ internal static class PlanPromptComposition
         string? retryRoute = null, bool workerWorkspace = false, string? workerMachine = null,
         string? workerPlatform = null, string? brief = null, bool stepGuidance = false)
     {
-        var data = new PlanStepPromptData(plan, step, attempt, lastFailure, fileContext, parallelGroup,
-            durableContext, retryRoute, workerWorkspace, workerMachine, workerPlatform, brief, stepGuidance);
+        var data = new PlanStepPromptData(new PlanStepTurn(plan, step, attempt, lastFailure, fileContext),
+            new PlanStepWorker(workerWorkspace, workerMachine, workerPlatform), new PlanStepRepair(brief, retryRoute),
+            new PlanStepOptions(parallelGroup, durableContext, stepGuidance));
         return ComposeAsync(data.Parts.Text, data).GetAwaiter().GetResult();
     }
 

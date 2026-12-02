@@ -268,7 +268,8 @@ public sealed class CheckAuditTests
     {
         PlanRecord plan = Plan(2);
         string prompt = CheckAudit.BuildPrompt(plan, plan.Steps[0], "npm run dev",
-            new CheckDefect(CheckDefectKind.NeverFinishes, "`npm run dev` runs a watcher."), "Error: timed out", "the hub, a Windows PC", hint: null);
+            new CheckProblem(new CheckDefect(CheckDefectKind.NeverFinishes, "`npm run dev` runs a watcher."), "Error: timed out", Hint: null),
+            "the hub, a Windows PC");
         Assert.Contains("`npm run dev`", prompt);
         Assert.Contains("the hub, a Windows PC", prompt);
         Assert.Contains("never finishes", prompt);
@@ -276,8 +277,9 @@ public sealed class CheckAuditTests
         Assert.Contains("propose_check", prompt);
         Assert.DoesNotContain("last step", prompt);
 
-        string last = CheckAudit.BuildPrompt(plan, plan.Steps[1], "npm run dev", new CheckDefect(CheckDefectKind.ShellSyntax, "x"), null, "shell",
-            new ModelBlocker("check_cannot_pass", "unrecognised option"));
+        string last = CheckAudit.BuildPrompt(plan, plan.Steps[1], "npm run dev",
+            new CheckProblem(new CheckDefect(CheckDefectKind.ShellSyntax, "x"), null, new ModelBlocker("check_cannot_pass", "unrecognised option")),
+            "shell");
         Assert.Contains("last step", last);
         Assert.Contains("The model doing the step reported: check_cannot_pass: unrecognised option", last);
     }

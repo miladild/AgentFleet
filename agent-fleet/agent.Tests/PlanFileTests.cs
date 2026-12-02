@@ -74,7 +74,7 @@ public sealed class PlanFileTests : PlanTestBase
         Assert.Equal("A reliable, tested board", plan.Title);
         Assert.Equal(@"C:\src\board", plan.WorkingDirectory);
         Assert.Equal("close the gaps the architecture lists. The board learns holidays.", plan.Goal);
-        Assert.Equal(["Tests use node:test through tsx: no new dependencies.", "Imports stay without extensions."], plan.Assumptions);
+        Assert.Equal(["Tests use node:test through tsx: no new dependencies.", "Imports stay without extensions."], plan.Notes.Assumptions);
         Assert.Equal(3, plan.Steps.Count);
 
         PlanStepInput first = plan.Steps[0];
@@ -126,7 +126,7 @@ public sealed class PlanFileTests : PlanTestBase
         // An unattended plan ends with a whole-project check outside any parallel group, so the sample gets that step.
         File.WriteAllText(file, Sample(_project).Replace("## Notes",
             "## Step 4: Everything together\n\n- Tier: standard\n- Files: `package.json`\n- Check: `npm test`\n\nRun all the tests.\n\n## Notes"));
-        var tools = new PlanTools(Store, Valid, (_, _, _) => Task.FromResult("Exit code: 0"), programExists: program => program is "npm" or "node");
+        var tools = new PlanTools(Store, Valid, (_, _, _) => Task.FromResult("Exit code: 0"), null, new PlanToolsOptions(ProgramExists: program => program is "npm" or "node"));
 
         string result = await tools.ProposePlanFromFileAsync(file, default);
 
@@ -224,7 +224,7 @@ public sealed class PlanFileTests : PlanTestBase
     {
         string file = Path.Combine(_project, "PLAN.md");
         File.WriteAllText(file, "# Plan\n\nWorking directory: `" + _project + "`\n\n## Step 1: Guess\n\n- Files: `src/a.js`\n- Check: make sure it works\n\nDo it.");
-        var tools = new PlanTools(Store, Valid, (_, _, _) => Task.FromResult("Exit code: 0"), programExists: program => program is "npm" or "node");
+        var tools = new PlanTools(Store, Valid, (_, _, _) => Task.FromResult("Exit code: 0"), null, new PlanToolsOptions(ProgramExists: program => program is "npm" or "node"));
 
         string result = await tools.ProposePlanFromFileAsync(file, default);
 

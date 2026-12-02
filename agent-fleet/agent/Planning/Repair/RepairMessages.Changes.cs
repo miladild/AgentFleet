@@ -63,8 +63,8 @@ internal static partial class RepairMessages
     {
         string broke = rollback.NewFailures.Count > 0 ? $" It broke: {List(rollback.NewFailures)}." : string.Empty;
         string files = rollback.Restored.Count > 0 ? $" ({List(rollback.Restored)})" : string.Empty;
-        return $"Round {rollback.Round} made the check worse, so the fleet undid it: it left {rollback.Worse.Describe()} where round " +
-               $"{rollback.BestRound} had {rollback.Best.Describe()}.{broke} The files are back as they were after round {rollback.BestRound}{files}, " +
+        return $"Round {rollback.Worse.Round} made the check worse, so the fleet undid it: it left {rollback.Worse.Score.Describe()} where round " +
+               $"{rollback.Best.Round} had {rollback.Best.Score.Describe()}.{broke} The files are back as they were after round {rollback.Best.Round}{files}, " +
                "so they are not as you left them: read them again before you edit. Do not repeat that change. The output above is the check's " +
                "result for this state: fix what is still failing in another way.";
     }

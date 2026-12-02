@@ -6,7 +6,9 @@ namespace AgentFleet;
 /// What the final summaries of pytest, jest and vitest say about the tests that were counted. Total includes the skipped tests.
 /// Found is set when one of those summaries was read; Jest and Vitest say which runner printed it.
 /// </summary>
-internal sealed record TestRunnerTotals(int Total, int Skipped, bool Found, bool Jest, bool Vitest, bool NoTestFiles, bool CollectionFailed);
+/// <param name="Runner">Which runner printed the summary when it was Jest or Vitest.</param>
+/// <param name="Problems">What the output says went wrong before any test ran.</param>
+internal sealed record TestRunnerTotals(int Total, int Skipped, bool Found, SummaryRunner Runner, TestRunProblems Problems);
 
 /// <summary>
 /// Reads the totals from the summaries of pytest, jest and vitest, the runners a tests step can use besides dotnet test and node --test.
@@ -51,9 +53,8 @@ internal static partial class TestRunnerSummary
         return new TestRunnerTotals(
             pytestTotal + jestTotal + vitestTotal,
             pytestSkipped + jestSkipped + vitestSkipped,
-            found, jest, vitest,
-            NoTestFilesFound().IsMatch(text),
-            found && CollectionFailure().IsMatch(text));
+            found, new SummaryRunner(jest, vitest),
+            new TestRunProblems(NoTestFilesFound().IsMatch(text), found && CollectionFailure().IsMatch(text)));
     }
 
     private static (int Total, int Skipped, bool Found) ReadPytest(string text)

@@ -12,13 +12,8 @@ namespace AgentFleet;
 /// <param name="Cause">What stopped a parked step, in a few fixed words ("check", "environment", "working-time", "no-change"...). Never output or file contents.</param>
 internal sealed record PlanNotice(
     string Kind,
-    string PlanId,
-    string PlanTitle,
-    int StepsDone,
-    int StepsParked,
-    int StepsTotal,
-    int? StepId,
-    string? StepTitle,
+    NoticePlan Plan,
+    NoticeStep Step,
     string? Cause,
     DateTimeOffset AtUtc);
 
@@ -99,13 +94,13 @@ internal sealed class WebhookPlanNotifier(HttpClient client, string url, ILogger
     public static string Body(PlanNotice notice) => JsonSerializer.Serialize(new
     {
         @event = notice.Kind,
-        planId = notice.PlanId,
-        plan = notice.PlanTitle,
-        stepsDone = notice.StepsDone,
-        stepsParked = notice.StepsParked,
-        stepsTotal = notice.StepsTotal,
-        stepId = notice.StepId,
-        step = notice.StepTitle,
+        planId = notice.Plan.PlanId,
+        plan = notice.Plan.PlanTitle,
+        stepsDone = notice.Plan.StepsDone,
+        stepsParked = notice.Plan.StepsParked,
+        stepsTotal = notice.Plan.StepsTotal,
+        stepId = notice.Step.StepId,
+        step = notice.Step.StepTitle,
         cause = notice.Cause,
         at = notice.AtUtc
     });

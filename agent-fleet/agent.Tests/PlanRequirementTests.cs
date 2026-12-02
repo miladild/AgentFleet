@@ -9,7 +9,7 @@ public sealed class PlanRequirementTests : PlanTestBase
     private const string TwoSentenceGoal = "Limit requests per client. Reject bursts above the limit.";
 
     private PlanTools Tools(TestFirstMode mode = TestFirstMode.On) =>
-        new(Store, AlwaysValid, (_, _, _) => Task.FromResult("Exit code: 0\n--- stdout ---\nok"), testFirst: mode);
+        new(Store, AlwaysValid, (_, _, _) => Task.FromResult("Exit code: 0\n--- stdout ---\nok"), null, new PlanToolsOptions(TestFirst: mode));
 
     private static JsonElement Json(string json) => JsonDocument.Parse(json).RootElement.Clone();
 

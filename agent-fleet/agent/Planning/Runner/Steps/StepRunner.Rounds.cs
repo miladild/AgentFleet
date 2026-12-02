@@ -95,7 +95,7 @@ internal sealed partial class StepRunner
                 FilesChanged = restored.Restored.Count,
                 ChangedFiles = restored.Restored,
             });
-        return new RollbackNote(at.Round, worse, best.Round, best.Score, newFailures, restored.Restored);
+        return new RollbackNote(new ScoredRound(at.Round, worse), new ScoredRound(best.Round, best.Score), newFailures, restored.Restored);
     }
 
     private static string NoChangeReason(RoundOutcome outcome)

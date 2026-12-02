@@ -91,7 +91,7 @@ internal static partial class CheckGuard
             return Reject("The step is not in the plan.");
         }
 
-        if (PlanProblemsRefusal(ordered, step, index, inner, root, known) is { } problem)
+        if (PlanProblemsRefusal(ordered, step, inner, root, known) is { } problem)
         {
             return problem;
         }
@@ -184,11 +184,12 @@ internal static partial class CheckGuard
     }
 
     // The plan's own rules over the whole step list, with this step's check replaced by the proposal. Null when there are none.
-    private static CheckVerdict? PlanProblemsRefusal(List<PlanStep> ordered, PlanStep step, int index, string inner, string? root, Func<string, bool> known)
+    private static CheckVerdict? PlanProblemsRefusal(List<PlanStep> ordered, PlanStep step, string inner, string? root, Func<string, bool> known)
     {
         List<PlanStepInput> inputs = ordered.Select(planStep => new PlanStepInput(
             planStep.Title, planStep.Detail, [.. planStep.Files], planStep.Id == step.Id ? inner : planStep.Verify,
             planStep.Tier, planStep.ParallelGroup)).ToList();
+        int index = ordered.FindIndex(candidateStep => candidateStep.Id == step.Id);
         IReadOnlyList<string> problems = PlanReview.CheckProblems(root, inputs, index, known);
         if (problems.Count > 0)
         {

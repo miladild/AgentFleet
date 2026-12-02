@@ -26,9 +26,9 @@ internal sealed partial class PlanTools
             content.Title,
             content.Goal,
             content.WorkingDirectory,
-            JsonSerializer.SerializeToElement(content.Assumptions),
+            JsonSerializer.SerializeToElement(content.Notes.Assumptions),
             openQuestions: null,
-            JsonSerializer.SerializeToElement(content.Risks),
+            JsonSerializer.SerializeToElement(content.Notes.Risks),
             diagram: null,
             JsonSerializer.SerializeToElement(content.Steps.Select(step => new
             {

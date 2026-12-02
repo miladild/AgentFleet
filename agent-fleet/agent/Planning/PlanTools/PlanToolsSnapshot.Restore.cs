@@ -32,7 +32,7 @@ internal sealed partial class PlanTools
 
             var restored = new List<string>();
             var left = new List<string>();
-            await RestoreSnapshotFilesAsync(state, target, plan.WorkingDirectory, restored, left, cancellationToken);
+            await RestoreSnapshotFilesAsync(new RestoreScope(state, target, plan.WorkingDirectory), restored, left, cancellationToken);
             WorkRestore changed = await RestoreChangedSinceSnapshotAsync(state, target, plan.WorkingDirectory, cancellationToken);
             restored.AddRange(changed.Restored);
             left.AddRange(changed.Left);
@@ -46,15 +46,15 @@ internal sealed partial class PlanTools
     }
 
     // Writes back each file the snapshot held, unless it is already as the snapshot had it; a file behind a link is left alone.
-    private static async Task RestoreSnapshotFilesAsync(GitState state, WorkSnapshot target, string workingDirectory,
-        List<string> restored, List<string> left, CancellationToken cancellationToken)
+    private static async Task RestoreSnapshotFilesAsync(RestoreScope scope, List<string> restored, List<string> left,
+        CancellationToken cancellationToken)
     {
         // What the snapshot held, as it held it.
-        foreach ((string path, byte[] contents) in target.Files)
+        foreach ((string path, byte[] contents) in scope.Target.Files)
         {
-            if (LinkedPaths.HasLinkedPathComponent(state.Root, path))
+            if (LinkedPaths.HasLinkedPathComponent(scope.State.Root, path))
             {
-                left.Add(ShownPath(workingDirectory, path));
+                left.Add(ShownPath(scope.WorkingDirectory, path));
                 continue;
             }
 
@@ -66,7 +66,7 @@ internal sealed partial class PlanTools
 
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             await File.WriteAllBytesAsync(path, contents, cancellationToken);
-            restored.Add(ShownPath(workingDirectory, path));
+            restored.Add(ShownPath(scope.WorkingDirectory, path));
         }
     }
 

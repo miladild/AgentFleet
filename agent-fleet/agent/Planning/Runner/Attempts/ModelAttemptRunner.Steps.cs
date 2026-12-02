@@ -174,9 +174,11 @@ internal sealed partial class ModelAttemptRunner
             // providers both read (they place their sections by the prompt's own text), and after a follow-up message.
             string? failure = webOffered && _lastFailure is not null ? $"{WebLookupNote}\n\n{_lastFailure}" : _lastFailure;
             _conversation.Session.ConfigurePrompt(_conversation.RepairMessage is null
-                ? new PlanStepPromptData(_plan, _step, _attempt, failure, _fileContext, _parallelGroup,
-                    _contextId is not null, _retryRoute, _worker is not null, _machine, _worker?.Platform,
-                    stepBrief, _options.StepGuidance, _conversation.BriefIsPacket)
+                ? new PlanStepPromptData(
+                    new PlanStepTurn(_plan, _step, _attempt, failure, _fileContext),
+                    new PlanStepWorker(_worker is not null, _machine, _worker?.Platform),
+                    new PlanStepRepair(stepBrief, _retryRoute, _conversation.BriefIsPacket),
+                    new PlanStepOptions(_parallelGroup, _contextId is not null, _options.StepGuidance))
                 : null);
             string message = _conversation.RepairMessage is { } repair
                 ? webOffered ? $"{repair}\n\n{WebLookupNote}" : repair

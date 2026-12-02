@@ -54,8 +54,9 @@ public sealed class PlanPromptGoldenTests
         string? WorkerMachine = "worker.example.test", string? WorkerPlatform = "linux",
         string? Brief = null, bool StepGuidance = false)
     {
-        public PlanStepPromptData Data() => new(Plan, Step, Attempt, LastFailure, FileContext,
-            ParallelGroup, DurableContext, RetryRoute, WorkerWorkspace, WorkerMachine, WorkerPlatform, Brief, StepGuidance);
+        public PlanStepPromptData Data() => new(new PlanStepTurn(Plan, Step, Attempt, LastFailure, FileContext),
+            new PlanStepWorker(WorkerWorkspace, WorkerMachine, WorkerPlatform), new PlanStepRepair(Brief, RetryRoute),
+            new PlanStepOptions(ParallelGroup, DurableContext, StepGuidance));
         public string Prompt() => PlanStepPromptParts.Create(Plan, Step, ParallelGroup, WorkerWorkspace, WorkerMachine).Text;
     }
 

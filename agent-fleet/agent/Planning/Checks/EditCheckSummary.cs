@@ -1,22 +1,18 @@
 namespace AgentFleet;
 
-/// <summary>What one attempt's edit check did: checks run, edits undone, restores, the best state and whether it was switched off.</summary>
+/// <summary>What one attempt's edit check did: its counts, whether the last edit was put back, the best state, whether it stopped, and whether it was switched off.</summary>
 internal sealed record EditCheckSummary(
-    int Checks,
-    int Refused,
-    int Restored,
+    EditCheckCounts Counts,
     bool FinalRestored,
     RoundScore? Best,
     bool Stopped,
-    bool Disabled,
-    string? DisabledReason,
-    int FailedWrites)
+    EditCheckSwitch Switch)
 {
     public string Describe()
     {
         string best = Best is { } score ? EditCheckGate.Now(score) : "no baseline";
-        string state = Disabled ? $"switched off ({DisabledReason})" : "not switched off";
-        string writes = FailedWrites > 0 ? $", {FailedWrites} write{(FailedWrites == 1 ? string.Empty : "s")} failed" : string.Empty;
-        return $"{Checks} checks, {Refused} refused, {Restored} restored, best {best}, {state}{writes}.";
+        string state = Switch.Disabled ? $"switched off ({Switch.DisabledReason})" : "not switched off";
+        string writes = Counts.FailedWrites > 0 ? $", {Counts.FailedWrites} write{(Counts.FailedWrites == 1 ? string.Empty : "s")} failed" : string.Empty;
+        return $"{Counts.Checks} checks, {Counts.Refused} refused, {Counts.Restored} restored, best {best}, {state}{writes}.";
     }
 }

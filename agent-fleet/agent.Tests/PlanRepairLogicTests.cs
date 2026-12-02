@@ -25,7 +25,7 @@ public sealed class PlanRepairLogicTests
     [InlineData(3, 3, true, "GiveUp", 3)]
     public void The_ladder_climbs_when_rounds_stop_paying_off(int rung, int rounds, bool noChange, string expected, int toRung)
     {
-        RepairDecision decision = RepairLadder.Decide(rung, rounds, 3, noChange, "nothing changed", hubRungAvailable: true);
+        RepairDecision decision = RepairLadder.Decide(rung, rounds, 3, new RoundNoChange(noChange, "nothing changed"), hubRungAvailable: true);
 
         Assert.Equal(Enum.Parse<RepairMove>(expected), decision.Move);
         Assert.Equal(toRung, decision.ToRung);
@@ -34,7 +34,7 @@ public sealed class PlanRepairLogicTests
     [Fact]
     public void Without_a_hub_rung_the_first_climb_is_a_fresh_conversation()
     {
-        RepairDecision decision = RepairLadder.Decide(1, 1, 3, noChange: true, "no edit", hubRungAvailable: false);
+        RepairDecision decision = RepairLadder.Decide(1, 1, 3, new RoundNoChange(Occurred: true, Why: "no edit"), hubRungAvailable: false);
 
         Assert.Equal(RepairMove.FreshConversation, decision.Move);
         Assert.Equal(RepairLadder.FreshRung, decision.ToRung);
@@ -219,7 +219,8 @@ public sealed class PlanRepairLogicTests
     public void An_undone_round_is_said_in_place_of_the_comparison_with_the_round_before()
     {
         PlanRecord plan = PlanWithOneStep(out PlanStep step);
-        var rollback = new RollbackNote(3, new RoundScore(true, 9), 2, new RoundScore(true, 6), ["widget::b", "widget::c"], ["src/a.ts"]);
+        var rollback = new RollbackNote(new ScoredRound(3, new RoundScore(true, 9)), new ScoredRound(2, new RoundScore(true, 6)),
+            ["widget::b", "widget::c"], ["src/a.ts"]);
 
         string message = RepairMessages.Build(plan, step, new RepairSubject("FAILED widget::a", 4, Rollback: rollback),
             new RoundComparison(["widget::a"], ["widget::a"], SameOutput: false, ChangedFiles: ["src/a.ts"]));

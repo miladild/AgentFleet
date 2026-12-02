@@ -39,7 +39,7 @@ public sealed class TestRunnerSummaryTests
     {
         TestRunnerTotals totals = TestRunnerSummary.Read("Test Suites: 1 failed, 1 total\n" + line + "\nSnapshots:   0 total");
 
-        Assert.True(totals.Jest);
+        Assert.True(totals.Runner.Jest);
         Assert.Equal(total, totals.Total);
         Assert.Equal(skipped, totals.Skipped);
     }
@@ -53,8 +53,8 @@ public sealed class TestRunnerSummaryTests
     {
         TestRunnerTotals totals = TestRunnerSummary.Read(" Test Files  1 failed (1)\n" + line);
 
-        Assert.True(totals.Vitest);
-        Assert.False(totals.Jest);
+        Assert.True(totals.Runner.Vitest);
+        Assert.False(totals.Runner.Jest);
         Assert.Equal(total, totals.Total);
         Assert.Equal(skipped, totals.Skipped);
     }
@@ -62,19 +62,19 @@ public sealed class TestRunnerSummaryTests
     [Fact]
     public void Jest_and_vitest_no_test_files_messages_are_read_as_no_tests()
     {
-        Assert.True(TestRunnerSummary.Read("No tests found, exiting with code 1\nRun with `--passWithNoTests`").NoTestFiles);
-        Assert.True(TestRunnerSummary.Read("No test files found, exiting with code 1\n\nfilter: nomatch").NoTestFiles);
+        Assert.True(TestRunnerSummary.Read("No tests found, exiting with code 1\nRun with `--passWithNoTests`").Problems.NoTestFiles);
+        Assert.True(TestRunnerSummary.Read("No test files found, exiting with code 1\n\nfilter: nomatch").Problems.NoTestFiles);
     }
 
     [Fact]
     public void Collection_markers_are_read_only_with_a_summary_present()
     {
-        Assert.True(TestRunnerSummary.Read("ERROR collecting test_missing.py\n=== 2 passed, 1 error in 0.20s ===").CollectionFailed);
-        Assert.True(TestRunnerSummary.Read("Interrupted: 1 error during collection\n=== 1 error in 0.15s ===").CollectionFailed);
-        Assert.True(TestRunnerSummary.Read("  ● Test suite failed to run\nTests:       0 total").CollectionFailed);
-        Assert.True(TestRunnerSummary.Read(" Test Files  1 failed (1)\n Failed Suites 1\n      Tests  no tests").CollectionFailed);
-        Assert.False(TestRunnerSummary.Read("=== 2 passed, 1 error in 0.20s ===").CollectionFailed);
-        Assert.False(TestRunnerSummary.Read("ERROR collecting test_missing.py").CollectionFailed);
+        Assert.True(TestRunnerSummary.Read("ERROR collecting test_missing.py\n=== 2 passed, 1 error in 0.20s ===").Problems.CollectionFailed);
+        Assert.True(TestRunnerSummary.Read("Interrupted: 1 error during collection\n=== 1 error in 0.15s ===").Problems.CollectionFailed);
+        Assert.True(TestRunnerSummary.Read("  ● Test suite failed to run\nTests:       0 total").Problems.CollectionFailed);
+        Assert.True(TestRunnerSummary.Read(" Test Files  1 failed (1)\n Failed Suites 1\n      Tests  no tests").Problems.CollectionFailed);
+        Assert.False(TestRunnerSummary.Read("=== 2 passed, 1 error in 0.20s ===").Problems.CollectionFailed);
+        Assert.False(TestRunnerSummary.Read("ERROR collecting test_missing.py").Problems.CollectionFailed);
     }
 
     [Theory]

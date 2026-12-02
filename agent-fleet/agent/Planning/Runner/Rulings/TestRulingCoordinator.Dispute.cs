@@ -30,7 +30,8 @@ internal sealed partial class TestRulingCoordinator
 
         IReadOnlyList<string> items = TestDispute.FailingItems(latest.CheckOutput);
         IReadOnlyList<TestFileText> holding = TestDispute.Holding(frozen, items);
-        var parts = new TestRulingParts(latest.Plan, latest.Step, holding, latest.CheckOutput, dispute.Reason, FilesShownToRuler(latest, []));
+        var parts = new TestRulingParts(latest.Plan, latest.Step, new TestRulingFiles(holding, FilesShownToRuler(latest, [])),
+            new TestRulingEvidence(latest.CheckOutput, dispute.Reason));
         string prompt = TestRuling.BuildPrompt(parts, maxCharacters: RulerProfile(ruler).RulerPromptCharacters);
         RulerAsk ask = new(ruler, reviewerTier, prompt, LoneTestPath(holding));
         if (await AskRulerAsync(latest, ask, "Plan {PlanId} step {StepId}: the test ruling failed.", cancellationToken) is not { } answer)
@@ -50,7 +51,7 @@ internal sealed partial class TestRulingCoordinator
             (CarriedRulingNote(_store, latest.Plan.Id, latest.Step.Id) is not null && !earlierRulings.Any(runEvent => runEvent.FailureClass is CodeWrongClass) ? 1 : 0);
         int unresolvedAsks = earlierRulings.Count(runEvent => runEvent.FailureClass is NoVerdictClass or RefusedClass);
         var state = new TestDisputeState(_options.TestFirst == TestFirstMode.On, !_options.IsTestFirstTestsStep(latest.Step),
-            latest.Plan.FrozenTests is { Count: > 0 }, latest.Model.Dispute is not null, rulingsMade, unresolvedAsks);
+            latest.Plan.FrozenTests is { Count: > 0 }, latest.Model.Dispute is not null, new RulingTally(rulingsMade, unresolvedAsks));
         return TestDispute.Evaluate(state, latest.CheckOutput, frozen);
     }
 
@@ -174,7 +175,7 @@ internal sealed partial class TestRulingCoordinator
 
         PlanRecord latest = _store.Get(plan.Id) ?? plan;
         IReadOnlyList<TestFileText> frozen = ReadFrozenTestFiles(latest);
-        var state = new TestDisputeState(TestFirstOn: true, OrdinaryStep: true, HasFrozenFiles: true, Disputed: true, RulingsMade: 0, UnresolvedAsks: 0);
+        var state = new TestDisputeState(TestFirstOn: true, OrdinaryStep: true, HasFrozenFiles: true, Disputed: true, Rulings: new RulingTally(0, 0));
         if (!TestDispute.Evaluate(state, lastCheckOutput, frozen).Due)
         {
             return null;

@@ -32,9 +32,9 @@ internal static partial class TestDispute
         if (!state.OrdinaryStep) return new TestRulingDue(false, "not-ordinary");
         if (!state.HasFrozenFiles) return new TestRulingDue(false, "no-frozen-files");
         if (!state.Disputed) return new TestRulingDue(false, "no-dispute");
-        if (state.RulingsMade > 0) return new TestRulingDue(false, "already-ruled");
+        if (state.Rulings.RulingsMade > 0) return new TestRulingDue(false, "already-ruled");
         // A ruler that gives no usable answer, or a correction the guard refuses, costs a call each time: two are enough.
-        if (state.UnresolvedAsks >= MaxUnresolvedAsks) return new TestRulingDue(false, "too-many-asks");
+        if (state.Rulings.UnresolvedAsks >= MaxUnresolvedAsks) return new TestRulingDue(false, "too-many-asks");
 
         IReadOnlyList<string> items = FailingItems(checkOutput);
         if (items.Count == 0) return new TestRulingDue(false, "no-failing-items");

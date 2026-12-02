@@ -99,8 +99,8 @@ internal sealed partial class CheckHealer
     private async Task<HealOutcome> AuditProposalsAsync(HealRequest request, Auditor auditor, bool hard, CancellationToken cancellationToken)
     {
         string original = request.Step.Verify!;
-        string message = CheckAudit.BuildPrompt(request.Plan, request.Step, original, request.Defect, request.Output,
-            CheckDefects.ShellDescription(request.WorkerPlatform, original), request.Hint);
+        string message = CheckAudit.BuildPrompt(request.Plan, request.Step, original, new CheckProblem(request.Defect, request.Output, request.Hint),
+            CheckDefects.ShellDescription(request.WorkerPlatform, original));
         IStepSession session = _agent.OpenSession(PlanRunnerToolPolicy.CheckAuditRole);
         string? refused = null;
         for (int proposal = 1; proposal <= MaxProposalsPerAudit; proposal++)

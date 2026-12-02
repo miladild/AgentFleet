@@ -26,7 +26,7 @@ public sealed partial class EditCheckGateTests : IDisposable
         Assert.Contains("Read them again before you edit them.", restored);
         Assert.EndsWith("\n[Check after this edit: 8 failing, best so far 6. The files were put back to the best state.]", restored);
         EditCheckSummary summary = await gate.FinishAsync(CancellationToken.None);
-        Assert.Equal(1, summary.Restored);
+        Assert.Equal(1, summary.Counts.Restored);
         Assert.Equal(6, summary.Best!.Value.Failures);
         Assert.False(summary.FinalRestored);
         Assert.Equal("v1", files.Text(Path3));
@@ -46,7 +46,7 @@ public sealed partial class EditCheckGateTests : IDisposable
 
         Assert.Equal("v1", files.Text(Path3));
         Assert.True(summary.FinalRestored);
-        Assert.Equal(0, summary.Restored);
+        Assert.Equal(0, summary.Counts.Restored);
         Assert.Equal(6, summary.Best!.Value.Failures);
     }
 
@@ -61,7 +61,7 @@ public sealed partial class EditCheckGateTests : IDisposable
 
         EditCheckSummary summary = await gate.FinishAsync(CancellationToken.None);
 
-        Assert.True(summary.FailedWrites > 0);
+        Assert.True(summary.Counts.FailedWrites > 0);
     }
 
     [Fact]
@@ -95,7 +95,7 @@ public sealed partial class EditCheckGateTests : IDisposable
 
         Assert.True(gate.StopRequested);
         EditCheckSummary summary = await gate.FinishAsync(CancellationToken.None);
-        Assert.Equal(2, summary.Restored);
+        Assert.Equal(2, summary.Counts.Restored);
         Assert.True(summary.Stopped);
     }
 }

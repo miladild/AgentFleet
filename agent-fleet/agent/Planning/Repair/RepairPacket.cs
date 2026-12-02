@@ -35,10 +35,11 @@ internal static class RepairPacket
         string root = plan.WorkingDirectory ?? string.Empty;
         string[] writable = WritableFiles(plan, step).ToArray();
         List<PacketFile> failing = FailingTestFiles(root, failure);
-        (List<PacketFile> shown, string diff) = ChangedFiles(root, writable, start.FilesAtStart, start.ContentAtStart);
+        (List<PacketFile> shown, string diff) = ChangedFiles(root, writable, start);
         (List<(string Path, string Content)> testFiles, HashSet<string> existedAtStart) = ReadTestFiles(root, start.FilesAtStart);
-        return ContextPacket.Build(new ContextPacketInput(StepText(step), step.Files, failing, shown, diff, history.Reverted, history.Tried,
-            FailureReport.Build(failure, testFiles, existedAtStart), options.ShowStep), options.MaxTokens);
+        var packetStep = new PacketStep(StepText(step), step.Files, options.ShowStep);
+        return ContextPacket.Build(new ContextPacketInput(packetStep, failing, new PacketChanges(shown, diff), history,
+            FailureReport.Build(failure, testFiles, existedAtStart)), options.MaxTokens);
     }
 
     // The test files the check's stack frames name, whole, with the lines the frames point at.
@@ -57,8 +58,7 @@ internal static class RepairPacket
     }
 
     // The files the step may write as they are now, and the diff of each against the step's start.
-    private static (List<PacketFile> Shown, string Diff) ChangedFiles(string root, string[] writable, IReadOnlySet<string> filesAtStart,
-        IReadOnlyDictionary<string, string> contentAtStart)
+    private static (List<PacketFile> Shown, string Diff) ChangedFiles(string root, string[] writable, StepStartFiles start)
     {
         var shown = new List<PacketFile>();
         var diff = new StringBuilder();
@@ -71,7 +71,7 @@ internal static class RepairPacket
 
             string relative = Relative(root, file);
             shown.Add(new PacketFile(relative, now));
-            AppendChange(diff, relative, file, now, filesAtStart, contentAtStart);
+            AppendChange(diff, relative, file, now, start);
         }
 
         return (shown, diff.ToString().TrimEnd());
@@ -109,13 +109,12 @@ internal static class RepairPacket
         return text.ToString();
     }
 
-    private static void AppendChange(StringBuilder diff, string relative, string full, string now, IReadOnlySet<string> filesAtStart,
-        IReadOnlyDictionary<string, string> contentAtStart)
+    private static void AppendChange(StringBuilder diff, string relative, string full, string now, StepStartFiles start)
     {
-        if (!contentAtStart.TryGetValue(full, out string? before))
+        if (!start.ContentAtStart.TryGetValue(full, out string? before))
         {
             // A file that was there when the step began but was too big or unreadable has no start text to compare with.
-            if (!filesAtStart.Contains(full))
+            if (!start.FilesAtStart.Contains(full))
             {
                 diff.AppendLine($"{relative} (new file, {LineCount(now)} lines)");
             }

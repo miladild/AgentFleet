@@ -18,7 +18,8 @@ public sealed class PlanNoticeTests : PlanTestBase
     }
 
     private static PlanNotice Notice(string kind = "step-parked") =>
-        new(kind, "abc", "Fix the widget", 1, 1, 4, 2, "Second step", "check-kept-failing", DateTimeOffset.Parse("2026-10-02T03:04:05Z"));
+        new(kind, new NoticePlan("abc", "Fix the widget", 1, 1, 4), new NoticeStep(2, "Second step"), "check-kept-failing",
+            DateTimeOffset.Parse("2026-10-02T03:04:05Z"));
 
     [Theory]
     [InlineData("http://127.0.0.1:9000/hook")]

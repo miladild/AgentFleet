@@ -13,8 +13,8 @@ public sealed partial class EditCheckGateTests : IDisposable
         Assert.Equal("v1", files.Text(Path3));
         Assert.Equal("Wrote src/shop.ts\n[Check after this edit: no failing test named, best so far 3. The edit is kept and not counted.]", reply);
         EditCheckSummary summary = await gate.FinishAsync(CancellationToken.None);
-        Assert.Equal(0, summary.Refused);
-        Assert.Equal(0, summary.Restored);
+        Assert.Equal(0, summary.Counts.Refused);
+        Assert.Equal(0, summary.Counts.Restored);
     }
 
     [Fact]
@@ -31,8 +31,8 @@ public sealed partial class EditCheckGateTests : IDisposable
         Assert.Equal("Wrote src/shop.ts", again);
         Assert.Equal(1, check.Calls);
         EditCheckSummary summary = await gate.FinishAsync(CancellationToken.None);
-        Assert.True(summary.Disabled);
-        Assert.Contains("did not run", summary.DisabledReason);
+        Assert.True(summary.Switch.Disabled);
+        Assert.Contains("did not run", summary.Switch.DisabledReason);
     }
 
     [Fact]
@@ -51,8 +51,8 @@ public sealed partial class EditCheckGateTests : IDisposable
 
         Assert.Equal("Wrote src/shop.ts", reply);
         EditCheckSummary summary = await gate.FinishAsync(CancellationToken.None);
-        Assert.True(summary.Disabled);
-        Assert.Contains("longer", summary.DisabledReason);
+        Assert.True(summary.Switch.Disabled);
+        Assert.Contains("longer", summary.Switch.DisabledReason);
     }
 
     [Fact]
@@ -74,7 +74,7 @@ public sealed partial class EditCheckGateTests : IDisposable
         Assert.Equal("Wrote src/shop.ts", reply);
         Assert.Equal("v1", files.Text(Path3));
         EditCheckSummary summary = await gate.FinishAsync(CancellationToken.None);
-        Assert.True(summary.Disabled);
+        Assert.True(summary.Switch.Disabled);
     }
 
     [Fact]
@@ -87,7 +87,7 @@ public sealed partial class EditCheckGateTests : IDisposable
 
         Assert.Equal("Wrote src/shop.ts", reply);
         EditCheckSummary summary = await gate.FinishAsync(CancellationToken.None);
-        Assert.True(summary.Disabled);
+        Assert.True(summary.Switch.Disabled);
     }
 
     [Fact]
@@ -104,7 +104,7 @@ public sealed partial class EditCheckGateTests : IDisposable
         Assert.Equal("broken", files.Text(Path3));
         Assert.Equal(0, check.Calls);
         EditCheckSummary summary = await gate.FinishAsync(CancellationToken.None);
-        Assert.Equal("a file was moved or deleted", summary.DisabledReason);
+        Assert.Equal("a file was moved or deleted", summary.Switch.DisabledReason);
     }
 
     [Fact]
@@ -120,7 +120,7 @@ public sealed partial class EditCheckGateTests : IDisposable
         Assert.Equal("broken", files.Text(Path3));
         Assert.Equal(0, check.Calls);
         EditCheckSummary summary = await gate.FinishAsync(CancellationToken.None);
-        Assert.True(summary.Disabled);
+        Assert.True(summary.Switch.Disabled);
         Assert.False(gate.StopRequested);
     }
 
@@ -143,7 +143,7 @@ public sealed partial class EditCheckGateTests : IDisposable
         Assert.Equal("v2", files.Text(Path3));
         Assert.Equal(2, check.Calls);
         EditCheckSummary summary = await gate.FinishAsync(CancellationToken.None);
-        Assert.True(summary.Disabled);
-        Assert.Equal("the check did not run: its output does not start with the exit code", summary.DisabledReason);
+        Assert.True(summary.Switch.Disabled);
+        Assert.Equal("the check did not run: its output does not start with the exit code", summary.Switch.DisabledReason);
     }
 }

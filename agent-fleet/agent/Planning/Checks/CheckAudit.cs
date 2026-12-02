@@ -20,7 +20,7 @@ internal static class CheckAudit
         "check_cannot_pass", "environment", "missing_dependency", "other"
     };
 
-    public static string BuildPrompt(PlanRecord plan, PlanStep step, string check, CheckDefect defect, string? output, string shell, ModelBlocker? hint)
+    public static string BuildPrompt(PlanRecord plan, PlanStep step, string check, CheckProblem problem, string shell)
     {
         bool last = step.Id == plan.Steps.Max(candidate => candidate.Id);
         var text = new StringBuilder();
@@ -41,13 +41,13 @@ internal static class CheckAudit
         text.AppendLine();
         text.AppendLine($"The check as it was saved: `{check}`");
         text.AppendLine($"It runs on: {shell}.");
-        text.AppendLine($"Why the fleet suspects the check and not the work: {defect.Name}. {defect.Evidence}");
-        if (hint is not null)
+        text.AppendLine($"Why the fleet suspects the check and not the work: {problem.Defect.Name}. {problem.Defect.Evidence}");
+        if (problem.Hint is { } hint)
         {
             text.AppendLine($"The model doing the step reported: {hint.Kind}: {hint.Evidence}");
         }
 
-        AppendPrintedOutput(text, output);
+        AppendPrintedOutput(text, problem.Output);
         AppendRules(text, last);
         return text.ToString().TrimEnd();
     }

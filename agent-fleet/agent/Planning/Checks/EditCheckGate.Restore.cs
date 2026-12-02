@@ -14,18 +14,18 @@ internal sealed partial class EditCheckGate
         {
             await _files.WriteBytesAsync(path, pending.Previous, cancellationToken);
             touched.Current = pending.Previous;
-            _lastScore = edit.ScoreBeforeEdit;
-            _lastChecked = edit.CheckedBeforeEdit;
+            _lastScore = edit.Before.Score;
+            _lastChecked = edit.Before.Checked;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             _failedWrites++;
             Disable($"could not undo an edit to {path}: {exception.Message}");
-            return $"Warning: the project no longer loads after this edit to {path}, and the edit could not be undone:\n{ProblemLines(edit.Output)}";
+            return $"Warning: the project no longer loads after this edit to {path}, and the edit could not be undone:\n{ProblemLines(edit.Run.Output)}";
         }
 
-        _log($"edit {path}: {edit.Milliseconds} ms, loads no, best {Best(_best!.Score)}, refused and undone");
-        return $"Error: nothing was changed in {path}. After this edit the project no longer loads:\n{ProblemLines(edit.Output)}\n" +
+        _log($"edit {path}: {edit.Run.Milliseconds} ms, loads no, best {Best(_best!.Score)}, refused and undone");
+        return $"Error: nothing was changed in {path}. After this edit the project no longer loads:\n{ProblemLines(edit.Run.Output)}\n" +
                $"The file is exactly as it was before this edit. Fix the cause in your next edit.\n{SuffixLine(score, _best.Score, UndoneAction)}";
     }
 
@@ -44,14 +44,14 @@ internal sealed partial class EditCheckGate
         string files = putBack.Count == 0 ? "no file differed" : string.Join(", ", putBack);
         text.Append($"\nRestored: the last {notHelped} edits did not help. The files are back at the best state so far ({Now(_best.Score)}): {files}. ");
         text.Append("Read them again before you edit them.");
-        if (FirstFailureDetail(edit.Output) is { } detail)
+        if (FirstFailureDetail(edit.Run.Output) is { } detail)
         {
             text.Append($"\nThe first failing test:\n{detail}");
         }
 
         text.Append($"\n{SuffixLine(score, _best.Score, RestoredAction)}");
         _log(
-            $"edit {edit.Path}: {edit.Milliseconds} ms, loads {Yes(score)}, {score.Failures} failing, best {Best(_best.Score)}, restored {putBack.Count} file(s)" +
+            $"edit {edit.Path}: {edit.Run.Milliseconds} ms, loads {Yes(score)}, {score.Failures} failing, best {Best(_best.Score)}, restored {putBack.Count} file(s)" +
             (_stopRequested ? ", stop: stalled" : string.Empty));
         return text.ToString();
     }

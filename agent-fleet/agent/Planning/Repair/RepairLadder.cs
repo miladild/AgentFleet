@@ -25,19 +25,19 @@ internal static partial class RepairLadder
     /// file changed) cannot be improved by another round on the same model, so it climbs at once; otherwise a rung gets
     /// its round budget first.
     /// </summary>
-    public static RepairDecision Decide(int rung, int roundsInRung, int roundsPerRung, bool noChange, string noChangeWhy, bool hubRungAvailable)
+    public static RepairDecision Decide(int rung, int roundsInRung, int roundsPerRung, RoundNoChange noChange, bool hubRungAvailable)
     {
         // A round that changed nothing sends the step up a rung at once, but the last rung has nowhere to go: there it is spent like any
         // other round. Measured (benchmark p2, a standard worker): four of six parked steps ended on one round of a fresh conversation
         // in which the model answered, or ran commands, and changed no file; the rung's other two rounds were never tried.
-        if ((!noChange || rung == FreshRung) && roundsInRung < roundsPerRung)
+        if ((!noChange.Occurred || rung == FreshRung) && roundsInRung < roundsPerRung)
         {
             return new RepairDecision(RepairMove.NextRound, rung, string.Empty);
         }
 
-        string why = noChange
-            ? noChangeWhy
-            : $"{roundsInRung} round{(roundsInRung == 1 ? string.Empty : "s")} on this rung did not get the check passing";
+        string why = noChange.Occurred
+            ? noChange.Why
+            :$"{roundsInRung} round{(roundsInRung == 1 ? string.Empty : "s")} on this rung did not get the check passing";
         return rung switch
         {
             RequestedTierRung when hubRungAvailable => new RepairDecision(RepairMove.ContinueOnHub, HubRung, why),

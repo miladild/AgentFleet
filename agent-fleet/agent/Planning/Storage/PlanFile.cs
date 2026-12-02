@@ -4,8 +4,7 @@ internal sealed record PlanFileContent(
     string Title,
     string Goal,
     string? WorkingDirectory,
-    IReadOnlyList<string> Assumptions,
-    IReadOnlyList<string> Risks,
+    PlanFileNotes Notes,
     IReadOnlyList<PlanStepInput> Steps);
 
 /// <summary>

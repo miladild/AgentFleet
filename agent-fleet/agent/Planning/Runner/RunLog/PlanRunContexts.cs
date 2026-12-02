@@ -45,14 +45,14 @@ internal sealed class PlanRunContexts(FleetPlanStore store, PlanContextRecorder?
     // Writes a step's check result into the plan's context. Returns the event id the step's handoff cites, or null when nothing was written.
     public long? CheckResult(PlanRecord plan, PlanStep step, int attempt, StepCompletion result, string? node) =>
         recorder is not null && Of(plan.Id) is { } contextId
-            ? recorder.CheckResult(contextId, plan, step, attempt, result.Done, result.Output ?? result.Message, node)
+            ? recorder.CheckResult(contextId, plan, step, new CheckAttempt(attempt, result.Done, result.Output ?? result.Message, node))
             : null;
 
     public void StepDone(PlanRecord plan, PlanStep step, long? verificationEventId, string? node)
     {
         if (recorder is not null && Of(plan.Id) is { } contextId)
         {
-            recorder.StepDone(contextId, plan, step, verificationEventId, node);
+            recorder.StepDone(contextId, plan, step, new StepDoneEvidence(verificationEventId, node));
         }
     }
 
@@ -61,7 +61,7 @@ internal sealed class PlanRunContexts(FleetPlanStore store, PlanContextRecorder?
     {
         if (recorder is not null && (Of(planId) ?? recorder.ResolveContext(after)) is { } contextId)
         {
-            recorder.StepDone(contextId, after, step, verificationEventId: null, node: null, skipped: true);
+            recorder.StepDone(contextId, after, step, new StepDoneEvidence(VerificationEventId: null, Node: null, Skipped: true));
         }
     }
 

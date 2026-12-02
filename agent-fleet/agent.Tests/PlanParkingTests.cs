@@ -190,10 +190,10 @@ public sealed partial class PlanRunnerTests
 
         Assert.Equal(["step-parked", "plan-needs-attention"], notifier.Notices.Select(notice => notice.Kind));
         PlanNotice parked = notifier.Notices[0];
-        Assert.Equal(2, parked.StepId);
-        Assert.Equal("two", parked.StepTitle);
+        Assert.Equal(2, parked.Step.StepId);
+        Assert.Equal("two", parked.Step.StepTitle);
         Assert.Equal("check-kept-failing", parked.Cause);
-        Assert.Equal((1, 1, 4), (parked.StepsDone, parked.StepsParked, parked.StepsTotal));
+        Assert.Equal((1, 1, 4), (parked.Plan.StepsDone, parked.Plan.StepsParked, parked.Plan.StepsTotal));
         string body = WebhookPlanNotifier.Body(parked);
         Assert.DoesNotContain("hunter2", body);
         Assert.DoesNotContain("FAILED", body);
@@ -396,7 +396,7 @@ public sealed class PlanGraphTests : PlanTestBase
         string root = Path.Combine(PlansDirectory, "project");
         Directory.CreateDirectory(root);
         PlanTools tools = new(Store, new FakeValidator(code => new DiagramCheck(true, true, code, null)),
-            (_, _, _) => Task.FromResult("Exit code: 0"), workerWorkspacesEnabled: true);
+            (_, _, _) => Task.FromResult("Exit code: 0"), null, new PlanToolsOptions(WorkerWorkspacesEnabled: true));
         PlanStepInput Part(string title, params int[] dependsOn) =>
             new(title, "do " + title, [], "npm test", "standard", DependsOn: dependsOn.Length > 0 ? dependsOn : null);
         JsonElement Steps(params PlanStepInput[] steps) => JsonSerializer.SerializeToElement(steps);

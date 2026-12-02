@@ -68,20 +68,19 @@ internal static partial class FileRewrite
     }
 
     /// <summary>The request: the task, the files to write, files to read only, what the check printed and what was tried.</summary>
-    public static string Prompt(PlanStep step, IReadOnlyList<RewriteFile> files, IReadOnlyList<RewriteFile> readOnly, string failure,
-        IReadOnlyList<string> tried, string? onlyRewritten = null)
+    public static string Prompt(PlanStep step, RewriteFileSet files, string failure, IReadOnlyList<string> tried, string? onlyRewritten = null)
     {
         var text = new StringBuilder();
         text.AppendLine("The task:");
         text.AppendLine($"{step.Title}\n{step.Detail}".Trim());
         text.AppendLine();
         text.AppendLine("The files you may write, as they are now:");
-        foreach (RewriteFile file in files)
+        foreach (RewriteFile file in files.Writable)
         {
             Append(text, file);
         }
 
-        AppendReadOnly(text, readOnly);
+        AppendReadOnly(text, files.ReadOnly);
         text.AppendLine();
         text.AppendLine(step.Verify is null ? "What went wrong:" : $"The check `{step.Verify}` fails. What it printed:");
         text.AppendLine(Shorten(failure.Trim()));

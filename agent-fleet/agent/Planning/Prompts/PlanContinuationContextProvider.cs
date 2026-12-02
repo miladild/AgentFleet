@@ -8,14 +8,14 @@ internal sealed class PlanContinuationContextProvider() : PlanStepPromptProvider
 
     protected override string Render(PlanStepPromptData data)
     {
-        PlanRecord plan = data.Plan;
-        PlanStep step = data.Step;
-        int attempt = data.Attempt;
-        string? lastFailure = data.LastFailure;
-        bool parallelGroup = data.ParallelGroup;
-        bool durableContext = data.DurableContext;
-        string? retryRoute = data.RetryRoute;
-        string? brief = data.Brief;
+        PlanRecord plan = data.Turn.Plan;
+        PlanStep step = data.Turn.Step;
+        int attempt = data.Turn.Attempt;
+        string? lastFailure = data.Turn.LastFailure;
+        bool parallelGroup = data.Options.ParallelGroup;
+        bool durableContext = data.Options.DurableContext;
+        string? retryRoute = data.Repair.RetryRoute;
+        string? brief = data.Repair.Brief;
         var text = new StringBuilder();
         if (!string.IsNullOrWhiteSpace(retryRoute))
         {
@@ -25,7 +25,7 @@ internal sealed class PlanContinuationContextProvider() : PlanStepPromptProvider
 
         if (!string.IsNullOrWhiteSpace(lastFailure))
         {
-            AppendRetryGuidance(text, plan, step, attempt, lastFailure, data.FailureInBrief);
+            AppendRetryGuidance(text, data.Turn, lastFailure, data.Repair.FailureInBrief);
         }
 
         if (!string.IsNullOrWhiteSpace(brief))
@@ -58,8 +58,11 @@ internal sealed class PlanContinuationContextProvider() : PlanStepPromptProvider
     }
 
     // What the model is told about an earlier attempt that did not pass: the failure, where it points, and the hints for it.
-    private static void AppendRetryGuidance(StringBuilder text, PlanRecord plan, PlanStep step, int attempt, string lastFailure, bool failureInBrief)
+    private static void AppendRetryGuidance(StringBuilder text, PlanStepTurn turn, string lastFailure, bool failureInBrief)
     {
+        PlanRecord plan = turn.Plan;
+        PlanStep step = turn.Step;
+        int attempt = turn.Attempt;
         string before = attempt > 1
             ? $"Attempt {attempt}. The previous attempt did not pass."
             : "This step was tried before and did not pass, and the plan stopped here; the user has asked for another go.";

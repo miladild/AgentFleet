@@ -105,7 +105,7 @@ var planTools = new PlanTools(
     (command, workingDirectory, cancellationToken) =>
         WorkspaceTools.RunCommandAsync(command, workingDirectory, shellOptions, shellLogger, cancellationToken),
     contextJournal,
-    workerWorkspacesEnabled: true, testFirst: testFirstMode);
+    new PlanToolsOptions(WorkerWorkspacesEnabled: true, TestFirst: testFirstMode));
 
 var (toolDescriptions, builtInTools, blockedByPlanTool) = BuiltInTools.Create(
     sandbox, contextJournal,

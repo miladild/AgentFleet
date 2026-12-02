@@ -62,9 +62,9 @@ public sealed partial class PlanContextTests : ContextTestBase
             Journal.RecordError("worker1", "tool", "run_command returned exit code 1");
         }
 
-        recorder.CheckResult(contextId, plan, first, attempt: 1, passed: false, output: "expected output was missing", node: "worker1");
-        long passed = recorder.CheckResult(contextId, plan, first, attempt: 2, passed: true, output: "all good", node: "hub")!.Value;
-        recorder.StepDone(contextId, plan, first, passed, "hub");
+        recorder.CheckResult(contextId, plan, first, new CheckAttempt(Attempt: 1, Passed: false, Output: "expected output was missing", Node: "worker1"));
+        long passed = recorder.CheckResult(contextId, plan, first, new CheckAttempt(Attempt: 2, Passed: true, Output: "all good", Node: "hub"))!.Value;
+        recorder.StepDone(contextId, plan, first, new StepDoneEvidence(passed, "hub"));
 
         string nextTask = FleetPlanContext.StepTaskId(plan.Id, plan.Steps[1].Id);
         using (Scope(contextId, nextTask))
