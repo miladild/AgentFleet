@@ -2,6 +2,10 @@ using System.Globalization;
 
 namespace AgentFleet;
 
+/// <summary>
+/// One machine as the backend uses it: the config entry with its endpoint checked and its style and thinking
+/// settings normalized.
+/// </summary>
 internal sealed record FleetNodeDefinition(
     string Name,
     Uri OpenAiEndpoint,
@@ -29,10 +33,9 @@ internal sealed record FleetNodeDefinition(
 }
 
 /// <summary>
-/// Node identity/model data now lives in FleetConfigStore (fleet.config.json) - this
-/// just validates/normalizes it into FleetNodeDefinition and still owns the network
-/// timeout settings, which remain plain env-var infra config rather than something
-/// that needs editing from the UI.
+/// Holds the machines the backend talks to. Their identity and model data come from FleetConfigStore
+/// (fleet.config.json); this class turns them into FleetNodeDefinition values. It also holds the network
+/// timeout settings, which stay plain environment-variable settings because they are not edited from the UI.
 /// </summary>
 internal sealed class FleetOptions
 {
@@ -53,15 +56,25 @@ internal sealed class FleetOptions
     /// <summary>The machines as currently configured. Replaced as a whole when the config is saved.</summary>
     public IReadOnlyList<FleetNodeDefinition> Nodes => _nodes;
 
+    /// <summary>How long a request to a machine may wait for its reply. From FLEET_NETWORK_TIMEOUT_SECONDS; default 900 seconds.</summary>
     public TimeSpan NetworkTimeout { get; }
 
+    /// <summary>How long a health check waits for a machine to answer. From FLEET_HEALTH_PROBE_TIMEOUT_SECONDS; default 3 seconds.</summary>
     public TimeSpan HealthProbeTimeout { get; }
 
+    /// <summary>How long a health result is reused before the machine is checked again. From FLEET_HEALTH_CACHE_SECONDS; default 10 seconds.</summary>
     public TimeSpan HealthCacheDuration { get; }
 
+    /// <summary>Returns the machine with this name.</summary>
+    /// <param name="name">The machine's name in the config.</param>
+    /// <exception cref="InvalidOperationException">Thrown when no machine or more than one has the name.</exception>
     public FleetNodeDefinition GetNode(string name) =>
         Nodes.Single(node => string.Equals(node.Name, name, StringComparison.Ordinal));
 
+    /// <summary>Finds the machine with this name without throwing.</summary>
+    /// <param name="name">The machine's name in the config.</param>
+    /// <param name="node">The machine when found; null otherwise.</param>
+    /// <returns>True when a machine with this name exists.</returns>
     public bool TryGetNode(string name, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out FleetNodeDefinition? node)
     {
         node = Nodes.FirstOrDefault(candidate => string.Equals(candidate.Name, name, StringComparison.Ordinal));
@@ -79,6 +92,9 @@ internal sealed class FleetOptions
         return nodes;
     }
 
+    /// <summary>Builds the options from the config store's current config and the network timeout settings.</summary>
+    /// <param name="configuration">The app configuration, read for the timeout settings.</param>
+    /// <param name="configStore">The store whose current config supplies the machines.</param>
     public static FleetOptions Load(IConfiguration configuration, FleetConfigStore configStore)
     {
         ArgumentNullException.ThrowIfNull(configuration);

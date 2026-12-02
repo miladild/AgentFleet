@@ -2,8 +2,11 @@ using System.Text.RegularExpressions;
 
 namespace AgentFleet;
 
-// The checks that a fleet config must pass before it is loaded or saved. Each check throws on the first
-// problem it finds, so the groups below run in the same order the checks always ran.
+/// <summary>
+/// The validation side of the config store: the checks a fleet config must pass before it is loaded or saved.
+/// Each check throws on the first problem it finds, so the groups run in a fixed order and the first message
+/// shown is always the same for the same bad file.
+/// </summary>
 internal sealed partial class FleetConfigStore
 {
     private static void Validate(FleetConfig config)

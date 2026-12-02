@@ -1,5 +1,9 @@
 namespace AgentFleet;
 
+/// <summary>
+/// The merge side of the config store: applies the web UI's node and tool updates to the config as it was saved,
+/// so the parts the form does not send survive the save.
+/// </summary>
 internal sealed partial class FleetConfigStore
 {
     /// <summary>
@@ -24,7 +28,13 @@ internal sealed partial class FleetConfigStore
             NodeVisionMode.Resolve(node.Vision, node.VisionMode, previous?.VisionMode),
             node.ClearOllamaUpdate ? null : node.OllamaUpdate ?? previous?.OllamaUpdate);
 
-    // The web_fetch entry is kept whole: its host lists are edited only through the file, never by a switch in the panel.
+    /// <summary>
+    /// Builds the tool table from the on and off switches the panel sends. The web_fetch entry is kept whole, because
+    /// its host lists are edited only through the file, never by a switch in the panel.
+    /// </summary>
+    /// <param name="current">The tool table as it is saved now.</param>
+    /// <param name="requested">The switches from the panel, or null when the panel sent none.</param>
+    /// <returns>The new tool table, or null when there were no switches to apply.</returns>
     internal static Dictionary<string, FleetToolConfig>? MergeToolSwitches(
         IReadOnlyDictionary<string, FleetToolConfig> current,
         IReadOnlyDictionary<string, bool>? requested)

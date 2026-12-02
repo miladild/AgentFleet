@@ -11,7 +11,7 @@ internal static class Retire
     /// <param name="delay">How long to wait before disposing.</param>
     /// <remarks>
     /// An exception thrown by <c>Dispose</c> is not caught here. It ends the background task and goes
-    /// unobserved, as it did before the disposals were shared.
+    /// unobserved.
     /// </remarks>
     internal static void Later(IDisposable item, TimeSpan delay) =>
         _ = Task.Run(async () =>
@@ -25,7 +25,7 @@ internal static class Retire
     /// <param name="delay">How long to wait before disposing.</param>
     /// <remarks>
     /// An exception thrown by <c>DisposeAsync</c> is not caught here. It ends the background task and goes
-    /// unobserved, as it did before the disposals were shared.
+    /// unobserved.
     /// </remarks>
     internal static void Later(IAsyncDisposable item, TimeSpan delay) =>
         _ = Task.Run(async () =>

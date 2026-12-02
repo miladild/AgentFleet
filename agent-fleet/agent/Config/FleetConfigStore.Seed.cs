@@ -1,5 +1,8 @@
 namespace AgentFleet;
 
+/// <summary>
+/// The first-run side of the config store: the config written when no file exists yet, built from the app settings.
+/// </summary>
 internal sealed partial class FleetConfigStore
 {
     // One local node and nothing machine-specific: the file is created so it can be

@@ -34,6 +34,9 @@ internal sealed partial class FleetConfigStore
     private readonly object _writeLock = new();
     private volatile FleetConfig _current;
 
+    /// <summary>Loads the config file, or writes the first-run config when there is none.</summary>
+    /// <param name="configuration">The app configuration, read for the FLEET_CONFIG_PATH override and the seed values.</param>
+    /// <param name="replaceFile">Moves a finished temporary file over the config file. The default is a plain move that overwrites the file.</param>
     public FleetConfigStore(IConfiguration configuration, Action<string, string>? replaceFile = null)
     {
         ArgumentNullException.ThrowIfNull(configuration);
@@ -42,6 +45,7 @@ internal sealed partial class FleetConfigStore
         _current = LoadOrSeed(configuration);
     }
 
+    /// <summary>The config as last loaded or saved. Readers take it without a lock.</summary>
     public FleetConfig Current => _current;
 
     /// <summary>A short hash of the exact bytes currently saved on disk.</summary>
@@ -50,6 +54,9 @@ internal sealed partial class FleetConfigStore
     /// <summary>True when this start created the file: a first run, which the web UI greets with its setup checklist.</summary>
     public bool Seeded { get; private set; }
 
+    /// <summary>Saves the config unconditionally.</summary>
+    /// <param name="config">The config to write.</param>
+    /// <returns>The config as it was written, after normalizing.</returns>
     public FleetConfig Save(FleetConfig config)
     {
         if (!TrySave(config, null, out FleetConfig saved, out _))
@@ -86,6 +93,10 @@ internal sealed partial class FleetConfigStore
         }
     }
 
+    /// <summary>Changes one machine's context length and saves it, unless the caller's version is out of date.</summary>
+    /// <param name="name">The machine's name in the config.</param>
+    /// <param name="contextLength">The new length in tokens, or null to clear it. Must be between 2048 and 131072 when set.</param>
+    /// <param name="ifVersion">The settings version the caller last read, or null to save regardless.</param>
     public FleetContextPatchResult PatchNodeContext(string name, int? contextLength, string? ifVersion)
     {
         lock (_writeLock)
@@ -123,6 +134,8 @@ internal sealed partial class FleetConfigStore
         }
     }
 
+    /// <summary>Saves a new fleet mode and returns the config as written.</summary>
+    /// <param name="mode">The mode name to store.</param>
     public FleetConfig UpdateMode(string mode)
     {
         lock (_writeLock)
@@ -131,6 +144,8 @@ internal sealed partial class FleetConfigStore
         }
     }
 
+    /// <summary>Turns plan mode on or off, saves the config and returns it as written.</summary>
+    /// <param name="enabled">True to turn plan mode on.</param>
     public FleetConfig UpdatePlanMode(bool enabled)
     {
         lock (_writeLock)

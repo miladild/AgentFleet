@@ -1,5 +1,9 @@
 namespace AgentFleet;
 
+/// <summary>
+/// The normalizing side of the config store: fills in the roles and defaults a hand-written file may leave out,
+/// trims and lowercases the fields the code compares, and fixes the address form of each machine.
+/// </summary>
 internal sealed partial class FleetConfigStore
 {
     private static FleetConfig Prepare(FleetConfig config)
@@ -128,9 +132,13 @@ internal sealed partial class FleetConfigStore
         AllowedHosts = tool.AllowedHosts is null ? null : WebFetchHosts.NormalizeAllowedHosts(tool.AllowedHosts)
     };
 
-    // People write the address Ollama prints ("http://host:11434"), but the backend talks to its
-    // OpenAI-compatible endpoint under /v1. Adding it here means a node added by hand, from the
-    // Config panel or by a script cannot stop the backend from starting over a missing suffix.
+    /// <summary>
+    /// Adds the /v1 suffix to a plain http or https address that has no path, so the address Ollama prints works.
+    /// Doing it here means a node added by hand, from the Config panel or by a script cannot stop the backend
+    /// from starting over a missing suffix.
+    /// </summary>
+    /// <param name="url">The address as written.</param>
+    /// <returns>The address with /v1 added when it was a bare host address; otherwise the trimmed address unchanged.</returns>
     internal static string NormalizeUrl(string url)
     {
         string trimmed = (url ?? string.Empty).Trim();

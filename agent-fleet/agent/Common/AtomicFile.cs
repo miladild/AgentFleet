@@ -12,7 +12,7 @@ namespace AgentFleet;
 internal sealed record AtomicWrite(bool Flush = false, int Retries = 0, Encoding? Encoding = null);
 
 /// <summary>
-/// Writes a whole file so that a reader sees the old file or the new one, never half of one. The bytes go to a temporary file
+/// Writes a whole file so that a reader sees the previous file or the new one, never half of one. The bytes go to a temporary file
 /// beside the target, which then replaces the target. A failed attempt removes its temporary file.
 /// </summary>
 internal static class AtomicFile

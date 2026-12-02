@@ -7,13 +7,27 @@ namespace AgentFleet;
 /// </summary>
 internal static class FleetTiers
 {
+    /// <summary>The tier for the largest models, used for the hardest work.</summary>
     public const string Heavy = "heavy";
+
+    /// <summary>The tier for everyday work, and the tier a text node gets when none is given.</summary>
     public const string Standard = "standard";
+
+    /// <summary>The tier for the smallest and fastest models.</summary>
     public const string Light = "light";
 
+    /// <summary>The three tiers in the order they are listed in the config.</summary>
     public static readonly IReadOnlyList<string> All = [Heavy, Standard, Light];
 }
 
+/// <summary>
+/// One machine (an Ollama or OpenAI-compatible server) that the fleet can send requests to, with the model it runs
+/// and the roles it plays.
+/// </summary>
+/// <param name="Name">The machine's name: 1 to 32 lowercase letters, digits or hyphens, unique in the config.</param>
+/// <param name="Url">The address of the machine's API, ending in /v1.</param>
+/// <param name="Model">The model the machine serves.</param>
+/// <param name="Purpose">A short plain-words note on what the machine is for.</param>
 /// <param name="Tier">
 /// heavy, standard or light. Ignored for vision nodes. Missing means standard.
 /// </param>
@@ -40,6 +54,7 @@ internal static class FleetTiers
 /// </param>
 /// <param name="Caveman">Optional concise-response preset: off, lite, full, or ultra.</param>
 /// <param name="Ponytail">Optional minimal-coding preset: off, lite, full, or ultra.</param>
+/// <param name="Workspace">The SSH workspace on this machine where approved plan work runs. Missing means the machine has none.</param>
 /// <param name="Thinking">
 /// "off" (default): a model that thinks before it answers is told not to. Measured on a 9B worker: one turn in three
 /// spent its whole 4096-token answer on thinking and ended with no tool call and no text, minutes lost on a slow

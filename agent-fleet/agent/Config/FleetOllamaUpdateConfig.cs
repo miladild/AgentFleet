@@ -7,6 +7,10 @@ namespace AgentFleet;
 /// workspace account, which is deliberately unprivileged.
 /// </summary>
 /// <param name="Method">none, local or ssh-linux.</param>
+/// <param name="Host">ssh-linux: the machine's address or name, reached over SSH.</param>
+/// <param name="Port">ssh-linux: the SSH port. Defaults to 22.</param>
+/// <param name="User">ssh-linux: the dedicated account that runs the update commands through sudo.</param>
+/// <param name="KeyPath">ssh-linux: the path to the private key that signs in as that account.</param>
 /// <param name="HostKey">ssh-linux: the machine's pinned host key fingerprint ("SHA256:..."). Required, so a different machine answering is refused.</param>
 internal sealed record FleetOllamaUpdateConfig(
     string? Method = null,
@@ -16,8 +20,13 @@ internal sealed record FleetOllamaUpdateConfig(
     string? KeyPath = null,
     string? HostKey = null)
 {
+    /// <summary>The method that never updates Ollama from the web UI.</summary>
     public const string None = "none";
+
+    /// <summary>The method that updates Ollama on the machine the backend runs on (Windows only).</summary>
     public const string Local = "local";
+
+    /// <summary>The method that updates Ollama on a Linux machine over SSH.</summary>
     public const string SshLinux = "ssh-linux";
 
     private static readonly System.Text.RegularExpressions.Regex UserPattern = new("^[a-z_][a-z0-9_-]{0,31}$", System.Text.RegularExpressions.RegexOptions.Compiled);
@@ -32,6 +41,7 @@ internal sealed record FleetOllamaUpdateConfig(
     [System.Text.Json.Serialization.JsonIgnore]
     public bool CanUpdate => EffectiveMethod is Local or SshLinux;
 
+    /// <summary>Returns the block with the method lowercased and the other text fields trimmed, the form the checks expect.</summary>
     public FleetOllamaUpdateConfig Normalized() => this with
     {
         Method = EffectiveMethod,

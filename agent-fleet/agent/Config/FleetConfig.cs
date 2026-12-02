@@ -34,8 +34,10 @@ internal sealed record FleetConfig(
     FleetWeeklyProbeConfig? WeeklyProbe = null,
     FleetPlanConfig? Plan = null)
 {
+    /// <summary>The largest number of days a chat history may be kept before it is deleted.</summary>
     public const int MaxHistoryDays = 3650;
 
+    /// <summary>The MCP server definitions, or an empty map when the file has none.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlyDictionary<string, FleetMcpServerConfig> McpServerMap =>
         McpServers ?? new Dictionary<string, FleetMcpServerConfig>(StringComparer.Ordinal);
@@ -53,22 +55,34 @@ internal sealed record FleetConfig(
     public IReadOnlyDictionary<string, FleetCustomToolConfig> CustomToolMap =>
         CustomTools ?? new Dictionary<string, FleetCustomToolConfig>(StringComparer.Ordinal);
 
+    /// <summary>The hosts on a private network that the web fetch tool may reach, from its settings.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlyList<string> WebFetchAllowedInternalHosts =>
         Tools.TryGetValue("webFetch", out FleetToolConfig? webFetch) && webFetch is not null
             ? webFetch.AllowedInternalHosts ?? []
             : [];
 
+    /// <summary>The public hosts the web fetch tool may reach, from its settings.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlyList<string> WebFetchAllowedHosts =>
         Tools.TryGetValue("webFetch", out FleetToolConfig? webFetch) && webFetch is not null
             ? webFetch.AllowedHosts ?? []
             : [];
 
+    /// <summary>Whether the named tool is on. A tool missing from the file counts as on.</summary>
+    /// <param name="name">The tool's name as the config lists it.</param>
     public bool IsToolEnabled(string name) =>
         !Tools.TryGetValue(name, out FleetToolConfig? tool) || tool.Enabled;
 }
 
+/// <summary>Plan settings from the config file.</summary>
+/// <param name="TestWriterNode">The node that writes a plan's tests, or null to use the hub.</param>
 internal sealed record FleetPlanConfig(string? TestWriterNode = null);
 
+/// <summary>
+/// The thresholds the model-fit probe uses to decide which model sizes run well on a machine.
+/// </summary>
+/// <param name="MinSpeedFraction">The lowest speed, as a fraction of the baseline speed, that still counts as usable.</param>
+/// <param name="FullFitShare">The share of the model that must sit in graphics memory for a size to count as fully fitting.</param>
+/// <param name="ConstrainedSpeedFraction">The stricter speed fraction applied to the smallest size.</param>
 internal sealed record FleetLabConfig(double MinSpeedFraction = 0.70, double FullFitShare = 0.90, double ConstrainedSpeedFraction = 0.80);

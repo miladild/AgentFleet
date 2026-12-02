@@ -3,6 +3,10 @@ using System.Text.Json;
 
 namespace AgentFleet;
 
+/// <summary>
+/// The file side of the config store: reads the JSON, computes the version hash that guards saves, and writes
+/// through a temporary file with a dated backup of the previous copy (the last ten are kept).
+/// </summary>
 internal sealed partial class FleetConfigStore
 {
     private FleetConfig ReadConfigFile()

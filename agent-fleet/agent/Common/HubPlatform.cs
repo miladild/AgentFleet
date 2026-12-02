@@ -7,9 +7,11 @@ namespace AgentFleet;
 /// </summary>
 internal static class HubPlatform
 {
+    /// <summary>The name of the hub's shell, as the model should read it in a tool description.</summary>
     public static string ShellDescription =>
         OperatingSystem.IsWindows() ? "a Windows shell (cmd.exe)" : "a POSIX shell (/bin/sh)";
 
+    /// <summary>The name of the hub's operating system: Windows, macOS or Linux.</summary>
     public static string Name =>
         OperatingSystem.IsWindows() ? "Windows" : OperatingSystem.IsMacOS() ? "macOS" : "Linux";
 

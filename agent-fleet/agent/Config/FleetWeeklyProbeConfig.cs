@@ -10,8 +10,13 @@ namespace AgentFleet;
 /// <param name="Hours">How long the window stays open, 1 to 12 hours. It may run past midnight.</param>
 internal sealed record FleetWeeklyProbeConfig(bool Enabled = false, string DayOfWeek = "sunday", int StartHour = 2, int Hours = 4)
 {
+    /// <summary>The day the window opens when the file gives none or an invalid one.</summary>
     public const string DefaultDayOfWeek = "sunday";
+
+    /// <summary>The hour the window opens when the file gives none or an invalid one.</summary>
     public const int DefaultStartHour = 2;
+
+    /// <summary>How many hours the window stays open when the file gives none or an invalid one.</summary>
     public const int DefaultHours = 4;
 
     /// <summary>The same block with every field in its canonical form. A field that is not valid falls back to its default.</summary>
