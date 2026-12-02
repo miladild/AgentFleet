@@ -1,0 +1,12 @@
+<Project>
+
+  <!-- Settings shared by the product and test projects. -->
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <!-- Nullable reference warnings fail the build, so a null-safety regression cannot merge as a warning. -->
+    <WarningsAsErrors>nullable</WarningsAsErrors>
+  </PropertyGroup>
+
+</Project>

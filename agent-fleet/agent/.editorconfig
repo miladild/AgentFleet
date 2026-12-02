@@ -1,0 +1,9 @@
+# Product project only: these unused-code rules report during the build (EnforceCodeStyleInBuild).
+[*.cs]
+# IDE0005 reports during the build only when documentation generation is on; the build warns that it is off.
+dotnet_diagnostic.IDE0005.severity = suggestion
+dotnet_diagnostic.IDE0051.severity = warning
+dotnet_diagnostic.IDE0052.severity = warning
+# Two sites in the product code assign a value that is never read; kept as suggestion until those are fixed.
+dotnet_diagnostic.IDE0059.severity = suggestion
+dotnet_diagnostic.IDE0060.severity = warning

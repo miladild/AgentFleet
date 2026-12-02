@@ -2,13 +2,21 @@
 
   <PropertyGroup>
     <TargetFramework>net9.0</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
     <UserSecretsId>agent-fleet-a1b2c3d4-e5f6-4a1b-9c2d-3e4f5a6b7c8d</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="AgentFleet.Tests" />
+  </ItemGroup>
+
+  <!-- Documentation audit: dotnet build -p:DocAudit=true reports missing XML doc comments only. -->
+  <PropertyGroup Condition="'$(DocAudit)' == 'true'">
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(DocAudit)' == 'true'">
+    <PackageReference Include="StyleCop.Analyzers" Version="1.2.0-beta.556" PrivateAssets="all" />
+    <GlobalAnalyzerConfigFiles Include="doc-audit.globalconfig" />
   </ItemGroup>
 
   <ItemGroup>
