@@ -26,6 +26,33 @@ export function fakeTimers() {
 }
 
 /**
+ * Fake one-shot timeouts for the chained polling tests. `fire()` runs every timeout that is pending when it is called,
+ * each once; a timeout a run schedules while firing waits for the next `fire()`.
+ * @returns {{ timers: Map<number, { handler: Function, ms: number }>, setTimeout: Function, clearTimeout: Function, fire: () => void }}
+ */
+export function fakeTimeouts() {
+  const timers = new Map();
+  let next = 1;
+  return {
+    timers,
+    setTimeout(handler, ms) {
+      const id = next++;
+      timers.set(id, { handler, ms });
+      return id;
+    },
+    clearTimeout(id) {
+      timers.delete(id);
+    },
+    fire() {
+      for (const [id, { handler }] of [...timers]) {
+        timers.delete(id);
+        handler();
+      }
+    },
+  };
+}
+
+/**
  * Replaces the global interval timers for one test, so the test fires each tick by hand.
  * Call restore() in a finally block to put the real timers back.
  * @returns {{ timers: Map<number, { handler: Function, ms: number }>, fire: () => void, restore: () => void }}

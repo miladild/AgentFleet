@@ -1,5 +1,5 @@
-import { useEffect, useRef } from "react";
-import { startPolling, type PollTask } from "./pollingLoop";
+import { useEffect, useRef, type DependencyList } from "react";
+import { startChainedPolling, startPolling, type ChainedPollingOptions, type PollTask } from "./pollingLoop";
 
 export type PollingOptions = {
   /** False stops the timer (and does not run the task). Defaults to true. */
@@ -28,4 +28,22 @@ export function usePolling(task: PollTask, intervalMs: number, { enabled = true,
     if (!enabled) return;
     return startPolling((isCurrent) => taskRef.current(isCurrent), intervalMs, immediate);
   }, [enabled, immediate, intervalMs, restartKey]);
+}
+
+/**
+ * Hook form of `startChainedPolling`: `tick` runs at once and then after the delay it returns, and a tick that returns
+ * nothing stops the loop. The tick is read through a ref, so a new function on each render does not restart the loop;
+ * the loop restarts only when `deps` change.
+ */
+export function useChainedPolling(
+  tick: (isCurrent: () => boolean) => Promise<number | void>,
+  deps: DependencyList,
+  opts: ChainedPollingOptions,
+): void {
+  const tickRef = useRef(tick);
+  useEffect(() => {
+    tickRef.current = tick;
+  });
+
+  useEffect(() => startChainedPolling((isCurrent) => tickRef.current(isCurrent), opts), deps);
 }

@@ -5,6 +5,7 @@ import { LivePlanning } from "./LivePlanning";
 import { LiveRun } from "./LiveRun";
 import { type LiveCurrent } from "./liveCurrent";
 import { getResponse, getJson } from "../shared/apiClient";
+import { startChainedPolling } from "../shared/pollingLoop";
 import type { PlanSummary } from "@/wire/plan";
 
 const STATUS_COLOR: Record<string, string> = {
@@ -33,35 +34,21 @@ export function LiveFollow() {
 
   useEffect(() => {
     if (!mode || mode.pick) return;
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const tick = async () => {
-      if (stopped || document.hidden) return;
+    // Reads the current target every four seconds. It does not wait for an earlier read when the tab comes back.
+    return startChainedPolling(async (isCurrent) => {
       try {
         const query = mode.context ? `?context=${encodeURIComponent(mode.context)}` : "";
         const res = await getResponse(`/api/live/current${query}`, { cache: "no-store" });
         const next: LiveCurrent = await res.json();
-        if (stopped) return;
+        if (!isCurrent()) return;
         setError(null);
         // Only a different target swaps the view; the same one keeps its own feed running.
         setCurrent((previous) => (previous && sameTarget(previous, next) ? previous : next));
       } catch {
-        if (!stopped) setError("Could not reach the web server.");
-      } finally {
-        clearTimeout(timer);
-        if (!stopped && !document.hidden) timer = setTimeout(tick, 4000);
+        if (isCurrent()) setError("Could not reach the web server.");
       }
-    };
-    const onVisibility = () => {
-      if (!document.hidden) tick();
-    };
-    document.addEventListener("visibilitychange", onVisibility);
-    tick();
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
+      return 4000;
+    }, { pauseWhenHidden: true, guardInFlight: false });
   }, [mode]);
 
   if (mode && !mode.pick && current?.kind === "plan") return <LiveRun key={current.planId} planId={current.planId} following />;

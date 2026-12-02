@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { sortApprovals, type PendingApproval } from "./approvalPresentation";
 import { getJson } from "../shared/apiClient";
+import { useChainedPolling } from "../shared/usePolling";
 
 const POLL_MS = 2000;
 const TICK_MS = 1000;
@@ -45,7 +46,10 @@ export function useApprovalList() {
     }
   }, []);
 
-  usePollWhileVisible(load);
+  useChainedPolling(async () => {
+    await load();
+    return POLL_MS;
+  }, [load], { pauseWhenHidden: true });
 
   const hasItems = items.length > 0;
   useEffect(() => {
@@ -55,32 +59,4 @@ export function useApprovalList() {
   }, [hasItems]);
 
   return { items, setItems, now, answered, load };
-}
-
-/** Runs the load now and then every POLL_MS while the tab is visible; a hidden tab stops, and coming back reads at once. */
-function usePollWhileVisible(load: () => Promise<void>) {
-  useEffect(() => {
-    let stopped = false;
-    let running = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const poll = async () => {
-      clearTimeout(timer);
-      if (stopped || running || document.hidden) return;
-      running = true;
-      await load();
-      running = false;
-      if (!stopped && !document.hidden) timer = setTimeout(poll, POLL_MS);
-    };
-    const onVisibilityChange = () => {
-      if (document.hidden) clearTimeout(timer);
-      else void poll();
-    };
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    void poll();
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-    };
-  }, [load]);
 }

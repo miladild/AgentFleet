@@ -204,3 +204,18 @@ export function buildLog(events: LiveEvent[], planEvents: Plan["events"]): LogLi
   });
   return lines.sort((a, b) => a.at - b.at || a.key.localeCompare(b.key));
 }
+
+/**
+ * Appends the events of a poll to those already held, skipping any whose id is already held, and keeps only the
+ * newest `max`. The order is the order received.
+ */
+export function mergeEvents(current: LiveEvent[], fresh: LiveEvent[], max: number): LiveEvent[] {
+  const seen = new Set(current.map((event) => event.id));
+  const merged = [...current, ...fresh.filter((event) => !seen.has(event.id))];
+  return merged.length > max ? merged.slice(merged.length - max) : merged;
+}
+
+/** The id to ask for next: the newest of `after` and the ids of the fresh events. */
+export function nextAfter(after: number, fresh: LiveEvent[]): number {
+  return Math.max(after, ...fresh.map((event) => event.id));
+}

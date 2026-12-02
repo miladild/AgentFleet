@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import type { Plan } from "./planModel";
 import { LIVE_STATUSES } from "./planPresentation";
 import { getResponse } from "../shared/apiClient";
+import { useChainedPolling } from "../shared/usePolling";
 
 export function usePlan(planId: string) {
   const [plan, setPlan] = useState<Plan | null>(null);
@@ -24,20 +25,11 @@ export function usePlan(planId: string) {
     }
   }, [planId]);
 
-  // Poll while the plan can still change, so step progress appears as the agent works.
-  useEffect(() => {
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout>;
-    const tick = async () => {
-      const data = await refresh();
-      if (!stopped && (data === null || LIVE_STATUSES.has(data.status))) timer = setTimeout(tick, 3000);
-    };
-    tick();
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-    };
-  }, [refresh]);
+  // Poll while the plan can still change, so step progress appears as the agent works. A plan that has finished stops it.
+  useChainedPolling(async () => {
+    const data = await refresh();
+    return data === null || LIVE_STATUSES.has(data.status) ? 3000 : undefined;
+  }, [refresh], { pauseWhenHidden: false });
 
   return { plan, error, refresh };
 }
