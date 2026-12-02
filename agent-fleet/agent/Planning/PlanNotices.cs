@@ -65,31 +65,8 @@ internal sealed class WebhookPlanNotifier(HttpClient client, string url, ILogger
         }
     };
 
-    /// <summary>Why a URL cannot be a notice address, or null when it can (the name is resolved later, when a notice is sent).</summary>
-    public static string? Problem(string? url)
-    {
-        if (string.IsNullOrWhiteSpace(url))
-        {
-            return null;
-        }
-
-        if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out Uri? uri) || uri.Scheme is not ("http" or "https"))
-        {
-            return "notifyUrl must be an http or https address.";
-        }
-
-        if (!string.IsNullOrEmpty(uri.UserInfo))
-        {
-            return "notifyUrl must not carry a user name or password.";
-        }
-
-        if (IPAddress.TryParse(uri.Host.Trim('[', ']'), out IPAddress? literal) && !IpAddressPolicy.IsPrivate(literal))
-        {
-            return "notifyUrl must be on the private network (the fleet is LAN-only).";
-        }
-
-        return null;
-    }
+    /// <summary>Why a URL cannot be a notice address, or null when it can. See <see cref="NoticeAddress.Problem"/>.</summary>
+    public static string? Problem(string? url) => NoticeAddress.Problem(url);
 
     public static string Body(PlanNotice notice) => JsonSerializer.Serialize(new
     {
@@ -139,7 +116,7 @@ internal sealed class WebhookPlanNotifier(HttpClient client, string url, ILogger
     {
         try
         {
-            if (Problem(url) is { } problem)
+            if (NoticeAddress.Problem(url) is { } problem)
             {
                 logger.LogWarning("The notice was not sent: {Problem}", problem);
                 return;

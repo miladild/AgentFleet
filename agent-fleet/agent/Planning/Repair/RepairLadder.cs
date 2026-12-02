@@ -8,7 +8,7 @@ namespace AgentFleet;
 /// </summary>
 internal static partial class RepairLadder
 {
-    public const int DefaultRoundsPerRung = 3;
+    public const int DefaultRoundsPerRung = FleetSettings.DefaultPlanRoundsPerRung;
     public const int RequestedTierRung = 1;
     public const int HubRung = 2;
     public const int FreshRung = 3;

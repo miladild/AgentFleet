@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 
@@ -8,79 +7,20 @@ internal static class WebFetchPolicy
 {
     private static readonly string[] LocalSuffixes = [".local", ".lan", ".internal", ".localhost"];
 
-    public static IReadOnlyList<string> NormalizeAllowedInternalHosts(IReadOnlyList<string>? hosts)
-    {
-        if (hosts is null)
-        {
-            return [];
-        }
+    /// <summary>Checks the internal host names an allow list names. The rule lives in WebFetchHosts.</summary>
+    public static IReadOnlyList<string> NormalizeAllowedInternalHosts(IReadOnlyList<string>? hosts) =>
+        WebFetchHosts.NormalizeAllowedInternalHosts(hosts);
 
-        var normalized = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (string? entry in hosts)
-        {
-            string host = CanonicalHost(entry ?? "");
-            if (host.Length == 0 || (IPAddress.TryParse(host, out _) == false && Uri.CheckHostName(host) != UriHostNameType.Dns))
-            {
-                throw new InvalidOperationException(
-                    "tools.webFetch.allowedInternalHosts entries must be exact host names or IP addresses.");
-            }
-
-            normalized.Add(host);
-        }
-
-        return normalized.Order(StringComparer.OrdinalIgnoreCase).ToArray();
-    }
-
-    public static IReadOnlyList<string> NormalizeAllowedHosts(IReadOnlyList<string>? hosts)
-    {
-        var normalized = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (string? entry in hosts ?? [])
-        {
-            string value = (entry ?? "").Trim();
-            bool wildcard = value.StartsWith("*.", StringComparison.Ordinal);
-            string candidate = wildcard ? value[2..] : value;
-            bool address = IPAddress.TryParse(candidate, out _);
-            // Names are compared in the punycode form that URLs carry, so a Unicode entry matches its URL.
-            string? ascii = address ? candidate : PunycodeName(candidate);
-            string host = ascii is null ? "" : CanonicalHost(ascii);
-            if (host.Length == 0 || value.Any(char.IsWhiteSpace) ||
-                (wildcard && address) || (!address && (ascii is null || !IsHostName(ascii))))
-            {
-                throw new InvalidOperationException(
-                    "tools.webFetch.allowedHosts entries must be exact host names, IP addresses or *. followed by a host name.");
-            }
-
-            normalized.Add(wildcard ? "*." + host : host);
-        }
-
-        return normalized.Order(StringComparer.OrdinalIgnoreCase).ToArray();
-    }
-
-    private static bool IsHostName(string name) => Uri.CheckHostName(name.TrimEnd('.')) == UriHostNameType.Dns;
-
-    private static string? PunycodeName(string name)
-    {
-        if (name.All(char.IsAscii))
-        {
-            return name;
-        }
-
-        try
-        {
-            return new IdnMapping().GetAscii(name);
-        }
-        catch (ArgumentException)
-        {
-            return null;
-        }
-    }
+    /// <summary>Checks the host names and addresses an allow list names. The rule lives in WebFetchHosts.</summary>
+    public static IReadOnlyList<string> NormalizeAllowedHosts(IReadOnlyList<string>? hosts) =>
+        WebFetchHosts.NormalizeAllowedHosts(hosts);
 
     public static bool IsAllowedHost(string host, IReadOnlyList<string> allowedHosts)
     {
-        string canonical = CanonicalHost(host);
+        string canonical = WebFetchHosts.CanonicalHost(host);
         return allowedHosts.Count == 0 || allowedHosts.Any(entry =>
         {
-            string allowed = CanonicalHost(entry);
+            string allowed = WebFetchHosts.CanonicalHost(entry);
             return allowed.StartsWith("*.", StringComparison.Ordinal)
                 ? canonical.EndsWith(allowed[1..], StringComparison.OrdinalIgnoreCase)
                 : string.Equals(canonical, allowed, StringComparison.OrdinalIgnoreCase);
@@ -88,13 +28,13 @@ internal static class WebFetchPolicy
     }
 
     public static bool IsAllowedInternalHost(string host, IReadOnlyList<string> allowedHosts) =>
-        allowedHosts.Any(allowed => string.Equals(CanonicalHost(host), CanonicalHost(allowed), StringComparison.OrdinalIgnoreCase));
+        allowedHosts.Any(allowed => string.Equals(WebFetchHosts.CanonicalHost(host), WebFetchHosts.CanonicalHost(allowed), StringComparison.OrdinalIgnoreCase));
 
     public static string? Problem(Uri uri, FleetConfig config)
     {
-        string host = CanonicalHost(uri.IdnHost);
+        string host = WebFetchHosts.CanonicalHost(uri.IdnHost);
         (HashSet<string> nodeHosts, HashSet<string> nodeAddresses) = FleetNodeDestinations(config);
-        if (nodeHosts.Contains(host) || (IPAddress.TryParse(host, out IPAddress? literal) && nodeAddresses.Contains(CanonicalHost(literal.ToString()))))
+        if (nodeHosts.Contains(host) || (IPAddress.TryParse(host, out IPAddress? literal) && nodeAddresses.Contains(WebFetchHosts.CanonicalHost(literal.ToString()))))
         {
             return host;
         }
@@ -134,7 +74,7 @@ internal static class WebFetchPolicy
         FleetConfig config,
         IReadOnlySet<string> fleetNodeAddresses)
     {
-        if (fleetNodeAddresses.Contains(CanonicalHost(target.ToString())) || IpAddressPolicy.IsUnspecifiedMulticastOrBroadcast(target))
+        if (fleetNodeAddresses.Contains(WebFetchHosts.CanonicalHost(target.ToString())) || IpAddressPolicy.IsUnspecifiedMulticastOrBroadcast(target))
         {
             return true;
         }
@@ -165,7 +105,7 @@ internal static class WebFetchPolicy
             {
                 foreach (IPAddress address in await resolve(host, cancellationToken))
                 {
-                    addresses.Add(CanonicalHost(address.ToString()));
+                    addresses.Add(WebFetchHosts.CanonicalHost(address.ToString()));
                 }
             }
             catch (Exception)
@@ -188,7 +128,7 @@ internal static class WebFetchPolicy
         UseProxy = false,
         ConnectCallback = (context, cancellationToken) =>
         {
-            if (!string.Equals(CanonicalHost(context.DnsEndPoint.Host), CanonicalHost(uri.IdnHost), StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(WebFetchHosts.CanonicalHost(context.DnsEndPoint.Host), WebFetchHosts.CanonicalHost(uri.IdnHost), StringComparison.OrdinalIgnoreCase))
             {
                 throw new HttpRequestException("The connection host did not match the checked web_fetch URL.");
             }
@@ -246,22 +186,14 @@ internal static class WebFetchPolicy
                 continue;
             }
 
-            string host = CanonicalHost(uri.IdnHost);
+            string host = WebFetchHosts.CanonicalHost(uri.IdnHost);
             hosts.Add(host);
             if (IPAddress.TryParse(host, out IPAddress? address))
             {
-                addresses.Add(CanonicalHost(address.ToString()));
+                addresses.Add(WebFetchHosts.CanonicalHost(address.ToString()));
             }
         }
 
         return (hosts, addresses);
-    }
-
-    private static string CanonicalHost(string host)
-    {
-        string trimmed = host.Trim().Trim('[', ']').TrimEnd('.');
-        return IPAddress.TryParse(trimmed, out IPAddress? address)
-            ? (address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address).ToString()
-            : trimmed.ToLowerInvariant();
     }
 }

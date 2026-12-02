@@ -41,25 +41,6 @@ internal sealed record SandboxKeyRequest(string? Path);
 
 internal sealed record SandboxKeyInstallRequest(string Host, int? Port, string User, string Password, string? KeyPath, string? HostKey);
 
-internal sealed record FleetConfigNodeUpdate(
-    string Name,
-    string Url,
-    string Model,
-    string Purpose,
-    string? Tier = null,
-    bool Vision = false,
-    bool Fallback = false,
-    int? ContextLength = null,
-    string? Api = null,
-    string? Caveman = null,
-    string? Ponytail = null,
-    FleetWorkerWorkspaceConfig? Workspace = null,
-    bool ClearWorkspace = false,
-    string? Thinking = null,
-    string? VisionMode = null,
-    FleetOllamaUpdateConfig? OllamaUpdate = null,
-    bool ClearOllamaUpdate = false);
-
 internal sealed record FleetConfigUpdateRequest(
     string? TriageModel,
     IReadOnlyList<FleetConfigNodeUpdate>? Nodes,

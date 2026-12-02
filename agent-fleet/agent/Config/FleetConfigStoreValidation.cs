@@ -223,7 +223,7 @@ internal sealed partial class FleetConfigStore
 
     private static void ValidateGeneralSettings(FleetConfig config)
     {
-        if (WebhookPlanNotifier.Problem(config.NotifyUrl) is { } notifyProblem)
+        if (NoticeAddress.Problem(config.NotifyUrl) is { } notifyProblem)
         {
             throw new InvalidOperationException(notifyProblem);
         }

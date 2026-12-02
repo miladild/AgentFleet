@@ -12,7 +12,7 @@ internal sealed record PlanRunnerOptions
     /// The longest one model attempt (one round: its tool calls, not the check) may run. It is not what decides that a step is
     /// stuck, the ladder is: a slow machine, 11 tokens a second, needs 20 minutes for a round that writes a test file.
     /// </summary>
-    public static readonly TimeSpan DefaultAttemptTimeout = TimeSpan.FromMinutes(30);
+    public static readonly TimeSpan DefaultAttemptTimeout = TimeSpan.FromMinutes(FleetSettings.DefaultPlanAttemptMinutes);
 
     /// <summary>
     /// The most a step may work (its model calls and its checks, not the time it waits for a machine) before it stops with
@@ -21,7 +21,7 @@ internal sealed record PlanRunnerOptions
     /// closer is never stopped for how long it has been at it. It used to be 45 minutes, which cut off slow machines while
     /// their code was partly right. A retry gives the step a fresh clock.
     /// </summary>
-    public static readonly TimeSpan DefaultStepClock = TimeSpan.FromHours(4);
+    public static readonly TimeSpan DefaultStepClock = TimeSpan.FromMinutes(FleetSettings.DefaultPlanStepMinutes);
 
     /// <summary>
     /// The longest a model call may stay silent, with no tool call, before its round is counted as a failed round. The silence

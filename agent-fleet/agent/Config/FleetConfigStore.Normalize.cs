@@ -124,8 +124,8 @@ internal sealed partial class FleetConfigStore
     private static FleetToolConfig NormalizeWebFetchTool(FleetToolConfig tool) => tool with
     {
         Enabled = true,
-        AllowedInternalHosts = WebFetchPolicy.NormalizeAllowedInternalHosts(tool.AllowedInternalHosts),
-        AllowedHosts = tool.AllowedHosts is null ? null : WebFetchPolicy.NormalizeAllowedHosts(tool.AllowedHosts)
+        AllowedInternalHosts = WebFetchHosts.NormalizeAllowedInternalHosts(tool.AllowedInternalHosts),
+        AllowedHosts = tool.AllowedHosts is null ? null : WebFetchHosts.NormalizeAllowedHosts(tool.AllowedHosts)
     };
 
     // People write the address Ollama prints ("http://host:11434"), but the backend talks to its
