@@ -1,7 +1,9 @@
 namespace AgentFleet;
 
-// A step that was interrupted, by a restart for example: what is safe to carry on with.
-// The reconcile, verify and analysis parts are in the InterruptedStepRecovery.*.cs files.
+/// <summary>
+/// Decides what a step interrupted by a restart may carry on with: reconciles its worker edits, and blocks the plan when a
+/// step cannot safely be run again. The reconcile, verify and analysis parts are in the InterruptedStepRecovery.*.cs files.
+/// </summary>
 internal sealed partial class InterruptedStepRecovery
 {
     private readonly FleetPlanStore _store;
@@ -17,6 +19,7 @@ internal sealed partial class InterruptedStepRecovery
     private readonly StepParking _parking;
     private readonly ChangedFilesLog _changedFiles;
 
+    /// <summary>Takes the runner's core, its step history and recording, the machine assignment and the step parking it needs.</summary>
     public InterruptedStepRecovery(PlanRunnerCore core, StepHistory history, StepRecording recording, MachineAssignment machines, StepParking parking)
     {
         _store = core.Store;

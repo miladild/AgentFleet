@@ -1,5 +1,6 @@
 namespace AgentFleet;
 
+/// <summary>Picks the worker whose workspace a step runs in, borrowing the nearest tier when the requested tier has no workspace worker.</summary>
 internal sealed partial class MachineAssignment
 {
     /// <summary>
@@ -66,6 +67,10 @@ internal sealed partial class MachineAssignment
         return [.. ascending.Skip(index + 1), .. ascending.Take(index).Reverse()];
     }
 
+    /// <summary>
+    /// Whether a workspace selection failure says that no configured worker of the tier is ready right now. Such an attempt
+    /// can be rerouted and tried again, rather than failed.
+    /// </summary>
     internal static bool IsWorkerSelectionTemporarilyUnavailable(string message) =>
         message.Contains("worker is ready", StringComparison.OrdinalIgnoreCase) &&
         message.Contains("no configured", StringComparison.OrdinalIgnoreCase);

@@ -1,7 +1,15 @@
 namespace AgentFleet;
 
+/// <summary>
+/// Checks the worker edits that a restart reconciled, as a round of the interrupted step: runs the step's check, records the
+/// outcome, and either finishes the step, puts it back in the queue for a retry, or returns the message that stops the plan.
+/// </summary>
 internal sealed partial class InterruptedStepRecovery
 {
+    /// <summary>
+    /// Runs the check on the recovered edits. Returns null when the step is done or was queued again, or the message that
+    /// stops the plan. The workspace session is disposed in every case.
+    /// </summary>
     private async Task<string?> VerifyRecoveredEditsAsync(RecoveryAttempt recovery, IWorkerWorkspaceSession session, WorkerWorkspaceRecoveryAnalysis analysis,
         CancellationToken cancellationToken)
     {

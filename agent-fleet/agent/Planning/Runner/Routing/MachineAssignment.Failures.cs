@@ -2,8 +2,13 @@ using Renci.SshNet.Common;
 
 namespace AgentFleet;
 
+/// <summary>Tells a worker failure that is a lost connection apart from one that is the step's own failure.</summary>
 internal sealed partial class MachineAssignment
 {
+    /// <summary>
+    /// Whether a worker check that threw was a lost connection. A timed-out command counts only when the workspace does not
+    /// answer; any other failure is judged by its exception chain.
+    /// </summary>
     internal static async Task<bool> IsWorkerCheckTransportFailureAsync(
         Exception exception, IWorkerWorkspaceSession workspace, CancellationToken cancellationToken)
     {
@@ -22,6 +27,10 @@ internal sealed partial class MachineAssignment
             : IsWorkerTransportFailure(exception);
     }
 
+    /// <summary>
+    /// Whether the exception chain shows a lost worker connection: a socket, SSH connection or timeout failure. An
+    /// authentication refusal is not one, because reconnecting cannot fix it, and it is checked first.
+    /// </summary>
     internal static bool IsWorkerTransportFailure(Exception? exception)
     {
         for (Exception? current = exception; current is not null; current = current.InnerException)

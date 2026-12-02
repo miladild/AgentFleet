@@ -1,5 +1,6 @@
 namespace AgentFleet;
 
+/// <summary>Moves a step to another model when its machine fails: a same-tier text machine, then the hub model.</summary>
 internal sealed partial class MachineAssignment
 {
     /// <summary>

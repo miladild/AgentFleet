@@ -2,6 +2,7 @@ using System.Runtime.ExceptionServices;
 
 namespace AgentFleet;
 
+/// <summary>Copies a step's work between the hub and a worker, and reconnects and retries when the worker's connection drops.</summary>
 internal sealed partial class MachineAssignment
 {
     private static readonly TimeSpan[] ReconnectPauses =
@@ -15,7 +16,10 @@ internal sealed partial class MachineAssignment
         TimeSpan.FromMinutes(15)
     ];
 
-    // The worker project's files go back to the hub after a check, whether it passed or failed (or was killed).
+    /// <summary>
+    /// Copies the worker project's files back to the hub after a check, whether the check passed, failed or was killed, so the
+    /// checked changes are in the hub checkout. Records the sync in the run log.
+    /// </summary>
     internal async Task SyncCheckedWorkspaceAsync(StepAttemptSite site, IWorkerWorkspaceSession workspace, CancellationToken cancellationToken)
     {
         await SyncToHubWithReconnectAsync(new StepAttempt(site.Plan, site.Step, site.Attempt, site.Step.Tier), workspace, cancellationToken, cancellationToken);
@@ -24,14 +28,20 @@ internal sealed partial class MachineAssignment
                 with { Node = site.Model.Machine, ModelNode = site.Model.ModelNode, WorkspaceNode = site.Model.Machine });
     }
 
+    /// <summary>Syncs the worker's files to the hub, reconnecting and retrying when the connection drops.</summary>
     internal Task SyncToHubWithReconnectAsync(IWorkerWorkspaceSession worker, CancellationToken cancellationToken) =>
         RunWithReconnectsAsync(worker, worker.SyncToHubAsync, new ReconnectCall("syncing changes to the hub", cancellationToken, cancellationToken));
 
+    /// <summary>
+    /// Syncs the worker's files to the hub for a step attempt. The operation token cancels the copy and the pause token cancels
+    /// the reconnect waits. Long pauses are written to the attempt's run log.
+    /// </summary>
     internal Task SyncToHubWithReconnectAsync(StepAttempt attempt, IWorkerWorkspaceSession worker,
         CancellationToken operationToken, CancellationToken pauseToken) =>
         RunWithReconnectsAsync(worker, worker.SyncToHubAsync,
             new ReconnectCall("syncing changes to the hub", operationToken, pauseToken, new ReconnectLog(attempt.Plan, attempt.Step, attempt.Number, attempt.Tier)));
 
+    /// <summary>Refreshes the worker's files from the hub for a step attempt, reconnecting and retrying when the connection drops.</summary>
     internal Task RefreshFromHubWithReconnectAsync(StepAttempt attempt, IWorkerWorkspaceSession worker,
         CancellationToken operationToken, CancellationToken pauseToken) =>
         RunWithReconnectsAsync(worker, worker.RefreshFromHubAsync,

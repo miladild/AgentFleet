@@ -2,8 +2,13 @@ using System.Text.Json;
 
 namespace AgentFleet;
 
+/// <summary>
+/// The dispute path of the test rulings: rules on a frozen test that the step's model disputed, applies the correction only when
+/// the ruler says the test is wrong and the guard accepts it, and says whether a suspected test is due for a ruling.
+/// </summary>
 internal sealed partial class TestRulingCoordinator
 {
+    /// <summary>Asks an independent ruler about a disputed frozen test, when one is due, and judges the verdict.</summary>
     private async Task<TestRulingOutcome> RuleOnDisputeAsync(RulingRound round, CancellationToken cancellationToken)
     {
         RulingRound latest = round with { Plan = _store.Get(round.Plan.Id) ?? round.Plan };
@@ -161,9 +166,11 @@ internal sealed partial class TestRulingCoordinator
         return files;
     }
 
-    // The names of the failing frozen tests when a step ended without a passing check, its model disputed a frozen test, no
-    // correction was applied for the step, no ruler found the test right, and the failures are all frozen tests; otherwise
-    // null. Same evaluation as a ruling, without the setting and the ruling count, which are the caller's concern.
+    /// <summary>
+    /// The names of up to five failing frozen tests, when a step ended without a passing check, its model disputed a frozen
+    /// test, no correction was applied for the step, no ruler found the test right, and every failure is a frozen test;
+    /// otherwise null. It uses the same evaluation as a ruling, without the setting and the ruling count, which the caller checks.
+    /// </summary>
     internal string? SuspectTestNames(PlanRecord plan, PlanStep step, string? lastCheckOutput)
     {
         PlanRunEvent[] earlier = _store.StepEventsSinceRetry(plan.Id, step.Id);

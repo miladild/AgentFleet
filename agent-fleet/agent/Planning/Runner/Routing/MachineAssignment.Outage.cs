@@ -1,5 +1,6 @@
 namespace AgentFleet;
 
+/// <summary>Waits out a machine outage during a step, probing the machine as the wait runs so a recovered machine is used sooner.</summary>
 internal sealed partial class MachineAssignment
 {
     /// <summary>How often a long outage pause looks whether the machine is back.</summary>

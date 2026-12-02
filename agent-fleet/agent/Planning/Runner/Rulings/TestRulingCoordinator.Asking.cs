@@ -114,8 +114,8 @@ internal sealed partial class TestRulingCoordinator
 
     // A reply with no verdict is answered once, in the same conversation, with a request for the verdict alone, which is short. Only a
     // test-wrong verdict gets a further ask, for the complete corrected files. Measured: three of three rulings in a live run opened with
-    // analysis and gave no verdict, and each took about seven minutes. The verdict ask used to ask for the files as well, so on a slow
-    // machine it ran to its cap, was cut off at four minutes, and its reply was thrown away.
+    // analysis and gave no verdict, and each took about seven minutes. Asking for the files in the verdict ask as well would run it to
+    // its cap on a slow machine, where it is cut off at four minutes and its reply is thrown away.
     private async Task<RulerAnswer> ReadVerdictAsync(IStepSession session, RulerAsk ask, RulerReply first, CancellationToken cancellationToken)
     {
         TestRulingVerdict verdict = TestRuling.Parse(first.Reply.Text);
@@ -188,6 +188,10 @@ internal sealed partial class TestRulingCoordinator
         }
     }
 
+    /// <summary>
+    /// The text of a ruler's reply as the run log keeps it: trimmed, and when it is longer than the limit, its start and its end
+    /// joined by an ellipsis, so the end (where a ruler that analyses first states its answer) is kept.
+    /// </summary>
     internal static string RulerReplyForLog(string? text, int limit = RulerReplyLogCharacters)
     {
         string trimmed = (text ?? string.Empty).Trim();

@@ -1,5 +1,6 @@
 namespace AgentFleet;
 
+/// <summary>Picks the machine for a step's next automatic retry: one the step has not tried, then one it has tried other than the last.</summary>
 internal sealed partial class MachineAssignment
 {
     /// <summary>
