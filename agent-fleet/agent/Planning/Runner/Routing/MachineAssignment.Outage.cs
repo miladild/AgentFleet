@@ -66,21 +66,15 @@ internal sealed partial class MachineAssignment
         CancellationToken cancellationToken,
         bool allowRoute = true)
     {
-        while (true)
+        while (!DeadlinePassed(failed.Plan))
         {
-            if (DeadlinePassed(failed.Plan))
-            {
-                return (null, waits);
-            }
-
             int waitNumber = ++waits;
             TimeSpan delay = DelayWithinRunDeadline(failed.Plan, _clock.TransientDelay(waitNumber - 1));
             AnnounceInfrastructureWait(failed, failure, delay, waitNumber);
             NodeHealthSnapshot? early = await WaitUnlessItAnswersAsync(delay, failed.FailedModel, cancellationToken);
-
             if (DeadlinePassed(failed.Plan) || _services.Health is null || failed.FailedModel is null)
             {
-                return (null, waits);
+                break;
             }
 
             NodeHealthSnapshot probe = early ?? await ProbeMachineAsync(failed.FailedModel, cancellationToken);
@@ -90,12 +84,7 @@ internal sealed partial class MachineAssignment
                 return (failed.FailedModel, waits);
             }
 
-            if (DeadlinePassed(failed.Plan))
-            {
-                return (null, waits);
-            }
-
-            if (allowRoute)
+            if (allowRoute && !DeadlinePassed(failed.Plan))
             {
                 string? route = await RouteFailedModelAsync(failed, cancellationToken);
                 if (route is not null)
@@ -104,6 +93,8 @@ internal sealed partial class MachineAssignment
                 }
             }
         }
+
+        return (null, waits);
     }
 
     private bool DeadlinePassed(PlanRecord plan) =>

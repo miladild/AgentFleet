@@ -70,26 +70,27 @@ internal sealed partial class TypecheckAdvisor
                 return null;
             }
 
-            (bool passed, string output) = await _tools.RunRepairCommandAsync(round.Plan, CompilerCommand(options, files.Tests), cancellationToken);
-            if (passed)
-            {
-                return null;
-            }
-
-            // Only the test files: the step's other files are covered by the typecheck script's errors.
-            string[] lines = TestFileErrorLines(round.Plan, files.Tests, output);
-            if (lines.Length == 0)
-            {
-                return null;
-            }
-
-            return ReportTestFileErrors(round, files, string.Join('\n', lines));
+            return await CompileTestFilesAsync(round, files, options, cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             _logger.LogWarning(exception, "Plan {PlanId} step {StepId}: the type check of the test files could not run, so the failed check goes back without it.", round.Plan.Id, round.Step.Id);
             return null;
         }
+    }
+
+    // Runs the compiler on the test files and returns the report for the failed check, or null when it passes or names no error in them.
+    private async Task<string?> CompileTestFilesAsync(TypecheckRound round, TestFileSet files, string options, CancellationToken cancellationToken)
+    {
+        (bool passed, string output) = await _tools.RunRepairCommandAsync(round.Plan, CompilerCommand(options, files.Tests), cancellationToken);
+        if (passed)
+        {
+            return null;
+        }
+
+        // Only the test files: the step's other files are covered by the typecheck script's errors.
+        string[] lines = TestFileErrorLines(round.Plan, files.Tests, output);
+        return lines.Length == 0 ? null : ReportTestFileErrors(round, files, string.Join('\n', lines));
     }
 
     // The compiler options of the project's tsconfig.json, or null when there is no such file or its options cannot be reproduced.

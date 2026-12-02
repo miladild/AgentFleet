@@ -65,19 +65,7 @@ internal sealed partial class StepChecks
         var outcome = new CheckOutcome(round);
         try
         {
-            using IDisposable? workerScope = site.Model.Workspace?.Enter();
-            if (round.IsFinalValidation)
-            {
-                AnnounceFinalValidation(round);
-            }
-
-            using Activity? checkActivity = FleetTelemetry.StartPlanCheck(new PlanActivityTags(
-                site.Plan.Id, site.Step.Id, site.Attempt, round.Round, round.Rung, site.Model.Machine, site.Model.ModelNode));
-            await RestoreRoundFrozenTestsAsync(site.Plan, site.Model, restoredNow, cancellationToken);
-            await RunRoundCheckAsync(outcome, round, cancellationToken);
-            await RefuseFrozenTestChangesAsync(outcome, restoredNow, cancellationToken);
-            await JudgeRunAsync(outcome, round, cancellationToken);
-            await SyncWorkspaceAsync(outcome, round, cancellationToken);
+            await RunCheckStagesAsync(outcome, round, restoredNow, cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException && site.Model.Workspace is not null)
         {
@@ -101,6 +89,25 @@ internal sealed partial class StepChecks
 
         return new CheckedRound(outcome.Result, outcome.CheckResult, outcome.CheckNote, outcome.ParkReason, outcome.FailFirst,
             outcome.FinalCheckFailure, outcome.TypecheckNote, outcome.TimedOut, outcome.Clock.Elapsed.TotalSeconds, outcome.Site.Plan, outcome.Site.Step);
+    }
+
+    // The stages of one round's check, in the workspace the round ran in. The workspace scope and the telemetry span cover all of them.
+    private async Task RunCheckStagesAsync(CheckOutcome outcome, RepairRound round, List<string> restoredNow, CancellationToken cancellationToken)
+    {
+        StepAttemptSite site = round.Site;
+        using IDisposable? workerScope = site.Model.Workspace?.Enter();
+        if (round.IsFinalValidation)
+        {
+            AnnounceFinalValidation(round);
+        }
+
+        using Activity? checkActivity = FleetTelemetry.StartPlanCheck(new PlanActivityTags(
+            site.Plan.Id, site.Step.Id, site.Attempt, round.Round, round.Rung, site.Model.Machine, site.Model.ModelNode));
+        await RestoreRoundFrozenTestsAsync(site.Plan, site.Model, restoredNow, cancellationToken);
+        await RunRoundCheckAsync(outcome, round, cancellationToken);
+        await RefuseFrozenTestChangesAsync(outcome, restoredNow, cancellationToken);
+        await JudgeRunAsync(outcome, round, cancellationToken);
+        await SyncWorkspaceAsync(outcome, round, cancellationToken);
     }
 
     private void AnnounceFinalValidation(RepairRound round)

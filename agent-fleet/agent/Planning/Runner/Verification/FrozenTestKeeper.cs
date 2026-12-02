@@ -30,25 +30,12 @@ internal sealed partial class FrozenTestKeeper
         ModelAttemptResult model = round.Site.Model;
         TestFirstDecision decision = TestFirst.Evaluate(check.Output, changedFiles);
         // A placeholder file is refused before the requirement check, so a refused step is never marked as covering a requirement.
-        if (decision.Accepted && changedFiles is not null)
-        {
-            IReadOnlyList<string> placeholders = TestFilesOf(plan, step, changedFiles)
-                .SelectMany(file => PlaceholderTests.Find(file.Path, file.Text)).ToArray();
-            if (placeholders.Count > 0)
-            {
-                decision = new TestFirstDecision("placeholder", decision.Executed, decision.Failing, PlaceholderFeedback(placeholders));
-            }
-        }
-
+        decision = RefusePlaceholderTests(plan, step, changedFiles, decision);
         IReadOnlyList<PlanRequirement>? covered = null;
         if (decision.Accepted && plan.Requirements is { Count: > 0 } requirements && IsLastTestsStep(plan, step))
         {
             covered = RequirementCoverage.Apply(requirements, TestFilesOf(plan, step, changedFiles));
-            IReadOnlyList<PlanRequirement> uncovered = covered.Where(requirement => requirement.CoveredBy.Count == 0).ToArray();
-            if (uncovered.Count > 0)
-            {
-                decision = new TestFirstDecision("uncovered", decision.Executed, decision.Failing, RequirementCoverage.UncoveredFeedback(uncovered));
-            }
+            decision = RefuseUncoveredRequirements(decision, covered);
         }
 
         StepEventScope testFirstAt = round.Scope;
@@ -63,6 +50,28 @@ internal sealed partial class FrozenTestKeeper
 
         return new StepCompletion(decision.Accepted, decision.Feedback,
             decision.Accepted ? check.Output : decision.Feedback + "\n\n" + check.Output, check.Restored, check.ExitCode);
+    }
+
+    private static TestFirstDecision RefusePlaceholderTests(PlanRecord plan, PlanStep step, IReadOnlyList<string>? changedFiles, TestFirstDecision decision)
+    {
+        if (!decision.Accepted || changedFiles is null)
+        {
+            return decision;
+        }
+
+        IReadOnlyList<string> placeholders = TestFilesOf(plan, step, changedFiles)
+            .SelectMany(file => PlaceholderTests.Find(file.Path, file.Text)).ToArray();
+        return placeholders.Count > 0
+            ? new TestFirstDecision("placeholder", decision.Executed, decision.Failing, PlaceholderFeedback(placeholders))
+            : decision;
+    }
+
+    private static TestFirstDecision RefuseUncoveredRequirements(TestFirstDecision decision, IReadOnlyList<PlanRequirement> covered)
+    {
+        IReadOnlyList<PlanRequirement> uncovered = covered.Where(requirement => requirement.CoveredBy.Count == 0).ToArray();
+        return uncovered.Count > 0
+            ? new TestFirstDecision("uncovered", decision.Executed, decision.Failing, RequirementCoverage.UncoveredFeedback(uncovered))
+            : decision;
     }
 
     private static string PlaceholderFeedback(IReadOnlyList<string> placeholders) =>

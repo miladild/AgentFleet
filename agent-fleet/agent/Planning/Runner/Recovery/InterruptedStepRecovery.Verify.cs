@@ -17,15 +17,8 @@ internal sealed partial class InterruptedStepRecovery
             _store.DeleteWorkerBaseline(plan.Id, step.Id, attempt);
             await _machines.RefreshFromHubWithReconnectAsync(plan, step, attempt, session, cancellationToken, cancellationToken);
 
-            var recoveredAttempt = new ModelAttemptResult(step.Id, "Recovered worker edits after a backend restart.", null,
-                ShouldVerify: true, Machine: baseline.Machine, ModelNode: staged.ModelNode,
-                EditToolCalled: true);
             long? verification = _contexts.CheckResult(plan, step, attempt, check, staged.ModelNode);
-            // The recovered edits are a round of the step's current rung: a failed check counts against its budget.
-            RepairPosition position = RepairLadder.PositionFrom(_store.StepEventsSinceRetry(plan.Id, step.Id));
-            await _rounds.RecordClassifiedAsync(plan, step, attempt, recoveredAttempt,
-                new RoundReport(check.Output ?? check.Message, check.Done, analysis.ChangedFiles,
-                    new RoundPosition(position.Rung, position.RoundsInRung + 1, null)));
+            await RecordRecoveredRoundAsync(recovery, check, analysis);
             if (check.Done)
             {
                 RecordPassedRecoveredCheck(recovery, check, verification, final);
@@ -43,6 +36,19 @@ internal sealed partial class InterruptedStepRecovery
         {
             session.Dispose();
         }
+    }
+
+    // The recovered edits are a round of the step's current rung: a failed check counts against its budget.
+    private async Task RecordRecoveredRoundAsync(RecoveryAttempt recovery, StepCompletion check, WorkerWorkspaceRecoveryAnalysis analysis)
+    {
+        var (plan, step, attempt, staged, baseline) = recovery;
+        var recoveredAttempt = new ModelAttemptResult(step.Id, "Recovered worker edits after a backend restart.", null,
+            ShouldVerify: true, Machine: baseline.Machine, ModelNode: staged.ModelNode,
+            EditToolCalled: true);
+        RepairPosition position = RepairLadder.PositionFrom(_store.StepEventsSinceRetry(plan.Id, step.Id));
+        await _rounds.RecordClassifiedAsync(plan, step, attempt, recoveredAttempt,
+            new RoundReport(check.Output ?? check.Message, check.Done, analysis.ChangedFiles,
+                new RoundPosition(position.Rung, position.RoundsInRung + 1, null)));
     }
 
     // The ambient session scope covers only the check and the hub sync, and both finish before this method returns.

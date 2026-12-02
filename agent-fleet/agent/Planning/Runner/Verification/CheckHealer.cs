@@ -108,10 +108,7 @@ internal sealed partial class CheckHealer
             StepAgentReply reply;
             try
             {
-                using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                limit.CancelAfter(AuditTimeLimit);
-                using IDisposable? folder = HubProjectFolderScope.For(request.Plan);
-                reply = await session.SendAsync(message, auditor.Tier, auditor.Machine, limit.Token);
+                reply = await SendAuditAsync(request, session, message, auditor, cancellationToken);
             }
             catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
@@ -136,6 +133,16 @@ internal sealed partial class CheckHealer
         }
 
         return hard ? Park(request.Step, request.Defect, refused ?? "The audit proposed no usable replacement.") : new HealOutcome(HealKind.Continue);
+    }
+
+    // The audit call, with its own time limit and the plan's hub project folder in scope. It throws when the call fails or runs past the limit.
+    private static async Task<StepAgentReply> SendAuditAsync(HealRequest request, IStepSession session, string message, Auditor auditor,
+        CancellationToken cancellationToken)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(AuditTimeLimit);
+        using IDisposable? folder = HubProjectFolderScope.For(request.Plan);
+        return await session.SendAsync(message, auditor.Tier, auditor.Machine, limit.Token);
     }
 
     private HealOutcome AuditUnavailable(HealRequest request, Exception exception, bool hard)

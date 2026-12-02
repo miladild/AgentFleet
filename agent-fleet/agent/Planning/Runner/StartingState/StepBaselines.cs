@@ -19,6 +19,9 @@ internal sealed partial class StepBaselines(StepBaselineStore store)
 {
     private sealed record Entry(StepBaseline Baseline, bool Saved);
 
+    // A stop mark taken off a step, with the starting state the step stopped with.
+    private sealed record StoppedStep(string Mark, StepBaseline Old);
+
     private const string ChangedWhileStoppedReason = "the project changed while the step was stopped";
 
     private readonly object _gate = new();
@@ -100,41 +103,53 @@ internal sealed partial class StepBaselines(StepBaselineStore store)
     /// </summary>
     internal async Task<BaselineRecording?> EnterAsync(PlanRecord plan, PlanStep step, Func<IReadOnlyList<string>, Task<StepBaseline>> takeAgain)
     {
-        string? mark;
-        StepBaseline old;
+        StoppedStep? stopped = TakeStoppedStep(plan, step);
+        if (stopped is null)
+        {
+            return null;
+        }
+
+        string? now = ProjectFingerprint.Of(plan.WorkingDirectory);
+        if (stopped.Mark.Length > 0 && now is not null && stopped.Mark == now)
+        {
+            return null;
+        }
+
+        StepBaseline fresh = await TakeAgainOrRestoreMarkAsync(plan, step, stopped, takeAgain);
+        return StoreTakenAgain(plan, step, fresh);
+    }
+
+    // Takes the stop mark off the step, with the state it stopped with, under the lock. Null when there is no mark or no state.
+    private StoppedStep? TakeStoppedStep(PlanRecord plan, PlanStep step)
+    {
         lock (_gate)
         {
-            mark = store.TakeStopMark(plan.Id, step.Id);
+            string? mark = store.TakeStopMark(plan.Id, step.Id);
             if (mark is null)
             {
                 return null;
             }
 
-            if (GetLocked(plan, step) is not { } current)
-            {
-                return null;
-            }
-
-            old = current;
+            return GetLocked(plan, step) is { } current ? new StoppedStep(mark, current) : null;
         }
+    }
 
-        string? now = ProjectFingerprint.Of(plan.WorkingDirectory);
-        if (mark.Length > 0 && now is not null && mark == now)
-        {
-            return null;
-        }
-
-        StepBaseline fresh;
+    private async Task<StepBaseline> TakeAgainOrRestoreMarkAsync(PlanRecord plan, PlanStep step, StoppedStep stopped,
+        Func<IReadOnlyList<string>, Task<StepBaseline>> takeAgain)
+    {
         try
         {
-            fresh = await takeAgain(old.FilesToCreate);
+            return await takeAgain(stopped.Old.FilesToCreate);
         }
         catch
         {
-            store.SaveStopMark(plan.Id, step.Id, mark.Length == 0 ? null : mark);
+            store.SaveStopMark(plan.Id, step.Id, stopped.Mark.Length == 0 ? null : stopped.Mark);
             throw;
         }
+    }
 
+    private BaselineRecording StoreTakenAgain(PlanRecord plan, PlanStep step, StepBaseline fresh)
+    {
         lock (_gate)
         {
             store.Delete(plan.Id, step.Id);

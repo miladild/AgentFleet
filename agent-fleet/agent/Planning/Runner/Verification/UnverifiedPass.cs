@@ -43,33 +43,35 @@ internal sealed class UnverifiedPass
         IReadOnlyList<string> meaningful = StepFileRules.MeaningfulFiles(plan, step, changedFiles);
         PlanRunEvent[] earlier = (_store.Get(plan.Id)?.Events ?? [])
             .Where(runEvent => runEvent.StepId == step.Id && runEvent.Kind == RunEventKind.RoundClassified).ToArray();
-
-        // An edit tool call counts as a change even where git saw none (the same content written again is rare, and a
-        // project that git cannot read has no other sign); where git cannot tell, a model that ran tools may have edited
-        // through a shell command, so only a round with no tool call at all is held to account. Rounds before this one (and
-        // before a retry) may have made the changes that this round's check now passes on.
-        bool edited = model.EditToolCalled || (model.WorkBefore is not null && meaningful.Count > 0) ||
-                      earlier.Any(runEvent => runEvent.EditToolCalled == true ||
-                          (runEvent.ChangedFiles is { } files ? StepFileRules.MeaningfulFiles(plan, step, files).Count > 0 : (runEvent.FilesChanged ?? 0) > 0));
-        if (!edited && !(model.WorkBefore is null && model.ToolCalls > 0))
+        if (!EditHappened(plan, step, model, meaningful, earlier))
         {
             return NoChange;
         }
 
         // The test files the step names must change too, where git can say what changed.
-        if (model.WorkBefore is not null && step.Files.Any(TestPaths.IsTestPath))
+        if (model.WorkBefore is not null && step.Files.Any(TestPaths.IsTestPath) && !NamedTestChanged(plan, step, meaningful, earlier))
         {
-            bool testChanged = meaningful
-                .Concat(earlier.SelectMany(runEvent => runEvent.ChangedFiles ?? []))
-                .Any(file => TestPaths.IsTestPath(file) && StepFileRules.StepNames(plan, step, file));
-            if (!testChanged)
-            {
-                return NoTest;
-            }
+            return NoTest;
         }
 
         return null;
     }
+
+    // An edit tool call counts as a change even where git saw none (the same content written again is rare, and a
+    // project that git cannot read has no other sign); where git cannot tell, a model that ran tools may have edited
+    // through a shell command, so only a round with no tool call at all is held to account. Rounds before this one (and
+    // before a retry) may have made the changes that this round's check now passes on.
+    private static bool EditHappened(PlanRecord plan, PlanStep step, ModelAttemptResult model, IReadOnlyList<string> meaningful, PlanRunEvent[] earlier)
+    {
+        bool edited = model.EditToolCalled || (model.WorkBefore is not null && meaningful.Count > 0) ||
+                      earlier.Any(runEvent => runEvent.EditToolCalled == true ||
+                          (runEvent.ChangedFiles is { } files ? StepFileRules.MeaningfulFiles(plan, step, files).Count > 0 : (runEvent.FilesChanged ?? 0) > 0));
+        return edited || (model.WorkBefore is null && model.ToolCalls > 0);
+    }
+
+    private static bool NamedTestChanged(PlanRecord plan, PlanStep step, IReadOnlyList<string> meaningful, PlanRunEvent[] earlier) =>
+        meaningful.Concat(earlier.SelectMany(runEvent => runEvent.ChangedFiles ?? []))
+            .Any(file => TestPaths.IsTestPath(file) && StepFileRules.StepNames(plan, step, file));
 
     /// <summary>The message that refuses a passing check for the given reason, saying what the step must do instead.</summary>
     public static string Message(PlanStep step, string reason) => reason == NoTestsRan

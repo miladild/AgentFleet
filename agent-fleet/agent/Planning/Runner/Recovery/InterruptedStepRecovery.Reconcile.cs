@@ -33,17 +33,23 @@ internal sealed partial class InterruptedStepRecovery
         if (!analysis.Safe)
             return ConflictRecoveryReason(step, analysis);
 
+        RecordWorkspaceReconciled(plan, step, attempt, staged, baseline, analysis);
+
+        if (analysis.ChangedFiles.Count == 0)
+            return HandleUnchangedWorkerFiles(plan, step, attempt, resumed);
+
+        return await VerifyRecoveredEditsAsync(new RecoveryAttempt(plan, step, attempt, staged, baseline), resumed.Session!, analysis, cancellationToken);
+    }
+
+    private void RecordWorkspaceReconciled(PlanRecord plan, PlanStep step, int attempt, PlanRunEvent staged, WorkerWorkspaceBaseline baseline,
+        WorkerWorkspaceRecoveryAnalysis analysis)
+    {
         string detail = analysis.ChangedFiles.Count == 0
             ? "The interrupted worker files match their saved staged baseline. The workspace was safely re-staged from the hub."
             : $"Recovered the interrupted worker edits and re-staged the hub snapshot: {string.Join(", ", analysis.ChangedFiles.Take(20))}.";
         _store.AddEvent(plan.Id,
             RunEvents.ForStep(step.Id, attempt, step.Tier, RunEventKind.WorkspaceReconciled, detail)
                 with { Node = baseline.Machine, ModelNode = staged.ModelNode, WorkspaceNode = baseline.Machine });
-
-        if (analysis.ChangedFiles.Count == 0)
-            return HandleUnchangedWorkerFiles(plan, step, attempt, resumed);
-
-        return await VerifyRecoveredEditsAsync(new RecoveryAttempt(plan, step, attempt, staged, baseline), resumed.Session!, analysis, cancellationToken);
     }
 
     private static string ConflictRecoveryReason(PlanStep step, WorkerWorkspaceRecoveryAnalysis analysis)

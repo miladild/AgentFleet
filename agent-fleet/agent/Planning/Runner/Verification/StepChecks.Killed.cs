@@ -41,47 +41,52 @@ internal sealed partial class StepChecks
     private async Task<(string Failure, bool TimedOut)> DescribeWorkerCheckExceptionAsync(StepAttemptSite site, IWorkerWorkspaceSession workspace,
         Exception exception, CancellationToken cancellationToken)
     {
-        bool timedOutCheck = false;
         _logger.LogError(exception, "Worker verification or sync failed for plan {PlanId} step {StepId} on {Machine}.", site.Plan.Id, site.Step.Id, site.Model.Machine);
-        bool commandTimedOut = false;
-        string? partialOutput = null;
+        WorkerCommandTimeoutException? timeout = FindCommandTimeout(exception);
+        if (timeout is null || !await workspace.AnswersAsync(cancellationToken))
+        {
+            return (WorkerUnavailableFailure(site, exception.Message), false);
+        }
+
+        string? rerun = await RerunKilledTestRunAsync(site.Plan, site.Step, workspace, timeout.PartialOutput, cancellationToken);
+        string failure = TimedOutCheckFailure(workspace.CommandTimeout, timeout.PartialOutput, site.Plan.WorkingDirectory, rerun);
+        return (await SyncAfterKilledCheckAsync(site, workspace, failure, cancellationToken), true);
+    }
+
+    private static WorkerCommandTimeoutException? FindCommandTimeout(Exception exception)
+    {
         for (Exception? cause = exception; cause is not null; cause = cause.InnerException)
         {
             if (cause is WorkerCommandTimeoutException timedOut)
             {
-                commandTimedOut = true;
-                partialOutput = timedOut.PartialOutput;
-                break;
+                return timedOut;
             }
         }
 
-        string failure;
-        if (commandTimedOut && await workspace.AnswersAsync(cancellationToken))
-        {
-            timedOutCheck = true;
-            string? rerun = await RerunKilledTestRunAsync(site.Plan, site.Step, workspace, partialOutput, cancellationToken);
-            failure = TimedOutCheckFailure(workspace.CommandTimeout, partialOutput, site.Plan.WorkingDirectory, rerun);
-            // The killed run, and its rerun, may have written files into the worker project. The throw above skipped the
-            // sync that follows a check in the try block, so the files are synced here, as after any other check.
-            try
-            {
-                await _machines.SyncCheckedWorkspaceAsync(site, workspace, cancellationToken);
-            }
-            catch (Exception syncException) when (syncException is not OperationCanceledException)
-            {
-                _logger.LogError(syncException,
-                    "Plan {PlanId} step {StepId}: the worker project could not be synced to the hub after a killed check on {Machine}.",
-                    site.Plan.Id, site.Step.Id, site.Model.Machine);
-                failure = $"Worker workspace unavailable: verification or sync failed on {site.Model.Machine}: {syncException.Message}";
-            }
-        }
-        else
-        {
-            failure = $"Worker workspace unavailable: verification or sync failed on {site.Model.Machine}: {exception.Message}";
-        }
-
-        return (failure, timedOutCheck);
+        return null;
     }
+
+    // The killed run, and its rerun, may have written files into the worker project. The throw in the check skipped the
+    // sync that follows a check in the try block, so the files are synced here, as after any other check.
+    private async Task<string> SyncAfterKilledCheckAsync(StepAttemptSite site, IWorkerWorkspaceSession workspace, string failure,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _machines.SyncCheckedWorkspaceAsync(site, workspace, cancellationToken);
+            return failure;
+        }
+        catch (Exception syncException) when (syncException is not OperationCanceledException)
+        {
+            _logger.LogError(syncException,
+                "Plan {PlanId} step {StepId}: the worker project could not be synced to the hub after a killed check on {Machine}.",
+                site.Plan.Id, site.Step.Id, site.Model.Machine);
+            return WorkerUnavailableFailure(site, syncException.Message);
+        }
+    }
+
+    private static string WorkerUnavailableFailure(StepAttemptSite site, string message) =>
+        $"Worker workspace unavailable: verification or sync failed on {site.Model.Machine}: {message}";
 
     private const string InfiniteLoopSentence = "A program or test that never ends is usually an infinite loop " +
         "(for example while (true) without a limit) or a wait that never completes. Make it finish.";
