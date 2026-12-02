@@ -274,5 +274,5 @@ internal static partial class FailureReport
         }
     }
 
-    private static string Cut(string line) => line.Length > MaxLineCharacters ? line[..MaxLineCharacters] + " ..." : line;
+    private static string Cut(string line) => TextClip.Cut(line, MaxLineCharacters, " ...");
 }

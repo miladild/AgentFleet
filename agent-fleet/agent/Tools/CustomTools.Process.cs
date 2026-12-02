@@ -86,5 +86,5 @@ internal static partial class CustomToolRunner
             : text[..(MaxOutputCharacters / 3)] + $"\n\n[... {text.Length - MaxOutputCharacters} characters left out ...]\n\n" + text[^(MaxOutputCharacters * 2 / 3)..];
     }
 
-    private static string Clip(string text, int length) => text.Length <= length ? text : text[..length] + "...";
+    private static string Clip(string text, int length) => TextClip.Cut(text, length);
 }

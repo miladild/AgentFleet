@@ -150,7 +150,7 @@ internal sealed class ChatApprovals
 
     // A long file body is what makes an argument list long, and the list only has to show enough to decide.
     private static string Shorten(string text) =>
-        text.Length <= MaxArgumentCharacters ? text : text[..(MaxArgumentCharacters - 3)] + "...";
+        TextClip.Cut(text, MaxArgumentCharacters, suffixInsideLimit: true);
 
     private sealed class Entry(PendingApproval item, long deadline)
     {

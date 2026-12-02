@@ -197,7 +197,7 @@ internal static partial class CheckDefects
 
     private static string Fingerprint(string text)
     {
-        string head = text.Length <= 400 ? text : text[..400];
+        string head = TextClip.Cut(text, 400, "");
         return Regex.Replace(Regex.Replace(head, @"\d+(?:\.\d+)?", "#"), @"\s+", " ").Trim().ToLowerInvariant();
     }
 
@@ -210,5 +210,5 @@ internal static partial class CheckDefects
         return Clip((end < 0 ? output[start..] : output[start..end]).Trim(), 300);
     }
 
-    private static string Clip(string text, int length) => text.Length <= length ? text : text[..length] + "...";
+    private static string Clip(string text, int length) => TextClip.Cut(text, length);
 }

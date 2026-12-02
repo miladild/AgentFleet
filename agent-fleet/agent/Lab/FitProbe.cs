@@ -126,6 +126,6 @@ internal sealed partial class FitProbe(HttpClient client)
     private static string Shorten(string text)
     {
         string trimmed = text.Trim();
-        return trimmed.Length <= 200 ? trimmed : trimmed[..200];
+        return TextClip.Cut(trimmed, 200, "");
     }
 }

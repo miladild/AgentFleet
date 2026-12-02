@@ -79,5 +79,5 @@ internal sealed class ChatRecoveryNoteClient(IChatClient inner, FleetContextJour
         return Clip(line, limit);
     }
 
-    private static string Clip(string value, int limit) => value.Length <= limit ? value : value[..limit];
+    private static string Clip(string value, int limit) => TextClip.Cut(value, limit, "");
 }

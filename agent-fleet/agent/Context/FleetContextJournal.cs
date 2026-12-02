@@ -252,7 +252,7 @@ internal sealed class FleetContextJournal
     private static string Clip(string? text, int limit)
     {
         string value = text ?? string.Empty;
-        return value.Length <= limit ? value : value[..limit] + "...";
+        return TextClip.Cut(value, limit);
     }
 }
 

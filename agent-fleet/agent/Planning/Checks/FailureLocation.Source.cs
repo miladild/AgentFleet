@@ -4,7 +4,7 @@ internal static partial class FailureLocation
 {
     private static string SourceLine(string[] lines, int line) => Cut(lines[line - 1].Trim());
 
-    private static string Cut(string text) => text.Length > MaxLineCharacters ? text[..MaxLineCharacters] + " ..." : text;
+    private static string Cut(string text) => TextClip.Cut(text, MaxLineCharacters, " ...");
 
     private static (string Path, int Line, string[] Lines)? Read(string root, string path, int line)
     {

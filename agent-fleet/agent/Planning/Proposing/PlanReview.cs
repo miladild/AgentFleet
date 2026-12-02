@@ -241,5 +241,5 @@ internal static partial class PlanReview
         }
     }
 
-    private static string Clip(string text) => text.Length <= 120 ? text : text[..120] + "...";
+    private static string Clip(string text) => TextClip.Cut(text, 120);
 }

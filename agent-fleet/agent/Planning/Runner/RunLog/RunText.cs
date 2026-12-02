@@ -9,7 +9,7 @@ internal static partial class RunText
     private static readonly char[] LineBreaks = ['\r', '\n'];
 
     // The text cut to at most the limit characters; a shorter text is returned as it is.
-    internal static string Cut(string text, int limit) => text.Length <= limit ? text : text[..limit];
+    internal static string Cut(string text, int limit) => TextClip.Cut(text, limit, "");
 
     // Joins two notes with a space. A second note that is empty or blank is left out, and so is an empty first one.
     internal static string JoinNotes(string first, string? second) =>
@@ -21,7 +21,7 @@ internal static partial class RunText
     {
         string cleaned = ViaFooter().Replace(text ?? string.Empty, string.Empty).Trim();
         string oneLine = string.Join(' ', cleaned.Split(LineBreaks, StringSplitOptions.RemoveEmptyEntries)).Trim();
-        return oneLine.Length <= 300 ? oneLine : oneLine[..300].TrimEnd() + "...";
+        return TextClip.Cut(oneLine, 300, trimEnd: true);
     }
 
     // The machine that answered, from the router's "via <node>" footer.

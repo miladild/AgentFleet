@@ -9,7 +9,7 @@ internal static class ContextText
     public static string Clip(string? text, int limit)
     {
         string value = (text ?? string.Empty).ReplaceLineEndings(" ").Trim();
-        return value.Length <= limit ? value : value[..limit].TrimEnd() + "...";
+        return TextClip.Cut(value, limit, trimEnd: true);
     }
 
     public static string? String(JsonElement payload, string name) =>
