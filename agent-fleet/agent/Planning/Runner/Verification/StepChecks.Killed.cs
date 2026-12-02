@@ -95,8 +95,11 @@ internal sealed partial class StepChecks
         "(or an after hook): when an assertion fails before the close, the open handle keeps the process alive and hides the failure. " +
         "Close everything in finally, then fix the failing assertion shown above.";
 
-    // The failure of a check whose command was killed at the timeout. What it printed before the kill is the evidence: a test run
-    // prints its failing assertion before the process hangs, and the retry cannot see that unless the failure carries it.
+    /// <summary>
+    /// The failure of a check whose command was killed at the timeout. What it printed before the kill is the evidence:
+    /// a test run prints its failing assertion before the process hangs, and the retry cannot see that unless the
+    /// failure carries it.
+    /// </summary>
     internal static string TimedOutCheckFailure(TimeSpan timeout, string? partialOutput, string? projectRoot, string? rerunOutput = null)
     {
         string failure = $"Error: command exceeded the {timeout.TotalSeconds:0}s timeout and was killed.\n\n";

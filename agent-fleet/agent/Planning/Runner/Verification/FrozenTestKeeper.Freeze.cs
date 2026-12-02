@@ -2,19 +2,28 @@ using System.Text.Json;
 
 namespace AgentFleet;
 
-// The frozen test files: which set each implementation step is held to, the freezing and putting back of the accepted files,
-// the hub copies, and the run event that records what was frozen or restored. The tests step's decision is in FrozenTestKeeper.cs.
+/// <summary>
+/// Freezes, restores and heals the accepted test files of a plan: which set each implementation step is held to,
+/// the freezing and putting back of the files, the hub copies, and the run event that records what was frozen or
+/// restored. The tests step's decision is in FrozenTestKeeper.cs.
+/// </summary>
 internal sealed partial class FrozenTestKeeper
 {
-    // Every frozen set whose implementation step is this step: the first ordinary step after its tests step that names a non-test
-    // code file. Several tests steps can name the same implementation step, and each of their sets must then be proven.
+    /// <summary>
+    /// The frozen sets whose implementation step is this step: the first ordinary step after the tests step that names
+    /// a non-test code file. Several tests steps can name the same implementation step, and each of their sets must
+    /// then be proven.
+    /// </summary>
     internal IReadOnlyList<PlanFrozenTestSet> ImplementationSetsFor(PlanRecord plan, PlanStep step)
     {
         if (_options.TestFirst != TestFirstMode.On || plan.FrozenTests is not { Count: > 0 }) return [];
         return plan.FrozenTests.Where(set => ImplementationStepFor(plan.Steps, set)?.Id == step.Id).ToArray();
     }
 
-    // A step whose own check runs the frozen tests proves them, so it is preferred; otherwise the first code step is held to them.
+    /// <summary>
+    /// The step that must prove a frozen set. A step whose own check runs the frozen command is preferred; otherwise
+    /// the first code step after the tests step is held to it.
+    /// </summary>
     internal static PlanStep? ImplementationStepFor(IReadOnlyList<PlanStep> steps, PlanFrozenTestSet set)
     {
         List<PlanStep> candidates = steps.Where(candidate => candidate.Id > set.StepId && !PlanTestsSteps.IsTestsKind(candidate) &&
@@ -24,8 +33,10 @@ internal sealed partial class FrozenTestKeeper
             ?? candidates.FirstOrDefault();
     }
 
-    // The test files a tests step was accepted with are fixed from now on. Their hashes come from the hub copy, which the
-    // step's sync has just brought up to date.
+    /// <summary>
+    /// Freezes the test files a tests step was accepted with, so they are fixed from now on. Their hashes come from the
+    /// hub copy, which the step's sync has just brought up to date.
+    /// </summary>
     internal void FreezeAcceptedTests(PlanRecord plan, PlanStep step, IReadOnlyList<string> files, List<string> frozenNow)
     {
         var entries = new List<PlanFrozenTestFile>();
@@ -51,8 +62,11 @@ internal sealed partial class FrozenTestKeeper
         frozenNow.AddRange(entries.Select(entry => entry.Path));
     }
 
-    // Before a check, and before the implementation step's frozen run, the frozen files must be the accepted ones: a command the
-    // model ran can change or delete one, and no file tool sees that. The files put back are added to restoredNow.
+    /// <summary>
+    /// Puts the frozen test files back before a check and before the implementation step's frozen run, because a
+    /// command the model ran can change or delete one and no file tool sees that. The files put back are added to
+    /// restoredNow.
+    /// </summary>
     internal async Task RestoreFrozenTestsAsync(PlanRecord plan, IWorkerWorkspaceSession workspace, List<string> restoredNow,
         CancellationToken cancellationToken)
     {
@@ -60,8 +74,10 @@ internal sealed partial class FrozenTestKeeper
         restoredNow.AddRange(await workspace.RestoreFrozenTestsAsync(cancellationToken));
     }
 
-    // A step that ran on the hub has no worker copy to restore: its frozen files are checked in the project folder itself. A file
-    // that differs is rewritten from the stored accepted bytes, and a file with no verified copy fails the round.
+    /// <summary>
+    /// Puts back the frozen test files of a step that ran on the hub, which has no worker copy. A file that differs is
+    /// rewritten from the stored accepted bytes, and a file with no verified copy fails the round.
+    /// </summary>
     internal void RestoreHubFrozenTests(PlanRecord plan, List<string> restoredNow)
     {
         foreach ((PlanFrozenTestFile frozen, string full) in HubFrozenFiles(plan))
@@ -95,8 +111,11 @@ internal sealed partial class FrozenTestKeeper
         }
     }
 
-    // The hub copy of each frozen file is put back from the accepted bytes before a worker is staged, so the worker copies the
-    // accepted test. A file with no verified copy is left as it is: the worker restore still refuses a copy that does not match.
+    /// <summary>
+    /// Puts the accepted bytes back into the hub copy of each frozen file before a worker is staged, so the worker
+    /// copies the accepted test. A file with no verified copy is left as it is: the worker restore still refuses a copy
+    /// that does not match.
+    /// </summary>
     internal void HealFrozenHubCopies(PlanRecord plan)
     {
         foreach ((PlanFrozenTestFile frozen, string full) in HubFrozenFiles(plan))
@@ -138,7 +157,10 @@ internal sealed partial class FrozenTestKeeper
     private static bool FrozenFileMatches(string full, string sha256) =>
         File.Exists(full) && Sha256Hex.Upper(File.ReadAllBytes(full)) == sha256;
 
-    // The hub's file tools refuse to change the frozen files of a plan step that runs on the hub, as the worker's tools do.
+    /// <summary>
+    /// Scopes the hub's file tools so they refuse to change the frozen files of a plan step that runs on the hub, as
+    /// the worker's tools do.
+    /// </summary>
     internal IDisposable? HubFrozenScopeFor(PlanRecord plan)
     {
         PlanRecord current = _store.Get(plan.Id) ?? plan;
@@ -150,8 +172,10 @@ internal sealed partial class FrozenTestKeeper
         return HubFrozenTestScope.Push(current.WorkingDirectory, WorkerWorkspaceManager.FrozenFilesOf(current));
     }
 
-    // The implementation step is accepted only when every frozen command runs, finds tests and passes in the step's workspace. Each
-    // distinct command runs once, and the first one that fails or does not run decides the refusal. Returns null when the step may be accepted.
+    /// <summary>
+    /// Runs each distinct frozen command in the step's workspace and refuses the step when one fails or runs no tests.
+    /// Returns the refusal, or null when the step may be accepted.
+    /// </summary>
     internal async Task<string?> FrozenTestsRefusalAsync(PlanRecord plan, IReadOnlyList<PlanFrozenTestSet> sets, CancellationToken cancellationToken)
     {
         foreach (string command in sets.Select(set => set.Command).Distinct(StringComparer.Ordinal))
@@ -169,10 +193,14 @@ internal sealed partial class FrozenTestKeeper
         return null;
     }
 
+    /// <summary>
+    /// The note sent to the model when frozen test files were put back: it says to change the code, not the tests, and
+    /// names the files.
+    /// </summary>
     internal static string RestoredNote(IEnumerable<string> files) =>
         $"These fixed test files were changed and have been put back; change the code, not the tests: {string.Join(", ", files.Distinct(StringComparer.Ordinal))}.";
 
-    // One run event per round that froze or restored something.
+    /// <summary>Writes one run event for each round that froze or restored something.</summary>
     internal void RecordFrozenTests(RepairRound round, IReadOnlyList<string> frozenNow, IReadOnlyList<string> restoredNow)
     {
         if (frozenNow.Count == 0 && restoredNow.Count == 0) return;

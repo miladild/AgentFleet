@@ -2,7 +2,10 @@ using System.Diagnostics;
 
 namespace AgentFleet;
 
-// Running a step's check on what one round did.
+/// <summary>
+/// Runs a step's check on what one round did: the check stages, the frozen tests, and the sync of the workspace to
+/// the hub.
+/// </summary>
 internal sealed partial class StepChecks
 {
     private readonly FleetPlanStore _store;
@@ -20,6 +23,9 @@ internal sealed partial class StepChecks
     private readonly EnvironmentRepairer _environment;
     private readonly StepStartingState _startingState;
 
+    /// <summary>
+    /// Takes the runner core, the step history, the acceptance rules, the machine assignment and the check helpers.
+    /// </summary>
     public StepChecks(PlanRunnerCore core, StepHistory history, StepAcceptance acceptance, MachineAssignment machines, CheckHelpers helpers)
     {
         _store = core.Store;

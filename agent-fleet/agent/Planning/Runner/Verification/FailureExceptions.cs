@@ -1,10 +1,15 @@
 namespace AgentFleet;
 
-// Sorts the exception that ended a round into the kinds the failure rules read (PlanFailure.Classify, in Planning/Domain). The
-// exception types of the model server, the SSH client, the HTTP client and the worker workspace are named here, not in the rules.
+/// <summary>
+/// Sorts the exception that ended a round into the kinds the failure rules read (PlanFailure.Classify, in the
+/// planning domain). The exception types of the model server, the SSH client, the HTTP client and the worker
+/// workspace are named here, not in the rules.
+/// </summary>
 internal static class FailureExceptions
 {
-    // The exception that ended a round, as the failure rules read it; null when the round ended with none.
+    /// <summary>
+    /// Describes the exception that ended a round, as the failure rules read it; null when the round ended with none.
+    /// </summary>
     public static FailureCause? Describe(Exception? exception)
     {
         if (exception is null)
@@ -22,7 +27,10 @@ internal static class FailureExceptions
         return new FailureCause(exception.ToString(), kind);
     }
 
-    // The exception, or one inside it, is a failure of the network or of a machine rather than of the model's work.
+    /// <summary>
+    /// Whether the exception, or one inside it, is a failure of the network or of a machine rather than of the model's
+    /// work.
+    /// </summary>
     internal static bool IsInfrastructure(Exception? exception)
     {
         for (Exception? current = exception; current is not null; current = current.InnerException)

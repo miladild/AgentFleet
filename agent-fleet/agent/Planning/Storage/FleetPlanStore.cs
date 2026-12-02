@@ -27,7 +27,9 @@ internal sealed record PlanDraft(
 /// </summary>
 internal sealed partial class FleetPlanStore
 {
+    /// <summary>The most steps one plan may have.</summary>
     public const int MaxSteps = 20;
+    /// <summary>The run duration a plan gets when it does not set its own.</summary>
     public static readonly TimeSpan DefaultRunDuration = PlanRunDeadline.DefaultDuration;
 
     private static readonly JsonSerializerOptions SerializerOptions = new()
@@ -41,12 +43,15 @@ internal sealed partial class FleetPlanStore
     private readonly string _directory;
     private string WorkerBaselinesDirectory => Path.Combine(_directory, "worker-baselines");
 
-    // The folder the plan files live in; worker sync records are kept beside them.
+    /// <summary>The folder the plan files live in. Worker sync records are kept beside them.</summary>
     internal string PlansDirectory => _directory;
     private readonly object _lock = new();
     private readonly ILogger<FleetPlanStore> _logger;
 
-    // The logger is optional so a store can be made without the host; the host supplies it.
+    /// <summary>
+    /// Takes the plans folder from FLEET_PLANS_DIR, or a plans folder next to the running program. The logger is
+    /// optional so a store can be made without the host; the host supplies it.
+    /// </summary>
     public FleetPlanStore(IConfiguration configuration, ILogger<FleetPlanStore>? logger = null)
     {
         _directory = configuration["FLEET_PLANS_DIR"] ?? Path.Combine(AppContext.BaseDirectory, "plans");
@@ -81,6 +86,9 @@ internal sealed partial class FleetPlanStore
         }
     }
 
+    /// <summary>
+    /// Creates a plan from a draft, in the awaiting-approval state with its steps numbered from 1, and saves it.
+    /// </summary>
     public PlanRecord Create(PlanDraft draft)
     {
         var (title, goal, workingDirectory, assumptions, openQuestions, risks, diagram, diagramNote, steps, recoveryScope, requirements) = draft;
@@ -130,6 +138,9 @@ internal sealed partial class FleetPlanStore
         }
     }
 
+    /// <summary>
+    /// Reads a plan by id. Returns null when the id is not a valid plan id, or no plan with that id is stored.
+    /// </summary>
     public PlanRecord? Get(string id)
     {
         if (!PlanId.IsValid(id))
@@ -148,6 +159,7 @@ internal sealed partial class FleetPlanStore
         }
     }
 
+    /// <summary>All stored plans, newest first by last update.</summary>
     public IReadOnlyList<PlanRecord> ListRecords()
     {
         lock (_lock)
@@ -160,6 +172,9 @@ internal sealed partial class FleetPlanStore
         }
     }
 
+    /// <summary>
+    /// A summary of every stored plan, newest first by last update, with the counts of done and parked steps.
+    /// </summary>
     public IReadOnlyList<PlanSummary> List()
     {
         lock (_lock)
@@ -190,8 +205,9 @@ internal sealed partial class FleetPlanStore
         }
     }
 
-    // Most recent plan still waiting on, or in the middle of, work - what "get_plan" with
-    // no id should show.
+    /// <summary>
+    /// The most recently updated plan that is waiting, approved, running or blocked, or null when there is none.
+    /// </summary>
     public PlanRecord? FindActive()
     {
         lock (_lock)
@@ -205,8 +221,10 @@ internal sealed partial class FleetPlanStore
         }
     }
 
-    // Applies a change under the store's lock and saves it, so two callers cannot
-    // overwrite each other's step updates.
+    /// <summary>
+    /// Applies a change to a plan under the store's lock and saves the result, so two writers cannot overwrite each
+    /// other's updates. Returns null when the plan does not exist.
+    /// </summary>
     public PlanRecord? Update(string id, Func<PlanRecord, PlanRecord> change)
     {
         if (!PlanId.IsValid(id))
@@ -240,6 +258,7 @@ internal sealed partial class FleetPlanStore
         return changed with { Status = current.Status };
     }
 
+    /// <summary>The longest detail text stored on an ordinary run event; longer text is cut.</summary>
     public const int MaxEventDetailCharacters = 1200;
 
     /// <summary>
@@ -247,7 +266,9 @@ internal sealed partial class FleetPlanStore
     /// a retried attempt is given again, have to be readable later.
     /// </summary>
     public const int MaxRulingDetailCharacters = 6000;
+    /// <summary>The longest detail text stored on a files-changed run event.</summary>
     public const int MaxFilesChangedCharacters = 4000;
+    /// <summary>The most changed file names kept on one run event.</summary>
     public const int MaxChangedFilesPerEvent = 12;
 
     /// <summary>Raised with the plan id when a plan moves to approved, which is what starts it running.</summary>
@@ -260,4 +281,5 @@ internal sealed partial class FleetPlanStore
     internal const int MaxLightStepFiles = 2;
 }
 
+/// <summary>Raised when a plan cannot be exported to its project folder, with the reason.</summary>
 internal sealed class PlanExportException(string message) : Exception(message);

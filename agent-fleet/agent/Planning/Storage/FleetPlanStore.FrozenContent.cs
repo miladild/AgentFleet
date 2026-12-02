@@ -1,9 +1,12 @@
 namespace AgentFleet;
 
+/// <summary>
+/// Keeps the accepted bytes of each frozen test file, named by their hash, so a restore does not depend on the copy
+/// in the project folder.
+/// </summary>
 internal sealed partial class FleetPlanStore
 {
-// Plan files on disk: saving and reading plans, frozen test contents, worker baselines, and exporting a plan to the project folder.
-    // The accepted bytes of a frozen test file, named by their SHA-256 (upper case hex), so a restore never depends on the hub copy.
+    /// <summary>Saves the accepted bytes of a frozen test file and returns their SHA-256 name in upper case hex.</summary>
     internal string SaveFrozenContent(string planId, byte[] bytes)
     {
         if (!PlanId.IsValid(planId)) throw new ArgumentException("Invalid plan id.", nameof(planId));
@@ -18,7 +21,10 @@ internal sealed partial class FleetPlanStore
         return hash;
     }
 
-    // A stored copy is trusted only when its bytes still hash to its name; anything else is treated as absent.
+    /// <summary>
+    /// Reads the accepted bytes of a frozen test file by their hash. A stored copy is trusted only when its bytes still
+    /// hash to its name; anything else is treated as absent.
+    /// </summary>
     internal byte[]? ReadFrozenContent(string planId, string sha256)
     {
         if (!PlanId.IsValid(planId) || sha256.Length != 64 || !sha256.All(character => character is >= '0' and <= '9' or >= 'A' and <= 'F'))

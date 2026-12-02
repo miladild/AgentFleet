@@ -148,7 +148,9 @@ internal sealed partial class TypecheckAdvisor
     // The words of the advice about a name declared twice; the next round's edit check looks for them (see RenameDue).
     private const string DeclaredTwice = " is declared twice in ";
 
-    // Whether the last type-check hint of the step told the worker to rename a name that is declared twice.
+    /// <summary>
+    /// Whether the last type-check hint sent for the step told the worker to rename a name that is declared twice.
+    /// </summary>
     internal bool RenameDue(PlanRecord plan, PlanStep step) => _hints.LastHintContains(plan.Id, step.Id, DeclaredTwice);
 
     // The hint, or null when the same type errors already went out as often as RepeatedHintLimiter allows. A round with no hint

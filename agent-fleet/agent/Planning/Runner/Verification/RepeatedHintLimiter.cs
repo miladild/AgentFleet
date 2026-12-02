@@ -20,11 +20,13 @@ internal sealed class RepeatedHintLimiter
     public bool LastHintContains(string planId, int stepId, string words) =>
         _last.TryGetValue(KeyOf(planId, stepId), out (string Text, int Sent) last) && last.Text.Contains(words, StringComparison.Ordinal);
 
-    // A round with no hint starts the count again.
+    /// <summary>Forgets the last hint sent for the step, so its count starts again.</summary>
     public void Reset(string planId, int stepId) => _last.TryRemove(KeyOf(planId, stepId), out _);
 
-    // The same type errors, word for word, are sent at most MaxIdenticalHints times in a row for a step. A hint that changed is sent
-    // as before. Once the limit is reached the hint is not sent, and the table keeps the count it had.
+    /// <summary>
+    /// Decides whether a hint is sent. The same text is sent at most MaxIdenticalHints times in a row for a step; after
+    /// that it is not sent and the count is kept. A changed hint is sent and starts the count again.
+    /// </summary>
     public Decision Consider(string planId, int stepId, string hint)
     {
         string key = KeyOf(planId, stepId);

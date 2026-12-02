@@ -1,17 +1,24 @@
 namespace AgentFleet;
 
-// Classifies a round (passed, or the kind of failure it hit) and writes the classification into the run log.
+/// <summary>
+/// Classifies a round, as passed or as the kind of failure it hit, and writes the classification into the run log.
+/// </summary>
 internal sealed class RoundRecorder
 {
     private readonly FleetPlanStore _store;
     private readonly FleetOptions? _fleet;
 
+    /// <summary>Takes the store, and the fleet options that give the model's definition for the run log.</summary>
     public RoundRecorder(FleetPlanStore store, FleetOptions? fleet)
     {
         _store = store;
         _fleet = fleet;
     }
 
+    /// <summary>
+    /// Classifies one round's outcome, writes it to the run log and returns it for the repair ladder. A passed round is
+    /// not classified as a failure.
+    /// </summary>
     public Task<RoundOutcome> RecordClassifiedAsync(PlanRecord plan, PlanStep step, int attempt, ModelAttemptResult model, RoundReport report)
     {
         var (failureOutput, passed, changedFiles, position) = report;

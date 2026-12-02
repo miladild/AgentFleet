@@ -5,8 +5,15 @@ namespace AgentFleet;
 /// <summary>What the stuck-step guard asks for after a result.</summary>
 internal enum StuckAction
 {
+    /// <summary>
+    /// No action: the result is not a repeated infrastructure failure yet, or the streak is still below the note count.
+    /// </summary>
     None,
+    /// <summary>The next round is told what keeps failing, with a diagnosis, and the step goes on.</summary>
     Note,
+    /// <summary>
+    /// The streak has reached the stop count: the round ends here and the next round starts fresh with the diagnosis.
+    /// </summary>
     Stop
 }
 
@@ -37,6 +44,7 @@ internal sealed partial class StuckStepGuard
     private readonly int _noteAfter;
     private readonly int _stopAfter;
 
+    /// <summary>Sets the repeat that gets a note and the repeat that gets a stop.</summary>
     /// <param name="noteAfter">The repeat that gets a note.</param>
     /// <param name="stopAfter">The repeat that gets a stop; never below <paramref name="noteAfter"/>.</param>
     public StuckStepGuard(int noteAfter = 2, int stopAfter = 3)
@@ -45,6 +53,7 @@ internal sealed partial class StuckStepGuard
         _stopAfter = Math.Max(_noteAfter, stopAfter);
     }
 
+    /// <summary>Reads the repeat counts from the harness options.</summary>
     public StuckStepGuard(HarnessOptions options) : this(options.StuckNoteAfter, options.StuckStopAfter)
     {
     }
@@ -52,6 +61,9 @@ internal sealed partial class StuckStepGuard
     /// <summary>
     /// Counts one result of a command family for the attempt and says what to do about it.
     /// </summary>
+    /// <param name="attemptKey">The plan, step and attempt the result belongs to.</param>
+    /// <param name="family">The kind of command that produced the result, such as a test run.</param>
+    /// <param name="outcome">The outcome the command ended with.</param>
     /// <param name="output">What the command printed; read only for the name of an open resource.</param>
     public StuckDecision Observe(StepAttemptKey attemptKey, string family, OutcomeClass outcome, string? output = null)
     {
@@ -121,6 +133,10 @@ internal sealed partial class StuckStepGuard
         }
     }
 
+    /// <summary>
+    /// The sentence that ends a stopped round and tells the worker that the next round starts fresh with this
+    /// diagnosis.
+    /// </summary>
     internal const string StopSentence = "This round ends here, and the next round starts fresh with this diagnosis.";
 
     private static string KeyOf(string planId, int stepId, int attempt) => $"{planId}:{stepId}:{attempt}";

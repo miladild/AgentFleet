@@ -1,13 +1,16 @@
 namespace AgentFleet;
 
-// Repairs what the machine lacks for the project's checks: the environment doctor's install after a failed check, and the
-// project's dependencies on a worker's fresh copy.
+/// <summary>
+/// Repairs what the machine lacks for the project's checks: runs the environment doctor's install after a failed
+/// check, and the project's dependencies on a worker's fresh copy.
+/// </summary>
 internal sealed class EnvironmentRepairer
 {
     private readonly FleetPlanStore _store;
     private readonly PlanTools _tools;
     private readonly PlanRunnerOptions _options;
 
+    /// <summary>Takes the store, the plan tools and the runner options.</summary>
     public EnvironmentRepairer(FleetPlanStore store, PlanTools tools, PlanRunnerOptions options)
     {
         _store = store;
@@ -53,9 +56,11 @@ internal sealed class EnvironmentRepairer
             : (false, $"Fleet note: `{repair.Command}` was run to install what the project declares and failed: {RunText.Summarize(result)}");
     }
 
-    // A fresh worker copy has no installed packages: the model's first test run then fails on a missing package and the model
-    // installs things itself (measured: it added a package the project never asked for). Done once for each plan and machine,
-    // whose copy of the project stays between rounds. A failure is only recorded: the check's own failure is repaired as before.
+    /// <summary>
+    /// Installs the project's dependencies on a worker's fresh copy, once for each plan and machine. Without it the
+    /// model's first test run fails on a missing package, and the model installs a package the project never asked for
+    /// (measured in runs). A failure is only recorded; the check's own failure is repaired as before.
+    /// </summary>
     internal async Task PrepareWorkerDependenciesAsync(PlanRecord plan, StepEventScope scope, IWorkerWorkspaceSession worker,
         CancellationToken cancellationToken)
     {

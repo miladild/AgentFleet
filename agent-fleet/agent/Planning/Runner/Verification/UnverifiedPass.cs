@@ -1,17 +1,25 @@
 namespace AgentFleet;
 
-// Whether a passed check proves anything: the reasons a passing check does not show that the step's work is done, and the
-// messages that say so.
+/// <summary>
+/// Whether a passing check proves that the step's work is done: the reasons a passing check does not show it, and
+/// the messages that say so.
+/// </summary>
 internal sealed class UnverifiedPass
 {
+    /// <summary>
+    /// The reason code for a passing check when no round edited anything, although the step names files to change.
+    /// </summary>
     internal const string NoChange = "no-change";
 
+    /// <summary>The reason code for a passing check when the step names test files and none of them changed.</summary>
     internal const string NoTest = "no-test";
 
+    /// <summary>The reason code for a passing check that ran no test.</summary>
     internal const string NoTestsRan = "no-tests-ran";
 
     private readonly FleetPlanStore _store;
 
+    /// <summary>Takes the store that holds the plan's run events.</summary>
     public UnverifiedPass(FleetPlanStore store)
     {
         _store = store;

@@ -18,6 +18,7 @@ internal sealed partial class CheckHealer
     // The proposal and, when the guard refuses it, one more with the reason.
     private const int MaxProposalsPerAudit = 2;
 
+    /// <summary>The longest one audit call may run before it is cancelled.</summary>
     internal static readonly TimeSpan AuditTimeLimit = TimeSpan.FromMinutes(10);
 
     private readonly FleetPlanStore _store;
@@ -27,6 +28,7 @@ internal sealed partial class CheckHealer
     private readonly PlanRunnerServices _services;
     private readonly StepParking _parking;
 
+    /// <summary>Takes the store, agent, logger, options and services of the runner core, and the step parking.</summary>
     public CheckHealer(PlanRunnerCore core, StepParking parking)
     {
         _store = core.Store;

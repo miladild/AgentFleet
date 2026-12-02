@@ -2,8 +2,11 @@ using System.Text.Json;
 
 namespace AgentFleet;
 
-// The test-first decision of a plan run and the frozen tests: the tests step decides what it accepts, and the test files it accepts
-// are frozen. The freezing, putting back and healing of those files is in FrozenTestKeeper.Freeze.cs.
+/// <summary>
+/// The test-first decision of a plan run and the frozen tests. The tests step decides what it accepts, and the test
+/// files it accepts are frozen. The freezing, putting back and healing of those files is in
+/// FrozenTestKeeper.Freeze.cs.
+/// </summary>
 internal sealed partial class FrozenTestKeeper
 {
     private readonly FleetPlanStore _store;
@@ -23,6 +26,10 @@ internal sealed partial class FrozenTestKeeper
         _options = options;
     }
 
+    /// <summary>
+    /// Decides whether a tests step is accepted: refuses placeholder tests and requirements that no test covers,
+    /// records a test-first run event, and returns the step's completion.
+    /// </summary>
     internal StepCompletion DecideTestsStep(RepairRound round, StepCompletion check, IReadOnlyList<string>? changedFiles)
     {
         PlanRecord plan = round.Site.Plan;
