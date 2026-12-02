@@ -16,9 +16,7 @@ public sealed partial class PlanRunnerTests
 
     private PlanRunner GitRunner(IStepAgent agent, Func<string, string>? verify = null) =>
         new PlanRunnerBuilder(Store)
-            .WithTools(new PlanTools(Store, Valid, (command, directory, cancellationToken) => command.StartsWith("git ", StringComparison.Ordinal)
-                ? TestGit.RunShellAsync(command, directory, cancellationToken)
-                : Task.FromResult((verify ?? Pass)(command))))
+            .WithGitAwareChecks(verify ?? Pass)
             .WithAgent(agent)
             .WithTransientDelay(_ => TimeSpan.Zero)
             .WithDelayAsync((_, _) => Task.CompletedTask)

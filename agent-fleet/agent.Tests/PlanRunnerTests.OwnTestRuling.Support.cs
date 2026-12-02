@@ -11,9 +11,8 @@ public sealed partial class PlanRunnerTests
     private PlanRunner OwnTestRunner(IStepAgent agent, FakeWorkerWorkspaceManager workspaces, FleetOptions options, FleetHealthMonitor health,
         Func<string, string> run, HarnessOptions? harness = null, int roundsPerRung = 2) =>
         new PlanRunnerBuilder(Store).WithAgent(agent)
-            .WithTools(new PlanTools(Store, Valid, (command, directory, token) => command.StartsWith("git ", StringComparison.Ordinal)
-                ? TestGit.RunShellAsync(command, directory, token) : Task.FromResult(run(command))))
-            .WithFleetOptions(options).WithHealthMonitor(health).WithWorkers(workspaces).WithoutDelays()
+            .WithGitAwareChecks(run)
+            .OnWorker(options, health, workspaces).WithoutDelays()
             .WithRoundsPerRung(roundsPerRung).WithFailFirst(FailFirstMode.Off).WithTestFirst(TestFirstMode.Off).WithHarness(harness).Build();
 
     // The step's model writes its test in the first message and changes the code in every message after it.

@@ -16,56 +16,15 @@ public sealed partial class PlanRunnerTests
 
     private static PlanStepInput CodeOnlyStep() => new("Change the limit", "Change the limit", ["src/limit.cs"], "dotnet test", "standard");
 
-    // A git project committed in its state before the step: src/limit.cs holds the old code and there are no tests yet.
-    private static string NewGitProject()
-    {
-        string project = NewFolderProject();
-        TestGit.Init(project);
-        TestGit.CommitAll(project, "start");
-        return project;
-    }
-
-    private static string NewFolderProject()
-    {
-        string project = ScratchPaths.Unique("fleet-failfirst-run-");
-        Directory.CreateDirectory(Path.Combine(project, "src"));
-        File.WriteAllText(Path.Combine(project, "src", "limit.cs"), "old code\n");
-        return project;
-    }
-
-    // A worker plan on the same fake worker as the sync tests, with each step given the worker.
-    private (PlanRecord Plan, FleetOptions Options, FleetHealthMonitor Health) WorkerPlan(string project, params PlanStepInput[] steps)
-    {
-        var worker = new FleetNodeConfig("worker-a", "http://worker.example.test/v1", "m", "worker", "standard",
-            Workspace: new FleetWorkerWorkspaceConfig("worker.example.test", "worker", "C:/fleet-test/worker-key.pem",
-                "SHA256:synthetic-host-key", "/tmp/fleet-test/workspaces", "linux"));
-        FleetOptions options = OptionsWithNodes(worker);
-        var health = new FleetHealthMonitor(options, TestHttpClientFactory.Healthy());
-        PlanRecord plan = NewPlan(steps);
-        plan = Store.Update(plan.Id, current => current with { WorkingDirectory = project })!;
-        for (int id = 1; id <= steps.Length; id++)
-        {
-            plan = Store.SelectMachine(plan.Id, id, "worker-a", out string? selectionError)!;
-            Assert.Null(selectionError);
-        }
-
-        plan = Store.Approve(plan.Id, autoRetries: 0)!;
-        return (plan, options, health);
-    }
-
     // The runner reads git's state through the same command runner as the check, so git commands really run in the project
     // folder and the check itself is answered by the fake.
     private PlanRunner WorkerRunner(FakeStepAgent agent, FakeWorkerWorkspaceManager workspaces, FleetOptions options, FleetHealthMonitor health,
         FailFirstMode mode, Func<string, string>? verify = null) =>
         new PlanRunnerBuilder(Store)
-            .WithTools(new PlanTools(Store, Valid, (command, directory, cancellationToken) => command.StartsWith("git ", StringComparison.Ordinal)
-                ? TestGit.RunShellAsync(command, directory, cancellationToken)
-                : Task.FromResult((verify ?? Pass)(command))))
+            .WithGitAwareChecks(verify ?? Pass)
             .WithAgent(agent)
             .WithTransientDelay(_ => TimeSpan.Zero)
-            .WithFleetOptions(options)
-            .WithHealthMonitor(health)
-            .WithWorkers(workspaces)
+            .OnWorker(options, health, workspaces)
             .WithDelayAsync((_, _) => Task.CompletedTask)
             .WithFailFirst(mode)
             .Build();

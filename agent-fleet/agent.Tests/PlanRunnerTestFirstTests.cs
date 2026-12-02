@@ -14,9 +14,8 @@ public sealed partial class PlanRunnerTests
     private PlanRunner TestFirstRunner(IStepAgent agent, FakeWorkerWorkspaceManager? workspaces, FleetOptions options, FleetHealthMonitor health,
         Func<string> verify, bool enabled = true, string? writer = null, FleetModeService? mode = null) =>
         new PlanRunnerBuilder(Store).WithAgent(agent)
-            .WithTools(new PlanTools(Store, Valid, (command, directory, token) => command.StartsWith("git ", StringComparison.Ordinal)
-                ? TestGit.RunShellAsync(command, directory, token) : Task.FromResult(verify())))
-            .WithFleetOptions(options).WithHealthMonitor(health).WithWorkers(workspaces).WithoutDelays()
+            .WithGitAwareChecks(_ => verify())
+            .OnWorker(options, health, workspaces).WithoutDelays()
             .WithRoundsPerRung(2).WithFailFirst(FailFirstMode.Enforce).WithTestFirst(enabled ? TestFirstMode.On : TestFirstMode.Off)
             .WithTestWriterNode(() => writer).WithModeService(mode).Build();
 

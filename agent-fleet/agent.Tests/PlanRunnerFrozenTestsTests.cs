@@ -14,13 +14,6 @@ public sealed partial class PlanRunnerTests
 
     private static PlanStepInput OtherStep() => new("Implement the other part", "Keep the other part working", ["src/other.cs"], "dotnet build", "standard");
 
-    private static void WriteProjectFile(string project, string relative, string content)
-    {
-        string path = Path.Combine(project, relative.Replace('/', Path.DirectorySeparatorChar));
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, content);
-    }
-
     // The writer writes one of the named files per call, in order, and the last one again after that.
     private static FakeStepAgent WritesFilesInTurn(string project, params string[] files)
     {
@@ -35,9 +28,8 @@ public sealed partial class PlanRunnerTests
     private PlanRunner FrozenRunner(IStepAgent agent, FakeWorkerWorkspaceManager workspaces, FleetOptions options, FleetHealthMonitor health,
         Func<string, string> run, bool enabled = true, HarnessOptions? harness = null) =>
         new PlanRunnerBuilder(Store).WithAgent(agent)
-            .WithTools(new PlanTools(Store, Valid, (command, directory, token) => command.StartsWith("git ", StringComparison.Ordinal)
-                ? TestGit.RunShellAsync(command, directory, token) : Task.FromResult(run(command))))
-            .WithFleetOptions(options).WithHealthMonitor(health).WithWorkers(workspaces).WithoutDelays()
+            .WithGitAwareChecks(run)
+            .OnWorker(options, health, workspaces).WithoutDelays()
             .WithRoundsPerRung(2).WithFailFirst(FailFirstMode.Off).WithTestFirst(enabled ? TestFirstMode.On : TestFirstMode.Off).WithHarness(harness).Build();
 
     [Fact]

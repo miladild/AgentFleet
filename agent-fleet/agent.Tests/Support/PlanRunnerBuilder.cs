@@ -13,6 +13,7 @@ internal sealed class PlanRunnerBuilder(FleetPlanStore store)
     private IStepAgent? _agent;
     private PlanTools? _tools;
     private Func<string, string> _checks = TestDoubles.Pass;
+    private bool _gitAwareChecks;
     private ILogger _logger = NullLogger.Instance;
     private PlanRunnerOptions _options = new();
     private PlanRunnerServices _services = new();
@@ -31,6 +32,19 @@ internal sealed class PlanRunnerBuilder(FleetPlanStore store)
         return this;
     }
 
+    /// <summary>
+    /// Like <see cref="WithChecks"/>, but git commands run for real in the project folder, so the runner's git probes read the
+    /// real repository. Every other command gets the output the given function gives for it.
+    /// </summary>
+    /// <param name="checks">Answers each command that is not a git command.</param>
+    /// <returns>This builder, for chaining.</returns>
+    public PlanRunnerBuilder WithGitAwareChecks(Func<string, string> checks)
+    {
+        _checks = checks;
+        _gitAwareChecks = true;
+        return this;
+    }
+
     // Tools built by the test itself, used in place of the check results.
     public PlanRunnerBuilder WithTools(PlanTools tools)
     {
@@ -43,6 +57,16 @@ internal sealed class PlanRunnerBuilder(FleetPlanStore store)
         _services = _services with { Workers = workers };
         return this;
     }
+
+    /// <summary>
+    /// Sets the fleet options, the health monitor and the worker workspace manager that a worker step runs with, in one call.
+    /// </summary>
+    /// <param name="options">The fleet options, or null for the runner's default.</param>
+    /// <param name="health">The health monitor, or null for none.</param>
+    /// <param name="workspaces">The worker workspace manager, or null for none.</param>
+    /// <returns>This builder, for chaining.</returns>
+    public PlanRunnerBuilder OnWorker(FleetOptions? options, FleetHealthMonitor? health, IWorkerWorkspaceManager? workspaces) =>
+        WithFleetOptions(options).WithHealthMonitor(health).WithWorkers(workspaces);
 
     public PlanRunnerBuilder WithAttemptTimeout(TimeSpan? timeout)
     {
@@ -194,7 +218,13 @@ internal sealed class PlanRunnerBuilder(FleetPlanStore store)
     public PlanRunner Build()
     {
         IStepAgent agent = _agent ?? throw new InvalidOperationException("WithAgent must be called before Build.");
-        PlanTools tools = _tools ?? new PlanTools(store, TestDoubles.Valid, (command, _, _) => Task.FromResult(_checks(command)));
+        PlanTools tools = _tools ?? new PlanTools(store, TestDoubles.Valid, RunCheckAsync);
         return new PlanRunner(store, tools, agent, _logger, new PlanRunnerSetup(_options, _services, _clock));
     }
+
+    // Answers a check command with the configured function, or runs a git command for real when git-aware checks are on.
+    private Task<string> RunCheckAsync(string command, string? directory, CancellationToken cancellationToken) =>
+        _gitAwareChecks && command.StartsWith("git ", StringComparison.Ordinal)
+            ? TestGit.RunShellAsync(command, directory, cancellationToken)
+            : Task.FromResult(_checks(command));
 }
