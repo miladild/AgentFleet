@@ -6,6 +6,9 @@ namespace AgentFleet;
 /// </summary>
 internal static class LinkedPaths
 {
+    /// <summary>
+    /// Tells whether the path, or any folder between it and the root, is a link or reparse point. A path that cannot be checked counts as linked.
+    /// </summary>
     internal static bool HasLinkedPathComponent(string root, string filePath)
     {
         try

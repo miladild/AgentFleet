@@ -2,18 +2,26 @@ using System.Text;
 
 namespace AgentFleet;
 
-// Frozen test files that may not change, and the byte-level access the edit check uses.
+/// <summary>
+/// Frozen test files that may not change, and the byte-level access the edit check uses.
+/// </summary>
 internal sealed partial class WorkerWorkspaceSession
 {
     // Said to the model when a file tool is asked to change a test file that an accepted tests step fixed for the plan.
+    /// <summary>
+    /// The reply given when a file tool is asked to change a frozen test file.
+    /// </summary>
     internal const string FrozenTestRefusal = FrozenTestFiles.RefusalMessage;
 
-    // The one rule for what a frozen test file is: the project-relative path, compared as the worker's platform names it.
+    /// <summary>
+    /// The one rule for what a frozen test file is: the project-relative path, compared as the worker's platform names it.
+    /// </summary>
     internal static bool IsFrozenFile(string relative, IReadOnlyList<PlanFrozenTestFile> frozen, string platform) =>
         FrozenTestFiles.Contains(frozen, relative, IsWindowsPlatform(platform));
 
-    // Puts back every frozen test file that the worker no longer holds as accepted: changed or deleted, typically by a command the
-    // model ran, which no file tool sees. Runs before each check. Returns the project-relative paths it put back.
+    /// <summary>
+    /// Puts back every frozen test file that the worker no longer holds as accepted: changed or deleted, typically by a command the model ran, which no file tool sees. Runs before each check. Returns the project-relative paths it put back.
+    /// </summary>
     public async Task<IReadOnlyList<string>> RestoreFrozenTestsAsync(CancellationToken cancellationToken)
     {
         var restored = new List<string>();
@@ -105,8 +113,9 @@ internal sealed partial class WorkerWorkspaceSession
         return content.ToArray();
     }
 
-    // The edit check (see EditCheckGate) reads and writes the bytes of a file exactly as the file tools would reach it: the same
-    // path resolution and refusals, and no text decoding, so a byte order mark and the line breaks come back as they went in.
+    /// <summary>
+    /// The edit check reads and writes the bytes of a file exactly as the file tools would reach it: the same path resolution and refusals, and no text decoding, so a byte order mark and the line breaks come back as they went in.
+    /// </summary>
     public async Task<byte[]?> ReadBytesAsync(string path, CancellationToken cancellationToken)
     {
         string remote = CheckedRemotePath(path);
@@ -118,6 +127,9 @@ internal sealed partial class WorkerWorkspaceSession
         finally { _gate.Release(); }
     }
 
+    /// <summary>
+    /// Writes the exact bytes of a file for the edit check, under the same refusals as the file tools. Null contents delete the file.
+    /// </summary>
     public async Task WriteBytesAsync(string path, byte[]? contents, CancellationToken cancellationToken)
     {
         string remote = CheckedRemotePath(path);
@@ -144,7 +156,9 @@ internal sealed partial class WorkerWorkspaceSession
         finally { _gate.Release(); }
     }
 
-    // One key per file: the resolved remote path, lower-cased on a Windows worker, where the same name can be spelled two ways.
+    /// <summary>
+    /// One key per file: the resolved remote path, lower-cased on a Windows worker, where the same name can be spelled two ways.
+    /// </summary>
     public string Canonical(string path)
     {
         string remote = ResolveRemotePath(path);

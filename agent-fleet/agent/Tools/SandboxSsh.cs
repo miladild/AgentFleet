@@ -9,6 +9,9 @@ internal static class SandboxSsh
     /// <summary>"SHA256:..." the way ssh-keygen -l prints it.</summary>
     public static string Fingerprint(HostKeyEventArgs e) => $"SHA256:{e.FingerPrintSHA256}";
 
+    /// <summary>
+    /// Opens an SSH client to the sandbox machine and refuses the connection unless its host key matches the one remembered, when there is one.
+    /// </summary>
     public static SshClient CreateClient(DockerSandboxOptions options, Action<string>? seen = null)
     {
         var client = new SshClient(options.Host, options.Port, options.User, new PrivateKeyFile(options.KeyPath));
@@ -31,6 +34,9 @@ internal static class SandboxSsh
         };
     }
 
+    /// <summary>
+    /// The message shown when the sandbox machine's host key is not the remembered one, with the steps to remember a reinstalled machine's new key.
+    /// </summary>
     public const string HostKeyChanged =
         "The sandbox machine's identity (its SSH host key) is not the one the fleet remembered, so it refused to connect. " +
         "If that machine was reinstalled, open Config, Sandbox, press Test and then Save to remember its new key. If not, something else is answering at that address.";

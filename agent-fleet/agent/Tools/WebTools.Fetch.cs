@@ -3,6 +3,9 @@ using System.Net.Sockets;
 
 namespace AgentFleet;
 
+/// <summary>
+/// The web_fetch tool: checks each address before a request, runs redirects through the same checks, and turns the page into readable text.
+/// </summary>
 internal static partial class WebTools
 {
     /// <summary>One address the checks approved, and whether a redirect from it may be followed.</summary>
@@ -11,6 +14,9 @@ internal static partial class WebTools
     /// <summary>What one request produced: the page text, or the address a redirect points to.</summary>
     private readonly record struct PageOutcome(string? Text, Uri? Redirect);
 
+    /// <summary>
+    /// Fetches a page for the model as readable text, under the configured allow lists and the address checks.
+    /// </summary>
     public static async Task<string> FetchUrlAsync(
         string url,
         FleetConfig config,
@@ -21,6 +27,9 @@ internal static partial class WebTools
             new WebFetchDependencies(config, logger, WebFetchPolicy.ResolveAsync, WebFetchPolicy.CreateHandler),
             cancellationToken);
 
+    /// <summary>
+    /// Fetches a page with the given dependencies, so tests can replace name lookup and the HTTP handler. The whole fetch gives up after 20 seconds.
+    /// </summary>
     internal static async Task<string> FetchUrlAsync(
         string url,
         WebFetchDependencies dependencies,

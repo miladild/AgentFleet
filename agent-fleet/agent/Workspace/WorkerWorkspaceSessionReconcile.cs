@@ -1,5 +1,8 @@
 namespace AgentFleet;
 
+/// <summary>
+/// Deciding what happens to files already on the worker when the project is staged again, judged against the hub and the last sync.
+/// </summary>
 internal sealed partial class WorkerWorkspaceSession
 {
     // A file already in the worker's project is kept, replaced, removed or refused, judged against the hub and against
@@ -43,6 +46,9 @@ internal sealed partial class WorkerWorkspaceSession
         }
     }
 
+    /// <summary>
+    /// What staging does with a file already on the worker: keep it, replace it with the hub's copy, remove it, or refuse and stop.
+    /// </summary>
     internal enum ExistingWorkerFile
     {
         /// <summary>The worker's copy is the hub's: nothing to do.</summary>
@@ -59,7 +65,7 @@ internal sealed partial class WorkerWorkspaceSession
     /// What to do with a file already in a worker's workspace when the project is staged again. A file that differs from the
     /// hub's is unsynced work only if it also differs from what the worker held at the last sync; when it is exactly that,
     /// nobody touched it there and the hub (which the runner or the user changed since) is the truth. Without a recorded
-    /// sync (a restart) the safe answer stays the old one: refuse. A frozen test file is the exception: the hub copy is the
+    /// sync (after a restart) the safe answer is to refuse. A frozen test file is the exception: the hub copy is the
     /// accepted one and the worker's copy is never synced back, so a frozen file that differs from the hub's is replaced by it.
     /// </summary>
     internal static ExistingWorkerFile JudgeExistingWorkerFile(string workerHash, string? hubHash, string? lastSyncedHash, bool frozen = false)

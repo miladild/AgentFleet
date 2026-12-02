@@ -11,6 +11,9 @@ namespace AgentFleet;
 /// </summary>
 internal static partial class WebTools
 {
+    /// <summary>
+    /// The name of the HTTP client that the search request takes from the client factory.
+    /// </summary>
     public const string HttpClientName = "fleet-web";
 
     private const int DefaultMaxResults = 5;

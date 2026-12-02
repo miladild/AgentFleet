@@ -3,8 +3,14 @@ using HtmlAgilityPack;
 
 namespace AgentFleet;
 
+/// <summary>
+/// The web_search tool: queries the search engine's HTML results page and turns its entries into numbered title, link and snippet text.
+/// </summary>
 internal static partial class WebTools
 {
+    /// <summary>
+    /// Searches the web and returns up to the requested number of results, or the default when none is given, capped at the hard limit.
+    /// </summary>
     public static async Task<string> SearchWebAsync(
         string query,
         int? maxResults,

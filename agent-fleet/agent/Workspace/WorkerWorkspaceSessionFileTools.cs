@@ -3,9 +3,14 @@ using Renci.SshNet.Common;
 
 namespace AgentFleet;
 
-// The file tools a model calls on the worker: read, write, edit, list, find, search, move, delete and project overview.
+/// <summary>
+/// The file tools a model calls on the worker: read, write, edit, list, find, search, move, delete and project overview.
+/// </summary>
 internal sealed partial class WorkerWorkspaceSession
 {
+    /// <summary>
+    /// Reads a file from the worker's project, optionally only a range of lines, and cuts long text so it fits the reply.
+    /// </summary>
     public async Task<string> ReadFileAsync(string path, int? startLine, int? endLine, CancellationToken cancellationToken)
     {
         string remote = ResolveRemotePath(path);
@@ -22,6 +27,9 @@ internal sealed partial class WorkerWorkspaceSession
         finally { _gate.Release(); }
     }
 
+    /// <summary>
+    /// Writes a file on the worker. A frozen test file is refused, and a file that already has exactly this content is left alone.
+    /// </summary>
     public async Task<string> WriteFileAsync(string path, string content, CancellationToken cancellationToken)
     {
         if (FrozenRefusal(covering: false, path) is { } frozenRefusal) return frozenRefusal;
@@ -38,11 +46,14 @@ internal sealed partial class WorkerWorkspaceSession
         finally { _gate.Release(); }
     }
 
+    /// <summary>
+    /// Replaces old text with new text in a file on the worker. The old text must match one place, or every place when replaceAll is set.
+    /// </summary>
     public async Task<string> EditFileAsync(string path, string oldText, string newText, bool? replaceAll, CancellationToken cancellationToken)
     {
         if (FrozenRefusal(covering: false, path) is { } frozenRefusal) return frozenRefusal;
         if (string.IsNullOrEmpty(oldText)) return "Error: oldText must not be empty.";
-        // The whole file: the read tool's text is cut at 50,000 characters, and an edit written back from that text lost the rest.
+        // The whole file is read: the read tool's text is cut at 50,000 characters, and an edit written back from that cut text would drop the rest.
         string target = ResolveRemotePath(path);
         Audit("read_file");
         string? current = await ReadWholeFileAsync(target, cancellationToken);
@@ -109,6 +120,9 @@ internal sealed partial class WorkerWorkspaceSession
         return (new RemoteEdit(1, updated, ", " + EditMatching.LenientNote), null);
     }
 
+    /// <summary>
+    /// Lists the entries of a folder on the worker, sorted by name, with a slash after each folder.
+    /// </summary>
     public string ListDirectory(string path)
     {
         string remote = ResolveRemotePath(path); Audit("list_directory");
@@ -122,6 +136,9 @@ internal sealed partial class WorkerWorkspaceSession
         }
     }
 
+    /// <summary>
+    /// Finds files whose name matches a glob, or whose project-relative path does when the pattern has a slash. Results are capped.
+    /// </summary>
     public string FindFiles(string pattern, string? path)
     {
         if (string.IsNullOrWhiteSpace(pattern)) return "Error: pattern must not be empty.";
@@ -138,6 +155,9 @@ internal sealed partial class WorkerWorkspaceSession
         return matches.Length == 0 ? $"No files matching \"{pattern}\" in worker workspace {Machine}." : string.Join('\n', matches.Take(FileToolText.MaxFoundPaths)) + (matches.Length > FileToolText.MaxFoundPaths ? "\n[showing first 300]" : string.Empty);
     }
 
+    /// <summary>
+    /// Searches file contents for a regular expression and returns matching lines with their file and line number. Results are capped.
+    /// </summary>
     public string SearchFiles(string pattern, string? path, string? fileGlob, bool? ignoreCase)
     {
         Regex expression;
@@ -178,6 +198,9 @@ internal sealed partial class WorkerWorkspaceSession
         return result.Count == 0 ? $"No matches for /{pattern}/ in worker workspace {Machine}." : string.Join('\n', result) + (result.Count >= FileToolText.MaxSearchMatches ? "\n[stopped at 100 matches]" : string.Empty);
     }
 
+    /// <summary>
+    /// Moves or renames a file or folder on the worker. An existing destination is replaced only when overwrite is true.
+    /// </summary>
     public string MoveFile(string source, string destination, bool? overwrite)
     {
         if (FrozenRefusal(covering: true, source, destination) is { } frozenRefusal) return frozenRefusal;
@@ -193,6 +216,9 @@ internal sealed partial class WorkerWorkspaceSession
         }
     }
 
+    /// <summary>
+    /// Deletes a file on the worker, or an empty folder. A folder that still has contents is refused.
+    /// </summary>
     public string DeleteFile(string path)
     {
         if (FrozenRefusal(covering: true, path) is { } frozenRefusal) return frozenRefusal;
@@ -210,6 +236,9 @@ internal sealed partial class WorkerWorkspaceSession
         }
     }
 
+    /// <summary>
+    /// Lists the project folder on the worker as an indented tree to the given depth, skipping build and dependency folders. The list stops at 350 lines.
+    /// </summary>
     public string ProjectOverview(string path, int? depth)
     {
         string root = ResolveRemotePath(path); Audit("project_overview");

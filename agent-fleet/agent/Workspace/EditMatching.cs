@@ -12,8 +12,17 @@ namespace AgentFleet;
 /// </summary>
 internal static class EditMatching
 {
+    /// <summary>
+    /// The note added to an edit's reply when the lenient rule was needed, so the model knows the match was not exact.
+    /// </summary>
     public const string LenientNote = "matched after ignoring trailing whitespace";
+    /// <summary>
+    /// How many lines of the closest text an edit-miss reply shows.
+    /// </summary>
     public const int ClosestLines = 10;
+    /// <summary>
+    /// How many lines of the closest region are remembered for the loop guard.
+    /// </summary>
     public const int GuardRegionLines = 40;
     private const int MaxShownLength = 120;
 

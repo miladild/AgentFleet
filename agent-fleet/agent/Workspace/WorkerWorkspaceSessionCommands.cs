@@ -5,9 +5,14 @@ using Renci.SshNet.Common;
 
 namespace AgentFleet;
 
-// Connecting to the worker, checking the account, and running commands and scratch checks there.
+/// <summary>
+/// Connecting to the worker, checking the account, and running commands and scratch checks there.
+/// </summary>
 internal sealed partial class WorkerWorkspaceSession
 {
+    /// <summary>
+    /// Opens the SFTP and SSH connections to the worker, pinned to its configured host key, and checks that the account is not an administrator.
+    /// </summary>
     internal void Connect()
     {
         if (string.IsNullOrWhiteSpace(_config.HostKey) || !_config.HostKey.StartsWith("SHA256:", StringComparison.Ordinal))
@@ -33,6 +38,9 @@ internal sealed partial class WorkerWorkspaceSession
         ValidateWorkerAccount();
     }
 
+    /// <summary>
+    /// Closes both connections and connects again, with the same checks as the first connect.
+    /// </summary>
     public Task ReconnectAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -74,11 +82,17 @@ internal sealed partial class WorkerWorkspaceSession
 
     private static bool IsWindowsPlatform(string platform) => string.Equals(platform, "windows", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Makes this session the worker scope until the returned value is disposed.
+    /// </summary>
     public IDisposable Enter() => WorkerWorkspaceContext.Push(this);
 
     // The newest part of what a killed command printed is kept: a failing assertion is printed last, before the process hangs.
     private const int MaxPartialOutputCharacters = 20_000;
 
+    /// <summary>
+    /// Joins what a killed command printed to stdout and stderr, keeping only the newest characters. Returns null when nothing was printed.
+    /// </summary>
     internal static string? PartialOutputText(string? stdout, string? stderr)
     {
         var text = new StringBuilder();
@@ -109,6 +123,9 @@ internal sealed partial class WorkerWorkspaceSession
         }
     }
 
+    /// <summary>
+    /// Tells whether the worker answers a short command within ten seconds. Any failure counts as no answer.
+    /// </summary>
     public async Task<bool> AnswersAsync(CancellationToken cancellationToken)
     {
         try
@@ -121,6 +138,9 @@ internal sealed partial class WorkerWorkspaceSession
         catch { return false; }
     }
 
+    /// <summary>
+    /// Runs a shell command in a folder of the worker, with the configured timeout, and returns its exit code and output.
+    /// </summary>
     public async Task<string> RunCommandAsync(string command, string? workingDirectory, CancellationToken cancellationToken, string auditTool = "run_command")
     {
         string directory = ResolveRemotePath(workingDirectory);
@@ -134,6 +154,9 @@ internal sealed partial class WorkerWorkspaceSession
         return CommandOutputText(remote);
     }
 
+    /// <summary>
+    /// Runs a check command in a throwaway copy of the worker's project, with the given file contents laid over it. The copy is deleted afterwards, so the project itself is left as it was.
+    /// </summary>
     internal async Task<FailFirstCheckResult> RunScratchCheckAsync(
         IReadOnlyDictionary<string, byte[]?> overlay, string command, CancellationToken cancellationToken)
     {
@@ -200,7 +223,9 @@ internal sealed partial class WorkerWorkspaceSession
         return output;
     }
 
-    // The scratch folder is a sibling of the plan folder, never inside it or equal to it, so a delete can only name the scratch folder.
+    /// <summary>
+    /// The scratch folder is a sibling of the plan folder, never inside it or equal to it, so a delete can only name the scratch folder.
+    /// </summary>
     internal static string ScratchPath(string remoteRoot)
     {
         string root = remoteRoot.TrimEnd('/', '\\');
@@ -208,6 +233,9 @@ internal sealed partial class WorkerWorkspaceSession
         return root + "-scratch";
     }
 
+    /// <summary>
+    /// Builds the command that replaces the scratch folder with a fresh copy of the plan folder, for a Linux or a Windows worker.
+    /// </summary>
     internal static string BuildScratchCopyCommand(string platform, string remoteRoot, string scratch)
     {
         if (platform != "windows")
@@ -219,6 +247,9 @@ internal sealed partial class WorkerWorkspaceSession
             "if ($LASTEXITCODE -gt 7) { exit $LASTEXITCODE }; exit 0";
     }
 
+    /// <summary>
+    /// Builds the command that deletes the scratch folder on a Linux or a Windows worker.
+    /// </summary>
     internal static string BuildScratchDeleteCommand(string platform, string scratch) =>
         platform == "windows"
             ? $"Remove-Item -LiteralPath {PowerShellLiteral(WindowsPath(scratch))} -Recurse -Force -ErrorAction SilentlyContinue"
@@ -234,9 +265,15 @@ internal sealed partial class WorkerWorkspaceSession
         if (command.ExitStatus != 0) throw new IOException("Could not prepare the worker scratch copy.");
     }
 
+    /// <summary>
+    /// Runs a git command in a repository folder on the worker, through the same path as run_command.
+    /// </summary>
     public Task<string> RunGitCommandAsync(string repositoryPath, string arguments, CancellationToken cancellationToken) =>
         RunCommandAsync("git " + arguments, repositoryPath, cancellationToken, "run_git_command");
 
+    /// <summary>
+    /// Closes the connections and the gate. Calling it again does nothing.
+    /// </summary>
     public void Dispose()
     {
         if (_disposed) return;

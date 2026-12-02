@@ -3,7 +3,9 @@ using System.Text.RegularExpressions;
 
 namespace AgentFleet;
 
-// Resolving paths on the worker, listing and transferring its files, and the small path and text helpers.
+/// <summary>
+/// Resolving paths on the worker, listing and transferring its files, and the small path and text helpers.
+/// </summary>
 internal sealed partial class WorkerWorkspaceSession
 {
     private string ResolveRemotePath(string? path)
@@ -197,6 +199,9 @@ internal sealed partial class WorkerWorkspaceSession
             !normalized.Split('/').Any(part => part is "" or "." or "..");
     }
 
+    /// <summary>
+    /// Tells whether a project-relative path is a file the sync and the tools may touch: not in a skipped or private folder, and not a private or secret file.
+    /// </summary>
     internal static bool IsAllowedProjectFile(string relative) => AllowedRelative(relative);
 
     private static string HashFile(string path)
@@ -220,6 +225,9 @@ internal sealed partial class WorkerWorkspaceSession
         return value.Replace('/', '\\');
     }
 
+    /// <summary>
+    /// Builds the command that runs a shell command in a folder on a Windows worker. A command that chains steps with &amp;&amp; or || goes through cmd.exe, the rest through PowerShell.
+    /// </summary>
     internal static string BuildWindowsCommand(string directory, string command)
     {
         if (!command.Contains("&&", StringComparison.Ordinal) && !command.Contains("||", StringComparison.Ordinal))

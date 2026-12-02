@@ -3,6 +3,9 @@ using System.Net.Sockets;
 
 namespace AgentFleet;
 
+/// <summary>
+/// Decides which hosts and addresses a web_fetch call may reach: public internet addresses, plus any host the allow lists name.
+/// </summary>
 internal static class WebFetchPolicy
 {
     private static readonly string[] LocalSuffixes = [".local", ".lan", ".internal", ".localhost"];
@@ -15,6 +18,9 @@ internal static class WebFetchPolicy
     public static IReadOnlyList<string> NormalizeAllowedHosts(IReadOnlyList<string>? hosts) =>
         WebFetchHosts.NormalizeAllowedHosts(hosts);
 
+    /// <summary>
+    /// Tells whether a host is on the allow list. An empty list allows every host, and an entry starting with *. matches the subdomains of that domain.
+    /// </summary>
     public static bool IsAllowedHost(string host, IReadOnlyList<string> allowedHosts)
     {
         string canonical = WebFetchHosts.CanonicalHost(host);
@@ -27,9 +33,15 @@ internal static class WebFetchPolicy
         });
     }
 
+    /// <summary>
+    /// Tells whether a host is named on the list of internal hosts that web_fetch may reach.
+    /// </summary>
     public static bool IsAllowedInternalHost(string host, IReadOnlyList<string> allowedHosts) =>
         allowedHosts.Any(allowed => string.Equals(WebFetchHosts.CanonicalHost(host), WebFetchHosts.CanonicalHost(allowed), StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>
+    /// Returns the host when the URL names a fleet node or a local-only name, which must be refused; otherwise returns null.
+    /// </summary>
     public static string? Problem(Uri uri, FleetConfig config)
     {
         string host = WebFetchHosts.CanonicalHost(uri.IdnHost);
@@ -54,6 +66,9 @@ internal static class WebFetchPolicy
         return null;
     }
 
+    /// <summary>
+    /// Tells whether a resolved address must not be fetched: a fleet node, an unspecified, multicast or broadcast address, or a private address the allow lists do not name. An IPv6 address that embeds an IPv4 address is judged by the IPv4 address too.
+    /// </summary>
     public static bool IsBlockedAddress(IPAddress address, Uri uri, FleetConfig config, IReadOnlySet<string> fleetNodeAddresses)
     {
         if (IsBlockedTarget(address, address, uri, config, fleetNodeAddresses))
@@ -85,9 +100,9 @@ internal static class WebFetchPolicy
                !IsAllowedInternalHost(target.ToString(), config.WebFetchAllowedInternalHosts);
     }
 
-    // A fleet node configured by host name is blocked by the addresses that name resolves to, so an alias
-    // for the node cannot be fetched. A lookup that fails is ignored, so an unresolvable node name never
-    // blocks an ordinary page; the cancellation token bounds how long the lookups can take.
+    /// <summary>
+    /// A fleet node configured by host name is blocked by the addresses that name resolves to, so an alias for the node cannot be fetched. A lookup that fails is ignored, so an unresolvable node name never blocks an ordinary page; the cancellation token bounds how long the lookups can take.
+    /// </summary>
     public static async Task<IReadOnlySet<string>> FleetNodeAddressesAsync(
         FleetConfig config,
         Func<string, CancellationToken, Task<IPAddress[]>> resolve,
@@ -117,11 +132,17 @@ internal static class WebFetchPolicy
         return addresses;
     }
 
+    /// <summary>
+    /// Turns a host name or an IP literal into its addresses. A literal is returned as it is, without a DNS lookup.
+    /// </summary>
     public static Task<IPAddress[]> ResolveAsync(string host, CancellationToken cancellationToken) =>
         IPAddress.TryParse(host.Trim('[', ']'), out IPAddress? literal)
             ? Task.FromResult(new[] { literal })
             : Dns.GetHostAddressesAsync(host, cancellationToken);
 
+    /// <summary>
+    /// Builds the HTTP handler that connects only to the addresses already checked, follows no redirects itself and never uses a proxy.
+    /// </summary>
     public static SocketsHttpHandler CreateHandler(Uri uri, IReadOnlyList<IPAddress> checkedAddresses) => new()
     {
         AllowAutoRedirect = false,
@@ -137,6 +158,9 @@ internal static class WebFetchPolicy
         }
     };
 
+    /// <summary>
+    /// Connects to the checked addresses in order and returns the first connection that succeeds; throws when none do.
+    /// </summary>
     internal static async ValueTask<Stream> ConnectToCheckedAddressesAsync(
         DnsEndPoint endpoint,
         IReadOnlyList<IPAddress> checkedAddresses,

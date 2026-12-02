@@ -2,8 +2,14 @@ using System.Text.RegularExpressions;
 
 namespace AgentFleet;
 
+/// <summary>
+/// Path rules for the worker tools: which folders to check for links, and how a path given to a tool becomes one relative to the project.
+/// </summary>
 internal static class WorkerWorkspacePath
 {
+    /// <summary>
+    /// Lists the path from the root down to the given path, one step at a time, so each folder on the way can be checked for links. A Windows drive root is not checked; the list starts below it.
+    /// </summary>
     internal static string[] PathsForLinkCheck(string path, string platform)
     {
         if (!path.StartsWith("/", StringComparison.Ordinal))
@@ -31,6 +37,9 @@ internal static class WorkerWorkspacePath
         return paths.ToArray();
     }
 
+    /// <summary>
+    /// Converts a path given to a worker tool into a path relative to the project, under either the hub folder or the worker's staged folder. Throws when the path is absolute and outside both, or when its '..' parts climb out of the project.
+    /// </summary>
     public static string RelativeToProject(string path, string hubRoot, string? remoteRoot = null)
     {
         string normalized = NormalizePath(path);

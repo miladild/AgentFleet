@@ -18,19 +18,28 @@ internal sealed class WorkerWorkspaceManager(FleetOptions fleet, ILogger logger,
     private readonly string? _syncRecordDirectory = syncRecordDirectory;
     private readonly object _syncRecordLock = new();
 
-    // The test files every accepted tests step of the plan froze, in the order the steps were accepted.
+    /// <summary>
+    /// The test files that every accepted tests step of the plan froze, in the order the steps were accepted.
+    /// </summary>
     internal static IReadOnlyList<PlanFrozenTestFile> FrozenFilesOf(PlanRecord plan) =>
         (plan.FrozenTests ?? []).SelectMany(set => set.Files).ToArray();
 
-    // A coding worker that can hold a step's workspace: not the hub, not a vision machine, and with a workspace configured.
+    /// <summary>
+    /// A coding worker that can hold a step's workspace: not the hub, not a vision machine, and with a workspace configured.
+    /// </summary>
     internal static bool IsWorkspaceWorker(FleetNodeDefinition node, string tier) =>
         !node.Vision && !string.Equals(node.Name, "hub", StringComparison.OrdinalIgnoreCase) &&
         node.Workspace is not null && string.Equals(node.Tier, tier, StringComparison.OrdinalIgnoreCase);
 
-    // A tier with no such worker borrows the nearest tier's worker for its files and checks; its own model still does the work.
+    /// <summary>
+    /// A tier with no such worker borrows the nearest tier's worker for its files and checks; its own model still does the work.
+    /// </summary>
     internal static bool HasOwnWorkspaceWorker(IEnumerable<FleetNodeDefinition> nodes, string tier) =>
         nodes.Any(node => IsWorkspaceWorker(node, tier));
 
+    /// <summary>
+    /// Stages the plan's project on the chosen worker and returns a session that works inside it. Throws when the machine is not a configured coding worker or has no workspace.
+    /// </summary>
     public async Task<IWorkerWorkspaceSession> StageAsync(PlanRecord plan, PlanStep step, string machine, CancellationToken cancellationToken)
     {
         FleetNodeDefinition node = fleet.Nodes.FirstOrDefault(candidate =>
@@ -66,8 +75,9 @@ internal sealed class WorkerWorkspaceManager(FleetOptions fleet, ILogger logger,
         }
     }
 
-    // Remembers what a worker's copy held after a sync, in memory and, when a folder is configured, on disk. A write failure is
-    // logged and ignored: the in-memory record still works for this run.
+    /// <summary>
+    /// Remembers what a worker's copy held after a sync, in memory and, when a folder is configured, on disk. A write failure is logged and ignored: the in-memory record still works for this run.
+    /// </summary>
     internal void RecordSynced(string planId, string machine, IReadOnlyDictionary<string, string> hashes)
     {
         _lastSynced[$"{planId}|{machine}"] = hashes;
@@ -87,7 +97,9 @@ internal sealed class WorkerWorkspaceManager(FleetOptions fleet, ILogger logger,
         }
     }
 
-    // The record of a worker's last sync: in memory if this run made it, otherwise read back from its file after a restart.
+    /// <summary>
+    /// The record of a worker's last sync: in memory if this run made it, otherwise read back from its file after a restart.
+    /// </summary>
     internal IReadOnlyDictionary<string, string>? LastSynced(string planId, string machine)
     {
         string key = $"{planId}|{machine}";
@@ -117,8 +129,9 @@ internal sealed class WorkerWorkspaceManager(FleetOptions fleet, ILogger logger,
         }
     }
 
-    // One file per plan and machine. A machine name that is not a plain file name is made one, and a short hash of the original
-    // name keeps two names that would otherwise look alike apart. The extension is neither .json nor .lease, so the plan store never lists it.
+    /// <summary>
+    /// One file per plan and machine. A machine name that is not a plain file name is made one, and a short hash of the original name keeps two names that would otherwise look alike apart. The extension is neither .json nor .lease, so the plan store never lists it.
+    /// </summary>
     internal static string SyncRecordFileName(string planId, string machine)
     {
         string safe = Regex.Replace(machine, "[^A-Za-z0-9_-]", "_");
@@ -127,6 +140,9 @@ internal sealed class WorkerWorkspaceManager(FleetOptions fleet, ILogger logger,
         return $"{planId}.{safe}.synced";
     }
 
+    /// <summary>
+    /// Reopens a worker's session for an interrupted attempt and checks its files against the saved baseline. The session is returned only when the check finds it safe to continue.
+    /// </summary>
     public async Task<WorkerWorkspaceResume> ResumeInterruptedAsync(
         PlanRecord plan,
         PlanStep step,
@@ -165,6 +181,9 @@ internal sealed class WorkerWorkspaceManager(FleetOptions fleet, ILogger logger,
         }
     }
 
+    /// <summary>
+    /// Runs a check command on a scratch copy of the worker's project, using the step's own file contents for the files it changed.
+    /// </summary>
     public Task<FailFirstCheckResult> RunScratchCheckAsync(ScratchCheckTarget target, IWorkerWorkspaceSession workspace,
         IReadOnlyDictionary<string, byte[]?> overlay, string command, CancellationToken cancellationToken) =>
         workspace is WorkerWorkspaceSession session
