@@ -9,12 +9,12 @@
     <InternalsVisibleTo Include="AgentFleet.Tests" />
   </ItemGroup>
 
-  <!-- Documentation audit: dotnet build -p:DocAudit=true reports missing XML doc comments only. -->
-  <PropertyGroup Condition="'$(DocAudit)' == 'true'">
+  <!-- Every internal and public type and member needs a doc comment: the documentation rules below fail the build when one is missing. -->
+  <PropertyGroup>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
 
-  <ItemGroup Condition="'$(DocAudit)' == 'true'">
+  <ItemGroup>
     <PackageReference Include="StyleCop.Analyzers" Version="1.2.0-beta.556" PrivateAssets="all" />
     <GlobalAnalyzerConfigFiles Include="doc-audit.globalconfig" />
   </ItemGroup>
