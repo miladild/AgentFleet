@@ -16,11 +16,8 @@ internal sealed partial class WorkerWorkspaceSession
             if (!RemoteFileExists(remote)) return $"Error: file not found in worker workspace: {path}";
             string content = await ReadRemoteFileAsync(remote, cancellationToken);
             if (startLine is null && endLine is null) return Truncate(content);
-            string[] lines = content.Split('\n');
-            int first = Math.Max(startLine ?? 1, 1), last = Math.Min(endLine ?? lines.Length, lines.Length);
-            if (first > lines.Length) return $"Error: startLine {first} is past the end of the file ({lines.Length} lines).";
-            if (last < first) return $"Error: endLine {last} is before startLine {first}.";
-            return Truncate($"[lines {first}-{last} of {lines.Length}]\n" + string.Join("\n", lines[(first - 1)..last]).TrimEnd('\r'));
+            if (!FileToolText.TrySliceLines(content, startLine, endLine, out string shown)) return shown;
+            return Truncate(shown);
         }
         finally { _gate.Release(); }
     }
@@ -136,9 +133,9 @@ internal sealed partial class WorkerWorkspaceSession
         {
             if (!_sftp!.Exists(remoteRoot) || !_sftp.GetAttributes(remoteRoot).IsDirectory) return $"Error: directory not found in worker workspace: {path}";
             matches = EnumerateRemoteFiles(remoteRoot).Select(file => RelativeRemote(remoteRoot, file))
-                .Where(relative => matcher.IsMatch(fullPath ? relative : BaseName(relative))).Take(301).ToArray();
+                .Where(relative => matcher.IsMatch(fullPath ? relative : BaseName(relative))).Take(FileToolText.MaxFoundPaths + 1).ToArray();
         }
-        return matches.Length == 0 ? $"No files matching \"{pattern}\" in worker workspace {Machine}." : string.Join('\n', matches.Take(300)) + (matches.Length > 300 ? "\n[showing first 300]" : string.Empty);
+        return matches.Length == 0 ? $"No files matching \"{pattern}\" in worker workspace {Machine}." : string.Join('\n', matches.Take(FileToolText.MaxFoundPaths)) + (matches.Length > FileToolText.MaxFoundPaths ? "\n[showing first 300]" : string.Empty);
     }
 
     public string SearchFiles(string pattern, string? path, string? fileGlob, bool? ignoreCase)
@@ -160,7 +157,7 @@ internal sealed partial class WorkerWorkspaceSession
                 try
                 {
                     var attributes = _sftp.GetAttributes(file);
-                    if (attributes.Size > 2 * 1024 * 1024) continue;
+                    if (attributes.Size > FileToolText.MaxSearchFileBytes) continue;
                     using var stream = _sftp.OpenRead(file);
                     using var reader = new StreamReader(stream, detectEncodingFromByteOrderMarks: true);
                     int lineNumber = 0;
@@ -170,15 +167,15 @@ internal sealed partial class WorkerWorkspaceSession
                         if (line.Contains('\0')) break;
                         if (!expression.IsMatch(line)) continue;
                         result.Add($"{RelativeRemote(remoteRoot, file)}:{lineNumber}: {line.Trim()}");
-                        if (result.Count >= 100) break;
+                        if (result.Count >= FileToolText.MaxSearchMatches) break;
                     }
                 }
                 catch (RegexMatchTimeoutException) { return "Error: the pattern took too long to match."; }
                 catch (Exception exception) when (exception is IOException or SftpException) { }
-                if (result.Count >= 100) break;
+                if (result.Count >= FileToolText.MaxSearchMatches) break;
             }
         }
-        return result.Count == 0 ? $"No matches for /{pattern}/ in worker workspace {Machine}." : string.Join('\n', result) + (result.Count >= 100 ? "\n[stopped at 100 matches]" : string.Empty);
+        return result.Count == 0 ? $"No matches for /{pattern}/ in worker workspace {Machine}." : string.Join('\n', result) + (result.Count >= FileToolText.MaxSearchMatches ? "\n[stopped at 100 matches]" : string.Empty);
     }
 
     public string MoveFile(string source, string destination, bool? overwrite)

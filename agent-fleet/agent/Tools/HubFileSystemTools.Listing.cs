@@ -68,7 +68,7 @@ internal static partial class HubFileSystemTools
         try
         {
             var info = new FileInfo(file);
-            if (info.Length > MaxSearchFileBytes)
+            if (info.Length > FileToolText.MaxSearchFileBytes)
             {
                 return false;
             }

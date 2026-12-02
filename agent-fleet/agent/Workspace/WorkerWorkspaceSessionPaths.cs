@@ -232,7 +232,7 @@ internal sealed partial class WorkerWorkspaceSession
         return $"cmd.exe /d /s /c '{cmdCommand.Replace("'", "''", StringComparison.Ordinal)}'";
     }
 
-    private static string Truncate(string value) => TextClip.Cut(value, 50_000, "\n[truncated at 50000 characters]");
+    private static string Truncate(string value) => TextClip.Cut(value, FileToolText.MaxReadCharacters, "\n[truncated at 50000 characters]");
 
     private static string NormalizeLines(string value) => value.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
 

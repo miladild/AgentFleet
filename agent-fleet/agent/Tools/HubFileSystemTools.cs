@@ -8,11 +8,7 @@ namespace AgentFleet;
 /// </summary>
 internal static partial class HubFileSystemTools
 {
-    private const int MaxReadCharacters = 50_000;
-    private const int MaxSearchMatches = 100;
-    private const int MaxFoundPaths = 300;
     private const int MaxSearchLineLength = 240;
-    private const long MaxSearchFileBytes = 2 * 1024 * 1024;
 
     // Directories nobody wants search results from: dependency and build output.
     private static readonly HashSet<string> SkippedDirectories = new(StringComparer.OrdinalIgnoreCase)
@@ -46,22 +42,12 @@ internal static partial class HubFileSystemTools
 
         if (startLine is not null || endLine is not null)
         {
-            string[] lines = content.Split('\n');
-            int first = Math.Max(startLine ?? 1, 1);
-            int last = Math.Min(endLine ?? lines.Length, lines.Length);
-            if (first > lines.Length)
+            if (!FileToolText.TrySliceLines(content, startLine, endLine, out string shown))
             {
-                return $"Error: startLine {first} is past the end of the file ({lines.Length} lines).";
+                return shown;
             }
 
-            if (last < first)
-            {
-                return $"Error: endLine {last} is before startLine {first}.";
-            }
-
-            string slice = string.Join("\n", lines[(first - 1)..last]).TrimEnd('\r');
-            string header = $"[lines {first}-{last} of {lines.Length}]\n";
-            return Truncate(header + slice, resolved, content.Length);
+            return Truncate(shown, resolved, content.Length);
         }
 
         return Truncate(content, resolved, content.Length);
@@ -101,13 +87,13 @@ internal static partial class HubFileSystemTools
 
     private static string Truncate(string content, string resolved, int totalCharacters)
     {
-        if (content.Length <= MaxReadCharacters)
+        if (content.Length <= FileToolText.MaxReadCharacters)
         {
             return content;
         }
 
-        return content[..MaxReadCharacters] +
-            $"\n\n[truncated: {resolved} is {totalCharacters} characters, showing the first {MaxReadCharacters}. " +
+        return content[..FileToolText.MaxReadCharacters] +
+            $"\n\n[truncated: {resolved} is {totalCharacters} characters, showing the first {FileToolText.MaxReadCharacters}. " +
             "Use startLine and endLine to read the rest.]";
     }
 }

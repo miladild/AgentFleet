@@ -28,10 +28,10 @@ internal static partial class HubFileSystemTools
 
         found.Sort(StringComparer.OrdinalIgnoreCase);
         string result = string.Join("\n", found);
-        return truncated ? result + $"\n\n[showing the first {MaxFoundPaths} matches - narrow the pattern or path]" : result;
+        return truncated ? result + $"\n\n[showing the first {FileToolText.MaxFoundPaths} matches - narrow the pattern or path]" : result;
     }
 
-    // The paths, relative to root, of the files the glob matches, up to MaxFoundPaths. Sets truncated when there were more.
+    // The paths, relative to root, of the files the glob matches, up to FileToolText.MaxFoundPaths. Sets truncated when there were more.
     private static List<string> CollectMatchingFiles(string root, string pattern, out bool truncated)
     {
         Regex matcher = GlobToRegex(pattern);
@@ -47,7 +47,7 @@ internal static partial class HubFileSystemTools
                 continue;
             }
 
-            if (found.Count >= MaxFoundPaths)
+            if (found.Count >= FileToolText.MaxFoundPaths)
             {
                 truncated = true;
                 break;
@@ -184,7 +184,7 @@ internal static partial class HubFileSystemTools
                 continue;
             }
 
-            if (run.Matches.Count >= MaxSearchMatches)
+            if (run.Matches.Count >= FileToolText.MaxSearchMatches)
             {
                 truncated = true;
                 break;
@@ -234,7 +234,7 @@ internal static partial class HubFileSystemTools
         string header = $"{run.Matches.Count} match(es) in {filesWithMatches} file(s) under {run.DisplayRoot}:\n";
         string body = string.Join("\n", run.Matches);
         return truncated
-            ? header + body + $"\n\n[stopped at {MaxSearchMatches} matches - narrow the pattern, path or fileGlob]"
+            ? header + body + $"\n\n[stopped at {FileToolText.MaxSearchMatches} matches - narrow the pattern, path or fileGlob]"
             : header + body;
     }
 }
