@@ -19,6 +19,10 @@ export function RequirementsSection({ requirements }: { requirements: PlanRequir
   );
 }
 
+/**
+ * A titled bullet list for a plan section such as assumptions or risks.
+ * Renders nothing when the list is empty.
+ */
 export function Section({ title, items }: { title: string; items: string[] }) {
   if (items.length === 0) return null;
   return (

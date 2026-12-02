@@ -44,4 +44,5 @@ export function useFitSave({ nodeName, model, version, latest, onContextSaved, o
   return { saveError, saveConflict, saving, saveRecommendation, reload: onReload };
 }
 
+/** What useFitSave returns: the save state, the save action and a reload action. */
 export type FitSave = ReturnType<typeof useFitSave>;

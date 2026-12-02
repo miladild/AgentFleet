@@ -1,3 +1,7 @@
+/**
+ * One measured context size for a machine: how much of the model sat on the graphics card,
+ * the speed, and whether the run fitted.
+ */
 export type FitSizeResult = {
   context: number;
   status: string;
@@ -15,6 +19,7 @@ type FitRecommendation = {
   reason: string;
 };
 
+/** The latest fit measurement for one machine and model, with its per-size results and the size the backend recommends. */
 export type FitLatestResult = {
   node: string;
   model: string;
@@ -33,6 +38,7 @@ type SetupFitSummary = {
   replacesStaticReason: boolean;
 };
 
+/** Formats a context length in tokens as whole thousands of 1024 tokens, such as 16K for 16384. */
 export function formatFitSize(context: number): string {
   return `${Math.round(context / 1024)}K`;
 }
@@ -57,6 +63,7 @@ function sizeIsFullyOnCard(point: FitSizeResult | undefined, result: FitLatestRe
   return point?.gpuShare == null || point.gpuShare >= fullCardShare(result);
 }
 
+/** The one-line fit summary for a machine and model, or a note that no measurement exists or no size can be suggested. */
 export function formatFitLine(result: FitLatestResult | null): string {
   if (!result) return "Fit not measured yet.";
 
@@ -81,6 +88,7 @@ export function formatFitLine(result: FitLatestResult | null): string {
   return `Fit ${size} ${fit}${share}${speed} (measured ${measuredDate(result.measuredAtUtc)}).`;
 }
 
+/** The sentence saying why a fit measurement is out of date, or null when the measurement is current. */
 export function fitStaleReason(result: FitLatestResult | null): string | null {
   if (!result?.stale) return null;
   const reason = result.staleReason?.toLowerCase() ?? "";
@@ -89,6 +97,10 @@ export function fitStaleReason(result: FitLatestResult | null): string | null {
   return "This measurement is out of date.";
 }
 
+/**
+ * The status text for one size row: measured, did not fit, could not measure, still measuring, or not yet measured.
+ * The current flag says whether this size is the one being measured right now.
+ */
 export function fitResultStatus(result: FitSizeResult | undefined, current: boolean): string {
   if (result?.status === "ok") {
     const share = result.gpuShare == null ? "" : `, ${Math.round(result.gpuShare * 100)}% card share`;
@@ -101,16 +113,23 @@ export function fitResultStatus(result: FitSizeResult | undefined, current: bool
   return "· Not measured yet";
 }
 
-// The machine is confirmed in the request only after the confirmation box was answered with Measure now.
+/**
+ * Builds the body that starts a fit measurement.
+ * The hub machine is sent as confirmed only after the user answered the confirmation box with Measure now.
+ */
 export function fitStartBody(nodeName: string, confirmed: boolean): { node: string; confirmHub?: true } {
   return confirmed ? { node: nodeName, confirmHub: true } : { node: nodeName };
 }
 
-// A refused start for a machine on this computer asks for confirmation instead of showing its reason as an error.
+/** Tells whether a refused fit start asks for confirmation of a machine on this computer, so the view shows the confirmation box instead of an error. */
 export function fitStartNeedsConfirmation(refusal: { needsConfirmation?: unknown }): boolean {
   return refusal.needsConfirmation === true;
 }
 
+/**
+ * The line the setup view shows for a model measured on this computer, or null when the result is for another model or missing.
+ * It also says whether that line replaces the static reason text.
+ */
 export function formatSetupFitSummary(model: string, result: FitLatestResult | null): SetupFitSummary | null {
   if (!result || taggedModel(result.model) !== taggedModel(model)) return null;
   if (result.stale) {

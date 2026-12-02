@@ -1,6 +1,10 @@
 import type { Dispatch, SetStateAction } from "react";
 import type { Plan } from "./planModel";
 
+/**
+ * The approve, export, stop and reject controls of a plan card.
+ * Each control shows only in the plan states where its action applies.
+ */
 export function PlanActionButtons({
   plan,
   canApprove,

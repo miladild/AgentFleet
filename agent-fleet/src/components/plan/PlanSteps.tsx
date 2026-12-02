@@ -2,6 +2,7 @@ import { planEvidenceClass, planEvidenceLabel } from "./planEvidence";
 import { needsOtherThanChain, waitingOn, type Plan } from "./planModel";
 import { STEP_ICON } from "./planPresentation";
 
+/** The numbered list of a plan's steps, with each step's status, evidence, retry, dependency and check details. */
 export function PlanSteps({ plan, done }: { plan: Plan; done: number }) {
   return (
     <div>

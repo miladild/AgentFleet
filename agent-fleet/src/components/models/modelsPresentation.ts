@@ -17,6 +17,7 @@ type BenchModelGroup = {
   lastRunUtc: string;
 };
 
+/** One earlier import of bench results: when it happened, its optional label, and how many rows it held. */
 export type BenchImport = {
   importId: string;
   label: string | null;
@@ -24,12 +25,14 @@ export type BenchImport = {
   rows: number;
 };
 
+/** Bench results as the Models tab shows them: the model groups, the import history, and the day window they cover when the backend gives one. */
 export type BenchModels = {
   days: number | null;
   groups: BenchModelGroup[];
   imports: BenchImport[];
 };
 
+/** What the backend reports after a bench results import: runs added, runs already stored, lines skipped, and the models named. */
 export type BenchImportResult = {
   imported: number;
   duplicates: number;
@@ -78,10 +81,12 @@ const utcDateTime = new Intl.DateTimeFormat("en-NZ", {
   timeZone: "UTC",
 });
 
+/** Joins a count and a noun with the matching plural ending, such as 1 run or 2 runs. */
 export function pluralize(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? "" : "s"}`;
 }
 
+/** Formats an ISO timestamp as a short date and time in UTC, or says the date is unavailable when it cannot be read. */
 export function formatUtcDateTime(value: string): string {
   const date = new Date(value);
   return Number.isNaN(date.valueOf()) ? "date unavailable" : `${utcDateTime.format(date)} UTC`;
@@ -92,6 +97,7 @@ function isTooFew(group: Pick<BenchModelGroup, "runs" | "tooFew">): boolean {
   return group.tooFew || group.runs < MINIMUM_RUNS_TO_JUDGE;
 }
 
+/** Turns one model group into the text cells of a table row, with a tag for groups too small to judge. */
 export function groupRowText(group: BenchModelGroup): GroupRowText {
   return {
     machine: group.node,
@@ -108,7 +114,10 @@ export function groupRowText(group: BenchModelGroup): GroupRowText {
   };
 }
 
-// The sentence printed after an import. Duplicates are runs the fleet already kept; skipped lines could not be read.
+/**
+ * The sentence shown after an import.
+ * Runs that were already stored and lines that could not be read are reported separately, so the user knows why they were not added.
+ */
 export function importSummary(result: BenchImportResult): string {
   const sentences = [`Imported ${pluralize(result.imported, "run")}.`];
   if (result.duplicates > 0) {

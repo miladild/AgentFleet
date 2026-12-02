@@ -1,3 +1,4 @@
+/** The label and badge classes for each plan status. */
 export const STATUS_LABEL: Record<string, { text: string; className: string }> = {
   "awaiting-approval": { text: "Waiting for your approval", className: "bg-amber-500/15 text-amber-300 border-amber-500/40" },
   approved: { text: "Approved", className: "bg-sky-500/15 text-sky-300 border-sky-500/40" },
@@ -7,6 +8,7 @@ export const STATUS_LABEL: Record<string, { text: string; className: string }> =
   rejected: { text: "Rejected", className: "bg-neutral-700/40 text-neutral-400 border-neutral-600" },
 };
 
+/** The glyph and text colour for each step status. */
 export const STEP_ICON: Record<string, { glyph: string; className: string }> = {
   pending: { glyph: "○", className: "text-neutral-500" },
   running: { glyph: "◐", className: "text-sky-400" },
@@ -18,6 +20,10 @@ export const STEP_ICON: Record<string, { glyph: string; className: string }> = {
 /** The statuses of a plan that is still moving (see the wire module). */
 export { LIVE_STATUSES } from "@/wire/plan";
 
+/**
+ * The text colour for each run log event kind.
+ * The run log falls back to a neutral colour for kinds not listed here.
+ */
 export const EVENT_STYLE: Record<string, string> = {
   "parallel-started": "text-violet-300",
   "parallel-fallback": "text-amber-400",

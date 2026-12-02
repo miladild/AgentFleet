@@ -1,6 +1,10 @@
 import type { Dispatch, SetStateAction } from "react";
 import type { Plan } from "./planModel";
 
+/**
+ * The menus for recovery, broken checks, parked steps and second opinion that a plan takes at approval.
+ * They show only while the plan can still be approved.
+ */
 export function PlanChoiceSelects({
   plan,
   canApprove,

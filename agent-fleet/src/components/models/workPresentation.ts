@@ -1,3 +1,4 @@
+/** The work scorecards from the backend: steps each model worked and did on its own, and per-machine counts of rescues, infrastructure problems and skipped steps. */
 export type WorkScorecards = {
   models?: Array<{
     node: string | null;
@@ -15,6 +16,7 @@ export type WorkScorecards = {
 const count = (values: Record<string, number> | undefined) =>
   Object.values(values ?? {}).reduce((total, value) => total + Math.max(0, value), 0);
 
+/** The seven-day work line for a machine and model: steps done on its own, parked steps, hub rescues, infrastructure problems and skipped steps. */
 export function formatWorkLine(
   scorecards: WorkScorecards,
   node: string,
@@ -37,6 +39,7 @@ export function formatWorkLine(
     `Rescued by the hub ${rescued} · infrastructure problems ${infrastructure} · skipped ${skipped}.${truncated}`;
 }
 
+/** The seven-day work line shown in the fit view, which also covers the loading and could-not-load states. */
 export function formatFitWorkLine(
   work: WorkScorecards | null,
   workError: boolean,

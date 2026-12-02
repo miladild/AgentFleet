@@ -1,6 +1,7 @@
 import type { PlanEvidence } from "./planEvidence";
 import type { PlanRequirement } from "./planRequirements";
 
+/** One step of a plan as the plan card shows it: its text, the files it names, its check, its status and its own recovery choices. */
 export type PlanStep = {
   id: number;
   title: string;
@@ -26,6 +27,7 @@ export type PlanStep = {
   attempts: number;
 };
 
+/** One entry of a plan's run log: what happened, when, and the details the run recorded for it. */
 export type PlanRunEvent = {
   atUtc: string;
   stepId: number | null;
@@ -61,6 +63,7 @@ export type PlanRunEvent = {
   detail: string;
 };
 
+/** A plan as the plan card and panel read it from the backend. */
 export type Plan = {
   id: string;
   title: string;
