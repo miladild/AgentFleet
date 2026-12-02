@@ -3,6 +3,7 @@ import { CX, CY, H, RINGS, SLOTS, W, type Target, type TargetKind } from "./plan
 
 const KIND_GLYPH: Record<TargetKind, string> = { file: "▤", folder: "▸", search: "⌕", web: "◍", blocked: "⛔", decision: "◆", tool: "⚙" };
 
+/** The radar-style map of what the model that writes the plan is looking at: the files, folders, searches and pages it has touched, drawn around its own node. */
 export const ScanMap = memo(function ScanMap({
   targets,
   latest,

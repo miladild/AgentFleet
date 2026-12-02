@@ -21,6 +21,7 @@ function showsTries(step: PlanStep, activity: StepActivity | undefined): boolean
   return step.attempts > 1 || (activity?.rung ?? 1) > 1 || (activity?.round ?? 1) > 1 || (failedOrParked && step.attempts > 0);
 }
 
+/** One step card in the pipeline graph, with its number, tier, status, routed model and footer. It is memoised so a card redraws only when its own data changes. */
 export const PipelineStepNode = memo(function PipelineStepNode({
   placed,
   siblings,

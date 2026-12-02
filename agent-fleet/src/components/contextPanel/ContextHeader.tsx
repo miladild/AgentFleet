@@ -1,3 +1,4 @@
+/** The header of the Context panel: the chat or plan being viewed, a back link when viewing a plan, the JSON export when one is available, and a close button. */
 export function ContextHeader({
   viewing,
   threadId,

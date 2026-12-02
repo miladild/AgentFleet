@@ -20,4 +20,5 @@ export function useModelCheck(url: string) {
   return { models, error, checking, check };
 }
 
+/** The value useModelCheck returns, as a named type for the components that show the check. */
 export type ModelCheck = ReturnType<typeof useModelCheck>;

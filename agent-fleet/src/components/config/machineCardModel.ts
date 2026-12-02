@@ -12,6 +12,7 @@ const DOT_CLASSES: Record<StatusTone, string> = {
   unknown: "bg-neutral-600",
 };
 
+/** The Tailwind colour class for a machine's status dot, one per status tone. */
 export function machineDotClass(tone: StatusTone): string {
   return DOT_CLASSES[tone];
 }

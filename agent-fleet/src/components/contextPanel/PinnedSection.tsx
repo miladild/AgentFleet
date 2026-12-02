@@ -45,6 +45,7 @@ function PinForm({ actions }: { actions: ContextActions }) {
   );
 }
 
+/** Shows the decisions and constraints pinned to this chat, with an unpin button for each and a form to pin a new one. */
 export function PinnedSection({ pinned, actions }: { pinned: ContextEvent[]; actions: ContextActions }) {
   return (
     <section>

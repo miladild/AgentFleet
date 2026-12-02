@@ -42,4 +42,5 @@ export function useContextActions({ threadId, load }: ContextActionsOptions) {
   return { text, setText, asConstraint, setAsConstraint, note, pin, unpin, compact };
 }
 
+/** The value useContextActions returns, shared by the pin form and the pinned list. */
 export type ContextActions = ReturnType<typeof useContextActions>;

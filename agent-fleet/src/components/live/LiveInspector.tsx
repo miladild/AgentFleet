@@ -5,6 +5,7 @@ import { type Why } from "./why";
 import { TierMeter,hhmmss } from "./liveHelpers";
 import { sendJson } from "../shared/apiClient";
 
+/** The side panel for the selected step: its status, machine, files, check, last check result, instructions and recent log lines, or the plan's goal when no step is selected. */
 export function Inspector({
   plan,
   step,

@@ -44,6 +44,7 @@ function graphScale(size: { width: number; height: number }, graph: { width: num
     : Math.max(0.5, Math.min(1.15, fitWidth, (size.height - 8) / graph.height));
 }
 
+/** Draws the plan's steps as a graph of stages and edges, scaled to fit the pane and stacked vertically when the pane is narrow. */
 export function Pipeline({
   steps,
   stages,

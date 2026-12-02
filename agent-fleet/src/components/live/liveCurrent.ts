@@ -20,7 +20,7 @@ export function useNewer(plan: LivePlan | null, following: boolean): LiveCurrent
   useEffect(() => {
     if (!watching) setNewer(null);
   }, [watching, contextId, planId, quiet, following]);
-  // The timer restarts when this plan or its conversation changes, and checks at once, as it did before it moved to the hook.
+  // The timer restarts when this plan or its conversation changes, and checks at once so a page that has just changed plans does not wait ten seconds.
   usePolling(
     async (isCurrent) => {
       if (document.hidden) return;

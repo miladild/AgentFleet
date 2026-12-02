@@ -1,6 +1,7 @@
 import { describe, KIND_STYLE, type Artifact, type ContextEvent, type Delivery } from "./contextModel";
 import { formatTime } from "@/components/shared/textFormat";
 
+/** Lists the files that earlier work recorded, each marked missing, changed or same against the hash saved at the time. */
 export function FilesSection({ artifacts }: { artifacts: Artifact[] }) {
   return (
     <section>
@@ -21,6 +22,7 @@ export function FilesSection({ artifacts }: { artifacts: Artifact[] }) {
   );
 }
 
+/** Lists what agents actually received, newest first, with each payload expandable so its exact text can be checked. */
 export function DeliveriesSection({ deliveries }: { deliveries: Delivery[] }) {
   return (
     <section>
@@ -43,6 +45,7 @@ export function DeliveriesSection({ deliveries }: { deliveries: Delivery[] }) {
   );
 }
 
+/** Lists the latest events of the chat's record, newest first, one line each. */
 export function TimelineSection({ recentEvents }: { recentEvents: ContextEvent[] }) {
   return (
     <section>

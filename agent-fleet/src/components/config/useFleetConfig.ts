@@ -28,4 +28,5 @@ export function useFleetConfig() {
   };
 }
 
+/** The value useFleetConfig returns, as a named type for the Config panel components that receive it. */
 export type FleetConfigState = ReturnType<typeof useFleetConfig>;

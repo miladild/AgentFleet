@@ -1,3 +1,4 @@
+/** One event from a chat's record, such as a message, decision, tool call, route, verification or error, with its payload and whether it is pinned. */
 export type ContextEvent = {
   id: number;
   taskId: string | null;
@@ -9,6 +10,7 @@ export type ContextEvent = {
   pinned: boolean;
 };
 
+/** A file that earlier work recorded, with the hash it had then and whether it still matches the file on disk. */
 export type Artifact = {
   id: string;
   path: string;
@@ -33,6 +35,7 @@ type Handoff = {
   };
 };
 
+/** The full context of one chat or plan as the server returns it for the Context panel. */
 export type Inspection = {
   context: { id: string; title: string; eventCount: number; messageCount: number; updatedAtUtc: string };
   recentEvents: ContextEvent[];
@@ -44,13 +47,16 @@ export type Inspection = {
   pinned?: ContextEvent[] | null;
 };
 
+/** One payload sent to an agent, kept so the panel can show exactly what that agent received. */
 export type Delivery = { id: number; node: string | null; atUtc: string; payload: { text?: string; eventIds?: number[]; taskId?: string | null; supplemental?: boolean } };
 
+/** Collapses whitespace and cuts a value to a limit with an ellipsis, so one-line previews stay short. */
 export const short = (text: unknown, limit = 140) => {
   const value = String(text ?? "").replace(/\s+/g, " ").trim();
   return value.length > limit ? `${value.slice(0, limit)}...` : value;
 };
 
+/** Returns the one-line text the timeline shows for an event, chosen by the event's kind. */
 export function describe(e: ContextEvent): string {
   const p = e.payload;
   switch (e.kind) {
@@ -82,6 +88,7 @@ export function describe(e: ContextEvent): string {
   }
 }
 
+/** Text colour classes for the event kinds the timeline highlights; other kinds use the default colour. */
 export const KIND_STYLE: Record<string, string> = {
   decision: "text-amber-300",
   "artifact-diverged": "text-red-400",

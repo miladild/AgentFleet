@@ -3,6 +3,7 @@ import { type PlanStep } from "../plan/PlanCard";
 import { type LogLine,type StepActivity } from "./useLiveFeed";
 import { hhmmss } from "./liveHelpers";
 
+/** A small card that shows a step's status and latest log lines while the pointer rests on the step in the graph. */
 export function HoverCard({ step, anchor, log, activity }: { step: PlanStep; anchor: DOMRect; log: LogLine[]; activity: StepActivity | undefined }) {
   const lines = log.filter((line) => line.step === step.id).slice(-8);
   const width = 380;
@@ -32,6 +33,7 @@ export function HoverCard({ step, anchor, log, activity }: { step: PlanStep; anc
   );
 }
 
+/** The journal-style log panel: lines filtered by step or by errors, auto-scrolling until the reader scrolls up, with new lines animated in. */
 export function LogPane({
   log,
   steps,

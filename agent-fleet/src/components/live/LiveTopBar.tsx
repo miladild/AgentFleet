@@ -8,6 +8,7 @@ import { usePlanAction } from "./liveActions";
 
 // ---------- pieces ----------
 
+/** The top-bar clock: the time since the plan was approved, frozen once the plan has finished, next to the current time. */
 export function Clock({ from, until }: { from: number | null; until: number | null }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -33,6 +34,7 @@ function stageStatus(stage: Stage) {
   return "pending";
 }
 
+/** The top bar of the live view: the step stages, the plan title and status, progress, the clock, machine states and a stop button while the plan runs. */
 export function TopBar({
   plan,
   stages,
