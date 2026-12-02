@@ -2,6 +2,10 @@ using System.Text.Json;
 
 namespace AgentFleet;
 
+/// <summary>
+/// Loads and saves the weekly check's state file, which holds when the check last ran and the regressions found
+/// per machine.
+/// </summary>
 internal sealed partial class WeeklyFitProbeService
 {
     private WeeklyFitState LoadState()

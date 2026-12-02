@@ -1,7 +1,10 @@
 
 namespace AgentFleet;
 
-// Describing each machine for the web UI: its version, what can be done, and the steps to do it by hand.
+/// <summary>
+/// Describes each machine for the web UI: its version, which update methods are possible, and the steps to do the
+/// update by hand.
+/// </summary>
 internal sealed partial class OllamaUpdateService
 {
     private OllamaMachineStatus Describe(Endpoint endpoint, string? version, OllamaRelease? release, bool planRunning)

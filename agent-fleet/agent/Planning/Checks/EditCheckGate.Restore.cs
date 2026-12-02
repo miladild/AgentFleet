@@ -2,6 +2,10 @@ using System.Text;
 
 namespace AgentFleet;
 
+/// <summary>
+/// Undoes an edit that leaves the project broken, and restores the best saved state when recent edits have not
+/// helped.
+/// </summary>
 internal sealed partial class EditCheckGate
 {
     /// <summary>The edit that does not load is undone, and the file is exactly as it was before it.</summary>

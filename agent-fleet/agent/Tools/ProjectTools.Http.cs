@@ -4,6 +4,10 @@ using System.Text.Json;
 
 namespace AgentFleet;
 
+/// <summary>
+/// Runs the project HTTP request tool: sends the request with its headers and body, and formats the response,
+/// pretty-printing JSON.
+/// </summary>
 internal static partial class ProjectTools
 {
     /// <summary>

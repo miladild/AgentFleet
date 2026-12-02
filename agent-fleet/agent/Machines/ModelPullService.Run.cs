@@ -3,6 +3,10 @@ using System.Text.Json;
 
 namespace AgentFleet;
 
+/// <summary>
+/// Runs one pull job from start to finish: it sends the request, applies the streamed progress and records the
+/// outcome.
+/// </summary>
 internal sealed partial class ModelPullService
 {
     private async Task RunAsync(Job job)

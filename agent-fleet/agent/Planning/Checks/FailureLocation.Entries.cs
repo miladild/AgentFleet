@@ -2,6 +2,10 @@ using System.Text;
 
 namespace AgentFleet;
 
+/// <summary>
+/// Builds the where-it-failed section from the located frames, grouped by test, and fits the entries within a
+/// length limit.
+/// </summary>
 internal static partial class FailureLocation
 {
     // The frames the output names inside the project, each file and line once, with the lines of each file that is read.

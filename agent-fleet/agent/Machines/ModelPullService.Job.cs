@@ -2,6 +2,7 @@ using System.Text.Json;
 
 namespace AgentFleet;
 
+/// <summary>Holds one model pull as a background job, with the progress reported so far for each layer.</summary>
 internal sealed partial class ModelPullService
 {
     private sealed class Job : BackgroundJob

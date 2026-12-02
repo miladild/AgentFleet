@@ -3,7 +3,10 @@ using Microsoft.Extensions.AI;
 
 namespace AgentFleet;
 
-// The edit-miss note: a model that keeps retyping the text of an edit with small changes is shown more of the file each time it misses.
+/// <summary>
+/// Adds the closest region of the file to an edit reply after repeated misses, because a model that keeps
+/// retyping the same edit with small changes needs to see more of the file.
+/// </summary>
 internal static partial class ToolLoopGuard
 {
     /// <summary>The miss in a row from which an edit reply carries the closest region of the file again.</summary>

@@ -1,5 +1,8 @@
 namespace AgentFleet;
 
+/// <summary>
+/// Reads the source line that a stack frame names, staying inside the project root and clipping long lines.
+/// </summary>
 internal static partial class FailureLocation
 {
     private static string SourceLine(string[] lines, int line) => Cut(lines[line - 1].Trim());

@@ -4,6 +4,9 @@ using HtmlAgilityPack;
 
 namespace AgentFleet;
 
+/// <summary>
+/// Turns an HTML page into readable text for the model by parsing it and selecting the nodes that carry text.
+/// </summary>
 internal static partial class WebTools
 {
     private static string HtmlToReadableText(string html)

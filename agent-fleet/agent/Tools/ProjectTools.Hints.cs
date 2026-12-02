@@ -3,6 +3,10 @@ using System.Text.RegularExpressions;
 
 namespace AgentFleet;
 
+/// <summary>
+/// Builds the project hints the model sees first: the make targets, the opening of the README and a summary of
+/// package.json.
+/// </summary>
 internal static partial class ProjectTools
 {
     // What the project files say about building and testing, in the order worth reading.

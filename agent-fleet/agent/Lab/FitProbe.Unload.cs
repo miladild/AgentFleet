@@ -1,5 +1,9 @@
 namespace AgentFleet;
 
+/// <summary>
+/// Unloads a model before and after its sizes are measured and waits until the machine reports it gone, so one
+/// measurement does not hold memory for the next.
+/// </summary>
 internal sealed partial class FitProbe
 {
     private async Task TryUnloadBeforeMeasureAsync(Uri root, string model, CancellationToken cancellationToken)

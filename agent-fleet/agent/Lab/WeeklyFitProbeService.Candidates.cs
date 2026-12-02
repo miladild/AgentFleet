@@ -1,5 +1,9 @@
 namespace AgentFleet;
 
+/// <summary>
+/// Chooses which machines the weekly fit check measures next, leaving out the hub, vision machines and
+/// OpenAI-compatible servers, and puts the machines measured longest ago first.
+/// </summary>
 internal sealed partial class WeeklyFitProbeService
 {
     // Not measured here: the machine the backend runs on, the node the plans fall back to (the hub), a node named hub,

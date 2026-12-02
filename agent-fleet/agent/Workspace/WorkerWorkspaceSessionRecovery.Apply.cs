@@ -1,5 +1,9 @@
 namespace AgentFleet;
 
+/// <summary>
+/// Applies the recovered worker files: restages the remote folder from the hub copy and records the staged
+/// snapshot.
+/// </summary>
 internal sealed partial class WorkerWorkspaceSession
 {
     private async Task ApplyRecoveredFilesAsync(

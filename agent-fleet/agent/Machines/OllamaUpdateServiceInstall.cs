@@ -1,7 +1,7 @@
 
 namespace AgentFleet;
 
-// Installing an update on this computer or over SSH, and waiting for the new version to answer.
+/// <summary>Installs an Ollama update on this computer or over SSH, and waits for the new version to answer.</summary>
 internal sealed partial class OllamaUpdateService
 {
     // ---- The machine this backend runs on (Windows) ---------------------------------------------------------

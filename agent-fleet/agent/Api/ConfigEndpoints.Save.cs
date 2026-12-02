@@ -1,5 +1,9 @@
 namespace AgentFleet;
 
+/// <summary>
+/// Routes that save the whole config and change one node's context length in place, applying the change to the
+/// running router.
+/// </summary>
 internal static partial class ConfigEndpoints
 {
     // Saving the whole config, and changing one node's context length in place.

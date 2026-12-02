@@ -2,6 +2,10 @@ using System.Text.Json;
 
 namespace AgentFleet;
 
+/// <summary>
+/// Reads which models a machine has loaded in memory, so a measurement starts only when the machine is free of
+/// other models.
+/// </summary>
 internal sealed partial class FitProbe
 {
     private async Task<LoadedState?> ReadLoadedStateAsync(Uri root, string model, CancellationToken cancellationToken)

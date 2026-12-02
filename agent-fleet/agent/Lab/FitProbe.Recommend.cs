@@ -1,5 +1,8 @@
 namespace AgentFleet;
 
+/// <summary>
+/// Chooses the context size to recommend from the measured points, and writes the reason shown to the user.
+/// </summary>
 internal sealed partial class FitProbe
 {
     /// <summary>Recommends the largest context size that keeps enough speed, judged against the smallest size measured.</summary>

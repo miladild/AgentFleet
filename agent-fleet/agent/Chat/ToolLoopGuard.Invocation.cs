@@ -3,6 +3,10 @@ using System.Text.RegularExpressions;
 
 namespace AgentFleet;
 
+/// <summary>
+/// Invokes a tool call for the loop guard and ends the turn at the third call that leaves out a required
+/// argument, since retrying the same call wastes the round.
+/// </summary>
 internal static partial class ToolLoopGuard
 {
     /// <summary>The third call in a turn that leaves out a required argument ends the turn (see <see cref="InvokeAsync"/>).</summary>

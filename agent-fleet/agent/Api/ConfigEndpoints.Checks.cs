@@ -1,5 +1,9 @@
 namespace AgentFleet;
 
+/// <summary>
+/// Routes for the checks the config panel runs before anything is saved: testing an MCP server's tools and
+/// listing the models a machine offers.
+/// </summary>
 internal static partial class ConfigEndpoints
 {
     // The checks the Config panel makes before anything is saved: a server's tools, and the models a machine offers.

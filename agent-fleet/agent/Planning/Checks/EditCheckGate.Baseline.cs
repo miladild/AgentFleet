@@ -2,6 +2,10 @@ using System.Diagnostics;
 
 namespace AgentFleet;
 
+/// <summary>
+/// Runs the project check and takes the baseline the edit gate measures against, so each later edit is judged
+/// against the best state so far.
+/// </summary>
 internal sealed partial class EditCheckGate
 {
     /// <summary>Runs the check under three times the maximum time. A check that cannot finish or throws disables the gate.</summary>

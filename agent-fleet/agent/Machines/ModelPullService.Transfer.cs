@@ -3,7 +3,10 @@ using System.Text.Json;
 
 namespace AgentFleet;
 
-// The request that starts a pull, and the answer it streams back: one JSON line per step, applied to the job as it arrives.
+/// <summary>
+/// Builds the request that starts a pull and reads the answer it streams back: one JSON line per step, applied to
+/// the job as it arrives.
+/// </summary>
 internal sealed partial class ModelPullService
 {
     private static HttpRequestMessage PullRequest(Job job) =>

@@ -2,7 +2,10 @@ using Microsoft.Extensions.AI;
 
 namespace AgentFleet;
 
-// What is sent in place of a prompt the server refused as longer than its window, and the cut that makes a text shorter.
+/// <summary>
+/// Builds the retry sent after the server refuses a prompt as longer than its window: the same prompt with the
+/// largest window, or a shorter prompt cut to fit. The result is null when nothing more can be cut.
+/// </summary>
 internal sealed partial class ContextSizeChatClient
 {
     // What to send after a refusal: the same prompt with the machine's largest window, or, when that was already asked for, a

@@ -2,6 +2,10 @@ using Microsoft.Extensions.AI;
 
 namespace AgentFleet;
 
+/// <summary>
+/// Counts how many calls in the current turn got the same no-progress result from the same tool and arguments, so
+/// the guard can stop a loop.
+/// </summary>
 internal static partial class ToolLoopGuard
 {
     /// <summary>

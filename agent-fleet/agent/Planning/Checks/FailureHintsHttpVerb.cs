@@ -3,6 +3,10 @@ using System.Text.RegularExpressions;
 
 namespace AgentFleet;
 
+/// <summary>
+/// Adds a hint when a failing test expects a status code that a fetch call without an HTTP method would not give,
+/// by finding that fetch call near the failing line.
+/// </summary>
 internal static partial class FailureHints
 {
     private const long MaxTestFileBytes = 512 * 1024;

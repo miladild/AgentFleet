@@ -3,6 +3,9 @@ using Renci.SshNet.Common;
 
 namespace AgentFleet;
 
+/// <summary>
+/// Prepares the Docker sandbox in the background: pulls the images, runs a smoke test and reports each step.
+/// </summary>
 internal static partial class SandboxSetup
 {
     /// <summary>

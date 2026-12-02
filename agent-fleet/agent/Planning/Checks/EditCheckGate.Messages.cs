@@ -1,5 +1,9 @@
 namespace AgentFleet;
 
+/// <summary>
+/// Builds the check text the model reads after each edit: the failing count or that the project does not load,
+/// and the first failure detail.
+/// </summary>
 internal sealed partial class EditCheckGate
 {
     /// <summary>The line that ends every reply the gate changes, in fixed words.</summary>

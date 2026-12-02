@@ -3,6 +3,9 @@ using System.Text.RegularExpressions;
 
 namespace AgentFleet;
 
+/// <summary>
+/// Finds where the test that holds a failing line starts and ends, so the report shows the whole test as written.
+/// </summary>
 internal static partial class FailureLocation
 {
     // A line that opens a test: test(, it(, specify( and their .only, .skip and .each forms; Python def test_; a .NET test attribute.

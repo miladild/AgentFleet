@@ -1,7 +1,9 @@
 
 namespace AgentFleet;
 
-// One update of one Ollama address as a background job: its state, progress and final result.
+/// <summary>
+/// Holds one Ollama update of one address as a background job, with its state, progress and final result.
+/// </summary>
 internal sealed partial class OllamaUpdateService
 {
     // ---- A job -----------------------------------------------------------------------------------------------

@@ -4,6 +4,10 @@ using Microsoft.Extensions.AI;
 
 namespace AgentFleet;
 
+/// <summary>
+/// Normalises a tool result before it is compared with earlier results, removing timings and extra whitespace so
+/// that the same failure with a different clock reading still counts as the same.
+/// </summary>
 internal static partial class ToolLoopGuard
 {
     [GeneratedRegex(@"\b\d+(?:[.,]\d+)?\s*(?:ms|msec|milliseconds?|s|secs?|seconds?)\b|\b\d{4}-\d\d-\d\d[T ][\d:.]+Z?\b", RegexOptions.IgnoreCase)]

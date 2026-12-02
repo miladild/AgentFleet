@@ -1,5 +1,9 @@
 namespace AgentFleet;
 
+/// <summary>
+/// Builds the folder tree the model sees, limited by depth and line count, and counts the entries in folders that
+/// are left out.
+/// </summary>
 internal static partial class ProjectTools
 {
     // Folders before files, each level sorted, dependency and build folders skipped. Stops at the line cap.

@@ -1,11 +1,14 @@
 namespace AgentFleet;
 
-// The context database schema, kept as the statements sent on every start, grouped by the tables they create.
+/// <summary>
+/// Holds the context database schema as SQL literals grouped by the tables they create, sent on every start. The
+/// blank lines between the groups sit inside the literals, so the joined batch keeps a readable layout.
+/// </summary>
 internal sealed partial class FleetContextStore
 {
     /// <summary>
     /// The whole schema batch sent on every start. The blank lines between the groups live inside the
-    /// literals, so joining them gives the same text as the single literal did before the split.
+    /// literals, so the joined batch keeps the same layout as the groups in the source.
     /// </summary>
     private static string SchemaBatch() =>
         StorageSettingsSql() + CoreTablesSql() + EventTablesSql() + ArtifactAndHandoffTablesSql()

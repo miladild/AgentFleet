@@ -1,5 +1,9 @@
 namespace AgentFleet;
 
+/// <summary>
+/// Records each finished fit run and decides whether it warrants a notice. A run is compared only with an earlier
+/// run that measured the same sizes, since a run stopped early would hide a regression.
+/// </summary>
 internal sealed partial class WeeklyFitProbeService
 {
     private void OnFitFinished(FitProbeJobSnapshot job)

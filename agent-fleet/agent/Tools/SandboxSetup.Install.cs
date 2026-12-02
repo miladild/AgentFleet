@@ -3,6 +3,10 @@ using Renci.SshNet.Common;
 
 namespace AgentFleet;
 
+/// <summary>
+/// Installs the fleet's public key on a sandbox host using the password once, so later connections need no
+/// password.
+/// </summary>
 internal static partial class SandboxSetup
 {
     /// <summary>

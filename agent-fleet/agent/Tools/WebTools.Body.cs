@@ -2,6 +2,7 @@ using System.Text;
 
 namespace AgentFleet;
 
+/// <summary>Reads a web response body up to a size limit and truncates the text for the model.</summary>
 internal static partial class WebTools
 {
     private static async Task<string> ReadBoundedBodyAsync(HttpContent content, CancellationToken cancellationToken)

@@ -3,6 +3,10 @@ using System.Text;
 
 namespace AgentFleet;
 
+/// <summary>
+/// Runs a custom tool as a child process, waits for it to exit or kills it at its time limit, and formats its
+/// exit code and output for the model.
+/// </summary>
 internal static partial class CustomToolRunner
 {
     // Sets how the process is started. A Windows batch file (npm, npx, yarn are .cmd files) is always run by cmd.exe, which would read & | < > ^ %
