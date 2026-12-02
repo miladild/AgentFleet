@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 
 // A tool result arrives either as plain text or as a JSON-encoded string.
 export function toolResultText(content: unknown): string {
@@ -53,10 +54,16 @@ export function randomId(): string {
   return Math.random().toString(36).slice(2) + Date.now().toString(36);
 }
 
+/** The first eight characters of a random UUID, a short id for a message within one chat. */
+export function shortId(): string {
+  return randomUUID().slice(0, 8);
+}
+
 export function clip(text: string, limit: number): string {
   return text.length <= limit ? text : `${text.slice(0, limit)}\n... (cut, ${text.length - limit} more characters)`;
 }
 
+/** The message of an Error, or the text of any other thrown value. Unlike `${error}`, it drops the "Error:" prefix. */
 export function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }

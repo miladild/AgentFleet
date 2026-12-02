@@ -5,7 +5,7 @@ import { buildHistory, readWholeChat, responseText } from "./chatContext";
 import { INSTRUCTIONS_PREFIX, type WireMessage, asksToRunPlan, continuedMessages, otherChatTurns } from "./fleetLink";
 import { duplicateFleetMcpToolNames, loadFleetMcpTools } from "./mcpTools";
 import { deriveTitle, fleetChatFromHistory, loadTranscript, saveSession, stableMessageIds } from "./sessions";
-import { randomId, toolOutputFence } from "./text";
+import { randomId, shortId, toolOutputFence } from "./text";
 
 // The steps of a @fleet turn before its tool rounds start, and the save after them. Each one is a function of its own, so
 // the handler in chatParticipant.ts reads as the sequence it runs.
@@ -118,7 +118,7 @@ export function buildTurnMessage(
       `referring to it, for example to a plan worked out there:\n${otherTurnsFence}text\n${otherTurns}\n${otherTurnsFence}`
     : null;
   return {
-    id: continued ? `${idPrefix}-${randomUUID().slice(0, 8)}` : randomId(),
+    id: continued ? `${idPrefix}-${shortId()}` : randomId(),
     role: "user",
     content: [text, otherTurnsBlock, editorContext].filter((part): part is string => !!part).join("\n\n---\n"),
   };
@@ -148,7 +148,7 @@ export function saveFinishedTurn(contextId: string, continued: boolean, idPrefix
     return;
   }
   const answer: WireMessage = {
-    id: continued ? `${idPrefix}-${randomUUID().slice(0, 8)}` : `${idPrefix}-m${messages.length}`,
+    id: continued ? `${idPrefix}-${shortId()}` : `${idPrefix}-m${messages.length}`,
     role: "assistant",
     content: assistantText,
   };

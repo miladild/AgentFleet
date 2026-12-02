@@ -3,6 +3,7 @@ import { QUICK_TIMEOUT_MS, backendBase, backendFetch, backendIsOnThisMachine, pl
 import { RUN_PLAN_TOOL } from "./chatParticipant";
 import { PLAN_STATUS, planReport, statusWords } from "./planApi";
 import { followPlan } from "./planWatch";
+import { isObject } from "./guards";
 import { canonicalJson, escapeMarkdown, inlineCode } from "./text";
 
 // The language model tools Copilot and other chat models get: run a finished plan on the fleet, and ask how it is going.
@@ -34,6 +35,20 @@ interface PlanSubmitResult {
   machines?: string;
 }
 
+// The fleet's answer to a plan submission, keeping only the fields this file reads and only when each has its type.
+function submitResultOf(value: unknown): PlanSubmitResult {
+  if (!isObject(value)) return {};
+  const { id, status, title, error, problems, machines } = value;
+  return {
+    id: typeof id === "string" ? id : undefined,
+    status: typeof status === "string" ? status : undefined,
+    title: typeof title === "string" ? title : undefined,
+    error: typeof error === "string" ? error : undefined,
+    problems: Array.isArray(problems) && problems.every((problem) => typeof problem === "string") ? problems : undefined,
+    machines: typeof machines === "string" ? machines : undefined,
+  };
+}
+
 function planPayload(input: PlanToolInput) {
   // The fleet works on the hub's disk: the workspace folder is the right default only when VS Code runs there too.
   const folder = vscode.workspace.workspaceFolders?.find((candidate) => candidate.uri.scheme === "file");
@@ -63,7 +78,7 @@ async function submitPlan(
   // The dry run is a quick check made while VS Code prepares the call, so it gets the quick limit. The approve call
   // (made in invoke, with the user's cancel signal) has no time limit of its own.
   const res = mode.dryRun ? await backendFetch(plansUrl(), init, QUICK_TIMEOUT_MS) : await fetch(plansUrl(), init);
-  const body = (await res.json().catch(() => ({ error: `Fleet backend returned HTTP ${res.status}.` }))) as PlanSubmitResult;
+  const body = submitResultOf(await res.json().catch(() => ({ error: `Fleet backend returned HTTP ${res.status}.` })));
   return { ok: res.ok, body };
 }
 

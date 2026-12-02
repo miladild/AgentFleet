@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
 import { isLoopbackUrl, webUiBase } from "./fleetLink";
+import { isObject } from "./guards";
 
 // Talks directly to the .NET AG-UI backend - no CopilotKit, no Next.js proxy,
 // no Copilot model or tokens involved at any point. The address is the
@@ -96,16 +97,21 @@ export function postToFleet(body: unknown, signal?: AbortSignal): Promise<Respon
 }
 
 // The JSON of one server-sent "data:" line, or undefined when the line carries no event: a line of another kind, an
-// empty or "[DONE]" payload, or JSON that does not parse (a partial chunk; the next one carries on).
+// empty or "[DONE]" payload, JSON that does not parse (a partial chunk; the next one carries on), or JSON that is not an
+// object (a number, a string or a boolean, which the event readers ignore anyway). A JSON null is not skipped: it has
+// always failed the read with a TypeError, and both readers rely on that failure to end the reply with an error.
 export function parseSseEvent(line: string): Record<string, unknown> | undefined {
   if (!line.startsWith("data:")) return undefined;
   const payload = line.slice(5).trim();
   if (!payload || payload === "[DONE]") return undefined;
+  let parsed: unknown;
   try {
-    return JSON.parse(payload) as Record<string, unknown>;
+    parsed = JSON.parse(payload);
   } catch {
     return undefined;
   }
+  if (parsed === null) throw new TypeError("Cannot read properties of null (reading 'type')");
+  return isObject(parsed) ? parsed : undefined;
 }
 
 // The text of a failed answer, trimmed; empty when its body cannot be read.

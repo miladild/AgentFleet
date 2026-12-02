@@ -1,7 +1,9 @@
 import * as vscode from "vscode";
 import { backendJson, sessionsUrl } from "./backend";
 import { describeSession } from "./fleetLink";
-import { type SessionSummary, isContextId } from "./sessions";
+import { isSessionSummary } from "./guards";
+import { isContextId } from "./sessions";
+import type { SessionSummary } from "./wire";
 
 // Continuing a fleet chat from VS Code: the command that picks a conversation, the workspace link that the Fleet Router
 // model keeps following, and the status bar item that shows which conversation is being continued.
@@ -76,7 +78,8 @@ async function listFleetChats(): Promise<SessionSummary[] | undefined> {
   try {
     const res = await backendJson(sessionsUrl());
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return (res.data as SessionSummary[]).filter((session) => isContextId(session.id));
+    if (!Array.isArray(res.data)) throw new Error("the list is not a list of chats");
+    return res.data.filter(isSessionSummary).filter((session) => isContextId(session.id));
   } catch (error) {
     void vscode.window.showErrorMessage(`Could not list the fleet's chats at ${sessionsUrl()}: ${error}`);
     return undefined;

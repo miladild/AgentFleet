@@ -1,5 +1,9 @@
 import * as vscode from "vscode";
 import { LONG_TIMEOUT_MS, backendBase, backendFetch, backendJson, plansUrl } from "./backend";
+import { isPlanSummary } from "./guards";
+import type { PlanSummaryWire } from "./wire";
+
+export type { PlanStatus, PlanSummaryWire } from "./wire";
 
 export const PLAN_MARKER = /\[plan:([0-9a-f]{32})\]/;
 
@@ -18,9 +22,6 @@ export const PLAN_STATUS = {
   done: "done",
   rejected: "rejected",
 } as const;
-
-/** One of the plan statuses in {@link PLAN_STATUS}. */
-export type PlanStatus = (typeof PLAN_STATUS)[keyof typeof PLAN_STATUS];
 
 // The plan states that still need the user or the fleet to act; the plan list shows them first.
 const ACTIVE_STATUSES: readonly string[] = [PLAN_STATUS.running, PLAN_STATUS.approved, PLAN_STATUS.awaitingApproval, PLAN_STATUS.blocked];
@@ -44,22 +45,12 @@ export async function planAction(planId: string, action: "approve" | "reject" | 
   }
 }
 
-export interface PlanSummaryWire {
-  id: string;
-  title: string;
-  status: string;
-  stepsDone: number;
-  stepsTotal: number;
-  /** Steps that are stuck and set aside while the rest of the plan goes on (absent from an older backend). */
-  stepsParked?: number;
-  updatedUtc: string;
-}
-
-// The backend's plan list. Throws when the backend answers with an error.
+// The backend's plan list. Throws when the backend answers with an error or not with a list; a row that is not a plan is skipped.
 export async function fetchPlanList(): Promise<PlanSummaryWire[]> {
   const res = await backendJson(plansUrl());
   if (!res.ok) throw new Error(`Fleet backend returned HTTP ${res.status}.`);
-  return res.data as PlanSummaryWire[];
+  if (!Array.isArray(res.data)) throw new Error("Fleet backend did not return a plan list.");
+  return res.data.filter(isPlanSummary);
 }
 
 // The plan that matters now: one running, then one waiting to start, one waiting for approval, one blocked,

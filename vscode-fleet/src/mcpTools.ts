@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import { backendJson, fleetToolsUrl } from "./backend";
 import { canonicalJson } from "./text";
+import { isFleetMcpToolRow, isObject } from "./guards";
 
 interface FleetMcpTool {
   source: string;
@@ -8,21 +9,15 @@ interface FleetMcpTool {
   inputSchema: unknown;
 }
 
+// The backend's fleet tool list. A row that is not a complete tool is skipped.
 export async function loadFleetMcpTools(): Promise<FleetMcpTool[]> {
   try {
     const response = await backendJson(fleetToolsUrl());
     if (!response.ok) return [];
-    const body = response.data as { tools?: unknown };
-    if (!Array.isArray(body.tools)) return [];
-    return body.tools.filter(
-      (tool): tool is FleetMcpTool =>
-        !!tool &&
-        typeof tool === "object" &&
-        typeof (tool as FleetMcpTool).source === "string" &&
-        typeof (tool as FleetMcpTool).description === "string" &&
-        !!(tool as FleetMcpTool).inputSchema &&
-        typeof (tool as FleetMcpTool).inputSchema === "object",
-    );
+    const body: unknown = response.data;
+    const tools = isObject(body) ? body.tools : undefined;
+    if (!Array.isArray(tools)) return [];
+    return tools.filter(isFleetMcpToolRow);
   } catch {
     return [];
   }

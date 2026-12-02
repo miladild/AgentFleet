@@ -2,13 +2,13 @@ import * as vscode from "vscode";
 import { randomUUID } from "node:crypto";
 import { clip,randomId } from "./text";
 import { backendIsOnThisMachine } from "./backend";
+import { type WireMessage } from "./fleetLink";
 
-export interface FleetMessage {
-  id: string;
+/** A message of this chat as the request is built: a wire message whose role is one of the four and whose content is text. */
+export type FleetMessage = WireMessage & {
   role: "user" | "assistant" | "system" | "tool";
   content: string;
-  toolCallId?: string;
-}
+};
 
 export function responseText(turn: vscode.ChatResponseTurn): string {
   return turn.response

@@ -1,17 +1,7 @@
 // Which chat tool calls the user is asked about, and what the prompt says. Kept free of the vscode module so it can be
 // tested with plain Node (see test/approvalPrompts.test.js).
-
-/** A chat tool call that the backend holds until someone answers, as its approval list describes it. */
-interface PendingApproval {
-  id: string;
-  /** The chat the call belongs to; empty when the backend could not tie the call to a chat. */
-  contextId: string;
-  tool: string;
-  /** The arguments as JSON text, already cut by the backend; empty when the list leaves them out. */
-  arguments: string;
-  /** Whole seconds until the backend refuses the call. */
-  secondsLeft: number;
-}
+import { isObject } from "./guards";
+import type { PendingApproval } from "./wire";
 
 /** What the user chose in the prompt. Anything else (the prompt was dismissed) decides nothing. */
 type ApprovalChoice = "approve" | "reject";
@@ -45,10 +35,6 @@ const HYPHENATED_GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
  */
 export function isHyphenatedGuid(value: string): boolean {
   return HYPHENATED_GUID.test(value);
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 /**
