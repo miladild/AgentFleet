@@ -104,9 +104,7 @@ public sealed class FleetConfigMcpValidationTests : IDisposable
             "{\"triageModel\":\"t\",\"mode\":\"conservative\",\"planModeEnabled\":false," +
             "\"nodes\":[{\"name\":\"a\",\"url\":\"http://h:1/v1\",\"model\":\"m\",\"purpose\":\"\"}]," +
             "\"tools\":{}," + mcpJson + "}");
-        return new FleetConfigStore(new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["FLEET_CONFIG_PATH"] = path })
-            .Build());
+        return TestFleetConfig.Open(path);
     }
 
     [Fact]

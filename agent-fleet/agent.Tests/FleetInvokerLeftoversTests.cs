@@ -18,8 +18,7 @@ public sealed class FleetInvokerLeftoversTests : ContextTestBase
             { "triageModel": "t", "mode": "conservative", "planModeEnabled": false,
               "nodes": [{ "name": "hub", "url": "http://127.0.0.1:11434/v1", "model": "m", "purpose": "", "fallback": true }], "tools": {} }
             """);
-        var configStore = new FleetConfigStore(new ConfigurationBuilder().AddInMemoryCollection(
-            new Dictionary<string, string?> { ["FLEET_CONFIG_PATH"] = configPath }).Build());
+        var configStore = TestFleetConfig.Open(configPath);
         return new FleetFunctionInvoker(Journal, NullLogger.Instance, new FleetPlanCallPolicy(new FleetPlanModeService(configStore, RequestContext), plans, new SwappableNameSet(PlanGate.BuiltInReadOnlyTools), tools, 25));
     }
 

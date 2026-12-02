@@ -20,8 +20,7 @@ public sealed class EditCheckInvokerTests : ContextTestBase
             { "triageModel": "t", "mode": "conservative", "planModeEnabled": false,
               "nodes": [{ "name": "hub", "url": "http://127.0.0.1:11434/v1", "model": "m", "purpose": "", "fallback": true }], "tools": {} }
             """);
-        var configStore = new FleetConfigStore(new ConfigurationBuilder().AddInMemoryCollection(
-            new Dictionary<string, string?> { ["FLEET_CONFIG_PATH"] = configPath }).Build());
+        var configStore = TestFleetConfig.Open(configPath);
         return new FleetPlanModeService(configStore, RequestContext);
     }
 

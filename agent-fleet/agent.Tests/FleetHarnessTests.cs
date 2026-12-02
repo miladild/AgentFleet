@@ -30,9 +30,7 @@ public sealed class FleetHarnessTests : ContextTestBase
     {
         string dir = ScratchPaths.Unique("fleet-harness-registry-");
         Directory.CreateDirectory(dir);
-        var config = new FleetConfigStore(new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["FLEET_CONFIG_PATH"] = Path.Combine(dir, "fleet.config.json") })
-            .Build());
+        var config = TestFleetConfig.Open(Path.Combine(dir, "fleet.config.json"));
         var readOnly = new SwappableNameSet(["read_file", "project_overview"]);
         return new FleetToolRegistry(config, ["read_file", "run_command", "write_file", "project_overview"], readOnly, NullLoggerFactory.Instance);
     }
@@ -44,8 +42,7 @@ public sealed class FleetHarnessTests : ContextTestBase
             { "triageModel": "t", "mode": "conservative", "planModeEnabled": {{(on ? "true" : "false")}},
               "nodes": [{ "name": "hub", "url": "http://127.0.0.1:11434/v1", "model": "m", "purpose": "", "fallback": true }], "tools": {} }
             """);
-        var configStore = new FleetConfigStore(new ConfigurationBuilder().AddInMemoryCollection(
-            new Dictionary<string, string?> { ["FLEET_CONFIG_PATH"] = configPath }).Build());
+        var configStore = TestFleetConfig.Open(configPath);
         return new FleetPlanModeService(configStore, RequestContext);
     }
 
@@ -184,9 +181,7 @@ public sealed class FleetHarnessTests : ContextTestBase
         // Create a registry and disable run_command
         string dir = ScratchPaths.Unique("fleet-harness-registry-4-");
         Directory.CreateDirectory(dir);
-        var config = new FleetConfigStore(new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["FLEET_CONFIG_PATH"] = Path.Combine(dir, "fleet.config.json") })
-            .Build());
+        var config = TestFleetConfig.Open(Path.Combine(dir, "fleet.config.json"));
         var readOnly = new SwappableNameSet(["read_file", "project_overview"]);
         var registry = new FleetToolRegistry(config, ["read_file", "run_command"], readOnly, NullLoggerFactory.Instance);
 
@@ -248,9 +243,7 @@ public sealed class FleetHarnessTests : ContextTestBase
         var model = new SearchingModel();
         string dir = ScratchPaths.Unique("fleet-harness-registry-web-");
         Directory.CreateDirectory(dir);
-        var config = new FleetConfigStore(new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["FLEET_CONFIG_PATH"] = Path.Combine(dir, "fleet.config.json") })
-            .Build());
+        var config = TestFleetConfig.Open(Path.Combine(dir, "fleet.config.json"));
         var registry = new FleetToolRegistry(config, ["read_file", "web_search"], new SwappableNameSet(["read_file"]), NullLoggerFactory.Instance);
         IChatClient client = FleetHarness.BuildAgentClient(model, new FleetAgentServices(registry, Journal, PlanMode(false), NewInvoker()), NullLoggerFactory.Instance);
         var lookups = new List<string>();

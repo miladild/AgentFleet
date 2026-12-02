@@ -15,9 +15,7 @@ public sealed class ToolRegistryTests : IDisposable
     public ToolRegistryTests()
     {
         Directory.CreateDirectory(_dir);
-        _config = new FleetConfigStore(new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["FLEET_CONFIG_PATH"] = Path.Combine(_dir, "fleet.config.json") })
-            .Build());
+        _config = TestFleetConfig.Open(Path.Combine(_dir, "fleet.config.json"));
     }
 
     public void Dispose() => Directory.Delete(_dir, recursive: true);

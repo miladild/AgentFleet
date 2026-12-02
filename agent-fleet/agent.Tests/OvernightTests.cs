@@ -14,7 +14,7 @@ public sealed class OvernightTests
             { "triageModel": "t", "mode": "conservative", "planModeEnabled": {{(planMode ? "true" : "false")}},
               "nodes": [{ "name": "hub", "url": "http://127.0.0.1:11434/v1", "model": "m", "purpose": "", "fallback": true }], "tools": {} }
             """);
-        return new FleetConfigStore(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["FLEET_CONFIG_PATH"] = path }).Build());
+        return TestFleetConfig.Open(path);
     }
 
     [Theory]

@@ -111,8 +111,7 @@ public sealed class CustomToolTests
     private static FleetConfigStore StoreWith(string json)
     {
         string path = Path.Combine(Path.GetTempPath(), $"fleet-{Guid.NewGuid():N}.json");
-        File.WriteAllText(path, json);
-        return new FleetConfigStore(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["FLEET_CONFIG_PATH"] = path }).Build());
+        return TestFleetConfig.Open(path, json);
     }
 
     private const string Base = """
