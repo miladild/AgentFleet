@@ -235,7 +235,7 @@ public sealed class McpImportTests
 
 public sealed class ProjectToolTests : IDisposable
 {
-    private readonly string _root = ScratchPaths.Unique("fleet-project-");
+    private readonly ScratchFolder _root = new("fleet-project-");
 
     public ProjectToolTests()
     {
@@ -247,7 +247,7 @@ public sealed class ProjectToolTests : IDisposable
         File.WriteAllText(Path.Combine(_root, "src", "deep", "deeper", "x.js"), "");
     }
 
-    public void Dispose() => Directory.Delete(_root, recursive: true);
+    public void Dispose() => _root.Dispose();
 
     [Fact]
     public void The_overview_shows_the_tree_how_to_build_and_the_readme_but_not_dependencies()

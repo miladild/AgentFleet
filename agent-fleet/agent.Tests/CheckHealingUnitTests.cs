@@ -2,7 +2,7 @@ namespace AgentFleet.Tests;
 
 public sealed class CheckDefectsTests : IDisposable
 {
-    private readonly string _project = ScratchPaths.Unique("fleet-defects-");
+    private readonly ScratchFolder _project = new("fleet-defects-");
 
     public CheckDefectsTests()
     {
@@ -10,7 +10,7 @@ public sealed class CheckDefectsTests : IDisposable
         File.WriteAllText(Path.Combine(_project, "package.json"), """{"scripts":{"dev":"tsx watch src/index.ts","test":"node --test"}}""");
     }
 
-    public void Dispose() => Directory.Delete(_project, recursive: true);
+    public void Dispose() => _project.Dispose();
 
     private static PlanStep StepNaming(params string[] files) =>
         new(1, "step", "detail", files, "node --test test/x.test.js", "standard", StepStatus.Pending, null, 0, null, null);
@@ -120,18 +120,12 @@ public sealed class CheckDefectsTests : IDisposable
 
 public sealed class EnvironmentDoctorTests : IDisposable
 {
-    private readonly string _project = ScratchPaths.Unique("fleet-doctor-");
+    private readonly ScratchFolder _project = new("fleet-doctor-");
 
-    public EnvironmentDoctorTests() => Directory.CreateDirectory(_project);
 
-    public void Dispose() => Directory.Delete(_project, recursive: true);
+    public void Dispose() => _project.Dispose();
 
-    private void Write(string name, string content)
-    {
-        string path = Path.Combine(_project, name);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, content);
-    }
+    private void Write(string name, string content) => ScratchPaths.WriteFile(_project, name, content);
 
     private const string Jest = """{"scripts":{"test":"jest"},"devDependencies":{"jest":"^29.0.0","@types/node":"^22.0.0","typescript":"^5.0.0"},"dependencies":{"express":"^4.0.0"}}""";
 

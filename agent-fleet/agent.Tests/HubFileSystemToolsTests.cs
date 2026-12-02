@@ -4,11 +4,10 @@ namespace AgentFleet.Tests;
 
 public sealed class HubFileSystemToolsTests : IDisposable
 {
-    private readonly string _root = ScratchPaths.Unique("fleet-fs-tests-");
+    private readonly ScratchFolder _root = new("fleet-fs-tests-");
 
-    public HubFileSystemToolsTests() => Directory.CreateDirectory(_root);
 
-    public void Dispose() => Directory.Delete(_root, recursive: true);
+    public void Dispose() => _root.Dispose();
 
     private string Write(string relative, string content, Encoding? encoding = null)
     {

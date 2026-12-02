@@ -2,7 +2,7 @@ namespace AgentFleet.Tests;
 
 public sealed class CheckGuardTests : IDisposable
 {
-    private readonly string _project = ScratchPaths.Unique("fleet-guard-");
+    private readonly ScratchFolder _project = new("fleet-guard-");
 
     public CheckGuardTests()
     {
@@ -15,7 +15,7 @@ public sealed class CheckGuardTests : IDisposable
         File.WriteAllText(Path.Combine(_project, "test", "b.test.js"), "");
     }
 
-    public void Dispose() => Directory.Delete(_project, recursive: true);
+    public void Dispose() => _project.Dispose();
 
     private static readonly Func<string, bool> Installed = program => program is "node" or "npm" or "dotnet" or "python" or "cd";
 

@@ -3,7 +3,7 @@ namespace AgentFleet.Tests;
 
 public sealed class PlanReviewTests : IDisposable
 {
-    private readonly string _project = ScratchPaths.Unique("fleet-review-");
+    private readonly ScratchFolder _project = new("fleet-review-");
 
     public PlanReviewTests()
     {
@@ -12,7 +12,7 @@ public sealed class PlanReviewTests : IDisposable
         File.WriteAllText(Path.Combine(_project, "src", "index.js"), "");
     }
 
-    public void Dispose() => Directory.Delete(_project, recursive: true);
+    public void Dispose() => _project.Dispose();
 
     private static readonly Func<string, bool> Installed = program => program is "node" or "npm" or "dotnet" or "python";
 

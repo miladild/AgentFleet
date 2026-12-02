@@ -126,7 +126,7 @@ public sealed class OvernightTests
             new FailingFirst(new HttpRequestException("worker unavailable")), new Answers("hub must not run this plan"));
         using var workspace = new WorkerWorkspaceSession(new WorkerSessionSetup("worker",
             new FleetWorkerWorkspaceConfig("worker", "agentfleet", "key", "SHA256:host", "/home/agentfleet/workspaces", "linux"),
-            Path.GetTempPath(), TimeSpan.FromSeconds(1)), NullLogger.Instance);
+            ScratchPaths.AnyExistingFolder, TimeSpan.FromSeconds(1)), NullLogger.Instance);
         using IDisposable scope = workspace.Enter();
 
         await Assert.ThrowsAsync<HttpRequestException>(async () =>

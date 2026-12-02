@@ -4,8 +4,8 @@ namespace AgentFleet.Tests;
 
 public sealed class ModelResultsTests : IDisposable
 {
-    private static readonly DateTimeOffset Now = new(2026, 10, 14, 12, 0, 0, TimeSpan.Zero);
-    private readonly string _directory = ScratchPaths.Unique("fleet-results-tests-");
+    private static readonly DateTimeOffset Now = TestClock.Noon;
+    private readonly ScratchFolder _directory = new("fleet-results-tests-", ScratchTeardown.Tolerant);
 
     [Fact]
     public void Fewer_than_five_steps_in_either_window_do_not_signal_a_drop()
@@ -82,7 +82,6 @@ public sealed class ModelResultsTests : IDisposable
 
     public void Dispose()
     {
-        try { Directory.Delete(_directory, recursive: true); }
-        catch (IOException) { }
+        _directory.Dispose();
     }
 }

@@ -3,7 +3,7 @@ namespace AgentFleet.Tests;
 /// <summary>The repair packet read from a real project folder: the step's files, the failing tests whole, the change since the step began.</summary>
 public sealed class RepairPacketTests : IDisposable
 {
-    private readonly string _root = ScratchPaths.Unique("fleet-packet-");
+    private readonly ScratchFolder _root = new("fleet-packet-", ScratchTeardown.Tolerant);
 
     public RepairPacketTests()
     {
@@ -18,13 +18,7 @@ public sealed class RepairPacketTests : IDisposable
 
     public void Dispose()
     {
-        try
-        {
-            Directory.Delete(_root, recursive: true);
-        }
-        catch (IOException)
-        {
-        }
+        _root.Dispose();
     }
 
     private (PlanRecord Plan, PlanStep Step) Plan()

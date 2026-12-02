@@ -7,19 +7,14 @@ namespace AgentFleet.Tests;
 /// </summary>
 public sealed class TestRunLeftoversTests : IDisposable
 {
-    private readonly string _root = ScratchPaths.Unique("fleet-leftovers-");
+    private readonly ScratchFolder _root = new("fleet-leftovers-");
 
-    public TestRunLeftoversTests() => Directory.CreateDirectory(_root);
 
-    public void Dispose() => Directory.Delete(_root, recursive: true);
+    public void Dispose() => _root.Dispose();
 
     private string Full(string relative) => Path.Combine(_root, relative.Replace('/', Path.DirectorySeparatorChar));
 
-    private void Write(string relative)
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(Full(relative))!);
-        File.WriteAllText(Full(relative), "made by the run");
-    }
+    private void Write(string relative) => ScratchPaths.WriteFile(_root, relative, "made by the run");
 
     [Fact]
     public void A_test_run_that_wrote_116_random_named_data_files_has_all_of_them_removed()

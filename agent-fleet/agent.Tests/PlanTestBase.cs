@@ -9,11 +9,10 @@ internal sealed class FakeValidator(Func<string, DiagramCheck> check) : IDiagram
 
 public abstract class PlanTestBase : IDisposable
 {
-    private readonly string _dir = ScratchPaths.Unique("fleet-plan-tests-");
+    private readonly ScratchFolder _dir = new("fleet-plan-tests-");
 
     protected PlanTestBase()
     {
-        Directory.CreateDirectory(_dir);
         Store = TestPlanStores.Open(_dir);
     }
 
@@ -21,7 +20,7 @@ public abstract class PlanTestBase : IDisposable
 
     protected string PlansDirectory => _dir;
 
-    public void Dispose() => Directory.Delete(_dir, recursive: true);
+    public void Dispose() => _dir.Dispose();
 
     internal static PlanStepInput Step(string title, string? verify = "dotnet build", string? tier = null) =>
         new(title, "detail of " + title, ["a.cs"], verify, tier);

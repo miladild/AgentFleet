@@ -5,7 +5,7 @@ public sealed class ProjectFingerprintTests : IDisposable
 {
     private static readonly DateTime Stamp = new(2026, 11, 30, 3, 0, 0, DateTimeKind.Utc);
 
-    private readonly string _root = ScratchPaths.Unique("fleet-fingerprint-");
+    private readonly ScratchFolder _root = new("fleet-fingerprint-");
 
     public ProjectFingerprintTests()
     {
@@ -13,7 +13,7 @@ public sealed class ProjectFingerprintTests : IDisposable
         WriteFile("src/a.ts", "one", Stamp);
     }
 
-    public void Dispose() => Directory.Delete(_root, recursive: true);
+    public void Dispose() => _root.Dispose();
 
     private void WriteFile(string relative, string text, DateTime lastWriteUtc)
     {

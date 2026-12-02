@@ -15,19 +15,12 @@ namespace AgentFleet.Tests;
 /// </summary>
 public sealed class NodeHealthProbeAndThinkingTests : IDisposable
 {
-    private readonly string _directory = ScratchPaths.Unique("fleet-probe-");
+    private readonly ScratchFolder _directory = new("fleet-probe-", ScratchTeardown.Tolerant);
 
-    public NodeHealthProbeAndThinkingTests() => Directory.CreateDirectory(_directory);
 
     public void Dispose()
     {
-        try
-        {
-            Directory.Delete(_directory, recursive: true);
-        }
-        catch (IOException)
-        {
-        }
+        _directory.Dispose();
     }
 
     private sealed record Seen(HttpMethod Method, string Path, string Body);

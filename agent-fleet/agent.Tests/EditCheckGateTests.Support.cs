@@ -11,11 +11,11 @@ public sealed partial class EditCheckGateTests : IDisposable
     private const string Passing = "Exit code: 0\n--- stdout ---\nok";
     private const string Path3 = "src/shop.ts";
 
-    private readonly string _directory = ScratchPaths.Unique("edit-check-tests-");
+    private readonly ScratchFolder _directory = new("edit-check-tests-", ScratchTeardown.IfExists);
 
     public void Dispose()
     {
-        if (Directory.Exists(_directory)) Directory.Delete(_directory, recursive: true);
+        _directory.Dispose();
     }
 
     private static string Failing(int count) =>

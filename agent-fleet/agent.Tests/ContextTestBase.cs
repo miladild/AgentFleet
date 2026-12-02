@@ -18,10 +18,12 @@ public abstract class ContextTestBase : IDisposable
 {
     public const string SqliteRecordCollection = "SQLite context record";
 
+    private readonly ScratchFolder _scratch;
+
     protected ContextTestBase()
     {
-        Root = ScratchPaths.Unique("fleet-context-tests-");
-        Directory.CreateDirectory(Root);
+        _scratch = new ScratchFolder("fleet-context-tests-", ScratchTeardown.Tolerant);
+        Root = _scratch.Path;
         Store = OpenStore();
         RequestContext = new FleetRequestContext();
         Journal = new FleetContextJournal(Store, RequestContext, NullLogger.Instance);
@@ -99,13 +101,7 @@ public abstract class ContextTestBase : IDisposable
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();
-        try
-        {
-            Directory.Delete(Root, recursive: true);
-        }
-        catch (IOException)
-        {
-            // A pooled handle on the scratch database is not worth failing a test over.
-        }
+        // A pooled handle on the scratch database is not worth failing a test over, so the folder teardown tolerates IO errors.
+        _scratch.Dispose();
     }
 }

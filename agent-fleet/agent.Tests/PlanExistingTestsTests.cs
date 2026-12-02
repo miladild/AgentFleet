@@ -6,24 +6,15 @@ public sealed class PlanExistingTestsTests : IDisposable
     private const string ExistingLine = "Existing tests (read one with read_file and write the new test the same way: same imports, " +
         "same setup, calling the real code and asserting on its real result): ";
 
-    private readonly string _root = ScratchPaths.Unique("fleet-tests-");
+    private readonly ScratchFolder _root = new("fleet-tests-", ScratchTeardown.IfExists);
 
-    public PlanExistingTestsTests() => Directory.CreateDirectory(_root);
 
     public void Dispose()
     {
-        if (Directory.Exists(_root))
-        {
-            Directory.Delete(_root, recursive: true);
-        }
+        _root.Dispose();
     }
 
-    private void Write(string relative, string text)
-    {
-        string path = Path.Combine(_root, relative.Replace('/', Path.DirectorySeparatorChar));
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, text);
-    }
+    private void Write(string relative, string text) => ScratchPaths.WriteFile(_root, relative, text);
 
     [Fact]
     public void Files_that_import_a_project_file_come_first_then_the_rest_alphabetically()

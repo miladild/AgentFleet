@@ -354,24 +354,16 @@ public sealed class PlanGraphTests : PlanTestBase
     [Fact]
     public void A_proposed_plan_with_a_bad_graph_is_sent_back_with_the_problems_in_the_review()
     {
-        string root = ScratchPaths.Unique("fleet-graph-");
-        Directory.CreateDirectory(root);
-        try
-        {
-            File.WriteAllText(Path.Combine(root, "package.json"), """{"scripts":{"test":"node --test"}}""");
-            IReadOnlyList<PlanStepInput> steps =
-            [
-                new PlanStepInput("a", "d", [], "node --version", "standard", DependsOn: [2]),
-                new PlanStepInput("b", "d", [], "node --version", "standard", DependsOn: [1]),
-                new PlanStepInput("c", "d", [], "npm test", "standard")
-            ];
-            IReadOnlyList<string> problems = PlanReview.Problems(root, steps, program => true);
-            Assert.Contains(problems, problem => problem.Contains("a cycle of dependencies"));
-        }
-        finally
-        {
-            Directory.Delete(root, recursive: true);
-        }
+        using ScratchFolder root = new("fleet-graph-");
+        File.WriteAllText(Path.Combine(root, "package.json"), """{"scripts":{"test":"node --test"}}""");
+        IReadOnlyList<PlanStepInput> steps =
+        [
+            new PlanStepInput("a", "d", [], "node --version", "standard", DependsOn: [2]),
+            new PlanStepInput("b", "d", [], "node --version", "standard", DependsOn: [1]),
+            new PlanStepInput("c", "d", [], "npm test", "standard")
+        ];
+        IReadOnlyList<string> problems = PlanReview.Problems(root, steps, program => true);
+        Assert.Contains(problems, problem => problem.Contains("a cycle of dependencies"));
     }
 
     [Fact]

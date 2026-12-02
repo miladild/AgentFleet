@@ -27,20 +27,9 @@ public sealed class SharedTempFileHintTests : IDisposable
             path = os.path.join(tempfile.gettempdir(), "alerts.json")
         """;
 
-    private readonly string _root = ScratchPaths.Unique("fleet-shared-temp-");
+    private readonly ScratchFolder _root = new("fleet-shared-temp-", ScratchTeardown.Tolerant);
 
-    public SharedTempFileHintTests() => Directory.CreateDirectory(_root);
-
-    public void Dispose()
-    {
-        try
-        {
-            Directory.Delete(_root, recursive: true);
-        }
-        catch (IOException)
-        {
-        }
-    }
+    public void Dispose() => _root.Dispose();
 
     [Fact]
     public void A_fixed_name_in_a_failing_run_names_the_file_and_line()
@@ -197,12 +186,7 @@ public sealed class SharedTempFileHintTests : IDisposable
         Assert.Equal(Expected("test/alerts.test.js", 2), SharedTempFileHint.Hint(Failing, _root));
     }
 
-    private void Write(string relative, string text)
-    {
-        string path = Path.Combine(_root, relative.Replace('/', Path.DirectorySeparatorChar));
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, text);
-    }
+    private void Write(string relative, string text) => ScratchPaths.WriteFile(_root, relative, text);
 
     private static string Expected(string relative, int line) =>
         $"{relative} line {line} writes to a fixed name in the temp folder, so a later test or round sees what an earlier one left. " +
@@ -219,7 +203,7 @@ public sealed class SharedTempFileHintWiringTests : IDisposable
     private const string Failure = "ReferenceError: loadAlerts is not defined\n    at socket (src/web/board.js:4:5)\n" +
         "✖ alerts round trip\nAssertionError: expected 2 to equal 1";
 
-    private readonly string _root = ScratchPaths.Unique("fleet-shared-temp-wiring-");
+    private readonly ScratchFolder _root = new("fleet-shared-temp-wiring-", ScratchTeardown.Tolerant);
 
     public SharedTempFileHintWiringTests()
     {
@@ -229,16 +213,7 @@ public sealed class SharedTempFileHintWiringTests : IDisposable
         File.WriteAllText(Path.Combine(_root, "test", "alerts.test.js"), "const x = 1;\nconst file = join(tmpdir(), 'alerts.json');\n");
     }
 
-    public void Dispose()
-    {
-        try
-        {
-            Directory.Delete(_root, recursive: true);
-        }
-        catch (IOException)
-        {
-        }
-    }
+    public void Dispose() => _root.Dispose();
 
     [Fact]
     public void The_repair_message_carries_the_hint_once_after_the_undefined_name_hint()

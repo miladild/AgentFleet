@@ -4,11 +4,10 @@ namespace AgentFleet.Tests;
 
 public sealed class EditMissGuardTests : IDisposable
 {
-    private readonly string _root = ScratchPaths.Unique("fleet-edit-miss-");
+    private readonly ScratchFolder _root = new("fleet-edit-miss-");
 
-    public EditMissGuardTests() => Directory.CreateDirectory(_root);
 
-    public void Dispose() => Directory.Delete(_root, recursive: true);
+    public void Dispose() => _root.Dispose();
 
     private string Write(string name)
     {

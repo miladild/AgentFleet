@@ -4,7 +4,7 @@ public sealed partial class FailureLocationTests : IDisposable
 {
     private const char Backslash = (char)92;
 
-    private readonly string _root = ScratchPaths.Unique("fleet-location-");
+    private readonly ScratchFolder _root = new("fleet-location-", ScratchTeardown.Tolerant);
 
     public FailureLocationTests()
     {
@@ -20,13 +20,7 @@ public sealed partial class FailureLocationTests : IDisposable
 
     public void Dispose()
     {
-        try
-        {
-            Directory.Delete(_root, recursive: true);
-        }
-        catch (IOException)
-        {
-        }
+        _root.Dispose();
     }
 
     private const string Heading = "Where it failed (each failing test as written, or the source line a stack frame names):";
@@ -36,10 +30,5 @@ public sealed partial class FailureLocationTests : IDisposable
 
     private static int Occurrences(string text, string fragment) => text.Split(fragment).Length - 1;
 
-    private void WriteProjectFile(string relative, string[] lines)
-    {
-        string path = Path.Combine(_root, relative);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllLines(path, lines);
-    }
+    private void WriteProjectFile(string relative, string[] lines) => ScratchPaths.WriteLines(_root, relative, lines);
 }

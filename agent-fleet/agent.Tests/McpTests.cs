@@ -90,11 +90,10 @@ public sealed class McpToolProviderTests
 
 public sealed class FleetConfigMcpValidationTests : IDisposable
 {
-    private readonly string _dir = ScratchPaths.Unique("fleet-mcp-tests-");
+    private readonly ScratchFolder _dir = new("fleet-mcp-tests-");
 
-    public FleetConfigMcpValidationTests() => Directory.CreateDirectory(_dir);
 
-    public void Dispose() => Directory.Delete(_dir, recursive: true);
+    public void Dispose() => _dir.Dispose();
 
     private FleetConfigStore Open(string mcpJson)
     {

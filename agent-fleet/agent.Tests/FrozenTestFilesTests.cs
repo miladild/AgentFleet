@@ -109,7 +109,7 @@ public sealed class FrozenTestFilesTests : PlanTestBase
     public async Task Write_edit_move_and_delete_are_refused_on_a_frozen_test_file()
     {
         var files = new MemoryFiles();
-        using WorkerWorkspaceSession session = FrozenSession(files, Path.GetTempPath(), frozen: Frozen);
+        using WorkerWorkspaceSession session = FrozenSession(files, ScratchPaths.AnyExistingFolder, frozen: Frozen);
         string remote = session.RemoteRoot + "/tests/LimitTests.cs";
         files.Files[remote] = "original\n";
 
@@ -130,7 +130,7 @@ public sealed class FrozenTestFilesTests : PlanTestBase
     public async Task Other_spellings_of_a_frozen_path_are_refused(string path)
     {
         var files = new MemoryFiles();
-        using WorkerWorkspaceSession session = FrozenSession(files, Path.GetTempPath(), frozen: Frozen);
+        using WorkerWorkspaceSession session = FrozenSession(files, ScratchPaths.AnyExistingFolder, frozen: Frozen);
 
         Assert.Equal(FixedMessage, await session.WriteFileAsync(path, "changed\n", default));
         Assert.Empty(files.Writes);
@@ -140,7 +140,7 @@ public sealed class FrozenTestFilesTests : PlanTestBase
     public async Task A_windows_worker_refuses_a_frozen_path_written_in_another_case()
     {
         var files = new MemoryFiles();
-        using WorkerWorkspaceSession session = FrozenSession(files, Path.GetTempPath(), "windows", Frozen);
+        using WorkerWorkspaceSession session = FrozenSession(files, ScratchPaths.AnyExistingFolder, "windows", Frozen);
 
         Assert.Equal(FixedMessage, await session.WriteFileAsync("TESTS/limittests.CS", "changed\n", default));
         Assert.Empty(files.Writes);
@@ -150,7 +150,7 @@ public sealed class FrozenTestFilesTests : PlanTestBase
     public async Task A_linux_worker_treats_another_case_as_another_file()
     {
         var files = new MemoryFiles();
-        using WorkerWorkspaceSession session = FrozenSession(files, Path.GetTempPath(), "linux", Frozen);
+        using WorkerWorkspaceSession session = FrozenSession(files, ScratchPaths.AnyExistingFolder, "linux", Frozen);
 
         string result = await session.WriteFileAsync("TESTS/limittests.CS", "other\n", default);
 
@@ -162,7 +162,7 @@ public sealed class FrozenTestFilesTests : PlanTestBase
     public async Task A_new_test_file_is_not_refused_when_only_other_files_are_frozen()
     {
         var files = new MemoryFiles();
-        using WorkerWorkspaceSession session = FrozenSession(files, Path.GetTempPath(), frozen: Frozen);
+        using WorkerWorkspaceSession session = FrozenSession(files, ScratchPaths.AnyExistingFolder, frozen: Frozen);
 
         string result = await session.WriteFileAsync("tests/NewTests.cs", "new tests\n", default);
 
@@ -228,7 +228,7 @@ public sealed class FrozenTestFilesTests : PlanTestBase
     public async Task A_session_without_frozen_files_restores_nothing()
     {
         var files = new MemoryFiles();
-        using WorkerWorkspaceSession session = FrozenSession(files, Path.GetTempPath());
+        using WorkerWorkspaceSession session = FrozenSession(files, ScratchPaths.AnyExistingFolder);
 
         Assert.Empty(await session.RestoreFrozenTestsAsync(default));
         Assert.Empty(files.Writes);
@@ -242,7 +242,7 @@ public sealed class FrozenTestFilesTests : PlanTestBase
     public async Task A_similar_name_is_not_a_frozen_file(string path)
     {
         var files = new MemoryFiles();
-        using WorkerWorkspaceSession session = FrozenSession(files, Path.GetTempPath(), frozen: Frozen);
+        using WorkerWorkspaceSession session = FrozenSession(files, ScratchPaths.AnyExistingFolder, frozen: Frozen);
 
         string result = await session.WriteFileAsync(path, "other\n", default);
 
@@ -316,7 +316,7 @@ public sealed class FrozenTestFilesTests : PlanTestBase
     public async Task A_folder_move_or_delete_that_would_carry_or_replace_a_frozen_file_is_refused()
     {
         var files = new MemoryFiles();
-        using WorkerWorkspaceSession session = FrozenSession(files, Path.GetTempPath(), frozen: Frozen);
+        using WorkerWorkspaceSession session = FrozenSession(files, ScratchPaths.AnyExistingFolder, frozen: Frozen);
 
         Assert.Equal(FixedMessage, session.MoveFile("tests", "old_tests", null));
         Assert.Equal(FixedMessage, session.MoveFile("src/Limit.cs", "tests", true));
@@ -332,7 +332,7 @@ public sealed class FrozenTestFilesTests : PlanTestBase
     public async Task A_windows_worker_refuses_a_frozen_file_named_with_a_trailing_dot_or_space_or_a_stream(string path)
     {
         var files = new MemoryFiles();
-        using WorkerWorkspaceSession session = FrozenSession(files, Path.GetTempPath(), "windows", Frozen);
+        using WorkerWorkspaceSession session = FrozenSession(files, ScratchPaths.AnyExistingFolder, "windows", Frozen);
 
         Assert.Equal(FixedMessage, await session.WriteFileAsync(path, "changed\n", default));
         Assert.Empty(files.Writes);
@@ -344,7 +344,7 @@ public sealed class FrozenTestFilesTests : PlanTestBase
     public async Task A_linux_worker_treats_a_trailing_dot_or_a_stream_name_as_another_file(string path)
     {
         var files = new MemoryFiles();
-        using WorkerWorkspaceSession session = FrozenSession(files, Path.GetTempPath(), "linux", Frozen);
+        using WorkerWorkspaceSession session = FrozenSession(files, ScratchPaths.AnyExistingFolder, "linux", Frozen);
 
         Assert.NotEqual(FixedMessage, await session.WriteFileAsync(path, "other\n", default));
         Assert.Single(files.Writes);
@@ -354,7 +354,7 @@ public sealed class FrozenTestFilesTests : PlanTestBase
     public async Task A_windows_worker_refuses_a_frozen_file_written_under_its_8_3_short_name()
     {
         var files = new MemoryFiles();
-        using WorkerWorkspaceSession session = FrozenSession(files, Path.GetTempPath(), "windows", Frozen);
+        using WorkerWorkspaceSession session = FrozenSession(files, ScratchPaths.AnyExistingFolder, "windows", Frozen);
 
         string result = await session.WriteFileAsync("TESTS~1/LIMITT~1.CS", "changed\n", default);
 

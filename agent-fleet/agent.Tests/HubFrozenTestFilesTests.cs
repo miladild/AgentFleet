@@ -60,7 +60,7 @@ public sealed class FrozenContentStoreTests : PlanTestBase
 public sealed class HubFrozenTestRefusalTests : IDisposable
 {
     private static readonly string Accepted = "public class LimitTests { }\n";
-    private readonly string _project = ScratchPaths.Unique("fleet-hub-frozen-");
+    private readonly ScratchFolder _project = new("fleet-hub-frozen-", ScratchTeardown.TolerantOrDenied);
 
     public HubFrozenTestRefusalTests()
     {
@@ -70,7 +70,7 @@ public sealed class HubFrozenTestRefusalTests : IDisposable
 
     public void Dispose()
     {
-        try { Directory.Delete(_project, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        _project.Dispose();
     }
 
     private string Frozen => Path.Combine(_project, "tests", "LimitTests.cs");
@@ -146,7 +146,7 @@ public sealed class HubFrozenTestRefusalTests : IDisposable
     public async Task Every_spelling_of_a_frozen_path_is_refused(string spelling)
     {
         if (!OperatingSystem.IsWindows() && (spelling.Contains('\\') || spelling.Contains("{ROOT}", StringComparison.Ordinal))) return;
-        string path = spelling.Replace("{ROOT}", _project.ToUpperInvariant(), StringComparison.Ordinal).Replace("{root}", _project, StringComparison.Ordinal);
+        string path = spelling.Replace("{ROOT}", _project.Path.ToUpperInvariant(), StringComparison.Ordinal).Replace("{root}", _project, StringComparison.Ordinal);
         using IDisposable _ = Scope("tests/LimitTests.cs");
 
         string result = await WorkspaceTools.WriteFileAsync(path, "changed\n", default);

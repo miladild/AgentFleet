@@ -26,37 +26,29 @@ public sealed partial class PlanRunnerTests
     private async Task<(PlanRecord After, FakeWorkerWorkspaceManager Workspaces)> RunUnpinnedTierStepAsync(string tier,
         FleetNodeConfig[] nodes, string[] unready, bool stopAtFirstWait = false)
     {
-        string project = ScratchPaths.Unique("fleet-tier-fallback-");
-        Directory.CreateDirectory(project);
+        using ScratchFolder project = new("fleet-tier-fallback-");
+        File.WriteAllText(Path.Combine(project, "a.cs"), "class Sample { }\n");
+        FleetOptions options = OptionsWithNodes(nodes);
+        var health = new FleetHealthMonitor(options, TierWorkers(new HashSet<string>(unready.Select(name => name + ".example.test"))));
+        PlanRecord plan = NewPlan(Step("build the feature", tier: tier));
+        plan = Store.Update(plan.Id, current => current with { WorkingDirectory = project })!;
+        plan = Store.Approve(plan.Id, autoRetries: 0)!;
+        var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
+        PlanRunner? runner = null;
+        Func<TimeSpan, CancellationToken, Task>? stopOnWait = stopAtFirstWait
+            ? (_, _) => { runner!.Stop(plan.Id); return Task.CompletedTask; }
+            : null;
+        runner = Runner(FakeStepAgent.Replying(), Pass, workerWorkspaces: workspaces, fleetOptions: options, healthMonitor: health, delayAsync: stopOnWait);
+
         try
         {
-            File.WriteAllText(Path.Combine(project, "a.cs"), "class Sample { }\n");
-            FleetOptions options = OptionsWithNodes(nodes);
-            var health = new FleetHealthMonitor(options, TierWorkers(new HashSet<string>(unready.Select(name => name + ".example.test"))));
-            PlanRecord plan = NewPlan(Step("build the feature", tier: tier));
-            plan = Store.Update(plan.Id, current => current with { WorkingDirectory = project })!;
-            plan = Store.Approve(plan.Id, autoRetries: 0)!;
-            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
-            PlanRunner? runner = null;
-            Func<TimeSpan, CancellationToken, Task>? stopOnWait = stopAtFirstWait
-                ? (_, _) => { runner!.Stop(plan.Id); return Task.CompletedTask; }
-                : null;
-            runner = Runner(FakeStepAgent.Replying(), Pass, workerWorkspaces: workspaces, fleetOptions: options, healthMonitor: health, delayAsync: stopOnWait);
-
-            try
-            {
-                await runner.RunPlanAsync(plan.Id, default);
-            }
-            catch (OperationCanceledException) when (stopAtFirstWait)
-            {
-            }
-
-            return (Store.Get(plan.Id)!, workspaces);
+            await runner.RunPlanAsync(plan.Id, default);
         }
-        finally
+        catch (OperationCanceledException) when (stopAtFirstWait)
         {
-            Directory.Delete(project, recursive: true);
         }
+
+        return (Store.Get(plan.Id)!, workspaces);
     }
 
     private static PlanRunEvent MachineSelectedEvent(PlanRecord plan) =>
@@ -172,32 +164,24 @@ public sealed partial class PlanRunnerTests
     [Fact]
     public async Task A_step_pinned_to_a_machine_is_not_moved_by_the_tier_fallback()
     {
-        string project = ScratchPaths.Unique("fleet-tier-pinned-");
-        Directory.CreateDirectory(project);
-        try
-        {
-            File.WriteAllText(Path.Combine(project, "a.cs"), "class Sample { }\n");
-            FleetOptions options = OptionsWithNodes(TierHub, TierWorker("standard-worker", "standard"), TierWorker("light-worker", "light"));
-            var health = new FleetHealthMonitor(options, TierWorkers(new HashSet<string>()));
-            PlanRecord plan = NewPlan(Step("build the feature", tier: "heavy"));
-            plan = Store.Update(plan.Id, current => current with { WorkingDirectory = project })!;
-            plan = Store.SelectMachine(plan.Id, 1, "light-worker", out string? selectionError)!;
-            Assert.Null(selectionError);
-            plan = Store.Approve(plan.Id, autoRetries: 0)!;
-            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
+        using ScratchFolder project = new("fleet-tier-pinned-");
+        File.WriteAllText(Path.Combine(project, "a.cs"), "class Sample { }\n");
+        FleetOptions options = OptionsWithNodes(TierHub, TierWorker("standard-worker", "standard"), TierWorker("light-worker", "light"));
+        var health = new FleetHealthMonitor(options, TierWorkers(new HashSet<string>()));
+        PlanRecord plan = NewPlan(Step("build the feature", tier: "heavy"));
+        plan = Store.Update(plan.Id, current => current with { WorkingDirectory = project })!;
+        plan = Store.SelectMachine(plan.Id, 1, "light-worker", out string? selectionError)!;
+        Assert.Null(selectionError);
+        plan = Store.Approve(plan.Id, autoRetries: 0)!;
+        var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
 
-            await Runner(FakeStepAgent.Replying(), Pass, workerWorkspaces: workspaces, fleetOptions: options, healthMonitor: health)
-                .RunPlanAsync(plan.Id, default);
+        await Runner(FakeStepAgent.Replying(), Pass, workerWorkspaces: workspaces, fleetOptions: options, healthMonitor: health)
+            .RunPlanAsync(plan.Id, default);
 
-            PlanRecord after = Store.Get(plan.Id)!;
-            Assert.Equal(PlanStatus.Done, after.Status);
-            Assert.Equal(["light-worker"], workspaces.StagedMachines);
-            Assert.DoesNotContain(after.Events!, runEvent => runEvent.Detail.Contains("nearest tier", StringComparison.Ordinal));
-        }
-        finally
-        {
-            Directory.Delete(project, recursive: true);
-        }
+        PlanRecord after = Store.Get(plan.Id)!;
+        Assert.Equal(PlanStatus.Done, after.Status);
+        Assert.Equal(["light-worker"], workspaces.StagedMachines);
+        Assert.DoesNotContain(after.Events!, runEvent => runEvent.Detail.Contains("nearest tier", StringComparison.Ordinal));
     }
 
     [Fact]

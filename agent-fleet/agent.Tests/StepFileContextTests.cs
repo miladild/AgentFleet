@@ -8,22 +8,12 @@ public sealed class StepFileContextTests : IDisposable
 
     private static readonly string Nl = Environment.NewLine;
 
-    private readonly string _root = ScratchPaths.Unique("fleet-step-context-");
+    private readonly ScratchFolder _root = new("fleet-step-context-", ScratchTeardown.Tolerant);
 
-    public StepFileContextTests() => Directory.CreateDirectory(_root);
 
     public void Dispose()
     {
-        try
-        {
-            Directory.Delete(_root, recursive: true);
-        }
-        catch (IOException)
-        {
-        }
-        catch (UnauthorizedAccessException)
-        {
-        }
+        _root.Dispose();
     }
 
     [Fact]

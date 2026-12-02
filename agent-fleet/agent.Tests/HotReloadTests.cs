@@ -7,20 +7,19 @@ namespace AgentFleet.Tests;
 
 public sealed class HotReloadTests : IDisposable
 {
-    private readonly string _dir = ScratchPaths.Unique("fleet-hot-tests-");
+    private readonly ScratchFolder _dir = new("fleet-hot-tests-");
     private readonly IConfiguration _configuration;
     private readonly FleetConfigStore _store;
 
     public HotReloadTests()
     {
-        Directory.CreateDirectory(_dir);
         _configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["FLEET_CONFIG_PATH"] = Path.Combine(_dir, "fleet.config.json") })
             .Build();
         _store = new FleetConfigStore(_configuration);
     }
 
-    public void Dispose() => Directory.Delete(_dir, recursive: true);
+    public void Dispose() => _dir.Dispose();
 
     private sealed class Tags(string model, HttpStatusCode inferenceStatus, Action inferenceCalled) : HttpMessageHandler
     {

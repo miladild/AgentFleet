@@ -5,16 +5,12 @@ public sealed class PlanProjectDocumentsTests : IDisposable
     private const string DocumentLine = "Project documents (read the part about this step with read_file before you change code; " +
         "they may state rules the tests only sample): PLAN.md, ARCHITECTURE.md.";
 
-    private readonly string _root = ScratchPaths.Unique("fleet-docs-");
+    private readonly ScratchFolder _root = new("fleet-docs-", ScratchTeardown.IfExists);
 
-    public PlanProjectDocumentsTests() => Directory.CreateDirectory(_root);
 
     public void Dispose()
     {
-        if (Directory.Exists(_root))
-        {
-            Directory.Delete(_root, recursive: true);
-        }
+        _root.Dispose();
     }
 
     [Fact]

@@ -7,11 +7,10 @@ public sealed class OllamaUpdateConfigTests : IDisposable
 {
     private const string HostKey = "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 
-    private readonly string _dir = ScratchPaths.Unique("fleet-update-cfg-");
+    private readonly ScratchFolder _dir = new("fleet-update-cfg-");
 
-    public OllamaUpdateConfigTests() => Directory.CreateDirectory(_dir);
 
-    public void Dispose() => Directory.Delete(_dir, recursive: true);
+    public void Dispose() => _dir.Dispose();
 
     private string ConfigPath => Path.Combine(_dir, "fleet.config.json");
 

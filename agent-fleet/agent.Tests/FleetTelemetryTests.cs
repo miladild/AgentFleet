@@ -94,65 +94,51 @@ public sealed class FleetTelemetryTests
     [Fact]
     public void Instrument_wraps_while_a_provider_is_alive_and_stops_when_it_is_disposed()
     {
-        string folder = ScratchPaths.Unique("fleet-telemetry-enabled-");
-        try
-        {
-            IChatClient client = new Model();
-            AIAgent agent = new ChatClientAgent(client, name: "probe");
-            IServiceProvider services = new ServiceCollection().BuildServiceProvider();
-            IDisposable provider = FleetTelemetry.Configure("file", folder)!;
+        using ScratchFolder folder = new("fleet-telemetry-enabled-", ScratchTeardown.IfExists);
+        IChatClient client = new Model();
+        AIAgent agent = new ChatClientAgent(client, name: "probe");
+        IServiceProvider services = new ServiceCollection().BuildServiceProvider();
+        IDisposable provider = FleetTelemetry.Configure("file", folder)!;
 
-            Assert.True(FleetTelemetry.Enabled);
-            Assert.NotSame(client, FleetTelemetry.Instrument(client, NullLoggerFactory.Instance));
-            Assert.NotSame(agent, FleetTelemetry.Instrument(agent, services));
+        Assert.True(FleetTelemetry.Enabled);
+        Assert.NotSame(client, FleetTelemetry.Instrument(client, NullLoggerFactory.Instance));
+        Assert.NotSame(agent, FleetTelemetry.Instrument(agent, services));
 
-            provider.Dispose();
+        provider.Dispose();
 
-            Assert.False(FleetTelemetry.Enabled);
-            Assert.Same(client, FleetTelemetry.Instrument(client, NullLoggerFactory.Instance));
-            Assert.Same(agent, FleetTelemetry.Instrument(agent, services));
-        }
-        finally
-        {
-            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
-        }
+        Assert.False(FleetTelemetry.Enabled);
+        Assert.Same(client, FleetTelemetry.Instrument(client, NullLoggerFactory.Instance));
+        Assert.Same(agent, FleetTelemetry.Instrument(agent, services));
     }
 
     [Fact]
     public void File_mode_writes_only_allow_listed_tags_and_caps_long_text()
     {
-        string folder = ScratchPaths.Unique("fleet-telemetry-allow-");
-        try
+        using ScratchFolder folder = new("fleet-telemetry-allow-", ScratchTeardown.IfExists);
+        using (FleetTelemetry.Configure("file", folder))
         {
-            using (FleetTelemetry.Configure("file", folder))
-            {
-                using Activity? span = FleetTelemetry.Source.StartActivity("allow-list probe", ActivityKind.Internal);
-                Assert.NotNull(span);
-                span.SetTag("gen_ai.input.messages", "private-x");
-                span.SetTag("gen_ai.tool.call.arguments", "private-y");
-                span.SetTag("gen_ai.tool.definitions", new string('d', 5000));
-                span.SetTag("fleet.node", "n1");
-                span.SetTag("gen_ai.usage.input_tokens", 7);
-                span.SetTag("fleet.long_value", new string('x', 1000));
-            }
-
-            string text = string.Concat(Directory.GetFiles(folder, "telemetry-*.jsonl").Select(File.ReadAllText));
-            Assert.DoesNotContain("private-x", text);
-            Assert.DoesNotContain("private-y", text);
-            Assert.DoesNotContain("gen_ai.tool.definitions", text);
-
-            JsonElement tags = JsonDocument.Parse(text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Single(line => line.Contains("allow-list probe")))
-                .RootElement.GetProperty("tags");
-            Assert.Equal("n1", tags.GetProperty("fleet.node").GetString());
-            Assert.Equal(7, tags.GetProperty("gen_ai.usage.input_tokens").GetInt32());
-            string longValue = tags.GetProperty("fleet.long_value").GetString()!;
-            Assert.True(longValue.Length <= 256 + "...".Length, $"length {longValue.Length}");
-            Assert.EndsWith("...", longValue);
+            using Activity? span = FleetTelemetry.Source.StartActivity("allow-list probe", ActivityKind.Internal);
+            Assert.NotNull(span);
+            span.SetTag("gen_ai.input.messages", "private-x");
+            span.SetTag("gen_ai.tool.call.arguments", "private-y");
+            span.SetTag("gen_ai.tool.definitions", new string('d', 5000));
+            span.SetTag("fleet.node", "n1");
+            span.SetTag("gen_ai.usage.input_tokens", 7);
+            span.SetTag("fleet.long_value", new string('x', 1000));
         }
-        finally
-        {
-            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
-        }
+
+        string text = string.Concat(Directory.GetFiles(folder, "telemetry-*.jsonl").Select(File.ReadAllText));
+        Assert.DoesNotContain("private-x", text);
+        Assert.DoesNotContain("private-y", text);
+        Assert.DoesNotContain("gen_ai.tool.definitions", text);
+
+        JsonElement tags = JsonDocument.Parse(text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Single(line => line.Contains("allow-list probe")))
+            .RootElement.GetProperty("tags");
+        Assert.Equal("n1", tags.GetProperty("fleet.node").GetString());
+        Assert.Equal(7, tags.GetProperty("gen_ai.usage.input_tokens").GetInt32());
+        string longValue = tags.GetProperty("fleet.long_value").GetString()!;
+        Assert.True(longValue.Length <= 256 + "...".Length, $"length {longValue.Length}");
+        Assert.EndsWith("...", longValue);
     }
 
     // The otlp mode registers the same processor ahead of its exporter; it is exercised here without starting an exporter.
@@ -193,8 +179,8 @@ public sealed class FleetTelemetryTests
     [Fact]
     public void Off_does_not_build_a_provider()
     {
-        Assert.Null(FleetTelemetry.Configure(null, Path.GetTempPath()));
-        Assert.Null(FleetTelemetry.Configure("off", Path.GetTempPath()));
+        Assert.Null(FleetTelemetry.Configure(null, ScratchPaths.AnyExistingFolder));
+        Assert.Null(FleetTelemetry.Configure("off", ScratchPaths.AnyExistingFolder));
     }
 
     [Fact]
@@ -261,27 +247,20 @@ public sealed class FleetTelemetryTests
     [Fact]
     public void File_exporter_writes_json_lines_and_uses_a_dated_file()
     {
-        string folder = ScratchPaths.Unique("fleet-telemetry-");
-        try
+        using ScratchFolder folder = new("fleet-telemetry-", ScratchTeardown.IfExists);
+        using (FleetTelemetry.Configure("file", folder))
         {
-            using (FleetTelemetry.Configure("file", folder))
-            {
-                using Activity? round = FleetTelemetry.StartPlanRound(new PlanActivityTags("synthetic-plan", 1, 2, 3, 4, "worker-a", "worker-a"));
-                using (Activity? check = FleetTelemetry.StartPlanCheck(new PlanActivityTags("synthetic-plan", 1, 2, 3, 4, "worker-a", "worker-a"))) { }
-            }
+            using Activity? round = FleetTelemetry.StartPlanRound(new PlanActivityTags("synthetic-plan", 1, 2, 3, 4, "worker-a", "worker-a"));
+            using (Activity? check = FleetTelemetry.StartPlanCheck(new PlanActivityTags("synthetic-plan", 1, 2, 3, 4, "worker-a", "worker-a"))) { }
+        }
 
-            string file = Assert.Single(Directory.GetFiles(folder, "telemetry-????????.jsonl"));
-            string[] lines = File.ReadAllLines(file);
-            Assert.Equal(2, lines.Length);
-            JsonElement[] rows = lines.Select(line => JsonDocument.Parse(line).RootElement.Clone()).ToArray();
-            JsonElement roundRow = Assert.Single(rows, row => row.GetProperty("name").GetString() == "plan.round");
-            JsonElement checkRow = Assert.Single(rows, row => row.GetProperty("name").GetString() == "plan.check");
-            Assert.Equal("synthetic-plan", roundRow.GetProperty("tags").GetProperty("fleet.plan_id").GetString());
-            Assert.Equal(roundRow.GetProperty("span_id").GetString(), checkRow.GetProperty("parent_span_id").GetString());
-        }
-        finally
-        {
-            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
-        }
+        string file = Assert.Single(Directory.GetFiles(folder, "telemetry-????????.jsonl"));
+        string[] lines = File.ReadAllLines(file);
+        Assert.Equal(2, lines.Length);
+        JsonElement[] rows = lines.Select(line => JsonDocument.Parse(line).RootElement.Clone()).ToArray();
+        JsonElement roundRow = Assert.Single(rows, row => row.GetProperty("name").GetString() == "plan.round");
+        JsonElement checkRow = Assert.Single(rows, row => row.GetProperty("name").GetString() == "plan.check");
+        Assert.Equal("synthetic-plan", roundRow.GetProperty("tags").GetProperty("fleet.plan_id").GetString());
+        Assert.Equal(roundRow.GetProperty("span_id").GetString(), checkRow.GetProperty("parent_span_id").GetString());
     }
 }

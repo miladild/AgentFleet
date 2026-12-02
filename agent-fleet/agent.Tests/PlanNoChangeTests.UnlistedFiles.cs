@@ -15,12 +15,7 @@ public sealed partial class PlanNoChangeTests
 
     private int UnlistedRounds(string planId) => Store.Get(planId)?.Events?.Count(runEvent => runEvent.Kind == UnlistedKind) ?? 0;
 
-    private void WriteProjectFile(string relative, string text = "scratch")
-    {
-        string path = Path.Combine(ProjectDirectory, relative);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, text);
-    }
+    private void WriteProjectFile(string relative, string text = "scratch") => ScratchPaths.WriteFile(ProjectDirectory, relative, text);
 
     [Fact]
     public async Task A_passing_step_that_created_a_file_the_plan_does_not_name_gets_one_more_round_in_the_same_conversation()

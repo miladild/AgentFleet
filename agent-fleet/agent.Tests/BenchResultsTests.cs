@@ -8,14 +8,13 @@ namespace AgentFleet.Tests;
 // and the stored file (BenchResultsTests.Storage.cs).
 public sealed partial class BenchResultsTests : IDisposable
 {
-    private static readonly DateTimeOffset Now = new(2026, 10, 14, 12, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset Now = TestClock.Noon;
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
-    private readonly string _directory = ScratchPaths.Unique("fleet-bench-results-");
+    private readonly ScratchFolder _directory = new("fleet-bench-results-", ScratchTeardown.Tolerant);
 
     public void Dispose()
     {
-        try { Directory.Delete(_directory, recursive: true); }
-        catch (IOException) { }
+        _directory.Dispose();
     }
 
     private BenchResultStore Store() => new(Path.Combine(_directory, "lab"));

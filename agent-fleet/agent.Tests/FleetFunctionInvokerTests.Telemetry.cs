@@ -138,30 +138,23 @@ public sealed partial class FleetFunctionInvokerTests
     [Fact]
     public async Task Telemetry_file_for_the_tool_call_path_never_records_prompt_argument_or_result_text()
     {
-        string folder = ScratchPaths.Unique("fleet-invoker-file-");
-        try
+        using ScratchFolder folder = new("fleet-invoker-file-", ScratchTeardown.IfExists);
+        using (FleetTelemetry.Configure("file", folder))
         {
-            using (FleetTelemetry.Configure("file", folder))
-            {
-                await RunProductionLikeTurnAsync();
-            }
+            await RunProductionLikeTurnAsync();
+        }
 
-            string text = string.Concat(Directory.GetFiles(folder, "telemetry-*.jsonl").Select(File.ReadAllText));
-            Assert.Contains("list_directory", text);
-            Assert.DoesNotContain(PromptMarker, text);
-            Assert.DoesNotContain(ArgumentMarker, text);
-            Assert.DoesNotContain(ResultMarker, text);
-            // The allow-list keeps identifiers and drops the static tool schema the framework puts on every model span.
-            Assert.DoesNotContain("gen_ai.tool.definitions", text);
-            Assert.DoesNotContain("gen_ai.tool.description", text);
-            Assert.DoesNotContain("gen_ai.agent.description", text);
-            Assert.Contains("gen_ai.operation.name", text);
-            Assert.Contains("gen_ai.tool.name", text);
-            Assert.Contains("fleet.tool", text);
-        }
-        finally
-        {
-            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
-        }
+        string text = string.Concat(Directory.GetFiles(folder, "telemetry-*.jsonl").Select(File.ReadAllText));
+        Assert.Contains("list_directory", text);
+        Assert.DoesNotContain(PromptMarker, text);
+        Assert.DoesNotContain(ArgumentMarker, text);
+        Assert.DoesNotContain(ResultMarker, text);
+        // The allow-list keeps identifiers and drops the static tool schema the framework puts on every model span.
+        Assert.DoesNotContain("gen_ai.tool.definitions", text);
+        Assert.DoesNotContain("gen_ai.tool.description", text);
+        Assert.DoesNotContain("gen_ai.agent.description", text);
+        Assert.Contains("gen_ai.operation.name", text);
+        Assert.Contains("gen_ai.tool.name", text);
+        Assert.Contains("fleet.tool", text);
     }
 }

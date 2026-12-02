@@ -9,7 +9,7 @@ namespace AgentFleet.Tests;
 
 public sealed class FitProbeServiceTests : IDisposable
 {
-    private readonly string _directory = ScratchPaths.Unique("fleet-fit-tests-");
+    private readonly ScratchFolder _directory = new("fleet-fit-tests-", ScratchTeardown.Tolerant);
     private readonly IConfiguration _configuration;
     private readonly FleetConfigStore _configStore;
     private readonly FleetOptions _options;
@@ -18,7 +18,6 @@ public sealed class FitProbeServiceTests : IDisposable
 
     public FitProbeServiceTests()
     {
-        Directory.CreateDirectory(_directory);
         _configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["FLEET_CONFIG_PATH"] = Path.Combine(_directory, "fleet.config.json"),
@@ -43,8 +42,7 @@ public sealed class FitProbeServiceTests : IDisposable
 
     public void Dispose()
     {
-        try { Directory.Delete(_directory, recursive: true); }
-        catch (IOException) { }
+        _directory.Dispose();
     }
 
     private sealed record Seen(HttpMethod Method, string Host, string Path, string Body);

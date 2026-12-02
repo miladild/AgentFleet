@@ -6,11 +6,10 @@ namespace AgentFleet.Tests;
 // FleetConfigStoreTests.Saving.cs covers saves, versions and context patches; FleetConfigStoreTests.ChatApprovals.cs the approval levels.
 public sealed partial class FleetConfigStoreTests : IDisposable
 {
-    private readonly string _dir = ScratchPaths.Unique("fleet-cfg-tests-");
+    private readonly ScratchFolder _dir = new("fleet-cfg-tests-");
 
-    public FleetConfigStoreTests() => Directory.CreateDirectory(_dir);
 
-    public void Dispose() => Directory.Delete(_dir, recursive: true);
+    public void Dispose() => _dir.Dispose();
 
     private string ConfigPath => Path.Combine(_dir, "fleet.config.json");
 

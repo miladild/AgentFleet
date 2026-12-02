@@ -31,7 +31,7 @@ public sealed class EditCheckAdapterTests
     private static WorkerWorkspaceSession Session(Layer layer, string platform = "linux", params PlanFrozenTestFile[] frozen) => new(new WorkerSessionSetup("worker-adapter",
         new FleetWorkerWorkspaceConfig("worker.example.test", "fleet-test", "C:/fleet-test/key", "SHA256:synthetic-host-key",
             "/tmp/fleet-test/workspaces", platform),
-        Path.GetTempPath(), TimeSpan.FromSeconds(1)), NullLogger.Instance, fileAccess: layer, scope: new WorkerPlanScope(frozen, null));
+        ScratchPaths.AnyExistingFolder, TimeSpan.FromSeconds(1)), NullLogger.Instance, fileAccess: layer, scope: new WorkerPlanScope(frozen, null));
 
     [Fact]
     public async Task Bytes_come_back_and_go_back_unchanged_with_a_byte_order_mark_and_crlf_line_breaks()

@@ -118,7 +118,7 @@ public sealed class TestFirstTests
         new("Work", detail, files, verify, Kind: kind);
 
     private static IReadOnlyList<string> Problems(params PlanStepInput[] steps) =>
-        PlanReview.Problems(Path.GetTempPath(), steps, _ => true, TestFirstMode.On);
+        PlanReview.Problems(ScratchPaths.AnyExistingFolder, steps, _ => true, TestFirstMode.On);
 
     [Fact]
     public void Skeleton_tests_implementation_shape_is_valid()
@@ -154,7 +154,7 @@ public sealed class TestFirstTests
     {
         PlanStepInput[] steps = [Step([], kind), Step([])];
         Assert.Contains(Problems(steps), problem => problem.Contains("unknown kind"));
-        Assert.Empty(PlanReview.Problems(Path.GetTempPath(), steps, _ => true));
+        Assert.Empty(PlanReview.Problems(ScratchPaths.AnyExistingFolder, steps, _ => true));
     }
 
     [Fact]

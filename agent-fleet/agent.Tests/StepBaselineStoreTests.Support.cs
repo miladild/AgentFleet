@@ -15,7 +15,7 @@ public sealed partial class StepBaselineStoreTests : IDisposable
     private const string StepFingerprint = "step-fingerprint";
     private static readonly DateTimeOffset Taken = new(2026, 11, 30, 3, 0, 0, TimeSpan.Zero);
 
-    private readonly string _base = ScratchPaths.Unique("fleet-baseline-store-");
+    private readonly ScratchFolder _base = new("fleet-baseline-store-");
     private readonly string _plans;
     private readonly string _project;
     private readonly StepBaselineStore _store;
@@ -29,7 +29,7 @@ public sealed partial class StepBaselineStoreTests : IDisposable
         _store = new StepBaselineStore(_plans, NullLogger.Instance);
     }
 
-    public void Dispose() => Directory.Delete(_base, recursive: true);
+    public void Dispose() => _base.Dispose();
 
     private static StringComparer PathComparer => OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
