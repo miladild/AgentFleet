@@ -30,7 +30,6 @@ public sealed class FleetSettingsTests
     }
 
     [Theory]
-    // Rounds: 5 to 200
     [InlineData(Rounds, "5", 5)]
     [InlineData(Rounds, "200", 200)]
     [InlineData(Rounds, "199", 199)]
@@ -39,16 +38,13 @@ public sealed class FleetSettingsTests
     [InlineData(Rounds, "\t12\t", 12)]
     [InlineData(Rounds, "+10", 10)]
     [InlineData(Rounds, "007", 7)]
-    // Step minutes: 5 to 1440
     [InlineData(StepMinutes, "5", 5)]
     [InlineData(StepMinutes, "1440", 1440)]
     [InlineData(StepMinutes, "60", 60)]
     [InlineData(StepMinutes, " 90 ", 90)]
-    // Attempt minutes: 5 to 240
     [InlineData(AttemptMinutes, "5", 5)]
     [InlineData(AttemptMinutes, "240", 240)]
     [InlineData(AttemptMinutes, "30", 30)]
-    // Rounds per rung: 1 to 10
     [InlineData(RoundsPerRung, "1", 1)]
     [InlineData(RoundsPerRung, "10", 10)]
     [InlineData(RoundsPerRung, " 2 ", 2)]

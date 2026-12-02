@@ -149,11 +149,11 @@ public sealed class PlanFileTests : PlanTestBase
             ["steps"] = JsonSerializer.SerializeToElement(new[] { new { title = "a" }, new { title = "b" }, new { title = "c" } })
         };
 
-        // Named by the user.
+        // The file is named in the request itself.
         List<ChatMessage> named = [new(ChatRole.User, $"Carry out the plan in {file}, please.")];
         Assert.Equal(file, PlanFile.FindTranscribed(named, threeSteps));
 
-        // Read by the planner.
+        // The model that writes the plan reads the file with a tool call.
         List<ChatMessage> read =
         [
             new(ChatRole.User, "carry out the plan in the project"),
@@ -161,7 +161,7 @@ public sealed class PlanFileTests : PlanTestBase
         ];
         Assert.Equal(file, PlanFile.FindTranscribed(read, threeSteps));
 
-        // A different number of steps is the planner's own plan; a planFile it gave is kept; a URL is not a file.
+        // A different number of steps means the model wrote its own plan; a planFile it gave is kept; a URL is not a file.
         var twoSteps = new Dictionary<string, object?> { ["steps"] = JsonSerializer.SerializeToElement(new[] { new { title = "a" }, new { title = "b" } }) };
         Assert.Null(PlanFile.FindTranscribed(named, twoSteps));
         Assert.Null(PlanFile.FindTranscribed(named, new Dictionary<string, object?>(threeSteps) { ["planFile"] = file }));
@@ -214,7 +214,7 @@ public sealed class PlanFileTests : PlanTestBase
 
         Assert.Equal(file, PlanFile.NamedByLatestRequest(turn, twoSteps));
 
-        // A planFile the planner gave is its own; a later request that names no file is about the plan as proposed.
+        // A planFile the model gave is its own; a later request that names no file is about the plan as proposed.
         Assert.Null(PlanFile.NamedByLatestRequest(turn, new Dictionary<string, object?>(twoSteps) { ["planFile"] = file }));
         Assert.Null(PlanFile.NamedByLatestRequest([.. turn, new(ChatRole.User, "make step 2 heavy")], twoSteps));
     }

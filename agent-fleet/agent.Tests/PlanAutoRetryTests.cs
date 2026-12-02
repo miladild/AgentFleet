@@ -212,7 +212,6 @@ public sealed class PlanAutoRetryTests : PlanTestBase
         PlanRecord after = Store.Get(plan.Id)!;
         Assert.Equal(StepStatus.Parked, after.Steps[0].Status);
 
-        // Count auto-retries from first run
         int firstRunRetries = after.Events!.Count(e => e.Kind == RunEventKind.StepRetried && e.FailureClass == "AutoRetry");
         Assert.Equal(1, firstRunRetries);
 
