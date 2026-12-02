@@ -32,7 +32,7 @@ internal sealed partial class PlanTools
                 return [];
             }
 
-            string[] named = plan.Steps.SelectMany(step => FleetPlanContext.DeclaredPaths(plan, step)).ToArray();
+            string[] named = [.. plan.Steps.SelectMany(step => FleetPlanContext.DeclaredPaths(plan, step))];
             return await CheckOutUnnamedDeletionsAsync(plan, root, status, named, cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)

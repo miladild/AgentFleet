@@ -18,8 +18,7 @@ internal sealed partial class WorkerWorkspaceSession
         var apply = new List<string>();
         var conflicts = new List<string>();
         string root = Path.GetFullPath(plan.WorkingDirectory ?? string.Empty);
-        string[] paths = baseline.Keys.Concat(remote.Keys).Concat(hub.Keys).Distinct(StringComparer.OrdinalIgnoreCase)
-            .Order(StringComparer.OrdinalIgnoreCase).ToArray();
+        string[] paths = [.. baseline.Keys.Concat(remote.Keys).Concat(hub.Keys).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)];
         foreach (string relative in paths)
         {
             if (!IsSafeRelative(relative))
@@ -42,7 +41,7 @@ internal sealed partial class WorkerWorkspaceSession
             else conflicts.Add(relative);
         }
 
-        return new WorkerWorkspaceRecoveryAnalysis(changed, apply, conflicts.Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
+        return new WorkerWorkspaceRecoveryAnalysis(changed, apply, [.. conflicts.Distinct(StringComparer.OrdinalIgnoreCase)]);
     }
 
     // A changed file the step does not name is never applied on its own: the worker's copy would be a change nobody asked for.

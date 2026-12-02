@@ -107,11 +107,10 @@ internal sealed partial class TypecheckAdvisor
         // whatever it fails with (measured: an assertion on a 503, ten rounds of reading the wrong code).
         (string Full, string Relative)[] own = TypecheckRuntimeError().IsMatch(checkOutput) ? TypecheckTestFiles(plan, step) : [];
         (string Full, string Relative)[] named = NamedTestFiles(plan, step, checkOutput);
-        (string Full, string Relative)[] tests = own.Concat(named)
+        (string Full, string Relative)[] tests = [.. own.Concat(named)
             .Where(file => scriptHint is null || !scriptHint.Contains(file.Relative, StringComparison.Ordinal))
             .DistinctBy(file => file.Relative, StringComparer.OrdinalIgnoreCase)
-            .Take(TypecheckTestFilesMax)
-            .ToArray();
+            .Take(TypecheckTestFilesMax)];
         return new TestFileSet(own, named, tests);
     }
 
@@ -124,8 +123,8 @@ internal sealed partial class TypecheckAdvisor
 
     private static string[] TestFileErrorLines(PlanRecord plan, (string Full, string Relative)[] tests, string output)
     {
-        string[] checkedFiles = tests.Select(file => file.Full).ToArray();
-        return TypecheckErrorLines(output, path => NamesDeclared(plan, checkedFiles, path)).Take(TypecheckLinesShown).ToArray();
+        string[] checkedFiles = [.. tests.Select(file => file.Full)];
+        return [.. TypecheckErrorLines(output, path => NamesDeclared(plan, checkedFiles, path)).Take(TypecheckLinesShown)];
     }
 
     // Logs the compiler's errors for the test files, and returns the text that goes back to the worker with the failed check.
@@ -153,7 +152,7 @@ internal sealed partial class TypecheckAdvisor
     private static (string Full, string Relative)[] NamedTestFiles(PlanRecord plan, PlanStep step, string checkOutput)
     {
         string root = Path.GetFullPath(plan.WorkingDirectory!);
-        string[] declared = FleetPlanContext.DeclaredPaths(plan, step).ToArray();
+        string[] declared = [.. FleetPlanContext.DeclaredPaths(plan, step)];
         var found = new List<(string Full, string Relative)>();
         foreach (Match match in PrintedTypeScriptPath().Matches(checkOutput))
         {
@@ -180,7 +179,7 @@ internal sealed partial class TypecheckAdvisor
             }
         }
 
-        return found.DistinctBy(file => file.Relative, StringComparer.OrdinalIgnoreCase).Take(TypecheckTestFilesMax).ToArray();
+        return [.. found.DistinctBy(file => file.Relative, StringComparer.OrdinalIgnoreCase).Take(TypecheckTestFilesMax)];
     }
 
     // The test files the step lists that exist and can be named on a command line, with their paths relative to the project and written
@@ -189,13 +188,12 @@ internal sealed partial class TypecheckAdvisor
     private static (string Full, string Relative)[] TypecheckTestFiles(PlanRecord plan, PlanStep step)
     {
         string root = Path.GetFullPath(plan.WorkingDirectory!);
-        return FleetPlanContext.DeclaredPaths(plan, step)
+        return [.. FleetPlanContext.DeclaredPaths(plan, step)
             .Where(File.Exists)
             .Select(full => (Full: full, Relative: Path.GetRelativePath(root, full).Replace('\\', '/')))
             .Where(file => TypeScriptFileEndings.Any(ending => file.Relative.EndsWith(ending, StringComparison.Ordinal)) &&
                            TestPaths.IsTestPath(file.Relative) && TypecheckPlainPath().IsMatch(file.Relative))
             .DistinctBy(file => file.Relative, StringComparer.OrdinalIgnoreCase)
-            .Take(TypecheckTestFilesMax)
-            .ToArray();
+            .Take(TypecheckTestFilesMax)];
     }
 }

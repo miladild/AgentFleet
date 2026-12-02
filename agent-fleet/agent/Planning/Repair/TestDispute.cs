@@ -84,7 +84,7 @@ internal static partial class TestDispute
             items.Add(name);
         }
 
-        return items.ToArray();
+        return [.. items];
     }
 
     // The spec reporter prints a suite as "▶ name" with its tests under it, and repeats a failing suite as "✖ name (time)" at the
@@ -157,7 +157,7 @@ internal static partial class TestDispute
 
     /// <summary>The frozen files that hold a test one of the failing items names.</summary>
     internal static IReadOnlyList<TestFileText> Holding(IReadOnlyList<TestFileText> files, IReadOnlyList<string> items) =>
-        files.Where(file => TestNamesOf(file).Any(name => items.Any(item => Matches(item, name)))).ToArray();
+        [.. files.Where(file => TestNamesOf(file).Any(name => items.Any(item => Matches(item, name))))];
 
     // A failing item may end with a parameter list ("(value: 0)") or a duration ("[1 ms]"), or with the runner's message after " - ".
     private static string Identifier(string item)

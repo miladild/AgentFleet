@@ -164,7 +164,7 @@ internal sealed partial class WorkerWorkspaceSession
 
     private static string JoinRemote(params string[] parts)
     {
-        string[] present = parts.Where(part => !string.IsNullOrWhiteSpace(part)).ToArray();
+        string[] present = [.. parts.Where(part => !string.IsNullOrWhiteSpace(part))];
         if (present.Length == 0) return string.Empty;
         bool rooted = present[0].StartsWith("/", StringComparison.Ordinal);
         string joined = string.Join('/', present.Select(part => part.Trim('/')));

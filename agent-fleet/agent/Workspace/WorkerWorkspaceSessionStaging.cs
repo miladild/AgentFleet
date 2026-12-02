@@ -60,9 +60,7 @@ internal sealed partial class WorkerWorkspaceSession
     private string HubRelativePath(string file) => Path.GetRelativePath(_hubRoot, file).Replace('\\', '/');
 
     private string[] EnumerateStageSourceFiles() =>
-        EnumerateStageFiles(_hubRoot)
-            .Where(source => new FileInfo(source).Length <= MaxStagedFileBytes)
-            .ToArray();
+        [.. EnumerateStageFiles(_hubRoot).Where(source => new FileInfo(source).Length <= MaxStagedFileBytes)];
 
     private void UploadStageFiles(string[] sourceFiles, CancellationToken cancellationToken)
     {

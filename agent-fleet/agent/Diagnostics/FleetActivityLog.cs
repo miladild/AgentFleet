@@ -27,5 +27,5 @@ internal sealed class FleetActivityLog
     }
 
     /// <summary>Returns the retained decisions, newest first.</summary>
-    public IReadOnlyList<FleetActivityEntry> Recent() => _entries.Reverse().ToList();
+    public IReadOnlyList<FleetActivityEntry> Recent() => [.. _entries.Reverse()];
 }

@@ -129,7 +129,7 @@ internal static partial class ConfigEndpoints
         HashSet<string> required = function.JsonSchema.TryGetProperty("required", out System.Text.Json.JsonElement names) && names.ValueKind == System.Text.Json.JsonValueKind.Array
             ? names.EnumerateArray().Select(name => name.GetString() ?? string.Empty).ToHashSet(StringComparer.Ordinal)
             : [];
-        return properties.EnumerateObject().Select(property => (object)new
+        return [.. properties.EnumerateObject().Select(property => (object)new
         {
             name = property.Name,
             type = property.Value.TryGetProperty("type", out System.Text.Json.JsonElement type)
@@ -137,6 +137,6 @@ internal static partial class ConfigEndpoints
                 : "string",
             description = property.Value.TryGetProperty("description", out System.Text.Json.JsonElement description) ? description.GetString() : null,
             required = required.Contains(property.Name)
-        }).ToList();
+        })];
     }
 }

@@ -19,13 +19,12 @@ internal sealed partial class StepBaselines
         }
 
         // A step that names a folder ("test/") or a pattern ("test/*.test.ts") names what it puts there.
-        string[] named = plan.Steps.SelectMany(other => FleetPlanContext.DeclaredPaths(plan, other)).ToArray();
+        string[] named = [.. plan.Steps.SelectMany(other => FleetPlanContext.DeclaredPaths(plan, other))];
         string root = plan.WorkingDirectory ?? string.Empty;
-        return FleetPlanContext.SnapshotFiles(plan.WorkingDirectory)
+        return [.. FleetPlanContext.SnapshotFiles(plan.WorkingDirectory)
             .Where(file => !before.Contains(file) && !named.Any(declared => FleetPlanContext.Names(declared, file)))
             .OrderBy(file => file, StringComparer.OrdinalIgnoreCase)
             .Take(limit)
-            .Select(file => Path.GetRelativePath(root, file))
-            .ToArray();
+            .Select(file => Path.GetRelativePath(root, file))];
     }
 }

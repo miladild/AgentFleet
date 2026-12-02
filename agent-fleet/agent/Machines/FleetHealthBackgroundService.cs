@@ -54,7 +54,7 @@ internal sealed class FleetHealthBackgroundService : BackgroundService
 
     /// <summary>The machines a background probe visits. A turned-off vision machine is left out before any DNS or UDP lookup.</summary>
     internal static IReadOnlyList<FleetNodeDefinition> MachinesToProbe(IEnumerable<FleetNodeDefinition> nodes) =>
-        nodes.Where(node => !node.IsTurnedOff).ToList();
+        [.. nodes.Where(node => !node.IsTurnedOff)];
 
     private async Task ProbeAllAsync(CancellationToken cancellationToken)
     {

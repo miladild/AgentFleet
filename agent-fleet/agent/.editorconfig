@@ -7,3 +7,12 @@ dotnet_diagnostic.IDE0052.severity = warning
 # Two sites in the product code assign a value that is never read; kept as suggestion until those are fixed.
 dotnet_diagnostic.IDE0059.severity = suggestion
 dotnet_diagnostic.IDE0060.severity = warning
+# Collection expressions (`[]`, `[..items]`) and target-typed `new` are preferred for new code; suggestions only, so they never fail the build.
+dotnet_diagnostic.IDE0028.severity = suggestion
+dotnet_diagnostic.IDE0090.severity = suggestion
+dotnet_diagnostic.IDE0300.severity = suggestion
+dotnet_diagnostic.IDE0301.severity = suggestion
+dotnet_diagnostic.IDE0302.severity = suggestion
+dotnet_diagnostic.IDE0303.severity = suggestion
+dotnet_diagnostic.IDE0304.severity = suggestion
+dotnet_diagnostic.IDE0305.severity = suggestion

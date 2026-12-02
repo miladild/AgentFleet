@@ -77,9 +77,7 @@ internal sealed partial class FleetPlanStore
     private PlanRecord ChangeRoute(PlanRecord current, PlanStep step, string? machine)
     {
         DateTimeOffset now = DateTimeOffset.UtcNow;
-        IReadOnlyList<PlanStep> steps = current.Steps
-            .Select(candidate => candidate.Id == step.Id ? candidate with { Machine = machine } : candidate)
-            .ToList();
+        IReadOnlyList<PlanStep> steps = [.. current.Steps.Select(candidate => candidate.Id == step.Id ? candidate with { Machine = machine } : candidate)];
         var routeEvent = new PlanRunEvent(
             now,
             step.Id,

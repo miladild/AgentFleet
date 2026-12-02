@@ -29,13 +29,13 @@ internal sealed partial class StepAcceptance
         }
 
         string root = plan.WorkingDirectory;
-        string[] listed = FleetPlanContext.DeclaredPaths(plan, step).Where(path => !FleetPlanContext.IsPattern(path)).ToArray();
+        string[] listed = [.. FleetPlanContext.DeclaredPaths(plan, step).Where(path => !FleetPlanContext.IsPattern(path))];
         if (listed.Length == 0 || _baselines.WorkSnapshotAt(plan, step) is not { } start)
         {
             return [];
         }
 
-        PlanRunEvent[] events = (_store.Get(plan.Id)?.Events ?? []).ToArray();
+        PlanRunEvent[] events = [.. (_store.Get(plan.Id)?.Events ?? [])];
 
         // The start snapshot is the one the fail-first check keeps: the state before the step's first model call, kept across restarts.
         WorkChange since = await _tools.ChangedFilesSinceAsync(plan, start, cancellationToken);
@@ -56,9 +56,7 @@ internal sealed partial class StepAcceptance
         // A file too big for the snapshot cannot be told apart from an unchanged one, and a frozen test is put back after each
         // round, so the step is never asked to change it: neither is called untouched.
         HashSet<string> exempt = ExemptFullPaths(plan, root, start.Uncaptured.Concat(after.Uncaptured));
-        return UntouchedFileRules.UntouchedListed(listed, changed, exempt)
-            .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
-            .ToArray();
+        return [.. UntouchedFileRules.UntouchedListed(listed, changed, exempt).Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))];
     }
 
     private static StringComparer PathComparer => OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
@@ -116,6 +114,6 @@ internal sealed partial class StepAcceptance
     internal static IReadOnlyList<string> NotNamedByBlocker(IReadOnlyList<string> files, ModelBlocker? blocker)
     {
         string evidence = blocker?.Evidence.Replace('\\', '/') ?? string.Empty;
-        return files.Where(file => !UntouchedFileRules.NamedIn(evidence, file)).ToArray();
+        return [.. files.Where(file => !UntouchedFileRules.NamedIn(evidence, file))];
     }
 }

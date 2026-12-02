@@ -174,7 +174,7 @@ internal static partial class TestRuling
         WordsOf(paragraph).SequenceEqual(WordsOf(CodeWrongTemplateLine));
 
     private static string[] WordsOf(string text) =>
-        Regex.Matches(text.ToLowerInvariant(), "[a-z0-9]+").Select(match => match.Value).ToArray();
+        [.. Regex.Matches(text.ToLowerInvariant(), "[a-z0-9]+").Select(match => match.Value)];
 
     /// <summary>
     /// What a ruler is asked when its answer had no verdict line: measured, a ruler that wrote its analysis first ignored "verdict

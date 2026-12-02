@@ -33,7 +33,7 @@ internal static partial class FileGuard
     public static string? FileToolDenial(string toolName, IReadOnlyDictionary<string, object?> arguments, string? workingDirectory, IEnumerable<string> declaredPaths)
     {
         string[] keys = toolName == "move_file" ? ["source", "destination"] : FileTools.Contains(toolName) ? ["path"] : [];
-        string[] declared = declaredPaths.ToArray();
+        string[] declared = [.. declaredPaths];
         foreach (string key in keys)
         {
             if (!arguments.TryGetValue(key, out object? raw) || CustomToolRunner.ValueOf(raw) is not { Length: > 0 } given)
@@ -127,7 +127,7 @@ internal static partial class FileGuard
 
         foreach (string segment in Segment().Split(command))
         {
-            string[] tokens = segment.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(token => token.Trim('"', '\'')).ToArray();
+            string[] tokens = [.. segment.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(token => token.Trim('"', '\''))];
             for (int index = 0; index < tokens.Length; index++)
             {
                 if (ChangesPackages(Program(tokens[index]), tokens[(index + 1)..]))
@@ -159,7 +159,7 @@ internal static partial class FileGuard
 
     private static bool ChangesPackages(string program, string[] rest)
     {
-        string[] words = rest.Where(token => !token.StartsWith('-')).ToArray();
+        string[] words = [.. rest.Where(token => !token.StartsWith('-'))];
         string verb = words.Length > 0 ? words[0].ToLowerInvariant() : string.Empty;
         switch (program)
         {

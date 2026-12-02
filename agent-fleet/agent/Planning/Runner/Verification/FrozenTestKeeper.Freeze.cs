@@ -17,7 +17,7 @@ internal sealed partial class FrozenTestKeeper
     internal IReadOnlyList<PlanFrozenTestSet> ImplementationSetsFor(PlanRecord plan, PlanStep step)
     {
         if (_options.TestFirst != TestFirstMode.On || plan.FrozenTests is not { Count: > 0 }) return [];
-        return plan.FrozenTests.Where(set => ImplementationStepFor(plan.Steps, set)?.Id == step.Id).ToArray();
+        return [.. plan.FrozenTests.Where(set => ImplementationStepFor(plan.Steps, set)?.Id == step.Id)];
     }
 
     /// <summary>
@@ -26,8 +26,8 @@ internal sealed partial class FrozenTestKeeper
     /// </summary>
     internal static PlanStep? ImplementationStepFor(IReadOnlyList<PlanStep> steps, PlanFrozenTestSet set)
     {
-        List<PlanStep> candidates = steps.Where(candidate => candidate.Id > set.StepId && !PlanTestsSteps.IsTestsKind(candidate) &&
-            candidate.Files.Any(path => !TestPaths.IsTestPath(path) && TestFirst.IsCodeFile(path))).ToList();
+        List<PlanStep> candidates = [.. steps.Where(candidate => candidate.Id > set.StepId && !PlanTestsSteps.IsTestsKind(candidate) &&
+            candidate.Files.Any(path => !TestPaths.IsTestPath(path) && TestFirst.IsCodeFile(path)))];
         string command = set.Command.Trim();
         return candidates.FirstOrDefault(candidate => string.Equals(candidate.Verify?.Trim(), command, StringComparison.Ordinal))
             ?? candidates.FirstOrDefault();
@@ -148,10 +148,9 @@ internal sealed partial class FrozenTestKeeper
         string prefix = root.EndsWith(Path.DirectorySeparatorChar) ? root : root + Path.DirectorySeparatorChar;
         StringComparison comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         // A stored path that leads out of the project folder is never read or written: a frozen file is inside the project by construction.
-        return current.FrozenTests.SelectMany(set => set.Files)
+        return [.. current.FrozenTests.SelectMany(set => set.Files)
             .Select(frozen => (frozen, Path.GetFullPath(Path.Combine(root, frozen.Path.Replace('/', Path.DirectorySeparatorChar)))))
-            .Where(item => item.Item2.StartsWith(prefix, comparison))
-            .ToArray();
+            .Where(item => item.Item2.StartsWith(prefix, comparison))];
     }
 
     private static bool FrozenFileMatches(string full, string sha256) =>

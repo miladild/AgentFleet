@@ -99,7 +99,7 @@ internal sealed partial class FleetSetupService
     }
 
     private static SetupCheck RestingAfterFailureCheck(FleetNodeDefinition node, NodeHealthSnapshot snapshot, string where) =>
-        new SetupCheck($"node:{node.Name}", "machines", SetupCheckStatus.Warn, $"{node.Name}: resting after a failed request",
+        new($"node:{node.Name}", "machines", SetupCheckStatus.Warn, $"{node.Name}: resting after a failed request",
             snapshot.Failure == "slow"
                 ? $"A request to {node.Model} on {where} took longer than the time limit, so the fleet uses the fallback machine for ten minutes. " +
                   "Usually the model does not fit in that machine's graphics memory with the context it needed."
@@ -117,7 +117,7 @@ internal sealed partial class FleetSetupService
     }
 
     private static SetupCheck LocalNotAnsweringCheck(FleetNodeDefinition node, bool localOllamaUp) =>
-        new SetupCheck($"node:{node.Name}", "machines", SetupCheckStatus.Fail, $"{node.Name}: Ollama on this computer is not answering",
+        new($"node:{node.Name}", "machines", SetupCheckStatus.Fail, $"{node.Name}: Ollama on this computer is not answering",
             localOllamaUp ? $"Ollama runs, but not at {node.OpenAiEndpoint}." : "See the Ollama item above.",
             localOllamaUp ? "Check the address under Machines: it is normally http://127.0.0.1:11434/v1." : null);
 

@@ -36,7 +36,7 @@ internal abstract class PlanStepPromptProvider(bool consumesContext = false) : M
             return ValueTask.FromResult(context.RequestMessages);
         }
 
-        ChatMessage[] messages = context.RequestMessages.ToArray();
+        ChatMessage[] messages = [.. context.RequestMessages];
         // The wrapper sees this run's input before history is loaded. Preserve the message and content shape.
         if (messages.Length != 1 || messages[0].Role != ChatRole.User ||
             messages[0].Contents.Count != 1 || messages[0].Contents[0] is not TextContent)

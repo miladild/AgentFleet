@@ -34,14 +34,14 @@ internal static class TestRunLeftovers
         }
 
         var known = new HashSet<string>(before.Select(Slash), Comparer);
-        string[] created = after.Select(Slash).Where(file => !known.Contains(file)).ToArray();
+        string[] created = [.. after.Select(Slash).Where(file => !known.Contains(file))];
         if (created.FirstOrDefault(file => !IsInside(projectRoot, file)) is { } outside)
         {
             return Fallback($"A file the run created is not inside the project folder: {outside}.");
         }
 
-        string[] planned = (plannedPaths ?? []).ToArray();
-        string[] remove = created.Where(file => !IsProtected(projectRoot, file, planned)).ToArray();
+        string[] planned = [.. (plannedPaths ?? [])];
+        string[] remove = [.. created.Where(file => !IsProtected(projectRoot, file, planned))];
         if (remove.Length > MaxRemovedFiles)
         {
             return Fallback($"The run created {remove.Length} files, more than {MaxRemovedFiles}, so none is removed.");
@@ -74,9 +74,7 @@ internal static class TestRunLeftovers
         }
 
         // The deepest folders first, so a folder emptied by its own folder's removal goes too.
-        string[] folders = removed.SelectMany(Ancestors).Distinct(Comparer)
-            .OrderByDescending(folder => folder.Count(character => character == '/'))
-            .ToArray();
+        string[] folders = [.. removed.SelectMany(Ancestors).Distinct(Comparer).OrderByDescending(folder => folder.Count(character => character == '/'))];
         foreach (string folder in folders)
         {
             string prefix = folder + "/";

@@ -107,11 +107,11 @@ internal sealed partial class FleetSetupService(
             return [];
         }
 
-        return (await Task.WhenAll(probes.Fleet.Nodes.Select(async node =>
+        return [.. (await Task.WhenAll(probes.Fleet.Nodes.Select(async node =>
         {
             FitProbeLatestResult? latest = await modelSources.FitProbes.LatestAsync(node.Name, cancellationToken);
             return latest?.Stale == true ? $"{node.Name} ({latest.Model})" : null;
-        }))).OfType<string>().ToArray();
+        }))).OfType<string>()];
     }
 
     /// <summary>Describes this computer as the hub: its name, operating system, private address and the addresses the backend listens on.</summary>

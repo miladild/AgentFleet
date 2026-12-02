@@ -14,7 +14,7 @@ internal static class UntouchedFileRules
     /// usually fails the check first.
     /// </summary>
     internal static IReadOnlyList<string> UntouchedListed(IEnumerable<string> listed, ISet<string> changed, ISet<string> exempt) =>
-        listed.Where(path => !changed.Contains(path) && !exempt.Contains(path) && !Directory.Exists(path)).ToArray();
+        [.. listed.Where(path => !changed.Contains(path) && !exempt.Contains(path) && !Directory.Exists(path))];
 
     /// <summary>
     /// Whether the evidence text names the file, either by its project-relative path or by its bare file name, as a whole name

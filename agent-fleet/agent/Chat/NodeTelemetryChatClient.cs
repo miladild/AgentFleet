@@ -13,7 +13,7 @@ internal sealed class NodeTelemetryChatClient(IChatClient inner, string? nodeNam
     public override async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
         CancellationToken cancellationToken = default)
     {
-        IReadOnlyList<ChatMessage> list = messages as IReadOnlyList<ChatMessage> ?? messages.ToList();
+        IReadOnlyList<ChatMessage> list = messages as IReadOnlyList<ChatMessage> ?? [.. messages];
         SetTags(list, options);
         try
         {
@@ -30,7 +30,7 @@ internal sealed class NodeTelemetryChatClient(IChatClient inner, string? nodeNam
     public override async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages,
         ChatOptions? options = null, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        IReadOnlyList<ChatMessage> list = messages as IReadOnlyList<ChatMessage> ?? messages.ToList();
+        IReadOnlyList<ChatMessage> list = messages as IReadOnlyList<ChatMessage> ?? [.. messages];
         SetTags(list, options);
         IAsyncEnumerator<ChatResponseUpdate> updates;
         try { updates = base.GetStreamingResponseAsync(list, options, cancellationToken).GetAsyncEnumerator(); }

@@ -109,17 +109,16 @@ internal sealed partial class FleetContextStore
     public IReadOnlyList<FleetArtifact> LatestArtifacts(string contextId, int limit = 500)
     {
         StringComparer paths = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-        return ListArtifacts(contextId, limit)
+        return [.. ListArtifacts(contextId, limit)
             .GroupBy(artifact => artifact.Path, paths)
             .Select(group => group.OrderByDescending(artifact => artifact.Version).First())
-            .OrderBy(artifact => artifact.Path, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+            .OrderBy(artifact => artifact.Path, StringComparer.OrdinalIgnoreCase)];
     }
 
     /// <summary>Checks the newest version of each recorded file, optionally only for one task, and reports whether each still matches the disk.</summary>
     public IReadOnlyList<ArtifactVerification> VerifyArtifacts(string contextId, string? taskId = null)
     {
-        return LatestArtifacts(contextId)
+        return [.. LatestArtifacts(contextId)
             .Where(artifact => taskId is null || artifact.TaskId == taskId)
             .Select(artifact =>
             {
@@ -127,8 +126,7 @@ internal sealed partial class FleetContextStore
                 return new ArtifactVerification(artifact.Id, artifact.Path, artifact.Exists,
                     Matches(artifact.Exists, artifact.Sha256, currentHash),
                     artifact.Sha256, currentHash);
-            })
-            .ToList();
+            })];
     }
 
     /// <summary>

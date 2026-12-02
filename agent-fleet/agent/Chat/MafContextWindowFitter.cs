@@ -97,7 +97,7 @@ internal sealed class MafContextWindowFitter : IContextWindowFitter
         int budgetTokens = budget.BudgetTokens;
         double scale = budget.Scale;
         int headCount = CountHeadMessages(messages);
-        List<ChatMessage> head = new(messages.Take(headCount));
+        List<ChatMessage> head = [.. messages.Take(headCount)];
 
         // The newest check follow-up of a plan step says what is still failing and nothing newer replaces it, so it is
         // kept out of the shortening, as the classic policy keeps it, and put back where it was.
@@ -202,7 +202,7 @@ internal sealed class MafContextWindowFitter : IContextWindowFitter
             compactedBody = CollapsedToolCalls.Merge(compactedBody);
         }
 
-        List<ChatMessage> shortened = setup.Head.Concat(compactedBody).ToList();
+        List<ChatMessage> shortened = [.. setup.Head, .. compactedBody];
         if (setup.Latest >= 0)
         {
             ReinsertLatestCheckFollowUp(shortened, setup);

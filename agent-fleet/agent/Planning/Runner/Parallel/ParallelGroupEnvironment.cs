@@ -8,7 +8,7 @@ internal static class ParallelGroupEnvironment
 {
     /// <summary>The machines of a tier that may take a step. A vision machine is never chosen for one.</summary>
     public static FleetNodeDefinition[] TierCandidates(FleetOptions fleet, string tier) =>
-        fleet.Nodes.Where(node => !node.Vision && node.Tier == tier).ToArray();
+        [.. fleet.Nodes.Where(node => !node.Vision && node.Tier == tier)];
 
     /// <summary>The reason the steps cannot be checked for independence (the file they name, or the folder they name), or null when they do not overlap.</summary>
     public static string? FileOverlapReason(PlanRecord plan, IReadOnlyList<PlanStep> steps)

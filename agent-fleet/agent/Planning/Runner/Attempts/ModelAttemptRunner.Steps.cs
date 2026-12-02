@@ -104,7 +104,7 @@ internal sealed partial class ModelAttemptRunner
         {
             var written = new List<string>();
             var left = new List<string>();
-            string[] listed = _step.Files.Select(FileRewrite.Normalize).ToArray();
+            string[] listed = [.. _step.Files.Select(FileRewrite.Normalize)];
             foreach (RewriteFile file in FileRewrite.Parse(FileRewrite.Continued(reply.Text)))
             {
                 string? path = listed.FirstOrDefault(candidate => candidate.Equals(file.Path, StringComparison.OrdinalIgnoreCase));

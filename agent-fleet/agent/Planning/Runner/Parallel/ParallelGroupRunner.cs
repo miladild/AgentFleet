@@ -152,7 +152,7 @@ internal sealed partial class ParallelGroupRunner
             return (ParallelTurn.RunOneStep, step);
         }
 
-        await _healer.PreflightChecksAsync(planId, group.Select(candidate => candidate.Id).ToList(), cancellationToken);
+        await _healer.PreflightChecksAsync(planId, [.. group.Select(candidate => candidate.Id)], cancellationToken);
         current = _store.Get(planId)!;
         group = PendingMembers(current, group);
         if (group.Count == 0)
@@ -177,18 +177,16 @@ internal sealed partial class ParallelGroupRunner
     private static List<PlanStep> ReadyGroupMembers(PlanRecord current, int position, List<PlanStep> ready)
     {
         int groupEnd = ParallelGroupRules.GroupEnd(current.Steps, position);
-        return current.Steps
+        return [.. current.Steps
             .Skip(position)
             .Take(groupEnd - position)
-            .Where(candidate => ready.Any(waiting => waiting.Id == candidate.Id))
-            .ToList();
+            .Where(candidate => ready.Any(waiting => waiting.Id == candidate.Id))];
     }
 
     private static List<PlanStep> PendingMembers(PlanRecord current, List<PlanStep> group) =>
-        group
+        [.. group
             .Select(member => current.Steps.First(candidate => candidate.Id == member.Id))
-            .Where(member => member.Status == StepStatus.Pending)
-            .ToList();
+            .Where(member => member.Status == StepStatus.Pending)];
 
     private async Task<ParallelTurn> RunStartedGroupAsync(string planId, PlanRecord current, List<PlanStep> group, CancellationToken cancellationToken)
     {

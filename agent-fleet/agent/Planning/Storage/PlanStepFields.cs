@@ -58,8 +58,8 @@ internal sealed class PlanStepFields
                 Review = FirstWord(value)?.ToLowerInvariant();
                 break;
             case "files":
-                Files = value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-                    .Select(Unquote).Where(file => NoneToNull(file) is not null).ToArray();
+                Files = [.. value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+                    .Select(Unquote).Where(file => NoneToNull(file) is not null)];
                 break;
             default:
                 Check = NoneToNull(Unquote(value));

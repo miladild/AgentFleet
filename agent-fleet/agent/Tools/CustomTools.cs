@@ -26,9 +26,7 @@ internal static partial class CustomToolRunner
 
     /// <summary>Splits a command line the way the web UI does: spaces separate, "double quotes" keep text together.</summary>
     public static IReadOnlyList<string> Tokenize(string commandLine) =>
-        TokenPattern().Matches(commandLine ?? string.Empty)
-            .Select(match => match.Value.Length >= 2 && match.Value.StartsWith('"') && match.Value.EndsWith('"') ? match.Value[1..^1] : match.Value)
-            .ToList();
+        [.. TokenPattern().Matches(commandLine ?? string.Empty).Select(match => match.Value.Length >= 2 && match.Value.StartsWith('"') && match.Value.EndsWith('"') ? match.Value[1..^1] : match.Value)];
 
     /// <summary>The distinct parameter names written as {name} in the text, in the order they first appear.</summary>
     public static IReadOnlyList<string> Placeholders(string? text) =>

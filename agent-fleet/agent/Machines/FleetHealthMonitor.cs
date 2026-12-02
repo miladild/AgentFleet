@@ -158,9 +158,7 @@ internal sealed partial class FleetHealthMonitor
     /// <summary>The health of every configured machine, probed in parallel.</summary>
     public async Task<IReadOnlyList<NodeHealthSnapshot>> GetAllAsync(CancellationToken cancellationToken = default)
     {
-        Task<NodeHealthSnapshot>[] probes = _options.Nodes
-            .Select(node => GetNodeAsync(node.Name, cancellationToken))
-            .ToArray();
+        Task<NodeHealthSnapshot>[] probes = [.. _options.Nodes.Select(node => GetNodeAsync(node.Name, cancellationToken))];
 
         return await Task.WhenAll(probes);
     }

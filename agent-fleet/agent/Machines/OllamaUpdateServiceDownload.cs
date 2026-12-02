@@ -149,6 +149,6 @@ internal sealed partial class OllamaUpdateService
             list.Add(node);
         }
 
-        return groups.Select(pair => new Endpoint(roots[pair.Key], pair.Value)).ToList();
+        return [.. groups.Select(pair => new Endpoint(roots[pair.Key], pair.Value))];
     }
 }

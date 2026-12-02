@@ -127,7 +127,7 @@ internal sealed partial class StepStartingState
         // The files a step names that do not exist now: it is expected to create them, and is not done until they exist.
         // Without a project folder on disk there is nothing to check against (and nowhere the model could create files).
         string[] filesToCreate = !string.IsNullOrWhiteSpace(plan.WorkingDirectory) && Directory.Exists(plan.WorkingDirectory)
-            ? FleetPlanContext.DeclaredPaths(plan, step).Where(path => !FleetPlanContext.DeclaredExists(path)).ToArray()
+            ? [.. FleetPlanContext.DeclaredPaths(plan, step).Where(path => !FleetPlanContext.DeclaredExists(path))]
             : [];
         return new StepBaseline(StepBaselines.FingerprintOf(step), _clock.UtcNow(), filesAtStart, contentAtStart, filesToCreate, work);
     }
@@ -143,9 +143,7 @@ internal sealed partial class StepStartingState
             : PlanEvidence.OwnCheckOnly;
         _store.Update(plan.Id, current => current with
         {
-            Steps = current.Steps
-                .Select(candidate => candidate.Id == step.Id ? candidate with { Evidence = evidence } : candidate)
-                .ToArray()
+            Steps = [.. current.Steps.Select(candidate => candidate.Id == step.Id ? candidate with { Evidence = evidence } : candidate)]
         });
         return RunText.JoinNotes(RunText.JoinNotes(RunText.JoinNotes(StrayDetail(plan, step), _acceptance.LeftoversDetail(plan, step)), restored), PlanEvidenceRules.Detail(evidence));
     }

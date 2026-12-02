@@ -57,7 +57,7 @@ internal static class RunLogTrim
 
     private static bool[] ProtectedEvents(IReadOnlyList<PlanStep> steps, PlanRunEvent[] events)
     {
-        HashSet<int> open = steps.Where(step => !step.IsDone).Select(step => step.Id).ToHashSet();
+        HashSet<int> open = [.. steps.Where(step => !step.IsDone).Select(step => step.Id)];
         bool[] keep = new bool[events.Length];
         keep[0] = true;
 
@@ -85,7 +85,7 @@ internal static class RunLogTrim
 
     private static IEnumerable<int> LastStepDoneOfDoneSteps(IReadOnlyList<PlanStep> steps, PlanRunEvent[] events)
     {
-        HashSet<int> done = steps.Where(step => step.IsDone).Select(step => step.Id).ToHashSet();
+        HashSet<int> done = [.. steps.Where(step => step.IsDone).Select(step => step.Id)];
         var last = new Dictionary<int, int>();
         for (int index = 0; index < events.Length; index++)
         {

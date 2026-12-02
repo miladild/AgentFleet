@@ -22,7 +22,7 @@ internal sealed class WorkerWorkspaceManager(FleetOptions fleet, ILogger logger,
     /// The test files that every accepted tests step of the plan froze, in the order the steps were accepted.
     /// </summary>
     internal static IReadOnlyList<PlanFrozenTestFile> FrozenFilesOf(PlanRecord plan) =>
-        (plan.FrozenTests ?? []).SelectMany(set => set.Files).ToArray();
+        [.. (plan.FrozenTests ?? []).SelectMany(set => set.Files)];
 
     /// <summary>
     /// A coding worker that can hold a step's workspace: not the hub, not a vision machine, and with a workspace configured.

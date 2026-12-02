@@ -92,7 +92,7 @@ internal static partial class FailureLocation
     /// </summary>
     public static string? Describe(string? output, PlanRecord plan, PlanStep step)
     {
-        string[] declared = FleetPlanContext.DeclaredPaths(plan, step).ToArray();
+        string[] declared = [.. FleetPlanContext.DeclaredPaths(plan, step)];
         string? root = plan.WorkingDirectory;
         return Describe(output, root, path =>
         {

@@ -10,9 +10,7 @@ internal sealed partial class InterruptedStepRecovery
     // (it ran before this record existed, or it never got as far as staging) and stays blocked for a step not marked safe to replay.
     private static bool RoundMadeNoChangingCall(PlanRecord plan, PlanStep step, int attempt)
     {
-        PlanRunEvent[] events = (plan.Events ?? [])
-            .Where(runEvent => runEvent.StepId == step.Id && runEvent.Attempt == attempt)
-            .ToArray();
+        PlanRunEvent[] events = [.. (plan.Events ?? []).Where(runEvent => runEvent.StepId == step.Id && runEvent.Attempt == attempt)];
         int mark = Array.FindLastIndex(events, runEvent => runEvent.Kind == ToolCallLogKinds.ToolLoggedEvent);
         return mark >= 0 && !events.Skip(mark + 1).Any(runEvent => runEvent.Kind == ToolCallLogKinds.ChangingToolEvent);
     }
@@ -42,8 +40,8 @@ internal sealed partial class InterruptedStepRecovery
             .OrderByDescending(runEvent => runEvent.AtUtc)
             .FirstOrDefault();
         if (latestAttempt is null) return false;
-        PlanRunEvent[] attemptEvents = (plan.Events ?? []).Where(runEvent => runEvent.StepId == step.Id &&
-            runEvent.Attempt == latestAttempt.Attempt).ToArray();
+        PlanRunEvent[] attemptEvents = [.. (plan.Events ?? []).Where(runEvent => runEvent.StepId == step.Id &&
+            runEvent.Attempt == latestAttempt.Attempt)];
         if (!attemptEvents.Any(runEvent => runEvent.Kind == RunEventKind.WorkspaceStaged) &&
             attemptEvents.Any(runEvent => runEvent.Kind == RunEventKind.WorkspaceFailed)) return false;
         return !attemptEvents.Any(runEvent => runEvent.Kind == RunEventKind.StepDone);

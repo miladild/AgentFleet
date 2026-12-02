@@ -66,7 +66,7 @@ internal sealed partial class FleetContextStore
             return [];
         }
 
-        string[] names = kinds.Select((_, index) => $"@k{index}").ToArray();
+        string[] names = [.. kinds.Select((_, index) => $"@k{index}")];
         string sql = $"""
             SELECT id, context_id, task_id, kind, actor, agent, node, at_utc, payload_json, pinned
             FROM events
@@ -79,7 +79,7 @@ internal sealed partial class FleetContextStore
             ("@limit", Math.Clamp(limit, 1, 500)),
         };
         parameters.AddRange(names.Zip(kinds, (name, kind) => (name, (object?)kind)));
-        List<FleetContextEvent> events = Read(connection => connection.Query(sql, ReadEvent, parameters.ToArray()));
+        List<FleetContextEvent> events = Read(connection => connection.Query(sql, ReadEvent, [.. parameters]));
         events.Reverse();
         return events;
     }
@@ -100,7 +100,7 @@ internal sealed partial class FleetContextStore
             counts[node] = rating == "up" ? (up + count, down) : rating == "down" ? (up, down + count) : (up, down);
         }
 
-        return counts.Select(pair => new FeedbackCount(pair.Key, pair.Value.Up, pair.Value.Down)).OrderBy(count => count.Node, StringComparer.Ordinal).ToList();
+        return [.. counts.Select(pair => new FeedbackCount(pair.Key, pair.Value.Up, pair.Value.Down)).OrderBy(count => count.Node, StringComparer.Ordinal)];
     }
 
     /// <summary>Every event of a context, oldest first. For compaction and export, not for prompts.</summary>

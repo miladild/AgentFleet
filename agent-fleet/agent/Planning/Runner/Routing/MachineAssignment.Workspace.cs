@@ -52,11 +52,10 @@ internal sealed partial class MachineAssignment
             : $"Selected {machine}: no {tier} worker has a configured workspace, so the nearest tier ({candidateTier}) is used; task tier remains {tier}.";
 
     private FleetNodeDefinition[] WorkspaceCandidates(string tier) =>
-        _services.Fleet!.Nodes
+        [.. _services.Fleet!.Nodes
             .Where(node => WorkerWorkspaceManager.IsWorkspaceWorker(node, tier))
             .OrderByDescending(node => node.Fallback)
-            .ThenBy(node => node.Name, StringComparer.OrdinalIgnoreCase)
-            .ToArray();
+            .ThenBy(node => node.Name, StringComparer.OrdinalIgnoreCase)];
 
     // The tiers above the requested one, nearest first, then the tiers below it, nearest first.
     private static string[] NearestTiersFirst(string tier)

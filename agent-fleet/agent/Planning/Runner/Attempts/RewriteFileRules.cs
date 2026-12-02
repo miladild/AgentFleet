@@ -66,8 +66,7 @@ internal static partial class RewriteFileRules
     /// <summary>The one file that the last rounds of the rewrite rung changed, when they all changed only it and the check got no better.</summary>
     internal static string? OnlyRewritten(IReadOnlyList<PlanRunEvent> events)
     {
-        PlanRunEvent[] last = events.Where(runEvent => RepairLadder.IsVerdictRound(runEvent) && runEvent.Rung == RepairLadder.FreshRung)
-            .TakeLast(SameFileRounds).ToArray();
+        PlanRunEvent[] last = [.. events.Where(runEvent => RepairLadder.IsVerdictRound(runEvent) && runEvent.Rung == RepairLadder.FreshRung).TakeLast(SameFileRounds)];
         if (last.Length < SameFileRounds || last.Any(round => round.ChangedFiles is not { Count: 1 }) ||
             last.Select(round => round.ChangedFiles![0]).Distinct(StringComparer.OrdinalIgnoreCase).Count() != 1)
         {

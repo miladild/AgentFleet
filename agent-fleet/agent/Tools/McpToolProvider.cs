@@ -68,10 +68,10 @@ internal sealed partial class McpToolProvider : IAsyncDisposable
 
         return new McpTestResult(
             result.Status.Connected,
-            result.Tools.Select(entry => new McpToolInfo(
+            [.. result.Tools.Select(entry => new McpToolInfo(
                 entry.Tool.Name,
                 entry.Tool.Description ?? string.Empty,
-                entry.Tool.ProtocolTool.Annotations?.ReadOnlyHint == true)).ToList(),
+                entry.Tool.ProtocolTool.Annotations?.ReadOnlyHint == true))],
             result.Status.Error);
     }
 
@@ -94,8 +94,8 @@ internal sealed partial class McpToolProvider : IAsyncDisposable
             servers.Select(server => ConnectOneAsync(server.Key, server.Value, loggerFactory, logger, cancellationToken)));
 
         var provider = new McpToolProvider(
-            results.SelectMany(result => result.Tools).ToList(),
-            results.Select(result => result.Status).ToList());
+            [.. results.SelectMany(result => result.Tools)],
+            [.. results.Select(result => result.Status)]);
         provider._clients.AddRange(results.Where(result => result.Client is not null).Select(result => result.Client!));
         return provider;
     }
@@ -178,9 +178,7 @@ internal sealed partial class McpToolProvider : IAsyncDisposable
         CancellationToken cancellationToken)
     {
         IList<McpClientTool> discovered = await client.ListToolsAsync(cancellationToken: cancellationToken);
-        List<McpToolEntry> renamed = discovered
-            .Select(tool => new McpToolEntry(name, tool.WithName(ToolName(name, tool.Name))))
-            .ToList();
+        List<McpToolEntry> renamed = [.. discovered.Select(tool => new McpToolEntry(name, tool.WithName(ToolName(name, tool.Name))))];
 
         logger.LogInformation("MCP server {Server} connected with {ToolCount} tool(s).", name, renamed.Count);
         return new ConnectResult(new McpServerStatus(name, server.Type, true, true, renamed.Count, null), client, renamed);
@@ -229,7 +227,7 @@ internal sealed partial class McpToolProvider : IAsyncDisposable
         System.Collections.Concurrent.ConcurrentQueue<string> stderr)
     {
         string command = ExpandEnvironment(server.Command!);
-        List<string> args = (server.Args ?? []).Select(ExpandEnvironment).ToList();
+        List<string> args = [.. (server.Args ?? []).Select(ExpandEnvironment)];
 
         // npx, npm, yarn and friends are .cmd shims on Windows, which CreateProcess cannot
         // start directly (VS Code runs them through a shell, which is why a pasted

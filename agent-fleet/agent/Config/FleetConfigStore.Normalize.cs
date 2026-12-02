@@ -66,13 +66,12 @@ internal sealed partial class FleetConfigStore
     }
 
     private static List<FleetNodeConfig> NormalizeNodes(IEnumerable<FleetNodeConfig> nodes) =>
-        nodes
+        [.. nodes
             .Select(node => NormalizeNodeFields(node) with
             {
                 Tier = node.Vision ? null : string.IsNullOrWhiteSpace(node.Tier) ? FleetTiers.Standard : node.Tier.Trim().ToLowerInvariant(),
                 Fallback = !node.Vision && node.Fallback
-            })
-            .ToList();
+            })];
 
     private static FleetNodeConfig NormalizeNodeFields(FleetNodeConfig node) => node with
     {

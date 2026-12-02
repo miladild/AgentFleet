@@ -65,5 +65,5 @@ internal sealed partial class FleetPlanStore
     }
 
     private static List<string> Clean(IEnumerable<string>? items) =>
-        (items ?? []).Where(item => !string.IsNullOrWhiteSpace(item)).Select(item => item.Trim()).ToList();
+        [.. (items ?? []).Where(item => !string.IsNullOrWhiteSpace(item)).Select(item => item.Trim())];
 }

@@ -10,12 +10,12 @@ internal sealed partial class WorkerWorkspaceSession
     /// reads as the same name, so the hub copy stays the accepted one.
     /// </summary>
     internal static IReadOnlyList<string> FilesToCompareOnSync(IEnumerable<string> relatives, IReadOnlyList<PlanFrozenTestFile> frozen, string platform) =>
-        relatives.Where(relative => AllowedRelative(relative) && !IsFrozenFile(relative, frozen, platform)).ToArray();
+        [.. relatives.Where(relative => AllowedRelative(relative) && !IsFrozenFile(relative, frozen, platform))];
 
     /// <summary>The staged files a sync may propagate as deleted: gone from the worker, named by the step, and not a frozen test file.</summary>
     internal static IReadOnlyList<string> DeletionCandidates(IEnumerable<string> staged, IReadOnlySet<string> remaining,
         IReadOnlyList<PlanFrozenTestFile> frozen, string platform, Func<string, bool> namedByStep) =>
-        staged.Where(path => !remaining.Contains(path) && !IsFrozenFile(path, frozen, platform) && namedByStep(path)).ToArray();
+        [.. staged.Where(path => !remaining.Contains(path) && !IsFrozenFile(path, frozen, platform) && namedByStep(path))];
 
     /// <summary>Copies the worker's changes back to the hub; when any file conflicts with a hub-side edit, nothing from the sync is applied.</summary>
     public async Task SyncToHubAsync(CancellationToken cancellationToken)

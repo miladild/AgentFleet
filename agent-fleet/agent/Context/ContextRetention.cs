@@ -47,7 +47,7 @@ internal static class ContextRetention
 
         if (chats.Count > 0)
         {
-            store.DeleteContexts(chats.Select(chat => chat.Id).ToList());
+            store.DeleteContexts([.. chats.Select(chat => chat.Id)]);
         }
 
         int trimmed = store.TrimDeliveries(KeepDeliveriesPerContext);

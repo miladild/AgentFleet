@@ -81,13 +81,12 @@ internal static class PlanExistingTests
     }
 
     private static IReadOnlyList<string> RankByImports(string root, List<string> candidates) =>
-        candidates
+        [.. candidates
             .Select(relative => (Relative: relative, Imports: ImportsAndNamesTests(root, relative)))
             .OrderByDescending(item => item.Imports)
             .ThenBy(item => item.Relative, StringComparer.Ordinal)
             .Take(Limit)
-            .Select(item => item.Relative)
-            .ToArray();
+            .Select(item => item.Relative)];
 
     private static void AddIfUsable(string root, string file, string relative, HashSet<string> excluded, List<string> candidates)
     {

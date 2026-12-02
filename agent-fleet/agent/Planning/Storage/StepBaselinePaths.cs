@@ -79,7 +79,7 @@ internal static class StepBaselinePaths
     /// <summary>Resolves every relative path with TryResolveInside and adds the full paths to into. Returns false as soon as one is refused.</summary>
     internal static bool TryResolveAll(string root, IEnumerable<string>? relatives, ICollection<string> into)
     {
-        foreach (string relative in relatives ?? Enumerable.Empty<string>())
+        foreach (string relative in relatives ?? [])
         {
             if (!TryResolveInside(root, relative, out string full))
             {
@@ -120,7 +120,7 @@ internal static class StepBaselinePaths
     internal static bool TryRelativeAll(string root, IEnumerable<string>? fulls, out List<string>? relatives)
     {
         relatives = [];
-        foreach (string full in fulls ?? Enumerable.Empty<string>())
+        foreach (string full in fulls ?? [])
         {
             if (!TryRelative(root, full, out string relative))
             {
@@ -154,5 +154,5 @@ internal static class StepBaselinePaths
     /// True when every stored path would be accepted when read back, so a path that a load would refuse is caught before saving.
     /// </summary>
     internal static bool AllReadBack(string root, IEnumerable<string>? relatives) =>
-        (relatives ?? Enumerable.Empty<string>()).All(relative => TryResolveInside(root, relative, out _));
+        (relatives ?? []).All(relative => TryResolveInside(root, relative, out _));
 }

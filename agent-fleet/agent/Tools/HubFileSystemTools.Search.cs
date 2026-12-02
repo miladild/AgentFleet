@@ -85,7 +85,7 @@ internal static partial class HubFileSystemTools
 
         Regex? nameFilter = string.IsNullOrWhiteSpace(fileGlob) ? null : GlobToRegex(fileGlob);
         IEnumerable<string> candidates = files.Where(file => nameFilter is null || nameFilter.IsMatch(Path.GetFileName(file)));
-        var run = new ContentSearchRun(regex!, displayRoot, new List<string>());
+        var run = new ContentSearchRun(regex!, displayRoot, []);
         if (!AppendMatchingFiles(candidates, run, out int filesWithMatches, out bool truncated))
         {
             return "Error: the pattern took too long to match. Use a simpler regular expression.";

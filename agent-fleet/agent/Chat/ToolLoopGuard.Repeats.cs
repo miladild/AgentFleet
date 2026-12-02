@@ -14,7 +14,7 @@ internal static partial class ToolLoopGuard
     /// </summary>
     public static int Repeats(IEnumerable<ChatMessage> messages, FunctionCallContent call, string result)
     {
-        ChatMessage[] list = messages.ToArray();
+        ChatMessage[] list = [.. messages];
         int start = Array.FindLastIndex(list, message => message.Role == ChatRole.User) + 1;
 
         // Each result belongs to the call it answers. Call ids are the hint, not the rule: a provider may give none, or the
@@ -72,7 +72,7 @@ internal static partial class ToolLoopGuard
     // Every call of this turn in order, with the text it got back; the result is null while the call is still waiting for its answer.
     private static List<(FunctionCallContent Call, string? Result)> AnsweredCalls(IEnumerable<ChatMessage> messages)
     {
-        ChatMessage[] list = messages.ToArray();
+        ChatMessage[] list = [.. messages];
         int start = Array.FindLastIndex(list, message => message.Role == ChatRole.User) + 1;
         var calls = new List<(FunctionCallContent Call, string? Result)>();
         var waiting = new List<int>();

@@ -85,9 +85,9 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
         _activityLog = services.ActivityLog;
         _logger = services.Logger;
 
-        _textTargets = targets.Where(target => !target.Node.Vision).ToList();
+        _textTargets = [.. targets.Where(target => !target.Node.Vision)];
         // A vision machine the owner turned off is never routed to; images then get the note that says how to turn it on.
-        _visionTargets = targets.Where(target => target.Node.Vision && !target.Node.IsTurnedOff).ToList();
+        _visionTargets = [.. targets.Where(target => target.Node.Vision && !target.Node.IsTurnedOff)];
         _visionTurnedOff = targets.Any(target => target.Node.IsTurnedOff);
         _byName = targets.ToDictionary(target => target.Node.Name, StringComparer.Ordinal);
 
@@ -265,5 +265,5 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
     }
 
     private static IReadOnlyList<ChatMessage> Materialize(IEnumerable<ChatMessage> messages) =>
-        messages as IReadOnlyList<ChatMessage> ?? messages.ToArray();
+        messages as IReadOnlyList<ChatMessage> ?? [.. messages];
 }

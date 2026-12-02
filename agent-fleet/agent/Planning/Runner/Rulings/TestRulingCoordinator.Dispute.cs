@@ -50,8 +50,7 @@ internal sealed partial class TestRulingCoordinator
     // Whether a disputed frozen test is due for a ruling. The rulings and unresolved asks already made in this step count against it.
     private TestRulingDue DisputeDue(RulingRound latest, IReadOnlyList<TestFileText> frozen)
     {
-        PlanRunEvent[] earlierRulings = _store.StepEventsSinceRetry(latest.Plan.Id, latest.Step.Id)
-            .Where(runEvent => runEvent.Kind == RunEventKind.TestRuling).ToArray();
+        PlanRunEvent[] earlierRulings = [.. _store.StepEventsSinceRetry(latest.Plan.Id, latest.Step.Id).Where(runEvent => runEvent.Kind == RunEventKind.TestRuling)];
         int rulingsMade = earlierRulings.Count(runEvent => runEvent.FailureClass is TestWrongClass or CodeWrongClass) +
             (CarriedRulingNote(_store, latest.Plan.Id, latest.Step.Id) is not null && !earlierRulings.Any(runEvent => runEvent.FailureClass is CodeWrongClass) ? 1 : 0);
         int unresolvedAsks = earlierRulings.Count(runEvent => runEvent.FailureClass is NoVerdictClass or RefusedClass);

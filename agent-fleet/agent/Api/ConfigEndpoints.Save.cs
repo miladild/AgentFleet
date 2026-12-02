@@ -65,8 +65,8 @@ internal static partial class ConfigEndpoints
         {
             TriageModel = request.TriageModel?.Trim() is { Length: > 0 } triageModel ? triageModel : current.TriageModel,
             Nodes = request.Nodes is { Count: > 0 }
-                ? request.Nodes.Select(node =>
-                    FleetConfigStore.MergeNode(node, current.Nodes.FirstOrDefault(candidate => candidate.Name == node.Name.Trim()))).ToList()
+                ? [.. request.Nodes.Select(node =>
+                    FleetConfigStore.MergeNode(node, current.Nodes.FirstOrDefault(candidate => candidate.Name == node.Name.Trim())))]
                 : current.Nodes,
             Tools = updatedTools ?? current.Tools,
             // Unlike nodes and tools, an empty object here is meaningful: it removes every server.

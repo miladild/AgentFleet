@@ -24,7 +24,7 @@ internal static class WeeklyFitRegressions
 
         if (before.Context is int earlier)
         {
-            int[] sizes = previous.Concat(current).Select(point => point.Context).Distinct().Order().ToArray();
+            int[] sizes = [.. previous.Concat(current).Select(point => point.Context).Distinct().Order()];
             int earlierPlace = Array.IndexOf(sizes, earlier);
             int laterPlace = now.Context is int later ? Array.IndexOf(sizes, later) : -1;
             if (laterPlace < earlierPlace)

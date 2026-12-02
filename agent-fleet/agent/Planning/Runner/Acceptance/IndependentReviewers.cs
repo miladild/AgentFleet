@@ -65,10 +65,9 @@ internal sealed class IndependentReviewers(PlanRunnerServices services)
             foreach (string named in step.Files.Where(file => !file.Contains('*', StringComparison.Ordinal) && !file.EndsWith('/'))) Add(named);
         }
 
-        return paths
+        return [.. paths
             .OrderByDescending(path => step.Files.Any(named => string.Equals(named.Replace('\\', '/').TrimStart('/'), path, StringComparison.OrdinalIgnoreCase)))
-            .Take(StepReview.MaxFiles)
-            .ToList();
+            .Take(StepReview.MaxFiles)];
     }
 
     // The text of one file to show, cut to the per-file limit; null when the file is missing, linked, outside the project, unreadable or binary.
@@ -127,7 +126,7 @@ internal sealed class IndependentReviewers(PlanRunnerServices services)
             passedOver = true;
         }
 
-        FleetNodeDefinition[] others = nodes.Where(node => !Same(node.Name, author) && !Same(node.Name, hub)).ToArray();
+        FleetNodeDefinition[] others = [.. nodes.Where(node => !Same(node.Name, author) && !Same(node.Name, hub))];
         FleetNodeDefinition? other = others
             .Where(node => !NotReady(node.Name))
             .OrderBy(node => string.Equals(node.Tier, FleetTiers.Standard, StringComparison.OrdinalIgnoreCase) ? 0 : 1)

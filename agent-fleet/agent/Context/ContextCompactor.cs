@@ -27,31 +27,27 @@ internal static class ContextCompactor
 
         FleetContextSummaryRecord? previous = store.LatestSummary(contextId);
         long startSequence = previous?.EndSequence + 1 ?? old[0].Id;
-        old = old.Where(e => e.Id >= startSequence).ToList();
+        old = [.. old.Where(e => e.Id >= startSequence)];
         if (old.Count == 0)
         {
             return null;
         }
 
         return store.SaveSummary(contextId, startSequence, old[^1].Id, BuildSummaryText(events, old, previous),
-            old.Select(e => e.Id).Take(5000).ToList());
+            [.. old.Select(e => e.Id).Take(5000)]);
     }
 
     // The events older than the recent messages, which a new summary may stand for. Null when there are too few to summarise.
     private static List<FleetContextEvent>? EventsToCompact(IReadOnlyList<FleetContextEvent> events, int keepRecentMessages, int minimumEvents)
     {
-        List<FleetContextEvent> messages = events
-            .Where(e => e.Kind is FleetContextEventKind.Message && ContextText.Role(e.Payload) is "user" or "assistant")
-            .ToList();
+        List<FleetContextEvent> messages = [.. events.Where(e => e.Kind is FleetContextEventKind.Message && ContextText.Role(e.Payload) is "user" or "assistant")];
         if (messages.Count <= keepRecentMessages)
         {
             return null;
         }
 
         long cutoff = messages[^keepRecentMessages].Id;
-        List<FleetContextEvent> old = events
-            .Where(e => e.Id < cutoff && e.Kind is not (FleetContextEventKind.Compaction or FleetContextEventKind.Checkpoint or FleetContextEventKind.Decision))
-            .ToList();
+        List<FleetContextEvent> old = [.. events.Where(e => e.Id < cutoff && e.Kind is not (FleetContextEventKind.Compaction or FleetContextEventKind.Checkpoint or FleetContextEventKind.Decision))];
         return old.Count < minimumEvents ? null : old;
     }
 
@@ -83,7 +79,7 @@ internal static class ContextCompactor
 
     private static void AppendMachines(StringBuilder text, List<FleetContextEvent> old)
     {
-        string[] routes = old.Where(e => e.Kind == FleetContextEventKind.Route && e.Node is not null).Select(e => e.Node!).ToArray();
+        string[] routes = [.. old.Where(e => e.Kind == FleetContextEventKind.Route && e.Node is not null).Select(e => e.Node!)];
         if (routes.Length > 0)
         {
             text.AppendLine("Machines used: " + string.Join(", ", routes.GroupBy(n => n).Select(g => $"{g.Key} x{g.Count()}")));

@@ -63,13 +63,13 @@ internal static partial class McpImport
                     continue;
                 }
 
-                sources.Add(new McpImportSource(app, path, servers.Select(pair => new McpImportCandidate(
+                sources.Add(new McpImportSource(app, path, [.. servers.Select(pair => new McpImportCandidate(
                     pair.Key,
                     pair.Value.Type,
                     Summarize(pair.Value),
                     HasInlineSecret(pair.Value),
                     UsesInputs(pair.Value),
-                    current.McpServerMap.Values.Any(existing => SameServer(existing, pair.Value)))).ToList(), null));
+                    current.McpServerMap.Values.Any(existing => SameServer(existing, pair.Value))))], null));
             }
             catch (Exception exception) when (FileErrors.IsExpectedOrJson(exception))
             {

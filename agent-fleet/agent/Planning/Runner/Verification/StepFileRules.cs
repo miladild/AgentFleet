@@ -10,7 +10,7 @@ internal static class StepFileRules
     /// side effect is not progress on the step, unless the step names it.
     /// </summary>
     internal static IReadOnlyList<string> MeaningfulFiles(PlanRecord plan, PlanStep step, IEnumerable<string> changedFiles) =>
-        changedFiles.Where(file => !RepairLadder.IsNotProgress(file) || StepNames(plan, step, file)).ToArray();
+        [.. changedFiles.Where(file => !RepairLadder.IsNotProgress(file) || StepNames(plan, step, file))];
 
     /// <summary>
     /// Whether a changed file is one the step names: exactly, or under a pattern or a folder the step lists.

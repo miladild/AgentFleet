@@ -25,13 +25,12 @@ internal sealed class FleetRouterBuilder(
 
         IChatClient fallbackClient = BuildNodeClient(fallbackNode, fallback: null);
         IChatClient triageClient = BuildTriageClient(config, fallbackNode);
-        List<FleetRouteTarget> routeTargets = nodes
+        List<FleetRouteTarget> routeTargets = [.. nodes
             .Select(node => new FleetRouteTarget(
                 node,
                 node.Fallback
                     ? fallbackClient
-                    : BuildNodeClient(node, node.Vision ? null : new FleetFallback(fallbackClient, fallbackNode))))
-            .ToList();
+                    : BuildNodeClient(node, node.Vision ? null : new FleetFallback(fallbackClient, fallbackNode))))];
 
         return new FleetRoutingChatClient(
             triageClient,

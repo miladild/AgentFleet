@@ -87,7 +87,7 @@ internal sealed class FleetOptions
     /// </summary>
     public IReadOnlyList<FleetNodeDefinition> ReplaceNodes(FleetConfig config)
     {
-        List<FleetNodeDefinition> nodes = config.Nodes.Select(ToDefinition).ToList();
+        List<FleetNodeDefinition> nodes = [.. config.Nodes.Select(ToDefinition)];
         _nodes = nodes;
         return nodes;
     }
@@ -100,9 +100,7 @@ internal sealed class FleetOptions
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(configStore);
 
-        IReadOnlyList<FleetNodeDefinition> nodes = configStore.Current.Nodes
-            .Select(ToDefinition)
-            .ToList();
+        IReadOnlyList<FleetNodeDefinition> nodes = [.. configStore.Current.Nodes.Select(ToDefinition)];
 
         return new FleetOptions(
             nodes,

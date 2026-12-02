@@ -70,11 +70,10 @@ internal sealed partial class FitProbeService
             if (!File.Exists(_historyPath)) return [];
             try
             {
-                return File.ReadLines(_historyPath)
+                return [.. File.ReadLines(_historyPath)
                     .Where(line => !string.IsNullOrWhiteSpace(line))
                     .Select(TryReadHistoryLine)
-                    .OfType<FitProbeHistoryEntry>()
-                    .ToArray();
+                    .OfType<FitProbeHistoryEntry>()];
             }
             catch (Exception exception) when (FileErrors.IsExpected(exception))
             {
@@ -91,7 +90,5 @@ internal sealed partial class FitProbeService
     }
 
     /// <summary>Every recorded measurement of one machine and model, from every run, in the order they were written.</summary>
-    internal FitProbeHistoryEntry[] HistoryFor(string node, string model) => ReadHistory()
-        .Where(entry => string.Equals(entry.Node, node, StringComparison.Ordinal) && string.Equals(entry.Model, model, StringComparison.Ordinal))
-        .ToArray();
+    internal FitProbeHistoryEntry[] HistoryFor(string node, string model) => [.. ReadHistory().Where(entry => string.Equals(entry.Node, node, StringComparison.Ordinal) && string.Equals(entry.Model, model, StringComparison.Ordinal))];
 }

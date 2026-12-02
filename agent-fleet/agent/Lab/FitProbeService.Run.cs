@@ -63,7 +63,7 @@ internal sealed partial class FitProbeService
     private async Task<int[]> CandidateContextsAsync(HttpClient client, Job job, CancellationToken cancellationToken)
     {
         int? maximum = await ReadModelMaximumAsync(client, job.Root, job.Model, cancellationToken);
-        return CandidateContexts.Where(context => maximum is null || context <= maximum.Value).ToArray();
+        return [.. CandidateContexts.Where(context => maximum is null || context <= maximum.Value)];
     }
 
     // A stop the user asked for wins over whatever state the run reached. Reaching the job limit before a complete run
@@ -86,9 +86,7 @@ internal sealed partial class FitProbeService
     // Measures each candidate size in order, or reuses the stored result for a size whose model is unchanged.
     private async Task MeasureContextsAsync(Job job, FitProbe probe, int[] contexts, ModelIdentity identity, CancellationToken workToken)
     {
-        FitProbeHistoryEntry[] history = ReadHistory()
-            .Where(entry => entry.Node == job.Node && entry.Model == job.Model)
-            .ToArray();
+        FitProbeHistoryEntry[] history = [.. ReadHistory().Where(entry => entry.Node == job.Node && entry.Model == job.Model)];
         foreach (int context in contexts)
         {
             workToken.ThrowIfCancellationRequested();

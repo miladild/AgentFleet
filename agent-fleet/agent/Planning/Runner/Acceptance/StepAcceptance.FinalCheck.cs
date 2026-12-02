@@ -136,10 +136,8 @@ internal sealed partial class StepAcceptance
     /// </summary>
     private static (IReadOnlyList<string> Own, bool NamesLater) NamedFiles(PlanRecord plan, PlanStep step, string output)
     {
-        string[] own = FleetPlanContext.DeclaredPaths(plan, step).ToArray();
-        string[] later = plan.Steps.Where(candidate => candidate.Id > step.Id)
-            .SelectMany(candidate => FleetPlanContext.DeclaredPaths(plan, candidate))
-            .ToArray();
+        string[] own = [.. FleetPlanContext.DeclaredPaths(plan, step)];
+        string[] later = [.. plan.Steps.Where(candidate => candidate.Id > step.Id).SelectMany(candidate => FleetPlanContext.DeclaredPaths(plan, candidate))];
         var ownNamed = new List<string>();
         bool namesLater = false;
         foreach (Match token in SourcePathToken().Matches(output))

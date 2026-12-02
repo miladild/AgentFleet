@@ -56,7 +56,7 @@ internal sealed class JobRegistry<TJob> where TJob : BackgroundJob
     {
         lock (_gate)
         {
-            return _jobs.Values.ToList();
+            return [.. _jobs.Values];
         }
     }
 

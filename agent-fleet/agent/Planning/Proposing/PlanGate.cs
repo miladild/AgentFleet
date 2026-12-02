@@ -177,7 +177,7 @@ internal static partial class PlanGate
         };
 
         ChatOptions filtered = options.Clone();
-        filtered.Tools = options.Tools.Where(keep).ToList();
+        filtered.Tools = [.. options.Tools.Where(keep)];
         return filtered;
     }
 

@@ -77,7 +77,7 @@ internal static partial class FailureLocation
             text.Append($"\n({entries.Count - shown} more failing locations not shown)");
         }
 
-        string[] own = entries.Take(shown).Where(entry => entry.OwnPath is not null).Select(entry => entry.OwnPath!).Distinct().ToArray();
+        string[] own = [.. entries.Take(shown).Where(entry => entry.OwnPath is not null).Select(entry => entry.OwnPath!).Distinct()];
         if (own.Length > 0)
         {
             text.Append($"\nYou wrote {string.Join(", ", own)} in this step. If a test asks for more than the step's text says, or contradicts " +

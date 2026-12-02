@@ -116,7 +116,7 @@ internal sealed partial class StepBaselineStore
     private static Dictionary<string, string>? TryResolveContent(string root, Dictionary<string, string>? stored)
     {
         var contentAtStart = new Dictionary<string, string>(StepBaselinePaths.PathComparer);
-        foreach ((string relative, string content) in stored ?? new Dictionary<string, string>())
+        foreach ((string relative, string content) in stored ?? [])
         {
             if (!StepBaselinePaths.TryResolveInside(root, relative, out string full))
             {
@@ -176,7 +176,7 @@ internal sealed partial class StepBaselineStore
         out string? whyNot)
     {
         whyNot = null;
-        foreach ((string relative, string sha) in storedFiles ?? new Dictionary<string, string>())
+        foreach ((string relative, string sha) in storedFiles ?? [])
         {
             if (!StepBaselinePaths.TryResolveInside(root, relative, out string full))
             {

@@ -69,7 +69,7 @@ internal sealed class ToolCallRescueChatClient : DelegatingChatClient
             }
 
             LogRescue(rescued.Name);
-            message.Contents = new List<AIContent> { rescued };
+            message.Contents = [rescued];
             response.FinishReason = ChatFinishReason.ToolCalls;
         }
 
@@ -215,7 +215,7 @@ internal sealed class ToolCallRescueChatClient : DelegatingChatClient
 
     // The repaired tool call, marked as finished with a tool call, from the same source as TextFrom.
     private static ChatResponseUpdate ToolCallFrom(ChatResponseUpdate? source, FunctionCallContent call) =>
-        new(source?.Role, new List<AIContent> { call })
+        new(source?.Role, [call])
         {
             ResponseId = source?.ResponseId,
             MessageId = source?.MessageId,

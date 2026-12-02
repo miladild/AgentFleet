@@ -46,6 +46,6 @@ internal static class ModelAdvisor
             : gpu >= 6 || hardware.RamGb >= 16 ? [("qwen2.5-coder:7b", gpu >= 6 ? $"Fits in {memory}." : $"Runs on the processor with {memory}: it works, just slower."), ("qwen2.5-coder:3b", "Quicker on a modest machine."), ("qwen2.5-coder:14b", "More capable, noticeably slower here.")]
             : [("qwen2.5-coder:3b", $"Suits {memory}."), ("qwen2.5-coder:1.5b", "Smallest; fine for quick questions."), ("qwen2.5-coder:7b", "More capable, slow on this machine.")];
 
-        return ladder.Select((entry, index) => new ModelSuggestion(entry.Model, DownloadGb(entry.Model), entry.Why, index == 0)).ToList();
+        return [.. ladder.Select((entry, index) => new ModelSuggestion(entry.Model, DownloadGb(entry.Model), entry.Why, index == 0))];
     }
 }

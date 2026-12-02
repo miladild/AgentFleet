@@ -37,7 +37,7 @@ internal static partial class SandboxSetup
     {
         if (options.Mode == SandboxMode.Off)
         {
-            return new SandboxTestResult(true, [new SandboxTestStep("Sandbox", true, "Switched off: there is nothing to test.")], null, new List<string>());
+            return new SandboxTestResult(true, [new SandboxTestStep("Sandbox", true, "Switched off: there is nothing to test.")], null, []);
         }
 
         if (options.Mode == SandboxMode.Local)

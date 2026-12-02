@@ -16,15 +16,14 @@ internal sealed partial class WeeklyFitProbeService
         !OllamaAddress.IsThisMachine(root);
 
     // Machines never measured come first, then the ones measured longest ago.
-    private IReadOnlyList<FleetNodeDefinition> Candidates(DateTimeOffset nowUtc) => _options.Nodes
+    private IReadOnlyList<FleetNodeDefinition> Candidates(DateTimeOffset nowUtc) => [.. _options.Nodes
         .Where(IsWorker)
         .Select(node => (Node: node, LastMeasuredUtc: LastMeasuredUtc(node)))
         // A measurement dated after now cannot be trusted as recent (the clock was set back since), so the machine is measured again.
         .Where(item => item.LastMeasuredUtc is null || item.LastMeasuredUtc > nowUtc || nowUtc - item.LastMeasuredUtc.Value > MaximumAge)
         .OrderBy(item => item.LastMeasuredUtc.HasValue)
         .ThenBy(item => item.LastMeasuredUtc)
-        .Select(item => item.Node)
-        .ToArray();
+        .Select(item => item.Node)];
 
     private DateTimeOffset? LastMeasuredUtc(FleetNodeDefinition node) =>
         _fitProbes.HistoryFor(node.Name, node.Model).Select(entry => (DateTimeOffset?)entry.WhenUtc).Max();

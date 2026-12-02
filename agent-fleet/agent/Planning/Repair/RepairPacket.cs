@@ -34,7 +34,7 @@ internal static class RepairPacket
     {
         (PlanRecord plan, PlanStep step, string failure) = failed;
         string root = plan.WorkingDirectory ?? string.Empty;
-        string[] writable = WritableFiles(plan, step).ToArray();
+        string[] writable = [.. WritableFiles(plan, step)];
         List<PacketFile> failing = FailingTestFiles(root, failure);
         (List<PacketFile> shown, string diff) = ChangedFiles(root, writable, start);
         (List<(string Path, string Content)> testFiles, HashSet<string> existedAtStart) = ReadTestFiles(root, start.FilesAtStart);
@@ -151,7 +151,7 @@ internal static class RepairPacket
             return [];
         }
 
-        string[] declared = FleetPlanContext.DeclaredPaths(plan, step).ToArray();
+        string[] declared = [.. FleetPlanContext.DeclaredPaths(plan, step)];
         return FleetPlanContext.SnapshotFiles(plan.WorkingDirectory)
             .Where(file => declared.Any(path => FleetPlanContext.Names(path, file)))
             .OrderBy(file => file, StringComparer.OrdinalIgnoreCase)

@@ -60,7 +60,7 @@ internal sealed partial class TestRulingCoordinator
     private static string? CorrectionUndoReason(string output, IReadOnlyList<string> before)
     {
         IReadOnlyList<string> after = TestDispute.FailingItems(output);
-        string[] added = after.Where(item => !before.Contains(item, StringComparer.Ordinal)).ToArray();
+        string[] added = [.. after.Where(item => !before.Contains(item, StringComparer.Ordinal))];
         if (added.Length > 0)
         {
             return $"with its correction the check fails on tests that did not fail before ({string.Join(", ", added.Take(StepAcceptance.FinalCheckNamesShown))})";

@@ -222,8 +222,8 @@ internal static partial class FailureReport
     public static string Build(string output, IReadOnlyList<(string Path, string Content)> testFiles, IReadOnlySet<string> existedAtStart)
     {
         string[] lines = output.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
-        string[] compiler = lines.Where(line => CompilerLine().IsMatch(line)).Select(line => line.Trim()).ToArray();
-        string[] names = PlanFailure.FailingItems(output).Where(name => !PlanFailure.IsBuildErrorCode(name)).ToArray();
+        string[] compiler = [.. lines.Where(line => CompilerLine().IsMatch(line)).Select(line => line.Trim())];
+        string[] names = [.. PlanFailure.FailingItems(output).Where(name => !PlanFailure.IsBuildErrorCode(name))];
         if (names.Length == 0 && compiler.Length == 0)
         {
             return output;
@@ -255,7 +255,7 @@ internal static partial class FailureReport
         Add(report, "REGRESSION FAILURES (tests that existed and passed before this step)", regression);
         Add(report, "FEATURE FAILURES (tests created in this step or its paired test step)", feature);
         Add(report, "OTHER FAILURES (no test file names them)", other);
-        Add(report, "TYPE ERRORS", compiler.Select(line => Cut(line)).ToList());
+        Add(report, "TYPE ERRORS", [.. compiler.Select(line => Cut(line))]);
         // Nothing the check printed is left out: the split above says which failure is old and which is new, the output says the rest.
         report.AppendLine();
         report.AppendLine("CHECK OUTPUT (as printed):");

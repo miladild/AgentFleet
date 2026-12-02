@@ -12,11 +12,10 @@ internal static class HubNetwork
     {
         try
         {
-            return NetworkInterface.GetAllNetworkInterfaces()
+            return [.. NetworkInterface.GetAllNetworkInterfaces()
                 .Where(nic => nic.OperationalStatus == OperationalStatus.Up)
                 .SelectMany(nic => nic.GetIPProperties().UnicastAddresses)
-                .Select(address => address.Address.ToString())
-                .ToList();
+                .Select(address => address.Address.ToString())];
         }
         catch (NetworkInformationException)
         {
@@ -32,7 +31,7 @@ internal static class HubNetwork
     {
         try
         {
-            return NetworkInterface.GetAllNetworkInterfaces()
+            return [.. NetworkInterface.GetAllNetworkInterfaces()
                 .Where(nic => nic.OperationalStatus == OperationalStatus.Up && nic.NetworkInterfaceType != NetworkInterfaceType.Loopback)
                 .Select(nic => (Properties: nic.GetIPProperties(), Nic: nic))
                 .SelectMany(entry => entry.Properties.UnicastAddresses
@@ -43,8 +42,7 @@ internal static class HubNetwork
                 // The worker scripts take home-network addresses; a VPN mesh address goes last.
                 .ThenBy(entry => entry.Address.StartsWith("100.", StringComparison.Ordinal))
                 .Select(entry => entry.Address)
-                .Distinct()
-                .ToList();
+                .Distinct()];
         }
         catch (NetworkInformationException)
         {

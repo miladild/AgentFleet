@@ -95,7 +95,7 @@ internal sealed partial class StepBaselineStore(string plansDirectory, ILogger l
     }
 
     /// <summary>The plan ids that have a folder here.</summary>
-    internal IEnumerable<string> PlanIds() => Children(_directory).Where(PlanId.IsValid).ToList();
+    internal IEnumerable<string> PlanIds() => [.. Children(_directory).Where(PlanId.IsValid)];
 
     /// <summary>The step ids that have a folder for a plan, in order.</summary>
     internal IEnumerable<int> StepIds(string planId)
@@ -105,12 +105,11 @@ internal sealed partial class StepBaselineStore(string plansDirectory, ILogger l
             return [];
         }
 
-        return Children(PlanFolder(planId))
+        return [.. Children(PlanFolder(planId))
             .Select(name => int.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out int step) &&
                             step >= 1 && step.ToString(CultureInfo.InvariantCulture) == name ? step : 0)
             .Where(step => step > 0)
-            .Order()
-            .ToList();
+            .Order()];
     }
 
     private static bool ValidIds(string planId, int stepId) => PlanId.IsValid(planId) && stepId >= 1;

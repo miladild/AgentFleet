@@ -121,9 +121,9 @@ internal sealed partial class FleetConfigStore
 
             FleetConfig updated = current with
             {
-                Nodes = current.Nodes.Select(candidate => candidate.Name == name
+                Nodes = [.. current.Nodes.Select(candidate => candidate.Name == name
                     ? candidate with { ContextLength = contextLength }
-                    : candidate).ToList()
+                    : candidate)]
             };
             if (!TrySave(updated, ifVersion, out FleetConfig saved, out string savedVersion))
             {

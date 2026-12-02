@@ -91,10 +91,9 @@ internal sealed partial class ContextTools
 
         int count = Math.Clamp(limit ?? 12, 1, 40);
         // The context blocks the fleet hands out are also recorded, and would match everything they quote.
-        List<FleetContextEvent> matches = _journal.Store.SearchEvents(identity.ContextId, query.Trim(), 200)
+        List<FleetContextEvent> matches = [.. _journal.Store.SearchEvents(identity.ContextId, query.Trim(), 200)
             .Where(e => e.Kind != FleetContextEventKind.ContextAssembled)
-            .TakeLast(count)
-            .ToList();
+            .TakeLast(count)];
         if (matches.Count == 0)
         {
             return $"Nothing in this conversation's record mentions \"{query.Trim()}\".";

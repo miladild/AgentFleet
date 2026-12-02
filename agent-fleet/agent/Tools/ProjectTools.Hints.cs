@@ -39,10 +39,10 @@ internal static partial class ProjectTools
 
     private static string MakefileHint(string makefile)
     {
-        string[] targets = SafeReadLines(makefile)
+        string[] targets = [.. SafeReadLines(makefile)
             .Select(line => MakeTargetPattern().Match(line))
             .Where(match => match.Success && !match.Groups[1].Value.StartsWith('.'))
-            .Select(match => match.Groups[1].Value).Distinct().Take(12).ToArray();
+            .Select(match => match.Groups[1].Value).Distinct().Take(12)];
         return $"- Makefile: make {(targets.Length > 0 ? string.Join(", make ", targets) : "(no targets found)")}";
     }
 
@@ -62,7 +62,7 @@ internal static partial class ProjectTools
                 : File.Exists(Path.Combine(Path.GetDirectoryName(path)!, "yarn.lock")) ? "yarn" : "npm";
             if (document.RootElement.TryGetProperty("scripts", out JsonElement scripts) && scripts.ValueKind == JsonValueKind.Object)
             {
-                string[] names = scripts.EnumerateObject().Select(script => script.Name).Take(15).ToArray();
+                string[] names = [.. scripts.EnumerateObject().Select(script => script.Name).Take(15)];
                 return names.Length > 0
                     ? $"{manager} install, then {manager} run <script>; scripts: {string.Join(", ", names)}"
                     : $"{manager} install (no scripts)";
@@ -92,7 +92,7 @@ internal static partial class ProjectTools
     {
         try
         {
-            return File.ReadLines(path).Take(200).ToArray();
+            return [.. File.ReadLines(path).Take(200)];
         }
         catch (Exception exception) when (FileErrors.IsExpected(exception))
         {

@@ -18,9 +18,7 @@ internal static class RequestGuard
 {
     /// <summary>Splits the allowed-hosts setting into names, separated by commas, semicolons or spaces.</summary>
     public static IReadOnlyList<string> ParseAllowedNames(string? setting) =>
-        (setting ?? string.Empty)
-            .Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .ToList();
+        [.. (setting ?? string.Empty).Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
 
     /// <summary>Says whether a Host header names this computer, an IP address, or one of the listed names.</summary>
     public static bool IsAllowedHost(string? hostHeader, IReadOnlyCollection<string> extraNames)

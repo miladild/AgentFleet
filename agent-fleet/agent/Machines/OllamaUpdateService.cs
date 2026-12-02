@@ -97,7 +97,7 @@ internal sealed partial class OllamaUpdateService
     public IReadOnlyList<OllamaUpdateStatus> List()
     {
         _jobs.Prune(_clock.GetUtcNow());
-        return _jobs.All().Select(job => job.Snapshot()).OrderBy(status => status.StartedAtUtc).ThenBy(status => status.Url, StringComparer.Ordinal).ToList();
+        return [.. _jobs.All().Select(job => job.Snapshot()).OrderBy(status => status.StartedAtUtc).ThenBy(status => status.Url, StringComparer.Ordinal)];
     }
 
     /// <summary>True from the start request until the last machine in that run is done.</summary>
@@ -199,7 +199,7 @@ internal sealed partial class OllamaUpdateService
         }
 
         _ = Task.Run(() => RunQueueAsync(jobs));
-        return jobs.Select(job => job.Snapshot()).ToList();
+        return [.. jobs.Select(job => job.Snapshot())];
     }
 
     /// <summary>The machines a start request names: the one at <paramref name="url"/>, or all of them when it is null.</summary>
@@ -216,7 +216,7 @@ internal sealed partial class OllamaUpdateService
             throw new OllamaUpdateException("url must be the machine's address, for example http://192.0.2.20:11434.", StatusCodes.Status400BadRequest);
         }
 
-        endpoints = endpoints.Where(endpoint => endpoint.Root.AbsoluteUri == wanted.AbsoluteUri).ToList();
+        endpoints = [.. endpoints.Where(endpoint => endpoint.Root.AbsoluteUri == wanted.AbsoluteUri)];
         if (endpoints.Count == 0)
         {
             throw new OllamaUpdateException("That address is not one of the fleet's machines.", StatusCodes.Status400BadRequest);

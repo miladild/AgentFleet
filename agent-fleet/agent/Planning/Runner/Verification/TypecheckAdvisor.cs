@@ -128,7 +128,7 @@ internal sealed partial class TypecheckAdvisor
             .Where(match => match.Success)
             .GroupBy(match => (match.Groups["path"].Value, match.Groups["name"].Value), match => int.Parse(match.Groups["line"].Value, System.Globalization.CultureInfo.InvariantCulture)))
         {
-            int[] lines = group.Distinct().Order().ToArray();
+            int[] lines = [.. group.Distinct().Order()];
             if (lines.Length < 2)
             {
                 continue;
@@ -188,14 +188,14 @@ internal sealed partial class TypecheckAdvisor
                 return null;
             }
 
-            string[] declared = FleetPlanContext.DeclaredPaths(plan, step).ToArray();
+            string[] declared = [.. FleetPlanContext.DeclaredPaths(plan, step)];
             (bool passed, string output) = await _tools.RunRepairCommandAsync(plan, TypecheckScriptCommand, cancellationToken);
             if (passed)
             {
                 return null;
             }
 
-            string[] lines = TypecheckErrorLines(output, path => NamesDeclared(plan, declared, path)).Take(TypecheckLinesShown).ToArray();
+            string[] lines = [.. TypecheckErrorLines(output, path => NamesDeclared(plan, declared, path)).Take(TypecheckLinesShown)];
             if (lines.Length == 0)
             {
                 return null;

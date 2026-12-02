@@ -78,7 +78,7 @@ internal sealed partial class StepRunner
             return null;
         }
 
-        string[] newFailures = outcome.Signature.Items.Except(best.Names, StringComparer.OrdinalIgnoreCase).ToArray();
+        string[] newFailures = [.. outcome.Signature.Items.Except(best.Names, StringComparer.OrdinalIgnoreCase)];
         string left = restored.Left.Count == 0
             ? string.Empty
             : $" {restored.Left.Count} changed file(s) could not be put back: {string.Join(", ", restored.Left.Take(5))}.";

@@ -73,7 +73,7 @@ internal sealed partial class FleetFunctionInvoker
 
         PlanGateResult gate = PlanGate.Evaluate(
             plan.PlanModeService.Effective,
-            context.Messages as IReadOnlyList<ChatMessage> ?? context.Messages.ToList(),
+            context.Messages as IReadOnlyList<ChatMessage> ?? [.. context.Messages],
             plan.PlanStore);
         if (gate.Phase == PlanPhase.Off || PlanGate.IsAllowed(gate.Phase, toolName, plan.ReadOnlyTools))
             return null;
@@ -88,7 +88,7 @@ internal sealed partial class FleetFunctionInvoker
     private static void FillPlanFileArgument(FunctionInvocationContext context, string toolName)
     {
         if (toolName == "propose_plan" &&
-            (PlanFile.NamedByLatestRequest(context.Messages as IReadOnlyList<ChatMessage> ?? context.Messages.ToList(), context.Arguments) ??
+            (PlanFile.NamedByLatestRequest(context.Messages as IReadOnlyList<ChatMessage> ?? [.. context.Messages], context.Arguments) ??
              PlanFile.FindTranscribed(context.Messages, context.Arguments)) is { } planFile)
         {
             context.Arguments["planFile"] = planFile;

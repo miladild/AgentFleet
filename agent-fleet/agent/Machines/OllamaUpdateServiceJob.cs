@@ -14,7 +14,7 @@ internal sealed partial class OllamaUpdateService
         {
             Id = id;
             Root = endpoint.Root;
-            Nodes = endpoint.Nodes.Select(node => node.Name).ToList();
+            Nodes = [.. endpoint.Nodes.Select(node => node.Name)];
             Method = target.Method;
             FromVersion = target.FromVersion;
             Release = target.Release;

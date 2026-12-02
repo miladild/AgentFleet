@@ -26,7 +26,7 @@ internal static class FleetVisionImages
             List<AIContent>? newContents = ContentsWithImages(message);
             if (newContents is not null)
             {
-                rebuilt ??= new List<ChatMessage>(messages.Take(messageIndex));
+                rebuilt ??= [.. messages.Take(messageIndex)];
                 rebuilt.Add(new ChatMessage(message.Role, newContents));
             }
             else
@@ -56,7 +56,7 @@ internal static class FleetVisionImages
                 continue;
             }
 
-            newContents ??= new List<AIContent>(message.Contents);
+            newContents ??= [.. message.Contents];
             ReplaceMarker(newContents, text, match);
         }
 
@@ -89,17 +89,15 @@ internal static class FleetVisionImages
             return messages;
         }
 
-        return messages
+        return [.. messages
             .Select(message => !ContainsImage(message)
                 ? message
                 : new ChatMessage(
                     message.Role,
-                    message.Contents
+                    [.. message.Contents
                         .Select(content => IsImage(content)
                             ? new TextContent(note)
-                            : content)
-                        .ToList()))
-            .ToList();
+                            : content)]))];
     }
 
     /// <summary>

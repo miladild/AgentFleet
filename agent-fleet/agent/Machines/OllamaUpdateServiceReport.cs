@@ -26,7 +26,7 @@ internal sealed partial class OllamaUpdateService
         bool manual = release is not null && answers && older && method == FleetOllamaUpdateConfig.None;
         return new OllamaMachineStatus(
             endpoint.Root.AbsoluteUri,
-            endpoint.Nodes.Select(node => node.Name).ToList(),
+            [.. endpoint.Nodes.Select(node => node.Name)],
             answers,
             version,
             platform,
@@ -131,13 +131,12 @@ internal sealed partial class OllamaUpdateService
             release.Version,
             release.PublishedAtUtc,
             checkedAt,
-            OllamaUpdateAssets.Allowed
+            [.. OllamaUpdateAssets.Allowed
                 .Select(name => (Name: name, Asset: release.Asset(name)))
                 .Where(entry => entry.Asset is not null && OllamaUpdateAssets.TryDownloadUrl(release.Version, entry.Name, out _))
                 .Select(entry =>
                 {
                     OllamaUpdateAssets.TryDownloadUrl(release.Version, entry.Name, out Uri url);
                     return new OllamaAssetInfo(entry.Name, url.AbsoluteUri, entry.Asset!.Digest is { } digest ? OllamaUpdateAssets.Hex(digest) : null);
-                })
-                .ToList());
+                })]);
 }

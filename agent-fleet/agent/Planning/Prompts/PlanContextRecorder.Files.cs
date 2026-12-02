@@ -5,7 +5,7 @@ internal sealed partial class PlanContextRecorder
 {
     /// <summary>Records the step's declared files as artifacts of the step's task, in the order they are declared.</summary>
     private IReadOnlyList<FleetArtifact> RecordStepFiles(string contextId, PlanRecord plan, PlanStep step, string stepTask) =>
-        ProjectFiles(plan, step).Select(path => _store.RecordArtifact(contextId, stepTask, path, MediaTypeFor(path))).ToList();
+        [.. ProjectFiles(plan, step).Select(path => _store.RecordArtifact(contextId, stepTask, path, MediaTypeFor(path)))];
 
     // The step's declared files that exist inside the project folder, not through a link; a pattern stands for the files it matches.
     private static IEnumerable<string> ProjectFiles(PlanRecord plan, PlanStep step) =>

@@ -289,8 +289,8 @@ internal sealed class DynamicToolsChatClient(
         IList<AITool> tools = registry.Apply(options?.Tools);
         if (offer is not null)
         {
-            IReadOnlyList<ChatMessage> history = messages as IReadOnlyList<ChatMessage> ?? messages.ToList();
-            tools = tools.Where(tool => offer(history, options, tool.Name)).ToList();
+            IReadOnlyList<ChatMessage> history = messages as IReadOnlyList<ChatMessage> ?? [.. messages];
+            tools = [.. tools.Where(tool => offer(history, options, tool.Name))];
         }
 
         result.Tools = tools;

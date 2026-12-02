@@ -118,7 +118,7 @@ internal static class SessionEndpoints
 
             return Results.Json(new FleetContextInspection(
                 summary,
-                contextStore.RecentEvents(id, 80).Where(e => e.Kind != FleetContextEventKind.ContextAssembled).ToList(),
+                [.. contextStore.RecentEvents(id, 80).Where(e => e.Kind != FleetContextEventKind.ContextAssembled)],
                 contextStore.ListHandoffs(id, 10),
                 contextStore.LatestArtifacts(id, 100),
                 contextStore.LatestCheckpoint(id),

@@ -153,7 +153,7 @@ internal sealed class FleetStepSession(AIAgent agent, string? role = null) : ISt
             calls = [.. calls, .. CallsIn(response)];
         }
 
-        return new StepAgentReply(response.Text, calls.Length, calls.Any(IsEditTool), calls.Select(AsToolCall).ToList(),
+        return new StepAgentReply(response.Text, calls.Length, calls.Any(IsEditTool), [.. calls.Select(AsToolCall)],
             CountLoopGuardNotes(response.Messages));
     }
 
@@ -192,7 +192,7 @@ internal sealed class FleetStepSession(AIAgent agent, string? role = null) : ISt
     }
 
     private static FunctionCallContent[] CallsIn(AgentResponse response) =>
-        response.Messages.SelectMany(reply => reply.Contents).OfType<FunctionCallContent>().ToArray();
+        [.. response.Messages.SelectMany(reply => reply.Contents).OfType<FunctionCallContent>()];
 
     /// <summary>The number of tool results in a turn that the tool loop guard answered, counted from the result text.</summary>
     internal static int CountLoopGuardNotes(IEnumerable<ChatMessage> messages) => messages

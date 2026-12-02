@@ -119,7 +119,7 @@ internal static partial class PlanDocuments
     private static void AppendMarkdownDependencies(StringBuilder text, PlanRecord plan, PlanStep step)
     {
         // Only what differs from the chain is worth a line.
-        List<PlanStep> unspecified = plan.Steps.Select(candidate => candidate with { DependsOn = null }).ToList();
+        List<PlanStep> unspecified = [.. plan.Steps.Select(candidate => candidate with { DependsOn = null })];
         if (step.DependsOn is { Count: > 0 } declared && !declared.SequenceEqual(PlanGraph.DependenciesOf(unspecified, step with { DependsOn = null })))
         {
             text.AppendLine($"  - Depends on: {string.Join(", ", declared.Select(id => $"step {id}"))}");

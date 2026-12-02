@@ -120,8 +120,8 @@ internal sealed partial class StepParking
     /// </summary>
     internal void EndWithStoppedSteps(PlanRecord plan)
     {
-        PlanStep[] stopped = plan.Steps.Where(step => step.IsStopped).ToArray();
-        PlanStep[] waiting = plan.Steps.Where(step => step.Status == StepStatus.Pending).ToArray();
+        PlanStep[] stopped = [.. plan.Steps.Where(step => step.IsStopped)];
+        PlanStep[] waiting = [.. plan.Steps.Where(step => step.Status == StepStatus.Pending)];
         PlanStep? first = stopped.FirstOrDefault();
         int done = plan.Steps.Count(step => step.IsDone);
 

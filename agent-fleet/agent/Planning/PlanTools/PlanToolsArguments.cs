@@ -45,7 +45,7 @@ internal sealed partial class PlanTools
                 break;
         }
 
-        return items.Where(item => !IsPlaceholder(item)).ToList();
+        return [.. items.Where(item => !IsPlaceholder(item))];
     }
 
     /// <summary>
@@ -84,8 +84,7 @@ internal sealed partial class PlanTools
 
         // A requirement that is only a placeholder is dropped; one that starts with "None of" is a requirement. A line break
         // would split the item in the markdown export and the prompt, so it becomes a space.
-        return texts.Where(text => string.IsNullOrWhiteSpace(text) || !IsWholePlaceholder(text))
-            .Select(text => text.ReplaceLineEndings(" ").Trim()).ToList();
+        return [.. texts.Where(text => string.IsNullOrWhiteSpace(text) || !IsWholePlaceholder(text)).Select(text => text.ReplaceLineEndings(" ").Trim())];
     }
 
     // The text of one requirement: a string, or an object whose text is in a known field or else in its first string field
@@ -153,14 +152,13 @@ internal sealed partial class PlanTools
     private static IEnumerable<JsonElement> EntriesOf(JsonElement element) => element.ValueKind switch
     {
         JsonValueKind.Array => element.EnumerateArray().ToList(),
-        JsonValueKind.String => SplitItems(element.GetString())
-            .Select(line => JsonSerializer.SerializeToElement(line)).ToList(),
+        JsonValueKind.String => [.. SplitItems(element.GetString()).Select(line => JsonSerializer.SerializeToElement(line))],
         JsonValueKind.Object => [element],
         _ => []
     };
 
     private static List<PlanStepInput> StepsFrom(IEnumerable<JsonElement> entries) =>
-        entries.Select(StepFromEntry).OfType<PlanStepInput>().ToList();
+        [.. entries.Select(StepFromEntry).OfType<PlanStepInput>()];
 
     private static PlanStepInput? StepFromEntry(JsonElement entry) => entry.ValueKind switch
     {
@@ -245,7 +243,7 @@ internal sealed partial class PlanTools
             JsonValueKind.String or JsonValueKind.Number => [element.ToString()],
             _ => []
         };
-        int[] numbers = parts.SelectMany(PlanGraph.ParseStepNumbers).Distinct().ToArray();
+        int[] numbers = [.. parts.SelectMany(PlanGraph.ParseStepNumbers).Distinct()];
         return numbers.Length > 0 ? numbers : null;
     }
 
@@ -276,7 +274,7 @@ internal sealed partial class PlanTools
         value is not { } element
             ? []
             : element.ValueKind == JsonValueKind.Array
-                ? element.EnumerateArray().Select(item => item.ToString().Trim()).Where(item => item.Length > 0).ToArray()
+                ? [.. element.EnumerateArray().Select(item => item.ToString().Trim()).Where(item => item.Length > 0)]
                 : element.ValueKind == JsonValueKind.String
                     ? (element.GetString() ?? string.Empty).Split([',', '\n', ';'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
                     : [];

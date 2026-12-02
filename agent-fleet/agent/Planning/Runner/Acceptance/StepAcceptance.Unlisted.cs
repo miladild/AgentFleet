@@ -33,10 +33,9 @@ internal sealed partial class StepAcceptance
         // The final check of a longer plan only validates, and running it may leave files of its own, so it is asked about nothing
         // except a file no check or tool writes on purpose.
         bool onlyShellArtifacts = isFinalValidation && plan.Steps.Count > 1;
-        return _baselines.StrayFiles(plan, step, int.MaxValue)
+        return [.. _baselines.StrayFiles(plan, step, int.MaxValue)
             .Where(file => !RepairLadder.IsIncidentalFile(file) && !UnlistedFileRules.IsFleetOrDependencyPath(file) && (!onlyShellArtifacts || UnlistedFileRules.IsShellRedirectArtifact(file)))
-            .Select(file => file.Replace('\\', '/'))
-            .ToArray();
+            .Select(file => file.Replace('\\', '/'))];
     }
 
     /// <summary>The file names for a message or a run-log detail: the first few, then how many more there are.</summary>

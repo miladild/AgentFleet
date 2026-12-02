@@ -33,7 +33,7 @@ internal static class WebFetchHosts
             normalized.Add(host);
         }
 
-        return normalized.Order(StringComparer.OrdinalIgnoreCase).ToArray();
+        return [.. normalized.Order(StringComparer.OrdinalIgnoreCase)];
     }
 
     /// <summary>
@@ -62,7 +62,7 @@ internal static class WebFetchHosts
             normalized.Add(wildcard ? "*." + host : host);
         }
 
-        return normalized.Order(StringComparer.OrdinalIgnoreCase).ToArray();
+        return [.. normalized.Order(StringComparer.OrdinalIgnoreCase)];
     }
 
     private static bool IsHostName(string name) => Uri.CheckHostName(name.TrimEnd('.')) == UriHostNameType.Dns;

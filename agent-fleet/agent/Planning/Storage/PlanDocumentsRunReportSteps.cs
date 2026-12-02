@@ -33,7 +33,7 @@ internal static partial class PlanDocuments
         AppendStepModels(text, events, step.Id);
         AppendStepWorkspaces(text, events, step.Id);
 
-        PlanRunEvent[] stepEvents = events.Where(e => e.StepId == step.Id).ToArray();
+        PlanRunEvent[] stepEvents = [.. events.Where(e => e.StepId == step.Id)];
         AppendStepHealing(text, stepEvents);
         AppendStepWaiting(text, plan, step);
         AppendStepRepairLadder(text, stepEvents);
@@ -63,11 +63,10 @@ internal static partial class PlanDocuments
 
     // The node names of the given events, without blanks or repeats, in the order they first appear.
     private static string[] DistinctNodes(IEnumerable<PlanRunEvent> events, Func<PlanRunEvent, string?> nodeOf) =>
-        events.Select(nodeOf)
+        [.. events.Select(nodeOf)
             .Where(node => !string.IsNullOrWhiteSpace(node))
             .Select(node => node!)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
+            .Distinct(StringComparer.OrdinalIgnoreCase)];
 
     private static void AppendStepHealing(StringBuilder text, PlanRunEvent[] stepEvents)
     {

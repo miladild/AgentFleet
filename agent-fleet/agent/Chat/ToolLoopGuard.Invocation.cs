@@ -65,7 +65,7 @@ internal static partial class ToolLoopGuard
     // How many results of this turn (everything after the latest user message) carry this same error text, whatever the call's arguments were.
     private static int FailuresWithText(IEnumerable<ChatMessage> messages, string text)
     {
-        ChatMessage[] list = messages.ToArray();
+        ChatMessage[] list = [.. messages];
         int start = Array.FindLastIndex(list, message => message.Role == ChatRole.User) + 1;
         string wanted = Normalise(text);
         return list.Skip(start).SelectMany(message => message.Contents).OfType<FunctionResultContent>()

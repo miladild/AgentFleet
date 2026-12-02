@@ -60,7 +60,7 @@ internal static class ProjectToolchainReview
         }
 
         VersionPin[] nodePins = usesNode
-            ? ReadNodePins(root).DistinctBy(pin => pin.Text, StringComparer.OrdinalIgnoreCase).ToArray()
+            ? [.. ReadNodePins(root).DistinctBy(pin => pin.Text, StringComparer.OrdinalIgnoreCase)]
             : [];
         if (nodePins.Length > 0)
         {
@@ -113,10 +113,9 @@ internal static class ProjectToolchainReview
 
     private static async Task CheckPythonPinAsync(string root, IReadOnlyList<PlanStepInput> steps, VersionPin pythonPin, List<string> problems, CancellationToken cancellationToken)
     {
-        string[] programs = steps.Where(step => !string.IsNullOrWhiteSpace(step.Verify))
+        string[] programs = [.. steps.Where(step => !string.IsNullOrWhiteSpace(step.Verify))
             .SelectMany(step => PlanReview.ProgramsUsed(step.Verify!, PythonCommands))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
+            .Distinct(StringComparer.OrdinalIgnoreCase)];
         if (programs.Length == 0) programs = [OperatingSystem.IsWindows() ? "py" : "python3"];
 
         foreach (string usedProgram in programs)
@@ -235,8 +234,7 @@ internal static class ProjectToolchainReview
             return null; // Ranges and aliases need their native version manager; don't guess at them.
         }
 
-        int[] parts = match.Groups.Cast<Group>().Skip(1).Where(group => group.Success)
-            .Select(group => int.Parse(group.Value, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        int[] parts = [.. match.Groups.Cast<Group>().Skip(1).Where(group => group.Success).Select(group => int.Parse(group.Value, System.Globalization.CultureInfo.InvariantCulture))];
         return new VersionPin(value.Trim(), source, parts);
     }
 
@@ -248,8 +246,7 @@ internal static class ProjectToolchainReview
             return null;
         }
 
-        return match.Groups.Cast<Group>().Skip(1).Where(group => group.Success)
-            .Select(group => int.Parse(group.Value, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        return [.. match.Groups.Cast<Group>().Skip(1).Where(group => group.Success).Select(group => int.Parse(group.Value, System.Globalization.CultureInfo.InvariantCulture))];
     }
 
     private static bool Matches(VersionPin pin, int[] current) => pin.Parts.Length <= current.Length &&

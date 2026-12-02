@@ -223,7 +223,7 @@ internal sealed partial class FleetRoutingChatClient
         var chosen = new List<FleetRouteTarget>();
         foreach (string tier in FleetTiers.All)
         {
-            List<FleetRouteTarget> group = _textTargets.Where(target => target.Node.Tier == tier).ToList();
+            List<FleetRouteTarget> group = [.. _textTargets.Where(target => target.Node.Tier == tier)];
             if (group.Count == 0)
             {
                 continue;

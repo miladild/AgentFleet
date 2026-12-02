@@ -11,10 +11,10 @@ internal sealed partial class FleetPlanStore
     public PlanRecord? AddFrozenTests(string id, PlanFrozenTestSet set) =>
         Update(id, current =>
         {
-            List<PlanFrozenTestSet> others = (current.FrozenTests ?? []).Where(existing => existing.StepId != set.StepId).ToList();
+            List<PlanFrozenTestSet> others = [.. (current.FrozenTests ?? []).Where(existing => existing.StepId != set.StepId)];
             HashSet<string> frozenBefore = others.SelectMany(existing => existing.Files.Select(file => file.Path)).ToHashSet(StringComparer.Ordinal);
-            PlanFrozenTestSet kept = set with { Files = set.Files.Where(file => !frozenBefore.Contains(file.Path)).ToList() };
-            return current with { FrozenTests = others.Append(kept).ToList() };
+            PlanFrozenTestSet kept = set with { Files = [.. set.Files.Where(file => !frozenBefore.Contains(file.Path))] };
+            return current with { FrozenTests = [.. others, kept] };
         });
 
     /// <summary>
@@ -36,11 +36,11 @@ internal sealed partial class FleetPlanStore
             PlanFrozenTestSet set = current.FrozenTests!.First(candidate => candidate.StepId == stepId);
             PlanFrozenTestSet amended = set with
             {
-                Files = set.Files.Select(file => string.Equals(file.Path, path, StringComparison.Ordinal) ? file with { Sha256 = newSha256 } : file).ToList()
+                Files = [.. set.Files.Select(file => string.Equals(file.Path, path, StringComparison.Ordinal) ? file with { Sha256 = newSha256 } : file)]
             };
             return current with
             {
-                FrozenTests = current.FrozenTests!.Select(candidate => candidate.StepId == stepId ? amended : candidate).ToList()
+                FrozenTests = [.. current.FrozenTests!.Select(candidate => candidate.StepId == stepId ? amended : candidate)]
             };
         });
         return found.Sha256;

@@ -34,7 +34,7 @@ internal sealed partial class TestRulingCoordinator
     /// <summary>The same ruling with the failure line it was made for, or null under the same conditions as <see cref="CarriedRulingNote"/>.</summary>
     internal static CarriedRuling? CarriedRulingOf(FleetPlanStore store, string planId, int stepId)
     {
-        PlanRunEvent[] events = (store.Get(planId)?.Events ?? []).ToArray();
+        PlanRunEvent[] events = [.. (store.Get(planId)?.Events ?? [])];
         // The newest failed check of this step that came after the ruling: scanning back from the end meets it before the ruling.
         string? newestFailure = null;
         for (int index = events.Length - 1; index >= 0; index--)

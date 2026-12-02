@@ -42,11 +42,10 @@ internal sealed partial class MachineAssignment
 
     /// <summary>The step's earlier attempts and rounds that name a machine for the route being chosen, oldest first.</summary>
     private PlanRunEvent[] RetryHistory(RetryRequest request) =>
-        (_store.Get(request.Plan.Id)?.Events ?? [])
+        [.. (_store.Get(request.Plan.Id)?.Events ?? [])
             .Where(runEvent => runEvent.StepId == request.Step.Id &&
                 (runEvent.Kind is RunEventKind.AttemptStarted or RunEventKind.AttemptEnded or RunEventKind.ModelFailed or RunEventKind.WorkspaceFailed or RunEventKind.WorkspaceStaged or RunEventKind.WorkspaceSynced) &&
-                !string.IsNullOrWhiteSpace(RoutedNode(runEvent, request.ModelRoute)))
-            .ToArray();
+                !string.IsNullOrWhiteSpace(RoutedNode(runEvent, request.ModelRoute)))];
 
     /// <summary>
     /// The text machines that may take the retry, in order: the ones the step has not tried, then the ones it has tried except
@@ -55,16 +54,14 @@ internal sealed partial class MachineAssignment
     private FleetNodeDefinition[] RetryCandidates(RetryRequest request, PlanRunEvent[] history, IEnumerable<FleetNodeDefinition> nodes, string? previous)
     {
         var tried = history.Select(runEvent => RoutedNode(runEvent, request.ModelRoute)!).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        FleetNodeDefinition[] textNodes = nodes.Where(node => !node.Vision &&
+        FleetNodeDefinition[] textNodes = [.. nodes.Where(node => !node.Vision &&
             !string.Equals(node.Name, "hub", StringComparison.OrdinalIgnoreCase) &&
             (_services.Workers is null || request.ModelRoute || node.Workspace is not null) &&
-            (_services.Workers is null || string.Equals(node.Tier, request.Tier, StringComparison.OrdinalIgnoreCase))).ToArray();
+            (_services.Workers is null || string.Equals(node.Tier, request.Tier, StringComparison.OrdinalIgnoreCase)))];
         FleetNodeDefinition[] untried = OrderRetryCandidates(textNodes.Where(node => !tried.Contains(node.Name)), request.Tier);
         FleetNodeDefinition[] retried = OrderRetryCandidates(
             textNodes.Where(node => tried.Contains(node.Name) && !string.Equals(node.Name, previous, StringComparison.OrdinalIgnoreCase)), request.Tier);
-        return untried.Concat(retried)
-            .DistinctBy(node => node.Name, StringComparer.OrdinalIgnoreCase)
-            .ToArray();
+        return [.. untried.Concat(retried).DistinctBy(node => node.Name, StringComparer.OrdinalIgnoreCase)];
     }
 
     /// <summary>Probes one candidate; a probe that fails to run counts as not ready and is logged.</summary>
@@ -106,8 +103,7 @@ internal sealed partial class MachineAssignment
         modelRoute ? runEvent.ModelNode ?? runEvent.Node : runEvent.WorkspaceNode ?? runEvent.Node;
 
     private static FleetNodeDefinition[] OrderRetryCandidates(IEnumerable<FleetNodeDefinition> nodes, string tier) =>
-        nodes.OrderByDescending(node => node.Fallback)
+        [.. nodes.OrderByDescending(node => node.Fallback)
             .ThenByDescending(node => string.Equals(node.Tier, tier, StringComparison.OrdinalIgnoreCase))
-            .ThenBy(node => node.Name, StringComparer.OrdinalIgnoreCase)
-            .ToArray();
+            .ThenBy(node => node.Name, StringComparer.OrdinalIgnoreCase)];
 }

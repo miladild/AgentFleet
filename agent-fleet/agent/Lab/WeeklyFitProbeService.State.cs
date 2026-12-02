@@ -13,7 +13,7 @@ internal sealed partial class WeeklyFitProbeService
         if (JsonFile.TryRead<WeeklyFitState>(_statePath, JsonOptions, _logger, "the weekly fit measurement state; starting without it") is { } saved)
         {
             // A hand-edited file can hold nulls where the regressions belong. They are dropped, so one bad entry cannot fail every status read.
-            saved.Regressions = (saved.Regressions ?? new()).Where(entry => entry.Value is not null)
+            saved.Regressions = (saved.Regressions ?? []).Where(entry => entry.Value is not null)
                 .ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
             return saved;
         }

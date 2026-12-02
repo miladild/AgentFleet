@@ -127,14 +127,13 @@ internal sealed class ChatApprovals
         long timestamp = _time.GetTimestamp();
         lock (_gate)
         {
-            return _pending.Values
+            return [.. _pending.Values
                 .Select(entry => entry.Item with
                 {
                     Window = entry.Item.Window with { ExpiresAtUtc = now + _time.GetElapsedTime(timestamp, entry.Deadline) }
                 })
                 .OrderBy(item => item.Window.RequestedAtUtc)
-                .ThenBy(item => item.Id, StringComparer.Ordinal)
-                .ToList();
+                .ThenBy(item => item.Id, StringComparer.Ordinal)];
         }
     }
 

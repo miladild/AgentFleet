@@ -105,13 +105,13 @@ internal sealed partial class FleetPlanStore
             Clean(risks),
             string.IsNullOrWhiteSpace(diagram) ? null : diagram.Trim(),
             diagramNote,
-            steps.Select((step, index) => ToStep(step, index + 1)).ToList(),
+            [.. steps.Select((step, index) => ToStep(step, index + 1))],
             now,
             now,
             null,
             RecoveryScope: PlanRecoveryScope.Normalize(recoveryScope),
             Requirements: requirements is { Count: > 0 }
-                ? requirements.Select((text, index) => new PlanRequirement("R" + (index + 1), text.Trim(), new List<string>())).ToList()
+                ? requirements.Select((text, index) => new PlanRequirement("R" + (index + 1), text.Trim(), [])).ToList()
                 : null);
 
         plan = PlanGraph.Normalize(plan);
@@ -164,11 +164,10 @@ internal sealed partial class FleetPlanStore
     {
         lock (_lock)
         {
-            return Directory.EnumerateFiles(_directory, "*.json")
+            return [.. Directory.EnumerateFiles(_directory, "*.json")
                 .Select(path => TryRead(path))
                 .OfType<PlanRecord>()
-                .OrderByDescending(plan => plan.UpdatedUtc)
-                .ToList();
+                .OrderByDescending(plan => plan.UpdatedUtc)];
         }
     }
 
@@ -179,7 +178,7 @@ internal sealed partial class FleetPlanStore
     {
         lock (_lock)
         {
-            return Directory.EnumerateFiles(_directory, "*.json")
+            return [.. Directory.EnumerateFiles(_directory, "*.json")
                 .Select(path => TryRead(path))
                 .OfType<PlanRecord>()
                 .OrderByDescending(plan => plan.UpdatedUtc)
@@ -192,16 +191,14 @@ internal sealed partial class FleetPlanStore
                     plan.UpdatedUtc,
                     plan.ContextId,
                     plan.Steps.Count(step => step.Status == StepStatus.Parked),
-                    plan.Steps.Where(step => step.Status == StepStatus.Parked)
+                    [.. plan.Steps.Where(step => step.Status == StepStatus.Parked)
                         .Select(step =>
                         {
                             PlanRunEvent? parked = (plan.Events ?? []).LastOrDefault(runEvent =>
                                 runEvent.Kind == RunEventKind.StepParked && runEvent.StepId == step.Id);
                             return new ParkedStepSummary(step.Id, step.Title, parked?.AtUtc, parked?.FailureSignature);
-                        })
-                        .ToList(),
-                    plan.Evidence))
-                .ToList();
+                        })],
+                    plan.Evidence))];
         }
     }
 

@@ -12,18 +12,16 @@ internal sealed partial class BenchResultStore
         {
             IReadOnlyList<BenchResultRow> rows = ReadRows();
             DateTimeOffset? since = days is null ? null : nowUtc.AddDays(-days.Value);
-            BenchModelGroup[] groups = rows
+            BenchModelGroup[] groups = [.. rows
                 .Where(row => since is null || AsOf(row) >= since.Value)
                 .GroupBy(row => (Node: NodeKey(row.Nodes), row.Model))
-                .Select(grouped => Summarize(grouped.Key.Node, grouped.Key.Model, grouped.ToArray()))
+                .Select(grouped => Summarize(grouped.Key.Node, grouped.Key.Model, [.. grouped]))
                 .OrderBy(group => group.Node, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(group => group.Model, StringComparer.OrdinalIgnoreCase)
-                .ToArray();
-            BenchImportSummary[] imports = rows
+                .ThenBy(group => group.Model, StringComparer.OrdinalIgnoreCase)];
+            BenchImportSummary[] imports = [.. rows
                 .GroupBy(row => row.ImportId, StringComparer.Ordinal)
                 .Select(grouped => new BenchImportSummary(grouped.Key, grouped.First().Label, grouped.First().ImportedAtUtc, grouped.Count()))
-                .OrderByDescending(summary => summary.ImportedAtUtc)
-                .ToArray();
+                .OrderByDescending(summary => summary.ImportedAtUtc)];
             return new BenchModelsResult(days, groups, imports);
         }
     }
@@ -37,7 +35,7 @@ internal sealed partial class BenchResultStore
         rows.Count(row => row.StepsParked > 0),
         rows.Count(row => row.TimedOut),
         rows.Count(row => row.Errored),
-        rows.Select(row => row.Task).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray(),
+        [.. rows.Select(row => row.Task).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)],
         rows.Count < MinimumRunsToJudge,
         rows.Max(row => AsOf(row)));
 

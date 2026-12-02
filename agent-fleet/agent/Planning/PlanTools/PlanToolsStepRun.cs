@@ -91,7 +91,7 @@ internal sealed partial class PlanTools
                     return null;
                 }
 
-                PlanStep[] running = plan.Steps.Where(step => step.Status == StepStatus.Running).ToArray();
+                PlanStep[] running = [.. plan.Steps.Where(step => step.Status == StepStatus.Running)];
                 IEnumerable<PlanStep> scope = running.Length > 0 ? running : plan.Steps;
                 return (plan.WorkingDirectory, scope.SelectMany(step => FleetPlanContext.DeclaredPaths(plan, step)).Distinct().ToArray());
             }

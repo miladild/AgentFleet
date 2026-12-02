@@ -64,7 +64,7 @@ internal static class ContextSections
         AppendLine(text, "Goal", h.Goal);
         // Pinned facts are printed above; the handoff repeats them so it stands on its own, and only the rest is new here.
         var pinnedTexts = pinned.Select(e => ContextText.Clip(ContextText.String(e.Payload, "text"), 300)).ToHashSet(StringComparer.Ordinal);
-        AppendList(text, "Constraints and assumptions", h.Constraints.Where(item => !pinnedTexts.Contains(item)).ToList());
+        AppendList(text, "Constraints and assumptions", [.. h.Constraints.Where(item => !pinnedTexts.Contains(item))]);
         AppendLine(text, "Next action", h.NextAction);
         AppendLine(text, "Done when", h.CompletionCondition);
         AppendList(text, "Completed", h.CompletedWork);

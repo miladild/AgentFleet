@@ -125,10 +125,7 @@ var toolRegistry = new FleetToolRegistry(
 await toolRegistry.ReloadAsync(app.Lifetime.ApplicationStopping);
 app.Lifetime.ApplicationStopping.Register(() => toolRegistry.DisposeAsync().AsTask().GetAwaiter().GetResult());
 
-AITool[] agentTools = builtInTools
-    .Select(tool => tool.Tool)
-    .Append(blockedByPlanTool)
-    .ToArray();
+AITool[] agentTools = [.. builtInTools.Select(tool => tool.Tool), blockedByPlanTool];
 
 // The layer that actually runs tool calls, configured explicitly instead of left to the
 // agent's defaults, for three reasons:

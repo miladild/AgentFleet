@@ -91,7 +91,7 @@ internal sealed partial class ContextSizeChatClient(IChatClient inner, HttpClien
     /// <summary>Sends a request and returns the answer. The window is sized to the request; when the answer filled its window, the request is asked again with the bigger window.</summary>
     public override async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
     {
-        IReadOnlyList<ChatMessage> list = messages as IReadOnlyList<ChatMessage> ?? messages.ToList();
+        IReadOnlyList<ChatMessage> list = messages as IReadOnlyList<ChatMessage> ?? [.. messages];
         Sized prepared = await PrepareAsync(list, options, cancellationToken);
         (ChatResponse response, Sized sized) = await AskUntilItFitsAsync(prepared, cancellationToken);
         if (!Observe(sized, response.Usage))

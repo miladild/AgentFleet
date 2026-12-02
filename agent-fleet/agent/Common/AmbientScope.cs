@@ -8,7 +8,7 @@ namespace AgentFleet;
 /// <typeparam name="T">The type of the ambient value.</typeparam>
 internal sealed class AmbientScope<T> where T : class
 {
-    private readonly AsyncLocal<T?> _value = new AsyncLocal<T?>();
+    private readonly AsyncLocal<T?> _value = new();
 
     /// <summary>The value made current by the innermost open scope, or null when none is open.</summary>
     internal T? Current => _value.Value;

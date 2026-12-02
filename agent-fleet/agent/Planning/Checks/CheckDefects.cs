@@ -135,7 +135,7 @@ internal static partial class CheckDefects
     // A file the check names that does not exist, and that no step of the plan creates.
     private static CheckDefect? MissingFileDefect(string verify, string output, string? root, IReadOnlyList<PlanStep> steps)
     {
-        string[] arguments = PlanReview.FilesIn(verify).ToArray();
+        string[] arguments = [.. PlanReview.FilesIn(verify)];
         if (root is null || arguments.Length == 0)
         {
             return null;

@@ -34,7 +34,7 @@ internal static class WorkerWorkspacePath
             paths.Add(current);
         }
 
-        return paths.ToArray();
+        return [.. paths];
     }
 
     /// <summary>

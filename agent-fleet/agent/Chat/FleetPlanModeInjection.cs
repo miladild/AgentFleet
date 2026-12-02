@@ -59,5 +59,5 @@ internal static class FleetPlanModeInjection
             .Select(entry => $"{entry.Tier}: {string.Join(", ", entry.Nodes)}"));
 
     private static IReadOnlyList<ChatMessage> Prepend(string directive, IReadOnlyList<ChatMessage> messages) =>
-        new List<ChatMessage> { new(ChatRole.System, directive) }.Concat(messages).ToList();
+        [new(ChatRole.System, directive), .. messages];
 }

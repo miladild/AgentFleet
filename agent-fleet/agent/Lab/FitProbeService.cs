@@ -120,11 +120,10 @@ internal sealed partial class FitProbeService
         lock (_gate)
         {
             _jobs.Prune(DateTimeOffset.UtcNow);
-            return _jobs.All()
+            return [.. _jobs.All()
                 .Select(job => job.Snapshot())
                 .OrderByDescending(job => job.StartedAtUtc)
-                .Take(20)
-                .ToArray();
+                .Take(20)];
         }
     }
 
@@ -184,23 +183,20 @@ internal sealed partial class FitProbeService
         // Reading the model's identity from a turned-off machine would contact it, so there is nothing to report for it.
         if (node.IsTurnedOff) return null;
 
-        FitProbeHistoryEntry[] history = ReadHistory()
-            .Where(entry => string.Equals(entry.Node, node.Name, StringComparison.Ordinal))
-            .ToArray();
+        FitProbeHistoryEntry[] history = [.. ReadHistory().Where(entry => string.Equals(entry.Node, node.Name, StringComparison.Ordinal))];
         FitProbeHistoryEntry? newest = history.OrderByDescending(entry => entry.WhenUtc).FirstOrDefault();
         if (newest is null) return null;
 
-        FitProbeHistoryEntry[] run = history
+        FitProbeHistoryEntry[] run = [.. history
             .Where(entry => entry.JobId == newest.JobId)
-            .OrderBy(entry => entry.Context)
-            .ToArray();
+            .OrderBy(entry => entry.Context)];
         string? staleReason = await StaleReasonAsync(node, newest, cancellationToken);
-        FitPoint[] points = run.Select(ToPoint).ToArray();
+        FitPoint[] points = [.. run.Select(ToPoint)];
         FitThresholds thresholds = Thresholds();
         return new FitProbeLatestResult(
             node.Name,
             newest.Model,
-            run.Select(entry => ToResult(entry)).ToArray(),
+            [.. run.Select(entry => ToResult(entry))],
             FitProbe.Recommend(points, thresholds),
             newest.WhenUtc,
             staleReason is not null,

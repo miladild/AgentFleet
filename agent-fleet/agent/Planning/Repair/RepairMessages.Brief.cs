@@ -17,8 +17,8 @@ internal static partial class RepairMessages
     /// </summary>
     public static string Brief(IReadOnlyList<PlanRunEvent> stepEvents, int mostRounds = BriefRounds)
     {
-        PlanRunEvent[] all = stepEvents.Where(RepairLadder.IsVerdictRound).ToArray();
-        PlanRunEvent[] rounds = all.TakeLast(mostRounds).ToArray();
+        PlanRunEvent[] all = [.. stepEvents.Where(RepairLadder.IsVerdictRound)];
+        PlanRunEvent[] rounds = [.. all.TakeLast(mostRounds)];
         if (rounds.Length == 0)
         {
             return string.Empty;
@@ -60,7 +60,7 @@ internal static partial class RepairMessages
     /// </summary>
     public static IReadOnlyList<string> TriedLines(IReadOnlyList<PlanRunEvent> stepEvents)
     {
-        PlanRunEvent[] all = stepEvents.Where(RepairLadder.IsVerdictRound).ToArray();
+        PlanRunEvent[] all = [.. stepEvents.Where(RepairLadder.IsVerdictRound)];
         var lines = new List<string>();
         for (int index = 0; index < all.Length; index++)
         {

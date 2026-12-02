@@ -22,7 +22,7 @@ internal sealed class ResilientChatClient : FailoverChatClient
     private readonly FleetFallback? _fallback;
     private readonly FleetContextJournal? _journal;
     private readonly ILogger _logger;
-    private readonly ConditionalWeakTable<RoutingContext, RequestState> _requests = new();
+    private readonly ConditionalWeakTable<RoutingContext, RequestState> _requests = [];
 
     // What one request has seen so far: whether it streams, and the failure of its last attempt.
     private sealed class RequestState
@@ -53,7 +53,7 @@ internal sealed class ResilientChatClient : FailoverChatClient
         }
 
         private IEnumerable<ChatMessage> WithNote(IEnumerable<ChatMessage> messages) =>
-            note is null ? messages : ContextInjection.Apply(messages.ToArray(), note);
+            note is null ? messages : ContextInjection.Apply([.. messages], note);
 
         protected override void Dispose(bool disposing)
         {

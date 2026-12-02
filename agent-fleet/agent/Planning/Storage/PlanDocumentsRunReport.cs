@@ -19,8 +19,8 @@ internal static partial class PlanDocuments
         IReadOnlyList<PlanRunEvent> events = plan.Events ?? [];
         AppendReportTiming(text, plan, events);
 
-        PlanStep[] stopped = plan.Steps.Where(step => step.IsStopped).ToArray();
-        PlanStep[] waiting = plan.Steps.Where(step => step.Status == StepStatus.Pending && PlanGraph.Unmet(plan, step).Any(dependency => dependency.IsStopped)).ToArray();
+        PlanStep[] stopped = [.. plan.Steps.Where(step => step.IsStopped)];
+        PlanStep[] waiting = [.. plan.Steps.Where(step => step.Status == StepStatus.Pending && PlanGraph.Unmet(plan, step).Any(dependency => dependency.IsStopped))];
         AppendReportSummary(text, plan, stopped, waiting);
         AppendWhereItStopped(text, plan, events, stopped, waiting);
         AppendFilesChangedSection(text, events);
@@ -146,7 +146,7 @@ internal static partial class PlanDocuments
 
     private static void AppendChecksChangedByFleet(StringBuilder text, PlanRecord plan, IReadOnlyList<PlanRunEvent> events)
     {
-        PlanRunEvent[] healed = events.Where(e => e.Kind == RunEventKind.CheckHealed).ToArray();
+        PlanRunEvent[] healed = [.. events.Where(e => e.Kind == RunEventKind.CheckHealed)];
         if (healed.Length > 0)
         {
             text.AppendLine();
@@ -161,7 +161,7 @@ internal static partial class PlanDocuments
 
     private static void AppendEnvironmentRepairs(StringBuilder text, IReadOnlyList<PlanRunEvent> events)
     {
-        PlanRunEvent[] repaired = events.Where(e => e.Kind == RunEventKind.EnvironmentRepaired).ToArray();
+        PlanRunEvent[] repaired = [.. events.Where(e => e.Kind == RunEventKind.EnvironmentRepaired)];
         if (repaired.Length > 0)
         {
             text.AppendLine();

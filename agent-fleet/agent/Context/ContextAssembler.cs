@@ -63,7 +63,7 @@ internal static class ContextAssembler
             request.ContextId,
             request.TaskId,
             text,
-            eventIds.Distinct().OrderBy(id => id).ToList(),
+            [.. eventIds.Distinct().OrderBy(id => id)],
             artifactIds,
             truncated);
     }
@@ -73,13 +73,12 @@ internal static class ContextAssembler
         IReadOnlyList<FleetContextEvent> pinned = store.EventsOfKinds(
             request.ContextId, [FleetContextEventKind.Decision], MaxPinned, pinnedOnly: true);
         FleetHandoffRecord? handoff = store.LatestHandoff(request.ContextId, request.TaskId);
-        IReadOnlyList<FleetArtifact> artifacts = store.LatestArtifacts(request.ContextId, 200).Take(MaxArtifacts).ToList();
+        IReadOnlyList<FleetArtifact> artifacts = [.. store.LatestArtifacts(request.ContextId, 200).Take(MaxArtifacts)];
         FleetContextSummaryRecord? summary = store.LatestSummary(request.ContextId);
         // A step is told about ITS OWN failed checks, not the ones earlier steps already got past.
-        IReadOnlyList<FleetContextEvent> recent = store.EventsOfKinds(request.ContextId, RecentKinds, 60)
+        IReadOnlyList<FleetContextEvent> recent = [.. store.EventsOfKinds(request.ContextId, RecentKinds, 60)
             .Where(e => request.TaskId is null || e.TaskId == request.TaskId)
-            .TakeLast(MaxRecentEvents)
-            .ToList();
+            .TakeLast(MaxRecentEvents)];
         IReadOnlyList<(string Role, string Text)> turns = request.IncludeTranscript ? LatestTurns(store, request.ContextId) : [];
         return new AssemblySources(pinned, handoff, artifacts, summary, recent, turns);
     }
@@ -132,7 +131,7 @@ internal static class ContextAssembler
             }
         }
 
-        return turns.TakeLast(MaxTranscriptTurns).ToList();
+        return [.. turns.TakeLast(MaxTranscriptTurns)];
     }
 
     /// <summary>What the store holds for one assembly: each source is read once, in the order the sections use them.</summary>

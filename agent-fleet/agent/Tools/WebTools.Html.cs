@@ -31,5 +31,5 @@ internal static partial class WebTools
     }
 
     private static List<HtmlNode> SelectNodes(HtmlDocument doc, string xpath) =>
-        (doc.DocumentNode.SelectNodes(xpath) ?? Enumerable.Empty<HtmlNode>()).ToList();
+        [.. (doc.DocumentNode.SelectNodes(xpath) ?? Enumerable.Empty<HtmlNode>())];
 }

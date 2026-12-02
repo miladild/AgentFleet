@@ -54,9 +54,9 @@ internal static partial class RepairMessages
             return changes;
         }
 
-        string[] fixedNow = previousFailing.Except(currentFailing, StringComparer.OrdinalIgnoreCase).ToArray();
-        string[] added = currentFailing.Except(previousFailing, StringComparer.OrdinalIgnoreCase).ToArray();
-        string[] still = currentFailing.Intersect(previousFailing, StringComparer.OrdinalIgnoreCase).ToArray();
+        string[] fixedNow = [.. previousFailing.Except(currentFailing, StringComparer.OrdinalIgnoreCase)];
+        string[] added = [.. currentFailing.Except(previousFailing, StringComparer.OrdinalIgnoreCase)];
+        string[] still = [.. currentFailing.Intersect(previousFailing, StringComparer.OrdinalIgnoreCase)];
         if (fixedNow.Length > 0) changes.Add($"fixed since the round before: {List(fixedNow)}");
         if (added.Length > 0) changes.Add($"new failures: {List(added)}");
         if (still.Length > 0) changes.Add($"still failing: {List(still)}");

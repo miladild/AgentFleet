@@ -15,7 +15,7 @@ internal sealed class ChatRecoveryNoteClient(IChatClient inner, FleetContextJour
 
     private IEnumerable<ChatMessage> Prepare(IEnumerable<ChatMessage> messages, ChatOptions? options)
     {
-        ChatMessage[] transcript = messages.ToArray();
+        ChatMessage[] transcript = [.. messages];
         if (!enabled || journal.Current is not { } identity || RunnerCallContext.IsRunnerCall(options))
         {
             return transcript;
@@ -31,7 +31,7 @@ internal sealed class ChatRecoveryNoteClient(IChatClient inner, FleetContextJour
                       string.Join('\n', lost) + "\nDo not repeat these calls unless the user asks.";
         int at = 0;
         while (at < transcript.Length && transcript[at].Role == ChatRole.System) at++;
-        return transcript.Take(at).Append(new ChatMessage(ChatRole.System, note)).Concat(transcript.Skip(at)).ToArray();
+        return [.. transcript.Take(at), new ChatMessage(ChatRole.System, note), .. transcript.Skip(at)];
     }
 
     // One line for each of the latest ten tool calls of the context that the transcript does not hold, so the model is told about them.
@@ -47,11 +47,10 @@ internal sealed class ChatRecoveryNoteClient(IChatClient inner, FleetContextJour
         var results = events.Where(e => e.Kind == FleetContextEventKind.ToolResult && ContextText.String(e.Payload, "callId") is not null)
             .GroupBy(e => ContextText.String(e.Payload, "callId")!, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.Last(), StringComparer.Ordinal);
-        return events.Where(e => e.Kind == FleetContextEventKind.ToolCall && ContextText.String(e.Payload, "callId") is not null)
+        return [.. events.Where(e => e.Kind == FleetContextEventKind.ToolCall && ContextText.String(e.Payload, "callId") is not null)
             .Where(e => !seen.Contains(ContextText.String(e.Payload, "callId")!))
             .TakeLast(10)
-            .Select(e => LostCallLine(e, results))
-            .ToArray();
+            .Select(e => LostCallLine(e, results))];
     }
 
     // A tool call in the note: its name and arguments, and its result when the journal kept one.

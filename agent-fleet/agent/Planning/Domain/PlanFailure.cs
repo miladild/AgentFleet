@@ -140,7 +140,7 @@ internal static partial class PlanFailure
             }
         }
 
-        return items.ToArray();
+        return [.. items];
     }
 
     /// <summary>
@@ -154,15 +154,14 @@ internal static partial class PlanFailure
         string[] found = NoTestRan(output) ? [] : FailingItemsIn(output, namesOnly: true);
         if (found.Length > 0)
         {
-            string[] names = found.Take(40).ToArray();
+            string[] names = [.. found.Take(40)];
             return new FailureFingerprint(string.Join('\n', names), names.Length, names);
         }
 
-        string[] normalized = output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+        string[] normalized = [.. output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
             .Select(NormalizeLine)
             .Where(line => line.Length > 0 && !IsSummaryLine(line))
-            .TakeLast(40)
-            .ToArray();
+            .TakeLast(40)];
         if (normalized.Length == 0) return new FailureFingerprint(string.Empty, 0, []);
 
         string stable = string.Join('\n', normalized);

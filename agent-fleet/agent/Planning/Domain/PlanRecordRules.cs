@@ -13,15 +13,15 @@ internal sealed partial record PlanRecord
 
     /// <summary>The plan with the step of this id changed by <paramref name="change"/>; the other steps stay as they are.</summary>
     public PlanRecord WithStep(int id, Func<PlanStep, PlanStep> change) =>
-        this with { Steps = Steps.Select(step => step.Id == id ? change(step) : step).ToList() };
+        this with { Steps = [.. Steps.Select(step => step.Id == id ? change(step) : step)] };
 
     /// <summary>
     /// The run-log events of a step since its last retry by hand. A retry of another step leaves it alone (see RetryBoundary).
     /// </summary>
     public PlanRunEvent[] StepEventsSinceRetry(int stepId)
     {
-        PlanRunEvent[] events = (Events ?? []).ToArray();
-        return events.Skip(RetryBoundary(events, stepId) + 1).Where(runEvent => runEvent.StepId == stepId).ToArray();
+        PlanRunEvent[] events = [.. (Events ?? [])];
+        return [.. events.Skip(RetryBoundary(events, stepId) + 1).Where(runEvent => runEvent.StepId == stepId)];
     }
 
     /// <summary>

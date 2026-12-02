@@ -114,10 +114,9 @@ internal static partial class TestFirst
     {
         if (runners.Runner.Jest)
         {
-            return JestFailureBlock().Matches(text)
+            return [.. JestFailureBlock().Matches(text)
                 .Select(match => match.Groups["name"].Value.Trim())
-                .Where(name => name is not ("Test suite failed to run" or "Console"))
-                .ToArray();
+                .Where(name => name is not ("Test suite failed to run" or "Console"))];
         }
 
         // A vitest line for a file that failed to load has no test name after the file, so only "file > suite > test" lines count.

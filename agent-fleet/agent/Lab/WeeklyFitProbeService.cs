@@ -142,10 +142,9 @@ internal sealed partial class WeeklyFitProbeService : BackgroundService
             lastRunUtc = _state.LastRunUtc;
         }
 
-        WeeklyFitNodeStatus[] nodes = _options.Nodes
+        WeeklyFitNodeStatus[] nodes = [.. _options.Nodes
             .Where(IsWorker)
-            .Select(node => new WeeklyFitNodeStatus(node.Name, node.Model, LastMeasuredUtc(node), RegressionFor(node)))
-            .ToArray();
+            .Select(node => new WeeklyFitNodeStatus(node.Name, node.Model, LastMeasuredUtc(node), RegressionFor(node)))];
         return new WeeklyFitStatus(
             settings.Enabled,
             settings.DayOfWeek,

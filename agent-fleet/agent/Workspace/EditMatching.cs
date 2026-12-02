@@ -38,7 +38,7 @@ internal static class EditMatching
         bool endsWithBreak = oldText.EndsWith('\n');
         string[] wanted = LineKeysOf(endsWithBreak ? oldText[..^1] : oldText);
         string[] lines = content.Split('\n');
-        string[] keys = lines.Select(LineKey).ToArray();
+        string[] keys = [.. lines.Select(LineKey)];
         var starts = new int[lines.Length];
         for (int i = 1; i < lines.Length; i++)
         {
@@ -77,7 +77,7 @@ internal static class EditMatching
     public static string NotFoundReply(string shownPath, string recordPath, string content, string oldText)
     {
         string[] lines = content.Split('\n');
-        string[] keys = lines.Select(LineKey).ToArray();
+        string[] keys = [.. lines.Select(LineKey)];
         string[] wanted = LineKeysOf(oldText.EndsWith('\n') ? oldText[..^1] : oldText);
         (int start, int score) = Closest(keys, wanted);
 
@@ -143,7 +143,7 @@ internal static class EditMatching
     // Trailing spaces and tabs do not count; leading indentation and the line itself do.
     private static string LineKey(string line) => line.TrimEnd('\r').TrimEnd(' ', '\t');
 
-    private static string[] LineKeysOf(string text) => Lookalikes(text).Split('\n').Select(LineKey).ToArray();
+    private static string[] LineKeysOf(string text) => [.. Lookalikes(text).Split('\n').Select(LineKey)];
 
     // Only oldText is normalised: the file's own characters are compared as they are.
     private static string Lookalikes(string text) => text

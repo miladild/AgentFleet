@@ -49,10 +49,9 @@ internal static class NodeVisionMode
     /// </summary>
     public static bool IsTurnedOffAt(IEnumerable<FleetNodeDefinition> nodes, Uri address)
     {
-        FleetNodeDefinition[] atAddress = nodes
+        FleetNodeDefinition[] atAddress = [.. nodes
             .Where(node => string.Equals(node.OpenAiEndpoint.Host, address.Host, StringComparison.OrdinalIgnoreCase) &&
-                node.OpenAiEndpoint.Port == address.Port)
-            .ToArray();
+                node.OpenAiEndpoint.Port == address.Port)];
         return atAddress.Length > 0 && atAddress.All(node => node.IsTurnedOff);
     }
 }

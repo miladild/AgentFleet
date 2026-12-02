@@ -30,7 +30,7 @@ internal sealed partial class TestRulingCoordinator
     /// </summary>
     internal static int UnresolvedAsks(IEnumerable<PlanRunEvent> events)
     {
-        PlanRunEvent[] all = events.ToArray();
+        PlanRunEvent[] all = [.. events];
         return all.Count(runEvent => runEvent.Kind == RunEventKind.TestRuling && runEvent.FailureClass is NoVerdictClass or RefusedClass or UndoneClass) +
             all.Count(runEvent => runEvent.Kind == RulerTimingEvent && runEvent.Detail.Contains(NoReplyWording, StringComparison.Ordinal));
     }
@@ -45,7 +45,7 @@ internal sealed partial class TestRulingCoordinator
         }
 
         string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(plan.WorkingDirectory));
-        string[] declared = FleetPlanContext.DeclaredPaths(plan, step).ToArray();
+        string[] declared = [.. FleetPlanContext.DeclaredPaths(plan, step)];
         foreach (string full in FleetPlanContext.SnapshotFiles(root).Order(StringComparer.OrdinalIgnoreCase))
         {
             string relative = Path.GetRelativePath(root, full).Replace('\\', '/');
@@ -92,7 +92,7 @@ internal sealed partial class TestRulingCoordinator
 
         IReadOnlyList<string> items = TestDispute.FailingItems(latest.CheckOutput);
         IReadOnlyList<TestFileText> holding = TestDispute.Holding(ownTests, items);
-        string[] testPaths = holding.Select(file => file.Path).ToArray();
+        string[] testPaths = [.. holding.Select(file => file.Path)];
         string said = string.IsNullOrWhiteSpace(latest.Model.Summary) ? "(nothing)" : RunText.Cut(latest.Model.Summary.Trim(), MaxRulerReplyCharacters);
         var parts = new TestRulingParts(latest.Plan, latest.Step, new TestRulingFiles(holding, FilesShownToRuler(latest, testPaths)),
             new TestRulingEvidence(latest.CheckOutput, said), OwnTest: true);

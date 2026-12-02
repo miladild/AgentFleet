@@ -36,12 +36,12 @@ internal static class PlanTransitions
 
         bool retrying = plan.Status == PlanStatus.Blocked;
         IReadOnlyList<PlanStep> steps = retrying
-            ? plan.Steps.Select(step => step.Status switch
+            ? [.. plan.Steps.Select(step => step.Status switch
             {
                 StepStatus.Parked when retryStopped => step with { Status = StepStatus.Pending, Attempts = 0 },
                 StepStatus.Running or StepStatus.Failed => step with { Attempts = 0 },
                 _ => step
-            }).ToList()
+            })]
             : plan.Steps;
         PlanRecord approved = plan with
         {

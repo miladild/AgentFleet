@@ -75,25 +75,23 @@ internal sealed partial class BenchResultStore
     private static string ResolveModel(IReadOnlyList<string> nodes, IReadOnlyDictionary<string, string> models)
     {
         if (nodes.Count == 0) return NotRecorded;
-        string[] known = nodes.Where(models.ContainsKey).Select(node => models[node]).ToArray();
-        string[] distinct = known.Distinct(StringComparer.Ordinal).ToArray();
+        string[] known = [.. nodes.Where(models.ContainsKey).Select(node => models[node])];
+        string[] distinct = [.. known.Distinct(StringComparer.Ordinal)];
         if (distinct.Length > 1) return Mixed;
         return distinct.Length == 1 && known.Length == nodes.Count ? distinct[0] : NotRecorded;
     }
 
     private static IReadOnlyList<string> SplitNodes(string? models) =>
-        (models ?? string.Empty)
+        [.. (models ?? string.Empty)
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Distinct(StringComparer.Ordinal)
-            .Order(StringComparer.Ordinal)
-            .ToArray();
+            .Order(StringComparer.Ordinal)];
 
     private static IReadOnlyList<string> ModelNames(IEnumerable<BenchResultRow> rows) =>
-        rows.Select(row => row.Model)
+        [.. rows.Select(row => row.Model)
             .Where(model => model is not (NotRecorded or Mixed))
             .Distinct(StringComparer.Ordinal)
-            .Order(StringComparer.Ordinal)
-            .ToArray();
+            .Order(StringComparer.Ordinal)];
 
     private static string? Text(JsonElement element, string name) =>
         element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String

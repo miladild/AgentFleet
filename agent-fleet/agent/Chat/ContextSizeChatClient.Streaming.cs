@@ -14,7 +14,7 @@ internal sealed partial class ContextSizeChatClient
         ChatOptions? options = null,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        IReadOnlyList<ChatMessage> list = messages as IReadOnlyList<ChatMessage> ?? messages.ToList();
+        IReadOnlyList<ChatMessage> list = messages as IReadOnlyList<ChatMessage> ?? [.. messages];
         Sized prepared = await PrepareAsync(list, options, cancellationToken);
         UsageDetails? usage = null;
 

@@ -26,13 +26,12 @@ internal sealed class RoundRecorder
         IReadOnlyList<string> meaningful = StepFileRules.MeaningfulFiles(plan, step, changedFiles);
         int filesChanged = meaningful.Count;
         PlanRecord current = _store.Get(plan.Id) ?? plan;
-        FailureRound[] history = (current.Events ?? [])
+        FailureRound[] history = [.. (current.Events ?? [])
             .Where(runEvent => runEvent.StepId == step.Id && runEvent.FailureSignatureSize > 0 &&
                 ((runEvent.Kind == RunEventKind.RoundClassified && !string.Equals(runEvent.FailureClass, "Passed", StringComparison.Ordinal)) ||
                  (runEvent.Kind == RunEventKind.RoundRolledBack && string.Equals(runEvent.FailureClass, "RolledBack", StringComparison.Ordinal))))
             .Select(runEvent => new FailureRound(runEvent.FailureSignature, runEvent.FailureSignatureSize ?? 0,
-                runEvent.FilesChanged ?? 0, runEvent.EditToolCalled ?? false))
-            .ToArray();
+                runEvent.FilesChanged ?? 0, runEvent.EditToolCalled ?? false))];
         FailureFingerprint signature = passed ? new FailureFingerprint(string.Empty, 0, []) : PlanFailure.FailureSignature(failureOutput);
         FailureClass classification = passed
             ? FailureClass.Unknown

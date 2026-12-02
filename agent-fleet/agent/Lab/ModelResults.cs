@@ -19,7 +19,7 @@ internal static class ModelResults
     public static IReadOnlyList<ModelRegression> FindRegressions(ModelScorecardsResult current, ModelScorecardsResult previous)
     {
         var previousByKey = previous.Models.ToDictionary(scorecard => (scorecard.Node, scorecard.Model));
-        return current.Models
+        return [.. current.Models
             .Where(scorecard => scorecard.StepsWorked >= 5 &&
                 previousByKey.TryGetValue((scorecard.Node, scorecard.Model), out ModelScorecard? prior) &&
                 prior.StepsWorked >= 5 && prior.StepsDoneOnOwn > 0 &&
@@ -31,8 +31,7 @@ internal static class ModelResults
                     prior.StepsWorked, scorecard.StepsDoneOnOwn, scorecard.StepsWorked);
             })
             .OrderBy(regression => regression.Node, StringComparer.Ordinal)
-            .ThenBy(regression => regression.Model, StringComparer.Ordinal)
-            .ToArray();
+            .ThenBy(regression => regression.Model, StringComparer.Ordinal)];
     }
 
     /// <summary>One line of text for a regression, with the machine's name when it is known.</summary>

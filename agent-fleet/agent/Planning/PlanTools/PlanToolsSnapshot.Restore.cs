@@ -37,7 +37,7 @@ internal sealed partial class PlanTools
             restored.AddRange(changed.Restored);
             left.AddRange(changed.Left);
             RemoveFilesDeletedAtSnapshot(state, target, plan.WorkingDirectory, restored);
-            return new WorkRestore(restored.Order(StringComparer.OrdinalIgnoreCase).ToArray(), left.Order(StringComparer.OrdinalIgnoreCase).ToArray());
+            return new WorkRestore([.. restored.Order(StringComparer.OrdinalIgnoreCase)], [.. left.Order(StringComparer.OrdinalIgnoreCase)]);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

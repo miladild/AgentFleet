@@ -181,7 +181,7 @@ internal sealed partial class PlanTools
     private StepCompletion? MissingFilesRefusal(PlanRecord plan, int stepId, PlanStep step, IReadOnlyCollection<string> requiredFiles, string marker)
     {
         // A named folder ("test/") counts once it exists, a pattern ("test/*.test.ts") once a file matches it.
-        string[] missing = requiredFiles.Where(path => !FleetPlanContext.DeclaredExists(path)).ToArray();
+        string[] missing = [.. requiredFiles.Where(path => !FleetPlanContext.DeclaredExists(path))];
         if (missing.Length == 0)
         {
             return null;

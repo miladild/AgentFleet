@@ -129,9 +129,9 @@ internal sealed partial class WorkerWorkspaceSession
         lock (_sftp!)
         {
             if (!_sftp!.Exists(remote) || !_sftp.GetAttributes(remote).IsDirectory) return $"Error: directory not found in worker workspace: {path}";
-            string[] names = _sftp.ListDirectory(remote).Where(file => file.Name is not ("." or ".."))
+            string[] names = [.. _sftp.ListDirectory(remote).Where(file => file.Name is not ("." or ".."))
                 .OrderBy(file => file.Name, StringComparer.OrdinalIgnoreCase)
-                .Select(file => file.Name + (file.IsDirectory ? "/" : string.Empty)).ToArray();
+                .Select(file => file.Name + (file.IsDirectory ? "/" : string.Empty))];
             return names.Length == 0 ? "(empty directory)" : string.Join('\n', names);
         }
     }
@@ -149,8 +149,8 @@ internal sealed partial class WorkerWorkspaceSession
         lock (_sftp!)
         {
             if (!_sftp!.Exists(remoteRoot) || !_sftp.GetAttributes(remoteRoot).IsDirectory) return $"Error: directory not found in worker workspace: {path}";
-            matches = EnumerateRemoteFiles(remoteRoot).Select(file => RelativeRemote(remoteRoot, file))
-                .Where(relative => matcher.IsMatch(fullPath ? relative : BaseName(relative))).Take(FileToolText.MaxFoundPaths + 1).ToArray();
+            matches = [.. EnumerateRemoteFiles(remoteRoot).Select(file => RelativeRemote(remoteRoot, file))
+                .Where(relative => matcher.IsMatch(fullPath ? relative : BaseName(relative))).Take(FileToolText.MaxFoundPaths + 1)];
         }
         return matches.Length == 0 ? $"No files matching \"{pattern}\" in worker workspace {Machine}." : string.Join('\n', matches.Take(FileToolText.MaxFoundPaths)) + (matches.Length > FileToolText.MaxFoundPaths ? "\n[showing first 300]" : string.Empty);
     }
@@ -170,7 +170,7 @@ internal sealed partial class WorkerWorkspaceSession
         {
             string[] files = _sftp!.Exists(remoteRoot) && !_sftp.GetAttributes(remoteRoot).IsDirectory
                 ? [remoteRoot]
-                : EnumerateRemoteFiles(remoteRoot).ToArray();
+                : [.. EnumerateRemoteFiles(remoteRoot)];
             foreach (string file in files)
             {
                 if (nameFilter is not null && !nameFilter.IsMatch(BaseName(file))) continue;

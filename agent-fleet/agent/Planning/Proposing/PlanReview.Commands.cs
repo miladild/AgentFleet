@@ -117,7 +117,7 @@ internal static partial class PlanReview
     {
         foreach (string segment in CommandSeparators().Split(command))
         {
-            List<string> words = WordsOf(segment).ToList();
+            List<string> words = [.. WordsOf(segment)];
             if (words.Count > 0 && words[0].ToLowerInvariant() is "npx" or "bunx")
             {
                 words.RemoveAt(0);
@@ -293,7 +293,7 @@ internal static partial class PlanReview
 
     // The words of a command segment, quotes off and empty ones left out.
     private static string[] WordsOf(string segment) =>
-        Tokens().Matches(segment).Select(match => match.Value.Trim('"', '\'')).Where(word => word.Length > 0).ToArray();
+        [.. Tokens().Matches(segment).Select(match => match.Value.Trim('"', '\'')).Where(word => word.Length > 0)];
 
     // The first word of a command segment, quotes off; null when it has none.
     private static string? FirstWordOf(string segment) =>

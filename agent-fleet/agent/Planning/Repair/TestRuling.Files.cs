@@ -104,7 +104,7 @@ internal static partial class TestRuling
             return files;
         }
 
-        (int Open, int Close)[] closed = BlocksOf(lines).Where(block => block.Close >= 0).ToArray();
+        (int Open, int Close)[] closed = [.. BlocksOf(lines).Where(block => block.Close >= 0)];
         return closed is [var only] ? [new TestFileText(onlyPath, ContentBetween(lines, only.Open, only.Close))] : files;
     }
 

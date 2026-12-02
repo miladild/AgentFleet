@@ -187,10 +187,9 @@ internal sealed partial class ParallelGroupRunner
         private bool ReportGroup()
         {
             PlanRecord afterGroup = _store.Get(_plan.Id)!;
-            PlanStep[] hardStops = _failedSteps
+            PlanStep[] hardStops = [.. _failedSteps
                 .Select(failed => afterGroup.Steps.First(step => step.Id == failed.Id))
-                .Where(failed => failed.Status == StepStatus.Failed)
-                .ToArray();
+                .Where(failed => failed.Status == StepStatus.Failed)];
             if (hardStops.Length == 0)
             {
                 return true;

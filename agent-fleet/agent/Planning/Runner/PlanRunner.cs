@@ -247,9 +247,7 @@ internal sealed partial class PlanRunner
         {
             runCancellation.Token.ThrowIfCancellationRequested();
             PlanRecord current = _store.Get(planId)!;
-            List<PlanStep> ready = current.Steps
-                .Where(candidate => candidate.Status == StepStatus.Pending && PlanGraph.IsReady(current, candidate))
-                .ToList();
+            List<PlanStep> ready = [.. current.Steps.Where(candidate => candidate.Status == StepStatus.Pending && PlanGraph.IsReady(current, candidate))];
             if (ready.Count == 0)
             {
                 if (_lifecycle.CloseRunIfNothingReady(planId)) return true;

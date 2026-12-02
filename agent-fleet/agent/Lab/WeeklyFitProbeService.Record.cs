@@ -49,7 +49,7 @@ internal sealed partial class WeeklyFitProbeService
         // The history is kept in the order it was written, so a run's entries are together and the latest run comes last.
         // Only a run that measured the same sizes is a fair baseline: one stopped early says less, and would hide a regression.
         FitProbeHistoryEntry[] history = _fitProbes.HistoryFor(job.Node, job.Model);
-        int[] sizes = history.Where(entry => entry.JobId == job.Id).Select(entry => entry.Context).Order().ToArray();
+        int[] sizes = [.. history.Where(entry => entry.JobId == job.Id).Select(entry => entry.Context).Order()];
         string? previousJob = history
             .Where(entry => entry.JobId != job.Id)
             .GroupBy(entry => entry.JobId)
@@ -59,8 +59,8 @@ internal sealed partial class WeeklyFitProbeService
             return null;
         }
 
-        FitPoint[] previous = history.Where(entry => entry.JobId == previousJob).Select(FitProbeService.ToPoint).ToArray();
-        FitPoint[] current = history.Where(entry => entry.JobId == job.Id).Select(FitProbeService.ToPoint).ToArray();
+        FitPoint[] previous = [.. history.Where(entry => entry.JobId == previousJob).Select(FitProbeService.ToPoint)];
+        FitPoint[] current = [.. history.Where(entry => entry.JobId == job.Id).Select(FitProbeService.ToPoint)];
         return NoticeFor(job, finishedUtc, previous, current);
     }
 

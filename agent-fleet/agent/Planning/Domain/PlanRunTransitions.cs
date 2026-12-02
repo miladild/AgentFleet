@@ -112,11 +112,10 @@ internal static class PlanRunTransitions
         plan with
         {
             Status = PlanStatus.Blocked,
-            Steps = plan.Steps
+            Steps = [.. plan.Steps
                 .Select(step => step.Status == StepStatus.Running
                     ? step with { Status = StepStatus.Pending, Note = "Stopped by the user." }
-                    : step)
-                .ToList()
+                    : step)]
         };
 
     /// <summary>
@@ -129,9 +128,9 @@ internal static class PlanRunTransitions
             : plan with
             {
                 Status = PlanStatus.Blocked,
-                Steps = plan.Steps.Select(step => step.Status == StepStatus.Running
+                Steps = [.. plan.Steps.Select(step => step.Status == StepStatus.Running
                     ? step with { Status = StepStatus.Failed, Note = "The runner stopped unexpectedly; inspect the run log and worker workspace before retrying." }
-                    : step).ToList()
+                    : step)]
             };
 
     /// <summary>
@@ -148,9 +147,7 @@ internal static class PlanRunTransitions
         WithDoneIfAllStepsDone(plan with
         {
             Status = PlanStatus.Running,
-            Steps = plan.Steps
-                .Select(step => step.Status is StepStatus.Running or StepStatus.Failed ? step with { Status = StepStatus.Pending } : step)
-                .ToList()
+            Steps = [.. plan.Steps.Select(step => step.Status is StepStatus.Running or StepStatus.Failed ? step with { Status = StepStatus.Pending } : step)]
         });
 
     /// <summary>

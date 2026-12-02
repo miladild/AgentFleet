@@ -9,7 +9,7 @@ internal sealed partial class FitProbe
     public static FitRecommendation Recommend(IReadOnlyList<FitPoint> points, FitThresholds? thresholds = null)
     {
         thresholds ??= new FitThresholds();
-        List<FitPoint> ok = points.Where(point => point.Status == FitStatus.Ok).OrderBy(point => point.Context).ToList();
+        List<FitPoint> ok = [.. points.Where(point => point.Status == FitStatus.Ok).OrderBy(point => point.Context)];
         if (ok.Count == 0)
         {
             return new FitRecommendation(null, false, "No size could be measured.");

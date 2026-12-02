@@ -92,7 +92,7 @@ internal static partial class TestRuling
             return null;
         }
 
-        return new FoundVerdict(verdicts[0].Line, verdicts[0].Kind, verdicts.Skip(1).Select(verdict => verdict.Line).ToHashSet());
+        return new FoundVerdict(verdicts[0].Line, verdicts[0].Kind, [.. verdicts.Skip(1).Select(verdict => verdict.Line)]);
     }
 
     // The paragraph after a code-wrong verdict line, without the lines that repeat the verdict. NoVerdict when it is empty, or when it

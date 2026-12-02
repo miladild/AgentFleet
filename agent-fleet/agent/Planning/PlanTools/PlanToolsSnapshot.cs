@@ -79,10 +79,9 @@ internal sealed partial class PlanTools
 
     // The paths the steps that are not done yet declare: a restore leaves them to the step that is still to write them.
     private static string[] UnfinishedDeclaredPaths(PlanRecord plan) =>
-        plan.Steps
+        [.. plan.Steps
             .Where(step => !step.IsDone)
-            .SelectMany(step => FleetPlanContext.DeclaredPaths(plan, step))
-            .ToArray();
+            .SelectMany(step => FleetPlanContext.DeclaredPaths(plan, step))];
 
     // Writes back each snapshot file the attempt discarded and no unfinished step names. Returns the paths as they are shown in the project.
     private static async Task<IReadOnlyList<string>> PutBackDiscardedFilesAsync(string workingDirectory, WorkSnapshot snapshot, GitState state,
@@ -121,8 +120,8 @@ internal sealed partial class PlanTools
         if (after is null) return new WorkChange([], null);
 
         StringComparer comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-        string[] paths = before.Files.Keys.Concat(after.Files.Keys).Distinct(comparer).ToArray();
-        string[] files = paths
+        string[] paths = [.. before.Files.Keys.Concat(after.Files.Keys).Distinct(comparer)];
+        string[] files = [.. paths
             .Where(path =>
                 !before.Files.TryGetValue(path, out byte[]? previous) ||
                 !after.Files.TryGetValue(path, out byte[]? current) ||
@@ -132,8 +131,7 @@ internal sealed partial class PlanTools
             .Select(path => string.IsNullOrWhiteSpace(fresh.WorkingDirectory)
                 ? path
                 : Path.GetRelativePath(fresh.WorkingDirectory, path).Replace('\\', '/'))
-            .Order(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
+            .Order(StringComparer.OrdinalIgnoreCase)];
         return new WorkChange(files, after);
     }
 }

@@ -66,8 +66,7 @@ internal sealed partial class FrozenTestKeeper
             return decision;
         }
 
-        IReadOnlyList<string> placeholders = TestFilesOf(plan, step, changedFiles)
-            .SelectMany(file => PlaceholderTests.Find(file.Path, file.Text)).ToArray();
+        IReadOnlyList<string> placeholders = [.. TestFilesOf(plan, step, changedFiles).SelectMany(file => PlaceholderTests.Find(file.Path, file.Text))];
         return placeholders.Count > 0
             ? new TestFirstDecision("placeholder", decision.Executed, decision.Failing, PlaceholderFeedback(placeholders))
             : decision;
@@ -75,7 +74,7 @@ internal sealed partial class FrozenTestKeeper
 
     private static TestFirstDecision RefuseUncoveredRequirements(TestFirstDecision decision, IReadOnlyList<PlanRequirement> covered)
     {
-        IReadOnlyList<PlanRequirement> uncovered = covered.Where(requirement => requirement.CoveredBy.Count == 0).ToArray();
+        IReadOnlyList<PlanRequirement> uncovered = [.. covered.Where(requirement => requirement.CoveredBy.Count == 0)];
         return uncovered.Count > 0
             ? new TestFirstDecision("uncovered", decision.Executed, decision.Failing, RequirementCoverage.UncoveredFeedback(uncovered))
             : decision;

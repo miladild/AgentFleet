@@ -44,7 +44,7 @@ internal static partial class RequirementCoverage
             return null;
         }
 
-        return declared.Where(declaration => !declaration.Skipped).Select(declaration => declaration.Name).Distinct(StringComparer.Ordinal).ToArray();
+        return [.. declared.Where(declaration => !declaration.Skipped).Select(declaration => declaration.Name).Distinct(StringComparer.Ordinal)];
     }
 
     /// <summary>
@@ -58,7 +58,7 @@ internal static partial class RequirementCoverage
     internal static IReadOnlyList<PlanRequirement> Apply(IReadOnlyList<PlanRequirement> requirements, IReadOnlyList<TestFileText> files)
     {
         var parsed = files.Select(file => (file.Path, file.Text, Names: TestNames(file.Path, file.Text))).ToArray();
-        return requirements.Select(requirement =>
+        return [.. requirements.Select(requirement =>
         {
             var covered = new List<string>();
             foreach (var (path, text, names) in parsed)
@@ -83,7 +83,7 @@ internal static partial class RequirementCoverage
             }
 
             return requirement with { CoveredBy = covered };
-        }).ToArray();
+        })];
     }
 
     // A Go test is named TestR1_x, and the "Test" prefix is a letter in front of the id, so the id is searched after it.
@@ -110,11 +110,10 @@ internal static partial class RequirementCoverage
     // Jest, Vitest, Mocha and node:test: test, it and describe, with .only, .each and the rest. A .skip or .todo chain is read and
     // marked skipped. The table of an .each call is skipped over, so the name after it is read.
     private static List<TestDeclaration> JavaScriptDeclarations(string code) =>
-        JavaScriptTestName().Matches(code)
+        [.. JavaScriptTestName().Matches(code)
             .Where(match => match.Groups["name"].Length > 0)
             .Select(match => new TestDeclaration(match.Groups["name"].Value,
-                match.Groups["chain"].Value.Split('.').Any(part => part is "skip" or "todo")))
-            .ToList();
+                match.Groups["chain"].Value.Split('.').Any(part => part is "skip" or "todo")))];
 
     // An attribute that marks a test (xUnit, NUnit, MSTest) puts the method's name in the names; a skip argument or an Ignore
     // attribute marks it skipped. A display name counts as a name of its test. A file with no such attribute at all falls back
@@ -126,7 +125,7 @@ internal static partial class RequirementCoverage
         {
             declared.AddRange(CSharpMethodName().Matches(code).Select(match => new TestDeclaration(match.Groups["name"].Value, false)));
             declared.AddRange(DisplayNameName().Matches(code).Select(match => new TestDeclaration(match.Groups["name"].Value, false)));
-            return declared.Where(declaration => declaration.Name.Length > 0).ToList();
+            return [.. declared.Where(declaration => declaration.Name.Length > 0)];
         }
 
         foreach (Match match in CSharpTestMethod().Matches(code))
@@ -141,18 +140,16 @@ internal static partial class RequirementCoverage
             }
         }
 
-        return declared.Where(declaration => declaration.Name.Length > 0).ToList();
+        return [.. declared.Where(declaration => declaration.Name.Length > 0)];
     }
 
     // A Python test is a def test_ function, not one inside a docstring. A test with a skip decorator is read but marked skipped;
     // a skipif decorator does not skip it outright, so it still counts.
     private static List<TestDeclaration> PythonDeclarations(string code) =>
-        PythonTestName().Matches(code)
-            .Select(match => new TestDeclaration(match.Groups["name"].Value, PythonSkipDecorator().IsMatch(match.Groups["decorators"].Value)))
-            .ToList();
+        [.. PythonTestName().Matches(code).Select(match => new TestDeclaration(match.Groups["name"].Value, PythonSkipDecorator().IsMatch(match.Groups["decorators"].Value)))];
 
     private static List<TestDeclaration> GoDeclarations(string code) =>
-        GoTestName().Matches(code).Select(match => new TestDeclaration(match.Groups["name"].Value, false)).ToList();
+        [.. GoTestName().Matches(code).Select(match => new TestDeclaration(match.Groups["name"].Value, false))];
 
     [GeneratedRegex(@"(?<![A-Za-z0-9_])(?:test|it|describe)(?<chain>(?:\.(?:only|skip|todo|each|concurrent|failing|fixme|serial|parallel)\b)*)\s*(?:\((?:[^()]|\([^()]*\))*\)\s*)?\(\s*(?<quote>[""'`])(?<name>(?:(?!\k<quote>)[^\r\n\\]|\\.)*)\k<quote>")]
     private static partial Regex JavaScriptTestName();

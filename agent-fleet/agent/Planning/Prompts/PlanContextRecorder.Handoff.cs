@@ -42,13 +42,15 @@ internal sealed partial class PlanContextRecorder
             CreatedAtUtc: DateTimeOffset.UtcNow,
             Goal: fresh.Goal,
             CurrentTask: next is null ? "The plan is complete." : $"{next.Id}. {next.Title}",
-            Constraints: fresh.Assumptions.Concat(pinned.Where(e => ContextText.String(e.Payload, "category") == "constraint")
-                .Select(e => ContextText.Clip(ContextText.String(e.Payload, "text"), 300))).ToList(),
-            Decisions: pinned.Where(e => ContextText.String(e.Payload, "category") != "constraint")
-                .Select(e => ContextText.Clip(ContextText.String(e.Payload, "text"), 300)).ToList(),
-            CompletedWork: fresh.Steps.Where(s => s.IsDone)
-                .Select(s => $"{s.Id}. {s.Title}{(string.IsNullOrWhiteSpace(s.Note) ? string.Empty : $": {ContextText.Clip(s.Note, 200)}")}").ToList(),
-            ArtifactIds: artifacts.Select(artifact => artifact.Id).ToList(),
+            Constraints:
+            [
+                .. fresh.Assumptions,
+                .. pinned.Where(e => ContextText.String(e.Payload, "category") == "constraint")
+                        .Select(e => ContextText.Clip(ContextText.String(e.Payload, "text"), 300)),
+            ],
+            Decisions: [.. pinned.Where(e => ContextText.String(e.Payload, "category") != "constraint").Select(e => ContextText.Clip(ContextText.String(e.Payload, "text"), 300))],
+            CompletedWork: [.. fresh.Steps.Where(s => s.IsDone).Select(s => $"{s.Id}. {s.Title}{(string.IsNullOrWhiteSpace(s.Note) ? string.Empty : $": {ContextText.Clip(s.Note, 200)}")}")],
+            ArtifactIds: [.. artifacts.Select(artifact => artifact.Id)],
             VerificationEvidence: VerificationEvidence(step, evidence.Skipped, earlierFailures),
             OpenQuestions: fresh.OpenQuestions,
             Risks: fresh.Risks,
@@ -64,11 +66,10 @@ internal sealed partial class PlanContextRecorder
     // The final check decides whether this step is done, but it does not erase the failed attempts that got it
     // there. Those are carried into the next agent's handoff.
     private IReadOnlyList<FleetContextEvent> EarlierFailures(string contextId, string stepTask) =>
-        _store.EventsOfKinds(contextId, [FleetContextEventKind.Verification, FleetContextEventKind.Error], 200)
+        [.. _store.EventsOfKinds(contextId, [FleetContextEventKind.Verification, FleetContextEventKind.Error], 200)
             .Where(e => e.TaskId == stepTask &&
                 (e.Kind == FleetContextEventKind.Error || ContextText.Bool(e.Payload, "passed") == false))
-            .TakeLast(7)
-            .ToList();
+            .TakeLast(7)];
 
     private static List<string> VerificationEvidence(PlanStep step, bool skipped, IReadOnlyList<FleetContextEvent> earlierFailures)
     {
@@ -93,6 +94,6 @@ internal sealed partial class PlanContextRecorder
         events.AddRange(artifacts.Where(artifact => artifact.ProducingEventId is not null).Select(artifact => artifact.ProducingEventId!.Value));
         events.AddRange(pinned.Select(e => e.Id));
         events.AddRange(earlierFailures.Select(e => e.Id));
-        return events.Distinct().ToList();
+        return [.. events.Distinct()];
     }
 }

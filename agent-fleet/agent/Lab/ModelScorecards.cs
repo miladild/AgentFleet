@@ -45,11 +45,10 @@ internal static class ModelScorecards
             CountDoneSteps(plan, events, tally, sinceUtc, untilUtc);
         }
 
-        ModelScorecard[] scorecards = tally.Models
+        ModelScorecard[] scorecards = [.. tally.Models
             .OrderBy(pair => pair.Key.Node, StringComparer.Ordinal)
             .ThenBy(pair => pair.Key.Model, StringComparer.Ordinal)
-            .Select(pair => pair.Value.ToScorecard(pair.Key))
-            .ToArray();
+            .Select(pair => pair.Value.ToScorecard(pair.Key))];
         return new ModelScorecardsResult(scorecards, tally.InfrastructureRounds, SortedCounts(tally.InfrastructureByNode),
             tally.UnknownRounds, SortedCounts(tally.UnknownByNode), SortedCounts(tally.UnattributedParks),
             tally.SkippedButCountedDone, SortedCounts(tally.SkippedByNode), tally.TruncatedPlans);
@@ -109,7 +108,7 @@ internal static class ModelScorecards
     {
         foreach (PlanStep step in plan.Steps.Where(candidate => candidate.IsDone))
         {
-            PlanRunEvent[] stepEvents = events.Where(runEvent => runEvent.StepId == step.Id).ToArray();
+            PlanRunEvent[] stepEvents = [.. events.Where(runEvent => runEvent.StepId == step.Id)];
             PlanRunEvent? completionEvent = stepEvents.LastOrDefault(runEvent =>
                 runEvent.Kind is RunEventKind.StepDone or RunEventKind.StepSkipped);
             DateTimeOffset? completedAt = step.CompletedUtc ?? completionEvent?.AtUtc;
@@ -153,12 +152,11 @@ internal static class ModelScorecards
         winningCounts.WorkedSteps.Add((planId, stepId));
         winningCounts.StepsDoneOnOwn++;
 
-        HashSet<ModelKey> otherKeys = events
+        HashSet<ModelKey> otherKeys = [.. events
             .Take(winningIndex)
             .Where(runEvent => runEvent.StepId == stepId && runEvent.Kind == RunEventKind.RoundClassified && !IsApart(runEvent))
             .Select(Key)
-            .Where(key => key != winningKey)
-            .ToHashSet();
+            .Where(key => key != winningKey)];
         foreach (ModelKey otherKey in otherKeys)
         {
             Counts otherCounts = Get(tally.Models, otherKey);
@@ -212,7 +210,7 @@ internal static class ModelScorecards
     // The running totals of one Build call, shared by the passes over each plan.
     private sealed class BuildTally
     {
-        public Dictionary<ModelKey, Counts> Models { get; } = new();
+        public Dictionary<ModelKey, Counts> Models { get; } = [];
         public Dictionary<string, int> UnattributedParks { get; } = new(StringComparer.Ordinal);
         public Dictionary<string, int> InfrastructureByNode { get; } = new(StringComparer.Ordinal);
         public Dictionary<string, int> UnknownByNode { get; } = new(StringComparer.Ordinal);

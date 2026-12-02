@@ -94,9 +94,9 @@ internal sealed partial class WorkerWorkspaceSession
     private static WorkerWorkspaceRecoveryAnalysis? ConflictsBlockingRecovery(RecoverySnapshot snapshot)
     {
         if (snapshot.LinkConflicts.Count > 0)
-            return new WorkerWorkspaceRecoveryAnalysis([], [], snapshot.LinkConflicts.Order(StringComparer.OrdinalIgnoreCase).ToArray());
+            return new WorkerWorkspaceRecoveryAnalysis([], [], [.. snapshot.LinkConflicts.Order(StringComparer.OrdinalIgnoreCase)]);
         if (snapshot.SizeConflicts.Count > 0)
-            return new WorkerWorkspaceRecoveryAnalysis([], [], snapshot.SizeConflicts.Order(StringComparer.OrdinalIgnoreCase).ToArray());
+            return new WorkerWorkspaceRecoveryAnalysis([], [], [.. snapshot.SizeConflicts.Order(StringComparer.OrdinalIgnoreCase)]);
         return null;
     }
 

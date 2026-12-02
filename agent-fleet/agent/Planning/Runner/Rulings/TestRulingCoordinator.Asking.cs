@@ -77,9 +77,9 @@ internal sealed partial class TestRulingCoordinator
 
     // The files the ruler is shown: the files the round changed, without the ones it is ruling on.
     private static IReadOnlyList<TestFileText> FilesShownToRuler(RulingRound round, string[] exceptPaths) =>
-        IndependentReviewers.ReadFilesToReview(round.Plan, round.Step, round.ChangedFiles)
+        [.. IndependentReviewers.ReadFilesToReview(round.Plan, round.Step, round.ChangedFiles)
             .Where(file => !exceptPaths.Contains(file.Path, StringComparer.OrdinalIgnoreCase))
-            .Select(file => new TestFileText(file.Path, file.Content)).ToArray();
+            .Select(file => new TestFileText(file.Path, file.Content))];
 
     // A linked source that cancels after the time limit, or as soon as the caller cancels.
     private static CancellationTokenSource LimitedTo(CancellationToken cancellationToken, TimeSpan limit)

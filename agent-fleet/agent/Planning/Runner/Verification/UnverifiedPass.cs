@@ -49,8 +49,7 @@ internal sealed class UnverifiedPass
         }
 
         IReadOnlyList<string> meaningful = StepFileRules.MeaningfulFiles(plan, step, changedFiles);
-        PlanRunEvent[] earlier = (_store.Get(plan.Id)?.Events ?? [])
-            .Where(runEvent => runEvent.StepId == step.Id && runEvent.Kind == RunEventKind.RoundClassified).ToArray();
+        PlanRunEvent[] earlier = [.. (_store.Get(plan.Id)?.Events ?? []).Where(runEvent => runEvent.StepId == step.Id && runEvent.Kind == RunEventKind.RoundClassified)];
         if (!EditHappened(plan, step, model, meaningful, earlier))
         {
             return NoChange;

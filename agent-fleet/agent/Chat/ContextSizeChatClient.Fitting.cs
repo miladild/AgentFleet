@@ -39,7 +39,7 @@ internal sealed partial class ContextSizeChatClient
             ShortenUntilItFits(state, Math.Max(0, fitted.Count - KeepRecentMessages), fitted.Count - 2, 1);
         }
 
-        return fitted.Where((_, index) => !state.Gone[index]).ToList();
+        return [.. fitted.Where((_, index) => !state.Gone[index])];
     }
 
     // What one fitting pass works on: the conversation being shortened, which turns are already gone, and the turns that stay whole.
@@ -70,7 +70,7 @@ internal sealed partial class ContextSizeChatClient
             }
 
             bool boundary = (index + 1) % step == 0 || index == to - 1;
-            if (boundary && EstimateTokens(fitted.Where((_, at) => !state.Gone[at]).ToList(), state.Options) * state.Scale <= state.BudgetTokens)
+            if (boundary && EstimateTokens([.. fitted.Where((_, at) => !state.Gone[at])], state.Options) * state.Scale <= state.BudgetTokens)
             {
                 return true;
             }

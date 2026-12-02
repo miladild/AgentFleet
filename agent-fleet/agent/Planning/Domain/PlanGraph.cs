@@ -13,10 +13,9 @@ internal static class PlanGraph
     /// one that is not in the plan, so the review says so instead of the parse failing.
     /// </summary>
     public static int[] ParseStepNumbers(string? text) =>
-        System.Text.RegularExpressions.Regex.Matches(text ?? string.Empty, @"\d+")
+        [.. System.Text.RegularExpressions.Regex.Matches(text ?? string.Empty, @"\d+")
             .Select(match => match.Value.Length > 6 ? int.MaxValue : int.Parse(match.Value))
-            .Distinct()
-            .ToArray();
+            .Distinct()];
 
     /// <summary>The ids this step waits for: its own list when it has one, else the default; the last step always waits for all.</summary>
     public static IReadOnlyList<int> DependenciesOf(IReadOnlyList<PlanStep> steps, PlanStep step)
@@ -70,21 +69,20 @@ internal static class PlanGraph
         }
 
         IReadOnlyList<PlanStep> steps = plan.Steps;
-        List<PlanStep> normalized = steps.Select(step =>
+        List<PlanStep> normalized = [.. steps.Select(step =>
         {
             IReadOnlyList<int> dependencies = DependenciesOf(steps, step);
             return step.DependsOn is { } current && current.SequenceEqual(dependencies) ? step : step with { DependsOn = dependencies };
-        }).ToList();
+        })];
         return normalized.Zip(steps).All(pair => ReferenceEquals(pair.First, pair.Second)) ? plan : plan with { Steps = normalized };
     }
 
     /// <summary>The steps this one still waits for: dependencies that are not done.</summary>
     public static IReadOnlyList<PlanStep> Unmet(PlanRecord plan, PlanStep step) =>
-        DependenciesOf(plan.Steps, step)
+        [.. DependenciesOf(plan.Steps, step)
             .Select(id => plan.Steps.FirstOrDefault(candidate => candidate.Id == id))
             .Where(dependency => dependency is not null && !dependency.IsDone)
-            .Select(dependency => dependency!)
-            .ToList();
+            .Select(dependency => dependency!)];
 
     /// <summary>Whether a step can start now: every step it waits for is done.</summary>
     public static bool IsReady(PlanRecord plan, PlanStep step) => Unmet(plan, step).Count == 0;

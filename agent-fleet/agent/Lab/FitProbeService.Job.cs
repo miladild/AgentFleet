@@ -55,10 +55,10 @@ internal sealed partial class FitProbeService
         {
             lock (Gate)
             {
-                FitPoint[] points = _results.Select(result => new FitPoint(
+                FitPoint[] points = [.. _results.Select(result => new FitPoint(
                     result.Context, ParseStatus(result.Status), result.GpuShare, result.TokensPerSecond,
-                    result.LoadSeconds, result.Detail)).ToArray();
-                return new FitProbeJobSnapshot(Id, Node, Model, State.ToWire(), _currentContext, _results.ToArray(),
+                    result.LoadSeconds, result.Detail))];
+                return new FitProbeJobSnapshot(Id, Node, Model, State.ToWire(), _currentContext, [.. _results],
                     FitProbe.Recommend(points, thresholds), StartedAtUtc, FinishedAtUtc, Error);
             }
         }

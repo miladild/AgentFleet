@@ -54,7 +54,7 @@ internal sealed partial class ModelPullService
     public IReadOnlyList<ModelPullStatus> List()
     {
         _jobs.Prune(DateTimeOffset.UtcNow);
-        return _jobs.All().Select(job => job.Snapshot()).OrderBy(status => status.StartedAtUtc).ToList();
+        return [.. _jobs.All().Select(job => job.Snapshot()).OrderBy(status => status.StartedAtUtc)];
     }
 
     /// <summary>Asks a running download to stop. Returns false when no download with that id is running.</summary>

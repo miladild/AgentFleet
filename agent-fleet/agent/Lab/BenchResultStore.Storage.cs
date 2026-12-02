@@ -31,7 +31,7 @@ internal sealed partial class BenchResultStore
     private List<BenchResultRow> ReadRows()
     {
         if (!File.Exists(_path)) return [];
-        return File.ReadLines(_path).Select(TryReadRow).OfType<BenchResultRow>().ToList();
+        return [.. File.ReadLines(_path).Select(TryReadRow).OfType<BenchResultRow>()];
     }
 
     private static BenchResultRow? TryReadRow(string line)

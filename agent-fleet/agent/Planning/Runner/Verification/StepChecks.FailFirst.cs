@@ -33,8 +33,8 @@ internal sealed partial class StepChecks
         (StepAttemptSite site, IWorkerWorkspaceSession workspace, PlanTools.WorkSnapshot stepStart) = subject;
         PlanRecord plan = site.Plan;
         WorkChange current = await _tools.ChangedFilesSinceAsync(plan, stepStart, cancellationToken);
-        string[] tests = current.Files.Where(TestPaths.IsTestPath).ToArray();
-        string[] code = current.Files.Where(path => !TestPaths.IsTestPath(path)).ToArray();
+        string[] tests = [.. current.Files.Where(TestPaths.IsTestPath)];
+        string[] code = [.. current.Files.Where(path => !TestPaths.IsTestPath(path))];
         if (tests.Length == 0)
         {
             return new FailFirstResult("no-test-changes", [], null);
