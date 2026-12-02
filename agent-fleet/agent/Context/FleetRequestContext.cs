@@ -6,6 +6,9 @@ namespace AgentFleet;
 /// Identifies the durable Fleet context for the AG-UI request currently flowing
 /// through the backend. The wire thread id is the context id everywhere.
 /// </summary>
+/// <param name="ContextId">The durable context id, the wire thread id: always a hyphenated GUID.</param>
+/// <param name="RunId">The AG-UI run id of this request, or null when the client sent none.</param>
+/// <param name="Surface">The client surface that sent the request, such as the web UI or the default AG-UI surface.</param>
 /// <param name="TaskId">The plan step (or other unit of work) the code running under this identity belongs to.</param>
 /// <param name="Joined">
 /// The request comes from a surface that joined the conversation with a message list of its own (the model
@@ -31,8 +34,13 @@ internal sealed record FleetRequestIdentity(
 /// <summary>One AG-UI context entry: a description and its value, as text.</summary>
 internal sealed record ClientContextItem(string Description, string Value)
 {
+    /// <summary>The most entries read from one request; the rest are ignored.</summary>
     public const int MaxItems = 8;
+
+    /// <summary>The longest description kept, in characters.</summary>
     public const int MaxDescription = 200;
+
+    /// <summary>The longest value kept, in characters.</summary>
     public const int MaxValue = 2000;
 
     /// <summary>Reads AG-UI's "context" array, bounded so a client cannot flood the prompt.</summary>
@@ -76,12 +84,18 @@ internal sealed record ClientContextItem(string Description, string Value)
 }
 
 /// <summary>An AG-UI run request reduced to what the journal needs: who it is for and the transcript it carried.</summary>
+/// <param name="Identity">Who the request is for: the context, run, surface and plan step.</param>
+/// <param name="Messages">The messages the client sent, or null when the body carried no message list.</param>
 /// <param name="JournalOnly">
 /// The client asked (forwardedProps.fleetTranscript = "journal") for its messages to be journaled without
 /// replacing the conversation's visible transcript.
 /// </param>
 internal sealed record FleetRunRequest(FleetRequestIdentity Identity, JsonElement? Messages, bool JournalOnly = false);
 
+/// <summary>
+/// Holds the durable identity of the AG-UI request in flight, so code deep inside a run can see which context, run and
+/// plan step it serves. The identity lives in an ambient scope that ends when the value returned by Push is disposed.
+/// </summary>
 internal sealed class FleetRequestContext
 {
     private static readonly AmbientScope<RequestScope> Ambient = new();
@@ -107,8 +121,12 @@ internal sealed class FleetRequestContext
     /// <returns>A value that restores the previous request when disposed.</returns>
     public IDisposable Push(FleetRequestIdentity identity) => Ambient.Push(new RequestScope(identity));
 
-    // Only the plain hyphenated form. The same GUID written another way (no hyphens, braces) would
-    // otherwise become a second, separate context.
+    /// <summary>
+    /// True only for the plain hyphenated GUID form. The same GUID written another way (no hyphens, braces) would
+    /// otherwise become a second, separate context.
+    /// </summary>
+    /// <param name="value">The thread id as the client sent it.</param>
+    /// <returns>True when the value is a hyphenated GUID.</returns>
     public static bool IsValidContextId(string? value) => Guid.TryParseExact(value, "D", out _);
 
     /// <summary>

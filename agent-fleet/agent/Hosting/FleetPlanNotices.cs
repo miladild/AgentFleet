@@ -1,9 +1,16 @@
 namespace AgentFleet;
 
+/// <summary>Sets up the plan notices, the messages that tell the user a plan needs them.</summary>
 internal static class FleetPlanNotices
 {
-    // Optional: a message to a LAN address when a plan needs the user (a step parked, the run ended with steps waiting, done,
-    // the run deadline). Off unless "notifyUrl" is set in the fleet config.
+    /// <summary>
+    /// Builds the optional webhook that messages the user when a plan needs them: a step parked, the run ended with steps
+    /// waiting, the plan finished, or the run deadline passed. Off unless "notifyUrl" is set in the fleet config, and also
+    /// off when that address is refused, which is logged.
+    /// </summary>
+    /// <param name="fleetConfigStore">The store that holds the fleet config.</param>
+    /// <param name="loggerFactory">Creates the logger that reports a refused address.</param>
+    /// <returns>The notifier and its webhook form; both are null when notices are off.</returns>
     public static (IPlanNotifier? Notifier, WebhookPlanNotifier? Webhook) Create(FleetConfigStore fleetConfigStore, ILoggerFactory loggerFactory)
     {
         IPlanNotifier? planNotifier = null;

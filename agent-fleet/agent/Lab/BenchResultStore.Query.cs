@@ -1,5 +1,8 @@
 namespace AgentFleet;
 
+/// <summary>
+/// Bench result store, the query side: counts of stored runs by machine and model, with the imports they came from.
+/// </summary>
 internal sealed partial class BenchResultStore
 {
     /// <summary>Counts by machine and model. A window keeps runs that started within the last <paramref name="days"/> days.</summary>

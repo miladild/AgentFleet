@@ -8,9 +8,16 @@ using OpenTelemetry.Trace;
 
 namespace AgentFleet;
 
+/// <summary>
+/// Span telemetry for the model and agent calls. It is off unless the setting turns it on, and the tag allow-list keeps
+/// prompt and tool text out of every exported span.
+/// </summary>
 internal static class FleetTelemetry
 {
+    /// <summary>The activity source name of the fleet's own spans.</summary>
     internal const string SourceName = "AgentFleet";
+
+    /// <summary>The activity source the fleet's own plan spans start from.</summary>
     internal static readonly ActivitySource Source = new(SourceName);
     private const string ModelSourceName = "AgentFleet.Model";
     private const string AgentSourceName = "AgentFleet.Agent";
@@ -107,18 +114,23 @@ internal static class FleetTelemetry
 
     /// <summary>Longest string tag value written; a longer value is cut and marked, as a second guard for any tag we allow.</summary>
     internal const int MaxTagTextLength = 256;
+    /// <summary>Appended to a string tag value that was cut to the length limit, so the cut is visible.</summary>
     internal const string TruncationMarker = "...";
 
+    /// <summary>True when a tag name is on the allow-list or starts with an allowed prefix.</summary>
     internal static bool IsAllowedTag(string key) =>
         AllowedTagNames.Contains(key, StringComparer.Ordinal) ||
         AllowedTagPrefixes.Any(prefix => key.StartsWith(prefix, StringComparison.Ordinal));
 
+    /// <summary>Cuts a string tag value to the length limit; any other value is returned unchanged.</summary>
     internal static object? LimitTagValue(object? value) =>
         value is string text && text.Length > MaxTagTextLength ? text[..MaxTagTextLength] + TruncationMarker : value;
 
     /// <summary>Removes every tag that is not allowed and caps the rest, before any exporter sees the span.</summary>
     internal sealed class AllowListActivityProcessor : BaseProcessor<Activity>
     {
+        /// <summary>Runs as each span ends, before any exporter sees it.</summary>
+        /// <param name="data">The span that ended; its disallowed tags are cleared in place.</param>
         public override void OnEnd(Activity data)
         {
             foreach (KeyValuePair<string, object?> tag in data.TagObjects.ToArray())
@@ -147,8 +159,12 @@ internal static class FleetTelemetry
         }
     }
 
+    /// <summary>Starts the span of one plan round, tagged with the plan's identifiers.</summary>
+    /// <param name="tags">The plan, step, attempt and node values to tag the span with.</param>
     public static Activity? StartPlanRound(PlanActivityTags tags) => StartPlan("plan.round", tags);
 
+    /// <summary>Starts the span of one plan check, tagged the same way as a round.</summary>
+    /// <param name="tags">The plan, step, attempt and node values to tag the span with.</param>
     public static Activity? StartPlanCheck(PlanActivityTags tags) => StartPlan("plan.check", tags);
 
     private static Activity? StartPlan(string name, PlanActivityTags tags)

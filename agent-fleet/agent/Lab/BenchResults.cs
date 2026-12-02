@@ -3,14 +3,28 @@ using System.Text.Json;
 
 namespace AgentFleet;
 
+/// <summary>
+/// Keeps imported bench results in a JSON lines file in the lab folder. This part holds the limits, the constructor and
+/// the import entry point; the other parts hold the query, storage and row handling.
+/// </summary>
 internal sealed partial class BenchResultStore
 {
+    /// <summary>The longest window, in days, that the models endpoint accepts.</summary>
     public const int MaximumDays = 3650;
+
+    /// <summary>The fewest runs a machine and model pair needs before its counts count as enough to judge.</summary>
     public const int MinimumRunsToJudge = 5;
+
+    /// <summary>The largest results text, in bytes, that one import accepts.</summary>
     public const int MaximumResultsBytes = 2 * 1024 * 1024;
 
-    // The text is JSON inside the request body, where quotes and line breaks are escaped, so the body allows more than the text.
+    /// <summary>
+    /// The largest request body, in bytes. The text is JSON inside the body, where quotes and line breaks are escaped,
+    /// so the body allows more than the text.
+    /// </summary>
     public const int MaximumBodyBytes = 8 * 1024 * 1024;
+
+    /// <summary>The longest label, in characters.</summary>
     public const int MaximumLabelLength = 80;
 
     private const string FileName = "bench-results.jsonl";
@@ -25,6 +39,8 @@ internal sealed partial class BenchResultStore
     private readonly string _path;
     private readonly object _gate = new();
 
+    /// <summary>Opens the store in a lab folder, creating the folder when it is missing.</summary>
+    /// <param name="labDirectory">The folder that holds the results file.</param>
     public BenchResultStore(string labDirectory)
     {
         string directory = Path.GetFullPath(labDirectory);
@@ -32,6 +48,7 @@ internal sealed partial class BenchResultStore
         _path = Path.Combine(directory, FileName);
     }
 
+    /// <summary>True when the day window is absent or between 1 and <see cref="MaximumDays"/>.</summary>
     public static bool IsValidDays(int? days) => days is null or >= 1 and <= MaximumDays;
 
     /// <summary>

@@ -2,7 +2,10 @@ using System.Text.Json;
 
 namespace AgentFleet;
 
-// The probe run itself: reading the model's largest context and identity, sizing each candidate context, and deciding whether a stored result is still fresh.
+/// <summary>
+/// The probe run itself: reads the model's largest context and identity, measures each candidate context, and decides
+/// whether a stored result is still fresh.
+/// </summary>
 internal sealed partial class FitProbeService
 {
     private const string JobLimitReason = "The measurement reached its 20 minute limit.";
@@ -256,6 +259,7 @@ internal sealed partial class FitProbeService
         string.Equals(previous.Digest, identity.Digest, StringComparison.Ordinal) &&
         string.Equals(previous.Version, identity.Version, StringComparison.Ordinal);
 
+    /// <summary>Returns the speed and graphics-memory thresholds from the lab block of the fleet config.</summary>
     internal FitThresholds Thresholds()
     {
         FleetLabConfig settings = _config.Current.Lab ?? new FleetLabConfig();

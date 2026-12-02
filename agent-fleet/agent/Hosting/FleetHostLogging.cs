@@ -5,6 +5,7 @@ namespace AgentFleet;
 /// <summary>Host setup that runs before any service is registered: the Windows service hook and the rolling log file.</summary>
 internal static class FleetHostLogging
 {
+    /// <summary>Sets up the host to run as a Windows service and to write a rolling daily log file next to the program.</summary>
     public static void UseFleetHost(this WebApplicationBuilder builder)
     {
         // No-ops when run normally (dotnet run, F5, etc.) - only changes behavior when

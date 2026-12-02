@@ -2,7 +2,9 @@ using System.Globalization;
 
 namespace AgentFleet;
 
-// Turning addresses, model names and status values into the forms the probe uses, and building the results returned to callers.
+/// <summary>
+/// Turns addresses, model names and status values into the forms the probe uses, and builds the results returned to callers.
+/// </summary>
 internal sealed partial class FitProbeService
 {
     private static FitProbeStartResult Refused(string reason) => new(null, reason);
@@ -35,6 +37,8 @@ internal sealed partial class FitProbeService
         _ => FitStatus.Error
     };
 
+    /// <summary>Reads a stored history entry as a point, the form the recommendation works from.</summary>
+    /// <param name="entry">The history entry to read.</param>
     internal static FitPoint ToPoint(FitProbeHistoryEntry entry) => new(
         entry.Context,
         ParseStatus(entry.Status),

@@ -2,6 +2,10 @@ using System.Text.Json;
 
 namespace AgentFleet;
 
+/// <summary>
+/// Bench result store, the row side: turns one JSON line of an import into a row and resolves the model each run used
+/// from the machines it ran on.
+/// </summary>
 internal sealed partial class BenchResultStore
 {
     private static BenchResultRow? ParseRow(string line, DateTimeOffset importedAtUtc, string? label, DateTimeOffset? startedAtUtc,

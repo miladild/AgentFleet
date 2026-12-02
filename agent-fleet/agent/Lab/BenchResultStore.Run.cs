@@ -3,6 +3,9 @@ using System.Text.Json;
 
 namespace AgentFleet;
 
+/// <summary>
+/// Bench result store, the run side: reads the run record of an import for its start time and the model each machine ran.
+/// </summary>
 internal sealed partial class BenchResultStore
 {
     private static RunDetails ParseRun(JsonElement run)

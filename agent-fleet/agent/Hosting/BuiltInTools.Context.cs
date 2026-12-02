@@ -2,6 +2,10 @@ using Microsoft.Extensions.AI;
 
 namespace AgentFleet;
 
+/// <summary>
+/// The built-in tools the fleet offers its models. This part holds the context tools, which pin a decision in the
+/// conversation's durable record and search that record. The other parts hold the remaining tool groups.
+/// </summary>
 internal static partial class BuiltInTools
 {
     // Tools that pin decisions in the conversation's durable record and search it.

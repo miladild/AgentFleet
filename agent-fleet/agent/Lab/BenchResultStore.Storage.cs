@@ -2,6 +2,9 @@ using System.Text.Json;
 
 namespace AgentFleet;
 
+/// <summary>
+/// Bench result store, the storage side: reads, appends and deletes the rows in the JSON lines file.
+/// </summary>
 internal sealed partial class BenchResultStore
 {
     /// <summary>Removes every run of one import. Returns how many were removed, or null when no run has that import id.</summary>

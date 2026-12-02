@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace AgentFleet;
 
-// Reading and writing the probe history file and the job markers on disk.
+/// <summary>Reads and writes the probe history file and the job markers on disk.</summary>
 internal sealed partial class FitProbeService
 {
     private void AppendHistory(FitProbeHistoryEntry entry)

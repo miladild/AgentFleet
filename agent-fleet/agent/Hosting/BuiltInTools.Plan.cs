@@ -3,6 +3,10 @@ using Microsoft.Extensions.AI;
 
 namespace AgentFleet;
 
+/// <summary>
+/// The built-in tools the fleet offers its models. This part holds the plan tools: proposing and reading plans, reporting
+/// blockers and checks, and validating diagrams. The other parts hold the remaining tool groups.
+/// </summary>
 internal static partial class BuiltInTools
 {
     // Tools for proposing plans, reporting on plan checks and validating diagrams.

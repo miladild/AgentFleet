@@ -24,6 +24,7 @@ internal sealed record BenchResultRow(
     DateTimeOffset? StartedAtUtc,
     bool Errored);
 
+/// <summary>The counts for one machine and model. TooFew is set while the group has fewer runs than the judging minimum.</summary>
 internal sealed record BenchModelGroup(
     string Node,
     string Model,
@@ -37,14 +38,18 @@ internal sealed record BenchModelGroup(
     bool TooFew,
     DateTimeOffset LastRunUtc);
 
+/// <summary>One import as the models endpoint lists it: its id, label, when it was imported and how many runs it holds.</summary>
 internal sealed record BenchImportSummary(string ImportId, string? Label, DateTimeOffset ImportedAtUtc, int Rows);
 
+/// <summary>The models endpoint's answer: the window in days (null for all time), the groups and the imports.</summary>
 internal sealed record BenchModelsResult(int? Days, IReadOnlyList<BenchModelGroup> Groups, IReadOnlyList<BenchImportSummary> Imports);
 
+/// <summary>What one import did: runs added, runs already stored, lines skipped, and the models the import names.</summary>
 internal sealed record BenchImportResult(int Imported, int Duplicates, int Skipped, IReadOnlyList<string> Models);
 
 /// <summary>An import the endpoint answers with <see cref="StatusCode"/> and the reason, instead of a result.</summary>
 internal sealed class BenchImportRefusedException(int statusCode, string message) : Exception(message)
 {
+    /// <summary>The HTTP status code the endpoint answers with.</summary>
     public int StatusCode { get; } = statusCode;
 }

@@ -3,9 +3,13 @@ using Microsoft.Data.Sqlite;
 
 namespace AgentFleet;
 
-// Tasks, handoffs, checkpoints and summaries recorded for a context.
+/// <summary>
+/// Tasks, handoffs, checkpoints and summaries recorded for a context. Each write runs in one transaction that creates
+/// the context row when it is missing and updates the context's last-changed time.
+/// </summary>
 internal sealed partial class FleetContextStore
 {
+    /// <summary>Creates the task, or updates it when its id is already stored.</summary>
     public void UpsertTask(string contextId, string taskId, FleetTaskDetails details)
     {
         (string kind, string status, string title, string? parentTaskId) = details;
@@ -44,6 +48,7 @@ internal sealed partial class FleetContextStore
         }
     }
 
+    /// <summary>Stores a handoff envelope as JSON under a new id and returns the saved record.</summary>
     public FleetHandoffRecord SaveHandoff(HandoffEnvelope envelope)
     {
         ValidateContextId(envelope.ContextId);
@@ -67,6 +72,7 @@ internal sealed partial class FleetContextStore
         return new FleetHandoffRecord(id, envelope.ContextId, envelope.TaskId, envelope.CreatedAtUtc, envelope);
     }
 
+    /// <summary>Lists the newest handoffs of a context first. The limit is kept between 1 and 100.</summary>
     public IReadOnlyList<FleetHandoffRecord> ListHandoffs(string contextId, int limit = 20) => Read(connection => connection.Query(
         "SELECT id, context_id, task_id, created_utc, envelope_json FROM handoffs WHERE context_id=@context ORDER BY created_utc DESC LIMIT @limit;",
         ReadHandoffRecord,
@@ -79,6 +85,10 @@ internal sealed partial class FleetContextStore
         return new FleetHandoffRecord(reader.GetString(0), reader.GetString(1), reader.GetString(2), ParseTime(reader.GetString(3)), envelope);
     }
 
+    /// <summary>
+    /// Appends a checkpoint with the next sequence number of the context and records a checkpoint event for it. A
+    /// JSON element is stored as the text the caller holds, so its shape is kept as it was written.
+    /// </summary>
     public FleetCheckpoint SaveCheckpoint(string contextId, string? taskId, string kind, object state)
     {
         ValidateContextId(contextId);
@@ -113,6 +123,7 @@ internal sealed partial class FleetContextStore
         return new FleetCheckpoint(id, contextId, taskId, sequence, kind, now, document.RootElement.Clone());
     }
 
+    /// <summary>Returns the checkpoint with the highest sequence number of a context, or null when it has none.</summary>
     public FleetCheckpoint? LatestCheckpoint(string contextId) => Read(connection => connection.Query(
         "SELECT id, context_id, task_id, sequence, kind, created_utc, state_json FROM checkpoints WHERE context_id=@context ORDER BY sequence DESC LIMIT 1;",
         ReadCheckpoint,
@@ -125,6 +136,10 @@ internal sealed partial class FleetContextStore
             reader.GetInt64(3), reader.GetString(4), ParseTime(reader.GetString(5)), document.RootElement.Clone());
     }
 
+    /// <summary>
+    /// Stores a compaction summary of a context under the next version number and records a compaction event that
+    /// names the events the summary was made from.
+    /// </summary>
     public FleetContextSummaryRecord SaveSummary(string contextId, long startSequence, long endSequence, string text, IReadOnlyList<long> sourceEventIds)
     {
         ValidateContextId(contextId);
@@ -157,6 +172,7 @@ internal sealed partial class FleetContextStore
         return new FleetContextSummaryRecord(id, contextId, startSequence, endSequence, version, now, text, sourceEventIds);
     }
 
+    /// <summary>Returns the summary with the highest version of a context, or null when it has none.</summary>
     public FleetContextSummaryRecord? LatestSummary(string contextId) => Read(connection => connection.Query(
         "SELECT id, context_id, start_sequence, end_sequence, version, created_utc, text, source_event_ids_json FROM summaries WHERE context_id=@context ORDER BY version DESC LIMIT 1;",
         ReadSummaryRecord,
@@ -169,6 +185,7 @@ internal sealed partial class FleetContextStore
             reader.GetInt32(4), ParseTime(reader.GetString(5)), reader.GetString(6), ids);
     }
 
+    /// <summary>Lists the tasks of a context, oldest first.</summary>
     public IReadOnlyList<FleetTaskRecord> ListTasks(string contextId) => Read(connection => connection.Query("""
         SELECT id, context_id, kind, parent_task_id, status, title, created_utc, updated_utc
         FROM tasks WHERE context_id=@context ORDER BY created_utc ASC, id ASC;

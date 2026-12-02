@@ -1,6 +1,8 @@
 namespace AgentFleet;
 
-// The in-memory state of one probe job, and the record kept on disk for a job that was interrupted.
+/// <summary>
+/// The in-memory state of one probe job, and the record kept on disk for a job that was interrupted. This part holds the job type.
+/// </summary>
 internal sealed partial class FitProbeService
 {
     private sealed record PersistedJob(string Id, string Node, string Model, string Root, string Address, bool Force, DateTimeOffset StartedAtUtc);

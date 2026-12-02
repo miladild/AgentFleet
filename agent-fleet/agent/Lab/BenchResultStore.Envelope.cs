@@ -3,6 +3,10 @@ using System.Text.Json;
 
 namespace AgentFleet;
 
+/// <summary>
+/// Bench result store, the import request side: the JSON envelope, the results text, the label, and reading the request
+/// body within its size limit.
+/// </summary>
 internal sealed partial class BenchResultStore
 {
     private static ImportEnvelope ParseEnvelope(byte[] bytes)

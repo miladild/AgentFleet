@@ -3,8 +3,13 @@ namespace AgentFleet;
 /// <summary>What one measured context size turned out to be.</summary>
 internal enum FitStatus
 {
+    /// <summary>The size loaded and the model answered, so its speed was measured.</summary>
     Ok,
+
+    /// <summary>The machine refused the size for lack of memory: the model does not fit at that context.</summary>
     DoesNotFit,
+
+    /// <summary>The size could not be measured for another reason, such as a refused request or a timeout.</summary>
     Error
 }
 
