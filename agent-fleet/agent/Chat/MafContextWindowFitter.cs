@@ -20,6 +20,7 @@ internal sealed class MafContextWindowFitter : IContextWindowFitter
     private readonly ILogger _logger;
     private readonly Func<CompactionStrategy, IEnumerable<ChatMessage>, ILogger, CancellationToken, Task<IEnumerable<ChatMessage>>> _compactAsync;
 
+    /// <summary>The policy's name: maf-collapse when tool results are collapsed, maf-truncate otherwise.</summary>
     public string Name => _collapseToolResults ? "maf-collapse" : "maf-truncate";
 
     /// <summary>Incremented when MAF throws and we fall back to the classic policy.</summary>
@@ -31,6 +32,10 @@ internal sealed class MafContextWindowFitter : IContextWindowFitter
     /// </summary>
     public Func<CompactionStrategy, IEnumerable<ChatMessage>, ILogger, CancellationToken, Task<IEnumerable<ChatMessage>>>? CompactAsyncOverride { get; init; }
 
+    /// <summary>
+    /// Creates the fitter. When collapseToolResults is true, tool calls and their results are collapsed into short lines before
+    /// whole groups are dropped; otherwise whole groups are dropped only.
+    /// </summary>
     public MafContextWindowFitter(
         bool collapseToolResults,
         ILogger? logger = null)
@@ -41,6 +46,10 @@ internal sealed class MafContextWindowFitter : IContextWindowFitter
             CompactionProvider.CompactAsync(strategy, messages, log, ct);
     }
 
+    /// <summary>
+    /// Shortens the messages until they fit the token budget, or returns them unchanged when they already fit. If the compaction
+    /// library throws, the classic fitter does the work instead.
+    /// </summary>
     public async ValueTask<IReadOnlyList<ChatMessage>> FitAsync(
         IReadOnlyList<ChatMessage> messages,
         ChatOptions? options,
@@ -139,7 +148,6 @@ internal sealed class MafContextWindowFitter : IContextWindowFitter
         }
         else
         {
-            // Count leading System messages
             for (int i = 0; i < messages.Count; i++)
             {
                 if (messages[i].Role != ChatRole.System)
@@ -183,7 +191,6 @@ internal sealed class MafContextWindowFitter : IContextWindowFitter
     /// <summary>Run one compaction pass over the shortenable messages and put the head and the newest check follow-up back.</summary>
     private async Task<List<ChatMessage>> ShortenAsync(FitSetup setup, int preserved)
     {
-        // Build and run the compaction strategy.
         CompactionStrategy strategy = BuildStrategy(setup, preserved);
 
         var compact = CompactAsyncOverride ?? _compactAsync;

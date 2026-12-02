@@ -6,11 +6,10 @@ using Microsoft.Extensions.AI;
 namespace AgentFleet;
 
 /// <summary>
-/// Works around a known, currently-open Ollama bug (ollama/ollama#18530, #18563):
-/// its qwen3-coder tool-call parser only recognizes a literal &lt;tool_call&gt;
-/// opening tag, and under some prompt conditions (confirmed here: a long system
-/// prompt, independent of how many tools are offered) the model omits it - so
-/// Ollama gives up parsing and the raw
+/// Works around an Ollama bug (ollama/ollama#18530, #18563): its qwen3-coder tool-call
+/// parser only recognizes a literal &lt;tool_call&gt; opening tag, and under some prompt
+/// conditions (a long system prompt, independent of how many tools are offered) the model
+/// omits it - so Ollama gives up parsing and the raw
 /// &lt;function=name&gt;&lt;parameter=x&gt;value&lt;/parameter&gt;&lt;/function&gt; text comes back
 /// as plain assistant content with finish_reason "stop" instead of a structured
 /// tool call. The tool silently never runs.
@@ -20,8 +19,7 @@ namespace AgentFleet;
 /// function-invocation loop) picks it up and executes it normally - same as if
 /// Ollama had parsed it correctly in the first place. It only looks when the
 /// request actually offered tools, and only acts on the specific leaked-marker
-/// pattern, so it's a no-op for every node/model that isn't hitting this bug
-/// (confirmed: some other models, such as rnj-1, never trip it).
+/// pattern, so it is a no-op for models that do not produce that text.
 /// </summary>
 internal sealed class ToolCallRescueChatClient : DelegatingChatClient
 {
@@ -38,11 +36,13 @@ internal sealed class ToolCallRescueChatClient : DelegatingChatClient
 
     private readonly ILogger _logger;
 
+    /// <summary>Wraps the inner client. The logger records each rescued call and each marker that could not be parsed.</summary>
     public ToolCallRescueChatClient(IChatClient innerClient, ILogger logger) : base(innerClient)
     {
         _logger = logger;
     }
 
+    /// <summary>Gets the response and, when tools were offered, repairs any leaked tool-call text in its messages into a real tool call.</summary>
     public override async Task<ChatResponse> GetResponseAsync(
         IEnumerable<ChatMessage> messages,
         ChatOptions? options = null,
@@ -76,6 +76,10 @@ internal sealed class ToolCallRescueChatClient : DelegatingChatClient
         return response;
     }
 
+    /// <summary>
+    /// Streams the response. Text is forwarded as it arrives, except from a leaked tool-call marker on: that text is held back and
+    /// repaired into a tool call when the stream ends.
+    /// </summary>
     public override async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
         IEnumerable<ChatMessage> messages,
         ChatOptions? options = null,
@@ -219,6 +223,7 @@ internal sealed class ToolCallRescueChatClient : DelegatingChatClient
             FinishReason = ChatFinishReason.ToolCalls
         };
 
+    /// <summary>Parses a leaked tool call from the text, or returns null when the text holds no complete call.</summary>
     internal static FunctionCallContent? TryRescue(string text)
     {
         if (string.IsNullOrEmpty(text) || !text.Contains(Marker, StringComparison.Ordinal))

@@ -2,8 +2,10 @@ using Microsoft.Extensions.AI;
 
 namespace AgentFleet;
 
-// The checks before a call runs and the run itself, in the order InvokeCoreAsync runs them. A check that refuses returns the
-// result the call ends with, and the caller returns it at once.
+/// <summary>
+/// The checks before a call runs and the run itself, in the order InvokeCoreAsync runs them. A check that refuses returns the
+/// result the call ends with, and the caller returns it at once.
+/// </summary>
 internal sealed partial class FleetFunctionInvoker
 {
     // A runner request: the arguments it names are recorded for the step's counter, and the tool policy may refuse it, which ends the turn.
@@ -81,8 +83,8 @@ internal sealed partial class FleetFunctionInvoker
         return (refusal, "refused");
     }
 
-    // A planner copying a plan file by hand shortens every step, and one has proposed a plan of its own instead of
-    // the file the user named: the steps come from the file.
+    // The steps must come from the file the user named: a plan file copied by hand by the model that writes the plan comes
+    // out with shorter steps, and that model can also propose a plan of its own instead of the named file.
     private static void FillPlanFileArgument(FunctionInvocationContext context, string toolName)
     {
         if (toolName == "propose_plan" &&

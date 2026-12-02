@@ -4,11 +4,16 @@ using Microsoft.Extensions.AI;
 
 namespace AgentFleet;
 
-// The streamed answer: the request is routed, the node's stream is read update by update with the plan-mode guard applied,
-// and the answer is recorded and tagged with the node that served it once it ends.
+/// <summary>
+/// The streamed answer: the request is routed, the node's stream is read update by update with the plan-mode guard applied,
+/// and the answer is recorded and tagged with the node that served it once it ends.
+/// </summary>
 internal sealed partial class FleetRoutingChatClient
 {
-    // Streams the answer from the chosen node: each update is guarded against plan-mode calls, then the answer is tagged with the node that served it.
+    /// <summary>
+    /// Streams the answer from the chosen node. Each update is guarded against plan-mode calls, and a final answer ends with a
+    /// line naming the node that served it.
+    /// </summary>
     public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
         IEnumerable<ChatMessage> messages,
         ChatOptions? options = null,

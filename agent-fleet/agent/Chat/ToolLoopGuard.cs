@@ -12,7 +12,10 @@ namespace AgentFleet;
 /// </summary>
 internal static partial class ToolLoopGuard
 {
+    /// <summary>The repeat count at which the model is told in the result to change approach.</summary>
     public const int NudgeAt = 3;
+
+    /// <summary>The repeat count at which the turn is ended, so the runner's check and repair loop take over.</summary>
     public const int StopAt = 5;
     private const int SuccessfulWindowSize = 10;
 

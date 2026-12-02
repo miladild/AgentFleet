@@ -12,6 +12,7 @@ internal sealed class ReloadableRouter
     private readonly object _lock = new();
     private string _routed;
 
+    /// <summary>Builds the first router from the configuration and records the machines it was built from.</summary>
     public ReloadableRouter(Func<FleetConfig, IChatClient> build, FleetConfig config)
     {
         _build = build;
@@ -19,6 +20,7 @@ internal sealed class ReloadableRouter
         _routed = FleetRoutingChatClient.Fingerprint(config);
     }
 
+    /// <summary>The client that requests go through. Its inner router is replaced when the machines change.</summary>
     public SwappableChatClient Client { get; }
 
     /// <summary>Builds and swaps in a new router when the saved machines or triage model differ. True when it did.</summary>

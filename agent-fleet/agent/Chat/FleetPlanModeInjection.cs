@@ -5,6 +5,11 @@ namespace AgentFleet;
 /// <summary>Plan-mode prompt injection: which tools a request may use and which instructions or directive it starts with.</summary>
 internal static class FleetPlanModeInjection
 {
+    /// <summary>
+    /// Applies plan mode to one request. The tools are filtered by the plan phase. While planning, the planning instructions
+    /// replace the agent's instructions (or are prepended when it has none), with a note for a plan file the request names.
+    /// While a plan runs, the monitor directive is prepended. Otherwise the messages pass unchanged.
+    /// </summary>
     // Plan-first is enforced here, in code: while there is no approved plan the model is only
     // offered read-only tools (plus propose_plan), so no prompt wording can get it to write.
     // With plan mode off nothing changes except that the plan tools are hidden.
@@ -43,7 +48,10 @@ internal static class FleetPlanModeInjection
         }
     }
 
-    // "heavy: hub (qwen3-coder:30b); standard: worker1 (qwen2.5-coder:7b)": what the planner can spread steps over.
+    /// <summary>
+    /// Lists each tier that has a machine, as "tier: machine (model)" entries joined by semicolons. The model that writes the plan
+    /// reads this to know which machines it can spread steps over.
+    /// </summary>
     internal static string MachinesByTier(IReadOnlyList<FleetRouteTarget> textTargets) =>
         string.Join("; ", FleetTiers.All
             .Select(tier => (Tier: tier, Nodes: textTargets.Where(target => target.Node.Tier == tier).Select(target => $"{target.Node.Name} ({target.Node.Model})").ToList()))

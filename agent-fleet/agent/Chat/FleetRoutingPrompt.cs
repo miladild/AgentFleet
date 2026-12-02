@@ -49,6 +49,9 @@ internal static class FleetRoutingPrompt
         ("Design a microservice architecture for an e-commerce checkout system", FleetTiers.Heavy)
     ];
 
+    /// <summary>
+    /// Returns the node for a tier, or for the nearest tier that has one in the configuration. Throws when no tier has a node.
+    /// </summary>
     public static string ResolveTier(string desiredTier, IReadOnlyDictionary<string, string> nodeByTier)
     {
         foreach (string tier in Fallbacks[desiredTier])
@@ -62,6 +65,7 @@ internal static class FleetRoutingPrompt
         throw new InvalidOperationException("No tier is available to route to.");
     }
 
+    /// <summary>Builds the triage classifier's instructions for the given fleet mode and the node that serves each tier.</summary>
     public static string BuildInstructions(FleetMode mode, IReadOnlyDictionary<string, string> nodeByTier)
     {
         PromptTiers tiers = PromptTiers.From(mode, nodeByTier);
@@ -75,9 +79,12 @@ internal static class FleetRoutingPrompt
         return text.ToString();
     }
 
+    /// <summary>
+    /// Builds the JSON schema that limits the classifier's answer to the given node names.
+    /// </summary>
     // Constrains the classifier's output at the sampler level (Ollama honors JSON-schema
     // response_format via grammar-constrained decoding), not just via prompt instructions.
-    // Without this, a small general-purpose model like llama3.2 will sometimes ignore a
+    // Without this, a small general-purpose model will sometimes ignore a
     // "reply with one word" instruction entirely and answer the user's question instead,
     // which ParseRoute can't recover a route from and silently falls back to the fallback node.
     public static JsonElement BuildSchema(IEnumerable<string> nodeNames) =>

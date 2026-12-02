@@ -2,8 +2,10 @@ using Microsoft.Extensions.AI;
 
 namespace AgentFleet;
 
-// Builds the model router for one saved configuration: a client for each machine, the triage
-// client on the fallback machine, and the route table the router chooses from.
+/// <summary>
+/// Builds the model router for one saved configuration: a client for each machine, the triage
+/// client on the fallback machine, and the route table the router chooses from.
+/// </summary>
 internal sealed class FleetRouterBuilder(
     FleetOptions fleetOptions,
     FleetRouterDependencies dependencies,
@@ -11,6 +13,10 @@ internal sealed class FleetRouterBuilder(
     FleetNodeClientDefaults nodeClients,
     TestFirstMode testFirstMode)
 {
+    /// <summary>
+    /// Builds the routing client for a saved configuration. The nodes the configuration names replace the current ones, and the
+    /// health monitor's cached results are dropped first so the new machines are probed afresh.
+    /// </summary>
     public FleetRoutingChatClient Build(FleetConfig config)
     {
         IReadOnlyList<FleetNodeDefinition> nodes = fleetOptions.ReplaceNodes(config);

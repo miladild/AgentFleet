@@ -60,6 +60,10 @@ internal sealed class ResilientChatClient : FailoverChatClient
         }
     }
 
+    /// <summary>
+    /// Creates the client for one machine. Attempts go to the machine while its health check says it is ready, and to the fallback
+    /// otherwise or after a failure. The journal, when given, records each failover.
+    /// </summary>
     public ResilientChatClient(
         IChatClient innerClient,
         FleetNodeContext nodeContext,
@@ -76,6 +80,7 @@ internal sealed class ResilientChatClient : FailoverChatClient
         MaximumAttemptsPerRequest = 2;
     }
 
+    /// <summary>Chooses the client for the next attempt of a request: the machine first, then the fallback after a failure it can recover from.</summary>
     protected override async ValueTask<IChatClient> SelectClientAsync(RoutingContext context, CancellationToken cancellationToken)
     {
         RequestState state = _requests.GetOrCreateValue(context);
@@ -95,6 +100,7 @@ internal sealed class ResilientChatClient : FailoverChatClient
         return Noted(state, failure.Message, "failover");
     }
 
+    /// <summary>Records the outcome of an attempt: a failure is kept for the next choice, and an answer marks the machine healthy, or failed when a stream came back empty.</summary>
     protected override ValueTask OnRoutingUpdateAsync(RoutingContext context, FailoverChatClientAttempt attempt, bool isFinal,
         CancellationToken cancellationToken)
     {
@@ -183,6 +189,7 @@ internal sealed class ResilientChatClient : FailoverChatClient
         (exception is HttpRequestException || exception is OperationCanceledException ||
          (exception is OllamaSharp.Models.Exceptions.OllamaException && exception is not OllamaSharp.Models.Exceptions.ModelDoesNotSupportToolsException));
 
+    /// <summary>Disposes the machine's client as well as the base client.</summary>
     protected override void Dispose(bool disposing)
     {
         if (disposing)

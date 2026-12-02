@@ -3,6 +3,7 @@ using Microsoft.Extensions.AI;
 
 namespace AgentFleet;
 
+/// <summary>One configured node with the client that sends requests to it.</summary>
 internal sealed record FleetRouteTarget(FleetNodeDefinition Node, IChatClient Client);
 
 /// <summary>The services a router works with. They travel together so the router's constructor takes a short list.</summary>
@@ -30,6 +31,8 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
     /// Aggressive mode prefers the hub unless the step has an explicit machine choice.
     /// </summary>
     public const string RunnerTierKey = "fleet.runner.tier";
+
+    /// <summary>Set on a plan runner request whose step names one machine. The call goes to that machine, and is refused when it is not a configured text machine.</summary>
     public const string RunnerMachineKey = "fleet.runner.machine";
 
     /// <summary>Set on a plan runner request that is not carrying out a step (see IStepAgent.OpenSession(role)).</summary>
@@ -37,6 +40,8 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
 
     /// <summary>Set on a plan runner request whose step may dispute a frozen test (the dispute_test tool is offered only then).</summary>
     public const string RunnerDisputeKey = "fleet.runner.dispute";
+
+    /// <summary>Set on a plan runner request whose step may look things up on the web. The web tools are offered only then.</summary>
     public const string RunnerWebKey = "fleet.runner.web";
 
     private readonly IChatClient _triageClient;
@@ -57,6 +62,10 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
     private bool _disposed;
     private readonly TestFirstMode _testFirst;
 
+    /// <summary>
+    /// Creates the router over the triage client and the route targets. At least one text node is required. The text node marked
+    /// as the fallback serves plan monitoring, continued tool rounds and any request no other node takes.
+    /// </summary>
     public FleetRoutingChatClient(
         IChatClient triageClient,
         IReadOnlyList<FleetRouteTarget> targets,
@@ -90,6 +99,10 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
         _fallback = _textTargets.Single(target => target.Node.Fallback);
     }
 
+    /// <summary>
+    /// Answers a request in one piece: picks the node, applies plan mode and returns the node's response with the plan-mode guard
+    /// on its calls. Unlike the streamed answer, this response carries no "via" footer.
+    /// </summary>
     public async Task<ChatResponse> GetResponseAsync(
         IEnumerable<ChatMessage> messages,
         ChatOptions? options = null,
@@ -125,6 +138,7 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
         return response;
     }
 
+    /// <summary>Returns this router for its own type and passes every other service lookup to the triage client.</summary>
     public object? GetService(Type serviceType, object? serviceKey = null)
     {
         ArgumentNullException.ThrowIfNull(serviceType);
@@ -133,6 +147,7 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
             : _triageClient.GetService(serviceType, serviceKey);
     }
 
+    /// <summary>Disposes the triage client and every node client. Calling it again does nothing.</summary>
     public void Dispose()
     {
         if (_disposed)
@@ -226,12 +241,17 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
         "[An image was attached, but the vision machine is turned off, so it could not be read. To use it, set its visionMode to ondemand under Machines, or run Set-FleetVision.ps1.]";
 
     // A rewrite's answer is started for it (see FileRewrite.AnswerStart).
+    /// <summary>Adds the rewrite's answer opening to a file-rewrite request so the model continues from it. Other roles are returned unchanged.</summary>
     internal static IReadOnlyList<ChatMessage> StartAnswer(string? role, IReadOnlyList<ChatMessage> messages) =>
         role == PlanRunnerToolPolicy.FileRewriteRole
             ? [.. messages, new ChatMessage(ChatRole.Assistant, FileRewrite.AnswerStart)]
             : messages;
 
     // A rewrite is told only how to answer: the agent's own instructions describe tools it is not offered.
+    /// <summary>
+    /// Gives a file-rewrite request the rewrite's own instructions in place of the agent's, because the agent's describe tools the
+    /// rewrite is not offered. Other roles keep their options.
+    /// </summary>
     internal static ChatOptions? ForRole(string? role, ChatOptions? options)
     {
         if (role != PlanRunnerToolPolicy.FileRewriteRole)

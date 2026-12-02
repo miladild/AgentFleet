@@ -3,7 +3,9 @@ using Microsoft.Extensions.AI;
 
 namespace AgentFleet;
 
-// Choosing the node that serves a request: the plan's tier, the step's machine, the image route, or the triage classifier.
+/// <summary>
+/// Chooses the node that serves a request: the plan's tier, the step's machine, the image route, or the triage classifier.
+/// </summary>
 internal sealed partial class FleetRoutingChatClient
 {
     private void RecordRoute(FleetRouteTarget target, PlanGateResult gate, string? runnerTier, string routeReason) =>
@@ -254,6 +256,10 @@ internal sealed partial class FleetRoutingChatClient
         return null;
     }
 
+    /// <summary>
+    /// Reads the node name from the triage answer. The JSON "node" property is preferred; a bare name is accepted too. Anything
+    /// not in the allowed set returns the fallback name.
+    /// </summary>
     internal static string ParseRoute(string? responseText, IReadOnlySet<string> allowed, string fallbackName)
     {
         if (!string.IsNullOrWhiteSpace(responseText))

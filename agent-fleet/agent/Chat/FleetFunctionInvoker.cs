@@ -15,6 +15,9 @@ internal sealed partial class FleetFunctionInvoker(
     ChatApprovalPolicy? chatApprovals = null,
     HarnessOptions? harness = null)
 {
+    /// <summary>
+    /// Tools that run commands, run git or send HTTP requests. The "risky" approval level asks the user only about these.
+    /// </summary>
     internal static readonly IReadOnlySet<string> RiskyTools = new HashSet<string>(StringComparer.Ordinal)
     {
         "run_command", "run_git_command", "http_request"
@@ -36,6 +39,10 @@ internal sealed partial class FleetFunctionInvoker(
         Func<string, OutcomeClass, string?, StuckDecision>? StuckGuard = null,
         bool WatchedForStuck = false);
 
+    /// <summary>
+    /// Runs one tool call the model asked for, inside a telemetry activity that records the tool's name and outcome.
+    /// A failure is marked on the activity and rethrown to the caller.
+    /// </summary>
     public async ValueTask<object?> InvokeAsync(FunctionInvocationContext context, CancellationToken cancellationToken)
     {
         string toolName = context.Function.Name;

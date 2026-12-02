@@ -15,6 +15,7 @@ internal static class FleetVisionImages
 
     // Undoes the Next.js proxy's marker-based repacking (see ImageMarker above),
     // turning the marked text back into real image content the vision model can use.
+    /// <summary>Restores the images that the proxy packed into text markers. Messages without a marker are returned as they are.</summary>
     internal static IReadOnlyList<ChatMessage> ReconstructImages(IReadOnlyList<ChatMessage> messages)
     {
         List<ChatMessage>? rebuilt = null;
@@ -80,6 +81,7 @@ internal static class FleetVisionImages
         contents.InsertRange(indexInContents, replacement);
     }
 
+    /// <summary>Replaces each image in the messages with the given note text, for a model that cannot read images.</summary>
     internal static IReadOnlyList<ChatMessage> StripImages(IReadOnlyList<ChatMessage> messages, string note)
     {
         if (!messages.Any(ContainsImage))
@@ -100,6 +102,10 @@ internal static class FleetVisionImages
             .ToList();
     }
 
+    /// <summary>
+    /// Returns the options without tools when the target is a vision node, because such a model rejects any request that carries
+    /// tools. The original options are not changed.
+    /// </summary>
     // Vision models such as qwen2.5vl return HTTP 400 "does not support tools" if the
     // request carries any tools at all - unlike the text specialists, they can't just
     // ignore them. The agent attaches all its tools uniformly via ChatOptions, so this
@@ -117,6 +123,7 @@ internal static class FleetVisionImages
         return stripped;
     }
 
+    /// <summary>True when any content of the message is an image.</summary>
     internal static bool ContainsImage(ChatMessage message) => message.Contents.Any(IsImage);
 
     private static bool IsImage(AIContent content) =>
