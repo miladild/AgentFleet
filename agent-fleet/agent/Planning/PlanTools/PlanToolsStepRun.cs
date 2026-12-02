@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace AgentFleet;
 
-// Running a step's check, its repair command and its frozen tests, the folder it runs in, and shortening what the check printed.
+/// <summary>Running a step's check, its repair command and its frozen tests, the folder it runs in, and shortening what the check printed.</summary>
 internal sealed partial class PlanTools
 {
     /// <summary>

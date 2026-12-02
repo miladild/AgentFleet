@@ -5,13 +5,13 @@ namespace AgentFleet;
 /// <summary>
 /// Checks a proposed plan for the mistakes that make it fail in the night rather than in front of the user: a check
 /// that is a sentence instead of a command, a check that needs a file only a later step creates, a project folder
-/// that is not there. Measured with the fleet's own planner: one plan had "File src/slug.js should exist" as a check,
+/// that is not there. Measured with the model that writes the plan: one plan had "File src/slug.js should exist" as a check,
 /// another checked step 1 with a test file step 3 writes. Either would have spent every attempt and blocked the plan.
 /// The model gets the problems back and proposes again, as it does for a broken diagram.
 /// </summary>
 internal static partial class PlanReview
 {
-    // Shell built-ins a check may start with: they are not programs on PATH.
+    /// <summary>Shell built-ins a check may start with. They are not programs on the PATH, so the program check must not look for them there.</summary>
     internal static readonly HashSet<string> BuiltIns = new(StringComparer.OrdinalIgnoreCase)
     {
         "cd", "echo", "test", "[", "type", "dir", "exit", "true", "false", "set", "if", "call", "pushd", "popd", "where", "findstr", "chdir", "set-location", "sl"
@@ -26,6 +26,11 @@ internal static partial class PlanReview
     [GeneratedRegex(@"\.[A-Za-z0-9]{1,6}$")]
     private static partial Regex FileExtension();
 
+    /// <summary>Lists every problem with a proposed plan's folder, final step, tests-first split, dependencies and checks, one message each.</summary>
+    /// <param name="workingDirectory">The plan's project folder, as the plan gives it.</param>
+    /// <param name="steps">The plan's steps.</param>
+    /// <param name="programExists">Tells whether a program is on the PATH; the PATH is searched when null.</param>
+    /// <param name="testFirst">Whether the plan must follow the tests-first split.</param>
     public static IReadOnlyList<string> Problems(string? workingDirectory, IReadOnlyList<PlanStepInput> steps, Func<string, bool>? programExists = null, TestFirstMode testFirst = TestFirstMode.Off)
     {
         programExists ??= program => QuickProcess.FindOnPath(program) is not null;
@@ -194,7 +199,8 @@ internal static partial class PlanReview
         return found;
     }
 
-    // Arguments that look like files: a path with a slash, or a name with an extension. Flags, globs and URLs are not.
+    /// <summary>The arguments of a check command that look like files: a path with a slash, or a name with an extension. Flags, globs and URLs are not.</summary>
+    /// <param name="command">The check command.</param>
     internal static IEnumerable<string> FilesIn(string command)
     {
         foreach (Match match in Tokens().Matches(command).Skip(1))
@@ -229,6 +235,9 @@ internal static partial class PlanReview
         return -1;
     }
 
+    /// <summary>Turns a path a plan gives into a full path, relative paths being taken from the project folder; returns the path as given when it cannot be resolved.</summary>
+    /// <param name="root">The project folder.</param>
+    /// <param name="path">The path as the plan gives it.</param>
     internal static string Resolve(string root, string path)
     {
         try

@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace AgentFleet;
 
+/// <summary>Resolving a plan step's declared files and patterns to paths in the project folder, and checking whether they exist.</summary>
 internal static partial class FleetPlanContext
 {
     /// <summary>

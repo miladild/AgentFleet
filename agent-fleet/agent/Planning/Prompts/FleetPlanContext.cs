@@ -1,9 +1,12 @@
 namespace AgentFleet;
 
+/// <summary>Helpers that describe a plan's files and task ids for the prompts the fleet sends to a model.</summary>
 internal static partial class FleetPlanContext
 {
+    /// <summary>The task id the fleet records for a whole plan.</summary>
     public static string PlanTaskId(string planId) => $"plan-{planId}";
 
+    /// <summary>The task id the fleet records for one step of a plan.</summary>
     public static string StepTaskId(string planId, int stepId) => $"plan-{planId}-step-{stepId}";
 
     private static readonly HashSet<string> SkippedFolders = new(StringComparer.OrdinalIgnoreCase)

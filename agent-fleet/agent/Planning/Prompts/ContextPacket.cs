@@ -30,8 +30,12 @@ internal static class ContextPacket
     private const int MinKeptLines = 20;
     private const int MaxListed = 8;
 
+    /// <summary>A rough token count for a text: one token for about every four characters.</summary>
     public static int EstimateTokens(string text) => (text.Length + 3) / 4;
 
+    /// <summary>Builds the repair packet, shortening the largest unfailing files and the diff until the packet fits the token limit.</summary>
+    /// <param name="input">What the round is told, already read.</param>
+    /// <param name="maxTokens">The most tokens the packet may take, by <see cref="EstimateTokens"/>.</param>
     public static string Build(ContextPacketInput input, int maxTokens)
     {
         var shown = input.Writable.Files
@@ -208,6 +212,10 @@ internal static partial class FailureReport
     [GeneratedRegex(@"\berror\s+(?:CS|TS|MSB|NETSDK)\d+\b", RegexOptions.IgnoreCase)]
     private static partial Regex CompilerLine();
 
+    /// <summary>
+    /// Splits a check's output into the failures that are regressions, the ones the step created, the ones no test file names and
+    /// the compiler's errors, and keeps the output as printed after them. Output with no failures or errors is returned unchanged.
+    /// </summary>
     /// <param name="output">What the check printed.</param>
     /// <param name="testFiles">The project's test files and their text.</param>
     /// <param name="existedAtStart">The test files that were there when the step began (paths as in testFiles).</param>

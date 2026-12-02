@@ -1,13 +1,18 @@
 namespace AgentFleet;
 
-// The project's own top-level notes can state rules that the failing tests only sample. The step prompt names them
-// in a fixed order, so the same folder always gives the same prompt text.
+/// <summary>
+/// Finds the project's own top-level notes, which can state rules that the failing tests only sample. The step prompt names them
+/// in a fixed order, so the same folder always gives the same prompt text.
+/// </summary>
 internal static class PlanProjectDocuments
 {
+    /// <summary>The largest note that is read; a bigger file is skipped.</summary>
     internal const long MaxBytes = 200_000;
 
     private static readonly string[] KnownNames = ["PLAN.md", "SPEC.md", "REQUIREMENTS.md", "ARCHITECTURE.md", "DESIGN.md", "README.md"];
 
+    /// <summary>Returns the known note files that sit at the top of the folder, named as they are on disk, in the fixed order.</summary>
+    /// <param name="folder">The project folder to look in, or null when the plan has none.</param>
     internal static IReadOnlyList<string> Find(string? folder)
     {
         if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))

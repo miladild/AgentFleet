@@ -1,7 +1,9 @@
 namespace AgentFleet;
 
+/// <summary>The prompt text for tests-first plans and for the tests step itself, and the list of requirements a tests step must cover.</summary>
 internal static class PlanTestsStepPrompt
 {
+    /// <summary>The rules the plan-writing model follows to split work into a tests step and an implementation step.</summary>
     internal const string PlanningRules = """
 
 
@@ -16,6 +18,7 @@ internal static class PlanTestsStepPrompt
         of the requirements it covers, and the last tests step must cover every requirement.
         """;
 
+    /// <summary>The instructions added to a tests step's brief: write only tests, and expect them to fail until the behaviour exists.</summary>
     internal const string Addendum = """
         This is a tests step. These instructions override the ordinary requirement to make the check pass or stop when it passes.
         Write only tests. Do not create or change implementation files. The tests must fail now because the behaviour does not
@@ -24,12 +27,17 @@ internal static class PlanTestsStepPrompt
         import error is not. If tests cannot import the code under test, say so with report_blocker.
         """;
 
+    /// <summary>Adds the tests-step addendum, and the requirement list when there is one, after the brief.</summary>
+    /// <param name="brief">The step brief the addendum follows, or null or empty when there is none.</param>
+    /// <param name="requirements">The plan's requirements, each of which needs a test; null when the plan lists none.</param>
     internal static string Append(string? brief, IReadOnlyList<PlanRequirement>? requirements = null)
     {
         string addendum = requirements is { Count: > 0 } ? Addendum + "\n\n" + RequirementList(requirements) : Addendum;
         return string.IsNullOrEmpty(brief) ? addendum : brief + "\n\n" + addendum;
     }
 
+    /// <summary>The requirement lines a tests step is told to cover, with the rule for naming each test after the ids it covers.</summary>
+    /// <param name="requirements">The requirements to list.</param>
     internal static string RequirementList(IReadOnlyList<PlanRequirement> requirements) =>
         "The plan lists these requirements. Each one needs at least one test that covers it:\n" +
         string.Join("\n", requirements.Select(requirement => $"- {requirement.Id}: {requirement.Text}")) +

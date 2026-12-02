@@ -33,6 +33,7 @@ internal static partial class FileRewrite
     /// <summary>The check's output is cut to this many characters, keeping its start and its end.</summary>
     internal const int MaxOutputCharacters = 6000;
 
+    /// <summary>The system instructions for a rewrite request: reply with whole files, each under a FILE line, and nothing else.</summary>
     public const string Instructions =
         "You fix the files of one step of a programming task. Reply with the complete new content of every file you change, and " +
         "nothing of a file you do not change. Write each one as a line 'FILE: <path>' followed by one fenced code block holding the " +

@@ -11,6 +11,10 @@ internal static class ProjectToolchainReview
     private static readonly HashSet<string> PythonCommands = new(StringComparer.OrdinalIgnoreCase) { "python", "python3", "py" };
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(5);
 
+    /// <summary>Lists the places where the project's pinned runtimes (.NET SDK, Node.js, Python) are not installed on the hub, one message each.</summary>
+    /// <param name="workingDirectory">The plan's project folder; no problems are listed when it is not a full path to an existing folder.</param>
+    /// <param name="steps">The plan's steps, which show which runtimes the checks use.</param>
+    /// <param name="cancellationToken">Stops the version probes when the caller no longer waits.</param>
     public static async Task<IReadOnlyList<string>> ProblemsAsync(
         string? workingDirectory,
         IReadOnlyList<PlanStepInput> steps,

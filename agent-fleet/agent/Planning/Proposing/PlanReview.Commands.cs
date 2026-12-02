@@ -1,12 +1,18 @@
 namespace AgentFleet;
 
-// Reads what a check's command does: whether it runs the whole project's build or tests, whether it keeps running instead of
-// finishing, and which program it starts. Npm-style scripts are looked up in the project's package.json.
+/// <summary>
+/// Reads what a check's command does: whether it runs the whole project's build or tests, whether it keeps running instead of
+/// finishing, and which program it starts. Npm-style scripts are looked up in the project's package.json.
+/// </summary>
 internal static partial class PlanReview
 {
     // npm scripts that by convention start something that keeps running.
     private static readonly HashSet<string> ServerScripts = new(StringComparer.OrdinalIgnoreCase) { "dev", "start", "serve", "watch", "preview" };
 
+    /// <summary>Whether a check command runs the whole project's build, tests or typecheck, rather than a part of it.</summary>
+    /// <param name="command">The check command.</param>
+    /// <param name="root">The project folder, which holds the package.json that npm-style scripts are read from; null when there is none.</param>
+    /// <param name="depth">How many script levels have been followed; a script that names another script is followed at most twice.</param>
     internal static bool IsWholeProjectValidation(string command, string? root, int depth = 0)
     {
         if (depth > 2) return false;
@@ -48,6 +54,12 @@ internal static partial class PlanReview
         return false;
     }
 
+    /// <summary>
+    /// Whether a final step's command runs every gate the project defines (build, test and typecheck scripts), not only some of them.
+    /// A unit test alone must not replace a build in a web app, so each defined gate has to appear in the command.
+    /// </summary>
+    /// <param name="command">The final step's check command.</param>
+    /// <param name="root">The project folder, or null when there is none.</param>
     internal static bool HasFinalValidation(string command, string? root)
     {
         if (!IsWholeProjectValidation(command, root)) return false;
@@ -96,7 +108,7 @@ internal static partial class PlanReview
 
     /// <summary>
     /// What in a check keeps running instead of finishing (a dev server, a watcher), or null. An npm, yarn, pnpm or bun
-    /// script is looked up in the project's package.json. Measured: a planner checked "Start the development server" with
+    /// script is looked up in the project's package.json. Measured: the model that writes the plan checked "Start the development server" with
     /// `npm run dev` (tsx watch), which can never pass.
     /// </summary>
     public static string? NeverFinishes(string command, string? root) => NeverFinishes(command, root, depth: 0);
@@ -182,6 +194,9 @@ internal static partial class PlanReview
         return null;
     }
 
+    /// <summary>The command an npm-style script runs, read from the project's package.json; null when the file, the script or its command is missing.</summary>
+    /// <param name="root">The project folder, or null when there is none.</param>
+    /// <param name="script">The script's name.</param>
     internal static string? ScriptBody(string? root, string script)
     {
         try
@@ -209,7 +224,8 @@ internal static partial class PlanReview
     private static bool IsDirectoryChange(string word) =>
         word.ToLowerInvariant() is "cd" or "pushd" or "chdir" or "set-location" or "sl";
 
-    // The program the check starts with, after any leading "cd folder &&".
+    /// <summary>The program a check starts with, skipping any leading change of folder; null when the command names none.</summary>
+    /// <param name="command">The check command.</param>
     internal static string? FirstProgram(string command)
     {
         foreach (string segment in CommandSeparators().Split(command))
@@ -226,6 +242,9 @@ internal static partial class PlanReview
         return null;
     }
 
+    /// <summary>The programs from a given set that a check command starts, in lower case.</summary>
+    /// <param name="command">The check command.</param>
+    /// <param name="programs">The program names to look for.</param>
     internal static IReadOnlySet<string> ProgramsUsed(string command, IReadOnlySet<string> programs)
     {
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -246,6 +265,10 @@ internal static partial class PlanReview
         return used;
     }
 
+    /// <summary>Whether the machine can run a program a check starts: a shell built-in, a program on the PATH, or a script inside the project.</summary>
+    /// <param name="program">The program's name as the check writes it.</param>
+    /// <param name="root">The project folder, or null when there is none.</param>
+    /// <param name="programExists">Tells whether a program is on the PATH.</param>
     internal static bool IsRunnable(string program, string? root, Func<string, bool> programExists)
     {
         if (BuiltIns.Contains(program) || programExists(program))
@@ -263,7 +286,8 @@ internal static partial class PlanReview
         return false;
     }
 
-    // Words that are clearly meant as programs, as opposed to the first word of a sentence.
+    /// <summary>Whether a word is meant as a program name rather than the first word of a sentence: it starts in lower case, or has a dot or a dash.</summary>
+    /// <param name="word">The word to test.</param>
     internal static bool LooksLikeProgram(string word) =>
         word.Length > 0 && (char.IsLower(word[0]) || word.Contains('.') || word.Contains('-'));
 

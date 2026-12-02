@@ -1,6 +1,6 @@
 namespace AgentFleet;
 
-// Snapshots of the project's work before and after an attempt, and putting the work back to a snapshot.
+/// <summary>Snapshots of the project's work before and after an attempt, and putting the work back to a snapshot.</summary>
 internal sealed partial class PlanTools
 {
     /// <summary>
@@ -109,8 +109,10 @@ internal sealed partial class PlanTools
         return restored;
     }
 
-    // The files git sees as changed or new before the call against the same files after it, and the ones it deleted. Empty
-    // when git could not tell (see PlanTools.SnapshotWorkAsync).
+    /// <summary>
+    /// The files git sees as changed or new before the call against the same files after it, and the ones it deleted. Empty
+    /// when git could not tell (see PlanTools.SnapshotWorkAsync).
+    /// </summary>
     internal async Task<WorkChange> ChangedFilesSinceAsync(PlanRecord plan, PlanTools.WorkSnapshot? before, CancellationToken cancellationToken)
     {
         if (before is null) return new WorkChange([], null);

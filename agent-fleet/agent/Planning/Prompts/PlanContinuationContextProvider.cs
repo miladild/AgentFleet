@@ -2,10 +2,13 @@ using System.Text;
 
 namespace AgentFleet;
 
+/// <summary>Adds the retry notes, the repair brief and the action instruction to a step's prompt, for a step that continues earlier work.</summary>
 internal sealed class PlanContinuationContextProvider() : PlanStepPromptProvider(consumesContext: true)
 {
+    /// <summary>Places this text at the end of the prompt, after the parts that came before it.</summary>
     protected override int Offset(PlanStepPromptData data, string text) => text.Length;
 
+    /// <summary>Renders the retry route, the last failure, the brief, the durable-record note and the action instruction.</summary>
     protected override string Render(PlanStepPromptData data)
     {
         PlanRecord plan = data.Turn.Plan;

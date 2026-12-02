@@ -14,6 +14,7 @@ internal sealed partial class PlanContextRecorder
     private readonly FleetPlanStore _plans;
     private readonly ILogger _logger;
 
+    /// <summary>Creates a recorder that writes plan events and checkpoints to the given context store.</summary>
     public PlanContextRecorder(FleetContextStore store, FleetPlanStore plans, ILogger logger)
     {
         _store = store;
@@ -43,6 +44,7 @@ internal sealed partial class PlanContextRecorder
         }
     }
 
+    /// <summary>Records the plan and each of its steps as tasks in the context, and a run-start or run-resumed event.</summary>
     public void RunStarted(string contextId, PlanRecord plan, bool continuing) =>
         Try(plan, "run start", () =>
         {
@@ -77,6 +79,7 @@ internal sealed partial class PlanContextRecorder
         }
     }
 
+    /// <summary>Appends the step's check result as a verification event; returns its event id, or null when the write failed.</summary>
     public long? CheckResult(string contextId, PlanRecord plan, PlanStep step, CheckAttempt check)
     {
         try
@@ -100,6 +103,7 @@ internal sealed partial class PlanContextRecorder
         }
     }
 
+    /// <summary>Marks the step and its plan as failed or blocked in the context, with the reason as an error event.</summary>
     public void StepBlocked(string contextId, PlanRecord plan, PlanStep step, string reason) =>
         Try(plan, "block", () =>
         {
@@ -112,6 +116,7 @@ internal sealed partial class PlanContextRecorder
             _store.SaveCheckpoint(contextId, FleetPlanContext.PlanTaskId(plan.Id), "plan-blocked", State(_plans.Get(plan.Id) ?? plan));
         });
 
+    /// <summary>Records the plan's final status in the context and saves a checkpoint of the plan's state.</summary>
     public void PlanFinished(string contextId, PlanRecord plan, string status, string note) =>
         Try(plan, "finish", () =>
         {

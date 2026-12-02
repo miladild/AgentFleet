@@ -3,6 +3,7 @@ using Microsoft.Extensions.AI;
 
 namespace AgentFleet;
 
+/// <summary>Where a conversation stands in plan mode, which decides which tools the model is offered.</summary>
 internal enum PlanPhase
 {
     /// <summary>Plan mode is off: the agent acts directly, exactly as before.</summary>
@@ -15,6 +16,7 @@ internal enum PlanPhase
     Executing
 }
 
+/// <summary>The phase a conversation is in, and the plan it refers to when it refers to one.</summary>
 internal sealed record PlanGateResult(PlanPhase Phase, PlanRecord? Plan);
 
 /// <summary>
@@ -26,13 +28,16 @@ internal sealed record PlanGateResult(PlanPhase Phase, PlanRecord? Plan);
 /// </summary>
 internal static partial class PlanGate
 {
+    /// <summary>The names of the plan tools: propose a plan and read the plan's state.</summary>
     public static readonly IReadOnlySet<string> PlanToolNames = new HashSet<string>(StringComparer.Ordinal)
     {
         "propose_plan", "get_plan"
     };
 
-    // Always safe to offer while planning: they only read. MCP tools join this set when the
-    // server marks them read-only.
+    /// <summary>
+    /// The built-in tools that are always safe to offer while planning, because they only read. MCP tools join this set when the
+    /// server marks them read-only.
+    /// </summary>
     public static readonly IReadOnlySet<string> BuiltInReadOnlyTools = new HashSet<string>(StringComparer.Ordinal)
     {
         "read_file", "list_directory", "find_files", "search_files", "project_overview", "web_search", "web_fetch", "validate_diagram", "get_plan",
@@ -41,6 +46,10 @@ internal static partial class PlanGate
         "record_decision", "search_context"
     };
 
+    /// <summary>Works out the plan-mode phase of a conversation, and approves the referenced plan when the user has typed the approval word.</summary>
+    /// <param name="planModeEnabled">Whether plan mode is on for this conversation.</param>
+    /// <param name="messages">The conversation's messages, used to find the plan it refers to and the latest user text.</param>
+    /// <param name="store">The plan store the plan and its status are read from.</param>
     public static PlanGateResult Evaluate(bool planModeEnabled, IReadOnlyList<ChatMessage> messages, FleetPlanStore store)
     {
         if (!planModeEnabled)
@@ -77,9 +86,14 @@ internal static partial class PlanGate
     /// </summary>
     public const string BlockedToolName = "blocked_by_plan_mode";
 
-    // While a plan is being written the model may read and may propose. While a plan is being carried
-    // out (by the plan runner, in the background) a chat model may only read and check progress, so it
-    // cannot run the same work a second time.
+    /// <summary>
+    /// Whether a tool may be offered or run in a phase. While a plan is being written the model may read and may propose. While a
+    /// plan is being carried out (by the plan runner, in the background) a chat model may only read and check progress, so it
+    /// cannot run the same work a second time.
+    /// </summary>
+    /// <param name="phase">The conversation's plan-mode phase.</param>
+    /// <param name="toolName">The tool's name.</param>
+    /// <param name="readOnlyTools">The tools that only read.</param>
     public static bool IsAllowed(PlanPhase phase, string toolName, IReadOnlySet<string> readOnlyTools) =>
         phase switch
         {
@@ -88,8 +102,14 @@ internal static partial class PlanGate
             _ => true
         };
 
-    // Rewrites any call to a tool the planning phase does not allow into a call to the
-    // blocked_by_plan_mode stand-in, which just tells the model why and what to do instead.
+    /// <summary>
+    /// Rewrites any call to a tool the phase does not allow into a call to the blocked_by_plan_mode stand-in, which tells the model
+    /// why and what to do instead.
+    /// </summary>
+    /// <param name="update">The streamed response update to check.</param>
+    /// <param name="gate">The conversation's plan-mode phase.</param>
+    /// <param name="readOnlyTools">The tools that only read.</param>
+    /// <param name="onBlocked">Called with the name of each tool call that was rewritten, or null to skip it.</param>
     public static ChatResponseUpdate GuardCalls(
         ChatResponseUpdate update,
         PlanGateResult gate,
@@ -130,12 +150,18 @@ internal static partial class PlanGate
         return update;
     }
 
+    /// <summary>The text the model reads when a call to a tool is refused in planning: what was refused, and what to do instead.</summary>
+    /// <param name="tool">The name of the refused tool.</param>
     public static string BlockedMessage(string tool) =>
         $"Blocked: {tool} is not available to you right now, and nothing was changed. While plan mode has no approved plan you can " +
         "only read and search: explore with read_file, list_directory, find_files and search_files (validate_diagram checks Mermaid syntax), then call propose_plan with the " +
         "complete plan and stop. Once a plan is approved the fleet's plan runner carries it out automatically in the background, so " +
         "do not make the changes yourself.";
 
+    /// <summary>Returns a copy of the chat options with the tools the phase does not allow removed.</summary>
+    /// <param name="options">The chat options to filter, or null.</param>
+    /// <param name="phase">The conversation's plan-mode phase.</param>
+    /// <param name="readOnlyTools">The tools that only read.</param>
     public static ChatOptions? FilterTools(ChatOptions? options, PlanPhase phase, IReadOnlySet<string> readOnlyTools)
     {
         if (options?.Tools is null or { Count: 0 })
@@ -155,12 +181,15 @@ internal static partial class PlanGate
         return filtered;
     }
 
-    // Replaces the agent's normal instructions while planning instead of adding to them. The
-    // normal ones tell the model to use write_file, edit_file and run_command, and it does what
-    // the longer, earlier text says: in testing it wrote out a whole file into a write_file call
-    // (minutes of generation on a large model) before being refused. So the planning phase never
-    // shows it those instructions at all.
-    /// <param name="machines">Which machines serve which tier, so the planner can spread independent steps over them.</param>
+    /// <summary>
+    /// The instructions for the planning phase. They replace the agent's normal instructions instead of adding to them. The normal
+    /// ones tell the model to use write_file, edit_file and run_command, and it does what the longer, earlier text says: in testing
+    /// it wrote out a whole file into a write_file call (minutes of generation on a large model) before being refused. So the
+    /// planning phase never shows it those instructions at all.
+    /// </summary>
+    /// <param name="existing">The plan already in the conversation, or null when none has been proposed.</param>
+    /// <param name="machines">Which machines serve which tier, so the model that writes the plan can spread independent steps over them.</param>
+    /// <param name="testFirst">Whether the plan must split work into tests steps and implementation steps.</param>
     public static string PlanningInstructions(PlanRecord? existing, string? machines = null, TestFirstMode testFirst = TestFirstMode.Off) =>
         $"You are a careful software planner working on the user's own machine, which runs {HubPlatform.Name}: use " +
         "paths in that machine's own style exactly as given, never rewrite them into another style.\n\n" + PlanningDirective(existing, machines) + (testFirst == TestFirstMode.On ? PlanTestsStepPrompt.PlanningRules : string.Empty);
@@ -171,6 +200,9 @@ internal static partial class PlanGate
         "with a short title and planFile set to exactly that path, and nothing else: do not read the project's files " +
         "first, the fleet reads every step from the file as written.";
 
+    /// <summary>The planning-phase directive: how to explore, what a plan must contain, and when to stop and report it.</summary>
+    /// <param name="existing">The plan already in the conversation, or null when none has been proposed.</param>
+    /// <param name="machines">The machines that carry the plan out, by tier, or null when unknown.</param>
     public static string PlanningDirective(PlanRecord? existing, string? machines = null) =>
         """
         Plan mode is on and no plan has been approved yet. You can look around, but you cannot change anything:
@@ -233,10 +265,12 @@ internal static partial class PlanGate
             : $"\n\nThe plan {PlanMarker.Marker(existing.Id)} is currently {existing.Status.Replace('-', ' ')}. " +
               "If the user asks for changes to it, revise it by calling propose_plan again with the full updated plan.");
 
-    // Once a plan is approved the plan runner carries it out in the background, one verified step or
-    // approved parallel group at a time. The chat model's job is only to say so and to report progress: letting it also do the work
-    // would run every step twice, and measured behaviour shows a small model does not follow a
-    // step-reporting protocol reliably anyway.
+    /// <summary>
+    /// The chat-phase directive once a plan is approved. The plan runner carries it out in the background, one verified step or
+    /// approved parallel group at a time. The chat model's job is only to say so and to report progress: letting it also do the work
+    /// would run every step twice, and measured behaviour shows a small model does not follow a step-reporting protocol reliably anyway.
+    /// </summary>
+    /// <param name="plan">The approved plan, whose current state is written into the directive.</param>
     public static string MonitorDirective(PlanRecord plan) =>
         $"""
         Plan {PlanMarker.Marker(plan.Id)} "{plan.Title}" has been approved by the user, and the fleet is now carrying it out
@@ -253,6 +287,8 @@ internal static partial class PlanGate
         {PlanDocuments.ToMarkdown(plan)}
         """;
 
+    /// <summary>Whether a whole message is an approval word (optionally with the plan marker), so an approval with changes attached is not one.</summary>
+    /// <param name="text">The user's message, or null.</param>
     public static bool IsApproval(string? text) =>
         !string.IsNullOrWhiteSpace(text) && ApprovalPattern().IsMatch(text);
 

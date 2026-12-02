@@ -2,8 +2,13 @@ using System.Text;
 
 namespace AgentFleet;
 
+/// <summary>
+/// Adds the project's environment to a step's prompt: the plan goal, the project's notes and existing tests, the project folder,
+/// the shell the commands run in, the plan's assumptions and the steps already done.
+/// </summary>
 internal sealed class PlanEnvironmentContextProvider : PlanStepPromptProvider
 {
+    /// <summary>Places this text right after the role line, so the environment comes before the step itself.</summary>
     protected override int Offset(PlanStepPromptData data, string text) => data.Parts.Role.Length;
 
     // A worker that never learns the project keeps its own guess about the rules; naming the notes lets it check them.
@@ -49,6 +54,7 @@ internal sealed class PlanEnvironmentContextProvider : PlanStepPromptProvider
                         " Never install anything globally; the project's own tools are in its node_modules, virtual environment or equivalent.");
     }
 
+    /// <summary>Renders the environment text for the step, from the plan and the worker the step runs on.</summary>
     protected override string Render(PlanStepPromptData data)
     {
         PlanRecord plan = data.Turn.Plan;

@@ -2,12 +2,20 @@ using System.Text.RegularExpressions;
 
 namespace AgentFleet;
 
-// A small model writes a new test better when it can copy the project's own test, so the step prompt names a few
-// existing ones. The same folder must always give the same list, so every order below is fixed.
+/// <summary>
+/// Finds a few of the project's existing tests for the step prompt. A small model writes a new test better when it can copy the
+/// project's own test, so the step prompt names a few existing ones. The same folder must always give the same list, so every
+/// order below is fixed.
+/// </summary>
 internal static class PlanExistingTests
 {
+    /// <summary>The most existing tests the prompt names.</summary>
     internal const int Limit = 3;
+
+    /// <summary>The largest test file that is considered; a bigger file is skipped.</summary>
     internal const long MaxBytes = 200_000;
+
+    /// <summary>How many characters at the start of a file are read to decide whether it is a project test.</summary>
     internal const int HeadChars = 4000;
 
     private static readonly string[] FolderNames = ["test", "tests", "__tests__", "spec"];
@@ -15,6 +23,9 @@ internal static class PlanExistingTests
     // An import or require of a project file: a relative path, which starts with a dot.
     private static readonly Regex ImportOfProjectFile = new(@"\b(?:from|import|require)\b\s*\(?\s*['""]\.{1,2}/", RegexOptions.Compiled);
 
+    /// <summary>Returns up to <see cref="Limit"/> project test files, relative to the folder, that import project code, in a fixed order.</summary>
+    /// <param name="folder">The project folder to search, or null when the plan has none.</param>
+    /// <param name="ownFiles">The files the step writes itself, which are never offered as examples.</param>
     internal static IReadOnlyList<string> Find(string? folder, IEnumerable<string> ownFiles)
     {
         if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))

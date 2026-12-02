@@ -3,9 +3,15 @@ using Microsoft.Extensions.AI;
 
 namespace AgentFleet;
 
+/// <summary>
+/// The base of the providers that add text to a step's first prompt. Each one renders its text from the prompt data stored for the
+/// step, and places it at its own offset in the prompt; the stored data is cleared once a provider that consumes it has run.
+/// </summary>
 internal abstract class PlanStepPromptProvider(bool consumesContext = false) : MessageAIContextProvider
 {
+    /// <summary>The session state key under which the step's prompt data is stored until the first model call.</summary>
     internal const string StateKey = "fleet:initial-step-prompt";
+
     /// <summary>
     /// Said to a model carrying out a step, in the first prompt, every repair message and the nudge. Measured on a 9B worker
     /// that was shown its failing tests: half of its turns wrote an analysis ("let me recount... wait...") until the 4096-token
@@ -15,9 +21,13 @@ internal abstract class PlanStepPromptProvider(bool consumesContext = false) : M
     internal const string ActFirst =
         "Act with tool calls. Do not write out analysis, a plan or a list of cases first: if you must reason, use at most two short sentences, then call a tool.";
 
+    /// <summary>Renders the text this provider adds to the step's prompt, or an empty string when it adds none.</summary>
     protected abstract string Render(PlanStepPromptData data);
+
+    /// <summary>The character position in the prompt text where the rendered text is inserted.</summary>
     protected abstract int Offset(PlanStepPromptData data, string text);
 
+    /// <summary>Inserts the rendered text into the step's single user message before the model is called, and clears the stored data when this provider consumes it.</summary>
     protected override ValueTask<IEnumerable<ChatMessage>> InvokingCoreAsync(InvokingContext context,
         CancellationToken cancellationToken = default)
     {
