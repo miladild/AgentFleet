@@ -50,4 +50,24 @@ internal static partial class FailureHints
 
         return hints.Count == 0 ? null : string.Join("\n\n", hints);
     }
+
+    /// <summary>
+    /// The project-aware hints that a retry prompt adds after the step's own retry hints, in the order the prompts print them: the
+    /// undefined-name hint, then the shared temp file hint. Only the hints that apply are returned, so the list can be empty.
+    /// </summary>
+    internal static IReadOnlyList<string> ForPrompt(string? output, string? projectRoot)
+    {
+        var hints = new List<string>();
+        if (UndefinedNameHint.Hint(output, projectRoot) is { } declared)
+        {
+            hints.Add(declared);
+        }
+
+        if (SharedTempFileHint.Hint(output, projectRoot) is { } shared)
+        {
+            hints.Add(shared);
+        }
+
+        return hints;
+    }
 }

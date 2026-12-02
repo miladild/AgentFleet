@@ -89,14 +89,9 @@ internal sealed class PlanContinuationContextProvider() : PlanStepPromptProvider
             text.AppendLine(hint);
         }
 
-        if (UndefinedNameHint.Hint(lastFailure, plan.WorkingDirectory) is { } declared)
+        foreach (string hint in FailureHints.ForPrompt(lastFailure, plan.WorkingDirectory))
         {
-            text.AppendLine(declared);
-        }
-
-        if (SharedTempFileHint.Hint(lastFailure, plan.WorkingDirectory) is { } shared)
-        {
-            text.AppendLine(shared);
+            text.AppendLine(hint);
         }
     }
 

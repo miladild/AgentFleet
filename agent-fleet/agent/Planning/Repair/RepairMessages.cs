@@ -145,14 +145,9 @@ internal static partial class RepairMessages
             AppendParagraph(text, hint);
         }
 
-        if (UndefinedNameHint.Hint(failure, plan.WorkingDirectory) is { } declared)
+        foreach (string hint in FailureHints.ForPrompt(failure, plan.WorkingDirectory))
         {
-            AppendParagraph(text, declared);
-        }
-
-        if (SharedTempFileHint.Hint(failure, plan.WorkingDirectory) is { } shared)
-        {
-            AppendParagraph(text, shared);
+            AppendParagraph(text, hint);
         }
     }
 
