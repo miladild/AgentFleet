@@ -1,6 +1,6 @@
 namespace AgentFleet;
 
-// Taking the snapshot of the project's work before an attempt.
+/// <summary>Takes the snapshot of the project's work before an attempt.</summary>
 internal sealed partial class PlanTools
 {
     /// <summary>

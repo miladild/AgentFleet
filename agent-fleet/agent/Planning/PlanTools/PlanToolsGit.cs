@@ -1,6 +1,6 @@
 namespace AgentFleet;
 
-// Git queries on a plan's folder: its state, changed and untracked files, test-run leftovers and deletions to put back.
+/// <summary>Git queries on a plan's folder: its state, changed and untracked files, test-run leftovers and deletions to put back.</summary>
 internal sealed partial class PlanTools
 {
     /// <summary>

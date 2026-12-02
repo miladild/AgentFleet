@@ -3,12 +3,13 @@ using System.Text.RegularExpressions;
 
 namespace AgentFleet;
 
-// Reading the arguments a model sends for a plan: lists, requirements, steps, files and placeholder text.
+/// <summary>Reads the arguments a model sends for a plan: lists, requirements, steps, files and placeholder text.</summary>
 internal sealed partial class PlanTools
 {
-    // A list of text from whatever the model sent: an array, one string with items on separate
-    // lines or split by semicolons, or an object. Placeholders like "None" are dropped so they
-    // do not show up as an assumption or risk.
+    /// <summary>
+    /// Reads a list of text from whatever the model sent: an array, one string with items on separate lines or split by
+    /// semicolons, or an object. Placeholders like "None" are dropped so they do not show up as an assumption or risk.
+    /// </summary>
     internal static List<string> ToStringList(JsonElement? value)
     {
         var items = new List<string>();
@@ -47,8 +48,10 @@ internal sealed partial class PlanTools
         return items.Where(item => !IsPlaceholder(item)).ToList();
     }
 
-    // The requirement list: strings, or objects with a text or description field; one string holding JSON; or one object.
-    // Ids the model sends are ignored, because the store numbers the list. Blank entries are kept, so the review can refuse them.
+    /// <summary>
+    /// Reads the requirement list: strings, or objects with a text or description field; one string holding JSON; or one object.
+    /// Ids the model sends are ignored, because the store numbers the list. Blank entries are kept, so the review can refuse them.
+    /// </summary>
     internal static List<string> ToRequirementTexts(JsonElement? value)
     {
         var texts = new List<string>();
@@ -118,7 +121,7 @@ internal sealed partial class PlanTools
         return string.Empty;
     }
 
-    // Steps as objects (the documented shape), as plain strings, or as one numbered text block.
+    /// <summary>Reads the steps as objects (the documented shape), as plain strings, or as one numbered text block.</summary>
     internal static List<PlanStepInput> ToSteps(JsonElement? value)
     {
         if (value is not { } element)

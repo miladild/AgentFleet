@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace AgentFleet;
 
-// Accepting a proposed plan: from a file, the review, replacing older proposals, linking to the chat, reading a plan back and checking its diagram.
+/// <summary>Accepts a proposed plan: from a file, the review, replacing older proposals, linking to the chat, reading a plan back and checking its diagram.</summary>
 internal sealed partial class PlanTools
 {
     /// <summary>
@@ -57,7 +57,7 @@ internal sealed partial class PlanTools
     }
 
     // One chat, one plan waiting for approval: a revised plan replaces the earlier proposal instead of leaving two
-    // sets of Approve buttons (measured: a planner called propose_plan three times in one turn).
+    // sets of Approve buttons (measured: the model that writes the plan called propose_plan three times in one turn).
     private string ReplaceOlderProposals(PlanRecord plan)
     {
         if (plan.ContextId is null)
@@ -106,6 +106,7 @@ internal sealed partial class PlanTools
         }
     }
 
+    /// <summary>Returns the plan with the given id, or the plan that is active when no id is given, as markdown with its marker; a plain message when there is none.</summary>
     public string GetPlan(string? planId)
     {
         PlanRecord? plan = string.IsNullOrWhiteSpace(planId) ? _store.FindActive() : _store.Get(planId.Trim());
@@ -114,6 +115,7 @@ internal sealed partial class PlanTools
             : $"{PlanMarker.Marker(plan.Id)}\n{PlanDocuments.ToMarkdown(plan)}";
     }
 
+    /// <summary>Checks Mermaid source with the diagram checker and returns the verdict with the source, fenced for display.</summary>
     public async Task<string> ValidateDiagramAsync(string code, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(code))

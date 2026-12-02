@@ -27,7 +27,7 @@ internal static partial class RequirementCoverage
         ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".mts", ".cts", ".cs", ".go"
     };
 
-    // The names of the tests that run in the file, or null when the file declares no test at all (then its text is searched).
+    /// <summary>The names of the tests that run in the file, or null when the file declares no test at all (then its text is searched).</summary>
     internal static IReadOnlyList<string>? TestNames(string path, string text)
     {
         string extension = System.IO.Path.GetExtension(path).ToLowerInvariant();
@@ -47,7 +47,10 @@ internal static partial class RequirementCoverage
         return declared.Where(declaration => !declaration.Skipped).Select(declaration => declaration.Name).Distinct(StringComparer.Ordinal).ToArray();
     }
 
-    // The id must not run into a letter or digit on either side: R3 is not in R30 or xR3, but is in R3_R4_rejects. Case counts.
+    /// <summary>
+    /// Whether the requirement id appears in the text as a whole token: it must not run into a letter or digit on either side.
+    /// R3 is not in R30 or xR3, but is in R3_R4_rejects. Case counts.
+    /// </summary>
     internal static bool ContainsId(string text, string id) =>
         Regex.IsMatch(text, "(?<![A-Za-z0-9])" + Regex.Escape(id) + "(?![A-Za-z0-9])");
 
@@ -89,6 +92,7 @@ internal static partial class RequirementCoverage
             ? name["Test".Length..]
             : name;
 
+    /// <summary>The message the retry prompt gets when some requirements have no test named after them (empty when none is uncovered).</summary>
     internal static string UncoveredFeedback(IReadOnlyList<PlanRequirement> uncovered)
     {
         if (uncovered.Count == 0)

@@ -2,11 +2,14 @@ using System.Text;
 
 namespace AgentFleet;
 
+/// <summary>The comment-stripping part of the requirement coverage check: it reads test code with comments removed.</summary>
 internal static partial class RequirementCoverage
 {
-    // Comments are removed (line breaks kept), and string literals are copied whole, so a comment marker inside a
-    // string such as a URL does not hide the rest of its line. In Python a triple-quoted string (a docstring) is dropped
-    // whole: a docstring that mentions a test is not a test.
+    /// <summary>
+    /// Removes the comments from source text (line breaks kept), and copies string literals whole, so a comment marker inside a
+    /// string such as a URL does not hide the rest of its line. In Python a triple-quoted string (a docstring) is dropped
+    /// whole: a docstring that mentions a test is not a test.
+    /// </summary>
     internal static string StripComments(string text, string extension)
     {
         string lowered = extension.ToLowerInvariant();

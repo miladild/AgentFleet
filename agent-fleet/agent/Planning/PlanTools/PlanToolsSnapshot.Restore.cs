@@ -1,12 +1,12 @@
 namespace AgentFleet;
 
-// Putting the project back to a snapshot taken earlier in the same run.
+/// <summary>Puts the project back to a snapshot taken earlier in the same run.</summary>
 internal sealed partial class PlanTools
 {
     /// <summary>
     /// Puts the project's changed and new files back to a snapshot taken earlier in the same run: every file the snapshot
     /// held gets its contents again, a file that is changed or new now but was not then goes back to what git has committed
-    /// (or is removed when git does not track it), and a tracked file deleted since comes back. Used to undo a round that
+    /// (or is removed when git does not track it), and a tracked file deleted since comes back. It undoes a round that
     /// left the step worse than its best round, so it does not touch HEAD, the index of anything git was not already
     /// tracking, or a path behind a link. Refuses (and changes nothing) when git cannot say what the project looks like or
     /// HEAD moved since the snapshot.
@@ -49,7 +49,6 @@ internal sealed partial class PlanTools
     private static async Task RestoreSnapshotFilesAsync(RestoreScope scope, List<string> restored, List<string> left,
         CancellationToken cancellationToken)
     {
-        // What the snapshot held, as it held it.
         foreach ((string path, byte[] contents) in scope.Target.Files)
         {
             if (LinkedPaths.HasLinkedPathComponent(scope.State.Root, path))
@@ -76,7 +75,6 @@ internal sealed partial class PlanTools
     {
         var restored = new List<string>();
         var left = new List<string>();
-        // What is changed, new or gone now and was not then.
         foreach (GitEntry entry in state.Entries)
         {
             if (target.Files.ContainsKey(entry.FullPath) || target.Deleted.Contains(entry.FullPath))
@@ -118,7 +116,6 @@ internal sealed partial class PlanTools
     // Removes a tracked file the snapshot had deleted, if it is back since, so the deletion holds.
     private static void RemoveFilesDeletedAtSnapshot(GitState state, WorkSnapshot target, string workingDirectory, List<string> restored)
     {
-        // A tracked file the snapshot had deleted and that is back since.
         foreach (string path in target.Deleted)
         {
             if (File.Exists(path) && !LinkedPaths.HasLinkedPathComponent(state.Root, path))

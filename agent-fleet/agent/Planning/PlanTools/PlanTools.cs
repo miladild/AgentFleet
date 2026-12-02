@@ -3,16 +3,20 @@ using System.Text.Json;
 
 namespace AgentFleet;
 
+/// <summary>The reply to a step completion attempt: whether the step is done, the message for the model, and the check's details.</summary>
+/// <param name="Done">True when the step's check passed or the step was already done; false when the reply refuses or fails the step.</param>
+/// <param name="Message">The reply text the model reads.</param>
+/// <param name="Output">The check's output, shown to the model when the check failed.</param>
+/// <param name="Restored">Files the fleet put back from git because the step deleted them and no step names them.</param>
+/// <param name="ExitCode">The exit code the step's check reported, when it ran and reported one; null otherwise.</param>
+internal sealed record StepCompletion(bool Done, string Message, string? Output = null, string? Restored = null, int? ExitCode = null);
+
 /// <summary>
 /// The tools the model uses to work with plans. The rules that matter are enforced here
 /// and in PlanGate rather than asked for in a prompt: a step only counts as done when its
 /// own verify command passes (the command comes from the approved plan, not from the
 /// model), steps go in order except within an approved parallel group, and nothing can be completed before the user approves.
 /// </summary>
-/// <param name="Restored">Files the fleet put back from git because the step deleted them and no step names them.</param>
-/// <param name="ExitCode">The exit code the step's check reported, when it ran and reported one; null otherwise.</param>
-internal sealed record StepCompletion(bool Done, string Message, string? Output = null, string? Restored = null, int? ExitCode = null);
-
 internal sealed partial class PlanTools
 {
     private const int MaxVerifyOutputCharacters = 2500;
@@ -28,6 +32,7 @@ internal sealed partial class PlanTools
     private readonly TestFirstMode _testFirst;
     private readonly ConcurrentDictionary<string, int> _diagramAttempts = new(StringComparer.Ordinal);
 
+    /// <summary>Creates the plan tools over the plan store, the Mermaid checker and the command runner; the options turn on the optional checks.</summary>
     public PlanTools(
         FleetPlanStore store,
         IDiagramValidator validator,
@@ -45,11 +50,12 @@ internal sealed partial class PlanTools
         _journal = journal;
     }
 
-    // The list-shaped arguments are taken as raw JSON on purpose. Measured with the fleet's own
-    // model: it sent assumptions and risks as plain strings and steps as an array of strings,
-    // which a strictly typed schema rejects before this code runs - with the framework hiding
-    // the reason, so the model retried the same mistake. Accepting the shapes models really
-    // produce turns that into a plan instead of an error.
+    /// <summary>
+    /// Saves a proposed plan after its checks pass. The list-shaped arguments are taken as raw JSON on purpose. Measured with
+    /// the fleet's own model: it sent assumptions and risks as plain strings and steps as an array of strings, which a strictly
+    /// typed schema rejects before this code runs - with the framework hiding the reason, so the model retried the same mistake.
+    /// Accepting the shapes models really produce turns that into a plan instead of an error.
+    /// </summary>
     public Task<string> ProposePlanAsync(
         string title,
         string goal,
@@ -74,7 +80,7 @@ internal sealed partial class PlanTools
                    "title, detail, files, verify and tier.";
         }
 
-        // Only a planner's plan under the test-first setting has a requirement list; the other routes and the setting off ignore it.
+        // Only a plan that the model that writes the plan proposed, under the test-first setting, has a requirement list; the other routes and the setting off ignore it.
         List<string>? requirementTexts = proposal.PlannerProposed && _testFirst == TestFirstMode.On ? ToRequirementTexts(proposal.Requirements) : null;
         var candidate = new PlanCandidate(proposal.Text.Goal, proposal.Text.WorkingDirectory, stepInputs, requirementTexts, proposal.PlannerProposed);
 
@@ -130,7 +136,7 @@ internal sealed partial class PlanTools
         string.Join('\n', problems.Select(problem => $"- {problem}")) +
         "\n\nFix these and call propose_plan again with the whole plan.";
 
-    // Mistakes that would only show in the night, as a blocked plan: caught now, while the planner can fix them.
+    // Mistakes that would only show in the night, as a blocked plan: caught now, while the model that writes the plan can fix them.
     private async Task<List<string>> PlanProblemsAsync(PlanCandidate candidate, CancellationToken cancellationToken)
     {
         Func<string, bool>? programExists = _workerWorkspacesEnabled ? _ => true : _programExists;

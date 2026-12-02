@@ -2,18 +2,18 @@ using System.Text;
 
 namespace AgentFleet;
 
-// Marking a step done once its check passes, committing its work, and recording a step as failed.
+/// <summary>Marks a step done once its check passes, commits its work, and records a step as failed.</summary>
 internal sealed partial class PlanTools
 {
-    // The outcome of a step's check: whether it passed, the output to show, the exit code, and the note about files the fleet put back.
+    /// <summary>The outcome of a step's check: whether it passed, the output to show, the exit code, and the note about files the fleet put back.</summary>
     private sealed record StepCheckResult(bool Passed, string? Output, int? ExitCode, string? RestoredNote);
 
-    // Runs the step's own verify command and only then marks it done. The command comes from the
-    // approved plan, never from whoever is asking, so a step cannot be waved through.
-    //
-    // options.RequiredFiles: paths the step named that did not exist when it started. A check such as `node --test`
-    // passes with no tests at all, so a step that was meant to create a file cannot be waved through by a
-    // model that never created it: those files must exist afterwards.
+    /// <summary>
+    /// Runs the step's own verify command and only then marks it done. The command comes from the approved plan, never from
+    /// whoever is asking, so a step cannot be waved through. The options' RequiredFiles are paths the step named that did not
+    /// exist when it started. A check such as `node --test` passes with no tests at all, so a step that was meant to create a
+    /// file cannot be waved through by a model that never created it: those files must exist afterwards.
+    /// </summary>
     public async Task<StepCompletion> TryCompleteStepAsync(string planId, int stepId, string? note,
         CancellationToken cancellationToken, StepCompletionOptions? options = null)
     {
@@ -220,6 +220,7 @@ internal sealed partial class PlanTools
         return reply.ToString();
     }
 
+    /// <summary>Records a step as done in the store, with the note the model gave, and returns the plan as it is after the change.</summary>
     public PlanRecord CommitStepDone(string planId, int stepId, string? note)
     {
         return _store.Update(planId, current => PlanRunTransitions.CompleteStep(current, stepId, note, DateTimeOffset.UtcNow))!;

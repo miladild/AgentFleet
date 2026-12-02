@@ -16,8 +16,10 @@ internal sealed record PlanApproval(PlanRecord Plan, bool Changed, bool Retrying
 /// </summary>
 internal static class PlanTransitions
 {
-    // Only a plan that is waiting (or blocked and needs another go-ahead) can be approved. A blocked plan's steps that were
-    // stopped get a fresh start unless the caller only goes on past a skipped step (retryStopped false).
+    /// <summary>
+    /// Approves a plan that is waiting, or a blocked plan that needs another go-ahead. A blocked plan's stopped steps get a
+    /// fresh start unless the caller only goes on past a skipped step (retryStopped false).
+    /// </summary>
     public static PlanApproval Approve(
         PlanRecord plan,
         DateTimeOffset now,
@@ -55,8 +57,10 @@ internal static class PlanTransitions
         return new PlanApproval(approved, true, retrying);
     }
 
-    // The user's call on a stopped or blocked plan: the step counts as done without its check (its work was done by hand,
-    // or its check is what is wrong). When every step is then done, the plan is done too.
+    /// <summary>
+    /// The user's call on a stopped or blocked plan: the step counts as done without its check (its work was done by hand,
+    /// or its check is what is wrong). When every step is then done, the plan is done too.
+    /// </summary>
     public static PlanTransition SkipStep(PlanRecord plan, int stepId, DateTimeOffset now)
     {
         PlanStep? step = plan.Step(stepId);
@@ -69,8 +73,10 @@ internal static class PlanTransitions
         return new PlanTransition(PlanRunTransitions.MarkStepSkipped(plan, stepId, now), true);
     }
 
-    // The user's call on one stopped step. In a plan that is still running only a parked step counts: a failed one may be
-    // between two rounds. In a blocked plan any stopped step counts.
+    /// <summary>
+    /// The user's call on one stopped step. In a plan that is still running only a parked step counts: a failed one may be
+    /// between two rounds. In a blocked plan any stopped step counts.
+    /// </summary>
     public static PlanTransition RetryStep(PlanRecord plan, int stepId)
     {
         PlanStep? step = plan.Step(stepId);
@@ -85,14 +91,19 @@ internal static class PlanTransitions
         return new PlanTransition(FreshStart(plan, stepId), true);
     }
 
-    // The runner's own retry of a step it was about to park: the same fresh start, whatever the plan's status.
-    // Changed is false only when the plan has no such step.
+    /// <summary>
+    /// The runner's own retry of a step it was about to park: the same fresh start, whatever the plan's status.
+    /// Changed is false only when the plan has no such step.
+    /// </summary>
     public static PlanTransition RetryStepAutomatically(PlanRecord plan, int stepId) =>
         plan.Step(stepId) is null
             ? new PlanTransition(plan, false)
             : new PlanTransition(FreshStart(plan, stepId), true);
 
-    // Only a plan that waits for approval, or a blocked one the runner no longer holds (the route checks that), can be rejected.
+    /// <summary>
+    /// Rejects a plan that waits for approval, or a blocked one the runner no longer holds (the route checks that). Any
+    /// other plan is returned unchanged.
+    /// </summary>
     public static PlanTransition Reject(PlanRecord plan) =>
         plan.Status is PlanStatus.AwaitingApproval or PlanStatus.Blocked
             ? new PlanTransition(plan with { Status = PlanStatus.Rejected }, true)
