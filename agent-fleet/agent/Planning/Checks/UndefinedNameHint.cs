@@ -82,17 +82,7 @@ internal static partial class UndefinedNameHint
         folders.Push(root);
         while (folders.Count > 0)
         {
-            FileSystemInfo[] entries;
-            try
-            {
-                entries = new DirectoryInfo(folders.Pop()).GetFileSystemInfos();
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                continue;
-            }
-
-            foreach (FileSystemInfo entry in entries)
+            foreach (FileSystemInfo entry in EntriesOf(folders.Pop()))
             {
                 if ((entry.Attributes & FileAttributes.ReparsePoint) != 0)
                 {
@@ -115,5 +105,18 @@ internal static partial class UndefinedNameHint
 
         files.Sort((first, second) => StringComparer.Ordinal.Compare(first.Relative, second.Relative));
         return files;
+    }
+
+    // A folder that cannot be listed holds nothing the hint can use.
+    private static FileSystemInfo[] EntriesOf(string folder)
+    {
+        try
+        {
+            return new DirectoryInfo(folder).GetFileSystemInfos();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
     }
 }

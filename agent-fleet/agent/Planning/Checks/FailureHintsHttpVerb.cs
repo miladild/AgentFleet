@@ -25,6 +25,9 @@ internal static partial class FailureHints
     /// <summary>A fetch call found above a failing line: the index of its line and the position of its opening bracket.</summary>
     private sealed record FetchDeclaration(int LineIndex, int Open);
 
+    /// <summary>The first top-level comma of a call's arguments (-1 when there is none) and the position of the bracket that closes the call.</summary>
+    private sealed record CallArguments(int FirstComma, int Close);
+
     /// <summary>
     /// A test that calls fetch without a method sends a GET. When the route is registered for another verb (DELETE, POST, PUT) the
     /// server answers 404, and the check prints "404 !== 204" at an assertion on that response's status. The code is then right and the
@@ -159,9 +162,27 @@ internal static partial class FailureHints
     /// </summary>
     private static bool FetchCallSetsNoMethod(string text, int open)
     {
+        int limit = Math.Min(text.Length, open + MaxCallCharacters);
+        if (FindCallArguments(text, open, limit) is not { } call)
+        {
+            return false;
+        }
+
+        if (call.FirstComma < 0)
+        {
+            return true;
+        }
+
+        string options = text[(call.FirstComma + 1)..call.Close].Trim();
+        return options.StartsWith('{') && !Regex.IsMatch(options, @"\bmethod\b", RegexOptions.None, PatternTimeout);
+    }
+
+    // Walks the call from its opening bracket to the bracket that closes it, skipping strings: where its first top-level comma is
+    // (-1 for no arguments) and where it closes. Null when it does not close before the limit.
+    private static CallArguments? FindCallArguments(string text, int open, int limit)
+    {
         int depth = 0;
         int firstComma = -1;
-        int limit = Math.Min(text.Length, open + MaxCallCharacters);
         for (int index = open; index < limit; index++)
         {
             char character = text[index];
@@ -170,13 +191,10 @@ internal static partial class FailureHints
                 index = EndOfString(text, index, limit);
                 if (index < 0)
                 {
-                    return false;
+                    return null;
                 }
-
-                continue;
             }
-
-            if (character is '(' or '[' or '{')
+            else if (character is '(' or '[' or '{')
             {
                 depth++;
             }
@@ -185,13 +203,7 @@ internal static partial class FailureHints
                 depth--;
                 if (depth == 0)
                 {
-                    if (firstComma < 0)
-                    {
-                        return true;
-                    }
-
-                    string options = text[(firstComma + 1)..index].Trim();
-                    return options.StartsWith('{') && !Regex.IsMatch(options, @"\bmethod\b", RegexOptions.None, PatternTimeout);
+                    return new CallArguments(firstComma, index);
                 }
             }
             else if (character == ',' && depth == 1 && firstComma < 0)
@@ -200,7 +212,7 @@ internal static partial class FailureHints
             }
         }
 
-        return false;
+        return null;
     }
 
     /// <summary>The index of the quote that closes the string starting at <paramref name="start"/>, or -1 when it does not close in range.</summary>

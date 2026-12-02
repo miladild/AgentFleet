@@ -8,49 +8,53 @@ internal static partial class CheckGuard
     /// <summary>A command in the check's own words, shell glue removed: what the shell is asked to run, not how it is spelled.</summary>
     internal static List<string[]> Segments(string command)
     {
-        string text = Unwrap(command);
         var segments = new List<string[]>();
-        foreach (string part in Separators().Split(text))
+        foreach (string part in Separators().Split(Unwrap(command)))
         {
-            List<string> words = [];
-            foreach (Match match in PlanReview.Tokens().Matches(part))
-            {
-                string word = Clean(match.Value);
-                if (word.Length == 0)
-                {
-                    continue;
-                }
-
-                string lower = word.ToLowerInvariant();
-                if (words.Count > 0 && words[^1] is "-eq" or "-ne" && lower is "0" or "0)")
-                {
-                    continue;
-                }
-
-                if (Glue.Contains(word))
-                {
-                    continue;
-                }
-
-                words.Add(words.Count == 0 ? ProgramName(lower) : word);
-            }
-
+            List<string> words = WordsOf(part);
             // `exit $LASTEXITCODE` (its variable is glue) only hands the exit code on.
             if (words.Count == 0 || words is ["exit"])
             {
                 continue;
             }
 
-            // cd /d folder is cd folder.
-            if (words[0] == "cd" && words.Count > 1 && words[1].Equals("/d", StringComparison.OrdinalIgnoreCase))
-            {
-                words.RemoveAt(1);
-            }
-
+            DropCdDriveFlag(words);
             segments.Add([.. words]);
         }
 
         return segments;
+    }
+
+    private static List<string> WordsOf(string part)
+    {
+        List<string> words = [];
+        foreach (Match match in PlanReview.Tokens().Matches(part))
+        {
+            string word = Clean(match.Value);
+            if (word.Length > 0 && !IsGlue(words, word))
+            {
+                words.Add(words.Count == 0 ? ProgramName(word.ToLowerInvariant()) : word);
+            }
+        }
+
+        return words;
+    }
+
+    // A `-eq 0` or `-ne 0` after a word is the shell's comparison of an exit code, not a word of the command.
+    private static bool IsGlue(List<string> words, string word)
+    {
+        string lower = word.ToLowerInvariant();
+        bool exitCodeTest = words.Count > 0 && words[^1] is "-eq" or "-ne" && lower is "0" or "0)";
+        return exitCodeTest || Glue.Contains(word);
+    }
+
+    // cd /d folder is cd folder.
+    private static void DropCdDriveFlag(List<string> words)
+    {
+        if (words[0] == "cd" && words.Count > 1 && words[1].Equals("/d", StringComparison.OrdinalIgnoreCase))
+        {
+            words.RemoveAt(1);
+        }
     }
 
     private static string Unwrap(string command)
@@ -91,7 +95,7 @@ internal static partial class CheckGuard
 
     private static string Collapse(string text) => Regex.Replace(text.Trim(), @"\s+", " ");
 
-    private static IReadOnlySet<string> ProgramsOf(string command) =>
+    internal static IReadOnlySet<string> ProgramsOf(string command) =>
         Segments(command).Select(words => words[0]).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     private static bool Substantive(string[] words)
@@ -117,11 +121,9 @@ internal static partial class CheckGuard
         switch (program)
         {
             case "npm" or "pnpm" or "yarn" or "bun":
-                string? script = second is "run" or "run-script" ? words.ElementAtOrDefault(2)?.ToLowerInvariant() : second;
-                return script is not null && ValidationScript(script);
+                return IsPackageScriptValidation(words, second);
             case "npx" or "bunx" or "pnpx":
-                string? tool = words.Skip(1).FirstOrDefault(word => !word.StartsWith('-'))?.ToLowerInvariant();
-                return tool is "jest" or "vitest" or "mocha" or "ava" or "tsc" or "tap" or "playwright" or "cypress";
+                return IsValidationTool(words);
             case "node":
                 return words.Skip(1).Any(word => word is "--test" or "--check");
             case "tsc":
@@ -131,8 +133,7 @@ internal static partial class CheckGuard
             case "pytest" or "phpunit" or "jest" or "vitest" or "mocha" or "ava":
                 return true;
             case "python" or "python3" or "py":
-                int module = Array.IndexOf(words, "-m");
-                return module >= 0 && words.ElementAtOrDefault(module + 1) is "pytest" or "unittest" or "mypy" or "compileall";
+                return IsPythonModuleValidation(words);
             case "go":
                 return second is "test" or "build" or "vet";
             case "cargo":
@@ -146,6 +147,25 @@ internal static partial class CheckGuard
             default:
                 return false;
         }
+    }
+
+    // `npm test`, `npm run build` and the like: the script's name is the word after `run`, or the word itself.
+    private static bool IsPackageScriptValidation(string[] words, string? second)
+    {
+        string? script = second is "run" or "run-script" ? words.ElementAtOrDefault(2)?.ToLowerInvariant() : second;
+        return script is not null && ValidationScript(script);
+    }
+
+    private static bool IsValidationTool(string[] words)
+    {
+        string? tool = words.Skip(1).FirstOrDefault(word => !word.StartsWith('-'))?.ToLowerInvariant();
+        return tool is "jest" or "vitest" or "mocha" or "ava" or "tsc" or "tap" or "playwright" or "cypress";
+    }
+
+    private static bool IsPythonModuleValidation(string[] words)
+    {
+        int module = Array.IndexOf(words, "-m");
+        return module >= 0 && words.ElementAtOrDefault(module + 1) is "pytest" or "unittest" or "mypy" or "compileall";
     }
 
     private static bool ValidationScript(string script) =>

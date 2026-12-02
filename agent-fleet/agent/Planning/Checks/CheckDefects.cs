@@ -95,35 +95,49 @@ internal static partial class CheckDefects
             return new CheckDefect(CheckDefectKind.ShellSyntax, LineAround(output, syntax.Index));
         }
 
-        IReadOnlySet<string> programs = CheckGuard.Segments(verify).Select(words => words[0]).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return MissingProgramDefect(verify, output) ?? MissingFileDefect(verify, output, root, steps);
+    }
+
+    // A program the check starts that the output says is missing. A missing runtime (node, dotnet, python) is a machine problem
+    // with its own handling, so it is not reported here.
+    private static CheckDefect? MissingProgramDefect(string verify, string output)
+    {
+        IReadOnlySet<string> programs = CheckGuard.ProgramsOf(verify);
         foreach (Match match in MissingProgram().Matches(output))
         {
             string name = Path.GetFileNameWithoutExtension(match.Groups["p"].Value.Trim().Replace('\\', '/'));
-            // A missing runtime (node, dotnet, python) is a machine problem with its own handling: another worker.
-            if (name.Length > 0 && programs.Contains(name) && !CheckDefects.IsRuntimeProgram(name))
+            if (name.Length > 0 && programs.Contains(name) && !IsRuntimeProgram(name))
             {
                 return new CheckDefect(CheckDefectKind.ProgramMissing, LineAround(output, match.Index));
             }
         }
 
-        string[] arguments = PlanReview.FilesIn(verify).ToArray();
-        if (root is not null && arguments.Length > 0)
-        {
-            foreach (Match match in MissingFile().Matches(output))
-            {
-                string reported = Path.GetFileName(match.Groups["f"].Value.Trim().Replace('\\', '/'));
-                string? argument = arguments.FirstOrDefault(candidate =>
-                    string.Equals(Path.GetFileName(candidate.Replace('\\', '/')), reported, StringComparison.OrdinalIgnoreCase));
-                if (reported.Length == 0 || argument is null)
-                {
-                    continue;
-                }
+        return null;
+    }
 
-                string full = PlanReview.Resolve(root, argument);
-                if (!File.Exists(full) && !Directory.Exists(full) && !NamedBySomeStep(steps, root, full))
-                {
-                    return new CheckDefect(CheckDefectKind.FileMissing, $"{argument} does not exist and no step creates it. {LineAround(output, match.Index)}");
-                }
+    // A file the check names that does not exist, and that no step of the plan creates.
+    private static CheckDefect? MissingFileDefect(string verify, string output, string? root, IReadOnlyList<PlanStep> steps)
+    {
+        string[] arguments = PlanReview.FilesIn(verify).ToArray();
+        if (root is null || arguments.Length == 0)
+        {
+            return null;
+        }
+
+        foreach (Match match in MissingFile().Matches(output))
+        {
+            string reported = Path.GetFileName(match.Groups["f"].Value.Trim().Replace('\\', '/'));
+            string? argument = arguments.FirstOrDefault(candidate =>
+                string.Equals(Path.GetFileName(candidate.Replace('\\', '/')), reported, StringComparison.OrdinalIgnoreCase));
+            if (reported.Length == 0 || argument is null)
+            {
+                continue;
+            }
+
+            string full = PlanReview.Resolve(root, argument);
+            if (!File.Exists(full) && !Directory.Exists(full) && !NamedBySomeStep(steps, root, full))
+            {
+                return new CheckDefect(CheckDefectKind.FileMissing, $"{argument} does not exist and no step creates it. {LineAround(output, match.Index)}");
             }
         }
 

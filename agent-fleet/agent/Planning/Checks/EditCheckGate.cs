@@ -108,10 +108,7 @@ internal sealed partial class EditCheckGate
         if (!read) return toolReply;
 
         Touched touched = TrackEdit(path, pending, current);
-        // The state before this edit: an undone edit puts it back, so FinishAsync judges the files as they now are.
-        RoundScore? scoreBeforeEdit = _lastScore;
-        bool checkedBeforeEdit = _lastChecked;
-        _lastChecked = false;
+        (RoundScore? scoreBeforeEdit, bool checkedBeforeEdit) = TakeLastCheckState();
         var clock = Stopwatch.StartNew();
         string? output = await RunCheckAsync(cancellationToken);
         long milliseconds = clock.ElapsedMilliseconds;
@@ -206,6 +203,14 @@ internal sealed partial class EditCheckGate
 
         touched.Current = current;
         return touched;
+    }
+
+    // The state before this edit: an undone edit puts it back, so FinishAsync judges the files as they now are.
+    private (RoundScore? Score, bool Checked) TakeLastCheckState()
+    {
+        var state = (_lastScore, _lastChecked);
+        _lastChecked = false;
+        return state;
     }
 
     // The check passes: this state becomes the best one, the run stops, and the model is told so.

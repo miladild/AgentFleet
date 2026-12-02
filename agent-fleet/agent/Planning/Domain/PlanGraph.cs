@@ -30,38 +30,35 @@ internal static class PlanGraph
         var dependencies = new SortedSet<int>();
         if (step.DependsOn is { } declared)
         {
-            foreach (int id in declared)
-            {
-                if (id != step.Id && steps.Any(candidate => candidate.Id == id))
-                {
-                    dependencies.Add(id);
-                }
-            }
+            dependencies.UnionWith(DeclaredDependencies(steps, step, declared));
         }
-        else if (index > 0)
+        else if (BeforeGroupIndex(steps, step, index) is { } previous)
         {
-            // A parallel group's members share what came before the group.
-            int previous = index - 1;
-            while (step.ParallelGroup is not null && previous >= 0 && steps[previous].ParallelGroup == step.ParallelGroup)
-            {
-                previous--;
-            }
-
-            if (previous >= 0)
-            {
-                dependencies.Add(steps[previous].Id);
-            }
+            dependencies.Add(steps[previous].Id);
         }
 
         if (steps.Count > 1 && index == steps.Count - 1)
         {
-            foreach (PlanStep other in steps.Take(index))
-            {
-                dependencies.Add(other.Id);
-            }
+            dependencies.UnionWith(steps.Take(index).Select(other => other.Id));
         }
 
         return [.. dependencies];
+    }
+
+    // The ids a declared list names, leaving out the step itself and any id that is not in the plan.
+    private static IEnumerable<int> DeclaredDependencies(IReadOnlyList<PlanStep> steps, PlanStep step, IEnumerable<int> declared) =>
+        declared.Where(id => id != step.Id && steps.Any(candidate => candidate.Id == id));
+
+    // A parallel group's members share what came before the group: the step before the group, or before the step when it is in none.
+    private static int? BeforeGroupIndex(IReadOnlyList<PlanStep> steps, PlanStep step, int index)
+    {
+        int previous = index - 1;
+        while (step.ParallelGroup is not null && previous >= 0 && steps[previous].ParallelGroup == step.ParallelGroup)
+        {
+            previous--;
+        }
+
+        return previous >= 0 ? previous : null;
     }
 
     /// <summary>The plan with every step's dependencies written out, so a saved plan that never had any reads as a chain.</summary>
