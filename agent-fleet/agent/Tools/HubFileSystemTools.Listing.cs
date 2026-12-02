@@ -3,8 +3,13 @@ using System.Text.RegularExpressions;
 
 namespace AgentFleet;
 
+/// <summary>Folder listing for the hub file tools, with the folder walk and glob matching that the search part also uses.</summary>
 internal static partial class HubFileSystemTools
 {
+    /// <summary>
+    /// Lists a folder's entries, folders first, each folder marked with a trailing slash. An empty folder gets a
+    /// one-line note instead of an empty reply.
+    /// </summary>
     public static string ListDirectory(string path)
     {
         string resolved = ResolvePath(path);

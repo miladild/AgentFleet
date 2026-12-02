@@ -5,11 +5,16 @@ using System.Text.RegularExpressions;
 
 namespace AgentFleet;
 
+/// <summary>Creates and reads the fleet's SSH key for the sandbox setup.</summary>
 internal static partial class SandboxSetup
 {
     [GeneratedRegex(@"^ssh-(rsa|ed25519) [A-Za-z0-9+/=]+( [A-Za-z0-9._@-]{1,100})?$")]
     private static partial Regex PublicKeyPattern();
 
+    /// <summary>
+    /// Reads the fleet's key without changing anything: whether the private key file exists and, when its public half is
+    /// present and well formed, that half too.
+    /// </summary>
     public static SshKeyInfo ReadKey(string? path)
     {
         string keyPath = string.IsNullOrWhiteSpace(path) ? DefaultKeyPath() : path.Trim();

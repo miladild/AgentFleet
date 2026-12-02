@@ -4,12 +4,9 @@ using System.Text;
 namespace AgentFleet;
 
 /// <summary>
-/// Direct, unsandboxed process execution on the hub's own machine - unlike
-/// DockerSandboxExecutor, there is no container boundary here, and unlike the
-/// Docker sandbox, output is not limited to a throwaway environment: a command run
-/// here can affect any real file or state on this PC. Deliberately unrestricted (no
-/// command allowlist, no approval gate) per the same explicit user choice already
-/// made for the file tools and the sandbox's network access.
+/// Direct, unsandboxed process execution on the hub's own machine. There is no container boundary here, so a command
+/// run here can change any real file or state on this PC. There is no command allowlist; the limits are the run time
+/// limit and the operating-system permissions of the backend process.
 /// </summary>
 internal static class HubShellTools
 {
@@ -20,6 +17,7 @@ internal static class HubShellTools
     private static readonly TimeSpan EarlyEndGrace = TimeSpan.FromMilliseconds(300);
     private static readonly TimeSpan EarlyEndLimit = TimeSpan.FromSeconds(5);
 
+    /// <summary>Runs a git command in the repository folder, with the same time limit and output handling as the shell tool.</summary>
     public static Task<string> RunGitCommandAsync(
         string repositoryPath,
         string arguments,
@@ -28,12 +26,13 @@ internal static class HubShellTools
         CancellationToken cancellationToken) =>
         ExecuteAsync(new HubShellCommand("git", arguments, null, repositoryPath), new HubShellSettings(options, logger), cancellationToken);
 
-    // The hub's own shell: cmd.exe on Windows, /bin/sh elsewhere. The command string goes to
-    // the shell as one argument, so pipes, redirects and && behave as the user would expect.
-    //
-    // stopWhenLine: when given and it says true for a line the command prints (on either stream), the command is let run on for a
-    // moment and then its whole process tree is ended, and what it printed so far is returned (see EndedEarlyText). It is not the
-    // runner's time limit. Without it the command runs as it always has.
+    /// <summary>
+    /// Runs a command line in the hub's own shell (cmd.exe on Windows, /bin/sh elsewhere) and returns its exit code and
+    /// output. The command string goes to the shell as one argument, so pipes, redirects and &amp;&amp; behave as the user
+    /// expects. When stopWhenLine is given and it matches a line the command prints (on either stream), the command is
+    /// let run on for a moment and then its whole process tree is ended, and what it printed so far is returned (see
+    /// EndedEarlyText). That is separate from the run time limit. Without it the command runs to completion.
+    /// </summary>
     public static Task<string> RunCommandAsync(
         string command,
         string? workingDirectory,
@@ -222,8 +221,10 @@ internal static class HubShellTools
         return result;
     }
 
-    // What a command that was ended because it showed its stop line returns: its output so far, laid out like the text for a command
-    // killed at the time limit but with a first line of its own, so it is never read as a time limit.
+    /// <summary>
+    /// The text returned for a command that was ended because it printed its stop line: a first line of its own, so it is
+    /// never read as a time limit, then the output printed so far.
+    /// </summary>
     internal static string EndedEarlyText(string stdout, string stderr) =>
         "Error: the command was ended early because it showed a stop line (see the output below).\n" +
         $"--- partial stdout ---\n{stdout}\n--- partial stderr ---\n{stderr}";

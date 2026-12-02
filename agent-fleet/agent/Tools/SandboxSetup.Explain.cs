@@ -2,8 +2,13 @@ using Renci.SshNet.Common;
 
 namespace AgentFleet;
 
+/// <summary>Turns Docker and connection errors into a plain sentence and, when one is known, a step the user can take.</summary>
 internal static partial class SandboxSetup
 {
+    /// <summary>
+    /// Turns a Docker error into a short detail and, for the known cases (sudo asks for a password, permission denied,
+    /// the daemon is not running, Docker is not installed), a hint for fixing it. Any other error is shown as its first line.
+    /// </summary>
     internal static (string Detail, string? Hint) ExplainDocker(string error, bool remote, string user)
     {
         string text = error.Trim();

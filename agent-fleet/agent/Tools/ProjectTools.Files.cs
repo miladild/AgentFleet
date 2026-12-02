@@ -1,7 +1,14 @@
 namespace AgentFleet;
 
+/// <summary>
+/// Project file operations the model can call. The class is split across several files; this part moves and deletes.
+/// </summary>
 internal static partial class ProjectTools
 {
+    /// <summary>
+    /// Moves or renames a file or folder. A file moved onto an existing folder lands inside it. An existing target is
+    /// replaced only when overwrite is true, and only for files.
+    /// </summary>
     public static string MoveFile(string source, string destination, bool? overwrite)
     {
         if (HubFrozenTestScope.Current?.CoveringRefusal(source, destination) is { } frozenRefusal) return frozenRefusal;

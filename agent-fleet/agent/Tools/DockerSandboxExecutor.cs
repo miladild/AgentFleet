@@ -1,10 +1,11 @@
 namespace AgentFleet;
 
-// Runs untrusted, model-generated code in a throwaway Docker container, either on this
-// machine or on another one reached over SSH (see DockerSandboxOptions). The container is
-// the safety boundary (non-root, read-only root filesystem, capabilities dropped,
-// resource-limited, ephemeral), not an approval gate - by design, per the owner's explicit
-// choice.
+/// <summary>
+/// Runs untrusted, model-generated code in a throwaway Docker container, either on this machine or on another one
+/// reached over SSH (see DockerSandboxOptions). The container is the safety boundary (non-root, read-only root
+/// filesystem, capabilities dropped, resource-limited, ephemeral), not an approval gate, so the model's code runs
+/// without a prompt.
+/// </summary>
 internal sealed partial class DockerSandboxExecutor
 {
     private static readonly IReadOnlyDictionary<string, (string Image, string Interpreter)> Runtimes =
@@ -19,6 +20,7 @@ internal sealed partial class DockerSandboxExecutor
     private readonly DockerSandboxOptions _options;
     private readonly ILogger _logger;
 
+    /// <summary>Creates an executor for a sandbox that is switched on. A sandbox that is off has nothing to run code on, so it is refused.</summary>
     public DockerSandboxExecutor(DockerSandboxOptions options, ILogger logger)
     {
         if (options.Mode == SandboxMode.Off)
@@ -30,6 +32,10 @@ internal sealed partial class DockerSandboxExecutor
         _logger = logger;
     }
 
+    /// <summary>
+    /// Runs the code in a fresh container and returns what it printed. The language picks the image and the
+    /// interpreter; the code is piped to that interpreter's input and never put on the command line.
+    /// </summary>
     public async Task<SandboxExecutionResult> ExecuteAsync(
         string language,
         string code,

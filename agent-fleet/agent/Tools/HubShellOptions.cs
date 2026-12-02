@@ -2,6 +2,7 @@ using System.Globalization;
 
 namespace AgentFleet;
 
+/// <summary>Settings for the run_command shell tool, read from configuration when the backend starts.</summary>
 internal sealed class HubShellOptions
 {
     private HubShellOptions(TimeSpan executionTimeout)
@@ -9,8 +10,13 @@ internal sealed class HubShellOptions
         ExecutionTimeout = executionTimeout;
     }
 
+    /// <summary>The longest a shell command may run before it is stopped.</summary>
     public TimeSpan ExecutionTimeout { get; }
 
+    /// <summary>
+    /// Reads SHELL_EXECUTION_TIMEOUT_SECONDS (an integer from 1 to 600, default 120). A bad value stops startup
+    /// rather than falling back quietly, so the limit in effect is always the one configured.
+    /// </summary>
     public static HubShellOptions Load(IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);

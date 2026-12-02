@@ -12,6 +12,7 @@ internal sealed record McpImportCandidate(
     bool UsesInputs,
     bool AlreadyAdded);
 
+/// <summary>One known config file that was read: the app it belongs to, its path, the servers found in it, and why it could not be read when it could not.</summary>
 internal sealed record McpImportSource(string App, string Path, IReadOnlyList<McpImportCandidate> Servers, string? Error);
 
 /// <summary>
@@ -43,6 +44,7 @@ internal static partial class McpImport
         ];
     }
 
+    /// <summary>Reads every known config file that exists and lists the MCP servers in each, marking those already in the fleet.</summary>
     public static IReadOnlyList<McpImportSource> Scan(FleetConfig current)
     {
         var sources = new List<McpImportSource>();
@@ -114,6 +116,10 @@ internal static partial class McpImport
         return Parse(document.RootElement);
     }
 
+    /// <summary>
+    /// Builds the server entries from a parsed config document, whichever of the known layouts it uses. Entries that are
+    /// not objects, have no usable name, or lack a URL or command are skipped.
+    /// </summary>
     internal static IReadOnlyDictionary<string, FleetMcpServerConfig> Parse(JsonElement root)
     {
         var servers = new Dictionary<string, FleetMcpServerConfig>(StringComparer.Ordinal);

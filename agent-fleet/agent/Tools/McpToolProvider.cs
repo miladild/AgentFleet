@@ -4,13 +4,16 @@ using ModelContextProtocol.Protocol;
 
 namespace AgentFleet;
 
+/// <summary>How one configured MCP server fared: whether it is enabled, whether it connected, how many tools it offers, and why it failed when it did.</summary>
 internal sealed record McpServerStatus(string Name, string Type, bool Enabled, bool Connected, int ToolCount, string? Error);
 
+/// <summary>One MCP tool as offered to the model, with the name of the server it came from.</summary>
 internal sealed record McpToolEntry(string Server, McpClientTool Tool);
 
 /// <summary>What a trial connection found: the tools a server offers, or why it would not start.</summary>
 internal sealed record McpTestResult(bool Ok, IReadOnlyList<McpToolInfo> Tools, string? Error);
 
+/// <summary>A tool a server offers, as the Config panel shows it after a trial connection.</summary>
 internal sealed record McpToolInfo(string Name, string Description, bool ReadOnly);
 
 /// <summary>
@@ -37,10 +40,13 @@ internal sealed partial class McpToolProvider : IAsyncDisposable
         Statuses = statuses;
     }
 
+    /// <summary>The tools the connected servers offer, each already renamed so it does not clash with another server's tool.</summary>
     public IReadOnlyList<McpToolEntry> Tools { get; }
 
+    /// <summary>One status per configured server, including the ones that failed to connect.</summary>
     public IReadOnlyList<McpServerStatus> Statuses { get; }
 
+    /// <summary>A provider with no servers, used before any config has loaded and when none are configured.</summary>
     public static McpToolProvider Empty { get; } = new([], []);
 
     /// <summary>
@@ -69,6 +75,10 @@ internal sealed partial class McpToolProvider : IAsyncDisposable
             result.Status.Error);
     }
 
+    /// <summary>
+    /// Connects to all the given servers at once and returns a provider holding the tools that came up. A server that
+    /// fails is recorded in its status and left out; the call itself does not fail because of it.
+    /// </summary>
     public static async Task<McpToolProvider> ConnectAsync(
         IReadOnlyDictionary<string, FleetMcpServerConfig> servers,
         ILoggerFactory loggerFactory,
@@ -90,6 +100,7 @@ internal sealed partial class McpToolProvider : IAsyncDisposable
         return provider;
     }
 
+    /// <summary>Closes every server connection this provider opened. A server that is already gone is skipped quietly.</summary>
     public async ValueTask DisposeAsync()
     {
         foreach (McpClient client in _clients)
@@ -251,16 +262,20 @@ internal sealed partial class McpToolProvider : IAsyncDisposable
         }
     }
 
-    // Function names sent to a model are limited to letters, digits, underscore and
-    // hyphen, 64 characters at most.
+    /// <summary>
+    /// The name a server's tool is offered under: the server and tool names joined by an underscore, with any character
+    /// a model's function name cannot hold replaced, and cut to 64 characters.
+    /// </summary>
     internal static string ToolName(string server, string tool)
     {
         string combined = InvalidNameCharacters().Replace($"{server}_{tool}", "_");
         return combined.Length <= 64 ? combined : combined[..64];
     }
 
-    // Replaces ${env:NAME} with that environment variable's value, so a config entry can
-    // point at a secret without containing it. An unset variable becomes empty.
+    /// <summary>
+    /// Replaces ${env:NAME} with that environment variable's value, so a config entry can point at a secret without
+    /// containing it. An unset variable becomes empty.
+    /// </summary>
     internal static string ExpandEnvironment(string value) =>
         EnvironmentReference().Replace(
             value,

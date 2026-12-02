@@ -2,11 +2,13 @@ using System.Text;
 
 namespace AgentFleet;
 
+/// <summary>Exact-text edits to files on the hub, the edit part of the hub file tools.</summary>
 internal static partial class HubFileSystemTools
 {
-    // Exact-text replacement. Far cheaper than rewriting a whole file to change a few
-    // lines, and it fails loudly instead of silently corrupting the file when the text
-    // is not there or is ambiguous.
+    /// <summary>
+    /// Replaces exact text in a file. That is far cheaper than rewriting a whole file to change a few lines, and it
+    /// fails loudly instead of corrupting the file when the text is missing or appears more than once.
+    /// </summary>
     public static async Task<string> EditFileAsync(
         string path,
         string oldText,

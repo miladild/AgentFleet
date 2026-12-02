@@ -3,8 +3,10 @@ using Renci.SshNet.Common;
 
 namespace AgentFleet;
 
+/// <summary>The sandbox self-test: checks Docker on this computer or over SSH, and which sandbox images are already downloaded.</summary>
 internal static partial class SandboxSetup
 {
+    /// <summary>Checks that Docker answers on this computer and reports its server version, or the reason it does not.</summary>
     public static async Task<SandboxProbe> ProbeLocalDockerAsync(CancellationToken cancellationToken)
     {
         QuickProcess.Result? version = await QuickProcess.RunAsync("docker", ["version", "--format", "{{.Server.Version}}"], TimeSpan.FromSeconds(10), cancellationToken);
@@ -27,6 +29,10 @@ internal static partial class SandboxSetup
         return new SandboxProbe(true, version.Output, null);
     }
 
+    /// <summary>
+    /// Runs the self-test for the given settings: nothing when the sandbox is switched off, the local Docker check when
+    /// it runs on this computer, otherwise the SSH sign-in and the Docker check on the remote machine.
+    /// </summary>
     public static async Task<SandboxTestResult> TestAsync(DockerSandboxOptions options, CancellationToken cancellationToken)
     {
         if (options.Mode == SandboxMode.Off)

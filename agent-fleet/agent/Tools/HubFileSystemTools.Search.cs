@@ -2,11 +2,13 @@ using System.Text.RegularExpressions;
 
 namespace AgentFleet;
 
+/// <summary>Filename and content search for the hub file tools, the search part.</summary>
 internal static partial class HubFileSystemTools
 {
-    // Filename search by glob. A pattern with no slash matches file names anywhere
-    // under the directory ("*.cs"); one with a slash matches the path relative to it
-    // ("src/**/*.tsx").
+    /// <summary>
+    /// Finds files by glob. A pattern with no slash matches file names anywhere under the folder ("*.cs"); one with a
+    /// slash matches the path relative to it ("src/**/*.tsx").
+    /// </summary>
     public static string FindFiles(string pattern, string? path)
     {
         if (string.IsNullOrWhiteSpace(pattern))
@@ -59,8 +61,10 @@ internal static partial class HubFileSystemTools
         return found;
     }
 
-    // Content search (regular expression), like grep -rn. Skips binary files, big files
-    // and dependency/build folders so results are code, not noise.
+    /// <summary>
+    /// Searches file contents with a regular expression, like grep -rn. Binary files, large files and dependency or
+    /// build folders are skipped so the results are code rather than noise.
+    /// </summary>
     public static string SearchFiles(string pattern, string? path, string? fileGlob, bool? ignoreCase)
     {
         if (string.IsNullOrEmpty(pattern))

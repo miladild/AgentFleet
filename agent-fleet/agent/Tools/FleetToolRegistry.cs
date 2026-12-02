@@ -13,30 +13,42 @@ internal sealed class SwappableNameSet : IReadOnlySet<string>
 {
     private volatile ImmutableHashSet<string> _names;
 
+    /// <summary>Starts with the given names.</summary>
     public SwappableNameSet(IEnumerable<string> names) =>
         _names = ImmutableHashSet.CreateRange(StringComparer.Ordinal, names);
 
+    /// <summary>Swaps in a new set of names in one step, so a reader never sees a half-updated set.</summary>
     public void Replace(IEnumerable<string> names) =>
         _names = ImmutableHashSet.CreateRange(StringComparer.Ordinal, names);
 
+    /// <summary>The number of names in the set.</summary>
     public int Count => _names.Count;
 
+    /// <summary>Whether the name is in the set.</summary>
     public bool Contains(string item) => _names.Contains(item);
 
+    /// <summary>Whether this set is a proper subset of the given names.</summary>
     public bool IsProperSubsetOf(IEnumerable<string> other) => _names.IsProperSubsetOf(other);
 
+    /// <summary>Whether this set is a proper superset of the given names.</summary>
     public bool IsProperSupersetOf(IEnumerable<string> other) => _names.IsProperSupersetOf(other);
 
+    /// <summary>Whether every name in this set is also in the given names.</summary>
     public bool IsSubsetOf(IEnumerable<string> other) => _names.IsSubsetOf(other);
 
+    /// <summary>Whether every given name is also in this set.</summary>
     public bool IsSupersetOf(IEnumerable<string> other) => _names.IsSupersetOf(other);
 
+    /// <summary>Whether this set and the given names share at least one name.</summary>
     public bool Overlaps(IEnumerable<string> other) => _names.Overlaps(other);
 
+    /// <summary>Whether this set and the given names hold exactly the same names.</summary>
     public bool SetEquals(IEnumerable<string> other) => _names.SetEquals(other);
 
+    /// <summary>Enumerates the names in the set as it is at the time of the call.</summary>
     public IEnumerator<string> GetEnumerator() => _names.GetEnumerator();
 
+    /// <summary>The untyped enumerator, for code that still uses the non-generic interface.</summary>
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 }
 
@@ -61,6 +73,14 @@ internal sealed class FleetToolRegistry : IAsyncDisposable
     private volatile IReadOnlyList<CustomCommandTool> _custom = [];
     private volatile IReadOnlyList<CustomToolStatus> _customStatuses = [];
 
+    /// <summary>
+    /// Builds the registry. Built-in tools are fixed at startup; the MCP servers and command tools are read from the
+    /// config now and again on each reload.
+    /// </summary>
+    /// <param name="config">The config store the registry reads on each request and each reload.</param>
+    /// <param name="builtInNames">The names of the tools that ship with the backend.</param>
+    /// <param name="readOnly">The shared set of tool names that only read; the registry keeps it up to date.</param>
+    /// <param name="loggerFactory">Creates the logger used for tool reloads.</param>
     /// <param name="available">
     /// Whether a built-in tool can work right now (the sandbox tool needs a sandbox). A tool that cannot is
     /// left out of the request whatever the config says. Missing means every built-in is available.
@@ -82,8 +102,10 @@ internal sealed class FleetToolRegistry : IAsyncDisposable
         _logger = loggerFactory.CreateLogger("AgentFleet.Tools");
     }
 
+    /// <summary>The names of the built-in tools, which a command tool or MCP tool may not reuse.</summary>
     public IReadOnlySet<string> BuiltInNames { get; }
 
+    /// <summary>The MCP connections as they were last loaded.</summary>
     public McpToolProvider Mcp => _mcp;
 
     /// <summary>The command tools made in the Config panel that are switched on and usable.</summary>
@@ -98,8 +120,8 @@ internal sealed class FleetToolRegistry : IAsyncDisposable
 
     /// <summary>
     /// Connects to the servers in the current config if they differ from what is connected. New
-    /// connections are made before the old ones are dropped, so a request in flight keeps working, and
-    /// the old ones are closed a little later for the same reason.
+    /// connections are made first, so a request in flight keeps its tools; the replaced connections
+    /// are closed a little later for the same reason.
     /// </summary>
     public async Task<IReadOnlyList<McpServerStatus>> ReloadAsync(CancellationToken cancellationToken)
     {
@@ -222,15 +244,22 @@ internal sealed class FleetToolRegistry : IAsyncDisposable
         return tools;
     }
 
+    /// <summary>Closes the MCP connections the registry currently holds.</summary>
     public ValueTask DisposeAsync() => _mcp.DisposeAsync();
 }
 
+/// <summary>
+/// One command tool's standing: whether it is switched on, whether it is offered to the model now, and the reason
+/// it is not when it has a problem (for example a name that a built-in tool already uses).
+/// </summary>
 internal sealed record CustomToolStatus(string Name, bool Enabled, bool Offered, string? Problem);
 
 /// <summary>
 /// Sits in front of the function-invocation layer and gives every request the current tool list, so a
 /// change in the Config panel reaches the very next message.
 /// </summary>
+/// <param name="inner">The chat client that does the actual request.</param>
+/// <param name="registry">The registry that supplies the current tool list for each request.</param>
 /// <param name="offer">
 /// Optional per-request veto: given the conversation, the options and a tool name, false leaves that
 /// tool out of this request. Used for tools that only make sense in some situations.
@@ -240,12 +269,14 @@ internal sealed class DynamicToolsChatClient(
     FleetToolRegistry registry,
     Func<IReadOnlyList<ChatMessage>, ChatOptions?, string, bool>? offer = null) : DelegatingChatClient(inner)
 {
+    /// <summary>Sends the request with the tool list as it is at the time of the call.</summary>
     public override Task<ChatResponse> GetResponseAsync(
         IEnumerable<ChatMessage> messages,
         ChatOptions? options = null,
         CancellationToken cancellationToken = default) =>
         base.GetResponseAsync(messages, WithCurrentTools(messages, options), cancellationToken);
 
+    /// <summary>Streams the reply, with the same tool list rule as the non-streaming call.</summary>
     public override IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
         IEnumerable<ChatMessage> messages,
         ChatOptions? options = null,

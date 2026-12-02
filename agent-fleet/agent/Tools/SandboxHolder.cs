@@ -9,6 +9,7 @@ internal sealed class SandboxHolder
     private readonly ILogger _logger;
     private volatile Current _current;
 
+    /// <summary>Starts with the sandbox the settings describe and logs which one was chosen.</summary>
     public SandboxHolder(DockerSandboxOptions options, ILogger logger)
     {
         _logger = logger;
@@ -16,11 +17,13 @@ internal sealed class SandboxHolder
         _logger.LogInformation("Sandbox: {Summary}.", options.Summary);
     }
 
+    /// <summary>The settings the current sandbox was built from.</summary>
     public DockerSandboxOptions Options => _current.Options;
 
     /// <summary>Null while the sandbox is switched off; the tool is then not offered.</summary>
     public DockerSandboxExecutor? Executor => _current.Executor;
 
+    /// <summary>Replaces the sandbox with one built from new settings. A call already running keeps the executor it started with.</summary>
     public void Apply(DockerSandboxOptions options)
     {
         _current = Build(options);

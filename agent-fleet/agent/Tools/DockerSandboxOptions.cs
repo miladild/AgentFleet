@@ -1,6 +1,7 @@
 
 namespace AgentFleet;
 
+/// <summary>Which machine, if any, runs the sandbox container.</summary>
 internal enum SandboxMode
 {
     /// <summary>No sandbox tool is offered.</summary>
@@ -29,6 +30,7 @@ internal sealed class DockerSandboxOptions
         ExecutionTimeout = executionTimeout;
     }
 
+    /// <summary>Off, a local Docker on this machine, or Docker on an SSH machine.</summary>
     public SandboxMode Mode { get; }
 
     /// <summary>One line for the startup log: what was chosen and why.</summary>
@@ -37,21 +39,34 @@ internal sealed class DockerSandboxOptions
     /// <summary>The ssh machine's settings; empty unless the mode is ssh.</summary>
     public SandboxSshTarget Ssh { get; }
 
+    /// <summary>The host name or address of the SSH machine.</summary>
     public string Host => Ssh.Host;
 
+    /// <summary>The SSH port of the sandbox machine.</summary>
     public int Port => Ssh.Port;
 
+    /// <summary>The account the sandbox commands run as over SSH.</summary>
     public string User => Ssh.User;
 
+    /// <summary>The private key file used to log in to the SSH machine.</summary>
     public string KeyPath => Ssh.KeyPath;
 
+    /// <summary>Whether the SSH commands run through sudo.</summary>
     public bool UseSudo => Ssh.UseSudo;
 
+    /// <summary>The longest a sandbox run may take before it is stopped.</summary>
     public TimeSpan ExecutionTimeout { get; }
 
     /// <summary>The ssh machine's remembered host key fingerprint; null accepts any (see FleetSandboxConfig.HostKey).</summary>
     public string? HostKey => Ssh.HostKey;
 
+    /// <summary>
+    /// Chooses the sandbox mode and its settings from the config file and the SANDBOX_* variables. In auto mode an SSH
+    /// host wins, then a local Docker, and otherwise the sandbox is switched off. Invalid values throw, so a bad
+    /// setting stops startup.
+    /// </summary>
+    /// <param name="config">The sandbox section of fleet.config.json, or null when the file has none.</param>
+    /// <param name="configuration">The source of the SANDBOX_* environment variables.</param>
     /// <param name="dockerOnPath">Seam for tests; defaults to looking for a docker executable on PATH.</param>
     public static DockerSandboxOptions Resolve(
         FleetSandboxConfig? config,

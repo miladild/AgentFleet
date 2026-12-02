@@ -1,10 +1,8 @@
 namespace AgentFleet;
 
 /// <summary>
-/// Direct, unsandboxed file access on the hub's own local filesystem - unlike
-/// DockerSandboxExecutor, there is no container boundary here. Deliberately
-/// unrestricted (no path allowlist) per explicit user choice; the only limit is
-/// whatever the backend process's own OS-level permissions allow.
+/// Direct, unsandboxed file access on the hub's own local filesystem. Unlike the sandbox, there is no container
+/// boundary here and no path allowlist; the only limit is whatever the backend process's own OS-level permissions allow.
 /// </summary>
 internal static partial class HubFileSystemTools
 {
@@ -26,6 +24,10 @@ internal static partial class HubFileSystemTools
     /// <summary>A path as given, relative to FLEET_FILES_ROOT or the working folder, for a name that GetFullPath cannot resolve.</summary>
     internal static string ResolveAsGiven(string path) => ResolvePath(path);
 
+    /// <summary>
+    /// Reads a text file, or only the lines from startLine to endLine. A very long result is cut, with a note on how to
+    /// read the rest, so one read cannot flood the model's context.
+    /// </summary>
     public static async Task<string> ReadFileAsync(
         string path,
         int? startLine,
@@ -53,6 +55,10 @@ internal static partial class HubFileSystemTools
         return Truncate(content, resolved, content.Length);
     }
 
+    /// <summary>
+    /// Writes a file, creating its folder when needed. When the file already holds exactly this content nothing is
+    /// written, and the reply says so, so a repeated write is not taken for a change.
+    /// </summary>
     public static async Task<string> WriteFileAsync(string path, string content, CancellationToken cancellationToken)
     {
         if (HubFrozenTestScope.Current?.Refusal(path) is { } frozenRefusal) return frozenRefusal;
