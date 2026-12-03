@@ -242,6 +242,7 @@ internal sealed partial class OllamaUpdateService
                 continue;
             }
 
+            // CanUpdate is only true when the machine answered, so its version is known here.
             jobs.Add(Job.Begin(endpoints[index], new OllamaUpdateTarget(status.UpdateMethod, versions[index]!, release), _clock.GetUtcNow()));
         }
 
