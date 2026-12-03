@@ -80,11 +80,11 @@ fi
 say 'Prerequisites'
 missing=()
 if ! command -v dotnet >/dev/null 2>&1; then
-  missing+=(".NET SDK 9 or newer (https://dotnet.microsoft.com/download)")
-elif ! dotnet --list-sdks 2>/dev/null | awk -F. '$1 >= 9 { found=1 } END { exit !found }'; then
-  missing+=(".NET SDK 9 or newer (https://dotnet.microsoft.com/download)")
+  missing+=(".NET SDK 10 or newer (https://dotnet.microsoft.com/download)")
+elif ! dotnet --list-sdks 2>/dev/null | awk -F. '$1 >= 10 { found=1 } END { exit !found }'; then
+  missing+=(".NET SDK 10 or newer (https://dotnet.microsoft.com/download)")
 else
-  ok '.NET SDK 9 or newer'
+  ok '.NET SDK 10 or newer'
 fi
 
 if ! command -v node >/dev/null 2>&1; then

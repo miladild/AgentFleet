@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
-    <TargetFramework>net9.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <UserSecretsId>agent-fleet-a1b2c3d4-e5f6-4a1b-9c2d-3e4f5a6b7c8d</UserSecretsId>
   </PropertyGroup>
 

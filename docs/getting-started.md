@@ -34,7 +34,7 @@ are not in the download, so they are kept. Then continue with [step 3](#3-ask-so
 
 ## Linux or macOS
 
-This guide's steps below use Windows PowerShell. On Linux or macOS, install the .NET 9 SDK, Node.js 20 or newer (including
+This guide's steps below use Windows PowerShell. On Linux or macOS, install the .NET 10 SDK, Node.js 20 or newer (including
 npm), Python 3.13 or newer with the `python3` command, and Ollama from their official download pages, then run the shared
 hub setup script from the repository root:
 
@@ -58,7 +58,7 @@ Open PowerShell in the folder you cloned. First, make the runtimes visible machi
 .\scripts\Install-FleetToolchains.ps1
 ```
 
-This installs only fixed winget packages: .NET SDK 9+, Node.js 20+ with npm, and Python 3.13+. It does not run project
+This installs only fixed winget packages: .NET SDK 10+, Node.js 20+ with npm, and Python 3.13+. It does not run project
 scripts or builds. Close the elevated window, open a normal PowerShell, and run:
 
 ```powershell

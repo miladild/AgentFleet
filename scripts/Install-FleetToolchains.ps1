@@ -47,7 +47,7 @@ function Get-ToolchainState {
     $dotnetOk = $false
     if ($dotnet) {
         $sdks = @(& $dotnet --list-sdks 2>$null)
-        $dotnetOk = @($sdks | Where-Object { $_ -match '^(\d+)\.' -and [int]$Matches[1] -ge 9 }).Count -gt 0
+        $dotnetOk = @($sdks | Where-Object { $_ -match '^(\d+)\.' -and [int]$Matches[1] -ge 10 }).Count -gt 0
     }
     $nodeVersion = if ($node) { (& $node --version 2>$null) -replace '^v', '' } else { '' }
     $nodeMajor = 0
@@ -66,7 +66,7 @@ function Get-ToolchainState {
 
 function Show-State($State) {
     foreach ($name in 'DotNet', 'Node', 'Python') {
-        $label = switch ($name) { DotNet { '.NET SDK 9+' } Node { 'Node.js 20+ and npm' } Python { 'Python 3.13+ (python command)' } }
+        $label = switch ($name) { DotNet { '.NET SDK 10+' } Node { 'Node.js 20+ and npm' } Python { 'Python 3.13+ (python command)' } }
         if ($State[$name]) { Write-Host "  [ ok ] $label" -ForegroundColor Green }
         else { Write-Host "  [missing] $label" -ForegroundColor Yellow }
     }
@@ -80,7 +80,7 @@ if ($AuditOnly) {
 }
 
 $packages = @(
-    @{ Key = 'DotNet'; Id = 'Microsoft.DotNet.SDK.9'; Label = '.NET SDK 9+' },
+    @{ Key = 'DotNet'; Id = 'Microsoft.DotNet.SDK.10'; Label = '.NET SDK 10+' },
     @{ Key = 'Node';   Id = 'OpenJS.NodeJS.LTS';       Label = 'Node.js 20+ and npm' },
     @{ Key = 'Python'; Id = 'Python.Python.3.13';      Label = 'Python 3.13+' }
 )

@@ -10,7 +10,7 @@ cd agent-fleet
 npm run dev            # backend on :8000, web UI on :3000
 ```
 
-For Linux and macOS, install the .NET 9 SDK, Node.js 20+ with npm, and Ollama first, then run
+For Linux and macOS, install the .NET 10 SDK, Node.js 20+ with npm, and Ollama first, then run
 `bash scripts/setup-hub.sh` from the repository root and start it with `cd agent-fleet && npm run dev`.
 
 `npm run dev:agent` and `npm run dev:ui` start them separately. In a development run the config is

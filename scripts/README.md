@@ -6,9 +6,9 @@ dry-run option (`-DryRun` in PowerShell, `--dry-run` in shell scripts). Get Powe
 
 | Script | Run it | What it does |
 |---|---|---|
-| `Install-FleetToolchains.ps1` | Windows hub or coding worker, elevated, only when runtimes are missing | Installs fixed, machine-wide .NET 9+, Node.js 20+ and Python 3.13+ packages; does not run project scripts or builds. `-AuditOnly` checks machine PATH without admin rights |
+| `Install-FleetToolchains.ps1` | Windows hub or coding worker, elevated, only when runtimes are missing | Installs fixed, machine-wide .NET 10+, Node.js 20+ and Python 3.13+ packages; does not run project scripts or builds. `-AuditOnly` checks machine PATH without admin rights |
 | `Setup-Hub.ps1` | on the hub, once, as yourself | Checks machine-wide runtimes and Ollama, installs UI packages, builds, creates the config, downloads a model that suits the machine |
-| `setup-hub.sh` | on a Linux or macOS hub, as yourself | Checks .NET 9+, Node.js 20+, Python 3.13+ (`python3`) and Ollama; installs packages, builds, creates local config if missing, optionally downloads a model |
+| `setup-hub.sh` | on a Linux or macOS hub, as yourself | Checks .NET 10+, Node.js 20+, Python 3.13+ (`python3`) and Ollama; installs packages, builds, creates local config if missing, optionally downloads a model |
 | `Setup-Worker.ps1` | on each Windows worker, elevated | Requires private IPv4 peer addresses, installs Ollama, binds it to the network, scopes all inbound Ollama rules to those peers, optionally stops sleep; `-InstallToolchains` also installs common coding runtimes |
 | `setup-worker.sh` | on each Linux worker, with sudo | Requires one private IPv4 peer and an active, restrictive `ufw` or `firewalld` policy; checks existing rules, adds peer-scoped access, installs Ollama, optionally turns off Wi-Fi power saving |
 | `Setup-WorkerWorkspace.ps1` | on each Windows worker, elevated | Creates a standard SSH account with a public key and grants it a dedicated `AgentFleet\Workspaces` folder; refuses broader paths and reparse-point paths, and does not change SSH service or firewall settings. `-DryRun` previews it |
@@ -74,7 +74,7 @@ If PowerShell refuses to run a script ("running scripts is disabled"), run it as
 
 ### Linux and macOS hub prerequisites
 
-Install the .NET 9 SDK, Node.js 20 or newer (including npm), and Ollama using their official download pages before running
+Install the .NET 10 SDK, Node.js 20 or newer (including npm), and Ollama using their official download pages before running
 `setup-hub.sh`. The script does not add package repositories or install system packages. It builds the web UI dependencies
 and backend, creates `.env.local` and `fleet.config.json` only when they are absent, and offers to pull a model if Ollama
 is running. It never opens a firewall, changes listening addresses, or overwrites existing settings. Run it as your normal

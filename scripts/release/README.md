@@ -20,7 +20,7 @@ If a Windows worker will run plan checks, install the common toolchains on that 
 `sshd` after installation so new SSH sessions inherit the machine PATH. Project-specific pins may need additional SDKs.
 
 On Linux or macOS, install the required runtimes through that system's package manager; `scripts/setup-hub.sh` checks for
-.NET 9+, Node.js 20+, and Python 3.13+ (`python3`).
+.NET 10+, Node.js 20+, and Python 3.13+ (`python3`).
 
 ## Start it
 

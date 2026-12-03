@@ -14,7 +14,7 @@
 
     Only files tracked by git are copied from the repository, so notes kept out of the repository never end
     up in a download. The GitHub workflow .github/workflows/release.yml runs this when someone starts it by hand.
-    Needs PowerShell 7, the .NET 9 SDK, Node.js 20+ and git.
+    Needs PowerShell 7, the .NET 10 SDK, Node.js 20+ and git.
 
 .PARAMETER Runtime
     win-x64, linux-x64, linux-arm64 or osx-arm64. Build Linux and macOS files on Linux or macOS, so the

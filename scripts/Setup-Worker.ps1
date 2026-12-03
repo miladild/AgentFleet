@@ -31,7 +31,7 @@
     Print what would be done and change nothing.
 
 .PARAMETER InstallToolchains
-    Install missing .NET SDK 9+, Node.js 20+ with npm, and Python 3.13+ machine-wide.
+    Install missing .NET SDK 10+, Node.js 20+ with npm, and Python 3.13+ machine-wide.
     Requires winget and administrator rights. Project-specific pins may require additional versions.
 
 .EXAMPLE

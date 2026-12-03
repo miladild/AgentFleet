@@ -51,12 +51,12 @@ flowchart LR
 ## Requirements
 
 - Windows 10 or 11, Linux, or macOS for the hub. `Setup-Hub.ps1` can install Windows prerequisites; on Linux and macOS,
-  install the .NET 9 SDK, Node.js 20+ with npm, and Ollama first, then use `scripts/setup-hub.sh`.
+  install the .NET 10 SDK, Node.js 20+ with npm, and Ollama first, then use `scripts/setup-hub.sh`.
 - Any number of other machines running Windows or Linux with [Ollama](https://ollama.com/download).
 - On the hub, a graphics card with 8 GB of memory or more is best. Without one, 16 GB of RAM runs the smaller models,
   more slowly.
 - The hub needs [Node.js 20+](https://nodejs.org) and [Ollama](https://ollama.com/download). Running from source also
-  needs the [.NET 9 SDK](https://dotnet.microsoft.com/download) and npm; a [download](#download) does not. On Windows,
+  needs the [.NET 10 SDK](https://dotnet.microsoft.com/download) and npm; a [download](#download) does not. On Windows,
   `Setup-Hub.ps1` offers winget installs; on Linux and macOS, install them before running `setup-hub.sh`.
 
 ## Download
@@ -93,7 +93,7 @@ Open <http://localhost:3000> and ask something. Full walk-through: [docs/getting
 
 ### Linux or macOS
 
-Install the .NET 9 SDK, Node.js 20+ with npm, and Ollama from their official download pages, then:
+Install the .NET 10 SDK, Node.js 20+ with npm, and Ollama from their official download pages, then:
 
 ```sh
 git clone https://github.com/miladild/AgentFleet.git

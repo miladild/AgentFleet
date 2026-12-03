@@ -4,7 +4,7 @@
 
 .DESCRIPTION
     The hub is the machine that runs the backend and the web UI and usually the strongest model. This script:
-      1. checks for machine-wide .NET 9+, Node.js 20+, Python 3.13+ and Ollama,
+      1. checks for machine-wide .NET 10+, Node.js 20+, Python 3.13+ and Ollama,
       2. installs the web UI's packages and builds the backend,
       3. creates .env.local and fleet.config.json with this machine as the only node,
       4. downloads a coding model that suits this machine,

@@ -41,8 +41,8 @@ if (Test-Path (Join-Path $script:RepoRoot 'web\server.js')) {
 } elseif (Test-Command dotnet) {
     $sdks = @(dotnet --list-sdks 2>$null)
     $major = ($sdks | ForEach-Object { [int](($_ -split '\.')[0]) } | Sort-Object -Descending | Select-Object -First 1)
-    if ($major -ge 9) { Write-Ok ".NET SDK $major (need 9 or newer)" } else { Bad ".NET SDK 9 or newer is required (found: $($sdks -join ', ')). Install: winget install Microsoft.DotNet.SDK.9" }
-} else { Bad '.NET SDK not found. Install: winget install Microsoft.DotNet.SDK.9' }
+    if ($major -ge 10) { Write-Ok ".NET SDK $major (need 10 or newer)" } else { Bad ".NET SDK 10 or newer is required (found: $($sdks -join ', ')). Install: winget install Microsoft.DotNet.SDK.10" }
+} else { Bad '.NET SDK not found. Install: winget install Microsoft.DotNet.SDK.10' }
 
 if (Test-Command node) {
     $nodeMajor = [int]((node --version) -replace '^v(\d+)\..*', '$1')
