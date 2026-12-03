@@ -63,6 +63,37 @@ internal static partial class RewriteFileRules
 
     private const int SameFileRounds = 3;
 
+    /// <summary>How the rewrite event says that a reply wrote no file.</summary>
+    internal const string NothingWrittenText = "The reply held no whole file of this step to write.";
+
+    /// <summary>The note after a file name that the step does not list and so was not written.</summary>
+    internal const string NotAStepFileText = "(not a file of this step)";
+
+    /// <summary>Rewrite rounds in a row that offered files and had every one refused because the step does not list it.</summary>
+    internal const int RefusedRoundsToGiveUp = 2;
+
+    /// <summary>
+    /// How many of the latest rewrite rounds of the current attempt, counted back from the newest, wrote nothing because every file the
+    /// reply offered is one the step does not list. A reply with no file at all, a round that wrote a file and a failed write do not count.
+    /// </summary>
+    internal static int RefusedRounds(IReadOnlyList<PlanRunEvent> events)
+    {
+        PlanRunEvent[] rewrites = [.. events.Where(runEvent => runEvent.Kind == ModelAttemptRunner.FileRewriteEvent)];
+        int count = 0;
+        for (int index = rewrites.Length - 1; index >= 0 && rewrites[index].Attempt == rewrites[^1].Attempt; index--)
+        {
+            string text = rewrites[index].Detail ?? string.Empty;
+            if (!text.StartsWith(NothingWrittenText, StringComparison.Ordinal) || !text.Contains(NotAStepFileText, StringComparison.Ordinal))
+            {
+                break;
+            }
+
+            count++;
+        }
+
+        return count;
+    }
+
     /// <summary>The one file that the last rounds of the rewrite rung changed, when they all changed only it and the check got no better.</summary>
     internal static string? OnlyRewritten(IReadOnlyList<PlanRunEvent> events)
     {

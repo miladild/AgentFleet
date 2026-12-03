@@ -110,7 +110,7 @@ internal sealed partial class ModelAttemptRunner
                 string? path = listed.FirstOrDefault(candidate => candidate.Equals(file.Path, StringComparison.OrdinalIgnoreCase));
                 if (path is null || RewriteFileRules.RewritePath(_plan.WorkingDirectory!, path) is not { } full)
                 {
-                    left.Add($"{file.Path} (not a file of this step)");
+                    left.Add($"{file.Path} {RewriteFileRules.NotAStepFileText}");
                     continue;
                 }
 
@@ -128,7 +128,7 @@ internal sealed partial class ModelAttemptRunner
                 }
             }
 
-            string summary = written.Count > 0 ? $"Rewrote {string.Join(", ", written)}." : "The reply held no whole file of this step to write.";
+            string summary = written.Count > 0 ? $"Rewrote {string.Join(", ", written)}." : RewriteFileRules.NothingWrittenText;
             if (left.Count > 0)
             {
                 summary += $" Not written: {string.Join(", ", left)}.";

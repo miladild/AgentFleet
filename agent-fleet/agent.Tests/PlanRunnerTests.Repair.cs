@@ -324,6 +324,52 @@ public sealed partial class PlanRunnerTests
     }
 
     [Fact]
+    public async Task Two_rewrite_rounds_in_a_row_that_offer_only_files_the_step_does_not_list_end_the_stage()
+    {
+        File.WriteAllText(SourceFile, "OLD-CONTENT");
+
+        (PlanRecord after, FakeStepAgent agent) = await StuckOnSmallWorker(_ => Unlisted);
+
+        Assert.Equal(PlanStatus.Blocked, after.Status);
+        Assert.Equal(2, agent.Calls.Count(call => call.Prompt.StartsWith("The task:", StringComparison.Ordinal)));
+        Assert.Equal(2, after.Events!.Count(runEvent => runEvent.Kind == "file-rewrite" && runEvent.Detail.Contains("(not a file of this step)", StringComparison.Ordinal)));
+        Assert.Equal("OLD-CONTENT", File.ReadAllText(SourceFile));
+    }
+
+    [Fact]
+    public async Task A_rewrite_round_that_writes_a_listed_file_starts_the_count_of_refused_rounds_again()
+    {
+        File.WriteAllText(SourceFile, "OLD-CONTENT");
+        string name = Path.GetFileName(SourceFile);
+
+        (PlanRecord after, FakeStepAgent agent) = await StuckOnSmallWorker(round => round switch
+        {
+            1 or 3 => Unlisted,
+            2 => Listed(name, "still wrong"),
+            _ => Listed(name, "fixed")
+        });
+
+        Assert.Equal(PlanStatus.Done, after.Status);
+        Assert.Equal(4, agent.Calls.Count(call => call.Prompt.StartsWith("The task:", StringComparison.Ordinal)));
+    }
+
+    private const string Unlisted = """
+        FILE: other.cs
+        ```
+        not named
+        ```
+
+        """;
+
+    private static string Listed(string name, string text) => $"""
+        FILE: {name}
+        ```
+        {text}
+        ```
+
+        """;
+
+    [Fact]
     public async Task After_three_rewrites_of_one_file_with_no_gain_the_next_request_says_to_look_at_the_others()
     {
         FleetNodeConfig worker = new("worker-a", "http://worker-a.example.test/v1", "m", "worker", "standard", ContextLength: 16384);

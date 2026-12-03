@@ -199,6 +199,14 @@ internal sealed partial class StepRunner
             RepairDecision decision = RepairLadder.Decide(_ladder.Rung, _ladder.RoundsInRung, _runner.RoundsAllowed(start.Rewrite),
                 new RoundNoChange(!start.Rewrite && (judged.Outcome.NoChange || tooSlow),
                     tooSlow && !judged.Outcome.NoChange ? "the worker ran out of time on this round" : NoChangeReason(judged.Outcome)), hubRung);
+            // A rewrite rung that only offers files the step may not write cannot get better by being asked again: its rounds are not spent.
+            if (start.Rewrite && decision.Move == RepairMove.NextRound &&
+                RewriteFileRules.RefusedRounds(Store.StepEventsSinceRetry(_plan.Id, _step.Id)) >= RewriteFileRules.RefusedRoundsToGiveUp)
+            {
+                decision = new RepairDecision(RepairMove.GiveUp, _ladder.Rung,
+                    $"{RewriteFileRules.RefusedRoundsToGiveUp} rewrite rounds in a row offered only files this step may not write");
+            }
+
             if (decision.Move != RepairMove.NextRound)
             {
                 await MoveAsync(start, model, decision);
