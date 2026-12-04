@@ -49,17 +49,19 @@ internal sealed partial class FleetHealthMonitor
     private readonly FleetOptions _options;
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly MeasuringMachines? _measuringMachines;
+    private readonly TimeProvider _time;
     private readonly ConcurrentDictionary<string, NodeHealthSnapshot> _snapshots = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, (DateTimeOffset AtUtc, bool Answers, string? Failure)> _inference = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _probeLocks = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, (DateTimeOffset Until, string Failure)> _coolingDown = new(StringComparer.Ordinal);
 
-    /// <summary>Creates the monitor from the fleet settings, the HTTP client factory and, when present, the measurement tracker.</summary>
-    public FleetHealthMonitor(FleetOptions options, IHttpClientFactory httpClientFactory, MeasuringMachines? measuringMachines = null)
+    /// <summary>Creates the monitor from the fleet settings, the HTTP client factory and, when present, the measurement tracker and a clock (the system clock by default).</summary>
+    public FleetHealthMonitor(FleetOptions options, IHttpClientFactory httpClientFactory, MeasuringMachines? measuringMachines = null, TimeProvider? time = null)
     {
         _options = options;
         _httpClientFactory = httpClientFactory;
         _measuringMachines = measuringMachines;
+        _time = time ?? TimeProvider.System;
     }
 
     /// <summary>The health of one machine. A fresh cached result is returned when there is one; otherwise the machine is probed, one probe at a time per machine.</summary>
@@ -72,13 +74,13 @@ internal sealed partial class FleetHealthMonitor
         // A request that started before a machine was removed from the config can still ask about it.
         if (!_options.TryGetNode(nodeName, out FleetNodeDefinition? node))
         {
-            return new NodeHealthSnapshot(nodeName, string.Empty, false, false, false, DateTimeOffset.UtcNow, "not_configured");
+            return new NodeHealthSnapshot(nodeName, string.Empty, false, false, false, _time.GetUtcNow(), "not_configured");
         }
 
         // A turned-off vision machine is not contacted by anything, not even a forced probe, so it is answered before any cache or lock.
         if (node.IsTurnedOff)
         {
-            return new NodeHealthSnapshot(node.Name, node.Model, Reachable: false, ModelAvailable: false, Answers: false, DateTimeOffset.UtcNow, NodeHealthSnapshot.TurnedOffFailure);
+            return new NodeHealthSnapshot(node.Name, node.Model, Reachable: false, ModelAvailable: false, Answers: false, _time.GetUtcNow(), NodeHealthSnapshot.TurnedOffFailure);
         }
 
         if (IsBeingMeasured(node, forceInferenceProbe))
@@ -127,9 +129,9 @@ internal sealed partial class FleetHealthMonitor
             return null;
         }
 
-        if (cooling.Until > DateTimeOffset.UtcNow)
+        if (cooling.Until > _time.GetUtcNow())
         {
-            return new NodeHealthSnapshot(node.Name, node.Model, Reachable: false, ModelAvailable: false, Answers: false, DateTimeOffset.UtcNow, cooling.Failure);
+            return new NodeHealthSnapshot(node.Name, node.Model, Reachable: false, ModelAvailable: false, Answers: false, _time.GetUtcNow(), cooling.Failure);
         }
 
         _coolingDown.TryRemove(node.Name, out _);
@@ -193,7 +195,7 @@ internal sealed partial class FleetHealthMonitor
         MarkUnavailable(nodeName, failure);
         if (_options.TryGetNode(nodeName, out FleetNodeDefinition? node))
         {
-            _coolingDown[node.Name] = (DateTimeOffset.UtcNow + duration, failure);
+            _coolingDown[node.Name] = (_time.GetUtcNow() + duration, failure);
         }
     }
 
@@ -211,7 +213,7 @@ internal sealed partial class FleetHealthMonitor
             Reachable: false,
             ModelAvailable: false,
             Answers: false,
-            CheckedAtUtc: DateTimeOffset.UtcNow,
+            CheckedAtUtc: _time.GetUtcNow(),
             Failure: failure);
         _inference.TryRemove(node.Name, out _);
     }
@@ -220,7 +222,7 @@ internal sealed partial class FleetHealthMonitor
     public void MarkAnswered(string nodeName)
     {
         if (!_options.TryGetNode(nodeName, out FleetNodeDefinition? node)) return;
-        DateTimeOffset now = DateTimeOffset.UtcNow;
+        DateTimeOffset now = _time.GetUtcNow();
         _coolingDown.TryRemove(node.Name, out _);
         _inference[node.Name] = (now, true, null);
         _snapshots[node.Name] = new NodeHealthSnapshot(node.Name, node.Model, true, true, true, now, null);
@@ -230,7 +232,7 @@ internal sealed partial class FleetHealthMonitor
     public void MarkInferenceFailed(string nodeName, string failure)
     {
         if (!_options.TryGetNode(nodeName, out FleetNodeDefinition? node)) return;
-        DateTimeOffset now = DateTimeOffset.UtcNow;
+        DateTimeOffset now = _time.GetUtcNow();
         _inference[node.Name] = (now, false, failure);
         _snapshots[node.Name] = new NodeHealthSnapshot(node.Name, node.Model, true, true, false, now, failure);
     }
@@ -238,7 +240,7 @@ internal sealed partial class FleetHealthMonitor
     private bool TryGetFreshSnapshot(string nodeName, [NotNullWhen(true)] out NodeHealthSnapshot? snapshot)
     {
         if (_snapshots.TryGetValue(nodeName, out NodeHealthSnapshot? cachedSnapshot) &&
-            DateTimeOffset.UtcNow - cachedSnapshot.CheckedAtUtc <= _options.HealthCacheDuration)
+            _time.GetUtcNow() - cachedSnapshot.CheckedAtUtc <= _options.HealthCacheDuration)
         {
             snapshot = cachedSnapshot;
             return true;
@@ -248,14 +250,14 @@ internal sealed partial class FleetHealthMonitor
         return false;
     }
 
-    private static NodeHealthSnapshot Unavailable(FleetNodeDefinition node, string failure, bool reachable = false, bool modelAvailable = false) =>
+    private NodeHealthSnapshot Unavailable(FleetNodeDefinition node, string failure, bool reachable = false, bool modelAvailable = false) =>
         new(
             node.Name,
             node.Model,
             Reachable: reachable,
             ModelAvailable: modelAvailable,
             Answers: false,
-            CheckedAtUtc: DateTimeOffset.UtcNow,
+            CheckedAtUtc: _time.GetUtcNow(),
             Failure: failure);
 
     private sealed record OllamaTagsResponse(IReadOnlyList<OllamaModel>? Models);

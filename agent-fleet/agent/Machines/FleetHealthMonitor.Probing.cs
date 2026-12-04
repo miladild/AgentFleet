@@ -57,7 +57,7 @@ internal sealed partial class FleetHealthMonitor
         if (!progress.ModelListed)
         {
             _inference.TryRemove(node.Name, out _);
-            return new NodeHealthSnapshot(node.Name, node.Model, true, false, false, DateTimeOffset.UtcNow, "model_missing");
+            return new NodeHealthSnapshot(node.Name, node.Model, true, false, false, _time.GetUtcNow(), "model_missing");
         }
 
         return await ProbeInferenceAsync(client, node, forceInferenceProbe, progress, cancellationToken);
@@ -67,7 +67,7 @@ internal sealed partial class FleetHealthMonitor
     {
         if (progress.InferenceStarted)
         {
-            _inference[node.Name] = (DateTimeOffset.UtcNow, false, failure);
+            _inference[node.Name] = (_time.GetUtcNow(), false, failure);
         }
         else
         {
@@ -86,7 +86,7 @@ internal sealed partial class FleetHealthMonitor
     private async Task<NodeHealthSnapshot> ProbeInferenceAsync(HttpClient client, FleetNodeDefinition node, bool forceInferenceProbe,
         ProbeProgress progress, CancellationToken cancellationToken)
     {
-        DateTimeOffset now = DateTimeOffset.UtcNow;
+        DateTimeOffset now = _time.GetUtcNow();
         NodeHealthSnapshot? measuredOrRecent = MeasuredOrRecentSnapshot(node, forceInferenceProbe, now);
         if (measuredOrRecent is not null)
         {
@@ -121,14 +121,14 @@ internal sealed partial class FleetHealthMonitor
         if (!inferenceResponse.IsSuccessStatusCode)
         {
             string failure = $"inference_http_{(int)inferenceResponse.StatusCode}";
-            _inference[node.Name] = (DateTimeOffset.UtcNow, false, failure);
-            return new NodeHealthSnapshot(node.Name, node.Model, true, true, false, DateTimeOffset.UtcNow, failure);
+            _inference[node.Name] = (_time.GetUtcNow(), false, failure);
+            return new NodeHealthSnapshot(node.Name, node.Model, true, true, false, _time.GetUtcNow(), failure);
         }
 
         using JsonDocument? completion = await inferenceResponse.Content.ReadFromJsonAsync<JsonDocument>(cancellationToken: cancellationToken);
         bool answered = GaveAnswer(completion);
         string? inferenceFailure = answered ? null : "inference_empty";
-        DateTimeOffset checkedAt = DateTimeOffset.UtcNow;
+        DateTimeOffset checkedAt = _time.GetUtcNow();
         _inference[node.Name] = (checkedAt, answered, inferenceFailure);
         return new NodeHealthSnapshot(node.Name, node.Model, true, true, answered, checkedAt, inferenceFailure);
     }
@@ -182,7 +182,7 @@ internal sealed partial class FleetHealthMonitor
     private NodeHealthSnapshot SnapshotWhileMeasured(FleetNodeDefinition node) =>
         _snapshots.TryGetValue(node.Name, out NodeHealthSnapshot? snapshot)
             ? snapshot
-            : new NodeHealthSnapshot(node.Name, node.Model, true, true, true, DateTimeOffset.UtcNow, "being measured");
+            : new NodeHealthSnapshot(node.Name, node.Model, true, true, true, _time.GetUtcNow(), "being measured");
 
     /// <summary>
     /// The question a probe sends, in the form the machine's API takes, and the cases where a probe is skipped altogether.
