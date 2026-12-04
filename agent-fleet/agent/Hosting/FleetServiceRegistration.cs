@@ -9,6 +9,8 @@ internal static class FleetServiceRegistration
     public static (FleetConfigStore ConfigStore, FleetOptions Options) AddFleetCoreServices(this WebApplicationBuilder builder)
     {
         builder.Services.AddAGUIServer();
+        // The last-resort handler for unhandled exceptions; app.UseExceptionHandler() in Program.cs runs it.
+        builder.Services.AddExceptionHandler<FleetExceptionHandler>();
         var fleetConfigStore = new FleetConfigStore(builder.Configuration);
         builder.Services.AddSingleton(fleetConfigStore);
         FleetOptions fleetOptions = FleetOptions.Load(builder.Configuration, fleetConfigStore);

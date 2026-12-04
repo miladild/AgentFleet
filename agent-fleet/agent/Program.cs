@@ -17,6 +17,9 @@ int defaultContextLength = OllamaNodeClient.ConfiguredDefault(builder.Configurat
 
 var app = builder.Build();
 
+// First in the pipeline, so an unhandled exception from any later middleware or endpoint ends here (see FleetExceptionHandler).
+app.UseExceptionHandler(FleetExceptionHandler.Fallback);
+
 // No ActivityListener or exporter is registered unless telemetry is explicitly enabled. Configured before any client is built,
 // because the clients are wrapped only when telemetry is on.
 using var telemetryProvider = FleetTelemetry.Configure(builder.Configuration["FLEET_TELEMETRY"],
