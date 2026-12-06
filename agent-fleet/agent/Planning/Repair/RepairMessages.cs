@@ -11,12 +11,14 @@ namespace AgentFleet;
 /// <param name="Packet">The context packet (see ContextPacket): said first, with the check's output in its last section and the undone round in its note.</param>
 /// <param name="Handover">Said first when a more capable model has just taken over the conversation.</param>
 /// <param name="Rollback">Said instead of the comparison with the round before when that round was undone.</param>
+/// <param name="KnownHints">Hints for well-known failure signatures in the output (see KnownFailureHints), said with the other hints.</param>
 internal sealed record RepairSubject(
     string Failure,
     int Round,
     string? Packet = null,
     string? Handover = null,
-    RollbackNote? Rollback = null);
+    RollbackNote? Rollback = null,
+    IReadOnlyList<string>? KnownHints = null);
 
 /// <summary>How the failing checks changed between the round before and this one.</summary>
 /// <param name="PreviousFailing">The failing names after the round before this one (empty when there was none, or no names).</param>
@@ -61,7 +63,7 @@ internal static partial class RepairMessages
         RepairSubject subject,
         RoundComparison comparison)
     {
-        var (failure, round, packet, handover, rollback) = subject;
+        var (failure, round, packet, handover, rollback, knownHints) = subject;
         var (previousFailing, currentFailing, sameOutput, changedFiles) = comparison;
         var text = new StringBuilder();
         AppendHandover(text, handover);
@@ -70,6 +72,11 @@ internal static partial class RepairMessages
         AppendRollback(text, rollback);
         AppendChanges(text, ChangesSinceLastRound(previousFailing, currentFailing, sameOutput, changedFiles, rollback));
         AppendHints(text, plan, step, failure);
+        foreach (string hint in knownHints ?? [])
+        {
+            AppendParagraph(text, hint);
+        }
+
         AppendClosing(text, plan, step);
         return text.ToString();
     }

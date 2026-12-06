@@ -69,7 +69,7 @@ internal static partial class FileRewrite
     }
 
     /// <summary>The request: the task, the files to write, files to read only, what the check printed and what was tried.</summary>
-    public static string Prompt(PlanStep step, RewriteFileSet files, string failure, IReadOnlyList<string> tried, string? onlyRewritten = null, bool lastUnchanged = false)
+    public static string Prompt(PlanStep step, RewriteFileSet files, string failure, IReadOnlyList<string> tried, string? onlyRewritten = null, bool lastUnchanged = false, IReadOnlyList<string>? knownHints = null)
     {
         var text = new StringBuilder();
         text.AppendLine("The task:");
@@ -99,6 +99,12 @@ internal static partial class FileRewrite
         {
             text.AppendLine();
             text.AppendLine(RewriteFileRules.UnchangedNote);
+        }
+
+        foreach (string hint in knownHints ?? [])
+        {
+            text.AppendLine();
+            text.AppendLine(hint);
         }
 
         text.AppendLine();

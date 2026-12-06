@@ -41,7 +41,7 @@ internal sealed partial class StepRunner
         return characters <= budget;
     }
 
-    private string RewriteMessage(PlanRecord plan, PlanStep step, string failure)
+    private string RewriteMessage(PlanRecord plan, PlanStep step, string failure, IReadOnlyList<string> knownHints)
     {
         string root = plan.WorkingDirectory!;
         var files = new List<RewriteFile>();
@@ -70,6 +70,6 @@ internal sealed partial class StepRunner
 
         IReadOnlyList<PlanRunEvent> events = Store.StepEventsSinceRetry(plan.Id, step.Id);
         return FileRewrite.Prompt(step, new RewriteFileSet(files, readOnly), failure, RepairMessages.TriedLines(events),
-            step.Files.Count > 1 ? RewriteFileRules.OnlyRewritten(events) : null, RewriteFileRules.UnchangedRounds(events) > 0);
+            step.Files.Count > 1 ? RewriteFileRules.OnlyRewritten(events) : null, RewriteFileRules.UnchangedRounds(events) > 0, knownHints);
     }
 }

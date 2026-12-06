@@ -1,0 +1,80 @@
+using System.Text.RegularExpressions;
+
+namespace AgentFleet;
+
+/// <summary>One well-known failure signature and the short hint that goes with it.</summary>
+/// <param name="Name">A stable name, used to count how often the hint was already given.</param>
+/// <param name="AllOf">Patterns that must all match the check's output (case-insensitive) for the hint to apply.</param>
+/// <param name="Text">The hint, in plain words: one or two sentences, without code.</param>
+internal sealed record KnownFailureHint(string Name, IReadOnlyList<Regex> AllOf, string Text)
+{
+    /// <summary>Whether every pattern of the signature matches the output.</summary>
+    /// <param name="output">The check's output.</param>
+    public bool AppliesTo(string output) => AllOf.All(pattern => pattern.IsMatch(output));
+}
+
+/// <summary>
+/// A small table of failure signatures that a small model cannot work out from the raw text, each with a short hint that is added
+/// to the repair message (and to the rewrite request). A hint is given at most twice per step and a message carries at most two.
+/// </summary>
+internal static class KnownFailureHints
+{
+    /// <summary>How many times one hint is given to one step before it is left out.</summary>
+    internal const int MaxTimesPerHint = 2;
+
+    /// <summary>How many hints one message carries.</summary>
+    internal const int MaxPerMessage = 2;
+
+    private static Regex Pattern(string text) => new(text, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
+    /// <summary>The known signatures, in the order their hints are given when several apply.</summary>
+    internal static IReadOnlyList<KnownFailureHint> All { get; } =
+    [
+        new("unconnectable-address", [Pattern(@"EADDRNOTAVAIL"), Pattern(@"0\.0\.0\.0|::")],
+            "A test connects to the address 0.0.0.0 (or ::) which cannot be connected to on every system. " +
+            "Listen on port 0 and fetch http://127.0.0.1:<port> using server.address().port, not the address text."),
+        new("port-in-use", [Pattern(@"EADDRINUSE")],
+            "A test listens on a fixed port that is already taken. Listen on port 0 and read the port from server.address()."),
+        new("request-before-listening", [Pattern(@"ECONNREFUSED"), Pattern(@"fetch failed")],
+            "The test sent a request before its server was listening. Wait for the listening event (or the listen callback) before the first request."),
+        new("wrong-import-path", [Pattern(@"Cannot find module|ERR_MODULE_NOT_FOUND")],
+            "An import path is wrong: check the file name, folder and extension used in the import (ES module imports need the file extension)."),
+        new("mixed-module-styles", [Pattern(@"ERR_REQUIRE_ESM|Cannot use import statement outside a module")],
+            "The file mixes module styles: use the same import style as the other files of the project."),
+    ];
+
+    /// <summary>
+    /// The hints to add to a message about this output: those whose signature matches and that were not given
+    /// <see cref="MaxTimesPerHint"/> times yet, at most <see cref="MaxPerMessage"/>. The count of each returned hint is raised in
+    /// <paramref name="given"/>, so the caller keeps one dictionary per step.
+    /// </summary>
+    /// <param name="output">The check's output.</param>
+    /// <param name="given">How many times each hint (by name) was already given to the step; updated here.</param>
+    public static IReadOnlyList<string> Select(string? output, IDictionary<string, int> given)
+    {
+        if (string.IsNullOrWhiteSpace(output))
+        {
+            return [];
+        }
+
+        var chosen = new List<string>();
+        foreach (KnownFailureHint hint in All)
+        {
+            if (chosen.Count >= MaxPerMessage)
+            {
+                break;
+            }
+
+            given.TryGetValue(hint.Name, out int times);
+            if (times >= MaxTimesPerHint || !hint.AppliesTo(output))
+            {
+                continue;
+            }
+
+            given[hint.Name] = times + 1;
+            chosen.Add(hint.Text);
+        }
+
+        return chosen;
+    }
+}

@@ -69,6 +69,9 @@ internal sealed partial class StepRunner
         private RollbackNote? _rollback;
         private bool _gaveUp;
 
+        // How often each known failure hint was already given to this step (see KnownFailureHints).
+        private readonly Dictionary<string, int> _hintsGiven = [];
+
         /// <summary>Why the whole-file rewrite stage was ended early by one of its rules, or null when it was not; said again in the park text.</summary>
         private string? _rewriteEndReason;
 
