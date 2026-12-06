@@ -69,6 +69,9 @@ internal sealed partial class StepRunner
         private RollbackNote? _rollback;
         private bool _gaveUp;
 
+        /// <summary>Why the whole-file rewrite stage was ended early by one of its rules, or null when it was not; said again in the park text.</summary>
+        private string? _rewriteEndReason;
+
         /// <summary>The values a round captures before it asks the model. The tier and the number are read before the ladder or the step can change.</summary>
         private sealed record RoundStart(int Attempt, string Tier, int Round, bool Rewrite, DateTimeOffset StartedAt);
 

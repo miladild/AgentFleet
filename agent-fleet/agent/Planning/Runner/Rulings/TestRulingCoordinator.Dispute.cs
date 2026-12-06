@@ -69,9 +69,10 @@ internal sealed partial class TestRulingCoordinator
                 RecordRuling(round.At, NoVerdictClass, $"The ruler ({ruling.Ruler}) gave no usable verdict: {UnsupportedWording} Nothing changes.", ruling.Ruler);
                 return NoRuling;
             case TestRulingKind.CodeWrong:
-                string note = $"An independent model read the disputed test and found it right: {answer.Verdict.Paragraph}";
+                string paragraph = RulingNote.ForWorker(answer.Verdict.Paragraph, [.. round.Step.Files], round.CheckOutput);
+                string note = $"An independent model read the disputed test and found it right: {paragraph}";
                 RecordRuling(round.At, CodeWrongClass,
-                    $"The ruler ({ruling.Ruler}) found the test right: {RunText.Summarize(answer.Verdict.Paragraph)}{RulingFailureText(round.CheckOutput)}{RulingNoteMarker}{note}",
+                    $"The ruler ({ruling.Ruler}) found the test right: {RunText.Summarize(paragraph)}{RulingFailureText(round.CheckOutput)}{RulingNoteMarker}{note}",
                     ruling.Ruler);
                 return new TestRulingOutcome(note, false);
             case TestRulingKind.TestWrong:

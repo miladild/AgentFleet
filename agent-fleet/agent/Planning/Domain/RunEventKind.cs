@@ -155,4 +155,7 @@ internal static class RunEventKind
 
     /// <summary>A note or a stop the stuck-step guard gave after the same time limit, crash or open handle came back again and again.</summary>
     public const string StuckGuard = "stuck-guard";
+
+    /// <summary>The whole-file rewrite stage was ended before its rounds were used because a rule says another round cannot help.</summary>
+    public const string RewriteEndedEarly = "rewrite-ended-early";
 }

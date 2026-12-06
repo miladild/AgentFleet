@@ -269,13 +269,14 @@ public sealed partial class PlanRunnerTests
     }
 
     // A worker with a small window that never edits: the step climbs to a fresh start, which asks for whole files.
-    private async Task<(PlanRecord Plan, FakeStepAgent Agent)> StuckOnSmallWorker(Func<int, string> rewrite, HarnessOptions? harness = null)
+    private async Task<(PlanRecord Plan, FakeStepAgent Agent)> StuckOnSmallWorker(Func<int, string> rewrite, HarnessOptions? harness = null, bool failureChanges = false)
     {
         FleetNodeConfig worker = new("worker-a", "http://worker-a.example.test/v1", "m", "worker", "standard", ContextLength: 16384);
         FleetOptions options = OptionsWithNodes(new FleetNodeConfig("hub", "http://hub.example.test/v1", "m", "hub", "heavy", Fallback: true), worker);
         var health = new FleetHealthMonitor(options, TestHttpClientFactory.Healthy());
         PlanRecord plan = RepairPlan("worker-a", PlanRecoveryScope.WorkerOnly);
         int rewrites = 0;
+        int checks = 0;
         FakeStepAgent agent = null!;
         agent = new FakeStepAgent((prompt, _, _) =>
             Task.FromResult(prompt.StartsWith("The task:", StringComparison.Ordinal) ? rewrite(++rewrites) : "Looked at it."))
@@ -285,7 +286,7 @@ public sealed partial class PlanRunnerTests
 
         await RepairRunner(agent, _ => File.Exists(SourceFile) && File.ReadAllText(SourceFile).Contains("fixed", StringComparison.Ordinal)
             ? Pass("check")
-            : FailWith("widget::renders"), options, health, harness: harness).RunPlanAsync(plan.Id, default);
+            : FailWith(failureChanges ? $"widget::renders try {++checks}" : "widget::renders"), options, health, harness: harness).RunPlanAsync(plan.Id, default);
 
         return (Store.Get(plan.Id)!, agent);
     }
@@ -319,8 +320,8 @@ public sealed partial class PlanRunnerTests
         (PlanRecord after, FakeStepAgent agent) = await StuckOnSmallWorker(_ => "I do not know.");
 
         Assert.Equal(PlanStatus.Blocked, after.Status);
-        Assert.Equal(10, agent.Calls.Count(call => call.Prompt.StartsWith("The task:", StringComparison.Ordinal)));
-        Assert.Equal(11, agent.Calls.Count);
+        Assert.Equal(6, agent.Calls.Count(call => call.Prompt.StartsWith("The task:", StringComparison.Ordinal)));
+        Assert.Equal(7, agent.Calls.Count);
     }
 
     [Fact]
@@ -387,7 +388,10 @@ public sealed partial class PlanRunnerTests
             ToolsOf = _ => (2, false)
         };
 
-        await RepairRunner(agent, _ => FailWith("widget::renders"), options, health).RunPlanAsync(plan.Id, default);
+        // The failure changes with each version, so the stage is not ended for repeating one.
+        string FailureOfVersion(string _) => FailWith("widget::" + (File.Exists(Path.Combine(ProjectDirectory, "a.cs"))
+            ? File.ReadAllText(Path.Combine(ProjectDirectory, "a.cs")).Trim().Replace(' ', '_') : "none"));
+        await RepairRunner(agent, FailureOfVersion, options, health).RunPlanAsync(plan.Id, default);
 
         string[] asked = agent.Calls.Select(call => call.Prompt).Where(prompt => prompt.StartsWith("The task:", StringComparison.Ordinal)).ToArray();
         Assert.True(asked.Length >= 5);

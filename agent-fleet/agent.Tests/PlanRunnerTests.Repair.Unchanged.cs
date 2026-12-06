@@ -39,23 +39,6 @@ public sealed partial class PlanRunnerTests
     }
 
     [Fact]
-    public async Task A_changed_reply_between_unchanged_ones_starts_the_count_again()
-    {
-        File.WriteAllText(SourceFile, "OLD-CONTENT");
-        string name = Path.GetFileName(SourceFile);
-
-        (PlanRecord after, FakeStepAgent agent) = await StuckOnSmallWorker(round => round switch
-        {
-            1 or 3 => Listed(name, "OLD-CONTENT"),
-            2 => Listed(name, "still wrong"),
-            _ => Listed(name, "fixed")
-        });
-
-        Assert.Equal(PlanStatus.Done, after.Status);
-        Assert.Equal(4, RewritePrompts(agent));
-    }
-
-    [Fact]
     public async Task The_request_after_an_unchanged_reply_says_that_nothing_changed()
     {
         File.WriteAllText(SourceFile, "OLD-CONTENT");
@@ -80,7 +63,7 @@ public sealed partial class PlanRunnerTests
             1 => Listed(name, "OLD-CONTENT"),
             2 => Listed(name, "still wrong"),
             _ => Listed(name, "fixed")
-        });
+        }, failureChanges: true);
 
         string[] prompts = [.. agent.Calls.Select(call => call.Prompt).Where(prompt => prompt.StartsWith("The task:", StringComparison.Ordinal))];
         Assert.Equal(3, prompts.Length);
@@ -99,7 +82,7 @@ public sealed partial class PlanRunnerTests
             1 => Listed(name, "OLD-CONTENT"),
             2 => Unlisted,
             _ => Listed(name, "fixed")
-        });
+        }, failureChanges: true);
 
         Assert.Equal(PlanStatus.Done, after.Status);
         Assert.Equal(3, RewritePrompts(agent));
@@ -116,7 +99,7 @@ public sealed partial class PlanRunnerTests
             1 => Unlisted,
             2 => Listed(name, "OLD-CONTENT"),
             _ => Listed(name, "fixed")
-        });
+        }, failureChanges: true);
 
         Assert.Equal(PlanStatus.Done, after.Status);
         Assert.Equal(3, RewritePrompts(agent));

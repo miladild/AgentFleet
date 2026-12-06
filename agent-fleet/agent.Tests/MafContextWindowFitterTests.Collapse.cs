@@ -27,7 +27,7 @@ public sealed partial class MafContextWindowFitterTests
         Assert.Equal(0, fitter.FallbackCount);
 
         // Exactly ONE merged message
-        var mergedMessages = MergedMessages(fitted, "[earlier tool calls, shortened]");
+        var mergedMessages = MergedMessages(fitted, CollapsedToolCalls.EarlierCallsSummary);
 
         Assert.Single(mergedMessages);
         var mergedMessage = mergedMessages[0];
@@ -35,28 +35,12 @@ public sealed partial class MafContextWindowFitterTests
         // Message must contain only TextContent
         Assert.All(mergedMessage.Contents, content => Assert.IsType<TextContent>(content));
 
-        // Check structure
+        // One short sentence that counts the calls by tool name; the written content never appears.
         var mergedText = ((TextContent)mergedMessage.Contents[0]).Text;
-        Assert.StartsWith("[earlier tool calls, shortened]\n", mergedText);
-
-        // Check numbered lines exist (at least 10)
-        var lines = mergedText.Split('\n');
-        var numberedLines = lines.Where(l => char.IsDigit(l.FirstOrDefault()) && l.Contains(". ")).ToList();
-        Assert.True(numberedLines.Count >= 10);
-
-        // Check line that mentions file.txt
-        var fileLineLine = numberedLines.FirstOrDefault(l => l.Contains("file.txt"));
-        Assert.NotNull(fileLineLine);
-        Assert.Contains("...", fileLineLine);
-        Assert.True(fileLineLine.Length < 700);
-        Assert.DoesNotContain(new string('x', 200), fileLineLine);
-
-        // Check RemovedMarker appears at most once per line
-        foreach (var line in numberedLines)
-        {
-            int markerCount = line.Split(ContextSizeChatClient.RemovedMarker, StringSplitOptions.None).Length - 1;
-            Assert.True(markerCount <= 1);
-        }
+        Assert.DoesNotContain('\n', mergedText);
+        Assert.Contains("write_file", mergedText);
+        Assert.True(mergedText.Length < 700);
+        Assert.DoesNotContain(new string('x', 200), mergedText);
 
         // Last six messages of output equal input's last six by Signature
         Assert.True(fitted.Count >= 6);
@@ -98,7 +82,7 @@ public sealed partial class MafContextWindowFitterTests
             .Count(m => m.Role == ChatRole.Assistant &&
                         m.Contents.Count == 1 &&
                         m.Contents[0] is TextContent t &&
-                        t.Text.StartsWith("[earlier tool calls"));
+                        t.Text.StartsWith(CollapsedToolCalls.EarlierCallsSummary, StringComparison.Ordinal));
 
         Assert.Equal(0, mergedCount);
     }
@@ -129,46 +113,38 @@ public sealed partial class MafContextWindowFitterTests
         // Fit with a tight budget to trigger collapse
         IReadOnlyList<ChatMessage> fitted = await fitter.FitAsync(input, null, 20_000, 1.0, CancellationToken.None);
 
-        // Find the merged message (should have header "[earlier tool calls, shortened]")
-        var mergedMessages = MergedMessages(fitted, "[earlier tool calls, shortened]");
+        // Find the merged message
+        var mergedMessages = MergedMessages(fitted, CollapsedToolCalls.EarlierCallsSummary);
 
         // Must have at least one merged message
         Assert.NotEmpty(mergedMessages);
 
         var mergedText = ((TextContent)mergedMessages[0].Contents[0]).Text;
 
-        // Check precondition: if whitespace is NOT flattened, the merged text would contain
-        // the original newlines, carriage returns, and tabs from the tool results.
-        // The result strings are:
-        //   "File written:\nLine 1\r\nLine 2\twith\ttabs"
-        //   "Content:\nMultiple\n\nlines\r\nwith\r\rwhitespace"
-        // These contain 5 embedded \n + 3 embedded \r + 2 embedded \t = 10 embedded whitespace chars
+        // The tool results held newlines, carriage returns and tabs; none of them reaches the summary, which is one line.
+        Assert.DoesNotContain('\n', mergedText);
+        Assert.DoesNotContain('\r', mergedText);
+        Assert.DoesNotContain('\t', mergedText);
+        Assert.Contains("read_file", mergedText);
+    }
 
-        // When split by '\n', without flattening we'd get many more array elements.
-        // With flattening, each tool result becomes one line: "File written: Line 1 Line 2 with tabs" (space-separated).
-        var lines = mergedText.Split('\n');
+    // The summary must not look like something a model can continue as a call written out in its own reply.
+    [Fact]
+    public async Task The_collapsed_note_has_no_call_syntax_and_no_bracketed_header()
+    {
+        var fitter = new MafContextWindowFitter(collapseToolResults: true);
+        List<ChatMessage> input = ContextWindowTestHelper.BuildConversation(35);
+        input.Insert(2, new ChatMessage(ChatRole.Assistant,
+            [new FunctionCallContent("c1", "edit_file", new Dictionary<string, object?> { ["path"] = "a.ts", ["oldText"] = "x" })]));
+        input.Insert(3, new ChatMessage(ChatRole.Tool, [new FunctionResultContent("c1", "Edited")]));
 
-        // First line is the header
-        Assert.Equal("[earlier tool calls, shortened]", lines[0]);
+        IReadOnlyList<ChatMessage> fitted = await fitter.FitAsync(input, null, 20_000, 1.0, CancellationToken.None);
 
-        // Count of numbered lines: each should start with a digit and contain ". "
-        var numberedLines = lines.Skip(1)
-            .Where(l => !string.IsNullOrWhiteSpace(l) && char.IsDigit(l[0]) && l.Contains(". "))
-            .ToList();
-
-        // Must have at least 2 numbered lines for our 2 tool calls
-        Assert.True(numberedLines.Count >= 2,
-            $"Expected at least 2 numbered lines for the tool calls. Got {numberedLines.Count}.");
-
-        // Check that the merged message has NOT been fragmented by embedded newlines.
-        // The plan specifies: "the merged message has NO line other than the header that does not start with its number".
-        // If whitespace was NOT flattened, we'd have many non-numbered lines from the embedded
-        // newlines in the tool results. Every line after the header must start with its number.
-        var nonNumberedLines = lines.Skip(1)
-            .Where(l => !string.IsNullOrWhiteSpace(l) && (!char.IsDigit(l[0]) || !l.Contains(". ")))
-            .ToList();
-
-        // Assert that all non-empty lines start with a number (no fragmentation).
-        Assert.Empty(nonNumberedLines);
+        string note = ((TextContent)Assert.Single(MergedMessages(fitted, CollapsedToolCalls.EarlierCallsSummary)).Contents[0]).Text;
+        Assert.DoesNotContain("[", note);
+        Assert.DoesNotContain("(", note);
+        Assert.DoesNotContain("{", note);
+        Assert.DoesNotContain("->", note);
+        Assert.Contains("edit_file", note);
     }
 }

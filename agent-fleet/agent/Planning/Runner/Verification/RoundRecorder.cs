@@ -16,6 +16,31 @@ internal sealed class RoundRecorder
     }
 
     /// <summary>
+    /// The files the runner removed as test-run leftovers since the step's last classified round. A round that only left such files
+    /// changed nothing the step needs, so they do not count as progress.
+    /// </summary>
+    private static HashSet<string> LeftoversRemovedThisRound(PlanRecord plan, PlanStep step)
+    {
+        var removed = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        foreach (PlanRunEvent runEvent in (plan.Events ?? []).Where(runEvent => runEvent.StepId == step.Id).Reverse())
+        {
+            if (runEvent.Kind == RunEventKind.RoundClassified)
+            {
+                break;
+            }
+
+            if (runEvent.Kind == RunEventKind.LeftoversRemoved)
+            {
+                removed.UnionWith((runEvent.ChangedFiles ?? []).Select(Slash));
+            }
+        }
+
+        return removed;
+    }
+
+    private static string Slash(string path) => path.Replace('\\', '/');
+
+    /// <summary>
     /// Classifies one round's outcome, writes it to the run log and returns it for the repair ladder. A passed round is
     /// not classified as a failure.
     /// </summary>
@@ -23,9 +48,10 @@ internal sealed class RoundRecorder
     {
         var (failureOutput, passed, changedFiles, position) = report;
         var (rung, round, durationSeconds) = position;
-        IReadOnlyList<string> meaningful = StepFileRules.MeaningfulFiles(plan, step, changedFiles);
-        int filesChanged = meaningful.Count;
         PlanRecord current = _store.Get(plan.Id) ?? plan;
+        HashSet<string> removed = LeftoversRemovedThisRound(current, step);
+        IReadOnlyList<string> meaningful = StepFileRules.MeaningfulFiles(plan, step, changedFiles.Where(file => !removed.Contains(Slash(file))));
+        int filesChanged = meaningful.Count;
         FailureRound[] history = [.. (current.Events ?? [])
             .Where(runEvent => runEvent.StepId == step.Id && runEvent.FailureSignatureSize > 0 &&
                 ((runEvent.Kind == RunEventKind.RoundClassified && !string.Equals(runEvent.FailureClass, "Passed", StringComparison.Ordinal)) ||

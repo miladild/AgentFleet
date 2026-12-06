@@ -11,10 +11,9 @@ namespace AgentFleet;
 /// The text a collapsed tool-call group becomes (one short line per call), and the merge of consecutive collapsed
 /// messages into one message, used by the maf-collapse fitting policy.
 /// </summary>
-internal static class CollapsedToolCalls
+internal static partial class CollapsedToolCalls
 {
     private const string EarlierToolCallPrefix = "[earlier tool call] ";
-    private const string EarlierToolCallsHeader = "[earlier tool calls, shortened]";
 
     /// <summary>
     /// Format a collapsed tool call group as a single line with minimal detail.
@@ -51,7 +50,7 @@ internal static class CollapsedToolCalls
     /// <summary>
     /// Merge consecutive collapsed messages into one per run.
     /// A collapsed message is: role Assistant, one TextContent starting with EarlierToolCallPrefix.
-    /// Merges into: EarlierToolCallsHeader + "\n1. line1\n2. line2\n..."
+    /// Merges into one plain sentence that counts the calls by tool name (see <see cref="EarlierCallsSummary"/>).
     /// </summary>
     public static List<ChatMessage> Merge(IEnumerable<ChatMessage> messages)
     {
@@ -160,25 +159,39 @@ internal static class CollapsedToolCalls
         msg.Contents[0] is TextContent textContent &&
         textContent.Text.StartsWith(EarlierToolCallPrefix, StringComparison.Ordinal);
 
+    /// <summary>
+    /// Builds the one message a run of collapsed groups becomes: a plain sentence that counts the calls by tool name. It has no
+    /// call-like syntax and no bracketed header, so a model has nothing to continue as a reply of its own.
+    /// </summary>
     private static ChatMessage CreateMergedMessage(List<ChatMessage> collapsed)
     {
-        var lines = new List<string> { EarlierToolCallsHeader };
-        int lineNum = 1;
-
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var msg in collapsed)
         {
-            var textContent = (TextContent)msg.Contents[0];
-            string originalText = textContent.Text;
+            string text = ((TextContent)msg.Contents[0]).Text;
+            string withoutPrefix = text.StartsWith(EarlierToolCallPrefix, StringComparison.Ordinal)
+                ? text[EarlierToolCallPrefix.Length..]
+                : text;
 
-            string withoutPrefix = originalText.StartsWith(EarlierToolCallPrefix, StringComparison.Ordinal)
-                ? originalText[EarlierToolCallPrefix.Length..]
-                : originalText;
-
-            lines.Add($"{lineNum}. {withoutPrefix}");
-            lineNum++;
+            foreach (string segment in withoutPrefix.Split("; "))
+            {
+                Match name = CallName().Match(segment);
+                if (name.Success)
+                {
+                    counts[name.Groups[1].Value] = counts.GetValueOrDefault(name.Groups[1].Value) + 1;
+                }
+            }
         }
 
-        string mergedText = string.Join("\n", lines);
-        return new ChatMessage(ChatRole.Assistant, mergedText);
+        string list = counts.Count == 0
+            ? "several tools"
+            : string.Join(", ", counts.Select(call => call.Value == 1 ? call.Key : $"{call.Key} x{call.Value}"));
+        return new ChatMessage(ChatRole.Assistant, $"{EarlierCallsSummary}{list}. Their details were left out to save room.");
     }
+
+    /// <summary>The start of the summary sentence that stands in for a run of collapsed tool calls.</summary>
+    internal const string EarlierCallsSummary = "Earlier in this step you already called: ";
+
+    [GeneratedRegex(@"^([A-Za-z_][\w.-]*)\(")]
+    private static partial Regex CallName();
 }

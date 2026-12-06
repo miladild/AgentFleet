@@ -199,20 +199,17 @@ internal sealed partial class StepRunner
             RepairDecision decision = RepairLadder.Decide(_ladder.Rung, _ladder.RoundsInRung, _runner.RoundsAllowed(start.Rewrite),
                 new RoundNoChange(!start.Rewrite && (judged.Outcome.NoChange || tooSlow),
                     tooSlow && !judged.Outcome.NoChange ? "the worker ran out of time on this round" : NoChangeReason(judged.Outcome)), hubRung);
-            // A rewrite rung that only offers files the step may not write cannot get better by being asked again: its rounds are not spent.
+            // A rewrite rung that only offers files the step may not write, keeps giving a file back as it is, or leaves the same failure
+            // round after round cannot get better by being asked again: its rounds are not spent, and the reason is logged and kept for the park.
+            _rewriteEndReason = null;
             if (start.Rewrite && decision.Move == RepairMove.NextRound &&
-                RewriteFileRules.RefusedRounds(Store.StepEventsSinceRetry(_plan.Id, _step.Id)) >= RewriteFileRules.RefusedRoundsToGiveUp)
+                RewriteFileRules.EarlyEndReason(Store.StepEventsSinceRetry(_plan.Id, _step.Id)) is { } endReason)
             {
-                decision = new RepairDecision(RepairMove.GiveUp, _ladder.Rung,
-                    $"{RewriteFileRules.RefusedRoundsToGiveUp} rewrite rounds in a row offered only files this step may not write");
-            }
-
-            // A rewrite rung whose replies keep giving the file back as it is changes nothing either: it is not asked a third time.
-            if (start.Rewrite && decision.Move == RepairMove.NextRound &&
-                RewriteFileRules.UnchangedRounds(Store.StepEventsSinceRetry(_plan.Id, _step.Id)) >= RewriteFileRules.UnchangedRoundsToGiveUp)
-            {
-                decision = new RepairDecision(RepairMove.GiveUp, _ladder.Rung,
-                    $"{RewriteFileRules.UnchangedRoundsToGiveUp} rewrite rounds in a row gave the file back unchanged");
+                decision = new RepairDecision(RepairMove.GiveUp, _ladder.Rung, endReason);
+                _rewriteEndReason = endReason;
+                Store.AddEvent(_plan.Id,
+                    RunEvents.ForStep(_step.Id, start.Attempt, start.Tier, RunEventKind.RewriteEndedEarly, $"The whole-file rewrite stage ended early: {endReason}.")
+                        with { Rung = _ladder.Rung, Round = start.Round });
             }
 
             if (decision.Move != RepairMove.NextRound)

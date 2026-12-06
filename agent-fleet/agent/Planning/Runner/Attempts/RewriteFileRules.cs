@@ -72,7 +72,7 @@ internal static partial class RewriteFileRules
     /// <summary>The one sentence of the next request after a reply that changed nothing.</summary>
     internal const string UnchangedNote = "Your last reply gave the file back exactly as it is and changed nothing; a change is needed to make the check pass.";
 
-    /// <summary>Rewrite rounds in a row whose reply gave back only files exactly as the step already holds them.</summary>
+    /// <summary>Rewrite rounds whose reply gave back only files exactly as the step already holds them, after which the stage ends (see <see cref="UnchangedWindow"/>).</summary>
     internal const int UnchangedRoundsToGiveUp = 2;
 
     /// <summary>The note after a file name that the step does not list and so was not written.</summary>
@@ -124,6 +124,77 @@ internal static partial class RewriteFileRules
         }
 
         return count;
+    }
+
+    /// <summary>How many of the latest rewrite rounds of an attempt are looked at for rounds that gave a file back unchanged.</summary>
+    internal const int UnchangedWindow = 4;
+
+    /// <summary>
+    /// How many of the latest <see cref="UnchangedWindow"/> rewrite rounds of the current attempt gave the file back unchanged. Unlike
+    /// <see cref="UnchangedRounds"/> the rounds need not follow each other: a model that alternates between a changed and an unchanged
+    /// reply is counted too.
+    /// </summary>
+    internal static int UnchangedInWindow(IReadOnlyList<PlanRunEvent> events)
+    {
+        PlanRunEvent[] rewrites = [.. events.Where(runEvent => runEvent.Kind == ModelAttemptRunner.FileRewriteEvent)];
+        if (rewrites.Length == 0)
+        {
+            return 0;
+        }
+
+        return rewrites.Where(runEvent => runEvent.Attempt == rewrites[^1].Attempt).TakeLast(UnchangedWindow)
+            .Count(runEvent => IsUnchangedReply(runEvent.Detail ?? string.Empty));
+    }
+
+    private static bool IsUnchangedReply(string text) =>
+        text.StartsWith(NothingWrittenText, StringComparison.Ordinal) && text.Contains(UnchangedMarker, StringComparison.Ordinal) &&
+        !text.Contains(NotAStepFileText, StringComparison.Ordinal);
+
+    /// <summary>Rewrite rounds in a row that leave the check failing with the same failure, after which the stage ends.</summary>
+    internal const int SameFailureRoundsToGiveUp = 2;
+
+    /// <summary>
+    /// True when the last two rewrite rounds of the current attempt each offered a file of the step and the check failed the same way after both
+    /// (the same failure signature the ladder uses). A reply that held no file at all never counts: it is asked again.
+    /// </summary>
+    internal static bool SameFailureTwice(IReadOnlyList<PlanRunEvent> events)
+    {
+        PlanRunEvent[] rewrites = [.. events.Where(runEvent => runEvent.Kind == ModelAttemptRunner.FileRewriteEvent).TakeLast(SameFailureRoundsToGiveUp)];
+        if (rewrites.Length < SameFailureRoundsToGiveUp || rewrites.Any(runEvent => runEvent.Attempt != rewrites[^1].Attempt || OfferedNoFile(runEvent.Detail ?? string.Empty)))
+        {
+            return false;
+        }
+
+        PlanRunEvent[] rounds = [.. events.Where(RepairLadder.IsVerdictRound).TakeLast(SameFailureRoundsToGiveUp)];
+        return rounds.Length == SameFailureRoundsToGiveUp && rounds.All(round => round.Rung == RepairLadder.FreshRung) &&
+            !string.IsNullOrWhiteSpace(rounds[0].FailureSignature) &&
+            string.Equals(rounds[0].FailureSignature, rounds[1].FailureSignature, StringComparison.Ordinal);
+    }
+
+    // A reply with no file at all, or one whose files the step does not list, is not a try at the step's files.
+    private static bool OfferedNoFile(string text) =>
+        text.StartsWith(NothingWrittenText, StringComparison.Ordinal) &&
+        (!text.Contains(" Not written:", StringComparison.Ordinal) || text.Contains(NotAStepFileText, StringComparison.Ordinal));
+
+    /// <summary>
+    /// Why the rewrite rung should end now, in plain words, or null when it should be asked again: files the step does not list in
+    /// two rounds in a row, a file given back unchanged in two of the last four rounds, or the same failure after two rounds in a row.
+    /// </summary>
+    internal static string? EarlyEndReason(IReadOnlyList<PlanRunEvent> events)
+    {
+        if (RefusedRounds(events) >= RefusedRoundsToGiveUp)
+        {
+            return $"it offered only files this step may not write in {RefusedRoundsToGiveUp} rounds in a row";
+        }
+
+        if (UnchangedInWindow(events) >= UnchangedRoundsToGiveUp)
+        {
+            return $"it gave a file back unchanged in {UnchangedRoundsToGiveUp} of its last {UnchangedWindow} rounds";
+        }
+
+        return SameFailureTwice(events)
+            ? $"{SameFailureRoundsToGiveUp} rounds in a row left the check failing with the same failure"
+            : null;
     }
 
     /// <summary>True when two file texts are the same after line endings are unified and trailing whitespace is dropped.</summary>

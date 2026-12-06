@@ -40,7 +40,7 @@ internal sealed record HarnessOptions(
     int StuckUnchargedRoundsPerAttempt = 3,
     bool EnablePrepareDependencies = true,
     bool EnableFileRewrite = true,
-    int RewriteRounds = 10)
+    int RewriteRounds = 6)
 {
     private const string Prefix = "FLEET_HARNESS_";
 

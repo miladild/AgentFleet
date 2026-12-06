@@ -4,7 +4,8 @@ namespace AgentFleet;
 
 /// <summary>
 /// The failure a ruling was made for, as one short line: the first error a failing check printed (its class and message) with
-/// the numbers blanked, so a changed count or timing is the same failure and a different error is not. A ruling note describes
+/// the numbers blanked, so a changed count or timing is the same failure and a different error is not. The position of the failing
+/// assertion (file and line) is kept after the message, because the same message at another assertion is another failure. A ruling note describes
 /// that failure. Measured: a note that said the code must change went on leading every message for 13 rounds after the check had
 /// moved from a failed comparison to a TypeError at an earlier line of the test, so it described something no longer there.
 /// </summary>
@@ -66,10 +67,48 @@ internal static partial class RulingFailure
 
             string line = Whitespace().Replace($"{start.Groups["name"].Value}{start.Groups["code"].Value}: {message}", " ");
             line = Number().Replace(line, "#");
-            return line.Length > MaxCharacters ? line[..MaxCharacters] : line;
+            string position = PositionAfter(lines, index) is { } found ? PositionSeparator + found : string.Empty;
+            int room = Math.Max(1, MaxCharacters - position.Length);
+            return (line.Length > room ? line[..room] : line) + position;
         }
 
         return null;
+    }
+
+    /// <summary>Written between the message and the position of the failing assertion in a failure line.</summary>
+    internal const string PositionSeparator = " @ ";
+
+    [GeneratedRegex(@"(?<file>[\w./\\@-]+\.[A-Za-z]{1,5}):(?:line\s+)?(?<line>\d+)", RegexOptions.CultureInvariant)]
+    private static partial Regex Position();
+
+    // The first file:line the failure text gives from the error line on (the assertion in the test, ahead of runner internals),
+    // with its line number kept, since a different line is a different assertion. Positions inside dependencies are skipped.
+    private static string? PositionAfter(string[] lines, int errorLine)
+    {
+        const int Window = 30;
+        for (int index = errorLine; index < lines.Length && index <= errorLine + Window; index++)
+        {
+            foreach (Match match in Position().Matches(lines[index]))
+            {
+                string file = match.Groups["file"].Value.Replace('\\', '/');
+                if (file.Contains("node_modules/", StringComparison.Ordinal) || file.StartsWith("node:", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                string tail = file.Length > 60 ? file[^60..] : file;
+                return $"{tail}:{match.Groups["line"].Value}";
+            }
+        }
+
+        return null;
+    }
+
+    // A failure line written before positions were kept ends after the message; compare it without the position of the current one.
+    private static string WithoutPosition(string line)
+    {
+        int at = line.LastIndexOf(PositionSeparator, StringComparison.Ordinal);
+        return at < 0 ? line : line[..at];
     }
 
     /// <summary>
@@ -83,6 +122,12 @@ internal static partial class RulingFailure
             return true;
         }
 
-        return Line(checkOutput) is not { } now || string.Equals(now, storedLine, StringComparison.Ordinal);
+        if (Line(checkOutput) is not { } now)
+        {
+            return true;
+        }
+
+        bool storedHasPosition = storedLine.Contains(PositionSeparator, StringComparison.Ordinal);
+        return string.Equals(storedHasPosition ? now : WithoutPosition(now), storedLine, StringComparison.Ordinal);
     }
 }

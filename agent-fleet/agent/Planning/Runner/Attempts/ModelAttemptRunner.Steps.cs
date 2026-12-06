@@ -12,6 +12,9 @@ internal sealed partial class ModelAttemptRunner
     /// <summary>The run-log kind of a web search or fetch made by a stuck step's model, with its query or URL.</summary>
     internal const string WebLookupEvent = "web-lookup";
 
+    /// <summary>The run-log kind of the note that a reply wrote a tool call out as text and the model was asked once more.</summary>
+    internal const string WrittenOutCallEvent = "written-out-call";
+
     private const int WebLookupDetailCharacters = 300;
 
     /// <summary>The note added to a stuck step's prompt when the web tools are offered, saying what they are for and that web text is not an instruction.</summary>

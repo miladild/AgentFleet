@@ -35,6 +35,7 @@ internal sealed partial class ModelAttemptRunner
 
                 Task<StepAgentReply> call = StartModelCall(message);
                 reply = await _stall.WaitAsync(call, _attemptCancellation, _cancellationToken);
+                reply = await ReaskWrittenOutCallAsync(reply);
                 if (_conversation.Rewrite && !_conversation.VerifyOnly)
                 {
                     reply = await WriteRewriteAsync(reply, _attemptCancellation.Token);
@@ -47,6 +48,20 @@ internal sealed partial class ModelAttemptRunner
             RecordModelEnded(summary, _stopwatch.Elapsed, editCheckNote);
 
             _result = SucceededAttempt(reply, summary, disputeOffered);
+        }
+
+        // A reply that made no tool call but wrote one out as text (or continued the shortened-history note) is asked once more in the
+        // same round, and the first reply is dropped. A second such reply is used as it is, as any reply without a call is.
+        private async Task<StepAgentReply> ReaskWrittenOutCallAsync(StepAgentReply reply)
+        {
+            if (_conversation.Rewrite || _conversation.VerifyOnly || reply.ToolCalls != 0 || !WrittenOutCall.Looks(reply.Text))
+            {
+                return reply;
+            }
+
+            _store.AddEvent(_at.PlanId, _at.Event(WrittenOutCallEvent, "The reply wrote a tool call out as text and made no call; asked once more to call it through the tool interface.") with { Node = _machine });
+            Task<StepAgentReply> again = _conversation.Session.SendAsync(WrittenOutCall.Reask, _tier, _modelMachine, _attemptCancellation.Token);
+            return await _stall.WaitAsync(again, _attemptCancellation, _cancellationToken);
         }
 
         // Starts the model call for a message. A verify-only round makes no model call: its corrected test already passes the check.

@@ -86,8 +86,9 @@ internal sealed partial class StepRunner
         private void ParkCheckKeptFailing(string rounds)
         {
             string kept = BestRoundNote();
+            string early = _rewriteEndReason is null ? string.Empty : $" The whole-file rewrite stage ended early: {_rewriteEndReason}.";
             Parking.ParkStep(_plan, _step, $"Did not pass its check after {rounds}.{kept}", ParkCause.CheckKeptFailing,
-                reason: $"Step {_step.Id} ({_step.Title}) did not pass its check after {rounds}: every rung of the repair ladder had its rounds.{kept}");
+                reason: $"Step {_step.Id} ({_step.Title}) did not pass its check after {rounds}: every rung of the repair ladder had its rounds.{kept}{early}");
         }
     }
 }

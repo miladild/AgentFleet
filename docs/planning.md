@@ -124,9 +124,11 @@ steps, and checks each step with a real command instead of trusting itself.
        the earlier rounds tried and is told to find the root cause first. When the answering machine's window is 32768 tokens
        or less and the step's files fit in it, this rung asks for the files whole instead, without tools: each round sends the
        step's text, its files, the project files they import (to read only), what the check printed and what the earlier
-       rounds led to, and writes the files of the reply that the step lists. It may take up to ten rounds
-       (`FLEET_HARNESS_REWRITE_ROUNDS`), and an answer that held no whole file at all does not end it. It ends early after two rounds in a row whose files were all ones the step does not list, and after two rounds in a row that gave a
-       file back exactly as the step already holds it. The request starts the answer for the model (`FILE: `), so it goes on with the files instead
+       rounds led to, and writes the files of the reply that the step lists. It may take up to six rounds
+       (`FLEET_HARNESS_REWRITE_ROUNDS`), and an answer that held no whole file at all does not end it. It ends early after two rounds in a row whose files were all ones the step does not list, after two of its last four
+       rounds gave a file back exactly as the step already holds it (they need not follow each other), and after two rounds in a row
+       that left the check failing with the same failure. The run log then says why in a `rewrite-ended-early` event, and the park
+       text repeats it. The request starts the answer for the model (`FILE: `), so it goes on with the files instead
        of an explanation, and after three rounds that rewrote only one of the step's files without getting closer it is told
        to look at the others. `FLEET_HARNESS_ENABLE_FILE_REWRITE=false` keeps the fresh conversation.
 

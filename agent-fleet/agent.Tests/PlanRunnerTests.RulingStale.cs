@@ -146,9 +146,9 @@ public sealed partial class PlanRunnerTests
     }
 
     [Theory]
-    [InlineData(ComparisonFailure, ComparisonLine)]
-    [InlineData(ComparisonFailureOtherNumbers, ComparisonLine)]
-    [InlineData(TypeErrorFailure, "TypeError: Cannot read properties of undefined (reading 'price')")]
+    [InlineData(ComparisonFailure, ComparisonLine + " @ test/limit.test.ts:48")]
+    [InlineData(ComparisonFailureOtherNumbers, ComparisonLine + " @ test/limit.test.ts:52")]
+    [InlineData(TypeErrorFailure, "TypeError: Cannot read properties of undefined (reading 'price') @ test/limit.test.ts:43")]
     [InlineData("Exit code: 1\n\u001b[31m✖ rejects zero (3ms)\u001b[39m\n\u001b[31mRangeError: Invalid count value: -1\u001b[39m", "RangeError: Invalid count value: -#")]
     [InlineData("Exit code: 1\n✖ rejects TypeError: bad input (3ms)\nTests: 1 failed", null)]
     [InlineData("Exit code: 1\nThe check timed out after 120 seconds.", null)]
@@ -176,6 +176,8 @@ public sealed partial class PlanRunnerTests
     [InlineData(ComparisonLine, null, true)]
     [InlineData(ComparisonLine, "no error line here", true)]
     [InlineData(ComparisonLine, ComparisonFailureOtherNumbers, true)]
+    [InlineData(ComparisonLine + " @ test/limit.test.ts:48", ComparisonFailure, true)]
+    [InlineData(ComparisonLine + " @ test/limit.test.ts:48", ComparisonFailureOtherNumbers, false)]
     [InlineData(ComparisonLine, TypeErrorFailure, false)]
     public void A_ruling_still_applies_when_it_has_no_line_or_the_check_has_none_or_they_are_equal(string? stored, string? output, bool applies)
     {
@@ -254,7 +256,7 @@ public sealed partial class PlanRunnerTests
                 .RunPlanAsync(setup.Plan.Id, default).WaitAsync(DisputeTimeLimit);
 
             PlanRunEvent ruling = Assert.Single(Store.Get(setup.Plan.Id)!.Events!, e => e.Kind == RunEventKind.TestRuling && e.FailureClass == "CodeWrong");
-            Assert.Contains(TestRulingCoordinator.RulingFailureMarker + ComparisonLine + TestRulingCoordinator.RulingNoteMarker, ruling.Detail, StringComparison.Ordinal);
+            Assert.Contains(TestRulingCoordinator.RulingFailureMarker + ComparisonLine + " @ test/limit.test.ts:48" + TestRulingCoordinator.RulingNoteMarker, ruling.Detail, StringComparison.Ordinal);
         });
     }
 }
