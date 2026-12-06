@@ -188,6 +188,11 @@ steps, and checks each step with a real command instead of trusting itself.
      runner gives the step a fresh repair ladder starting from the project as the best round left it, and tells the model what
      went wrong. Each plan has a default budget of 2 automatic retries per step (settable 0 to 5 when approving); the run log
      shows each one as a "step retried" line with the count. Nobody is notified while retries remain and the step is not stopped.
+     A step that is still getting better is given more: when a pass ends with fewer failing tests at its best round than the
+     pass before it (the "signature size" of the round lines in the run log, for example 5 then 3), it earns one extra
+     automatic retry beyond the budget, at most 2 extra per step, and the "step retried" line says so ("Trying it again: the
+     failing checks went down from 5 to 3"). A flat or rising count, a pass in which a check hung or was killed, a plan whose
+     budget is 0 and every cause other than a check that keeps failing get no extra retry.
      Once the budget is used, the step is parked as before and you are notified once. A retry you press manually starts the
      step's budget again. Steps with environment problems (a missing runtime), broken checks, or unknown failures are not
      retried automatically, and nothing is retried after the run deadline. Approving a blocked plan again, as before, tries

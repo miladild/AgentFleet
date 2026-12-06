@@ -77,16 +77,43 @@ internal sealed partial class StepParking
         PlanRecord latest = _store.Get(plan.Id) ?? plan;
         int budget = PlanAutoRetry.For(latest, step);
         int used = AutomaticRetriesUsed(latest, step.Id);
-        if (used >= budget || (latest.RunDeadlineUtc is { } deadline && _clock.UtcNow() >= deadline))
+        if (latest.RunDeadlineUtc is { } deadline && _clock.UtcNow() >= deadline)
         {
             return false;
         }
 
-        string detail = $"{reason} Trying it again automatically (retry {used + 1} of {budget}) with a fresh repair ladder, from the project as the best round left it.";
+        string detail;
+        if (used < budget)
+        {
+            detail = $"{reason} Trying it again automatically (retry {used + 1} of {budget}) with a fresh repair ladder, from the project as the best round left it.";
+        }
+        else if (ProgressExtra(latest, step, cause, budget, used) is { } progress)
+        {
+            detail = $"{reason} Trying it again: the failing checks went down from {progress.From} to {progress.To}, so this step is getting better " +
+                     $"(extra retry {used - budget + 1} of at most {PlanAutoRetry.MaxProgressRetries} beyond the {budget} usual) with a fresh repair ladder, from the project as the best round left it.";
+        }
+        else
+        {
+            return false;
+        }
+
         _store.RetryStepAutomatically(plan.Id, step.Id, detail);
         _logger.LogWarning("Plan {PlanId} step {StepId} ({Title}) is retried automatically ({Used} of {Budget}): {Cause}.",
             plan.Id, step.Id, step.Title, used + 1, budget, cause.Text);
         return true;
+    }
+
+    // An extra retry beyond the budget: only for a check that keeps failing (never a hang or a killed check), only when the plan
+    // allows automatic retries at all, and only while the best round of each pass has fewer failing checks than the pass before.
+    private static (int From, int To)? ProgressExtra(PlanRecord plan, PlanStep step, ParkCause cause, int budget, int used)
+    {
+        if (budget <= 0 || used - budget >= PlanAutoRetry.MaxProgressRetries ||
+            (cause.Text != ParkCause.CheckKeptFailing.Text && cause.Text != ParkCause.TestSuspect.Text))
+        {
+            return null;
+        }
+
+        return ProgressRetry.Converging(plan, step.Id);
     }
 
     // The automatic retries a step has had since the user last gave it a fresh start (their own retry, or approving the plan again).
