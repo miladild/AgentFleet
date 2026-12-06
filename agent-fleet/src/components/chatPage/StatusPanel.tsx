@@ -5,22 +5,21 @@ import { usePolling } from "@/components/shared/usePolling";
 import { SessionPanel } from "@/components/chatPage/SessionPanel";
 import { SetupBanner } from "@/components/setup/SetupBanner";
 import { formatTime } from "@/components/shared/textFormat";
+import { machineDotClass } from "@/components/config/machineCardModel";
+import { statusTone, TURNED_OFF_HINT } from "@/components/shared/visionPresentation";
 import type { FleetMode } from "./FleetToggles";
 import type { LiveNode } from "@/wire/live";
 
 type FleetStatus = {
   mode: FleetMode;
   planMode: boolean;
-  nodes: Pick<LiveNode, "name" | "model" | "ready" | "reachable" | "listsModels" | "answers">[];
+  nodes: Pick<LiveNode, "name" | "model" | "ready" | "reachable" | "listsModels" | "answers" | "reason">[];
   recentActivity: { timestampUtc: string; node: string; reason: string }[];
 };
 
-function StatusDot({ ready }: { ready: boolean }) {
-  return (
-    <span
-      className={`inline-block w-2 h-2 rounded-full ${ready ? "bg-emerald-500" : "bg-red-500"}`}
-    />
-  );
+function StatusDot({ node }: { node: FleetStatus["nodes"][number] }) {
+  // A machine switched off by its setting is neutral grey, not red: nothing is broken.
+  return <span className={`inline-block w-2 h-2 rounded-full ${machineDotClass(statusTone(node))}`} />;
 }
 
 /** The start panel: the setup banner, project folder and sessions, then the node status and recent activity, polled every 4 seconds. */
@@ -59,10 +58,10 @@ export function StatusPanel() {
               <div
                 key={node.name}
                 className="flex items-center justify-between bg-neutral-900 border border-neutral-800 rounded-md px-3 py-2 text-sm"
-                title={node.ready ? "Ready to answer" : node.listsModels ? "Model listed, but not answering" : node.reachable ? "Reachable, but model not listed" : "Not reachable"}
+                title={node.reason === "turned_off" ? TURNED_OFF_HINT : node.ready ? "Ready to answer" : node.listsModels ? "Model listed, but not answering" : node.reachable ? "Reachable, but model not listed" : "Not reachable"}
               >
                 <span className="flex items-center gap-2">
-                  <StatusDot ready={node.ready} />
+                  <StatusDot node={node} />
                   <span className="font-medium capitalize">{node.name}</span>
                 </span>
                 <span className="text-neutral-500">{node.model}</span>
