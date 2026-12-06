@@ -60,7 +60,8 @@ internal static class ContextSections
 
         HandoffEnvelope h = handoff.Envelope;
         var text = new StringBuilder();
-        text.AppendLine($"Handoff from {h.FromAgent ?? "the previous step"} ({h.CreatedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm}):");
+        // No time of day here: this text leads the prompt and is meant to stay identical between calls.
+        text.AppendLine($"Handoff from {h.FromAgent ?? "the previous step"}:");
         AppendLine(text, "Goal", h.Goal);
         // Pinned facts are printed above; the handoff repeats them so it stands on its own, and only the rest is new here.
         var pinnedTexts = pinned.Select(e => ContextText.Clip(ContextText.String(e.Payload, "text"), 300)).ToHashSet(StringComparer.Ordinal);

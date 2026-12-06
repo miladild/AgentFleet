@@ -199,6 +199,16 @@ internal sealed record ContextAssemblyPreview(
     bool WasTruncated);
 
 /// <summary>
+/// The assembled context in two parts. The stable part (rules, pinned decisions, handoff, summary) only changes when someone records
+/// something, so it can lead the prompt and be reused by the model server. The tail part (files checked against the disk, recent
+/// checks and errors) can differ on every call, so it goes at the very end of the prompt.
+/// </summary>
+/// <param name="Whole">Both parts as one preview: the stable text, a blank line, the tail text, and every id used.</param>
+/// <param name="Stable">The part that leads the prompt. Empty when the record holds nothing.</param>
+/// <param name="Tail">The part that ends the prompt. Empty when there is nothing volatile to say.</param>
+internal sealed record ContextAssemblyParts(ContextAssemblyPreview Whole, string Stable, string Tail);
+
+/// <summary>
 /// The result of checking a recorded file against the disk: whether it exists, whether its hash matches the recorded
 /// one, and both hashes.
 /// </summary>

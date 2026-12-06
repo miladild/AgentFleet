@@ -52,6 +52,9 @@ internal static partial class RepairLadder
         folder.Equals("tmp", StringComparison.OrdinalIgnoreCase) || folder.Equals("temp", StringComparison.OrdinalIgnoreCase) ||
         folder.StartsWith(".tmp", StringComparison.OrdinalIgnoreCase) || folder.StartsWith(".temp", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Whether a file lives under a scratch folder (a tmp or temp folder, or one starting with .tmp or .temp) at any depth.</summary>
+    public static bool IsInScratchFolder(string path) => PathParts(path)[..^1].Any(IsScratchFolderName);
+
     /// <summary>A changed file that is not progress on the step: an incidental file or what a test run left behind.</summary>
     public static bool IsNotProgress(string path) => IsIncidentalFile(path) || IsTestRunLeftover(path);
 

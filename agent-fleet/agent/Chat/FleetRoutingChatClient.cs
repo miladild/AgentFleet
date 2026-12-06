@@ -191,9 +191,10 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
         (IReadOnlyList<ChatMessage> sendMessages, ChatOptions? sendOptions) = FleetPlanModeInjection.ApplyPlanMode(request.Messages, strippedOptions, request.Gate, planModeEnvironment);
         sendOptions = ForRole(runnerRole, sendOptions, RunnerCallContext.IsRunnerCall(options));
         RecordRoute(target, request.Gate, request.Tier, routeReason);
-        string? injection = ContextBlock(target.Node);
-        sendMessages = StartAnswer(runnerRole, ContextInjection.Apply(sendMessages, injection));
-        carried = carried is null || stepRound is null ? carried : carried with { Round = stepRound, Injection = injection };
+        ContextInjectionParts context = ContextBlock(target.Node);
+        // The stable part leads the prompt and stays the same between calls; what changes per call goes after the conversation.
+        sendMessages = StartAnswer(runnerRole, ContextInjection.ApplyTail(ContextInjection.Apply(sendMessages, context.Stable), context.Tail));
+        carried = carried is null || stepRound is null ? carried : carried with { Round = stepRound, Injection = context.Stable };
         return new RoutedStream(target.Node.Name, stepRound, carried, sendMessages, sendOptions);
     }
 
@@ -207,11 +208,12 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
         IReadOnlyList<ChatMessage> SendMessages,
         ChatOptions? SendOptions);
 
-    // The block of context (style, decisions, handoff, artifacts) a request to this node carries as a system message.
-    private string? ContextBlock(FleetNodeDefinition node)
+    // The context a request to this node carries as system messages: the stable block (style, decisions, handoff) for the
+    // front and the volatile tail (artifact checks, recent checks and errors) for the end.
+    private ContextInjectionParts ContextBlock(FleetNodeDefinition node)
     {
         string? style = AgentStylePrompt.Build(node);
-        return _journal?.BuildInjection(node.Name, style) ?? style;
+        return _journal is null ? new ContextInjectionParts(style, null) : _journal.BuildInjectionParts(node.Name, style);
     }
 
     private static void RecordTiming(StepToolActivity? stepRound, OllamaCallTiming? timing)

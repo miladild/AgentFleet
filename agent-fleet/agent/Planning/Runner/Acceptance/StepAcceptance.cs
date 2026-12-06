@@ -41,6 +41,11 @@ internal sealed partial class StepAcceptance
     {
         var accepted = new AcceptedRound(round.Site.Plan, round.Site.Step, round.Site.Model, round.Scope, round.IsFinalValidation, changedFiles);
         (result, bool chargedSendBack) = await ApplyUntouchedRuleAsync(accepted, result, cancellationToken);
+        if (result.Done)
+        {
+            RemoveScratchFiles(accepted);
+        }
+
         result = ApplyUnlistedRule(accepted, result);
 
         // A passing step whose whole-project check failed gets one round too, once per attempt (see StepAcceptance.FinalCheck).

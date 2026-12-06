@@ -180,6 +180,51 @@ public sealed class TestRunLeftoversTests : IDisposable
         Assert.True(Directory.Exists(Full("keep")));
     }
 
+    [Theory]
+    [InlineData(".tmp-alerts-tests/alerts-one.json")]
+    [InlineData("tmp/x.txt")]
+    [InlineData("src/temp/deep/x.txt")]
+    [InlineData("debug.json")]
+    [InlineData("debug.js")]
+    [InlineData("test3.json")]
+    [InlineData("scratch12.txt")]
+    [InlineData("src/debug2.ts")]
+    public void Scratch_files_are_picked_out_of_the_new_unlisted_files(string file)
+    {
+        Assert.Equal([file], TestRunLeftovers.ScratchFiles(_root, [file]));
+    }
+
+    [Theory]
+    [InlineData("src/helper.ts")]
+    [InlineData("test.json")]
+    [InlineData("tests/a.test.ts")]
+    [InlineData("scratch.js")]
+    [InlineData("debugger.ts")]
+    [InlineData("tmpl/a.txt")]
+    [InlineData("node_modules/tmp/x.js")]
+    [InlineData(".git/tmp/x")]
+    [InlineData("../outside/tmp/x.txt")]
+    [InlineData("tmp/../../x.txt")]
+    [InlineData("/etc/tmp/x.txt")]
+    public void Other_new_files_and_paths_outside_the_project_are_not_scratch(string file)
+    {
+        Assert.Empty(TestRunLeftovers.ScratchFiles(_root, [file]));
+    }
+
+    [Fact]
+    public void Scratch_removal_empties_the_folder_but_keeps_a_file_that_was_there_before()
+    {
+        Write(".tmp-x/new.json");
+        Write(".tmp-y/old.json");
+        Write(".tmp-y/new.json");
+
+        IReadOnlyList<string> removed = TestRunLeftovers.Remove(_root, TestRunLeftovers.ScratchFiles(_root, [".tmp-x/new.json", ".tmp-y/new.json"]), [".tmp-y/old.json"]);
+
+        Assert.Equal(2, removed.Count);
+        Assert.False(Directory.Exists(Full(".tmp-x")));
+        Assert.True(File.Exists(Full(".tmp-y/old.json")));
+    }
+
     [Fact]
     public void A_file_already_gone_is_skipped_without_an_error_and_a_folder_with_contents_is_never_removed()
     {

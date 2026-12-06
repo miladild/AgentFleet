@@ -177,30 +177,44 @@ internal sealed class FleetContextJournal
     /// </summary>
     public string? BuildInjection(string? node, string? stylePrompt = null)
     {
+        ContextInjectionParts parts = BuildInjectionParts(node, stylePrompt);
+        string? whole = parts.Tail is null ? parts.Stable : AppendBlock(parts.Stable ?? string.Empty, parts.Tail);
+        return string.IsNullOrWhiteSpace(whole) ? null : whole;
+    }
+
+    /// <summary>
+    /// The same context as <see cref="BuildInjection"/>, in two parts for one model call: the stable part that leads the prompt
+    /// (rules, decisions, handoff, summary, the machine's style text) and the tail that ends it (files checked against the disk,
+    /// recent checks and errors). Both parts are null when there is nothing to send. What was handed over is recorded once per change.
+    /// </summary>
+    public ContextInjectionParts BuildInjectionParts(string? node, string? stylePrompt = null)
+    {
         FleetRequestIdentity? identity = Current;
         if (identity is null)
         {
-            return stylePrompt;
+            return new ContextInjectionParts(stylePrompt, null);
         }
 
         try
         {
-            ContextAssemblyPreview preview = ContextAssembler.Assemble(
+            ContextAssemblyParts parts = ContextAssembler.AssembleSplit(
                 Store, new ContextAssemblyRequest(identity.ContextId, identity.TaskId, MaxCharacters: MaxInjectedCharacters, IncludeTranscript: identity.Joined));
-            preview = preview with { Text = AppendBlock(preview.Text, ClientContextItem.Describe(identity.ClientContext)) };
-            preview = preview with { Text = AppendBlock(preview.Text, stylePrompt) };
-            if (string.IsNullOrWhiteSpace(preview.Text))
+            string stable = AppendBlock(parts.Stable, ClientContextItem.Describe(identity.ClientContext));
+            stable = AppendBlock(stable, stylePrompt);
+            if (string.IsNullOrWhiteSpace(stable) && string.IsNullOrWhiteSpace(parts.Tail))
             {
-                return null;
+                return new ContextInjectionParts(null, null);
             }
 
-            RecordDeliveryIfChanged(identity, node, preview);
-            return preview.Text;
+            RecordDeliveryIfChanged(identity, node, parts.Whole with { Text = AppendBlock(stable, parts.Tail) });
+            return new ContextInjectionParts(
+                string.IsNullOrWhiteSpace(stable) ? null : stable,
+                string.IsNullOrWhiteSpace(parts.Tail) ? null : parts.Tail);
         }
         catch (Exception exception)
         {
             _logger.LogWarning(exception, "Could not assemble the durable context for {ContextId}.", identity.ContextId);
-            return FallbackInjection(node, stylePrompt, exception.Message);
+            return new ContextInjectionParts(FallbackInjection(node, stylePrompt, exception.Message), null);
         }
     }
 
@@ -265,9 +279,33 @@ internal sealed class FleetContextJournal
     }
 }
 
+/// <summary>
+/// The context for one model call in two parts. The stable part goes first, after the leading system messages, and stays identical
+/// between the calls of a tool loop. The tail goes last, after the conversation, because it can change on every call.
+/// </summary>
+/// <param name="Stable">The text that leads the prompt, or null.</param>
+/// <param name="Tail">The text that ends the prompt, or null.</param>
+internal readonly record struct ContextInjectionParts(string? Stable, string? Tail);
+
 /// <summary>Puts the assembled context in front of a model call, after the leading system messages.</summary>
 internal static class ContextInjection
 {
+    /// <summary>Returns the messages with the tail note added as a last user-role note (some model templates reject a system message that is not first); unchanged when there is no tail.</summary>
+    public static IReadOnlyList<Microsoft.Extensions.AI.ChatMessage> ApplyTail(
+        IReadOnlyList<Microsoft.Extensions.AI.ChatMessage> messages,
+        string? tail)
+    {
+        if (string.IsNullOrWhiteSpace(tail))
+        {
+            return messages;
+        }
+
+        var result = new List<Microsoft.Extensions.AI.ChatMessage>(messages.Count + 1);
+        result.AddRange(messages);
+        result.Add(new Microsoft.Extensions.AI.ChatMessage(Microsoft.Extensions.AI.ChatRole.User, tail));
+        return result;
+    }
+
     /// <summary>Returns the messages with the injected context inserted after the leading system messages; unchanged when there is no context.</summary>
     public static IReadOnlyList<Microsoft.Extensions.AI.ChatMessage> Apply(
         IReadOnlyList<Microsoft.Extensions.AI.ChatMessage> messages,

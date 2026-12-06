@@ -99,6 +99,37 @@ internal sealed partial class StepAcceptance
             $"A test run created files the plan does not name, and the runner removed them: {UnlistedNames(removal.Removed)}.", removal.Removed);
     }
 
+    /// <summary>
+    /// Removes, from a step that passed, the new files the plan does not name that are certainly scratch (see TestRunLeftovers.ScratchFiles),
+    /// and the folders that leaves empty. Files that existed when the step started are never touched. What remains unlisted is reported
+    /// by the unlisted-files rule as before.
+    /// </summary>
+    private void RemoveScratchFiles(AcceptedRound round)
+    {
+        PlanRecord plan = round.Plan;
+        PlanStep step = round.Step;
+        if (_options.IsTestFirstTestsStep(step) || string.IsNullOrWhiteSpace(plan.WorkingDirectory))
+        {
+            return;
+        }
+
+        IReadOnlyList<string> scratch = TestRunLeftovers.ScratchFiles(plan.WorkingDirectory, _baselines.StrayFiles(plan, step, int.MaxValue));
+        if (scratch.Count == 0)
+        {
+            return;
+        }
+
+        IReadOnlyList<string> removed = TestRunLeftovers.Remove(plan.WorkingDirectory, scratch, []);
+        if (removed.Count == 0)
+        {
+            return;
+        }
+
+        _leftoversRemoved.AddOrUpdate($"{plan.Id}:{step.Id}", removed, (_, earlier) => [.. earlier, .. removed]);
+        _events.Record(round.At, RunEventKind.LeftoversRemoved,
+            $"A test run created files the plan does not name, and the runner removed them: {UnlistedNames(removed)}.", removed);
+    }
+
     /// <summary>The sentence the step-done note carries for the files the step's check runs removed, or nothing when none were.</summary>
     internal string LeftoversDetail(PlanRecord plan, PlanStep step) =>
         _leftoversRemoved.TryGetValue($"{plan.Id}:{step.Id}", out IReadOnlyList<string>? removed)

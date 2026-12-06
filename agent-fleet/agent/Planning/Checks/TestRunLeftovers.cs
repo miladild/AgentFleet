@@ -89,6 +89,41 @@ internal static class TestRunLeftovers
         return removed;
     }
 
+    /// <summary>
+    /// Of the new files a passed step left that no step of the plan names, the ones that are certainly scratch: inside a tmp or temp
+    /// folder, or named like debug output (debug.*, or debug, scratch or test followed by digits, such as test3.json). Dependency and
+    /// version-control folders, the fleet's own files and anything that is not a plain path inside the project folder are never
+    /// returned. Paths are relative to the project folder, with forward slashes.
+    /// </summary>
+    internal static IReadOnlyList<string> ScratchFiles(string projectRoot, IEnumerable<string> newUnlistedFiles) =>
+        [.. newUnlistedFiles.Select(Slash).Where(file => IsInside(projectRoot, file) && !UnlistedFileRules.IsFleetOrDependencyPath(file) && IsScratchFile(file))];
+
+    // Scratch by place (a tmp or temp folder) or by name (debug.*, or debug, scratch or test followed by digits only before the extension).
+    private static bool IsScratchFile(string relative)
+    {
+        if (RepairLadder.IsInScratchFolder(relative))
+        {
+            return true;
+        }
+
+        string name = Path.GetFileName(relative);
+        string stem = name.Contains('.') ? name[..name.IndexOf('.')] : name;
+        if (stem.Equals("debug", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        foreach (string prefix in new[] { "debug", "scratch", "test" })
+        {
+            if (stem.Length > prefix.Length && stem.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && stem[prefix.Length..].All(char.IsAsciiDigit))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static LeftoverPlan Fallback(string reason) => new([], true, reason);
 
     private static string Slash(string path) => path.Replace('\\', '/');
