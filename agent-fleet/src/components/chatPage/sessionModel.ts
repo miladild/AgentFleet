@@ -10,6 +10,11 @@ export type ChatAgent = ReturnType<typeof useAgent>["agent"];
 /** A plan that is live for a chat session, with the fields the session list needs to link to it. */
 export type PlanLink = { planId: string; title: string; status: string };
 
+/** The text of a session's plan link: "live" only while the plan runs, a calm "view" for a finished or stopped one. */
+export function planLinkLabel(status: string): string {
+  return status === "running" ? "◉ live" : "◉ view";
+}
+
 /** The local storage key that remembers which saved chat is open, so a page reload can resume it. */
 export const ACTIVE_SESSION_KEY = "fleet-active-session";
 const RESUME_WITHIN_MS = 12 * 60 * 60 * 1000;

@@ -1,5 +1,5 @@
 import type { MouseEvent } from "react";
-import { relativeTime, type PlanLink, type SessionSummary } from "./sessionModel";
+import { planLinkLabel, relativeTime, type PlanLink, type SessionSummary } from "./sessionModel";
 
 function SessionLiveLink({ plan }: { plan: PlanLink }) {
   return (
@@ -15,7 +15,7 @@ function SessionLiveLink({ plan }: { plan: PlanLink }) {
           : "border-neutral-700 text-neutral-400 hover:text-cyan-300"
       }`}
     >
-      ◉ live
+      {planLinkLabel(plan.status)}
     </a>
   );
 }
