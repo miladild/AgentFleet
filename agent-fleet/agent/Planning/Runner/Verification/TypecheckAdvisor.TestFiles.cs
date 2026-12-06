@@ -89,7 +89,7 @@ internal sealed partial class TypecheckAdvisor
         }
 
         // Only the test files: the step's other files are covered by the typecheck script's errors.
-        string[] lines = TestFileErrorLines(round.Plan, files.Tests, output);
+        string[] lines = TestFileErrorLines(round.Plan, files.Tests, output, TestRunnerKind.UsesNodeRunner(round.Plan.WorkingDirectory, round.Step.Verify));
         return lines.Length == 0 ? null : ReportTestFileErrors(round, files, string.Join('\n', lines));
     }
 
@@ -121,10 +121,10 @@ internal sealed partial class TypecheckAdvisor
         return $"{TypecheckCompilerCommand} {options}{string.Join(' ', tests.Select(file => file.Relative))}";
     }
 
-    private static string[] TestFileErrorLines(PlanRecord plan, (string Full, string Relative)[] tests, string output)
+    private static string[] TestFileErrorLines(PlanRecord plan, (string Full, string Relative)[] tests, string output, bool nodeTestRunner)
     {
         string[] checkedFiles = [.. tests.Select(file => file.Full)];
-        return [.. TypecheckErrorLines(output, path => NamesDeclared(plan, checkedFiles, path)).Take(TypecheckLinesShown)];
+        return [.. TypecheckErrorLines(output, path => NamesDeclared(plan, checkedFiles, path), nodeTestRunner).Take(TypecheckLinesShown)];
     }
 
     // Logs the compiler's errors for the test files, and returns the text that goes back to the worker with the failed check.

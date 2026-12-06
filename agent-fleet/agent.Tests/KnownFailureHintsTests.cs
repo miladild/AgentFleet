@@ -30,6 +30,77 @@ public sealed class KnownFailureHintsTests
         Assert.Contains(expected, Assert.Single(Select(output)));
     }
 
+    [Theory]
+    [InlineData("ReferenceError: describe is not defined")]
+    [InlineData("ReferenceError: it is not defined")]
+    [InlineData("ReferenceError: test is not defined")]
+    [InlineData("ReferenceError: expect is not defined")]
+    [InlineData("ReferenceError: beforeEach is not defined")]
+    public void A_test_function_that_is_not_defined_points_to_the_node_test_runner(string output)
+    {
+        string hint = Assert.Single(KnownFailureHints.Select(output, new Dictionary<string, int>(), nodeTestRunner: true));
+
+        Assert.Contains("node:test", hint, StringComparison.Ordinal);
+        Assert.Contains("Do not install jest", hint, StringComparison.Ordinal);
+        Assert.Empty(Select(output));
+    }
+
+    [Theory]
+    [InlineData("""{ "devDependencies": { "jest": "^29.0.0" }, "scripts": { "test": "node --test" } }""", false)]
+    [InlineData("""{ "devDependencies": { "@types/jest": "^29.0.0" } }""", false)]
+    [InlineData("""{ "devDependencies": { "vitest": "^2.0.0" } }""", false)]
+    [InlineData("""{ "scripts": { "test": "mocha test" } }""", false)]
+    [InlineData("""{ "devDependencies": { "tsx": "^4.0.0" } }""", true)]
+    public void The_node_runner_is_told_from_the_package_file_and_the_check_command(string package, bool nodeRunner)
+    {
+        string folder = Directory.CreateTempSubdirectory("runner-kind").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, "package.json"), package);
+
+            Assert.Equal(nodeRunner, TestRunnerKind.UsesNodeRunner(folder, "node --import tsx --test test/a.test.ts"));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("node --test", true)]
+    [InlineData("node --import tsx --test test/a.test.ts", true)]
+    [InlineData("npm test", false)]
+    [InlineData("npx jest", false)]
+    [InlineData(null, false)]
+    public void Without_a_package_file_only_the_check_command_decides(string? command, bool nodeRunner)
+    {
+        Assert.Equal(nodeRunner, TestRunnerKind.UsesNodeRunner(null, command));
+    }
+
+    [Fact]
+    public void An_unrelated_name_that_is_not_defined_gets_no_test_framework_hint()
+    {
+        Assert.Empty(KnownFailureHints.Select("ReferenceError: config is not defined", new Dictionary<string, int>(), nodeTestRunner: true));
+    }
+
+    [Fact]
+    public void The_compiler_advice_to_install_jest_types_is_replaced_by_the_node_test_advice()
+    {
+        const string Line = "test/a.test.ts(3,1): error TS2582: Cannot find name 'describe'. Do you need to install type definitions for a test runner? " +
+                            "Try `npm i --save-dev @types/jest` or `npm i --save-dev @types/mocha`.";
+
+        string original = string.Join('\n', TypecheckAdvisor.TypecheckErrorLines(Line, _ => true));
+        string advised = string.Join('\n', TypecheckAdvisor.TypecheckErrorLines(Line, _ => true, nodeTestRunner: true));
+
+        Assert.Contains("@types/jest", original, StringComparison.Ordinal);
+        Assert.DoesNotContain("node:test", original, StringComparison.Ordinal);
+        Assert.Contains("Cannot find name 'describe'.", advised, StringComparison.Ordinal);
+        Assert.DoesNotContain("@types/jest", advised, StringComparison.Ordinal);
+        Assert.Contains("node:test", advised, StringComparison.Ordinal);
+        Assert.Equal("test/a.test.ts(1,1): error TS2304: Cannot find name 'x'.",
+            TypecheckAdvisor.WithoutTestRunnerTypesAdvice("test/a.test.ts(1,1): error TS2304: Cannot find name 'x'."));
+    }
+
     [Fact]
     public void The_real_address_failure_matches_and_unrelated_output_gives_no_hint()
     {

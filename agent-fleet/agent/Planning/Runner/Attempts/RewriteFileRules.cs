@@ -73,7 +73,7 @@ internal static partial class RewriteFileRules
     internal const string UnchangedNote = "Your last reply gave the file back exactly as it is and changed nothing; a change is needed to make the check pass.";
 
     /// <summary>Rewrite rounds whose reply gave back only files exactly as the step already holds them, after which the stage ends (see <see cref="UnchangedWindow"/>).</summary>
-    internal const int UnchangedRoundsToGiveUp = 2;
+    internal const int UnchangedRoundsToGiveUp = 1;
 
     /// <summary>The note after a file name that the step does not list and so was not written.</summary>
     internal const string NotAStepFileText = "(not a file of this step)";
@@ -178,7 +178,7 @@ internal static partial class RewriteFileRules
 
     /// <summary>
     /// Why the rewrite rung should end now, in plain words, or null when it should be asked again: files the step does not list in
-    /// two rounds in a row, a file given back unchanged in two of the last four rounds, or the same failure after two rounds in a row.
+    /// two rounds in a row, a file given back unchanged in the latest reply, or the same failure after two rounds in a row.
     /// </summary>
     internal static string? EarlyEndReason(IReadOnlyList<PlanRunEvent> events)
     {
@@ -189,7 +189,7 @@ internal static partial class RewriteFileRules
 
         if (UnchangedInWindow(events) >= UnchangedRoundsToGiveUp)
         {
-            return $"it gave a file back unchanged in {UnchangedRoundsToGiveUp} of its last {UnchangedWindow} rounds";
+            return "it gave a file back unchanged";
         }
 
         return SameFailureTwice(events)

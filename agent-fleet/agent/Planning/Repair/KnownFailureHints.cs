@@ -25,6 +25,9 @@ internal static class KnownFailureHints
     /// <summary>How many hints one message carries.</summary>
     internal const int MaxPerMessage = 2;
 
+    /// <summary>The name of the hint that points a test without its framework to the node test runner; it is given to node runner projects only.</summary>
+    internal const string NodeRunnerHintName = "test-framework-not-installed";
+
     private static Regex Pattern(string text) => new(text, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
     /// <summary>The known signatures, in the order their hints are given when several apply.</summary>
@@ -41,6 +44,9 @@ internal static class KnownFailureHints
             "An import path is wrong: check the file name, folder and extension used in the import (ES module imports need the file extension)."),
         new("mixed-module-styles", [Pattern(@"ERR_REQUIRE_ESM|Cannot use import statement outside a module")],
             "The file mixes module styles: use the same import style as the other files of the project."),
+        new(NodeRunnerHintName,[Pattern(@"\b(?:describe|it|test|expect|beforeEach|afterEach|before|after)\s+is not defined")],
+            "The test uses a test framework that is not installed (describe/it/expect without an import). " +
+            "Use the node test runner: import { describe, it } from \"node:test\" and import assert from \"node:assert/strict\", and use assert instead of expect. Do not install jest."),
         new("test-never-finishes",
             [Pattern(@"test timed out|Promise resolution is still pending|cancelledByParent|[✖✗×][^\r\n]*\((?:[5-9]\d{3}|\d{5,})(?:\.\d+)?\s*ms\)")],
             "A test never finishes: it waits for an event, timer or promise that does not happen. " +
@@ -54,7 +60,8 @@ internal static class KnownFailureHints
     /// </summary>
     /// <param name="output">The check's output.</param>
     /// <param name="given">How many times each hint (by name) was already given to the step; updated here.</param>
-    public static IReadOnlyList<string> Select(string? output, IDictionary<string, int> given)
+    /// <param name="nodeTestRunner">Whether the project's tests run on the node test runner (see <see cref="TestRunnerKind"/>); the hint about a missing test framework is given only then.</param>
+    public static IReadOnlyList<string> Select(string? output, IDictionary<string, int> given, bool nodeTestRunner = false)
     {
         if (string.IsNullOrWhiteSpace(output))
         {
@@ -70,7 +77,7 @@ internal static class KnownFailureHints
             }
 
             given.TryGetValue(hint.Name, out int times);
-            if (times >= MaxTimesPerHint || !hint.AppliesTo(output))
+            if (times >= MaxTimesPerHint || !hint.AppliesTo(output) || (hint.Name == NodeRunnerHintName && !nodeTestRunner))
             {
                 continue;
             }

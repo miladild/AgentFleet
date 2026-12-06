@@ -50,7 +50,7 @@ internal sealed partial class StepRunner
         {
             if (rewrite)
             {
-                return (_runner.RewriteMessage(_plan, _step, _lastFailure!, KnownFailureHints.Select(_lastFailure, _hintsGiven)), null, false);
+                return (_runner.RewriteMessage(_plan, _step, _lastFailure!, KnownFailureHints.Select(_lastFailure, _hintsGiven, TestRunnerKind.UsesNodeRunner(_plan.WorkingDirectory, _step.Verify))), null, false);
             }
 
             if (Conversation.HasHistory)
@@ -79,7 +79,8 @@ internal sealed partial class StepRunner
                 : PlanFailure.FailureSignature(_lastFailure).Items;
             IReadOnlyList<string> previous = _lastRound is null ? [] : RepairMessages.FailingNames(_lastRound.PreviousSignature);
             return RepairMessages.Build(_plan, _step,
-                new RepairSubject(_lastFailure ?? string.Empty, round, ContextPacketFor(node), _handover, _rollback, KnownFailureHints.Select(_lastFailure, _hintsGiven)),
+                new RepairSubject(_lastFailure ?? string.Empty, round, ContextPacketFor(node), _handover, _rollback,
+                    KnownFailureHints.Select(_lastFailure, _hintsGiven, TestRunnerKind.UsesNodeRunner(_plan.WorkingDirectory, _step.Verify))),
                 new RoundComparison(previous, current, _lastRound?.SameAsPrevious ?? false,
                     _lastRound is { FilesKnown: true } ? _lastRound.ChangedFiles : null));
         }

@@ -1,7 +1,7 @@
 namespace AgentFleet.Tests;
 
 /// <summary>
-/// The rewrite rung ended early by its rules: a file given back unchanged in two of the last four rounds (not only two in a row),
+/// The rewrite rung ended early by its rules: a file given back unchanged in the first such reply (even after a written round),
 /// the same failure after two rounds in a row, and the reason in the run log and in the park text.
 /// </summary>
 public sealed partial class PlanRunnerTests
@@ -11,24 +11,22 @@ public sealed partial class PlanRunnerTests
     private static PlanRunEvent EarlyEndOf(PlanRecord plan) => Assert.Single(plan.Events!, runEvent => runEvent.Kind == EndedEarlyKind);
 
     [Fact]
-    public async Task Alternating_changed_and_unchanged_replies_end_the_stage_after_the_second_unchanged_one()
+    public async Task A_changed_reply_followed_by_an_unchanged_one_ends_the_stage_at_the_unchanged_one()
     {
         File.WriteAllText(SourceFile, "OLD-CONTENT");
         string name = Path.GetFileName(SourceFile);
 
-        // Round 1 writes a new text, round 2 gives it back, round 3 writes another, round 4 gives it back: two unchanged in the last four.
+        // Round 1 writes a new text, round 2 gives it back: the stage ends there.
         (PlanRecord after, FakeStepAgent agent) = await StuckOnSmallWorker(round => round switch
         {
             1 => Listed(name, "wrong one"),
             2 => Listed(name, "wrong one"),
-            3 => Listed(name, "wrong two"),
-            4 => Listed(name, "wrong two"),
             _ => Listed(name, "fixed")
         }, failureChanges: true);
 
         Assert.Equal(PlanStatus.Blocked, after.Status);
-        Assert.Equal(4, RewritePrompts(agent));
-        Assert.Contains("gave a file back unchanged in 2 of its last 4 rounds", EarlyEndOf(after).Detail, StringComparison.Ordinal);
+        Assert.Equal(2, RewritePrompts(agent));
+        Assert.Contains("it gave a file back unchanged", EarlyEndOf(after).Detail, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -53,10 +51,10 @@ public sealed partial class PlanRunnerTests
 
         (PlanRecord after, _) = await StuckOnSmallWorker(_ => Listed(name, "OLD-CONTENT"));
 
-        Assert.StartsWith("The whole-file rewrite stage ended early: it gave a file back unchanged in 2 of its last 4 rounds", EarlyEndOf(after).Detail, StringComparison.Ordinal);
+        Assert.StartsWith("The whole-file rewrite stage ended early: it gave a file back unchanged", EarlyEndOf(after).Detail, StringComparison.Ordinal);
         PlanRunEvent parked = Assert.Single(after.Events!, runEvent => runEvent.Kind == "step-parked");
         Assert.Contains("every rung of the repair ladder had its rounds.", parked.Detail, StringComparison.Ordinal);
-        Assert.Contains("The whole-file rewrite stage ended early: it gave a file back unchanged in 2 of its last 4 rounds", parked.Detail, StringComparison.Ordinal);
+        Assert.Contains("The whole-file rewrite stage ended early: it gave a file back unchanged", parked.Detail, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -72,13 +70,13 @@ public sealed partial class PlanRunnerTests
     }
 
     [Fact]
-    public async Task An_unchanged_reply_after_a_written_one_with_the_same_failure_does_not_end_the_stage_by_the_same_failure_rule()
+    public async Task An_unchanged_reply_after_a_written_one_with_the_same_failure_ends_the_stage_by_the_unchanged_rule()
     {
         File.WriteAllText(SourceFile, "OLD-CONTENT");
         string name = Path.GetFileName(SourceFile);
 
-        // Round 1 writes a new text and round 2 gives it back; the check prints the same failure both times. Only one round in the
-        // window is unchanged, so the stage goes on to round 3, whose reply fixes the file.
+        // Round 1 writes a new text and round 2 gives it back; the check prints the same failure both times. The unchanged reply
+        // ends the stage (the same-failure rule does not apply, since the second round wrote nothing).
         (PlanRecord after, FakeStepAgent agent) = await StuckOnSmallWorker(round => round switch
         {
             1 => Listed(name, "wrong one"),
@@ -86,9 +84,9 @@ public sealed partial class PlanRunnerTests
             _ => Listed(name, "fixed")
         });
 
-        Assert.Equal(PlanStatus.Done, after.Status);
-        Assert.Equal(3, RewritePrompts(agent));
-        Assert.DoesNotContain(after.Events!, runEvent => runEvent.Kind == EndedEarlyKind);
+        Assert.Equal(PlanStatus.Blocked, after.Status);
+        Assert.Equal(2, RewritePrompts(agent));
+        Assert.Contains("it gave a file back unchanged", EarlyEndOf(after).Detail, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -14,20 +14,29 @@ public sealed class RewriteFileRulesAttemptTests
             FailureClass: "Failed", FailureSignature: signature, Rung: RepairLadder.FreshRung, Round: 1);
 
     [Fact]
-    public void Unchanged_rounds_in_two_consecutive_attempts_end_the_stage()
+    public void One_unchanged_round_ends_the_stage()
     {
-        PlanRunEvent[] events = [Rewrite(2, Unchanged), Rewrite(3, Unchanged)];
+        PlanRunEvent[] events = [Rewrite(2, Unchanged)];
 
-        Assert.Equal(2, RewriteFileRules.UnchangedInWindow(events));
-        Assert.NotNull(RewriteFileRules.EarlyEndReason(events));
+        Assert.Equal(1, RewriteFileRules.UnchangedInWindow(events));
+        Assert.Equal("it gave a file back unchanged", RewriteFileRules.EarlyEndReason(events));
     }
 
     [Fact]
-    public void One_unchanged_round_followed_by_a_written_round_in_the_next_attempt_does_not_end_the_stage()
+    public void An_unchanged_round_of_an_earlier_attempt_still_ends_the_stage_after_a_written_round()
     {
         PlanRunEvent[] events = [Rewrite(2, Unchanged), Rewrite(3, Written)];
 
         Assert.Equal(1, RewriteFileRules.UnchangedInWindow(events));
+        Assert.NotNull(RewriteFileRules.EarlyEndReason(events));
+    }
+
+    [Fact]
+    public void A_written_round_alone_does_not_end_the_stage()
+    {
+        PlanRunEvent[] events = [Rewrite(2, Written)];
+
+        Assert.Equal(0, RewriteFileRules.UnchangedInWindow(events));
         Assert.Null(RewriteFileRules.EarlyEndReason(events));
     }
 

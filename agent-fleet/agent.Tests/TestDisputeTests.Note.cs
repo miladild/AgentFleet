@@ -1,6 +1,6 @@
 namespace AgentFleet.Tests;
 
-/// <summary>Checks the failure key of a ruling (message plus position) and the shaping of the paragraph forwarded to the worker.</summary>
+/// <summary>Checks the failure key of a ruling (message plus failing test name) and the shaping of the paragraph forwarded to the worker.</summary>
 public sealed partial class TestDisputeTests
 {
     private const string StatusFailure =
@@ -9,41 +9,68 @@ public sealed partial class TestDisputeTests
     private const string StatusFailureOtherNumbers =
         "Exit code: 1\nAssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\n2 !== 1\n\n    at TestContext.<anonymous> (test/api.test.ts:20:9)";
 
-    private const string StatusFailureOtherLine =
-        "Exit code: 1\nAssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\n2 !== 1\n\n    at TestContext.<anonymous> (test/api.test.ts:31:5)";
+    private const string NamedFailure =
+        "Exit code: 1\n✖ poll fires alert (5011.2ms)\nError: timeout\n    at Timeout._onTimeout (test/alerts.test.ts:56:43)";
 
-    /// <summary>The same message at the same position is one failure whatever the numbers in it.</summary>
+    private const string NamedFailureOtherLine =
+        "Exit code: 1\n✖ poll fires alert (5013.9ms)\nError: timeout\n    at Timeout._onTimeout (test/alerts.test.ts:46:43)";
+
+    private const string OtherTestFailure =
+        "Exit code: 1\n✖ poll does not fire twice (5011.2ms)\nError: timeout\n    at Timeout._onTimeout (test/alerts.test.ts:56:43)";
+
+    /// <summary>The same message is one failure whatever the numbers in it.</summary>
     [Fact]
-    public void The_same_message_at_the_same_position_is_the_same_failure()
+    public void The_same_message_is_the_same_failure_whatever_its_numbers()
     {
         Assert.Equal(RulingFailure.Line(StatusFailure), RulingFailure.Line(StatusFailureOtherNumbers));
         Assert.True(RulingFailure.StillApplies(RulingFailure.Line(StatusFailure), StatusFailureOtherNumbers));
     }
 
-    /// <summary>The same message at another assertion is another failure.</summary>
+    /// <summary>Editing the test moves its assertion to another line: the same test with the same error is the same failure.</summary>
     [Fact]
-    public void The_same_message_at_another_position_is_a_different_failure()
+    public void The_same_test_and_message_at_another_line_is_the_same_failure()
     {
-        Assert.NotEqual(RulingFailure.Line(StatusFailure), RulingFailure.Line(StatusFailureOtherLine));
-        Assert.False(RulingFailure.StillApplies(RulingFailure.Line(StatusFailure), StatusFailureOtherLine));
+        Assert.Equal("Error: timeout | test: poll fires alert", RulingFailure.Line(NamedFailure));
+        Assert.Equal(RulingFailure.Line(NamedFailure), RulingFailure.Line(NamedFailureOtherLine));
+        Assert.True(RulingFailure.StillApplies(RulingFailure.Line(NamedFailure), NamedFailureOtherLine));
     }
 
-    /// <summary>A failure with no position in its text keeps the message alone as its key.</summary>
+    /// <summary>The same message in another test is another failure.</summary>
     [Fact]
-    public void A_failure_without_a_position_has_no_position_in_its_key()
+    public void The_same_message_in_another_test_is_a_different_failure()
+    {
+        Assert.NotEqual(RulingFailure.Line(NamedFailure), RulingFailure.Line(OtherTestFailure));
+        Assert.False(RulingFailure.StillApplies(RulingFailure.Line(NamedFailure), OtherTestFailure));
+    }
+
+    /// <summary>A test name is whitespace-normalised, its duration dropped, its digits blanked and its length capped.</summary>
+    [Fact]
+    public void The_test_name_is_normalised_and_short()
+    {
+        string output = "✖   retries   3 times  " + new string('x', 100) + " (12ms)\nError: boom";
+
+        string line = RulingFailure.Line(output)!;
+
+        Assert.StartsWith("Error: boom | test: retries # times xxxx", line, StringComparison.Ordinal);
+        Assert.Equal(RulingFailure.MaxTestNameCharacters, line[(line.IndexOf(RulingFailure.TestSeparator, StringComparison.Ordinal) + RulingFailure.TestSeparator.Length)..].Length);
+    }
+
+    /// <summary>A failure with no failing test named in its text keeps the message alone as its key.</summary>
+    [Fact]
+    public void A_failure_without_a_test_name_has_no_test_name_in_its_key()
     {
         string? line = RulingFailure.Line("Exit code: 1\nError: expected 5 got 6");
 
         Assert.Equal("Error: expected # got #", line);
     }
 
-    /// <summary>A position inside a dependency is not the failing assertion.</summary>
+    /// <summary>The position of the failing assertion is not part of the key.</summary>
     [Fact]
-    public void A_position_inside_a_dependency_is_skipped()
+    public void The_position_of_the_assertion_is_not_in_the_key()
     {
         string? line = RulingFailure.Line("Error: boom\n    at run (node_modules/runner/index.js:9:1)\n    at test (test/a.test.ts:4:2)");
 
-        Assert.Equal("Error: boom @ test/a.test.ts:4", line);
+        Assert.Equal("Error: boom", line);
     }
 
     /// <summary>A frame in the code under test is not the failing assertion: the key stays the same when its line moves.</summary>
@@ -57,23 +84,34 @@ public sealed partial class TestDisputeTests
         Assert.True(RulingFailure.StillApplies(RulingFailure.Line(before), after));
     }
 
-    /// <summary>The first frame in a test file is used, after frames in the code, and its path is short.</summary>
+    /// <summary>Whatever the machine and the path style of the frames, the key is the same.</summary>
     [Theory]
     [InlineData("Error: boom\n    at add (/w/src/cart.js:7:1)\n    at t (/home/w/proj/tests/cart.test.js:4:2)")]
     [InlineData("Error: boom\n    at add (F:\\proj\\src\\cart.js:7:1)\n    at t (F:\\proj\\tests\\cart.test.js:4:2)")]
     [InlineData("Error: boom\n    at t (file:///F:/proj/tests/cart.test.js:4:2)")]
-    public void The_test_frame_position_is_the_same_on_every_machine(string output)
+    public void The_key_is_the_same_on_every_machine(string output)
     {
-        Assert.Equal("Error: boom @ tests/cart.test.js:4", RulingFailure.Line(output));
+        Assert.Equal("Error: boom", RulingFailure.Line(output));
     }
 
-    /// <summary>When either line lacks a position the messages alone are compared.</summary>
+    /// <summary>When either line lacks a test name the messages alone are compared.</summary>
     [Fact]
-    public void A_stored_position_does_not_drop_a_ruling_when_the_new_line_has_none()
+    public void A_stored_test_name_does_not_drop_a_ruling_when_the_new_line_has_none()
     {
-        string? stored = RulingFailure.Line("Error: boom\n    at t (test/a.test.ts:4:2)");
+        string? stored = RulingFailure.Line("✖ adds an item (3ms)\nError: boom");
 
+        Assert.Equal("Error: boom | test: adds an item", stored);
         Assert.True(RulingFailure.StillApplies(stored, "Error: boom\n    at t (somewhere)"));
+    }
+
+    /// <summary>A line stored with the older position of the assertion compares on its message only.</summary>
+    [Fact]
+    public void A_stored_line_with_a_file_position_compares_on_the_message_only()
+    {
+        const string stored = "Error: timeout @ test/alerts.test.ts:56";
+
+        Assert.True(RulingFailure.StillApplies(stored, NamedFailureOtherLine));
+        Assert.False(RulingFailure.StillApplies(stored, "Exit code: 1\nTypeError: other"));
     }
 
     /// <summary>A line stored before the cap left room for a position still matches a long message.</summary>
@@ -109,13 +147,13 @@ public sealed partial class TestDisputeTests
         Assert.Equal(paragraph, RulingNote.ForWorker(paragraph, [], null));
     }
 
-    /// <summary>A failure line stored before positions were kept still matches the same message.</summary>
+    /// <summary>A failure line stored before test names were kept still matches the same message.</summary>
     [Fact]
-    public void A_stored_line_without_a_position_still_matches_the_same_message()
+    public void A_stored_line_without_a_test_name_still_matches_the_same_message()
     {
         string? stored = "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal: # !== #";
 
-        Assert.True(RulingFailure.StillApplies(stored, StatusFailureOtherLine));
+        Assert.True(RulingFailure.StillApplies(stored, StatusFailureOtherNumbers));
     }
 
     /// <summary>A paragraph over the cap is cut at a sentence end that fits.</summary>

@@ -63,7 +63,10 @@ internal sealed partial class TypecheckAdvisor
     }
 
     /// <summary>The error lines whose file the predicate accepts, each with the indented lines that continue it.</summary>
-    internal static IEnumerable<string> TypecheckErrorLines(string output, Func<string, bool> listed)
+    /// <param name="output">The compiler's output.</param>
+    /// <param name="listed">Whether an error in the given file is wanted.</param>
+    /// <param name="nodeTestRunner">Whether the project's tests run on the node test runner: only then is the compiler's advice to install test runner types replaced.</param>
+    internal static IEnumerable<string> TypecheckErrorLines(string output, Func<string, bool> listed, bool nodeTestRunner = false)
     {
         bool keeping = false;
         foreach (string raw in output.Split('\n'))
@@ -82,10 +85,26 @@ internal sealed partial class TypecheckAdvisor
 
             if (keeping)
             {
-                yield return line;
+                yield return nodeTestRunner ? WithoutTestRunnerTypesAdvice(line) : line;
             }
         }
     }
+
+    // The compiler's advice for an undefined test function: it asks to install type definitions for jest or mocha.
+    [GeneratedRegex(@"\s*Do you need to install type definitions for a test runner\?.*$", RegexOptions.CultureInvariant)]
+    private static partial Regex TestRunnerTypesAdvice();
+
+    /// <summary>The text that replaces the compiler's advice to install test runner type definitions.</summary>
+    internal const string NodeTestAdvice =
+        " Import the test functions from node:test instead of installing a test framework or type definitions: " +
+        "import { describe, it } from \"node:test\" and import assert from \"node:assert/strict\".";
+
+    /// <summary>
+    /// The error line with the compiler's advice to install test runner type definitions (jest or mocha types) replaced by the advice to
+    /// import the test functions from node:test, which needs no installation. Any other line is returned as it is.
+    /// </summary>
+    internal static string WithoutTestRunnerTypesAdvice(string line) =>
+        TestRunnerTypesAdvice().IsMatch(line) ? TestRunnerTypesAdvice().Replace(line, NodeTestAdvice) : line;
 
     /// <summary>
     /// What a type check says about a failed check, or null when the step's own check is a type check or there is nothing to say: the
@@ -195,7 +214,7 @@ internal sealed partial class TypecheckAdvisor
                 return null;
             }
 
-            string[] lines = [.. TypecheckErrorLines(output, path => NamesDeclared(plan, declared, path)).Take(TypecheckLinesShown)];
+            string[] lines = [.. TypecheckErrorLines(output, path => NamesDeclared(plan, declared, path), TestRunnerKind.UsesNodeRunner(plan.WorkingDirectory, step.Verify)).Take(TypecheckLinesShown)];
             if (lines.Length == 0)
             {
                 return null;

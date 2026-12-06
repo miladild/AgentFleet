@@ -1,8 +1,8 @@
 namespace AgentFleet.Tests;
 
 /// <summary>
-/// The rewrite rung when a reply gives a file back exactly as the step already holds it: the round is logged as unchanged, the
-/// next request says so, and two such rounds in a row end the stage.
+/// The rewrite rung when a reply gives a file back exactly as the step already holds it: the round is logged as unchanged and
+/// the first such round ends the stage.
 /// </summary>
 public sealed partial class PlanRunnerTests
 {
@@ -12,7 +12,7 @@ public sealed partial class PlanRunnerTests
         agent.Calls.Count(call => call.Prompt.StartsWith("The task:", StringComparison.Ordinal));
 
     [Fact]
-    public async Task Two_rewrite_rounds_in_a_row_that_give_the_file_back_unchanged_end_the_stage()
+    public async Task The_first_rewrite_round_that_gives_the_file_back_unchanged_ends_the_stage()
     {
         File.WriteAllText(SourceFile, "OLD-CONTENT");
         string name = Path.GetFileName(SourceFile);
@@ -20,8 +20,8 @@ public sealed partial class PlanRunnerTests
         (PlanRecord after, FakeStepAgent agent) = await StuckOnSmallWorker(_ => Listed(name, "OLD-CONTENT"));
 
         Assert.Equal(PlanStatus.Blocked, after.Status);
-        Assert.Equal(2, RewritePrompts(agent));
-        Assert.Equal(2, after.Events!.Count(runEvent => runEvent.Kind == "file-rewrite" && runEvent.Detail.StartsWith(UnchangedEventText, StringComparison.Ordinal)));
+        Assert.Equal(1, RewritePrompts(agent));
+        Assert.Equal(1, after.Events!.Count(runEvent => runEvent.Kind == "file-rewrite" && runEvent.Detail.StartsWith(UnchangedEventText, StringComparison.Ordinal)));
         Assert.Equal("OLD-CONTENT", File.ReadAllText(SourceFile));
     }
 
@@ -34,45 +34,12 @@ public sealed partial class PlanRunnerTests
         (PlanRecord after, FakeStepAgent agent) = await StuckOnSmallWorker(_ => Listed(name, "line one  \nline two\n"));
 
         Assert.Equal(PlanStatus.Blocked, after.Status);
-        Assert.Equal(2, RewritePrompts(agent));
+        Assert.Equal(1, RewritePrompts(agent));
         Assert.Equal("line one\r\nline two", File.ReadAllText(SourceFile));
     }
 
     [Fact]
-    public async Task The_request_after_an_unchanged_reply_says_that_nothing_changed()
-    {
-        File.WriteAllText(SourceFile, "OLD-CONTENT");
-        string name = Path.GetFileName(SourceFile);
-
-        (_, FakeStepAgent agent) = await StuckOnSmallWorker(round => round == 1 ? Listed(name, "OLD-CONTENT") : Listed(name, "fixed"));
-
-        string[] prompts = [.. agent.Calls.Select(call => call.Prompt).Where(prompt => prompt.StartsWith("The task:", StringComparison.Ordinal))];
-        Assert.Equal(2, prompts.Length);
-        Assert.DoesNotContain(RewriteFileRules.UnchangedNote, prompts[0], StringComparison.Ordinal);
-        Assert.Contains(RewriteFileRules.UnchangedNote, prompts[1], StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task The_note_is_left_out_once_a_later_reply_changed_the_file()
-    {
-        File.WriteAllText(SourceFile, "OLD-CONTENT");
-        string name = Path.GetFileName(SourceFile);
-
-        (_, FakeStepAgent agent) = await StuckOnSmallWorker(round => round switch
-        {
-            1 => Listed(name, "OLD-CONTENT"),
-            2 => Listed(name, "still wrong"),
-            _ => Listed(name, "fixed")
-        }, failureChanges: true);
-
-        string[] prompts = [.. agent.Calls.Select(call => call.Prompt).Where(prompt => prompt.StartsWith("The task:", StringComparison.Ordinal))];
-        Assert.Equal(3, prompts.Length);
-        Assert.Contains(RewriteFileRules.UnchangedNote, prompts[1], StringComparison.Ordinal);
-        Assert.DoesNotContain(RewriteFileRules.UnchangedNote, prompts[2], StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task An_unchanged_round_followed_by_a_round_with_only_unlisted_files_does_not_end_the_stage()
+    public async Task An_unchanged_round_followed_by_a_round_with_only_unlisted_files_is_never_reached()
     {
         File.WriteAllText(SourceFile, "OLD-CONTENT");
         string name = Path.GetFileName(SourceFile);
@@ -84,12 +51,12 @@ public sealed partial class PlanRunnerTests
             _ => Listed(name, "fixed")
         }, failureChanges: true);
 
-        Assert.Equal(PlanStatus.Done, after.Status);
-        Assert.Equal(3, RewritePrompts(agent));
+        Assert.Equal(PlanStatus.Blocked, after.Status);
+        Assert.Equal(1, RewritePrompts(agent));
     }
 
     [Fact]
-    public async Task A_round_with_only_unlisted_files_followed_by_an_unchanged_round_does_not_end_the_stage()
+    public async Task A_round_with_only_unlisted_files_followed_by_an_unchanged_round_ends_the_stage_at_the_unchanged_round()
     {
         File.WriteAllText(SourceFile, "OLD-CONTENT");
         string name = Path.GetFileName(SourceFile);
@@ -101,7 +68,7 @@ public sealed partial class PlanRunnerTests
             _ => Listed(name, "fixed")
         }, failureChanges: true);
 
-        Assert.Equal(PlanStatus.Done, after.Status);
-        Assert.Equal(3, RewritePrompts(agent));
+        Assert.Equal(PlanStatus.Blocked, after.Status);
+        Assert.Equal(2, RewritePrompts(agent));
     }
 }
