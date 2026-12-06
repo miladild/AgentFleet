@@ -77,6 +77,30 @@ public sealed class KnownFailureHintsTests
         Assert.Equal(nodeRunner, TestRunnerKind.UsesNodeRunner(null, command));
     }
 
+    [Theory]
+    [InlineData("SyntaxError: The requested module 'node:test' does not provide an export named 'expect'")]
+    [InlineData("SyntaxError: The requested module 'node:test' does not provide an export named 'beforeEach'")]
+    [InlineData("SyntaxError: The requested module 'node:test' does not provide an export named 'jest'")]
+    [InlineData("Error: Cannot find module 'chai'")]
+    [InlineData("Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'vitest' imported from /w/test/a.test.js")]
+    [InlineData("Error: Cannot find module '@jest/globals'")]
+    public void A_missing_node_test_export_or_test_library_points_to_node_assert(string output)
+    {
+        IReadOnlyList<string> hints = KnownFailureHints.Select(output, new Dictionary<string, int>(), nodeTestRunner: true);
+
+        Assert.Contains("node:assert/strict", hints[0], StringComparison.Ordinal);
+        Assert.Contains("Do not install chai", hints[0], StringComparison.Ordinal);
+        Assert.DoesNotContain(KnownFailureHints.Select(output, new Dictionary<string, int>()), text => text.Contains("node:assert/strict", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void An_unrelated_syntax_error_gets_no_node_test_import_hint()
+    {
+        Assert.Empty(KnownFailureHints.Select("SyntaxError: Unexpected token '}'", new Dictionary<string, int>(), nodeTestRunner: true));
+        Assert.Empty(KnownFailureHints.Select("SyntaxError: The requested module './store.js' does not provide an export named 'x'",
+            new Dictionary<string, int>(), nodeTestRunner: true));
+    }
+
     [Fact]
     public void An_unrelated_name_that_is_not_defined_gets_no_test_framework_hint()
     {

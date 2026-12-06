@@ -28,6 +28,9 @@ internal static class KnownFailureHints
     /// <summary>The name of the hint that points a test without its framework to the node test runner; it is given to node runner projects only.</summary>
     internal const string NodeRunnerHintName = "test-framework-not-installed";
 
+    /// <summary>The name of the hint for a test that imports an assertion helper node:test does not have, or a test library that is not installed; it is given to node runner projects only.</summary>
+    internal const string NodeRunnerImportHintName = "node-test-import-not-available";
+
     private static Regex Pattern(string text) => new(text, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
     /// <summary>The known signatures, in the order their hints are given when several apply.</summary>
@@ -40,6 +43,10 @@ internal static class KnownFailureHints
             "A test listens on a fixed port that is already taken. Listen on port 0 and read the port from server.address()."),
         new("request-before-listening", [Pattern(@"ECONNREFUSED"), Pattern(@"fetch failed")],
             "The test sent a request before its server was listening. Wait for the listening event (or the listen callback) before the first request."),
+        new(NodeRunnerImportHintName,
+            [Pattern(@"The requested module 'node:test' does not provide an export named|Cannot find (?:package|module) '(?:chai|jest|@jest/globals|vitest)'")],
+            "The node test runner (node:test) exports only describe, it, test, before, after, beforeEach, afterEach and mock: it has no expect, jest or vi. " +
+            "Import assert from \"node:assert/strict\" and use assert.equal, assert.deepEqual, assert.ok or assert.throws. Do not install chai, jest or vitest."),
         new("wrong-import-path", [Pattern(@"Cannot find module|ERR_MODULE_NOT_FOUND")],
             "An import path is wrong: check the file name, folder and extension used in the import (ES module imports need the file extension)."),
         new("mixed-module-styles", [Pattern(@"ERR_REQUIRE_ESM|Cannot use import statement outside a module")],
@@ -77,7 +84,7 @@ internal static class KnownFailureHints
             }
 
             given.TryGetValue(hint.Name, out int times);
-            if (times >= MaxTimesPerHint || !hint.AppliesTo(output) || (hint.Name == NodeRunnerHintName && !nodeTestRunner))
+            if (times >= MaxTimesPerHint || !hint.AppliesTo(output) || (hint.Name is NodeRunnerHintName or NodeRunnerImportHintName && !nodeTestRunner))
             {
                 continue;
             }
