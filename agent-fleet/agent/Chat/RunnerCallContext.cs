@@ -157,7 +157,16 @@ internal static class RunnerCallContext
         telemetry is null ? Carried.Suspend() : Carried.Push(telemetry);
 
     /// <summary>The tags a runner call's model calls record: the tier and role the runner set, each present only when its key was present.</summary>
-    internal sealed record Telemetry(bool HasTier, object? Tier, bool HasRole, object? Role);
+    /// <param name="HasTier">Whether the runner set a tier.</param>
+    /// <param name="Tier">The tier value as set.</param>
+    /// <param name="HasRole">Whether the runner set a role.</param>
+    /// <param name="Role">The role value as set.</param>
+    /// <param name="Round">The step's round, which the last client before the model server tells what the sent prefix looked like (see PrefixDiagnostics); null when none.</param>
+    /// <param name="Injection">The context block the router put into this request, so the last client can tell it from the other system messages; null when none.</param>
+    internal sealed record Telemetry(bool HasTier, object? Tier, bool HasRole, object? Role, StepToolActivity? Round = null, string? Injection = null);
+
+    /// <summary>The telemetry the router carried for the call now being made, or null when the call is not from the plan runner.</summary>
+    internal static Telemetry? CurrentTelemetry => Carried.Current;
 
     private static readonly AmbientScope<Telemetry> Carried = new();
 

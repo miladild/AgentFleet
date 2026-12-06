@@ -33,7 +33,18 @@ internal sealed class StepToolActivity
         }
     }
 
-    /// <summary>One sentence for the run log: the calls, the prompt tokens and the time to read them, the answer tokens and the time to write them. Null when no call reported timings.</summary>
+    private readonly PrefixTally _prefixes = new();
+
+    /// <summary>Adds the start of one request, as hashes and numbers, to what the round's log line says about its prompts.</summary>
+    public void RecordPrefix(PrefixSample sample)
+    {
+        lock (this)
+        {
+            _prefixes.Add(sample);
+        }
+    }
+
+    /// <summary>One sentence for the run log: the calls, the prompt tokens and the time to read them, the answer tokens and the time to write them, then a clause on how alike the starts of the prompts were. Null when no call reported timings.</summary>
     public string? DescribeModelCalls()
     {
         lock (this)
@@ -46,7 +57,7 @@ internal sealed class StepToolActivity
             static string Rate(long tokens, double seconds) => seconds > 0 ? $"{tokens / seconds:0.0} tokens/s" : "no time reported";
             System.Globalization.CultureInfo c = System.Globalization.CultureInfo.InvariantCulture;
             return string.Create(c, $"{ModelCalls} model call{(ModelCalls == 1 ? string.Empty : "s")}: prompt {_total.PromptTokens} tokens in {_total.PromptEvalSeconds:0.0} s ({Rate(_total.PromptTokens, _total.PromptEvalSeconds)}), " +
-                $"answer {_total.EvalTokens} tokens in {_total.EvalSeconds:0.0} s ({Rate(_total.EvalTokens, _total.EvalSeconds)}), model load {_total.LoadSeconds:0.0} s, total {_total.TotalSeconds:0.0} s.");
+                $"answer {_total.EvalTokens} tokens in {_total.EvalSeconds:0.0} s ({Rate(_total.EvalTokens, _total.EvalSeconds)}), model load {_total.LoadSeconds:0.0} s, total {_total.TotalSeconds:0.0} s.") + _prefixes.Describe();
         }
     }
 

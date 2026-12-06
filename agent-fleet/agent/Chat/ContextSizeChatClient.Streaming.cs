@@ -151,6 +151,12 @@ internal sealed partial class ContextSizeChatClient
     // conversation (after a shortening, or a new message in front) from one that only added to its end.
     private Attempt StartAttempt(Sized sized)
     {
+        // The request as it leaves for the server, so the log line of a plan round can say how alike the starts of its prompts were.
+        if (RunnerCallContext.CurrentTelemetry is { Round: { } round, Injection: var injection })
+        {
+            round.RecordPrefix(PrefixSample.Of(sized.Messages, sized.Options, injection));
+        }
+
         int[] fingerprints = new int[sized.Messages.Count];
         for (int index = 0; index < fingerprints.Length; index++)
         {

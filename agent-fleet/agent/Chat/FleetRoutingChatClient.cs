@@ -191,7 +191,9 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
         (IReadOnlyList<ChatMessage> sendMessages, ChatOptions? sendOptions) = FleetPlanModeInjection.ApplyPlanMode(request.Messages, strippedOptions, request.Gate, planModeEnvironment);
         sendOptions = ForRole(runnerRole, sendOptions, RunnerCallContext.IsRunnerCall(options));
         RecordRoute(target, request.Gate, request.Tier, routeReason);
-        sendMessages = StartAnswer(runnerRole, InjectContext(sendMessages, target.Node));
+        string? injection = ContextBlock(target.Node);
+        sendMessages = StartAnswer(runnerRole, ContextInjection.Apply(sendMessages, injection));
+        carried = carried is null || stepRound is null ? carried : carried with { Round = stepRound, Injection = injection };
         return new RoutedStream(target.Node.Name, stepRound, carried, sendMessages, sendOptions);
     }
 
@@ -205,11 +207,11 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
         IReadOnlyList<ChatMessage> SendMessages,
         ChatOptions? SendOptions);
 
-    private IReadOnlyList<ChatMessage> InjectContext(IReadOnlyList<ChatMessage> messages, FleetNodeDefinition node)
+    // The block of context (style, decisions, handoff, artifacts) a request to this node carries as a system message.
+    private string? ContextBlock(FleetNodeDefinition node)
     {
         string? style = AgentStylePrompt.Build(node);
-        string? injection = _journal?.BuildInjection(node.Name, style) ?? style;
-        return ContextInjection.Apply(messages, injection);
+        return _journal?.BuildInjection(node.Name, style) ?? style;
     }
 
     private static void RecordTiming(StepToolActivity? stepRound, OllamaCallTiming? timing)
