@@ -63,7 +63,7 @@ internal sealed partial class ContextSizeChatClient
         return sized;
     }
 
-    /// <summary>The smallest window that holds the request, kept at least for a while so that a conversation does not shrink and grow again.</summary>
+    /// <summary>The smallest window that holds the request, kept at least for a while (and for the whole round of a plan step) so that a conversation does not shrink and grow again. Never above the ceiling.</summary>
     private int ChooseWindowSize(int needed, int ceiling)
     {
         lock (_gate)
@@ -74,7 +74,15 @@ internal sealed partial class ContextSizeChatClient
                 size = Math.Max(size, _kept);
             }
 
+            // Inside one round of a plan step the window never gets smaller, even when the node-wide keep has run out: a changed
+            // num_ctx makes the server reload the model, and everything it had read of the prompt is read again.
+            if (RunnerCallContext.CurrentTelemetry?.Round is { } round)
+            {
+                size = Math.Max(size, round.WindowFloor);
+            }
+
             size = Math.Min(size, ceiling);
+            RunnerCallContext.CurrentTelemetry?.Round?.RaiseWindowFloor(size);
             _kept = size;
             _keptUntil = DateTimeOffset.UtcNow + KeepSize;
             return size;

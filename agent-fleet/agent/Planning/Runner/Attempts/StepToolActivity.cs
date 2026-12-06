@@ -33,6 +33,33 @@ internal sealed class StepToolActivity
         }
     }
 
+    private int _windowFloor;
+
+    /// <summary>
+    /// Raises the smallest context window this round's later model calls may ask for to at least the given size and returns the
+    /// floor now in force. It never goes down, and it is gone with the round, so a new round starts from nothing.
+    /// </summary>
+    public int RaiseWindowFloor(int size)
+    {
+        lock (this)
+        {
+            _windowFloor = Math.Max(_windowFloor, size);
+            return _windowFloor;
+        }
+    }
+
+    /// <summary>The largest context window any model call of this round asked for so far, or 0 before the first.</summary>
+    public int WindowFloor
+    {
+        get
+        {
+            lock (this)
+            {
+                return _windowFloor;
+            }
+        }
+    }
+
     private readonly PrefixTally _prefixes = new();
 
     /// <summary>Adds the start of one request, as hashes and numbers, to what the round's log line says about its prompts.</summary>
