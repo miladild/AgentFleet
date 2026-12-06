@@ -14,7 +14,7 @@ internal static partial class RulingNote
     internal const int MaxCharacters = 300;
 
     // A path with a folder, or a bare file name with a source-code extension. Plain words such as "Node.js" are not file names here.
-    [GeneratedRegex(@"(?<![\w./\\-])(?<path>(?:[\w.@-]+[/\\])+[\w.@-]+\.[A-Za-z]{1,5}|[\w@-][\w.@-]*\.(?:cs|csx|ts|tsx|jsx|mjs|cjs|py|java|go|rs|rb|php|cpp|hpp|c|h|swift|kt|json|yml|yaml|toml|xml|html|css|md)\b)(?::(?:line\s+)?\d+(?::\d+)?)?", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<![\w./\\-])(?<path>(?:[\w.@-]+[/\\])+[\w.@-]+\.[A-Za-z]{1,5}|[\w@-][\w.@-]*\.(?:cs|csx|ts|tsx|jsx|mjs|cjs|py|java|go|rs|rb|php|cpp|hpp|c|h|swift|kt|json|yml|yaml|toml|xml|html|css|md)\b(?!\s*\())(?::(?:line\s+)?\d+(?::\d+)?)?", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex FilePath();
 
     [GeneratedRegex(@"(?<=[.!?])\s+", RegexOptions.CultureInvariant)]
@@ -78,7 +78,8 @@ internal static partial class RulingNote
             kept.Append(kept.Length == 0 ? string.Empty : " ").Append(sentence);
         }
 
-        if (kept.Length > 0)
+        // A short opening sentence alone loses the substance; it is used only when it keeps a fair share of the cap.
+        if (kept.Length >= MaxCharacters / 2)
         {
             return kept.ToString();
         }

@@ -147,4 +147,22 @@ public sealed partial class MafContextWindowFitterTests
         Assert.DoesNotContain("->", note);
         Assert.Contains("edit_file", note);
     }
+
+    // Code inside a result, such as "f(); console.log(a);", is not a list of calls: only the tools the model really called are named.
+    [Fact]
+    public async Task The_collapsed_note_names_only_real_calls_when_a_result_holds_code()
+    {
+        var fitter = new MafContextWindowFitter(collapseToolResults: true);
+        List<ChatMessage> input = ContextWindowTestHelper.BuildConversation(35);
+        input.Insert(2, new ChatMessage(ChatRole.Assistant,
+            [new FunctionCallContent("c1", "read_file", new Dictionary<string, object?> { ["path"] = "a.ts" })]));
+        input.Insert(3, new ChatMessage(ChatRole.Tool, [new FunctionResultContent("c1", "const a = f();\nconsole.log(a);\nrender(a);")]));
+
+        IReadOnlyList<ChatMessage> fitted = await fitter.FitAsync(input, null, 20_000, 1.0, CancellationToken.None);
+
+        string note = ((TextContent)Assert.Single(MergedMessages(fitted, CollapsedToolCalls.EarlierCallsSummary)).Contents[0]).Text;
+        Assert.Contains("read_file", note);
+        Assert.DoesNotContain("console.log", note);
+        Assert.DoesNotContain("render", note);
+    }
 }

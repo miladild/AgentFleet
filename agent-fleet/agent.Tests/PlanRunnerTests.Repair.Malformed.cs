@@ -82,6 +82,8 @@ public sealed partial class PlanRunnerTests
     [InlineData("The test is wrong because the edit_file tool was not used.", false)]
     [InlineData("I called edit_file earlier (see above).", false)]
     [InlineData("", false)]
+    [InlineData("Changes:\n1. edit_file(src/a.ts): fixed the rounding\n2. read_file(src/b.ts): checked it", false)]
+    [InlineData("1. edit_file(src/a.ts): fixed the rounding", false)]
     public void The_reply_check_tells_a_written_out_call_from_prose(string text, bool expected) =>
         Assert.Equal(expected, WrittenOutCall.Looks(text));
 
@@ -104,6 +106,39 @@ public sealed partial class PlanRunnerTests
         Assert.DoesNotContain("(", text, StringComparison.Ordinal);
         Assert.DoesNotContain("{", text, StringComparison.Ordinal);
         Assert.DoesNotContain("->", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_second_call_after_a_written_out_call_gets_a_fresh_stall_wait()
+    {
+        PlanRecord plan = RepairPlan(machine: null, PlanRecoveryScope.WorkerOnly);
+        int calls = 0;
+        var agent = new FakeStepAgent(async (_, _, token) =>
+        {
+            // The first reply uses most of the stall limit; the second one needs about as long again.
+            await Task.Delay(TimeSpan.FromMilliseconds(400), token);
+            if (++calls == 2)
+            {
+                File.WriteAllText(SourceFile, "fixed");
+            }
+
+            return calls == 1 ? WrittenOutText : "Fixed it.";
+        })
+        {
+            ToolsOf = call => call.Message == 0 ? (0, false) : (1, true)
+        };
+
+        Func<string, string> verify = _ => File.Exists(SourceFile) && File.ReadAllText(SourceFile).Contains("fixed", StringComparison.Ordinal)
+            ? Pass("check")
+            : FailWith("widget::renders");
+        PlanRunner runner = new PlanRunnerBuilder(Store).WithAgent(agent).WithTools(RepairTools(verify))
+            .WithStallLimit(TimeSpan.FromMilliseconds(600)).WithStallGrace(TimeSpan.FromMilliseconds(50)).WithoutDelays().Build();
+
+        await runner.RunPlanAsync(plan.Id, default);
+
+        PlanRecord after = Store.Get(plan.Id)!;
+        Assert.Equal(PlanStatus.Done, after.Status);
+        Assert.Equal("Passed", Assert.Single(after.Events!, runEvent => runEvent.Kind == RunEventKind.RoundClassified).FailureClass);
     }
 
     // A round whose only changes were files the runner then removed as leftovers moved nothing: with the same failure as before, a stall.

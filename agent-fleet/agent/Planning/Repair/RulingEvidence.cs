@@ -22,19 +22,24 @@ internal static partial class RulingEvidence
             return true;
         }
 
+        string haystack = Normal(failureText);
         IReadOnlyList<string> named = NamedTests(paragraph);
-        return named.Count == 0 || named.Any(name => failureText.Contains(name, StringComparison.OrdinalIgnoreCase));
+        return named.Count == 0 || named.Any(name => haystack.Contains(Normal(name), StringComparison.OrdinalIgnoreCase));
     }
 
+    // Backslashes read as slashes and a leading "./" is dropped, so a Windows path in the failure text matches the same path in the paragraph.
+    private static string Normal(string text) => text.Replace('\\', '/').Replace("/./", "/").Replace("./", string.Empty, StringComparison.Ordinal);
+
     /// <summary>
-    /// The tests a paragraph names: a file:line position, a quoted identifier that is qualified or has an underscore, and a quoted
-    /// phrase right after the word "test". Ordinary quoted prose is not a test name.
+    /// The tests a paragraph names: a file:line position inside a test file, a quoted identifier that has an underscore or a colon,
+    /// and a quoted phrase right after the word "test". Ordinary quoted prose, a code identifier such as <c>cart.applyDiscount</c>
+    /// and a position in a source file are not test names.
     /// </summary>
     /// <param name="paragraph">The paragraph the ruler wrote.</param>
     public static IReadOnlyList<string> NamedTests(string paragraph)
     {
         var names = new List<string>();
-        names.AddRange(Position().Matches(paragraph).Select(match => match.Value));
+        names.AddRange(Position().Matches(paragraph).Select(match => match.Value).Where(value => TestPaths.IsTestPath(value[..value.LastIndexOf(':')])));
         names.AddRange(QuotedIdentifier().Matches(paragraph).Select(match => match.Groups["n"].Value));
         names.AddRange(AfterTestWord().Matches(paragraph).Select(match => match.Groups["n"].Value.Trim()));
         return [.. names.Where(name => name.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)];
@@ -43,9 +48,10 @@ internal static partial class RulingEvidence
     [GeneratedRegex(@"[\w./\\-]+\.[A-Za-z]{1,5}:\d+", RegexOptions.CultureInvariant)]
     private static partial Regex Position();
 
-    [GeneratedRegex(@"[`""'](?<n>(?=[\w.:]*[_.:])[A-Za-z_][\w.:]{3,120})[`""']", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<=[\s:(,]|^)[`""'](?<n>(?=[\w.:]*[_:])[A-Za-z_][\w.:]{3,120})[`""'](?!\w)", RegexOptions.CultureInvariant)]
     private static partial Regex QuotedIdentifier();
 
-    [GeneratedRegex(@"\btests?\b[^\n""'`]{0,20}?(?<q>[`""'])(?<n>[^\n""'`]{3,120})\k<q>", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    // The opening quote follows a space, colon or bracket, so the apostrophe of "test's" does not open a quote, and the gap after "test" stops at a sentence end.
+    [GeneratedRegex(@"\btests?\b[^\n""'`:;.]{0,20}?:?(?<=[\s:(])(?<q>[`""'])(?<n>[^\n""'`]{3,120})\k<q>(?!\w)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex AfterTestWord();
 }

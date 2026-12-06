@@ -40,8 +40,17 @@ internal static partial class RepairLadder
         string name = parts[^1];
         return GeneratedId().IsMatch(name) ||
                name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) ||
-               parts[..^1].Any(part => part.Equals("tmp", StringComparison.OrdinalIgnoreCase) || part.Equals("temp", StringComparison.OrdinalIgnoreCase));
+               parts[..^1].Any(IsScratchFolderName);
     }
+
+    /// <summary>
+    /// A folder name that marks scratch space: named tmp or temp, or starting with .tmp or .temp (such as .tmp-alerts-tests). Only
+    /// folders are judged by this, never a file name, and a name like tmpl or .tmpfile as a folder does not match unless it starts
+    /// with the dotted prefix.
+    /// </summary>
+    private static bool IsScratchFolderName(string folder) =>
+        folder.Equals("tmp", StringComparison.OrdinalIgnoreCase) || folder.Equals("temp", StringComparison.OrdinalIgnoreCase) ||
+        folder.StartsWith(".tmp", StringComparison.OrdinalIgnoreCase) || folder.StartsWith(".temp", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>A changed file that is not progress on the step: an incidental file or what a test run left behind.</summary>
     public static bool IsNotProgress(string path) => IsIncidentalFile(path) || IsTestRunLeftover(path);

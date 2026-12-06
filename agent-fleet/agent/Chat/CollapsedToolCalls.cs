@@ -143,15 +143,16 @@ internal static partial class CollapsedToolCalls
         {
             if (!pairedIds.Contains(result.Key))
             {
-                lines.Add(result.Value);
+                lines.Add("-> " + result.Value);
             }
         }
     }
 
     /// <summary>
-    /// Flatten every run of whitespace (spaces, tabs, CR, LF) to a single space.
+    /// Flatten every run of whitespace (spaces, tabs, CR, LF) to a single space. A "; " inside the text becomes ", " so that the
+    /// "; " between two calls is the only one left and the merge can tell the calls apart from code inside a result.
     /// </summary>
-    private static string FlattenWhitespace(string text) => Regex.Replace(text, @"\s+", " ");
+    private static string FlattenWhitespace(string text) => Regex.Replace(text, @"\s+", " ").Replace("; ", ", ", StringComparison.Ordinal);
 
     private static bool IsCollapsed(ChatMessage msg) =>
         msg.Role == ChatRole.Assistant &&

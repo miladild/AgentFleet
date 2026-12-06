@@ -60,7 +60,9 @@ internal sealed partial class ModelAttemptRunner
             }
 
             _store.AddEvent(_at.PlanId, _at.Event(WrittenOutCallEvent, "The reply wrote a tool call out as text and made no call; asked once more to call it through the tool interface.") with { Node = _machine });
-            Task<StepAgentReply> again = _conversation.Session.SendAsync(WrittenOutCall.Reask, _tier, _modelMachine, _attemptCancellation.Token);
+            // The first reply may have taken most of the stall limit; the second call starts its own wait.
+            _stall.Progress();
+            Task<StepAgentReply> again =_conversation.Session.SendAsync(WrittenOutCall.Reask, _tier, _modelMachine, _attemptCancellation.Token);
             return await _stall.WaitAsync(again, _attemptCancellation, _cancellationToken);
         }
 

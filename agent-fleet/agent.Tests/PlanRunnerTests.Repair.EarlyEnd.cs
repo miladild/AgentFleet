@@ -72,6 +72,26 @@ public sealed partial class PlanRunnerTests
     }
 
     [Fact]
+    public async Task An_unchanged_reply_after_a_written_one_with_the_same_failure_does_not_end_the_stage_by_the_same_failure_rule()
+    {
+        File.WriteAllText(SourceFile, "OLD-CONTENT");
+        string name = Path.GetFileName(SourceFile);
+
+        // Round 1 writes a new text and round 2 gives it back; the check prints the same failure both times. Only one round in the
+        // window is unchanged, so the stage goes on to round 3, whose reply fixes the file.
+        (PlanRecord after, FakeStepAgent agent) = await StuckOnSmallWorker(round => round switch
+        {
+            1 => Listed(name, "wrong one"),
+            2 => Listed(name, "wrong one"),
+            _ => Listed(name, "fixed")
+        });
+
+        Assert.Equal(PlanStatus.Done, after.Status);
+        Assert.Equal(3, RewritePrompts(agent));
+        Assert.DoesNotContain(after.Events!, runEvent => runEvent.Kind == EndedEarlyKind);
+    }
+
+    [Fact]
     public async Task A_reply_with_no_file_at_all_still_gets_all_its_rounds()
     {
         File.WriteAllText(SourceFile, "OLD-CONTENT");

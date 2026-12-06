@@ -14,7 +14,8 @@ internal static partial class WrittenOutCall
 
     /// <summary>
     /// Whether a reply that made no tool call is a call written out as text: it starts with the earlier-calls note of the shortened
-    /// history, or one of its lines starts with a known tool name followed by an opening parenthesis.
+    /// history, or it is made of call lines (a known tool name, its arguments in parentheses and nothing after them) with at most one
+    /// other line, which comes first. A line of prose after a call, as in a numbered summary of finished work, is not such a reply.
     /// </summary>
     internal static bool Looks(string? text)
     {
@@ -24,11 +25,19 @@ internal static partial class WrittenOutCall
         }
 
         string trimmed = text.TrimStart();
-        return trimmed.StartsWith(CollapsedToolCalls.EarlierCallsSummary, StringComparison.Ordinal) ||
-               trimmed.StartsWith("[earlier tool call", StringComparison.OrdinalIgnoreCase) ||
-               CallLine().IsMatch(text);
+        if (trimmed.StartsWith(CollapsedToolCalls.EarlierCallsSummary, StringComparison.Ordinal) ||
+            trimmed.StartsWith("[earlier tool call", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        // The rule: the call comes first or follows one sentence of prose, and every other line is a call too. A numbered summary
+        // of work already done ("1. edit_file(a.ts): fixed the rounding") has prose after the call, so it is not a call line.
+        string[] lines = trimmed.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        int prose = lines.Count(line => !CallLine().IsMatch(line));
+        return lines.Any(line => CallLine().IsMatch(line)) && prose <= 1 && (CallLine().IsMatch(lines[0]) || CallLine().IsMatch(lines[1]));
     }
 
-    [GeneratedRegex(@"^\s*(?:\d+\.\s*)?(?:read_file|write_file|edit_file|list_directory|find_files|search_files|project_overview|move_file|delete_file|run_command|run_git_command|get_plan|search_context|report_blocker|dispute_test|web_search|web_fetch)\s*\(", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?:\d+\.\s*)?(?:read_file|write_file|edit_file|list_directory|find_files|search_files|project_overview|move_file|delete_file|run_command|run_git_command|get_plan|search_context|report_blocker|dispute_test|web_search|web_fetch)\s*\((?:.*\)\s*[;.]?|[^)]*)$", RegexOptions.CultureInvariant)]
     private static partial Regex CallLine();
 }

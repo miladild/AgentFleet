@@ -171,10 +171,9 @@ internal static partial class RewriteFileRules
             string.Equals(rounds[0].FailureSignature, rounds[1].FailureSignature, StringComparison.Ordinal);
     }
 
-    // A reply with no file at all, or one whose files the step does not list, is not a try at the step's files.
-    private static bool OfferedNoFile(string text) =>
-        text.StartsWith(NothingWrittenText, StringComparison.Ordinal) &&
-        (!text.Contains(" Not written:", StringComparison.Ordinal) || text.Contains(NotAStepFileText, StringComparison.Ordinal));
+    // Only a round that wrote a file is a try at the step's files: a reply with no file, one whose files the step does not list, and
+    // one that gave the file back unchanged left the code as it was, so the check's failure says nothing new about the model's try.
+    private static bool OfferedNoFile(string text) => !text.StartsWith("Rewrote ", StringComparison.Ordinal);
 
     /// <summary>
     /// Why the rewrite rung should end now, in plain words, or null when it should be asked again: files the step does not list in

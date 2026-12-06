@@ -50,6 +50,20 @@ public sealed class TestRunLeftoversTests : IDisposable
     }
 
     [Fact]
+    public void A_file_in_a_dotted_scratch_folder_is_removed_unless_the_plan_names_it()
+    {
+        string[] created = [".tmp-alerts-tests/alerts-one.json", ".tmp-alerts-tests/keep.json"];
+        foreach (string file in created) Write(file);
+
+        LeftoverPlan plan = TestRunLeftovers.Plan(_root, [], created, [Full(".tmp-alerts-tests/keep.json")]);
+
+        Assert.False(plan.Fallback);
+        Assert.Equal([".tmp-alerts-tests/alerts-one.json"], plan.Remove);
+        Assert.Empty(TestRunLeftovers.Remove(_root, plan.Remove, [".tmp-alerts-tests/alerts-one.json"]));
+        Assert.True(File.Exists(Full(".tmp-alerts-tests/alerts-one.json")), "a file that existed before the run is never removed");
+    }
+
+    [Fact]
     public void A_file_that_was_there_before_the_run_is_kept()
     {
         Write("keep.json");

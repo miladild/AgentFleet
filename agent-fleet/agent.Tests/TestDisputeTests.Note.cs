@@ -46,6 +46,69 @@ public sealed partial class TestDisputeTests
         Assert.Equal("Error: boom @ test/a.test.ts:4", line);
     }
 
+    /// <summary>A frame in the code under test is not the failing assertion: the key stays the same when its line moves.</summary>
+    [Fact]
+    public void A_source_file_frame_does_not_enter_the_failure_key()
+    {
+        const string before = "TypeError: Cannot read properties of undefined (reading 'push')\n    at Cart.add (/w/src/cart.js:7:16)";
+        const string after = "TypeError: Cannot read properties of undefined (reading 'push')\n    at Cart.add (/w/src/cart.js:8:16)";
+
+        Assert.Equal("TypeError: Cannot read properties of undefined (reading 'push')", RulingFailure.Line(before));
+        Assert.True(RulingFailure.StillApplies(RulingFailure.Line(before), after));
+    }
+
+    /// <summary>The first frame in a test file is used, after frames in the code, and its path is short.</summary>
+    [Theory]
+    [InlineData("Error: boom\n    at add (/w/src/cart.js:7:1)\n    at t (/home/w/proj/tests/cart.test.js:4:2)")]
+    [InlineData("Error: boom\n    at add (F:\\proj\\src\\cart.js:7:1)\n    at t (F:\\proj\\tests\\cart.test.js:4:2)")]
+    [InlineData("Error: boom\n    at t (file:///F:/proj/tests/cart.test.js:4:2)")]
+    public void The_test_frame_position_is_the_same_on_every_machine(string output)
+    {
+        Assert.Equal("Error: boom @ tests/cart.test.js:4", RulingFailure.Line(output));
+    }
+
+    /// <summary>When either line lacks a position the messages alone are compared.</summary>
+    [Fact]
+    public void A_stored_position_does_not_drop_a_ruling_when_the_new_line_has_none()
+    {
+        string? stored = RulingFailure.Line("Error: boom\n    at t (test/a.test.ts:4:2)");
+
+        Assert.True(RulingFailure.StillApplies(stored, "Error: boom\n    at t (somewhere)"));
+    }
+
+    /// <summary>A line stored before the cap left room for a position still matches a long message.</summary>
+    [Fact]
+    public void A_stored_long_line_matches_the_same_long_message_now()
+    {
+        string message = "Error: " + new string('x', 300);
+        string stored = RulingFailure.Line(message)![..RulingFailure.MaxCharacters];
+        string output = message + "\n    at t (test/a.test.ts:4:2)";
+
+        Assert.True(RulingFailure.StillApplies(stored[..RulingFailure.MaxCharacters], output));
+    }
+
+    /// <summary>A short first sentence followed by a long one is cut at a word, so the substance is kept.</summary>
+    [Fact]
+    public void A_short_first_sentence_followed_by_a_long_one_falls_back_to_a_word_cut()
+    {
+        string paragraph = "The test is right. " + string.Join(' ', Enumerable.Repeat("discount", 40)) + ".";
+
+        string cut = RulingNote.ForWorker(paragraph, [], null);
+
+        Assert.True(cut.Length > "The test is right.".Length);
+        Assert.True(cut.Length <= RulingNote.MaxCharacters);
+        Assert.Contains("discount", cut);
+    }
+
+    /// <summary>A method call such as res.json() is not a file name, so its sentence is kept.</summary>
+    [Fact]
+    public void A_method_call_is_not_a_file_name()
+    {
+        const string paragraph = "The handler must call res.json() with the created item. It now calls res.send().";
+
+        Assert.Equal(paragraph, RulingNote.ForWorker(paragraph, [], null));
+    }
+
     /// <summary>A failure line stored before positions were kept still matches the same message.</summary>
     [Fact]
     public void A_stored_line_without_a_position_still_matches_the_same_message()

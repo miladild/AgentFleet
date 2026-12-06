@@ -43,6 +43,41 @@ public sealed partial class TestDisputeTests
         Assert.True(RulingEvidence.Supports("The test 'copies the array without sharing items' and `Other_test_name` both fail.", ListedFailure));
     }
 
+    private const string WindowsFailure = """
+        AssertionError: expected 99 to equal 90
+            at Context.<anonymous> (F:\proj\tests\cart.test.ts:12:5)
+        """;
+
+    /// <summary>An apostrophe in "test's" or "doesn't" is not a quote, so it does not name a test.</summary>
+    [Fact]
+    public void An_apostrophe_after_the_word_test_does_not_name_a_test()
+    {
+        const string paragraph = "The test's expected total is right; the function doesn't apply the discount before tax.";
+
+        Assert.Empty(RulingEvidence.NamedTests(paragraph));
+        Assert.True(RulingEvidence.Supports(paragraph, ListedFailure));
+    }
+
+    /// <summary>A quoted code identifier is not a test name, and neither is a position in a source file.</summary>
+    [Theory]
+    [InlineData("The test is right: fix `cart.applyDiscount` so the discount is applied first.")]
+    [InlineData("The test is right: the fix belongs at src/cart.ts:12 where the total is built.")]
+    public void A_code_identifier_or_a_source_position_is_not_a_test_name(string paragraph)
+    {
+        Assert.Empty(RulingEvidence.NamedTests(paragraph));
+        Assert.True(RulingEvidence.Supports(paragraph, ListedFailure));
+    }
+
+    /// <summary>A path with forward slashes matches the same path printed with backslashes.</summary>
+    [Theory]
+    [InlineData("The assertion at tests/cart.test.ts:12 expects 90.")]
+    [InlineData(@"The assertion at tests\cart.test.ts:12 expects 90.")]
+    public void Backslash_and_forward_slash_paths_match(string paragraph)
+    {
+        Assert.True(RulingEvidence.Supports(paragraph, WindowsFailure));
+        Assert.True(RulingEvidence.Supports(paragraph.Replace('\\', '/'), WindowsFailure.Replace('\\', '/')));
+    }
+
     /// <summary>With no failure text there is nothing to compare, so the paragraph is not held back.</summary>
     [Fact]
     public void Without_failure_text_a_paragraph_is_supported()

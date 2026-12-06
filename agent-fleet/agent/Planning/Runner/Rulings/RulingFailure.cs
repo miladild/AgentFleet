@@ -96,12 +96,24 @@ internal static partial class RulingFailure
                     continue;
                 }
 
-                string tail = file.Length > 60 ? file[^60..] : file;
-                return $"{tail}:{match.Groups["line"].Value}";
+                // Only a frame in a test file is the failing assertion; a frame in the code under test moves whenever the code is edited.
+                if (!TestPaths.IsTestPath(file))
+                {
+                    continue;
+                }
+
+                return $"{ShortPath(file)}:{match.Groups["line"].Value}";
             }
         }
 
         return null;
+    }
+
+    // The file name and its folder, so the same test file reads the same on every machine whatever its absolute path.
+    private static string ShortPath(string file)
+    {
+        string[] parts = file.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        return string.Join('/', parts.Length > 2 ? parts[^2..] : parts);
     }
 
     // A failure line written before positions were kept ends after the message; compare it without the position of the current one.
@@ -109,6 +121,26 @@ internal static partial class RulingFailure
     {
         int at = line.LastIndexOf(PositionSeparator, StringComparison.Ordinal);
         return at < 0 ? line : line[..at];
+    }
+
+    // The position of a failure line, or null when it has none.
+    private static string? PositionOf(string line)
+    {
+        int at = line.LastIndexOf(PositionSeparator, StringComparison.Ordinal);
+        return at < 0 ? null : line[(at + PositionSeparator.Length)..];
+    }
+
+    // Two messages are the same when equal, or when one is the other cut short (a line is capped, and the cap once left no room for a position).
+    private static bool SameMessage(string left, string right)
+    {
+        if (string.Equals(left, right, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        string shorter = left.Length <= right.Length ? left : right;
+        string longer = ReferenceEquals(shorter, left) ? right : left;
+        return shorter.Length >= MaxCharacters - 70 && longer.StartsWith(shorter, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -127,7 +159,14 @@ internal static partial class RulingFailure
             return true;
         }
 
-        bool storedHasPosition = storedLine.Contains(PositionSeparator, StringComparison.Ordinal);
-        return string.Equals(storedHasPosition ? now : WithoutPosition(now), storedLine, StringComparison.Ordinal);
+        // Positions are compared only when both lines have one; otherwise the messages alone decide.
+        string? storedPosition = PositionOf(storedLine);
+        string? nowPosition = PositionOf(now);
+        if (storedPosition is not null && nowPosition is not null && !string.Equals(storedPosition, nowPosition, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        return SameMessage(WithoutPosition(storedLine), WithoutPosition(now));
     }
 }
