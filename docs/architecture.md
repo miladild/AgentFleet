@@ -194,6 +194,9 @@ An unhandled error in any endpoint is caught by one global handler (`Hosting/Fle
 
 ## Plan mode
 
+A diagram of how one step is run, checked and repaired (repair ladder, test ruling, final check, retries) is in
+[diagrams/step-repair-flow.html](diagrams/step-repair-flow.html); open it in a browser.
+
 - **Files.** `PlanModels.cs`, `FleetPlanStore.cs` (a plan is `plans/<id>.json` plus a `.md`), `PlanTools.cs` (`propose_plan`,
   `get_plan`), `PlanGate.cs`, `PlanRunner.cs`, `DiagramValidator.cs`.
 - **Phase is derived, not stored.** `PlanGate.Evaluate` finds a `[plan:<id>]` marker (`PlanMarker`) in the conversation (put there by the plan
