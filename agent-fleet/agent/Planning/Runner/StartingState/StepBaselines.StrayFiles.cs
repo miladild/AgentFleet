@@ -7,8 +7,9 @@ internal sealed partial class StepBaselines
 {
     /// <summary>
     /// Lists the files a step created that no step of the plan names, relative to the project folder, up to the limit. Small models leave
-    /// scratch files behind ("test-slug.js" next to the real test) and a check such as `node --test` then picks them up. Reported, never
-    /// deleted: the fleet does not remove files it did not write. The notes name the first ten; the extra round for unnamed files asks for
+    /// scratch files behind ("test-slug.js" next to the real test) and a check such as `node --test` then picks them up. This only reports
+    /// them; the runner removes the files a test run itself created (see TestRunLeftovers) and the scratch files of a passed step
+    /// (see TestRunLeftovers.ScratchFiles) elsewhere, and a stray file that is neither is left in place. The notes name the first ten; the extra round for unnamed files asks for
     /// all of them, so it can say how many more there are.
     /// </summary>
     internal string[] StrayFiles(PlanRecord plan, PlanStep step, int limit = 10)

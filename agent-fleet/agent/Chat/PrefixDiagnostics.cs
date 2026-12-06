@@ -66,10 +66,20 @@ internal readonly record struct PrefixSample(string Tools, string System, string
 
     private static string Short(IncrementalHash hash) => Convert.ToHexStringLower(hash.GetHashAndReset(), 0, 4);
 
-    private static int NumCtxOf(ChatOptions? options) =>
-        options?.AdditionalProperties is { } properties && properties.TryGetValue("num_ctx", out object? value) && value is IConvertible number
-            ? number.ToInt32(CultureInfo.InvariantCulture)
-            : -1;
+    /// <summary>The context window the request asked for, or -1 when it names none or the value is not a usable number; never throws.</summary>
+    internal static int NumCtxOf(ChatOptions? options)
+    {
+        try
+        {
+            return options?.AdditionalProperties is { } properties && properties.TryGetValue("num_ctx", out object? value) && value is IConvertible number
+                ? number.ToInt32(CultureInfo.InvariantCulture)
+                : -1;
+        }
+        catch (Exception exception) when (exception is FormatException or OverflowException or InvalidCastException)
+        {
+            return -1;
+        }
+    }
 }
 
 /// <summary>The prefix samples of one round's model calls, counted by value so the run log can say how many calls shared each.</summary>

@@ -1,5 +1,3 @@
-using System.Collections.Concurrent;
-
 namespace AgentFleet;
 
 /// <summary>
@@ -56,12 +54,16 @@ internal sealed partial class StepChecks
     }
 
     // The steps whose check was killed at the time limit, by plan, step and command: later rounds run that check with a per-test limit.
-    private readonly ConcurrentDictionary<string, byte> _hungChecks = new(StringComparer.Ordinal);
-
-    private static string HungKey(PlanRecord plan, PlanStep step) => $"{plan.Id}\n{step.Id}\n{step.Verify}";
+    private readonly HungChecks _hungChecks = new();
 
     /// <summary>Whether this step's check was killed at the time limit in an earlier round, so it runs with a per-test limit now.</summary>
-    private bool HasHung(PlanRecord plan, PlanStep step) => _hungChecks.ContainsKey(HungKey(plan, step));
+    private bool HasHung(PlanRecord plan, PlanStep step) => _hungChecks.Has(plan, step);
+
+    /// <summary>A step starts again (a first run, the user's retry, a fresh attempt group): its check is no longer marked as hung.</summary>
+    internal void BeginStep(string planId, int stepId) => _hungChecks.ForgetStep(planId, stepId);
+
+    /// <summary>A plan is over: the hung-check marks of its steps are dropped.</summary>
+    internal void ForgetPlan(string planId) => _hungChecks.ForgetPlan(planId);
 
     // A check run on the hub reports the kill in its text instead of throwing.
     private static bool KilledAtTimeLimit(StepCompletion result) =>
@@ -73,7 +75,7 @@ internal sealed partial class StepChecks
     /// </summary>
     private void NoteHungCheck(RepairRound round, StepAttemptSite site)
     {
-        if (ForcedExitCrash.BoundedCommand(site.Step.Verify) is null || !_hungChecks.TryAdd(HungKey(site.Plan, site.Step), 0))
+        if (ForcedExitCrash.BoundedCommand(site.Step.Verify) is null || !_hungChecks.Mark(site.Plan, site.Step))
         {
             return;
         }

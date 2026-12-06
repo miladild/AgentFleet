@@ -43,6 +43,11 @@ internal static class TestRunLeftovers
             return Fallback($"A file the run created is not inside the project folder: {outside}.");
         }
 
+        // A name with a backslash is a real file name on a Unix machine, not a folder step: turning it into a slash would name another
+        // file (perhaps a tracked one), so such names are never removed.
+        HashSet<string> withBackslash = new(after.Where(file => !HasNoBackslash(file)).Select(Slash), Comparer);
+        created = [.. created.Where(file => !withBackslash.Contains(file))];
+
         string[] planned = [.. (plannedPaths ?? [])];
         string[] remove = [.. created.Where(file => !IsProtected(projectRoot, file, planned))];
         if (remove.Length > MaxRemovedFiles)
@@ -65,7 +70,7 @@ internal static class TestRunLeftovers
         var removed = new List<string>();
         foreach (string file in files)
         {
-            if (known.Contains(Slash(file)) || !IsInside(projectRoot, file))
+            if (!HasNoBackslash(file) || known.Contains(Slash(file)) || !IsInside(projectRoot, file))
             {
                 continue;
             }
@@ -134,6 +139,8 @@ internal static class TestRunLeftovers
     }
 
     private static LeftoverPlan Fallback(string reason) => new([], true, reason);
+
+    private static bool HasNoBackslash(string path) => !path.Contains('\\');
 
     private static string Slash(string path) => path.Replace('\\', '/');
 

@@ -119,13 +119,13 @@ public sealed class ContextMiddlewareTests : ContextTestBase
         string? ordinary;
         using (RequestContext.Push(new FleetRequestIdentity(id, "r1", "ag-ui")))
         {
-            ordinary = Journal.BuildInjection("hub");
+            ordinary = Injected("hub");
         }
 
         string? joined;
         using (RequestContext.Push(new FleetRequestIdentity(id, "r2", "vscode-model", Joined: true)))
         {
-            joined = Journal.BuildInjection("hub");
+            joined = Injected("hub");
         }
 
         Assert.Null(ordinary);

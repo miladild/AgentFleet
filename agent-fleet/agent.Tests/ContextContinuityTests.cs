@@ -19,7 +19,7 @@ public sealed class ContextContinuityTests : ContextTestBase
         {
             using (Scope(id))
             {
-                string? injection = Journal.BuildInjection(node);
+                string? injection = Injected(node);
                 Assert.NotNull(injection);
                 Assert.Contains("token bucket", injection);
                 Assert.Contains("backwards compatible", injection);
@@ -36,8 +36,8 @@ public sealed class ContextContinuityTests : ContextTestBase
         using (Scope(id))
         {
             pinned = Journal.RecordDecision("Use tabs, not spaces", null)!.Value;
-            Journal.BuildInjection("hub");
-            Journal.BuildInjection("worker1");
+            Injected("hub");
+            Injected("worker1");
         }
 
         IReadOnlyList<FleetContextEvent> deliveries = Store.EventsOfKinds(id, [FleetContextEventKind.ContextAssembled], 10);
@@ -53,9 +53,9 @@ public sealed class ContextContinuityTests : ContextTestBase
         using (Scope(id))
         {
             Journal.RecordDecision("One fact", null);
-            Journal.BuildInjection("hub");
-            Journal.BuildInjection("hub");
-            Journal.BuildInjection("hub");
+            Injected("hub");
+            Injected("hub");
+            Injected("hub");
         }
 
         Assert.Single(Store.EventsOfKinds(id, [FleetContextEventKind.ContextAssembled], 10));
@@ -101,7 +101,7 @@ public sealed class ContextContinuityTests : ContextTestBase
         Store.UpsertMessages(id, "chat", Messages(("m", "user", "hello")));
         using (Scope(id))
         {
-            Assert.Null(Journal.BuildInjection("hub"));
+            Assert.Null(Injected("hub"));
         }
     }
 
@@ -200,7 +200,7 @@ public sealed class ContextContinuityTests : ContextTestBase
         using (Scope(id))
         {
             Journal.RecordDecision("Retry three times", null);
-            Journal.BuildInjection("hub");
+            Injected("hub");
             Journal.RecordToolExecution("c1", "run_command", "{\"command\":\"dotnet test\"}", "Failed: LoginTests.Rejects_the_sixth_attempt", true);
             var tools = new ContextTools(Journal);
 

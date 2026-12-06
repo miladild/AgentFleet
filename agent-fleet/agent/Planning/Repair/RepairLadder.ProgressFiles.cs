@@ -38,10 +38,14 @@ internal static partial class RepairLadder
     {
         string[] parts = PathParts(path);
         string name = parts[^1];
-        return GeneratedId().IsMatch(name) ||
+        return (GeneratedId().IsMatch(name) && GeneratedIdDataExtensions.Contains(Path.GetExtension(name))) ||
                name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) ||
                parts[..^1].Any(IsScratchFolderName);
     }
+
+    /// <summary>The extensions a file with a generated id in its name must have to count as a leftover; a source file such as data-1234567890.ts never does.</summary>
+    private static readonly HashSet<string> GeneratedIdDataExtensions =
+        new([".json", ".jsonl", ".ndjson", ".tmp", ".log", ".txt", ".db", ".sqlite", ".lock", ".csv", ""], StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// A folder name that marks scratch space: named tmp or temp, or starting with .tmp or .temp (such as .tmp-alerts-tests). Only

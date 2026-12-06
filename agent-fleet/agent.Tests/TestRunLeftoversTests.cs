@@ -242,4 +242,18 @@ public sealed class TestRunLeftoversTests : IDisposable
         Assert.Equal(["here.json"], removed);
         Assert.True(File.Exists(Full("folder/inner.json")));
     }
+
+    [Fact]
+    public void A_file_whose_name_holds_a_backslash_is_never_planned_or_removed_as_if_it_were_a_folder_step()
+    {
+        Write("src/index.ts");
+        string[] before = ["src/index.ts"];
+
+        LeftoverPlan plan = TestRunLeftovers.Plan(_root, before, [.. before, "src\\index.ts", "data/new.json"], []);
+
+        Assert.False(plan.Fallback);
+        Assert.Equal(["data/new.json"], plan.Remove);
+        Assert.Empty(TestRunLeftovers.Remove(_root, ["src\\index.ts"], before));
+        Assert.True(File.Exists(Full("src/index.ts")));
+    }
 }

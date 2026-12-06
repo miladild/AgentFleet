@@ -5,7 +5,7 @@ namespace AgentFleet;
 /// and the tidying of its starting states and stuck-step state once it is over.
 /// </summary>
 internal sealed class RunEnds(FleetPlanStore store, ILogger logger, StepBaselines baselines, StuckStepGuard stuckGuard,
-    PlanRunContexts contexts, ChangedFilesLog changedFiles)
+    PlanRunContexts contexts, ChangedFilesLog changedFiles, StepAcceptance acceptance, StepChecks checks)
 {
     /// <summary>
     /// Records that the user stopped the run: its running steps are pending again, and the plan stays blocked until the user decides.
@@ -56,6 +56,10 @@ internal sealed class RunEnds(FleetPlanStore store, ILogger logger, StepBaseline
             if (plan is null || plan.Status is PlanStatus.Done or PlanStatus.Rejected)
             {
                 baselines.DeletePlan(planId);
+                // What the acceptance rules and the checks remember about a finished plan is not needed again. An open plan keeps it:
+                // a step the user retries is judged against the outcomes of the steps accepted before.
+                acceptance.ForgetPlan(planId);
+                checks.ForgetPlan(planId);
             }
             else
             {

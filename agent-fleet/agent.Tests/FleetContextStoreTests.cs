@@ -184,7 +184,7 @@ public sealed class FleetContextStoreTests : ContextTestBase
         Journal.RecordToolExecution("c", "read_file", "{}", "x", false);
         Journal.RecordRoute("worker1", "standard", "Off", "routed");
         Assert.Null(Journal.RecordDecision("nobody will hear this", null));
-        Assert.Null(Journal.BuildInjection("worker1"));
+        Assert.Null(Injected("worker1"));
         Assert.Empty(Store.ListContexts());
     }
 }

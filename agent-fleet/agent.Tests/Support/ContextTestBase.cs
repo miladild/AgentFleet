@@ -49,6 +49,14 @@ public abstract class ContextTestBase : IDisposable
 
     internal FleetContextStore OpenStore() => new(Configuration);
 
+    /// <summary>Both parts of the context for a call (stable first, then the tail) as one text, or null when there is none; for tests that look at what a call carries as a whole.</summary>
+    internal string? Injected(string node)
+    {
+        ContextInjectionParts parts = Journal.BuildInjectionParts(node);
+        string whole = string.Join("\n\n", new[] { parts.Stable, parts.Tail }.Where(p => !string.IsNullOrWhiteSpace(p)));
+        return whole.Length == 0 ? null : whole;
+    }
+
     /// <summary>Simulates the backend being stopped and started again: a brand new store on the same files.</summary>
     internal void Restart()
     {

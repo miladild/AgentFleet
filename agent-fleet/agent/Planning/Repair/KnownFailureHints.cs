@@ -8,9 +8,42 @@ namespace AgentFleet;
 /// <param name="Text">The hint, in plain words: one or two sentences, without code.</param>
 internal sealed record KnownFailureHint(string Name, IReadOnlyList<Regex> AllOf, string Text)
 {
-    /// <summary>Whether every pattern of the signature matches the output.</summary>
+    /// <summary>The longest stretch of one line that is examined; a longer line is cut, so a pattern cannot run for long on it.</summary>
+    internal const int MaxLineCharacters = 2000;
+
+    /// <summary>
+    /// Whether every pattern of the signature matches the output. Lines are cut to <see cref="MaxLineCharacters"/> and a pattern that
+    /// runs out of time counts as no match, so a pathological output never throws or hangs the message it is meant for.
+    /// </summary>
     /// <param name="output">The check's output.</param>
-    public bool AppliesTo(string output) => AllOf.All(pattern => pattern.IsMatch(output));
+    public bool AppliesTo(string output)
+    {
+        string examined = CapLines(output);
+        return AllOf.All(pattern =>
+        {
+            try
+            {
+                return pattern.IsMatch(examined);
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                return false;
+            }
+        });
+    }
+
+    private static string CapLines(string output)
+    {
+        if (output.Length <= MaxLineCharacters)
+        {
+            return output;
+        }
+
+        string[] lines = output.Split('\n');
+        return lines.All(line => line.Length <= MaxLineCharacters)
+            ? output
+            : string.Join('\n', lines.Select(line => line.Length > MaxLineCharacters ? line[..MaxLineCharacters] : line));
+    }
 }
 
 /// <summary>

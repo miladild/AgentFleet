@@ -180,4 +180,30 @@ public sealed partial class PlanRunLeftoversTests : PlanTestBase
         Assert.Empty(unavailable.Removed);
         Assert.NotNull(unavailable.Skipped);
     }
+
+    [Fact]
+    public async Task A_listing_with_a_backslash_name_never_removes_the_tracked_file_the_name_looks_like()
+    {
+        string repo = Path.Combine(PlansDirectory, "repo-backslash");
+        Directory.CreateDirectory(Path.Combine(repo, "src"));
+        File.WriteAllText(Path.Combine(repo, "src", "index.ts"), "tracked");
+        File.WriteAllText(Path.Combine(repo, "made.json"), "{}");
+        // The quoted, escaped listing git gives without -z, and the NUL separated one.
+        string quoted = "\"src\\\\index.ts\"\n\"made.json\"\n";
+        string nulSeparated = "src\\index.ts\0made.json\0";
+        var tools = new PlanTools(Store, Valid, (command, _, _) =>
+        {
+            bool zero = command.Contains(" -z", StringComparison.Ordinal);
+            string output = command.Contains("--others", StringComparison.Ordinal)
+                ? (zero ? nulSeparated : quoted)
+                : (zero ? "src/index.ts\0" : "src/index.ts\n");
+            return Task.FromResult($"Exit code: 0\n--- stdout ---\n{output}--- stderr ---\n");
+        });
+
+        LeftoverRemoval result = await tools.RemoveTestRunLeftoversAsync(repo, [], [], default);
+
+        Assert.True(File.Exists(Path.Combine(repo, "src", "index.ts")), "the tracked file stays");
+        Assert.Equal(["made.json"], result.Removed);
+        Assert.False(File.Exists(Path.Combine(repo, "made.json")));
+    }
 }

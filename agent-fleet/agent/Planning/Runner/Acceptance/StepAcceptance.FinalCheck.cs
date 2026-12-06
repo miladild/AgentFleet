@@ -76,11 +76,11 @@ internal sealed partial class StepAcceptance
 
             if (passed)
             {
-                _outcomes[(plan.Id, step.Id)] = true;
+                _outcomes.NoteRun(plan.Id, step.Id, true);
                 return null;
             }
 
-            _outcomes[(plan.Id, step.Id)] = false;
+            _outcomes.NoteRun(plan.Id, step.Id, false);
             return FailureOf(plan, step, command, output);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -179,10 +179,30 @@ internal sealed partial class StepAcceptance
     /// </summary>
     internal const int FinalCheckRegressionRounds = 2;
 
-    // The latest whole-project check outcome of each step of each plan in this process (true: it passed). The outcome of the
-    // nearest earlier step is the baseline for the next step. It is kept in memory, not in the run log, so the run log is unchanged; after a restart there is
-    // no baseline and a failure is treated as already there.
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<(string PlanId, int StepId), bool> _outcomes = new();
+    // The whole-project check outcome of each accepted step of each plan in this process. The latest accepted outcome among the
+    // steps a step depends on is the baseline for that step. It is kept in memory, not in the run log, so the run log is unchanged;
+    // after a restart there is no baseline and a failure is treated as already there.
+    private readonly FinalCheckOutcomes _outcomes = new();
+
+    /// <summary>The step was accepted: what its whole-project check showed becomes the baseline for the steps that depend on it.</summary>
+    internal void CommitFinalCheckOutcome(string planId, int stepId) => _outcomes.Accept(planId, stepId);
+
+    /// <summary>
+    /// A step starts again (a first run, the user's retry, a fresh attempt group): what it recorded in an earlier run is dropped,
+    /// so a stale outcome is never a baseline and its removed-file list starts empty.
+    /// </summary>
+    internal void BeginStep(string planId, int stepId)
+    {
+        _outcomes.ForgetStep(planId, stepId);
+        _leftoversRemoved.ForgetStep(planId, stepId);
+    }
+
+    /// <summary>A plan is over: everything this class remembers about it is dropped.</summary>
+    internal void ForgetPlan(string planId)
+    {
+        _outcomes.ForgetPlan(planId);
+        _leftoversRemoved.ForgetPlan(planId);
+    }
 
     /// <summary>The run-log kind of a step sent back for good because the whole-project check still fails after its extra rounds.</summary>
     private const string FinalCheckSentBackKind = "final-check-sent-back";
@@ -234,15 +254,10 @@ internal sealed partial class StepAcceptance
     private int FinalCheckRoundsGiven(PlanRecord plan, PlanStep step, int attempt) =>
         _store.StepEventsSinceRetry(plan.Id, step.Id).Count(runEvent => runEvent.Kind == FinalCheckRoundKind && runEvent.Attempt == attempt);
 
-    // Whether the whole-project check was last seen green: the latest outcome an earlier step recorded is a pass. With no earlier
-    // outcome (this is the first checked step, or the runner restarted) or a red one there is no green baseline, so the failure
-    // may have been there before this step started.
-    private bool FinalCheckWasGreenBefore(PlanRecord plan, PlanStep step)
-    {
-        int? earlier = plan.Steps.Where(candidate => candidate.Id < step.Id && _outcomes.ContainsKey((plan.Id, candidate.Id)))
-            .Select(candidate => (int?)candidate.Id).Max();
-        return earlier is { } id && _outcomes[(plan.Id, id)];
-    }
+    // Whether the whole-project check was green where this step started: the latest accepted outcome among the steps it depends on
+    // is a pass. With no such outcome (the first checked step, a step whose predecessors were not checked, or the runner restarted)
+    // or a red one there is no green baseline, so the failure may have been there before this step started.
+    private bool FinalCheckWasGreenBefore(PlanRecord plan, PlanStep step) => _outcomes.BaselineFor(plan, step) == true;
 
     private static string FinalCheckSentBackMessage(FinalCheckFailure failure)
     {

@@ -18,13 +18,14 @@ internal sealed class StepToolActivity
     /// <summary>How many model calls the round made, and the sum of what Ollama reported for them (see OllamaTimings).</summary>
     public int ModelCalls { get; private set; }
 
+    private readonly object _gate = new();
     private OllamaCallTiming _total;
     private string? _doneReason;
 
     /// <summary>Adds one model call's timings, as Ollama reported them, to the round's totals.</summary>
     public void RecordModelCall(OllamaCallTiming timing)
     {
-        lock (this)
+        lock (_gate)
         {
             ModelCalls++;
             _doneReason = string.IsNullOrWhiteSpace(timing.DoneReason) ? _doneReason : timing.DoneReason;
@@ -41,7 +42,7 @@ internal sealed class StepToolActivity
     /// </summary>
     public int RaiseWindowFloor(int size)
     {
-        lock (this)
+        lock (_gate)
         {
             _windowFloor = Math.Max(_windowFloor, size);
             return _windowFloor;
@@ -53,7 +54,7 @@ internal sealed class StepToolActivity
     {
         get
         {
-            lock (this)
+            lock (_gate)
             {
                 return _windowFloor;
             }
@@ -65,7 +66,7 @@ internal sealed class StepToolActivity
     /// <summary>Adds the start of one request, as hashes and numbers, to what the round's log line says about its prompts.</summary>
     public void RecordPrefix(PrefixSample sample)
     {
-        lock (this)
+        lock (_gate)
         {
             _prefixes.Add(sample);
         }
@@ -74,7 +75,7 @@ internal sealed class StepToolActivity
     /// <summary>One sentence for the run log: the calls, the prompt tokens and the time to read them, the answer tokens and the time to write them, then a clause on how alike the starts of the prompts were. Null when no call reported timings.</summary>
     public string? DescribeModelCalls()
     {
-        lock (this)
+        lock (_gate)
         {
             if (ModelCalls == 0)
             {
@@ -95,7 +96,7 @@ internal sealed class StepToolActivity
     /// </summary>
     public string DescribeEnd()
     {
-        lock (this)
+        lock (_gate)
         {
             return ModelCalls == 0
                 ? "the machine reported no model call"
@@ -108,7 +109,7 @@ internal sealed class StepToolActivity
     {
         get
         {
-            lock (this)
+            lock (_gate)
             {
                 return string.Equals(_doneReason, "length", StringComparison.OrdinalIgnoreCase);
             }
@@ -165,7 +166,7 @@ internal sealed class StepToolActivity
     /// </summary>
     public int CountRead(string toolName, bool worked)
     {
-        lock (this)
+        lock (_gate)
         {
             if (IsEdit(toolName))
             {

@@ -91,4 +91,10 @@ internal static class WorkspaceTools
         if (tools is WorkerWorkspaceSession) EditCheckContext.Current?.Disable("a file was moved or deleted");
         return tools.DeleteFile(path);
     }
+
+    /// <summary>
+    /// Deletes a file the fleet itself is clearing away (a file a test run left behind) through the selected workspace. Unlike
+    /// <see cref="DeleteFile"/> it leaves the edit check on: the model deleted nothing, so the check's picture of the project is still right.
+    /// </summary>
+    public static string DeleteLeftoverFile(string path) => Current.DeleteFile(path);
 }

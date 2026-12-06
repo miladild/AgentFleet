@@ -134,17 +134,19 @@ internal sealed partial class PlanTools
         {
             // Git lists, from the folder it is run in, the untracked files under that folder that no ignore rule covers, with paths
             // relative to that folder. That holds on any machine, so a worker copy needs no comparison of its root with the hub's.
-            string? listing = Stdout(await _runCommand("git -c core.quotepath=off ls-files --others --exclude-standard", workingDirectory, cancellationToken));
-            return listing?.Split('\n', StringSplitOptions.RemoveEmptyEntries)
-                .Select(line => line.TrimEnd('\r').Trim('"').Replace('\\', '/'))
-                .Where(line => line.Length > 0)
-                .ToArray();
+            // NUL separated, so a name is never quoted or escaped and one with a backslash or a quote stays what it is.
+            string? listing = Stdout(await _runCommand("git -c core.quotepath=false ls-files -z --others --exclude-standard", workingDirectory, cancellationToken));
+            return SplitNames(listing);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             return null;
         }
     }
+
+    // The names in a NUL separated listing (a name may hold a backslash, a quote or a space, so nothing else is trimmed); null when there is none.
+    private static string[]? SplitNames(string? listing) =>
+        listing?.Split('\0', StringSplitOptions.RemoveEmptyEntries).Where(name => name.Length > 0).ToArray();
 
     /// <summary>
     /// Removes the files a test run created in the project folder (see TestRunLeftovers), given the untracked files listed before the run.
@@ -165,8 +167,18 @@ internal sealed partial class PlanTools
             return new LeftoverRemoval([], null);
         }
 
-        IReadOnlyList<string> removed = TestRunLeftovers.Remove(workingDirectory, plan.Remove, before!,
-            path => WorkspaceTools.DeleteFile(path).StartsWith("Deleted ", StringComparison.Ordinal));
+        // A file git tracks is the project's, never a leftover, whatever the untracked listing said. When the tracked files cannot be
+        // listed nothing is removed.
+        string? trackedListing = Stdout(await _runCommand("git -c core.quotepath=false ls-files -z", workingDirectory, cancellationToken));
+        if (SplitNames(trackedListing) is not { } tracked)
+        {
+            return new LeftoverRemoval([], "The tracked files could not be listed, so none is removed.");
+        }
+
+        var trackedPaths = new HashSet<string>(tracked, OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        string[] removable = [.. plan.Remove.Where(file => !trackedPaths.Contains(file))];
+        IReadOnlyList<string> removed = TestRunLeftovers.Remove(workingDirectory, removable, before!,
+            path => WorkspaceTools.DeleteLeftoverFile(path).StartsWith("Deleted ", StringComparison.Ordinal));
         return new LeftoverRemoval(removed, null);
     }
 

@@ -19,7 +19,7 @@ public sealed partial class PlanContextTests : ContextTestBase
             }
             else
             {
-                injectedForStepTwo = Journal.BuildInjection("worker1");
+                injectedForStepTwo = Injected("worker1");
                 File.WriteAllText(Path.Combine(_project, "b.txt"), "tests");
             }
 
@@ -69,7 +69,7 @@ public sealed partial class PlanContextTests : ContextTestBase
         string nextTask = FleetPlanContext.StepTaskId(plan.Id, plan.Steps[1].Id);
         using (Scope(contextId, nextTask))
         {
-            string? injected = Journal.BuildInjection("worker2");
+            string? injected = Injected("worker2");
             Assert.Contains("run_command returned exit code 1", injected);
             Assert.Contains("FAILED check - expected output was missing", injected);
             Assert.Contains("check` passed", injected);
@@ -98,7 +98,7 @@ public sealed partial class PlanContextTests : ContextTestBase
             }
             else
             {
-                injectedForStepThree = Journal.BuildInjection("hub");
+                injectedForStepThree = Injected("hub");
                 File.WriteAllText(Path.Combine(_project, "c.txt"), "step three's own file");
             }
 
@@ -131,7 +131,7 @@ public sealed partial class PlanContextTests : ContextTestBase
             }
             else
             {
-                injectedForStepThree = Journal.BuildInjection("hub");
+                injectedForStepThree = Injected("hub");
                 File.WriteAllText(Path.Combine(_project, "c.txt"), "step three's own file");
             }
 

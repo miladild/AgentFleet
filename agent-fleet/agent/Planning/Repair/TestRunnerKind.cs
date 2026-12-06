@@ -18,7 +18,8 @@ internal static partial class TestRunnerKind
     /// <summary>
     /// True when the check command runs the node test runner and the project's package.json lists no other test framework. A package
     /// file that lists jest, mocha or vitest (as a dependency or in a script) decides against it; without that signal only the check
-    /// command counts, and a command that does not use the node runner is not taken for it.
+    /// command counts, and a command that does not use the node runner is not taken for it. A check that is only "npm test" (or the
+    /// pnpm or yarn form) is judged by the package file's test script instead.
     /// </summary>
     /// <param name="workingDirectory">The project folder, or null when there is none.</param>
     /// <param name="checkCommand">The step's check command, or null.</param>
@@ -29,7 +30,56 @@ internal static partial class TestRunnerKind
             return false;
         }
 
-        return !string.IsNullOrWhiteSpace(checkCommand) && NodeRunnerCommand().IsMatch(checkCommand);
+        if (string.IsNullOrWhiteSpace(checkCommand))
+        {
+            return false;
+        }
+
+        if (NodeRunnerCommand().IsMatch(checkCommand))
+        {
+            return true;
+        }
+
+        return PackageTestCommand().IsMatch(checkCommand) && !string.IsNullOrWhiteSpace(workingDirectory) &&
+               NodeRunnerScript(ReadTestScript(Path.Combine(workingDirectory, "package.json")));
+    }
+
+    // "npm test", "npm run test", "pnpm test", "yarn test" (alone or at the end of a chain): the real command is in package.json.
+    [GeneratedRegex(@"(?:^|&&|;|\|\|)\s*(?:npm|pnpm|yarn)\s+(?:run\s+)?test\b", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex PackageTestCommand();
+
+    private static bool NodeRunnerScript(string? script)
+    {
+        try
+        {
+            return !string.IsNullOrWhiteSpace(script) && NodeRunnerCommand().IsMatch(script);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return false;
+        }
+    }
+
+    private static string? ReadTestScript(string packageFile)
+    {
+        try
+        {
+            if (!File.Exists(packageFile))
+            {
+                return null;
+            }
+
+            using JsonDocument document = JsonDocument.Parse(File.ReadAllText(packageFile));
+            return document.RootElement.ValueKind == JsonValueKind.Object &&
+                   document.RootElement.TryGetProperty("scripts", out JsonElement scripts) && scripts.ValueKind == JsonValueKind.Object &&
+                   scripts.TryGetProperty("test", out JsonElement test) && test.ValueKind == JsonValueKind.String
+                ? test.GetString()
+                : null;
+        }
+        catch (Exception exception) when (exception is JsonException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     private static bool ListsOtherRunner(string packageFile)

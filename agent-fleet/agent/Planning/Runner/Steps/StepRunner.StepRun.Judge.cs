@@ -130,6 +130,8 @@ internal sealed partial class StepRunner
         {
             StepCompletion result = judged.Result;
             Tools.CommitStepDone(_plan.Id, _step.Id, RunText.Summarize(model.Summary));
+            // Only an accepted step's whole-project check becomes a baseline for the steps that depend on it.
+            Acceptance.CommitFinalCheckOutcome(_plan.Id, _step.Id);
             StepEventScope passedAt = StepEventScope.Of(new StepAttemptSite(_plan, _step, start.Attempt, start.Tier, model), _ladder.Rung, start.Round);
             Store.AddEvent(passedAt.PlanId, passedAt.Event(RunEventKind.CheckPassed,
                     Options.IsTestFirstTestsStep(_step) ? $"`{_step.Verify}` failed on the new tests as required." : judged.Check.IsFinal ? $"Final validation passed: `{_step.Verify}`." : $"`{_step.Verify}` passed.")

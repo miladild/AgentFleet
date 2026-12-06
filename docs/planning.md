@@ -191,8 +191,8 @@ steps, and checks each step with a real command instead of trusting itself.
      A step that is still getting better is given more: when a pass ends with fewer failing tests at its best round than the
      pass before it (the "signature size" of the round lines in the run log, for example 5 then 3), it earns one extra
      automatic retry beyond the budget, at most 2 extra per step, and the "step retried" line says so ("Trying it again: the
-     failing checks went down from 5 to 3"). A flat or rising count, a pass in which a check hung or was killed, a plan whose
-     budget is 0 and every cause other than a check that keeps failing get no extra retry.
+     failing checks went down from 5 to 3"). The normal retries (the budget) happen whatever the progress; only the up to 2 extra ones need a lower failing count than the pass before. They are earned by a check that keeps failing and by a step parked as test-suspect. A flat or rising count, a pass in which a check hung or was killed, a plan whose
+     budget is 0 and every other cause get no extra retry.
      Once the budget is used, the step is parked as before and you are notified once. A retry you press manually starts the
      step's budget again. Steps with environment problems (a missing runtime), broken checks, or unknown failures are not
      retried automatically, and nothing is retried after the run deadline. Approving a blocked plan again, as before, tries
@@ -591,8 +591,7 @@ spending any attempt on it, and says why; skip the step from the live view and s
 
 The runner also notices **scratch files**: files a step created that no step of the plan names (a model that writes `test-x.js`
 next to the real test, which `node --test` then runs). A failing step is told about them so it can clean up, and the run log
-notes them when a step is done. The fleet reports leftovers; it never deletes a file it did not write, with one exception:
-when a step passes, new files that are certainly scratch (under a `tmp` or `temp` folder, named like `debug.*` or `test3.json`, or a data file such as `.json` or `.csv` with a generated id in its name, like `alerts-<guid>.json`) are removed and the run log says so.
+notes them when a step is done. After a step's check, and after a worker's own test run, the fleet removes the new untracked files that run left in the project folder, of any type, and the run log lists them. It never removes a file git tracks, a file that was already untracked before the run, a file a step of the plan lists (as a file, a folder or a pattern), anything in a folder git ignores or in a dependency or version-control folder, or the fleet's own files. If git cannot list the files, a file would be outside the project folder, or the run left more than 500 new files, nothing is removed and the files are only reported. When a step passes, files that are certainly scratch (under a `tmp` or `temp` folder, named like `debug.*` or `test3.json`, or a data file such as `.json` or `.csv` with a generated id in its name, like `alerts-<guid>.json`) are removed in the same way.
 
 **The files a step created** are counted from the step's starting state: what the project held, and which files the step had to
 create. The state is taken once, before the step's first model call, and kept until the step is done, so a retry, a re-approval or

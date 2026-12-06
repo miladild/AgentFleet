@@ -26,7 +26,7 @@ public sealed partial class PlanContextTests : ContextTestBase
         string? injected = null;
         var agent = new FakeStepAgent((_, _, _) =>
         {
-            injected = Journal.BuildInjection("hub");
+            injected = Injected("hub");
             File.WriteAllText(File1, "created");
             return Task.FromResult("ok");
         });

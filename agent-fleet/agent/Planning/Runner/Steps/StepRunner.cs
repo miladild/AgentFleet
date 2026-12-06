@@ -37,6 +37,11 @@ internal sealed partial class StepRunner
     /// </summary>
     public async Task<bool> RunAsync(PlanRecord plan, PlanStep step, CancellationToken cancellationToken, StepStart start)
     {
+        // A step that starts again carries nothing over from its earlier run: no hung-check mark, no removed-file list, no recorded
+        // whole-project outcome that a later step could take as its baseline.
+        _collaborators.Verification.Acceptance.BeginStep(plan.Id, step.Id);
+        _collaborators.Verification.Checks.BeginStep(plan.Id, step.Id);
+
         // The starting state is checked before the step writes into the project, and marked as stopped when the step stops.
         await StartingState.EnterStepAsync(plan, step, start.FirstAttempt, cancellationToken);
         try

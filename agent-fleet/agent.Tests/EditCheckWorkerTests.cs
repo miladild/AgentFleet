@@ -229,4 +229,29 @@ public sealed class EditCheckWorkerTests
         Assert.True(summary.Switch.Disabled);
         Assert.Equal("a file was moved or deleted", summary.Switch.DisabledReason);
     }
+
+    [Fact]
+    public async Task A_cleanup_delete_in_worker_scope_leaves_the_check_on_so_a_later_edit_still_runs_it()
+    {
+        var layer = new FileLayer();
+        using WorkerWorkspaceSession session = NewSession(layer);
+        SeedApp(session, layer);
+        layer.Files[session.RemoteRoot + "/src/other.js"] = "const other = 1;\n";
+        var check = new ScriptedCheck(Failing(3), Failing(2), Failing(1));
+        EditCheckGate gate = NewGate(session, layer, check);
+
+        string later;
+        using (WorkerWorkspaceContext.Push(session))
+        using (EditCheckContext.Push(gate))
+        {
+            await WorkspaceTools.EditFileAsync("src/app.js", "42", "43", null, CancellationToken.None);
+            Record.Exception(() => WorkspaceTools.DeleteLeftoverFile("src/other.js"));
+            later = await WorkspaceTools.EditFileAsync("src/app.js", "43", "44", null, CancellationToken.None);
+        }
+
+        Assert.Contains("[Check after this edit", later);
+        Assert.Equal(3, check.Calls);
+        EditCheckSummary summary = await gate.FinishAsync(CancellationToken.None);
+        Assert.False(summary.Switch.Disabled);
+    }
 }

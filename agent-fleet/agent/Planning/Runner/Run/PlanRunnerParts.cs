@@ -77,7 +77,7 @@ internal sealed record PlanRunnerParts(
             healer,
             parking,
             parallel,
-            new RunEnds(store, logger, baselines, stuckGuard, contexts, changedFiles),
+            new RunEnds(store, logger, baselines, stuckGuard, contexts, changedFiles, acceptance, checks),
             contexts,
             baselines);
     }

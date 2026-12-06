@@ -1,5 +1,3 @@
-using System.Collections.Concurrent;
-
 namespace AgentFleet;
 
 /// <summary>
@@ -13,7 +11,7 @@ internal sealed partial class StepAcceptance
     private const string UnlistedRoundKind = "unlisted-files";
 
     /// <summary>The files a step's check runs removed, by plan and step, for the step-done note (see RemoveCheckLeftoversAsync).</summary>
-    private readonly ConcurrentDictionary<string, IReadOnlyList<string>> _leftoversRemoved = new(StringComparer.Ordinal);
+    private readonly RemovedLeftovers _leftoversRemoved = new();
 
     /// <summary>
     /// The files this step created that the plan does not name and that a passing check would otherwise accept as they are. These
@@ -94,7 +92,7 @@ internal sealed partial class StepAcceptance
             return;
         }
 
-        _leftoversRemoved.AddOrUpdate($"{plan.Id}:{step.Id}", removal.Removed, (_, earlier) => [.. earlier, .. removal.Removed]);
+        _leftoversRemoved.Add(plan.Id, step.Id, removal.Removed);
         _events.Record(at, RunEventKind.LeftoversRemoved,
             $"A test run created files the plan does not name, and the runner removed them: {UnlistedNames(removal.Removed)}.", removal.Removed);
     }
@@ -125,14 +123,14 @@ internal sealed partial class StepAcceptance
             return;
         }
 
-        _leftoversRemoved.AddOrUpdate($"{plan.Id}:{step.Id}", removed, (_, earlier) => [.. earlier, .. removed]);
+        _leftoversRemoved.Add(plan.Id, step.Id, removed);
         _events.Record(round.At, RunEventKind.LeftoversRemoved,
             $"A test run created files the plan does not name, and the runner removed them: {UnlistedNames(removed)}.", removed);
     }
 
     /// <summary>The sentence the step-done note carries for the files the step's check runs removed, or nothing when none were.</summary>
     internal string LeftoversDetail(PlanRecord plan, PlanStep step) =>
-        _leftoversRemoved.TryGetValue($"{plan.Id}:{step.Id}", out IReadOnlyList<string>? removed)
+        _leftoversRemoved.Of(plan.Id, step.Id) is { Count: > 0 } removed
             ? $"Test runs created files the plan does not name, and the runner removed them: {UnlistedNames(removed)}."
             : string.Empty;
 }

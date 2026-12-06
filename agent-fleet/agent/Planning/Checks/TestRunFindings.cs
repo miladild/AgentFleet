@@ -19,6 +19,9 @@ internal static partial class TestRunFindings
     /// <summary>A test that took at least this long is flagged: the runner's own tests finish in milliseconds.</summary>
     internal const double SlowMilliseconds = 5000;
 
+    /// <summary>The header node prints above its list of failures; it carries the failure mark but is not a test.</summary>
+    private const string SummaryHeader = "failing tests:";
+
     // A test line of the spec reporter: a tick or cross, the name, and (optionally) the duration in brackets.
     [GeneratedRegex(@"^\s*(?<mark>[✔✖✓✗×])\s+(?<name>.+?)(?:\s+\((?<ms>\d+(?:\.\d+)?)\s*ms\))?\s*$", RegexOptions.CultureInvariant)]
     private static partial Regex TestLine();
@@ -41,7 +44,8 @@ internal static partial class TestRunFindings
     /// <param name="outputs">What the run printed, for example the part before the kill and the forced-exit rerun.</param>
     internal static IReadOnlyList<TestRunLine> Lines(params string?[] outputs)
     {
-        var byName = new Dictionary<string, TestRunLine>(StringComparer.Ordinal);
+        var lines = new List<TestRunLine>();
+        var indexByName = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (string? output in outputs.Where(text => !string.IsNullOrWhiteSpace(text)))
         {
             foreach (string line in AnsiEscape().Replace(output!, string.Empty).Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
@@ -53,21 +57,31 @@ internal static partial class TestRunFindings
                 }
 
                 string name = match.Groups["name"].Value.Trim();
+                if (SummaryHeader.Equals(name, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
                 bool failed = match.Groups["mark"].Value is "✖" or "✗" or "×";
                 double? milliseconds = match.Groups["ms"].Success
                     ? double.Parse(match.Groups["ms"].Value, CultureInfo.InvariantCulture)
                     : null;
-                if (byName.TryGetValue(name, out TestRunLine? earlier))
+                if (indexByName.TryGetValue(name, out int index))
                 {
+                    TestRunLine earlier = lines[index];
                     failed |= earlier.Failed;
                     milliseconds = earlier.Milliseconds is { } before && before > (milliseconds ?? 0) ? before : milliseconds;
+                    lines[index] = new TestRunLine(name, failed, milliseconds);
                 }
-
-                byName[name] = new TestRunLine(name, failed, milliseconds);
+                else
+                {
+                    indexByName[name] = lines.Count;
+                    lines.Add(new TestRunLine(name, failed, milliseconds));
+                }
             }
         }
 
-        return [.. byName.Values];
+        return lines;
     }
 
     /// <summary>
