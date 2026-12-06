@@ -158,4 +158,7 @@ internal static class RunEventKind
 
     /// <summary>The whole-file rewrite stage was ended before its rounds were used because a rule says another round cannot help.</summary>
     public const string RewriteEndedEarly = "rewrite-ended-early";
+
+    /// <summary>A step's check was killed at the time limit, so its later rounds run it with a short limit per test.</summary>
+    public const string CheckBounded = "check-bounded";
 }

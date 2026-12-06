@@ -40,7 +40,7 @@ internal sealed partial class PlanTools
             return blocked;
         }
 
-        StepCheckResult check = await RunCheckAsync(plan, step, restored, options.FullCheckOutput, cancellationToken);
+        StepCheckResult check = await RunCheckAsync(plan, step, restored, options, cancellationToken);
         return FinishCheckedStep(plan, step, note, options, check);
     }
 
@@ -100,11 +100,11 @@ internal sealed partial class PlanTools
         PlanRecord plan,
         PlanStep step,
         List<string> restored,
-        bool fullCheckOutput,
+        StepCompletionOptions options,
         CancellationToken cancellationToken)
     {
         (bool passed, string? output, int? exitCode, List<string> restoredAfter) =
-            await RunVerifyAsync(plan, step, fullCheckOutput, cancellationToken);
+            await RunVerifyAsync(plan, step, options, cancellationToken);
         restored.AddRange(restoredAfter);
 
         string? restoredNote = RestoredNote(restored);
@@ -121,7 +121,7 @@ internal sealed partial class PlanTools
     private async Task<(bool Passed, string? Output, int? ExitCode, List<string> RestoredAfter)> RunVerifyAsync(
         PlanRecord plan,
         PlanStep step,
-        bool fullCheckOutput,
+        StepCompletionOptions options,
         CancellationToken cancellationToken)
     {
         if (step.Verify is not { } verify)
@@ -129,7 +129,8 @@ internal sealed partial class PlanTools
             return (true, null, null, new List<string>());
         }
 
-        string result = await RunStepCheckAsync(plan, verify, cancellationToken);
+        bool fullCheckOutput = options.FullCheckOutput;
+        string result = await RunStepCheckAsync(plan, verify, cancellationToken, options.BoundedRunner);
         // A run whose tests finished with something still open is not a pass, whatever its result lines look like.
         string? openResource = OpenHandlePreload.ResourceFrom(result);
         bool passed = result.StartsWith("Exit code: 0", StringComparison.Ordinal) && openResource is null;

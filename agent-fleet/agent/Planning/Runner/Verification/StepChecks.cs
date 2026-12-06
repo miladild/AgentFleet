@@ -93,6 +93,11 @@ internal sealed partial class StepChecks
             site.Model.Workspace?.Dispose();
         }
 
+        if (!outcome.Result.Done && (outcome.TimedOut || KilledAtTimeLimit(outcome.Result)))
+        {
+            NoteHungCheck(round, outcome.Site);
+        }
+
         return new CheckedRound(outcome.Result, outcome.CheckResult, outcome.CheckNote, outcome.ParkReason, outcome.FailFirst,
             outcome.FinalCheckFailure, outcome.TypecheckNote, outcome.TimedOut, outcome.Clock.Elapsed.TotalSeconds, outcome.Site.Plan, outcome.Site.Step);
     }

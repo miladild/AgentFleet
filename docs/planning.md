@@ -82,7 +82,9 @@ steps, and checks each step with a real command instead of trusting itself.
     verdict: only the model changes the code, and the check is never edited. A check that cannot run or finish is a defect of
     the plan, and spending a round on it only wastes the night. The signs are a command that never exits (a dev server, a
     watcher), a command the machine's shell cannot parse (Windows PowerShell 5.1 has no `&&`), a program or file the check
-    names that is not there, a check stopped at its time limit twice with the same output, and a model's `report_blocker`
+    names that is not there, a check stopped at its time limit twice with the same output (when a plain node test run is
+    killed, the next message names the tests that failed or took five seconds or more and says plainly that it hung, and later
+    rounds of that step run it with a ten-second limit per test), and a model's `report_blocker`
     call (`check_cannot_pass`) whose evidence is really in the check's output. A sign only starts an **audit**: the hub's
     model when the plan allows hub rescue (otherwise the model of the worker that did the work) reads the project, with
     read-only tools, and proposes one replacement with `propose_check`; it may also answer that the check is fine. A fixed

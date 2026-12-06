@@ -126,11 +126,12 @@ internal static partial class RewriteFileRules
         return count;
     }
 
-    /// <summary>How many of the latest rewrite rounds of an attempt are looked at for rounds that gave a file back unchanged.</summary>
+    /// <summary>How many of the latest rewrite rounds of a step are looked at for rounds that gave a file back unchanged.</summary>
     internal const int UnchangedWindow = 4;
 
     /// <summary>
-    /// How many of the latest <see cref="UnchangedWindow"/> rewrite rounds of the current attempt gave the file back unchanged. Unlike
+    /// How many of the latest <see cref="UnchangedWindow"/> rewrite rounds of the step gave the file back unchanged, whatever attempt
+    /// each belongs to (a stop of the repeated-run watch opens a new attempt but the file is still the same). Unlike
     /// <see cref="UnchangedRounds"/> the rounds need not follow each other: a model that alternates between a changed and an unchanged
     /// reply is counted too.
     /// </summary>
@@ -142,8 +143,7 @@ internal static partial class RewriteFileRules
             return 0;
         }
 
-        return rewrites.Where(runEvent => runEvent.Attempt == rewrites[^1].Attempt).TakeLast(UnchangedWindow)
-            .Count(runEvent => IsUnchangedReply(runEvent.Detail ?? string.Empty));
+        return rewrites.TakeLast(UnchangedWindow).Count(runEvent => IsUnchangedReply(runEvent.Detail ?? string.Empty));
     }
 
     private static bool IsUnchangedReply(string text) =>
@@ -154,13 +154,14 @@ internal static partial class RewriteFileRules
     internal const int SameFailureRoundsToGiveUp = 2;
 
     /// <summary>
-    /// True when the last two rewrite rounds of the current attempt each offered a file of the step and the check failed the same way after both
-    /// (the same failure signature the ladder uses). A reply that held no file at all never counts: it is asked again.
+    /// True when the last two rewrite rounds of the step, in the same attempt or in consecutive ones, each wrote a file of the step and the
+    /// check failed the same way after both (the same failure signature the ladder uses). A reply that held no file at all never counts:
+    /// it is asked again.
     /// </summary>
     internal static bool SameFailureTwice(IReadOnlyList<PlanRunEvent> events)
     {
         PlanRunEvent[] rewrites = [.. events.Where(runEvent => runEvent.Kind == ModelAttemptRunner.FileRewriteEvent).TakeLast(SameFailureRoundsToGiveUp)];
-        if (rewrites.Length < SameFailureRoundsToGiveUp || rewrites.Any(runEvent => runEvent.Attempt != rewrites[^1].Attempt || OfferedNoFile(runEvent.Detail ?? string.Empty)))
+        if (rewrites.Length < SameFailureRoundsToGiveUp || rewrites.Any(runEvent => OfferedNoFile(runEvent.Detail ?? string.Empty)))
         {
             return false;
         }

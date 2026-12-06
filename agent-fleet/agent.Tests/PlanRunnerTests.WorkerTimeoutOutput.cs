@@ -242,7 +242,8 @@ public sealed partial class PlanRunnerTests
         await Runner(agent, Verify, workerWorkspaces: workspaces).RunPlanAsync(plan.Id, default);
 
         string retry = string.Join('\n', agent.Calls.Skip(1).Select(call => call.Prompt));
-        Assert.Equal(new[] { NodeTestCheckForced, NodeTestCheckPreloaded, NodeTestCheckRerun, NodeTestCheckForced, NodeTestCheckPreloaded }, commands);
+        // After the first hang the later round runs the bounded form of the check (10 s per test) instead of the original.
+        Assert.Equal(new[] { NodeTestCheckForced, NodeTestCheckPreloaded, NodeTestCheckRerun, NodeTestCheckRerun.Replace("--test-timeout=20000", "--test-timeout=10000", StringComparison.Ordinal) }, commands);
         Assert.Contains("TypeError: fetch failed (ECONNREFUSED)", retry, StringComparison.Ordinal);
         Assert.Contains(KilledCheckMessage, retry, StringComparison.Ordinal);
         Assert.Equal(PlanStatus.Done, Store.Get(plan.Id)!.Status);

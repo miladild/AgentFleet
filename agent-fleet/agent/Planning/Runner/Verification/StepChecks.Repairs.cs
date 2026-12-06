@@ -53,7 +53,7 @@ internal sealed partial class StepChecks
         StepAttemptSite site = round.Site;
         ModelAttemptResult model = site.Model;
         loop.Result = await _tools.TryCompleteStepAsync(loop.Plan.Id, loop.Step.Id, RunText.Summarize(model.Summary), cancellationToken,
-            new StepCompletionOptions(_startingState.FilesToCreate(loop.Plan, loop.Step), DeferCommit: true));
+            new StepCompletionOptions(_startingState.FilesToCreate(loop.Plan, loop.Step), DeferCommit: true, BoundedRunner: HasHung(loop.Plan, loop.Step)));
         if (loop.Result.Done)
         {
             return loop.Finish();

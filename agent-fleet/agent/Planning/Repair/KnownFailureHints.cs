@@ -41,6 +41,10 @@ internal static class KnownFailureHints
             "An import path is wrong: check the file name, folder and extension used in the import (ES module imports need the file extension)."),
         new("mixed-module-styles", [Pattern(@"ERR_REQUIRE_ESM|Cannot use import statement outside a module")],
             "The file mixes module styles: use the same import style as the other files of the project."),
+        new("test-never-finishes",
+            [Pattern(@"test timed out|Promise resolution is still pending|cancelledByParent|[✖✗×][^\r\n]*\((?:[5-9]\d{3}|\d{5,})(?:\.\d+)?\s*ms\)")],
+            "A test never finishes: it waits for an event, timer or promise that does not happen. " +
+            "Make the test finish by itself (resolve it from the code under test, clear timers, close servers) instead of waiting."),
     ];
 
     /// <summary>

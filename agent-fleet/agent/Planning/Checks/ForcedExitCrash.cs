@@ -23,6 +23,29 @@ internal static class ForcedExitCrash
     /// </summary>
     internal const string FirstRunForcedExitFlags = "--test-force-exit";
 
+    /// <summary>The per-test limit a check gets in the rounds after it hung: a test that never ends costs this long, not the whole time limit.</summary>
+    private const string BoundedTimeoutFlag = "--test-timeout=10000";
+
+    /// <summary>
+    /// The command a check runs as in the rounds after it was killed at the time limit: the same plain node test command with the
+    /// force-exit flag (when it has none) and a 10 second per-test limit placed after its test flag. Null when the command is not a
+    /// plain node test command (npm scripts, piped or chained commands are not changed) or already sets a per-test limit. Only the
+    /// executed form changes; the command stored in the plan does not.
+    /// </summary>
+    /// <param name="command">The step's check command as stored in the plan.</param>
+    internal static string? BoundedCommand(string? command)
+    {
+        if (command is null || command.Contains("--test-timeout", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        string flags = command.Contains("--test-force-exit", StringComparison.Ordinal)
+            ? BoundedTimeoutFlag
+            : "--test-force-exit " + BoundedTimeoutFlag;
+        return WorkerTestCommands.WithFlagsAfterTest(command, flags);
+    }
+
     /// <summary>
     /// The command with the runner's force-exit flags added, or null when it is not a plain node test command or already carries
     /// them. A command that pipes or chains others is left alone: a rerun of part of it would not be the check.

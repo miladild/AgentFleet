@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+
 namespace AgentFleet;
 
 /// <summary>
@@ -51,6 +53,34 @@ internal sealed partial class StepChecks
         string? rerun = await RerunKilledTestRunAsync(site.Plan, site.Step, workspace, timeout.PartialOutput, cancellationToken);
         string failure = TimedOutCheckFailure(workspace.CommandTimeout, timeout.PartialOutput, site.Plan.WorkingDirectory, rerun);
         return (await SyncAfterKilledCheckAsync(site, workspace, failure, cancellationToken), true);
+    }
+
+    // The steps whose check was killed at the time limit, by plan, step and command: later rounds run that check with a per-test limit.
+    private readonly ConcurrentDictionary<string, byte> _hungChecks = new(StringComparer.Ordinal);
+
+    private static string HungKey(PlanRecord plan, PlanStep step) => $"{plan.Id}\n{step.Id}\n{step.Verify}";
+
+    /// <summary>Whether this step's check was killed at the time limit in an earlier round, so it runs with a per-test limit now.</summary>
+    private bool HasHung(PlanRecord plan, PlanStep step) => _hungChecks.ContainsKey(HungKey(plan, step));
+
+    // A check run on the hub reports the kill in its text instead of throwing.
+    private static bool KilledAtTimeLimit(StepCompletion result) =>
+        (result.Output ?? result.Message).Contains("command exceeded the", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Remembers that the step's check was killed at the time limit, when it is a plain node test command that can run with a
+    /// per-test limit, and says so once in the run log. The command stored in the plan is not changed.
+    /// </summary>
+    private void NoteHungCheck(RepairRound round, StepAttemptSite site)
+    {
+        if (ForcedExitCrash.BoundedCommand(site.Step.Verify) is null || !_hungChecks.TryAdd(HungKey(site.Plan, site.Step), 0))
+        {
+            return;
+        }
+
+        _store.AddEvent(round.Scope.PlanId, round.Scope.Event(RunEventKind.CheckBounded,
+                "The check hung; later rounds run it with a 10 s limit per test.")
+            with { Node = RunText.ViaNode(site.Model.Summary) });
     }
 
     private static WorkerCommandTimeoutException? FindCommandTimeout(Exception exception)
@@ -113,9 +143,59 @@ internal sealed partial class StepChecks
                 ? string.Empty
                 : "\n\n--- the same command run again with the test runner forced to exit, so the errors print ---\n" +
                   PlanTools.ShortenCheckOutput(FailureLocation.ProjectRelative(rerunOutput, projectRoot));
-            return failure + "The check never finished." + printed + again + "\n\n" + TestRunHint;
+            string hint = TestRunFindings.ErrorIsShown(partialOutput, rerunOutput) ? TestRunHint : HungCheckHint;
+            return failure + "The check never finished. " + HangLead(TestRunFindings.Lines(partialOutput, rerunOutput)) + printed + again + "\n\n" + hint;
         }
 
         return failure + "The check never finished. " + InfiniteLoopSentence + printed;
     }
+
+    /// <summary>
+    /// The sentence that opens the failure of a killed test run: the tests that failed, the tests that took long and wait for something
+    /// that never happens, or, when the output names no test at all, where the hang must be.
+    /// </summary>
+    /// <param name="lines">The test lines the output printed.</param>
+    private static string HangLead(IReadOnlyList<TestRunLine> lines)
+    {
+        if (lines.Count == 0)
+        {
+            return "The output shows no test that finished, so the hang is in the first test that ran or while a test file loads.";
+        }
+
+        var lead = new List<string>();
+        TestRunLine[] failed = [.. lines.Where(line => line.Failed).Take(MaxNamedTests)];
+        if (failed.Length > 0)
+        {
+            lead.Add("Tests that failed: " + string.Join("; ", failed.Select(NamedWithDuration)) + ".");
+        }
+
+        TestRunLine[] slow = [.. lines.Where(line => line.Milliseconds >= TestRunFindings.SlowMilliseconds).Take(MaxNamedTests)];
+        if (slow.Length > 0)
+        {
+            lead.Add("Tests that took " + TestRunFindings.Duration(TestRunFindings.SlowMilliseconds) + " or more: " +
+                string.Join("; ", slow.Select(NamedWithDuration)) + ". A test that runs this long waits for something that never happens: " +
+                "a timer, an unresolved promise, a server or socket left open.");
+        }
+
+        if (failed.Length == 0 && slow.Length == 0)
+        {
+            lead.Add("Every test that printed a result finished, so the hang is in a test that printed nothing yet or in something left open after them.");
+        }
+
+        return string.Join(' ', lead);
+    }
+
+    private static string NamedWithDuration(TestRunLine line) =>
+        line.Milliseconds is { } milliseconds ? $"\"{line.Name}\" ({TestRunFindings.Duration(milliseconds)})" : $"\"{line.Name}\"";
+
+    /// <summary>The most tests the lead of a killed run's failure names for each group.</summary>
+    private const int MaxNamedTests = 6;
+
+    /// <summary>
+    /// What the retry is told when a killed test run shows no error: the check hung, there is no assertion to fix, and the test that
+    /// waits has to finish by itself.
+    /// </summary>
+    private const string HungCheckHint = "The check hung: no assertion failed in the output above, so there is no assertion to fix. " +
+        "A test waits for an event, timer or promise that does not happen. Make that test finish by itself: resolve it from the code " +
+        "under test, clear timers, and close servers and sockets in a finally block.";
 }

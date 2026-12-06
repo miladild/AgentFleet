@@ -12,9 +12,16 @@ internal sealed partial class PlanTools
     /// full timeout in every round. When the forced run passes, the original command runs as before, so a hang in it still
     /// fails the check by timeout. When the forced run crashed at node's exit on Windows (see ForcedExitCrash.ForcedExitCrashed), it says
     /// nothing about the tests, so the original command runs and its result is the check's. Any other command runs once, as it is.
+    /// When <paramref name="bounded"/> is set (the check hung in an earlier round) a plain node test command runs with a short
+    /// per-test limit instead; the command stored in the plan is not changed.
     /// </summary>
-    internal async Task<string> RunStepCheckAsync(PlanRecord plan, string command, CancellationToken cancellationToken)
+    internal async Task<string> RunStepCheckAsync(PlanRecord plan, string command, CancellationToken cancellationToken, bool bounded = false)
     {
+        if (bounded && ForcedExitCrash.BoundedCommand(command) is { } limited)
+        {
+            command = limited;
+        }
+
         if (ForcedExitCrash.ForcedExitCommand(command, ForcedExitCrash.FirstRunForcedExitFlags) is { } forced)
         {
             string forcedResult = await _runCommand(forced, plan.WorkingDirectory, cancellationToken);
