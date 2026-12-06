@@ -583,7 +583,7 @@ spending any attempt on it, and says why; skip the step from the live view and s
 The runner also notices **scratch files**: files a step created that no step of the plan names (a model that writes `test-x.js`
 next to the real test, which `node --test` then runs). A failing step is told about them so it can clean up, and the run log
 notes them when a step is done. The fleet reports leftovers; it never deletes a file it did not write, with one exception:
-when a step passes, new files that are certainly scratch (under a `tmp` or `temp` folder, or named like `debug.*` or `test3.json`) are removed and the run log says so.
+when a step passes, new files that are certainly scratch (under a `tmp` or `temp` folder, named like `debug.*` or `test3.json`, or a data file such as `.json` or `.csv` with a generated id in its name, like `alerts-<guid>.json`) are removed and the run log says so.
 
 **The files a step created** are counted from the step's starting state: what the project held, and which files the step had to
 create. The state is taken once, before the step's first model call, and kept until the step is done, so a retry, a re-approval or

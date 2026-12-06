@@ -60,6 +60,12 @@ internal static partial class RepairLadder
 
     private static string[] PathParts(string path) => path.Replace('\\', '/').Split('/');
 
-    [GeneratedRegex(@"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    /// <summary>
+    /// Whether a file name (not a path) carries a generated id: a GUID, a run of 32 hex digits, or a run of 10 or more digits (a
+    /// timestamp). This is the one definition of a generated id, shared by the progress count and the scratch-file cleanup.
+    /// </summary>
+    public static bool HasGeneratedId(string fileName) => GeneratedId().IsMatch(fileName);
+
+    [GeneratedRegex(@"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{32}|[0-9]{10,}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex GeneratedId();
 }

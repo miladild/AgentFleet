@@ -30,6 +30,49 @@ public sealed partial class PlanRunLeftoversTests
     }
 
     [Fact]
+    public async Task A_data_file_with_a_generated_id_is_removed_but_a_source_file_a_listed_fixture_and_an_earlier_file_are_kept()
+    {
+        const string Id = "00a1155f-08f0-4b35-a906-c5c082b766ea";
+        string repo = Repository();
+        Directory.CreateDirectory(Path.Combine(repo, "test"));
+        File.WriteAllText(Path.Combine(repo, "test", "old-11111111-2222-3333-4444-555555555555.json"), "{}");
+        TestGit.CommitAll(repo);
+        PlanRecord plan = Store.Approve(Store.Create(TestPlans.Draft("Plan", "goal", repo,
+            [new PlanStepInput("edit a", "detail", ["a.txt"], "check", "standard"),
+             new PlanStepInput("later", "detail", [$"test/fixture-{Id}.json"], "check", "standard")])).Id)!;
+        int round = 0;
+        var agent = new FakeStepAgent((_, _, _) =>
+        {
+            round++;
+            File.WriteAllText(Path.Combine(repo, "a.txt"), $"new {round}");
+            if (round == 1)
+            {
+                File.WriteAllText(Path.Combine(repo, "test", $"alerts-{Id}.json"), "{}");
+                File.WriteAllText(Path.Combine(repo, "test", $"fixture-{Id}.json"), "{}");
+                Directory.CreateDirectory(Path.Combine(repo, "src"));
+                File.WriteAllText(Path.Combine(repo, "src", $"data-{Id}.ts"), "export {}");
+            }
+            else
+            {
+                File.Delete(Path.Combine(repo, "src", $"data-{Id}.ts"));
+            }
+
+            return Task.FromResult("Changed a.");
+        });
+
+        await Runner(agent, (_, _) => Pass).RunPlanAsync(plan.Id, default);
+
+        PlanRecord after = Store.Get(plan.Id)!;
+        Assert.False(File.Exists(Path.Combine(repo, "test", $"alerts-{Id}.json")));
+        Assert.True(File.Exists(Path.Combine(repo, "test", $"fixture-{Id}.json")), "a file a step lists is kept");
+        Assert.True(File.Exists(Path.Combine(repo, "test", "old-11111111-2222-3333-4444-555555555555.json")), "a file that existed before is kept");
+        PlanRunEvent removal = Assert.Single(after.Events!, runEvent => runEvent.Kind == RunEventKind.LeftoversRemoved);
+        Assert.Equal([$"test/alerts-{Id}.json"], removal.ChangedFiles!);
+        PlanRunEvent asked = Assert.Single(after.Events!, runEvent => runEvent.Kind == UnlistedKind);
+        Assert.Equal([$"src/data-{Id}.ts"], asked.ChangedFiles!);
+    }
+
+    [Fact]
     public async Task Scratch_files_made_during_a_passing_step_are_removed_and_other_new_files_are_still_asked_about()
     {
         string repo = Repository();

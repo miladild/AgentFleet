@@ -54,8 +54,8 @@ public sealed partial class PlanNoChangeTests
     }
 
     [Theory]
-    [InlineData("alerts-00a1155f-08f0-4b35-a906-c5c082b766ea.json")]
-    public async Task A_file_with_a_generated_id_outside_a_scratch_folder_is_still_reported_as_a_file_the_plan_does_not_name(string stray)
+    [InlineData("src/alerts-00a1155f-08f0-4b35-a906-c5c082b766ea.ts")]
+    public async Task A_source_file_with_a_generated_id_outside_a_scratch_folder_is_still_reported_as_a_file_the_plan_does_not_name(string stray)
     {
         File.WriteAllText(Path.Combine(ProjectDirectory, "a.txt"), "old a");
         PlanRecord plan = OneStepPlan(StepListing("edit a", "a.txt"));

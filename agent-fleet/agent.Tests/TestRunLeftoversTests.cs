@@ -189,6 +189,9 @@ public sealed class TestRunLeftoversTests : IDisposable
     [InlineData("test3.json")]
     [InlineData("scratch12.txt")]
     [InlineData("src/debug2.ts")]
+    [InlineData("test/alerts-00a1155f-08f0-4b35-a906-c5c082b766ea.json")]
+    [InlineData("data-00a1155f08f04b35a906c5c082b766ea.csv")]
+    [InlineData("out/run-1766000000123.log")]
     public void Scratch_files_are_picked_out_of_the_new_unlisted_files(string file)
     {
         Assert.Equal([file], TestRunLeftovers.ScratchFiles(_root, [file]));
@@ -206,6 +209,9 @@ public sealed class TestRunLeftoversTests : IDisposable
     [InlineData("../outside/tmp/x.txt")]
     [InlineData("tmp/../../x.txt")]
     [InlineData("/etc/tmp/x.txt")]
+    [InlineData("src/data-00a1155f-08f0-4b35-a906-c5c082b766ea.ts")]
+    [InlineData("test/alerts-12345.json")]
+    [InlineData("node_modules/x/a-00a1155f-08f0-4b35-a906-c5c082b766ea.json")]
     public void Other_new_files_and_paths_outside_the_project_are_not_scratch(string file)
     {
         Assert.Empty(TestRunLeftovers.ScratchFiles(_root, [file]));

@@ -19,6 +19,9 @@ internal static class TestRunLeftovers
 
     private static readonly StringComparison Comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
+    /// <summary>The data-file extensions a file with a generated id in its name may have to count as scratch (never a source extension).</summary>
+    private static readonly HashSet<string> DataExtensions = new([".json", ".tmp", ".log", ".txt", ".db", ".sqlite", ".lock", ".csv"], StringComparer.OrdinalIgnoreCase);
+
     private static readonly StringComparer Comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
     /// <summary>
@@ -91,7 +94,8 @@ internal static class TestRunLeftovers
 
     /// <summary>
     /// Of the new files a passed step left that no step of the plan names, the ones that are certainly scratch: inside a tmp or temp
-    /// folder, or named like debug output (debug.*, or debug, scratch or test followed by digits, such as test3.json). Dependency and
+    /// folder, named like debug output (debug.*, or debug, scratch or test followed by digits, such as test3.json), or a data file
+    /// (json, tmp, log, txt, db, sqlite, lock, csv) with a generated id in its name (a GUID, 32 hex digits or a long number). Dependency and
     /// version-control folders, the fleet's own files and anything that is not a plain path inside the project folder are never
     /// returned. Paths are relative to the project folder, with forward slashes.
     /// </summary>
@@ -107,6 +111,11 @@ internal static class TestRunLeftovers
         }
 
         string name = Path.GetFileName(relative);
+        if (RepairLadder.HasGeneratedId(name) && DataExtensions.Contains(Path.GetExtension(name)))
+        {
+            return true;
+        }
+
         string stem = name.Contains('.') ? name[..name.IndexOf('.')] : name;
         if (stem.Equals("debug", StringComparison.OrdinalIgnoreCase))
         {
