@@ -70,6 +70,8 @@ rules to the named peer IPs. `-RestrictOllamaRules` remains accepted for compati
   whole answer (4096 tokens, minutes on a slow machine) on thinking and end the turn with no tool call and no text; the
   plan log shows a round with no edit and the step climbing to the hub. Nodes are told not to think by default
   (`thinking`, [configuration.md](configuration.md#nodes)); if you set a node to `model`, set it back to `off`.
+- **A request answers HTTP 500 with "The fleet hit an internal error".** The backend hit an unexpected error and answers with
+  `{ "error": "..." }` and no detail on purpose. The cause, with the request's method and path, is in the backend log.
 - **The model forgets the task, ignores the tools, or answers something else.** Most often the conversation did not fit in
   what the model may see. The fleet sizes each request for Ollama; if the log says a request "needs about N tokens but
   the most it may use is M", give that machine a larger `contextLength` (if its memory allows) or a model with a longer

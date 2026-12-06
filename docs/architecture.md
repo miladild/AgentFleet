@@ -188,7 +188,9 @@ requirements (see [security.md](security.md)) keep them in our code.
 and persists changes. `Current` is a lock-free read; writers take a lock. Nodes, tools, MCP servers and the sandbox are read
 once at startup and baked into the clients and the agent's tool list. Mode and plan mode are read per request.
 
-Context-fit measurement is handled by `FitProbe` and `FitProbeService`: the service checks whether a measurement is allowed, runs and records it, and cancels it when plan work needs the machine. `ModelScorecards` summarizes recent plan work as counts. The context recommendation is based on measured speed and can change only a node's context length; it does not rank models or measure coding skill.
+Context-fit measurement is handled by `FitProbe` and `FitProbeService`: the service checks whether a measurement is allowed, runs and records it, and cancels it when plan work needs the machine. `ModelScorecards` summarizes recent plan work as counts. The context recommendation is based on measured speed and can change only a node's context length; it does not rank models or measure coding skill. The weekly measurement runs as a hosted service that starts with the backend and acts only inside the configured window.
+
+An unhandled error in any endpoint is caught by one global handler (`Hosting/FleetExceptionHandler.cs`): the caller gets HTTP 500 with `{ "error": "..." }` and a generic message, and the cause is written to the backend log.
 
 ## Plan mode
 
@@ -220,7 +222,7 @@ without server-side conversation state.
   goes back into the same model conversation (`IStepSession`, a round) and the step climbs a repair ladder in `Planning/Repair/RepairLadder.cs` (its rung and round bookkeeping in the `RepairLadder.*.cs` partials):
   more rounds on its machine, then the same conversation on the hub model if the saved plan recovery scope allows it, then a
   fresh conversation with a brief of what was tried (on a small or medium window, with files that fit, rounds that ask for the
-  files whole without tools instead: `FileRewrite.cs`, `StepRunner.Rewrite.cs`). A round that changed nothing, or repeated the same failures with no file
+  files whole without tools instead: `FileRewrite.cs`, `StepRunner.Rewrite.cs`; that rung ends early after two rounds in a row that offered only files the step does not list, or gave a file back unchanged, but not for a reply with no file at all). Plan step workers get a short prompt of their own (`StepWorkerInstructions.cs`), not the chat prompt. A round that changed nothing, or repeated the same failures with no file
   changed, climbs at once; a round that leaves the step worse than its best round is undone from an in-memory checkpoint of
   the changed files (`PlanTools.RestoreToSnapshotAsync`); a step also has a working-time limit and a loop guard stops a model
   turn that repeats one failing call (`ToolLoopGuard`); climbing changes only the model route, never the workspace or the
