@@ -1,6 +1,6 @@
 # Architecture
 
-For people changing the code. Users do not need this page.
+For people changing the code. Users do not need this page. The other pages are listed in the [documentation index](README.md).
 
 ## Pieces
 
@@ -195,7 +195,8 @@ An unhandled error in any endpoint is caught by one global handler (`Hosting/Fle
 ## Plan mode
 
 A diagram of how one step is run, checked and repaired (repair ladder, test ruling, final check, retries) is in
-[diagrams/step-repair-flow.html](diagrams/step-repair-flow.html); open it in a browser.
+[diagrams/step-repair-flow.html](diagrams/step-repair-flow.html); open it in a browser. [planning.md](planning.md) describes
+the same behaviour for users.
 
 - **Files.** `PlanModels.cs`, `FleetPlanStore.cs` (a plan is `plans/<id>.json` plus a `.md`), `PlanTools.cs` (`propose_plan`,
   `get_plan`), `PlanGate.cs`, `PlanRunner.cs`, `DiagramValidator.cs`.
@@ -273,9 +274,11 @@ small projection of it.
 - **Writing.** `FleetContextJournal` records routes and assistant output (from `FleetRoutingChatClient`), executed tool calls
   and results (from `FleetFunctionInvoker`), and pinned decisions. The run's transcript is upserted by the
   middleware (idempotent by message id and content hash). Every method is best effort and never throws.
-- **Reading.** `ContextAssembler` builds the block (pinned facts, handoff, artifact status, summary, recent failures) in a
-  fixed order with a size budget; `FleetRoutingChatClient` inserts it after the leading system messages
-  (`ContextInjection.Apply`) and the journal records what it inserted. `ContextCompactor` writes rule-based, versioned
+- **Reading.** `ContextAssembler.AssembleSplit` builds two parts with their own size budgets. The stable part (pinned facts,
+  handoff, summary) leads the prompt: `FleetRoutingChatClient` inserts it after the leading system messages
+  (`ContextInjection.Apply`), and it stays the same between calls so the model server can reuse its work. The background note
+  (artifact status against the disk, recent failures) goes at the end as a user-role message (`ContextInjection.ApplyTail`),
+  marked as data and wrapped in marker lines. The journal records what it inserted. `ContextCompactor` writes rule-based, versioned
   summaries without deleting anything.
 - **Plans.** `PlanContextRecorder` gives a plan a context (the chat's, if proposed there), a task per step, verification
   events, hashed artifacts for each step's files, drift detection (`RecordArtifactDivergences`), a `HandoffEnvelope` at each

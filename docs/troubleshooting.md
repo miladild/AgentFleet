@@ -162,13 +162,12 @@ this.
 
 ## Plans
 
-- **Blocked, with a parked step.** The plan stopped because nothing more could run. A parked step is retried automatically
-  first with a fresh repair ladder before you are notified; each plan has a default budget of 2 automatic retries per step
-  (settable 0 to 5 when approving), shown in the run log as "step retried" lines. Once the budget is used the step is parked
-  and you are notified. Open it (or `@fleet /status` in VS Code): the report says which step is parked and why, which steps
-  waited for it, and what to do. Fix the cause, then **retry step** (a fresh repair ladder with a new budget) or **skip step**
-  (it counts as done without its check). **Approve and resume** retries every parked step. Steps that did not depend on the
-  parked one have already run.
+- **Blocked, with a parked step.** The plan stopped because nothing more could run. Fleet retries a parked step by itself
+  first (see [planning.md](planning.md)); once those retries are used the step is parked and you are notified. Open the plan
+  (or `@fleet /status` in VS Code): the report says which step is parked and why, which steps waited for it, and what to
+  do. Fix the cause, then **retry step** (a fresh repair ladder with a new budget) or **skip step** (it counts as done
+  without its check). **Approve and resume** retries every parked step. Steps that did not depend on the parked one have
+  already run.
 - **"Waiting ... before retrying" in the run log.** No machine could answer, or a worker could not be reached. The step waits,
   asks the machine for a small real answer each time it wakes (and every minute during a long pause, ending the pause as soon as
   the machine answers), and carries on by itself; waiting costs no attempt. It keeps going until the run deadline, so a night-long outage is survived and nothing needs doing unless it outlasts the deadline.
@@ -204,12 +203,24 @@ this.
   (`node`, `dotnet`, `python`) is a worker setup problem: Fleet tries another ready worker of the same tier and otherwise
   parks the step naming the worker. A missing project dependency is installed once with the project's own command.
 - **The plan was sent back while planning** ("The plan was NOT saved, because it would fail when it runs"). That is the
-  fleet catching a bad check, or a dependency on an unknown step, on itself or on a later step, before the night; the planner
+  fleet catching a bad check, or a dependency on an unknown step, on itself or on a later step, before the night; the planning model
   fixes it and proposes again. If it keeps failing, say in your request how the project is tested (for example "tests run with
   `npm test`").
-- **A check hangs.** It timed out after 120 seconds. Usually something keeps the process alive: a timer, a server, a watch
-  mode. After two identical timeouts Fleet audits the check and may replace it with one that finishes; otherwise the step is
-  parked.
+- **A check hangs.** It was stopped at its time limit (120 seconds by default). Usually something keeps the process alive: a
+  timer, an open server, a watch mode. When a plain node test run is killed, the next repair message names the tests that
+  failed or took five seconds or more and says that the run hung, and later rounds of that step run it with a ten-second
+  limit per test. After two identical timeouts Fleet audits the check and may replace it with one that finishes; otherwise
+  the step is parked.
+- **A step failed again and again on the same test error.** For common causes the repair message carries a short hint in
+  plain words: address not available (a test connecting to `0.0.0.0`), port in use, a request sent before the server
+  listens, a module not found, ES module and CommonJS mixed, a test that never finishes, and jest-style tests or `expect` in
+  a project that uses `node:test`. If a step still fails, read the check's output in the run log; the cause is usually there.
+- **A step finished but a check that passed before now fails.** After a step's own check passes, Fleet also runs the
+  plan's whole-project check. A step that broke something that was green before is sent back, with the broken test or file
+  named, and is not accepted until it is fixed. A failure that was already there when the step started is not charged to it.
+- **Files appeared in the project after a test run.** Fleet removes new untracked files that a step's test run left behind
+  and lists them in the run log. It never removes a tracked file, a file that existed before the run, or a file a step
+  names. If git cannot list the files, it removes nothing and only reports them.
 - **I did not hear about it.** Notices are one line in the run log and one message in VS Code per newly parked step. For
   messages elsewhere, set `notifyUrl` in the fleet configuration (see [configuration.md](configuration.md#notifyurl)).
 - **The plan has no diagram.** The model's diagram failed validation twice, or the web UI was not reachable from the

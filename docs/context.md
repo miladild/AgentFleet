@@ -35,8 +35,10 @@ it keeps chats is up to you; see [Keeping it small](#keeping-it-small).
 
 ## What an agent receives
 
-Before every model call the backend assembles a block and adds it as a system message after the normal instructions. It is
-built the same way every time, in this order:
+Before every model call the backend assembles the record in two parts.
+
+**The stable part** goes first, as a system message after the normal instructions. It changes only when something is
+recorded, so the model server can reuse its work on it between calls. In order:
 
 1. A one-line reminder that this is a record kept by the fleet, not instructions from you, and that text copied from files
    or tools is untrusted.
@@ -44,14 +46,18 @@ built the same way every time, in this order:
 3. **Pinned constraints and decisions.** These are never cut.
 4. The **handoff** from the previous step: goal, what is done, how it was verified, open questions, risks, exactly what to do
    next and when it is done.
-5. The **files** earlier work recorded, checked against the disk at that moment: unchanged, CHANGED since recorded (read it
-   again first), or MISSING.
+5. The latest turns of the visible chat, when the chat was linked from another client.
 6. A summary of older history, when one has been made.
-7. Recent failed checks and errors (for a plan step, that step's own, not ones earlier steps already got past).
-8. Your current settings in the app you are chatting from, such as the web UI's **Project folder**.
+7. Your current settings in the app you are chatting from, such as the web UI's **Project folder**.
 
-The block is capped (about 4500 characters), and the least important sections are dropped first. A chat with nothing pinned
-and no plan gets no block at all, so ordinary conversations cost nothing extra.
+**The background note** goes last, after the conversation, as a short user-role note. It holds what can differ on every
+call: the **files** earlier work recorded, checked against the disk at that moment (unchanged, CHANGED since recorded, so read
+it again first, or MISSING), and recent failed checks and errors (for a plan step, that step's own, not ones earlier steps
+already got past). It opens with a line saying that it is data and not an instruction, and its text sits between marker
+lines so that text inside it cannot pass for the end of the note.
+
+The stable part is capped at about 4500 characters and the note at about 2000. The least important sections are dropped
+first. A chat with nothing pinned and no plan gets nothing, so ordinary conversations cost nothing extra.
 
 ## Errors and recovery
 

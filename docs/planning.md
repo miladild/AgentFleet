@@ -17,7 +17,7 @@ steps, and checks each step with a real command instead of trusting itself.
 4. **The plan.** The assistant calls `propose_plan`, and the plan appears as a card: goal, assumptions, risks, an optional
    diagram, and numbered steps. Each step names the files it touches, has a **check** (a command that must succeed, such
    as `dotnet build` or `npm test`), and a tier (which kind of machine should do it). The plan is saved as a file.
-   Before saving, the fleet reviews it for mistakes that would only show at night, and sends it back to the planner to
+   Before saving, the fleet reviews it for mistakes that would only show at night, and sends it back to the planning model to
    fix when it finds one: a missing project folder, a check that is a sentence rather than a command, a check that
    relies on a file only a later step creates, an unbounded check, or a final check that is not a whole-project build,
    typecheck or test suite. That last command is the runner-owned final validation, shown on the plan card before approval.
@@ -84,7 +84,8 @@ steps, and checks each step with a real command instead of trusting itself.
     watcher), a command the machine's shell cannot parse (Windows PowerShell 5.1 has no `&&`), a program or file the check
     names that is not there, a check stopped at its time limit twice with the same output (when a plain node test run is
     killed, the next message names the tests that failed or took five seconds or more and says plainly that it hung, and later
-    rounds of that step run it with a ten-second limit per test), and a model's `report_blocker`
+    rounds of that step run it with a ten-second limit per test; a plain node test command that a worker runs itself gets a
+    thirty-second limit per test and exits when the tests are done), and a model's `report_blocker`
     call (`check_cannot_pass`) whose evidence is really in the check's output. A sign only starts an **audit**: the hub's
     model when the plan allows hub rescue (otherwise the model of the worker that did the work) reads the project, with
     read-only tools, and proposes one replacement with `propose_check`; it may also answer that the check is fine. A fixed
@@ -108,7 +109,7 @@ steps, and checks each step with a real command instead of trusting itself.
     `.env.example` because worker copies exclude `.env` files and a created one would sync back into your project. Each
     repair is an **environment repaired** line in the run log and a section of the report.
     - In a Git project, the runner restores a tracked file that a step deletes when no plan step names it, and reports
-      the path (a test once deleted the project's own config file on every run). The runner does not commit between steps;
+      the path (a test can delete the project's own config file on every run). The runner does not commit between steps;
       read-only Git inspection is available through its dedicated tool, while shell Git commands are blocked. The fleet notes the changed and new files before
      each attempt and, when the attempt has deleted one or put it back to the committed version, writes it back and
      logs **work-restored**, unless a step that has not finished yet names that file. Outside git this protection does
@@ -134,7 +135,12 @@ steps, and checks each step with a real command instead of trusting itself.
        of an explanation, and after three rounds that rewrote only one of the step's files without getting closer it is told
        to look at the others. `FLEET_HARNESS_ENABLE_FILE_REWRITE=false` keeps the fresh conversation.
 
-    When the check's output matches a well-known failure (a test that connects to 0.0.0.0, a port already in use, a request sent before the server listens, a wrong import path, mixed module styles), a short plain-words hint is added to the repair message and the rewrite request, at most two hints per message and each at most twice per step.
+    **Known-failure hints.** When the check's output matches a well-known failure, a short hint in plain words is added to the repair
+    message and to the rewrite request. The hints cover: a test that connects to `0.0.0.0` (address not available), a port that is
+    already in use, a request sent before the server listens, a wrong import path or module not found, mixed ES module and CommonJS
+    styles, a test that never finishes, and a test written in a style the project's runner does not have (`expect`, `jest` or `vi`
+    in a `node:test` project, or `describe` and `it` used without an import). The last hint says to use `node:test` and
+    `node:assert/strict` and not to install another framework. A message carries at most two hints, and each hint is given at most twice per step.
 
     Inside a round, the step's check also runs after each file edit a worker model makes (`FLEET_PLAN_EDIT_CHECK`, on by default). The model is told the result in one line after each edit. An edit that makes a project that loaded stop loading is undone at once: the file is exactly as it was, and the reply says what the problem was. After three edits in a row that do not improve the result (`FLEET_PLAN_EDIT_CHECK_PATIENCE`), the files go back to the best state so far and the model must read them again before it edits them. The check that runs here is the step's own check, on the same worker. It is not used for tests steps (their tests may fail while they are written), for steps with no check, or on the hub. A check that cannot finish within `FLEET_PLAN_EDIT_CHECK_SECONDS`, or that does not run at all, switches the check off for the rest of the round; the edits made stay as they are, and the attempt's event says so. At the end of each round the best state is put back before the files are synced to the hub if the last state is worse.
 
@@ -184,20 +190,23 @@ steps, and checks each step with a real command instead of trusting itself.
      that were not run, and what is done; the steps that did finish stay done and your files stay as they are. In **Live**, a
      parked step is dashed and amber, the steps waiting for it say `waiting on #2`, and a banner lists each parked step with
      **retry step** (a fresh repair ladder for that step alone, nothing else restarts) and **skip step and go on** (it counts
-     as done without its check, so what waited for it can start). Before a step is parked, it is retried automatically first: the
-     runner gives the step a fresh repair ladder starting from the project as the best round left it, and tells the model what
-     went wrong. Each plan has a default budget of 2 automatic retries per step (settable 0 to 5 when approving); the run log
-     shows each one as a "step retried" line with the count. Nobody is notified while retries remain and the step is not stopped.
-     A step that is still getting better is given more: when a pass ends with fewer failing tests at its best round than the
-     pass before it (the "signature size" of the round lines in the run log, for example 5 then 3), it earns one extra
-     automatic retry beyond the budget, at most 2 extra per step, and the "step retried" line says so ("Trying it again: the
-     failing checks went down from 5 to 3"). The normal retries (the budget) happen whatever the progress; only the up to 2 extra ones need a lower failing count than the pass before. They are earned by a check that keeps failing and by a step parked as test-suspect. A flat or rising count, a pass in which a check hung or was killed, a plan whose
-     budget is 0 and every other cause get no extra retry.
-     Once the budget is used, the step is parked as before and you are notified once. A retry you press manually starts the
-     step's budget again. Steps with environment problems (a missing runtime), broken checks, or unknown failures are not
-     retried automatically, and nothing is retried after the run deadline. Approving a blocked plan again, as before, tries
-     every parked step again. A plan proposed with a dependency on an unknown step, on itself or on a later step (that includes every
-     cycle), or between two steps of one parallel group, is sent back to the planner. In a plan file, a step can say
+     as done without its check, so what waited for it can start). Before a step is parked, the runner retries it automatically: a fresh repair
+     ladder that starts from the project as the best round left it, with a note to the model about what went wrong. Each plan has
+     a budget of 2 automatic retries per step (0 to 5, set when approving). The run log shows each one as a "step retried" line
+     with the count, and nobody is notified while retries remain.
+
+     **Progress-aware retries.** A step that is still getting better earns up to 2 extra retries beyond the budget. A pass earns
+     one when its best round left fewer failing tests than the best round of the pass before (the signature size in the run
+     log's round lines, for example 5 then 3). The "step retried" line says so: "Trying it again: the failing checks went down
+     from 5 to 3". The normal retries happen whatever the progress. Extra retries are for a check that keeps failing and for a
+     step parked as `test-suspect`. A flat or rising count, a pass in which a check hung or was killed, a plan whose budget is
+     0, and every other cause get none.
+
+     When the budget and any extra retries are used, the step is parked and you are notified once. A retry you press yourself
+     starts the budget again. Steps with environment problems (a missing runtime), broken checks or unknown failures are not
+     retried automatically, and nothing is retried after the run deadline. Approving a blocked plan again tries every parked
+     step again. A plan proposed with a dependency on an unknown step, on itself or on a later step (that includes every
+     cycle), or between two steps of one parallel group, is sent back to the planning model. In a plan file, a step can say
      `- Depends: 1, 3`.
    - **The user is told once** when a step is parked, when the run ends with steps that need you, when the plan is done and
      when the run deadline passes: a line in the run log (**step parked**, **plan needs attention**, **plan done**,
@@ -267,7 +276,7 @@ against the code first.
 ## A plan file
 
 A plan written as a Markdown file in the format below is read by the fleet itself, so every step keeps its instructions
-exactly as written. That matters: the machine that runs a step sees only that step, and a planner model asked to copy a
+exactly as written. That matters: the machine that runs a step sees only that step, and a planning model asked to copy a
 long plan shortens it. Point the fleet at the file, for example `@fleet /plan carry out the plan in C:\src\board\PLAN.md`;
 the proposal comes back for approval as usual, after the same review as any plan.
 
@@ -318,10 +327,10 @@ on, the cases its test must cover.
   so that one that gets stuck holds back only what needs it.
 - Other `##` sections after the steps (notes, an appendix) are ignored.
 
-When your message names a file in this format, the fleet checks it first and tells the planner to hand it over
-straight away, rather than reading around the project (which took a planner 13 file reads and 101 seconds). Whatever
-the planner then proposes in answer to that message, the steps come from the file: a planner once proposed a two-step
-plan of its own for the file's first step. If the planner retypes a plan file it read, or one named earlier in the
+When your message names a file in this format, the fleet checks it first and tells the planning model to hand it over
+straight away, rather than reading around the project. Whatever
+the planning model then proposes in answer to that message, the steps come from the file, even if the model proposes a plan
+of its own. If the planning model retypes a plan file it read, or one named earlier in the
 chat, the fleet notices (the same number of steps) and takes the steps from the file too.
 
 ## Leaving it overnight
@@ -332,13 +341,12 @@ What keeps a plan going when something happens in the night:
   the conversation are on disk, and finished steps are not redone. What happens to the step that was running depends on
   where it ran. A step marked restart-safe that ran on the hub carries on by itself. A step that was running in a worker
   workspace, or that is not marked restart-safe, stops the plan for review: its files on the worker are kept untouched and
-  you approve the plan to go on (measured: a crash thirteen seconds into a worker step, before the model had changed
-  anything, still stopped the plan). Plan files are flushed to disk before they replace the old one, so a power cut
+  you approve the plan to go on (even a crash seconds into a worker step, before the model changed anything, stops the plan). Plan files are flushed to disk before they replace the old one, so a power cut
   cannot leave a half-written plan. Run as a Windows service (`Install-Autostart.ps1 -Mode Service`), the backend is
   started again within seconds if it stops unexpectedly, and at boot; the scheduled tasks start it again within five
-  minutes if it is not running (measured: four minutes after the process was killed). The web UI service starts a
+  minutes if it is not running (in one test, four minutes after the process was killed). The web UI service starts a
   little after boot and is started again if it stops, because it runs from the source folder, which may be on a disk
-  that comes up late (on a USB drive it failed at boot and stayed down).
+  that comes up late (on a USB drive it can fail at boot and stay down).
 - **A machine goes down or slows down.** Each call goes to a ready machine of the step's tier; a machine that is off, or
   fails a call, is replaced by the fallback machine. A machine that times out rests for ten minutes, so the rest of the
   step does not wait for it again. If no machine can answer at all (the network is down, the fallback is rebooting), the
@@ -403,7 +411,7 @@ that is not safe to repeat, a worker whose files conflict with the hub's, and a 
 
 ## Tests first
 
-Set `FLEET_PLAN_TEST_FIRST=on` to have the planner separate tests from implementation.
+Set `FLEET_PLAN_TEST_FIRST=on` to have the planning model separate tests from implementation.
 It is off by default and is read once at startup. Ordinary steps keep their usual rules.
 For each new behaviour, the plan uses:
 
@@ -414,7 +422,7 @@ For each new behaviour, the plan uses:
 3. An ordinary implementation step whose check runs those tests.
 
 The last step always runs the whole project's checks and is never a tests step. These shape rules apply to
-plans the planner proposes; plans submitted through the API or a plan file keep their supplied shape.
+plans the planning model proposes; plans submitted through the API or a plan file keep their supplied shape.
 The API can carry `kind` on a step. The plan card labels tests steps with a small **tests** tag.
 
 A tests step uses the node named by `plan.testWriterNode`, or the fallback node when it is unset, while its
@@ -426,7 +434,7 @@ The runner accepts a tests step only when its check exits unsuccessfully, readab
 executed test and one named failing test (a test file that fails to load is not a named test), and every changed
 file since the step started is a test path. A tests step is only as good as its check command: a check that runs
 more than the new tests, such as the whole suite, can be satisfied by an unrelated failing test even when the new tests
-pass, so the planner is told to run just those tests.
+pass, so the planning model is told to run just those tests.
 Passing tests, a step that wrote no file, no tests, import failures, build or syntax errors, unreadable results
 and implementation edits are sent back for repair. Recognised counts currently come from the standard test summaries of `dotnet test`
 and Node's test runner, and from the final summaries of pytest, jest and vitest; an unsupported output format is refused
@@ -489,7 +497,9 @@ not that test. The ruler answers one of two ways:
   new hash replaces the old one in the plan, and the step continues against the corrected tests. Its repair rung
   gets its rounds back once. A correction that is the same as the old file is refused, and so is one written over a frozen
   file that changed while the ruler was working.
-- `CODE-WRONG`, with a paragraph saying what the code must do to satisfy the test. The paragraph goes into the next
+- `CODE-WRONG`, with a paragraph saying what the code must do to satisfy the test. If the paragraph names tests, at least
+  one of them must appear in the check's output; otherwise it is not passed on, because it would send the model after a test that
+  did not fail. The paragraph goes into the next
   round's feedback, and into the feedback of every later round (also after the runner's own retry of the step) for as
   long as the check fails with the error line it failed with when the ruling was made. When the check fails with a
   different error line, the paragraph describes something that is no longer there, so it is dropped and a `test-ruling`
@@ -513,11 +523,11 @@ the test." That cause is retried automatically, as `check-kept-failing` is. Ever
 
 ### Requirements and coverage
 
-The planner also lists the requirements the task states in `requirements`: one per must or should clause, named
+The planning model also lists the requirements the task states in `requirements`: one per must or should clause, named
 edge case or example, each written so a test can check it. A plan whose goal runs to two or more sentences, or is
 over 160 characters, is refused without a list, and so is a blank or repeated requirement (repeats are compared without
 case, spacing or punctuation), a list of more than 40 requirements, and a requirement longer than 200 characters. The fleet numbers the
-list itself (R1, R2, ...); any ids the planner sends are ignored. Plans from a plan file or the API carry no list.
+list itself (R1, R2, ...); any ids it sends are ignored. Plans from a plan file or the API carry no list.
 
 The tests step is told the list and asked to start each test's name with the ids of the requirements it covers,
 for example `test("R3 R4: rejects leading zeros", ...)`, or a C# method named `R3_R4_rejects_leading_zeros`.
@@ -585,7 +595,7 @@ no tests at all, so a model that never wrote the test file would otherwise be wa
 such as `test/*.test.ts` (`*` stays inside one folder, `**` crosses folders): it counts once any file matches it.
 
 A check must finish by itself. A plan whose check starts a server or a watcher (`npm run dev`, `npm start`, `vite`,
-`nodemon`, anything with `--watch`; an npm script is looked up in `package.json`) is not saved, and the planner is told
+`nodemon`, anything with `--watch`; an npm script is looked up in `package.json`) is not saved, and the planning model is told
 to check the step with its tests or the build instead. A plan saved before that rule stops at such a step before
 spending any attempt on it, and says why; skip the step from the live view and start the server yourself.
 
@@ -603,7 +613,7 @@ step's. The run log shows `step-baseline-taken` when the state is first recorded
 
 
 A step's check is the only thing that turns "the model says it is done" into "it is done", so a weak check hides
-problems until a later step fails. The planner is told to write checks that exercise behavior and finish by themselves
+problems until a later step fails. The planning model is told to write checks that exercise behavior and finish by themselves
 (never a server or a watcher). If you see a plan with `echo done` as a check, reject it and ask for real ones.
 
 ## How much a model sees

@@ -1,52 +1,71 @@
 # Agent Fleet
 
-A coding assistant that runs on the computers you already own. It sends each request to whichever of your machines
-suits it best, answers with local models served by [Ollama](https://ollama.com), and can read and edit your code, run
-commands, search the web and plan larger changes before it touches anything. Nothing is sent to a cloud model.
+A self-hosted coding assistant for a home or small-office network. It spreads work across the PCs you already own and
+answers with local models served by [Ollama](https://ollama.com). Nothing is sent to a cloud model.
 
-It is built for a home or small-office network: one strong PC (the hub) plus any older PCs, mini servers or laptops
-that can run a small model. It also works on a single machine.
+![.NET 10](https://img.shields.io/badge/.NET-10-512BD4) ![License: MIT](https://img.shields.io/badge/license-MIT-green)
+
+## Why
+
+- **Your code and models stay on your own hardware.** No cloud account, no API key, no per-token bill.
+- **Use the GPUs you already have.** One strong PC (the hub) plus any older PCs, mini servers or laptops as workers.
+  It also works on a single machine.
+- **Small local models need a harness.** They make mistakes. Fleet runs a real check after each piece of work and
+  repairs failures before it asks you for help.
+
+## What it does
+
+- **Chat that picks the machine.** A small model reads each request and routes it to the machine that fits: a strong one
+  for hard work, a fast one for quick questions. Machines that are off are skipped.
+- **Plan mode.** The strongest model reads your code with read-only tools and proposes a plan of small steps, each with
+  a check command. After you approve, the backend runs the steps in the background.
+- **Checked and repaired steps.** Each step runs on a worker in a staged copy of the project. Fleet runs the step's
+  check. A failure goes back to the model, and the step climbs a repair ladder before it is parked for you.
+- **Real tools.** Read, search and edit files, run commands and git, call HTTP APIs, run code in a throwaway Docker
+  container, search the web. Add your own commands or [MCP](https://modelcontextprotocol.io) servers without code.
+- **Two front ends.** A web UI and a VS Code extension (`@fleet`, or Fleet Router in the model picker). Both use the
+  same local backend and the same saved conversation record.
+- **Setup in the browser.** A checklist suggests a model for your hardware and downloads it.
+
+## How it works
+
+The backend is .NET 10, built on Microsoft.Extensions.AI and the Microsoft Agent Framework. The web UI is Next.js.
+Every request goes to the backend on the hub, which routes it to a machine running Ollama.
 
 ```mermaid
 flowchart LR
-  VS["VS Code: @fleet or Fleet Router"] --> API
-  UI["Web UI :3000"] --> API
-  subgraph Hub["Hub (one machine)"]
-    API["Backend :8000<br/>routing, planning, tools"]
+  VS["VS Code extension"] --> API
+  UI["Web UI"] --> API
+  subgraph Hub["Hub"]
+    API["Backend: routing, planning, tools"]
     H["Ollama: strongest model"]
   end
   API --> H
-  API --> W1["Worker: Ollama, mid-size model"]
-  API --> W2["Worker: Ollama, small fast model"]
-  API --> V["Worker: Ollama, vision model"]
+  API --> W1["Worker: mid-size model"]
+  API --> W2["Worker: small fast model"]
+  API --> W3["Worker: vision model"]
 ```
 
-## What you get
+In plan mode, each step follows this path. A round that leaves fewer failing tests than before does not use up a rung
+of the repair ladder, so a step that is improving keeps going:
 
-- **Routing.** A small model reads each request and picks a machine: a strong one for hard work, a mid-size one for
-  ordinary work, a fast one for quick questions. Machines that are off are skipped. With one machine there is no
-  routing at all.
-- **Real tools.** Read, search, edit, move and write files; see a project at a glance; run commands and git; call
-  HTTP APIs; run code in a throwaway Docker container, locally or on another machine over SSH; search and fetch web
-  pages. Add more without code: turn a command such as `dotnet test {project}` into a tool, pick an
-  [MCP](https://modelcontextprotocol.io) server from a catalog, or bring over the ones you use in VS Code, Claude or
-  Cursor. Every tool can be tried from the settings.
-- **Plan mode and live progress.** The strongest model explores with read-only tools and proposes steps, files, checks,
-  and an optional diagram. After you approve, the backend runs and checks the plan in the background. Watch planning and
-  step activity live; a failing check goes back into the same model conversation, and a step that stops improving climbs
-  to a stronger machine; the report records attempts, repair rounds, check output, errors, and changed paths in Git
-  projects. See
-  [docs/planning.md](docs/planning.md).
-- **Shared context and visible failures.** Conversations, machine routes, tool calls, errors, partial answers, decisions,
-  and plan handoffs are recorded together. The Context panel shows what the next machine will receive and what earlier
-  machines actually received. VS Code reports stream and backend errors in Copilot Chat. See
-  [docs/context.md](docs/context.md).
-- **Two front ends.** A web UI, and a VS Code extension with `@fleet` plus a selectable Fleet Router chat model. They
-  use the same local backend and durable conversation record. `@fleet` answers without spending Copilot model tokens.
-- **Setup in the browser.** A checklist that suggests a model for your hardware and downloads it with a progress bar,
-  downloads models onto other machines, sets up the code sandbox (including SSH keys), and says what to fix and how.
-  Per-machine Caveman response brevity and Ponytail coding minimalism are available in Config > Machines. Scripts cover
-  setup and health checks from a terminal too.
+```mermaid
+flowchart TD
+  S["Step"] --> W["Worker round in a staged workspace"]
+  W --> C{"Check passes?"}
+  C -->|yes| D["Done"]
+  C -->|no| L1["More rounds on the step's machine"]
+  L1 --> L2["Hub model, same conversation"]
+  L2 --> L3["Fresh conversation, or whole-file rewrite"]
+  L3 --> P["Parked for a human"]
+  L1 -.->|"test may be wrong"| T["Test ruling"]
+  T -.-> W
+  L1 -.->|"fewer failures each round"| W
+```
+
+The full interactive diagram, with every branch, is in
+[docs/diagrams/step-repair-flow.html](docs/diagrams/step-repair-flow.html). Details: [Plan mode](docs/planning.md) and
+[Architecture](docs/architecture.md).
 
 ## Requirements
 
@@ -124,9 +143,10 @@ Then on the hub:
 
 Details, including which model suits which machine: [docs/adding-machines.md](docs/adding-machines.md).
 
-## Read this before you expose it to anyone
+## Security
 
-The fleet has **no login**, and by default chat asks before it runs a shell, Git or HTTP call (the level is chosen in Config,
+Fleet is for a network you trust and is LAN-only by design. It has **no login**. Requests that carry a browser `Origin`
+are checked against the allowed hosts. By default chat asks before it runs a shell, Git or HTTP call (the level is chosen in Config,
 Tools tab). Anything that can reach the backend can make it read your files and run commands with your account's permissions.
 It is designed for a network you trust, bound to your own machine by default, and it must never be reachable from the
 internet. Plan mode is the safety valve: it makes the assistant look and propose before it acts, and chat approvals ask
@@ -136,6 +156,7 @@ before a chat tool call runs a command or sends a request, or changes anything a
 
 | | |
 |---|---|
+| [Documentation index](docs/README.md) | All of the guides below, in reading order |
 | [Getting started](docs/getting-started.md) | Install, first run, first questions |
 | [Adding machines](docs/adding-machines.md) | Workers, models, tiers, vision, firewalls |
 | [Plan mode](docs/planning.md) | Plan first, approve, run overnight, read the result |
@@ -146,6 +167,7 @@ before a chat tool call runs a command or sends a request, or changes anything a
 | [Security](docs/security.md) | What is exposed, and how to keep it small |
 | [Troubleshooting](docs/troubleshooting.md) | A machine turns red, the model is slow, and other common problems |
 | [Architecture](docs/architecture.md) | How it works, for people changing the code |
+| [Step repair flow](docs/diagrams/step-repair-flow.html) | Interactive diagram of one plan step |
 | [Scripts](scripts/README.md) | What each script does |
 | [VS Code extension](vscode-fleet/README.md) | `@fleet` and Fleet Router in the model picker |
 
@@ -159,11 +181,14 @@ scripts/         setup, deploy and health-check scripts
 docs/            documentation
 ```
 
-## Status
+## Status and limits
 
-A working personal project, used daily on one home network. Expect rough
-edges: the routing model is a small classifier that sometimes guesses wrong, and small local models need retries. Windows
-hub setup can install prerequisites; Linux and macOS hub setup expects them to be installed first.
+A working project, used daily on one home network. Expect rough edges.
+
+- Small local models vary a lot from run to run. The same plan can finish cleanly one time and park a step the next.
+- The routing model is a small classifier and sometimes guesses wrong.
+- In testing, a mixture-of-experts model (35B parameters, about 3B active per token) with its expert weights in system RAM ran a full eight-step test plan on a worker with an 8 GB graphics card, at about 37 tokens per second.
+- Windows hub setup can install prerequisites. Linux and macOS expect you to install them first.
 
 ## License
 
