@@ -65,6 +65,18 @@ internal sealed class StepToolActivity
         }
     }
 
+    /// <summary>Whether the last model call that reported a reason was cut off by its answer cap (the reason is "length").</summary>
+    public bool EndedByLength
+    {
+        get
+        {
+            lock (this)
+            {
+                return string.Equals(_doneReason, "length", StringComparison.OrdinalIgnoreCase);
+            }
+        }
+    }
+
     /// <summary>Told of each tool call as the model makes it, in order. The runner uses it to see that a model call is still working.</summary>
     public Action<string, string?>? Observed { get; set; }
 

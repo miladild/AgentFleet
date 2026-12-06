@@ -115,6 +115,9 @@ internal sealed partial class TestRulingCoordinator
         RulingRound round = ruling.Round;
         switch (answer.Verdict.Kind)
         {
+            case TestRulingKind.CodeWrong when !RulingEvidence.Supports(answer.Verdict.Paragraph, round.CheckOutput):
+                RecordRuling(round.At, NoVerdictClass, $"{why} The ruler ({ruling.Ruler}) gave no usable verdict: {UnsupportedWording} Nothing changes.", ruling.Ruler);
+                return NoRuling;
             case TestRulingKind.CodeWrong:
                 string note = $"An independent model read the failing test this step wrote and found it right, so the code must change: {answer.Verdict.Paragraph}";
                 RecordRuling(round.At, CodeWrongClass,

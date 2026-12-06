@@ -26,23 +26,4 @@ internal static class TextClip
         string head = text[..keep];
         return (trimEnd ? head.TrimEnd() : head) + suffix;
     }
-
-    /// <summary>
-    /// Keeps the first <paramref name="head"/> and the last <paramref name="tail"/> characters of a text that is longer
-    /// than both together, joined by a marker that says what was left out.
-    /// </summary>
-    /// <param name="text">The text to shorten.</param>
-    /// <param name="head">How many characters to keep from the start.</param>
-    /// <param name="tail">How many characters to keep from the end.</param>
-    /// <param name="marker">Text placed between the kept start and end.</param>
-    /// <returns>The text unchanged when it is no longer than head plus tail, otherwise the shortened text.</returns>
-    internal static string HeadTail(string text, int head, int tail, string marker)
-    {
-        if (text.Length <= head + tail)
-        {
-            return text;
-        }
-
-        return text[..head] + marker + text[^tail..];
-    }
 }

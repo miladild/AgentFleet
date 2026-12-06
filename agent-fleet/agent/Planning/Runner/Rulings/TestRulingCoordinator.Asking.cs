@@ -107,6 +107,12 @@ internal sealed partial class TestRulingCoordinator
         return activity;
     }
 
+    /// <summary>What the log says when a code-wrong answer ran to its cap, so its paragraph may be incomplete and is not forwarded.</summary>
+    internal const string CutOffWording = "The answer was cut off by its length cap, so its paragraph is not forwarded.";
+
+    /// <summary>What the log says when a code-wrong paragraph names only tests that the check never reported.</summary>
+    internal const string UnsupportedWording = "Its paragraph names tests that are not in the check's failure output, so it is not forwarded.";
+
     private static string AskEnd(StepToolActivity? ask) => ask is null ? string.Empty : $" ({ask.DescribeEnd()})";
 
     private void RecordRulerTiming(StepEventScope at, string ruler, string text) =>
@@ -123,6 +129,11 @@ internal sealed partial class TestRulingCoordinator
         // run, and each time the ruling ended there with nothing said about why.
         string log = string.IsNullOrWhiteSpace(first.Reply.Text) ? "It gave no text." : RulerReplyForLog(first.Reply.Text);
         string timing = $"The ruler ({ask.Ruler}) answered after {MachineAssignment.Duration(first.Took)} with {(first.Reply.Text ?? string.Empty).Length} characters{AskEnd(first.Activity)}";
+        if (verdict.Kind == TestRulingKind.CodeWrong && first.Activity is { EndedByLength: true })
+        {
+            return new RulerAnswer(TestRulingVerdict.None, $"{log} {CutOffWording}", timing + ".");
+        }
+
         if (verdict.Kind != TestRulingKind.NoVerdict)
         {
             return new RulerAnswer(verdict, log, timing + ".");
@@ -139,6 +150,11 @@ internal sealed partial class TestRulingCoordinator
             var asked = new RulerAnswerLog(
                 $"{log} Asked again for the verdict alone, it said: {RulerReplyForLog(second.Text, RulerFollowUpLogCharacters)}",
                 $"{timing}; asked again for the verdict alone, it answered after {MachineAssignment.Duration(clock.Elapsed)} with {(second.Text ?? string.Empty).Length} characters{AskEnd(secondAsk)}");
+            if (verdict.Kind == TestRulingKind.CodeWrong && secondAsk.EndedByLength)
+            {
+                return new RulerAnswer(TestRulingVerdict.None, $"{asked.Log} {CutOffWording}", asked.Timing + ".");
+            }
+
             return verdict.Kind == TestRulingKind.TestWrong
                 ? await ReadCorrectedFilesAsync(session, ask, asked, cancellationToken)
                 : new RulerAnswer(verdict, asked.Log, asked.Timing + ".");
