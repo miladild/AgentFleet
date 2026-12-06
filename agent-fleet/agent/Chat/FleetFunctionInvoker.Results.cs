@@ -42,6 +42,29 @@ internal sealed partial class FleetFunctionInvoker
         return result;
     }
 
+    // The same command run again and again with no file changed in between: the third result says so, and the fifth ends the turn.
+    private static object? ApplyRepeatedRunWatch(FunctionInvocationContext context, string toolName, object? result)
+    {
+        if (ActivityOf(context)?.RepeatedRuns is not { } watch)
+        {
+            return result;
+        }
+
+        string? command = toolName == "run_command" ? ArgumentText(context.Arguments, "command") : null;
+        RepeatedRunDecision decision = watch.Observe(toolName, command, !ToolLoopGuard.IsError(result?.ToString() ?? string.Empty));
+        if (decision.Action == RepeatedRunAction.None)
+        {
+            return result;
+        }
+
+        if (decision.Action == RepeatedRunAction.Stop)
+        {
+            context.Terminate = true;
+        }
+
+        return $"{result}\n\n[Fleet repeated-run guard] {decision.Note}";
+    }
+
     // The runner's result is shaped here: the loop guard's note, the stuck-step note (a stop ends the turn), and the marking of web text.
     private object? ApplyRunnerGuards(FunctionInvocationContext context, string toolName, object? result, StuckDecision stuck)
     {

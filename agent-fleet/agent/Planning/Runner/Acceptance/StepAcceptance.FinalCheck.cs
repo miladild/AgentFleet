@@ -6,7 +6,8 @@ namespace AgentFleet;
 /// A step's own check runs only the tests of the files it touched, so a step can pass while it breaks an older test that a later
 /// step would have caught at the end of the plan. When a step's check passes, the plan's whole-project check (the last step's
 /// Verify) runs in the same workspace, before the step's changes are synced back. If it fails, the worker gets one more round in
-/// the same conversation, once per attempt, so the break is fixed where it happened.
+/// the same conversation, once per attempt, so the break is fixed where it happened. A step that broke a check that was green after
+/// the step before it gets two such rounds and is not accepted while the check still fails.
 /// </summary>
 internal sealed partial class StepAcceptance
 {
@@ -75,9 +76,11 @@ internal sealed partial class StepAcceptance
 
             if (passed)
             {
+                _outcomes[(plan.Id, step.Id)] = true;
                 return null;
             }
 
+            _outcomes[(plan.Id, step.Id)] = false;
             return FailureOf(plan, step, command, output);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -170,27 +173,87 @@ internal sealed partial class StepAcceptance
     }
 
     /// <summary>
-    /// The one extra round a passing step gets when the whole-project check failed. It applies only when the step would otherwise be
-    /// accepted: a step another rule already sent back in this round is not given this message, and the rule applies on its next
-    /// passing check. Returns the completion with the round's message, or the completion unchanged.
+    /// How many extra rounds a passing step gets in one attempt when the whole-project check fails and the step broke it: the
+    /// check was green after the last earlier step and is red now. A failure that was already there before the step (the
+    /// project was red after an earlier step, or no earlier step ran the check, so there is nothing to compare with) gets one.
     /// </summary>
-    private StepCompletion WithFinalCheckRound(LadderRound round, StepCompletion result, FinalCheckFailure failure)
+    internal const int FinalCheckRegressionRounds = 2;
+
+    // The latest whole-project check outcome of each step of each plan in this process (true: it passed). The outcome of the
+    // nearest earlier step is the baseline for the next step. It is kept in memory, not in the run log, so the run log is unchanged; after a restart there is
+    // no baseline and a failure is treated as already there.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(string PlanId, int StepId), bool> _outcomes = new();
+
+    /// <summary>The run-log kind of a step sent back for good because the whole-project check still fails after its extra rounds.</summary>
+    private const string FinalCheckSentBackKind = "final-check-sent-back";
+
+    /// <summary>
+    /// The extra rounds a passing step gets when the whole-project check failed, once per attempt: one, or two when the step broke a
+    /// check that was green after the last earlier step (see FinalCheckRegressionRounds). After the last extra round a step that
+    /// broke the check is not accepted: the round counts as failed on the repair ladder and the step is sent back with the
+    /// failure, until the check is green again. A failure that was there before the step is accepted after its one round, as
+    /// before. It applies only when the step would otherwise be accepted: a step another rule already sent back in this round is
+    /// not given this message, and the rule applies on its next passing check. Returns the completion with the round's message, or
+    /// the completion unchanged. ChargedSendBack: that round counts against the rung.
+    /// </summary>
+    private (StepCompletion Result, bool ChargedSendBack) WithFinalCheckRound(LadderRound round, StepCompletion result, FinalCheckFailure failure)
     {
         PlanRecord plan = round.Site.Plan;
         PlanStep step = round.Site.Step;
-        if (!result.Done || _store.RoundWritten(plan.Id, step.Id, round.Site.Attempt, FinalCheckRoundKind))
+        if (!result.Done)
         {
-            return result;
+            return (result, false);
         }
 
+        bool brokeIt = FinalCheckWasGreenBefore(plan, step);
+        int given = FinalCheckRoundsGiven(plan, step, round.Site.Attempt);
         string named = failure.FailingItems.Count == 0
             ? "no failing test name was printed"
             : $"first failing: {string.Join(", ", failure.FailingItems.Take(FinalCheckNamesShown))}";
+        if (given >= (brokeIt ? FinalCheckRegressionRounds : 1))
+        {
+            if (!brokeIt)
+            {
+                return (result, false);
+            }
+
+            string refusal = FinalCheckSentBackMessage(failure);
+            _events.Record(round.Scope, FinalCheckSentBackKind,
+                $"`{failure.Command}` still fails on the whole project after {given} extra rounds ({named}), and it was green before this step. The step is not accepted.");
+            return (new StepCompletion(false, refusal, refusal, result.Restored), true);
+        }
+
         _events.Record(round.Scope, FinalCheckRoundKind,
             $"`{failure.Command}` fails on the whole project after this step's check passed ({named}). " +
             "The worker gets one more round before the step is accepted.");
         string note = FinalCheckRoundMessage(failure);
-        return new StepCompletion(false, note, note, result.Restored);
+        return (new StepCompletion(false, note, note, result.Restored), false);
+    }
+
+    // How many extra whole-project rounds the step was given in this attempt since its last fresh start.
+    private int FinalCheckRoundsGiven(PlanRecord plan, PlanStep step, int attempt) =>
+        _store.StepEventsSinceRetry(plan.Id, step.Id).Count(runEvent => runEvent.Kind == FinalCheckRoundKind && runEvent.Attempt == attempt);
+
+    // Whether the whole-project check was last seen green: the latest outcome an earlier step recorded is a pass. With no earlier
+    // outcome (this is the first checked step, or the runner restarted) or a red one there is no green baseline, so the failure
+    // may have been there before this step started.
+    private bool FinalCheckWasGreenBefore(PlanRecord plan, PlanStep step)
+    {
+        int? earlier = plan.Steps.Where(candidate => candidate.Id < step.Id && _outcomes.ContainsKey((plan.Id, candidate.Id)))
+            .Select(candidate => (int?)candidate.Id).Max();
+        return earlier is { } id && _outcomes[(plan.Id, id)];
+    }
+
+    private static string FinalCheckSentBackMessage(FinalCheckFailure failure)
+    {
+        string files = string.Join(", ", SourcePathToken().Matches(failure.Output).Select(match => match.Value).Distinct().Take(FinalCheckNamesShown));
+        string broke = failure.FailingItems.Count == 0 && files.Length == 0
+            ? "The output printed no test name or file."
+            : $"It breaks {(failure.FailingItems.Count == 0 ? string.Empty : $"the test{(failure.FailingItems.Count == 1 ? string.Empty : "s")} {string.Join(", ", failure.FailingItems.Take(FinalCheckNamesShown).Select(item => $"\"{item}\""))}")}" +
+              $"{(files.Length == 0 ? string.Empty : $"{(failure.FailingItems.Count == 0 ? string.Empty : " in ")}{files}")}.";
+        return $"The project's final check (`{failure.Command}`) passed before this step and fails now, even after the extra rounds you were given. {broke} " +
+               "This step is not accepted until the whole-project check is green again. Fix what broke it, in whichever file the failure is, and do not change " +
+               "the tests that were passing before unless the step's text says to. Output:\n" + failure.Output;
     }
 
     private static string FinalCheckRoundMessage(FinalCheckFailure failure)

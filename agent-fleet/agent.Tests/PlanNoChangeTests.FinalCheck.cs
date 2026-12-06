@@ -108,23 +108,6 @@ public sealed partial class PlanNoChangeTests
     }
 
     [Fact]
-    public async Task A_step_the_extra_round_does_not_fix_is_still_done_and_is_given_no_second_round()
-    {
-        SeedFiles("a.txt", "b.txt", "c.txt");
-        PlanRecord plan = ThreeStepPlan(["c.txt"]);
-        var commands = new List<string>();
-        FakeStepAgent agent = ThreeStepAgent(breakText: "broken", repairText: "still broken");
-
-        await RepairRunner(agent, ThreeStepVerify(commands, BrokenOldTest)).RunPlanAsync(plan.Id, default);
-
-        PlanRecord after = Store.Get(plan.Id)!;
-        Assert.Equal(StepStatus.Done, after.Steps[1].Status);
-        Assert.Equal(1, FinalCheckRounds(plan.Id));
-        Assert.Equal(2, agent.Sessions[1].Messages.Count);
-        Assert.Equal(PlanStatus.Done, after.Status);
-    }
-
-    [Fact]
     public async Task The_runners_failing_tests_header_is_not_named_as_a_failing_test()
     {
         SeedFiles("a.txt", "b.txt", "c.txt");

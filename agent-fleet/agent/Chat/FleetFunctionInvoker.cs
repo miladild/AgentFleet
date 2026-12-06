@@ -185,6 +185,7 @@ internal sealed partial class FleetFunctionInvoker(
         if (fromRunner)
         {
             result = ApplyRunnerGuards(context, toolName, result, stuck);
+            result = ApplyRepeatedRunWatch(context, toolName, result);
         }
 
         RecordToolCall(context, toolName, result?.ToString() ?? string.Empty, isError: false);

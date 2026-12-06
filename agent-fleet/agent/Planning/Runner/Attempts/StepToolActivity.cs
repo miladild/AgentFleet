@@ -106,6 +106,9 @@ internal sealed class StepToolActivity
     /// </summary>
     public Func<string, OutcomeClass, string?, StuckDecision>? StuckGuard { get; set; }
 
+    /// <summary>Counts identical commands run in a row with no file changed in between (see <see cref="RepeatedRunWatch"/>).</summary>
+    public RepeatedRunWatch RepeatedRuns { get; } = new();
+
     /// <summary>Counts one tool call the model made, and tells the observer of the attempt about it.</summary>
     /// <param name="toolName">The tool the model called.</param>
     /// <param name="command">For a command call, the command that runs (after any change the fleet made to it), so the run log shows what a round spent its time on.</param>

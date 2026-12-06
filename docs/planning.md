@@ -368,6 +368,11 @@ files is not held to this, nor is the last step of a plan with more than one ste
 cannot say what changed the model is given the benefit of the doubt. Retry gives the model another go; Skip is for work that is
 already in place. If it happens often, the plan's check is too weak: use one that fails until the work is done, such as a test
 the step adds.
+When a step's own check passes, the plan's whole-project check (the last step's check) also runs before the step is accepted. If
+it fails, the worker gets extra rounds in the same conversation to fix it. A step that broke a check that was green after the
+step before it gets up to two extra rounds, and if the check still fails it is not accepted: the round counts as failed on the
+repair ladder, and the message names the test or file that broke. A failure that was already there when the step started (the
+check was already red after an earlier step, or no earlier step ran it) gets one extra round and is then accepted.
 You retry or skip one step, or approve the plan again to retry them all. You are told once when a step is parked,
 when the run ends with steps waiting, when the plan is done, and when the run deadline passes.
 
