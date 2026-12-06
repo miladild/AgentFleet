@@ -170,7 +170,7 @@ string agentInstructions = AgentInstructions.Build();
 AIAgent fleetAgent = FleetHarness.BuildAgent(agentClient, agentInstructions, agentTools, [new MachinePathContextProvider()], loggerFactory);
 AIAgent instrumentedFleetAgent = FleetTelemetry.Instrument(fleetAgent, app.Services);
 
-var (planNotifier, webhookNotifier) = FleetPlanNotices.Create(fleetConfigStore, loggerFactory);
+var (planNotifier, webhookNotifier) = app.Services.GetRequiredService<FleetPlanNoticeSet>();
 
 // Executes approved plans in the background: see FleetStartupTasks. The fail-first check (FLEET_PLAN_FAIL_FIRST) is read once
 // here: off unless set to warn or enforce.
@@ -235,11 +235,8 @@ ollamaUpdates.Finished += _ => healthMonitor.Forget();
 var modelRegressionNotifier = webhookNotifier is null
     ? null
     : new ModelRegressionNotifier(webhookNotifier, fitProbeService.LabDirectory, loggerFactory.CreateLogger("AgentFleet.ModelResults"));
-// The weekly fit measurement of the workers (see WeeklyFitProbeService). Off unless the config's weeklyProbe block turns it on.
-var weeklyFitProbe = new WeeklyFitProbeService(fitProbeService,
-    new FitProbeDependencies(fleetOptions, planStore, fleetConfigStore, httpClientFactory),
-    TimeProvider.System, webhookNotifier, loggerFactory.CreateLogger("AgentFleet.WeeklyFitProbe"));
-app.StartFleetWeeklyFitProbe(weeklyFitProbe);
+// The weekly fit measurement of the workers is a hosted service (see WeeklyFitProbeService); the endpoints and setup share its instance.
+var weeklyFitProbe = app.Services.GetRequiredService<WeeklyFitProbeService>();
 var setupService = new FleetSetupService(fleetConfigStore,
     new FleetSetupProbes(fleetOptions, healthMonitor, httpClientFactory), sandbox,
     new FleetSetupModelSources(planStore, fitProbeService, modelRegressionNotifier, weeklyFitProbe));

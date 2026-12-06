@@ -9,11 +9,4 @@ internal static class FleetStartupTasks
     /// </summary>
     public static void StartFleetPlanRunner(this WebApplication app, PlanRunner planRunner) =>
         app.Lifetime.ApplicationStarted.Register(() => planRunner.Start(app.Lifetime.ApplicationStopping));
-
-    /// <summary>
-    /// Starts the weekly fit measurement of the workers once the host has started. It stays off unless the config's
-    /// weeklyProbe block turns it on.
-    /// </summary>
-    public static void StartFleetWeeklyFitProbe(this WebApplication app, WeeklyFitProbeService weeklyFitProbe) =>
-        app.Lifetime.ApplicationStarted.Register(() => _ = weeklyFitProbe.StartAsync(app.Lifetime.ApplicationStopping));
 }

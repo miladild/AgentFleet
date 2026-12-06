@@ -1,5 +1,10 @@
 namespace AgentFleet;
 
+/// <summary>The plan notices as built once at startup: the notifier plans use and its webhook form. Both are null when notices are off.</summary>
+/// <param name="Notifier">The notifier the plan runner uses.</param>
+/// <param name="Webhook">The same notifier as a webhook, which also carries the lab notices.</param>
+internal sealed record FleetPlanNoticeSet(IPlanNotifier? Notifier, WebhookPlanNotifier? Webhook);
+
 /// <summary>Sets up the plan notices, the messages that tell the user a plan needs them.</summary>
 internal static class FleetPlanNotices
 {

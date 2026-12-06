@@ -183,7 +183,12 @@ internal sealed partial class WorkerWorkspaceSession
         !relative.Split('/').Any(SkippedDirectories.Contains) && !relative.Split('/').Any(PrivateDirectories.Contains) &&
         !relative.Split('/').Any(PrivateFiles.Contains) &&
         !relative.Split('/').Any(part => SecretEnvironmentFile.IsMatch(part) || PrivateExtensions.Contains(Path.GetExtension(part))) &&
-        !relative.Split('/').Any(IsWindowsDeviceName);
+        !relative.Split('/').Any(IsWindowsDeviceName) && !relative.Split('/').Any(IsNameTheHubCannotHold);
+
+    // A Linux worker can hold a file whose name has a backslash or a colon (a test that built a Windows path writes one file in the
+    // project root with the whole path as its name). A Windows hub cannot hold that name as a project path, so it is never synced
+    // and never counts as unsynced work. Staging used to refuse it and park the step as an environment fault on every retry.
+    private static bool IsNameTheHubCannotHold(string part) => OperatingSystem.IsWindows() && part.AsSpan().IndexOfAny('\\', ':') >= 0;
 
     // A Linux worker can create a file called nul (a command ending "> nul" does), but a Windows hub cannot hold one: its path
     // resolves to the nul device, outside the project, and the whole sync failed with "Worker returned a path outside the

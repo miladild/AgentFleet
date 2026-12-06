@@ -59,6 +59,21 @@ internal static class FleetServiceRegistration
             services.GetRequiredService<FleetConfigStore>(),
             services.GetRequiredService<IHttpClientFactory>()));
         builder.Services.AddSingleton<FitProbeService>();
+        // The plan notices are built once, so the plan runner and the weekly fit measurement share one webhook.
+        builder.Services.AddSingleton(services =>
+        {
+            var (notifier, webhook) = FleetPlanNotices.Create(fleetConfigStore, services.GetRequiredService<ILoggerFactory>());
+            return new FleetPlanNoticeSet(notifier, webhook);
+        });
+        // The weekly fit measurement of the workers (see WeeklyFitProbeService). The host starts and stops it; it stays off
+        // unless the config's weeklyProbe block turns it on.
+        builder.Services.AddSingleton(services => new WeeklyFitProbeService(
+            services.GetRequiredService<FitProbeService>(),
+            services.GetRequiredService<FitProbeDependencies>(),
+            TimeProvider.System,
+            services.GetRequiredService<FleetPlanNoticeSet>().Webhook,
+            services.GetRequiredService<ILoggerFactory>().CreateLogger("AgentFleet.WeeklyFitProbe")));
+        builder.Services.AddHostedService(services => services.GetRequiredService<WeeklyFitProbeService>());
         // Chat tool calls can wait for the user when the config turns that on (see ChatApprovals). The wait is read at each call.
         builder.Services.AddSingleton(services => new ChatApprovals(
             TimeProvider.System,
