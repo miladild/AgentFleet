@@ -68,7 +68,8 @@ internal sealed partial class StepRunner
             readOnly.Add(new RewriteFile(path, text));
         }
 
-        return FileRewrite.Prompt(step, new RewriteFileSet(files, readOnly), failure, RepairMessages.TriedLines(Store.StepEventsSinceRetry(plan.Id, step.Id)),
-            step.Files.Count > 1 ? RewriteFileRules.OnlyRewritten(Store.StepEventsSinceRetry(plan.Id, step.Id)) : null);
+        IReadOnlyList<PlanRunEvent> events = Store.StepEventsSinceRetry(plan.Id, step.Id);
+        return FileRewrite.Prompt(step, new RewriteFileSet(files, readOnly), failure, RepairMessages.TriedLines(events),
+            step.Files.Count > 1 ? RewriteFileRules.OnlyRewritten(events) : null, RewriteFileRules.UnchangedRounds(events) > 0);
     }
 }

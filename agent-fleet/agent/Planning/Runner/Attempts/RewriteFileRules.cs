@@ -66,6 +66,15 @@ internal static partial class RewriteFileRules
     /// <summary>How the rewrite event says that a reply wrote no file.</summary>
     internal const string NothingWrittenText = "The reply held no whole file of this step to write.";
 
+    /// <summary>The note after a file name whose offered text is the one the step already holds, so nothing was written.</summary>
+    internal const string UnchangedMarker = "(Unchanged:";
+
+    /// <summary>The one sentence of the next request after a reply that changed nothing.</summary>
+    internal const string UnchangedNote = "Your last reply gave the file back exactly as it is and changed nothing; a change is needed to make the check pass.";
+
+    /// <summary>Rewrite rounds in a row whose reply gave back only files exactly as the step already holds them.</summary>
+    internal const int UnchangedRoundsToGiveUp = 2;
+
     /// <summary>The note after a file name that the step does not list and so was not written.</summary>
     internal const string NotAStepFileText = "(not a file of this step)";
 
@@ -93,6 +102,36 @@ internal static partial class RewriteFileRules
 
         return count;
     }
+
+    /// <summary>
+    /// How many of the latest rewrite rounds of the current attempt, counted back from the newest, gave the file back unchanged (the same text, nothing written).
+    /// A round that wrote a file, offered only unlisted files or held no file does not count and ends the run.
+    /// </summary>
+    internal static int UnchangedRounds(IReadOnlyList<PlanRunEvent> events)
+    {
+        PlanRunEvent[] rewrites = [.. events.Where(runEvent => runEvent.Kind == ModelAttemptRunner.FileRewriteEvent)];
+        int count = 0;
+        for (int index = rewrites.Length - 1; index >= 0 && rewrites[index].Attempt == rewrites[^1].Attempt; index--)
+        {
+            string text = rewrites[index].Detail ?? string.Empty;
+            if (!text.StartsWith(NothingWrittenText, StringComparison.Ordinal) || !text.Contains(UnchangedMarker, StringComparison.Ordinal) ||
+                text.Contains(NotAStepFileText, StringComparison.Ordinal))
+            {
+                break;
+            }
+
+            count++;
+        }
+
+        return count;
+    }
+
+    /// <summary>True when two file texts are the same after line endings are unified and trailing whitespace is dropped.</summary>
+    internal static bool SameText(string? current, string? offered) =>
+        current is not null && offered is not null && Canonical(current) == Canonical(offered);
+
+    private static string Canonical(string text) =>
+        string.Join('\n', text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n').Select(line => line.TrimEnd())).TrimEnd();
 
     /// <summary>The one file that the last rounds of the rewrite rung changed, when they all changed only it and the check got no better.</summary>
     internal static string? OnlyRewritten(IReadOnlyList<PlanRunEvent> events)

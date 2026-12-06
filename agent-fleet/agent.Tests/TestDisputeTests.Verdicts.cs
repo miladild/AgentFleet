@@ -75,9 +75,9 @@ public sealed partial class TestDisputeTests
     [InlineData("**VERDICT: CODE-WRONG**\nThe code must refuse zero.\n**VERDICT: TEST-WRONG**\nFILE: tests/A.cs\n```\na\n```")]
     [InlineData("VERDICT: TEST-WRONG.\nFILE: tests/A.cs\n```\na\n```\nVERDICT: TEST-WRONG.\nFILE: tests/B.cs\n```\nb\n```")]
     // Measured: a ruler copied the prompt's own format line back as its "paragraph", and the worker was told nothing.
-    [InlineData("VERDICT: CODE-WRONG\nOne paragraph saying what the code must do to satisfy the test, and why.")]
-    [InlineData("**VERDICT: CODE-WRONG**\n\n> One paragraph saying what the code must do to satisfy the test, and why.\n")]
-    [InlineData("VERDICT: CODE-WRONG\n- `one paragraph saying what the code must do to satisfy the test and why`")]
+    [InlineData("VERDICT: CODE-WRONG\nOne paragraph that restates what the check reports and quotes the step's own sentence that decides it. Do not tell the worker how to change the code. If the check seems to conflict with the step's text, quote both and ask which one wins.")]
+    [InlineData("**VERDICT: CODE-WRONG**\n\n> One paragraph that restates what the check reports and quotes the step's own sentence that decides it. Do not tell the worker how to change the code. If the check seems to conflict with the step's text, quote both and ask which one wins.\n")]
+    [InlineData("VERDICT: CODE-WRONG\n- `one paragraph that restates what the check reports and quotes the step's own sentence that decides it do not tell the worker how to change the code if the check seems to conflict with the step's text quote both and ask which one wins`")]
     public void Anything_that_cannot_be_read_is_no_verdict(string? reply)
     {
         Assert.Equal(TestRulingKind.NoVerdict, TestRuling.Parse(reply).Kind);
@@ -101,7 +101,7 @@ public sealed partial class TestDisputeTests
     public void A_paragraph_that_uses_the_template_words_inside_a_real_sentence_is_still_a_verdict()
     {
         TestRulingVerdict verdict = TestRuling.Parse(
-            "VERDICT: CODE-WRONG\nOne paragraph saying what the code must do to satisfy the test, and why: it must refuse zero before it counts the call.");
+            "VERDICT: CODE-WRONG\nOne paragraph that restates what the check reports and quotes the step's own sentence that decides it: the step says \"refuse zero before it counts the call\".");
 
         Assert.Equal(TestRulingKind.CodeWrong, verdict.Kind);
     }
@@ -141,8 +141,29 @@ public sealed partial class TestDisputeTests
         string prompt = TestRuling.BuildPrompt(new TestRulingParts(plan, plan.Steps[0], new TestRulingFiles([Limit("x")], []), new TestRulingEvidence("output", "reason")));
 
         Assert.Contains("Start your answer with the VERDICT line", prompt);
-        Assert.Contains("paragraph saying what the code must do to satisfy the test, and why", prompt);
+        Assert.Contains("restates what the check reports and quotes the step's own sentence that decides it", prompt);
         Assert.DoesNotContain("and nothing else", prompt);
+    }
+
+    [Fact]
+    public void The_ruling_prompt_asks_for_the_check_and_the_steps_words_and_prescribes_no_change()
+    {
+        PlanRecord plan = NewPlan(Step("limit"));
+
+        string prompt = TestRuling.BuildPrompt(new TestRulingParts(plan, plan.Steps[0], new TestRulingFiles([Limit("x")], []), new TestRulingEvidence("output", "reason")));
+
+        Assert.Contains("Do not tell the worker how to change the code", prompt);
+        Assert.Contains("quote both and ask which one wins", prompt);
+        Assert.DoesNotContain("what the code must do to satisfy the test", prompt);
+    }
+
+    [Fact]
+    public void The_request_for_a_missing_verdict_asks_for_the_check_and_the_steps_words_and_prescribes_no_change()
+    {
+        Assert.Contains("restates what the check reports and quotes the step's own sentence", TestRuling.VerdictRequest);
+        Assert.Contains("without saying how to change the code", TestRuling.VerdictRequest);
+        Assert.Contains("quote both and ask which one wins", TestRuling.VerdictRequest);
+        Assert.DoesNotContain("what the code must do to satisfy the test", TestRuling.VerdictRequest);
     }
 
     [Fact]

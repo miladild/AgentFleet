@@ -207,6 +207,14 @@ internal sealed partial class StepRunner
                     $"{RewriteFileRules.RefusedRoundsToGiveUp} rewrite rounds in a row offered only files this step may not write");
             }
 
+            // A rewrite rung whose replies keep giving the file back as it is changes nothing either: it is not asked a third time.
+            if (start.Rewrite && decision.Move == RepairMove.NextRound &&
+                RewriteFileRules.UnchangedRounds(Store.StepEventsSinceRetry(_plan.Id, _step.Id)) >= RewriteFileRules.UnchangedRoundsToGiveUp)
+            {
+                decision = new RepairDecision(RepairMove.GiveUp, _ladder.Rung,
+                    $"{RewriteFileRules.UnchangedRoundsToGiveUp} rewrite rounds in a row gave the file back unchanged");
+            }
+
             if (decision.Move != RepairMove.NextRound)
             {
                 await MoveAsync(start, model, decision);

@@ -69,7 +69,7 @@ internal static partial class FileRewrite
     }
 
     /// <summary>The request: the task, the files to write, files to read only, what the check printed and what was tried.</summary>
-    public static string Prompt(PlanStep step, RewriteFileSet files, string failure, IReadOnlyList<string> tried, string? onlyRewritten = null)
+    public static string Prompt(PlanStep step, RewriteFileSet files, string failure, IReadOnlyList<string> tried, string? onlyRewritten = null, bool lastUnchanged = false)
     {
         var text = new StringBuilder();
         text.AppendLine("The task:");
@@ -93,6 +93,12 @@ internal static partial class FileRewrite
             text.AppendLine();
             text.AppendLine($"The last rounds rewrote only {onlyRewritten} and the check got no better. Look at the step's other files " +
                             "against the task: the fault may be there.");
+        }
+
+        if (lastUnchanged)
+        {
+            text.AppendLine();
+            text.AppendLine(RewriteFileRules.UnchangedNote);
         }
 
         text.AppendLine();

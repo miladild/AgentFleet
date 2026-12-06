@@ -12,7 +12,7 @@ internal static partial class TestRuling
     /// <summary>The verdict of a ruler who finds the test wrong; the ruler then writes the corrected test files.</summary>
     public const string TestWrongVerdict = "TEST-WRONG";
 
-    /// <summary>The verdict of a ruler who finds the code wrong; the ruler then says what the code must do.</summary>
+    /// <summary>The verdict of a ruler who finds the code wrong; the ruler then restates what the check reports and quotes the step's own text, without prescribing a change.</summary>
     public const string CodeWrongVerdict = "CODE-WRONG";
 
     private const int MaxTestCharacters = 12000;
@@ -168,7 +168,16 @@ internal static partial class TestRuling
     }
 
     /// <summary>The format line that stands for the paragraph in the prompt. A ruler has been seen to copy it back as its answer.</summary>
-    internal const string CodeWrongTemplateLine = "One paragraph saying what the code must do to satisfy the test, and why.";
+    internal const string CodeWrongTemplateLine = CodeWrongInstruction + ".";
+
+    /// <summary>
+    /// What a code-wrong paragraph is asked to hold: what the check reports and the step's own sentence that decides it, never a
+    /// prescribed change to the code, and a question of which text wins when the check and the step disagree. A worker follows a
+    /// prescribed fix even where the step's text says otherwise.
+    /// </summary>
+    internal const string CodeWrongInstruction =
+        "One paragraph that restates what the check reports and quotes the step's own sentence that decides it. " +
+        "Do not tell the worker how to change the code. If the check seems to conflict with the step's text, quote both and ask which one wins";
 
     private static bool RepeatsTemplate(string paragraph) =>
         WordsOf(paragraph).SequenceEqual(WordsOf(CodeWrongTemplateLine));
@@ -184,7 +193,8 @@ internal static partial class TestRuling
     public static readonly string VerdictRequest =
         "Your answer has no VERDICT line, so it cannot be used. Answer again now, without repeating your analysis, and start with the VERDICT line, " +
         $"in exactly one of these two forms: \"VERDICT: {TestWrongVerdict}\" followed by one short sentence of reason, or \"VERDICT: {CodeWrongVerdict}\" " +
-        "followed by one paragraph saying what the code must do to satisfy the test, and why. Do not write any file in this answer.";
+        "followed by one paragraph that restates what the check reports and quotes the step's own sentence that decides it, without saying how to change " +
+        "the code (if the check seems to conflict with the step's text, quote both and ask which one wins). Do not write any file in this answer.";
 
     /// <summary>
     /// What a ruler is asked when its verdict is test-wrong and that answer carried no corrected file: the complete corrected files,

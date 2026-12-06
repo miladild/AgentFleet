@@ -115,6 +115,13 @@ internal sealed partial class ModelAttemptRunner
                 }
 
                 string target = WorkerWorkspaceContext.Current is null ? full : path;
+                string held = await WorkspaceTools.ReadFileAsync(target, null, null, cancellationToken);
+                if (!held.StartsWith("Error:", StringComparison.Ordinal) && RewriteFileRules.SameText(held, file.Text))
+                {
+                    left.Add($"{path} {RewriteFileRules.UnchangedMarker} {path} already has exactly this content; nothing was written.)");
+                    continue;
+                }
+
                 string result = await WorkspaceTools.WriteFileAsync(target, file.Text!, cancellationToken);
                 if (result.StartsWith("Wrote", StringComparison.Ordinal))
                 {

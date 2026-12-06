@@ -189,7 +189,7 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
 
         var planModeEnvironment = new PlanModeEnvironment(_readOnlyTools, _testFirst, _textTargets);
         (IReadOnlyList<ChatMessage> sendMessages, ChatOptions? sendOptions) = FleetPlanModeInjection.ApplyPlanMode(request.Messages, strippedOptions, request.Gate, planModeEnvironment);
-        sendOptions = ForRole(runnerRole, sendOptions);
+        sendOptions = ForRole(runnerRole, sendOptions, RunnerCallContext.IsRunnerCall(options));
         RecordRoute(target, request.Gate, request.Tier, routeReason);
         sendMessages = StartAnswer(runnerRole, InjectContext(sendMessages, target.Node));
         return new RoutedStream(target.Node.Name, stepRound, carried, sendMessages, sendOptions);
@@ -252,8 +252,13 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
     /// Gives a file-rewrite request the rewrite's own instructions in place of the agent's, because the agent's describe tools the
     /// rewrite is not offered. Other roles keep their options.
     /// </summary>
-    internal static ChatOptions? ForRole(string? role, ChatOptions? options)
+    internal static ChatOptions? ForRole(string? role, ChatOptions? options, bool fromRunner = false)
     {
+        if (fromRunner && role is null or PlanRunnerToolPolicy.TestWriterRole)
+        {
+            return ForStepWorker(options);
+        }
+
         if (role != PlanRunnerToolPolicy.FileRewriteRole)
         {
             return options;
@@ -262,6 +267,24 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
         ChatOptions rewrite = options?.Clone() ?? new ChatOptions();
         rewrite.Instructions = FileRewrite.Instructions;
         return rewrite;
+    }
+
+    /// <summary>
+    /// Gives a request from a model carrying out a step its own short instructions in place of the chat agent's text, which
+    /// describes tools the step worker is not offered. Only the leading chat text is replaced: what was appended after it (the
+    /// machine path paragraph) stays. Options whose instructions do not start with the chat text are returned unchanged.
+    /// </summary>
+    private static ChatOptions? ForStepWorker(ChatOptions? options)
+    {
+        string chatText = AgentInstructions.Build();
+        if (options?.Instructions is not { } current || !current.StartsWith(chatText, StringComparison.Ordinal))
+        {
+            return options;
+        }
+
+        ChatOptions worker = options.Clone();
+        worker.Instructions = StepWorkerInstructions.Build((options.Tools ?? []).Select(tool => tool.Name)) + current[chatText.Length..];
+        return worker;
     }
 
     private static IReadOnlyList<ChatMessage> Materialize(IEnumerable<ChatMessage> messages) =>
