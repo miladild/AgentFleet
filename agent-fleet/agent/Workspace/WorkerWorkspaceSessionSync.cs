@@ -181,7 +181,7 @@ internal sealed partial class WorkerWorkspaceSession
     private bool IsNamedByStep(string relative)
     {
         string fullPath = Path.GetFullPath(Path.Combine(_hubRoot, relative.Replace('/', Path.DirectorySeparatorChar)));
-        return _stepFiles.Any(declared => FleetPlanContext.Names(
+        return _stepFiles.Any(declared => DeclaredPathMatch.Names(
             Path.GetFullPath(Path.Combine(_hubRoot, declared.Replace('/', Path.DirectorySeparatorChar))), fullPath));
     }
 

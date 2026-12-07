@@ -31,8 +31,8 @@ internal sealed partial class WorkerWorkspaceSession
         _ssh.KeepAliveInterval = TimeSpan.FromSeconds(30);
         _sftp.ConnectionInfo.Timeout = TimeSpan.FromSeconds(15);
         _ssh.ConnectionInfo.Timeout = TimeSpan.FromSeconds(15);
-        SandboxSsh.Guard(_sftp, _config.HostKey, null);
-        SandboxSsh.Guard(_ssh, _config.HostKey, null);
+        SshHostKey.Guard(_sftp, _config.HostKey, null);
+        SshHostKey.Guard(_ssh, _config.HostKey, null);
         _sftp.Connect();
         _ssh.Connect();
         ValidateWorkerAccount();
@@ -160,7 +160,7 @@ internal sealed partial class WorkerWorkspaceSession
     internal async Task<FailFirstCheckResult> RunScratchCheckAsync(
         IReadOnlyDictionary<string, byte[]?> overlay, string command, CancellationToken cancellationToken)
     {
-        if (PlanRunnerToolPolicy.CommandRefusal(command) is { } refusal)
+        if (ScratchCommandPolicy.CommandRefusal(command) is { } refusal)
             throw new WorkerPathRefusedException(refusal);
         string scratch = ScratchPath(RemoteRoot);
         try

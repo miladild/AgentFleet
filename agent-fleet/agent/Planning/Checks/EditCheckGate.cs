@@ -8,7 +8,7 @@ namespace AgentFleet;
 /// edit stops a loading project from loading, and a run that stops improving goes back to its best state. Scoring is the
 /// runner's own (<c>scoreOf</c>), so this gate and the runner agree on what better means. One gate serves one attempt.
 /// </summary>
-internal sealed partial class EditCheckGate
+internal sealed partial class EditCheckGate : IEditCheck
 {
     private const string PassedLine = "All checks pass. The fleet runs the final check now.";
     private const string BestAction = "This is the best state so far.";

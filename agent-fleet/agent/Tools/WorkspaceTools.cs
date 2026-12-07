@@ -10,16 +10,16 @@ internal static class WorkspaceTools
     public static Task<string> ReadFileAsync(string path, int? startLine, int? endLine, CancellationToken cancellationToken) =>
         Current.ReadFileAsync(path, startLine, endLine, cancellationToken);
 
-    // The placeholder the runner puts where it shortened old tool output (see ContextSizeChatClient.RemovedMarker) is not part
+    // The placeholder the runner puts where it shortened old tool output (see ContextLimits.RemovedMarker) is not part
     // of any file. A small model that copied it into a write was left with a file cut off after its first lines, found only
     // when the check failed on a syntax error. Refusing the write says what is wrong at once.
     /// <summary>True when the text contains the runner's shortening placeholder, which is never file content.</summary>
     internal static bool CarriesHistoryPlaceholder(string? text) =>
-        text?.Contains(ContextSizeChatClient.RemovedMarker, StringComparison.Ordinal) == true;
+        text?.Contains(ContextLimits.RemovedMarker, StringComparison.Ordinal) == true;
 
     /// <summary>The refusal reply for a write that carries the shortening placeholder.</summary>
     internal static string HistoryPlaceholderRefusal(string path) =>
-        $"Error: nothing was written to {path}. The text contains \"{ContextSizeChatClient.RemovedMarker}\", which only stands in for old " +
+        $"Error: nothing was written to {path}. The text contains \"{ContextLimits.RemovedMarker}\", which only stands in for old " +
         "output in this conversation and is not part of any file. Write the complete, real content (read the file first if you need it).";
 
     /// <summary>Writes a whole file through the selected workspace, refusing placeholder text.</summary>
@@ -47,7 +47,7 @@ internal static class WorkspaceTools
     private static Task<string> WithEditCheck(string path, CancellationToken cancellationToken, Func<CancellationToken, Task<string>> edit) =>
         EditCheckContext.Current is { } gate ? CheckedEditAsync(gate, path, cancellationToken, edit) : edit(cancellationToken);
 
-    private static async Task<string> CheckedEditAsync(EditCheckGate gate, string path, CancellationToken cancellationToken, Func<CancellationToken, Task<string>> edit)
+    private static async Task<string> CheckedEditAsync(IEditCheck gate, string path, CancellationToken cancellationToken, Func<CancellationToken, Task<string>> edit)
     {
         await gate.BeforeMutationAsync(path, cancellationToken);
         string reply = await edit(cancellationToken);

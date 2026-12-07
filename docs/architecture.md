@@ -44,7 +44,10 @@ flowchart TB
 ## Where the backend code is
 
 `agent-fleet/agent/` is one project and one namespace. `Program.cs` builds the services, the tools and the agent; the
-folders hold everything else. File names on this page are given without their folder.
+folders hold everything else. File names on this page are given without their folder. The folders form layers, low to high:
+`Common`, `Config`, `Diagnostics`, `Machines`, `Context`, `Workspace`, `Tools`, `Planning`, `Chat`, then `Lab`, `Setup`, `Api` and
+`Hosting`. A folder names types of its own folder and of those below it, not above (`FolderDependencyTests` checks this, with a short
+list of known exceptions).
 
 | Folder | What is in it |
 |---|---|

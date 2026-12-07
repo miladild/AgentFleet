@@ -15,7 +15,8 @@ internal static class HubProjectFolderScope
     /// <summary>Makes the folder (resolved to a full path) the project folder until the returned value is disposed.</summary>
     public static IDisposable Push(string projectFolder) => Scope.Push(Path.GetFullPath(projectFolder));
 
-    /// <summary>The scope for a plan's folder, or null when the plan has none.</summary>
-    public static IDisposable? For(PlanRecord plan) =>
-        string.IsNullOrWhiteSpace(plan.WorkingDirectory) ? null : Push(plan.WorkingDirectory);
+    /// <summary>The scope for a plan's working folder, or null when the plan has none.</summary>
+    /// <param name="workingDirectory">The plan's working folder, or null or blank when it has none.</param>
+    public static IDisposable? For(string? workingDirectory) =>
+        string.IsNullOrWhiteSpace(workingDirectory) ? null : Push(workingDirectory);
 }

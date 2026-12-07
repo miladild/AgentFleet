@@ -98,7 +98,7 @@ internal static partial class SandboxSetup
         }
         catch (SshConnectionException) when (options.HostKey is not null && currentFingerprint() is { } fingerprint && fingerprint != options.HostKey)
         {
-            steps.Add(new SandboxTestStep("Connect", false, SandboxSsh.HostKeyChanged));
+            steps.Add(new SandboxTestStep("Connect", false, SshHostKey.HostKeyChanged));
             return new SandboxTestResult(false, steps, currentFingerprint(), missing);
         }
         catch (SshAuthenticationException)

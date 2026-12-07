@@ -40,9 +40,9 @@ internal static partial class CollapsedToolCalls
         AddUnpairedResults(group, results, lines);
 
         string text = EarlierToolCallPrefix + string.Join("; ", lines);
-        if (needsMarker && !text.Contains(ContextSizeChatClient.RemovedMarker))
+        if (needsMarker && !text.Contains(ContextLimits.RemovedMarker))
         {
-            text += " " + ContextSizeChatClient.RemovedMarker;
+            text += " " + ContextLimits.RemovedMarker;
         }
         return text;
     }

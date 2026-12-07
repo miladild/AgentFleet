@@ -84,7 +84,7 @@ internal static partial class PlanGate
     /// mention them, and a leaked-call rescue rebuilds calls from text). So the refusal has to
     /// happen to the call itself.
     /// </summary>
-    public const string BlockedToolName = "blocked_by_plan_mode";
+    public const string BlockedToolName = BlockedByPlan.ToolName;
 
     /// <summary>
     /// Whether a tool may be offered or run in a phase. While a plan is being written the model may read and may propose. While a
@@ -152,11 +152,7 @@ internal static partial class PlanGate
 
     /// <summary>The text the model reads when a call to a tool is refused in planning: what was refused, and what to do instead.</summary>
     /// <param name="tool">The name of the refused tool.</param>
-    public static string BlockedMessage(string tool) =>
-        $"Blocked: {tool} is not available to you right now, and nothing was changed. While plan mode has no approved plan you can " +
-        "only read and search: explore with read_file, list_directory, find_files and search_files (validate_diagram checks Mermaid syntax), then call propose_plan with the " +
-        "complete plan and stop. Once a plan is approved the fleet's plan runner carries it out automatically in the background, so " +
-        "do not make the changes yourself.";
+    public static string BlockedMessage(string tool) => BlockedByPlan.Message(tool);
 
     /// <summary>Returns a copy of the chat options with the tools the phase does not allow removed.</summary>
     /// <param name="options">The chat options to filter, or null.</param>

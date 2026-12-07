@@ -15,7 +15,7 @@ public sealed class EditCheckInvokerTests : ContextTestBase
 
     private FleetPlanModeService PlanModeOff()
     {
-        string configPath = Path.Combine(Path.GetTempPath(), $"fleet-{Guid.NewGuid():N}.json");
+        string configPath = Path.Combine(Root, $"fleet-{Guid.NewGuid():N}.json");
         File.WriteAllText(configPath, """
             { "triageModel": "t", "mode": "conservative", "planModeEnabled": false,
               "nodes": [{ "name": "hub", "url": "http://127.0.0.1:11434/v1", "model": "m", "purpose": "", "fallback": true }], "tools": {} }

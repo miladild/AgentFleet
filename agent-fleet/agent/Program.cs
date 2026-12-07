@@ -113,7 +113,8 @@ var planTools = new PlanTools(
 var (toolDescriptions, builtInTools, blockedByPlanTool) = BuiltInTools.Create(
     sandbox, contextJournal,
     new WebToolServices(fleetConfigStore, httpClientFactory, loggerFactory),
-    new ShellToolSettings(shellOptions, shellLogger), planTools);
+    new ShellToolSettings(shellOptions, shellLogger),
+    descriptions => PlanToolRegistration.Create(descriptions, planTools));
 
 // MCP servers from fleet.config.json contribute their tools alongside the built-ins. Connected at
 // startup and again whenever the saved server list changes; a server that will not start is logged,

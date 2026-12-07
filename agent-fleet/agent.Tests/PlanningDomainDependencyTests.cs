@@ -14,6 +14,9 @@ public sealed class PlanningDomainDependencyTests
         // drift apart, and the dispute reader is in Planning/Repair, which this change does not touch.
         ["TestDispute"] = "its header and file-name patterns are shared with the dispute reader in Planning/Repair",
 
+        // The worker workspace refuses edits to frozen test files, so it needs their shape and sits below planning; the plan only stores the set.
+        ["PlanFrozenTestSet"] = "the frozen test set is declared in Workspace, which the worker workspace and the file checks share",
+
         // Not a type reference: the attempt number of a run-log event is a stored property, and the name is part of the saved log.
         ["Attempt"] = "the run-log event's attempt number is a stored property of that name, not a reference to the type",
     };

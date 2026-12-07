@@ -4,13 +4,15 @@ using Microsoft.Extensions.AI;
 namespace AgentFleet;
 
 /// <summary>
-/// The built-in tools the fleet offers its models. This part holds the plan tools: proposing and reading plans, reporting
-/// blockers and checks, and validating diagrams. The other parts hold the remaining tool groups.
+/// The plan tools the fleet offers its models: proposing and reading plans, reporting blockers and checks, and validating
+/// diagrams. <see cref="BuiltInTools"/> adds the group to the rest of the tool list.
 /// </summary>
-internal static partial class BuiltInTools
+internal static class PlanToolRegistration
 {
-    // Tools for proposing plans, reporting on plan checks and validating diagrams.
-    private static Dictionary<string, AITool> CreatePlanTools(
+    /// <summary>Builds the plan tool group, keyed by tool name.</summary>
+    /// <param name="toolDescriptions">The descriptions the model sees, by tool name.</param>
+    /// <param name="planTools">The plan tools the functions call.</param>
+    public static Dictionary<string, AITool> Create(
         Dictionary<string, string> toolDescriptions,
         PlanTools planTools) => new(StringComparer.Ordinal)
     {

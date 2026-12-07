@@ -47,7 +47,7 @@ internal static partial class CustomToolRunner
     private static string? Fill(string token, IReadOnlyDictionary<string, string?> values)
     {
         bool dropped = false;
-        string filled = PlaceholderPattern().Replace(token, match =>
+        string filled = CustomToolSpec.PlaceholderPattern().Replace(token, match =>
         {
             values.TryGetValue(match.Groups[1].Value, out string? value);
             if (string.IsNullOrEmpty(value))

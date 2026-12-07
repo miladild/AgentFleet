@@ -39,7 +39,7 @@ internal static partial class SandboxSetup
         {
             logger.LogWarning(exception, "Preparing the sandbox failed.");
             string problem = exception is SshConnectionException && exception.Message.Contains("Host key", StringComparison.OrdinalIgnoreCase)
-                ? SandboxSsh.HostKeyChanged
+                ? SshHostKey.HostKeyChanged
                 : exception.Message;
             _prepare = new SandboxPrepareStatus(JobState.Failed.ToWire(), _prepare?.Step ?? "starting", null, problem, started);
         }

@@ -6,13 +6,13 @@ namespace AgentFleet.Tests;
 
 public sealed partial class FleetFunctionInvokerTests
 {
-    private readonly string _plansDir = ScratchPaths.Unique("fleet-invoker-plans-");
+    private string PlansDir => Path.Combine(Root, "invoker-plans");
 
     private static readonly TimeSpan SafetyLimit = ChatApprovalsTests.SafetyLimit;
 
     private FleetPlanModeService PlanMode(bool on)
     {
-        string configPath = Path.Combine(Path.GetTempPath(), $"fleet-{Guid.NewGuid():N}.json");
+        string configPath = Path.Combine(Root, $"fleet-{Guid.NewGuid():N}.json");
         File.WriteAllText(configPath, $$"""
             { "triageModel": "t", "mode": "conservative", "planModeEnabled": {{(on ? "true" : "false")}},
               "nodes": [{ "name": "hub", "url": "http://127.0.0.1:11434/v1", "model": "m", "purpose": "", "fallback": true }], "tools": {} }
@@ -23,8 +23,8 @@ public sealed partial class FleetFunctionInvokerTests
 
     private FleetFunctionInvoker NewInvoker(bool planMode = false, int rounds = 25, ChatApprovals? approvals = null, string approvalLevel = "off", IReadOnlySet<string>? readOnly = null)
     {
-        Directory.CreateDirectory(_plansDir);
-        var plans = TestPlanStores.Open(_plansDir);
+        Directory.CreateDirectory(PlansDir);
+        var plans = TestPlanStores.Open(PlansDir);
         Func<string, string?, CancellationToken, Task<string>> checkCommand = (command, _, _) =>
             Task.FromResult("Exit code: 0\n--- stdout ---\nok");
         var tools = new PlanTools(plans, TestDoubles.Valid, checkCommand);

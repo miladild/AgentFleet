@@ -80,7 +80,7 @@ public abstract class ContextTestBase : IDisposable
     /// </summary>
     internal FleetFunctionInvoker NewInvoker(HarnessOptions? harness = null, bool planMode = false, int rounds = 25, string plansSubfolder = "plans")
     {
-        string configPath = Path.Combine(Path.GetTempPath(), $"fleet-{Guid.NewGuid():N}.json");
+        string configPath = Path.Combine(Root, $"fleet-{Guid.NewGuid():N}.json");
         File.WriteAllText(configPath, $$"""
             { "triageModel": "t", "mode": "conservative", "planModeEnabled": {{(planMode ? "true" : "false")}},
               "nodes": [{ "name": "hub", "url": "http://127.0.0.1:11434/v1", "model": "m", "purpose": "", "fallback": true }], "tools": {} }

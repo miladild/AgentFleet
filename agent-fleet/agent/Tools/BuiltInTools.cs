@@ -52,14 +52,14 @@ internal static partial class BuiltInTools
 
     /// <summary>
     /// Builds the built-in tools. The plan tools are created by the caller, because the plan runner and the
-    /// endpoints use them too.
+    /// endpoints use them too; it passes the function that builds their group once the descriptions exist.
     /// </summary>
     public static (Dictionary<string, string> Descriptions, (string Name, AITool Tool)[] Tools, AITool BlockedByPlanTool) Create(
         SandboxHolder sandbox,
         FleetContextJournal contextJournal,
         WebToolServices webServices,
         ShellToolSettings shell,
-        PlanTools planTools)
+        Func<Dictionary<string, string>, Dictionary<string, AITool>> createPlanTools)
     {
         (FleetConfigStore fleetConfigStore, IHttpClientFactory httpClientFactory, ILoggerFactory loggerFactory) = webServices;
         (HubShellOptions shellOptions, Microsoft.Extensions.Logging.ILogger shellLogger) = shell;
@@ -72,7 +72,7 @@ internal static partial class BuiltInTools
             CreateFileChangingTools(toolDescriptions),
             CreateCommandTools(toolDescriptions, shellOptions, shellLogger),
             CreateWebTools(toolDescriptions, fleetConfigStore, httpClientFactory, loggerFactory),
-            CreatePlanTools(toolDescriptions, planTools),
+            createPlanTools(toolDescriptions),
             CreateContextTools(toolDescriptions, contextJournal),
         })
         {
@@ -85,8 +85,8 @@ internal static partial class BuiltInTools
         // The stand-in plan mode swaps in for a call it refuses (see PlanGate). It is always present
         // and never offered to the model, so it is not part of the user-facing tool list.
         AITool blockedByPlanTool = AIFunctionFactory.Create(
-            (string tool) => PlanGate.BlockedMessage(tool),
-            name: PlanGate.BlockedToolName,
+            (string tool) => BlockedByPlan.Message(tool),
+            name: BlockedByPlan.ToolName,
             description: "Internal stand-in for a call that plan mode refused. Never call this yourself.");
 
         return (toolDescriptions, OfferedTools(aiTools), blockedByPlanTool);

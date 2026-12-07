@@ -170,7 +170,7 @@ internal sealed class SshRemoteShellFactory : IRemoteShellFactory
             client = new SshClient(config.Host!.Trim(), config.Port, config.User!.Trim(), new PrivateKeyFile(keyPath));
             client.ConnectionInfo.Timeout = TimeSpan.FromSeconds(15);
             client.KeepAliveInterval = TimeSpan.FromSeconds(30);
-            SandboxSsh.Guard(client, config.HostKey, null);
+            SshHostKey.Guard(client, config.HostKey, null);
             await client.ConnectAsync(cancellationToken);
             return new Shell(client);
         }

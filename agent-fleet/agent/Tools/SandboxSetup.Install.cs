@@ -32,7 +32,7 @@ internal static partial class SandboxSetup
     {
         string? seen = null;
         using var client = new SshClient(PasswordConnection(login.Host, login.Port, login.User, login.Password));
-        SandboxSsh.Guard(client, expectedHostKey, fingerprint => seen = fingerprint);
+        SshHostKey.Guard(client, expectedHostKey, fingerprint => seen = fingerprint);
         try
         {
             await client.ConnectAsync(cancellationToken);
@@ -44,7 +44,7 @@ internal static partial class SandboxSetup
         }
         catch (SshConnectionException) when (expectedHostKey is not null && seen is not null && seen != expectedHostKey)
         {
-            return new KeyInstallResult(false, SandboxSsh.HostKeyChanged, seen);
+            return new KeyInstallResult(false, SshHostKey.HostKeyChanged, seen);
         }
         catch (SshAuthenticationException)
         {

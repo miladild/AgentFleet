@@ -224,7 +224,7 @@ internal sealed partial class FleetHealthMonitor
             return null;
         }
 
-        return NativeProbeRequest(node, loadedWindow ?? ContextSizeChatClient.SmallestSize);
+        return NativeProbeRequest(node, loadedWindow ?? ContextLimits.SmallestSize);
     }
 
 

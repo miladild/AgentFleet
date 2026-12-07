@@ -26,9 +26,9 @@ public sealed class FleetHarnessTests : ContextTestBase
         }
     }
 
-    private static FleetToolRegistry CreateRegistry()
+    private FleetToolRegistry CreateRegistry()
     {
-        string dir = ScratchPaths.Unique("fleet-harness-registry-");
+        string dir = Path.Combine(Root, "harness-registry");
         Directory.CreateDirectory(dir);
         var config = TestFleetConfig.Open(Path.Combine(dir, "fleet.config.json"));
         var readOnly = new SwappableNameSet(["read_file", "project_overview"]);
@@ -37,7 +37,7 @@ public sealed class FleetHarnessTests : ContextTestBase
 
     private FleetPlanModeService PlanMode(bool on)
     {
-        string configPath = Path.Combine(Path.GetTempPath(), $"fleet-{Guid.NewGuid():N}.json");
+        string configPath = Path.Combine(Root, $"fleet-{Guid.NewGuid():N}.json");
         File.WriteAllText(configPath, $$"""
             { "triageModel": "t", "mode": "conservative", "planModeEnabled": {{(on ? "true" : "false")}},
               "nodes": [{ "name": "hub", "url": "http://127.0.0.1:11434/v1", "model": "m", "purpose": "", "fallback": true }], "tools": {} }
@@ -48,7 +48,7 @@ public sealed class FleetHarnessTests : ContextTestBase
 
     private FleetFunctionInvoker NewInvoker(bool planMode = false, int rounds = 25)
     {
-        string plansDir = ScratchPaths.Unique("fleet-harness-plans-");
+        string plansDir = Path.Combine(Root, "harness-plans-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(plansDir);
         var plans = TestPlanStores.Open(plansDir);
         Func<string, string?, CancellationToken, Task<string>> checkCommand = (command, _, _) =>
@@ -178,7 +178,7 @@ public sealed class FleetHarnessTests : ContextTestBase
         var fake = new RecordingChatClient();
 
         // Create a registry and disable run_command
-        string dir = ScratchPaths.Unique("fleet-harness-registry-4-");
+        string dir = Path.Combine(Root, "harness-registry-4");
         Directory.CreateDirectory(dir);
         var config = TestFleetConfig.Open(Path.Combine(dir, "fleet.config.json"));
         var readOnly = new SwappableNameSet(["read_file", "project_overview"]);
@@ -240,7 +240,7 @@ public sealed class FleetHarnessTests : ContextTestBase
     public async Task A_stuck_steps_model_is_offered_web_search_and_each_query_is_reported(bool offered)
     {
         var model = new SearchingModel();
-        string dir = ScratchPaths.Unique("fleet-harness-registry-web-");
+        string dir = Path.Combine(Root, "harness-registry-web");
         Directory.CreateDirectory(dir);
         var config = TestFleetConfig.Open(Path.Combine(dir, "fleet.config.json"));
         var registry = new FleetToolRegistry(config, ["read_file", "web_search"], new SwappableNameSet(["read_file"]), NullLoggerFactory.Instance);

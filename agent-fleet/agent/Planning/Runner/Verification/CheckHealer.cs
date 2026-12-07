@@ -143,7 +143,7 @@ internal sealed partial class CheckHealer
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(AuditTimeLimit);
-        using IDisposable? folder = HubProjectFolderScope.For(request.Plan);
+        using IDisposable? folder = HubProjectFolderScope.For(request.Plan.WorkingDirectory);
         return await session.SendAsync(message, auditor.Tier, auditor.Machine, limit.Token);
     }
 

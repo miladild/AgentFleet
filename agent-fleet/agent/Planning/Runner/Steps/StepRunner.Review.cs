@@ -58,7 +58,7 @@ internal sealed partial class StepRunner
         {
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             limit.CancelAfter(ReviewTimeLimit);
-            using IDisposable? folder = HubProjectFolderScope.For(call.Plan);
+            using IDisposable? folder = HubProjectFolderScope.For(call.Plan.WorkingDirectory);
             return await session.SendAsync(prompt, call.Tier, call.Reviewer, limit.Token);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)

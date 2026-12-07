@@ -114,7 +114,7 @@ internal sealed partial class ContextSizeChatClient
     private const int LongPart = 400;
 
     /// <summary>What stands in for shortened tool output; no tool may write it into a file (see WorkspaceTools).</summary>
-    internal const string RemovedMarker = "[the rest was removed to keep this conversation inside the model's window]";
+    internal const string RemovedMarker = ContextLimits.RemovedMarker;
 
     private const string Removed = " " + RemovedMarker;
 

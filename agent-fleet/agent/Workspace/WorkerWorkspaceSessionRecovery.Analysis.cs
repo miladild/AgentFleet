@@ -48,7 +48,7 @@ internal sealed partial class WorkerWorkspaceSession
     private static bool IsDeclaredByStep(PlanRecord plan, PlanStep step, string root, string relative)
     {
         string fullPath = Path.GetFullPath(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)));
-        return FleetPlanContext.DeclaredPaths(plan, step).Any(declared => FleetPlanContext.Names(declared, fullPath));
+        return FleetPlanContext.DeclaredPaths(plan, step).Any(declared => DeclaredPathMatch.Names(declared, fullPath));
     }
 
     // Two copies agree when both lack the file, or both hold it with the same hash.

@@ -50,33 +50,15 @@ internal static partial class FleetPlanContext
         }
     }
 
-    /// <summary>
-    /// A declared path such as "test/*.test.ts" names every file it matches. Measured: a step that ran the tests named
-    /// its files as that pattern, and the fleet looked for a file called "*.test.ts", so a check that passed all 22 tests
-    /// failed three times and blocked the plan.
-    /// </summary>
-    public static bool IsPattern(string path) => path.IndexOfAny(['*', '?']) >= 0;
+    /// <summary>Whether the path holds a wildcard ("*" or "?"), so it names a set of files instead of one. See <see cref="DeclaredPathMatch.IsPattern"/>.</summary>
+    public static bool IsPattern(string path) => DeclaredPathMatch.IsPattern(path);
 
     /// <summary>Whether a declared path is there: a file, a folder, or for a pattern, at least one file it matches.</summary>
     public static bool DeclaredExists(string declared) =>
         IsPattern(declared) ? PatternFiles(declared).Any() : File.Exists(declared) || Directory.Exists(declared);
 
-    /// <summary>
-    /// Whether a declared path names this file: the file itself, a folder it is in, or a pattern it matches ("*" and "?"
-    /// stay inside one folder, "**" crosses folders).
-    /// </summary>
-    public static bool Names(string declared, string path)
-    {
-        StringComparison comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        string trimmed = Path.TrimEndingDirectorySeparator(declared);
-        if (IsPattern(trimmed))
-        {
-            return PatternRegex(trimmed).IsMatch(path.Replace('\\', '/'));
-        }
-
-        return string.Equals(trimmed, Path.TrimEndingDirectorySeparator(path), comparison) ||
-               path.StartsWith(trimmed + Path.DirectorySeparatorChar, comparison);
-    }
+    /// <summary>Whether a declared path names this file: the file itself, a folder it is in, or a pattern it matches. See <see cref="DeclaredPathMatch.Names"/>.</summary>
+    public static bool Names(string declared, string path) => DeclaredPathMatch.Names(declared, path);
 
     /// <summary>The files a pattern matches, looked for under the folder before its first wildcard.</summary>
     public static IEnumerable<string> PatternFiles(string pattern)
@@ -88,35 +70,7 @@ internal static partial class FleetPlanContext
             return [];
         }
 
-        Regex regex = PatternRegex(pattern);
+        Regex regex = DeclaredPathMatch.PatternRegex(pattern);
         return SnapshotFiles(pattern[..cut]).Where(file => regex.IsMatch(file.Replace('\\', '/'))).Order(StringComparer.OrdinalIgnoreCase);
-    }
-
-    private static Regex PatternRegex(string pattern)
-    {
-        string normalized = pattern.Replace('\\', '/');
-        var regex = new System.Text.StringBuilder("^");
-        for (int index = 0; index < normalized.Length; index++)
-        {
-            char character = normalized[index];
-            if (character == '*' && index + 1 < normalized.Length && normalized[index + 1] == '*')
-            {
-                // "**/" is any number of folders, none included.
-                bool slash = index + 2 < normalized.Length && normalized[index + 2] == '/';
-                regex.Append(slash ? "(?:.*/)?" : ".*");
-                index += slash ? 2 : 1;
-            }
-            else
-            {
-                regex.Append(character switch
-                {
-                    '*' => "[^/]*",
-                    '?' => "[^/]",
-                    _ => Regex.Escape(character.ToString())
-                });
-            }
-        }
-
-        return new Regex(regex.Append('$').ToString(), (OperatingSystem.IsWindows() ? RegexOptions.IgnoreCase : RegexOptions.None) | RegexOptions.CultureInvariant);
     }
 }

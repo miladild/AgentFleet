@@ -112,7 +112,7 @@ internal static class ToolEndpoints
             string name = string.IsNullOrWhiteSpace(request.Name) ? "my_tool" : request.Name.Trim();
             try
             {
-                CustomToolRunner.Validate(name, request.Tool);
+                CustomToolSpec.Validate(name, request.Tool);
             }
             catch (InvalidOperationException exception)
             {

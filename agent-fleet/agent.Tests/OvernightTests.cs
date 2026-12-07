@@ -5,11 +5,15 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace AgentFleet.Tests;
 
-public sealed class OvernightTests
+public sealed class OvernightTests : IDisposable
 {
-    private static FleetConfigStore Store(bool planMode)
+    private readonly ScratchFolder _scratch = new("fleet-overnight-");
+
+    public void Dispose() => _scratch.Dispose();
+
+    private FleetConfigStore Store(bool planMode)
     {
-        string path = Path.Combine(Path.GetTempPath(), $"fleet-{Guid.NewGuid():N}.json");
+        string path = Path.Combine(_scratch.Path, $"fleet-{Guid.NewGuid():N}.json");
         File.WriteAllText(path, $$"""
             { "triageModel": "t", "mode": "conservative", "planModeEnabled": {{(planMode ? "true" : "false")}},
               "nodes": [{ "name": "hub", "url": "http://127.0.0.1:11434/v1", "model": "m", "purpose": "", "fallback": true }], "tools": {} }
@@ -85,7 +89,7 @@ public sealed class OvernightTests
         }
     }
 
-    private static (ResilientChatClient Client, FleetHealthMonitor Health) Resilient(IChatClient worker, IChatClient fallback)
+    private (ResilientChatClient Client, FleetHealthMonitor Health) Resilient(IChatClient worker, IChatClient fallback)
     {
         FleetConfigStore store = Store(false);
         FleetOptions options = FleetOptions.Load(new ConfigurationBuilder().Build(), store);

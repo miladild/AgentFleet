@@ -51,7 +51,7 @@ internal sealed partial class TestRulingCoordinator
         try
         {
             using var limit = LimitedTo(cancellationToken, RulingTimeLimit);
-            using IDisposable? folder = HubProjectFolderScope.For(round.Plan);
+            using IDisposable? folder = HubProjectFolderScope.For(round.Plan.WorkingDirectory);
             session.CapAnswer(RulingAnswerTokens);
             StepToolActivity firstAsk = TrackAsk(session);
             StepAgentReply reply = await session.SendAsync(ask.Prompt, ask.ReviewerTier, ask.Ruler, limit.Token);

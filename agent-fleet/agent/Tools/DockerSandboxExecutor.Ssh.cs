@@ -36,7 +36,7 @@ internal sealed partial class DockerSandboxExecutor
         {
             _logger.LogError("Sandbox machine {Host} answered with host key {Seen}, not the remembered {Expected}; refused.",
                 _options.Host, seenHostKey, _options.HostKey);
-            return new SandboxExecutionResult(false, string.Empty, null, false, SandboxSsh.HostKeyChanged);
+            return new SandboxExecutionResult(false, string.Empty, null, false, SshHostKey.HostKeyChanged);
         }
         catch (Exception exception) when (exception is SshException or SocketException)
         {

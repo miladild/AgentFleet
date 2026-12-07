@@ -14,7 +14,7 @@ namespace AgentFleet;
 internal sealed partial class ContextSizeChatClient(IChatClient inner, HttpClient http, ILogger logger, ContextSizeSettings settings) : DelegatingChatClient(inner)
 {
     /// <summary>The smallest window a request asks for; the health probe asks for it when nothing is loaded.</summary>
-    internal const int SmallestSize = 8192;
+    internal const int SmallestSize = ContextLimits.SmallestSize;
 
     private static readonly int[] Sizes = [SmallestSize, 12288, 16384, 24576, 32768, 49152, 65536, 98304, 131072, 196608, 262144];
     private static readonly TimeSpan KeepSize = TimeSpan.FromMinutes(20);

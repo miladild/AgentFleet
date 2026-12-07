@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace AgentFleet.Tests;
 
-public sealed class CustomToolTests
+public sealed class CustomToolTests : IDisposable
 {
     private static FleetCustomToolConfig Tool(string command, params FleetCustomToolParameter[] parameters) =>
         new("Runs something.", command, parameters);
@@ -108,9 +108,13 @@ public sealed class CustomToolTests
         Assert.Contains("working folder does not exist", result.Output);
     }
 
-    private static FleetConfigStore StoreWith(string json)
+    private readonly ScratchFolder _scratch = new("fleet-customtool-");
+
+    public void Dispose() => _scratch.Dispose();
+
+    private FleetConfigStore StoreWith(string json)
     {
-        string path = Path.Combine(Path.GetTempPath(), $"fleet-{Guid.NewGuid():N}.json");
+        string path = Path.Combine(_scratch.Path, $"fleet-{Guid.NewGuid():N}.json");
         return TestFleetConfig.Open(path, json);
     }
 

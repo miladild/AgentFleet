@@ -12,7 +12,8 @@ public sealed partial class WorkerWorkspaceTests
     [Fact]
     public async Task Connect_configures_sftp_timeout_and_keep_alives_before_connecting()
     {
-        string keyPath = Path.Combine(Path.GetTempPath(), $"fleet-test-{Guid.NewGuid():N}.pem");
+        using var scratch = new ScratchFolder("fleet-test-key-");
+        string keyPath = scratch.Combine("key.pem");
         using RSA rsa = RSA.Create(2048);
         File.WriteAllText(keyPath, rsa.ExportRSAPrivateKeyPem());
         using var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -43,7 +44,6 @@ public sealed partial class WorkerWorkspaceTests
         finally
         {
             listener.Stop();
-            File.Delete(keyPath);
         }
     }
 }

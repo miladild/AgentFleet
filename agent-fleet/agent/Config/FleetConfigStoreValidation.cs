@@ -220,7 +220,7 @@ internal sealed partial class FleetConfigStore
     {
         foreach ((string toolName, FleetCustomToolConfig tool) in config.CustomToolMap)
         {
-            CustomToolRunner.Validate(toolName, tool);
+            CustomToolSpec.Validate(toolName, tool);
         }
     }
 
