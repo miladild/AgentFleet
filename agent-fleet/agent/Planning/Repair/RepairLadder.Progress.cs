@@ -29,7 +29,7 @@ internal static partial class RepairLadder
                 // A frozen test was corrected on the record: the rounds spent against it were not the code's fault.
                 inRung = 0;
             }
-            else if (IsVerdictRound(runEvent))
+            else if (RepairRungs.IsVerdictRound(runEvent))
             {
                 total++;
                 int? failing = FailingCount(runEvent);
@@ -59,7 +59,7 @@ internal static partial class RepairLadder
     public static int? BestFailing(IEnumerable<PlanRunEvent> stepEvents)
     {
         int? best = null;
-        foreach (PlanRunEvent runEvent in stepEvents.Where(IsVerdictRound))
+        foreach (PlanRunEvent runEvent in stepEvents.Where(RepairRungs.IsVerdictRound))
         {
             if (FailingCount(runEvent) is { } count && (best is null || count < best))
             {
@@ -77,9 +77,4 @@ internal static partial class RepairLadder
     /// stands still is. It always ends: the count can only fall so many times.
     /// </summary>
     public static bool Improved(int? failing, int? bestSoFar) => failing is { } now && bestSoFar is { } prior && now < prior;
-
-    /// <summary>A round whose check ran and failed (a model call that never got that far has no round number).</summary>
-    public static bool IsVerdictRound(PlanRunEvent runEvent) =>
-        runEvent.Kind == RunEventKind.RoundClassified && runEvent.Round is not null &&
-        !string.Equals(runEvent.FailureClass, "Passed", StringComparison.Ordinal);
 }

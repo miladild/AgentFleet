@@ -21,12 +21,12 @@ internal sealed partial class StepStartingState
     private readonly PlanRunnerOptions _options;
     private readonly PlanRunnerClock _clock;
     private readonly StepBaselines _baselines;
-    private readonly StepAcceptance _acceptance;
+    private readonly Func<PlanRecord, PlanStep, string> _leftoversDetail;
 
     /// <summary>
-    /// Creates the starting-state recorder over the run's core, its starting-state store and its acceptance checks.
+    /// Creates the starting-state recorder over the run's core, its starting-state store and the acceptance checks' note on the files a step's check runs removed.
     /// </summary>
-    public StepStartingState(PlanRunnerCore core, StepBaselines baselines, StepAcceptance acceptance)
+    public StepStartingState(PlanRunnerCore core, StepBaselines baselines, Func<PlanRecord, PlanStep, string> leftoversDetail)
     {
         _store = core.Store;
         _tools = core.Tools;
@@ -34,7 +34,7 @@ internal sealed partial class StepStartingState
         _options = core.Options;
         _clock = core.Clock;
         _baselines = baselines;
-        _acceptance = acceptance;
+        _leftoversDetail = leftoversDetail;
     }
 
     /// <summary>
@@ -42,7 +42,7 @@ internal sealed partial class StepStartingState
     /// must create and the work snapshot. It is recorded once, before the step's first model call, and kept on disk until the step is
     /// done, so a retry, a re-approval or a restart reads the same state. Nothing is walked when a state is already recorded.
     /// </summary>
-    internal void RecordStartingState(StepAttempt stepAttempt, AttemptPlacement placement, PlanTools.WorkSnapshot? work)
+    internal void RecordStartingState(StepAttempt stepAttempt, AttemptPlacement placement, WorkSnapshot? work)
     {
         (PlanRecord plan, PlanStep step, _, _) = stepAttempt;
         BaselineRecording? recording = _baselines.Ensure(plan, step, () => TakeStartingState(plan, step, work));
@@ -58,7 +58,7 @@ internal sealed partial class StepStartingState
     {
         BaselineRecording? recording = await _baselines.EnterAsync(plan, step, async carried =>
         {
-            PlanTools.WorkSnapshot? work = await _tools.SnapshotWorkAsync(plan, cancellationToken);
+            WorkSnapshot? work = await _tools.SnapshotWorkAsync(plan, cancellationToken);
             return TakeStartingState(plan, step, work) with { FilesToCreate = carried };
         });
         WriteBaselineEvents(new StepAttempt(plan, step, attempt, step.Tier), new AttemptPlacement(null, null, null, null), recording);
@@ -118,7 +118,7 @@ internal sealed partial class StepStartingState
         }
     }
 
-    private StepBaseline TakeStartingState(PlanRecord plan, PlanStep step, PlanTools.WorkSnapshot? work)
+    private StepBaseline TakeStartingState(PlanRecord plan, PlanStep step, WorkSnapshot? work)
     {
         HashSet<string> filesAtStart = FleetPlanContext.SnapshotFiles(plan.WorkingDirectory);
         IReadOnlyDictionary<string, string> contentAtStart = _options.Harness.EnableContextPacket
@@ -138,14 +138,14 @@ internal sealed partial class StepStartingState
     /// </summary>
     internal string StepDoneDetail(PlanRecord plan, PlanStep step, int attempt, string? restored, bool allowReview = true)
     {
-        PlanEvidence evidence = allowReview && StepReview.PassedIn(_store.Get(plan.Id)!, step.Id, attempt)
+        PlanEvidence evidence = allowReview && PlanEvidenceRules.ReviewPassedIn(_store.Get(plan.Id)!, step.Id, attempt)
             ? PlanEvidence.SecondOpinionAgreed
             : PlanEvidence.OwnCheckOnly;
         _store.Update(plan.Id, current => current with
         {
             Steps = [.. current.Steps.Select(candidate => candidate.Id == step.Id ? candidate with { Evidence = evidence } : candidate)]
         });
-        return RunText.JoinNotes(RunText.JoinNotes(RunText.JoinNotes(StrayDetail(plan, step), _acceptance.LeftoversDetail(plan, step)), restored), PlanEvidenceRules.Detail(evidence));
+        return RunText.JoinNotes(RunText.JoinNotes(RunText.JoinNotes(StrayDetail(plan, step), _leftoversDetail(plan, step)), restored), PlanEvidenceRules.Detail(evidence));
     }
 
     /// <summary>The files the step must create, from its starting state, or null when none is recorded.</summary>

@@ -15,7 +15,7 @@ internal sealed record ModelAttemptResult(
     int ToolCalls = 0,
     bool EditToolCalled = false,
     int? LoopGuardNotes = null,
-    PlanTools.WorkSnapshot? WorkBefore = null,
+    WorkSnapshot? WorkBefore = null,
     Exception? FailureException = null,
     IStepSession? Session = null,
     ModelBlocker? Blocker = null,

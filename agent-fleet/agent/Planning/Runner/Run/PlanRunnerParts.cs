@@ -42,7 +42,7 @@ internal sealed record PlanRunnerParts(
         var stuckLog = new StuckStepLog(store, logger, stuckGuard);
         var machines = new MachineAssignment(store, logger, services, clock);
         var acceptance = new StepAcceptance(core, baselines, new StepRoundLog(store));
-        var startingState = new StepStartingState(core, baselines, acceptance);
+        var startingState = new StepStartingState(core, baselines, acceptance.LeftoversDetail);
         var reviewers = new IndependentReviewers(services);
         var typecheck = new TypecheckAdvisor(store, tools, logger);
         var testRulings = new TestRulingCoordinator(core, baselines, reviewers);

@@ -55,7 +55,7 @@ internal sealed class RunLifecycle(FleetPlanStore store, HubModeLog hubMode, Pla
         {
             int reviewedSteps = finished.Steps.Count(step =>
                 finished.Events?.Where(e => e.Kind == RunEventKind.StepDone && e.StepId == step.Id)
-                    .LastOrDefault() is { Attempt: int attempt } && StepReview.PassedIn(finished, step.Id, attempt));
+                    .LastOrDefault() is { Attempt: int attempt } && PlanEvidenceRules.ReviewPassedIn(finished, step.Id, attempt));
             store.AddEvent(planId,
                 RunEvents.ForPlan(RunEventKind.PlanDone, $"Every step passed its check. Independent review: {reviewedSteps} of {finished.Steps.Count} steps."));
             contexts.PlanFinished(planId, PlanStatus.Done, "Every step passed its check.");

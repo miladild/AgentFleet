@@ -11,4 +11,4 @@ internal sealed record StepBaseline(
     IReadOnlySet<string> FilesAtStart,
     IReadOnlyDictionary<string, string> ContentAtStart,
     IReadOnlyList<string> FilesToCreate,
-    PlanTools.WorkSnapshot? Work);
+    WorkSnapshot? Work);

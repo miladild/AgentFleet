@@ -104,7 +104,7 @@ internal sealed partial class StepBaselineStore
             return null;
         }
 
-        if (!TryResolveWork(root, folder, stored.Work, out PlanTools.WorkSnapshot? work, out whyNot))
+        if (!TryResolveWork(root, folder, stored.Work, out WorkSnapshot? work, out whyNot))
         {
             return null;
         }
@@ -130,7 +130,7 @@ internal sealed partial class StepBaselineStore
     }
 
     // The work snapshot as stored: null when the baseline has none. Returns false with the reason when a part cannot be used.
-    private bool TryResolveWork(string root, string folder, StoredWork? storedWork, out PlanTools.WorkSnapshot? work, out string? whyNot)
+    private bool TryResolveWork(string root, string folder, StoredWork? storedWork, out WorkSnapshot? work, out string? whyNot)
     {
         work = null;
         whyNot = null;
@@ -162,7 +162,7 @@ internal sealed partial class StepBaselineStore
             return false;
         }
 
-        work = new PlanTools.WorkSnapshot(head, files, untracked, deleted, uncaptured);
+        work = new WorkSnapshot(head, files, untracked, deleted, uncaptured);
         return true;
     }
 

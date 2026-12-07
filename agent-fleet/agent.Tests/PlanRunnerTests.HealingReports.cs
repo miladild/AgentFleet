@@ -88,7 +88,7 @@ public sealed partial class PlanRunnerTests
         Assert.Equal(PlanStatus.Done, after.Status);
         Assert.Empty(agent.Audits);
         Assert.Contains("was not acted on", Assert.Single(after.Events!, e => e.Kind == RunEventKind.BlockerReported).Detail);
-        Assert.Contains(after.Events!, e => RepairLadder.IsVerdictRound(e));
+        Assert.Contains(after.Events!, e => RepairRungs.IsVerdictRound(e));
     }
 
     [Fact]

@@ -28,7 +28,7 @@ public sealed partial class PlanRunnerTests
         Assert.Equal("npm run build", healed.CheckAfter);
         Assert.Contains("never finishes", healed.Detail);
         Assert.DoesNotContain(after.Events!, e => e.Kind == RunEventKind.CheckFailed);
-        Assert.DoesNotContain(after.Events!, e => RepairLadder.IsVerdictRound(e));
+        Assert.DoesNotContain(after.Events!, e => RepairRungs.IsVerdictRound(e));
 
         // The hub audited, with the check, why it is suspect and where it runs; the step's own model got one message.
         FakeAuditCall audit = Assert.Single(agent.Audits);

@@ -78,7 +78,7 @@ internal sealed partial class StepRunner
             StepCompletion result = checkedRound.Result;
             if (Options.IsTestFirstTestsStep(_step))
             {
-                PlanTools.WorkSnapshot? baseline = Baselines.WorkSnapshotAt(_plan, _step);
+                WorkSnapshot? baseline = Baselines.WorkSnapshotAt(_plan, _step);
                 WorkChange total = await Tools.ChangedFilesSinceAsync(_plan, baseline, _cancellationToken);
                 bool known = baseline is not null && total.After is not null && baseline.Uncaptured.Count == 0 &&
                     total.After.Uncaptured.Count == 0 && baseline.Head == total.After.Head;

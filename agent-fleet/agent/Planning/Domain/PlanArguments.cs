@@ -182,8 +182,11 @@ internal static partial class PlanArguments
 
         try
         {
-            using JsonDocument document = JsonDocument.Parse(text!);
-            parsed = document.RootElement.Clone();
+            using (JsonDocument document = JsonDocument.Parse(text!))
+            {
+                parsed = document.RootElement.Clone();
+            }
+
             return true;
         }
         catch (JsonException)

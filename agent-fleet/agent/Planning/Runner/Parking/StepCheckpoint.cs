@@ -8,4 +8,4 @@ internal sealed record StepCheckpoint(
     string Signature,
     IReadOnlyList<string> Names,
     string? Output,
-    PlanTools.WorkSnapshot Snapshot);
+    WorkSnapshot Snapshot);

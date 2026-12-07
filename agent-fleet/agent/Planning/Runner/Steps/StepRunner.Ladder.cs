@@ -98,7 +98,7 @@ internal sealed partial class StepRunner
             }
 
             string where = target ?? currentModel ?? "the machine routing picks";
-            string detail = $"Climbing from rung {_ladder.Rung} ({RepairLadder.Name(_ladder.Rung)}) to rung {decision.ToRung} ({RepairLadder.Name(decision.ToRung)}) on {where}: {decision.Why}.";
+            string detail = $"Climbing from rung {_ladder.Rung} ({RepairRungs.Name(_ladder.Rung)}) to rung {decision.ToRung} ({RepairRungs.Name(decision.ToRung)}) on {where}: {decision.Why}.";
             if (_hub is not null && Services.HubModeDeclineReason(_plan, _step) is { } modeReason)
                 detail += $" {modeReason}";
             Logger.LogInformation("Plan {PlanId} step {StepId}: {Detail}", _plan.Id, _step.Id, detail);

@@ -66,7 +66,7 @@ internal sealed partial class StepRunner
     private async Task<RollbackNote?> RollBackAsync(LadderRound at, RoundScore worse, RoundOutcome outcome, StepCheckpoint best,
         CancellationToken cancellationToken)
     {
-        PlanTools.WorkRestore restored = await Tools.RestoreToSnapshotAsync(at.Site.Plan, best.Snapshot, cancellationToken);
+        WorkRestore restored = await Tools.RestoreToSnapshotAsync(at.Site.Plan, best.Snapshot, cancellationToken);
         if (restored.Refusal is not null)
         {
             Logger.LogWarning("Plan {PlanId} step {StepId}: round {Round} left the step worse but could not be undone: {Reason}.",

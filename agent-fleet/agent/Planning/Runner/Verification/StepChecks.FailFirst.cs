@@ -30,7 +30,7 @@ internal sealed partial class StepChecks
     private async Task<FailFirstResult?> JudgeNewTestsAsync(FailFirstSubject subject, bool isFinalValidation, StepCompletion result,
         CancellationToken cancellationToken)
     {
-        (StepAttemptSite site, IWorkerWorkspaceSession workspace, PlanTools.WorkSnapshot stepStart) = subject;
+        (StepAttemptSite site, IWorkerWorkspaceSession workspace, WorkSnapshot stepStart) = subject;
         PlanRecord plan = site.Plan;
         WorkChange current = await _tools.ChangedFilesSinceAsync(plan, stepStart, cancellationToken);
         string[] tests = [.. current.Files.Where(TestPaths.IsTestPath)];

@@ -12,21 +12,13 @@ internal static partial class RepairLadder
     public const int DefaultRoundsPerRung = FleetSettings.DefaultPlanRoundsPerRung;
 
     /// <summary>Rung 1: the model tier the step was asked for.</summary>
-    public const int RequestedTierRung = 1;
+    public const int RequestedTierRung = RepairRungs.RequestedTier;
 
     /// <summary>Rung 2: the hub model, continuing the same conversation.</summary>
-    public const int HubRung = 2;
+    public const int HubRung = RepairRungs.Hub;
 
     /// <summary>Rung 3: a fresh conversation, started from a brief of what was tried.</summary>
-    public const int FreshRung = 3;
-
-    /// <summary>The name of a rung as the messages to the model say it.</summary>
-    public static string Name(int rung) => rung switch
-    {
-        RequestedTierRung => "the requested tier",
-        HubRung => "the hub model, same conversation",
-        _ => "a fresh conversation with a brief"
-    };
+    public const int FreshRung = RepairRungs.Fresh;
 
     /// <summary>
     /// What to do after a round whose check failed. A round that changed nothing (no edit, or the same failures with no

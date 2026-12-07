@@ -19,7 +19,7 @@ public sealed class FailFirstTests : IDisposable
         string created = Path.Combine(root, "src", "created.cs");
         string deleted = Path.Combine(root, "src", "deleted.cs");
         string test = Path.Combine(root, "tests", "FeatureTests.cs");
-        var snapshot = new PlanTools.WorkSnapshot("base", new Dictionary<string, byte[]> { [changed] = "old"u8.ToArray() },
+        var snapshot = new WorkSnapshot("base", new Dictionary<string, byte[]> { [changed] = "old"u8.ToArray() },
             new HashSet<string> { created }, new HashSet<string>(), new HashSet<string>());
 
         IReadOnlyDictionary<string, byte[]?> overlay = FailFirst.CreateOverlay(snapshot,
@@ -38,7 +38,7 @@ public sealed class FailFirstTests : IDisposable
     {
         string root = Path.GetFullPath(ScratchPaths.Unique());
         string gone = Path.Combine(root, "src", "gone.cs");
-        var snapshot = new PlanTools.WorkSnapshot("base", new Dictionary<string, byte[]>(), new HashSet<string>(),
+        var snapshot = new WorkSnapshot("base", new Dictionary<string, byte[]>(), new HashSet<string>(),
             new HashSet<string> { gone }, new HashSet<string>());
 
         IReadOnlyDictionary<string, byte[]?> overlay = FailFirst.CreateOverlay(snapshot, [gone], root,
@@ -52,7 +52,7 @@ public sealed class FailFirstTests : IDisposable
     public void Overlay_is_unavailable_when_snapshot_has_uncaptured_files()
     {
         string root = Path.GetFullPath(ScratchPaths.Unique());
-        var snapshot = new PlanTools.WorkSnapshot("base", new Dictionary<string, byte[]>(), new HashSet<string>(),
+        var snapshot = new WorkSnapshot("base", new Dictionary<string, byte[]>(), new HashSet<string>(),
             new HashSet<string>(), new HashSet<string> { Path.Combine(root, "large.cs") });
 
         Assert.Null(FailFirst.CreateOverlay(snapshot, [Path.Combine(root, "large.cs")], root, (_, _) => HeadFile.Missing));
@@ -63,7 +63,7 @@ public sealed class FailFirstTests : IDisposable
     {
         string root = Path.GetFullPath(ScratchPaths.Unique());
         string file = Path.Combine(root, "src", "kept.cs");
-        var snapshot = new PlanTools.WorkSnapshot("base", new Dictionary<string, byte[]>(), new HashSet<string>(),
+        var snapshot = new WorkSnapshot("base", new Dictionary<string, byte[]>(), new HashSet<string>(),
             new HashSet<string>(), new HashSet<string>());
 
         Assert.Null(FailFirst.CreateOverlay(snapshot, [file], root, (_, _) => HeadFile.Broken));

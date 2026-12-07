@@ -105,7 +105,7 @@ public sealed class PlanRestoreTests : PlanTestBase, IDisposable
         File.WriteAllText(Path.Combine(project, "src", "a.ts"), "export const a = 2;\n");
         File.WriteAllText(Path.Combine(project, "src", "new.ts"), "export const n = 1;\n");
         File.WriteAllText(Path.Combine(project, "src", "b.ts"), "export const b = 1;\n");
-        PlanTools.WorkSnapshot? work = await tools.SnapshotWorkAsync(plan, default);
+        WorkSnapshot? work = await tools.SnapshotWorkAsync(plan, default);
         Assert.NotNull(work);
 
         // Step 2's attempt resets everything with git.
@@ -157,7 +157,7 @@ public sealed class PlanRestoreTests : PlanTestBase, IDisposable
         File.WriteAllText(Path.Combine(_project, "src", "a.ts"), "a1\n");
         File.WriteAllText(Path.Combine(_project, "src", "new.ts"), "new1\n");
         File.Delete(Path.Combine(_project, "src", "gone.ts"));
-        PlanTools.WorkSnapshot? best = await tools.SnapshotWorkAsync(plan, default);
+        WorkSnapshot? best = await tools.SnapshotWorkAsync(plan, default);
         Assert.NotNull(best);
 
         // A worse round: more edits, a tracked file that was clean, a new file, a deletion, and the deleted file recreated.
@@ -168,7 +168,7 @@ public sealed class PlanRestoreTests : PlanTestBase, IDisposable
         File.WriteAllText(Path.Combine(_project, "src", "new2.ts"), "new2\n");
         File.WriteAllText(Path.Combine(_project, "src", "gone.ts"), "recreated\n");
 
-        PlanTools.WorkRestore restored = await tools.RestoreToSnapshotAsync(plan, best!, default);
+        WorkRestore restored = await tools.RestoreToSnapshotAsync(plan, best!, default);
 
         Assert.Null(restored.Refusal);
         Assert.Empty(restored.Left);
@@ -183,7 +183,7 @@ public sealed class PlanRestoreTests : PlanTestBase, IDisposable
         Assert.Equal(["src/a.ts", "src/b.ts", "src/c.ts", "src/gone.ts", "src/new.ts", "src/new2.ts"], restored.Restored);
 
         // The project now looks exactly as it did at the checkpoint.
-        PlanTools.WorkSnapshot? again = await tools.SnapshotWorkAsync(plan, default);
+        WorkSnapshot? again = await tools.SnapshotWorkAsync(plan, default);
         Assert.Equal(best!.Files.Keys.Order(), again!.Files.Keys.Order());
         Assert.All(best.Files, pair => Assert.Equal(pair.Value, again.Files[pair.Key]));
         Assert.Equal(best.Deleted.Order(), again.Deleted.Order());
@@ -194,11 +194,11 @@ public sealed class PlanRestoreTests : PlanTestBase, IDisposable
     {
         (PlanTools tools, PlanRecord plan) = await RepoWithAsync(("src/a.ts", "a0\n"));
         File.WriteAllText(Path.Combine(_project, "src", "a.ts"), "a1\n");
-        PlanTools.WorkSnapshot? best = await tools.SnapshotWorkAsync(plan, default);
+        WorkSnapshot? best = await tools.SnapshotWorkAsync(plan, default);
         await Must("git add -A && git -c user.name=t -c user.email=t@localhost commit -qm wip", _project);
         File.WriteAllText(Path.Combine(_project, "src", "a.ts"), "a2\n");
 
-        PlanTools.WorkRestore restored = await tools.RestoreToSnapshotAsync(plan, best!, default);
+        WorkRestore restored = await tools.RestoreToSnapshotAsync(plan, best!, default);
 
         Assert.Contains("committed", restored.Refusal);
         Assert.Empty(restored.Restored);
@@ -211,12 +211,12 @@ public sealed class PlanRestoreTests : PlanTestBase, IDisposable
         (PlanTools tools, PlanRecord plan) = await RepoWithAsync(("src/a.ts", "a0\n"), ("data.bin", "small\n"));
         File.WriteAllText(Path.Combine(_project, "src", "a.ts"), "a1\n");
         File.WriteAllBytes(Path.Combine(_project, "data.bin"), new byte[2_100_000]);
-        PlanTools.WorkSnapshot? best = await tools.SnapshotWorkAsync(plan, default);
+        WorkSnapshot? best = await tools.SnapshotWorkAsync(plan, default);
         Assert.EndsWith("data.bin", Assert.Single(best!.Uncaptured));
 
         File.WriteAllText(Path.Combine(_project, "src", "a.ts"), "a2\n");
         File.WriteAllBytes(Path.Combine(_project, "data.bin"), new byte[2_200_000]);
-        PlanTools.WorkRestore restored = await tools.RestoreToSnapshotAsync(plan, best, default);
+        WorkRestore restored = await tools.RestoreToSnapshotAsync(plan, best, default);
 
         Assert.Equal("a1\n", File.ReadAllText(Path.Combine(_project, "src", "a.ts")));
         Assert.Equal(["data.bin"], restored.Left);

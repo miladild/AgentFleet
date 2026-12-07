@@ -41,7 +41,7 @@ internal sealed class WorkerStager
     }
 
     /// <summary>The snapshot of the work taken before the attempt, or null before it is taken.</summary>
-    public PlanTools.WorkSnapshot? Work { get; private set; }
+    public WorkSnapshot? Work { get; private set; }
 
     /// <summary>The staged worker workspace, or null when the step runs on the hub or staging has not finished.</summary>
     public IWorkerWorkspaceSession? Worker { get; private set; }

@@ -10,7 +10,7 @@ namespace AgentFleet;
 /// <param name="Machine">The machine of the workspace.</param>
 /// <param name="ModelMachine">The machine the model ran on.</param>
 /// <param name="JournalNode">Reads the node the request journal saw the model call reach, read only when a failure is logged.</param>
-internal sealed record AttemptPublishRequest(PlanRecord Plan, PlanStep Step, int Attempt, string Tier, PlanTools.WorkSnapshot? Work,
+internal sealed record AttemptPublishRequest(PlanRecord Plan, PlanStep Step, int Attempt, string Tier, WorkSnapshot? Work,
     IWorkerWorkspaceSession? Worker, string? Machine, string? ModelMachine, Func<string?> JournalNode);
 
 /// <summary>Brings a model attempt's changes to the hub, and gives the worker the same files back.</summary>

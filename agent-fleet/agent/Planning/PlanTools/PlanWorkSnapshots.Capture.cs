@@ -1,6 +1,5 @@
 namespace AgentFleet;
 
-using WorkSnapshot = AgentFleet.PlanTools.WorkSnapshot;
 using GitState = AgentFleet.PlanGitRepository.GitState;
 
 /// <summary>Takes the snapshot of the project's work before an attempt.</summary>

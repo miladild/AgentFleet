@@ -24,7 +24,7 @@ internal static partial class PlanFile
         }
 
         int proposed = arguments.TryGetValue("steps", out object? steps)
-            ? PlanTools.ToSteps(steps switch
+            ? PlanArguments.ToSteps(steps switch
             {
                 JsonElement element => element,
                 null => null,

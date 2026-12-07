@@ -55,7 +55,7 @@ internal sealed partial class StepAcceptance
     /// it started. Restoring is for earlier work. A file this step created in an earlier round is not that, so a worker that deletes it
     /// as a leftover (the extra round asks for this) is not overruled. Without a start record the snapshot is used as it is.
     /// </summary>
-    internal PlanTools.WorkSnapshot? EarlierWorkOnly(PlanRecord plan, PlanStep step, PlanTools.WorkSnapshot? work)
+    internal WorkSnapshot? EarlierWorkOnly(PlanRecord plan, PlanStep step, WorkSnapshot? work)
     {
         if (work is null || _baselines.FilesAtStart(plan, step) is not { } atStart)
         {

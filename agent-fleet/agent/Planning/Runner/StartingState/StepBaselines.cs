@@ -244,7 +244,7 @@ internal sealed partial class StepBaselines(StepBaselineStore store)
     internal IReadOnlyList<string>? FilesToCreate(PlanRecord plan, PlanStep step) => Get(plan, step)?.FilesToCreate;
 
     /// <summary>The git work snapshot taken when the step started, or null when none was taken or no starting state is recorded.</summary>
-    internal PlanTools.WorkSnapshot? WorkSnapshotAt(PlanRecord plan, PlanStep step) => Get(plan, step)?.Work;
+    internal WorkSnapshot? WorkSnapshotAt(PlanRecord plan, PlanStep step) => Get(plan, step)?.Work;
 
     private StepBaseline? GetLocked(PlanRecord plan, PlanStep step)
     {

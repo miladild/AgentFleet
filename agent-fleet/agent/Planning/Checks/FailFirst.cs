@@ -87,7 +87,7 @@ internal static class FailFirst
     /// Null means the step's check is not run on the code as it was at the step's start, so a failed read never looks like a file that did not exist.
     /// </summary>
     internal static IReadOnlyDictionary<string, byte[]?>? CreateOverlay(
-        PlanTools.WorkSnapshot snapshot,
+        WorkSnapshot snapshot,
         IReadOnlyList<string> changedFiles,
         string projectDirectory,
         Func<string, string, HeadFile> readHead)

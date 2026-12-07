@@ -31,7 +31,7 @@ public sealed class StepBaselinesTests : PlanTestBase
             new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Path.GetFullPath(Path.Combine(Project, file)) },
             new Dictionary<string, string>(),
             [Path.GetFullPath(Path.Combine(Project, "src", "new.cs"))],
-            head.Length == 0 ? null : new PlanTools.WorkSnapshot(head, new Dictionary<string, byte[]>(), untracked, new HashSet<string>(), new HashSet<string>()));
+            head.Length == 0 ? null : new WorkSnapshot(head, new Dictionary<string, byte[]>(), untracked, new HashSet<string>(), new HashSet<string>()));
     }
 
     [Fact]

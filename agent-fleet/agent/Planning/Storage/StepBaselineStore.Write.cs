@@ -90,7 +90,7 @@ internal sealed partial class StepBaselineStore
     }
 
     // Hashes each changed file into a blob and converts the work paths. Returns false when a path is outside the project folder.
-    private bool TryPrepareWork(string root, PlanTools.WorkSnapshot work, List<(string Sha, byte[] Bytes)> blobs, out StoredWork? storedWork)
+    private bool TryPrepareWork(string root, WorkSnapshot work, List<(string Sha, byte[] Bytes)> blobs, out StoredWork? storedWork)
     {
         storedWork = null;
         var files = new Dictionary<string, string>();

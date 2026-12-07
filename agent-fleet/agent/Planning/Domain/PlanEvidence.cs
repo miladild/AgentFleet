@@ -37,4 +37,9 @@ internal static class PlanEvidenceRules
             ? PlanEvidence.OwnCheckOnly
             : PlanEvidence.SecondOpinionAgreed;
     }
+
+    /// <summary>Whether the run log holds a review of the step's attempt that passed (the review's own run-log event, written by the step runner).</summary>
+    public static bool ReviewPassedIn(PlanRecord plan, int stepId, int attempt) =>
+        plan.Events?.Any(e => e.Kind == RunEventKind.StepReview && e.StepId == stepId &&
+            e.Attempt == attempt && e.FailureClass == "Passed") == true;
 }

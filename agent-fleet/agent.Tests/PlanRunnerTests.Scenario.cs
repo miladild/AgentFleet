@@ -48,7 +48,7 @@ public sealed partial class PlanRunnerTests
         Assert.InRange(waits.Length, 20, 45);
         Assert.All(waits, wait => Assert.Contains("does not count as an attempt", wait.Detail));
         Assert.DoesNotContain(after.Events!, e => e.Kind is RunEventKind.CheckFailed or RunEventKind.StepParked or RunEventKind.PlanBlocked);
-        Assert.DoesNotContain(after.Events!, e => RepairLadder.IsVerdictRound(e));
+        Assert.DoesNotContain(after.Events!, e => RepairRungs.IsVerdictRound(e));
     }
 
     [Fact]

@@ -36,6 +36,9 @@ public sealed class FolderDependencyTests
         ("Runner/Rulings", "Runner/Run"), ("Runner/StartingState", "Runner/Run"), ("Runner/Steps", "Runner/Run"),
         ("Runner/Verification", "Runner/Run"), ("Runner/RunLog", "Runner/StartingState"), ("Runner/RunLog", "Runner/Steps"),
         ("Runner/RunLog", "Runner/Verification"), ("Runner/Verification", "Runner/Steps"), ("Runner/Steps", "Runner(root)"),
+        ("Checks", "PlanTools"), ("Storage", "PlanTools"), ("Checks", "Runner/Attempts"), ("Repair", "Runner/Attempts"),
+        ("Runner/Acceptance", "Runner/Attempts"), ("Runner/StartingState", "Runner/Acceptance"), ("Runner/Core", "Runner/Attempts"),
+        ("Runner/Recovery", "Runner/Attempts"), ("Runner/Verification", "Runner/Attempts"),
     ];
 
     // Types that may be declared (as partial parts) in more than one top-level folder. Keep this empty: a partial type belongs to one folder.
@@ -128,6 +131,16 @@ public sealed class FolderDependencyTests
             "These Planning folders used to depend on each other both ways. The lower folder may not name a type of the higher one: move the type " +
             "it needs down into the lower folder (or into a folder below both), or pass the higher part in from outside." +
             Environment.NewLine + string.Join(Environment.NewLine, problems));
+    }
+
+    [Fact]
+    public void Planning_folders_have_no_cycle()
+    {
+        // No exception is allowed: every pair of Planning folders is one-way, and so is every longer loop. A type that two folders need
+        // is declared in the lower one (or in Domain); the folders above are built on the ones below.
+        string[] cycles = [.. Cycles(ScanPlanning().Edges).Select(cycle => string.Join(" <-> ", cycle.Order(StringComparer.Ordinal)))];
+
+        Assert.True(cycles.Length == 0, "Planning folders that depend on each other in a loop: " + string.Join("; ", cycles));
     }
 
     [Fact]

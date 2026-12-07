@@ -28,7 +28,7 @@ public sealed partial class StepBaselineStoreTests
     {
         string through = CreateSecretLink();
         var linked = new HashSet<string>(PathComparer) { Full(through) };
-        var work = new PlanTools.WorkSnapshot(
+        var work = new WorkSnapshot(
             "0123abcd0123abcd0123abcd0123abcd01234567",
             new Dictionary<string, byte[]>(PathComparer),
             set == "untracked" ? linked : new HashSet<string>(PathComparer),

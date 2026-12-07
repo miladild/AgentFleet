@@ -1,8 +1,6 @@
 namespace AgentFleet;
 
-using WorkSnapshot = AgentFleet.PlanTools.WorkSnapshot;
 using GitState = AgentFleet.PlanGitRepository.GitState;
-using WorkRestore = AgentFleet.PlanTools.WorkRestore;
 
 /// <summary>Puts the project back to a snapshot taken earlier in the same run.</summary>
 internal sealed partial class PlanWorkSnapshots

@@ -46,7 +46,7 @@ public sealed partial class StepBaselineStoreTests : IDisposable
             [Full("src/x.ts")] = Encoding.UTF8.GetBytes("export const x = 1;\n"),
             [Full("notes.md")] = Encoding.UTF8.GetBytes("# notes\n"),
         };
-        var work = new PlanTools.WorkSnapshot(
+        var work = new WorkSnapshot(
             "0123abcd0123abcd0123abcd0123abcd01234567",
             files,
             new HashSet<string>(PathComparer) { Full("src/x.ts") },

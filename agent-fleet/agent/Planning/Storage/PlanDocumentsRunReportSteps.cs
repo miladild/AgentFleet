@@ -90,12 +90,12 @@ internal static partial class PlanDocuments
 
     private static void AppendStepRepairLadder(StringBuilder text, PlanRunEvent[] stepEvents)
     {
-        int failedRounds = stepEvents.Count(RepairLadder.IsVerdictRound);
-        int highestRung = stepEvents.Where(e => e.Rung is not null).Select(e => e.Rung!.Value).DefaultIfEmpty(RepairLadder.RequestedTierRung).Max();
-        if (failedRounds > 0 || highestRung > RepairLadder.RequestedTierRung)
+        int failedRounds = stepEvents.Count(RepairRungs.IsVerdictRound);
+        int highestRung = stepEvents.Where(e => e.Rung is not null).Select(e => e.Rung!.Value).DefaultIfEmpty(RepairRungs.RequestedTier).Max();
+        if (failedRounds > 0 || highestRung > RepairRungs.RequestedTier)
         {
             int undone = stepEvents.Count(e => e.Kind == RunEventKind.RoundRolledBack && e.FailureClass == "RolledBack");
-            text.AppendLine($"  - Repair ladder: {failedRounds} failed round{(failedRounds == 1 ? string.Empty : "s")}, reached rung {highestRung} ({RepairLadder.Name(highestRung)})" +
+            text.AppendLine($"  - Repair ladder: {failedRounds} failed round{(failedRounds == 1 ? string.Empty : "s")}, reached rung {highestRung} ({RepairRungs.Name(highestRung)})" +
                             (undone > 0 ? $"; {undone} round{(undone == 1 ? " was" : "s were")} undone because the check got worse" : string.Empty));
         }
     }
