@@ -1,6 +1,6 @@
 namespace AgentFleet.Tests;
 
-public sealed partial class TestDisputeTests
+public sealed partial class TestDisputeTestsRunnerOutput : TestDisputeTestBase
 {
     // The summary lines of the real pytest run, with the message after " - " that a name-at-the-end rule would miss.
     private static readonly TestFileText PytestFrozen = new("tests/test_fail.py",

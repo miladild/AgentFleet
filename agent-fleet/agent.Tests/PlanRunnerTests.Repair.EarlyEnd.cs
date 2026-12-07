@@ -4,7 +4,7 @@ namespace AgentFleet.Tests;
 /// The rewrite rung ended early by its rules: a file given back unchanged in the first such reply (even after a written round),
 /// the same failure after two rounds in a row, and the reason in the run log and in the park text.
 /// </summary>
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsRepair : PlanRunnerTestBase
 {
     private const string EndedEarlyKind = "rewrite-ended-early";
 

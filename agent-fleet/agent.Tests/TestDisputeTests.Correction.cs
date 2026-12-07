@@ -1,7 +1,7 @@
 namespace AgentFleet.Tests;
 
 /// <summary>Whether a test correction helped, judged by the set of failing items before and after, also when the check was killed.</summary>
-public sealed partial class TestDisputeTests
+public sealed partial class TestDisputeTestsCorrection : TestDisputeTestBase
 {
     private static readonly string[] ThreeFailing = ["alpha test", "beta test", "gamma test"];
 

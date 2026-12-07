@@ -4,7 +4,7 @@ namespace AgentFleet.Tests;
 /// A parallel group whose step failed (or got a new failure line) while the run went on. The group's first attempts start from
 /// what the run log says went wrong, read when the group starts, not from a copy taken before the failure was logged.
 /// </summary>
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsParallel : PlanRunnerTestBase
 {
     [Fact]
     public async Task A_parallel_group_first_attempt_starts_from_a_failure_logged_during_the_run()

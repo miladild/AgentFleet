@@ -7,7 +7,7 @@ namespace AgentFleet.Tests;
 /// The complete run log of one scenario per acceptance rule, in order and with every field of each event. These lists are the
 /// contract for the run-log writes of the acceptance rules: a change to how those writes are made must leave them unchanged.
 /// </summary>
-public sealed partial class PlanNoChangeTests
+public sealed partial class PlanNoChangeTestsEvents : PlanNoChangeTestBase
 {
     private void AssertEventList(string expected, PlanRecord plan) =>
         RunLogEventText.AssertEventList(expected, Store.Get(plan.Id)?.Events ?? [], ProjectDirectory);

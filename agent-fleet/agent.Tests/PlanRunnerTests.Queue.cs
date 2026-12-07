@@ -1,7 +1,7 @@
 namespace AgentFleet.Tests;
 
 // The queue behind Start: one plan that ends badly must not keep the plans after it from running.
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsQueue : PlanRunnerTestBase
 {
     private PlanRecord QueuePlan(string title)
     {

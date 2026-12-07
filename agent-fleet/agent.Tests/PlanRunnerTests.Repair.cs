@@ -9,85 +9,8 @@ namespace AgentFleet.Tests;
 /// step that stops getting better climbs the ladder (worker, hub in the same conversation, a fresh start with a brief).
 /// The project folder is real and git is faked, so "the model changed a file" is something the runner can see.
 /// </summary>
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsRepair : PlanRunnerTestBase
 {
-    private string ProjectDirectory
-    {
-        get
-        {
-            string directory = Path.Combine(PlansDirectory, "project");
-            Directory.CreateDirectory(directory);
-            return directory;
-        }
-    }
-
-    private string SourceFile => Path.Combine(ProjectDirectory, "a.cs");
-
-    private static string FailWith(params string[] failing) => TestDoubles.FailWith(failing);
-
-    // Git as the runner sees it, over the real project folder: every file in it is "changed or new", so a file the model
-    // writes (or rewrites with other content) shows up in the runner's before and after snapshots.
-    private PlanTools RepairTools(Func<string, string> verify)
-    {
-        string project = ProjectDirectory;
-        return new PlanTools(Store, Valid, (command, _, _) => Task.FromResult(command switch
-        {
-            "git rev-parse --show-toplevel" => $"Exit code: 0\n--- stdout ---\n{project}",
-            "git rev-parse HEAD" => "Exit code: 0\n--- stdout ---\nabc123",
-            _ when command.Contains("--untracked-files=all", StringComparison.Ordinal) =>
-                "Exit code: 0\n--- stdout ---\n" + string.Join("\n",
-                    Directory.GetFiles(project, "*", SearchOption.AllDirectories)
-                        .Select(file => "?? " + Path.GetRelativePath(project, file).Replace('\\', '/'))),
-            _ when command.StartsWith("git ", StringComparison.Ordinal) => "Exit code: 0\n--- stdout ---\n",
-            _ => verify(command)
-        }));
-    }
-
-    private PlanRunner RepairRunner(FakeStepAgent agent, Func<string, string> verify, FleetOptions? options = null,
-        FleetHealthMonitor? health = null, int roundsPerRung = RepairLadder.DefaultRoundsPerRung,
-        Func<DateTimeOffset>? utcNow = null, TimeSpan? stepClock = null, TimeSpan? attemptTimeout = null, IPlanNotifier? notifier = null,
-        Func<int, TimeSpan>? transientDelay = null, Func<TimeSpan, CancellationToken, Task>? delayAsync = null,
-        FleetModeService? modeService = null, HarnessOptions? harness = null) =>
-        new PlanRunnerBuilder(Store).WithAgent(agent).WithTools(RepairTools(verify)).WithAttemptTimeout(attemptTimeout)
-            .WithFleetOptions(options).WithHealthMonitor(health)
-            .WithTransientDelay(transientDelay ?? (_ => TimeSpan.Zero)).WithDelayAsync(delayAsync ?? ((_, _) => Task.CompletedTask))
-            .WithUtcNow(utcNow).WithRoundsPerRung(roundsPerRung).WithStepClock(stepClock).WithNotifier(notifier)
-            .WithModeService(modeService).WithHarness(harness).Build();
-
-    private FleetModeService ModeService(FleetMode mode)
-    {
-        IConfiguration configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["FLEET_CONFIG_PATH"] = Path.Combine(PlansDirectory, "mode-fleet.config.json")
-            })
-            .Build();
-        var service = new FleetModeService(new FleetConfigStore(configuration));
-        service.SetMode(mode);
-        return service;
-    }
-
-    private PlanRecord RepairPlan(string? machine, string scope)
-    {
-        PlanRecord plan = Store.Create(TestPlans.Draft("Repair", "Fix the widget", ProjectDirectory,
-            [Step("fix the widget", "dotnet build", "standard")]));
-        if (machine is not null)
-        {
-            plan = Store.SelectMachine(plan.Id, 1, machine, out string? error)!;
-            Assert.Null(error);
-        }
-
-        return Store.Approve(plan.Id, recoveryScope: scope, autoRetries: 0, review: PlanSecondOpinion.Off)!;
-    }
-
-    private (FleetOptions Options, FleetHealthMonitor Health) HubFleet()
-    {
-        FleetNodeConfig hub = new("hub", "http://hub.example.test/v1", "m", "hub", "heavy", Fallback: true);
-        FleetNodeConfig workerA = new("worker-a", "http://worker-a.example.test/v1", "m", "worker", "standard");
-        FleetOptions options = OptionsWithNodes(hub, workerA);
-        return (options, new FleetHealthMonitor(options, TestHttpClientFactory.Healthy()));
-    }
-
     [Fact]
     public async Task A_failing_check_goes_back_into_the_same_conversation_and_the_first_prompt_is_not_sent_again()
     {

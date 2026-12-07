@@ -3,7 +3,7 @@ using static AgentFleet.Tests.TestDoubles;
 
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanNoChangeTests
+public sealed partial class PlanNoChangeTestsDebug : PlanNoChangeTestBase
 {
     // Measured: a worker left console.log("DELETE handler called") lines in a route file; none of them named DEBUG, so the check let them pass.
     [Theory]

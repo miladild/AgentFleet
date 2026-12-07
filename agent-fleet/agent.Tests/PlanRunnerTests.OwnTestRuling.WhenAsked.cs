@@ -1,6 +1,6 @@
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsOwnTest : PlanRunnerTestBase
 {
     [Fact]
     public async Task A_failing_test_the_step_did_not_create_is_never_ruled_on()

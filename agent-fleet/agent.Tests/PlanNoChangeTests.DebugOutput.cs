@@ -8,7 +8,7 @@ namespace AgentFleet.Tests;
 /// or a debugger statement. The worker gets one more round in the same conversation to remove those lines, once per attempt. The
 /// step is accepted after that round even if lines remain, and the step-done note names them.
 /// </summary>
-public sealed partial class PlanNoChangeTests
+public sealed partial class PlanNoChangeTestsDebug : PlanNoChangeTestBase
 {
     private const string DebugKind = "debug-output";
 

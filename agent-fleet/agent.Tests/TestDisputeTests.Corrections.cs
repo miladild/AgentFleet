@@ -1,6 +1,6 @@
 namespace AgentFleet.Tests;
 
-public sealed partial class TestDisputeTests
+public sealed partial class TestDisputeTestsCorrections : TestDisputeTestBase
 {
     [Fact]
     public void A_correction_that_keeps_every_name_and_fixes_the_value_is_accepted()

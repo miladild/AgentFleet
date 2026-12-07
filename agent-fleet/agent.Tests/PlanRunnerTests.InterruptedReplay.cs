@@ -2,7 +2,7 @@ namespace AgentFleet.Tests;
 
 // A step that is not marked safe to replay, interrupted on a worker, is replayed after a restart only when the worker files are
 // unchanged and the run log shows that the interrupted round made no changing tool call. A round the log does not cover is blocked.
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsInterruptedReplay : PlanRunnerTestBase
 {
     private PlanRecord UnsafeInterruptedWorker(bool logged, string? changingTool = null)
     {

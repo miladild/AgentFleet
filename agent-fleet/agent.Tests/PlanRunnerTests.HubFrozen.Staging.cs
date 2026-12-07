@@ -2,7 +2,7 @@ using System.Text;
 
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsHubFrozen : PlanRunnerTestBase
 {
     [Theory]
     [InlineData(true, AcceptedTestText)]

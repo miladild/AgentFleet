@@ -1,22 +1,8 @@
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsHealing : PlanRunnerTestBase
 {
-    private const string BuildOnly = """{"scripts":{"dev":"tsx watch src/index.ts","build":"tsc"}}""";
     private const string BuildAndTest = """{"scripts":{"dev":"tsx watch src/index.ts","build":"tsc","test":"node --test"}}""";
-
-    private const string ParserError =
-        "Exit code: 1\n--- stdout ---\n\n--- stderr ---\nAt line:1 char:15\n+ npm run build && npm test\n+               ~~\n" +
-        "The token '&&' is not a valid statement separator in this version.\n    + CategoryInfo          : ParserError: (:) [], ParentContainsErrorRecordException";
-
-    private void WriteProject(string packageJson, params string[] otherFiles)
-    {
-        File.WriteAllText(Path.Combine(ProjectDirectory, "package.json"), packageJson);
-        foreach (string file in otherFiles)
-        {
-            File.WriteAllText(Path.Combine(ProjectDirectory, file), "x");
-        }
-    }
 
     private PlanRecord HealPlan(string verify, string? healChecks = null, string scope = PlanRecoveryScope.AllowHubRescue, string? machine = null,
         string[]? files = null)

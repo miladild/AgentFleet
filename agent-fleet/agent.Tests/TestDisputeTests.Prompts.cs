@@ -1,6 +1,6 @@
 namespace AgentFleet.Tests;
 
-public sealed partial class TestDisputeTests
+public sealed partial class TestDisputeTestsPrompts : TestDisputeTestBase
 {
     [Fact]
     public void The_prompt_says_what_the_ruler_may_do_and_how_to_answer()

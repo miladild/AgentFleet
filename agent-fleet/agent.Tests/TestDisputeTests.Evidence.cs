@@ -1,7 +1,7 @@
 namespace AgentFleet.Tests;
 
 /// <summary>Checks that a ruling is verified against the failure text before its paragraph is forwarded.</summary>
-public sealed partial class TestDisputeTests
+public sealed partial class TestDisputeTestsEvidence : TestDisputeTestBase
 {
     private const string ListedFailure = """
         FAIL src/copy.test.ts

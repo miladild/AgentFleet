@@ -1,6 +1,6 @@
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsOutages : PlanRunnerTestBase
 {
     [Fact]
     public async Task When_no_machine_answers_the_step_waits_without_spending_its_attempts()

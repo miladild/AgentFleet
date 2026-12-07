@@ -7,7 +7,7 @@ namespace AgentFleet.Tests;
 /// This file covers which machine performs the audit; PlanRunnerTests.HealingChecks.cs covers the heal itself,
 /// PlanRunnerTests.HealingReports.cs the reports and timeouts, and PlanRunnerTests.HealingEnvironment.cs the installs.
 /// </summary>
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsHealing : PlanRunnerTestBase
 {
     [Fact]
     public async Task Conservative_mode_keeps_check_audits_on_the_worker_and_explains_why()

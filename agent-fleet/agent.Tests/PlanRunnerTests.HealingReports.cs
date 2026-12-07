@@ -1,6 +1,6 @@
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsHealing : PlanRunnerTestBase
 {
     [Fact]
     public async Task A_check_that_failed_on_its_merits_is_never_audited_or_edited()

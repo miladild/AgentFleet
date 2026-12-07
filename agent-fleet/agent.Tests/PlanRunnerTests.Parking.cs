@@ -21,7 +21,7 @@ internal sealed class RecordingNotifier : IPlanNotifier
 /// Park, do not halt: a plan is a graph of steps, a step that cannot be finished is parked, and only the steps that depend on
 /// it wait. The run ends with a report and tells the user once per transition.
 /// </summary>
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsParking : PlanRunnerTestBase
 {
     // Each step has a check of its own, named by its title, so a test can say which ones pass.
     private static PlanStepInput Node(string name, params int[] dependsOn) =>

@@ -7,7 +7,7 @@ namespace AgentFleet.Tests;
 /// does not count as a round of its own, and a second such reply is treated as any reply without a call. The note that stands in
 /// for shortened history has no call syntax to imitate, and a round that only left files the runner removes is not progress.
 /// </summary>
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsRepair : PlanRunnerTestBase
 {
     private const string WrittenOutText = "edit_file({\"path\":\"a.cs\",\"oldText\":\"x\",\"newText\":\"y\"})";
 

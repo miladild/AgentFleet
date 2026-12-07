@@ -3,7 +3,7 @@ namespace AgentFleet.Tests;
 // A ruling that the code is wrong describes one failure. Measured: the note went on being given to the worker for 13 rounds
 // after the check had changed from a failed comparison to a TypeError at an earlier line of the test, and sent the worker on
 // editing the code. The note is kept while the check fails the way it did when the ruling was made, and dropped when it does not.
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsRuling : PlanRunnerTestBase
 {
     private const string ComparisonFailure =
         "Exit code: 1\n  Failed Limits.rejects_zero [1 ms]\nAssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\n0 !== 1\n\n    at TestContext.<anonymous> (test/limit.test.ts:48:10)";

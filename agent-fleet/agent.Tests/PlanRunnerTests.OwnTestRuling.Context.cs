@@ -1,6 +1,6 @@
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsOwnTest : PlanRunnerTestBase
 {
     [Fact]
     public async Task The_ruler_is_shown_the_steps_test_and_what_its_model_said()

@@ -4,7 +4,7 @@ namespace AgentFleet.Tests;
 using Microsoft.Extensions.Logging.Abstractions;
 
 // The caller of the implementation-step choice: which frozen set each step is held to, through the runner's own mode and plan.
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsTestFirst : PlanRunnerTestBase
 {
     private const string FrozenCommand = "node --import tsx --test test/x.test.ts";
 

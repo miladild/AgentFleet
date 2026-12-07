@@ -1,6 +1,6 @@
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsStepBaseline : PlanRunnerTestBase
 {
     [Fact]
     public async Task A_file_the_user_adds_while_the_step_is_parked_is_not_charged_to_it()

@@ -1,6 +1,6 @@
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsOutcomeClass : PlanRunnerTestBase
 {
     [Fact]
     public async Task A_worker_check_that_hits_the_time_limit_is_logged_as_a_time_limit_with_how_long_it_ran()

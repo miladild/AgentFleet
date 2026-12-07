@@ -6,7 +6,7 @@ namespace AgentFleet.Tests;
 /// A parallel group in which one attempt fails outside its own try block. The other attempt of the group already did its
 /// work, so its check must still run and its result must still be recorded.
 /// </summary>
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsParallel : PlanRunnerTestBase
 {
     // The second conversation of the run cannot be opened. An attempt opens its conversation before its try block, so this
     // failure reaches the group as an exception rather than as a failed attempt.

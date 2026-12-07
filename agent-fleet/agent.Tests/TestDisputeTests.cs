@@ -1,7 +1,7 @@
 namespace AgentFleet.Tests;
 
 // The pure rules of a dispute: when a ruling is due, how a ruler's reply is read, and what a correction may change.
-public sealed partial class TestDisputeTests : PlanTestBase
+public sealed partial class TestDisputeTestsRules : TestDisputeTestBase
 {
     [Fact]
     public void A_step_may_ask_the_ruler_at_most_twice_without_a_usable_answer()

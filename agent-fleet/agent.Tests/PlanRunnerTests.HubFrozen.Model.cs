@@ -2,7 +2,7 @@ using System.Text;
 
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsHubFrozen : PlanRunnerTestBase
 {
     [Fact]
     public async Task On_the_hub_a_write_to_a_frozen_test_is_refused_inside_the_model_attempt_and_the_file_stays_accepted()

@@ -2,41 +2,8 @@ namespace AgentFleet.Tests;
 
 // A model call that stops answering is cut off by the runner, not waited for: the round is a failed round with a plain reason,
 // and the repair ladder runs the next round. A call that keeps calling tools is left alone however long it takes the stall limit.
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsStall : PlanRunnerTestBase
 {
-    // Answers each send with what the test scripts; the activity is the one the runner watches for tool calls.
-    private sealed class ScriptedAgent(Func<StepToolActivity, CancellationToken, Task<StepAgentReply>> script) : IStepAgent
-    {
-        public int Sends;
-
-        public Task<StepAgentReply> RunStepAsync(string prompt, string tier, CancellationToken cancellationToken) =>
-            OpenSession().SendAsync(prompt, tier, null, cancellationToken);
-
-        public IStepSession OpenSession() => new ScriptedSession(this);
-
-        internal Task<StepAgentReply> Send(StepToolActivity activity, CancellationToken cancellationToken)
-        {
-            Interlocked.Increment(ref Sends);
-            return script(activity, cancellationToken);
-        }
-    }
-
-    private sealed class ScriptedSession(ScriptedAgent owner) : IStepSession
-    {
-        private StepToolActivity? _activity;
-
-        public bool HasHistory { get; private set; }
-
-        public void TrackActivity(StepToolActivity activity) => _activity = activity;
-
-        public async Task<StepAgentReply> SendAsync(string message, string tier, string? machine, CancellationToken cancellationToken)
-        {
-            StepAgentReply reply = await owner.Send(_activity!, cancellationToken);
-            HasHistory = true;
-            return reply;
-        }
-    }
-
     [Fact]
     public async Task A_model_call_that_stops_answering_is_a_failed_round_and_the_next_round_runs()
     {

@@ -2,7 +2,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsStepBaseline : PlanRunnerTestBase
 {
     [Fact]
     public async Task An_old_plan_without_a_starting_state_folder_runs_normally_and_records_each_step_once()

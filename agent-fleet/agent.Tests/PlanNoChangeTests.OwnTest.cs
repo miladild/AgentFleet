@@ -6,7 +6,7 @@ namespace AgentFleet.Tests;
 /// A test the worker wrote in this step is not a rule the code has to meet: when it fails, the retry says so, so the worker corrects
 /// a wrong test instead of bending the code (and older tests) to fit it.
 /// </summary>
-public sealed partial class PlanNoChangeTests
+public sealed partial class PlanNoChangeTestsOwnTest : PlanNoChangeTestBase
 {
     private const string OwnTestSentence = "You wrote test/mine.test.js in this step.";
 

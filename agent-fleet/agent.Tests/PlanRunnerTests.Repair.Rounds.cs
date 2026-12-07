@@ -3,7 +3,7 @@ using Microsoft.Extensions.Configuration;
 
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsRepair : PlanRunnerTestBase
 {
     // What the fake model writes in each round and what the check then says about those files.
     private static string ChecksOf(string content) => content switch

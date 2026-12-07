@@ -1,6 +1,6 @@
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsOutages : PlanRunnerTestBase
 {
     [Theory]
     [InlineData(false)]

@@ -2,7 +2,7 @@ using System.Text;
 
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsHubFrozen : PlanRunnerTestBase
 {
     [Fact]
     public async Task A_correction_by_a_ruling_keeps_the_corrected_bytes_in_the_plan_storage()

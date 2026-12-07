@@ -1,6 +1,6 @@
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsDispute : PlanRunnerTestBase
 {
     [Fact]
     public async Task A_disputed_test_that_the_ruler_finds_wrong_is_corrected_on_the_record_and_the_step_passes()

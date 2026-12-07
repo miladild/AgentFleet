@@ -1,6 +1,6 @@
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsDispute : PlanRunnerTestBase
 {
     [Fact]
     public async Task A_ruler_that_cannot_be_reached_changes_nothing_and_the_step_is_parked_as_a_suspect_test()

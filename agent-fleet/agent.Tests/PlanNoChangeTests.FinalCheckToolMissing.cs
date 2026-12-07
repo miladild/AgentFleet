@@ -3,10 +3,8 @@ using static AgentFleet.Tests.TestDoubles;
 
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanNoChangeTests
+public sealed partial class PlanNoChangeTestsFinalCheck : PlanNoChangeTestBase
 {
-    private const string ToolMissing = "Exit code: 127\n--- stdout ---\n> app@0.1.0 typecheck\n> tsc --noEmit\n--- stderr ---\nsh: 1: tsc: not found";
-
     [Theory]
     [InlineData(ToolMissing, true)]
     [InlineData("Exit code: 1\n--- stderr ---\n'tsc' is not recognized as an internal or external command,\noperable program or batch file.", true)]

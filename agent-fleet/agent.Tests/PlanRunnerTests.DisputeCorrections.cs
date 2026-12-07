@@ -2,7 +2,7 @@ using System.Text;
 
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsDispute : PlanRunnerTestBase
 {
     [Fact]
     public async Task A_correction_written_over_a_byte_order_mark_keeps_the_mark()

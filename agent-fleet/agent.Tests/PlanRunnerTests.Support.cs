@@ -1,20 +1,23 @@
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanRunnerTests
+public abstract partial class PlanRunnerTestBase
 {
-    // The recovery of a worker with nothing to recover: no changed files, nothing to apply, no conflicts.
-    private static readonly WorkerWorkspaceRecoveryAnalysis NothingToRecover = new([], [], []);
+    // Output of a test run that fails one test, shared by the test-first and frozen-test areas.
+    internal const string TestsFailOutput = "Exit code: 1\n  Failed Limits.rejects_zero [1 ms]\nFailed! - Failed: 1, Passed: 0, Skipped: 0, Total: 1";
 
-    private static FakeWorkerWorkspaceManager CleanWorkspaces() => new(NothingToRecover);
+    // The recovery of a worker with nothing to recover: no changed files, nothing to apply, no conflicts.
+    internal static readonly WorkerWorkspaceRecoveryAnalysis NothingToRecover = new([], [], []);
+
+    internal static FakeWorkerWorkspaceManager CleanWorkspaces() => new(NothingToRecover);
 
     // A git project committed in its state before the step: src/limit.cs holds the old code and there are no tests yet.
-    private static string NewGitProject() => ScratchProject.NewGitProject();
+    internal static string NewGitProject() => ScratchProject.NewGitProject();
 
     // A project folder with the old code in src/limit.cs and no git repository.
-    private static string NewFolderProject() => ScratchProject.NewFolderProject();
+    internal static string NewFolderProject() => ScratchProject.NewFolderProject();
 
     // A worker plan on the same fake worker as the sync tests, with each step given the worker.
-    private (PlanRecord Plan, FleetOptions Options, FleetHealthMonitor Health) WorkerPlan(string project, params PlanStepInput[] steps)
+    internal (PlanRecord Plan, FleetOptions Options, FleetHealthMonitor Health) WorkerPlan(string project, params PlanStepInput[] steps)
     {
         var worker = new FleetNodeConfig("worker-a", "http://worker.example.test/v1", "m", "worker", "standard",
             Workspace: new FleetWorkerWorkspaceConfig("worker.example.test", "worker", "C:/fleet-test/worker-key.pem",
@@ -34,7 +37,7 @@ public sealed partial class PlanRunnerTests
     }
 
     // Writes a file under the project folder, creating its folder first. The path uses forward slashes.
-    private static void WriteProjectFile(string project, string relative, string content)
+    internal static void WriteProjectFile(string project, string relative, string content)
     {
         string path = Path.Combine(project, relative.Replace('/', Path.DirectorySeparatorChar));
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);

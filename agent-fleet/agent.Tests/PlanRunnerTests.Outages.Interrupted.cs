@@ -1,6 +1,6 @@
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsOutages : PlanRunnerTestBase
 {
     [Fact]
     public async Task An_interrupted_worker_without_its_saved_baseline_blocks_without_replaying()

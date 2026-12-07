@@ -1,6 +1,6 @@
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsOwnTest : PlanRunnerTestBase
 {
     [Fact]
     public async Task A_test_the_step_wrote_that_keeps_failing_is_ruled_on_after_two_rounds_and_a_correction_lets_the_step_pass()

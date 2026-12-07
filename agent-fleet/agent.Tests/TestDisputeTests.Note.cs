@@ -1,7 +1,7 @@
 namespace AgentFleet.Tests;
 
 /// <summary>Checks the failure key of a ruling (message plus failing test name) and the shaping of the paragraph forwarded to the worker.</summary>
-public sealed partial class TestDisputeTests
+public sealed partial class TestDisputeTestsNote : TestDisputeTestBase
 {
     private const string StatusFailure =
         "Exit code: 1\nAssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\n503 !== 201\n\n    at TestContext.<anonymous> (test/api.test.ts:20:5)";

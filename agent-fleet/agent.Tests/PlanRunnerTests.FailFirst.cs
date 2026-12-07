@@ -6,28 +6,10 @@ namespace AgentFleet.Tests;
 // Runner-level tests of the fail-first check. They sit in the runner's test class so they can use its fake worker manager,
 // session and helpers. The mode is passed to the runner through its constructor, the way the host passes it, so these tests
 // never read or set the process environment, so they need no collection that disables parallelization.
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsFailFirst : PlanRunnerTestBase
 {
     private const string PassedBeforeFeedback = "Your tests also pass on the code as it was before this step, so they do not test your change. " +
         "Add tests for what this step must make true; they must fail without your change.";
-
-    private static PlanStepInput CodeAndTestsStep(string tier = "standard") =>
-        new("Add the rate limit", "Limit requests per client", ["src/limit.cs", "tests/LimitTests.cs"], "dotnet test", tier);
-
-    private static PlanStepInput CodeOnlyStep() => new("Change the limit", "Change the limit", ["src/limit.cs"], "dotnet test", "standard");
-
-    // The runner reads git's state through the same command runner as the check, so git commands really run in the project
-    // folder and the check itself is answered by the fake.
-    private PlanRunner WorkerRunner(FakeStepAgent agent, FakeWorkerWorkspaceManager workspaces, FleetOptions options, FleetHealthMonitor health,
-        FailFirstMode mode, Func<string, string>? verify = null) =>
-        new PlanRunnerBuilder(Store)
-            .WithGitAwareChecks(verify ?? Pass)
-            .WithAgent(agent)
-            .WithTransientDelay(_ => TimeSpan.Zero)
-            .OnWorker(options, health, workspaces)
-            .WithDelayAsync((_, _) => Task.CompletedTask)
-            .WithFailFirst(mode)
-            .Build();
 
     // The model's round: new code in src/limit.cs and tests in tests/LimitTests.cs, written into the hub project.
     private static FakeStepAgent WritesCodeAndTests(string project) => new((_, _, _) =>
@@ -43,19 +25,6 @@ public sealed partial class PlanRunnerTests
         File.WriteAllText(Path.Combine(project, "src", "limit.cs"), "new code\n");
         return Task.FromResult("Done.");
     });
-
-    private static FakeStepAgent WritesTestsOnly(string project) => new((_, _, _) =>
-    {
-        Directory.CreateDirectory(Path.Combine(project, "tests"));
-        File.WriteAllText(Path.Combine(project, "tests", "LimitTests.cs"), "tests\n");
-        return Task.FromResult("Done.");
-    });
-
-    private static IReadOnlyList<PlanRunEvent> FailFirstEvents(PlanRecord plan) =>
-        (plan.Events ?? []).Where(runEvent => runEvent.Kind == RunEventKind.FailFirst).ToArray();
-
-    private static string? OutcomeOf(PlanRunEvent runEvent) =>
-        JsonDocument.Parse(runEvent.Detail).RootElement.GetProperty("outcome").GetString();
 
     [Fact]
     public async Task Tests_that_fail_on_the_old_code_are_accepted_and_the_evidence_says_so()

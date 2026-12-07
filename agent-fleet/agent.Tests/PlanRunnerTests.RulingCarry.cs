@@ -3,7 +3,7 @@ namespace AgentFleet.Tests;
 // A ruling that the code is wrong is given once per step. Measured: the step was retried by the runner three minutes later, the retry
 // forgot the ruling and asked the ruler again, and the second answer was no verdict. The runner's own retry keeps the ruling; a retry
 // or approval by the user starts the step fresh.
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsRuling : PlanRunnerTestBase
 {
     private const string CarriedParagraph = "Close the server in a finally block.";
 

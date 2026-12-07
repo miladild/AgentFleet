@@ -3,31 +3,9 @@ using Microsoft.Extensions.Configuration;
 namespace AgentFleet.Tests;
 
 // Runner-level tests of the requirement list: the tests step's prompt, and the coverage check on the last tests step.
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsRequirementRunner : PlanRunnerTestBase
 {
     private const string LimitTestsCoveringBoth = "public class LimitTests\n{\n    [Fact] public void R1_rejects_zero() { }\n    [Fact] public void R2_rejects_negatives() { }\n}\n";
-
-    private static PlanStepInput LimitTestsStep(string file = "tests/LimitTests.cs") =>
-        new("Write limit tests", "Reject zero and negative input", [file], "dotnet test", "standard", Kind: "tests");
-
-    private static List<PlanRequirement> PlanRequirementsOf(params string[] texts) =>
-        texts.Select((text, index) => new PlanRequirement("R" + (index + 1), text, [])).ToList();
-
-    // The model's rounds in order: round n writes texts[n], and the last text is kept for any later round.
-    private static FakeStepAgent WritesTestRounds(string project, string relative, params string[] texts)
-    {
-        int round = 0;
-        return new FakeStepAgent((_, _, _) =>
-        {
-            string path = Path.Combine(project, relative);
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, texts[Math.Min(round++, texts.Length - 1)]);
-            return Task.FromResult("Done.");
-        });
-    }
-
-    private static IReadOnlyList<string> AcceptedOutcomes(PlanRecord plan) =>
-        plan.Events!.Where(runEvent => runEvent.Kind == RunEventKind.TestFirst).Select(runEvent => OutcomeOf(runEvent)!).ToArray();
 
     [Fact]
     public async Task Test_first_The_requirement_list_and_the_naming_rule_reach_the_tests_step_prompt()

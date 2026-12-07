@@ -2,7 +2,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsStepBaseline : PlanRunnerTestBase
 {
     [Fact]
     public async Task A_required_file_still_missing_after_a_restart_refuses_the_step()

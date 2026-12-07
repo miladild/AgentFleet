@@ -4,7 +4,7 @@ namespace AgentFleet.Tests;
 /// The automatic retry follows progress: a pass that ends with fewer failing checks at its best round than the pass before earns
 /// one extra retry (at most two per step), a flat or rising count parks the step as before, and the event says why.
 /// </summary>
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsRepair : PlanRunnerTestBase
 {
     // Approves a one-step plan with the given number of automatic retries.
     private PlanRecord PlanWithRetries(int autoRetries)

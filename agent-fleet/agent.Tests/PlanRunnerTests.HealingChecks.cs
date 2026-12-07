@@ -1,6 +1,6 @@
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsHealing : PlanRunnerTestBase
 {
     [Fact]
     public async Task A_saved_check_that_never_finishes_is_healed_before_the_step_starts_and_costs_no_attempt()

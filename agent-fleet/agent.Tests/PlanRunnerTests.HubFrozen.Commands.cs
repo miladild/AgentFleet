@@ -2,7 +2,7 @@ using System.Text;
 
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsHubFrozen : PlanRunnerTestBase
 {
     [Fact]
     public async Task On_the_hub_a_frozen_test_that_a_command_changed_is_put_back_before_the_check_and_the_next_round_names_it()

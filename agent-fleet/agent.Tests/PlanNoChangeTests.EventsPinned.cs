@@ -3,7 +3,7 @@ using static AgentFleet.Tests.TestDoubles;
 
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanNoChangeTests
+public sealed partial class PlanNoChangeTestsEvents : PlanNoChangeTestBase
 {
     // The same plan with the step pinned to a machine, so the model node of each attempt is set and the run log names it.
     private PlanRecord PinnedOneStepPlan(params PlanStepInput[] steps)

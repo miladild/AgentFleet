@@ -8,15 +8,8 @@ namespace AgentFleet.Tests;
 /// folder. The worker gets one more round in the same conversation to delete them, once per attempt. The step is accepted after
 /// that round even if files remain; the step-done note still names them.
 /// </summary>
-public sealed partial class PlanNoChangeTests
+public sealed partial class PlanNoChangeTestsUnlisted : PlanNoChangeTestBase
 {
-    private const string UnlistedKind = "unlisted-files";
-    private const string TestsFailing = "Exit code: 1\n  Failed Limits.rejects_zero [1 ms]\nFailed! - Failed: 1, Passed: 0, Skipped: 0, Total: 1";
-
-    private int UnlistedRounds(string planId) => Store.Get(planId)?.Events?.Count(runEvent => runEvent.Kind == UnlistedKind) ?? 0;
-
-    private void WriteProjectFile(string relative, string text = "scratch") => ScratchPaths.WriteFile(ProjectDirectory, relative, text);
-
     [Fact]
     public async Task A_passing_step_that_created_a_file_the_plan_does_not_name_gets_one_more_round_in_the_same_conversation()
     {
@@ -235,18 +228,6 @@ public sealed partial class PlanNoChangeTests
         Assert.Equal(PlanStatus.Done, Store.Get(plan.Id)!.Status);
         Assert.Single(agent.Calls);
         Assert.Equal(0, UnlistedRounds(plan.Id));
-    }
-
-    // The tests step of test-first mode opens its conversation with the test-writer role; the fake answers that role with an audit
-    // reply, so this wrapper sends every conversation to the same fake.
-    private sealed class TestWriterAgent(FakeStepAgent inner) : IStepAgent
-    {
-        public Task<StepAgentReply> RunStepAsync(string prompt, string tier, CancellationToken cancellationToken) =>
-            inner.RunStepAsync(prompt, tier, cancellationToken);
-
-        public IStepSession OpenSession() => inner.OpenSession();
-
-        public IStepSession OpenSession(string? role) => inner.OpenSession();
     }
 
     [Fact]

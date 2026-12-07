@@ -2,7 +2,7 @@ namespace AgentFleet.Tests;
 
 // A fresh worker copy has no installed packages. Measured: the model's first test run failed with "Cannot find package", the
 // edit check had no baseline, and the model installed packages itself and added one the project never asked for.
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsPrepare : PlanRunnerTestBase
 {
     private async Task<(List<string> Log, PlanRecord Plan)> RunOnFreshWorker(string? lockFile)
     {

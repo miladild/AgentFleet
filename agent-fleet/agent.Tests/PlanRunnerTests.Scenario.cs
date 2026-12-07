@@ -9,7 +9,7 @@ namespace AgentFleet.Tests;
 /// single faults have their own tests next to the code that handles them; these check that the pieces work together and
 /// that nothing a person has to look at in the morning is missing.
 /// </summary>
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsScenario : PlanRunnerTestBase
 {
     // The runner's own spacing for an outage: 30 seconds doubling to 8 minutes, then every 15 minutes.
     private static TimeSpan OutageSpacing(int wait) => wait switch

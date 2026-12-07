@@ -1,6 +1,6 @@
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsDispute : PlanRunnerTestBase
 {
     [Fact]
     public async Task A_ruler_with_no_clear_verdict_is_asked_at_most_twice_for_the_step()

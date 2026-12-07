@@ -1,6 +1,6 @@
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsDispute : PlanRunnerTestBase
 {
     [Fact]
     public async Task dispute_test_is_offered_to_an_ordinary_step_while_frozen_tests_exist()

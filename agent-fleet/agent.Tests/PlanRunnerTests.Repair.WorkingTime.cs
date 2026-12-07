@@ -3,7 +3,7 @@ using Microsoft.Extensions.Configuration;
 
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsRepair : PlanRunnerTestBase
 {
     [Fact]
     public async Task A_step_that_keeps_getting_closer_is_not_stopped_at_the_old_forty_five_minutes()

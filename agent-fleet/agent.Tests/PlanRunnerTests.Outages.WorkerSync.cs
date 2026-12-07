@@ -1,6 +1,6 @@
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsOutages : PlanRunnerTestBase
 {
     [Fact]
     public async Task A_worker_sync_that_fails_twice_uses_the_first_two_reconnect_pauses()

@@ -1,6 +1,6 @@
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsHealing : PlanRunnerTestBase
 {
     [Fact]
     public async Task The_doctor_installs_what_the_project_declares_once_and_the_check_runs_again_without_costing_a_round()

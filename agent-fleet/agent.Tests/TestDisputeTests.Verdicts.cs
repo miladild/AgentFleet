@@ -1,6 +1,6 @@
 namespace AgentFleet.Tests;
 
-public sealed partial class TestDisputeTests
+public sealed partial class TestDisputeTestsVerdicts : TestDisputeTestBase
 {
     [Fact]
     public void A_dispute_is_read_from_the_reply_calls()

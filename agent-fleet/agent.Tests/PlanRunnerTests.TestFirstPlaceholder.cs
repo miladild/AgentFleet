@@ -1,7 +1,7 @@
 namespace AgentFleet.Tests;
 
 // The fail-first acceptance refuses a tests step whose test file is a placeholder, and keeps accepting a file of real tests.
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsTestFirst : PlanRunnerTestBase
 {
     private const string PlaceholderLimitTests = "using Xunit;\npublic class LimitTests\n{\n    [Fact]\n    public void Rejects_zero()\n    {\n        Assert.True(false);\n    }\n}\n";
     private const string RealFailingLimitTests = "using Xunit;\npublic class LimitTests\n{\n    [Fact]\n    public void Rejects_zero()\n    {\n        Assert.Equal(1, Limit.Check(0));\n    }\n}\n";

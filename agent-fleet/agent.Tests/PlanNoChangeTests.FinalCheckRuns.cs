@@ -3,7 +3,7 @@ using static AgentFleet.Tests.TestDoubles;
 
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanNoChangeTests
+public sealed partial class PlanNoChangeTestsFinalCheck : PlanNoChangeTestBase
 {
     [Fact]
     public async Task A_one_step_plan_runs_its_check_once_and_no_whole_project_check()

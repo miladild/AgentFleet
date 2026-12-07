@@ -8,14 +8,8 @@ namespace AgentFleet.Tests;
 /// round's report_blocker names the file; the step is sent back and climbs the repair ladder like any failed check, until the
 /// send-backs the options allow have run out and the passing step is taken with the untouched files named.
 /// </summary>
-public sealed partial class PlanNoChangeTests
+public sealed partial class PlanNoChangeTestsUntouched : PlanNoChangeTestBase
 {
-    private const string UntouchedKind = "untouched-files";
-
-    private static PlanStepInput StepListing(string title, params string[] files) => new(title, "detail", files, "check", "standard");
-
-    private int UntouchedRounds(string planId) => Store.Get(planId)?.Events?.Count(runEvent => runEvent.Kind == UntouchedKind) ?? 0;
-
     [Fact]
     public async Task A_passing_step_that_left_a_listed_file_untouched_gets_one_more_round_in_the_same_conversation()
     {

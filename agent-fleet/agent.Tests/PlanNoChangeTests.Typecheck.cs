@@ -7,7 +7,7 @@ namespace AgentFleet.Tests;
 /// the compiler rejects and then chase the test failures it causes without ever seeing the real cause. When a check fails and the
 /// project has a typecheck script, the type errors in the step's own files go back to the worker with the failure.
 /// </summary>
-public sealed partial class PlanNoChangeTests
+public sealed partial class PlanNoChangeTestsTypecheck : PlanNoChangeTestBase
 {
     private const string TypecheckKind = "typecheck-hint";
     private const string TypecheckCommand = "npm run typecheck";

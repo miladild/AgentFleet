@@ -3,7 +3,7 @@ using Microsoft.Extensions.AI;
 
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsStepsAndRouting : PlanRunnerTestBase
 {
     [Fact]
     public void Aggressive_mode_routes_unpinned_models_to_hub_without_changing_the_worker_workspace()

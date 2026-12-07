@@ -3,7 +3,7 @@ using Microsoft.Extensions.Configuration;
 
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsRepair : PlanRunnerTestBase
 {
     [Fact]
     public async Task A_worker_that_never_edits_goes_to_the_hub_after_one_round_in_the_same_conversation()

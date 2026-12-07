@@ -3,7 +3,7 @@ namespace AgentFleet.Tests;
 // A step's starting state is kept beside the plan, so a restart or a re-approval does not take a new one. A "restart" here is a
 // second runner over the same store: the first run is cut by cancelling its token from inside the model call, the way a clean
 // shutdown cuts it, and the step stays running with its starting state on disk.
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsStepBaseline : PlanRunnerTestBase
 {
     private const string BaselineTakenEvent = "step-baseline-taken";
     private const string BaselineRetakenEvent = "step-baseline-retaken";

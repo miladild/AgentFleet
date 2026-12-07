@@ -3,7 +3,7 @@ using static AgentFleet.Tests.TestDoubles;
 
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanNoChangeTests
+public sealed partial class PlanNoChangeTestsEvents : PlanNoChangeTestBase
 {
     [Fact]
     public async Task Unlisted_file_gets_one_more_round_and_the_event_list_is_unchanged()

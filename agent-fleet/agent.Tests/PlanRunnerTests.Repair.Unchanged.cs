@@ -4,7 +4,7 @@ namespace AgentFleet.Tests;
 /// The rewrite rung when a reply gives a file back exactly as the step already holds it: the round is logged as unchanged and
 /// the first such round ends the stage.
 /// </summary>
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsRepair : PlanRunnerTestBase
 {
     private const string UnchangedEventText = "The reply held no whole file of this step to write. Not written:";
 

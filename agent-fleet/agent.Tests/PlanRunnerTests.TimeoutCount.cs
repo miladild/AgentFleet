@@ -1,6 +1,6 @@
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsTimeoutCount : PlanRunnerTestBase
 {
     // An attempt that times out has no reply, but the tool calls its model made before the timeout still count.
     private sealed class TimingOutAgent : IStepAgent

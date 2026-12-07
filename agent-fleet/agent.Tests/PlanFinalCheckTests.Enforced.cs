@@ -7,7 +7,7 @@ namespace AgentFleet.Tests;
 /// fails after its extra rounds: it is sent back and counts as a failed round on the repair ladder. A failure that was there before
 /// the step started keeps its single extra round and is then accepted.
 /// </summary>
-public sealed partial class PlanNoChangeTests
+public sealed partial class PlanNoChangeTestsFinalCheck : PlanNoChangeTestBase
 {
     private const string SentBackKind = "final-check-sent-back";
 

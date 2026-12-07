@@ -4,7 +4,7 @@ namespace AgentFleet.Tests;
 /// The worker session of each parallel first attempt: every session is disposed exactly once, and none is used after it is
 /// disposed. A retry stages its own session, so it never receives a disposed one.
 /// </summary>
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsParallel : PlanRunnerTestBase
 {
     // Counts disposals and any use after the first disposal. The sync reports the step it came from, so the manager can
     // signal when step 1 has synced its files.

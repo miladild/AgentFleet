@@ -3,7 +3,7 @@ using static AgentFleet.Tests.TestDoubles;
 
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanNoChangeTests
+public sealed partial class PlanNoChangeTestsDebug : PlanNoChangeTestBase
 {
     [Fact]
     public void The_new_print_check_is_on_unless_a_setting_turns_it_off()

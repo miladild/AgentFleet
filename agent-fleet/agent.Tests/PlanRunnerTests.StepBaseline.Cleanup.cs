@@ -1,6 +1,6 @@
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsStepBaseline : PlanRunnerTestBase
 {
     [Fact]
     public async Task A_finished_plan_has_no_starting_state_folder_left()

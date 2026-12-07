@@ -2,7 +2,7 @@ namespace AgentFleet.Tests;
 
 // Runner-level: a passing step that left scratch files has them removed in the worker's copy too, in one remote command, as well as
 // on the hub, so they cannot come back with the next sync.
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsWorkerScratch : PlanRunnerTestBase
 {
     [Fact]
     public async Task A_passing_worker_step_has_its_scratch_files_removed_on_the_worker_as_well_as_on_the_hub()

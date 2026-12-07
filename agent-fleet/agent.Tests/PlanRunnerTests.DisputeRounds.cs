@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsDispute : PlanRunnerTestBase
 {
     [Fact]
     public async Task A_correction_is_not_undone_by_rolling_back_to_a_checkpoint_taken_before_it()

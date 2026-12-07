@@ -2,7 +2,7 @@ namespace AgentFleet.Tests;
 
 // Runner-level tests of a stop that arrives while an attempt's work is being brought to the hub. The worker session the attempt
 // staged must be given up exactly once, and nothing may use it afterwards, whichever part of the publish the stop interrupts.
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsAttemptPublish : PlanRunnerTestBase
 {
     // Counts Dispose calls and any use after the first Dispose. The first sync loses its connection, so the publish waits to reconnect.
     private sealed class CountingWorkerSession(string machine) : StubWorkerSession(machine)

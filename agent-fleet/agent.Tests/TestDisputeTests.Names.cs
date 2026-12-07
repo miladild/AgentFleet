@@ -1,6 +1,6 @@
 namespace AgentFleet.Tests;
 
-public sealed partial class TestDisputeTests
+public sealed partial class TestDisputeTestsNames : TestDisputeTestBase
 {
     [Theory]
     [InlineData("LimitTests.Rejects_over_limit", "Rejects_over_limit", true)]

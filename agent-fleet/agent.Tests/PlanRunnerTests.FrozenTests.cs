@@ -4,14 +4,8 @@ namespace AgentFleet.Tests;
 
 // Runner-level tests of frozen test files: the freeze when a tests step is accepted, the restore before a check, the feedback
 // that names a restored file, and the rule that the implementation step must pass the frozen tests.
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsFrozenTests : PlanRunnerTestBase
 {
-    private const string BuildPassOutput = "Exit code: 0\nBuild succeeded.";
-    private const string BuildFailOutput = "Exit code: 1\nFAILED limits: zero was accepted";
-
-    private static PlanStepInput ImplementationStep(string verify = "dotnet build") =>
-        new("Implement limits", "Reject zero", ["src/limit.cs"], verify, "standard");
-
     private static PlanStepInput OtherStep() => new("Implement the other part", "Keep the other part working", ["src/other.cs"], "dotnet build", "standard");
 
     // The writer writes one of the named files per call, in order, and the last one again after that.
@@ -24,13 +18,6 @@ public sealed partial class PlanRunnerTests
             return Task.FromResult("Done.");
         });
     }
-
-    private PlanRunner FrozenRunner(IStepAgent agent, FakeWorkerWorkspaceManager workspaces, FleetOptions options, FleetHealthMonitor health,
-        Func<string, string> run, bool enabled = true, HarnessOptions? harness = null) =>
-        new PlanRunnerBuilder(Store).WithAgent(agent)
-            .WithGitAwareChecks(run)
-            .OnWorker(options, health, workspaces).WithoutDelays()
-            .WithRoundsPerRung(2).WithFailFirst(FailFirstMode.Off).WithTestFirst(enabled ? TestFirstMode.On : TestFirstMode.Off).WithHarness(harness).Build();
 
     [Fact]
     public async Task Frozen_implementation_step_is_accepted_when_the_frozen_tests_pass_and_the_tests_are_frozen()

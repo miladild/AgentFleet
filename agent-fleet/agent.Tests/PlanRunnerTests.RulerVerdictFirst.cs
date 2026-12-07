@@ -3,7 +3,7 @@ namespace AgentFleet.Tests;
 // Runner-level tests of a ruler's verdict-first follow-up. When the first answer has no verdict line, the follow-up asks for the
 // verdict alone, with a short cap and a short limit. Only a test-wrong verdict leads to a third ask, for the complete corrected
 // files; a code-wrong verdict is fed back as before and gets no third ask.
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsRuler : PlanRunnerTestBase
 {
     private const string AnalysisOnlyRulerReply = "Let me analyze this carefully. The test expects zero to be refused and the code accepts it.";
     private const string TestWrongVerdictOnlyReply = "VERDICT: TEST-WRONG\nThe test expects zero to be accepted, but the task says zero is refused.";

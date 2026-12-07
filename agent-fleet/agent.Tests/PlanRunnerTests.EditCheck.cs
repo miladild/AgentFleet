@@ -6,113 +6,12 @@ namespace AgentFleet.Tests;
 // Runner-level tests of the edit check on a worker: a real worker session over an in-memory file layer, a scripted model that
 // edits the file through the file tools, and a check whose answers are scripted in order (the last one repeats). The worker
 // records what it would send to the hub at each sync, so a test can see the files the hub would receive.
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsEditCheck : PlanRunnerTestBase
 {
-    private const string EditCheckCommand = "npm test";
-    private const string EditCheckStart = "const hours = 0;\n";
-    private const string EditCheckPassing = "Exit code: 0\n--- stdout ---\nok";
-    private static readonly TimeSpan EditCheckTimeLimit = TimeSpan.FromSeconds(60);
-
     private static string EditCheckFailing(int count) =>
         "Exit code: 1\n--- stdout ---\n" + string.Join('\n', Enumerable.Range(1, count).Select(index => $"✖ shop hours case {index} (1ms)"));
 
     private static string EditCheckNotLoading => PlanCheckOutputFixtures.Round01;
-
-    /// <summary>The real session, with the sync to the hub recorded: each entry is the worker's files at the moment of a sync.</summary>
-    private sealed class EditCheckWorker(WorkerWorkspaceSession session, InMemoryWorkerFiles layer) : IWorkerWorkspaceSession, IEditCheckFiles
-    {
-        public List<Dictionary<string, string>> Synced { get; } = [];
-
-        public string Machine => session.Machine;
-        public string Platform => session.Platform;
-        public TimeSpan CommandTimeout => session.CommandTimeout;
-        public Task<bool> AnswersAsync(CancellationToken cancellationToken) => Task.FromResult(true);
-        public string SnapshotId() => session.SnapshotId();
-        public Dictionary<string, string> BaselineHashes() => session.BaselineHashes();
-        public IDisposable Enter() => session.Enter();
-
-        public Task SyncToHubAsync(CancellationToken cancellationToken)
-        {
-            Synced.Add(new Dictionary<string, string>(layer.Files, StringComparer.Ordinal));
-            return Task.CompletedTask;
-        }
-
-        public Task RefreshFromHubAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-        public Task ReconnectAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-        public Task<IReadOnlyList<string>> RestoreFrozenTestsAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<string>>([]);
-        public Task<byte[]?> ReadBytesAsync(string path, CancellationToken cancellationToken) => session.ReadBytesAsync(path, cancellationToken);
-        public Task WriteBytesAsync(string path, byte[]? contents, CancellationToken cancellationToken) => session.WriteBytesAsync(path, contents, cancellationToken);
-        public string Canonical(string path) => session.Canonical(path);
-        public void Dispose() => session.Dispose();
-    }
-
-    private sealed class EditCheckWorkers(InMemoryWorkerFiles layer, string project, IReadOnlyDictionary<string, string> seed) : IWorkerWorkspaceManager
-    {
-        public List<EditCheckWorker> Workers { get; } = [];
-
-        public Task<IWorkerWorkspaceSession> StageAsync(WorkerStepScope scope, string machine, CancellationToken cancellationToken)
-        {
-            var session = new WorkerWorkspaceSession(new WorkerSessionSetup(machine,
-                    new FleetWorkerWorkspaceConfig("worker.example.test", "fleet-test", "C:/fleet-test/key", "SHA256:synthetic-host-key",
-                        "/tmp/fleet-test/workspaces", "linux"),
-                    project, TimeSpan.FromSeconds(1)), NullLogger.Instance, fileAccess: layer);
-            foreach ((string relative, string text) in seed)
-            {
-                layer.Files[session.RemoteRoot + "/" + relative] = text;
-            }
-
-            var worker = new EditCheckWorker(session, layer);
-            Workers.Add(worker);
-            return Task.FromResult<IWorkerWorkspaceSession>(worker);
-        }
-
-        public Task<WorkerWorkspaceResume> ResumeInterruptedAsync(WorkerStepScope scope, WorkerWorkspaceBaseline baseline,
-            CancellationToken cancellationToken) => Task.FromException<WorkerWorkspaceResume>(new NotSupportedException("No interrupted worker in these tests."));
-
-        public Task<FailFirstCheckResult> RunScratchCheckAsync(ScratchCheckTarget target, IWorkerWorkspaceSession workspace,
-            IReadOnlyDictionary<string, byte[]?> overlay, string command, CancellationToken cancellationToken) =>
-            Task.FromException<FailFirstCheckResult>(new NotSupportedException("Scratch checks are not supported by this workspace manager."));
-    }
-
-    /// <summary>Answers the step's check in order and repeats the last answer. Other commands are passing and are not counted.</summary>
-    private sealed class EditCheckScript(params string[] answers)
-    {
-        private int _next;
-
-        public int Calls { get; private set; }
-
-        public string Answer(string command)
-        {
-            if (command != EditCheckCommand) return EditCheckPassing;
-            Calls++;
-            return answers[Math.Min(_next++, answers.Length - 1)];
-        }
-    }
-
-    private (PlanRecord Plan, FleetOptions Options, FleetHealthMonitor Health, string Project) EditCheckPlan(string? kind = null)
-    {
-        string project = ScratchPaths.Unique("fleet-edit-check-");
-        Directory.CreateDirectory(Path.Combine(project, "src"));
-        File.WriteAllText(Path.Combine(project, "src", "shop.ts"), EditCheckStart);
-        var worker = new FleetNodeConfig("worker-a", "http://worker.example.test/v1", "m", "worker", "standard",
-            Workspace: new FleetWorkerWorkspaceConfig("worker.example.test", "worker", "C:/fleet-test/worker-key.pem",
-                "SHA256:synthetic-host-key", "/tmp/fleet-test/workspaces", "linux"));
-        FleetOptions options = OptionsWithNodes(worker);
-        var health = new FleetHealthMonitor(options, TestHttpClientFactory.Healthy());
-        PlanRecord plan = NewPlan(new PlanStepInput("Keep the shop hours right", "Edit the shop hours", ["src/shop.ts"], EditCheckCommand, "standard",
-            Kind: kind));
-        plan = Store.Update(plan.Id, current => current with { WorkingDirectory = project })!;
-        plan = Store.SelectMachine(plan.Id, 1, "worker-a", out string? selectionError)!;
-        Assert.Null(selectionError);
-        plan = Store.Approve(plan.Id, autoRetries: 0)!;
-        return (plan, options, health, project);
-    }
-
-    private PlanRunner EditCheckRunner(IStepAgent agent, Func<string, string> check, IWorkerWorkspaceManager workers, (PlanRecord Plan, FleetOptions Options, FleetHealthMonitor Health, string Project) setup,
-        EditCheckSettings? settings = null, TimeSpan? timeout = null, ILogger? logger = null, TestFirstMode testFirst = TestFirstMode.Off) =>
-        new PlanRunnerBuilder(Store).WithAgent(agent).WithChecks(check).WithLogger(logger ?? NullLogger.Instance)
-            .WithAttemptTimeout(timeout).WithoutDelays().WithFleetOptions(setup.Options).WithHealthMonitor(setup.Health)
-            .WithWorkers(workers).WithEditCheck(settings).WithTestFirst(testFirst).Build();
 
     /// <summary>A model that makes the given edits to the step's file in its first round, through the file tools, then answers.</summary>
     private static FakeStepAgent EditingAgent(List<string> replies, params (string Old, string New)[] edits)

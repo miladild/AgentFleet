@@ -160,7 +160,7 @@ public sealed class RulerLenientFilesReadingTests
 
 // Runner-level tests of the lenient reading of a ruler's corrected files. The ruler's first answer is a test-wrong verdict with no file,
 // its second answer is prose with one fenced block, and the single disputed test file takes that block. The guard still applies.
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsRuler : PlanRunnerTestBase
 {
     [Fact]
     public async Task A_ruler_corrected_files_reply_of_prose_and_one_fence_is_written_to_the_one_test_file_under_dispute_and_the_step_passes()

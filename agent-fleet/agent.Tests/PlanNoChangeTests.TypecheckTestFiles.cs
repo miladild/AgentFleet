@@ -8,7 +8,7 @@ namespace AgentFleet.Tests;
 /// fails with a TypeError or a ReferenceError, the step's TypeScript test files are type-checked with the project's own compiler options
 /// and the errors that name them go back to the worker with the failure.
 /// </summary>
-public sealed partial class PlanNoChangeTests
+public sealed partial class PlanNoChangeTestsTypecheck : PlanNoChangeTestBase
 {
     private const string CompilerStart = "node node_modules/typescript/bin/tsc ";
     private const string CompilerPasses = "Exit code: 0\n--- stdout ---\n";

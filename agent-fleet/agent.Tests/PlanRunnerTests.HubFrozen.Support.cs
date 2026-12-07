@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsHubFrozen : PlanRunnerTestBase
 {
 // Runner-level tests of frozen test files on the hub: a step that runs without a worker workspace gets the same refusal and the same
 // restore as a worker step, the hub copy is healed before a worker is staged, and the accepted bytes are kept in the plan's storage.

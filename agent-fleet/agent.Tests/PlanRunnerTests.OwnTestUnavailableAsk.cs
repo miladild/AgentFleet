@@ -3,7 +3,7 @@ namespace AgentFleet.Tests;
 // A ruler asked about a test the step wrote that never answers (its ask ends unavailable after the time limit, or the call fails) counts
 // toward the ask limit, as a ruler that gives no usable verdict does. A ruler skipped because its machine was not ready never asks, so
 // it does not count, and a ruler that is ready again is asked.
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsOwnTest : PlanRunnerTestBase
 {
     private static PlanRunEvent OwnTestAskEvent(string detail) =>
         new(DateTimeOffset.UtcNow, 1, 1, TestRulingCoordinator.RulerTimingEvent, "standard", "worker-b", detail, "worker-a", null);

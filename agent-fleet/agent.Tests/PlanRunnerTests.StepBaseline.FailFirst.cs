@@ -2,7 +2,7 @@ using System.Text;
 
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsStepBaseline : PlanRunnerTestBase
 {
     [Fact]
     public async Task Fail_first_after_a_restart_compares_the_new_tests_with_the_code_from_before_the_step()

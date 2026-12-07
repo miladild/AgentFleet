@@ -1,12 +1,8 @@
 namespace AgentFleet.Tests;
 
 // Characterization tests for the recovery paths of an interrupted worker step that had no test of their own.
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsRecoverySplit : PlanRunnerTestBase
 {
-    private PlanRunner TestFirstRunner(IStepAgent agent, IWorkerWorkspaceManager workspaces) =>
-        new PlanRunnerBuilder(Store).WithAgent(agent).WithChecks(Pass).WithWorkers(workspaces).WithoutDelays()
-            .WithTestFirst(TestFirstMode.On).Build();
-
     [Fact]
     public async Task An_interrupted_tests_step_is_blocked_for_review_without_resuming_the_workspace()
     {

@@ -2,7 +2,7 @@ namespace AgentFleet.Tests;
 
 // Pins the node fields of a step round's run-log event when the model has no machine of its own: the node is the workspace's
 // worker (the node is the model's machine, else the workspace's), while the model node stays empty.
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsEventNodes : PlanRunnerTestBase
 {
     [Fact]
     public void A_round_event_with_no_model_node_logs_the_workspace_worker_as_its_node_and_workspace_node()

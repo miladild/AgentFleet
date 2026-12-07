@@ -3,7 +3,7 @@ using static AgentFleet.Tests.TestDoubles;
 
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanNoChangeTests
+public sealed partial class PlanNoChangeTestsDebug : PlanNoChangeTestBase
 {
     [Fact]
     public async Task A_changed_file_inside_a_dependency_folder_is_not_read_for_debug_output()

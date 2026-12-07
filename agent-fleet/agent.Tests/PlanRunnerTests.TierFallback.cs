@@ -5,7 +5,7 @@ namespace AgentFleet.Tests;
 
 // Runner-level tests of machine choice for a step whose tier has no worker workspace: the step uses the nearest tier that has a
 // ready worker, the run log says so, and a step whose own tier has a worker is chosen exactly as before.
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsTierFallback : PlanRunnerTestBase
 {
     private const string TierFallbackNoWorkspace = "no worker has a configured workspace for the heavy tier";
 

@@ -3,7 +3,7 @@ using Microsoft.Extensions.Configuration;
 
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsRepair : PlanRunnerTestBase
 {
     [Fact]
     public async Task The_same_failure_with_no_file_changed_is_a_stall_and_climbs_a_rung()

@@ -4,7 +4,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsOutages : PlanRunnerTestBase
 {
     [Fact]
     public async Task A_worker_transport_staging_failure_waits_without_spending_an_attempt_until_deadline()

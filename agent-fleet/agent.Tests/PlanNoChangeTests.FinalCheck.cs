@@ -9,79 +9,11 @@ namespace AgentFleet.Tests;
 /// the worker gets one more round in the same conversation, once per attempt. A failure that names a file a later step lists is
 /// expected until that step is written, so it gives no round.
 /// </summary>
-public sealed partial class PlanNoChangeTests
+public sealed partial class PlanNoChangeTestsFinalCheck : PlanNoChangeTestBase
 {
     private const string FinalCheckKind = "final-check-round";
-    private const string FinalCheckCommand = "final";
-    private const string BrokenOldTest = "Exit code: 1\n--- stdout ---\nFAIL test/old.test.ts\nFAILED rejects zero (3 ms)\nTests: 1 failed";
 
     private int FinalCheckRounds(string planId) => Store.Get(planId)?.Events?.Count(runEvent => runEvent.Kind == FinalCheckKind) ?? 0;
-
-    private static PlanStepInput Listed(string title, string? verify, params string[] files) => new(title, "detail", files, verify, "standard");
-
-    private void SeedFiles(params string[] files)
-    {
-        foreach (string file in files)
-        {
-            WriteProjectFile(file, "old");
-        }
-    }
-
-    // Step 1 edits a.txt; step 2 edits b.txt, which may break the whole project; the last step edits c.txt and b.txt.
-    private PlanRecord ThreeStepPlan(string[] lastFiles) => ThreeStepPlan(["b.txt"], lastFiles);
-
-    // The same, with the files the middle step lists named too (to make a file that the middle and the last step both list).
-    private PlanRecord ThreeStepPlan(string[] middleFiles, string[] lastFiles) =>
-        Store.Approve(Store.Create(TestPlans.Draft("Three-step plan", "goal", ProjectDirectory,
-            [
-                Listed("setup", "check1", "a.txt"),
-                Listed("break", "check2", middleFiles),
-                Listed("last", FinalCheckCommand, lastFiles)
-            ])).Id)!;
-
-    private FakeStepAgent ThreeStepAgent(string breakText, string repairText, bool lastStepEditsSource = false, params string[] middleStepAlsoWrites) => new((prompt, _, _) =>
-    {
-        if (prompt.Contains("project's final check", StringComparison.Ordinal))
-        {
-            WriteProjectFile("b.txt", repairText);
-        }
-        else if (prompt.Contains("This step (1 of 3)", StringComparison.Ordinal))
-        {
-            WriteProjectFile("a.txt", "new a");
-        }
-        else if (prompt.Contains("This step (2 of 3)", StringComparison.Ordinal))
-        {
-            WriteProjectFile("b.txt", breakText);
-            foreach (string file in middleStepAlsoWrites)
-            {
-                WriteProjectFile(file, "middle step");
-            }
-        }
-        else
-        {
-            WriteProjectFile("c.txt", "new c");
-            WriteProjectFile("b.txt", "fixed");
-            if (lastStepEditsSource)
-            {
-                WriteProjectFile("src/limits.ts", "code");
-            }
-        }
-
-        return Task.FromResult("Done.");
-    });
-
-    // The whole-project command fails while b.txt says "broken"; every other command passes.
-    private Func<string, string> ThreeStepVerify(List<string> commands, string failure) => command =>
-    {
-        commands.Add(command);
-        string path = Path.Combine(ProjectDirectory, "b.txt");
-        if (command == FinalCheckCommand && File.Exists(path) && File.ReadAllText(path).Contains("broken", StringComparison.Ordinal))
-        {
-            return failure;
-        }
-
-        return Pass(command);
-    };
 
     [Fact]
     public async Task A_passing_step_that_breaks_an_old_test_gets_one_more_round_when_the_whole_project_check_fails()

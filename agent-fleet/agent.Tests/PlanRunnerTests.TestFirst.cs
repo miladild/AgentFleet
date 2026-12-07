@@ -3,30 +3,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsTestFirst : PlanRunnerTestBase
 {
-    private const string TestsFailOutput = "Exit code: 1\n  Failed Limits.rejects_zero [1 ms]\nFailed! - Failed: 1, Passed: 0, Skipped: 0, Total: 1";
-    private const string TestsPassOutput = "Exit code: 0\nPassed! - Failed: 0, Passed: 1, Skipped: 0, Total: 1";
-
-    private static PlanStepInput TestsStep(string? group = null) => new("Write limits tests", "Reject zero and negative input",
-        ["tests/LimitTests.cs"], "dotnet test", "standard", ParallelGroup: group, Kind: "tests");
-
-    private PlanRunner TestFirstRunner(IStepAgent agent, FakeWorkerWorkspaceManager? workspaces, FleetOptions options, FleetHealthMonitor health,
-        Func<string> verify, bool enabled = true, string? writer = null, FleetModeService? mode = null) =>
-        new PlanRunnerBuilder(Store).WithAgent(agent)
-            .WithGitAwareChecks(_ => verify())
-            .OnWorker(options, health, workspaces).WithoutDelays()
-            .WithRoundsPerRung(2).WithFailFirst(FailFirstMode.Enforce).WithTestFirst(enabled ? TestFirstMode.On : TestFirstMode.Off)
-            .WithTestWriterNode(() => writer).WithModeService(mode).Build();
-
-    private sealed class WriterAgent(FakeStepAgent inner) : IStepAgent
-    {
-        public List<string?> Roles { get; } = [];
-        public Task<StepAgentReply> RunStepAsync(string prompt, string tier, CancellationToken token) => inner.RunStepAsync(prompt, tier, token);
-        public IStepSession OpenSession() => OpenSession(null);
-        public IStepSession OpenSession(string? role) { Roles.Add(role); return inner.OpenSession(); }
-    }
-
     [Fact]
     public async Task Test_first_Failing_tests_are_accepted_with_writer_role_guidance_and_one_decision()
     {

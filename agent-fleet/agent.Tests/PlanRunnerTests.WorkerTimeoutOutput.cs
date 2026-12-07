@@ -3,7 +3,7 @@ namespace AgentFleet.Tests;
 /// <summary>
 /// A check whose command is killed at the timeout keeps what it printed first, so the retry can see the failing assertion.
 /// </summary>
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsWorkerTimeoutOutput : PlanRunnerTestBase
 {
     private const string KilledCheckMessage = "Error: command exceeded the 120s timeout and was killed.";
 

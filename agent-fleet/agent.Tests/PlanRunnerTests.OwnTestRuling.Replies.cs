@@ -1,6 +1,6 @@
 namespace AgentFleet.Tests;
 
-public sealed partial class PlanRunnerTests
+public sealed partial class PlanRunnerTestsOwnTest : PlanRunnerTestBase
 {
     [Fact]
     public async Task A_ruler_reply_with_no_verdict_is_kept_in_the_log_well_past_the_first_few_hundred_characters()
