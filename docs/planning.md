@@ -20,17 +20,19 @@ steps, and checks each step with a real command instead of trusting itself.
    Before saving, the fleet reviews it for mistakes that would only show at night, and sends it back to the planning model to
    fix when it finds one: a missing project folder, a check that is a sentence rather than a command, a check that
    relies on a file only a later step creates, an unbounded check, or a final check that is not a whole-project build,
-   typecheck or test suite. That last command is the runner-owned final validation, shown on the plan card before approval.
-   Worker toolchains
-   are checked only when that worker runs the step; Fleet does not install runtimes from project files. A revised plan
+   typecheck or test suite. That last command is the plan's **final check**, which the fleet itself runs; it is shown on
+   the plan card before approval. Worker toolchains are checked only when that worker runs the step; Fleet does not
+   install runtimes from project files. A revised plan
    replaces the earlier proposal in the same chat, so there is only ever one waiting for approval, and the turn ends
    once a plan is saved. Before approving, configure a [worker workspace](configuration.md#worker-workspace) for every pinned machine or at least one worker
    at each step's tier in **Config > Machines**. Without a ready configured worker, the plan blocks visibly and does not
    route code work to the hub.
 5. **You decide.** Review each step's restart setting and the **Recovery** choice, then press **Approve and run**, press **Reject**, or reply in the chat with what to change and it proposes a
    revised plan. Typing `approve` also works. (`approve the idea but change step 3` counts as feedback, not approval.)
-   Hub rescue is on by default: when a step's worker cannot get a failing check to pass, the hub model takes over (see
-   the repair ladder below). Choose **Worker only** to keep every model call on the step's workers. Existing plans keep
+   Hub rescue is allowed by default: when a step's worker cannot get a failing check to pass, the hub model takes over
+   (see the repair ladder below). It takes effect only while the [Hub mode](adding-machines.md#hub-mode) is
+   *Aggressive*; in the default *Conservative* mode the hub's model is left alone. Choose **Worker only** to keep every
+   model call on the step's workers in either mode. Existing plans keep
    their saved recovery scope. **Broken checks** decides what happens when a step's check is itself broken rather than
    failing (see below): **Fix automatically**, the default, or **Ask me first**. **Second opinion** chooses whether a model
    that did not write the code reads each step's changed files against the step's text, and answers pass or fail, before
@@ -60,7 +62,7 @@ steps, and checks each step with a real command instead of trusting itself.
      up to eight project-local text files (32 KiB each, 48,000 characters total) before each attempt. Missing, binary,
      linked, unreadable, and out-of-project files are skipped. The contents are labeled as untrusted data, never as
      instructions.
-    - File tools, shell commands and checks run on the selected worker. Git inspection goes through the dedicated read-only tool; Git and GitHub CLI commands through the shell are blocked.
+   - File tools, shell commands and checks run on the selected worker. Git inspection goes through the dedicated read-only tool; Git and GitHub CLI commands through the shell are blocked.
      The runner syncs changed files back to the hub checkout before and after checks; content hashes detect conflicting
      worker or hub edits and block instead of overwriting. Existing worker files that differ from the hub are preserved and
      staging stops. External web, HTTP, MCP/custom, GitHub CLI, publishing, deployment, and known remote-shell commands are blocked
@@ -78,107 +80,106 @@ steps, and checks each step with a real command instead of trusting itself.
      call is cut short when it would run past the backstop or past the plan's run deadline, and a step that has used its
      working time without passing stops with the log's **step time limit** line and everything it tried; retrying the step
      gives it a fresh clock. One round of model work may run `FLEET_PLAN_ATTEMPT_MINUTES` (30 by default).
-  - **A broken check is not a failing check.** Fleet tells them apart. A failing test, an assertion or a compiler error is a
-    verdict: only the model changes the code, and the check is never edited. A check that cannot run or finish is a defect of
-    the plan, and spending a round on it only wastes the night. The signs are a command that never exits (a dev server, a
-    watcher), a command the machine's shell cannot parse (Windows PowerShell 5.1 has no `&&`), a program or file the check
-    names that is not there, a check stopped at its time limit twice with the same output (when a plain node test run is
-    killed, the next message names the tests that failed or took five seconds or more and says plainly that it hung, and later
-    rounds of that step run it with a ten-second limit per test; a plain node test command that a worker runs itself gets a
-    thirty-second limit per test and exits when the tests are done), and a model's `report_blocker`
-    call (`check_cannot_pass`) whose evidence is really in the check's output. A sign only starts an **audit**: the hub's
-    model when the plan allows hub rescue (otherwise the model of the worker that did the work) reads the project, with
-    read-only tools, and proposes one replacement with `propose_check`; it may also answer that the check is fine. A fixed
-    set of rules, not the model, decides whether the proposal is used. It must be one line that finishes, name only
-    programs and files that exist (or that a step creates), and not pass whatever happens (`echo`, `true`, `exit 0`,
-    version probes, `|| true`). It is either the same programs and arguments written so that the shell accepts them, or it
-    still runs the project's tests, typecheck or build and keeps everything the original ran. The last step's check must
-    still be the whole-project build and tests. A refused proposal gets one more try with the reason; after that the step
-    stops with what was refused and why. A step's check changes at most twice, and a sign that two audits found nothing behind is ignored for the rest of the step. The original is kept on the step
-    (`originalVerify`, shown on its card), the run log has a **check healed** line with the check before and after, and the
-    report lists **Checks changed by Fleet**. A healed check runs again at once in the same workspace and costs no round.
-    With **Ask me first**, the step stops with the proposal instead; approve again with **Fix automatically** to apply it.
-  - **Environment doctor.** When a check fails because the machine lacks what the project itself declares (a fresh worker
-    copy has no `node_modules`), the runner repairs it once per cause and step and runs the check again without costing a
-    round. It runs `npm ci` (`npm install` when there is no lock file) when a package declared in `package.json` is missing,
-    `dotnet restore` when the tool asks for a restore, and `pip install -r requirements.txt` only into the project's own
-    virtual environment. These are commands from a fixed list, run in the project folder as the limited worker account:
-    never a global install, never elevation, never a package the project does not declare (that is for the model to add).
-    A yarn or pnpm project, a Python project without a virtual environment and a missing `.env` are not repaired: the
-    check's output the model sees ends with a note saying exactly what is missing. Fleet does not create a `.env` from
-    `.env.example` because worker copies exclude `.env` files and a created one would sync back into your project. Each
-    repair is an **environment repaired** line in the run log and a section of the report.
-    - In a Git project, the runner restores a tracked file that a step deletes when no plan step names it, and reports
-      the path (a test can delete the project's own config file on every run). The runner does not commit between steps;
-      read-only Git inspection is available through its dedicated tool, while shell Git commands are blocked. The fleet notes the changed and new files before
+   - **A broken check is not a failing check.** Fleet tells them apart. A failing test, an assertion or a compiler error is a
+     verdict: only the model changes the code, and the check is never edited. A check that cannot run or finish is a defect of
+     the plan, and spending a round on it only wastes the night. The signs are a command that never exits (a dev server, a
+     watcher), a command the machine's shell cannot parse (Windows PowerShell 5.1 has no `&&`), a program or file the check
+     names that is not there, a check stopped at its time limit twice with the same output (when a plain node test run is
+     killed, the next message names the tests that failed or took five seconds or more and says plainly that it hung, and later
+     rounds of that step run it with a ten-second limit per test; a plain node test command that a worker runs itself gets a
+     thirty-second limit per test and exits when the tests are done), and a model's `report_blocker`
+     call (`check_cannot_pass`) whose evidence is really in the check's output. A sign only starts an **audit**: the hub's
+     model when the plan allows hub rescue (otherwise the model of the worker that did the work) reads the project, with
+     read-only tools, and proposes one replacement with `propose_check`; it may also answer that the check is fine. A fixed
+     set of rules, not the model, decides whether the proposal is used. It must be one line that finishes, name only
+     programs and files that exist (or that a step creates), and not pass whatever happens (`echo`, `true`, `exit 0`,
+     version probes, `|| true`). It is either the same programs and arguments written so that the shell accepts them, or it
+     still runs the project's tests, typecheck or build and keeps everything the original ran. The last step's check must
+     still be the whole-project build and tests. A refused proposal gets one more try with the reason; after that the step
+     stops with what was refused and why. A step's check changes at most twice, and a sign that two audits found nothing behind is ignored for the rest of the step. The original is kept on the step
+     (`originalVerify`, shown on its card), the run log has a **check healed** line with the check before and after, and the
+     report lists **Checks changed by Fleet**. A healed check runs again at once in the same workspace and costs no round.
+     With **Ask me first**, the step stops with the proposal instead; approve again with **Fix automatically** to apply it.
+   - **Environment doctor.** When a check fails because the machine lacks what the project itself declares (a fresh worker
+     copy has no `node_modules`), the runner repairs it once per cause and step and runs the check again without costing a
+     round. It runs `npm ci` (`npm install` when there is no lock file) when a package declared in `package.json` is missing,
+     `dotnet restore` when the tool asks for a restore, and `pip install -r requirements.txt` only into the project's own
+     virtual environment. These are commands from a fixed list, run in the project folder as the limited worker account:
+     never a global install, never elevation, never a package the project does not declare (that is for the model to add).
+     A yarn or pnpm project, a Python project without a virtual environment and a missing `.env` are not repaired: the
+     check's output the model sees ends with a note saying exactly what is missing. Fleet does not create a `.env` from
+     `.env.example` because worker copies exclude `.env` files and a created one would sync back into your project. Each
+     repair is an **environment repaired** line in the run log and a section of the report.
+   - In a Git project, the runner restores a tracked file that a step deletes when no plan step names it, and reports
+     the path (a test can delete the project's own config file on every run). The runner does not commit between steps;
+     read-only Git inspection is available through its dedicated tool, while shell Git commands are blocked. The fleet notes the changed and new files before
      each attempt and, when the attempt has deleted one or put it back to the committed version, writes it back and
      logs **work-restored**, unless a step that has not finished yet names that file. Outside git this protection does
      not exist, so put a project under git before leaving a plan to run.
-  - A failed check does not restart the model. The runner sends the check's real output back into the **same conversation**,
-    with what changed since the round before (failing names fixed or new, files changed), so the model still has the task and
-    everything it already did. One **round** is: the model works, then the runner runs the approved check. The step climbs a
-    **repair ladder**, three rounds on each rung (`FLEET_PLAN_ROUNDS_PER_RUNG`), where a round that leaves fewer failing
-    names than any round before it is progress and is not counted against the rung (a worker that goes from fourteen failing to
-    nine to four is not moved up for having used three rounds; one that stands still is):
-    1. the machine the step was given, at its own tier;
-    2. the hub model, continuing the same conversation, while file tools and checks stay on the selected worker (only when
-       the plan allows hub rescue, and only when the hub answers a small test request);
-    3. a fresh conversation, on the hub when the plan allows it and otherwise on a worker, that starts from a brief of what
-       the earlier rounds tried and is told to find the root cause first. When the answering machine's window is 32768 tokens
-       or less and the step's files fit in it, this rung asks for the files whole instead, without tools: each round sends the
-       step's text, its files, the project files they import (to read only), what the check printed and what the earlier
-       rounds led to, and writes the files of the reply that the step lists. It may take up to six rounds
-       (`FLEET_HARNESS_REWRITE_ROUNDS`), and an answer that held no whole file at all does not end it. It ends early after two rounds in a row whose files were all ones the step does not list, after the first
-       reply that gives a file back exactly as the step already holds it, and after two rounds in a row
-       that left the check failing with the same failure. The run log then says why in a `rewrite-ended-early` event, and the park
-       text repeats it. The request starts the answer for the model (`FILE: `), so it goes on with the files instead
-       of an explanation, and after three rounds that rewrote only one of the step's files without getting closer it is told
-       to look at the others. `FLEET_HARNESS_ENABLE_FILE_REWRITE=false` keeps the fresh conversation.
+   - A failed check does not restart the model. The runner sends the check's real output back into the **same conversation**,
+     with what changed since the round before (failing names fixed or new, files changed), so the model still has the task and
+     everything it already did. One **round** is: the model works, then the runner runs the approved check. The step climbs a
+     **repair ladder**, three rounds on each rung (`FLEET_PLAN_ROUNDS_PER_RUNG`), where a round that leaves fewer failing
+     names than any round before it is progress and is not counted against the rung (a worker that goes from fourteen failing to
+     nine to four is not moved up for having used three rounds; one that stands still is):
+     1. the machine the step was given, at its own tier;
+     2. the hub model, continuing the same conversation, while file tools and checks stay on the selected worker (only when
+        the plan allows hub rescue, the Hub mode is Aggressive, and the hub answers a small test request);
+     3. a fresh conversation, on the hub when the plan allows it and otherwise on a worker, that starts from a brief of what
+        the earlier rounds tried and is told to find the root cause first. When the answering machine's window is 32768 tokens
+        or less and the step's files fit in it, this rung asks for the files whole instead, without tools: each round sends the
+        step's text, its files, the project files they import (to read only), what the check printed and what the earlier
+        rounds led to, and writes the files of the reply that the step lists. It may take up to six rounds
+        (`FLEET_HARNESS_REWRITE_ROUNDS`), and an answer that held no whole file at all does not end it. It ends early after two rounds in a row whose files were all ones the step does not list, after the first
+        reply that gives a file back exactly as the step already holds it, and after two rounds in a row
+        that left the check failing with the same failure. The run log then says why in a `rewrite-ended-early` event, and the park
+        text repeats it. The request starts the answer for the model (`FILE: `), so it goes on with the files instead
+        of an explanation, and after three rounds that rewrote only one of the step's files without getting closer it is told
+        to look at the others. `FLEET_HARNESS_ENABLE_FILE_REWRITE=false` keeps the fresh conversation.
 
-    **Known-failure hints.** When the check's output matches a well-known failure, a short hint in plain words is added to the repair
-    message and to the rewrite request. The hints cover: a test that connects to `0.0.0.0` (address not available), a port that is
-    already in use, a request sent before the server listens, a wrong import path or module not found, mixed ES module and CommonJS
-    styles, a test that never finishes, and a test written in a style the project's runner does not have (`expect`, `jest` or `vi`
-    in a `node:test` project, or `describe` and `it` used without an import). The last hint says to use `node:test` and
-    `node:assert/strict` and not to install another framework. A message carries at most two hints, and each hint is given at most twice per step.
+     **Known-failure hints.** When the check's output matches a well-known failure, a short hint in plain words is added to the repair
+     message and to the rewrite request. The hints cover: a test that connects to `0.0.0.0` (address not available), a port that is
+     already in use, a request sent before the server listens, a wrong import path or module not found, mixed ES module and CommonJS
+     styles, a test that never finishes, and a test written in a style the project's runner does not have (`expect`, `jest` or `vi`
+     in a `node:test` project, or `describe` and `it` used without an import). The last hint says to use `node:test` and
+     `node:assert/strict` and not to install another framework. A message carries at most two hints, and each hint is given at most twice per step.
 
-    Inside a round, the step's check also runs after each file edit a worker model makes (`FLEET_PLAN_EDIT_CHECK`, on by default). The model is told the result in one line after each edit. An edit that makes a project that loaded stop loading is undone at once: the file is exactly as it was, and the reply says what the problem was. After three edits in a row that do not improve the result (`FLEET_PLAN_EDIT_CHECK_PATIENCE`), the files go back to the best state so far and the model must read them again before it edits them. The check that runs here is the step's own check, on the same worker. It is not used for tests steps (their tests may fail while they are written), for steps with no check, or on the hub. A check that cannot finish within `FLEET_PLAN_EDIT_CHECK_SECONDS`, or that does not run at all, switches the check off for the rest of the round; the edits made stay as they are, and the attempt's event says so. At the end of each round the best state is put back before the files are synced to the hub if the last state is worse.
+     Inside a round, the step's check also runs after each file edit a worker model makes (`FLEET_PLAN_EDIT_CHECK`, on by default). The model is told the result in one line after each edit. An edit that makes a project that loaded stop loading is undone at once: the file is exactly as it was, and the reply says what the problem was. After three edits in a row that do not improve the result (`FLEET_PLAN_EDIT_CHECK_PATIENCE`), the files go back to the best state so far and the model must read them again before it edits them. The check that runs here is the step's own check, on the same worker. It is not used for tests steps (their tests may fail while they are written), for steps with no check, or on the hub. A check that cannot finish within `FLEET_PLAN_EDIT_CHECK_SECONDS`, or that does not run at all, switches the check off for the rest of the round; the edits made stay as they are, and the attempt's event says so. At the end of each round the best state is put back before the files are synced to the hub if the last state is worse.
 
-    `FLEET_PLAN_FAIL_FIRST` is off by default. In `warn` or `enforce`, a passing step check is also run in a disposable copy of the worker's project, where each changed non-test file is put back to its content at the step's first attempt and the test files are left as they are. This checks whether the command failed before the implementation. `warn` records the result; `enforce` sends tests that pass on the old code back for repair. Missing snapshots and environment failures are recorded as unavailable and do not block acceptance.
+     `FLEET_PLAN_FAIL_FIRST` is off by default. In `warn` or `enforce`, a passing step check is also run in a disposable copy of the worker's project, where each changed non-test file is put back to its content at the step's first attempt and the test files are left as they are. This checks whether the command failed before the implementation. `warn` records the result; `enforce` sends tests that pass on the old code back for repair. Missing snapshots and environment failures are recorded as unavailable and do not block acceptance.
 
-    When a worker's call times out and hub rescue is allowed, the step is handed to the hub at once; a worker-only plan
-    keeps its worker.
+     When a worker's call times out and hub rescue is allowed, the step is handed to the hub at once; a worker-only plan
+     keeps its worker.
 
-    A round that changed nothing (no edit, and no file changed), or that leaves the same failures with no file changed, does
-    not wait for its three rounds: the step climbs at once, except on the last rung, which has nowhere to climb to: there such a
-    round is spent like any other, and the step is parked when the rung's rounds are used up. Every climb is a **rung changed** line in the run log with its
-    reason. A round that leaves the step worse than its best round so far (more failing names, or code that stopped
-    building) is **undone**: a failed run in which no test ran, such as a test suite that threw while it was being set up,
-    counts as code that does not build and has no failing names to count. The runner puts the project's changed and new files
-    back as they were after the best round before the next round, tells the model what it broke, and logs **round rolled back**. Lock files and build caches that a
-    round only rewrote as a side effect do not count as progress. When the last rung has had its rounds, or the working time
-    is used, the plan stops as **Blocked** with the project left at the best state it reached. (The best state is kept in
-    memory: a backend restart forgets it, and the step goes on from the files as they are.) The runner executes the last step's approved
-    whole-project validation on the worker after edits are synced, records the source snapshot ID and bounded command output,
-    and gives failures the same repair rounds. The requested task tier stays fixed. If worker staging has a connection
-    failure before model tools or edits run, Fleet can move to another ready worker at the same tier; it waits for the original
-    worker when no alternative is ready. Workspace conflicts, security/configuration failures and sync failures stop for review.
+     A round that changed nothing (no edit, and no file changed), or that leaves the same failures with no file changed, does
+     not wait for its three rounds: the step climbs at once, except on the last rung, which has nowhere to climb to: there such a
+     round is spent like any other, and the step is parked when the rung's rounds are used up. Every climb is a **rung changed** line in the run log with its
+     reason. A round that leaves the step worse than its best round so far (more failing names, or code that stopped
+     building) is **undone**: a failed run in which no test ran, such as a test suite that threw while it was being set up,
+     counts as code that does not build and has no failing names to count. The runner puts the project's changed and new files
+     back as they were after the best round before the next round, tells the model what it broke, and logs **round rolled back**. Lock files and build caches that a
+     round only rewrote as a side effect do not count as progress. When the last rung has had its rounds, or the working time
+     is used, the plan stops as **Blocked** with the project left at the best state it reached. (The best state is kept in
+     memory: a backend restart forgets it, and the step goes on from the files as they are.) The runner executes the last step's approved
+     whole-project validation on the worker after edits are synced, records the source snapshot ID and bounded command output,
+     and gives failures the same repair rounds. The requested task tier stays fixed. If worker staging has a connection
+     failure before model tools or edits run, Fleet can move to another ready worker at the same tier; it waits for the original
+     worker when no alternative is ready. Workspace conflicts, security/configuration failures and sync failures stop for review.
      A permitted hub-model rescue does not move files or checks to the hub. In **Live**, select a waiting or failed step to
-    pin a configured text machine for its next attempt; that user choice takes precedence over automatic rerouting.
-    A running step or one waiting for an earlier dependency cannot be moved. Clear the selection to restore automatic
-    tier routing.
-  - Checks run on the selected worker. Provision coding workers with their required runtimes before approval (Windows
-    setup supports `Setup-Worker.ps1 -AllowFrom <hub-private-ip> -InstallToolchains`; other platforms use the operator's
-    trusted package manager).
-    If a check reports a missing runtime or incompatible .NET SDK, Fleet may start a fresh conversation on another ready
-    worker at the same tier while attempts remain; if no candidate can run the check, it stops and identifies
-    the worker so its toolchain can be installed. Plan proposal checks the syntax and declared paths but
-    does not assume a worker has the hub's toolchain.
-  - A plan has an eight-hour default run deadline and a cross-process lease prevents two backend instances from running
-    it at once. Infrastructure waits, attempt counts and a step's place on the repair ladder survive backend restarts; the
-    open conversation does not, so a step resumes in a new conversation that starts from a brief of the rounds before. A
-    restart-safe step may resume after a restart if its workspace was synced; an interrupted unsynced workspace is always
-    preserved and blocked for review.
+     pin a configured text machine for its next attempt; that user choice takes precedence over automatic rerouting.
+     A running step or one waiting for an earlier dependency cannot be moved. Clear the selection to restore automatic
+     tier routing.
+   - Checks run on the selected worker. Provision coding workers with their required runtimes before approval (Windows
+     setup supports `Setup-Worker.ps1 -AllowFrom <hub-private-ip> -InstallToolchains`; other platforms use the operator's
+     trusted package manager).
+     If a check reports a missing runtime or incompatible .NET SDK, Fleet may start a fresh conversation on another ready
+     worker at the same tier while attempts remain; if no candidate can run the check, it stops and identifies
+     the worker so its toolchain can be installed. Plan proposal checks the syntax and declared paths but
+     does not assume a worker has the hub's toolchain.
+   - A plan has an eight-hour default run deadline and a cross-process lease prevents two backend instances from running
+     it at once. Infrastructure waits, attempt counts and a step's place on the repair ladder survive backend restarts; the
+     open conversation does not, so a step resumes in a new conversation that starts from a brief of the rounds before.
+     What happens to the step that was running is described under [Leaving it overnight](#leaving-it-overnight).
    - **A stuck step is parked, not the end of the plan.** A plan is a graph, not a queue. Each step may say which earlier
      steps it needs (`dependsOn`); by default each step needs the one before it (a parallel group's steps need what came
      before the group), and the last step, the final validation, always needs every other step. When a step cannot be
@@ -229,6 +230,12 @@ session that carried a plan open it. In VS Code, **Watch it live** appears as so
 proposed plan, under `@fleet /status` and after approving; the command **Agent Fleet: Watch the running plan live**
 opens it too. It opens in VS Code's Simple Browser (`agentFleet.webUrl` sets the web UI's address when it is not on the
 backend's machine at port 3000).
+
+![The live plan view while a plan runs: the step pipeline with passed steps and the current one, the machines panel showing which machine is busy, the plan goal and the event journal](images/plan-running.png)
+
+*A plan at step 7 of 8. The pipeline at the top shows the passed steps, some with the repair rung and round they
+needed (`rung 1 · round 2`); on the right, worker-1 is busy with step 7; the log at the bottom shows its latest model
+and tool calls.*
 
 - **Planning.** While the strongest machine works out a plan, the page shows it at the centre of a map: every file,
   folder and search it goes through lands around it, the latest one lit, with what it last said underneath and how
@@ -311,9 +318,10 @@ on, the cases its test must cover.
 
 - `Working directory` is optional (the file's folder otherwise); so are `Goal`, `Decisions` (or `Assumptions`) and
   `Risks`.
-- `Tier` is heavy, standard or light. Steps that share a `Parallel group` run at the same time on different machines:
-  give them different tiers and separate files. A light-tier step that names more than 2 files is raised to standard
-  when the plan is saved.
+- `Tier` is heavy, standard or light. A light-tier step that names more than 2 files is raised to standard when the plan
+  is saved.
+- `Parallel group` (optional) marks steps that do not depend on each other. With worker workspaces they still run one
+  after another, because each step's changes sync back to the hub before the next one stages the project.
 - `Retries` (optional, 0 to 5) is how many times the fleet retries a parked step automatically before it waits for
   you; the plan's default applies if not set.
 - `Rescue` (optional, `worker-only` or `allow-hub-rescue`) overrides whether the hub model may take over if the
@@ -338,11 +346,14 @@ chat, the fleet notices (the same number of steps) and takes the steps from the 
 What keeps a plan going when something happens in the night:
 
 - **The backend restarts** (a crash, a Windows update, a reboot): the plan, every step's status and the whole record of
-  the conversation are on disk, and finished steps are not redone. What happens to the step that was running depends on
-  where it ran. A step marked restart-safe that ran on the hub carries on by itself. A step that was running in a worker
-  workspace, or that is not marked restart-safe, stops the plan for review: its files on the worker are kept untouched and
-  you approve the plan to go on (even a crash seconds into a worker step, before the model changed anything, stops the plan). Plan files are flushed to disk before they replace the old one, so a power cut
-  cannot leave a half-written plan. Run as a Windows service (`Install-Autostart.ps1 -Mode Service`), the backend is
+  the conversation are on disk, and finished steps are not redone. For a step that was running on a worker, the fleet
+  first compares the worker's copy with the files it staged there. If the worker holds changes that conflict with the
+  hub's copy, or that touch files the step does not name, the plan stops for review and nothing is overwritten. If the
+  worker holds changes that do not conflict, the fleet keeps them, runs the step's check on them as one round, and goes
+  on from the result. If nothing changed, the step runs again when it is marked restart-safe or had not yet made a
+  changing tool call; otherwise the plan stops for review. Any other step that is not marked restart-safe also stops the
+  plan for review; you approve the plan to go on. Plan files are flushed to disk before they replace the old one, so a
+  power cut cannot leave a half-written plan. Run as a Windows service (`Install-Autostart.ps1 -Mode Service`), the backend is
   started again within seconds if it stops unexpectedly, and at boot; the scheduled tasks start it again within five
   minutes if it is not running (in one test, four minutes after the process was killed). The web UI service starts a
   little after boot and is started again if it stops, because it runs from the source folder, which may be on a disk
@@ -364,6 +375,15 @@ What keeps a plan going when something happens in the night:
 A plan that runs while you sleep meets errors. Fleet sorts them into four kinds and deals with each in its own way. All of
 it stays inside the plan's run deadline (eight hours by default), and everything it does shows in the run log and the
 report.
+
+The picture below follows one step through a worker round, the checks and the repair ladder. An interactive version
+is in [diagrams/step-repair-flow.html](diagrams/step-repair-flow.html) (download it and open it in a browser).
+
+![Diagram of how one plan step is run, checked and repaired: worker round, step check, final check, then the repair ladder, test ruling and parking for a human when checks fail](images/step-repair-flow.png)
+
+*Read it from the top: the step's prompt goes to a worker round, then the step check and the whole-project final check.
+A failed check drops into the repair ladder (row 04); the bottom row shows the test ruling, the automatic retries and,
+last, the parked step.*
 
 | What went wrong | What Fleet does by itself | What stops it |
 |---|---|---|
@@ -645,12 +665,13 @@ confident wrong answer. The strongest machine plans; ordinary steps start on the
 retries keep that task tier. From Live, choose another ready machine for an awaiting, ready, or failed step; running and
 dependency-waiting steps cannot be moved. Planning on a large model can take a few minutes, especially if the model does
 not fit in graphics memory. A worker model that describes what it would do ("I'll read the file...") instead of calling its tools
-is a sign it is too small for tool use: give that machine a model that handles tools well, such as `ornith:9b`.
+is a sign it is too small for tool use: give that machine a model that handles tool calls well (see
+[Choosing models](adding-machines.md#choosing-models)).
 
 ## Limits
 
 - One plan runs at a time. Approving another queues it.
-- Steps run sequentially by default. An approved consecutive group may run together only when the runner confirms
-  disjoint project-local paths and distinct ready tiers. Checks and retries run sequentially.
-- Plan mode covers work the assistant does through its tools on the hub. It does not review changes made by other means.
+- Steps run one at a time, including the steps of a parallel group, because each step's changes sync back before the next
+  one starts.
+- Plan mode covers work the assistant does through its tools. It does not review changes made by other means.
 - There is no approval per step once a plan is approved. Approval is the gate, so read the plan.

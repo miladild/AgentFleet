@@ -22,10 +22,16 @@ This page lists what it has, how to switch tools off, and how to add more.
 | `web_search` | Searches the web (DuckDuckGo, no key needed). |
 | `web_fetch` | Fetches a page and returns its readable text. |
 | `http_request` | Calls an HTTP API with any method, headers and body, and returns the status and the raw body (JSON pretty-printed). For trying a local server you are building or any REST API. |
+| `validate_diagram` | Checks Mermaid diagram source with the real Mermaid parser and returns the corrected source. |
+| `record_decision` | Pins a decision or constraint so every later agent receives it. Offered in plan mode, to plan steps, and when you ask it to remember something. See [context.md](context.md#pinning-a-decision). |
+| `search_context` | Searches this conversation's durable record for a word. See [context.md](context.md). |
 | `propose_plan`, `get_plan` | Plan mode only. See [planning.md](planning.md). |
 | `report_blocker`, `propose_check` | Offered only to the plan runner, never in chat: `report_blocker` lets a step's model say that the check cannot pass or that the machine is what stops the work (a hint the runner verifies against the check's own output), and `propose_check` is how the auditor of a broken check proposes a replacement. See [planning.md](planning.md). |
+| `dispute_test` | Offered only to a plan step while tests are frozen: says that a frozen test is wrong. See [planning.md](planning.md#disputing-a-frozen-test). |
 
-All file and command tools work on **the hub machine's own disk**, as the account the backend runs as. Give full paths.
+In chat, all file and command tools work on **the hub machine's own disk**, as the account the backend runs as. Give
+full paths. During an approved plan step they work in the step's copy of the project on the selected worker instead
+(see [planning.md](planning.md)).
 
 Small local models do better with small precise tools than big blunt ones, which is why there are separate search, read
 and edit tools instead of one "do anything with files" tool.

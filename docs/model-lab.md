@@ -8,7 +8,7 @@ Speed and fit are not coding skill. Fit means how much of a model sits in the gr
 
 - **Size**: one context size, such as 12K, which means 12,288 tokens.
 - **Graphics memory**: the memory on a graphics card. **Ollama** is the program that runs the models on each machine. It keeps a model in graphics memory when it can. A model that does not fit there runs partly on the processor, which is slower.
-- **Hub**: the machine that runs the fleet's **backend**, the server program that the web page talks to. The hub also holds the fallback node: when a worker cannot get a step to pass, the hub's model can take it over. **Workers** are the other machines.
+- **Hub**: the machine that runs the fleet's **backend**, the server program that the web page talks to. The hub is usually also the fallback node, and in Aggressive hub mode its model can take over a step that a worker cannot get to pass. **Workers** are the other machines.
 - **Plan** and **step**: a plan is a list of steps the fleet works through. You **approve** a plan before it runs. A step the fleet cannot finish is **parked**: it stops and waits for you.
 - **Vision machine**: a machine whose model reads images. It is never the fallback.
 - **OpenAI-compatible API**: a machine served by a program other than Ollama, such as LM Studio. It chooses its own size, so the lab does not measure it.

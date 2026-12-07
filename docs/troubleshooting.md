@@ -238,14 +238,14 @@ this.
 
 ## The tray icon is missing
 
-Before running the Windows integration check, add an antivirus exclusion for its fixed fixture folder
-`C:\fleet-test-tray`. The check prints "Antivirus exclusion needed for this folder before running", refuses to reuse
-an existing folder, and removes its fixture folder when finished. It does not change antivirus settings.
-
 On Windows, check the up-arrow beside the clock. A new notification-area icon may be hidden there; drag it onto the bar.
 When the fleet is closed, a tray launch at logon exits silently. Use the **Agent Fleet** Start Menu shortcut to start it
 again. If the shortcut is missing, run `scripts\Install-FleetTray.ps1` from a lasting scripts folder; `-DryRun` previews
 what it would add. The tray and shortcut are Windows-only.
+
+For contributors: before running the tray's Windows integration check, add an antivirus exclusion for its fixed fixture
+folder `C:\fleet-test-tray`. The check prints "Antivirus exclusion needed for this folder before running", refuses to
+reuse an existing folder, and removes its fixture folder when finished. It does not change antivirus settings.
 
 ## Close did not stop everything
 

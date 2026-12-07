@@ -5,6 +5,11 @@ answers with local models served by [Ollama](https://ollama.com). Nothing is sen
 
 ![.NET 10](https://img.shields.io/badge/.NET-10-512BD4) ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
+![The live plan view: a finished eight-step plan with every step passed, the machines panel, the plan goal and the event journal](docs/images/plan-finished.png)
+
+*A finished plan in the live view: the eight steps across the top all passed their checks, the machines are idle on the
+right, and the journal at the bottom ends with "plan done".*
+
 ## Why
 
 - **Your code and models stay on your own hardware.** No cloud account, no API key, no per-token bill.
@@ -20,7 +25,8 @@ answers with local models served by [Ollama](https://ollama.com). Nothing is sen
 - **Plan mode.** The strongest model reads your code with read-only tools and proposes a plan of small steps, each with
   a check command. After you approve, the backend runs the steps in the background.
 - **Checked and repaired steps.** Each step runs on a worker in a staged copy of the project. Fleet runs the step's
-  check. A failure goes back to the model, and the step climbs a repair ladder before it is parked for you.
+  check. A failure goes back to the model, and the step climbs a **repair ladder** (more rounds, then a stronger model,
+  then a fresh start) before it is **parked**: set aside, with its reason, until you look at it.
 - **Real tools.** Read, search and edit files, run commands and git, call HTTP APIs, run code in a throwaway Docker
   container, search the web. Add your own commands or [MCP](https://modelcontextprotocol.io) servers without code.
 - **Two front ends.** A web UI and a VS Code extension (`@fleet`, or Fleet Router in the model picker). Both use the
@@ -46,8 +52,9 @@ flowchart LR
   API --> W3["Worker: vision model"]
 ```
 
-In plan mode, each step follows this path. A round that leaves fewer failing tests than before does not use up a rung
-of the repair ladder, so a step that is improving keeps going:
+In plan mode, each step follows this path. Each rung of the repair ladder allows a few rounds; a round that leaves fewer
+failing tests than before does not use one up, so a step that is improving keeps going. When the failing test may be
+the mistake rather than the code, a second model gives a **test ruling**: test wrong or code wrong.
 
 ```mermaid
 flowchart TD
@@ -55,7 +62,7 @@ flowchart TD
   W --> C{"Check passes?"}
   C -->|yes| D["Done"]
   C -->|no| L1["More rounds on the step's machine"]
-  L1 --> L2["Hub model, same conversation"]
+  L1 --> L2["Hub model, same conversation (Aggressive hub mode)"]
   L2 --> L3["Fresh conversation, or whole-file rewrite"]
   L3 --> P["Parked for a human"]
   L1 -.->|"test may be wrong"| T["Test ruling"]
@@ -63,20 +70,25 @@ flowchart TD
   L1 -.->|"fewer failures each round"| W
 ```
 
-The full interactive diagram, with every branch, is in
-[docs/diagrams/step-repair-flow.html](docs/diagrams/step-repair-flow.html). Details: [Plan mode](docs/planning.md) and
+![Diagram of how one plan step is run, checked and repaired: worker round, step check, final check, then the repair ladder, test ruling and parking for a human when checks fail](docs/images/step-repair-flow.png)
+
+*The same path with every check: follow the green arrows for a step that passes its own check and then the
+whole-project final check, and the dashed arrows for what happens when a check fails.*
+
+The full interactive diagram is in [docs/diagrams/step-repair-flow.html](docs/diagrams/step-repair-flow.html) (download
+the file and open it in a browser; GitHub shows only its source). Details: [Plan mode](docs/planning.md) and
 [Architecture](docs/architecture.md).
 
 ## Requirements
 
-- Windows 10 or 11, Linux, or macOS for the hub. `Setup-Hub.ps1` can install Windows prerequisites; on Linux and macOS,
-  install the .NET 10 SDK, Node.js 20+ with npm, and Ollama first, then use `scripts/setup-hub.sh`.
-- Any number of other machines running Windows or Linux with [Ollama](https://ollama.com/download).
+- The hub: Windows 10 or 11, Linux, or macOS, with [Node.js 20+](https://nodejs.org) and
+  [Ollama](https://ollama.com/download). Running from source also needs the
+  [.NET 10 SDK](https://dotnet.microsoft.com/download) and npm; a [download](#download) does not. On Windows,
+  `Setup-Hub.ps1` offers to install them; on Linux and macOS, install them before running `scripts/setup-hub.sh`.
 - On the hub, a graphics card with 8 GB of memory or more is best. Without one, 16 GB of RAM runs the smaller models,
   more slowly.
-- The hub needs [Node.js 20+](https://nodejs.org) and [Ollama](https://ollama.com/download). Running from source also
-  needs the [.NET 10 SDK](https://dotnet.microsoft.com/download) and npm; a [download](#download) does not. On Windows,
-  `Setup-Hub.ps1` offers winget installs; on Linux and macOS, install them before running `setup-hub.sh`.
+- Workers (optional): any number of other machines running Windows or Linux with
+  [Ollama](https://ollama.com/download).
 
 ## Download
 
@@ -145,26 +157,27 @@ Details, including which model suits which machine: [docs/adding-machines.md](do
 
 ## Security
 
-Fleet is for a network you trust and is LAN-only by design. It has **no login**. Requests that carry a browser `Origin`
-are checked against the allowed hosts. By default chat asks before it runs a shell, Git or HTTP call (the level is chosen in Config,
-Tools tab). Anything that can reach the backend can make it read your files and run commands with your account's permissions.
-It is designed for a network you trust, bound to your own machine by default, and it must never be reachable from the
-internet. Plan mode is the safety valve: it makes the assistant look and propose before it acts, and chat approvals ask
-before a chat tool call runs a command or sends a request, or changes anything at the `all` level. [docs/security.md](docs/security.md) explains the exact exposure and how to keep it small.
+Fleet is LAN-only by design and has **no login**. By default it listens only on your own machine, and it must never be
+reachable from the internet. Anything that can reach the backend can make it read your files and run commands with
+your account's permissions. Requests that carry a browser `Origin` are checked against the allowed hosts.
+
+By default chat asks before it runs a shell, Git or HTTP call; at the `all` level it asks before any tool that can change
+something (Config, Tools tab). Plan mode makes the assistant look and propose before it acts.
+[docs/security.md](docs/security.md) explains the exact exposure and how to keep it small.
 
 ## Documentation
 
 | | |
 |---|---|
-| [Documentation index](docs/README.md) | All of the guides below, in reading order |
+| [Documentation index](docs/README.md) | All of the guides below, in reading order, and the words they use |
 | [Getting started](docs/getting-started.md) | Install, first run, first questions |
 | [Adding machines](docs/adding-machines.md) | Workers, models, tiers, vision, firewalls |
-| [Plan mode](docs/planning.md) | Plan first, approve, run overnight, read the result |
-| [Durable context](docs/context.md) | What the fleet remembers across machines, front ends and restarts, and how to pin a decision |
+| [Security](docs/security.md) | What is exposed, and how to keep it small |
 | [Tools and MCP](docs/tools-and-mcp.md) | What the assistant can do, adding your own tools |
 | [Configuration](docs/configuration.md) | Every setting in `fleet.config.json` and the environment |
+| [Plan mode](docs/planning.md) | Plan first, approve, run overnight, read the result |
+| [Durable context](docs/context.md) | What the fleet remembers across machines, front ends and restarts, and how to pin a decision |
 | [Model lab](docs/model-lab.md) | Which context size fits each machine, weekly checks, benchmark counts and candidate models |
-| [Security](docs/security.md) | What is exposed, and how to keep it small |
 | [Troubleshooting](docs/troubleshooting.md) | A machine turns red, the model is slow, and other common problems |
 | [Architecture](docs/architecture.md) | How it works, for people changing the code |
 | [Step repair flow](docs/diagrams/step-repair-flow.html) | Interactive diagram of one plan step |

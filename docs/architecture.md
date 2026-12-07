@@ -198,7 +198,7 @@ A diagram of how one step is run, checked and repaired (repair ladder, test ruli
 [diagrams/step-repair-flow.html](diagrams/step-repair-flow.html); open it in a browser. [planning.md](planning.md) describes
 the same behaviour for users.
 
-- **Files.** `PlanModels.cs`, `FleetPlanStore.cs` (a plan is `plans/<id>.json` plus a `.md`), `PlanTools.cs` (`propose_plan`,
+- **Files.** `PlanRecord.cs` and `PlanStep.cs` (in `Planning/Domain/`), `FleetPlanStore.cs` (a plan is `plans/<id>.json` plus a `.md`), `PlanTools.cs` (`propose_plan`,
   `get_plan`), `PlanGate.cs`, `PlanRunner.cs`, `DiagramValidator.cs`.
 - **Phase is derived, not stored.** `PlanGate.Evaluate` finds a `[plan:<id>]` marker (`PlanMarker`) in the conversation (put there by the plan
   tool result or the approval message) and combines it with the stored plan status: `Planning`,
@@ -214,17 +214,21 @@ without server-side conversation state.
   the run ends partial (`EndWithStoppedSteps`, events `plan-needs-attention` and `plan-blocked`) when nothing can run.
   The run deadline and a restart that is unsafe to repeat still end the whole run. `IPlanNotifier` (`PlanNotices.cs`)
   gets one notice per transition; `WebhookPlanNotifier` posts it to the optional private-network `notifyUrl`. Steps are
-  run one at a time by default. Consecutive steps explicitly marked in the same `parallelGroup` can have their first model
-  attempts run together only when their project-local file paths are disjoint and their distinct tiers have ready nodes.
-  Checks run after all group edits finish; retries run sequentially. Each attempt includes bounded text context from the
-  step's named project-local files; the prompt labels their contents as untrusted data. State lives in the plan file, so
-  a restart resumes only when the current step is marked safe to replay; otherwise the runner blocks for review. Unsynced
-  worker workspaces always block and are preserved. Requests from the runner carry `fleet.runner.tier` in
+  run one at a time. `ParallelGroupRunner` can run the first model attempts of consecutive steps in one `parallelGroup`
+  together only when their project-local file paths are disjoint and their distinct tiers have ready nodes, and never
+  when worker workspaces are configured (each step syncs back before the next one stages), so in a normal plan run groups
+  run in order. Each attempt includes bounded text context from the
+  step's named project-local files; the prompt labels their contents as untrusted data. State lives in the plan file.
+  After a restart, `InterruptedStepRecovery` compares an interrupted worker step's files with the baseline staged before
+  the stop: a conflict blocks and preserves the workspace, non-conflicting edits are checked as a round, and an unchanged
+  workspace is requeued when the step is safe to replay or made no changing call. Any other interrupted step that is not
+  marked safe to replay blocks for review. Requests from the runner carry `fleet.runner.tier` in
   `ChatOptions.AdditionalProperties` and pass through a separate execution-time tool policy. Conservative mode routes by
   the requested tier; Aggressive mode sends unpinned model calls to the hub while all file tools and checks use a configured
   worker workspace. An explicitly pinned worker normally handles its own model call. When a step's check fails, its output
   goes back into the same model conversation (`IStepSession`, a round) and the step climbs a repair ladder in `Planning/Repair/RepairLadder.cs` (its rung and round bookkeeping in the `RepairLadder.*.cs` partials):
-  more rounds on its machine, then the same conversation on the hub model if the saved plan recovery scope allows it, then a
+  more rounds on its machine, then the same conversation on the hub model if the saved plan recovery scope allows it and
+  the hub mode is Aggressive (`PlanRunnerServices`), then a
   fresh conversation with a brief of what was tried (on a small or medium window, with files that fit, rounds that ask for the
   files whole without tools instead: `FileRewrite.cs`, `StepRunner.Rewrite.cs`; that rung ends early after two rounds in a row that offered only files the step does not list, the first reply that gives a file back unchanged, or two rounds in a row with the same failure, but not for a reply with no file at all). Plan step workers get a short prompt of their own (`StepWorkerInstructions.cs`), not the chat prompt. A round that changed nothing, or repeated the same failures with no file
   changed, climbs at once; a round that leaves the step worse than its best round is undone from an in-memory checkpoint of

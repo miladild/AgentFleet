@@ -52,7 +52,7 @@ On the worker, in an elevated PowerShell (Run as administrator), from a clone of
 folder copied over:
 
 ```powershell
-  .\scripts\Setup-Worker.ps1 -AllowFrom 192.0.2.10
+.\scripts\Setup-Worker.ps1 -AllowFrom 192.0.2.10
 ```
 
 Replace the reserved documentation address `192.0.2.10` before running; it is not accepted as a real worker address. This value is required: the script rejects subnet ranges,
@@ -94,7 +94,7 @@ scripts do.
 On the hub:
 
 ```powershell
-  .\scripts\Add-FleetNode.ps1 -Name worker1 -Address 192.0.2.11 -Model qwen2.5-coder:7b -Tier standard -Pull
+.\scripts\Add-FleetNode.ps1 -Name worker1 -Address 192.0.2.11 -Model qwen2.5-coder:7b -Tier standard -Pull
 ```
 
 - `-Address` can be the plain address; `:11434` and `/v1` are added for you.
@@ -142,6 +142,19 @@ the **Setup** tab lists anything still missing on any machine.
 ```
 
 The left panel of the web UI shows a green or red dot per machine. The hub checks every machine every 10 seconds.
+
+![The chat page, whose Nodes list on the left shows each machine with its model and a status dot](images/chat.png)
+
+*Under **Nodes**, each machine has its model on the right and a dot on the left: green is ready, amber is reachable
+but not answering, red is unreachable, and grey is turned off (here the vision machine).*
+
+## Let plans run on a worker
+
+Chat only needs Ollama on a worker. Plan steps also need a **worker workspace**: an SSH login to a dedicated, limited
+account on the worker, and a folder there where each step gets its own copy of the project. Create the account and
+folder with `scripts/Setup-WorkerWorkspace.ps1` (Windows) or `scripts/setup-worker-workspace.sh` (Linux), then enter the
+SSH details in **Config > Machines**. [configuration.md](configuration.md#worker-workspace) lists the fields, and
+[security.md](security.md#worker-plan-workspaces) says what the account can and cannot reach.
 
 ### Check what the agent account can run
 

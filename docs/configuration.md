@@ -80,7 +80,7 @@ fallback, found 2."
 
 At least one text node (not vision) is required.
 
-These are prompt styles configured per machine, not skills installed on worker computers. The selected style follows a
+`caveman` and `ponytail` are prompt styles configured per machine, not skills installed on worker computers. The selected style follows a
 request through fallback; set the same levels on machines that may hand work to each other when you want consistent
 responses.
 
@@ -225,6 +225,7 @@ Tools made from a command, usually from **Config > Tools > Your own tools**. See
 | `timeoutSeconds` | 1 to 600, default 120 |
 | `readOnly` | It changes nothing, so it stays available while a plan waits for approval |
 | `enabled` | Offered to the model |
+
 ### `sandbox`
 
 Where `run_sandboxed_code` runs its container. See [tools-and-mcp.md](tools-and-mcp.md#the-sandbox).
@@ -454,7 +455,7 @@ The backend answers these on port 8000. They are what the web UI and the VS Code
 | `GET /api/approvals` | Chat tool calls waiting for an answer (see [`chatApprovals`](#chatapprovals)): each one's id, chat, tool, arguments, the times, and `secondsLeft` |
 | `POST /api/approvals/{id}/approve`, `/reject` | Answer one waiting call. `200` with `{"decided": true}`, or `404` when the call is unknown or was already answered or timed out |
 | `GET`, `PUT`, `DELETE /api/sessions[/{id}]` | Saved conversations (the visible chats of the durable record) |
-| `GET /api/contexts[/{id}[/events|deliveries|artifacts|export]]`, `POST .../decisions|compact` | The durable record. See [context.md](context.md) |
+| `GET /api/contexts`, `/api/contexts/{id}` and its `/events`, `/deliveries`, `/artifacts` and `/export`; `POST .../decisions`, `.../compact` | The durable record. See [context.md](context.md) |
 | `GET /api/contexts/storage?olderThanDays=`, `POST /api/contexts/cleanup` | The record's size and a preview of a cleanup; deleting chats not used for a number of days |
 | `GET /api/logs/tail?lines=` | End of today's log |
 | `GET /api/setup` | The Setup tab's checklist: this computer's hardware, suggested models and every check with its fix |

@@ -1,19 +1,17 @@
 # Getting started
 
-This gets one Windows machine running the fleet, with one model, and shows you how to use it. Adding more machines is a
-separate step ([adding-machines.md](adding-machines.md)) and can wait.
+This gets one machine running the fleet, with one model, and shows you how to use it. The numbered steps use Windows
+PowerShell; [Linux or macOS](#linux-or-macos) has its own short section. This machine becomes the **hub**: the machine
+that runs the fleet's backend and web UI. Adding more machines (**workers**) is a separate step
+([adding-machines.md](adding-machines.md)) and can wait.
 
 ## What you need
 
-- Windows 10 or 11.
+- Windows 10 or 11 (or Linux or macOS, see below).
 - About 10 GB of free disk space for the tools and one model.
 - A graphics card with 8 GB or more of memory is best. Without one it still works with a smaller model, more slowly.
 - An internet connection for the first setup (packages and the model). After that the fleet works offline, except for
   web search.
-
-On Windows, `Install-FleetToolchains.ps1` installs the fixed .NET, Node.js and Python runtimes machine-wide when needed;
-run it elevated on the hub or a coding worker. For a new Windows worker, `Setup-Worker.ps1 -InstallToolchains` runs it
-as part of setup. Run `Setup-Hub.ps1` normally. The hub setup can install Ollama but does not elevate builds.
 
 ## The quickest way: a download
 
@@ -71,11 +69,12 @@ without elevation. Setup-Hub asks before the Ollama install or model download. I
 1. checks machine-wide .NET, Node/npm and Python runtimes, plus Ollama,
 2. installs the web UI's packages and builds the backend,
 3. creates `agent-fleet\.env.local` and `agent-fleet\fleet.config.json` (this machine is the only node),
-4. downloads a coding model chosen for your graphics memory (`qwen2.5-coder:7b` for an 8 to 24 GB card),
+4. downloads a coding model chosen for your graphics memory (`qwen2.5-coder:7b` for a 6 to 10 GB card,
+   `qwen2.5-coder:14b` from 11 GB, `qwen3-coder:30b` from 22 GB),
 5. offers to install the `@fleet` VS Code extension.
 
-If a runtime is missing, run the elevated installer above, then open a fresh normal PowerShell and repeat this step. If Fleet is already running as a service or scheduled task, restart it to load the updated machine PATH.
-You can pick a
+If a runtime is missing, run the elevated installer above, then open a fresh normal PowerShell and repeat this step. If
+Fleet is already running as a service or scheduled task, restart it to load the updated machine PATH. You can pick a
 different model with `-Model`, for example `.\scripts\Setup-Hub.ps1 -Model qwen2.5-coder:14b`.
 
 ## 2. Start it
@@ -111,11 +110,15 @@ Until the fleet can answer, a box above the chat list says what is missing and o
 
 ### Measuring what fits
 
-In **Config > Machines**, choose **Measure context fit** for a supported machine, then **Measure**. Fleet loads its configured model at up to four context sizes, asks for a short reply at each size, records speed and graphics-memory use, then unloads it. A measurement is refused while a plan is approved or running, and only one measurement can run on a machine at a time. Measuring this computer asks for confirmation because loading the model can slow graphics-heavy work.
-
-The result is a speed estimate, not a measure of coding skill and not a model ranking. **Use <size> and save** changes only that machine's context length. Fleet checks that the settings have not changed since the result was opened, then saves the setting and keeps a timestamped `fleet.config.json.*.bak` backup.
+Later, once things work, **Config > Machines**, **Measure context fit** finds the largest context size a machine can use
+without losing much speed. It measures speed only, not coding skill. [model-lab.md](model-lab.md) explains it.
 
 ## 3. Ask something
+
+![The chat page: the machines with their models and status, recent sessions, the project folder box, and the message box](images/chat.png)
+
+*The chat page with four machines. On the left: the **Project folder** box, recent sessions, and under **Nodes** each
+machine with its model and a status dot (green is ready, grey is turned off). The message box is at the bottom right.*
 
 Try these in order:
 
@@ -141,6 +144,10 @@ Switch **Plan mode** on (top right) and ask for a change:
 
 The assistant explores with read-only tools and proposes a plan as a card. Read it, then press **Approve and run**, or
 tell it what to change. Read [planning.md](planning.md) for what happens next.
+
+Running an approved plan needs at least one worker with a [worker workspace](configuration.md#worker-workspace): the
+steps run there, never in the hub's own folder. On a single machine you can still try planning and read the proposed
+plan; an approved plan then blocks and says why.
 
 ## Pin something the fleet must remember
 
@@ -201,8 +208,6 @@ The Linux path was tested on Ubuntu 24.04 (install, reboot, update, `--at-boot`,
 the same plan but has not been run on a Mac yet.
 
 ## The tray icon and the shortcut
-
-The tray uses a direct hidden PowerShell launch with `-STA`. A second launch opens the existing tray instance.
 
 On Windows, installation adds an **Agent Fleet** shortcut under the **Agent Fleet** Start Menu folder and an icon in
 the notification area near the clock. Windows may hide a new icon under the up-arrow; drag it onto the bar to keep it
