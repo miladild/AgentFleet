@@ -99,15 +99,6 @@ internal sealed partial class StuckStepGuard
             : new StuckDecision(StuckAction.Note, repeats, outcome, note);
     }
 
-    /// <summary>The attempt's streak so far, or null when it has none.</summary>
-    public StuckStreak? Streak(string planId, int stepId, int attempt)
-    {
-        lock (_gate)
-        {
-            return _streaks.TryGetValue(KeyOf(planId, stepId, attempt), out StuckStreak streak) ? streak : null;
-        }
-    }
-
     /// <summary>Forgets the attempt's streak.</summary>
     public void Reset(string planId, int stepId, int attempt)
     {

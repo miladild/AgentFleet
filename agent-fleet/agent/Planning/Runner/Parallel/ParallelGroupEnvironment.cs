@@ -24,7 +24,7 @@ internal static class ParallelGroupEnvironment
             return "the project folder path is invalid";
         }
 
-        var filesUsedByEarlierSteps = new HashSet<string>(PathComparer);
+        var filesUsedByEarlierSteps = new HashSet<string>(PathComparison.Comparer);
         foreach (PlanStep step in steps)
         {
             if (step.Files.Count == 0)
@@ -52,7 +52,7 @@ internal static class ParallelGroupEnvironment
     // The full paths of the files a step names, or the reason one of them cannot be checked for independence.
     private static (HashSet<string> Paths, string? Problem) ResolveStepFiles(PlanStep step, string root)
     {
-        var paths = new HashSet<string>(PathComparer);
+        var paths = new HashSet<string>(PathComparison.Comparer);
         foreach (string requested in step.Files)
         {
             string? path = DeclaredFullPath(requested, root);
@@ -78,9 +78,7 @@ internal static class ParallelGroupEnvironment
         return (paths, null);
     }
 
-    private static StringComparison PathComparison => OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
-    private static StringComparer PathComparer => OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
     private static string? FullPathOrNull(string path)
     {
@@ -110,6 +108,6 @@ internal static class ParallelGroupEnvironment
         string rootPrefix = root.EndsWith(Path.DirectorySeparatorChar) || root.EndsWith(Path.AltDirectorySeparatorChar)
             ? root
             : root + Path.DirectorySeparatorChar;
-        return path.StartsWith(rootPrefix, PathComparison) && !LinkedPaths.HasLinkedPathComponent(root, path);
+        return path.StartsWith(rootPrefix, PathComparison.Comparison) && !LinkedPaths.HasLinkedPathComponent(root, path);
     }
 }

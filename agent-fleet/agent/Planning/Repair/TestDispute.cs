@@ -105,7 +105,7 @@ internal static partial class TestDispute
         var kept = new List<string>(lines.Length);
         foreach (string line in lines)
         {
-            if (SpecFailingHeader().IsMatch(line) || JestFileHeader().IsMatch(line)) continue;
+            if (TestOutputText.SpecFailingHeader().IsMatch(line) || JestFileHeader().IsMatch(line)) continue;
             if (SpecSuiteSummary().Match(line) is { Success: true } summary && suites.Contains(summary.Groups["name"].Value.Trim())) continue;
             kept.Add(line);
         }
@@ -121,7 +121,7 @@ internal static partial class TestDispute
         {
             if (TapNotOk().Match(lines[index]) is not { Success: true } failed) continue;
             string name = failed.Groups["name"].Value.Trim();
-            if (BareTestFile().IsMatch(name) || IsTapSuite(lines, index)) continue;
+            if (TestOutputText.BareTestFile().IsMatch(name) || IsTapSuite(lines, index)) continue;
             yield return name;
         }
     }
@@ -217,9 +217,6 @@ internal static partial class TestDispute
     [GeneratedRegex(@"^▶\s+(?<name>.+?)\s*$")]
     private static partial Regex SpecSuiteHeading();
 
-    [GeneratedRegex(@"^✖ failing tests:\s*$")]
-    internal static partial Regex SpecFailingHeader();
-
     [GeneratedRegex(@"^\s*FAIL\s+\./\S+\s*$")]
     private static partial Regex JestFileHeader();
 
@@ -231,7 +228,4 @@ internal static partial class TestDispute
 
     [GeneratedRegex(@"^\s*ok \d+\b")]
     private static partial Regex TapOk();
-
-    [GeneratedRegex(@"(?i)(?:^|[/\\])\S+\.(?:[cm]?[jt]sx?|py|cs)(?::\d+)?$")]
-    internal static partial Regex BareTestFile();
 }

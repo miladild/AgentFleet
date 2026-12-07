@@ -22,7 +22,6 @@ internal sealed partial class PlanTools
     /// <param name="Refusal">Why nothing was done, when the project is not in a state it can reason about.</param>
     internal sealed record WorkRestore(IReadOnlyList<string> Restored, IReadOnlyList<string> Left, string? Refusal = null);
 
-    private static StringComparer PathComparer => OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
     /// <summary>
     /// The text of a file as one commit holds it, or null when git cannot say (the file is not in that commit, git is missing, or the
@@ -87,7 +86,7 @@ internal sealed partial class PlanTools
     private static async Task<IReadOnlyList<string>> PutBackDiscardedFilesAsync(string workingDirectory, WorkSnapshot snapshot, GitState state,
         string[] unfinished, CancellationToken cancellationToken)
     {
-        var changedNow = new HashSet<string>(state.Changed, PathComparer);
+        var changedNow = new HashSet<string>(state.Changed, PathComparison.Comparer);
         bool committed = !string.Equals(state.Head, snapshot.Head, StringComparison.Ordinal);
 
         var restored = new List<string>();

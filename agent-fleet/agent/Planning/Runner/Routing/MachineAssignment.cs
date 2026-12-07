@@ -51,13 +51,4 @@ internal sealed partial class MachineAssignment
     /// <summary>Formats a delay for the run log: whole minutes from one minute up, otherwise whole seconds.</summary>
     internal static string Duration(TimeSpan delay) =>
         delay.TotalMinutes >= 1 ? $"{delay.TotalMinutes:0} minute{(delay.TotalMinutes >= 1.5 ? "s" : string.Empty)}" : $"{delay.TotalSeconds:0} seconds";
-
-    /// <summary>
-    /// The pause before an infrastructure retry: 30 seconds, doubling (1, 2, 4 and 8 minutes), then 15 minutes at most. About
-    /// 20 percent of jitter either way spreads the retries of several steps.
-    /// </summary>
-    internal static TimeSpan DefaultTransientDelay(int wait) =>
-        TimeSpan.FromTicks(Math.Min(
-            TimeSpan.FromMinutes(15).Ticks,
-            (long)(TimeSpan.FromSeconds(Math.Min(30 * Math.Pow(2, wait), 15 * 60)).Ticks * (0.8 + Random.Shared.NextDouble() * 0.4))));
 }

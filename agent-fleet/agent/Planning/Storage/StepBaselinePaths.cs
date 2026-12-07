@@ -8,7 +8,6 @@ namespace AgentFleet;
 internal static class StepBaselinePaths
 {
     /// <summary>The comparer for paths on this system: case-insensitive on Windows, exact elsewhere.</summary>
-    internal static StringComparer PathComparer => OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
     /// <summary>The project folder as a full path without a trailing separator, or null when it is empty or not a valid path.</summary>
     internal static string? FullRoot(string projectRoot)

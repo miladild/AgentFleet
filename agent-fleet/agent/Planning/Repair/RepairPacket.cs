@@ -17,7 +17,7 @@ internal static class RepairPacket
     /// <summary>The text of the files the step lists that exist now: what the step began with, so the packet can say what changed.</summary>
     public static IReadOnlyDictionary<string, string> ReadStepFiles(PlanRecord plan, PlanStep step)
     {
-        var content = new Dictionary<string, string>(PathComparer);
+        var content = new Dictionary<string, string>(PathComparison.Comparer);
         foreach (string file in WritableFiles(plan, step))
         {
             if (TryRead(plan.WorkingDirectory, file) is { } text)
@@ -47,7 +47,7 @@ internal static class RepairPacket
     private static List<PacketFile> FailingTestFiles(string root, string failure)
     {
         var failing = new List<PacketFile>();
-        foreach (IGrouping<string, (string Path, int Line)> group in FailureLocation.ProjectFrames(failure, root).GroupBy(frame => frame.Path, PathComparer))
+        foreach (IGrouping<string, (string Path, int Line)> group in FailureLocation.ProjectFrames(failure, root).GroupBy(frame => frame.Path, PathComparison.Comparer))
         {
             if (TestPaths.IsTestPath(group.Key) && TryRead(root, Full(root, group.Key)) is { } text)
             {
@@ -82,7 +82,7 @@ internal static class RepairPacket
     private static (List<(string Path, string Content)> TestFiles, HashSet<string> ExistedAtStart) ReadTestFiles(string root, IReadOnlySet<string> filesAtStart)
     {
         var testFiles = new List<(string Path, string Content)>();
-        var existedAtStart = new HashSet<string>(PathComparer);
+        var existedAtStart = new HashSet<string>(PathComparison.Comparer);
         foreach (string file in FleetPlanContext.SnapshotFiles(root).Where(file => TestPaths.IsTestPath(Relative(root, file))).Take(MaxTestFiles))
         {
             if (TryRead(root, file) is { } text)
@@ -182,5 +182,4 @@ internal static class RepairPacket
 
     private static string Relative(string root, string full) => Path.GetRelativePath(root, full).Replace('\\', '/');
 
-    private static StringComparer PathComparer => OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 }

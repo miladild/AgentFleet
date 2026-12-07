@@ -132,10 +132,10 @@ internal static partial class PlanFailure
 
             Match failed = FailedTestLine().Match(line);
             if (!failed.Success) failed = XunitFailedLine().Match(line);
-            if (failed.Success && !(namesOnly && TestDispute.SpecFailingHeader().IsMatch(line)))
+            if (failed.Success && !(namesOnly && TestOutputText.SpecFailingHeader().IsMatch(line)))
             {
                 string name = NormalizeLine(failed.Groups["name"].Value);
-                if (namesOnly && TestDispute.BareTestFile().IsMatch(failed.Groups["name"].Value.Trim())) continue;
+                if (namesOnly && TestOutputText.BareTestFile().IsMatch(failed.Groups["name"].Value.Trim())) continue;
                 if (name.Length > 0) items.Add(name);
             }
         }
@@ -195,7 +195,7 @@ internal static partial class PlanFailure
                 tests = (tests ?? 0) + counted;
             }
 
-            failed |= FailedTestLine().IsMatch(line) && !TestDispute.SpecFailingHeader().IsMatch(line);
+            failed |= FailedTestLine().IsMatch(line) && !TestOutputText.SpecFailingHeader().IsMatch(line);
         }
 
         return failed && tests == 0;
@@ -238,8 +238,8 @@ internal static partial class PlanFailure
 
             Match failed = FailedTestLine().Match(line);
             if (!failed.Success) failed = XunitFailedLine().Match(line);
-            if (!failed.Success || TestDispute.SpecFailingHeader().IsMatch(line)) continue;
-            if (!TestDispute.BareTestFile().IsMatch(failed.Groups["name"].Value.Trim())) return false;
+            if (!failed.Success || TestOutputText.SpecFailingHeader().IsMatch(line)) continue;
+            if (!TestOutputText.BareTestFile().IsMatch(failed.Groups["name"].Value.Trim())) return false;
             files++;
         }
 

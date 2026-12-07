@@ -3,7 +3,7 @@ import { type ReplyBody, backendUrl, failureDetails, postToFleet } from "./backe
 import { watchChatApprovals } from "./chatApprovals";
 import { readRound } from "./chatRoundStream";
 import { showToolResult } from "./chatRender";
-import { type WireMessage } from "./fleetLink";
+import type { TurnRun } from "./chatTurnRun";
 import { fleetRunRequest } from "./aguiRequest";
 import { type ToolCallState, clip, randomId } from "./text";
 
@@ -14,20 +14,6 @@ import { type ToolCallState, clip, randomId } from "./text";
 // The most rounds one turn may take. The tool of the last round still runs, but its result is only sent on if another
 // round follows, so it is kept in the saved conversation and never reaches the fleet.
 const MAX_TOOL_ROUNDS = 6;
-
-/** What one turn works with, from the request and the setup steps. */
-export interface TurnRun {
-  stream: vscode.ChatResponseStream;
-  token: vscode.CancellationToken;
-  toolInvocationToken: vscode.ChatRequest["toolInvocationToken"];
-  threadId: string;
-  planMode: boolean;
-  clientTools: vscode.LanguageModelToolInformation[];
-  clientToolNames: ReadonlySet<string>;
-  messages: WireMessage[];
-  // The fleet's text over all rounds, saved with the conversation when the turn finishes.
-  assistant: { text: string };
-}
 
 // "stopped": the reply ended in the chat (a failure, a cancellation or a run error is already written), and the turn is
 // not saved. "finished": the fleet has answered, and the turn can be saved.

@@ -41,12 +41,10 @@ public sealed class StuckStepGuardTests
         Observe(guard, OutcomeClass.TimeLimit);
 
         StuckDecision between = Observe(guard, ordinary);
-        StuckStreak? streakAfter = guard.Streak(Plan, 1, 1);
         StuckDecision again = Observe(guard, OutcomeClass.TimeLimit);
 
         Assert.Equal((StuckAction.None, 0), (between.Action, between.Repeats));
         Assert.Null(between.Note);
-        Assert.Null(streakAfter);
         Assert.Equal((StuckAction.None, 1), (again.Action, again.Repeats));
         for (int index = 0; index < 5; index++)
         {
@@ -121,21 +119,8 @@ public sealed class StuckStepGuardTests
 
         guard.Reset(Plan, 1, 1);
 
-        Assert.Null(guard.Streak(Plan, 1, 1));
-        Assert.Equal(1, guard.Streak(Plan, 1, 2)?.Repeats);
-        Assert.Equal((StuckAction.None, 1), (Observe(guard, OutcomeClass.TimeLimit, attempt: 1).Action, guard.Streak(Plan, 1, 1)!.Value.Repeats));
-    }
-
-    [Fact]
-    public void The_streak_can_be_read_for_the_log()
-    {
-        var guard = new StuckStepGuard();
-        Observe(guard, OutcomeClass.TimeLimit);
-        Observe(guard, OutcomeClass.TimeLimit);
-
-        StuckStreak? streak = guard.Streak(Plan, 1, 1);
-
-        Assert.Equal(new StuckStreak(TestRun, OutcomeClass.TimeLimit, 2), streak);
+        Assert.Equal(1, Observe(guard, OutcomeClass.TimeLimit, attempt: 1).Repeats);
+        Assert.Equal(2, Observe(guard, OutcomeClass.TimeLimit, attempt: 2).Repeats);
     }
 
     [Fact]

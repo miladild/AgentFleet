@@ -84,7 +84,7 @@ internal sealed partial class StepBaselineStore
             if (!LinkedPaths.HasLinkedPathComponent(_directory, path))
             {
                 StoredStopMark? mark = JsonSerializer.Deserialize<StoredStopMark>(File.ReadAllText(path), Options);
-                if (mark is { Version: CurrentVersion, ProjectFingerprint: { } fingerprint })
+                if (mark is { Version: CurrentVersion, Fingerprint: { } fingerprint })
                 {
                     value = fingerprint;
                 }

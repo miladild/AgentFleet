@@ -59,7 +59,6 @@ internal sealed partial class StepAcceptance
         return [.. UntouchedFileRules.UntouchedListed(listed, changed, exempt).Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))];
     }
 
-    private static StringComparer PathComparer => OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
     /// <summary>The files the step changed, as the snapshot and the run log of the step show them, as full paths.</summary>
     private static HashSet<string> ChangedFullPaths(string root, PlanStep step, IEnumerable<string> changedSinceStart, PlanRunEvent[] events)
@@ -67,7 +66,7 @@ internal sealed partial class StepAcceptance
         IEnumerable<string> recorded = events
             .Where(runEvent => runEvent.StepId == step.Id && runEvent.Kind == RunEventKind.RoundClassified)
             .SelectMany(runEvent => runEvent.ChangedFiles ?? []);
-        var changed = new HashSet<string>(PathComparer);
+        var changed = new HashSet<string>(PathComparison.Comparer);
         foreach (string file in changedSinceStart.Concat(recorded))
         {
             changed.Add(Path.GetFullPath(Path.Combine(root, file)));
@@ -81,7 +80,7 @@ internal sealed partial class StepAcceptance
     {
         IEnumerable<string> frozen = (plan.FrozenTests ?? []).SelectMany(set => set.Files)
             .Select(file => Path.GetFullPath(Path.Combine(root, file.Path)));
-        return new HashSet<string>(uncaptured.Concat(frozen), PathComparer);
+        return new HashSet<string>(uncaptured.Concat(frozen), PathComparison.Comparer);
     }
 
     /// <summary>What the worker is told when a passing check is not taken as the step done yet.</summary>

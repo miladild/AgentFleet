@@ -9,7 +9,7 @@ namespace AgentFleet.Tests;
 //
 // Known limits of the scan: it maps each top-level type to the folder of its file, sees an identifier that names such a type wherever
 // it is not written after a dot, and skips comments and string literals (so a type named only inside an interpolated string hole is
-// not seen). A type declared in two folders is skipped. A member that happens to share a type's name can show up as a false edge;
+// not seen). A type declared in two folders is skipped by the layer rules, and a separate test fails on it. A member that happens to share a type's name can show up as a false edge;
 // if that ever happens, rename the member rather than weakening the test.
 public sealed class FolderDependencyTests
 {
@@ -21,6 +21,11 @@ public sealed class FolderDependencyTests
     ];
 
     private const string RootFolder = "(root)";
+
+    private const string PlanningRoot = "Planning(root)";
+
+    // Types that may be declared (as partial parts) in more than one top-level folder. Keep this empty: a partial type belongs to one folder.
+    private static readonly HashSet<string> SplitTypesAllowed = new(StringComparer.Ordinal);
 
     // Comments and string literals, which name nothing in the code.
     private static readonly Regex CommentOrString = new(
@@ -65,6 +70,37 @@ public sealed class FolderDependencyTests
     }
 
     [Fact]
+    public void A_type_is_declared_in_one_top_level_folder_only()
+    {
+        // A partial type spread over two folders hides a call from the lower folder into the higher one, because the scan maps
+        // each type name to one folder. Declare the type in one folder (move the part that reaches upward down, or the other way).
+        string[] split = [.. Scan().DeclaredIn.Where(entry => entry.Value.Count > 1 && !SplitTypesAllowed.Contains(entry.Key))
+            .Select(entry => entry.Key + " (" + string.Join(", ", entry.Value.Order(StringComparer.Ordinal)) + ")").Order(StringComparer.Ordinal)];
+
+        Assert.True(split.Length == 0, "Types declared in more than one top-level folder: " + string.Join("; ", split));
+    }
+
+    [Fact]
+    public void Planning_domain_depends_on_no_other_planning_folder()
+    {
+        string[] problems = [.. ScanPlanning().Edges
+            .Where(edge => edge.From == "Planning/Domain")
+            .Select(edge => $"{edge.File}:{edge.Line} names {edge.Type}, declared in {edge.To}").Distinct()];
+
+        Assert.True(problems.Length == 0, "Planning/Domain is the leaf of Planning; move the type it needs into Domain." + Environment.NewLine + string.Join(Environment.NewLine, problems));
+    }
+
+    [Fact]
+    public void Planning_storage_does_not_depend_on_the_runner()
+    {
+        string[] problems = [.. ScanPlanning().Edges
+            .Where(edge => edge is { From: "Planning/Storage", To: "Planning/Runner" })
+            .Select(edge => $"{edge.File}:{edge.Line} names {edge.Type}, declared in {edge.To}").Distinct()];
+
+        Assert.True(problems.Length == 0, "Planning/Storage may not name Planning/Runner types; move the type down." + Environment.NewLine + string.Join(Environment.NewLine, problems));
+    }
+
+    [Fact]
     public void Every_top_level_folder_has_a_place_in_the_order()
     {
         string[] unknown = [.. Scan().Folders.Where(folder => Array.IndexOf(Layers, folder) < 0).Order(StringComparer.Ordinal)];
@@ -83,11 +119,22 @@ public sealed class FolderDependencyTests
         Assert.DoesNotContain("PlanRecord", Reference.Matches(Strip("// PlanRecord and \"PlanRecord\" and 'x'")).Select(match => match.Value));
     }
 
-    private sealed record Scanned(IReadOnlyList<Edge> Edges, IReadOnlyDictionary<string, string> FolderOf, IReadOnlyList<string> Folders);
+    private sealed record Scanned(
+        IReadOnlyList<Edge> Edges,
+        IReadOnlyDictionary<string, string> FolderOf,
+        IReadOnlyList<string> Folders,
+        IReadOnlyDictionary<string, HashSet<string>> DeclaredIn);
 
     private static int Rank(string folder) => Array.IndexOf(Layers, folder);
 
-    private static Scanned Scan()
+    // Scans the whole backend, one folder per top-level folder.
+    private static Scanned Scan() => Scan(parts => parts.Length > 1 ? parts[0] : RootFolder);
+
+    // Scans only the files under Planning, one folder per second-level folder (PlanningRoot for the files directly in Planning).
+    private static Scanned ScanPlanning() =>
+        Scan(parts => parts is ["Planning", _, ..] ? (parts.Length > 2 ? "Planning/" + parts[1] : PlanningRoot) : null);
+
+    private static Scanned Scan(Func<string[], string?> folderOfFile)
     {
         string root = AgentRoot();
         var sources = new List<(string Folder, string Relative, string Code)>();
@@ -100,7 +147,10 @@ public sealed class FolderDependencyTests
                 continue;
             }
 
-            sources.Add((parts.Length > 1 ? parts[0] : RootFolder, relative, Strip(File.ReadAllText(file))));
+            if (folderOfFile(parts) is { } sourceFolder)
+            {
+                sources.Add((sourceFolder, relative, Strip(File.ReadAllText(file))));
+            }
         }
 
         var declaredIn = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
@@ -131,7 +181,7 @@ public sealed class FolderDependencyTests
             }
         }
 
-        return new Scanned(edges, folderOf, [.. sources.Select(source => source.Folder).Distinct(StringComparer.Ordinal)]);
+        return new Scanned(edges, folderOf, [.. sources.Select(source => source.Folder).Distinct(StringComparer.Ordinal)], declaredIn);
     }
 
     // The groups of folders that all depend on one another, directly or through others (strongly connected components of two or more).

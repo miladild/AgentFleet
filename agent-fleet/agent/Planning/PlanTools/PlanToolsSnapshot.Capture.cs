@@ -34,10 +34,10 @@ internal sealed partial class PlanTools
     // Reads the changed and new files that fit the size limits, and sorts every entry into the snapshot's sets.
     private static async Task<WorkSnapshot> CaptureWorkAsync(GitState state, CancellationToken cancellationToken)
     {
-        var files = new Dictionary<string, byte[]>(PathComparer);
-        var untracked = new HashSet<string>(PathComparer);
-        var deleted = new HashSet<string>(PathComparer);
-        var uncaptured = new HashSet<string>(PathComparer);
+        var files = new Dictionary<string, byte[]>(PathComparison.Comparer);
+        var untracked = new HashSet<string>(PathComparison.Comparer);
+        var deleted = new HashSet<string>(PathComparison.Comparer);
+        var uncaptured = new HashSet<string>(PathComparison.Comparer);
         long total = 0;
         foreach (GitEntry entry in state.Entries)
         {

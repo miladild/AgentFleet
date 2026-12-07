@@ -6,7 +6,6 @@ namespace AgentFleet;
 /// </summary>
 internal sealed class RemovedLeftovers
 {
-    private static readonly StringComparer PathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
     private readonly object _gate = new();
     private readonly Dictionary<string, List<string>> _byStep = new(StringComparer.Ordinal);
@@ -25,7 +24,7 @@ internal sealed class RemovedLeftovers
 
             foreach (string file in removed)
             {
-                if (!known.Contains(file, PathComparer))
+                if (!known.Contains(file, PathComparison.Comparer))
                 {
                     known.Add(file);
                 }

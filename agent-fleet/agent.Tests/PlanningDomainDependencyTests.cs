@@ -10,10 +10,6 @@ public sealed class PlanningDomainDependencyTests
     // The types another folder declares that the domain may still name, each with the reason it is kept.
     private static readonly Dictionary<string, string> AllowedOutsideTypes = new(StringComparer.Ordinal)
     {
-        // The failure rules read the two test-output patterns that the dispute reader owns. A copy here would let the two readers
-        // drift apart, and the dispute reader is in Planning/Repair, which this change does not touch.
-        ["TestDispute"] = "its header and file-name patterns are shared with the dispute reader in Planning/Repair",
-
         // The worker workspace refuses edits to frozen test files, so it needs their shape and sits below planning; the plan only stores the set.
         ["PlanFrozenTestSet"] = "the frozen test set is declared in Workspace, which the worker workspace and the file checks share",
 

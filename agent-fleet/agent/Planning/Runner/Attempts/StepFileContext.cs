@@ -110,14 +110,13 @@ internal static class StepFileContext
         }
 
         string relativePath = Path.GetRelativePath(root, path).Replace('\\', '/');
-        return path.StartsWith(RootPrefix(root), PathComparison) && File.Exists(path) && !LinkedPaths.HasLinkedPathComponent(root, path) &&
+        return path.StartsWith(RootPrefix(root), PathComparison.Comparison) && File.Exists(path) && !LinkedPaths.HasLinkedPathComponent(root, path) &&
             WorkerWorkspaceSession.IsAllowedProjectFile(relativePath);
     }
 
     private static string RootPrefix(string root) =>
         root.EndsWith(Path.DirectorySeparatorChar) || root.EndsWith(Path.AltDirectorySeparatorChar) ? root : root + Path.DirectorySeparatorChar;
 
-    private static StringComparison PathComparison => OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
     private sealed record FilePrefix(byte[] Bytes, bool Truncated);
 

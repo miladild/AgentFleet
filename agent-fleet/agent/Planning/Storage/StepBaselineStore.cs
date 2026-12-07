@@ -54,7 +54,7 @@ internal sealed partial class StepBaselineStore(string plansDirectory, ILogger l
         List<string>? Deleted,
         List<string>? Uncaptured);
 
-    private sealed record StoredStopMark(int Version, DateTimeOffset AtUtc, string? ProjectFingerprint);
+    private sealed record StoredStopMark(int Version, DateTimeOffset AtUtc, [property: JsonPropertyName("projectFingerprint")] string? Fingerprint);
 
     /// <summary>
     /// True when a baseline file is on disk for the step, even a damaged one. A stop mark alone does not count, and the check never throws.

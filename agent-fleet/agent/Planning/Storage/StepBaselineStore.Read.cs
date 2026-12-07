@@ -84,7 +84,7 @@ internal sealed partial class StepBaselineStore
     // Resolves the path lists, the content and the work of a stored baseline. Any refused path makes the whole baseline unreadable.
     private StepBaseline? ResolveStoredBaseline(string root, string folder, StoredBaseline stored, string storedFingerprint, out string? whyNot)
     {
-        var filesAtStart = new HashSet<string>(StepBaselinePaths.PathComparer);
+        var filesAtStart = new HashSet<string>(PathComparison.Comparer);
         if (!StepBaselinePaths.TryResolveAll(root, stored.FilesAtStart, filesAtStart))
         {
             whyNot = OutsideReason;
@@ -115,7 +115,7 @@ internal sealed partial class StepBaselineStore
     // Each stored path becomes a full path inside the project. Null when one of them is refused.
     private static Dictionary<string, string>? TryResolveContent(string root, Dictionary<string, string>? stored)
     {
-        var contentAtStart = new Dictionary<string, string>(StepBaselinePaths.PathComparer);
+        var contentAtStart = new Dictionary<string, string>(PathComparison.Comparer);
         foreach ((string relative, string content) in stored ?? [])
         {
             if (!StepBaselinePaths.TryResolveInside(root, relative, out string full))
@@ -145,10 +145,10 @@ internal sealed partial class StepBaselineStore
             return false;
         }
 
-        var files = new Dictionary<string, byte[]>(StepBaselinePaths.PathComparer);
-        var untracked = new HashSet<string>(StepBaselinePaths.PathComparer);
-        var deleted = new HashSet<string>(StepBaselinePaths.PathComparer);
-        var uncaptured = new HashSet<string>(StepBaselinePaths.PathComparer);
+        var files = new Dictionary<string, byte[]>(PathComparison.Comparer);
+        var untracked = new HashSet<string>(PathComparison.Comparer);
+        var deleted = new HashSet<string>(PathComparison.Comparer);
+        var uncaptured = new HashSet<string>(PathComparison.Comparer);
         if (!TryReadWorkFiles(root, folder, storedWork.Files, files, uncaptured, out whyNot))
         {
             return false;

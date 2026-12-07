@@ -1,6 +1,6 @@
 import { type ReplyBody, parseSseEvent } from "./backend";
 import { showPlanProposal, showToolResult } from "./chatRender";
-import type { TurnRun } from "./chatToolRounds";
+import type { TurnRun } from "./chatTurnRun";
 import { readSseLines } from "./sseLines";
 import { type ToolCallState, clip, errorText, randomId, toolResultText } from "./text";
 

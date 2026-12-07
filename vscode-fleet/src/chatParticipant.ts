@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import { buildEditorContext, loadCustomInstructions } from "./chatContext";
-import { type TurnRun, runToolRounds } from "./chatToolRounds";
+import type { TurnRun } from "./chatTurnRun";
+import { runToolRounds } from "./chatToolRounds";
 import {
   announcePlanning,
   buildTurnMessage,

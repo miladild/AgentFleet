@@ -1,4 +1,5 @@
 import type { Plan, PlanRunEvent } from "../plan/PlanCard";
+import type { LivePlan } from "./liveTypes";
 import { failureLine } from "./why";
 import { kindWords } from "@/components/shared/textFormat";
 import type { LiveEvent, LiveNode } from "@/wire/live";
@@ -12,8 +13,8 @@ export type { LiveNode };
 /** The statuses of a plan that is still moving (see the wire module). */
 export { LIVE_STATUSES } from "@/wire/plan";
 
-/** A plan as the live view holds it: the plan plus when it was created and approved, where the backend sends that. */
-export type LivePlan = Plan & { approvedUtc?: string | null; createdUtc?: string | null };
+/** A plan as the live view holds it (declared in liveTypes.ts so the log helpers can name it without a cycle). */
+export type { LivePlan };
 
 /** A line of the log: an event of the plan's record or of its run log, in one shape. */
 export type LogLine = {

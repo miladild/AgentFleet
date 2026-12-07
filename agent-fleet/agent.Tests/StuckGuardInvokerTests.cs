@@ -73,7 +73,7 @@ public sealed class StuckGuardInvokerTests : ContextTestBase
 
         Assert.All(results, result => Assert.Equal(TimedOut, result));
         Assert.Equal(4, requests);
-        Assert.Null(guard.Streak("plan-1", 1, 1));
+        Assert.Equal(1, guard.Observe(new StepAttemptKey("plan-1", 1, 1), "test-run", OutcomeClass.TimeLimit).Repeats);
     }
 
     [Fact]
