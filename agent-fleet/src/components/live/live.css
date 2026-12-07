@@ -22,6 +22,27 @@
   --red: #f7768e;
   --orange: #ff9e64;
   --yellow: #e0af68;
+  /* The rest of the look as tokens, so a theme (see the blocks at the end of this file) can restyle it. */
+  --on-accent: #0b0c12;
+  --bar-bg: rgba(16, 18, 27, 0.92);
+  --node-bg: rgba(19, 21, 32, 0.95);
+  --ring-a: rgba(51, 204, 255, 0.9);
+  --ring-b: rgba(0, 255, 153, 0.9);
+  --glow-a: rgba(122, 162, 247, 0.12);
+  --glow-b: rgba(187, 154, 247, 0.10);
+  --grid: rgba(122, 162, 247, 0.035);
+  --scan: rgba(0, 0, 0, 0.16);
+  --shine: rgba(255, 255, 255, 0.55);
+  --shadow: rgba(0, 0, 0, 0.6);
+  --m1: #bb9af7;
+  --m2: #7dcfff;
+  --m3: #9ece6a;
+  --m4: #ff9e64;
+  --m5: #e0af68;
+  --m6: #2ac3de;
+  --m7: #ff4fa3;
+  --m8: #73daca;
+  color-scheme: dark;
   position: fixed;
   inset: 0;
   z-index: 5000;
@@ -30,10 +51,10 @@
   gap: 0;
   color: var(--fg);
   background:
-    radial-gradient(1200px 600px at 15% -10%, rgba(122, 162, 247, 0.12), transparent 60%),
-    radial-gradient(900px 500px at 110% 110%, rgba(187, 154, 247, 0.10), transparent 60%),
-    linear-gradient(rgba(122, 162, 247, 0.035) 1px, transparent 1px) 0 0 / 32px 32px,
-    linear-gradient(90deg, rgba(122, 162, 247, 0.035) 1px, transparent 1px) 0 0 / 32px 32px,
+    radial-gradient(1200px 600px at 15% -10%, var(--glow-a), transparent 60%),
+    radial-gradient(900px 500px at 110% 110%, var(--glow-b), transparent 60%),
+    linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 32px 32px,
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0 / 32px 32px,
     var(--bg);
   font-family: var(--live-font), "JetBrainsMono Nerd Font", "JetBrains Mono", "Cascadia Code", Consolas, monospace;
   font-size: 12px;
@@ -53,7 +74,7 @@
   position: fixed;
   inset: 0;
   pointer-events: none;
-  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.16) 0 1px, transparent 1px 3px);
+  background: repeating-linear-gradient(0deg, var(--scan) 0 1px, transparent 1px 3px);
 }
 
 /* ---------- the bar (waybar) ---------- */
@@ -62,7 +83,7 @@
   align-items: center;
   gap: 8px;
   padding: 6px 10px;
-  background: rgba(16, 18, 27, 0.92);
+  background: var(--bar-bg);
   border-bottom: 1px solid var(--line);
   min-width: 0;
 }
@@ -78,7 +99,7 @@
   color: var(--fg-dim);
 }
 .live-bar .logo {
-  color: var(--bg);
+  color: var(--on-accent);
   background: linear-gradient(45deg, var(--cyan), var(--mint));
   border: none;
   font-weight: 700;
@@ -113,10 +134,10 @@
   background: var(--bg-2);
   border: 1px solid var(--line);
 }
-.live-ws i.done { color: var(--bg); background: var(--green); border-color: var(--green); }
-.live-ws i.running { color: var(--bg); background: var(--cyan); border-color: var(--cyan); animation: live-breathe 1.6s ease-in-out infinite; }
-.live-ws i.failed { color: var(--bg); background: var(--red); border-color: var(--red); }
-.live-ws i.parked { color: var(--bg); background: var(--yellow); border-color: var(--yellow); }
+.live-ws i.done { color: var(--on-accent); background: var(--green); border-color: var(--green); }
+.live-ws i.running { color: var(--on-accent); background: var(--cyan); border-color: var(--cyan); animation: live-breathe 1.6s ease-in-out infinite; }
+.live-ws i.failed { color: var(--on-accent); background: var(--red); border-color: var(--red); }
+.live-ws i.parked { color: var(--on-accent); background: var(--yellow); border-color: var(--yellow); }
 .parked-count { color: var(--yellow); }
 
 .live-status {
@@ -162,7 +183,7 @@
   position: absolute;
   inset: 0;
   width: 30%;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  background: linear-gradient(90deg, transparent, var(--shine), transparent);
   animation: live-sweep 2.4s linear infinite;
 }
 
@@ -190,7 +211,7 @@
   border-color: transparent;
   background:
     linear-gradient(var(--panel-solid), var(--panel-solid)) padding-box,
-    linear-gradient(45deg, rgba(51, 204, 255, 0.9), rgba(0, 255, 153, 0.9)) border-box;
+    linear-gradient(45deg, var(--ring-a), var(--ring-b)) border-box;
 }
 .live-tile > header {
   display: flex;
@@ -292,7 +313,7 @@
   stroke: var(--line-2);
   stroke-width: 1.5;
 }
-.live-edge.done { stroke: rgba(158, 206, 106, 0.55); }
+.live-edge.done { stroke: color-mix(in srgb, var(--green) 55%, transparent); }
 /* Marching ants, in seven steps a second: a dash offset is repainted on every change, so it changes seldom. */
 .live-edge.hot {
   stroke: var(--cyan);
@@ -302,7 +323,7 @@
 /* The glow under a live edge: a wide faint stroke that never changes, so it is painted once. */
 .live-edge-glow {
   fill: none;
-  stroke: rgba(125, 207, 255, 0.16);
+  stroke: color-mix(in srgb, var(--cyan) 16%, transparent);
   stroke-width: 7;
   stroke-linecap: round;
 }
@@ -315,7 +336,7 @@
   height: 7px;
   border-radius: 50%;
   background: var(--mint);
-  box-shadow: 0 0 0 4px rgba(0, 255, 153, 0.18);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--mint) 18%, transparent);
   will-change: transform;
   pointer-events: none;
 }
@@ -327,7 +348,7 @@
   gap: 6px;
   padding: 10px 12px;
   border-radius: 10px;
-  background: rgba(19, 21, 32, 0.95);
+  background: var(--node-bg);
   border: 1px solid var(--line-2);
   cursor: pointer;
   overflow: hidden;
@@ -398,21 +419,21 @@
 /* Attempts, shown once there was a retry: "↻ 2/3". */
 .live-node .tries { margin-left: auto; flex: none; color: var(--yellow); font-variant-numeric: tabular-nums; }
 .live-node.failed .tries { color: var(--red); }
-.live-node.skipped { border-color: rgba(224, 175, 104, 0.6); border-style: dashed; }
+.live-node.skipped { border-color: color-mix(in srgb, var(--yellow) 60%, transparent); border-style: dashed; }
 .live-node.skipped .glyph { color: var(--yellow); }
 .live-node.failed .foot .act { color: var(--red); }
-.live-node.pending { opacity: 0.62; }
-.live-node.done { border-color: rgba(158, 206, 106, 0.6); }
+.live-node.pending { opacity: var(--pending-opacity, 0.62); }
+.live-node.done { border-color: color-mix(in srgb, var(--green) 60%, transparent); }
 .live-node.done .glyph { color: var(--green); }
-.live-node.failed { border-color: rgba(247, 118, 142, 0.8); }
+.live-node.failed { border-color: color-mix(in srgb, var(--red) 80%, transparent); }
 .live-node.failed .glyph { color: var(--red); }
 .live-node.failed.fresh { animation: live-glitch 0.35s steps(2) 3; }
 /* Parked: stuck and set aside while the rest of the plan goes on. Amber and dashed, not the red of a failure. */
-.live-node.parked { border-color: rgba(224, 175, 104, 0.8); border-style: dashed; }
+.live-node.parked { border-color: color-mix(in srgb, var(--yellow) 80%, transparent); border-style: dashed; }
 .live-node.parked .glyph, .live-node.parked .tries, .live-node.parked .foot .act { color: var(--yellow); }
 .live-node.parked.fresh { animation: live-glitch 0.35s steps(2) 3; }
 /* Pending, and waiting for a step that is parked: dimmer than one that is merely next in line. */
-.live-node.pending.held { opacity: 0.42; border-style: dotted; }
+.live-node.pending.held { opacity: var(--held-opacity, 0.42); border-style: dotted; }
 .live-node.pending.held .foot .act { color: var(--yellow); }
 
 /* A running step: a breathing neon glow, a scan line across the card and a turning ring. */
@@ -422,7 +443,7 @@
   position: absolute;
   inset: -1px;
   border-radius: 10px;
-  box-shadow: 0 0 18px rgba(125, 207, 255, 0.55), inset 0 0 14px rgba(125, 207, 255, 0.18);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--cyan) 55%, transparent), inset 0 0 14px color-mix(in srgb, var(--cyan) 18%, transparent);
   animation: live-breathe 1.8s ease-in-out infinite;
   pointer-events: none;
 }
@@ -433,7 +454,7 @@
   bottom: 0;
   left: 0;
   width: 40%;
-  background: linear-gradient(90deg, transparent, rgba(125, 207, 255, 0.12), transparent);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--cyan) 12%, transparent), transparent);
   animation: live-sweep 2.2s linear infinite;
   pointer-events: none;
 }
@@ -443,7 +464,7 @@
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  border: 2px solid rgba(125, 207, 255, 0.25);
+  border: 2px solid color-mix(in srgb, var(--cyan) 25%, transparent);
   border-top-color: var(--cyan);
   animation: live-spin 0.9s linear infinite;
 }
@@ -463,7 +484,7 @@
   padding: 1px 6px;
   border-radius: 999px;
   font-size: 10px;
-  color: var(--bg);
+  color: var(--on-accent);
   background: var(--m, var(--blue));
   white-space: nowrap;
 }
@@ -586,8 +607,8 @@
   transition: border-color 120ms, color 120ms;
 }
 .live-banner button:hover:not(:disabled) { border-color: var(--tone); color: var(--tone); }
-.live-banner button.primary { border-color: var(--tone); color: var(--bg); background: var(--tone); font-weight: 600; }
-.live-banner button.primary:hover:not(:disabled) { color: var(--bg); filter: brightness(1.12); }
+.live-banner button.primary { border-color: var(--tone); color: var(--on-accent); background: var(--tone); font-weight: 600; }
+.live-banner button.primary:hover:not(:disabled) { color: var(--on-accent); filter: brightness(1.12); }
 .live-banner button:disabled { opacity: 0.5; cursor: progress; }
 .live-banner button.link { padding: 0; border: 0; background: none; color: var(--fg); text-decoration: underline dotted; font-size: inherit; }
 .live-banner.compact { flex-direction: row; align-items: center; gap: 10px; padding: 6px 12px; text-decoration: none; }
@@ -651,7 +672,7 @@
 .live-target.folder .g { color: var(--blue); }
 .live-target.search .g { color: var(--yellow); }
 .live-target.web .g { color: var(--teal); }
-.live-target.blocked { border-color: rgba(247, 118, 142, 0.6); }
+.live-target.blocked { border-color: color-mix(in srgb, var(--red) 60%, transparent); }
 .live-target.blocked .g { color: var(--red); }
 .live-target.decision .g { color: var(--magenta); }
 .live-target.latest { border-color: var(--m); color: var(--fg); box-shadow: 0 0 12px color-mix(in srgb, var(--m) 45%, transparent); }
@@ -722,11 +743,11 @@
   font-size: 10px;
 }
 .live-phases li.done { color: var(--fg-dim); }
-.live-phases li.done .dot { color: var(--bg); background: var(--green); border-color: var(--green); }
+.live-phases li.done .dot { color: var(--on-accent); background: var(--green); border-color: var(--green); }
 .live-phases li.running { color: var(--fg); }
-.live-phases li.running .dot { color: var(--bg); background: var(--magenta); border-color: var(--magenta); animation: live-breathe 1.4s ease-in-out infinite; }
+.live-phases li.running .dot { color: var(--on-accent); background: var(--magenta); border-color: var(--magenta); animation: live-breathe 1.4s ease-in-out infinite; }
 .live-phases li.failed { color: var(--yellow); }
-.live-phases li.failed .dot { color: var(--bg); background: var(--yellow); border-color: var(--yellow); }
+.live-phases li.failed .dot { color: var(--on-accent); background: var(--yellow); border-color: var(--yellow); }
 
 /* ---------- inspector ---------- */
 .live-inspector {
@@ -762,7 +783,7 @@
   overflow: auto;
 }
 .live-inspector code { color: var(--yellow); }
-.live-why { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-left: 2px solid var(--red); background: rgba(247, 118, 142, 0.06); border-radius: 0 6px 6px 0; }
+.live-why { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-left: 2px solid var(--red); background: color-mix(in srgb, var(--red) 6%, transparent); border-radius: 0 6px 6px 0; }
 .live-why b { color: var(--red); font-weight: 600; }
 .live-why span { font-size: 11px; }
 
@@ -800,7 +821,7 @@
   gap: 8px;
   white-space: nowrap;
 }
-.live-log .line:hover { background: rgba(122, 162, 247, 0.07); }
+.live-log .line:hover { background: color-mix(in srgb, var(--blue) 7%, transparent); }
 .live-log .line .t { color: var(--muted); }
 .live-log .line .n { overflow: hidden; text-overflow: ellipsis; }
 .live-log .line .s { color: var(--muted); }
@@ -835,7 +856,7 @@
   font: inherit;
   font-size: 10.5px;
 }
-.live-filter button.on { color: var(--bg); background: var(--cyan); border-color: var(--cyan); }
+.live-filter button.on { color: var(--on-accent); background: var(--cyan); border-color: var(--cyan); }
 
 /* ---------- hover card ---------- */
 .live-hover {
@@ -850,7 +871,7 @@
     linear-gradient(var(--panel-solid), var(--panel-solid)) padding-box,
     linear-gradient(45deg, var(--magenta), var(--cyan)) border-box;
   border: 1px solid transparent;
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6), 0 0 24px rgba(187, 154, 247, 0.25);
+  box-shadow: 0 10px 40px var(--shadow), 0 0 24px color-mix(in srgb, var(--magenta) 25%, transparent);
   animation: live-in 160ms ease-out;
 }
 .live-hover .line { display: flex; gap: 8px; font-size: 11px; line-height: 1.5; color: var(--fg-dim); }
@@ -866,7 +887,7 @@
 }
 .live-glow-text {
   color: var(--cyan);
-  text-shadow: 0 0 8px rgba(125, 207, 255, 0.7);
+  text-shadow: var(--text-glow, 0 0 8px color-mix(in srgb, var(--cyan) 70%, transparent));
 }
 
 /* ---------- motion ---------- */
@@ -918,3 +939,161 @@
   .live-bar { flex-wrap: wrap; }
   .live-bar .hide-narrow { display: none; }
 }
+
+/* ---------- the theme picker in the bar ---------- */
+.live-bar .live-theme { cursor: pointer; }
+.live-bar .live-theme select {
+  color: inherit;
+  background: transparent;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+.live-bar .live-theme select option { color: var(--fg); background: var(--panel-solid); }
+.live-bar .live-theme:hover,
+.live-bar .live-theme:focus-within { border-color: var(--cyan); }
+
+/* ---------- themes ----------
+   The default look is the block at the top of this file. A theme only replaces tokens: html[data-live-theme] is set by a
+   script in the head before the first paint (see liveTheme.ts) and by the picker in the bar. Every text colour below
+   reads at 4.5:1 or better on the surfaces it is drawn on, and so does the dark or white text on a filled status
+   colour (--on-accent). */
+
+/* A light look on warm paper, for daylight and printing. The CRT lines and the glows are off. */
+html[data-live-theme="paper"] .live-root {
+  --bg: #f4efe3;
+  --bg-2: #e9e2d0;
+  --panel: rgba(255, 253, 246, 0.9);
+  --panel-solid: #fffdf6;
+  --line: #d3cab4;
+  --line-2: #b3a98f;
+  --fg: #1d2330;
+  --fg-dim: #394152;
+  --muted: #565c6b;
+  --blue: #1d4fb8;
+  --cyan: #075f80;
+  --teal: #0a6060;
+  --magenta: #6d32b4;
+  --pink: #a8205f;
+  --green: #1b6a2a;
+  --mint: #0a6641;
+  --red: #a81c3a;
+  --orange: #8f4208;
+  --yellow: #755000;
+  --on-accent: #ffffff;
+  --bar-bg: rgba(255, 252, 243, 0.94);
+  --node-bg: #fffdf6;
+  --ring-a: #075f80;
+  --ring-b: #0a6641;
+  --glow-a: rgba(29, 79, 184, 0.06);
+  --glow-b: rgba(109, 50, 180, 0.05);
+  --grid: rgba(29, 35, 48, 0.05);
+  --scan: transparent;
+  --shine: rgba(255, 255, 255, 0.6);
+  --shadow: rgba(60, 45, 15, 0.28);
+  --text-glow: none;
+  --pending-opacity: 0.85;
+  --held-opacity: 0.75;
+  --m1: #6d32b4;
+  --m2: #075f80;
+  --m3: #1b6a2a;
+  --m4: #8f4208;
+  --m5: #755000;
+  --m6: #0a6060;
+  --m7: #a8205f;
+  --m8: #1d4fb8;
+  color-scheme: light;
+}
+
+/* A calm, softer dark look with muted hues and no neon. */
+html[data-live-theme="dusk"] .live-root {
+  --bg: #262b36;
+  --bg-2: #2d3340;
+  --panel: rgba(48, 54, 68, 0.88);
+  --panel-solid: #303644;
+  --line: #404859;
+  --line-2: #576177;
+  --fg: #e1e6ef;
+  --fg-dim: #c5ccdb;
+  --muted: #a3adc0;
+  --blue: #8fb0e0;
+  --cyan: #8fcbd6;
+  --teal: #7fc4bd;
+  --magenta: #c4a3d4;
+  --pink: #e0a0b8;
+  --green: #a9cc92;
+  --mint: #8fd6ae;
+  --red: #e69a9f;
+  --orange: #e3b08a;
+  --yellow: #e3cb8c;
+  --on-accent: #1d222b;
+  --bar-bg: rgba(38, 43, 54, 0.95);
+  --node-bg: #2f3543;
+  --ring-a: rgba(143, 203, 214, 0.8);
+  --ring-b: rgba(143, 214, 174, 0.8);
+  --glow-a: rgba(143, 176, 224, 0.06);
+  --glow-b: rgba(196, 163, 212, 0.05);
+  --grid: rgba(143, 176, 224, 0.03);
+  --scan: transparent;
+  --shine: rgba(255, 255, 255, 0.25);
+  --shadow: rgba(0, 0, 0, 0.45);
+  --text-glow: none;
+  --pending-opacity: 0.85;
+  --held-opacity: 0.75;
+  --m1: #c4a3d4;
+  --m2: #8fcbd6;
+  --m3: #a9cc92;
+  --m4: #e3b08a;
+  --m5: #e3cb8c;
+  --m6: #7fc4bd;
+  --m7: #e0a0b8;
+  --m8: #8fb0e0;
+}
+
+/* Black and white with bright hues and strong outlines, for projectors and shared screens. */
+html[data-live-theme="contrast"] .live-root {
+  --bg: #000000;
+  --bg-2: #0d0d0d;
+  --panel: #000000;
+  --panel-solid: #000000;
+  --line: #9a9a9a;
+  --line-2: #e0e0e0;
+  --fg: #ffffff;
+  --fg-dim: #f0f0f0;
+  --muted: #d0d0d0;
+  --blue: #7db3ff;
+  --cyan: #4de2ff;
+  --teal: #3df0e0;
+  --magenta: #e0a8ff;
+  --pink: #ff7ac0;
+  --green: #6dff8a;
+  --mint: #33ffb0;
+  --red: #ff8080;
+  --orange: #ffa64d;
+  --yellow: #ffe14d;
+  --on-accent: #000000;
+  --bar-bg: #000000;
+  --node-bg: #000000;
+  --ring-a: #4de2ff;
+  --ring-b: #6dff8a;
+  --glow-a: transparent;
+  --glow-b: transparent;
+  --grid: transparent;
+  --scan: transparent;
+  --shine: rgba(255, 255, 255, 0.5);
+  --shadow: rgba(0, 0, 0, 0.9);
+  --text-glow: none;
+  --pending-opacity: 0.85;
+  --held-opacity: 0.75;
+  --m1: #e0a8ff;
+  --m2: #4de2ff;
+  --m3: #6dff8a;
+  --m4: #ffa64d;
+  --m5: #ffe14d;
+  --m6: #3df0e0;
+  --m7: #ff7ac0;
+  --m8: #7db3ff;
+}
+html[data-live-theme="contrast"] .live-root .live-tile,
+html[data-live-theme="contrast"] .live-root .live-node { border-width: 2px; }
+html[data-live-theme="contrast"] .live-root .live-node.pending { border-color: var(--fg-dim); }

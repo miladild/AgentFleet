@@ -5,6 +5,7 @@ import { statusWords } from "@/components/shared/textFormat";
 import { duration } from "./liveHelpers";
 import { type Stage } from "./pipelineLayout";
 import { usePlanAction } from "./liveActions";
+import { LiveThemeSwitch } from "./LiveThemeSwitch";
 
 // ---------- pieces ----------
 
@@ -81,7 +82,7 @@ export function TopBar({
       <Clock from={started} until={finished} />
       <span className="mod hide-narrow" aria-label="Machines">
         {nodes.map((node) => (
-          <span key={node.name} title={`${node.name}: ${node.model} (${statusTone(node) === "off" ? "turned off by its Vision machine setting" : node.ready ? "ready to answer" : node.listsModels ? "model listed, but not answering" : "not ready"})`} style={{ color: node.ready ? colorOf(node.name) : "#565f89" }}>
+          <span key={node.name} title={`${node.name}: ${node.model} (${statusTone(node) === "off" ? "turned off by its Vision machine setting" : node.ready ? "ready to answer" : node.listsModels ? "model listed, but not answering" : "not ready"})`} style={{ color: node.ready ? colorOf(node.name) : "var(--muted)" }}>
             {busyNodes.has(node.name) ? "◉" : "●"} {node.name}
           </span>
         ))}
@@ -97,6 +98,7 @@ export function TopBar({
         </span>
       )}
       <a className="mod hide-narrow" href="/live?pick" title="Other plans">≡</a>
+      <LiveThemeSwitch />
     </div>
   );
 }

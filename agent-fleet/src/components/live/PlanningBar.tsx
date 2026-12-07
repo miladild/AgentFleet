@@ -1,6 +1,7 @@
 "use client";
 
 import { Clock } from "./LiveTopBar";
+import { LiveThemeSwitch } from "./LiveThemeSwitch";
 import type { LiveNode } from "./liveFeedModel";
 import type { PlanningSummary } from "./planningModel";
 import type { Turn } from "./usePlanningFeed";
@@ -36,7 +37,7 @@ export function PlanningBar({
       <Clock from={started} until={working || !turn ? null : Date.parse(turn.lastAt)} />
       <span className="mod hide-narrow" aria-label="Machines">
         {nodes.map((node) => (
-          <span key={node.name} title={`${node.name}: ${node.model} (${node.ready ? "ready" : "not ready"})`} style={{ color: node.ready ? colorOf(node.name) : "#565f89" }}>
+          <span key={node.name} title={`${node.name}: ${node.model} (${node.ready ? "ready" : "not ready"})`} style={{ color: node.ready ? colorOf(node.name) : "var(--muted)" }}>
             {working && node.name === planner ? "◉" : "●"} {node.name}
           </span>
         ))}
@@ -47,6 +48,7 @@ export function PlanningBar({
         </span>
       )}
       <a className="mod hide-narrow" href="/live?pick" title="Plans">≡</a>
+      <LiveThemeSwitch />
     </div>
   );
 }

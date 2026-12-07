@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { JetBrains_Mono } from "next/font/google";
 import { ApprovalPrompts } from "@/components/approvals/ApprovalPrompts";
+import { LIVE_THEME_SCRIPT } from "@/components/live/liveTheme";
 import "../globals.css";
 import "@/components/live/live.css";
 
@@ -19,7 +20,11 @@ export const metadata: Metadata = {
  */
 export default function LiveLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`dark ${mono.variable}`}>
+    <html lang="en" className={`dark ${mono.variable}`} suppressHydrationWarning>
+      <head>
+        {/* Sets the saved theme before the first paint, so there is no flash of the default look. */}
+        <script dangerouslySetInnerHTML={{ __html: LIVE_THEME_SCRIPT }} />
+      </head>
       <body className="antialiased" suppressHydrationWarning>
         {children}
         <ApprovalPrompts />

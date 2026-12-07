@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { BACKEND_UNREACHABLE } from "@/components/shared/messages";
 import { formatDateTime, statusWords } from "@/components/shared/textFormat";
+import { LiveThemeSwitch } from "./LiveThemeSwitch";
 import { getJson } from "../shared/apiClient";
 import type { PlanSummary } from "@/wire/plan";
 
@@ -34,6 +35,7 @@ export function PlanList() {
           <span>plans</span>
         </span>
         <a className="mod" href="/live" title="Follow what the fleet is doing now">◎ follow</a>
+        <LiveThemeSwitch />
       </div>
       <div style={{ padding: 16, overflow: "auto" }}>
         {error && (

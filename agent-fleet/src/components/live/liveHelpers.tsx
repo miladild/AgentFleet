@@ -3,7 +3,9 @@ import { type LiveNode } from "./useLiveFeed";
 
 // ---------- colours and helpers ----------
 
-const PALETTE = ["#bb9af7", "#7dcfff", "#9ece6a", "#ff9e64", "#e0af68", "#2ac3de", "#ff4fa3", "#73daca"];
+// The colours live in live.css (--m1 to --m8) so each theme can pick ones that read well on its own background.
+
+const PALETTE = ["var(--m1)", "var(--m2)", "var(--m3)", "var(--m4)", "var(--m5)", "var(--m6)", "var(--m7)", "var(--m8)"];
 
 /** The function that gives a machine its colour, as returned by `useMachineColors`. */
 export type ColorOf = ReturnType<typeof useMachineColors>;
@@ -14,7 +16,7 @@ export function useMachineColors(nodes: LiveNode[]) {
     const map = new Map<string, string>();
     nodes.forEach((node, index) => map.set(node.name, PALETTE[index % PALETTE.length]));
     return (name: string | null | undefined) => {
-      if (!name) return "#565f89";
+      if (!name) return "var(--muted)";
       const known = map.get(name);
       if (known) return known;
       let hash = 0;

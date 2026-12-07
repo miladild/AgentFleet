@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { LivePlanning } from "./LivePlanning";
 import { LiveRun } from "./LiveRun";
+import { LiveThemeSwitch } from "./LiveThemeSwitch";
 import { type LiveCurrent } from "./liveCurrent";
 import { getResponse } from "../shared/apiClient";
 import { startChainedPolling } from "../shared/pollingLoop";
@@ -49,6 +50,8 @@ export function LiveFollow() {
       <div className="live-root" style={{ gridTemplateRows: "auto minmax(0, 1fr)" }}>
         <div className="live-bar">
           <a className="mod logo" href="/">◢ FLEET</a>
+          <span className="mod title" />
+          <LiveThemeSwitch />
         </div>
         <div className="live-empty">
           <span className={error ? undefined : "live-glow-text"} style={error ? { color: "var(--red)" } : undefined}>
