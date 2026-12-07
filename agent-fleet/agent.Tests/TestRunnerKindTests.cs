@@ -2,9 +2,9 @@ namespace AgentFleet.Tests;
 
 public sealed class TestRunnerKindTests : IDisposable
 {
-    private readonly string _folder = Directory.CreateTempSubdirectory("runnerkind").FullName;
+    private readonly ScratchFolder _folder = new("runnerkind");
 
-    public void Dispose() => Directory.Delete(_folder, recursive: true);
+    public void Dispose() => _folder.Dispose();
 
     private bool Uses(string packageJson, string command)
     {

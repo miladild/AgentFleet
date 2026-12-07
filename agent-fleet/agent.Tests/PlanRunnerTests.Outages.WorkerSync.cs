@@ -23,7 +23,7 @@ public sealed partial class PlanRunnerTests
     public async Task A_worker_sync_connection_failure_reconnects_and_retries_in_the_plan()
     {
         var setup = NewWorkerSyncPlan();
-        await RunThenDeleteProjectAsync(setup.Project, async () =>
+        await ScratchProject.RunAsync(setup.Project, async () =>
         {
             var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover)
             {
@@ -64,7 +64,7 @@ public sealed partial class PlanRunnerTests
     public async Task A_worker_sync_connection_failure_that_repeats_parks_as_environment()
     {
         var setup = NewWorkerSyncPlan();
-        await RunThenDeleteProjectAsync(setup.Project, async () =>
+        await ScratchProject.RunAsync(setup.Project, async () =>
         {
             var delays = new List<TimeSpan>();
             var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover)
@@ -95,7 +95,7 @@ public sealed partial class PlanRunnerTests
     public async Task A_non_transport_worker_sync_failure_does_not_reconnect()
     {
         var setup = NewWorkerSyncPlan();
-        await RunThenDeleteProjectAsync(setup.Project, async () =>
+        await ScratchProject.RunAsync(setup.Project, async () =>
         {
             var delays = new List<TimeSpan>();
             var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover)

@@ -10,25 +10,15 @@ public sealed class UndefinedNameHintTests : IDisposable
     private const string Node = "ReferenceError: loadAlerts is not defined\n    at socket (src/web/board.js:4:5)";
     private const string Browser = "Uncaught ReferenceError: loadAlerts is not defined";
 
-    private readonly string _root = ScratchPaths.Unique("fleet-undefined-");
+    private readonly ScratchFolder _root = new("fleet-undefined-", ScratchTeardown.Tolerant);
 
     public UndefinedNameHintTests()
     {
-        Directory.CreateDirectory(Path.Combine(_root, "src", "web"));
-        File.WriteAllLines(Path.Combine(_root, "src", "web", "board.js"),
+        ScratchPaths.WriteLines(_root, "src/web/board.js",
             ["const refresh = 5000;", "", "function loadAlerts() {", "  return fetch('/alerts');", "}"]);
     }
 
-    public void Dispose()
-    {
-        try
-        {
-            Directory.Delete(_root, recursive: true);
-        }
-        catch (IOException)
-        {
-        }
-    }
+    public void Dispose() => _root.Dispose();
 
     [Fact]
     public void A_missing_name_declared_in_the_project_names_its_file_and_line()

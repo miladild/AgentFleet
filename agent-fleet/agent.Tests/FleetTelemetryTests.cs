@@ -62,7 +62,7 @@ public sealed class FleetTelemetryTests
     {
         string folder = ScratchPaths.Unique("fleet-telemetry-bogus-");
         var logger = new ContextWindowTestHelper.CollectingLogger();
-        try
+        ScratchProject.Run(folder, () =>
         {
             IDisposable? provider = null;
             Exception? thrown = Record.Exception(() => provider = FleetTelemetry.Configure("bogus", folder, logger));
@@ -73,11 +73,7 @@ public sealed class FleetTelemetryTests
             Assert.False(Directory.Exists(folder));
             string warning = Assert.Single(logger.Warnings);
             Assert.Contains("off, file or otlp", warning);
-        }
-        finally
-        {
-            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
-        }
+        });
     }
 
     [Fact]

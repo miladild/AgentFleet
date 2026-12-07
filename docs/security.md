@@ -174,6 +174,10 @@ must also match this list when it is non-empty; fleet nodes remain blocked. This
   remembers the machine's host key and the fleet then refuses a machine that answers with a different one.
 - The Setup tab can download models onto any machine you name and start Ollama on this computer. Like the rest of the
   API, it is only reachable from this computer unless you opened the backend to the network.
+- The check that lists the models on an Ollama address only contacts http or https addresses without a user name or
+  password, and only a machine already in the fleet, this computer, a private network address (10.x, 172.16-31.x,
+  192.168.x, link-local) or a local name (a single word, `.local`, `.lan`, `.home.arpa`) that resolves only to such
+  addresses. Any other host gets a 400, and a redirect is not followed.
 
 ## Reporting a problem
 

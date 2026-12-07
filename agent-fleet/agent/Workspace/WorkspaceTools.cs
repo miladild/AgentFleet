@@ -97,4 +97,12 @@ internal static class WorkspaceTools
     /// <see cref="DeleteFile"/> it leaves the edit check on: the model deleted nothing, so the check's picture of the project is still right.
     /// </summary>
     public static string DeleteLeftoverFile(string path) => Current.DeleteFile(path);
+
+    /// <summary>
+    /// Deletes the files a test run left behind, and then the folders that are empty, through the selected workspace in one batch (a
+    /// worker takes a few remote commands, not one round trip per file). Like <see cref="DeleteLeftoverFile"/> it leaves the edit check on.
+    /// Returns the files that were removed.
+    /// </summary>
+    public static Task<IReadOnlyList<string>> DeleteLeftoverBatchAsync(IReadOnlyList<string> files, IReadOnlyList<string> folders, CancellationToken cancellationToken) =>
+        Current.DeleteLeftoverBatchAsync(files, folders, cancellationToken);
 }

@@ -40,11 +40,11 @@ public sealed class FrozenTestFilesTests : PlanTestBase
                 "/tmp/fleet-test/workspaces", platform),
             hubRoot, TimeSpan.FromSeconds(1)), NullLogger.Instance, fileAccess: files, scope: new WorkerPlanScope(frozen, null));
 
-    private static string NewHub()
+    /// <summary>A hub folder holding the accepted copy of the frozen test file; the caller disposes it.</summary>
+    private static ScratchFolder NewHub()
     {
-        string hub = ScratchPaths.Unique("fleet-frozen-hub-");
-        Directory.CreateDirectory(Path.Combine(hub, "tests"));
-        File.WriteAllText(Path.Combine(hub, "tests", "LimitTests.cs"), HubCopy);
+        var hub = new ScratchFolder("fleet-frozen-hub-");
+        hub.WriteFile("tests/LimitTests.cs", HubCopy);
         return hub;
     }
 
@@ -173,55 +173,43 @@ public sealed class FrozenTestFilesTests : PlanTestBase
     [Fact]
     public async Task A_frozen_file_changed_on_the_worker_is_put_back_from_the_hub_copy()
     {
-        string hub = NewHub();
-        try
-        {
-            var files = new MemoryFiles();
-            using WorkerWorkspaceSession session = FrozenSession(files, hub, frozen: Frozen);
-            string remote = session.RemoteRoot + "/tests/LimitTests.cs";
-            files.Files[remote] = "worker edit\n";
+        using ScratchFolder hub = NewHub();
+        var files = new MemoryFiles();
+        using WorkerWorkspaceSession session = FrozenSession(files, hub, frozen: Frozen);
+        string remote = session.RemoteRoot + "/tests/LimitTests.cs";
+        files.Files[remote] = "worker edit\n";
 
-            IReadOnlyList<string> restored = await session.RestoreFrozenTestsAsync(default);
+        IReadOnlyList<string> restored = await session.RestoreFrozenTestsAsync(default);
 
-            Assert.Equal(["tests/LimitTests.cs"], restored);
-            Assert.Equal(HubCopy, files.Files[remote]);
-            Assert.Empty(await session.RestoreFrozenTestsAsync(default));
-        }
-        finally { Directory.Delete(hub, recursive: true); }
+        Assert.Equal(["tests/LimitTests.cs"], restored);
+        Assert.Equal(HubCopy, files.Files[remote]);
+        Assert.Empty(await session.RestoreFrozenTestsAsync(default));
     }
 
     [Fact]
     public async Task A_frozen_file_deleted_on_the_worker_is_restored()
     {
-        string hub = NewHub();
-        try
-        {
-            var files = new MemoryFiles();
-            using WorkerWorkspaceSession session = FrozenSession(files, hub, frozen: Frozen);
-            string remote = session.RemoteRoot + "/tests/LimitTests.cs";
+        using ScratchFolder hub = NewHub();
+        var files = new MemoryFiles();
+        using WorkerWorkspaceSession session = FrozenSession(files, hub, frozen: Frozen);
+        string remote = session.RemoteRoot + "/tests/LimitTests.cs";
 
-            IReadOnlyList<string> restored = await session.RestoreFrozenTestsAsync(default);
+        IReadOnlyList<string> restored = await session.RestoreFrozenTestsAsync(default);
 
-            Assert.Equal(["tests/LimitTests.cs"], restored);
-            Assert.Equal(HubCopy, files.Files[remote]);
-        }
-        finally { Directory.Delete(hub, recursive: true); }
+        Assert.Equal(["tests/LimitTests.cs"], restored);
+        Assert.Equal(HubCopy, files.Files[remote]);
     }
 
     [Fact]
     public async Task A_frozen_file_that_still_matches_is_left_alone()
     {
-        string hub = NewHub();
-        try
-        {
-            var files = new MemoryFiles();
-            using WorkerWorkspaceSession session = FrozenSession(files, hub, frozen: Frozen);
-            files.Files[session.RemoteRoot + "/tests/LimitTests.cs"] = HubCopy;
+        using ScratchFolder hub = NewHub();
+        var files = new MemoryFiles();
+        using WorkerWorkspaceSession session = FrozenSession(files, hub, frozen: Frozen);
+        files.Files[session.RemoteRoot + "/tests/LimitTests.cs"] = HubCopy;
 
-            Assert.Empty(await session.RestoreFrozenTestsAsync(default));
-            Assert.Empty(files.Writes);
-        }
-        finally { Directory.Delete(hub, recursive: true); }
+        Assert.Empty(await session.RestoreFrozenTestsAsync(default));
+        Assert.Empty(files.Writes);
     }
 
     [Fact]
@@ -253,63 +241,51 @@ public sealed class FrozenTestFilesTests : PlanTestBase
     [Fact]
     public async Task A_frozen_file_deleted_on_the_worker_comes_back_from_an_untouched_hub_copy_and_a_second_restore_finds_nothing()
     {
-        string hub = NewHub();
-        try
-        {
-            var files = new MemoryFiles();
-            using WorkerWorkspaceSession session = FrozenSession(files, hub, frozen: Frozen);
-            string remote = session.RemoteRoot + "/tests/LimitTests.cs";
+        using ScratchFolder hub = NewHub();
+        var files = new MemoryFiles();
+        using WorkerWorkspaceSession session = FrozenSession(files, hub, frozen: Frozen);
+        string remote = session.RemoteRoot + "/tests/LimitTests.cs";
 
-            IReadOnlyList<string> restored = await session.RestoreFrozenTestsAsync(default);
+        IReadOnlyList<string> restored = await session.RestoreFrozenTestsAsync(default);
 
-            Assert.Equal(["tests/LimitTests.cs"], restored);
-            Assert.Equal(HubCopy, files.Files[remote]);
-            Assert.Empty(await session.RestoreFrozenTestsAsync(default));
-        }
-        finally { Directory.Delete(hub, recursive: true); }
+        Assert.Equal(["tests/LimitTests.cs"], restored);
+        Assert.Equal(HubCopy, files.Files[remote]);
+        Assert.Empty(await session.RestoreFrozenTestsAsync(default));
     }
 
     [Fact]
     public async Task Restore_refuses_a_hub_copy_that_no_longer_matches_the_accepted_test()
     {
-        string hub = NewHub();
-        try
-        {
-            File.WriteAllText(Path.Combine(hub, "tests", "LimitTests.cs"), "edited on the hub\n");
-            var files = new MemoryFiles();
-            using WorkerWorkspaceSession session = FrozenSession(files, hub, frozen: Frozen);
-            string remote = session.RemoteRoot + "/tests/LimitTests.cs";
-            files.Files[remote] = "worker edit\n";
+        using ScratchFolder hub = NewHub();
+        File.WriteAllText(Path.Combine(hub, "tests", "LimitTests.cs"), "edited on the hub\n");
+        var files = new MemoryFiles();
+        using WorkerWorkspaceSession session = FrozenSession(files, hub, frozen: Frozen);
+        string remote = session.RemoteRoot + "/tests/LimitTests.cs";
+        files.Files[remote] = "worker edit\n";
 
-            IOException error = await Assert.ThrowsAsync<IOException>(() => session.RestoreFrozenTestsAsync(default));
+        IOException error = await Assert.ThrowsAsync<IOException>(() => session.RestoreFrozenTestsAsync(default));
 
-            Assert.Contains("tests/LimitTests.cs", error.Message);
-            Assert.Contains("no longer matches the accepted test", error.Message);
-            Assert.Empty(files.Writes);
-            Assert.Equal("worker edit\n", files.Files[remote]);
-        }
-        finally { Directory.Delete(hub, recursive: true); }
+        Assert.Contains("tests/LimitTests.cs", error.Message);
+        Assert.Contains("no longer matches the accepted test", error.Message);
+        Assert.Empty(files.Writes);
+        Assert.Equal("worker edit\n", files.Files[remote]);
     }
 
     [Fact]
     public async Task Restore_refuses_a_missing_hub_copy_and_leaves_the_worker_file_alone()
     {
-        string hub = NewHub();
-        try
-        {
-            File.Delete(Path.Combine(hub, "tests", "LimitTests.cs"));
-            var files = new MemoryFiles();
-            using WorkerWorkspaceSession session = FrozenSession(files, hub, frozen: Frozen);
-            string remote = session.RemoteRoot + "/tests/LimitTests.cs";
-            files.Files[remote] = "worker edit\n";
+        using ScratchFolder hub = NewHub();
+        File.Delete(Path.Combine(hub, "tests", "LimitTests.cs"));
+        var files = new MemoryFiles();
+        using WorkerWorkspaceSession session = FrozenSession(files, hub, frozen: Frozen);
+        string remote = session.RemoteRoot + "/tests/LimitTests.cs";
+        files.Files[remote] = "worker edit\n";
 
-            IOException error = await Assert.ThrowsAsync<IOException>(() => session.RestoreFrozenTestsAsync(default));
+        IOException error = await Assert.ThrowsAsync<IOException>(() => session.RestoreFrozenTestsAsync(default));
 
-            Assert.Contains("missing from the hub copy", error.Message);
-            Assert.Empty(files.Writes);
-            Assert.Equal("worker edit\n", files.Files[remote]);
-        }
-        finally { Directory.Delete(hub, recursive: true); }
+        Assert.Contains("missing from the hub copy", error.Message);
+        Assert.Empty(files.Writes);
+        Assert.Equal("worker edit\n", files.Files[remote]);
     }
 
     [Fact]

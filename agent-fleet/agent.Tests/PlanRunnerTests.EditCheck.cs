@@ -33,6 +33,18 @@ public sealed partial class PlanRunnerTests
             Files[path] = content;
             return Task.CompletedTask;
         }
+
+        /// <summary>The remote commands the session ran, oldest first.</summary>
+        public List<string> RemoteCommands { get; } = [];
+
+        /// <summary>What a remote command prints; nothing by default.</summary>
+        public Func<string, string>? Remote { get; set; }
+
+        public Task<string> RunRemoteAsync(string command, CancellationToken cancellationToken)
+        {
+            RemoteCommands.Add(command);
+            return Task.FromResult(Remote?.Invoke(command) ?? string.Empty);
+        }
     }
 
     /// <summary>The real session, with the sync to the hub recorded: each entry is the worker's files at the moment of a sync.</summary>

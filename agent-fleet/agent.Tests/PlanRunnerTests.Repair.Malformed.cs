@@ -115,8 +115,8 @@ public sealed partial class PlanRunnerTests
         int calls = 0;
         var agent = new FakeStepAgent(async (_, _, token) =>
         {
-            // The first reply uses most of the stall limit; the second one needs about as long again.
-            await Task.Delay(TimeSpan.FromMilliseconds(400), token);
+            // Each reply takes just over half the stall limit, so one call alone is never near it (a slow machine has a 900 ms margin) while the two together are longer than the limit.
+            await Task.Delay(TimeSpan.FromMilliseconds(1100), token);
             if (++calls == 2)
             {
                 File.WriteAllText(SourceFile, "fixed");
@@ -132,7 +132,7 @@ public sealed partial class PlanRunnerTests
             ? Pass("check")
             : FailWith("widget::renders");
         PlanRunner runner = new PlanRunnerBuilder(Store).WithAgent(agent).WithTools(RepairTools(verify))
-            .WithStallLimit(TimeSpan.FromMilliseconds(600)).WithStallGrace(TimeSpan.FromMilliseconds(50)).WithoutDelays().Build();
+            .WithStallLimit(TimeSpan.FromMilliseconds(2000)).WithStallGrace(TimeSpan.FromMilliseconds(50)).WithoutDelays().Build();
 
         await runner.RunPlanAsync(plan.Id, default);
 

@@ -43,7 +43,7 @@ internal sealed partial class StepAcceptance
         (result, bool chargedSendBack) = await ApplyUntouchedRuleAsync(accepted, result, cancellationToken);
         if (result.Done)
         {
-            RemoveScratchFiles(accepted);
+            await RemoveScratchFilesAsync(accepted, cancellationToken);
         }
 
         result = ApplyUnlistedRule(accepted, result);

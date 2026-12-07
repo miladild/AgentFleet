@@ -98,6 +98,47 @@ internal static class TestRunLeftovers
     }
 
     /// <summary>
+    /// The same removal as <see cref="Remove"/> with the same rules (never a file listed in <paramref name="before"/>, never a name with a
+    /// backslash, never a path outside the project folder, and a folder that held a file before the run stays), but the files go in one
+    /// batch through <paramref name="deleteBatch"/> and then the emptied folders in a second, instead of one call per file. The batch takes
+    /// full paths and returns the files it removed. Returns the files removed, relative to the project folder.
+    /// </summary>
+    internal static async Task<IReadOnlyList<string>> RemoveAsync(string projectRoot, IReadOnlyList<string> files, IReadOnlyList<string> before,
+        Func<IReadOnlyList<string>, IReadOnlyList<string>, CancellationToken, Task<IReadOnlyList<string>>> deleteBatch, CancellationToken cancellationToken)
+    {
+        var known = new HashSet<string>(before.Select(Slash), Comparer);
+        string[] allowed = [.. files.Where(file => HasNoBackslash(file) && !known.Contains(Slash(file)) && IsInside(projectRoot, file)).Distinct(Comparer)];
+        if (allowed.Length == 0)
+        {
+            return [];
+        }
+
+        var relativeByFull = new Dictionary<string, string>(Comparer);
+        foreach (string file in allowed)
+        {
+            relativeByFull.TryAdd(FullPath(projectRoot, file), file);
+        }
+
+        IReadOnlyList<string> removedFull = await deleteBatch([.. relativeByFull.Keys], [], cancellationToken);
+        string[] removed = [.. removedFull.Where(relativeByFull.ContainsKey).Select(full => relativeByFull[full]).Distinct(Comparer)];
+        if (removed.Length == 0)
+        {
+            return removed;
+        }
+
+        // The deepest folders first, so a folder emptied by its own folder's removal goes too.
+        string[] folders = [.. removed.SelectMany(Ancestors).Distinct(Comparer)
+            .Where(folder => !known.Any(file => file.StartsWith(folder + "/", Comparison)))
+            .OrderByDescending(folder => folder.Count(character => character == '/'))];
+        if (folders.Length > 0)
+        {
+            await deleteBatch([], [.. folders.Select(folder => FullPath(projectRoot, folder))], cancellationToken);
+        }
+
+        return removed;
+    }
+
+    /// <summary>
     /// Of the new files a passed step left that no step of the plan names, the ones that are certainly scratch: inside a tmp or temp
     /// folder, named like debug output (debug.*, or debug, scratch or test followed by digits, such as test3.json), or a data file
     /// (json, tmp, log, txt, db, sqlite, lock, csv) with a generated id in its name (a GUID, 32 hex digits or a long number). Dependency and

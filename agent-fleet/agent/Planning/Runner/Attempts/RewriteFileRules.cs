@@ -69,9 +69,6 @@ internal static partial class RewriteFileRules
     /// <summary>The note after a file name whose offered text is the one the step already holds, so nothing was written.</summary>
     internal const string UnchangedMarker = "(Unchanged:";
 
-    /// <summary>The one sentence of the next request after a reply that changed nothing.</summary>
-    internal const string UnchangedNote = "Your last reply gave the file back exactly as it is and changed nothing; a change is needed to make the check pass.";
-
     /// <summary>Rewrite rounds whose reply gave back only files exactly as the step already holds them, after which the stage ends (see <see cref="UnchangedWindow"/>).</summary>
     internal const int UnchangedRoundsToGiveUp = 1;
 
@@ -103,37 +100,13 @@ internal static partial class RewriteFileRules
         return count;
     }
 
-    /// <summary>
-    /// How many of the latest rewrite rounds of the current attempt, counted back from the newest, gave the file back unchanged (the same text, nothing written).
-    /// A round that wrote a file, offered only unlisted files or held no file does not count and ends the run.
-    /// </summary>
-    internal static int UnchangedRounds(IReadOnlyList<PlanRunEvent> events)
-    {
-        PlanRunEvent[] rewrites = [.. events.Where(runEvent => runEvent.Kind == ModelAttemptRunner.FileRewriteEvent)];
-        int count = 0;
-        for (int index = rewrites.Length - 1; index >= 0 && rewrites[index].Attempt == rewrites[^1].Attempt; index--)
-        {
-            string text = rewrites[index].Detail ?? string.Empty;
-            if (!text.StartsWith(NothingWrittenText, StringComparison.Ordinal) || !text.Contains(UnchangedMarker, StringComparison.Ordinal) ||
-                text.Contains(NotAStepFileText, StringComparison.Ordinal))
-            {
-                break;
-            }
-
-            count++;
-        }
-
-        return count;
-    }
-
     /// <summary>How many of the latest rewrite rounds of a step are looked at for rounds that gave a file back unchanged.</summary>
     internal const int UnchangedWindow = 4;
 
     /// <summary>
     /// How many of the latest <see cref="UnchangedWindow"/> rewrite rounds of the step gave the file back unchanged, whatever attempt
-    /// each belongs to (a stop of the repeated-run watch opens a new attempt but the file is still the same). Unlike
-    /// <see cref="UnchangedRounds"/> the rounds need not follow each other: a model that alternates between a changed and an unchanged
-    /// reply is counted too.
+    /// each belongs to (a stop of the repeated-run watch opens a new attempt but the file is still the same). The rounds need not
+    /// follow each other: a model that alternates between a changed and an unchanged reply is counted too.
     /// </summary>
     internal static int UnchangedInWindow(IReadOnlyList<PlanRunEvent> events)
     {

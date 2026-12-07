@@ -63,7 +63,7 @@ public sealed partial class PlanRunnerTests
         }
         finally
         {
-            Directory.Delete(setup.Project, recursive: true);
+            ScratchPaths.DeleteTree(setup.Project);
         }
     }
 }

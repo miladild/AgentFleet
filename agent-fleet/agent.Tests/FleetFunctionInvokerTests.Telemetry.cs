@@ -103,36 +103,29 @@ public sealed partial class FleetFunctionInvokerTests
     [Fact]
     public async Task Telemetry_on_the_tool_call_path_never_records_prompt_argument_or_result_text()
     {
-        string folder = ScratchPaths.Unique("fleet-invoker-telemetry-");
+        using ScratchFolder folder = new("fleet-invoker-telemetry-", ScratchTeardown.IfExists);
         var captured = new List<Activity>();
-        try
+        using IDisposable? provider = FleetTelemetry.Configure("file", folder);
+        using ActivityListener listener = new()
         {
-            using IDisposable? provider = FleetTelemetry.Configure("file", folder);
-            using ActivityListener listener = new()
-            {
-                ShouldListenTo = _ => true,
-                Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
-                ActivityStopped = activity => { lock (captured) captured.Add(activity); }
-            };
-            ActivitySource.AddActivityListener(listener);
+            ShouldListenTo = _ => true,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+            ActivityStopped = activity => { lock (captured) captured.Add(activity); }
+        };
+        ActivitySource.AddActivityListener(listener);
 
-            await RunProductionLikeTurnAsync();
+        await RunProductionLikeTurnAsync();
 
-            Activity[] stopped;
-            lock (captured) stopped = captured.ToArray();
-            // The probe only means something if the framework's own spans are among those it inspected.
-            Assert.Contains(stopped, activity => activity.GetTagItem("fleet.tool") is not null);
-            Assert.Contains(stopped, activity => activity.DisplayName.StartsWith("execute_tool", StringComparison.Ordinal));
-            Assert.Contains(stopped, activity => activity.DisplayName.StartsWith("invoke_agent", StringComparison.Ordinal));
-            string all = string.Join("\n", stopped.SelectMany(TextOf));
-            Assert.DoesNotContain(PromptMarker, all);
-            Assert.DoesNotContain(ArgumentMarker, all);
-            Assert.DoesNotContain(ResultMarker, all);
-        }
-        finally
-        {
-            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
-        }
+        Activity[] stopped;
+        lock (captured) stopped = captured.ToArray();
+        // The probe only means something if the framework's own spans are among those it inspected.
+        Assert.Contains(stopped, activity => activity.GetTagItem("fleet.tool") is not null);
+        Assert.Contains(stopped, activity => activity.DisplayName.StartsWith("execute_tool", StringComparison.Ordinal));
+        Assert.Contains(stopped, activity => activity.DisplayName.StartsWith("invoke_agent", StringComparison.Ordinal));
+        string all = string.Join("\n", stopped.SelectMany(TextOf));
+        Assert.DoesNotContain(PromptMarker, all);
+        Assert.DoesNotContain(ArgumentMarker, all);
+        Assert.DoesNotContain(ResultMarker, all);
     }
 
     [Fact]

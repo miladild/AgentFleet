@@ -53,17 +53,10 @@ public sealed class KnownFailureHintsTests
     [InlineData("""{ "devDependencies": { "tsx": "^4.0.0" } }""", true)]
     public void The_node_runner_is_told_from_the_package_file_and_the_check_command(string package, bool nodeRunner)
     {
-        string folder = Directory.CreateTempSubdirectory("runner-kind").FullName;
-        try
-        {
-            File.WriteAllText(Path.Combine(folder, "package.json"), package);
+        using var folder = new ScratchFolder("runner-kind");
+        folder.WriteFile("package.json", package);
 
-            Assert.Equal(nodeRunner, TestRunnerKind.UsesNodeRunner(folder, "node --import tsx --test test/a.test.ts"));
-        }
-        finally
-        {
-            Directory.Delete(folder, recursive: true);
-        }
+        Assert.Equal(nodeRunner, TestRunnerKind.UsesNodeRunner(folder, "node --import tsx --test test/a.test.ts"));
     }
 
     [Theory]

@@ -42,18 +42,6 @@ public sealed class WorkerStagingFailureTests : PlanTestBase
             _healthy.RunScratchCheckAsync(target, workspace, overlay, command, cancellationToken);
     }
 
-    private static async Task RunThenDeleteProjectAsync(string project, Func<Task> body)
-    {
-        try
-        {
-            await body();
-        }
-        finally
-        {
-            Directory.Delete(project, recursive: true);
-        }
-    }
-
     private (PlanRecord Plan, FleetOptions Options, FleetHealthMonitor Health, string Project) NewWorkerPlan()
     {
         string project = ScratchPaths.Unique("fleet-staging-failure-");
@@ -99,7 +87,7 @@ public sealed class WorkerStagingFailureTests : PlanTestBase
     public async Task A_workspace_that_cannot_be_staged_parks_the_step_as_an_environment_issue_without_checking_it()
     {
         var setup = NewWorkerPlan();
-        await RunThenDeleteProjectAsync(setup.Project, async () =>
+        await ScratchProject.RunAsync(setup.Project, async () =>
         {
             var workspaces = new FlakyStagingManager(new InvalidOperationException("Disk quota exceeded."), failures: 10);
             var agent = FakeStepAgent.Replying();
@@ -119,7 +107,7 @@ public sealed class WorkerStagingFailureTests : PlanTestBase
     public async Task A_workspace_failure_does_not_use_repair_rounds_or_automatic_retries()
     {
         var setup = NewWorkerPlan();
-        await RunThenDeleteProjectAsync(setup.Project, async () =>
+        await ScratchProject.RunAsync(setup.Project, async () =>
         {
             Store.Approve(setup.Plan.Id, autoRetries: 3);
             var workspaces = new FlakyStagingManager(new InvalidOperationException("Disk quota exceeded."), failures: 10);
@@ -140,7 +128,7 @@ public sealed class WorkerStagingFailureTests : PlanTestBase
     public async Task A_windows_style_path_in_the_workspace_failure_on_a_linux_worker_parks_the_step_the_same_way()
     {
         var setup = NewWorkerPlan();
-        await RunThenDeleteProjectAsync(setup.Project, async () =>
+        await ScratchProject.RunAsync(setup.Project, async () =>
         {
             var workspaces = new FlakyStagingManager(new InvalidOperationException(WindowsPathFailure), failures: 10);
             var agent = FakeStepAgent.Replying();
@@ -159,7 +147,7 @@ public sealed class WorkerStagingFailureTests : PlanTestBase
     public async Task A_workspace_failure_raised_during_the_model_call_parks_the_step_after_one_call()
     {
         var setup = NewWorkerPlan();
-        await RunThenDeleteProjectAsync(setup.Project, async () =>
+        await ScratchProject.RunAsync(setup.Project, async () =>
         {
             var workspaces = new FlakyStagingManager(new InvalidOperationException("unused"), failures: 0);
             var agent = new FakeStepAgent((_, _, _) => throw new InvalidOperationException(WindowsPathFailure));
@@ -178,7 +166,7 @@ public sealed class WorkerStagingFailureTests : PlanTestBase
     public async Task A_step_parked_for_its_workspace_runs_normally_when_retried_after_the_worker_is_healthy()
     {
         var setup = NewWorkerPlan();
-        await RunThenDeleteProjectAsync(setup.Project, async () =>
+        await ScratchProject.RunAsync(setup.Project, async () =>
         {
             var workspaces = new FlakyStagingManager(new InvalidOperationException(WindowsPathFailure), failures: 10);
             var agent = FakeStepAgent.Replying();

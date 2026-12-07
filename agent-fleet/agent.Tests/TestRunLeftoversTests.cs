@@ -34,6 +34,47 @@ public sealed class TestRunLeftoversTests : IDisposable
         Assert.False(Directory.Exists(Full("data")), "the folder the run made is empty now and goes too");
     }
 
+    [Fact]
+    public async Task The_batch_removal_hands_every_file_over_in_one_call_then_the_emptied_folders_in_one_more()
+    {
+        string[] before = ["src/app.ts", "data/old.json"];
+        string[] created = [.. Enumerable.Range(0, 50).Select(index => $"data/{index}.json"), "out/deep/one.json"];
+        foreach (string file in created) Write(file);
+        Write("data/old.json");
+        var calls = new List<(int Files, int Folders)>();
+
+        IReadOnlyList<string> removed = await TestRunLeftovers.RemoveAsync(_root, [.. created, "data/old.json"], before, (files, folders, _) =>
+        {
+            calls.Add((files.Count, folders.Count));
+            foreach (string path in files) File.Delete(path);
+            foreach (string folder in folders) if (!Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder);
+            return Task.FromResult(files);
+        }, default);
+
+        Assert.Equal(created.Length, removed.Count);
+        Assert.Equal(2, calls.Count);
+        Assert.Equal((51, 0), calls[0]);
+        Assert.Equal(0, calls[1].Files);
+        Assert.True(File.Exists(Full("data/old.json")), "a file from before the run is never removed");
+        Assert.True(Directory.Exists(Full("data")), "a folder that held a file before the run stays");
+        Assert.False(Directory.Exists(Full("out")));
+    }
+
+    [Fact]
+    public async Task The_batch_removal_skips_backslash_names_and_paths_outside_the_folder_before_the_batch_is_called()
+    {
+        var handed = new List<string>();
+
+        IReadOnlyList<string> removed = await TestRunLeftovers.RemoveAsync(_root, ["a\\b.json", "../x.json", "ok.json"], [], (files, _, _) =>
+        {
+            handed.AddRange(files);
+            return Task.FromResult<IReadOnlyList<string>>([]);
+        }, default);
+
+        Assert.Empty(removed);
+        Assert.Equal([Full("ok.json")], handed);
+    }
+
     [Theory]
     [InlineData("alerts-00a1155f-08f0-4b35-a906-c5c082b766ea.json")]
     [InlineData("test/tmp/alerts-00a1155f-08f0-4b35-a906-c5c082b766ea.json")]

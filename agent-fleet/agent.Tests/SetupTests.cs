@@ -152,30 +152,20 @@ public sealed class SetupTests
     [Fact]
     public void A_created_key_is_a_real_ssh_key_and_is_never_overwritten()
     {
-        string folder = ScratchPaths.Unique("fleet-key-");
+        using var folder = new ScratchFolder("fleet-key-", ScratchTeardown.IfExists);
         string path = Path.Combine(folder, "nested", "agent-fleet_rsa");
-        try
-        {
-            SshKeyInfo created = SandboxSetup.CreateKey(path);
+        SshKeyInfo created = SandboxSetup.CreateKey(path);
 
-            Assert.True(created.Exists);
-            Assert.Matches(@"^ssh-rsa AAAAB3NzaC1yc2E[A-Za-z0-9+/=]+ agent-fleet@[a-z0-9.-]+$", created.PublicKey);
-            // SSH.NET, which the sandbox connects with, must be able to load it.
-            using var loaded = new PrivateKeyFile(path);
-            Assert.NotNull(loaded.Key);
+        Assert.True(created.Exists);
+        Assert.Matches(@"^ssh-rsa AAAAB3NzaC1yc2E[A-Za-z0-9+/=]+ agent-fleet@[a-z0-9.-]+$", created.PublicKey);
+        // SSH.NET, which the sandbox connects with, must be able to load it.
+        using var loaded = new PrivateKeyFile(path);
+        Assert.NotNull(loaded.Key);
 
-            string before = File.ReadAllText(path);
-            SshKeyInfo again = SandboxSetup.CreateKey(path);
-            Assert.Equal(before, File.ReadAllText(path));
-            Assert.Equal(created.PublicKey, again.PublicKey);
-        }
-        finally
-        {
-            if (Directory.Exists(folder))
-            {
-                Directory.Delete(folder, recursive: true);
-            }
-        }
+        string before = File.ReadAllText(path);
+        SshKeyInfo again = SandboxSetup.CreateKey(path);
+        Assert.Equal(before, File.ReadAllText(path));
+        Assert.Equal(created.PublicKey, again.PublicKey);
     }
 
     [Fact]

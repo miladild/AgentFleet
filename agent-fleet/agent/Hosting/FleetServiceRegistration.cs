@@ -23,6 +23,7 @@ internal static class FleetServiceRegistration
     {
         builder.Services.AddHttpClient(FleetHealthMonitor.HttpClientName, client =>
             client.Timeout = Timeout.InfiniteTimeSpan);
+        ConfigEndpoints.AddModelListClient(builder.Services);
         builder.Services.AddHttpClient(WebTools.HttpClientName, client =>
             client.Timeout = TimeSpan.FromSeconds(20));
         // The diagram checker starts a Node process on first use, so allow it some time.

@@ -36,7 +36,7 @@ public sealed partial class PlanRunnerTests
         }
         finally
         {
-            Directory.Delete(project, recursive: true);
+            ScratchPaths.DeleteTree(project);
         }
     }
 

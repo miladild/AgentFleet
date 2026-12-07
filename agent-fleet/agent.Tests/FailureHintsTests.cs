@@ -66,22 +66,13 @@ public sealed class FailureHintsTests
 
     private static string? HintFor(string failure, string? projectFile, string? text)
     {
-        string folder = Directory.CreateTempSubdirectory("hints-").FullName;
-        try
+        using var folder = new ScratchFolder("hints-");
+        if (projectFile is not null && text is not null)
         {
-            if (projectFile is not null && text is not null)
-            {
-                string path = Path.Combine(folder, projectFile);
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                File.WriteAllText(path, text);
-            }
+            folder.WriteFile(projectFile, text);
+        }
 
-            return FailureHints.For(failure, folder);
-        }
-        finally
-        {
-            Directory.Delete(folder, recursive: true);
-        }
+        return FailureHints.For(failure, folder);
     }
 
     [Fact]

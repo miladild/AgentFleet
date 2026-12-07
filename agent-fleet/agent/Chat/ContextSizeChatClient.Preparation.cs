@@ -77,13 +77,12 @@ internal sealed partial class ContextSizeChatClient
             // Every call of a plan step asks for the whole window the node is set up with, from the first call: a changed num_ctx makes
             // the server reload the model, and everything it had read of the prompt is read again, so a window that starts small and
             // grows costs a cold read at each size. The ceiling below still caps it at what the node and the model allow.
-            if (RunnerCallContext.CurrentTelemetry?.Round is { } round)
+            if (RunnerCallContext.CurrentTelemetry?.Round is not null)
             {
-                size = Math.Max(Math.Max(size, round.WindowFloor), ceiling);
+                size = ceiling;
             }
 
             size = Math.Min(size, ceiling);
-            RunnerCallContext.CurrentTelemetry?.Round?.RaiseWindowFloor(size);
             _kept = size;
             _keptUntil = DateTimeOffset.UtcNow + KeepSize;
             return size;

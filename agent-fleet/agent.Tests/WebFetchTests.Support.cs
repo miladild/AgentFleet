@@ -5,11 +5,10 @@ namespace AgentFleet.Tests;
 
 public sealed partial class WebFetchTests : IDisposable
 {
-    private readonly string _directory = ScratchPaths.Unique("fleet-webfetch-tests-");
+    private readonly ScratchFolder _directory = new("fleet-webfetch-tests-");
 
-    public WebFetchTests() => Directory.CreateDirectory(_directory);
 
-    public void Dispose() => Directory.Delete(_directory, recursive: true);
+    public void Dispose() => _directory.Dispose();
 
     private static FleetConfig Config(
         IReadOnlyList<string>? allowedHosts = null,

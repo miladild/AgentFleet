@@ -12,20 +12,9 @@ namespace AgentFleet.Tests;
 /// </summary>
 public sealed class VisionModeProbeScopeTests : IDisposable
 {
-    private readonly string _directory = ScratchPaths.Unique("fleet-probe-scope-");
+    private readonly ScratchFolder _directory = new("fleet-probe-scope-", ScratchTeardown.Tolerant);
 
-    public VisionModeProbeScopeTests() => Directory.CreateDirectory(_directory);
-
-    public void Dispose()
-    {
-        try
-        {
-            Directory.Delete(_directory, recursive: true);
-        }
-        catch (IOException)
-        {
-        }
-    }
+    public void Dispose() => _directory.Dispose();
 
     private IConfiguration Configuration() => new ConfigurationBuilder()
         .AddInMemoryCollection(new Dictionary<string, string?>

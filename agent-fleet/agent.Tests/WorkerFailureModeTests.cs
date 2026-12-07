@@ -10,20 +10,9 @@ namespace AgentFleet.Tests;
 /// </summary>
 public sealed class WorkerFailureModeTests : IDisposable
 {
-    private readonly string _directory = ScratchPaths.Unique("fleet-failure-");
+    private readonly ScratchFolder _directory = new("fleet-failure-", ScratchTeardown.Tolerant);
 
-    public WorkerFailureModeTests() => Directory.CreateDirectory(_directory);
-
-    public void Dispose()
-    {
-        try
-        {
-            Directory.Delete(_directory, recursive: true);
-        }
-        catch (IOException)
-        {
-        }
-    }
+    public void Dispose() => _directory.Dispose();
 
     private static List<ChatMessage> LongWriteConversation(string task, int rounds)
     {

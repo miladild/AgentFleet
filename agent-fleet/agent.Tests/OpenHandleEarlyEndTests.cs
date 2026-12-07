@@ -39,10 +39,9 @@ public sealed class NodeFactAttribute : FactAttribute
 // reports it, instead of waiting out the time limit. These tests run node for real, in a temporary folder.
 public sealed class OpenHandleEarlyEndTests : IDisposable
 {
-    private readonly string _folder = ScratchPaths.Unique("fleet-open-handle-");
+    // A folder that is still in use is left to the system's temp cleanup.
+    private readonly ScratchFolder _folder = new("fleet-open-handle-", ScratchTeardown.TolerantOrDenied);
     private readonly HubShellOptions _options = HubShellOptions.Load(new ConfigurationBuilder().Build());
-
-    public OpenHandleEarlyEndTests() => Directory.CreateDirectory(_folder);
 
     public void Dispose()
     {
@@ -52,14 +51,7 @@ public sealed class OpenHandleEarlyEndTests : IDisposable
             KillIfRunning(pidFile);
         }
 
-        try
-        {
-            Directory.Delete(_folder, recursive: true);
-        }
-        catch (Exception)
-        {
-            // A folder that is still in use is left to the system's temp cleanup.
-        }
+        _folder.Dispose();
     }
 
     private static void KillIfRunning(string pidFile)

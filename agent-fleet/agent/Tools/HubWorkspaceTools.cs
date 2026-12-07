@@ -50,4 +50,26 @@ internal sealed class HubWorkspaceTools : IWorkspaceTools
 
     /// <inheritdoc />
     public string DeleteFile(string path) => ProjectTools.DeleteFile(path);
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<string>> DeleteLeftoverBatchAsync(IReadOnlyList<string> files, IReadOnlyList<string> folders, CancellationToken cancellationToken) =>
+        Task.Run<IReadOnlyList<string>>(() =>
+        {
+            var removed = new List<string>();
+            foreach (string file in files)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (ProjectTools.DeleteFile(file).StartsWith("Deleted ", StringComparison.Ordinal))
+                {
+                    removed.Add(file);
+                }
+            }
+
+            foreach (string folder in folders)
+            {
+                ProjectTools.DeleteFile(folder);
+            }
+
+            return removed;
+        }, cancellationToken);
 }

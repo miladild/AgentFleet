@@ -255,7 +255,24 @@ internal sealed partial class WorkerWorkspaceSession
             ? $"Remove-Item -LiteralPath {PowerShellLiteral(WindowsPath(scratch))} -Recurse -Force -ErrorAction SilentlyContinue"
             : $"rm -rf -- {QuotePosix(scratch)}";
 
-    private static string PowerShellLiteral(string value) => "'" + value.Replace("'", "''", StringComparison.Ordinal) + "'";
+    /// <summary>
+    /// Quotes a value as a PowerShell single-quoted literal. PowerShell ends such a string at the ASCII quote and at the typographic single
+    /// quotes too, so each of them is doubled to stay part of the value.
+    /// </summary>
+    internal static string PowerShellLiteral(string value)
+    {
+        var text = new StringBuilder(value.Length + 2).Append('\'');
+        foreach (char c in value)
+        {
+            text.Append(c);
+            if (c is '\'' or '‘' or '’' or '‚' or '‛')
+            {
+                text.Append(c);
+            }
+        }
+
+        return text.Append('\'').ToString();
+    }
 
     private async Task RunRemoteRawAsync(string commandText, CancellationToken cancellationToken)
     {

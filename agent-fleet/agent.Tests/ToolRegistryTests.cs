@@ -9,16 +9,15 @@ namespace AgentFleet.Tests;
 
 public sealed class ToolRegistryTests : IDisposable
 {
-    private readonly string _dir = ScratchPaths.Unique("fleet-tools-tests-");
+    private readonly ScratchFolder _dir = new("fleet-tools-tests-");
     private readonly FleetConfigStore _config;
 
     public ToolRegistryTests()
     {
-        Directory.CreateDirectory(_dir);
         _config = TestFleetConfig.Open(Path.Combine(_dir, "fleet.config.json"));
     }
 
-    public void Dispose() => Directory.Delete(_dir, recursive: true);
+    public void Dispose() => _dir.Dispose();
 
     private static AITool Tool(string name) => AIFunctionFactory.Create(() => "ok", name: name, description: name);
 

@@ -182,6 +182,26 @@ public sealed partial class PlanRunLeftoversTests : PlanTestBase
     }
 
     [Fact]
+    public async Task A_file_git_tracks_is_never_removed_even_when_the_untracked_listing_names_it()
+    {
+        string repo = Path.Combine(PlansDirectory, "repo-tracked");
+        Directory.CreateDirectory(Path.Combine(repo, "src"));
+        File.WriteAllText(Path.Combine(repo, "src", "index.ts"), "tracked");
+        File.WriteAllText(Path.Combine(repo, "made.json"), "{}");
+        var tools = new PlanTools(Store, Valid, (command, _, _) =>
+        {
+            bool zero = command.Contains(" -z", StringComparison.Ordinal);
+            string output = command.Contains("--others", StringComparison.Ordinal) ? "src/index.ts\0made.json\0" : "src/index.ts\0";
+            return Task.FromResult($"Exit code: 0\n--- stdout ---\n{(zero ? output : output.Replace('\0', '\n'))}--- stderr ---\n");
+        });
+
+        LeftoverRemoval result = await tools.RemoveTestRunLeftoversAsync(repo, [], [], default);
+
+        Assert.True(File.Exists(Path.Combine(repo, "src", "index.ts")));
+        Assert.Equal(["made.json"], result.Removed);
+    }
+
+    [Fact]
     public async Task A_listing_with_a_backslash_name_never_removes_the_tracked_file_the_name_looks_like()
     {
         string repo = Path.Combine(PlansDirectory, "repo-backslash");

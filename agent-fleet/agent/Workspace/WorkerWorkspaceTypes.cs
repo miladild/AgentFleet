@@ -95,4 +95,8 @@ internal interface IWorkerWorkspaceFileAccess
 
     /// <summary>Writes text to a file, replacing its content.</summary>
     Task WriteTextAsync(string path, string content, CancellationToken cancellationToken);
+
+    /// <summary>Runs one command on the worker and returns what it printed. A file layer that cannot do this says so.</summary>
+    Task<string> RunRemoteAsync(string command, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("The in-memory file layer cannot run a command.");
 }

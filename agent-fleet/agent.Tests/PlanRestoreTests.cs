@@ -5,17 +5,11 @@ namespace AgentFleet.Tests;
 public sealed class PlanRestoreTests : PlanTestBase, IDisposable
 {
     // Outside the test base's folder: git marks its object files read-only, which a plain recursive delete refuses.
-    private readonly string _project = ScratchPaths.Unique("fleet-restore-");
+    private readonly ScratchFolder _project = new("fleet-restore-", ScratchTeardown.ClearReadOnly);
 
     void IDisposable.Dispose()
     {
-        if (Directory.Exists(_project))
-        {
-            ScratchPaths.ClearReadOnly(_project);
-
-            Directory.Delete(_project, recursive: true);
-        }
-
+        _project.Dispose();
         Dispose();
     }
 

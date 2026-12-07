@@ -52,6 +52,14 @@ internal static partial class ConfigEndpoints
                 return Results.BadRequest(new { error = "url must be an absolute http(s) URL." });
             }
 
+            using CancellationTokenSource lookupTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            lookupTimeout.CancelAfter(TimeSpan.FromSeconds(5));
+            string? refused = await ModelListAddressPolicy.ProblemAsync(endpoint, fleetOptions.Nodes, ModelListAddressPolicy.SystemResolver, lookupTimeout.Token);
+            if (refused is not null)
+            {
+                return Results.BadRequest(new { error = refused });
+            }
+
             if (NodeVisionMode.IsTurnedOffAt(fleetOptions.Nodes, endpoint))
             {
                 return Results.BadRequest(new { error = NodeVisionMode.TurnedOffRefusal });
@@ -61,8 +69,17 @@ internal static partial class ConfigEndpoints
         });
     }
 
+    /// <summary>The name of the HTTP client for the model list check. It never follows a redirect, so the request cannot be sent on to another host.</summary>
+    public const string ModelListClientName = "model-list";
+
+    /// <summary>Registers the HTTP client for the model list check, with redirects switched off.</summary>
+    /// <param name="services">The service collection to add the client to.</param>
+    public static void AddModelListClient(IServiceCollection services) =>
+        services.AddHttpClient(ModelListClientName, client => client.Timeout = Timeout.InfiniteTimeSpan)
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+
     /// <summary>The models a machine's Ollama lists at its tags address, sorted by name; a 502 when it cannot be read.</summary>
-    private static async Task<IResult> InstalledModelsResultAsync(Uri endpoint, IHttpClientFactory httpClientFactory, CancellationToken cancellationToken)
+    internal static async Task<IResult> InstalledModelsResultAsync(Uri endpoint, IHttpClientFactory httpClientFactory, CancellationToken cancellationToken)
     {
         Uri tagsEndpoint = OllamaAddress.Endpoint(OllamaAddress.RootOf(endpoint), OllamaAddress.TagsPath);
 
@@ -71,7 +88,7 @@ internal static partial class ConfigEndpoints
 
         try
         {
-            HttpClient client = httpClientFactory.CreateClient(FleetHealthMonitor.HttpClientName);
+            HttpClient client = httpClientFactory.CreateClient(ModelListClientName);
             using HttpResponseMessage response = await client.GetAsync(tagsEndpoint, timeoutSource.Token);
             if (!response.IsSuccessStatusCode)
             {

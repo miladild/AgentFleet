@@ -70,6 +70,6 @@ internal sealed partial class StepRunner
 
         IReadOnlyList<PlanRunEvent> events = Store.StepEventsSinceRetry(plan.Id, step.Id);
         return FileRewrite.Prompt(step, new RewriteFileSet(files, readOnly), failure, RepairMessages.TriedLines(events),
-            step.Files.Count > 1 ? RewriteFileRules.OnlyRewritten(events) : null, RewriteFileRules.UnchangedRounds(events) > 0, knownHints);
+            step.Files.Count > 1 ? RewriteFileRules.OnlyRewritten(events) : null, knownHints);
     }
 }

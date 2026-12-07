@@ -85,18 +85,13 @@ public sealed class TestFirstTests
     [Fact]
     public async Task Real_node_test_output_identifies_assertion_failures_and_refuses_module_load_failures()
     {
-        string folder = ScratchPaths.Unique("fleet-test-output-");
-        Directory.CreateDirectory(folder);
-        try
-        {
-            File.WriteAllText(Path.Combine(folder, "limits.test.mjs"), "import test from 'node:test'; import assert from 'node:assert/strict'; test('rejects zero', () => assert.equal(0, 1));");
-            string failed = await TestGit.RunShellAsync("node --test --test-reporter=tap limits.test.mjs", folder, default);
-            Assert.Equal("accepted", TestFirst.Evaluate(failed, ["limits.test.mjs"]).Outcome);
-            File.WriteAllText(Path.Combine(folder, "limits.test.mjs"), "import './missing-module.mjs';");
-            string broken = await TestGit.RunShellAsync("node --test --test-reporter=tap limits.test.mjs", folder, default);
-            Assert.Equal("no-test-ran", TestFirst.Evaluate(broken, ["limits.test.mjs"]).Outcome);
-        }
-        finally { Directory.Delete(folder, true); }
+        using var folder = new ScratchFolder("fleet-test-output-");
+        File.WriteAllText(Path.Combine(folder, "limits.test.mjs"), "import test from 'node:test'; import assert from 'node:assert/strict'; test('rejects zero', () => assert.equal(0, 1));");
+        string failed = await TestGit.RunShellAsync("node --test --test-reporter=tap limits.test.mjs", folder, default);
+        Assert.Equal("accepted", TestFirst.Evaluate(failed, ["limits.test.mjs"]).Outcome);
+        File.WriteAllText(Path.Combine(folder, "limits.test.mjs"), "import './missing-module.mjs';");
+        string broken = await TestGit.RunShellAsync("node --test --test-reporter=tap limits.test.mjs", folder, default);
+        Assert.Equal("no-test-ran", TestFirst.Evaluate(broken, ["limits.test.mjs"]).Outcome);
     }
 
     [Fact]
@@ -171,19 +166,15 @@ public sealed class TestFirstTests
     [Fact]
     public void Kind_survives_parse_store_reload_and_markdown()
     {
-        string folder = ScratchPaths.Unique("fleet-kind-");
-        try
-        {
-            var inputs = PlanTools.ToSteps(JsonSerializer.SerializeToElement(new[] { new { title = "Write limits tests", detail = "Cover zero", files = new[] { "tests/LimitsTests.cs" }, kind = "tests" } }));
-            var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["FLEET_PLANS_DIR"] = folder }).Build();
-            var store = new FleetPlanStore(configuration);
-            PlanRecord plan = store.Create(new PlanDraft("Limits", "Reject zero", null, [], [], [], null, null, inputs));
-            PlanRecord read = new FleetPlanStore(configuration).Get(plan.Id)!;
-            Assert.Equal("tests", read.Steps[0].Kind);
-            Assert.Contains("Kind: tests", PlanDocuments.ToMarkdown(read));
-            Assert.Null(JsonSerializer.Deserialize<PlanStepInput>("{\"Title\":\"Old\",\"Detail\":\"Old\"}")!.Kind);
-        }
-        finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+        using var folder = new ScratchFolder("fleet-kind-", ScratchTeardown.IfExists);
+        var inputs = PlanTools.ToSteps(JsonSerializer.SerializeToElement(new[] { new { title = "Write limits tests", detail = "Cover zero", files = new[] { "tests/LimitsTests.cs" }, kind = "tests" } }));
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["FLEET_PLANS_DIR"] = folder }).Build();
+        var store = new FleetPlanStore(configuration);
+        PlanRecord plan = store.Create(new PlanDraft("Limits", "Reject zero", null, [], [], [], null, null, inputs));
+        PlanRecord read = new FleetPlanStore(configuration).Get(plan.Id)!;
+        Assert.Equal("tests", read.Steps[0].Kind);
+        Assert.Contains("Kind: tests", PlanDocuments.ToMarkdown(read));
+        Assert.Null(JsonSerializer.Deserialize<PlanStepInput>("{\"Title\":\"Old\",\"Detail\":\"Old\"}")!.Kind);
     }
 
 }

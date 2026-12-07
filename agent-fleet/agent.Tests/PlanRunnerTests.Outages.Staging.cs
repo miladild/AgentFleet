@@ -16,7 +16,7 @@ public sealed partial class PlanRunnerTests
         using (RSA rsa = RSA.Create(2048)) File.WriteAllText(keyPath, rsa.ExportRSAPrivateKeyPem());
         File.WriteAllText(Path.Combine(project, "a.cs"), "class Sample { }");
 
-        await RunThenDeleteProjectAsync(project, async () =>
+        await ScratchProject.RunAsync(project, async () =>
         {
             IConfiguration configuration = new ConfigurationBuilder()
                 .AddInMemoryCollection(new Dictionary<string, string?>

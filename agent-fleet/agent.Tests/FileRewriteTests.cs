@@ -87,16 +87,6 @@ public sealed class FileRewriteTests
     }
 
     [Fact]
-    public void The_request_after_an_unchanged_reply_says_that_nothing_changed()
-    {
-        var step = new PlanStep(1, "Alert store", "Store the alerts.", ["src/a.ts"], "npm test", "light", StepStatus.Pending, null, 0, null, null);
-        var files = new RewriteFileSet([new("src/a.ts", "code")], []);
-
-        Assert.Contains(RewriteFileRules.UnchangedNote, FileRewrite.Prompt(step, files, "FAILED one", [], lastUnchanged: true), StringComparison.Ordinal);
-        Assert.DoesNotContain(RewriteFileRules.UnchangedNote, FileRewrite.Prompt(step, files, "FAILED one", []), StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void A_rewrite_is_offered_no_tool()
     {
         foreach (string tool in new[] { "read_file", "write_file", "run_command", "report_blocker", "web_search" })

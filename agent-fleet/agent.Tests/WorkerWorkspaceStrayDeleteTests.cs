@@ -6,11 +6,10 @@ namespace AgentFleet.Tests;
 /// </summary>
 public sealed class WorkerWorkspaceStrayDeleteTests : IDisposable
 {
-    private readonly string _folder = ScratchPaths.Unique("stray-delete-");
+    private readonly ScratchFolder _folder = new("stray-delete-");
 
-    public WorkerWorkspaceStrayDeleteTests() => Directory.CreateDirectory(_folder);
 
-    public void Dispose() => Directory.Delete(_folder, recursive: true);
+    public void Dispose() => _folder.Dispose();
 
     private string NewFile()
     {

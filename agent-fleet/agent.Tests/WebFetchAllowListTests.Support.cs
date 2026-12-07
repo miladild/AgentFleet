@@ -7,12 +7,11 @@ namespace AgentFleet.Tests;
 
 public sealed partial class WebFetchAllowListTests : IDisposable
 {
-    private readonly string _directory = ScratchPaths.Unique("fleet-fetch-hosts-");
+    private readonly ScratchFolder _directory = new("fleet-fetch-hosts-");
     private string ConfigPath => Path.Combine(_directory, "fleet.config.json");
     private static readonly JsonSerializerOptions CamelCase = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
-    public WebFetchAllowListTests() => Directory.CreateDirectory(_directory);
-    public void Dispose() => Directory.Delete(_directory, recursive: true);
+    public void Dispose() => _directory.Dispose();
 
     private static FleetConfig Config(IReadOnlyList<string>? allowedHosts, IReadOnlyList<string>? internalHosts = null,
         string nodeUrl = "http://192.0.2.80/v1") =>

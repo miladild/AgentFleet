@@ -15,7 +15,7 @@ public sealed partial class WeeklyFitProbeTests : IDisposable
     private static readonly FleetNodeConfig OpenAiNode = new("compatible", "http://192.0.2.13:11434/v1", "model-x", "worker", Api: "openai");
     private static readonly FleetWeeklyProbeConfig SundayMornings = new(true, "sunday", 2, 4);
 
-    private readonly string _directory = ScratchPaths.Unique("fleet-weekly-tests-");
+    private readonly ScratchFolder _directory = new("fleet-weekly-tests-", ScratchTeardown.TolerantOrDenied);
     private readonly IConfiguration _configuration;
     private readonly FleetConfigStore _configStore;
     private readonly FleetOptions _options;
@@ -25,7 +25,6 @@ public sealed partial class WeeklyFitProbeTests : IDisposable
 
     public WeeklyFitProbeTests()
     {
-        Directory.CreateDirectory(_directory);
         _configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["FLEET_CONFIG_PATH"] = Path.Combine(_directory, "fleet.config.json"),
@@ -38,14 +37,9 @@ public sealed partial class WeeklyFitProbeTests : IDisposable
         _plans = new FleetPlanStore(_configuration);
     }
 
-    public void Dispose()
-    {
-        // On Windows a file another process holds open can refuse deletion with an access error instead of a sharing error.
-        // The folder is a temporary one, so a cleanup that cannot finish is ignored.
-        try { Directory.Delete(_directory, recursive: true); }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
-    }
+    // On Windows a file another process holds open can refuse deletion with an access error instead of a sharing error.
+    // The folder is a temporary one, so a cleanup that cannot finish is ignored.
+    public void Dispose() => _directory.Dispose();
 
     private string StatePath => Path.Combine(_directory, "lab", "weekly-fit-state.json");
 

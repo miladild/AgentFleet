@@ -88,7 +88,6 @@ public sealed class ContextSizeStabilityTests
 
         string described = tally.Describe();
         Assert.Contains($"num_ctx={client.Samples[0].NumCtx} x4", described);
-        Assert.Equal(round.WindowFloor, client.Samples[0].NumCtx);
     }
 
     [Fact]

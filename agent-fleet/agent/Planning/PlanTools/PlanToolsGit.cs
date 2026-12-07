@@ -177,8 +177,8 @@ internal sealed partial class PlanTools
 
         var trackedPaths = new HashSet<string>(tracked, OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         string[] removable = [.. plan.Remove.Where(file => !trackedPaths.Contains(file))];
-        IReadOnlyList<string> removed = TestRunLeftovers.Remove(workingDirectory, removable, before!,
-            path => WorkspaceTools.DeleteLeftoverFile(path).StartsWith("Deleted ", StringComparison.Ordinal));
+        IReadOnlyList<string> removed = await TestRunLeftovers.RemoveAsync(workingDirectory, removable, before!,
+            WorkspaceTools.DeleteLeftoverBatchAsync, cancellationToken);
         return new LeftoverRemoval(removed, null);
     }
 

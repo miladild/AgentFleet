@@ -66,7 +66,7 @@ public sealed partial class PlanRunnerTests
     {
         var setup = NewWorkerSyncPlan();
         var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
-        await RunThenDeleteProjectAsync(setup.Project, async () =>
+        await ScratchProject.RunAsync(setup.Project, async () =>
         {
             FakeStepAgent agent = FakeStepAgent.Replying();
             int checks = 0;
@@ -92,7 +92,7 @@ public sealed partial class PlanRunnerTests
     public async Task Stop_during_a_long_worker_reconnect_pause_stops_the_plan_without_environment_parking()
     {
         var setup = NewWorkerSyncPlan();
-        await RunThenDeleteProjectAsync(setup.Project, async () =>
+        await ScratchProject.RunAsync(setup.Project, async () =>
         {
             var reachedLongPause = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover)

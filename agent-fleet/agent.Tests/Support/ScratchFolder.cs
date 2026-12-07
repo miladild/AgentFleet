@@ -17,6 +17,12 @@ internal enum ScratchTeardown
 
     /// <summary>Deletes the folder and ignores IO and access-denied errors, for folders that hold files marked read-only.</summary>
     TolerantOrDenied,
+
+    /// <summary>
+    /// Clears the read-only flag on every file, then deletes the folder only when it still exists. For folders that hold a
+    /// git repository: git marks its object files read-only, which a plain recursive delete refuses on Windows.
+    /// </summary>
+    ClearReadOnly,
 }
 
 /// <summary>
@@ -66,6 +72,9 @@ internal sealed class ScratchFolder : IDisposable
             case ScratchTeardown.Tolerant:
                 try { Directory.Delete(Path, recursive: true); }
                 catch (IOException) { }
+                break;
+            case ScratchTeardown.ClearReadOnly:
+                ScratchPaths.DeleteTree(Path);
                 break;
             case ScratchTeardown.TolerantOrDenied:
                 try { Directory.Delete(Path, recursive: true); }

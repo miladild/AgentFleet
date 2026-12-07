@@ -237,13 +237,19 @@ internal sealed partial class WorkerWorkspaceSession
     {
         if (!command.Contains("&&", StringComparison.Ordinal) && !command.Contains("||", StringComparison.Ordinal))
         {
-            string powershellPath = WindowsPath(directory).Replace("'", "''", StringComparison.Ordinal);
-            return $"Set-Location -LiteralPath '{powershellPath}' -ErrorAction Stop; [Environment]::CurrentDirectory = (Get-Location).ProviderPath; {command}";
+            return BuildPowerShellCommand(directory, command);
         }
 
         string cmdCommand = $"cd /d {QuoteWindows(directory)} && {command}";
         return $"cmd.exe /d /s /c '{cmdCommand.Replace("'", "''", StringComparison.Ordinal)}'";
     }
+
+    /// <summary>
+    /// Builds the command that runs a PowerShell script in a folder on a Windows worker, always through PowerShell: for a script the
+    /// fleet writes itself, where a quoted file name holding &amp;&amp; must not send it to cmd.exe.
+    /// </summary>
+    internal static string BuildPowerShellCommand(string directory, string script) =>
+        $"Set-Location -LiteralPath {PowerShellLiteral(WindowsPath(directory))} -ErrorAction Stop; [Environment]::CurrentDirectory = (Get-Location).ProviderPath; {script}";
 
     private static string Truncate(string value) => TextClip.Cut(value, FileToolText.MaxReadCharacters, "\n[truncated at 50000 characters]");
 

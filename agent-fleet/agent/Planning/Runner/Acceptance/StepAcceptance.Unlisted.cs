@@ -100,9 +100,10 @@ internal sealed partial class StepAcceptance
     /// <summary>
     /// Removes, from a step that passed, the new files the plan does not name that are certainly scratch (see TestRunLeftovers.ScratchFiles),
     /// and the folders that leaves empty. Files that existed when the step started are never touched. What remains unlisted is reported
-    /// by the unlisted-files rule as before.
+    /// by the unlisted-files rule as before. A step that ran on a worker has the files removed in the worker's copy too (in one batch),
+    /// so they do not come back with the next sync; the hub's copy is cleared as always.
     /// </summary>
-    private void RemoveScratchFiles(AcceptedRound round)
+    private async Task RemoveScratchFilesAsync(AcceptedRound round, CancellationToken cancellationToken)
     {
         PlanRecord plan = round.Plan;
         PlanStep step = round.Step;
@@ -117,8 +118,26 @@ internal sealed partial class StepAcceptance
             return;
         }
 
-        IReadOnlyList<string> removed = TestRunLeftovers.Remove(plan.WorkingDirectory, scratch, []);
-        if (removed.Count == 0)
+        IReadOnlyList<string> removedOnWorker = [];
+        if (round.Model.Workspace is { } worker)
+        {
+            try
+            {
+                using (worker.Enter())
+                {
+                    removedOnWorker = await TestRunLeftovers.RemoveAsync(plan.WorkingDirectory, scratch, [], WorkspaceTools.DeleteLeftoverBatchAsync, cancellationToken);
+                }
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                // The worker may have dropped; the step is already accepted, and the hub copy is cleared below.
+                _logger.LogWarning(exception, "Scratch files could not be removed on worker {Machine}.", worker.Machine);
+            }
+        }
+
+        IReadOnlyList<string> removedOnHub = TestRunLeftovers.Remove(plan.WorkingDirectory, scratch, []);
+        string[] removed = [.. removedOnHub.Concat(removedOnWorker).Distinct(StringComparer.OrdinalIgnoreCase)];
+        if (removed.Length == 0)
         {
             return;
         }

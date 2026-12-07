@@ -35,4 +35,10 @@ internal interface IWorkspaceTools
 
     /// <summary>Deletes a file or folder.</summary>
     string DeleteFile(string path);
+
+    /// <summary>
+    /// Removes the files a test run left behind (full paths in the hub project), then the folders that are empty, without blocking the
+    /// caller per file. Returns the files that were removed. A worker does the whole batch in a few remote commands.
+    /// </summary>
+    Task<IReadOnlyList<string>> DeleteLeftoverBatchAsync(IReadOnlyList<string> files, IReadOnlyList<string> folders, CancellationToken cancellationToken);
 }
