@@ -8,19 +8,6 @@ namespace AgentFleet;
 /// </summary>
 internal sealed partial class ModelAttemptRunner
 {
-    /// <summary>What the attempts use beyond the plan runner's core. The attempt runner builds it once and hands it to every attempt.</summary>
-    private sealed record AttemptCollaborators(
-        PlanRunContexts Contexts,
-        HubModeLog HubMode,
-        StepStartingState StartingState,
-        MachineAssignment Machines,
-        FrozenTestKeeper FrozenTests,
-        EnvironmentRepairer Environment,
-        StuckStepLog StuckLog,
-        StepAcceptance Acceptance,
-        TypecheckAdvisor Typecheck,
-        InterruptedStepRecovery Recovery);
-
     private sealed partial class AttemptRun
     {
         private readonly FleetPlanStore _store;
@@ -29,16 +16,7 @@ internal sealed partial class ModelAttemptRunner
         private readonly ILogger _logger;
         private readonly PlanRunnerOptions _options;
         private readonly PlanRunnerServices _services;
-        private readonly PlanRunContexts _contexts;
-        private readonly HubModeLog _hubMode;
-        private readonly StepStartingState _startingState;
-        private readonly MachineAssignment _machines;
-        private readonly FrozenTestKeeper _frozenTests;
-        private readonly EnvironmentRepairer _environment;
-        private readonly StuckStepLog _stuckLog;
-        private readonly StepAcceptance _acceptance;
-        private readonly TypecheckAdvisor _typecheck;
-        private readonly InterruptedStepRecovery _recovery;
+        private readonly AttemptCollaborators _collaborators;
         private readonly int _attempt;
         private readonly string? _lastFailure;
         private readonly bool _parallelGroup;
@@ -48,6 +26,12 @@ internal sealed partial class ModelAttemptRunner
         private readonly CallLimit? _limit;
         private readonly RoundContext _conversation;
         private readonly bool _continuing;
+        private readonly AttemptPrompt _prompt;
+        private readonly RewriteWriter _rewriter;
+        private readonly WorkPublisher _publisher;
+        private readonly WorkerStager _stage;
+        private readonly MachineRouter _router;
+        private readonly ToolWatch _toolWatch;
 
         private PlanRecord _plan;
         private PlanStep _step;
@@ -64,13 +48,8 @@ internal sealed partial class ModelAttemptRunner
         private StepToolActivity _activity = null!;
         private ModelStallWatch _stall = null!;
 
-        private PlanTools.WorkSnapshot? _work;
-        private IWorkerWorkspaceSession? _worker;
-        private bool _stagingWorkerWorkspace;
-        private string _fileContext = string.Empty;
         private string? _contextId;
         private string _runId = string.Empty;
-        private EditCheckGate? _editCheck;
         private bool _cancelledAttempt;
 
         public AttemptRun(PlanRunnerCore core, AttemptCollaborators collaborators, AttemptRequest request, CancellationToken cancellationToken)
@@ -81,16 +60,7 @@ internal sealed partial class ModelAttemptRunner
             _logger = core.Logger;
             _options = core.Options;
             _services = core.Services;
-            _contexts = collaborators.Contexts;
-            _hubMode = collaborators.HubMode;
-            _startingState = collaborators.StartingState;
-            _machines = collaborators.Machines;
-            _frozenTests = collaborators.FrozenTests;
-            _environment = collaborators.Environment;
-            _stuckLog = collaborators.StuckLog;
-            _acceptance = collaborators.Acceptance;
-            _typecheck = collaborators.Typecheck;
-            _recovery = collaborators.Recovery;
+            _collaborators = collaborators;
             _plan = request.Plan;
             _step = request.Step;
             _attempt = request.Attempt;
@@ -104,6 +74,12 @@ internal sealed partial class ModelAttemptRunner
             // A model call belongs to a conversation. The first attempt of a parallel group opens its own.
             _conversation = request.Round ?? new RoundContext(_agent.OpenSession(), RepairLadder.RequestedTierRung, 1);
             _continuing = _conversation.RepairMessage is not null;
+            _prompt = new AttemptPrompt(_store, _logger, _options);
+            _rewriter = new RewriteWriter(_store);
+            _stage = new WorkerStager(core, collaborators.StartingState, collaborators.FrozenTests, collaborators.Environment, collaborators.Typecheck);
+            _router = new MachineRouter(core, collaborators.Machines, collaborators.Recovery);
+            _toolWatch = new ToolWatch(_store, _options, collaborators.StuckLog);
+            _publisher = new WorkPublisher(_store, _tools, _logger, _collaborators.Machines, _collaborators.Acceptance);
         }
 
         // Runs the attempt: logs the start, chooses the machines, records the start and watches the tools, then runs the model work.
@@ -151,65 +127,18 @@ internal sealed partial class ModelAttemptRunner
         // Claims the step, picks the machines and routes a tests step's writer. Returns the attempt's result when it ends here, else null.
         private async Task<ModelAttemptResult?> ChooseMachinesAsync()
         {
-            (_plan, _step) = ClaimAttemptStep();
-
-            (_machine, _retryRoute) = await ChooseAttemptMachineAsync();
-
-            if (_services.Workers is not null && _machine is null)
-            {
-                ModelAttemptResult? unavailable = await SelectWorkspaceMachineAsync();
-                if (unavailable is not null) return unavailable;
-            }
-
-            _attemptDetail = AttemptStartDetail();
-            string? fallbackHub = _services.Fleet?.Nodes.SingleOrDefault(node => node.Fallback)?.Name;
-
-            // Climbing to the hub is the decision of the repair ladder (see StepRunner), passed in as the model machine.
-            _modelMachine = _modelMachineOverride ?? MachineAssignment.ModelMachineFor(_services.Mode?.Mode, _step.Machine, _machine, fallbackHub);
-            return _options.IsTestFirstTestsStep(_step) ? RouteTestsWriterStep(fallbackHub) : null;
-        }
-
-        // The attempt's workspace machine. Returns the failed attempt when no worker workspace is available, else null.
-        private async Task<ModelAttemptResult?> SelectWorkspaceMachineAsync()
-        {
-            try
-            {
-                _machine = await _machines.SelectWorkspaceMachineAsync(_plan, _step, _tier, _cancellationToken);
-                return null;
-            }
-            catch (InvalidOperationException exception) when (exception.Message.StartsWith("Worker workspace unavailable:", StringComparison.OrdinalIgnoreCase))
-            {
-                StepEventScope failed = StepEventScope.For(new StepAttempt(_plan, _step, _attempt, _tier), null, null, _conversation.Rung, _conversation.Round);
-                _store.AddEvent(failed.PlanId, failed.Event(RunEventKind.AttemptStarted, exception.Message));
-                return new ModelAttemptResult(_step.Id, string.Empty, exception.Message, ShouldVerify: false,
-                    WorkspaceFailure: exception.Message,
-                    ReroutableWorkspaceFailure: MachineAssignment.IsWorkerSelectionTemporarilyUnavailable(exception.Message),
-                    Session: _conversation.Session);
-            }
-        }
-
-        // A tests step's writer may be the hub, which the recovery scope or fleet mode can decline: the heavy tier then writes the
-        // tests in the same worker workspace. Returns the failed attempt when no heavy-tier writer is configured, else null.
-        private ModelAttemptResult? RouteTestsWriterStep(string? fallbackHub)
-        {
-            TestsWriterRoute writer = RouteTestsWriter(fallbackHub);
-            _modelMachine = writer.ModelMachine;
-            if (!writer.HubDeclined)
-            {
-                return null;
-            }
-
-            _tier = FleetTiers.Heavy;
-            _attemptDetail += " The test writer hub is not allowed by recovery scope or fleet mode; using the heavy tier in the same worker workspace.";
-            return _modelMachine is null
-                ? new ModelAttemptResult(_step.Id, string.Empty, "No non-hub heavy-tier test writer is configured.", ShouldVerify: false, Machine: _machine)
-                : null;
+            MachineRoute route = await _router.ChooseAsync(
+                new MachineRouteInput(_plan, _step, _attempt, _tier, _conversation, _continuing, _lastFailure, _workspaceOverride, _modelMachineOverride),
+                _cancellationToken);
+            (_plan, _step, _machine, _retryRoute, _modelMachine, _tier, _attemptDetail) =
+                (route.Plan, route.Step, route.Machine, route.RetryRoute, route.ModelMachine, route.Tier, route.AttemptDetail);
+            return route.Early;
         }
 
         // Logs a change of hub mode and the started event, and makes the attempt's clock and cancellation source.
         private void RecordStart()
         {
-            _hubMode.BeforeAttempt(_plan.Id, _step.Id, _attempt);
+            _collaborators.HubMode.BeforeAttempt(_plan.Id, _step.Id, _attempt);
             _at = StepEventScope.For(new StepAttempt(_plan, _step, _attempt, _tier), _modelMachine, _machine, _conversation.Rung, _conversation.Round);
             _store.AddEvent(_at.PlanId, _at.Event(RunEventKind.AttemptStarted, _attemptDetail) with { Node = _modelMachine });
 
@@ -219,27 +148,8 @@ internal sealed partial class ModelAttemptRunner
         }
 
         // Watches the model's tool calls: each one is progress for the stall watch, a changing one is logged, and the stuck guard sees test commands.
-        private void WatchTools()
-        {
-            // A round that goes on from a failed check, or a fresh conversation with a brief, is a repair round (see StepToolActivity.RepairRound).
-            _activity = new StepToolActivity { RepairRound = _conversation.RepairMessage is not null || !string.IsNullOrEmpty(_conversation.Brief) };
-            _stall = new ModelStallWatch(_options.StallLimit, _options.StallGrace);
-            _activity.Observed = (toolName, command) =>
-            {
-                _stall.Progress();
-                // Only a worker round is reconciled after a restart, so only a worker round's changing calls go to the run log.
-                if (_worker is not null && !ReadOnlyTools.Contains(toolName))
-                {
-                    _store.AddEvent(_at.PlanId, _at.Event(ToolCallLogKinds.ChangingToolEvent, command is null ? toolName : $"{toolName}: {command}") with { Node = _machine });
-                }
-            };
-            if (_options.Harness.StuckGuardEnabled)
-            {
-                _activity.StuckGuard = (family, outcome, output) => _stuckLog.Observe(
-                    StepEventScope.For(new StepAttempt(_plan, _step, _attempt, _tier), _modelMachine, _machine, _conversation.Rung, _conversation.Round),
-                    family, outcome, output, "a test command the model ran");
-            }
-        }
+        private void WatchTools() =>
+            (_activity, _stall) = _toolWatch.Start(_conversation, _at, _machine, () => _stage.Worker is not null);
 
         // The model work with its catch blocks: a failure becomes the attempt's result, and a stopped run is rethrown after the finally.
         private async Task ExecuteAsync()
@@ -279,10 +189,10 @@ internal sealed partial class ModelAttemptRunner
         {
             // The edit check ends with the attempt however it ended (a timeout or a failure too), and before the sync below sends
             // the worker's files to the hub: a run left worse than its best state goes back to that state first.
-            if (_editCheck is not null)
+            if (_stage.EditCheck is not null)
             {
                 await FinishEditCheckAsync();
-                _editCheck = null;
+                _stage.EditCheck = null;
             }
 
             try
@@ -292,7 +202,7 @@ internal sealed partial class ModelAttemptRunner
             finally
             {
                 // Publishing needs the session, so it is disposed only after it; a stopped attempt gives no result to dispose it.
-                if (_cancelledAttempt) _worker?.Dispose();
+                if (_cancelledAttempt) _stage.Worker?.Dispose();
             }
         }
     }

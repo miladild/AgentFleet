@@ -1,7 +1,10 @@
 namespace AgentFleet;
 
+using WorkSnapshot = AgentFleet.PlanTools.WorkSnapshot;
+using GitState = AgentFleet.PlanGitRepository.GitState;
+
 /// <summary>Takes the snapshot of the project's work before an attempt.</summary>
-internal sealed partial class PlanTools
+internal sealed partial class PlanWorkSnapshots
 {
     /// <summary>
     /// The files git sees as changed or new (not ignored) before an attempt, with their contents. Measured: a model on
@@ -18,7 +21,7 @@ internal sealed partial class PlanTools
 
         try
         {
-            if (await GitStateAsync(plan.WorkingDirectory, cancellationToken) is not { } state)
+            if (await _git.GitStateAsync(plan.WorkingDirectory, cancellationToken) is not { } state)
             {
                 return null;
             }
@@ -39,7 +42,7 @@ internal sealed partial class PlanTools
         var deleted = new HashSet<string>(PathComparison.Comparer);
         var uncaptured = new HashSet<string>(PathComparison.Comparer);
         long total = 0;
-        foreach (GitEntry entry in state.Entries)
+        foreach (PlanGitRepository.GitEntry entry in state.Entries)
         {
             if (entry.Deleted)
             {

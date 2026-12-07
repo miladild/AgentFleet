@@ -4,8 +4,10 @@ using System.Text.RegularExpressions;
 namespace AgentFleet;
 
 /// <summary>Reads the arguments a model sends for a plan: lists, requirements, steps, files and placeholder text.</summary>
-internal sealed partial class PlanTools
+internal static partial class PlanArguments
 {
+    private static readonly string[] RequirementFields = ["text", "description", "requirement", "statement", "title", "name"];
+
     /// <summary>
     /// Reads a list of text from whatever the model sent: an array, one string with items on separate lines or split by
     /// semicolons, or an object. Placeholders like "None" are dropped so they do not show up as an assumption or risk.
@@ -295,4 +297,10 @@ internal sealed partial class PlanTools
     // The placeholders that are the whole item. "None of the inputs may be mutated" is a requirement, not a placeholder.
     private static bool IsWholePlaceholder(string item) =>
         item.Trim().TrimEnd('.').ToLowerInvariant() is "" or "-" or "n/a" or "na" or "no" or "nothing" or "null" or "none";
+
+    [GeneratedRegex(@"^\s*(?:[-*•]|\d+[.)])\s+")]
+    private static partial Regex LeadingBullet();
+
+    [GeneratedRegex(@"[.!?:](?=\s)|\n")]
+    private static partial Regex TitleBoundary();
 }

@@ -17,34 +17,37 @@ internal sealed partial class ModelAttemptRunner
                 : null;
             // dispute_test is offered to an ordinary step while frozen tests are in play, and a dispute from any other reply is not read.
             bool disputeOffered = !_options.IsTestFirstTestsStep(_step) && _options.TestFirst == TestFirstMode.On && _plan.FrozenTests is { Count: > 0 };
-            bool webOffered = !_conversation.Rewrite && WebLookupOffered();
+            bool webOffered = !_conversation.Rewrite && _prompt.WebLookupOffered(_step);
             // The tools are offered to every call of the step; only the note and the log line wait for repeated failures.
-            bool webAdvised = webOffered && WebLookupAdvised();
+            bool webAdvised = webOffered && _prompt.WebLookupAdvised(_plan, _step);
             if (webAdvised)
             {
-                RecordWebLookupOffered();
+                _prompt.RecordWebLookupOffered(_plan, _step, _attempt, RoundScope(_modelMachine, _machine), _machine);
             }
 
             _activity.WebLookup = (toolName, target) => _store.AddEvent(_at.PlanId,
                 _at.Event(WebLookupEvent, $"{toolName}: {RunText.Cut(target, WebLookupDetailCharacters)}") with { Node = _machine });
             StepAgentReply reply;
-            using IDisposable? hubScope = _worker is null ? _frozenTests.HubFrozenScopeFor(_plan) : null;
-            using (IDisposable? workerScope = _worker?.Enter())
+            using IDisposable? hubScope = _stage.Worker is null ? _collaborators.FrozenTests.HubFrozenScopeFor(_plan) : null;
+            using (IDisposable? workerScope = _stage.Worker?.Enter())
             {
                 // The edit check looks at each file edit the model makes; the context is ambient for the model call only.
-                using IDisposable? editCheckScope = _editCheck is null ? null : EditCheckContext.Push(_editCheck);
-                string message = PrepareAttemptMessage(disputeOffered, webOffered, webAdvised);
+                using IDisposable? editCheckScope = _stage.EditCheck is null ? null : EditCheckContext.Push(_stage.EditCheck);
+                string message = _prompt.Prepare(
+                    new AttemptPromptInput(_plan, _step, _attempt, _conversation, _lastFailure, _stage.FileContext, _stage.Worker, _machine, _retryRoute,
+                        _parallelGroup, _contextId is not null, _activity),
+                    disputeOffered, webOffered, webAdvised);
 
                 Task<StepAgentReply> call = StartModelCall(message);
                 reply = await _stall.WaitAsync(call, _attemptCancellation, _cancellationToken);
                 reply = await ReaskWrittenOutCallAsync(reply);
                 if (_conversation.Rewrite && !_conversation.VerifyOnly)
                 {
-                    reply = await WriteRewriteAsync(reply, _attemptCancellation.Token);
+                    reply = await _rewriter.WriteAsync(reply, _plan, _step, RoundScope(_modelMachine, _machine), _machine, _attemptCancellation.Token);
                 }
             }
             string? editCheckNote = await FinishEditCheckAsync();
-            _editCheck = null;
+            _stage.EditCheck = null;
             string summary = reply.Text;
 
             RecordModelEnded(summary, _stopwatch.Elapsed, editCheckNote);

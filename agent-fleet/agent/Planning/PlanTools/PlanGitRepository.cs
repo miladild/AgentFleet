@@ -1,8 +1,16 @@
 namespace AgentFleet;
 
-/// <summary>Git queries on a plan's folder: its state, changed and untracked files, test-run leftovers and deletions to put back.</summary>
-internal sealed partial class PlanTools
+/// <summary>Git queries on a plan's folder: its state, changed and untracked files and deletions to put back. Every command runs through the injected command runner.</summary>
+internal sealed partial class PlanGitRepository
 {
+    private readonly Func<string, string?, CancellationToken, Task<string>> _runCommand;
+
+    /// <summary>Creates the git queries over the command runner that runs a command line in a folder.</summary>
+    public PlanGitRepository(Func<string, string?, CancellationToken, Task<string>> runCommand)
+    {
+        _runCommand = runCommand;
+    }
+
     /// <summary>
     /// Tracked files deleted while the plan runs that no step of it names, put back from git. Measured: a test a model
     /// wrote removed the project's config/watchlist.json in its cleanup, so every run of the check deleted it. Works in a
@@ -76,16 +84,17 @@ internal sealed partial class PlanTools
     }
 
     /// <summary>One line of git's status: the file, whether git does not track it, and whether it is deleted.</summary>
-    private sealed record GitEntry(string FullPath, string Relative, bool Untracked, bool Deleted);
+    internal sealed record GitEntry(string FullPath, string Relative, bool Untracked, bool Deleted);
 
-    private sealed record GitState(string Root, string Head, IReadOnlyList<GitEntry> Entries)
+    /// <summary>The repository root, HEAD and every changed, new or deleted file.</summary>
+    internal sealed record GitState(string Root, string Head, IReadOnlyList<GitEntry> Entries)
     {
         /// <summary>The full paths of the files that are changed or new (a deleted file is not one: it is not there).</summary>
         public IEnumerable<string> Changed => Entries.Where(entry => !entry.Deleted).Select(entry => entry.FullPath);
     }
 
-    // The repository root, HEAD and every changed, new or deleted file, or null outside a git working tree.
-    private async Task<GitState?> GitStateAsync(string workingDirectory, CancellationToken cancellationToken)
+    /// <summary>The repository root, HEAD and every changed, new or deleted file, or null outside a git working tree.</summary>
+    internal async Task<GitState?> GitStateAsync(string workingDirectory, CancellationToken cancellationToken)
     {
         string? root = Stdout(await _runCommand("git rev-parse --show-toplevel", workingDirectory, cancellationToken))?.Trim();
         string? head = Stdout(await _runCommand("git rev-parse HEAD", workingDirectory, cancellationToken))?.Trim();
@@ -144,46 +153,12 @@ internal sealed partial class PlanTools
         }
     }
 
-    // The names in a NUL separated listing (a name may hold a backslash, a quote or a space, so nothing else is trimmed); null when there is none.
-    private static string[]? SplitNames(string? listing) =>
+    /// <summary>The names in a NUL separated listing (a name may hold a backslash, a quote or a space, so nothing else is trimmed); null when there is none.</summary>
+    internal static string[]? SplitNames(string? listing) =>
         listing?.Split('\0', StringSplitOptions.RemoveEmptyEntries).Where(name => name.Length > 0).ToArray();
 
-    /// <summary>
-    /// Removes the files a test run created in the project folder (see TestRunLeftovers), given the untracked files listed before the run.
-    /// The listing and the removal run where the current worker scope says: the worker's copy when the run was on a worker, the hub's
-    /// folder otherwise. The project's own delete refuses frozen test files and non-empty folders.
-    /// </summary>
-    internal async Task<LeftoverRemoval> RemoveTestRunLeftoversAsync(string workingDirectory, IReadOnlyList<string>? before, IReadOnlyList<string> plannedPaths, CancellationToken cancellationToken)
-    {
-        IReadOnlyList<string>? after = await UntrackedFilesAsync(workingDirectory, cancellationToken);
-        LeftoverPlan plan = TestRunLeftovers.Plan(workingDirectory, before, after, plannedPaths);
-        if (plan.Fallback)
-        {
-            return new LeftoverRemoval([], plan.Reason);
-        }
-
-        if (plan.Remove.Count == 0)
-        {
-            return new LeftoverRemoval([], null);
-        }
-
-        // A file git tracks is the project's, never a leftover, whatever the untracked listing said. When the tracked files cannot be
-        // listed nothing is removed.
-        string? trackedListing = Stdout(await _runCommand("git -c core.quotepath=false ls-files -z", workingDirectory, cancellationToken));
-        if (SplitNames(trackedListing) is not { } tracked)
-        {
-            return new LeftoverRemoval([], "The tracked files could not be listed, so none is removed.");
-        }
-
-        var trackedPaths = new HashSet<string>(tracked, OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-        string[] removable = [.. plan.Remove.Where(file => !trackedPaths.Contains(file))];
-        IReadOnlyList<string> removed = await TestRunLeftovers.RemoveAsync(workingDirectory, removable, before!,
-            WorkspaceTools.DeleteLeftoverBatchAsync, cancellationToken);
-        return new LeftoverRemoval(removed, null);
-    }
-
-    // The stdout part of a command result, or null when the command did not succeed.
-    private static string? Stdout(string result)
+    /// <summary>The stdout part of a command result, or null when the command did not succeed.</summary>
+    internal static string? Stdout(string result)
     {
         if (!result.StartsWith("Exit code: 0", StringComparison.Ordinal))
         {
@@ -240,7 +215,8 @@ internal sealed partial class PlanTools
             : string.Join('\n', lines.Take(MaxLines)) + $"\n... and {lines.Length - MaxLines} more";
     }
 
-    private static string RelativeTo(string? root, string path)
+    /// <summary>A path relative to the root when the root is a folder that exists; otherwise the path as given.</summary>
+    internal static string RelativeTo(string? root, string path)
     {
         try
         {
@@ -251,4 +227,29 @@ internal sealed partial class PlanTools
             return path;
         }
     }
+
+    /// <summary>
+    /// The text of a file as one commit holds it, or null when git cannot say (the file is not in that commit, git is missing, or the
+    /// path or commit is not one this method will put on a command line).
+    /// </summary>
+    internal async Task<string?> ReadAtCommitAsync(PlanRecord plan, string commit, string relativePath, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(plan.WorkingDirectory) || !CommitName().IsMatch(commit) || relativePath.Length == 0 ||
+            relativePath.IndexOfAny(['"', '`', '$', '%', '&', '|', ';', '<', '>', '\n', '\r', '\\']) >= 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            return Stdout(await _runCommand($"git show {commit}:\"{relativePath}\"", plan.WorkingDirectory, cancellationToken));
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex("^[0-9a-fA-F]{4,64}$")]
+    private static partial System.Text.RegularExpressions.Regex CommitName();
 }

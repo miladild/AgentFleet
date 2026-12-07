@@ -6,12 +6,6 @@ namespace AgentFleet;
 /// </summary>
 internal sealed partial class ModelAttemptRunner
 {
-    // The tools that only read. Any other tool call, however small, counts as one that may have changed something.
-    private static readonly HashSet<string> ReadOnlyTools = new(StringComparer.Ordinal)
-    {
-        "read_file", "list_directory", "find_files", "search_files", "project_overview", "get_plan", "search_context"
-    };
-
     /// <summary>The run-log side of the attempt runner's collaborators: where contexts, hub mode and stuck steps are recorded.</summary>
     internal sealed record AttemptRunLog(PlanRunContexts Contexts, HubModeLog HubMode, StuckStepLog StuckLog);
 
@@ -21,6 +15,19 @@ internal sealed partial class ModelAttemptRunner
 
     /// <summary>The check side of the attempt runner's collaborators: acceptance, the typecheck advisor and interrupted-step recovery.</summary>
     internal sealed record AttemptChecks(StepAcceptance Acceptance, TypecheckAdvisor Typecheck, InterruptedStepRecovery Recovery);
+
+    /// <summary>What the attempts use beyond the plan runner's core. The attempt runner builds it once and hands it to every attempt.</summary>
+    private sealed record AttemptCollaborators(
+        PlanRunContexts Contexts,
+        HubModeLog HubMode,
+        StepStartingState StartingState,
+        MachineAssignment Machines,
+        FrozenTestKeeper FrozenTests,
+        EnvironmentRepairer Environment,
+        StuckStepLog StuckLog,
+        StepAcceptance Acceptance,
+        TypecheckAdvisor Typecheck,
+        InterruptedStepRecovery Recovery);
 
     // The plan runner's shared core, and the collaborators the attempts use beyond it. Each member is held once, here.
     private readonly PlanRunnerCore _core;

@@ -1,52 +1,25 @@
 namespace AgentFleet;
 
+using WorkSnapshot = AgentFleet.PlanTools.WorkSnapshot;
+using GitState = AgentFleet.PlanGitRepository.GitState;
+
 /// <summary>Snapshots of the project's work before and after an attempt, and putting the work back to a snapshot.</summary>
-internal sealed partial class PlanTools
+internal sealed partial class PlanWorkSnapshots
 {
-    /// <summary>
-    /// What the plan had changed or created in a git project at one moment: the files git sees as changed or new (not
-    /// ignored) with their contents, and what else it takes to put the project back exactly so: which of them git did not
-    /// track, which tracked files were deleted, and which changed files were too big to keep (those cannot be put back).
-    /// Taken before an attempt, so the attempt cannot throw earlier work away, and after a round, as a checkpoint.
-    /// </summary>
-    internal sealed record WorkSnapshot(
-        string Head,
-        IReadOnlyDictionary<string, byte[]> Files,
-        IReadOnlySet<string> Untracked,
-        IReadOnlySet<string> Deleted,
-        IReadOnlySet<string> Uncaptured);
+    private const long MaxSnapshotFileBytes = 2_000_000;
+    private const long MaxSnapshotBytes = 50_000_000;
 
-    /// <summary>What putting the project back to a snapshot did.</summary>
-    /// <param name="Restored">The files written back, removed or checked out again, as paths inside the project.</param>
-    /// <param name="Left">Changed files it could not put back (too big to keep, or behind a link).</param>
-    /// <param name="Refusal">Why nothing was done, when the project is not in a state it can reason about.</param>
-    internal sealed record WorkRestore(IReadOnlyList<string> Restored, IReadOnlyList<string> Left, string? Refusal = null);
+    private readonly PlanGitRepository _git;
+    private readonly FleetPlanStore _store;
+    private readonly Func<string, string?, CancellationToken, Task<string>> _runCommand;
 
-
-    /// <summary>
-    /// The text of a file as one commit holds it, or null when git cannot say (the file is not in that commit, git is missing, or the
-    /// path or commit is not one this method will put on a command line).
-    /// </summary>
-    internal async Task<string?> ReadAtCommitAsync(PlanRecord plan, string commit, string relativePath, CancellationToken cancellationToken)
+    /// <summary>Creates the snapshot taker over the git queries, the plan store and the command runner.</summary>
+    public PlanWorkSnapshots(PlanGitRepository git, FleetPlanStore store, Func<string, string?, CancellationToken, Task<string>> runCommand)
     {
-        if (string.IsNullOrWhiteSpace(plan.WorkingDirectory) || !CommitName().IsMatch(commit) || relativePath.Length == 0 ||
-            relativePath.IndexOfAny(['"', '`', '$', '%', '&', '|', ';', '<', '>', '\n', '\r', '\\']) >= 0)
-        {
-            return null;
-        }
-
-        try
-        {
-            return Stdout(await _runCommand($"git show {commit}:\"{relativePath}\"", plan.WorkingDirectory, cancellationToken));
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            return null;
-        }
+        _git = git;
+        _store = store;
+        _runCommand = runCommand;
     }
-
-    [System.Text.RegularExpressions.GeneratedRegex("^[0-9a-fA-F]{4,64}$")]
-    private static partial System.Text.RegularExpressions.Regex CommitName();
 
     /// <summary>
     /// After an attempt: the files of the snapshot that are gone, or back to what git has committed, and that no
@@ -63,7 +36,7 @@ internal sealed partial class PlanTools
 
         try
         {
-            if (await GitStateAsync(plan.WorkingDirectory, cancellationToken) is not { } state)
+            if (await _git.GitStateAsync(plan.WorkingDirectory, cancellationToken) is not { } state)
             {
                 return [];
             }
@@ -101,7 +74,7 @@ internal sealed partial class PlanTools
 
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             await File.WriteAllBytesAsync(path, contents, cancellationToken);
-            restored.Add(RelativeTo(workingDirectory, path));
+            restored.Add(PlanGitRepository.RelativeTo(workingDirectory, path));
         }
 
         return restored;
@@ -111,14 +84,14 @@ internal sealed partial class PlanTools
     /// The files git sees as changed or new before the call against the same files after it, and the ones it deleted. Empty
     /// when git could not tell (see PlanTools.SnapshotWorkAsync).
     /// </summary>
-    internal async Task<WorkChange> ChangedFilesSinceAsync(PlanRecord plan, PlanTools.WorkSnapshot? before, CancellationToken cancellationToken)
+    internal async Task<WorkChange> ChangedFilesSinceAsync(PlanRecord plan, WorkSnapshot? before, CancellationToken cancellationToken)
     {
         if (before is null) return new WorkChange([], null);
         PlanRecord fresh = _store.Get(plan.Id) ?? plan;
-        PlanTools.WorkSnapshot? after = await SnapshotWorkAsync(fresh, cancellationToken);
+        WorkSnapshot? after = await SnapshotWorkAsync(fresh, cancellationToken);
         if (after is null) return new WorkChange([], null);
 
-        StringComparer comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        StringComparer comparer = PathComparison.Comparer;
         string[] paths = [.. before.Files.Keys.Concat(after.Files.Keys).Distinct(comparer)];
         string[] files = [.. paths
             .Where(path =>

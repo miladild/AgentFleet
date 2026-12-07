@@ -3,8 +3,20 @@ using System.Text;
 namespace AgentFleet;
 
 /// <summary>Marks a step done once its check passes, commits its work, and records a step as failed.</summary>
-internal sealed partial class PlanTools
+internal sealed class PlanStepCompletion
 {
+    private readonly FleetPlanStore _store;
+    private readonly PlanGitRepository _git;
+    private readonly PlanStepRunner _runner;
+
+    /// <summary>Creates the completion over the plan store, the git queries and the step runner.</summary>
+    public PlanStepCompletion(FleetPlanStore store, PlanGitRepository git, PlanStepRunner runner)
+    {
+        _store = store;
+        _git = git;
+        _runner = runner;
+    }
+
     /// <summary>The outcome of a step's check: whether it passed, the output to show, the exit code, and the note about files the fleet put back.</summary>
     private sealed record StepCheckResult(bool Passed, string? Output, int? ExitCode, string? RestoredNote);
 
@@ -34,7 +46,7 @@ internal sealed partial class PlanTools
         PlanStep step = plan.Steps.First(candidate => candidate.Id == stepId);
 
         // Before the check (the model's own test runs may have deleted something the check needs) and after it.
-        List<string> restored = [.. await RestoreUnnamedDeletionsAsync(plan, cancellationToken)];
+        List<string> restored = [.. await _git.RestoreUnnamedDeletionsAsync(plan, cancellationToken)];
         if (PolicyRefusal(step) is { } blocked)
         {
             return blocked;
@@ -130,19 +142,19 @@ internal sealed partial class PlanTools
         }
 
         bool fullCheckOutput = options.FullCheckOutput;
-        string result = await RunStepCheckAsync(plan, verify, cancellationToken, options.BoundedRunner);
+        string result = await _runner.RunStepCheckAsync(plan, verify, cancellationToken, options.BoundedRunner);
         // A run whose tests finished with something still open is not a pass, whatever its result lines look like.
         string? openResource = OpenHandlePreload.ResourceFrom(result);
         bool passed = result.StartsWith("Exit code: 0", StringComparison.Ordinal) && openResource is null;
-        int? exitCode = ExitCodeOf(result);
+        int? exitCode = PlanCheckOutput.ExitCodeOf(result);
         string? output = fullCheckOutput ? FailureLocation.ProjectRelative(result, plan.WorkingDirectory)
-            : ShortenCheckOutput(FailureLocation.ProjectRelative(result, plan.WorkingDirectory));
+            : PlanCheckOutput.Shorten(FailureLocation.ProjectRelative(result, plan.WorkingDirectory));
         if (openResource is not null)
         {
             output = $"{output}\n\n{OpenHandlePreload.Explanation(openResource)}";
         }
 
-        List<string> restoredAfter = [.. await RestoreUnnamedDeletionsAsync(plan, cancellationToken)];
+        List<string> restoredAfter = [.. await _git.RestoreUnnamedDeletionsAsync(plan, cancellationToken)];
         return (passed, output, exitCode, restoredAfter);
     }
 
@@ -188,7 +200,7 @@ internal sealed partial class PlanTools
             return null;
         }
 
-        string shown = string.Join(", ", missing.Select(path => RelativeTo(plan.WorkingDirectory, path)));
+        string shown = string.Join(", ", missing.Select(path => PlanGitRepository.RelativeTo(plan.WorkingDirectory, path)));
         string message = $"The step's check passed, but the file(s) this step was meant to create still do not exist: {shown}.";
         _store.Update(plan.Id, current => PlanRunTransitions.FailStepMissingFiles(current, stepId, shown));
         return new StepCompletion(

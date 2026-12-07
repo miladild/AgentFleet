@@ -1,7 +1,11 @@
 namespace AgentFleet;
 
+using WorkSnapshot = AgentFleet.PlanTools.WorkSnapshot;
+using GitState = AgentFleet.PlanGitRepository.GitState;
+using WorkRestore = AgentFleet.PlanTools.WorkRestore;
+
 /// <summary>Puts the project back to a snapshot taken earlier in the same run.</summary>
-internal sealed partial class PlanTools
+internal sealed partial class PlanWorkSnapshots
 {
     /// <summary>
     /// Puts the project's changed and new files back to a snapshot taken earlier in the same run: every file the snapshot
@@ -20,7 +24,7 @@ internal sealed partial class PlanTools
 
         try
         {
-            if (await GitStateAsync(plan.WorkingDirectory, cancellationToken) is not { } state)
+            if (await _git.GitStateAsync(plan.WorkingDirectory, cancellationToken) is not { } state)
             {
                 return new WorkRestore([], [], "git could not say what the project looks like now");
             }
@@ -75,7 +79,7 @@ internal sealed partial class PlanTools
     {
         var restored = new List<string>();
         var left = new List<string>();
-        foreach (GitEntry entry in state.Entries)
+        foreach (PlanGitRepository.GitEntry entry in state.Entries)
         {
             if (target.Files.ContainsKey(entry.FullPath) || target.Deleted.Contains(entry.FullPath))
             {
@@ -127,5 +131,5 @@ internal sealed partial class PlanTools
     }
 
     // A path as the restore report shows it: relative to the project, with forward slashes.
-    private static string ShownPath(string workingDirectory, string path) => RelativeTo(workingDirectory, path).Replace('\\', '/');
+    private static string ShownPath(string workingDirectory, string path) => PlanGitRepository.RelativeTo(workingDirectory, path).Replace('\\', '/');
 }

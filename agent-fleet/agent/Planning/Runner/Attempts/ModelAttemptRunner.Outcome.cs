@@ -13,20 +13,6 @@ internal sealed partial class ModelAttemptRunner
 
     private sealed partial class AttemptRun
     {
-        // What the run log says about why this attempt or round starts.
-        private string AttemptStartDetail()
-        {
-            return _conversation.VerifyOnly
-                ? $"Round {_conversation.Round}: the corrected test passes the check, so the step is checked again without asking its model."
-                : _conversation.Rewrite
-                ? $"Round {_conversation.Round}: the step's files are asked for whole, with what the check printed."
-                : _continuing
-                ? $"Round {_conversation.Round}: the output of the failed check goes back into the same conversation."
-                : _retryRoute ?? (string.IsNullOrWhiteSpace(_lastFailure)
-                    ? string.Empty
-                    : _attempt > 1 ? "Retrying with the previous failure; the requested task tier is unchanged." : "Picking up after the stop, with the last failure.");
-        }
-
         // The run log of a model call that answered: how it ended, its timings and whether reading ended it.
         private void RecordModelEnded(string summary, TimeSpan elapsed, string? editCheckNote)
         {
@@ -64,8 +50,8 @@ internal sealed partial class ModelAttemptRunner
                     : $"The attempt was stopped after {MachineAssignment.Duration(_limit.Duration)} because {_limit.Reason}.";
             StepEventScope at = RoundScope(_modelMachine, _machine);
             _store.AddEvent(at.PlanId, at.Event(RunEventKind.TimedOut, failure) with { Node = _modelMachine ?? _services.Journal?.ActualNode });
-            return new ModelAttemptResult(_step.Id, string.Empty, failure, ShouldVerify: true, Workspace: _worker, Machine: _machine,
-                ModelNode: _modelMachine ?? _services.Journal?.ActualNode, WorkBefore: _work, TimedOut: true,
+            return new ModelAttemptResult(_step.Id, string.Empty, failure, ShouldVerify: true, Workspace: _stage.Worker, Machine: _machine,
+                ModelNode: _modelMachine ?? _services.Journal?.ActualNode, WorkBefore: _stage.Work, TimedOut: true,
                 ToolCalls: _activity.ToolCalls, EditToolCalled: _activity.EditToolCalled);
         }
 
@@ -79,15 +65,15 @@ internal sealed partial class ModelAttemptRunner
             string failure = $"The model stopped answering for {MachineAssignment.Duration(stalled.Limit)}; this round is counted as failed.";
             StepEventScope at = RoundScope(_modelMachine, _machine);
             _store.AddEvent(at.PlanId, at.Event(RunEventKind.TimedOut, failure) with { Node = _modelMachine ?? _services.Journal?.ActualNode });
-            return new ModelAttemptResult(_step.Id, string.Empty, failure, ShouldVerify: true, Workspace: _worker, Machine: _machine,
-                ModelNode: _modelMachine ?? _services.Journal?.ActualNode, WorkBefore: _work, TimedOut: true, Stalled: true,
+            return new ModelAttemptResult(_step.Id, string.Empty, failure, ShouldVerify: true, Workspace: _stage.Worker, Machine: _machine,
+                ModelNode: _modelMachine ?? _services.Journal?.ActualNode, WorkBefore: _stage.Work, TimedOut: true, Stalled: true,
                 ToolCalls: _activity.ToolCalls, EditToolCalled: _activity.EditToolCalled);
         }
 
         // The result of an attempt whose worker could not be staged or whose model call failed.
         private ModelAttemptResult FailedAttempt(Exception exception)
         {
-            bool workspaceUnavailable = _stagingWorkerWorkspace ||
+            bool workspaceUnavailable = _stage.Staging ||
                 exception.Message.StartsWith("Worker workspace unavailable:", StringComparison.OrdinalIgnoreCase);
             string failure = workspaceUnavailable
                 ? exception.Message.StartsWith("Worker workspace unavailable:", StringComparison.OrdinalIgnoreCase)
@@ -107,8 +93,8 @@ internal sealed partial class ModelAttemptRunner
             string? workspaceFailure = workspaceUnavailable ? failure : null;
             return new ModelAttemptResult(_step.Id, string.Empty, failure, ShouldVerify: false, Transient: MachineAssignment.IsTransient(exception),
                 WorkspaceFailure: workspaceFailure, Machine: _machine, ModelNode: _modelMachine ?? _services.Journal?.ActualNode,
-                ReroutableWorkspaceFailure: _stagingWorkerWorkspace && MachineAssignment.IsWorkerTransportFailure(exception),
-                FailureException: exception, WorkBefore: _work);
+                ReroutableWorkspaceFailure: _stage.Staging && MachineAssignment.IsWorkerTransportFailure(exception),
+                FailureException: exception, WorkBefore: _stage.Work);
         }
     }
 }
