@@ -2,8 +2,13 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace AgentFleet.Tests;
 
+/// <summary>A diagram validator whose verdict on each diagram comes from the function the test gives.</summary>
 internal sealed class FakeValidator(Func<string, DiagramCheck> check) : IDiagramValidator
 {
+    /// <summary>A validator that says every diagram is valid and checked, and hands the code back unchanged.</summary>
+    public static readonly FakeValidator AlwaysValid = new(code => new DiagramCheck(true, true, code, null));
+
+    /// <inheritdoc />
     public Task<DiagramCheck> CheckAsync(string code, CancellationToken cancellationToken) => Task.FromResult(check(code));
 }
 

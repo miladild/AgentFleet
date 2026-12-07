@@ -24,6 +24,20 @@ public sealed class FolderDependencyTests
 
     private const string PlanningRoot = "Planning(root)";
 
+    // Pairs of folders inside Planning that used to depend on each other both ways. Each entry is (lower, higher): the lower folder may
+    // not name a type declared in the higher one. The upper folders are built on the lower ones, so a type that both need is declared in
+    // the lower one. Runner parts are written as Runner/<part>; the files directly in Runner are Runner(root).
+    private static readonly (string Lower, string Higher)[] PlanningOneWay =
+    [
+        ("Checks", "Prompts"), ("Checks", "Proposing"), ("Checks", "Repair"), ("Proposing", "Prompts"), ("Prompts", "Repair"),
+        ("Runner/Acceptance", "Runner/Run"), ("Runner/Acceptance", "Runner/Verification"), ("Runner/Attempts", "Runner/Run"),
+        ("Runner/Attempts", "Runner/Steps"), ("Runner/Parallel", "Runner/Run"), ("Runner/Parking", "Runner/Run"),
+        ("Runner/Parking", "Runner/Steps"), ("Runner/Recovery", "Runner/Run"), ("Runner/Routing", "Runner/Verification"),
+        ("Runner/Rulings", "Runner/Run"), ("Runner/StartingState", "Runner/Run"), ("Runner/Steps", "Runner/Run"),
+        ("Runner/Verification", "Runner/Run"), ("Runner/RunLog", "Runner/StartingState"), ("Runner/RunLog", "Runner/Steps"),
+        ("Runner/RunLog", "Runner/Verification"), ("Runner/Verification", "Runner/Steps"), ("Runner/Steps", "Runner(root)"),
+    ];
+
     // Types that may be declared (as partial parts) in more than one top-level folder. Keep this empty: a partial type belongs to one folder.
     private static readonly HashSet<string> SplitTypesAllowed = new(StringComparer.Ordinal);
 
@@ -94,10 +108,26 @@ public sealed class FolderDependencyTests
     public void Planning_storage_does_not_depend_on_the_runner()
     {
         string[] problems = [.. ScanPlanning().Edges
-            .Where(edge => edge is { From: "Planning/Storage", To: "Planning/Runner" })
+            .Where(edge => edge.From == "Planning/Storage" && edge.To.StartsWith("Planning/Runner", StringComparison.Ordinal))
             .Select(edge => $"{edge.File}:{edge.Line} names {edge.Type}, declared in {edge.To}").Distinct()];
 
         Assert.True(problems.Length == 0, "Planning/Storage may not name Planning/Runner types; move the type down." + Environment.NewLine + string.Join(Environment.NewLine, problems));
+    }
+
+    [Fact]
+    public void Planning_folders_that_were_one_loop_stay_one_way()
+    {
+        Scanned scan = ScanPlanning();
+        string[] problems = [.. PlanningOneWay.SelectMany(pair => scan.Edges
+            .Where(edge => edge.From == "Planning/" + pair.Lower && edge.To == "Planning/" + pair.Higher)
+            .Select(edge => $"Planning/{pair.Lower} -> Planning/{pair.Higher}: {edge.File}:{edge.Line} names {edge.Type}, declared in {edge.To}"))
+            .Distinct()];
+
+        Assert.True(
+            problems.Length == 0,
+            "These Planning folders used to depend on each other both ways. The lower folder may not name a type of the higher one: move the type " +
+            "it needs down into the lower folder (or into a folder below both), or pass the higher part in from outside." +
+            Environment.NewLine + string.Join(Environment.NewLine, problems));
     }
 
     [Fact]
@@ -130,9 +160,17 @@ public sealed class FolderDependencyTests
     // Scans the whole backend, one folder per top-level folder.
     private static Scanned Scan() => Scan(parts => parts.Length > 1 ? parts[0] : RootFolder);
 
-    // Scans only the files under Planning, one folder per second-level folder (PlanningRoot for the files directly in Planning).
+    // Scans only the files under Planning, one folder per second-level folder (PlanningRoot for the files directly in Planning). The
+    // runner is split one level further: Planning/Runner/<part>, and Planning/Runner(root) for the files directly in Runner.
     private static Scanned ScanPlanning() =>
-        Scan(parts => parts is ["Planning", _, ..] ? (parts.Length > 2 ? "Planning/" + parts[1] : PlanningRoot) : null);
+        Scan(parts => parts switch
+        {
+            ["Planning", "Runner", _, _, ..] => "Planning/Runner/" + parts[2],
+            ["Planning", "Runner", _] => "Planning/Runner(root)",
+            ["Planning", _, _, ..] => "Planning/" + parts[1],
+            ["Planning", _] => PlanningRoot,
+            _ => null,
+        });
 
     private static Scanned Scan(Func<string[], string?> folderOfFile)
     {

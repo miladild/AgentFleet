@@ -346,31 +346,6 @@ public sealed partial class PlanRunnerTests
         Assert.Equal(TimeSpan.FromHours(1), TimeSpan.FromTicks(pauses.Sum(pause => pause.Ticks)));
     }
 
-    private sealed class DownWorkspaces : IWorkerWorkspaceManager
-    {
-        private readonly object _gate = new();
-
-        public List<string> Staged { get; } = [];
-
-        public Task<IWorkerWorkspaceSession> StageAsync(WorkerStepScope scope, string machine, CancellationToken cancellationToken)
-        {
-            lock (_gate)
-            {
-                Staged.Add(machine);
-            }
-
-            // Connection refused: it comes back at once, as it does when a machine is switched off.
-            throw new System.Net.Sockets.SocketException(10061);
-        }
-
-        public Task<WorkerWorkspaceResume> ResumeInterruptedAsync(WorkerStepScope scope, WorkerWorkspaceBaseline baseline, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<FailFirstCheckResult> RunScratchCheckAsync(ScratchCheckTarget target, IWorkerWorkspaceSession workspace,
-            IReadOnlyDictionary<string, byte[]?> overlay, string command, CancellationToken cancellationToken) =>
-            Task.FromException<FailFirstCheckResult>(new NotSupportedException("Scratch checks are not supported by this workspace manager."));
-    }
-
     [Fact]
     public async Task When_every_worker_refuses_the_connection_the_step_waits_instead_of_moving_between_them_as_fast_as_they_refuse()
     {
@@ -392,7 +367,17 @@ public sealed partial class PlanRunnerTests
             [new PlanStepInput("stage it", "Do it", [], "dotnet build", "standard", RetrySafe: true)])).Id)!;
         DateTimeOffset now = DateTimeOffset.UtcNow;
         Store.Update(plan.Id, current => current with { RunDeadlineUtc = now.AddHours(1) });
-        var workspaces = new DownWorkspaces();
+        var staged = new List<string>();
+        // Connection refused: it comes back at once, as it does when a machine is switched off.
+        StubWorkerManager workspaces = StubWorkerManager.Stage(machine =>
+        {
+            lock (staged)
+            {
+                staged.Add(machine);
+            }
+
+            throw new System.Net.Sockets.SocketException(10061);
+        });
         var agent = new FakeStepAgent((_, _, _) => throw new InvalidOperationException("the model must not be asked: nothing was staged"));
 
         var runner = new PlanRunnerBuilder(Store).WithAgent(agent).WithFleetOptions(options).WithHealthMonitor(health)
@@ -410,9 +395,9 @@ public sealed partial class PlanRunnerTests
         Assert.Equal(0, after.Steps[0].Attempts);
         Assert.Empty(agent.Calls);
         // It tried both workers, then waited, an hour's worth of quarter hours; it did not hammer them.
-        Assert.Contains("worker-a", workspaces.Staged);
-        Assert.Contains("worker-b", workspaces.Staged);
-        Assert.InRange(workspaces.Staged.Count, 2, 20);
+        Assert.Contains("worker-a", staged);
+        Assert.Contains("worker-b", staged);
+        Assert.InRange(staged.Count, 2, 20);
         Assert.InRange(after.Events!.Count(e => e.Kind == RunEventKind.Waiting), 3, 12);
         Assert.Single(after.Events!, e => e.Kind == RunEventKind.RunDeadlineExceeded);
     }

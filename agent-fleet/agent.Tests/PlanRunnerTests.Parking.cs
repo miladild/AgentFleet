@@ -346,7 +346,7 @@ public sealed class PlanGraphTests : PlanTestBase
             new { title = "a", detail = "d", verify = "npm test" },
             new { title = "b", detail = "d", verify = "npm test", dependsOn = new[] { "step 99999999999" } }
         });
-        PlanTools tools = new(Store, new FakeValidator(code => new DiagramCheck(true, true, code, null)), (_, _, _) => Task.FromResult("Exit code: 0"));
+        PlanTools tools = new(Store, FakeValidator.AlwaysValid, (_, _, _) => Task.FromResult("Exit code: 0"));
         IReadOnlyList<string> review = tools.Review(@"C:\p", steps);
         Assert.Contains(review, problem => problem.Contains("which is not in the plan"));
     }
@@ -377,7 +377,7 @@ public sealed class PlanGraphTests : PlanTestBase
             new { title = "d", detail = "d", verify = "npm test", dependencies = new[] { "Step 1", "step 3" } },
             new { title = "e", detail = "d", verify = "npm test", dependsOn = Array.Empty<int>() }
         });
-        PlanTools tools = new(Store, new FakeValidator(code => new DiagramCheck(true, true, code, null)), (_, _, _) => Task.FromResult("Exit code: 0"));
+        PlanTools tools = new(Store, FakeValidator.AlwaysValid, (_, _, _) => Task.FromResult("Exit code: 0"));
         IReadOnlyList<string> problems = tools.Review(@"C:\p", steps);
         Assert.DoesNotContain(problems, problem => problem.Contains("cycle") || problem.Contains("not in the plan"));
     }
@@ -387,7 +387,7 @@ public sealed class PlanGraphTests : PlanTestBase
     {
         string root = Path.Combine(PlansDirectory, "project");
         Directory.CreateDirectory(root);
-        PlanTools tools = new(Store, new FakeValidator(code => new DiagramCheck(true, true, code, null)),
+        PlanTools tools = new(Store, FakeValidator.AlwaysValid,
             (_, _, _) => Task.FromResult("Exit code: 0"), null, new PlanToolsOptions(WorkerWorkspacesEnabled: true));
         PlanStepInput Part(string title, params int[] dependsOn) =>
             new(title, "do " + title, [], "npm test", "standard", DependsOn: dependsOn.Length > 0 ? dependsOn : null);

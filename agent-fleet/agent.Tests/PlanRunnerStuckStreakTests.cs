@@ -10,7 +10,7 @@ namespace AgentFleet.Tests;
 /// </summary>
 public sealed class PlanRunnerStuckStreakTests : PlanTestBase
 {
-    private static readonly FakeValidator Valid = new(code => new DiagramCheck(true, true, code, null));
+    private static readonly FakeValidator Valid = FakeValidator.AlwaysValid;
 
     private string ProjectDirectory
     {

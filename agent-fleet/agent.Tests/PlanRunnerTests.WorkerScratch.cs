@@ -8,7 +8,7 @@ public sealed partial class PlanRunnerTests
     public async Task A_passing_worker_step_has_its_scratch_files_removed_on_the_worker_as_well_as_on_the_hub()
     {
         var setup = EditCheckPlan();
-        var layer = new EditCheckLayer();
+        var layer = new InMemoryWorkerFiles { Remote = _ => string.Empty };
         var workers = new EditCheckWorkers(layer, setup.Project, new Dictionary<string, string> { ["src/shop.ts"] = EditCheckStart });
         // The worker prints back the files it removed, NUL separated; a folder removal prints nothing.
         layer.Remote = command => command.Contains("rm -f", StringComparison.Ordinal) ? "tmp/out.json\0" : string.Empty;

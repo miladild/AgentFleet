@@ -25,17 +25,11 @@ public sealed class RoutedModelTimingsTests : ContextTestBase
         "{\"model\":\"m\",\"created_at\":\"2026-01-01T00:00:00Z\",\"message\":{\"role\":\"assistant\",\"content\":\"hi\"},\"done\":true,\"done_reason\":\"stop\"," +
         "\"total_duration\":5000000000,\"load_duration\":1000000000,\"prompt_eval_count\":1200,\"prompt_eval_duration\":3000000000,\"eval_count\":20,\"eval_duration\":800000000}\n";
 
-    private sealed class OllamaHandler(string body) : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/x-ndjson") });
-    }
-
     private FleetRoutingChatClient NewRouter(string body = Chunk + Done)
     {
         // The node as a live one is built: a rescue wrapper over the Ollama client.
         IChatClient node = new ToolCallRescueChatClient(
-            new OllamaApiClient(new HttpClient(new OllamaHandler(body)) { BaseAddress = new Uri("http://node:11434/") }, "m"), NullLogger.Instance);
+            new OllamaApiClient(new HttpClient(ReplyHandler.Fixed(body, "application/x-ndjson")) { BaseAddress = new Uri("http://node:11434/") }, "m"), NullLogger.Instance);
         return RouterRig.Build(Root, "fleet.config.json", [node], mode: null, Journal).Router;
     }
 

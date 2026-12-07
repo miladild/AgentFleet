@@ -10,7 +10,7 @@ public sealed partial class ContextSizeTests
     public async Task A_failed_request_is_reported_once_with_its_status_and_the_error_is_rethrown_as_it_was()
     {
         var failure = new HttpRequestException("Response status code does not indicate success: 500 (Internal Server Error).", null, HttpStatusCode.InternalServerError);
-        var logger = new Entries();
+        var logger = new RecordingLogger();
         ContextSizeChatClient client = LoggingClient(new Replies(failure), logger);
 
         HttpRequestException thrown = await Assert.ThrowsAsync<HttpRequestException>(() => client.GetResponseAsync(Outgrowing()));
@@ -38,7 +38,7 @@ public sealed partial class ContextSizeTests
         // The second request keeps the first three messages and changes the fourth.
         List<ChatMessage> second = [.. first];
         second[3] = new ChatMessage(ChatRole.Tool, [new FunctionResultContent("c0", "a different first file")]);
-        var logger = new Entries();
+        var logger = new RecordingLogger();
         ContextSizeChatClient client = LoggingClient(new Replies(null, new HttpRequestException("Bad gateway.", null, HttpStatusCode.BadGateway)), logger);
 
         await client.GetResponseAsync(first);
@@ -57,7 +57,7 @@ public sealed partial class ContextSizeTests
     public async Task A_stream_that_fails_partway_is_reported_once_and_the_error_is_rethrown_as_it_was()
     {
         var failure = new HttpRequestException("The response ended early.", null, HttpStatusCode.InternalServerError);
-        var logger = new Entries();
+        var logger = new RecordingLogger();
         ContextSizeChatClient client = LoggingClient(new BreaksMidStream(failure), logger);
         var received = new List<ChatResponseUpdate>();
 
@@ -79,7 +79,7 @@ public sealed partial class ContextSizeTests
     public async Task A_stream_that_fails_before_its_first_update_is_reported_once()
     {
         var failure = new HttpRequestException("Connection refused.", null, HttpStatusCode.ServiceUnavailable);
-        var logger = new Entries();
+        var logger = new RecordingLogger();
         ContextSizeChatClient client = LoggingClient(new Replies(failure), logger);
 
         HttpRequestException thrown = await Assert.ThrowsAsync<HttpRequestException>(async () =>
@@ -99,7 +99,7 @@ public sealed partial class ContextSizeTests
     {
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
-        var logger = new Entries();
+        var logger = new RecordingLogger();
         ContextSizeChatClient client = LoggingClient(new Replies(new OperationCanceledException(cancelled.Token)), logger);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.GetResponseAsync(Text(10_000), null, cancelled.Token));
@@ -111,7 +111,7 @@ public sealed partial class ContextSizeTests
     public async Task A_timeout_of_the_http_client_is_reported_as_a_failure()
     {
         var timeout = new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout elapsing.");
-        var logger = new Entries();
+        var logger = new RecordingLogger();
         ContextSizeChatClient client = LoggingClient(new Replies(timeout), logger);
 
         TaskCanceledException thrown = await Assert.ThrowsAsync<TaskCanceledException>(() => client.GetResponseAsync(Text(10_000)));

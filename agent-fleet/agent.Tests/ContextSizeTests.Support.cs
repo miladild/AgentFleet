@@ -8,17 +8,6 @@ namespace AgentFleet.Tests;
 
 public sealed partial class ContextSizeTests
 {
-    private sealed class Show(string json) : HttpMessageHandler
-    {
-        public int Calls;
-
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            Calls++;
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") });
-        }
-    }
-
     private sealed class Nothing : ChatClientStub
     {
         public override Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
@@ -31,9 +20,9 @@ public sealed partial class ContextSizeTests
         }
     }
 
-    private static ContextSizeChatClient Client(string showJson, int wanted, out Show handler)
+    private static ContextSizeChatClient Client(string showJson, int wanted, out ReplyHandler handler)
     {
-        handler = new Show(showJson);
+        handler = ReplyHandler.Fixed(showJson);
         var http = new HttpClient(handler) { BaseAddress = new Uri("http://node:11434/") };
         return new ContextSizeChatClient(new Nothing(), http, NullLogger.Instance, new ContextSizeSettings("m", wanted));
     }
@@ -63,7 +52,7 @@ public sealed partial class ContextSizeTests
     }
 
     private static ContextSizeChatClient Client(IChatClient inner) =>
-        new(inner, new HttpClient(new Show("{}")) { BaseAddress = new Uri("http://node:11434/") }, NullLogger.Instance, new ContextSizeSettings("m", 32768));
+        new(inner, new HttpClient(ReplyHandler.Fixed()) { BaseAddress = new Uri("http://node:11434/") }, NullLogger.Instance, new ContextSizeSettings("m", 32768));
 
     internal static void AssertCallsAreWholeAndAnswered(IReadOnlyList<ChatMessage> sent, IReadOnlyList<ChatMessage> original)
     {
@@ -119,18 +108,6 @@ public sealed partial class ContextSizeTests
         return shared;
     }
 
-    private sealed class Entries : ILogger
-    {
-        public List<(LogLevel Level, string Text)> Logged { get; } = [];
-
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
-            Logged.Add((logLevel, formatter(state, exception)));
-    }
-
     // Answers every call with the same reply, except that a turn holding an exception makes that call throw it.
     private sealed class Replies(params Exception?[] turns) : ChatClientStub
     {
@@ -183,6 +160,6 @@ public sealed partial class ContextSizeTests
         return conversation;
     }
 
-    private static ContextSizeChatClient LoggingClient(IChatClient inner, Entries logger) =>
-        new(inner, new HttpClient(new Show("{}")) { BaseAddress = new Uri("http://node:11434/") }, logger, new ContextSizeSettings("m", 32768));
+    private static ContextSizeChatClient LoggingClient(IChatClient inner, RecordingLogger logger) =>
+        new(inner, new HttpClient(ReplyHandler.Fixed()) { BaseAddress = new Uri("http://node:11434/") }, logger, new ContextSizeSettings("m", 32768));
 }

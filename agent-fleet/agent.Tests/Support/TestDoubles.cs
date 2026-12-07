@@ -7,7 +7,7 @@ namespace AgentFleet.Tests;
 internal static class TestDoubles
 {
     // A diagram validator that says every diagram is valid.
-    public static readonly IDiagramValidator Valid = new AlwaysValidDiagramValidator();
+    public static readonly IDiagramValidator Valid = FakeValidator.AlwaysValid;
 
     // The output of a check command that passed.
     public static string Pass(string _) => "Exit code: 0\n--- stdout ---\nok";
@@ -43,10 +43,4 @@ internal static class TestDoubles
     /// <returns>The reply.</returns>
     public static HttpResponseMessage JsonReply(string body, HttpStatusCode status = HttpStatusCode.OK) =>
         new(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
-
-    private sealed class AlwaysValidDiagramValidator : IDiagramValidator
-    {
-        public Task<DiagramCheck> CheckAsync(string code, CancellationToken cancellationToken) =>
-            Task.FromResult(new DiagramCheck(true, true, code, null));
-    }
 }

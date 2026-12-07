@@ -25,18 +25,12 @@ public sealed class ModelTimingsPrefixTests : ContextTestBase
     private const string SecretInstructions = "QUOKKA-INSTRUCTIONS-5520";
     private const string SecretDecision = "NARWHAL-DECISION-9042";
 
-    private sealed class OllamaHandler : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(request.RequestUri!.AbsolutePath.EndsWith("api/show", StringComparison.Ordinal)
-                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}", Encoding.UTF8, "application/json") }
-                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Chunk + Done, Encoding.UTF8, "application/x-ndjson") });
-    }
-
     // The node as a live one is built: window sizing over the Ollama client.
     private FleetRoutingChatClient NewRouter()
     {
-        var http = new HttpClient(new OllamaHandler()) { BaseAddress = new Uri("http://node:11434/") };
+        var http = new HttpClient(new ReplyHandler(request => request.RequestUri!.AbsolutePath.EndsWith("api/show", StringComparison.Ordinal)
+            ? ReplyHandler.Response("{}")
+            : ReplyHandler.Response(Chunk + Done, "application/x-ndjson"))) { BaseAddress = new Uri("http://node:11434/") };
         IChatClient node = new ToolCallRescueChatClient(
             new ContextSizeChatClient(new OllamaApiClient(http, "m"), http, NullLogger.Instance, new ContextSizeSettings("m", 32768)), NullLogger.Instance);
         return RouterRig.Build(Root, "fleet.config.json", [node], mode: null, Journal).Router;

@@ -18,24 +18,7 @@ public sealed class EditCheckWorkerTests
 
     private static string DoesNotLoad => PlanCheckOutputFixtures.Round01;
 
-    private sealed class FileLayer : IWorkerWorkspaceFileAccess
-    {
-        public Dictionary<string, string> Files { get; } = new(StringComparer.Ordinal);
-
-        public bool Exists(string path) => Files.ContainsKey(path);
-
-        public Task<string> ReadTextAsync(string path, CancellationToken cancellationToken) => Task.FromResult(Files[path]);
-
-        public void CreateDirectoryTree(string path) { }
-
-        public Task WriteTextAsync(string path, string content, CancellationToken cancellationToken)
-        {
-            Files[path] = content;
-            return Task.CompletedTask;
-        }
-    }
-
-    private static WorkerWorkspaceSession NewSession(FileLayer layer, params PlanFrozenTestFile[] frozen) => new(new WorkerSessionSetup("worker-edit-check",
+    private static WorkerWorkspaceSession NewSession(InMemoryWorkerFiles layer, params PlanFrozenTestFile[] frozen) => new(new WorkerSessionSetup("worker-edit-check",
         new FleetWorkerWorkspaceConfig("worker.example.test", "fleet-test", "C:/fleet-test/key", "SHA256:synthetic-host-key",
             "/tmp/fleet-test/workspaces", "linux"),
         "C:/fleet-test/project", TimeSpan.FromSeconds(1)), NullLogger.Instance, fileAccess: layer, scope: new WorkerPlanScope(frozen, null));
@@ -55,17 +38,17 @@ public sealed class EditCheckWorkerTests
         }
     }
 
-    private static EditCheckGate NewGate(WorkerWorkspaceSession session, FileLayer layer, ScriptedCheck check) =>
+    private static EditCheckGate NewGate(WorkerWorkspaceSession session, InMemoryWorkerFiles layer, ScriptedCheck check) =>
         new(session, check.RunAsync, output => RoundScore.Of(PlanFailure.FailureSignature(output), output),
             new EditCheckSettings(), _ => { });
 
-    private static void SeedApp(WorkerWorkspaceSession session, FileLayer layer) =>
+    private static void SeedApp(WorkerWorkspaceSession session, InMemoryWorkerFiles layer) =>
         layer.Files[session.RemoteRoot + "/src/app.js"] = Original;
 
     [Fact]
     public async Task A_worker_edit_gets_the_check_suffix_and_the_edit_is_kept()
     {
-        var layer = new FileLayer();
+        var layer = new InMemoryWorkerFiles { Remote = _ => string.Empty };
         using WorkerWorkspaceSession session = NewSession(layer);
         SeedApp(session, layer);
         var check = new ScriptedCheck(Failing(3), Failing(2));
@@ -86,7 +69,7 @@ public sealed class EditCheckWorkerTests
     [Fact]
     public async Task A_worker_edit_that_breaks_loading_is_refused_and_the_file_is_byte_identical_afterwards()
     {
-        var layer = new FileLayer();
+        var layer = new InMemoryWorkerFiles { Remote = _ => string.Empty };
         using WorkerWorkspaceSession session = NewSession(layer);
         SeedApp(session, layer);
         var check = new ScriptedCheck(Failing(3), DoesNotLoad);
@@ -108,7 +91,7 @@ public sealed class EditCheckWorkerTests
     [Fact]
     public async Task A_worker_edit_that_fails_runs_no_check_after_the_edit()
     {
-        var layer = new FileLayer();
+        var layer = new InMemoryWorkerFiles { Remote = _ => string.Empty };
         using WorkerWorkspaceSession session = NewSession(layer);
         SeedApp(session, layer);
         var check = new ScriptedCheck(Failing(3));
@@ -130,8 +113,8 @@ public sealed class EditCheckWorkerTests
     [Fact]
     public async Task With_no_gate_pushed_a_worker_edit_is_the_same_call_as_before()
     {
-        var hooked = new FileLayer();
-        var direct = new FileLayer();
+        var hooked = new InMemoryWorkerFiles { Remote = _ => string.Empty };
+        var direct = new InMemoryWorkerFiles { Remote = _ => string.Empty };
         using WorkerWorkspaceSession hookedSession = NewSession(hooked);
         using WorkerWorkspaceSession directSession = NewSession(direct);
         SeedApp(hookedSession, hooked);
@@ -153,7 +136,7 @@ public sealed class EditCheckWorkerTests
     [Fact]
     public async Task An_edit_of_a_frozen_test_file_is_refused_by_the_tool_and_the_check_stays_on_for_the_next_edit()
     {
-        var layer = new FileLayer();
+        var layer = new InMemoryWorkerFiles { Remote = _ => string.Empty };
         using WorkerWorkspaceSession session = NewSession(layer, new PlanFrozenTestFile("tests/LimitTests.cs", "0"));
         SeedApp(session, layer);
         layer.Files[session.RemoteRoot + "/tests/LimitTests.cs"] = "fixed\n";
@@ -180,7 +163,7 @@ public sealed class EditCheckWorkerTests
     [Fact]
     public async Task A_move_in_worker_scope_switches_the_check_off_so_a_later_edit_runs_no_check()
     {
-        var layer = new FileLayer();
+        var layer = new InMemoryWorkerFiles { Remote = _ => string.Empty };
         using WorkerWorkspaceSession session = NewSession(layer);
         SeedApp(session, layer);
         layer.Files[session.RemoteRoot + "/src/other.js"] = "const other = 1;\n";
@@ -207,7 +190,7 @@ public sealed class EditCheckWorkerTests
     [Fact]
     public async Task A_delete_in_worker_scope_switches_the_check_off()
     {
-        var layer = new FileLayer();
+        var layer = new InMemoryWorkerFiles { Remote = _ => string.Empty };
         using WorkerWorkspaceSession session = NewSession(layer);
         SeedApp(session, layer);
         layer.Files[session.RemoteRoot + "/src/other.js"] = "const other = 1;\n";
@@ -233,7 +216,7 @@ public sealed class EditCheckWorkerTests
     [Fact]
     public async Task A_cleanup_delete_in_worker_scope_leaves_the_check_on_so_a_later_edit_still_runs_it()
     {
-        var layer = new FileLayer();
+        var layer = new InMemoryWorkerFiles { Remote = _ => string.Empty };
         using WorkerWorkspaceSession session = NewSession(layer);
         SeedApp(session, layer);
         layer.Files[session.RemoteRoot + "/src/other.js"] = "const other = 1;\n";

@@ -6,12 +6,6 @@ namespace AgentFleet.Tests;
 
 public sealed class OllamaErrorBodyHandlerTests
 {
-    private sealed class Respond(HttpResponseMessage response) : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(response);
-    }
-
     private sealed class ReadTrackingStream(byte[] bytes) : MemoryStream(bytes)
     {
         public bool WasRead { get; private set; }
@@ -24,7 +18,7 @@ public sealed class OllamaErrorBodyHandlerTests
     }
 
     private static HttpClient Client(HttpResponseMessage response, RecordingLogger logger) =>
-        new(new OllamaErrorBodyHandler(new Respond(response), logger, "hub/model"));
+        new(new OllamaErrorBodyHandler(new ReplyHandler(_ => response), logger, "hub/model"));
 
     [Fact]
     public async Task Logs_a_chat_error_and_restores_its_body_and_status()

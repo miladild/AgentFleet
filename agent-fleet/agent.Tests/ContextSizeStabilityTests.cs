@@ -29,14 +29,8 @@ public sealed class ContextSizeStabilityTests
         }
     }
 
-    private sealed class ShowNothing : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}", Encoding.UTF8, "application/json") });
-    }
-
     private static ContextSizeChatClient NodeClient(Recorder recorder, int maximum) =>
-        new(recorder, new HttpClient(new ShowNothing()) { BaseAddress = new Uri("http://node:11434/") }, NullLogger.Instance,
+        new(recorder, new HttpClient(ReplyHandler.Fixed()) { BaseAddress = new Uri("http://node:11434/") }, NullLogger.Instance,
             new ContextSizeSettings("m", maximum));
 
     // A single user message of the given number of characters.

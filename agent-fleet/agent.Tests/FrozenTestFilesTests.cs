@@ -15,26 +15,11 @@ public sealed class FrozenTestFilesTests : PlanTestBase
     private const string FixedMessage = "This test file is fixed for this plan; change the code, not the test. If you believe the test is wrong, call dispute_test with the test and the reason.";
     private const string HubCopy = "hub copy\n";
 
-    private sealed class MemoryFiles : IWorkerWorkspaceFileAccess
-    {
-        public Dictionary<string, string> Files { get; } = new(StringComparer.Ordinal);
-        public List<string> Writes { get; } = [];
-        public bool Exists(string path) => Files.ContainsKey(path);
-        public Task<string> ReadTextAsync(string path, CancellationToken cancellationToken) => Task.FromResult(Files[path]);
-        public void CreateDirectoryTree(string path) { }
-        public Task WriteTextAsync(string path, string content, CancellationToken cancellationToken)
-        {
-            Writes.Add(path);
-            Files[path] = content;
-            return Task.CompletedTask;
-        }
-    }
-
     private static readonly PlanFrozenTestFile Frozen = new("tests/LimitTests.cs", Sha256Hex(HubCopy));
 
     private static string Sha256Hex(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 
-    private static WorkerWorkspaceSession FrozenSession(MemoryFiles files, string hubRoot, string platform = "linux",
+    private static WorkerWorkspaceSession FrozenSession(InMemoryWorkerFiles files, string hubRoot, string platform = "linux",
         params PlanFrozenTestFile[] frozen) => new(new WorkerSessionSetup("worker-test",
             new FleetWorkerWorkspaceConfig("worker.example.test", "fleet-test", "/tmp/fleet-test/key", "SHA256:synthetic-host-key",
                 "/tmp/fleet-test/workspaces", platform),
@@ -108,7 +93,7 @@ public sealed class FrozenTestFilesTests : PlanTestBase
     [Fact]
     public async Task Write_edit_move_and_delete_are_refused_on_a_frozen_test_file()
     {
-        var files = new MemoryFiles();
+        var files = new InMemoryWorkerFiles();
         using WorkerWorkspaceSession session = FrozenSession(files, ScratchPaths.AnyExistingFolder, frozen: Frozen);
         string remote = session.RemoteRoot + "/tests/LimitTests.cs";
         files.Files[remote] = "original\n";
@@ -129,7 +114,7 @@ public sealed class FrozenTestFilesTests : PlanTestBase
     [InlineData("tests/nested/../LimitTests.cs")]
     public async Task Other_spellings_of_a_frozen_path_are_refused(string path)
     {
-        var files = new MemoryFiles();
+        var files = new InMemoryWorkerFiles();
         using WorkerWorkspaceSession session = FrozenSession(files, ScratchPaths.AnyExistingFolder, frozen: Frozen);
 
         Assert.Equal(FixedMessage, await session.WriteFileAsync(path, "changed\n", default));
@@ -139,7 +124,7 @@ public sealed class FrozenTestFilesTests : PlanTestBase
     [Fact]
     public async Task A_windows_worker_refuses_a_frozen_path_written_in_another_case()
     {
-        var files = new MemoryFiles();
+        var files = new InMemoryWorkerFiles();
         using WorkerWorkspaceSession session = FrozenSession(files, ScratchPaths.AnyExistingFolder, "windows", Frozen);
 
         Assert.Equal(FixedMessage, await session.WriteFileAsync("TESTS/limittests.CS", "changed\n", default));
@@ -149,7 +134,7 @@ public sealed class FrozenTestFilesTests : PlanTestBase
     [Fact]
     public async Task A_linux_worker_treats_another_case_as_another_file()
     {
-        var files = new MemoryFiles();
+        var files = new InMemoryWorkerFiles();
         using WorkerWorkspaceSession session = FrozenSession(files, ScratchPaths.AnyExistingFolder, "linux", Frozen);
 
         string result = await session.WriteFileAsync("TESTS/limittests.CS", "other\n", default);
@@ -161,7 +146,7 @@ public sealed class FrozenTestFilesTests : PlanTestBase
     [Fact]
     public async Task A_new_test_file_is_not_refused_when_only_other_files_are_frozen()
     {
-        var files = new MemoryFiles();
+        var files = new InMemoryWorkerFiles();
         using WorkerWorkspaceSession session = FrozenSession(files, ScratchPaths.AnyExistingFolder, frozen: Frozen);
 
         string result = await session.WriteFileAsync("tests/NewTests.cs", "new tests\n", default);
@@ -174,7 +159,7 @@ public sealed class FrozenTestFilesTests : PlanTestBase
     public async Task A_frozen_file_changed_on_the_worker_is_put_back_from_the_hub_copy()
     {
         using ScratchFolder hub = NewHub();
-        var files = new MemoryFiles();
+        var files = new InMemoryWorkerFiles();
         using WorkerWorkspaceSession session = FrozenSession(files, hub, frozen: Frozen);
         string remote = session.RemoteRoot + "/tests/LimitTests.cs";
         files.Files[remote] = "worker edit\n";
@@ -190,7 +175,7 @@ public sealed class FrozenTestFilesTests : PlanTestBase
     public async Task A_frozen_file_deleted_on_the_worker_is_restored()
     {
         using ScratchFolder hub = NewHub();
-        var files = new MemoryFiles();
+        var files = new InMemoryWorkerFiles();
         using WorkerWorkspaceSession session = FrozenSession(files, hub, frozen: Frozen);
         string remote = session.RemoteRoot + "/tests/LimitTests.cs";
 
@@ -204,7 +189,7 @@ public sealed class FrozenTestFilesTests : PlanTestBase
     public async Task A_frozen_file_that_still_matches_is_left_alone()
     {
         using ScratchFolder hub = NewHub();
-        var files = new MemoryFiles();
+        var files = new InMemoryWorkerFiles();
         using WorkerWorkspaceSession session = FrozenSession(files, hub, frozen: Frozen);
         files.Files[session.RemoteRoot + "/tests/LimitTests.cs"] = HubCopy;
 
@@ -215,7 +200,7 @@ public sealed class FrozenTestFilesTests : PlanTestBase
     [Fact]
     public async Task A_session_without_frozen_files_restores_nothing()
     {
-        var files = new MemoryFiles();
+        var files = new InMemoryWorkerFiles();
         using WorkerWorkspaceSession session = FrozenSession(files, ScratchPaths.AnyExistingFolder);
 
         Assert.Empty(await session.RestoreFrozenTestsAsync(default));
@@ -229,7 +214,7 @@ public sealed class FrozenTestFilesTests : PlanTestBase
     [InlineData("tests/Limit.cs")]
     public async Task A_similar_name_is_not_a_frozen_file(string path)
     {
-        var files = new MemoryFiles();
+        var files = new InMemoryWorkerFiles();
         using WorkerWorkspaceSession session = FrozenSession(files, ScratchPaths.AnyExistingFolder, frozen: Frozen);
 
         string result = await session.WriteFileAsync(path, "other\n", default);
@@ -242,7 +227,7 @@ public sealed class FrozenTestFilesTests : PlanTestBase
     public async Task A_frozen_file_deleted_on_the_worker_comes_back_from_an_untouched_hub_copy_and_a_second_restore_finds_nothing()
     {
         using ScratchFolder hub = NewHub();
-        var files = new MemoryFiles();
+        var files = new InMemoryWorkerFiles();
         using WorkerWorkspaceSession session = FrozenSession(files, hub, frozen: Frozen);
         string remote = session.RemoteRoot + "/tests/LimitTests.cs";
 
@@ -258,7 +243,7 @@ public sealed class FrozenTestFilesTests : PlanTestBase
     {
         using ScratchFolder hub = NewHub();
         File.WriteAllText(Path.Combine(hub, "tests", "LimitTests.cs"), "edited on the hub\n");
-        var files = new MemoryFiles();
+        var files = new InMemoryWorkerFiles();
         using WorkerWorkspaceSession session = FrozenSession(files, hub, frozen: Frozen);
         string remote = session.RemoteRoot + "/tests/LimitTests.cs";
         files.Files[remote] = "worker edit\n";
@@ -276,7 +261,7 @@ public sealed class FrozenTestFilesTests : PlanTestBase
     {
         using ScratchFolder hub = NewHub();
         File.Delete(Path.Combine(hub, "tests", "LimitTests.cs"));
-        var files = new MemoryFiles();
+        var files = new InMemoryWorkerFiles();
         using WorkerWorkspaceSession session = FrozenSession(files, hub, frozen: Frozen);
         string remote = session.RemoteRoot + "/tests/LimitTests.cs";
         files.Files[remote] = "worker edit\n";
@@ -291,7 +276,7 @@ public sealed class FrozenTestFilesTests : PlanTestBase
     [Fact]
     public async Task A_folder_move_or_delete_that_would_carry_or_replace_a_frozen_file_is_refused()
     {
-        var files = new MemoryFiles();
+        var files = new InMemoryWorkerFiles();
         using WorkerWorkspaceSession session = FrozenSession(files, ScratchPaths.AnyExistingFolder, frozen: Frozen);
 
         Assert.Equal(FixedMessage, session.MoveFile("tests", "old_tests", null));
@@ -307,7 +292,7 @@ public sealed class FrozenTestFilesTests : PlanTestBase
     [InlineData("tests/LimitTests.cs:hidden")]
     public async Task A_windows_worker_refuses_a_frozen_file_named_with_a_trailing_dot_or_space_or_a_stream(string path)
     {
-        var files = new MemoryFiles();
+        var files = new InMemoryWorkerFiles();
         using WorkerWorkspaceSession session = FrozenSession(files, ScratchPaths.AnyExistingFolder, "windows", Frozen);
 
         Assert.Equal(FixedMessage, await session.WriteFileAsync(path, "changed\n", default));
@@ -319,7 +304,7 @@ public sealed class FrozenTestFilesTests : PlanTestBase
     [InlineData("tests/LimitTests.cs::$DATA")]
     public async Task A_linux_worker_treats_a_trailing_dot_or_a_stream_name_as_another_file(string path)
     {
-        var files = new MemoryFiles();
+        var files = new InMemoryWorkerFiles();
         using WorkerWorkspaceSession session = FrozenSession(files, ScratchPaths.AnyExistingFolder, "linux", Frozen);
 
         Assert.NotEqual(FixedMessage, await session.WriteFileAsync(path, "other\n", default));
@@ -329,7 +314,7 @@ public sealed class FrozenTestFilesTests : PlanTestBase
     [Fact]
     public async Task A_windows_worker_refuses_a_frozen_file_written_under_its_8_3_short_name()
     {
-        var files = new MemoryFiles();
+        var files = new InMemoryWorkerFiles();
         using WorkerWorkspaceSession session = FrozenSession(files, ScratchPaths.AnyExistingFolder, "windows", Frozen);
 
         string result = await session.WriteFileAsync("TESTS~1/LIMITT~1.CS", "changed\n", default);

@@ -8,7 +8,7 @@ public sealed partial class ContextSizeTests
     [Fact]
     public async Task A_request_is_marked_as_following_a_shortening_only_when_the_fitter_shortened_it()
     {
-        var logger = new Entries();
+        var logger = new RecordingLogger();
         ContextSizeChatClient client = LoggingClient(new Replies(), logger);
 
         await client.GetResponseAsync(Text(10_000)); // About 4000 tokens: well inside the window.
@@ -23,7 +23,7 @@ public sealed partial class ContextSizeTests
     public async Task A_successful_request_returns_the_models_answer_and_logs_no_warning()
     {
         var inner = new Replies();
-        var logger = new Entries();
+        var logger = new RecordingLogger();
         ContextSizeChatClient client = LoggingClient(inner, logger);
 
         ChatResponse plain = await client.GetResponseAsync(Text(10_000));
@@ -43,7 +43,7 @@ public sealed partial class ContextSizeTests
     [Fact]
     public async Task A_streamed_request_that_followed_a_shortening_logs_one_success_line_and_no_warning()
     {
-        var logger = new Entries();
+        var logger = new RecordingLogger();
         ContextSizeChatClient client = LoggingClient(new Replies(), logger);
 
         await foreach (ChatResponseUpdate _ in client.GetStreamingResponseAsync(Outgrowing()))

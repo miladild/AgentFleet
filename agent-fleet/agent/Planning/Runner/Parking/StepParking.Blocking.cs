@@ -57,7 +57,7 @@ internal sealed partial class StepParking
     /// <summary>Records that the plan is blocked at a step, with the reason, in the step's context and in the run log.</summary>
     internal void AddBlockedEvent(string planId, PlanStep step, string? reason = null)
     {
-        reason ??= $"Step {step.Id} ({step.Title}) did not pass after {PlanRunner.MaxAttemptsPerStep} attempts.";
+        reason ??= $"Step {step.Id} ({step.Title}) did not pass after {PlanRunnerOptions.MaxAttemptsPerStep} attempts.";
         _contexts.StepBlocked(planId, step, reason);
 
         _store.AddEvent(planId, RunEvents.ForStep(step.Id, null, null, RunEventKind.PlanBlocked, reason));

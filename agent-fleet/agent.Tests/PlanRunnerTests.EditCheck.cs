@@ -18,37 +18,8 @@ public sealed partial class PlanRunnerTests
 
     private static string EditCheckNotLoading => PlanCheckOutputFixtures.Round01;
 
-    private sealed class EditCheckLayer : IWorkerWorkspaceFileAccess
-    {
-        public Dictionary<string, string> Files { get; } = new(StringComparer.Ordinal);
-
-        public bool Exists(string path) => Files.ContainsKey(path);
-
-        public Task<string> ReadTextAsync(string path, CancellationToken cancellationToken) => Task.FromResult(Files[path]);
-
-        public void CreateDirectoryTree(string path) { }
-
-        public Task WriteTextAsync(string path, string content, CancellationToken cancellationToken)
-        {
-            Files[path] = content;
-            return Task.CompletedTask;
-        }
-
-        /// <summary>The remote commands the session ran, oldest first.</summary>
-        public List<string> RemoteCommands { get; } = [];
-
-        /// <summary>What a remote command prints; nothing by default.</summary>
-        public Func<string, string>? Remote { get; set; }
-
-        public Task<string> RunRemoteAsync(string command, CancellationToken cancellationToken)
-        {
-            RemoteCommands.Add(command);
-            return Task.FromResult(Remote?.Invoke(command) ?? string.Empty);
-        }
-    }
-
     /// <summary>The real session, with the sync to the hub recorded: each entry is the worker's files at the moment of a sync.</summary>
-    private sealed class EditCheckWorker(WorkerWorkspaceSession session, EditCheckLayer layer) : IWorkerWorkspaceSession, IEditCheckFiles
+    private sealed class EditCheckWorker(WorkerWorkspaceSession session, InMemoryWorkerFiles layer) : IWorkerWorkspaceSession, IEditCheckFiles
     {
         public List<Dictionary<string, string>> Synced { get; } = [];
 
@@ -75,7 +46,7 @@ public sealed partial class PlanRunnerTests
         public void Dispose() => session.Dispose();
     }
 
-    private sealed class EditCheckWorkers(EditCheckLayer layer, string project, IReadOnlyDictionary<string, string> seed) : IWorkerWorkspaceManager
+    private sealed class EditCheckWorkers(InMemoryWorkerFiles layer, string project, IReadOnlyDictionary<string, string> seed) : IWorkerWorkspaceManager
     {
         public List<EditCheckWorker> Workers { get; } = [];
 
@@ -168,7 +139,7 @@ public sealed partial class PlanRunnerTests
     public async Task A_run_that_stops_improving_ends_at_its_best_state_in_the_worker_before_the_sync()
     {
         var setup = EditCheckPlan();
-        var layer = new EditCheckLayer();
+        var layer = new InMemoryWorkerFiles { Remote = _ => string.Empty };
         var workers = new EditCheckWorkers(layer, setup.Project, new Dictionary<string, string> { ["src/shop.ts"] = EditCheckStart });
         var script = new EditCheckScript(EditCheckFailing(3), EditCheckFailing(2), EditCheckFailing(5), EditCheckFailing(5), EditCheckFailing(5),
             EditCheckFailing(5), EditCheckPassing);
@@ -194,7 +165,7 @@ public sealed partial class PlanRunnerTests
     {
         var setup = EditCheckPlan();
         File.WriteAllText(Path.Combine(setup.Project, "package.json"), "{ \"scripts\": { \"typecheck\": \"tsc --noEmit\" } }");
-        var layer = new EditCheckLayer();
+        var layer = new InMemoryWorkerFiles { Remote = _ => string.Empty };
         var workers = new EditCheckWorkers(layer, setup.Project, new Dictionary<string, string> { ["src/shop.ts"] = EditCheckStart });
         string typeErrors = "Exit code: 2\n--- stdout ---\nsrc/shop.ts(1,7): error TS2300: Duplicate identifier 'hours'." +
             (declaredTwice ? "\nsrc/shop.ts(9,3): error TS2300: Duplicate identifier 'hours'." : string.Empty);
@@ -232,7 +203,7 @@ public sealed partial class PlanRunnerTests
     public async Task A_breaking_edit_in_the_worker_is_refused_and_the_file_is_unchanged_before_the_sync()
     {
         var setup = EditCheckPlan();
-        var layer = new EditCheckLayer();
+        var layer = new InMemoryWorkerFiles { Remote = _ => string.Empty };
         var workers = new EditCheckWorkers(layer, setup.Project, new Dictionary<string, string> { ["src/shop.ts"] = EditCheckStart });
         var script = new EditCheckScript(EditCheckFailing(3), EditCheckNotLoading, EditCheckPassing);
         var replies = new List<string>();
@@ -249,7 +220,7 @@ public sealed partial class PlanRunnerTests
     public async Task With_the_switch_off_no_check_runs_after_an_edit_and_the_edits_stand()
     {
         var setup = EditCheckPlan();
-        var layer = new EditCheckLayer();
+        var layer = new InMemoryWorkerFiles { Remote = _ => string.Empty };
         var workers = new EditCheckWorkers(layer, setup.Project, new Dictionary<string, string> { ["src/shop.ts"] = EditCheckStart });
         var script = new EditCheckScript(EditCheckPassing);
         var replies = new List<string>();
@@ -268,7 +239,7 @@ public sealed partial class PlanRunnerTests
     public async Task A_tests_step_is_never_checked_after_its_edits_when_test_first_is_on()
     {
         var setup = EditCheckPlan(kind: "tests");
-        var layer = new EditCheckLayer();
+        var layer = new InMemoryWorkerFiles { Remote = _ => string.Empty };
         var workers = new EditCheckWorkers(layer, setup.Project, new Dictionary<string, string> { ["src/shop.ts"] = EditCheckStart });
         var script = new EditCheckScript(TestsFailOutput);
         var replies = new List<string>();
@@ -285,7 +256,7 @@ public sealed partial class PlanRunnerTests
     public async Task A_tests_kind_step_with_test_first_off_is_checked_after_its_edits_like_any_other_step()
     {
         var setup = EditCheckPlan(kind: "tests");
-        var layer = new EditCheckLayer();
+        var layer = new InMemoryWorkerFiles { Remote = _ => string.Empty };
         var workers = new EditCheckWorkers(layer, setup.Project, new Dictionary<string, string> { ["src/shop.ts"] = EditCheckStart });
         var script = new EditCheckScript(EditCheckFailing(3), EditCheckPassing);
         var replies = new List<string>();
@@ -314,7 +285,7 @@ public sealed partial class PlanRunnerTests
     public async Task A_timed_out_attempt_puts_the_best_state_back_once_before_the_sync()
     {
         var setup = EditCheckPlan();
-        var layer = new EditCheckLayer();
+        var layer = new InMemoryWorkerFiles { Remote = _ => string.Empty };
         var workers = new EditCheckWorkers(layer, setup.Project, new Dictionary<string, string> { ["src/shop.ts"] = EditCheckStart });
         var script = new EditCheckScript(EditCheckFailing(3), EditCheckFailing(2), EditCheckFailing(5), EditCheckPassing);
         var log = new RecordingLogger();

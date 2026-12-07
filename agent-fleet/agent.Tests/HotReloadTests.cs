@@ -21,31 +21,22 @@ public sealed class HotReloadTests : IDisposable
 
     public void Dispose() => _dir.Dispose();
 
-    private sealed class Tags(string model, HttpStatusCode inferenceStatus, Action inferenceCalled) : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            if (request.Method == HttpMethod.Post)
-            {
-                inferenceCalled();
-                return Task.FromResult(new HttpResponseMessage(inferenceStatus)
-                {
-                    Content = new StringContent("{\"choices\":[{\"message\":{\"content\":\"OK\"},\"finish_reason\":\"stop\"}]}", Encoding.UTF8, "application/json")
-                });
-            }
-
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent($"{{\"models\":[{{\"name\":\"{model}\"}}]}}", Encoding.UTF8, "application/json")
-            });
-        }
-    }
-
     private int _inferenceCalls;
 
     // A machine that answers probes with the model given and counts each inference probe in _inferenceCalls.
     private TestHttpClientFactory HotFactory(string model, HttpStatusCode inferenceStatus = HttpStatusCode.OK) =>
-        new(() => new Tags(model, inferenceStatus, () => _inferenceCalls++));
+        new(() => new ReplyHandler(request =>
+        {
+            if (request.Method != HttpMethod.Post)
+            {
+                return HealthyNodeHandler.Reply(request, model);
+            }
+
+            _inferenceCalls++;
+            HttpResponseMessage reply = HealthyNodeHandler.Reply(request);
+            reply.StatusCode = inferenceStatus;
+            return reply;
+        }));
 
     private FleetConfig WithNodes(params FleetNodeConfig[] nodes) => _store.Save(_store.Current with { Nodes = nodes });
 

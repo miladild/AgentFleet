@@ -17,9 +17,6 @@ namespace AgentFleet;
 /// </summary>
 internal sealed partial class PlanRunner
 {
-    /// <summary>The most attempts a step gets to pass its check before the runner stops it.</summary>
-    public const int MaxAttemptsPerStep = 3;
-
     /// <summary>Called as soon as a run can be stopped. Tests press Stop here.</summary>
     internal Action<string>? RunClaimed { get; set; }
 

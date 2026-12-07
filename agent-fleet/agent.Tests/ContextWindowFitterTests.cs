@@ -7,14 +7,6 @@ namespace AgentFleet.Tests;
 
 public sealed class ContextWindowFitterTests
 {
-    private sealed class Show(string json) : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") });
-        }
-    }
-
     private sealed class Reports(params long[] promptTokens) : ChatClientStub
     {
         public readonly List<int> Sizes = [];
@@ -70,7 +62,7 @@ public sealed class ContextWindowFitterTests
         }
 
         var inner = new Reports(10_000);
-        ContextSizeChatClient client = new(inner, new HttpClient(new Show("{}")) { BaseAddress = new Uri("http://node:11434/") }, NullLogger.Instance, new ContextSizeSettings("m", 32768, Fitter: ClassicContextWindowFitter.Instance));
+        ContextSizeChatClient client = new(inner, new HttpClient(ReplyHandler.Fixed()) { BaseAddress = new Uri("http://node:11434/") }, NullLogger.Instance, new ContextSizeSettings("m", 32768, Fitter: ClassicContextWindowFitter.Instance));
         IReadOnlyList<ChatMessage> sent = null!;
         inner.Seen = messages => sent = messages;
 
@@ -126,7 +118,7 @@ public sealed class ContextWindowFitterTests
     [Fact]
     public void An_unknown_setting_uses_the_framework_compaction_with_a_warning()
     {
-        var logger = new ContextWindowTestHelper.CollectingLogger();
+        var logger = new RecordingLogger();
         IContextWindowFitter fitter = ContextWindowFitters.FromSetting("unknown-fitter", logger);
 
         Assert.Equal("maf-collapse", fitter.Name);

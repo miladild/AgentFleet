@@ -121,7 +121,7 @@ internal sealed partial class StepRunner
             // The restart landed after the last round of a rung and before the climb was written down: the climb is made now.
             _gaveUp = await ClimbSpentRungOnRestartAsync();
 
-            for (int attempt = _firstAttempt; attempt <= PlanRunner.MaxAttemptsPerStep && !_gaveUp; attempt++)
+            for (int attempt = _firstAttempt; attempt <= PlanRunnerOptions.MaxAttemptsPerStep && !_gaveUp; attempt++)
             {
                 StartAttempt();
                 while (!_chat.Over)

@@ -70,7 +70,7 @@ public sealed class PlanRestoreTests : PlanTestBase, IDisposable
         PlanRecord plan = Store.Create(new PlanDraft("Clean up", "Remove the old module", project, [], [], [], null, null,
             [new PlanStepInput("Remove the old module", "Delete src/old.ts", ["src/old.ts"], deleteBoth, "light")]));
         Store.Approve(plan.Id, exportToProject: false);
-        var tools = new PlanTools(Store, new FakeValidator(code => new DiagramCheck(true, true, code, null)), Run);
+        var tools = new PlanTools(Store, FakeValidator.AlwaysValid, Run);
 
         StepCompletion result = await tools.TryCompleteStepAsync(plan.Id, 1, null, default);
 
@@ -99,7 +99,7 @@ public sealed class PlanRestoreTests : PlanTestBase, IDisposable
         ]));
         Store.Approve(plan.Id, exportToProject: false);
         plan = Store.Update(plan.Id, current => current.WithStep(1, step => step with { Status = StepStatus.Done }))!;
-        var tools = new PlanTools(Store, new FakeValidator(code => new DiagramCheck(true, true, code, null)), Run);
+        var tools = new PlanTools(Store, FakeValidator.AlwaysValid, Run);
 
         // Step 1's work, and a start on step 2's own file.
         File.WriteAllText(Path.Combine(project, "src", "a.ts"), "export const a = 2;\n");
@@ -144,7 +144,7 @@ public sealed class PlanRestoreTests : PlanTestBase, IDisposable
         PlanRecord plan = Store.Create(new PlanDraft("Fix", "Fix it", _project, [], [], [], null, null,
             [new PlanStepInput("Fix it", "Fix it", ["src/a.ts"], "node -v", "light")]));
         Store.Approve(plan.Id, exportToProject: false);
-        return (new PlanTools(Store, new FakeValidator(code => new DiagramCheck(true, true, code, null)), Run), Store.Get(plan.Id)!);
+        return (new PlanTools(Store, FakeValidator.AlwaysValid, Run), Store.Get(plan.Id)!);
     }
 
     [Fact]

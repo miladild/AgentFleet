@@ -58,7 +58,7 @@ public sealed class ToolCallRescueStreamingTests
         ChatResponseUpdate first = Text("Hello");
         ChatResponseUpdate second = Text(" <function=ls>");
         var client = new ScriptedClient(first, second);
-        var logger = new ContextWindowTestHelper.CollectingLogger();
+        var logger = new RecordingLogger();
 
         var outputs = new List<ChatResponseUpdate>();
         await foreach (ChatResponseUpdate update in new ToolCallRescueChatClient(client, logger).GetStreamingResponseAsync(Question))
@@ -77,7 +77,7 @@ public sealed class ToolCallRescueStreamingTests
     [Fact]
     public async Task Short_text_is_held_back_until_more_text_arrives_and_then_released_in_order()
     {
-        var logger = new ContextWindowTestHelper.CollectingLogger();
+        var logger = new RecordingLogger();
 
         var outputs = await Stream(new ScriptedClient(Text("Hello", "r1"), Text(" world", "r2")), withTools: true, logger);
 
@@ -94,7 +94,7 @@ public sealed class ToolCallRescueStreamingTests
     public async Task Interleaving_with_tools_pulls_the_model_only_when_the_wrapper_needs_more_text()
     {
         var client = new ScriptedClient(Text("Hello"), Text(" world"));
-        var logger = new ContextWindowTestHelper.CollectingLogger();
+        var logger = new RecordingLogger();
 
         await foreach (ChatResponseUpdate update in new ToolCallRescueChatClient(client, logger).GetStreamingResponseAsync(Question, WithTools()))
         {
@@ -107,7 +107,7 @@ public sealed class ToolCallRescueStreamingTests
     [Fact]
     public async Task A_long_chunk_is_forwarded_except_its_last_nine_characters_which_are_released_at_the_end()
     {
-        var outputs = await Stream(new ScriptedClient(Text("abcdefghijklmnop")), withTools: true, new ContextWindowTestHelper.CollectingLogger());
+        var outputs = await Stream(new ScriptedClient(Text("abcdefghijklmnop")), withTools: true, new RecordingLogger());
 
         Assert.Equal(new[] { "abcdefg", "hijklmnop" }, outputs.Select(update => update.Text).ToArray());
     }
@@ -115,7 +115,7 @@ public sealed class ToolCallRescueStreamingTests
     [Fact]
     public async Task Marker_in_one_chunk_yields_the_prose_before_it_then_the_rescued_call_last()
     {
-        var logger = new ContextWindowTestHelper.CollectingLogger();
+        var logger = new RecordingLogger();
 
         var outputs = await Stream(
             new ScriptedClient(Text("Let me check. <function=search><parameter=q>x</parameter></function>", "r7")),
@@ -135,7 +135,7 @@ public sealed class ToolCallRescueStreamingTests
     [Fact]
     public async Task A_marker_split_across_two_chunks_is_still_found_and_rescued()
     {
-        var logger = new ContextWindowTestHelper.CollectingLogger();
+        var logger = new RecordingLogger();
 
         var outputs = await Stream(
             new ScriptedClient(Text("Okay <fun"), Text("ction=ls><parameter=path>a</parameter></function>")),
@@ -151,7 +151,7 @@ public sealed class ToolCallRescueStreamingTests
     [Fact]
     public async Task A_marker_that_cannot_be_parsed_forwards_the_raw_text_with_a_warning()
     {
-        var logger = new ContextWindowTestHelper.CollectingLogger();
+        var logger = new RecordingLogger();
 
         var outputs = await Stream(new ScriptedClient(Text("Use ", "r3"), Text("<function= for calls, ok", "r4")), withTools: true, logger);
 
@@ -169,7 +169,7 @@ public sealed class ToolCallRescueStreamingTests
     {
         ChatResponseUpdate structured = Structured();
 
-        var outputs = await Stream(new ScriptedClient(Text("Hi"), structured, Text("done")), withTools: true, new ContextWindowTestHelper.CollectingLogger());
+        var outputs = await Stream(new ScriptedClient(Text("Hi"), structured, Text("done")), withTools: true, new RecordingLogger());
 
         Assert.Equal(3, outputs.Count);
         Assert.Equal("Hi", outputs[0].Text);
@@ -181,7 +181,7 @@ public sealed class ToolCallRescueStreamingTests
     public async Task A_structured_update_during_a_suppressed_call_passes_through_before_the_rescued_call()
     {
         ChatResponseUpdate structured = Structured();
-        var logger = new ContextWindowTestHelper.CollectingLogger();
+        var logger = new RecordingLogger();
 
         var outputs = await Stream(
             new ScriptedClient(Text("<function=ls><parameter=path>a</parameter>"), structured, Text("</function>")),
@@ -197,7 +197,7 @@ public sealed class ToolCallRescueStreamingTests
     [Fact]
     public async Task An_empty_model_stream_with_tools_yields_nothing_and_does_not_warn()
     {
-        var logger = new ContextWindowTestHelper.CollectingLogger();
+        var logger = new RecordingLogger();
 
         var outputs = await Stream(new ScriptedClient(), withTools: true, logger);
 

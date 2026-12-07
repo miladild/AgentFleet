@@ -13,12 +13,6 @@ namespace AgentFleet.Tests;
 /// </summary>
 public sealed class TokenCalibrationTests
 {
-    private sealed class NoShow : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}", Encoding.UTF8, "application/json") });
-    }
-
     // Answers every call and reports the prompt size the test sets.
     private sealed class Counts : IChatClient
     {
@@ -42,7 +36,7 @@ public sealed class TokenCalibrationTests
     }
 
     private static ContextSizeChatClient Client(IChatClient inner, int window = 16384) =>
-        new(inner, new HttpClient(new NoShow()) { BaseAddress = new Uri("http://node:11434/") }, NullLogger.Instance, new ContextSizeSettings("m", window));
+        new(inner, new HttpClient(ReplyHandler.Fixed()) { BaseAddress = new Uri("http://node:11434/") }, NullLogger.Instance, new ContextSizeSettings("m", window));
 
     // 2.5 characters are one token by estimate.
     private static IReadOnlyList<ChatMessage> Estimated(int tokens) => [new ChatMessage(ChatRole.User, new string('x', tokens * 5 / 2))];

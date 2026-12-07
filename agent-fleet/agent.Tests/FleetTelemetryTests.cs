@@ -29,12 +29,6 @@ public sealed class FleetTelemetryTests
         }
     }
 
-    private sealed class ModelInfo : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}", Encoding.UTF8, "application/json") });
-    }
-
     private sealed class Shortener : IContextWindowFitter
     {
         public string Name => "test";
@@ -43,7 +37,7 @@ public sealed class FleetTelemetryTests
     }
 
     private static IChatClient Client(IChatClient model) => new ChatClientBuilder(
-            new ContextSizeChatClient(model, new HttpClient(new ModelInfo()) { BaseAddress = new Uri("http://127.0.0.1/") },
+            new ContextSizeChatClient(model, new HttpClient(ReplyHandler.Fixed()) { BaseAddress = new Uri("http://127.0.0.1/") },
                 NullLogger.Instance, new ContextSizeSettings("synthetic-model", 8192, Fitter: new Shortener(), NodeName: "worker-a")))
         .UseOpenTelemetry(NullLoggerFactory.Instance, "AgentFleet.Model", client => client.EnableSensitiveData = false)
         .Build();
@@ -61,7 +55,7 @@ public sealed class FleetTelemetryTests
     public void An_unknown_telemetry_setting_is_ignored_with_one_warning_and_does_not_stop_startup()
     {
         string folder = ScratchPaths.Unique("fleet-telemetry-bogus-");
-        var logger = new ContextWindowTestHelper.CollectingLogger();
+        var logger = new RecordingLogger();
         ScratchProject.Run(folder, () =>
         {
             IDisposable? provider = null;

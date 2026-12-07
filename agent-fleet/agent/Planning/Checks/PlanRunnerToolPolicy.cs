@@ -5,11 +5,14 @@ namespace AgentFleet;
 /// <summary>Limits unattended plan attempts to local project work and read-only fleet context.</summary>
 internal static partial class PlanRunnerToolPolicy
 {
+    /// <summary>The name of the tool a model calls to dispute a frozen test.</summary>
+    public const string DisputeToolName = "dispute_test";
+
     private static readonly HashSet<string> AllowedTools = new(StringComparer.Ordinal)
     {
         "read_file", "write_file", "edit_file", "list_directory", "find_files", "search_files",
         "project_overview", "move_file", "delete_file", "run_command", "run_git_command",
-        "get_plan", "search_context", "report_blocker", TestDispute.Tool
+        "get_plan", "search_context", "report_blocker", DisputeToolName
     };
 
     // Offered to a model carrying out a step only once the step is stuck (see ModelAttemptRunner.WebLookupOffered): the owner wanted a stuck
@@ -76,7 +79,7 @@ internal static partial class PlanRunnerToolPolicy
             return ReviewTools.Contains(toolName);
         }
 
-        if (toolName == TestDispute.Tool)
+        if (toolName == DisputeToolName)
         {
             return fromRunner && role is null && disputeOffered;
         }
@@ -111,7 +114,7 @@ internal static partial class PlanRunnerToolPolicy
         }
 
         // dispute_test is offered to an ordinary step only (Offers); a call from any other role is refused, not run.
-        if (toolName == TestDispute.Tool && role is not null)
+        if (toolName == DisputeToolName && role is not null)
         {
             return $"Blocked: `{toolName}` is not offered in this role.";
         }

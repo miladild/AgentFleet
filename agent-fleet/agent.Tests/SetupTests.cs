@@ -36,20 +36,9 @@ public sealed class SetupTests
     public void Only_real_looking_model_names_are_downloaded(string model, bool valid) =>
         Assert.Equal(valid, ModelPullService.IsValidModelName(model));
 
-    private sealed class FakeHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
-    {
-        public List<string> Bodies { get; } = [];
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            Bodies.Add(request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken));
-            return respond(request);
-        }
-    }
-
     private static async Task<ModelPullStatus> PullAsync(string ndjson, HttpStatusCode status = HttpStatusCode.OK)
     {
-        var handler = new FakeHandler(_ => new HttpResponseMessage(status) { Content = new StringContent(ndjson, Encoding.UTF8, "application/x-ndjson") });
+        var handler = new ReplyHandler(_ => ReplyHandler.Response(ndjson, "application/x-ndjson", status), recordBodies: true);
         var service = new ModelPullService(TestHttpClientFactory.Shared(handler, infiniteTimeout: false), NullLogger<ModelPullService>.Instance);
         var finished = new TaskCompletionSource<ModelPullStatus>();
         service.Finished += result => finished.TrySetResult(result);

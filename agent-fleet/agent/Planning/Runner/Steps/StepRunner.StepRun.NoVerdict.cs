@@ -168,7 +168,7 @@ internal sealed partial class StepRunner
         {
             TimeSpan delay = Machines.DelayWithinRunDeadline(_plan, TimeSpan.FromSeconds(20 * unknownFailures));
             string failedNode = model.ModelNode ?? "the selected model machine";
-            StepEventScope unknownAt = StepEventScope.Of(new StepAttemptSite(_plan, _step, start.Attempt, start.Tier, model), _ladder.Rung, start.Round);
+            StepEventScope unknownAt = new StepAttemptSite(_plan, _step, start.Attempt, start.Tier, model).ScopeAt(_ladder.Rung, start.Round);
             Store.AddEvent(unknownAt.PlanId, unknownAt.Event(RunEventKind.Waiting,
                     $"Unknown failure on {failedNode}: {RunText.Summarize(model.Failure ?? "unknown failure")}. Waiting at least {MachineAssignment.Duration(delay)} (unknown failure {unknownFailures} of 5) before retrying; this does not count as an attempt.")
                 with { Node = model.ModelNode });

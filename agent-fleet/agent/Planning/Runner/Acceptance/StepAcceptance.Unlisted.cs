@@ -32,7 +32,7 @@ internal sealed partial class StepAcceptance
         // except a file no check or tool writes on purpose.
         bool onlyShellArtifacts = isFinalValidation && plan.Steps.Count > 1;
         return [.. _baselines.StrayFiles(plan, step, int.MaxValue)
-            .Where(file => !RepairLadder.IsIncidentalFile(file) && !UnlistedFileRules.IsFleetOrDependencyPath(file) && (!onlyShellArtifacts || UnlistedFileRules.IsShellRedirectArtifact(file)))
+            .Where(file => !IncidentalFiles.IsIncidentalFile(file) && !UnlistedFileRules.IsFleetOrDependencyPath(file) && (!onlyShellArtifacts || UnlistedFileRules.IsShellRedirectArtifact(file)))
             .Select(file => file.Replace('\\', '/'))];
     }
 

@@ -4,7 +4,7 @@ namespace AgentFleet;
 internal sealed record LadderRound(StepAttemptSite Site, int Rung, int Round)
 {
     /// <summary>The run-log scope of the round, from its attempt's model result.</summary>
-    public StepEventScope Scope => StepEventScope.Of(Site, Rung, Round);
+    public StepEventScope Scope => Site.ScopeAt(Rung, Round);
 }
 
 /// <summary>The input of the whole-project check after a passing step: the ladder round it runs in, and whether that round is the plan's final validation.</summary>

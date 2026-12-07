@@ -100,7 +100,7 @@ public sealed class SessionAuditPipelineTests : ContextTestBase
             routeModel,
             [new FleetRouteTarget(Assert.Single(fleetOptions.Nodes), model)],
             new FleetRouterServices(
-                new FleetHealthMonitor(fleetOptions, new TestHttpClientFactory(() => new StubHandler(), infiniteTimeout: false)),
+                new FleetHealthMonitor(fleetOptions, new TestHttpClientFactory(() => ReplyHandler.Fixed("{\"models\":[{\"name\":\"synthetic:latest\"}]}"), infiniteTimeout: false)),
                 new FleetModeService(configStore),
                 new FleetPlanModeService(configStore, RequestContext),
                 new FleetPlanStore(configuration),
@@ -145,15 +145,6 @@ public sealed class SessionAuditPipelineTests : ContextTestBase
                 }))
             .StartAsync();
         return (host, model, invocations);
-    }
-
-    private sealed class StubHandler : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent("{\"models\":[{\"name\":\"synthetic:latest\"}]}", Encoding.UTF8, "application/json")
-            });
     }
 
     private static string RunJson(string threadId, string runId, params object[] messages) => JsonSerializer.Serialize(new

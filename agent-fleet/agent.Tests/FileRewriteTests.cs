@@ -105,12 +105,6 @@ public sealed class FileRewriteTests
     public void Only_a_machine_with_a_known_small_or_medium_window_rewrites_files_and_only_ones_that_fit(int? window, int most) =>
         Assert.Equal(most, MachineProfile.RewriteFileBudget(window));
 
-    private sealed class Show : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}", Encoding.UTF8, "application/json") });
-    }
-
     private sealed class Nothing : ChatClientStub
     {
         public override Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
@@ -120,7 +114,7 @@ public sealed class FileRewriteTests
     [Fact]
     public async Task A_request_for_a_longer_answer_gets_a_window_with_room_for_it()
     {
-        var client = new ContextSizeChatClient(new Nothing(), new HttpClient(new Show()) { BaseAddress = new Uri("http://node:11434/") },
+        var client = new ContextSizeChatClient(new Nothing(), new HttpClient(ReplyHandler.Fixed()) { BaseAddress = new Uri("http://node:11434/") },
             NullLogger.Instance, new ContextSizeSettings("m", 32768));
         List<ChatMessage> prompt = [new(ChatRole.User, new string('x', 16_000))]; // About 6 400 tokens by estimate.
 

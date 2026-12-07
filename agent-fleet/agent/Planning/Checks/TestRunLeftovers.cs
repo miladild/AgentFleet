@@ -151,13 +151,13 @@ internal static class TestRunLeftovers
     // Scratch by place (a tmp or temp folder) or by name (debug.*, or debug, scratch or test followed by digits only before the extension).
     private static bool IsScratchFile(string relative)
     {
-        if (RepairLadder.IsInScratchFolder(relative))
+        if (IncidentalFiles.IsInScratchFolder(relative))
         {
             return true;
         }
 
         string name = Path.GetFileName(relative);
-        if (RepairLadder.HasGeneratedId(name) && DataExtensions.Contains(Path.GetExtension(name)))
+        if (IncidentalFiles.HasGeneratedId(name) && DataExtensions.Contains(Path.GetExtension(name)))
         {
             return true;
         }
@@ -220,7 +220,7 @@ internal static class TestRunLeftovers
 
     // A file the plan names (a file, a folder it is in, or a pattern it matches), or one the fleet or a dependency tool owns.
     private static bool IsProtected(string root, string relative, string[] planned) =>
-        UnlistedFileRules.IsFleetOrDependencyPath(relative) || RepairLadder.IsIncidentalFile(relative) ||
+        UnlistedFileRules.IsFleetOrDependencyPath(relative) || IncidentalFiles.IsIncidentalFile(relative) ||
         planned.Any(declared => FleetPlanContext.Names(declared, FullPath(root, relative)));
 
     // The project folder's own removal for a path on this machine: a file, or an empty folder. Anything else is left alone.

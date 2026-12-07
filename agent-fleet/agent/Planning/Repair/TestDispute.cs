@@ -17,7 +17,7 @@ internal sealed record TestRulingDue(bool Due, string Reason);
 internal static partial class TestDispute
 {
     /// <summary>The name of the tool a model calls to dispute a frozen test.</summary>
-    public const string Tool = "dispute_test";
+    public const string Tool = PlanRunnerToolPolicy.DisputeToolName;
 
     /// <summary>How many ruler calls ending in no usable answer or a refused correction a step may make before disputes stop.</summary>
     public const int MaxUnresolvedAsks = 2;

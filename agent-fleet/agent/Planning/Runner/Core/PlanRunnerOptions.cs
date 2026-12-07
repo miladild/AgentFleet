@@ -8,6 +8,9 @@ namespace AgentFleet;
 /// </summary>
 internal sealed record PlanRunnerOptions
 {
+    /// <summary>The most attempts a step gets to pass its check before the runner stops it.</summary>
+    public const int MaxAttemptsPerStep = 3;
+
     /// <summary>
     /// The longest one model attempt (one round: its tool calls, not the check) may run. It is not what decides that a step is
     /// stuck, the ladder is: a slow machine, 11 tokens a second, needs 20 minutes for a round that writes a test file.

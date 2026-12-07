@@ -25,7 +25,7 @@ public sealed class ForcedExitCrashTests : PlanTestBase
         Assert.False(ForcedExitCrash.ForcedExitCrashed(null));
 
     private PlanTools Tools(List<string> ran, Func<string, string> output) =>
-        new(Store, new FakeValidator(code => new DiagramCheck(true, true, code, null)), (command, _, _) =>
+        new(Store, FakeValidator.AlwaysValid, (command, _, _) =>
         {
             ran.Add(command);
             return Task.FromResult(output(command));

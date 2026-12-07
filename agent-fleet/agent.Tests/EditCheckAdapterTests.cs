@@ -11,24 +11,7 @@ public sealed class EditCheckAdapterTests
 {
     private const string Frozen = "tests/LimitTests.cs";
 
-    private sealed class Layer : IWorkerWorkspaceFileAccess
-    {
-        public Dictionary<string, string> Files { get; } = new(StringComparer.Ordinal);
-
-        public bool Exists(string path) => Files.ContainsKey(path);
-
-        public Task<string> ReadTextAsync(string path, CancellationToken cancellationToken) => Task.FromResult(Files[path]);
-
-        public void CreateDirectoryTree(string path) { }
-
-        public Task WriteTextAsync(string path, string content, CancellationToken cancellationToken)
-        {
-            Files[path] = content;
-            return Task.CompletedTask;
-        }
-    }
-
-    private static WorkerWorkspaceSession Session(Layer layer, string platform = "linux", params PlanFrozenTestFile[] frozen) => new(new WorkerSessionSetup("worker-adapter",
+    private static WorkerWorkspaceSession Session(InMemoryWorkerFiles layer, string platform = "linux", params PlanFrozenTestFile[] frozen) => new(new WorkerSessionSetup("worker-adapter",
         new FleetWorkerWorkspaceConfig("worker.example.test", "fleet-test", "C:/fleet-test/key", "SHA256:synthetic-host-key",
             "/tmp/fleet-test/workspaces", platform),
         ScratchPaths.AnyExistingFolder, TimeSpan.FromSeconds(1)), NullLogger.Instance, fileAccess: layer, scope: new WorkerPlanScope(frozen, null));
@@ -36,7 +19,7 @@ public sealed class EditCheckAdapterTests
     [Fact]
     public async Task Bytes_come_back_and_go_back_unchanged_with_a_byte_order_mark_and_crlf_line_breaks()
     {
-        var layer = new Layer();
+        var layer = new InMemoryWorkerFiles();
         using WorkerWorkspaceSession session = Session(layer);
         string remote = session.RemoteRoot + "/src/a.ts";
         string text = "\uFEFFfirst line\r\nsecond line\r\n";
@@ -58,7 +41,7 @@ public sealed class EditCheckAdapterTests
     [Fact]
     public async Task A_file_that_does_not_exist_reads_as_null_and_deleting_it_is_not_an_error()
     {
-        var layer = new Layer();
+        var layer = new InMemoryWorkerFiles();
         using WorkerWorkspaceSession session = Session(layer);
 
         Assert.Null(await session.ReadBytesAsync("src/none.ts", default));
@@ -69,7 +52,7 @@ public sealed class EditCheckAdapterTests
     [Fact]
     public async Task Deleting_an_existing_file_through_the_in_memory_layer_says_so_rather_than_pretending()
     {
-        var layer = new Layer();
+        var layer = new InMemoryWorkerFiles();
         using WorkerWorkspaceSession session = Session(layer);
         string remote = session.RemoteRoot + "/src/a.ts";
         layer.Files[remote] = "kept\n";
@@ -81,7 +64,7 @@ public sealed class EditCheckAdapterTests
     [Fact]
     public async Task A_frozen_test_file_is_refused_for_reads_and_writes_and_nothing_is_written()
     {
-        var layer = new Layer();
+        var layer = new InMemoryWorkerFiles();
         using WorkerWorkspaceSession session = Session(layer, "linux", new PlanFrozenTestFile(Frozen, "0"));
         string remote = session.RemoteRoot + "/" + Frozen;
         layer.Files[remote] = "fixed\n";
@@ -94,7 +77,7 @@ public sealed class EditCheckAdapterTests
     [Fact]
     public async Task A_private_file_and_a_path_outside_the_project_are_refused_and_nothing_is_written()
     {
-        var layer = new Layer();
+        var layer = new InMemoryWorkerFiles();
         using WorkerWorkspaceSession session = Session(layer);
         string privateFile = session.RemoteRoot + "/.npmrc";
         layer.Files[privateFile] = "notes\n";
@@ -108,13 +91,13 @@ public sealed class EditCheckAdapterTests
     [Fact]
     public void One_path_has_one_key_and_a_windows_worker_ignores_case()
     {
-        var linux = new Layer();
+        var linux = new InMemoryWorkerFiles();
         using WorkerWorkspaceSession unix = Session(linux);
         Assert.Equal(unix.Canonical("src/a.ts"), unix.Canonical("./src/a.ts"));
         Assert.Equal(unix.Canonical("src/a.ts"), unix.Canonical("src\\a.ts"));
         Assert.NotEqual(unix.Canonical("src/a.ts"), unix.Canonical("Src/A.ts"));
 
-        var windows = new Layer();
+        var windows = new InMemoryWorkerFiles();
         using WorkerWorkspaceSession desktop = Session(windows, "windows");
         Assert.Equal(desktop.Canonical("src/a.ts"), desktop.Canonical("Src\\A.ts"));
         Assert.Equal(desktop.Canonical("src/a.ts"), desktop.Canonical("./src/a.ts"));

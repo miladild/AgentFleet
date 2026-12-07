@@ -5,7 +5,7 @@ namespace AgentFleet.Tests;
 
 public sealed class PlanRequirementTests : PlanTestBase
 {
-    private static readonly FakeValidator AlwaysValid = new(code => new DiagramCheck(true, true, code, null));
+    private static readonly FakeValidator AlwaysValid = FakeValidator.AlwaysValid;
     private const string TwoSentenceGoal = "Limit requests per client. Reject bursts above the limit.";
 
     private PlanTools Tools(TestFirstMode mode = TestFirstMode.On) =>

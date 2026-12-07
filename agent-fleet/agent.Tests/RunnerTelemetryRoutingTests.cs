@@ -54,22 +54,16 @@ public sealed class RunnerTelemetryRoutingTests : ContextTestBase
         }
     }
 
-    private sealed class ModelInfo : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}", Encoding.UTF8, "application/json") });
-    }
-
     // A node as a live one is built, telemetry layer included: context sizing over the model, traced like the model call span.
     private static IChatClient Node(IChatClient model) => new ChatClientBuilder(
-            new ContextSizeChatClient(model, new HttpClient(new ModelInfo()) { BaseAddress = new Uri("http://127.0.0.1/") },
+            new ContextSizeChatClient(model, new HttpClient(ReplyHandler.Fixed()) { BaseAddress = new Uri("http://127.0.0.1/") },
                 NullLogger.Instance, new ContextSizeSettings("synthetic-model", 8192, NodeName: "worker-a")))
         .UseOpenTelemetry(NullLoggerFactory.Instance, "AgentFleet.Model", client => client.EnableSensitiveData = false)
         .Build();
 
     private FleetRoutingChatClient Router(IChatClient node, out string machine)
     {
-        (FleetRoutingChatClient router, FleetOptions options) = RouterRig.Build(Root, "fleet.config.json", [node], mode: null, Journal, () => new ModelInfo());
+        (FleetRoutingChatClient router, FleetOptions options) = RouterRig.Build(Root, "fleet.config.json", [node], mode: null, Journal, () => ReplyHandler.Fixed());
         machine = options.Nodes[0].Name;
         return router;
     }

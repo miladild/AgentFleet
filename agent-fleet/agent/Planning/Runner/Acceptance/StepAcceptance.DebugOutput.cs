@@ -58,7 +58,7 @@ internal sealed partial class StepAcceptance
     // Test, documentation, lock and generated files and dependency folders are not read for debugging output.
     private static bool IsScannedForDebugOutput(string file) =>
         !TestPaths.IsTestPath(file) && !DebugOutputRules.DocumentExtensions.Contains(Path.GetExtension(file)) &&
-        !RepairLadder.IsIncidentalFile(file) && !UnlistedFileRules.IsFleetOrDependencyPath(file);
+        !IncidentalFiles.IsIncidentalFile(file) && !UnlistedFileRules.IsFleetOrDependencyPath(file);
 
     // The debugging lines of one changed file: the DEBUG and debugger lines, and the print calls that the step added.
     private async Task<FileDebugScan> ScanFileAsync(PlanRecord plan, PlanStep step, string file, CancellationToken cancellationToken)

@@ -260,7 +260,7 @@ public sealed class PlanPromptTests : PlanTestBase
     {
         PlanRecord plan = Store.Approve(Store.Create(new PlanDraft("Board", "Test it", PlansDirectory, [], [], [], null, null, [Step("add a runner")])).Id)!;
         string prompt = PlanPromptComposition.BuildPrompt(plan, plan.Steps[0], 1, null);
-        var tools = new PlanTools(Store, new FakeValidator(code => new DiagramCheck(true, true, code, null)), (_, _, _) => Task.FromResult("Exit code: 0"));
+        var tools = new PlanTools(Store, FakeValidator.AlwaysValid, (_, _, _) => Task.FromResult("Exit code: 0"));
 
         Assert.Equal(PlansDirectory, tools.StepWorkingDirectory([new Microsoft.Extensions.AI.ChatMessage(Microsoft.Extensions.AI.ChatRole.User, prompt)]));
         Assert.Null(tools.StepWorkingDirectory([new Microsoft.Extensions.AI.ChatMessage(Microsoft.Extensions.AI.ChatRole.User, "hello")]));

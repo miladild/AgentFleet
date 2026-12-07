@@ -18,32 +18,6 @@ public sealed class HealthMonitorClockTests : IDisposable
 
     public void Dispose() => _directory.Dispose();
 
-    // Answers the model list and the inference question as a healthy machine would, and counts each model list request,
-    // which is the first thing every probe asks.
-    private sealed class CountingMachine(Action onTagsRequest) : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            if (request.Method == HttpMethod.Post)
-            {
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-                {
-                    Content = new StringContent("{\"choices\":[{\"message\":{\"content\":\"OK\"},\"finish_reason\":\"stop\"}]}", Encoding.UTF8, "application/json")
-                });
-            }
-
-            if (request.RequestUri!.AbsolutePath == "/api/tags")
-            {
-                onTagsRequest();
-            }
-
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent("{\"models\":[{\"name\":\"m:latest\"}]}", Encoding.UTF8, "application/json")
-            });
-        }
-    }
-
     private (FleetHealthMonitor Monitor, FleetOptions Options) NewMonitor()
     {
         IConfiguration configuration = new ConfigurationBuilder()
@@ -59,7 +33,15 @@ public sealed class HealthMonitorClockTests : IDisposable
             Nodes = [new FleetNodeConfig("hub", "http://127.0.0.1:11434/v1", "m", "", "heavy", Fallback: true)]
         });
         FleetOptions options = FleetOptions.Load(configuration, store);
-        var handler = new CountingMachine(() => _tagsProbes++);
+        var handler = new ReplyHandler(request =>
+        {
+            if (request.Method != HttpMethod.Post && request.RequestUri!.AbsolutePath == "/api/tags")
+            {
+                _tagsProbes++;
+            }
+
+            return HealthyNodeHandler.Reply(request);
+        });
         return (new FleetHealthMonitor(options, TestHttpClientFactory.Shared(handler), time: _clock), options);
     }
 

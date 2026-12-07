@@ -35,7 +35,7 @@ public sealed class TestFirstIntegrationTests : PlanTestBase
     [Fact]
     public async Task External_proposals_keep_their_shape_while_planner_proposals_are_reviewed()
     {
-        var tools = new PlanTools(Store, new FakeValidator(code => new DiagramCheck(true, true, code, null)),
+        var tools = new PlanTools(Store, FakeValidator.AlwaysValid,
             (_, _, _) => Task.FromResult("Exit code: 0"), null, new PlanToolsOptions(WorkerWorkspacesEnabled: true, TestFirst: TestFirstMode.On));
         var steps = JsonSerializer.SerializeToElement(new[] { new { title = "Implement limits", detail = "Reject zero", files = new[] { "src/limits.cs" }, verify = "dotnet test" } });
         Assert.Empty(tools.Review(PlansDirectory, steps));

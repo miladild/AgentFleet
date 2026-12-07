@@ -126,16 +126,10 @@ public sealed class PlanNoticeTests : PlanTestBase
         Assert.False(client.DefaultRequestHeaders.Contains("Location"));
     }
 
-    private sealed class BrokenHandler : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            throw new InvalidCastException("something unexpected");
-    }
-
     [Fact]
     public async Task Whatever_goes_wrong_while_sending_stays_inside_the_task()
     {
-        var notifier = new WebhookPlanNotifier(new HttpClient(new BrokenHandler()), "http://127.0.0.1:1/notify", NullLogger.Instance);
+        var notifier = new WebhookPlanNotifier(new HttpClient(new ReplyHandler(_ => throw new InvalidCastException("something unexpected"))), "http://127.0.0.1:1/notify", NullLogger.Instance);
         await notifier.SendAsync(Notice());
     }
 
@@ -147,14 +141,8 @@ public sealed class PlanNoticeTests : PlanTestBase
         await notifier.SendAsync(Notice());
         Assert.Single(handler.Requests);
 
-        var unreachable = new WebhookPlanNotifier(new HttpClient(new ThrowingHandler()), "http://127.0.0.1:1/notify", NullLogger.Instance);
+        var unreachable = new WebhookPlanNotifier(new HttpClient(new ReplyHandler(_ => throw new HttpRequestException("connection refused"))), "http://127.0.0.1:1/notify", NullLogger.Instance);
         await unreachable.SendAsync(Notice());
-    }
-
-    private sealed class ThrowingHandler : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            throw new HttpRequestException("connection refused");
     }
 
     [Fact]

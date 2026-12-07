@@ -12,7 +12,7 @@ public sealed partial class MafContextWindowFitterTests
     [InlineData(false)]
     public async Task Fallback_seam_injected_exception_triggers_fallback(bool collapse)
     {
-        var warnings = new ContextWindowTestHelper.CollectingLogger();
+        var warnings = new RecordingLogger();
         var fitter = new MafContextWindowFitter(collapse, warnings)
         {
             CompactAsyncOverride = (_, _, _, _) => throw new InvalidOperationException("boom")
@@ -47,7 +47,7 @@ public sealed partial class MafContextWindowFitterTests
     [InlineData(false)]
     public async Task Fallback_seam_cancellation_not_caught(bool collapse)
     {
-        var warnings = new ContextWindowTestHelper.CollectingLogger();
+        var warnings = new RecordingLogger();
         var fitter = new MafContextWindowFitter(collapse, warnings)
         {
             CompactAsyncOverride = (_, _, _, _) => throw new OperationCanceledException()

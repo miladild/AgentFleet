@@ -7,7 +7,7 @@ public sealed partial class ContextSizeTests
     [Fact]
     public async Task A_request_asks_for_what_it_needs_in_a_few_fixed_sizes()
     {
-        ContextSizeChatClient client = Client("""{ "model_info": { "qwen3moe.context_length": 262144 } }""", 32768, out Show show);
+        ContextSizeChatClient client = Client("""{ "model_info": { "qwen3moe.context_length": 262144 } }""", 32768, out ReplyHandler show);
 
         ChatOptions small = await client.WithContextAsync(Text(3_000), new ChatOptions { Temperature = 0.2f }, default);
         Assert.Equal(8192, small.AdditionalProperties!["num_ctx"]);

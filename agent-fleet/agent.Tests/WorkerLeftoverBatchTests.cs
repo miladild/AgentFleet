@@ -11,28 +11,7 @@ public sealed class WorkerLeftoverBatchTests
 {
     private const string HubRoot = "C:/fleet-test/project";
 
-    private sealed class RecordingLayer : IWorkerWorkspaceFileAccess
-    {
-        public List<string> Commands { get; } = [];
-
-        public Func<string, string> Remote { get; set; } = _ => string.Empty;
-
-        public bool Exists(string path) => false;
-
-        public Task<string> ReadTextAsync(string path, CancellationToken cancellationToken) => Task.FromResult(string.Empty);
-
-        public void CreateDirectoryTree(string path) { }
-
-        public Task WriteTextAsync(string path, string content, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task<string> RunRemoteAsync(string command, CancellationToken cancellationToken)
-        {
-            Commands.Add(command);
-            return Task.FromResult(Remote(command));
-        }
-    }
-
-    private static WorkerWorkspaceSession NewSession(RecordingLayer layer, params PlanFrozenTestFile[] frozen) => new(new WorkerSessionSetup("worker-leftovers",
+    private static WorkerWorkspaceSession NewSession(InMemoryWorkerFiles layer, params PlanFrozenTestFile[] frozen) => new(new WorkerSessionSetup("worker-leftovers",
         new FleetWorkerWorkspaceConfig("worker.example.test", "fleet-test", "C:/fleet-test/key", "SHA256:synthetic-host-key",
             "/tmp/fleet-test/workspaces", "linux"),
         HubRoot, TimeSpan.FromSeconds(1)), NullLogger.Instance, fileAccess: layer, scope: new WorkerPlanScope(frozen, null));
@@ -42,7 +21,7 @@ public sealed class WorkerLeftoverBatchTests
     [Fact]
     public async Task Many_files_are_removed_in_one_remote_command_and_the_removed_ones_are_reported()
     {
-        var layer = new RecordingLayer();
+        var layer = new InMemoryWorkerFiles { Remote = _ => string.Empty };
         layer.Remote = command => command.Contains("rm -f", StringComparison.Ordinal)
             ? string.Concat(Enumerable.Range(0, 40).Select(index => $"data/{index}.json\0"))
             : string.Empty;
@@ -52,7 +31,7 @@ public sealed class WorkerLeftoverBatchTests
         IReadOnlyList<string> removed = await session.DeleteLeftoverBatchAsync(files, [], default);
 
         Assert.Equal(files, removed);
-        string command = Assert.Single(layer.Commands);
+        string command = Assert.Single(layer.RemoteCommands);
         Assert.Contains("'data/0.json'", command, StringComparison.Ordinal);
         Assert.Contains("'data/39.json'", command, StringComparison.Ordinal);
     }
@@ -60,40 +39,40 @@ public sealed class WorkerLeftoverBatchTests
     [Fact]
     public async Task Five_hundred_files_take_a_handful_of_commands_not_five_hundred()
     {
-        var layer = new RecordingLayer();
+        var layer = new InMemoryWorkerFiles { Remote = _ => string.Empty };
         using WorkerWorkspaceSession session = NewSession(layer);
         string[] files = [.. Enumerable.Range(0, 500).Select(index => Full($"data/{index}.json"))];
 
         await session.DeleteLeftoverBatchAsync(files, [], default);
 
-        Assert.Equal(500 / WorkerLeftovers.LeftoverBatchSize, layer.Commands.Count);
+        Assert.Equal(500 / WorkerLeftovers.LeftoverBatchSize, layer.RemoteCommands.Count);
     }
 
     [Fact]
     public async Task Folders_are_removed_after_the_files_in_a_command_of_their_own_that_only_removes_empty_ones()
     {
-        var layer = new RecordingLayer();
+        var layer = new InMemoryWorkerFiles { Remote = _ => string.Empty };
         using WorkerWorkspaceSession session = NewSession(layer);
 
         await session.DeleteLeftoverBatchAsync([Full("data/a.json")], [Full("data")], default);
 
-        Assert.Equal(2, layer.Commands.Count);
-        Assert.Contains("rm -f", layer.Commands[0], StringComparison.Ordinal);
-        Assert.Contains("rmdir", layer.Commands[1], StringComparison.Ordinal);
-        Assert.DoesNotContain("rm -f", layer.Commands[1], StringComparison.Ordinal);
+        Assert.Equal(2, layer.RemoteCommands.Count);
+        Assert.Contains("rm -f", layer.RemoteCommands[0], StringComparison.Ordinal);
+        Assert.Contains("rmdir", layer.RemoteCommands[1], StringComparison.Ordinal);
+        Assert.DoesNotContain("rm -f", layer.RemoteCommands[1], StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task A_path_outside_the_project_a_step_up_and_a_frozen_test_file_never_reach_the_worker()
     {
-        var layer = new RecordingLayer();
+        var layer = new InMemoryWorkerFiles { Remote = _ => string.Empty };
         using WorkerWorkspaceSession session = NewSession(layer, new PlanFrozenTestFile("tests/keep.test.js", "0"));
 
         IReadOnlyList<string> removed = await session.DeleteLeftoverBatchAsync(
             ["C:/elsewhere/x.json", Full("../x.json"), Full("tests/keep.test.js")], [], default);
 
         Assert.Empty(removed);
-        Assert.Empty(layer.Commands);
+        Assert.Empty(layer.RemoteCommands);
     }
 
     [Fact]
