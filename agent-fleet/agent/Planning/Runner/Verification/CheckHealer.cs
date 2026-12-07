@@ -21,7 +21,7 @@ internal sealed partial class CheckHealer
     /// <summary>The longest one audit call may run before it is cancelled.</summary>
     internal static readonly TimeSpan AuditTimeLimit = TimeSpan.FromMinutes(10);
 
-    private readonly FleetPlanStore _store;
+    private readonly IPlanRunStore _store;
     private readonly IStepAgent _agent;
     private readonly ILogger _logger;
     private readonly PlanRunnerOptions _options;

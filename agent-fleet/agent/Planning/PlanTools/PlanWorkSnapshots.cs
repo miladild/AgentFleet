@@ -9,11 +9,11 @@ internal sealed partial class PlanWorkSnapshots
     private const long MaxSnapshotBytes = 50_000_000;
 
     private readonly PlanGitRepository _git;
-    private readonly FleetPlanStore _store;
+    private readonly IPlanReader _store;
     private readonly Func<string, string?, CancellationToken, Task<string>> _runCommand;
 
     /// <summary>Creates the snapshot taker over the git queries, the plan store and the command runner.</summary>
-    public PlanWorkSnapshots(PlanGitRepository git, FleetPlanStore store, Func<string, string?, CancellationToken, Task<string>> runCommand)
+    public PlanWorkSnapshots(PlanGitRepository git, IPlanReader store, Func<string, string?, CancellationToken, Task<string>> runCommand)
     {
         _git = git;
         _store = store;

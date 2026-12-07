@@ -15,7 +15,7 @@ internal sealed partial class StepStartingState
     /// <summary>The run-log kind written when a step's starting state could not be saved to disk.</summary>
     internal const string StepBaselineUnsavedEvent = "step-baseline-unsaved";
 
-    private readonly FleetPlanStore _store;
+    private readonly IPlanRunStore _store;
     private readonly PlanTools _tools;
     private readonly ILogger _logger;
     private readonly PlanRunnerOptions _options;

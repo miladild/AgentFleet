@@ -10,7 +10,7 @@ namespace AgentFleet;
 /// </summary>
 internal sealed partial class StepParking
 {
-    private readonly FleetPlanStore _store;
+    private readonly IStepRetryStore _store;
     private readonly ILogger _logger;
     private readonly PlanRunnerServices _services;
     private readonly PlanRunnerClock _clock;

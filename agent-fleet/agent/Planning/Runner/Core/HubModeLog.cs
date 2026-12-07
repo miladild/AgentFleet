@@ -6,7 +6,7 @@ namespace AgentFleet;
 /// Writes the run-log lines that name the hub mode: at the start of a run, and before an attempt when the mode has changed
 /// since the run last logged it. Without a mode service nothing is written.
 /// </summary>
-internal sealed class HubModeLog(FleetPlanStore store, FleetModeService? mode)
+internal sealed class HubModeLog(IPlanRunLog store, FleetModeService? mode)
 {
     /// <summary>The run-log kind of the line that names the hub mode at the start of a run, or a change to it during the run.</summary>
     private const string FleetModeKind = "fleet-mode";

@@ -25,7 +25,7 @@ internal sealed record PlanDraft(
 /// overwrites them. Ids are 32 hex characters and validated on every access, which closes
 /// off path traversal.
 /// </summary>
-internal sealed partial class FleetPlanStore
+internal sealed partial class FleetPlanStore : IWorkerRunStore, IFrozenTestRunStore, IStepRoundRunStore, IStepRetryStore
 {
     /// <summary>The most steps one plan may have.</summary>
     public const int MaxSteps = 20;

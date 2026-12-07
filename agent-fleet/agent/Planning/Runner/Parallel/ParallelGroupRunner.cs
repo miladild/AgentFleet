@@ -7,7 +7,7 @@ namespace AgentFleet;
 /// </summary>
 internal sealed partial class ParallelGroupRunner
 {
-    private readonly FleetPlanStore _store;
+    private readonly IStepRoundRunStore _store;
     private readonly PlanRunnerOptions _options;
     private readonly PlanRunnerServices _services;
     private readonly CheckHealer _healer;

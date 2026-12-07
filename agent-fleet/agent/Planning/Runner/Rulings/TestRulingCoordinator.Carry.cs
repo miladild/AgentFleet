@@ -29,10 +29,10 @@ internal sealed partial class TestRulingCoordinator
     /// has been dropped from the bounded run log (the ruler is then asked again), when it was dropped because the check failed
     /// differently, and when the step's newest failed check since the ruling fails with another error line than the ruling was made for.
     /// </summary>
-    internal static string? CarriedRulingNote(FleetPlanStore store, string planId, int stepId) => CarriedRulingOf(store, planId, stepId)?.Note;
+    internal static string? CarriedRulingNote(IFrozenTestRunStore store, string planId, int stepId) => CarriedRulingOf(store, planId, stepId)?.Note;
 
     /// <summary>The same ruling with the failure line it was made for, or null under the same conditions as <see cref="CarriedRulingNote"/>.</summary>
-    internal static CarriedRuling? CarriedRulingOf(FleetPlanStore store, string planId, int stepId)
+    internal static CarriedRuling? CarriedRulingOf(IFrozenTestRunStore store, string planId, int stepId)
     {
         PlanRunEvent[] events = [.. (store.Get(planId)?.Events ?? [])];
         // The newest failed check of this step that came after the ruling: scanning back from the end meets it before the ruling.

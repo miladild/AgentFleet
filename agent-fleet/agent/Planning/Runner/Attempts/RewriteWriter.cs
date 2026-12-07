@@ -6,10 +6,10 @@ namespace AgentFleet;
 /// </summary>
 internal sealed class RewriteWriter
 {
-    private readonly FleetPlanStore _store;
+    private readonly IPlanRunLog _store;
 
     /// <summary>Makes a writer that logs to the plan's run log in <paramref name="store"/>.</summary>
-    public RewriteWriter(FleetPlanStore store)
+    public RewriteWriter(IPlanRunLog store)
     {
         _store = store;
     }

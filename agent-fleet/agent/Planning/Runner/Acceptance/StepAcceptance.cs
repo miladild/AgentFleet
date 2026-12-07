@@ -6,7 +6,7 @@ namespace AgentFleet;
 /// </summary>
 internal sealed partial class StepAcceptance
 {
-    private readonly FleetPlanStore _store;
+    private readonly IStepRoundQueries _store;
     private readonly PlanTools _tools;
     private readonly PlanRunnerOptions _options;
     private readonly ILogger _logger;

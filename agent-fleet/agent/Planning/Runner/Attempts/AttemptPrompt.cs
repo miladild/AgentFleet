@@ -22,12 +22,12 @@ internal sealed record AttemptPromptInput(PlanRecord Plan, PlanStep Step, int At
 /// </summary>
 internal sealed class AttemptPrompt
 {
-    private readonly FleetPlanStore _store;
+    private readonly IPlanRunLog _store;
     private readonly ILogger _logger;
     private readonly PlanRunnerOptions _options;
 
     /// <summary>Makes the prompt builder of an attempt. It reads the run log in <paramref name="store"/> for the web-lookup decisions.</summary>
-    public AttemptPrompt(FleetPlanStore store, ILogger logger, PlanRunnerOptions options)
+    public AttemptPrompt(IPlanRunLog store, ILogger logger, PlanRunnerOptions options)
     {
         _store = store;
         _logger = logger;

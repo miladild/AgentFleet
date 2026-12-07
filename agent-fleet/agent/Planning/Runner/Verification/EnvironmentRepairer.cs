@@ -6,12 +6,12 @@ namespace AgentFleet;
 /// </summary>
 internal sealed class EnvironmentRepairer
 {
-    private readonly FleetPlanStore _store;
+    private readonly IPlanRunLog _store;
     private readonly PlanTools _tools;
     private readonly PlanRunnerOptions _options;
 
     /// <summary>Takes the store, the plan tools and the runner options.</summary>
-    public EnvironmentRepairer(FleetPlanStore store, PlanTools tools, PlanRunnerOptions options)
+    public EnvironmentRepairer(IPlanRunLog store, PlanTools tools, PlanRunnerOptions options)
     {
         _store = store;
         _tools = tools;

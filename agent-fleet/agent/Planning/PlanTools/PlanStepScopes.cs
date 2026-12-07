@@ -3,10 +3,10 @@ namespace AgentFleet;
 /// <summary>Finds the project folder and the declared files of the plan step a conversation carries out.</summary>
 internal sealed class PlanStepScopes
 {
-    private readonly FleetPlanStore _store;
+    private readonly IPlanReader _store;
 
     /// <summary>Creates the scope finder over the plan store.</summary>
-    public PlanStepScopes(FleetPlanStore store)
+    public PlanStepScopes(IPlanReader store)
     {
         _store = store;
     }

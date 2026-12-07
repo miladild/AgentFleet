@@ -7,7 +7,7 @@ internal sealed partial class ParallelGroupRunner
 {
     /// <summary>What one parallel group's run uses. The parallel-group runner builds it once and hands it to every group run.</summary>
     private sealed record ParallelGroupRunCollaborators(
-        FleetPlanStore Store,
+        IStepRoundRunStore Store,
         PlanTools Tools,
         PlanRunnerClock Clock,
         StepRunner StepRunner,
@@ -26,7 +26,7 @@ internal sealed partial class ParallelGroupRunner
     /// </summary>
     private sealed partial class ParallelGroupRun
     {
-        private readonly FleetPlanStore _store;
+        private readonly IStepRoundRunStore _store;
         private readonly PlanTools _tools;
         private readonly PlanRunnerClock _clock;
         private readonly StepRunner _stepRunner;

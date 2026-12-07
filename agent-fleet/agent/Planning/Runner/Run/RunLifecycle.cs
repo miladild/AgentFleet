@@ -4,7 +4,7 @@ namespace AgentFleet;
 /// How a run starts and ends, and the run-log lines that say so: the start or resumption, the hardening options it uses,
 /// the hub mode, and the end with its done or stopped steps. Recovery after a restart is in Recovery/InterruptedStepRecovery.cs.
 /// </summary>
-internal sealed class RunLifecycle(FleetPlanStore store, HubModeLog hubMode, PlanRunContexts contexts, StepParking parking,
+internal sealed class RunLifecycle(IPlanRunStore store, HubModeLog hubMode, PlanRunContexts contexts, StepParking parking,
     PlanRunnerOptions options)
 {
     /// <summary>The run-log kind of the line that names the hardening options a run used.</summary>

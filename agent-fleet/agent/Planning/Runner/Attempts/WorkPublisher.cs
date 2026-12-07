@@ -16,14 +16,14 @@ internal sealed record AttemptPublishRequest(PlanRecord Plan, PlanStep Step, int
 /// <summary>Brings a model attempt's changes to the hub, and gives the worker the same files back.</summary>
 internal sealed class WorkPublisher
 {
-    private readonly FleetPlanStore _store;
+    private readonly IWorkerRunStore _store;
     private readonly PlanTools _tools;
     private readonly ILogger _logger;
     private readonly MachineAssignment _machines;
     private readonly StepAcceptance _acceptance;
 
     /// <summary>Makes a publisher over the store, the tools, the machine assignment and the acceptance check the attempts share.</summary>
-    public WorkPublisher(FleetPlanStore store, PlanTools tools, ILogger logger, MachineAssignment machines, StepAcceptance acceptance)
+    public WorkPublisher(IWorkerRunStore store, PlanTools tools, ILogger logger, MachineAssignment machines, StepAcceptance acceptance)
     {
         _store = store;
         _tools = tools;

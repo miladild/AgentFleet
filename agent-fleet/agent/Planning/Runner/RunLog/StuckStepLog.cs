@@ -5,7 +5,7 @@ namespace AgentFleet;
 /// logger and the run log. The attempt's model calls and the step's checks both report through here, so the guard is asked and
 /// its answer is written in one place. The guard is the one the runner holds, so a plan's streaks are forgotten with it.
 /// </summary>
-internal sealed class StuckStepLog(FleetPlanStore store, ILogger logger, StuckStepGuard guard)
+internal sealed class StuckStepLog(IPlanRunLog store, ILogger logger, StuckStepGuard guard)
 {
     /// <summary>
     /// Counts a test run's result for the step attempt and logs a note or a stop the stuck-step guard gives for it.

@@ -19,7 +19,7 @@ internal sealed record TestRulingOutcome(string? Note, bool TestCorrected, bool 
 /// </summary>
 internal sealed partial class TestRulingCoordinator
 {
-    private readonly FleetPlanStore _store;
+    private readonly IFrozenTestRunStore _store;
     private readonly PlanTools _tools;
     private readonly IStepAgent _agent;
     private readonly ILogger _logger;

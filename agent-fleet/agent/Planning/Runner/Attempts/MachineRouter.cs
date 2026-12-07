@@ -34,7 +34,7 @@ internal sealed class MachineRouter
     // The machine a tests step's model runs on, and whether the hub was turned away from writing it.
     private sealed record TestsWriterRoute(string? ModelMachine, bool HubDeclined);
 
-    private readonly FleetPlanStore _store;
+    private readonly IPlanRunStore _store;
     private readonly PlanRunnerOptions _options;
     private readonly PlanRunnerServices _services;
     private readonly MachineAssignment _machines;

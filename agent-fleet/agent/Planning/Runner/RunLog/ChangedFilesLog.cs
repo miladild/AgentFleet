@@ -5,14 +5,14 @@ namespace AgentFleet;
 /// </summary>
 internal sealed class ChangedFilesLog
 {
-    private readonly FleetPlanStore _store;
+    private readonly IPlanRunLog _store;
     private readonly PlanTools _tools;
     private readonly ILogger _logger;
 
     /// <summary>
     /// Creates the log writer over the store, the plan tools that ask git for the changed files, and the logger.
     /// </summary>
-    public ChangedFilesLog(FleetPlanStore store, PlanTools tools, ILogger logger)
+    public ChangedFilesLog(IPlanRunLog store, PlanTools tools, ILogger logger)
     {
         _store = store;
         _tools = tools;

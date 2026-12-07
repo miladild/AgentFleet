@@ -5,12 +5,12 @@ namespace AgentFleet;
 /// <summary>Marks a step done once its check passes, commits its work, and records a step as failed.</summary>
 internal sealed class PlanStepCompletion
 {
-    private readonly FleetPlanStore _store;
+    private readonly IPlanRunStore _store;
     private readonly PlanGitRepository _git;
     private readonly PlanStepRunner _runner;
 
     /// <summary>Creates the completion over the plan store, the git queries and the step runner.</summary>
-    public PlanStepCompletion(FleetPlanStore store, PlanGitRepository git, PlanStepRunner runner)
+    public PlanStepCompletion(IPlanRunStore store, PlanGitRepository git, PlanStepRunner runner)
     {
         _store = store;
         _git = git;

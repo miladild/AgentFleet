@@ -17,10 +17,10 @@ internal sealed class UnverifiedPass
     /// <summary>The reason code for a passing check that ran no test.</summary>
     internal const string NoTestsRan = "no-tests-ran";
 
-    private readonly FleetPlanStore _store;
+    private readonly IPlanReader _store;
 
     /// <summary>Takes the store that holds the plan's run events.</summary>
-    public UnverifiedPass(FleetPlanStore store)
+    public UnverifiedPass(IPlanReader store)
     {
         _store = store;
     }

@@ -4,7 +4,7 @@ namespace AgentFleet;
 /// What a run leaves behind when it ends: the record of a run the user stopped, the block of a run that ended unexpectedly,
 /// and the tidying of its starting states and stuck-step state once it is over.
 /// </summary>
-internal sealed class RunEnds(FleetPlanStore store, ILogger logger, StepBaselines baselines, StuckStepGuard stuckGuard,
+internal sealed class RunEnds(IPlanRunStore store, ILogger logger, StepBaselines baselines, StuckStepGuard stuckGuard,
     PlanRunContexts contexts, ChangedFilesLog changedFiles, StepAcceptance acceptance, StepChecks checks)
 {
     /// <summary>

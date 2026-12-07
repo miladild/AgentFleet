@@ -19,7 +19,7 @@ internal sealed record WorkerStageInput(PlanRecord Plan, PlanStep Step, int Atte
 /// </summary>
 internal sealed class WorkerStager
 {
-    private readonly FleetPlanStore _store;
+    private readonly IWorkerRunStore _store;
     private readonly PlanTools _tools;
     private readonly PlanRunnerServices _services;
     private readonly StepStartingState _startingState;

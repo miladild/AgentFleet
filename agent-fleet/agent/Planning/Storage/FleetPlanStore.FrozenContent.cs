@@ -7,7 +7,7 @@ namespace AgentFleet;
 internal sealed partial class FleetPlanStore
 {
     /// <summary>Saves the accepted bytes of a frozen test file and returns their SHA-256 name in upper case hex.</summary>
-    internal string SaveFrozenContent(string planId, byte[] bytes)
+    public string SaveFrozenContent(string planId, byte[] bytes)
     {
         if (!PlanId.IsValid(planId)) throw new ArgumentException("Invalid plan id.", nameof(planId));
         string hash = Sha256Hex.Upper(bytes);
@@ -25,7 +25,7 @@ internal sealed partial class FleetPlanStore
     /// Reads the accepted bytes of a frozen test file by their hash. A stored copy is trusted only when its bytes still
     /// hash to its name; anything else is treated as absent.
     /// </summary>
-    internal byte[]? ReadFrozenContent(string planId, string sha256)
+    public byte[]? ReadFrozenContent(string planId, string sha256)
     {
         if (!PlanId.IsValid(planId) || sha256.Length != 64 || !sha256.All(character => character is >= '0' and <= '9' or >= 'A' and <= 'F'))
         {

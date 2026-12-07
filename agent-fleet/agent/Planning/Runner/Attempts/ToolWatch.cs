@@ -12,12 +12,12 @@ internal sealed class ToolWatch
         "read_file", "list_directory", "find_files", "search_files", "project_overview", "get_plan", "search_context"
     };
 
-    private readonly FleetPlanStore _store;
+    private readonly IPlanRunLog _store;
     private readonly PlanRunnerOptions _options;
     private readonly StuckStepLog _stuckLog;
 
     /// <summary>Makes the watcher of an attempt from the collaborators the attempts share.</summary>
-    public ToolWatch(FleetPlanStore store, PlanRunnerOptions options, StuckStepLog stuckLog)
+    public ToolWatch(IPlanRunLog store, PlanRunnerOptions options, StuckStepLog stuckLog)
     {
         _store = store;
         _options = options;

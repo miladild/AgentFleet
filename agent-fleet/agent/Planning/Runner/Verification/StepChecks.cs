@@ -8,7 +8,7 @@ namespace AgentFleet;
 /// </summary>
 internal sealed partial class StepChecks
 {
-    private readonly FleetPlanStore _store;
+    private readonly IPlanRunLog _store;
     private readonly PlanTools _tools;
     private readonly ILogger _logger;
     private readonly PlanRunnerOptions _options;

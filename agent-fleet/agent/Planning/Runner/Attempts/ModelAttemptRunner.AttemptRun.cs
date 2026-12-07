@@ -10,7 +10,7 @@ internal sealed partial class ModelAttemptRunner
 {
     private sealed partial class AttemptRun
     {
-        private readonly FleetPlanStore _store;
+        private readonly IWorkerRunStore _store;
         private readonly PlanTools _tools;
         private readonly IStepAgent _agent;
         private readonly ILogger _logger;

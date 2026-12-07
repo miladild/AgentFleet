@@ -19,7 +19,7 @@ internal sealed partial class TypecheckAdvisor
     /// <summary>How many type error lines a failed check carries.</summary>
     private const int TypecheckLinesShown = 20;
 
-    private readonly FleetPlanStore _store;
+    private readonly IPlanRunLog _store;
     private readonly PlanTools _tools;
     private readonly ILogger _logger;
     // What type errors each step was last sent, so the same ones are not sent for ever.
@@ -29,7 +29,7 @@ internal sealed partial class TypecheckAdvisor
     /// The advisor of one runner. It writes the run log, runs the type checks through the tools and logs the ones it cannot run.
     /// It holds the repeated-hint memory, which lives as long as the runner and is not cleared at the end of a run.
     /// </summary>
-    internal TypecheckAdvisor(FleetPlanStore store, PlanTools tools, ILogger logger)
+    internal TypecheckAdvisor(IPlanRunLog store, PlanTools tools, ILogger logger)
     {
         _store = store;
         _tools = tools;

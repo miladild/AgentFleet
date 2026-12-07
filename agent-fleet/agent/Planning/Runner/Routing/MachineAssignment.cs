@@ -9,14 +9,14 @@ namespace AgentFleet;
 /// </summary>
 internal sealed partial class MachineAssignment
 {
-    private readonly FleetPlanStore _store;
+    private readonly IPlanRunLog _store;
     private readonly ILogger _logger;
     private readonly PlanRunnerServices _services;
     private readonly PlanRunnerClock _clock;
 
     /// <summary>Creates the machine assignment over the plan store, the logger, the runner's services and its clock.</summary>
     public MachineAssignment(
-        FleetPlanStore store,
+        IPlanRunLog store,
         ILogger logger,
         PlanRunnerServices services,
         PlanRunnerClock clock)

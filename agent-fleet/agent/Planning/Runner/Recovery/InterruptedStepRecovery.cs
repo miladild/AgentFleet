@@ -6,7 +6,7 @@ namespace AgentFleet;
 /// </summary>
 internal sealed partial class InterruptedStepRecovery
 {
-    private readonly FleetPlanStore _store;
+    private readonly IWorkerRunStore _store;
     private readonly PlanTools _tools;
     private readonly ILogger _logger;
     private readonly PlanRunnerOptions _options;

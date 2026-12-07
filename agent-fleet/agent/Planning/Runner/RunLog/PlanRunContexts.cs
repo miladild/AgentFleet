@@ -6,7 +6,7 @@ namespace AgentFleet;
 /// The durable context each running plan writes into, and every call the runner makes into the plan context recorder.
 /// A plan's context is remembered from the start of its run until the run ends. Without a recorder nothing is written.
 /// </summary>
-internal sealed class PlanRunContexts(FleetPlanStore store, PlanContextRecorder? recorder)
+internal sealed class PlanRunContexts(IPlanReader store, PlanContextRecorder? recorder)
 {
     private readonly ConcurrentDictionary<string, string> _ids = new(StringComparer.Ordinal);
 

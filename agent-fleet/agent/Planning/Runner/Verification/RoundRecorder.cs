@@ -5,11 +5,11 @@ namespace AgentFleet;
 /// </summary>
 internal sealed class RoundRecorder
 {
-    private readonly FleetPlanStore _store;
+    private readonly IPlanRunLog _store;
     private readonly FleetOptions? _fleet;
 
     /// <summary>Takes the store, and the fleet options that give the model's definition for the run log.</summary>
-    public RoundRecorder(FleetPlanStore store, FleetOptions? fleet)
+    public RoundRecorder(IPlanRunLog store, FleetOptions? fleet)
     {
         _store = store;
         _fleet = fleet;
