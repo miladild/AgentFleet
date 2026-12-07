@@ -41,11 +41,11 @@ public sealed partial class PlanRunnerTests
             await FrozenRunner(new RulingAgent(fake), workspaces, setup.Options, setup.Health, CheckReadsTheTestFile(project, "CORRECTED"))
                 .RunPlanAsync(setup.Plan.Id, default).WaitAsync(DisputeTimeLimit);
 
-            var staged = workspaces.StagedWith.Where(entry => entry.Step.Id == 2).ToArray();
+            var staged = workspaces.StagedWith.Where(entry => entry.StepId == 2).ToArray();
             Assert.Equal(2, staged.Length);
-            Assert.Equal(Sha256Upper(WrongTest), Assert.Single(Assert.Single(staged[0].Plan.FrozenTests!).Files).Sha256);
+            Assert.Equal(Sha256Upper(WrongTest), Assert.Single(staged[0].PlanScope.FrozenFiles!).Sha256);
             string hubHash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(project, "tests", "LimitTests.cs"))));
-            Assert.Equal(hubHash, Assert.Single(Assert.Single(staged[1].Plan.FrozenTests!).Files).Sha256);
+            Assert.Equal(hubHash, Assert.Single(staged[1].PlanScope.FrozenFiles!).Sha256);
         });
     }
 

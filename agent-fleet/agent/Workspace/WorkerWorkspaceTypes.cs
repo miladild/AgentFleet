@@ -65,10 +65,10 @@ internal sealed class WorkerPathRefusedException(string message) : Exception(mes
 internal interface IWorkerWorkspaceManager
 {
     /// <summary>Copies the hub project to the step's worker and returns the session that edits it.</summary>
-    Task<IWorkerWorkspaceSession> StageAsync(PlanRecord plan, PlanStep step, string machine, CancellationToken cancellationToken);
+    Task<IWorkerWorkspaceSession> StageAsync(WorkerStepScope scope, string machine, CancellationToken cancellationToken);
 
     /// <summary>Reconciles the worker copy an interrupted step left behind with the hub; the session is null when recovery found conflicts.</summary>
-    Task<WorkerWorkspaceResume> ResumeInterruptedAsync(PlanRecord plan, PlanStep step, WorkerWorkspaceBaseline baseline, CancellationToken cancellationToken);
+    Task<WorkerWorkspaceResume> ResumeInterruptedAsync(WorkerStepScope scope, WorkerWorkspaceBaseline baseline, CancellationToken cancellationToken);
 
     /// <summary>Runs a check command on a scratch copy of the worker project with the overlay files applied.</summary>
     Task<FailFirstCheckResult> RunScratchCheckAsync(ScratchCheckTarget target, IWorkerWorkspaceSession workspace,

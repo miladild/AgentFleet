@@ -8,22 +8,21 @@ internal sealed partial class WorkerWorkspaceSession
     /// re-stages the hub copy so later tools see one consistent project. Nothing is applied when a conflict blocks recovery.
     /// </summary>
     internal async Task<WorkerWorkspaceRecoveryAnalysis> ReconcileInterruptedAsync(
-        PlanRecord plan,
-        PlanStep step,
+        WorkerStepScope scope,
         IReadOnlyDictionary<string, string> baseline,
         CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken);
         try
         {
-            UseRecoveryRoot(plan);
-            SetRecoveryStepFiles(step);
+            UseRecoveryRoot(scope.PlanId);
+            SetRecoveryStepFiles(scope.StepFiles);
             RecoverySnapshot snapshot = ReadRecoveryWorkerFiles();
             WorkerWorkspaceRecoveryAnalysis? blocked = ConflictsBlockingRecovery(snapshot);
             if (blocked is not null) return blocked;
 
             WorkerWorkspaceRecoveryAnalysis analysis = AnalyzeInterruptedFiles(
-                plan, step, baseline, snapshot.Hashes, HashHubFilesForRecovery());
+                scope, baseline, snapshot.Hashes, HashHubFilesForRecovery());
             if (!analysis.Safe) return analysis;
 
             await ApplyRecoveredFilesAsync(analysis.FilesToApply, snapshot.Bytes, cancellationToken);
@@ -49,16 +48,16 @@ internal sealed partial class WorkerWorkspaceSession
         List<string> LinkConflicts,
         List<string> SizeConflicts);
 
-    private void UseRecoveryRoot(PlanRecord plan)
+    private void UseRecoveryRoot(string planId)
     {
-        SetRemoteRoot(plan.Id);
+        SetRemoteRoot(planId);
         if (!_sftp!.Exists(RemoteRoot)) throw new IOException($"Worker workspace on {Machine} is missing; its staged baseline could not be checked.");
     }
 
-    private void SetRecoveryStepFiles(PlanStep step)
+    private void SetRecoveryStepFiles(IReadOnlyList<string> stepFiles)
     {
         _stepFiles.Clear();
-        foreach (string requested in step.Files)
+        foreach (string requested in stepFiles)
         {
             string relative = LocalRelativePath(requested);
             if (!string.IsNullOrWhiteSpace(relative)) _stepFiles.Add(relative);

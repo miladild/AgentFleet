@@ -85,9 +85,9 @@ public sealed partial class PlanRunnerTests
 
         public List<CountedWorkerSession> Sessions { get; } = [];
 
-        public Task<IWorkerWorkspaceSession> StageAsync(PlanRecord plan, PlanStep step, string machine, CancellationToken cancellationToken)
+        public Task<IWorkerWorkspaceSession> StageAsync(WorkerStepScope scope, string machine, CancellationToken cancellationToken)
         {
-            var session = new CountedWorkerSession(machine, step.Id, stepId =>
+            var session = new CountedWorkerSession(machine, scope.StepId, stepId =>
             {
                 if (stepId == 1)
                 {
@@ -102,7 +102,7 @@ public sealed partial class PlanRunnerTests
             return Task.FromResult<IWorkerWorkspaceSession>(session);
         }
 
-        public Task<WorkerWorkspaceResume> ResumeInterruptedAsync(PlanRecord plan, PlanStep step, WorkerWorkspaceBaseline baseline,
+        public Task<WorkerWorkspaceResume> ResumeInterruptedAsync(WorkerStepScope scope, WorkerWorkspaceBaseline baseline,
             CancellationToken cancellationToken) =>
             Task.FromResult(new WorkerWorkspaceResume(null, NothingToRecover));
 

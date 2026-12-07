@@ -19,12 +19,6 @@ internal sealed class WorkerWorkspaceManager(FleetOptions fleet, ILogger logger,
     private readonly object _syncRecordLock = new();
 
     /// <summary>
-    /// The test files that every accepted tests step of the plan froze, in the order the steps were accepted.
-    /// </summary>
-    internal static IReadOnlyList<PlanFrozenTestFile> FrozenFilesOf(PlanRecord plan) =>
-        [.. (plan.FrozenTests ?? []).SelectMany(set => set.Files)];
-
-    /// <summary>
     /// A coding worker that can hold a step's workspace: not the hub, not a vision machine, and with a workspace configured.
     /// </summary>
     internal static bool IsWorkspaceWorker(FleetNodeDefinition node, string tier) =>
@@ -40,7 +34,7 @@ internal sealed class WorkerWorkspaceManager(FleetOptions fleet, ILogger logger,
     /// <summary>
     /// Stages the plan's project on the chosen worker and returns a session that works inside it. Throws when the machine is not a configured coding worker or has no workspace.
     /// </summary>
-    public async Task<IWorkerWorkspaceSession> StageAsync(PlanRecord plan, PlanStep step, string machine, CancellationToken cancellationToken)
+    public async Task<IWorkerWorkspaceSession> StageAsync(WorkerStepScope scope, string machine, CancellationToken cancellationToken)
     {
         FleetNodeDefinition node = fleet.Nodes.FirstOrDefault(candidate =>
             string.Equals(candidate.Name, machine, StringComparison.OrdinalIgnoreCase))
@@ -48,23 +42,23 @@ internal sealed class WorkerWorkspaceManager(FleetOptions fleet, ILogger logger,
         if (string.Equals(node.Name, "hub", StringComparison.OrdinalIgnoreCase) || node.Vision)
             throw new InvalidOperationException($"Worker workspace unavailable: '{machine}' is not a coding worker; plan work must run on a configured worker machine.");
         // A machine of another tier serves only as the borrowed worker: the step's tier has no workspace worker of its own.
-        if (!string.Equals(node.Tier, step.Tier, StringComparison.OrdinalIgnoreCase) && HasOwnWorkspaceWorker(fleet.Nodes, step.Tier))
-            throw new InvalidOperationException($"Worker workspace unavailable: '{machine}' is configured for the {node.Tier ?? "unspecified"} tier, not this step's approved {step.Tier} tier.");
+        if (!string.Equals(node.Tier, scope.Tier, StringComparison.OrdinalIgnoreCase) && HasOwnWorkspaceWorker(fleet.Nodes, scope.Tier))
+            throw new InvalidOperationException($"Worker workspace unavailable: '{machine}' is configured for the {node.Tier ?? "unspecified"} tier, not this step's approved {scope.Tier} tier.");
         FleetWorkerWorkspaceConfig config = node.Workspace
             ?? throw new InvalidOperationException($"Worker workspace unavailable: machine '{machine}' has no worker workspace configured. Configure a dedicated low-privilege SSH account and pinned host key in Config.");
-        if (string.IsNullOrWhiteSpace(plan.WorkingDirectory) || !Directory.Exists(plan.WorkingDirectory))
+        if (string.IsNullOrWhiteSpace(scope.WorkingDirectory) || !Directory.Exists(scope.WorkingDirectory))
         {
             throw new InvalidOperationException("Worker workspace unavailable: the plan's project folder does not exist on the hub.");
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        var session = new WorkerWorkspaceSession(new WorkerSessionSetup(machine, config, Path.GetFullPath(plan.WorkingDirectory), commandTimeout),
-            logger, PlanScopeOf(plan), onSynced: hashes => RecordSynced(plan.Id, machine, hashes));
+        var session = new WorkerWorkspaceSession(new WorkerSessionSetup(machine, config, Path.GetFullPath(scope.WorkingDirectory), commandTimeout),
+            logger, scope.PlanScope, onSynced: hashes => RecordSynced(scope.PlanId, machine, hashes));
         try
         {
             session.Connect();
-            session.Stage(plan.Id, step, LastSynced(plan.Id, machine), cancellationToken);
-            logger.LogInformation("Staged plan {PlanId} on worker {Machine} at {Workspace}.", plan.Id, machine, session.RemoteRoot);
+            session.Stage(scope.PlanId, scope.StepFiles, LastSynced(scope.PlanId, machine), cancellationToken);
+            logger.LogInformation("Staged plan {PlanId} on worker {Machine} at {Workspace}.", scope.PlanId, machine, session.RemoteRoot);
             await Task.CompletedTask;
             return session;
         }
@@ -144,19 +138,18 @@ internal sealed class WorkerWorkspaceManager(FleetOptions fleet, ILogger logger,
     /// Reopens a worker's session for an interrupted attempt and checks its files against the saved baseline. The session is returned only when the check finds it safe to continue.
     /// </summary>
     public async Task<WorkerWorkspaceResume> ResumeInterruptedAsync(
-        PlanRecord plan,
-        PlanStep step,
+        WorkerStepScope scope,
         WorkerWorkspaceBaseline baseline,
         CancellationToken cancellationToken)
     {
         if (!fleet.TryGetNode(baseline.Machine, out FleetNodeDefinition? node) || node.Workspace is null || node.Vision ||
             string.Equals(node.Name, "hub", StringComparison.OrdinalIgnoreCase) ||
-            (!string.Equals(node.Tier, step.Tier, StringComparison.OrdinalIgnoreCase) && HasOwnWorkspaceWorker(fleet.Nodes, step.Tier)))
+            (!string.Equals(node.Tier, scope.Tier, StringComparison.OrdinalIgnoreCase) && HasOwnWorkspaceWorker(fleet.Nodes, scope.Tier)))
             throw new InvalidOperationException($"Worker workspace unavailable: {baseline.Machine} is not configured for workspace recovery.");
-        if (string.IsNullOrWhiteSpace(plan.WorkingDirectory) || !Directory.Exists(plan.WorkingDirectory))
+        if (string.IsNullOrWhiteSpace(scope.WorkingDirectory) || !Directory.Exists(scope.WorkingDirectory))
             throw new InvalidOperationException("Worker workspace unavailable: the plan's project folder does not exist on the hub.");
-        var session = new WorkerWorkspaceSession(new WorkerSessionSetup(baseline.Machine, node.Workspace, Path.GetFullPath(plan.WorkingDirectory!), commandTimeout),
-            logger, PlanScopeOf(plan));
+        var session = new WorkerWorkspaceSession(new WorkerSessionSetup(baseline.Machine, node.Workspace, Path.GetFullPath(scope.WorkingDirectory!), commandTimeout),
+            logger, scope.PlanScope);
         try
         {
             session.Connect();
@@ -166,7 +159,7 @@ internal sealed class WorkerWorkspaceManager(FleetOptions fleet, ILogger logger,
                 if (!hashes.TryAdd(path, hash))
                     throw new InvalidDataException("The saved worker baseline contains duplicate paths.");
             }
-            WorkerWorkspaceRecoveryAnalysis analysis = await session.ReconcileInterruptedAsync(plan, step, hashes, cancellationToken);
+            WorkerWorkspaceRecoveryAnalysis analysis = await session.ReconcileInterruptedAsync(scope, hashes, cancellationToken);
             if (!analysis.Safe)
             {
                 session.Dispose();
@@ -189,7 +182,4 @@ internal sealed class WorkerWorkspaceManager(FleetOptions fleet, ILogger logger,
         workspace is WorkerWorkspaceSession session
             ? session.RunScratchCheckAsync(overlay, command, cancellationToken)
             : throw new InvalidOperationException("The worker session cannot run a scratch check.");
-
-    private static WorkerPlanScope PlanScopeOf(PlanRecord plan) =>
-        new(FrozenFilesOf(plan), plan.ApprovedUtc ?? plan.CreatedUtc);
 }

@@ -51,7 +51,7 @@ public sealed class WorkerWorkspaceLiveTests : PlanTestBase
         try
         {
             // Round 1: the model changes a.txt on the worker; the runner syncs it to the hub.
-            var first = (WorkerWorkspaceSession)await manager.StageAsync(plan, step, machine, ct);
+            var first = (WorkerWorkspaceSession)await manager.StageAsync(plan.ToWorkerScope(step), machine, ct);
             await first.WriteFileAsync("a.txt", "two", ct);
             await first.SyncToHubAsync(ct);
             Assert.Equal("two", File.ReadAllText(hubFile));
@@ -61,7 +61,7 @@ public sealed class WorkerWorkspaceLiveTests : PlanTestBase
             File.WriteAllText(hubFile, "one");
 
             // Round 2 stages again. Before the fix this threw "differs from the hub checkout" and parked the step.
-            var second = (WorkerWorkspaceSession)await manager.StageAsync(plan, step, machine, ct);
+            var second = (WorkerWorkspaceSession)await manager.StageAsync(plan.ToWorkerScope(step), machine, ct);
             Assert.Equal("one", (await second.ReadFileAsync("a.txt", null, null, ct)).Trim());
 
             // Real unsynced work: the worker changes the file after the last sync and the hub changes it too.
@@ -69,12 +69,12 @@ public sealed class WorkerWorkspaceLiveTests : PlanTestBase
             second.Dispose();
             File.WriteAllText(hubFile, "four");
             InvalidOperationException refused = await Assert.ThrowsAsync<InvalidOperationException>(
-                async () => (await manager.StageAsync(plan, step, machine, ct)).Dispose());
+                async () => (await manager.StageAsync(plan.ToWorkerScope(step), machine, ct)).Dispose());
             Assert.Contains("differs from the hub checkout", refused.Message);
 
             // The user takes the worker's version: staging goes through again (and gives the cleanup a session).
             File.WriteAllText(hubFile, "three");
-            last = (WorkerWorkspaceSession)await manager.StageAsync(plan, step, machine, ct);
+            last = (WorkerWorkspaceSession)await manager.StageAsync(plan.ToWorkerScope(step), machine, ct);
         }
         finally
         {

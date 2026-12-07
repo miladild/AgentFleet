@@ -20,21 +20,6 @@ public sealed class FolderDependencyTests
         "Lab", "Setup", "Api", "Hosting", RootFolder,
     ];
 
-    // The one cycle that is still allowed: Workspace names two plan types, because staging and resuming a worker's copy of the
-    // project take the plan and the step as they are. It goes away when those methods take a small record of what they read.
-    private static readonly string[] AllowedCycle = ["Planning", "Tools", "Workspace"];
-
-    // The upward edges that are still allowed, by the types they name, each with the reason it is kept.
-    private static readonly Dictionary<(string From, string To), Dictionary<string, string>> AllowedUpward = new()
-    {
-        [("Workspace", "Planning")] = new(StringComparer.Ordinal)
-        {
-            ["PlanRecord"] = "worker staging and recovery take the plan",
-            ["PlanStep"] = "worker staging and recovery take the step",
-            ["FleetPlanContext"] = "recovery asks which paths the step declares",
-        },
-    };
-
     private const string RootFolder = "(root)";
 
     // Comments and string literals, which name nothing in the code.
@@ -52,17 +37,12 @@ public sealed class FolderDependencyTests
     private sealed record Edge(string From, string To, string File, int Line, string Type);
 
     [Fact]
-    public void Folders_depend_only_on_folders_below_them_except_for_the_listed_edges()
+    public void Folders_depend_only_on_folders_below_them()
     {
         List<string> problems = [];
         foreach (Edge edge in Scan().Edges)
         {
             if (Rank(edge.From) >= Rank(edge.To))
-            {
-                continue;
-            }
-
-            if (AllowedUpward.TryGetValue((edge.From, edge.To), out Dictionary<string, string>? types) && types.ContainsKey(edge.Type))
             {
                 continue;
             }
@@ -77,37 +57,11 @@ public sealed class FolderDependencyTests
     }
 
     [Fact]
-    public void The_only_folder_cycle_is_the_allowed_one()
+    public void There_is_no_folder_cycle()
     {
-        Scanned scan = Scan();
-        List<string> offenders = [];
-        foreach (List<string> cycle in Cycles(scan.Edges))
-        {
-            if (!cycle.All(AllowedCycle.Contains))
-            {
-                offenders.Add(string.Join(" <-> ", cycle.Order(StringComparer.Ordinal)));
-            }
-        }
+        string[] cycles = [.. Cycles(Scan().Edges).Select(cycle => string.Join(" <-> ", cycle.Order(StringComparer.Ordinal)))];
 
-        Assert.True(
-            offenders.Count == 0,
-            "Folders that depend on each other in a loop, beyond the allowed " + string.Join(", ", AllowedCycle) + ": " + string.Join("; ", offenders));
-    }
-
-    [Fact]
-    public void Each_listed_upward_edge_is_still_used()
-    {
-        Scanned scan = Scan();
-        foreach (((string from, string to), Dictionary<string, string> types) in AllowedUpward)
-        {
-            foreach (string type in types.Keys)
-            {
-                Assert.True(
-                    scan.Edges.Any(edge => edge.From == from && edge.To == to && edge.Type == type),
-                    $"{from} no longer names {type} from {to}: remove it from the list of allowed edges" +
-                    (AllowedUpward.Count == 1 && types.Count == 1 ? " and shrink the allowed cycle." : "."));
-            }
-        }
+        Assert.True(cycles.Length == 0, "Folders that depend on each other in a loop: " + string.Join("; ", cycles));
     }
 
     [Fact]

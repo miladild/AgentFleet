@@ -28,7 +28,7 @@ internal sealed class StubWorkerManager(
     public static StubWorkerManager ResumeReturns(WorkerWorkspaceResume resume) =>
         new(_ => throw new NotSupportedException("No staging in these tests."), _ => resume);
 
-    public Task<IWorkerWorkspaceSession> StageAsync(PlanRecord plan, PlanStep step, string machine, CancellationToken cancellationToken)
+    public Task<IWorkerWorkspaceSession> StageAsync(WorkerStepScope scope, string machine, CancellationToken cancellationToken)
     {
         try
         {
@@ -42,7 +42,7 @@ internal sealed class StubWorkerManager(
         }
     }
 
-    public Task<WorkerWorkspaceResume> ResumeInterruptedAsync(PlanRecord plan, PlanStep step, WorkerWorkspaceBaseline baseline,
+    public Task<WorkerWorkspaceResume> ResumeInterruptedAsync(WorkerStepScope scope, WorkerWorkspaceBaseline baseline,
         CancellationToken cancellationToken)
     {
         try

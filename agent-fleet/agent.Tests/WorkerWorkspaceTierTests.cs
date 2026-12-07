@@ -49,7 +49,7 @@ public sealed class WorkerWorkspaceTierTests : PlanTestBase
         (FleetOptions options, PlanRecord plan) = Setup(tier, nodes);
         var manager = new WorkerWorkspaceManager(options, NullLogger.Instance, TimeSpan.FromSeconds(60));
         return await Assert.ThrowsAnyAsync<Exception>(async () =>
-            (await manager.StageAsync(plan, plan.Steps[0], machine, CancellationToken.None)).Dispose());
+            (await manager.StageAsync(plan.ToWorkerScope(plan.Steps[0]), machine, CancellationToken.None)).Dispose());
     }
 
     private static void AssertPassedMachineRules(Exception exception)
@@ -135,7 +135,7 @@ public sealed class WorkerWorkspaceTierTests : PlanTestBase
         var baseline = new WorkerWorkspaceBaseline("standard-worker", new Dictionary<string, string>());
 
         Exception exception = await Assert.ThrowsAnyAsync<Exception>(() =>
-            manager.ResumeInterruptedAsync(plan, plan.Steps[0], baseline, CancellationToken.None));
+            manager.ResumeInterruptedAsync(plan.ToWorkerScope(plan.Steps[0]), baseline, CancellationToken.None));
 
         AssertPassedMachineRules(exception);
     }

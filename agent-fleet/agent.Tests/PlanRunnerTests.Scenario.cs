@@ -352,7 +352,7 @@ public sealed partial class PlanRunnerTests
 
         public List<string> Staged { get; } = [];
 
-        public Task<IWorkerWorkspaceSession> StageAsync(PlanRecord plan, PlanStep step, string machine, CancellationToken cancellationToken)
+        public Task<IWorkerWorkspaceSession> StageAsync(WorkerStepScope scope, string machine, CancellationToken cancellationToken)
         {
             lock (_gate)
             {
@@ -363,7 +363,7 @@ public sealed partial class PlanRunnerTests
             throw new System.Net.Sockets.SocketException(10061);
         }
 
-        public Task<WorkerWorkspaceResume> ResumeInterruptedAsync(PlanRecord plan, PlanStep step, WorkerWorkspaceBaseline baseline, CancellationToken cancellationToken) =>
+        public Task<WorkerWorkspaceResume> ResumeInterruptedAsync(WorkerStepScope scope, WorkerWorkspaceBaseline baseline, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
         public Task<FailFirstCheckResult> RunScratchCheckAsync(ScratchCheckTarget target, IWorkerWorkspaceSession workspace,

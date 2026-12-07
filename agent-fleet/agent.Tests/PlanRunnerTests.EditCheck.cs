@@ -79,7 +79,7 @@ public sealed partial class PlanRunnerTests
     {
         public List<EditCheckWorker> Workers { get; } = [];
 
-        public Task<IWorkerWorkspaceSession> StageAsync(PlanRecord plan, PlanStep step, string machine, CancellationToken cancellationToken)
+        public Task<IWorkerWorkspaceSession> StageAsync(WorkerStepScope scope, string machine, CancellationToken cancellationToken)
         {
             var session = new WorkerWorkspaceSession(new WorkerSessionSetup(machine,
                     new FleetWorkerWorkspaceConfig("worker.example.test", "fleet-test", "C:/fleet-test/key", "SHA256:synthetic-host-key",
@@ -95,7 +95,7 @@ public sealed partial class PlanRunnerTests
             return Task.FromResult<IWorkerWorkspaceSession>(worker);
         }
 
-        public Task<WorkerWorkspaceResume> ResumeInterruptedAsync(PlanRecord plan, PlanStep step, WorkerWorkspaceBaseline baseline,
+        public Task<WorkerWorkspaceResume> ResumeInterruptedAsync(WorkerStepScope scope, WorkerWorkspaceBaseline baseline,
             CancellationToken cancellationToken) => Task.FromException<WorkerWorkspaceResume>(new NotSupportedException("No interrupted worker in these tests."));
 
         public Task<FailFirstCheckResult> RunScratchCheckAsync(ScratchCheckTarget target, IWorkerWorkspaceSession workspace,

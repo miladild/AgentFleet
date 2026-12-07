@@ -41,14 +41,14 @@ public sealed partial class PlanRunnerTests
     // Passes the wrapped manager's calls on, and reports the hub copy of the given file as it is when the worker is staged.
     private sealed class StagingProbe(IWorkerWorkspaceManager inner, Action onStage) : IWorkerWorkspaceManager
     {
-        public async Task<IWorkerWorkspaceSession> StageAsync(PlanRecord plan, PlanStep step, string machine, CancellationToken cancellationToken)
+        public async Task<IWorkerWorkspaceSession> StageAsync(WorkerStepScope scope, string machine, CancellationToken cancellationToken)
         {
             onStage();
-            return await inner.StageAsync(plan, step, machine, cancellationToken);
+            return await inner.StageAsync(scope, machine, cancellationToken);
         }
 
-        public Task<WorkerWorkspaceResume> ResumeInterruptedAsync(PlanRecord plan, PlanStep step, WorkerWorkspaceBaseline baseline,
-            CancellationToken cancellationToken) => inner.ResumeInterruptedAsync(plan, step, baseline, cancellationToken);
+        public Task<WorkerWorkspaceResume> ResumeInterruptedAsync(WorkerStepScope scope, WorkerWorkspaceBaseline baseline,
+            CancellationToken cancellationToken) => inner.ResumeInterruptedAsync(scope, baseline, cancellationToken);
 
         public Task<FailFirstCheckResult> RunScratchCheckAsync(ScratchCheckTarget target, IWorkerWorkspaceSession workspace,
             IReadOnlyDictionary<string, byte[]?> overlay, string command, CancellationToken cancellationToken) =>

@@ -26,7 +26,7 @@ internal sealed partial class ModelAttemptRunner
 
                 _stagingWorkerWorkspace = true;
                 _frozenTests.HealFrozenHubCopies(_plan);
-                _worker = await _services.Workers.StageAsync(_plan, _step, _machine, _attemptCancellation.Token);
+                _worker = await _services.Workers.StageAsync(_plan.ToWorkerScope(_step), _machine, _attemptCancellation.Token);
                 _stagingWorkerWorkspace = false;
                 SaveStagedBaseline(_machine, _worker);
                 _store.AddEvent(_plan.Id,

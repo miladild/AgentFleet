@@ -168,7 +168,7 @@ internal sealed partial class FrozenTestKeeper
             return null;
         }
 
-        return HubFrozenTestScope.Push(current.WorkingDirectory, WorkerWorkspaceManager.FrozenFilesOf(current));
+        return HubFrozenTestScope.Push(current.WorkingDirectory, current.FrozenFilesOf());
     }
 
     /// <summary>

@@ -9,7 +9,7 @@ public sealed partial class WorkerWorkspaceTests
         PlanStep step = plan.Steps.Single();
         var hashes = new Dictionary<string, string> { ["a.cs"] = "baseline" };
 
-        WorkerWorkspaceRecoveryAnalysis result = WorkerWorkspaceSession.AnalyzeInterruptedFiles(plan, step, hashes, hashes, hashes);
+        WorkerWorkspaceRecoveryAnalysis result = WorkerWorkspaceSession.AnalyzeInterruptedFiles(plan.ToWorkerScope(step), hashes, hashes, hashes);
 
         Assert.True(result.Safe);
         Assert.Empty(result.ChangedFiles);
@@ -41,7 +41,7 @@ public sealed partial class WorkerWorkspaceTests
         var remote = new Dictionary<string, string> { ["a.cs"] = "worker-edit" };
         var hub = new Dictionary<string, string> { ["a.cs"] = "baseline" };
 
-        WorkerWorkspaceRecoveryAnalysis result = WorkerWorkspaceSession.AnalyzeInterruptedFiles(plan, step, baseline, remote, hub);
+        WorkerWorkspaceRecoveryAnalysis result = WorkerWorkspaceSession.AnalyzeInterruptedFiles(plan.ToWorkerScope(step), baseline, remote, hub);
 
         Assert.True(result.Safe);
         Assert.Equal(["a.cs"], result.ChangedFiles);
@@ -57,7 +57,7 @@ public sealed partial class WorkerWorkspaceTests
         var remote = new Dictionary<string, string> { ["a.cs"] = "worker-edit", ["b.cs"] = "worker-edit-b" };
         var hub = new Dictionary<string, string> { ["a.cs"] = "hub-edit", ["b.cs"] = "baseline-b" };
 
-        WorkerWorkspaceRecoveryAnalysis result = WorkerWorkspaceSession.AnalyzeInterruptedFiles(plan, step, baseline, remote, hub);
+        WorkerWorkspaceRecoveryAnalysis result = WorkerWorkspaceSession.AnalyzeInterruptedFiles(plan.ToWorkerScope(step), baseline, remote, hub);
 
         Assert.False(result.Safe);
         Assert.Equal(["a.cs", "b.cs"], result.Conflicts);

@@ -101,8 +101,8 @@ public sealed class FrozenTestFilesTests : PlanTestBase
             ]
         };
 
-        Assert.Equal(["tests/A.cs", "tests/B.cs"], WorkerWorkspaceManager.FrozenFilesOf(plan).Select(file => file.Path));
-        Assert.Empty(WorkerWorkspaceManager.FrozenFilesOf(NewPlan(Step("plain"))));
+        Assert.Equal(["tests/A.cs", "tests/B.cs"], plan.FrozenFilesOf().Select(file => file.Path));
+        Assert.Empty(NewPlan(Step("plain")).FrozenFilesOf());
     }
 
     [Fact]
@@ -356,7 +356,7 @@ public sealed class FrozenTestFilesTests : PlanTestBase
         Store.AddFrozenTests(plan.Id, new PlanFrozenTestSet(2, "dotnet test",
             [new PlanFrozenTestFile("tests/A.cs", "2"), new PlanFrozenTestFile("tests/B.cs", "3")]));
 
-        var frozen = WorkerWorkspaceManager.FrozenFilesOf(Store.Get(plan.Id)!).Select(file => (file.Path, file.Sha256)).ToArray();
+        var frozen = Store.Get(plan.Id)!.FrozenFilesOf().Select(file => (file.Path, file.Sha256)).ToArray();
 
         Assert.Equal([("tests/A.cs", "1"), ("tests/B.cs", "3")], frozen);
     }

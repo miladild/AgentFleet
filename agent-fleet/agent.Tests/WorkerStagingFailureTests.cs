@@ -22,7 +22,7 @@ public sealed class WorkerStagingFailureTests : PlanTestBase
 
         public void Heal() => _remaining = 0;
 
-        public Task<IWorkerWorkspaceSession> StageAsync(PlanRecord plan, PlanStep step, string machine, CancellationToken cancellationToken)
+        public Task<IWorkerWorkspaceSession> StageAsync(WorkerStepScope scope, string machine, CancellationToken cancellationToken)
         {
             StageCalls++;
             if (_remaining > 0)
@@ -31,11 +31,11 @@ public sealed class WorkerStagingFailureTests : PlanTestBase
                 throw failure;
             }
 
-            return _healthy.StageAsync(plan, step, machine, cancellationToken);
+            return _healthy.StageAsync(scope, machine, cancellationToken);
         }
 
-        public Task<WorkerWorkspaceResume> ResumeInterruptedAsync(PlanRecord plan, PlanStep step, WorkerWorkspaceBaseline baseline,
-            CancellationToken cancellationToken) => _healthy.ResumeInterruptedAsync(plan, step, baseline, cancellationToken);
+        public Task<WorkerWorkspaceResume> ResumeInterruptedAsync(WorkerStepScope scope, WorkerWorkspaceBaseline baseline,
+            CancellationToken cancellationToken) => _healthy.ResumeInterruptedAsync(scope, baseline, cancellationToken);
 
         public Task<FailFirstCheckResult> RunScratchCheckAsync(ScratchCheckTarget target, IWorkerWorkspaceSession workspace,
             IReadOnlyDictionary<string, byte[]?> overlay, string command, CancellationToken cancellationToken) =>

@@ -25,7 +25,7 @@ internal sealed partial class InterruptedStepRecovery
         WorkerWorkspaceResume resumed;
         try
         {
-            resumed = await _services.Workers.ResumeInterruptedAsync(plan, step, baseline, cancellationToken);
+            resumed = await _services.Workers.ResumeInterruptedAsync(plan.ToWorkerScope(step), baseline, cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

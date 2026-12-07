@@ -8,8 +8,7 @@ internal sealed partial class WorkerWorkspaceSession
     /// the worker's copy and the hub's copy. A file the step does not name is never marked safe on its own.
     /// </summary>
     internal static WorkerWorkspaceRecoveryAnalysis AnalyzeInterruptedFiles(
-        PlanRecord plan,
-        PlanStep step,
+        WorkerStepScope scope,
         IReadOnlyDictionary<string, string> baseline,
         IReadOnlyDictionary<string, string> remote,
         IReadOnlyDictionary<string, string> hub)
@@ -17,7 +16,7 @@ internal sealed partial class WorkerWorkspaceSession
         var changed = new List<string>();
         var apply = new List<string>();
         var conflicts = new List<string>();
-        string root = Path.GetFullPath(plan.WorkingDirectory ?? string.Empty);
+        string root = Path.GetFullPath(scope.WorkingDirectory ?? string.Empty);
         string[] paths = [.. baseline.Keys.Concat(remote.Keys).Concat(hub.Keys).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)];
         foreach (string relative in paths)
         {
@@ -30,7 +29,7 @@ internal sealed partial class WorkerWorkspaceSession
             if (SameFile(remote, baseline, relative)) continue;
 
             changed.Add(relative);
-            if (!IsDeclaredByStep(plan, step, root, relative))
+            if (!IsDeclaredByStep(scope, root, relative))
             {
                 conflicts.Add(relative);
                 continue;
@@ -45,10 +44,10 @@ internal sealed partial class WorkerWorkspaceSession
     }
 
     // A changed file the step does not name is never applied on its own: the worker's copy would be a change nobody asked for.
-    private static bool IsDeclaredByStep(PlanRecord plan, PlanStep step, string root, string relative)
+    private static bool IsDeclaredByStep(WorkerStepScope scope, string root, string relative)
     {
         string fullPath = Path.GetFullPath(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)));
-        return FleetPlanContext.DeclaredPaths(plan, step).Any(declared => DeclaredPathMatch.Names(declared, fullPath));
+        return scope.DeclaredPaths().Any(declared => DeclaredPathMatch.Names(declared, fullPath));
     }
 
     // Two copies agree when both lack the file, or both hold it with the same hash.

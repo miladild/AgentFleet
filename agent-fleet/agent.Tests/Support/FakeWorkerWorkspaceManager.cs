@@ -9,7 +9,7 @@ internal sealed class FakeWorkerWorkspaceManager(WorkerWorkspaceRecoveryAnalysis
     public List<string> StagedMachines { get; } = [];
 
     /// <summary>The plan and step each staging was given, oldest first (the plan as it was when the round started).</summary>
-    public List<(PlanRecord Plan, PlanStep Step)> StagedWith { get; } = [];
+    public List<WorkerStepScope> StagedWith { get; } = [];
     public List<FakeWorkerWorkspaceSession> Sessions { get; } = [];
     public int ResumeCalls { get; private set; }
     public bool WorkerAnswers { get; set; } = true;
@@ -53,15 +53,15 @@ internal sealed class FakeWorkerWorkspaceManager(WorkerWorkspaceRecoveryAnalysis
         return session;
     }
 
-    public Task<IWorkerWorkspaceSession> StageAsync(PlanRecord plan, PlanStep step, string machine, CancellationToken cancellationToken)
+    public Task<IWorkerWorkspaceSession> StageAsync(WorkerStepScope scope, string machine, CancellationToken cancellationToken)
     {
         StagedMachines.Add(machine);
-        StagedWith.Add((plan, step));
+        StagedWith.Add(scope);
         Methods.Add(nameof(StageAsync));
         return Task.FromResult<IWorkerWorkspaceSession>(CreateSession(machine));
     }
 
-    public Task<WorkerWorkspaceResume> ResumeInterruptedAsync(PlanRecord plan, PlanStep step,
+    public Task<WorkerWorkspaceResume> ResumeInterruptedAsync(WorkerStepScope scope,
         WorkerWorkspaceBaseline baseline, CancellationToken cancellationToken)
     {
         ResumeCalls++;

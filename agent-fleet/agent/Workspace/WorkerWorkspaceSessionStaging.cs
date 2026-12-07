@@ -24,7 +24,7 @@ internal sealed partial class WorkerWorkspaceSession
     /// Copies the hub project into the worker's staged folder for the plan, after reconciling any files an earlier attempt left
     /// there, and records each copied file's hash as the baseline.
     /// </summary>
-    internal void Stage(string planId, PlanStep step, IReadOnlyDictionary<string, string>? lastSynced, CancellationToken cancellationToken)
+    internal void Stage(string planId, IReadOnlyList<string> stepFiles, IReadOnlyDictionary<string, string>? lastSynced, CancellationToken cancellationToken)
     {
         ValidatePlanId(planId);
         SetRemoteRoot(planId);
@@ -32,7 +32,7 @@ internal sealed partial class WorkerWorkspaceSession
         _stagedFiles.Clear();
         _stepFiles.Clear();
         _baselineHashes.Clear();
-        foreach (string requested in step.Files)
+        foreach (string requested in stepFiles)
         {
             string relative = LocalRelativePath(requested);
             if (!string.IsNullOrWhiteSpace(relative)) _stepFiles.Add(relative.TrimEnd('/'));
