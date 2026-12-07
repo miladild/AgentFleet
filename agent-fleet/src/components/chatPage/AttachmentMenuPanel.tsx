@@ -26,11 +26,11 @@ export function AttachmentMenuPanel({
         zIndex: 1301,
         minWidth: 190,
         padding: 4,
-        border: "1px solid #404040",
+        border: "1px solid var(--menu-border)",
         borderRadius: 8,
-        background: "#1f1f1f",
-        color: "#f5f5f5",
-        boxShadow: "0 10px 30px rgba(0, 0, 0, 0.45)",
+        background: "var(--menu-bg)",
+        color: "var(--menu-text)",
+        boxShadow: "var(--menu-shadow)",
       }}
     >
       {items.map((item, index) => (
@@ -52,7 +52,7 @@ export function AttachmentMenuPanel({
             fontSize: 14,
           }}
           onMouseEnter={(event) => {
-            event.currentTarget.style.background = "#333333";
+            event.currentTarget.style.background = "var(--menu-hover)";
           }}
           onMouseLeave={(event) => {
             event.currentTarget.style.background = "transparent";

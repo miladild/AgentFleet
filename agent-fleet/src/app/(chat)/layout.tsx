@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 
 import { CopilotKit } from "@copilotkit/react-core/v2";
 import { ApprovalPrompts } from "@/components/approvals/ApprovalPrompts";
+import { themeInitScript } from "@/components/theme/themeModel";
 import "../globals.css";
 import "@copilotkit/react-core/v2/styles.css";
+import "./themes.css";
 
 /** The page title and description that Next writes into the document head. */
 export const metadata: Metadata = {
@@ -21,7 +23,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="dark">
+    // Drawn dark on the server; the head script switches <html> to the stored theme before the first paint, which is
+    // why React is told not to warn about the attributes it changed.
+    <html lang="en" className="dark" data-theme="dark" data-theme-choice="dark" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript() }} />
+      </head>
       <body className="antialiased" suppressHydrationWarning>
         <CopilotKit runtimeUrl="/api/copilotkit" useSingleEndpoint={false}>
           {children}

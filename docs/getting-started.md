@@ -233,7 +233,8 @@ Installed on Linux, the same folders are under `~/.local/share/agent-fleet/backe
 `~/Library/Application Support/AgentFleet/backend/`.
 
 The web UI's **Logs** button shows the backend log, and **Config** edits machines, tools, MCP servers and how long chats
-are kept.
+are kept. The three small buttons at the end of the top row switch the page between a light theme, the dark one (the
+default) and your system's setting; the choice is kept in that browser.
 
 ## If something does not work
 

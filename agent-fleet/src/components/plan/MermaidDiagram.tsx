@@ -1,13 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useResolvedTheme } from "../theme/useTheme";
 
 /** Renders Mermaid source as an SVG in the browser. mermaid is loaded on demand so it adds
  * nothing to the page until a diagram is actually shown. A diagram that does not parse
- * shows its source and the parser's message instead of a broken picture. */
+ * shows its source and the parser's message instead of a broken picture. It is drawn in
+ * Mermaid's own theme for the page's light or dark look, and drawn again when that changes. */
 export function MermaidDiagram({ code }: { code: string }) {
   const container = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
+  const theme = useResolvedTheme();
 
   useEffect(() => {
     let cancelled = false;
@@ -16,7 +19,7 @@ export function MermaidDiagram({ code }: { code: string }) {
     (async () => {
       try {
         const mermaid = (await import("mermaid")).default;
-        mermaid.initialize({ startOnLoad: false, theme: "dark", securityLevel: "strict" });
+        mermaid.initialize({ startOnLoad: false, theme: theme === "light" ? "default" : "dark", securityLevel: "strict" });
         // parse() throws without touching the page; render() on bad input leaves an error
         // graphic behind in the document.
         await mermaid.parse(code);
@@ -30,7 +33,7 @@ export function MermaidDiagram({ code }: { code: string }) {
     return () => {
       cancelled = true;
     };
-  }, [code]);
+  }, [code, theme]);
 
   if (error) {
     return (

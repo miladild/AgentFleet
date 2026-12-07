@@ -10,6 +10,7 @@ import { HelpPanel } from "@/components/chatPage/HelpPanel";
 import { LogPanel } from "@/components/chatPage/LogPanel";
 import { FleetModeToggle, PlanModeToggle } from "@/components/chatPage/FleetToggles";
 import { StatusPanel } from "@/components/chatPage/StatusPanel";
+import { ThemeSwitch } from "@/components/theme/ThemeSwitch";
 
 /** The chat page: the chat, its panels and toggles, and the fleet sidebar, laid out on one screen. */
 export default function AgentFleetPage() {
@@ -24,6 +25,7 @@ export default function AgentFleetPage() {
         <ConfigPanel />
         <PlansPanel />
         <ContextPanel />
+        <ThemeSwitch />
       </div>
       <FleetModeToggle />
       <PlanModeToggle />

@@ -1,0 +1,144 @@
+/*
+  The chat page's light theme. The page is written with Tailwind's colour utilities, which read their colours from
+  --color-* custom properties, so the light theme re-points those properties instead of restyling every component:
+  the dark theme (the default, no data-theme="light") keeps Tailwind's own values untouched.
+
+  The rule of the mapping: a shade that is a dark surface in the dark theme becomes a light surface, and a light text
+  shade becomes a dark one, so each class keeps its role (950 is the page, 900 a panel, 300 body text, 500 muted
+  text). Colour text shades (100 to 400) move to the 700 to 950 end so they keep at least 4.5:1 against white and the
+  pale grey panels; 500 and 600 stay as they are, since they are used as tints and dots that read on both.
+
+  This file is loaded by the chat page's layout only; the live view has a layout and themes of its own.
+*/
+
+html[data-theme="light"] {
+  color-scheme: light;
+
+  --background: #ffffff;
+  --foreground: #171717;
+
+  /* Greys: page white, panels a step darker, borders and text from there. */
+  --color-neutral-50: #0a0a0a;
+  --color-neutral-100: #171717;
+  --color-neutral-200: #262626;
+  --color-neutral-300: #404040;
+  --color-neutral-400: #525252;
+  --color-neutral-500: #636363;
+  --color-neutral-600: #b8b8b8;
+  --color-neutral-700: #d4d4d4;
+  --color-neutral-800: #e5e5e5;
+  --color-neutral-900: #f5f5f5;
+  --color-neutral-950: #ffffff;
+
+  /* Status colours: text shades darkened, the pale 900/950 tints and the 700 borders lightened. */
+  --color-red-100: oklch(25.8% 0.092 26.042);
+  --color-red-200: oklch(39.6% 0.141 25.723);
+  --color-red-300: oklch(44.4% 0.177 26.899);
+  --color-red-400: oklch(50.5% 0.213 27.518);
+  --color-red-700: oklch(80.8% 0.114 19.571);
+  --color-red-800: oklch(88.5% 0.062 18.334);
+  --color-red-900: oklch(88.5% 0.062 18.334);
+  --color-red-950: oklch(93.6% 0.032 17.717);
+
+  --color-amber-100: oklch(27.9% 0.077 45.635);
+  --color-amber-200: oklch(41.4% 0.112 45.904);
+  --color-amber-300: oklch(47.3% 0.137 46.201);
+  --color-amber-400: oklch(50% 0.15 48);
+  --color-amber-700: oklch(87.9% 0.169 91.605);
+  --color-amber-800: oklch(92.4% 0.12 95.746);
+  --color-amber-900: oklch(92.4% 0.12 95.746);
+  --color-amber-950: oklch(96.2% 0.059 95.617);
+
+  --color-emerald-100: oklch(26.2% 0.051 172.552);
+  --color-emerald-200: oklch(37.8% 0.077 168.94);
+  --color-emerald-300: oklch(43.2% 0.095 166.913);
+  --color-emerald-400: oklch(47% 0.11 165.612);
+  --color-emerald-700: oklch(84.5% 0.143 164.978);
+  --color-emerald-800: oklch(90.5% 0.093 164.15);
+  --color-emerald-900: oklch(90.5% 0.093 164.15);
+  --color-emerald-950: oklch(95% 0.052 163.051);
+
+  --color-sky-100: oklch(29.3% 0.066 243.157);
+  --color-sky-200: oklch(39.1% 0.09 240.876);
+  --color-sky-300: oklch(44.3% 0.11 240.79);
+  --color-sky-400: oklch(50% 0.134 242.749);
+  --color-sky-700: oklch(82.8% 0.111 230.318);
+  --color-sky-800: oklch(90.1% 0.058 230.902);
+  --color-sky-900: oklch(90.1% 0.058 230.902);
+  --color-sky-950: oklch(95.1% 0.026 236.824);
+
+  --color-cyan-100: oklch(30.2% 0.056 229.695);
+  --color-cyan-200: oklch(39.8% 0.07 227.392);
+  --color-cyan-300: oklch(45% 0.085 224.283);
+  --color-cyan-400: oklch(52% 0.105 223.128);
+  --color-cyan-700: oklch(86.5% 0.127 207.078);
+  --color-cyan-800: oklch(91.7% 0.08 205.041);
+  --color-cyan-900: oklch(91.7% 0.08 205.041);
+  --color-cyan-950: oklch(95.6% 0.045 203.388);
+
+  --color-violet-100: oklch(28.3% 0.141 291.089);
+  --color-violet-200: oklch(38% 0.189 293.745);
+  --color-violet-300: oklch(43.2% 0.232 292.759);
+  --color-violet-400: oklch(49.1% 0.27 292.581);
+  --color-violet-700: oklch(81.1% 0.111 293.571);
+  --color-violet-800: oklch(89.4% 0.057 293.283);
+  --color-violet-900: oklch(89.4% 0.057 293.283);
+  --color-violet-950: oklch(94.3% 0.029 294.588);
+
+  /* The usage guide's quotes and inline code. */
+  --guide-quote-border: #c4c4c4;
+  --guide-quote-text: #525252;
+  --guide-code-bg: #ececec;
+
+  /* The chat's attachment menu. */
+  --menu-border: #d4d4d4;
+  --menu-bg: #ffffff;
+  --menu-text: #171717;
+  --menu-hover: #f0f0f0;
+  --menu-shadow: 0 10px 30px rgba(0, 0, 0, 0.12);
+}
+
+/*
+  The few classes whose one shade has two jobs: neutral-600 is both faint hint text and a mid-grey fill or border, and
+  white or near-black text sits on a fixed colour. The custom property suits the fill, so the text gets its own value.
+*/
+html[data-theme="light"] .text-neutral-600 {
+  color: #666666;
+}
+
+html[data-theme="light"] .placeholder\:text-neutral-600::placeholder {
+  color: #737373;
+}
+
+/* Status dots and bars use the 400 fills; on white those read best at the brighter 500, not the darkened text shade. */
+html[data-theme="light"] .bg-emerald-400 {
+  background-color: oklch(69.6% 0.17 162.48);
+}
+html[data-theme="light"] .bg-amber-400 {
+  background-color: oklch(76.9% 0.188 70.08);
+}
+html[data-theme="light"] .bg-sky-400 {
+  background-color: oklch(68.5% 0.169 237.323);
+}
+html[data-theme="light"] .bg-red-400 {
+  background-color: oklch(63.7% 0.237 25.331);
+}
+
+html[data-theme="light"] .hover\:text-white:hover {
+  color: #0a0a0a;
+}
+
+/* The count badge on the amber bell: dark text on amber in both themes. */
+html[data-theme="light"] .text-neutral-950 {
+  color: #0a0a0a;
+}
+
+/* A lighter scrim behind dialogs: the dark one turns a white page muddy grey. */
+html[data-theme="light"] .bg-black\/60 {
+  background-color: rgb(23 23 23 / 0.4);
+}
+
+/* Dialogs and cards on white need an edge the dark theme gets from contrast alone. */
+html[data-theme="light"] .rounded-lg.bg-neutral-900 {
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 12px 32px rgb(0 0 0 / 0.14);
+}
