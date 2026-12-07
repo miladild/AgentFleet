@@ -139,6 +139,11 @@ internal sealed class FakeStepSession(FakeStepAgent owner, int index) : IStepSes
 
     public void OfferDispute(bool offered) => DisputeOffers.Add(offered);
 
+    /// <summary>What the runner offered the web lookup tools in each message, oldest first.</summary>
+    public List<bool> WebLookupOffers { get; } = [];
+
+    public void OfferWebLookup(bool offered) => WebLookupOffers.Add(offered);
+
     public int Index => index;
 
     public string? Role { get; set; }

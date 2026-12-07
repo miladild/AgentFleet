@@ -39,6 +39,26 @@ public sealed partial class PlanNoChangeTests
         string extra = agent.Sessions[0].Messages[1].Text;
         Assert.Contains("were not changed: b.txt", extra, StringComparison.Ordinal);
         Assert.Contains("report_blocker", extra, StringComparison.Ordinal);
+        Assert.Contains("Edit b.txt now with edit_file or write_file", extra, StringComparison.Ordinal);
+        Assert.Contains("you do not need to read other files first", extra, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_untouched_files_message_says_which_tool_to_edit_with_and_that_no_reading_is_needed()
+    {
+        Assert.Equal(
+            "The step lists .gitignore, which this step has not changed yet. Edit .gitignore now with edit_file or write_file to do what the step text asks for it; you do not need to read other files first.",
+            StepAcceptance.EditNow([".gitignore"]));
+        Assert.Contains("Edit each of them now", StepAcceptance.EditNow(["a.txt", "b.txt"]), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_ran_no_test_message_tells_the_worker_to_use_the_file_tools_for_test_files()
+    {
+        string message = UnverifiedPass.Message(new PlanStep(1, "t", "d", ["a.js"], "check", "standard", StepStatus.Running, null, 1, null, null), UnverifiedPass.NoTestsRan);
+
+        Assert.Contains("write_file / edit_file", message, StringComparison.Ordinal);
+        Assert.Contains("not through shell commands or here-strings", message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -75,6 +95,7 @@ public sealed partial class PlanNoChangeTests
         Assert.Single(agent.Sessions);
         Assert.Equal(1, UntouchedRounds(plan.Id));
         Assert.Contains("still unchanged after one more round: b.txt", agent.Sessions[0].Messages[2].Text, StringComparison.Ordinal);
+        Assert.Contains("Edit b.txt now with edit_file or write_file", agent.Sessions[0].Messages[2].Text, StringComparison.Ordinal);
     }
 
     [Fact]

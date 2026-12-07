@@ -74,11 +74,12 @@ internal sealed partial class ContextSizeChatClient
                 size = Math.Max(size, _kept);
             }
 
-            // Inside one round of a plan step the window never gets smaller, even when the node-wide keep has run out: a changed
-            // num_ctx makes the server reload the model, and everything it had read of the prompt is read again.
+            // Every call of a plan step asks for the whole window the node is set up with, from the first call: a changed num_ctx makes
+            // the server reload the model, and everything it had read of the prompt is read again, so a window that starts small and
+            // grows costs a cold read at each size. The ceiling below still caps it at what the node and the model allow.
             if (RunnerCallContext.CurrentTelemetry?.Round is { } round)
             {
-                size = Math.Max(size, round.WindowFloor);
+                size = Math.Max(Math.Max(size, round.WindowFloor), ceiling);
             }
 
             size = Math.Min(size, ceiling);

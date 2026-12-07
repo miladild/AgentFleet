@@ -87,12 +87,17 @@ internal sealed partial class StepAcceptance
     /// <summary>What the worker is told when a passing check is not taken as the step done yet.</summary>
     private static string UntouchedFilesMessage(IReadOnlyList<string> files) =>
         $"The check passed, but these files listed for this step were not changed: {string.Join(", ", files)}. " +
-        "Make the changes the step asks for in them. If a file needs no change, call the report_blocker tool with that file's name and the reason as its evidence; saying so in your reply does not count.";
+        $"{EditNow(files)} If a file needs no change, call the report_blocker tool with that file's name and the reason as its evidence; saying so in your reply does not count.";
+
+    /// <summary>The one-sentence action for untouched listed files: edit now, without reading other files first.</summary>
+    internal static string EditNow(IReadOnlyList<string> files) => files.Count == 1
+        ? $"The step lists {files[0]}, which this step has not changed yet. Edit {files[0]} now with edit_file or write_file to do what the step text asks for it; you do not need to read other files first."
+        : $"The step lists {string.Join(", ", files)}, which this step has not changed yet. Edit each of them now with edit_file or write_file to do what the step text asks for it; you do not need to read other files first.";
 
     /// <summary>What the worker is told when the one extra round did not change a listed file either.</summary>
     private static string StillUntouchedMessage(IReadOnlyList<string> files) =>
         $"The check passed, but these files listed for this step are still unchanged after one more round: {string.Join(", ", files)}. " +
-        "Change them. If a file needs no change, call the report_blocker tool now with that file's name and the reason as its evidence; saying so in your reply does not count.";
+        $"{EditNow(files)} If a file needs no change, call the report_blocker tool now with that file's name and the reason as its evidence; saying so in your reply does not count.";
 
     /// <summary>The run-log kind of a send-back for listed files still untouched after the extra round.</summary>
     private const string UntouchedSentBackKind = "untouched-files-again";

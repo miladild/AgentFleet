@@ -106,15 +106,28 @@ public sealed class ContextSizeStabilityTests
     }
 
     [Fact]
-    public async Task A_new_round_starts_from_the_size_its_prompt_needs()
+    public async Task Every_call_of_a_round_asks_for_the_nodes_context_length_from_the_first()
     {
-        var first = new StepToolActivity();
+        // Prompts of very different sizes: the window is the node's configured length for the first call and every later one.
         var recorder = new Recorder();
-        await Ask(NodeClient(recorder, 131072), 60_000, first);
-        await Ask(NodeClient(recorder, 131072), 500, new StepToolActivity());
+        var round = new StepToolActivity();
+        foreach (int characters in new[] { 500, 30_000, 2_000, 60_000, 500 })
+        {
+            await Ask(NodeClient(recorder, 24576), characters, round);
+        }
 
-        Assert.True(recorder.Samples[0].NumCtx > ContextSizeChatClient.SmallestSize);
-        Assert.Equal(ContextSizeChatClient.SmallestSize + 0, recorder.Samples[1].NumCtx);
+        Assert.Equal(5, recorder.Samples.Count);
+        Assert.All(recorder.Samples, sample => Assert.Equal(24576, sample.NumCtx));
+    }
+
+    [Fact]
+    public async Task A_new_round_also_starts_at_the_nodes_context_length()
+    {
+        var recorder = new Recorder();
+        await Ask(NodeClient(recorder, 24576), 60_000, new StepToolActivity());
+        await Ask(NodeClient(recorder, 24576), 500, new StepToolActivity());
+
+        Assert.All(recorder.Samples, sample => Assert.Equal(24576, sample.NumCtx));
     }
 
     [Fact]

@@ -18,7 +18,9 @@ internal sealed partial class ModelAttemptRunner
             // dispute_test is offered to an ordinary step while frozen tests are in play, and a dispute from any other reply is not read.
             bool disputeOffered = !_options.IsTestFirstTestsStep(_step) && _options.TestFirst == TestFirstMode.On && _plan.FrozenTests is { Count: > 0 };
             bool webOffered = !_conversation.Rewrite && WebLookupOffered();
-            if (webOffered)
+            // The tools are offered to every call of the step; only the note and the log line wait for repeated failures.
+            bool webAdvised = webOffered && WebLookupAdvised();
+            if (webAdvised)
             {
                 RecordWebLookupOffered();
             }
@@ -31,7 +33,7 @@ internal sealed partial class ModelAttemptRunner
             {
                 // The edit check looks at each file edit the model makes; the context is ambient for the model call only.
                 using IDisposable? editCheckScope = _editCheck is null ? null : EditCheckContext.Push(_editCheck);
-                string message = PrepareAttemptMessage(disputeOffered, webOffered);
+                string message = PrepareAttemptMessage(disputeOffered, webOffered, webAdvised);
 
                 Task<StepAgentReply> call = StartModelCall(message);
                 reply = await _stall.WaitAsync(call, _attemptCancellation, _cancellationToken);

@@ -32,12 +32,19 @@ internal sealed partial class ModelAttemptRunner
     private sealed partial class AttemptRun
     {
         /// <summary>
-        /// Whether a step's model is offered the web tools: an ordinary step whose check has failed the set number of times in this
-        /// run, retries included, when the setting is on. The owner wanted a stuck step to look things up rather than rely on what the
-        /// model knows; a step that is going well is not shown tools it does not need.
+        /// Whether a step's model is offered the web tools: every ordinary step when the setting is on, from its first model call to its
+        /// last. The offered tool list is part of the start of every request, and a list that changed part-way through a step made the
+        /// server read the whole prompt again, so it is the same for every call of the step.
         /// </summary>
         private bool WebLookupOffered() =>
-            _options.Harness.EnableWebLookup && !_options.IsTestFirstTestsStep(_step) &&
+            _options.Harness.EnableWebLookup && !_options.IsTestFirstTestsStep(_step);
+
+        /// <summary>
+        /// Whether the step is told to look things up: its check has failed the set number of times in this run, retries included. The
+        /// owner wanted a stuck step to look things up rather than rely on what the model knows; a step that is going well gets no note.
+        /// </summary>
+        private bool WebLookupAdvised() =>
+            WebLookupOffered() &&
             (_store.Get(_plan.Id)?.Events ?? []).Count(runEvent => runEvent.StepId == _step.Id &&
                 runEvent.Kind is RunEventKind.CheckFailed or RunEventKind.FinalValidationFailed) >= _options.Harness.WebLookupAfterFailures;
 
@@ -164,7 +171,7 @@ internal sealed partial class ModelAttemptRunner
 
         // Sets what the model is offered and told for this round, and returns the message to send. The prompt providers read the brief
         // and the failure from the data given here. Called inside the same worker and edit check scopes as the call it prepares for.
-        private string PrepareAttemptMessage(bool disputeOffered, bool webOffered)
+        private string PrepareAttemptMessage(bool disputeOffered, bool webOffered, bool webAdvised)
         {
             bool addStepGuidance = _conversation.RepairMessage is null &&
                 _options.StepGuidance && PlanStepGuidance.AppliesTo(_step.Files);
@@ -176,7 +183,7 @@ internal sealed partial class ModelAttemptRunner
             // The brief is read by the prompt providers, so what a tests step adds to it has to be in the data they get.
             string? stepBrief = _options.IsTestFirstTestsStep(_step) ? PlanTestsStepPrompt.Append(_conversation.Brief, _plan.Requirements) : _conversation.Brief;
             // A brief with the packet shows what the check printed, so the prompt does not print it above the brief as well.
-            if (_conversation.BriefIsPacket && webOffered)
+            if (_conversation.BriefIsPacket && webAdvised)
             {
                 stepBrief = $"{WebLookupNote}\n\n{stepBrief}";
             }
@@ -186,7 +193,7 @@ internal sealed partial class ModelAttemptRunner
             _conversation.Session.TrackActivity(_activity);
             // The note about the web tools goes into the failure a new conversation is given, which the prompt and its
             // providers both read (they place their sections by the prompt's own text), and after a follow-up message.
-            string? failure = webOffered && _lastFailure is not null ? $"{WebLookupNote}\n\n{_lastFailure}" : _lastFailure;
+            string? failure = webAdvised && _lastFailure is not null ? $"{WebLookupNote}\n\n{_lastFailure}" : _lastFailure;
             _conversation.Session.ConfigurePrompt(_conversation.RepairMessage is null
                 ? new PlanStepPromptData(
                     new PlanStepTurn(_plan, _step, _attempt, failure, _fileContext),
@@ -195,7 +202,7 @@ internal sealed partial class ModelAttemptRunner
                     new PlanStepOptions(_parallelGroup, _contextId is not null, _options.StepGuidance))
                 : null);
             string message = _conversation.RepairMessage is { } repair
-                ? webOffered ? $"{repair}\n\n{WebLookupNote}" : repair
+                ? webAdvised ? $"{repair}\n\n{WebLookupNote}" : repair
                 : PlanStepPromptParts.Create(_plan, _step, _parallelGroup, workerWorkspace: _worker is not null, workerMachine: _machine).Text;
             if (_conversation.Rewrite)
             {

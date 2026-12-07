@@ -30,6 +30,30 @@ public sealed partial class PlanRunnerTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
+    public async Task The_tools_offered_to_a_step_are_the_same_on_its_first_round_and_its_later_rounds(bool enabled)
+    {
+        // The tool list is part of the start of every request: a list that grows after the check fails makes the model read the whole prompt again.
+        string project = NewGitProject();
+        await RunThenDeleteTreeAsync(project, async () =>
+        {
+            var setup = DisputePlan(project, StepWithItsOwnTest());
+            var workspaces = CleanWorkspaces();
+            var fake = WritesItsOwnTest(project, new RulingBudget(0, _ => new StepAgentReply("", 0, false)));
+            await OwnTestRunner(new RulingAgent(fake), workspaces, setup.Options, setup.Health,
+                    command => command != "dotnet test" ? BuildPassOutput : TestsFailOutput,
+                    harness: new HarnessOptions(EnableArbiter: false, EnableWebLookup: enabled), roundsPerRung: 3)
+                .RunPlanAsync(setup.Plan.Id, default).WaitAsync(DisputeTimeLimit);
+
+            Assert.True(fake.Calls.Count >= 3, $"only {fake.Calls.Count} rounds ran");
+            bool[] offers = [.. fake.Sessions.SelectMany(session => session.WebLookupOffers)];
+            Assert.True(offers.Length >= 3);
+            Assert.All(offers, offered => Assert.Equal(enabled, offered));
+        });
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
     public async Task The_first_offer_of_web_lookup_in_an_attempt_is_written_to_the_run_log_once(bool enabled)
     {
         // Measured: a stuck step's model never used the web tools, and the log could not say whether they were ever offered.

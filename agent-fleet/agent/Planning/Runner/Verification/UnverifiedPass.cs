@@ -84,7 +84,8 @@ internal sealed class UnverifiedPass
     public static string Message(PlanStep step, string reason) => reason == NoTestsRan
         ? "Not accepted: the check passed, but it ran no test. The test runner counted only a file as a test, which happens when the test file does not " +
           "register any test with it: a script that prints its results does not fail when a result is wrong. Write the tests as test('name', () => { ... }) " +
-          "(or it(...)) from the test runner the project uses, each asserting with its assert module, in the test file the step names, and make the whole check pass."
+          "(or it(...)) from the test runner the project uses, each asserting with its assert module, in the test file the step names, and make the whole check pass. " +
+          "Write or change test files with the file tools (write_file / edit_file), not through shell commands or here-strings."
         : reason == NoTest
             ? $"Not accepted: this step names test files ({string.Join(", ", step.Files.Where(TestPaths.IsTestPath).Take(6))}), but none of them was changed. " +
           "Its check passes on the tests as they were, so it cannot show that the new work behaves as the step asks. " +
