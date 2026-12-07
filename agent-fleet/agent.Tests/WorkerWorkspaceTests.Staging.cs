@@ -63,7 +63,7 @@ public sealed partial class WorkerWorkspaceTests
     {
         string uploaded = "";
         var modes = new List<(string Path, short Mode)>();
-        WorkerWorkspaceSession.UploadKeepingMode(
+        WorkerRemoteFiles.UploadKeepingMode(
             new HubFileUpload(source, "/work/" + Path.GetFileName(source)), linuxWorker,
             (stream, _) => uploaded = new StreamReader(stream).ReadToEnd(),
             (path, mode) => modes.Add((path, mode)));
@@ -81,7 +81,7 @@ public sealed partial class WorkerWorkspaceTests
         string uploaded = "";
         int sleeps = 0;
 
-        WorkerWorkspaceSession.UploadKeepingMode(new HubFileUpload(source, "/work/late.md"), linuxWorker: false,
+        WorkerRemoteFiles.UploadKeepingMode(new HubFileUpload(source, "/work/late.md"), linuxWorker: false,
             (stream, _) => uploaded = new StreamReader(stream).ReadToEnd(), (_, _) => { },
             new HubFileOpenRetry(ThreePauses, _ => { sleeps++; File.WriteAllText(source, "# plan\n"); }));
 
@@ -95,7 +95,7 @@ public sealed partial class WorkerWorkspaceTests
         string source = Path.Combine(PlansDirectory, "never-" + Guid.NewGuid().ToString("N") + ".md");
         int sleeps = 0;
 
-        Assert.ThrowsAny<IOException>(() => WorkerWorkspaceSession.UploadKeepingMode(new HubFileUpload(source, "/work/never.md"), linuxWorker: false,
+        Assert.ThrowsAny<IOException>(() => WorkerRemoteFiles.UploadKeepingMode(new HubFileUpload(source, "/work/never.md"), linuxWorker: false,
             (_, _) => { }, (_, _) => { }, new HubFileOpenRetry(ThreePauses, _ => sleeps++)));
 
         Assert.Equal(ThreePauses.Length, sleeps);
@@ -107,7 +107,7 @@ public sealed partial class WorkerWorkspaceTests
         // Opening a folder as a file is refused for a reason waiting will not change.
         int sleeps = 0;
 
-        Assert.Throws<UnauthorizedAccessException>(() => WorkerWorkspaceSession.UploadKeepingMode(new HubFileUpload(PlansDirectory, "/work/folder"), linuxWorker: false,
+        Assert.Throws<UnauthorizedAccessException>(() => WorkerRemoteFiles.UploadKeepingMode(new HubFileUpload(PlansDirectory, "/work/folder"), linuxWorker: false,
             (_, _) => { }, (_, _) => { }, new HubFileOpenRetry(ThreePauses, _ => sleeps++)));
 
         Assert.Equal(0, sleeps);

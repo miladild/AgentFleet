@@ -90,7 +90,7 @@ internal static partial class FileGuard
             return false;
         }
 
-        StringComparison comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        StringComparison comparison = PathComparison.Comparison;
         return declaredPaths.Any(path =>
         {
             string declared = path.IndexOfAny(['*', '?']) >= 0 ? path : Path.GetFullPath(path);
@@ -108,7 +108,7 @@ internal static partial class FileGuard
     // A step names a protected file only by naming it (or a pattern that matches it), not by listing a folder it is in.
     private static bool NamedExactly(string declared, string full)
     {
-        StringComparison comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        StringComparison comparison = PathComparison.Comparison;
         return declared.IndexOfAny(['*', '?']) >= 0
             ? FleetPlanContext.Names(declared, full)
             : string.Equals(Path.TrimEndingDirectorySeparator(declared), Path.TrimEndingDirectorySeparator(full), comparison);

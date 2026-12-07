@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { getResponse, sendJson } from "../shared/apiClient";
-import { ACTIVE_SESSION_KEY, type ChatAgent, type SessionSummary } from "./sessionModel";
+import type { SessionSummary } from "@/wire/session";
+import { ACTIVE_SESSION_KEY, type ChatAgent } from "./sessionModel";
 import { useResumeLastSession } from "./useResumeLastSession";
 import { useSessionAutosave } from "./useSessionAutosave";
 

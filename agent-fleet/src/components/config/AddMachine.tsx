@@ -1,4 +1,4 @@
-import type { FleetConfigNode } from "./configTypes";
+import type { FleetConfigNode } from "@/wire/config";
 import { ModelChips } from "./ModelChips";
 import { PrepareComputer } from "./PrepareComputer";
 import { AddMachineDetails, AddMachineDownload, MachineAddressRow, MachineError } from "./AddMachineParts";

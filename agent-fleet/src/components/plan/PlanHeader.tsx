@@ -1,5 +1,5 @@
 import { STATUS_LABEL } from "./planPresentation";
-import type { Plan } from "./planModel";
+import type { Plan } from "@/wire/plan";
 
 /** The title, the folder, the live link and the status of a plan. */
 export function PlanHeader({ plan }: { plan: Plan }) {

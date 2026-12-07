@@ -1,4 +1,4 @@
-import type { McpServerConfig } from "./mcpCatalog";
+import type { McpServerConfig } from "@/wire/tools";
 import { NAME_PATTERN, formPlaceholders, type McpServerForm } from "./toolsForm";
 
 /** The first problem with the custom server form, or null when it can be tested and saved. */

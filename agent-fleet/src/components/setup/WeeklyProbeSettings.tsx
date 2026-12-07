@@ -3,7 +3,7 @@
 import { WeeklyProbeToggle, WeeklyWindowFields } from "./WeeklyProbeFields";
 import { WeeklyStatusPanel } from "./WeeklyStatusPanel";
 import { useWeeklySave, useWeeklyStatus } from "./useWeeklyProbe";
-import type { WeeklyProbeConfig } from "./weeklyPresentation";
+import type { WeeklyProbeConfig } from "@/wire/setup";
 
 /**
  * Whether the worker machines are measured once a week, and in which window. The hub is never measured this way, a

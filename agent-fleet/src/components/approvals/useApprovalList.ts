@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { sortApprovals, type PendingApproval } from "./approvalPresentation";
+import type { PendingApproval } from "@/wire/approval";
+import { sortApprovals } from "./approvalPresentation";
 import { getJson } from "../shared/apiClient";
 import { isRecord } from "../shared/guards.ts";
 import { useChainedPolling } from "../shared/usePolling";

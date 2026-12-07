@@ -1,7 +1,7 @@
 import { DownloadButton } from "../setup/setupApi";
 import { fetchModels } from "./configApi";
 import { ModelChips } from "./ModelChips";
-import { type FetchedModel,type FleetConfigData,type FleetConfigNode } from "./configTypes";
+import type { FetchedModel, FleetConfigData, FleetConfigNode } from "@/wire/config";
 
 /** Routing tab: the small model that picks the machine for each message. Its state lives in the Config panel, not here. */
 export function RoutingSettings({ draft, setDraft, fallback, triageModels, setTriageModels }: {

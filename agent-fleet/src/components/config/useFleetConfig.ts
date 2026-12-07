@@ -1,5 +1,6 @@
 import { useState } from "react";
-import type { FetchedModel, FleetConfigData, Tab } from "./configTypes";
+import type { FetchedModel, FleetConfigData } from "@/wire/config";
+import type { Tab } from "./configTypes";
 import { snapshot, type FleetMessage } from "./fleetConfigModel";
 import { useFleetEdits } from "./useFleetEdits";
 import { useFleetDraftLoad, useFleetFeedback, useFleetOpenEvent, useFleetStatuses } from "./useFleetLoaders";

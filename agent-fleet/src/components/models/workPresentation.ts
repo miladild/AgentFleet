@@ -1,18 +1,4 @@
-/** The work scorecards from the backend: steps each model worked and did on its own, and per-machine counts of rescues, infrastructure problems and skipped steps. */
-export type WorkScorecards = {
-  models?: Array<{
-    node: string | null;
-    model: string;
-    stepsWorked: number;
-    stepsDoneOnOwn: number;
-    rescuedByNode?: Record<string, number>;
-    parksByFailureSignature?: Record<string, number>;
-  }>;
-  infrastructureRoundsByNode?: Record<string, number>;
-  skippedButCountedDoneByNode?: Record<string, number>;
-  truncatedPlans?: number;
-};
-
+import type { WorkScorecards } from "@/wire/models";
 const count = (values: Record<string, number> | undefined) =>
   Object.values(values ?? {}).reduce((total, value) => total + Math.max(0, value), 0);
 

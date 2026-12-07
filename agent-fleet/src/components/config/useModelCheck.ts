@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { fetchModels } from "./configApi";
-import type { FetchedModel } from "./configTypes";
+import type { FetchedModel } from "@/wire/config";
 
 /** Asks a machine which models it has, for the "Check and list models" button. */
 export function useModelCheck(url: string) {

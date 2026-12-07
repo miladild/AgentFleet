@@ -1,11 +1,26 @@
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using static AgentFleet.ContextDatabase;
+using static AgentFleet.ContextEventStore;
 
 namespace AgentFleet;
 
 /// <summary>The recorded files of the context store: saving each version, listing them, and checking the recorded hashes against the disk.</summary>
-internal sealed partial class FleetContextStore
+internal sealed class ContextArtifactStore
 {
+    private readonly ContextDatabase _database;
+    private readonly ContextEventStore _events;
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (long Length, DateTime WrittenUtc, string Hash)> HashCache =
+        new(PathComparison.Comparer);
+
+    /// <summary>Creates the artifact store over the shared database.</summary>
+    public ContextArtifactStore(ContextDatabase database, ContextEventStore events)
+    {
+        _database = database;
+        _events = events;
+    }
+
     /// <summary>
     /// Saves a new version of a file as it is on disk now, with its hash and size, and writes the matching event.
     /// A file that is missing is recorded as absent, so a later check can report it.
@@ -29,15 +44,15 @@ internal sealed partial class FleetContextStore
     // The version number, its event and the artifact row are written together, so a version never exists without its event.
     private (int Version, long EventId) SaveArtifactVersion(ArtifactDraft draft)
     {
-        lock (_writeLock)
+        lock (_database.WriteLock)
         {
-            using SqliteConnection connection = OpenConnection();
+            using SqliteConnection connection = _database.OpenConnection();
             using SqliteTransaction transaction = connection.BeginTransaction();
-            EnsureContextRow(transaction, draft.ContextId);
+            ContextDatabase.EnsureContextRow(transaction, draft.ContextId);
             int version = NextArtifactVersion(transaction, draft.ContextId, draft.FullPath);
             long eventId = InsertArtifactEvent(connection, transaction, draft, version);
             InsertArtifactRow(transaction, draft, version, eventId);
-            TouchContext(transaction, draft.ContextId);
+            ContextDatabase.TouchContext(transaction, draft.ContextId);
             transaction.Commit();
             return (version, eventId);
         }
@@ -78,7 +93,7 @@ internal sealed partial class FleetContextStore
     }
 
     /// <summary>Lists the recorded versions of a chat's files, newest first, each checked against the disk as it is read.</summary>
-    public IReadOnlyList<FleetArtifact> ListArtifacts(string contextId, int limit = 100) => Read(connection => connection.Query("""
+    public IReadOnlyList<FleetArtifact> ListArtifacts(string contextId, int limit = 100) => _database.Read(connection => connection.Query("""
         SELECT id, context_id, task_id, producing_event_id, path, media_type, sha256, length, version, created_utc, metadata_json
         FROM artifacts WHERE context_id=@context ORDER BY created_utc DESC LIMIT @limit;
         """, ReadArtifact, ("@context", contextId), ("@limit", Math.Clamp(limit, 1, 500))));
@@ -108,9 +123,8 @@ internal sealed partial class FleetContextStore
     /// <summary>The newest recorded version of each file, checked against the disk. Older versions are history, not drift.</summary>
     public IReadOnlyList<FleetArtifact> LatestArtifacts(string contextId, int limit = 500)
     {
-        StringComparer paths = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         return [.. ListArtifacts(contextId, limit)
-            .GroupBy(artifact => artifact.Path, paths)
+            .GroupBy(artifact => artifact.Path, PathComparison.Comparer)
             .Select(group => group.OrderByDescending(artifact => artifact.Version).First())
             .OrderBy(artifact => artifact.Path, StringComparer.OrdinalIgnoreCase)];
     }
@@ -139,7 +153,7 @@ internal sealed partial class FleetContextStore
         IEnumerable<FleetArtifact> latest = LatestArtifacts(contextId);
 
         var diverged = new List<ArtifactVerification>();
-        IReadOnlyList<FleetContextEvent> known = EventsOfKinds(contextId, [FleetContextEventKind.ArtifactDiverged], 500);
+        IReadOnlyList<FleetContextEvent> known = _events.EventsOfKinds(contextId, [FleetContextEventKind.ArtifactDiverged], 500);
         foreach (FleetArtifact artifact in latest)
         {
             if (artifact.Exists && artifact.MatchesRecordedHash)
@@ -155,7 +169,7 @@ internal sealed partial class FleetContextStore
                 ContextText.String(e.Payload, "currentSha256") == currentHash);
             if (!alreadyNoted)
             {
-                AppendEvent(
+                _events.AppendEvent(
                     contextId,
                     FleetContextEventKind.ArtifactDiverged,
                     new
@@ -173,8 +187,6 @@ internal sealed partial class FleetContextStore
 
         return diverged;
     }
-
-    private static string Sha256(byte[] bytes) => Sha256Hex.Lower(bytes);
 
     // A file is "the same" when it exists and matches what was recorded. A file recorded as absent is the
     // same while it stays absent. A file that exists but cannot be read right now (another program holds it

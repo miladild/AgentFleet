@@ -1,4 +1,5 @@
-import { MODES, button, input, type SandboxForm, type SandboxPayload } from "./sandboxSettingsModel";
+import type { SandboxPayload } from "@/wire/sandbox";
+import { MODES, button, input, type SandboxForm } from "./sandboxSettingsModel";
 import type { SandboxMessage } from "./useSandboxData";
 
 /** What the sandbox tool does, and what is in use now. */

@@ -1,5 +1,5 @@
 import { ToolTry } from "./ToolTry";
-import type { CommandToolConfig, CommandToolStatus } from "./commandToolModel";
+import type { CommandToolConfig, CommandToolStatus } from "@/wire/tools";
 
 /** One of the user's tools in the list: its state, Try, Turn on or off, Edit and Remove, and the Try panel when open. */
 export function CommandToolCard({

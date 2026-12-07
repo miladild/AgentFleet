@@ -174,7 +174,7 @@ internal static partial class CheckDefects
 
     private static bool NamedBySomeStep(IReadOnlyList<PlanStep> steps, string root, string full) =>
         steps.Any(step => step.Files.Any(file => !string.IsNullOrWhiteSpace(file) &&
-            string.Equals(PlanReview.Resolve(root, file.Trim()), full, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)));
+            string.Equals(PlanReview.Resolve(root, file.Trim()), full, PathComparison.Comparison)));
 
     private static string Fingerprint(string text)
     {

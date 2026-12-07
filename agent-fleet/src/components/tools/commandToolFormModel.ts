@@ -1,4 +1,5 @@
-import { placeholders, type CommandToolConfig, type CommandToolForm } from "./commandToolModel";
+import type { CommandToolConfig } from "@/wire/tools";
+import { placeholders, type CommandToolForm } from "./commandToolModel";
 
 /** The first problem with a command tool's form, or null when it can be tested and saved. */
 export function validateCommandTool(form: CommandToolForm, tools: Record<string, CommandToolConfig>): string | null {

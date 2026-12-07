@@ -1,15 +1,10 @@
 import { demoPayload } from "./demo";
-import { backend, nodesOf, type RecordEvent } from "../liveRecord";
+import type { RecordEvent } from "@/wire/context";
+import { backend, nodesOf } from "../liveRecord";
 import { toLive } from "../liveEventText";
 import type { LiveEvent } from "@/wire/live";
+import type { Plan } from "@/wire/plan";
 import { backendRequest } from "../../backend";
-
-type Plan = {
-  contextId?: string | null;
-  workingDirectory?: string | null;
-  events?: { detail?: string }[] | null;
-  [key: string]: unknown;
-};
 
 /**
  * One small answer per tick for the live view: the plan, the new events of its durable record cut down to a line

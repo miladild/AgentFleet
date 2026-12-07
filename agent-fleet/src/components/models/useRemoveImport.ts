@@ -2,7 +2,8 @@
 
 import { BACKEND_UNREACHABLE } from "@/components/shared/messages";
 import { useState } from "react";
-import { pluralize, type BenchImport } from "./modelsPresentation";
+import type { BenchImport } from "@/wire/models";
+import { pluralize } from "./modelsPresentation";
 import { readJson, type Message } from "./modelsTabShared";
 import { sendJson } from "../shared/apiClient";
 

@@ -1,7 +1,7 @@
 import { ApprovalSettings } from "../approvals/ApprovalSettings";
 import { DEFAULT_APPROVAL_CONFIG } from "../approvals/approvalPresentation";
 import { ToolsSettings } from "../tools/ToolsSettings";
-import type { FleetConfigData } from "./configTypes";
+import type { FleetConfigData } from "@/wire/config";
 import type { FleetConfigState } from "./useFleetConfig";
 
 /** The chat approvals and the tools (built-in, MCP servers and custom commands). */

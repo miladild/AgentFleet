@@ -1,4 +1,5 @@
-using System.Text;
+using static AgentFleet.WorkerPathRules;
+using static AgentFleet.WorkerShellCommands;
 
 namespace AgentFleet;
 
@@ -6,10 +7,19 @@ namespace AgentFleet;
 /// Removing the files a test run left behind in the worker's copy of the project, many at a time: one remote command per batch
 /// instead of one SFTP round trip per file.
 /// </summary>
-internal sealed partial class WorkerWorkspaceSession
+/// <param name="setup">The machine and its workspace configuration.</param>
+/// <param name="connection">The connection the removal commands run over.</param>
+/// <param name="files">Path handling and, in tests, the in-memory file layer that answers in place of the connection.</param>
+/// <param name="state">Where the staged project lives on the worker.</param>
+/// <param name="frozenRefusal">Gives the refusal for a hub path that names or holds a frozen test file, or null when it may be removed.</param>
+/// <param name="audit">Records that a file tool ran.</param>
+internal sealed class WorkerLeftovers(WorkerSessionSetup setup, WorkerConnection connection, WorkerRemoteFiles files, WorkerStagedState state,
+    Func<string, string?> frozenRefusal, Action<string> audit)
 {
     /// <summary>How many paths one remote command carries, so its text stays far below any command length limit.</summary>
     internal const int LeftoverBatchSize = 100;
+
+    private string Platform => setup.Config.Platform;
 
     /// <summary>
     /// Removes files, then folders that are empty, in the worker's copy of the project. The paths are on the hub's side (full paths in the
@@ -18,21 +28,21 @@ internal sealed partial class WorkerWorkspaceSession
     /// relative paths quoted for the worker's shell and refuses, on the worker, anything that is a link or resolves outside the project
     /// folder. Returns the files that were removed, as the hub paths that were passed in.
     /// </summary>
-    public async Task<IReadOnlyList<string>> DeleteLeftoverBatchAsync(IReadOnlyList<string> files, IReadOnlyList<string> folders, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<string>> DeleteLeftoverBatchAsync(IReadOnlyList<string> leftoverFiles, IReadOnlyList<string> folders, CancellationToken cancellationToken)
     {
-        Dictionary<string, string> fileNames = LeftoverRelativeNames(files);
+        Dictionary<string, string> fileNames = LeftoverRelativeNames(leftoverFiles);
         Dictionary<string, string> folderNames = LeftoverRelativeNames(folders);
         if (fileNames.Count == 0 && folderNames.Count == 0)
         {
             return [];
         }
 
-        Audit("delete_file");
+        audit("delete_file");
         var removed = new List<string>();
         foreach (string[] batch in fileNames.Keys.Chunk(LeftoverBatchSize))
         {
-            string output = await RunRemoteScriptAsync(BuildLeftoverDeleteCommand(_config.Platform, RemoteRoot, batch, remove: LeftoverKind.File), cancellationToken);
-            foreach (string name in ParseRemoved(output, _config.Platform))
+            string output = await RunRemoteScriptAsync(BuildLeftoverDeleteCommand(Platform, state.RemoteRoot, batch, remove: LeftoverKind.File), cancellationToken);
+            foreach (string name in ParseRemoved(output, Platform))
             {
                 if (fileNames.TryGetValue(name, out string? hubPath))
                 {
@@ -43,7 +53,7 @@ internal sealed partial class WorkerWorkspaceSession
 
         foreach (string[] batch in folderNames.Keys.Chunk(LeftoverBatchSize))
         {
-            await RunRemoteScriptAsync(BuildLeftoverDeleteCommand(_config.Platform, RemoteRoot, batch, remove: LeftoverKind.EmptyFolder), cancellationToken);
+            await RunRemoteScriptAsync(BuildLeftoverDeleteCommand(Platform, state.RemoteRoot, batch, remove: LeftoverKind.EmptyFolder), cancellationToken);
         }
 
         return removed;
@@ -56,8 +66,8 @@ internal sealed partial class WorkerWorkspaceSession
         foreach (string path in paths)
         {
             // A backslash is a separator only on a Windows hub; elsewhere it is part of a name, which the caller has already refused.
-            string relative = OperatingSystem.IsWindows() ? LocalRelativePath(path).Replace('\\', '/') : LocalRelativePath(path);
-            if (relative.Length == 0 || !IsSafeRelative(relative) || FrozenRefusal(covering: true, path) is not null)
+            string relative = OperatingSystem.IsWindows() ? files.LocalRelativePath(path).Replace('\\', '/') : files.LocalRelativePath(path);
+            if (relative.Length == 0 || !IsSafeRelative(relative) || frozenRefusal(path) is not null)
             {
                 continue;
             }
@@ -71,15 +81,12 @@ internal sealed partial class WorkerWorkspaceSession
     // The text a remote command printed; a test's file layer answers in place of the SSH connection.
     private async Task<string> RunRemoteScriptAsync(string commandText, CancellationToken cancellationToken)
     {
-        if (_fileAccess is not null)
+        if (files.InMemoryLayer is not null)
         {
-            return await _fileAccess.RunRemoteAsync(commandText, cancellationToken);
+            return await files.InMemoryLayer.RunRemoteAsync(commandText, cancellationToken);
         }
 
-        using var command = _ssh!.CreateCommand(commandText);
-        command.CommandTimeout = _commandTimeout;
-        await ExecuteWithPartialOutputAsync(command, cancellationToken);
-        return command.Result;
+        return await connection.RunForResultAsync(commandText, cancellationToken);
     }
 
     /// <summary>What a leftover-removal command takes away.</summary>

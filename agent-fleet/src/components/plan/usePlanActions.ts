@@ -4,7 +4,7 @@ import { BACKEND_UNREACHABLE } from "@/components/shared/messages";
 import { useState } from "react";
 import { sendJson } from "../shared/apiClient";
 import { refusalMessage } from "./planActionError";
-import type { Plan } from "./planModel";
+import type { Plan } from "@/wire/plan";
 
 /** The approve, stop and reject requests for one plan, with the busy flag and the error of the last one. */
 export function usePlanActions(planId: string, refresh: () => Promise<unknown>) {

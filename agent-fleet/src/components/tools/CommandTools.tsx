@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { CommandToolCard } from "./CommandToolCard";
 import { CommandToolForm } from "./CommandToolForm";
-import { type CommandToolConfig, type CommandToolStatus } from "./commandToolModel";
+import type { CommandToolConfig, CommandToolStatus } from "@/wire/tools";
 import { useCommandToolForm } from "./useCommandToolForm";
 
 /**

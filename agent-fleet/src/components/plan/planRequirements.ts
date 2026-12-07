@@ -1,5 +1,4 @@
-/** A requirement the plan's tests must cover, with the names of the tests that cover it. */
-export type PlanRequirement = { id: string; text: string; coveredBy: string[] };
+import type { PlanRequirement } from "@/wire/plan";
 
 type RequirementRow = { id: string; text: string; coverage: string };
 

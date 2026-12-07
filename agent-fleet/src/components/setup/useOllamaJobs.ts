@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getJson } from "../shared/apiClient";
 import { usePolling } from "../shared/usePolling";
 import { announceFleetChanged } from "./setupEvents";
-import { anyJobActive, type OllamaUpdateJob } from "./ollamaUpdatePresentation";
+import type { OllamaUpdateJob } from "@/wire/setup";
+import { anyJobActive } from "./ollamaUpdatePresentation";
 import { readJobs } from "./ollamaVersionsReader";
 
 /**

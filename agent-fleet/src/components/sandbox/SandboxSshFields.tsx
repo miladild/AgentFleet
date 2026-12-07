@@ -1,5 +1,6 @@
 import { CopyCommand } from "../setup/setupApi";
-import { button, input, type SandboxForm, type SandboxPayload } from "./sandboxSettingsModel";
+import type { SandboxPayload } from "@/wire/sandbox";
+import { button, input, type SandboxForm } from "./sandboxSettingsModel";
 
 /** The SSH part of the Sandbox tab: the machine and account, the fleet's key, and how the key gets onto the machine. */
 export function SandboxSshFields({

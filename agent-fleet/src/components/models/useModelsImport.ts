@@ -2,7 +2,8 @@
 
 import { BACKEND_UNREACHABLE } from "@/components/shared/messages";
 import { useState, type FormEvent } from "react";
-import { importBody, importSummary, modelFor, nodeNamesFromResults, type BenchImportResult } from "./modelsPresentation";
+import type { BenchImportResult } from "@/wire/models";
+import { importBody, importSummary, modelFor, nodeNamesFromResults } from "./modelsPresentation";
 import { readJson, type Message } from "./modelsTabShared";
 import { sendJson } from "../shared/apiClient";
 

@@ -1,4 +1,4 @@
-import type { McpTestResult as TestResult } from "./toolsForm";
+import type { McpTestResult as TestResult } from "@/wire/tools";
 
 /** What the test of a server reported: the tools it offers, or why it did not start. */
 export function McpTestResult({ test }: { test: TestResult }) {

@@ -20,7 +20,7 @@ internal static partial class FleetPlanContext
     /// </summary>
     public static HashSet<string> SnapshotFiles(string? workingDirectory, int limit = 5000)
     {
-        var files = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        var files = new HashSet<string>(PathComparison.Comparer);
         if (string.IsNullOrWhiteSpace(workingDirectory) || !Directory.Exists(workingDirectory))
         {
             return files;

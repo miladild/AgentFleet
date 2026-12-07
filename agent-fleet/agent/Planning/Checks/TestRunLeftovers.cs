@@ -17,12 +17,12 @@ internal static class TestRunLeftovers
     /// <summary>More files than this in one run is a bigger change than a test's output, so nothing is removed.</summary>
     internal const int MaxRemovedFiles = 500;
 
-    private static readonly StringComparison Comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+    private static readonly StringComparison Comparison = PathComparison.Comparison;
 
     /// <summary>The data-file extensions a file with a generated id in its name may have to count as scratch (never a source extension).</summary>
     private static readonly HashSet<string> DataExtensions = new([".json", ".tmp", ".log", ".txt", ".db", ".sqlite", ".lock", ".csv"], StringComparer.OrdinalIgnoreCase);
 
-    private static readonly StringComparer Comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+    private static readonly StringComparer Comparer = PathComparison.Comparer;
 
     /// <summary>
     /// The files to remove: those in the listing after the run and not the listing before it, less the dependency and version-control

@@ -1,4 +1,5 @@
-import { formatDate, PREVIEW_LIMIT, type CleanupResult } from "./historyModel";
+import type { CleanupResult } from "@/wire/context";
+import { formatDate, PREVIEW_LIMIT } from "./historyModel";
 
 /** The chats a cleanup would delete now (the first few), and the old chats kept because a plan still uses them. */
 export function CleanupPreview({ preview }: { preview: CleanupResult }) {

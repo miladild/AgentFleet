@@ -1,5 +1,5 @@
 import { CheckRow } from "./SetupCheckRow";
-import type { SetupReport } from "./setupApi";
+import type { SetupReport } from "@/wire/setup";
 import { AREAS } from "./setupModel";
 
 /** The summary line of the checklist and the button that runs the checks again. */

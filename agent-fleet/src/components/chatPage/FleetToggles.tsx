@@ -1,8 +1,6 @@
+import type { FleetMode } from "@/wire/live";
 import { useEffect, useState } from "react";
 import { getResponse, sendJson } from "../shared/apiClient";
-
-/** The hub routing modes: "conservative" (day) keeps ordinary chat off the hub, "aggressive" (night) routes it there too. */
-export type FleetMode = "conservative" | "aggressive";
 
 /** Button that flips the fleet between the two modes. It reads the mode from the backend and writes the change back, so it shows what the fleet is doing. */
 export function FleetModeToggle() {

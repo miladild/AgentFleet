@@ -1,5 +1,6 @@
 import type { MouseEvent } from "react";
-import { planLinkLabel, relativeTime, type PlanLink, type SessionSummary } from "./sessionModel";
+import type { SessionSummary } from "@/wire/session";
+import { planLinkLabel, relativeTime, type PlanLink } from "./sessionModel";
 
 function SessionLiveLink({ plan }: { plan: PlanLink }) {
   return (

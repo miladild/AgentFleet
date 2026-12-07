@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { FitProbe } from "../models/FitProbe";
-import type { FeedbackCount, FleetConfigNode, NodeStatus } from "./configTypes";
+import type { FeedbackCount, FleetConfigNode } from "@/wire/config";
+import type { NodeStatus } from "@/wire/live";
 import { EditToggle, FallbackToggle, FeedbackBadge, MachineNameFields, MachineStatusDot, RemoveMachineButton } from "./MachineCardControls";
 import { MachineSettings } from "./MachineSettings";
 import { MachineStatusNote } from "./MachineStatusNote";

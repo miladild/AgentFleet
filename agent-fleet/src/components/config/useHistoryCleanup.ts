@@ -1,7 +1,8 @@
 import { BACKEND_UNREACHABLE } from "@/components/shared/messages";
 import { useState } from "react";
 import { sendJson } from "../shared/apiClient";
-import { cleanupDoneMessage, type CleanupResult } from "./historyModel";
+import type { CleanupResult } from "@/wire/context";
+import { cleanupDoneMessage } from "./historyModel";
 
 type CleanupOptions = {
   days: number;

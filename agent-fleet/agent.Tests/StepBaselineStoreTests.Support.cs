@@ -31,7 +31,7 @@ public sealed partial class StepBaselineStoreTests : IDisposable
 
     public void Dispose() => _base.Dispose();
 
-    private static StringComparer PathComparer => OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+    private static StringComparer PathComparer => PathComparison.Comparer;
 
     private string Full(string relative) => Path.GetFullPath(Path.Combine(_project, relative));
 

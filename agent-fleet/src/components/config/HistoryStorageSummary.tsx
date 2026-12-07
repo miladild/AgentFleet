@@ -1,4 +1,5 @@
-import { formatBytes, formatDate, type HistoryStorage } from "./historyModel";
+import type { HistoryStorage } from "@/wire/context";
+import { formatBytes, formatDate } from "./historyModel";
 
 export function HistoryStorageSummary({ storage }: { storage: HistoryStorage }) {
   return (

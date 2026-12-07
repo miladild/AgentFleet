@@ -1,7 +1,8 @@
 import { Machines } from "./LiveMachines";
 import { Inspector } from "./LiveInspector";
 import type { useMachineColors } from "./liveHelpers";
-import type { LiveNode, LivePlan, LogLine, StepActivity } from "./useLiveFeed";
+import type { LiveNode } from "@/wire/live";
+import type { LivePlan, LogLine, StepActivity } from "./useLiveFeed";
 import type { Why } from "./why";
 
 type Step = LivePlan["steps"][number];

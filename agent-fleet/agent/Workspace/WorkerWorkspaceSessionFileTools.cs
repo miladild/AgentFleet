@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Renci.SshNet.Common;
+using static AgentFleet.WorkerPathRules;
 
 namespace AgentFleet;
 
@@ -13,13 +14,13 @@ internal sealed partial class WorkerWorkspaceSession
     /// </summary>
     public async Task<string> ReadFileAsync(string path, int? startLine, int? endLine, CancellationToken cancellationToken)
     {
-        string remote = ResolveRemotePath(path);
+        string remote = _files.ResolveRemotePath(path);
         Audit("read_file");
         await _gate.WaitAsync(cancellationToken);
         try
         {
-            if (!RemoteFileExists(remote)) return $"Error: file not found in worker workspace: {path}";
-            string content = await ReadRemoteFileAsync(remote, cancellationToken);
+            if (!_files.RemoteFileExists(remote)) return $"Error: file not found in worker workspace: {path}";
+            string content = await _files.ReadRemoteFileAsync(remote, cancellationToken);
             if (startLine is null && endLine is null) return Truncate(content);
             if (!FileToolText.TrySliceLines(content, startLine, endLine, out string shown)) return shown;
             return Truncate(shown);
@@ -33,14 +34,14 @@ internal sealed partial class WorkerWorkspaceSession
     public async Task<string> WriteFileAsync(string path, string content, CancellationToken cancellationToken)
     {
         if (FrozenRefusal(covering: false, path) is { } frozenRefusal) return frozenRefusal;
-        string remote = ResolveRemotePath(path); Audit("write_file");
+        string remote = _files.ResolveRemotePath(path); Audit("write_file");
         await _gate.WaitAsync(cancellationToken);
         try
         {
-            if (RemoteFileExists(remote) && await ReadRemoteFileAsync(remote, cancellationToken) == content)
+            if (_files.RemoteFileExists(remote) && await _files.ReadRemoteFileAsync(remote, cancellationToken) == content)
                 return $"Unchanged: {path} already has exactly this content; nothing was written. Run the tests with run_command to see what actually fails.";
 
-            await WriteRemoteFileAsync(remote, content, cancellationToken);
+            await _files.WriteRemoteFileAsync(remote, content, cancellationToken);
             return $"Wrote {content.Length} characters to {path} in worker workspace {Machine}.";
         }
         finally { _gate.Release(); }
@@ -54,7 +55,7 @@ internal sealed partial class WorkerWorkspaceSession
         if (FrozenRefusal(covering: false, path) is { } frozenRefusal) return frozenRefusal;
         if (string.IsNullOrEmpty(oldText)) return "Error: oldText must not be empty.";
         // The whole file is read: the read tool's text is cut at 50,000 characters, and an edit written back from that cut text would drop the rest.
-        string target = ResolveRemotePath(path);
+        string target = _files.ResolveRemotePath(path);
         Audit("read_file");
         string? current = await ReadWholeFileAsync(target, cancellationToken);
         if (current is null)
@@ -86,7 +87,7 @@ internal sealed partial class WorkerWorkspaceSession
         await _gate.WaitAsync(cancellationToken);
         try
         {
-            return RemoteFileExists(target) ? await ReadRemoteFileAsync(target, cancellationToken) : null;
+            return _files.RemoteFileExists(target) ? await _files.ReadRemoteFileAsync(target, cancellationToken) : null;
         }
         finally { _gate.Release(); }
     }
@@ -96,7 +97,7 @@ internal sealed partial class WorkerWorkspaceSession
         await _gate.WaitAsync(cancellationToken);
         try
         {
-            await WriteRemoteFileAsync(target, updated, cancellationToken);
+            await _files.WriteRemoteFileAsync(target, updated, cancellationToken);
         }
         finally { _gate.Release(); }
     }
@@ -125,11 +126,11 @@ internal sealed partial class WorkerWorkspaceSession
     /// </summary>
     public string ListDirectory(string path)
     {
-        string remote = ResolveRemotePath(path); Audit("list_directory");
-        lock (_sftp!)
+        string remote = _files.ResolveRemotePath(path); Audit("list_directory");
+        lock (_connection.Sftp!)
         {
-            if (!_sftp!.Exists(remote) || !_sftp.GetAttributes(remote).IsDirectory) return $"Error: directory not found in worker workspace: {path}";
-            string[] names = [.. _sftp.ListDirectory(remote).Where(file => file.Name is not ("." or ".."))
+            if (!_connection.Sftp!.Exists(remote) || !_connection.Sftp.GetAttributes(remote).IsDirectory) return $"Error: directory not found in worker workspace: {path}";
+            string[] names = [.. _connection.Sftp.ListDirectory(remote).Where(file => file.Name is not ("." or ".."))
                 .OrderBy(file => file.Name, StringComparer.OrdinalIgnoreCase)
                 .Select(file => file.Name + (file.IsDirectory ? "/" : string.Empty))];
             return names.Length == 0 ? "(empty directory)" : string.Join('\n', names);
@@ -142,14 +143,14 @@ internal sealed partial class WorkerWorkspaceSession
     public string FindFiles(string pattern, string? path)
     {
         if (string.IsNullOrWhiteSpace(pattern)) return "Error: pattern must not be empty.";
-        string remoteRoot = ResolveRemotePath(path); Audit("find_files");
+        string remoteRoot = _files.ResolveRemotePath(path); Audit("find_files");
         Regex matcher = GlobRegex(pattern);
         bool fullPath = pattern.Contains('/') || pattern.Contains('\\');
         string[] matches;
-        lock (_sftp!)
+        lock (_connection.Sftp!)
         {
-            if (!_sftp!.Exists(remoteRoot) || !_sftp.GetAttributes(remoteRoot).IsDirectory) return $"Error: directory not found in worker workspace: {path}";
-            matches = [.. EnumerateRemoteFiles(remoteRoot).Select(file => RelativeRemote(remoteRoot, file))
+            if (!_connection.Sftp!.Exists(remoteRoot) || !_connection.Sftp.GetAttributes(remoteRoot).IsDirectory) return $"Error: directory not found in worker workspace: {path}";
+            matches = [.. _files.EnumerateRemoteFiles(remoteRoot).Select(file => RelativeRemote(remoteRoot, file))
                 .Where(relative => matcher.IsMatch(fullPath ? relative : BaseName(relative))).Take(FileToolText.MaxFoundPaths + 1)];
         }
         return matches.Length == 0 ? $"No files matching \"{pattern}\" in worker workspace {Machine}." : string.Join('\n', matches.Take(FileToolText.MaxFoundPaths)) + (matches.Length > FileToolText.MaxFoundPaths ? "\n[showing first 300]" : string.Empty);
@@ -163,22 +164,22 @@ internal sealed partial class WorkerWorkspaceSession
         Regex expression;
         try { expression = new Regex(pattern, (ignoreCase == true ? RegexOptions.IgnoreCase : RegexOptions.None) | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(2)); }
         catch (ArgumentException exception) { return $"Error: invalid regular expression: {exception.Message}"; }
-        string remoteRoot = ResolveRemotePath(path); Audit("search_files");
+        string remoteRoot = _files.ResolveRemotePath(path); Audit("search_files");
         Regex? nameFilter = string.IsNullOrWhiteSpace(fileGlob) ? null : GlobRegex(fileGlob);
         var result = new List<string>();
-        lock (_sftp!)
+        lock (_connection.Sftp!)
         {
-            string[] files = _sftp!.Exists(remoteRoot) && !_sftp.GetAttributes(remoteRoot).IsDirectory
+            string[] files = _connection.Sftp!.Exists(remoteRoot) && !_connection.Sftp.GetAttributes(remoteRoot).IsDirectory
                 ? [remoteRoot]
-                : [.. EnumerateRemoteFiles(remoteRoot)];
+                : [.. _files.EnumerateRemoteFiles(remoteRoot)];
             foreach (string file in files)
             {
                 if (nameFilter is not null && !nameFilter.IsMatch(BaseName(file))) continue;
                 try
                 {
-                    var attributes = _sftp.GetAttributes(file);
+                    var attributes = _connection.Sftp.GetAttributes(file);
                     if (attributes.Size > FileToolText.MaxSearchFileBytes) continue;
-                    using var stream = _sftp.OpenRead(file);
+                    using var stream = _connection.Sftp.OpenRead(file);
                     using var reader = new StreamReader(stream, detectEncodingFromByteOrderMarks: true);
                     int lineNumber = 0;
                     while (reader.ReadLine() is { } line)
@@ -204,14 +205,14 @@ internal sealed partial class WorkerWorkspaceSession
     public string MoveFile(string source, string destination, bool? overwrite)
     {
         if (FrozenRefusal(covering: true, source, destination) is { } frozenRefusal) return frozenRefusal;
-        string from = ResolveRemotePath(source), to = ResolveRemotePath(destination); Audit("move_file");
-        lock (_sftp!)
+        string from = _files.ResolveRemotePath(source), to = _files.ResolveRemotePath(destination); Audit("move_file");
+        lock (_connection.Sftp!)
         {
-            if (!_sftp!.Exists(from)) return $"Error: not found in worker workspace: {source}";
-            if (_sftp.Exists(to) && overwrite != true) return $"Error: destination already exists: {destination}";
-            CreateDirectoryTree(Parent(to));
-            if (_sftp.Exists(to) && overwrite == true) DeleteTree(to);
-            _sftp.RenameFile(from, to);
+            if (!_connection.Sftp!.Exists(from)) return $"Error: not found in worker workspace: {source}";
+            if (_connection.Sftp.Exists(to) && overwrite != true) return $"Error: destination already exists: {destination}";
+            _files.CreateDirectoryTree(Parent(to));
+            if (_connection.Sftp.Exists(to) && overwrite == true) _files.DeleteTree(to);
+            _connection.Sftp.RenameFile(from, to);
             return $"Moved {source} to {destination} on worker {Machine}.";
         }
     }
@@ -222,16 +223,16 @@ internal sealed partial class WorkerWorkspaceSession
     public string DeleteFile(string path)
     {
         if (FrozenRefusal(covering: true, path) is { } frozenRefusal) return frozenRefusal;
-        string remote = ResolveRemotePath(path); Audit("delete_file");
-        lock (_sftp!)
+        string remote = _files.ResolveRemotePath(path); Audit("delete_file");
+        lock (_connection.Sftp!)
         {
-            if (!_sftp!.Exists(remote)) return $"Error: not found in worker workspace: {path}";
-            if (_sftp.GetAttributes(remote).IsDirectory)
+            if (!_connection.Sftp!.Exists(remote)) return $"Error: not found in worker workspace: {path}";
+            if (_connection.Sftp.GetAttributes(remote).IsDirectory)
             {
-                if (_sftp.ListDirectory(remote).Any(file => file.Name is not ("." or ".."))) return "Error: delete_file removes only empty folders.";
-                _sftp.DeleteDirectory(remote);
+                if (_connection.Sftp.ListDirectory(remote).Any(file => file.Name is not ("." or ".."))) return "Error: delete_file removes only empty folders.";
+                _connection.Sftp.DeleteDirectory(remote);
             }
-            else _sftp.DeleteFile(remote);
+            else _connection.Sftp.DeleteFile(remote);
             return $"Deleted {path} on worker {Machine}.";
         }
     }
@@ -241,11 +242,11 @@ internal sealed partial class WorkerWorkspaceSession
     /// </summary>
     public string ProjectOverview(string path, int? depth)
     {
-        string root = ResolveRemotePath(path); Audit("project_overview");
+        string root = _files.ResolveRemotePath(path); Audit("project_overview");
         int maxDepth = Math.Clamp(depth ?? 3, 1, 6);
-        lock (_sftp!)
+        lock (_connection.Sftp!)
         {
-            if (!_sftp!.Exists(root) || !_sftp.GetAttributes(root).IsDirectory) return $"Error: project folder not found in worker workspace: {path}";
+            if (!_connection.Sftp!.Exists(root) || !_connection.Sftp.GetAttributes(root).IsDirectory) return $"Error: project folder not found in worker workspace: {path}";
             var lines = new List<string> { $"Worker {Machine}: {root}" };
             AddTree(root, 0, maxDepth, "");
             return string.Join('\n', lines.Take(350));
@@ -253,7 +254,7 @@ internal sealed partial class WorkerWorkspaceSession
             void AddTree(string directory, int level, int limit, string indent)
             {
                 if (lines.Count >= 350 || level >= limit) return;
-                foreach (var entry in _sftp.ListDirectory(directory).Where(item => item.Name is not ("." or ".."))
+                foreach (var entry in _connection.Sftp.ListDirectory(directory).Where(item => item.Name is not ("." or ".."))
                              .OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase))
                 {
                     if (entry.IsDirectory && SkippedDirectories.Contains(entry.Name)) continue;
@@ -263,5 +264,23 @@ internal sealed partial class WorkerWorkspaceSession
                 }
             }
         }
+    }
+
+    private static string Truncate(string value) => TextClip.Cut(value, FileToolText.MaxReadCharacters, "\n[truncated at 50000 characters]");
+
+    private static string NormalizeLines(string value) => value.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+
+    private static int CountOccurrences(string text, string value)
+    {
+        int count = 0, index = 0;
+        while ((index = text.IndexOf(value, index, StringComparison.Ordinal)) >= 0) { count++; index += value.Length; }
+        return count;
+    }
+
+    private static Regex GlobRegex(string pattern)
+    {
+        string expression = "^" + Regex.Escape(pattern.Replace('\\', '/'))
+            .Replace("\\*\\*", ".*").Replace("\\*", "[^/]*").Replace("\\?", ".") + "$";
+        return new Regex(expression, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(2));
     }
 }

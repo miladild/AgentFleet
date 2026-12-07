@@ -1,11 +1,11 @@
 "use client";
 
+import type { ApprovalConfig } from "@/wire/approval";
 import { BACKEND_UNREACHABLE } from "@/components/shared/messages";
 import { useState } from "react";
 import { sendJson } from "../shared/apiClient";
-import { APPROVAL_LEVEL_TEXT, type ApprovalLevel } from "./approvalPresentation";
-
-type ApprovalConfig = { mode: ApprovalLevel; enabled: boolean; timeoutSeconds: number };
+import type { ApprovalLevel } from "@/wire/approval";
+import { APPROVAL_LEVEL_TEXT } from "./approvalPresentation";
 
 const WAIT_CHOICES: [number, string][] = [
   [60, "1 minute"],

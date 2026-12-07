@@ -1,21 +1,31 @@
 using System.Text;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using static AgentFleet.ContextDatabase;
+using static AgentFleet.ContextEventStore;
 
 namespace AgentFleet;
 
 /// <summary>The messages of the context store: saving a chat's transcript and journaling its messages, and clearing a chat's messages from the sessions list.</summary>
-internal sealed partial class FleetContextStore
+internal sealed class ContextMessageStore
 {
+    private readonly ContextDatabase _database;
+
+    /// <summary>Creates the message store over the shared database.</summary>
+    public ContextMessageStore(ContextDatabase database)
+    {
+        _database = database;
+    }
+
     /// <summary>Saves a chat's full message list as its transcript and journals each new or changed message. Returns the chat's session summary.</summary>
     public SessionSummary UpsertMessages(string contextId, string? title, JsonElement messages, string surface = "unknown")
     {
         ValidateContextId(contextId);
         RequireMessageArray(messages);
 
-        lock (_writeLock)
+        lock (_database.WriteLock)
         {
-            using SqliteConnection connection = OpenConnection();
+            using SqliteConnection connection = _database.OpenConnection();
             using SqliteTransaction transaction = connection.BeginTransaction();
             DateTimeOffset now = DateTimeOffset.UtcNow;
             (string resolvedTitle, DateTimeOffset createdAt) = ReadContextHeader(connection, transaction, contextId, title, now);
@@ -36,14 +46,14 @@ internal sealed partial class FleetContextStore
         ValidateContextId(contextId);
         RequireMessageArray(messages);
 
-        lock (_writeLock)
+        lock (_database.WriteLock)
         {
-            using SqliteConnection connection = OpenConnection();
+            using SqliteConnection connection = _database.OpenConnection();
             using SqliteTransaction transaction = connection.BeginTransaction();
             DateTimeOffset now = DateTimeOffset.UtcNow;
-            EnsureContextRow(transaction, contextId);
+            ContextDatabase.EnsureContextRow(transaction, contextId);
             SyncMessages(new JournalBatch(connection, transaction, contextId, surface, now), messages);
-            TouchContext(transaction, contextId);
+            ContextDatabase.TouchContext(transaction, contextId);
             transaction.Commit();
         }
     }
@@ -56,7 +66,7 @@ internal sealed partial class FleetContextStore
             return false;
         }
 
-        return Write(connection => connection.Execute(
+        return _database.Write(connection => connection.Execute(
             "UPDATE contexts SET messages_json='[]', message_count=0, updated_utc=@now WHERE id=@id;",
             ("@id", contextId),
             ("@now", Format(DateTimeOffset.UtcNow))) > 0);
@@ -78,7 +88,7 @@ internal sealed partial class FleetContextStore
         string? title,
         DateTimeOffset now)
     {
-        string resolvedTitle = CleanTitle(title);
+        string resolvedTitle = ContextCatalog.CleanTitle(title);
         using SqliteCommand read = connection.CreateCommand();
         read.Transaction = transaction;
         read.CommandText = "SELECT created_utc, title FROM contexts WHERE id=@id;";
@@ -129,7 +139,7 @@ internal sealed partial class FleetContextStore
     private static void SyncMessage(JournalBatch batch, JsonElement message, int index)
     {
         string raw = message.GetRawText();
-        string hash = Sha256(Encoding.UTF8.GetBytes(raw));
+        string hash = Sha256Hex.Lower(Encoding.UTF8.GetBytes(raw));
         string role = MessageRole(message);
         string externalId = MessageExternalId(message, role, index, hash);
 

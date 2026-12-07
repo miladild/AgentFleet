@@ -1,6 +1,6 @@
 import { BACKEND_UNREACHABLE } from "@/components/shared/messages";
 import { useCallback, useState } from "react";
-import type { Plan } from "./planModel";
+import type { Plan } from "@/wire/plan";
 import { LIVE_STATUSES } from "./planPresentation";
 import { getResponse } from "../shared/apiClient";
 import { useChainedPolling } from "../shared/usePolling";

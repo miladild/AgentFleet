@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { openConfig, type SetupReport } from "./setupApi";
+import type { SetupReport } from "@/wire/setup";
+import { openConfig } from "./setupApi";
 import { getJson } from "../shared/apiClient";
 import { usePolling } from "../shared/usePolling";
 

@@ -28,3 +28,18 @@ export type LiveNode = {
   vision?: boolean;
   workspace?: boolean;
 };
+
+/** A machine's up/down status: the fields of a fleet machine that the machine card reads (see the wire module). */
+export type NodeStatus = Pick<LiveNode, "name" | "ready" | "reachable" | "listsModels" | "answers" | "reason">;
+
+/** The hub routing modes: "conservative" (day) keeps ordinary chat off the hub, "aggressive" (night) routes it there too. */
+export type FleetMode = "conservative" | "aggressive";
+
+export type FleetStatus = {
+  mode: FleetMode;
+  planMode: boolean;
+  nodes: Pick<LiveNode, "name" | "model" | "ready" | "reachable" | "listsModels" | "answers" | "reason">[];
+  recentActivity: { timestampUtc: string; node: string; reason: string }[];
+};
+
+export type LogTail = { file: string | null; lines: string[] };

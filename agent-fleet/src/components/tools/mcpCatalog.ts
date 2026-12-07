@@ -1,14 +1,4 @@
-/** One MCP server as the hub stores it: a transport type (stdio or http), its command or URL, optional environment and headers, and whether it is switched on. */
-export type McpServerConfig = {
-  type: string;
-  command?: string | null;
-  args?: string[] | null;
-  env?: Record<string, string> | null;
-  url?: string | null;
-  headers?: Record<string, string> | null;
-  enabled: boolean;
-};
-
+import type { McpServerConfig } from "@/wire/tools";
 /** One ready-made server in the pick-from-a-list tab: its title and purpose, what it needs on the hub, and the server saved when it is picked. */
 export type CatalogEntry = {
   id: string;

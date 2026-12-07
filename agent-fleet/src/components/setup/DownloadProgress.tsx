@@ -1,6 +1,6 @@
 import { formatGb, pullPercent } from "./modelPullModel";
 import { cancelPull } from "./modelPullStore";
-import type { ModelPull } from "./setupTypes";
+import type { ModelPull } from "@/wire/setup";
 
 /** A running download: its size progress, a cancel link and a bar. */
 export function DownloadProgress({ pull, compact }: { pull: ModelPull; compact: boolean }) {

@@ -1,4 +1,5 @@
-import { backend, type ContextSummary, type RecordEvent } from "../liveRecord";
+import type { ContextSummary, RecordEvent } from "@/wire/context";
+import { backend } from "../liveRecord";
 import { isActive, planningTurn, TURN_KINDS } from "../liveEventText";
 import type { PlanSummary } from "@/wire/plan";
 import type { LiveCurrent } from "@/wire/plan";

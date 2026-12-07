@@ -1,0 +1,181 @@
+using static AgentFleet.WorkerPathRules;
+
+namespace AgentFleet;
+
+/// <summary>
+/// Brings the worker's changes back to the hub and refreshes the worker from the hub. The caller holds the session's gate.
+/// </summary>
+internal sealed class WorkerHubSync(WorkerSessionSetup setup, WorkerConnection connection, WorkerRemoteFiles files, WorkerStagedState state,
+    ILogger logger, WorkerPlanScope? scope, Action<IReadOnlyDictionary<string, string>>? onSynced)
+{
+    private readonly IReadOnlyList<PlanFrozenTestFile> _frozenFiles = scope?.FrozenFiles ?? [];
+    private readonly DateTimeOffset? _planStartedUtc = scope?.PlanStartedUtc;
+
+    private string Machine => setup.Machine;
+
+    private string Platform => setup.Config.Platform;
+
+    /// <summary>
+    /// The remote files a sync compares with the hub. A frozen test file is never one of them, under any spelling the platform
+    /// reads as the same name, so the hub copy stays the accepted one.
+    /// </summary>
+    internal static IReadOnlyList<string> FilesToCompareOnSync(IEnumerable<string> relatives, IReadOnlyList<PlanFrozenTestFile> frozen, string platform) =>
+        [.. relatives.Where(relative => AllowedRelative(relative) && !IsFrozenFile(relative, frozen, platform))];
+
+    /// <summary>The staged files a sync may propagate as deleted: gone from the worker, named by the step, and not a frozen test file.</summary>
+    internal static IReadOnlyList<string> DeletionCandidates(IEnumerable<string> staged, IReadOnlySet<string> remaining,
+        IReadOnlyList<PlanFrozenTestFile> frozen, string platform, Func<string, bool> namedByStep) =>
+        [.. staged.Where(path => !remaining.Contains(path) && !IsFrozenFile(path, frozen, platform) && namedByStep(path))];
+
+    /// <summary>Copies the worker's changes back to the hub; when any file conflicts with a hub-side edit, nothing from the sync is applied.</summary>
+    public async Task SyncToHubAsync(CancellationToken cancellationToken)
+    {
+        if (!connection.Sftp!.Exists(state.RemoteRoot))
+            throw new IOException($"Worker workspace on {Machine} disappeared; no files were synced to the hub.");
+
+        var remoteFiles = files.EnumerateRemoteFiles(state.RemoteRoot).ToArray();
+        var remaining = new HashSet<string>(remoteFiles.Select(file => RelativeRemote(state.RemoteRoot, file)), StringComparer.OrdinalIgnoreCase);
+        var pendingWrites = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+        var remoteHashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var pendingDeletes = new List<string>();
+        var conflicts = new List<string>();
+        CompareWorkerFilesWithHub(remoteFiles, pendingWrites, remoteHashes, conflicts, cancellationToken);
+        CollectWorkerDeletions(remaining, pendingDeletes, conflicts);
+
+        if (conflicts.Count > 0)
+        {
+            throw new IOException($"Worker sync on {Machine} found hub-side edits made during this attempt in: {string.Join(", ", conflicts.Take(10))}. Nothing from this sync was applied; review the conflicting files before retrying.");
+        }
+
+        await ApplySyncToHubAsync(pendingWrites, pendingDeletes, cancellationToken);
+        RecordSyncedState(remaining, remoteHashes);
+        logger.LogInformation("Synced worker {Machine} workspace back to the plan project ({FileCount} files).", Machine, remaining.Count);
+    }
+
+    // Decides, for each worker file, whether it is a hub write or a conflict. Nothing is written here.
+    private void CompareWorkerFilesWithHub(string[] remoteFiles, Dictionary<string, byte[]> pendingWrites,
+        Dictionary<string, string> remoteHashes, List<string> conflicts, CancellationToken cancellationToken)
+    {
+        // A frozen test file is never carried to the hub, so the hub copy stays the accepted one (no write, no conflict).
+        foreach (string relative in FilesToCompareOnSync(remoteFiles.Select(file => RelativeRemote(state.RemoteRoot, file)), _frozenFiles, Platform))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            RefuseOversizedWorkerFile(relative);
+            string local = files.SafeHubPath(relative);
+            byte[] bytes = DownloadWorkerFile(relative);
+            string remoteHash = HashBytes(bytes);
+            remoteHashes[relative] = remoteHash;
+
+            state.BaselineHashes.TryGetValue(relative, out string? baseline);
+            if (baseline == remoteHash)
+            {
+                // This worker copy did not change the file. Keep any new hub-side edit/deletion;
+                // RefreshFromHubAsync below will bring it back to the worker.
+                continue;
+            }
+
+            string? localHash = File.Exists(local) ? HashFile(local) : null;
+            if (IsWorkerEditConflict(baseline, localHash, remoteHash))
+            {
+                conflicts.Add(relative);
+            }
+            else if (localHash != remoteHash)
+            {
+                pendingWrites[relative] = bytes;
+            }
+        }
+    }
+
+    private void RefuseOversizedWorkerFile(string relative)
+    {
+        if (connection.Sftp!.GetAttributes(JoinRemote(state.RemoteRoot, relative)).Size > 20 * 1024 * 1024)
+            throw new IOException($"Worker sync refused an output larger than 20 MiB: {relative}.");
+    }
+
+    private byte[] DownloadWorkerFile(string relative)
+    {
+        using var content = new MemoryStream();
+        connection.Sftp!.DownloadFile(JoinRemote(state.RemoteRoot, relative), content);
+        return content.ToArray();
+    }
+
+    // The worker copy differs from the hub copy (checked by the caller). It is a conflict when the hub copy was removed since the
+    // last sync, or when the hub copy was edited since then and the local copy is not already the worker's copy.
+    private static bool IsWorkerEditConflict(string? baseline, string? localHash, string remoteHash) =>
+        (baseline is not null && localHash is null) ||
+        (localHash is not null && localHash != baseline && localHash != remoteHash);
+
+    // Propagate intentional workspace deletions, but only for files this manager staged and only inside
+    // the original project. If SFTP could not enumerate the workspace, the guard above prevents deletion.
+    private void CollectWorkerDeletions(HashSet<string> remaining, List<string> pendingDeletes, List<string> conflicts)
+    {
+        foreach (string relative in DeletionCandidates(state.StagedFiles, remaining, _frozenFiles, Platform, MayDeleteOnHub))
+        {
+            string local = files.SafeHubPath(relative);
+            string? baseline = state.BaselineHashes.GetValueOrDefault(relative);
+            string? localHash = File.Exists(local) ? HashFile(local) : null;
+            if (localHash is not null && localHash != baseline)
+            {
+                conflicts.Add(relative);
+            }
+            else if (localHash is not null)
+            {
+                pendingDeletes.Add(local);
+            }
+        }
+    }
+
+    private async Task ApplySyncToHubAsync(Dictionary<string, byte[]> pendingWrites, List<string> pendingDeletes, CancellationToken cancellationToken)
+    {
+        foreach ((string relative, byte[] bytes) in pendingWrites)
+        {
+            string local = files.SafeHubPath(relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(local)!);
+            await File.WriteAllBytesAsync(local, bytes, cancellationToken);
+        }
+        foreach (string local in pendingDeletes) File.Delete(local);
+    }
+
+    private void RecordSyncedState(HashSet<string> remaining, Dictionary<string, string> remoteHashes)
+    {
+        state.StagedFiles.Clear();
+        foreach (string relative in remaining.Where(AllowedRelative)) state.StagedFiles.Add(relative);
+        state.BaselineHashes.Clear();
+        foreach ((string relative, string hash) in remoteHashes) state.BaselineHashes[relative] = hash;
+        onSynced?.Invoke(new Dictionary<string, string>(remoteHashes, StringComparer.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Uploads every hub file up to the size limit to the worker and records it as the new baseline; larger files are skipped.</summary>
+    public void RefreshFromHub(CancellationToken cancellationToken)
+    {
+        foreach (string source in files.EnumerateStageFiles(setup.HubRoot))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            FileInfo info = new(source);
+            if (info.Length > 20 * 1024 * 1024) continue;
+            string relative = Path.GetRelativePath(setup.HubRoot, source).Replace('\\', '/');
+            string destination = JoinRemote(state.RemoteRoot, relative);
+            files.EnsureNoLinkComponents(destination);
+            files.CreateDirectoryTree(Parent(destination));
+            files.UploadHubFile(source, destination);
+            state.StagedFiles.Add(relative);
+            state.BaselineHashes[relative] = HashFile(source);
+        }
+    }
+
+    // A file the worker deleted may go from the hub when the step names it, or when it was created on the hub after the plan
+    // started: it is a leftover of this run (a scratch script the worker wrote and removed), not something the project had before.
+    private bool MayDeleteOnHub(string relative) =>
+        IsNamedByStep(relative) || CreatedSincePlanStarted(files.SafeHubPath(relative), _planStartedUtc);
+
+    /// <summary>Reports whether a hub file was created at or after the plan started, which tells a file the run made from one the project already had.</summary>
+    internal static bool CreatedSincePlanStarted(string localPath, DateTimeOffset? planStartedUtc) =>
+        planStartedUtc is { } started && File.Exists(localPath) && new DateTimeOffset(File.GetCreationTimeUtc(localPath), TimeSpan.Zero) >= started;
+
+    private bool IsNamedByStep(string relative)
+    {
+        string fullPath = Path.GetFullPath(Path.Combine(setup.HubRoot, relative.Replace('/', Path.DirectorySeparatorChar)));
+        return state.StepFiles.Any(declared => DeclaredPathMatch.Names(
+            Path.GetFullPath(Path.Combine(setup.HubRoot, declared.Replace('/', Path.DirectorySeparatorChar))), fullPath));
+    }
+}

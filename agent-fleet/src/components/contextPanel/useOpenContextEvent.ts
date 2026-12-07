@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import type { Inspection } from "./contextModel";
+import type { Inspection } from "@/wire/context";
 
 type OpenContextOptions = {
   setViewing: (id: string) => void;

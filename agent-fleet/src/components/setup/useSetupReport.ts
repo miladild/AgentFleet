@@ -3,9 +3,9 @@
 import { useEffect, useState } from "react";
 import { getJson, getResponse } from "../shared/apiClient";
 import { useJsonResource } from "../shared/useJsonResource";
-import type { FitLatestResult } from "../models/fitPresentation";
+import type { FitLatestResult } from "@/wire/models";
 import { isLocalAddress, type NodeLite } from "./setupModel";
-import { type SetupReport } from "./setupApi";
+import type { SetupReport } from "@/wire/setup";
 
 /** The fleet's setup checks, read on mount and again whenever the fleet changes. */
 export function useSetupReport() {

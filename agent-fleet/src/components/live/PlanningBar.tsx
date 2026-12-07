@@ -2,7 +2,7 @@
 
 import { Clock } from "./LiveTopBar";
 import { LiveThemeSwitch } from "./LiveThemeSwitch";
-import type { LiveNode } from "./liveFeedModel";
+import type { LiveNode } from "@/wire/live";
 import type { PlanningSummary } from "./planningModel";
 import type { Turn } from "./usePlanningFeed";
 import type { ColorOf } from "./liveHelpers";

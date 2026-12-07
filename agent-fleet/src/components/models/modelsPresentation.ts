@@ -1,44 +1,8 @@
+import type { BenchImportResult, BenchModelGroup } from "@/wire/models";
 // Words and counts for the Models tab. Nothing here ranks models, orders them by how well they did, or shows speed:
 // the table keeps the order the backend sends, and every number is a count of runs.
 
 import { isRecord } from "../shared/guards.ts";
-
-type BenchModelGroup = {
-  node: string;
-  model: string;
-  runs: number;
-  doneAndCorrect: number;
-  falseAccepts: number;
-  parked: number;
-  timedOut: number;
-  errors: number;
-  tasks: string[];
-  tooFew: boolean;
-  lastRunUtc: string;
-};
-
-/** One earlier import of bench results: when it happened, its optional label, and how many rows it held. */
-export type BenchImport = {
-  importId: string;
-  label: string | null;
-  importedAtUtc: string;
-  rows: number;
-};
-
-/** Bench results as the Models tab shows them: the model groups, the import history, and the day window they cover when the backend gives one. */
-export type BenchModels = {
-  days: number | null;
-  groups: BenchModelGroup[];
-  imports: BenchImport[];
-};
-
-/** What the backend reports after a bench results import: runs added, runs already stored, lines skipped, and the models named. */
-export type BenchImportResult = {
-  imported: number;
-  duplicates: number;
-  skipped: number;
-  models: string[];
-};
 
 type ImportBody = {
   resultsJsonl: string;

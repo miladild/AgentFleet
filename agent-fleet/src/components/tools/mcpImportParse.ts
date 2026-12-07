@@ -1,4 +1,4 @@
-import type { McpServerConfig } from "./mcpCatalog";
+import type { McpServerConfig } from "@/wire/tools";
 import { isRecord } from "../shared/guards.ts";
 
 /**

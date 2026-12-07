@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from "react";
-import type { Plan } from "./planModel";
+import type { Plan } from "@/wire/plan";
 
 /**
  * The approve, export, stop and reject controls of a plan card.

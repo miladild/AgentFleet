@@ -6,14 +6,8 @@ import { getResponse, getJson } from "../shared/apiClient";
 import { usePolling } from "../shared/usePolling";
 import { PlanNotificationBell } from "./PlanNotificationBell";
 import { PlansDialog } from "./PlansDialog";
-import {
-  NOTIFICATION_MAX_AGE_MS,
-  NOTIFICATION_STORAGE_KEY,
-  readSeenList,
-  readSeenNotifications,
-  type PlanNotification,
-  type PlanSummary,
-} from "./plansPanelModel";
+import type { PlanSummary } from "@/wire/plan";
+import { NOTIFICATION_MAX_AGE_MS, NOTIFICATION_STORAGE_KEY, readSeenList, readSeenNotifications, type PlanNotification } from "./plansPanelModel";
 
 /** Every plan the agent has proposed, newest first, so a run left going overnight can be
  * checked in the morning: what was planned, what got done, and where it stopped. */

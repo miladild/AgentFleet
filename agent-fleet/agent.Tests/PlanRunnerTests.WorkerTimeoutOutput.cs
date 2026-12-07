@@ -339,15 +339,15 @@ public sealed partial class PlanRunnerTests
     {
         string stdout = "FIRST" + new string('a', 25_000) + "LAST";
 
-        string? kept = WorkerWorkspaceSession.PartialOutputText(stdout, null);
+        string? kept = WorkerShellCommands.PartialOutputText(stdout, null);
 
         Assert.NotNull(kept);
         Assert.Equal(20_000, kept.Length);
         Assert.EndsWith("LAST", kept, StringComparison.Ordinal);
         Assert.DoesNotContain("FIRST", kept, StringComparison.Ordinal);
-        Assert.Equal("out\n--- stderr ---\nerr", WorkerWorkspaceSession.PartialOutputText("out", "err"));
-        Assert.Equal("--- stderr ---\nerr", WorkerWorkspaceSession.PartialOutputText(" \n", "err"));
-        Assert.Null(WorkerWorkspaceSession.PartialOutputText(null, " "));
-        Assert.Null(WorkerWorkspaceSession.PartialOutputText(string.Empty, null));
+        Assert.Equal("out\n--- stderr ---\nerr", WorkerShellCommands.PartialOutputText("out", "err"));
+        Assert.Equal("--- stderr ---\nerr", WorkerShellCommands.PartialOutputText(" \n", "err"));
+        Assert.Null(WorkerShellCommands.PartialOutputText(null, " "));
+        Assert.Null(WorkerShellCommands.PartialOutputText(string.Empty, null));
     }
 }

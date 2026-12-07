@@ -1,4 +1,5 @@
-import { fitStaleReason, formatFitLine, type FitLatestResult } from "./fitPresentation";
+import type { FitLatestResult } from "@/wire/models";
+import { fitStaleReason, formatFitLine } from "./fitPresentation";
 
 /** The one-line result of the last measurement, with notes beneath for a stale result, a changed model, or an error. */
 export function FitSummaryText({

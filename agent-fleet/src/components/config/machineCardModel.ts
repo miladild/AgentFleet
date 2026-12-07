@@ -1,4 +1,4 @@
-import type { NodeStatus } from "./configTypes";
+import type { NodeStatus } from "@/wire/live";
 import type { StatusTone } from "../shared/visionPresentation";
 
 /** The context sizes offered in a machine's settings, in tokens. */

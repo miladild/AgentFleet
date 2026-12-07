@@ -2,7 +2,7 @@ import { BACKEND_UNREACHABLE } from "@/components/shared/messages";
 import { useState, type Dispatch, type SetStateAction } from "react";
 import { getJson, sendJson } from "../shared/apiClient";
 import { announceFleetChanged } from "../setup/setupApi";
-import type { FleetConfigData, FleetConfigNode } from "./configTypes";
+import type { FleetConfigData, FleetConfigNode } from "@/wire/config";
 import { configFromSaveResponse, snapshot, toSavePayload, type FleetMessage } from "./fleetConfigModel";
 
 type EditInputs = {

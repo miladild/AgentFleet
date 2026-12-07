@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { LIVE_STATUSES, MAX_EVENTS, buildLog, buildStepActivity, mergeEvents, nextAfter, type LiveEvent, type LiveNode, type LivePlan } from "./liveFeedModel";
+import { LIVE_STATUSES } from "@/wire/plan";
+import type { LiveEvent, LiveNode } from "@/wire/live";
+import { MAX_EVENTS, buildLog, buildStepActivity, mergeEvents, nextAfter, type LivePlan } from "./liveFeedModel";
 import { getResponse } from "../shared/apiClient";
 import { startChainedPolling } from "../shared/pollingLoop";
 
 export { RUNG_NAME } from "./liveFeedModel";
-export type { LiveEvent, LiveNode, LivePlan, LogLine, StepActivity } from "./liveFeedModel";
-
+export type { LivePlan, LogLine, StepActivity } from "./liveFeedModel";
 /**
  * Follows one plan for the live view: a single request every two seconds while the plan can still change (fifteen once
  * it cannot), none while the tab is hidden, and only the record's new events each time.

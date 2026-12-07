@@ -1,5 +1,5 @@
 import { memo } from "react";
-import type { PlanStep } from "../plan/PlanCard";
+import type { PlanStep } from "@/wire/plan";
 import { GLYPH, TierMeter } from "./liveHelpers";
 import { NODE_H, NODE_W, type Placed } from "./pipelineLayout";
 import { RUNG_NAME, type StepActivity } from "./useLiveFeed";

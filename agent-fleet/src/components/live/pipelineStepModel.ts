@@ -1,4 +1,4 @@
-import type { PlanStep } from "../plan/PlanCard";
+import type { PlanStep } from "@/wire/plan";
 import type { Edge, Stage } from "./pipelineLayout";
 import type { StepActivity } from "./useLiveFeed";
 import type { Why } from "./why";

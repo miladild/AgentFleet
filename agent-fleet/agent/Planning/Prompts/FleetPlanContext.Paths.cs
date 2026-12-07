@@ -27,7 +27,7 @@ internal static partial class FleetPlanContext
         }
 
         string prefix = root.EndsWith(Path.DirectorySeparatorChar) || root.EndsWith(Path.AltDirectorySeparatorChar) ? root : root + Path.DirectorySeparatorChar;
-        StringComparison comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        StringComparison comparison = PathComparison.Comparison;
         foreach (string requested in step.Files.Take(20))
         {
             string? path = null;

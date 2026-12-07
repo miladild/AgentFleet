@@ -1,5 +1,6 @@
 import { roleOf, statusTone, withRole } from "../shared/visionPresentation";
-import type { FeedbackCount, FleetConfigNode, NodeStatus } from "./configTypes";
+import type { FeedbackCount, FleetConfigNode } from "@/wire/config";
+import type { NodeStatus } from "@/wire/live";
 import { NODE_ROLES } from "./configConstants";
 import { machineDotClass, machineDotTitle } from "./machineCardModel";
 

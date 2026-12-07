@@ -1,5 +1,6 @@
 import { useMemo } from "react";
-import { waitingOn, type PlanStep } from "../plan/PlanCard";
+import type { PlanStep } from "@/wire/plan";
+import { waitingOn } from "@/components/plan/planModel";
 import { NO_SIBLINGS } from "./liveHelpers";
 import { type Edge, type Stage, drawnDependencies, layout } from "./pipelineLayout";
 import { PipelinePacket } from "./PipelinePacket";

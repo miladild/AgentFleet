@@ -1,5 +1,5 @@
 import { PlanCard } from "./PlanCard";
-import type { PlanSummary } from "./plansPanelModel";
+import type { PlanSummary } from "@/wire/plan";
 import { planProgressText, statusWords } from "@/components/shared/textFormat";
 
 const DOT: Record<string, string> = {

@@ -3,7 +3,8 @@
 import { BACKEND_UNREACHABLE, type Notice } from "@/components/shared/messages";
 import { useCallback, useEffect, useState } from "react";
 import { getResponse } from "../shared/apiClient";
-import { toForm, type SandboxForm, type SandboxPayload } from "./sandboxSettingsModel";
+import type { SandboxPayload } from "@/wire/sandbox";
+import { toForm, type SandboxForm } from "./sandboxSettingsModel";
 
 /** The sandbox tab's status line; the same shape as the shared notice. */
 export type SandboxMessage = Notice;

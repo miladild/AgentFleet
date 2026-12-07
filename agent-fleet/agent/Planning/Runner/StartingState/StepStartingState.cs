@@ -123,7 +123,7 @@ internal sealed partial class StepStartingState
         HashSet<string> filesAtStart = FleetPlanContext.SnapshotFiles(plan.WorkingDirectory);
         IReadOnlyDictionary<string, string> contentAtStart = _options.Harness.EnableContextPacket
             ? RepairPacket.ReadStepFiles(plan, step)
-            : new Dictionary<string, string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+            : new Dictionary<string, string>(PathComparison.Comparer);
         // The files a step names that do not exist now: it is expected to create them, and is not done until they exist.
         // Without a project folder on disk there is nothing to check against (and nowhere the model could create files).
         string[] filesToCreate = !string.IsNullOrWhiteSpace(plan.WorkingDirectory) && Directory.Exists(plan.WorkingDirectory)

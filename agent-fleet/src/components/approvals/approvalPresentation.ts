@@ -1,11 +1,6 @@
+import type { ApprovalLevel } from "@/wire/approval";
 import type { PendingApproval } from "@/wire/approval";
 import { isRecord } from "../shared/guards.ts";
-
-/** A chat tool call that waits for the user's answer (see the wire module). */
-export type { PendingApproval };
-
-/** How much the chat asks before a tool runs: never ("off"), before risky tools ("risky"), or before every non-read-only tool ("all"). */
-export type ApprovalLevel = "off" | "risky" | "all";
 
 /** The approval settings used when the saved configuration has none: ask before risky tools, with a 240-second answer window. */
 export const DEFAULT_APPROVAL_CONFIG = { mode: "risky" as ApprovalLevel, enabled: true, timeoutSeconds: 240 };

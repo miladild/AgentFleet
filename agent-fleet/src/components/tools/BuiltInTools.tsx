@@ -1,7 +1,8 @@
 import type { Dispatch, SetStateAction } from "react";
 import { ToolTry } from "./ToolTry";
-import type { McpServerConfig } from "./mcpCatalog";
-import type { SaveToolsSettings, ToolConfig } from "./toolsForm";
+import type { McpServerConfig } from "@/wire/tools";
+import type { ToolConfig } from "@/wire/tools";
+import type { SaveToolsSettings } from "./toolsForm";
 
 /** The built-in tools section of the tools settings: a checkbox per tool that saves on change, and a Try button for tools that can be run from here. */
 export function BuiltInTools({

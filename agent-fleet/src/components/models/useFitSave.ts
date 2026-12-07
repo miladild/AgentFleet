@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { sendJson } from "../shared/apiClient";
-import type { FitLatestResult } from "./fitPresentation";
+import type { FitLatestResult } from "@/wire/models";
 
 type FitSaveOptions = {
   nodeName: string;

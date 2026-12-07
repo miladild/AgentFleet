@@ -1,5 +1,5 @@
-/** How a finished plan was checked: by its own tests only, or also by a second opinion that agreed. */
-export type PlanEvidence ="own-check-only" | "second-opinion-agreed";
+import type { PlanEvidence } from "@/wire/plan";
+
 
 const LABELS: Record<PlanEvidence, string> = {
   "own-check-only": "Accepted on its own tests, not independently verified",

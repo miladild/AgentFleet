@@ -5,7 +5,7 @@ import { useState } from "react";
 import { sendJson } from "../shared/apiClient";
 import { useJsonResource } from "../shared/useJsonResource";
 import { announceFleetChanged } from "./setupApi";
-import type { WeeklyProbeConfig, WeeklyStatus } from "./weeklyPresentation";
+import type { WeeklyProbeConfig, WeeklyStatus } from "@/wire/setup";
 
 /** The weekly measurement's status from the backend, read on mount and again on demand. */
 export function useWeeklyStatus() {

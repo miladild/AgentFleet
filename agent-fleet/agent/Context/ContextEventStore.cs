@@ -1,25 +1,34 @@
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using static AgentFleet.ContextDatabase;
 
 namespace AgentFleet;
 
 /// <summary>The events of the context store: appending, reading, searching and pinning them, and counting the feedback given on them.</summary>
-internal sealed partial class FleetContextStore
+internal sealed class ContextEventStore
 {
+    private readonly ContextDatabase _database;
+
+    /// <summary>Creates the event store over the shared database.</summary>
+    public ContextEventStore(ContextDatabase database)
+    {
+        _database = database;
+    }
+
     /// <summary>Appends one event to a chat, creating the chat when needed, and returns the event's id. A payload that is already JSON is stored as it is.</summary>
     public long AppendEvent(string contextId, string kind, object? payload, FleetEventAttribution? attribution = null)
     {
         ValidateContextId(contextId);
         string json = payload is JsonElement element ? element.GetRawText() : JsonSerializer.Serialize(payload, JsonOptions);
         FleetEventAttribution who = attribution ?? new FleetEventAttribution();
-        lock (_writeLock)
+        lock (_database.WriteLock)
         {
-            using SqliteConnection connection = OpenConnection();
+            using SqliteConnection connection = _database.OpenConnection();
             using SqliteTransaction transaction = connection.BeginTransaction();
-            EnsureContextRow(transaction, contextId);
+            ContextDatabase.EnsureContextRow(transaction, contextId);
             long id = InsertEvent(connection, transaction,
                 new EventRow(contextId, kind, DateTimeOffset.UtcNow, json, who.TaskId, who.Actor, who.Agent, who.Node, who.Pinned));
-            TouchContext(transaction, contextId);
+            ContextDatabase.TouchContext(transaction, contextId);
             transaction.Commit();
             return id;
         }
@@ -29,7 +38,7 @@ internal sealed partial class FleetContextStore
     public IReadOnlyList<FleetContextEvent> RecentEvents(string contextId, int limit = 80)
     {
         limit = Math.Clamp(limit, 1, 500);
-        List<FleetContextEvent> events = Read(connection => connection.Query("""
+        List<FleetContextEvent> events = _database.Read(connection => connection.Query("""
             SELECT id, context_id, task_id, kind, actor, agent, node, at_utc, payload_json, pinned
             FROM events WHERE context_id=@context ORDER BY id DESC LIMIT @limit;
             """, ReadEvent, ("@context", contextId), ("@limit", limit)));
@@ -41,7 +50,7 @@ internal sealed partial class FleetContextStore
     public IReadOnlyList<FleetContextEvent> SearchEvents(string contextId, string query, int limit = 40)
     {
         limit = Math.Clamp(limit, 1, 200);
-        List<FleetContextEvent> events = Read(connection => connection.Query("""
+        List<FleetContextEvent> events = _database.Read(connection => connection.Query("""
             SELECT id, context_id, task_id, kind, actor, agent, node, at_utc, payload_json, pinned
             FROM events
             WHERE context_id=@context AND payload_json LIKE @query ESCAPE '\'
@@ -53,7 +62,7 @@ internal sealed partial class FleetContextStore
     }
 
     /// <summary>Reads one event of a chat by its id, or null when it is not there.</summary>
-    public FleetContextEvent? GetEvent(string contextId, long eventId) => Read(connection => connection.Query("""
+    public FleetContextEvent? GetEvent(string contextId, long eventId) => _database.Read(connection => connection.Query("""
         SELECT id, context_id, task_id, kind, actor, agent, node, at_utc, payload_json, pinned
         FROM events WHERE context_id=@context AND id=@id;
         """, ReadEvent, ("@context", contextId), ("@id", eventId)).FirstOrDefault());
@@ -79,7 +88,7 @@ internal sealed partial class FleetContextStore
             ("@limit", Math.Clamp(limit, 1, 500)),
         };
         parameters.AddRange(names.Zip(kinds, (name, kind) => (name, (object?)kind)));
-        List<FleetContextEvent> events = Read(connection => connection.Query(sql, ReadEvent, [.. parameters]));
+        List<FleetContextEvent> events = _database.Read(connection => connection.Query(sql, ReadEvent, [.. parameters]));
         events.Reverse();
         return events;
     }
@@ -87,7 +96,7 @@ internal sealed partial class FleetContextStore
     /// <summary>Thumbs up and down given in the chats, counted per machine that answered, across every conversation.</summary>
     public IReadOnlyList<FeedbackCount> FeedbackByNode()
     {
-        List<(string Node, string? Rating, int Count)> rows = Read(connection => connection.Query("""
+        List<(string Node, string? Rating, int Count)> rows = _database.Read(connection => connection.Query("""
             SELECT COALESCE(node, ''), json_extract(payload_json, '$.rating'), COUNT(*)
             FROM events WHERE kind=@kind
             GROUP BY 1, 2;
@@ -104,14 +113,14 @@ internal sealed partial class FleetContextStore
     }
 
     /// <summary>Every event of a context, oldest first. For compaction and export, not for prompts.</summary>
-    public IReadOnlyList<FleetContextEvent> AllEvents(string contextId, long afterEventId = 0, int limit = 20000) => Read(connection => connection.Query("""
+    public IReadOnlyList<FleetContextEvent> AllEvents(string contextId, long afterEventId = 0, int limit = 20000) => _database.Read(connection => connection.Query("""
         SELECT id, context_id, task_id, kind, actor, agent, node, at_utc, payload_json, pinned
         FROM events WHERE context_id=@context AND id>@after ORDER BY id ASC LIMIT @limit;
         """, ReadEvent,
         ("@context", contextId), ("@after", afterEventId), ("@limit", Math.Clamp(limit, 1, 100000))));
 
     /// <summary>Pins or unpins one event of a chat. Returns true when the event was found.</summary>
-    public bool PinEvent(string contextId, long eventId, bool pinned) => Write(connection => connection.Execute(
+    public bool PinEvent(string contextId, long eventId, bool pinned) => _database.Write(connection => connection.Execute(
         "UPDATE events SET pinned=@pinned WHERE context_id=@context AND id=@id;",
         ("@pinned", pinned ? 1 : 0), ("@context", contextId), ("@id", eventId)) > 0);
 
@@ -123,7 +132,8 @@ internal sealed partial class FleetContextStore
             reader.IsDBNull(6) ? null : reader.GetString(6), ParseTime(reader.GetString(7)), document.RootElement.Clone(), reader.GetInt32(9) != 0);
     }
 
-    private static long InsertEvent(SqliteConnection connection, SqliteTransaction transaction, EventRow row)
+    /// <summary>Inserts one event row inside the caller's transaction and returns its id.</summary>
+    internal static long InsertEvent(SqliteConnection connection, SqliteTransaction transaction, EventRow row)
     {
         using SqliteCommand command = connection.CreateCommand();
         command.Transaction = transaction;
@@ -145,7 +155,7 @@ internal sealed partial class FleetContextStore
     }
 
     /// <summary>One row of the events table, as it is about to be written. Optional fields are NULL unless given.</summary>
-    private sealed record EventRow(
+    internal sealed record EventRow(
         string ContextId,
         string Kind,
         DateTimeOffset AtUtc,

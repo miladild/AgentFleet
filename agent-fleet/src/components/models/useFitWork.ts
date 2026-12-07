@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { getJson } from "../shared/apiClient";
-import type { WorkScorecards } from "./workPresentation";
+import type { WorkScorecards } from "@/wire/models";
 
 /** Loads the last seven days of plan work for the work line in the fit panel. */
 export function useFitWork() {

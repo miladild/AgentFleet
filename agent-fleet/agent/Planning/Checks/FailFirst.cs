@@ -92,7 +92,7 @@ internal static class FailFirst
         string projectDirectory,
         Func<string, string, HeadFile> readHead)
     {
-        var overlay = new Dictionary<string, byte[]?>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        var overlay = new Dictionary<string, byte[]?>(PathComparison.Comparer);
         foreach (string changedPath in changedFiles.Where(path => !TestPaths.IsTestPath(path)))
         {
             string path = Path.GetFullPath(Path.IsPathRooted(changedPath) ? changedPath : Path.Combine(projectDirectory, changedPath));

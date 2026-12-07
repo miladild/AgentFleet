@@ -1,5 +1,5 @@
 import { roleOf } from "../shared/visionPresentation";
-import type { FleetConfigNode } from "./configTypes";
+import type { FleetConfigNode } from "@/wire/config";
 import { NAME_PATTERN } from "./configConstants";
 
 /** The first free name of the form worker<number>. */

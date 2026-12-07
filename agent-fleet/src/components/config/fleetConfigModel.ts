@@ -1,6 +1,6 @@
 import type { Notice } from "@/components/shared/messages";
 import { nodesForSave } from "../shared/visionPresentation";
-import type { FleetConfigData } from "./configTypes";
+import type { FleetConfigData } from "@/wire/config";
 
 /** A config-page status line; `reload` asks the page to re-read the saved configuration. */
 export type FleetMessage = Notice & { reload?: boolean };

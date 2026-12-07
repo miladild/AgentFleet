@@ -1,5 +1,7 @@
-import { formatSetupFitSummary, type FitLatestResult } from "../models/fitPresentation";
-import { DownloadButton, type SetupReport } from "./setupApi";
+import type { FitLatestResult } from "@/wire/models";
+import { formatSetupFitSummary } from "../models/fitPresentation";
+import type { SetupReport } from "@/wire/setup";
+import { DownloadButton } from "./setupApi";
 import { tagged, type NodeLite } from "./setupModel";
 
 /** The part of the Setup tab about this computer: its memory and disk, the model it runs, and the models that suit it. */

@@ -10,9 +10,6 @@ import { approvalBody, approvedNote, type ApprovalChoices } from "./planApproval
 import { usePlanActions } from "./usePlanActions";
 import { usePlan } from "./usePlan";
 
-export type { Plan, PlanRunEvent, PlanStep } from "./planModel";
-export { waitingOn } from "./planModel";
-
 /** A plan as the user sees it: goal, assumptions, diagram, and steps with live status, plus
  * the approve and reject buttons that unlock the agent's write tools. */
 export function PlanCard({ planId }: { planId: string }) {

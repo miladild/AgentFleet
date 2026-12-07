@@ -1,6 +1,7 @@
 import { useMemo } from "react";
-import { type PlanStep } from "../plan/PlanCard";
-import { type LiveNode,type LogLine,type StepActivity } from "./useLiveFeed";
+import type { PlanStep } from "@/wire/plan";
+import type { LiveNode } from "@/wire/live";
+import { type LogLine, type StepActivity } from "./useLiveFeed";
 import { statusTone } from "../shared/visionPresentation";
 
 /** The machine tiles for the live view: each machine with what it is doing now and a bar chart of its tool calls over the last two minutes. */

@@ -33,10 +33,10 @@ public sealed partial class WorkerWorkspaceTests
             Assert.ThrowsAny<Exception>(session.Connect);
             await accepted;
 
-            var sftp = Assert.IsType<SftpClient>(typeof(WorkerWorkspaceSession)
-                .GetField("_sftp", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(session));
-            var ssh = Assert.IsType<SshClient>(typeof(WorkerWorkspaceSession)
-                .GetField("_ssh", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(session));
+            var connection = Assert.IsType<WorkerConnection>(typeof(WorkerWorkspaceSession)
+                .GetField("_connection", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(session));
+            var sftp = Assert.IsType<SftpClient>(connection.Sftp);
+            var ssh = Assert.IsType<SshClient>(connection.Ssh);
             Assert.Equal(TimeSpan.FromMinutes(2), sftp.OperationTimeout);
             Assert.Equal(TimeSpan.FromSeconds(30), sftp.KeepAliveInterval);
             Assert.Equal(TimeSpan.FromSeconds(30), ssh.KeepAliveInterval);

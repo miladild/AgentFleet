@@ -1,4 +1,5 @@
-import { short, type Delivery, type Inspection } from "./contextModel";
+import type { Delivery, Inspection } from "@/wire/context";
+import { short } from "./contextModel";
 import { DeliveriesSection, FilesSection, TimelineSection } from "./ContextSections";
 import { PinnedSection } from "./PinnedSection";
 import type { ContextActions } from "./useContextActions";

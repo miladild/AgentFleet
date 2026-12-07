@@ -1,4 +1,5 @@
-import { groupRowText, type BenchModels } from "./modelsPresentation";
+import type { BenchModels } from "@/wire/models";
+import { groupRowText } from "./modelsPresentation";
 
 const COLUMNS = ["Machine", "Model", "Runs", "Done and correct", "False accepts", "Parked", "Timed out", "Errors", "Tasks", "Last run"];
 

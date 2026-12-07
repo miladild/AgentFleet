@@ -11,7 +11,7 @@ internal sealed partial class PlanContextRecorder
     private static IEnumerable<string> ProjectFiles(PlanRecord plan, PlanStep step) =>
         FleetPlanContext.DeclaredPaths(plan, step)
             .SelectMany(path => FleetPlanContext.IsPattern(path) ? FleetPlanContext.PatternFiles(path).Take(20) : File.Exists(path) ? [path] : [])
-            .Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+            .Distinct(PathComparison.Comparer);
 
     private static string MediaTypeFor(string path) => Path.GetExtension(path).ToLowerInvariant() switch
     {

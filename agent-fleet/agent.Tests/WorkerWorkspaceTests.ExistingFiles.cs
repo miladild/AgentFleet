@@ -19,7 +19,7 @@ public sealed partial class WorkerWorkspaceTests
     public void An_existing_worker_file_is_replaced_only_when_nobody_touched_it_since_the_last_sync(
         string worker, string? hub, string? lastSynced, string expected)
     {
-        Assert.Equal(expected, WorkerWorkspaceSession.JudgeExistingWorkerFile(worker, hub, lastSynced).ToString());
+        Assert.Equal(expected, WorkerStaging.JudgeExistingWorkerFile(worker, hub, lastSynced).ToString());
     }
 
     [Theory]
@@ -34,7 +34,7 @@ public sealed partial class WorkerWorkspaceTests
     public void A_frozen_worker_file_that_differs_from_the_hub_copy_is_replaced_by_it(
         string worker, string? hub, string? lastSynced, string expected)
     {
-        Assert.Equal(expected, WorkerWorkspaceSession.JudgeExistingWorkerFile(worker, hub, lastSynced, frozen: true).ToString());
+        Assert.Equal(expected, WorkerStaging.JudgeExistingWorkerFile(worker, hub, lastSynced, frozen: true).ToString());
     }
 
     [Theory]
@@ -44,6 +44,6 @@ public sealed partial class WorkerWorkspaceTests
     public void The_same_file_that_is_not_frozen_is_still_refused_when_it_differs_from_the_hub_copy(
         string worker, string? hub, string? lastSynced, string expected)
     {
-        Assert.Equal(expected, WorkerWorkspaceSession.JudgeExistingWorkerFile(worker, hub, lastSynced, frozen: false).ToString());
+        Assert.Equal(expected, WorkerStaging.JudgeExistingWorkerFile(worker, hub, lastSynced, frozen: false).ToString());
     }
 }

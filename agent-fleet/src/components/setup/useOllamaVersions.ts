@@ -1,5 +1,5 @@
 import { useJsonResource } from "../shared/useJsonResource";
-import type { OllamaVersionsReport } from "./ollamaUpdatePresentation";
+import type { OllamaVersionsReport } from "@/wire/setup";
 import { readReport } from "./ollamaVersionsReader";
 
 /** The machines' Ollama versions, read from the backend on demand. */

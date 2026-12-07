@@ -1,11 +1,9 @@
 "use client";
 
+import type { ToolParameter } from "@/wire/tools";
 import { BACKEND_UNREACHABLE } from "@/components/shared/messages";
 import { useState } from "react";
 import { sendJson } from "../shared/apiClient";
-
-/** One parameter of a tool as the try-it form needs it: its name, JSON type, description and whether it is required. */
-export type ToolParameter = { name: string; type: string; description: string | null; required: boolean };
 
 type RunResult = { ok: boolean; output: string; milliseconds: number; ran?: string };
 

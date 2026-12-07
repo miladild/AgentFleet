@@ -1,7 +1,7 @@
 // Turns the record's events into the live view's log lines, and reads a conversation's latest turn from them.
 
 import type { LiveEvent } from "@/wire/live";
-import type { RecordEvent } from "./liveRecord";
+import type { RecordEvent } from "@/wire/context";
 import { isRecord } from "../../../components/shared/guards.ts";
 
 const MAX_TEXT = 220;

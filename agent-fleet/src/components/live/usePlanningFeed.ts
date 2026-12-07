@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { LiveEvent, LiveNode } from "./useLiveFeed";
+import type { LiveEvent, LiveNode } from "@/wire/live";
 import { getResponse } from "../shared/apiClient";
 import { startChainedPolling } from "../shared/pollingLoop";
 import { mergeEvents, nextAfter } from "./liveFeedModel";

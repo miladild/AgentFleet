@@ -1,4 +1,5 @@
-import { platformName, type OllamaMachine } from "./ollamaUpdatePresentation";
+import type { OllamaMachine } from "@/wire/setup";
+import { platformName } from "./ollamaUpdatePresentation";
 import { CopyCommand } from "./CopyCommand";
 
 /** The steps to update a machine by hand, for a machine the fleet cannot update itself. */

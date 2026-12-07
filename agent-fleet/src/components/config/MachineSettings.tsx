@@ -1,4 +1,4 @@
-import type { FleetConfigNode } from "./configTypes";
+import type { FleetConfigNode } from "@/wire/config";
 import { normalizeNodeAddress } from "./configApi";
 import { ContextSizeField } from "./ContextSizeField";
 import { MachineStyleSettings } from "./MachineStyleSettings";

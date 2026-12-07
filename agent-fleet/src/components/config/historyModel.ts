@@ -1,24 +1,4 @@
-/** Sizes and counts of the saved chat history, shown in the Config panel. The oldest activity time is null when nothing is recorded. */
-export type HistoryStorage = { bytes: number; contexts: number; chats: number; events: number; oldestActivityUtc: string | null };
-type CleanupItem = { id: string; title: string; lastActivityUtc: string; messageCount: number };
-/** What a history cleanup deletes, or would delete when it is a dry run. The preview and the real run share this shape so the panel shows both the same way. */
-export type CleanupResult = {
-  dryRun: boolean;
-  olderThanDays: number | null;
-  chats: CleanupItem[];
-  keptForPlans: number;
-  deliveriesTrimmed: number;
-  bytesBefore: number;
-  bytesAfter: number;
-};
-/** The history summary the Config panel loads: current storage, the auto-delete and copy settings, and a dry-run preview of the next cleanup. */
-export type HistoryStorageResponse = {
-  storage: HistoryStorage;
-  deleteAfterDays: number;
-  keepDeliveriesPerChat: number;
-  preview: CleanupResult;
-};
-
+import type { CleanupResult } from "@/wire/context";
 /** The auto-delete options offered in the Config panel, as day counts with their labels; 0 keeps every chat. */
 export const AUTO_CHOICES: [number, string][] = [
   [0, "Keep everything"],

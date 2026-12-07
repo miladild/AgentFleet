@@ -1,5 +1,5 @@
 import type { ContextActions } from "./useContextActions";
-import type { ContextEvent } from "./contextModel";
+import type { ContextEvent } from "@/wire/context";
 
 function PinnedList({ pinned, onUnpin }: { pinned: ContextEvent[]; onUnpin: (id: number) => void }) {
   if (pinned.length === 0) {

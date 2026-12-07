@@ -11,3 +11,8 @@ export type PendingApproval = {
   expiresAtUtc: string;
   secondsLeft: number;
 };
+
+/** How much the chat asks before a tool runs: never ("off"), before risky tools ("risky"), or before every non-read-only tool ("all"). */
+export type ApprovalLevel = "off" | "risky" | "all";
+
+export type ApprovalConfig = { mode: ApprovalLevel; enabled: boolean; timeoutSeconds: number };

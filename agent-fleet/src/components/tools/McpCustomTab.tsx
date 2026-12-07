@@ -2,7 +2,8 @@ import type { Dispatch, SetStateAction } from "react";
 import { PairsEditor } from "./PairsEditor";
 import { McpFillIns, McpNameAndRuns, McpTargetField } from "./McpFormFields";
 import { McpTestResult } from "./McpTestResult";
-import { EMPTY_FORM, type McpServerForm as Form, type McpTestResult as TestResult } from "./toolsForm";
+import type { McpTestResult as TestResult } from "@/wire/tools";
+import { EMPTY_FORM, type McpServerForm as Form } from "./toolsForm";
 
 /** The custom tab of the MCP add panel: a form for the server's name, command or URL, fill-ins, environment variables or headers, with a test before saving. */
 export function McpCustomTab({

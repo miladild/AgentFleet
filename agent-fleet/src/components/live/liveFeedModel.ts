@@ -1,17 +1,9 @@
-import type { Plan, PlanRunEvent } from "../plan/PlanCard";
+import type { Plan } from "@/wire/plan";
+import type { PlanRunEvent } from "@/wire/runEvents";
 import type { LivePlan } from "./liveTypes";
 import { failureLine } from "./why";
 import { kindWords } from "@/components/shared/textFormat";
 import type { LiveEvent, LiveNode } from "@/wire/live";
-
-/** One line of the live view's log (see the wire module). */
-export type { LiveEvent };
-
-/** One machine of the fleet as the live view shows it (see the wire module). */
-export type { LiveNode };
-
-/** The statuses of a plan that is still moving (see the wire module). */
-export { LIVE_STATUSES } from "@/wire/plan";
 
 /** A plan as the live view holds it (declared in liveTypes.ts so the log helpers can name it without a cycle). */
 export type { LivePlan };

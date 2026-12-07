@@ -93,7 +93,7 @@ public sealed partial class WorkerWorkspaceTests
     [Fact]
     public void Windows_command_chains_run_through_cmd_with_powershell_safe_quoting()
     {
-        string command = WorkerWorkspaceSession.BuildWindowsCommand(
+        string command = WorkerShellCommands.BuildWindowsCommand(
             @"C:\worker workspace\project", "findstr /x OK result.txt && echo O'Brien");
 
         Assert.Equal(@"cmd.exe /d /s /c 'cd /d ""C:\worker workspace\project"" && findstr /x OK result.txt && echo O''Brien'", command);
@@ -102,7 +102,7 @@ public sealed partial class WorkerWorkspaceTests
     [Fact]
     public void Windows_single_commands_keep_the_default_powershell_shell()
     {
-        string command = WorkerWorkspaceSession.BuildWindowsCommand(@"C:\worker's workspace\project", "Get-Content seed.txt");
+        string command = WorkerShellCommands.BuildWindowsCommand(@"C:\worker's workspace\project", "Get-Content seed.txt");
 
         Assert.Equal("Set-Location -LiteralPath 'C:\\worker''s workspace\\project' -ErrorAction Stop; [Environment]::CurrentDirectory = (Get-Location).ProviderPath; Get-Content seed.txt", command);
     }
@@ -110,7 +110,7 @@ public sealed partial class WorkerWorkspaceTests
     [Fact]
     public void Windows_powershell_commands_translate_the_sftp_drive_root()
     {
-        string command = WorkerWorkspaceSession.BuildWindowsCommand("/C:/worker/workspaces/project", "Get-Content seed.txt");
+        string command = WorkerShellCommands.BuildWindowsCommand("/C:/worker/workspaces/project", "Get-Content seed.txt");
 
         Assert.Equal("Set-Location -LiteralPath 'C:\\worker\\workspaces\\project' -ErrorAction Stop; [Environment]::CurrentDirectory = (Get-Location).ProviderPath; Get-Content seed.txt", command);
     }

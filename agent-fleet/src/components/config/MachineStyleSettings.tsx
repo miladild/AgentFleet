@@ -1,6 +1,6 @@
 import { VISION_MODES, effectiveVisionMode, normalizeVisionMode } from "../shared/visionPresentation";
 import { STYLE_LEVELS } from "./configConstants";
-import type { FleetConfigNode } from "./configTypes";
+import type { FleetConfigNode } from "@/wire/config";
 
 /** The settings grid of a machine: its reply and coding styles, vision mode, thinking, and the notes that explain them. */
 export function MachineStyleSettings({ node, onChange }: { node: FleetConfigNode; onChange: (node: FleetConfigNode) => void }) {

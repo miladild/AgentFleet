@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from "react";
-import type { Plan } from "./planModel";
+import type { Plan } from "@/wire/plan";
 
 /**
  * The menus for recovery, broken checks, parked steps and second opinion that a plan takes at approval.

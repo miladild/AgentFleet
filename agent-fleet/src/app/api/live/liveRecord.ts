@@ -4,19 +4,6 @@
 import { backendRequest } from "../backend";
 import type { LiveNode } from "@/wire/live";
 
-/** One event of the durable record, as the backend returns it. */
-export type RecordEvent = {
-  id: number;
-  taskId: string | null;
-  kind: string;
-  node: string | null;
-  atUtc: string;
-  payload: Record<string, unknown> | null;
-};
-
-/** A conversation's context row: its id, its title and when it last changed. */
-export type ContextSummary = { id: string; title: string; updatedAtUtc: string };
-
 /**
  * Reads one backend path as JSON. It returns null when the backend is unreachable, the reply is not OK or the body is
  * not JSON, so a live tick does not fail on a missing answer.

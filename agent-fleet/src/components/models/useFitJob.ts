@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { getJson, sendJson } from "../shared/apiClient";
 import { usePolling } from "../shared/usePolling";
-import type { FitJob } from "./fitProbeModel";
+import type { FitJob } from "@/wire/models";
 
 type FitJobOptions = {
   nodeName: string;

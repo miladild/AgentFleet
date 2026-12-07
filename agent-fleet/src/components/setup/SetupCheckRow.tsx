@@ -1,6 +1,7 @@
 import { BACKEND_UNREACHABLE } from "@/components/shared/messages";
 import { useState } from "react";
-import { CopyCommand, DownloadButton, type SetupCheck } from "./setupApi";
+import type { SetupCheck } from "@/wire/setup";
+import { CopyCommand, DownloadButton } from "./setupApi";
 import { sendJson } from "../shared/apiClient";
 
 const ICONS: Record<SetupCheck["status"], { mark: string; className: string }> = {

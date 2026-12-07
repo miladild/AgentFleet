@@ -1,19 +1,4 @@
-type CommandToolParameter = { name: string; description?: string | null; required: boolean };
-
-/** The saved shape of one command tool. The command may hold {name} placeholders, and each one becomes a parameter of the tool. */
-export type CommandToolConfig = {
-  description: string;
-  command: string;
-  parameters?: CommandToolParameter[] | null;
-  workingDirectory?: string | null;
-  timeoutSeconds?: number | null;
-  readOnly: boolean;
-  enabled: boolean;
-};
-
-/** Whether a command tool is enabled and offered to the model, and the problem that stops it when it is not. */
-export type CommandToolStatus = { name: string; enabled: boolean; offered: boolean; problem: string | null };
-
+import type { CommandToolConfig } from "@/wire/tools";
 /** The form state while one command tool is edited. editing holds the tool's name as saved, or null for a new tool. */
 export type CommandToolForm = {
   editing: string | null;

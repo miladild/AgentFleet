@@ -1,7 +1,7 @@
 "use client";
 
 import { announceFleetChanged } from "./setupApi";
-import type { WeeklyProbeConfig } from "./weeklyPresentation";
+import type { WeeklyProbeConfig } from "@/wire/setup";
 import { OllamaVersions } from "./OllamaVersions";
 import { WeeklyProbeSettings } from "./WeeklyProbeSettings";
 import { SetupThisComputer } from "./SetupThisComputer";

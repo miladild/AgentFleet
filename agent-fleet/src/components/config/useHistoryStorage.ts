@@ -1,7 +1,7 @@
 import { BACKEND_UNREACHABLE } from "@/components/shared/messages";
 import { useCallback, useState } from "react";
 import { getResponse } from "../shared/apiClient";
-import type { HistoryStorageResponse } from "./historyModel";
+import type { HistoryStorageResponse } from "@/wire/context";
 
 /** Reads the record's size and the cleanup preview for a given age limit. */
 export function useHistoryStorage() {

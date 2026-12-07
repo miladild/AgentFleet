@@ -146,7 +146,7 @@ internal sealed partial class FrozenTestKeeper
 
         string root = Path.GetFullPath(current.WorkingDirectory);
         string prefix = root.EndsWith(Path.DirectorySeparatorChar) ? root : root + Path.DirectorySeparatorChar;
-        StringComparison comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        StringComparison comparison = PathComparison.Comparison;
         // A stored path that leads out of the project folder is never read or written: a frozen file is inside the project by construction.
         return [.. current.FrozenTests.SelectMany(set => set.Files)
             .Select(frozen => (frozen, Path.GetFullPath(Path.Combine(root, frozen.Path.Replace('/', Path.DirectorySeparatorChar)))))

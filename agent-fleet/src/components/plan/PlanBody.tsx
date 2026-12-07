@@ -3,7 +3,7 @@ import { planEvidenceClass, planEvidenceLabel } from "./planEvidence";
 import { PlanSteps } from "./PlanSteps";
 import { RequirementsSection, Section } from "./PlanSections";
 import { RunLog } from "./RunLog";
-import type { Plan } from "./planModel";
+import type { Plan } from "@/wire/plan";
 import { formatDateTime } from "@/components/shared/textFormat";
 
 /** The goal, the lists, the diagram, the steps and the run log of a plan. */

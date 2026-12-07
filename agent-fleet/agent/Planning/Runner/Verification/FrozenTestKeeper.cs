@@ -102,7 +102,7 @@ internal sealed partial class FrozenTestKeeper
         }
 
         string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(plan.WorkingDirectory));
-        StringComparison comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        StringComparison comparison = PathComparison.Comparison;
         foreach (PlanStep step in plan.Steps.Where(PlanTestsSteps.IsTestsKind))
         {
             IEnumerable<string> paths = step.Files.Where(TestPaths.IsTestPath);

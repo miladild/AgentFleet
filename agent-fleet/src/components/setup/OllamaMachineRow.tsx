@@ -1,12 +1,6 @@
 import { ManualSteps } from "./OllamaManualSteps";
-import {
-  addressLabel,
-  jobLine,
-  versionLine,
-  type OllamaLatest,
-  type OllamaMachine,
-  type OllamaUpdateJob,
-} from "./ollamaUpdatePresentation";
+import type { OllamaLatest, OllamaMachine, OllamaUpdateJob } from "@/wire/setup";
+import { addressLabel, jobLine, versionLine } from "./ollamaUpdatePresentation";
 import { OLLAMA_BUTTON } from "./ollamaStyles";
 
 function jobClass(job: OllamaUpdateJob): string {

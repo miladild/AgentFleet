@@ -1,43 +1,4 @@
-/**
- * One measured context size for a machine: how much of the model sat on the graphics card,
- * the speed, and whether the run fitted.
- */
-export type FitSizeResult = {
-  context: number;
-  status: string;
-  gpuShare: number | null;
-  tokensPerSecond: number | null;
-  loadSeconds: number | null;
-  detail: string | null;
-  completedAtUtc: string;
-  reused?: boolean;
-};
-
-type FitRecommendation = {
-  context: number | null;
-  doesNotFullyFit: boolean;
-  reason: string;
-};
-
-/** The latest fit measurement for one machine and model, with its per-size results and the size the backend recommends. */
-export type FitLatestResult = {
-  node: string;
-  model: string;
-  results: FitSizeResult[];
-  recommendation: FitRecommendation;
-  measuredAtUtc: string;
-  stale: boolean;
-  staleReason: string | null;
-  // The share of the model that had to sit in graphics memory for a size to count as on the card, as the backend
-  // judged this result. A backend that does not send it is read with DEFAULT_FULL_CARD_SHARE.
-  fullFitShare?: number;
-};
-
-type SetupFitSummary = {
-  line: string;
-  replacesStaticReason: boolean;
-};
-
+import type { FitSizeResult, FitLatestResult, SetupFitSummary } from "@/wire/models";
 /** Formats a context length in tokens as whole thousands of 1024 tokens, such as 16K for 16384. */
 export function formatFitSize(context: number): string {
   return `${Math.round(context / 1024)}K`;

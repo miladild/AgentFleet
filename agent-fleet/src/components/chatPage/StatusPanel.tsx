@@ -1,3 +1,4 @@
+import type { FleetStatus } from "@/wire/live";
 import { useState } from "react";
 import { ProjectFolderBar } from "@/components/chatPage/ProjectFolderBar";
 import { getResponse } from "@/components/shared/apiClient";
@@ -7,15 +8,8 @@ import { SetupBanner } from "@/components/setup/SetupBanner";
 import { formatTime } from "@/components/shared/textFormat";
 import { machineDotClass } from "@/components/config/machineCardModel";
 import { statusTone, TURNED_OFF_HINT } from "@/components/shared/visionPresentation";
-import type { FleetMode } from "./FleetToggles";
+import type { FleetMode } from "@/wire/live";
 import type { LiveNode } from "@/wire/live";
-
-type FleetStatus = {
-  mode: FleetMode;
-  planMode: boolean;
-  nodes: Pick<LiveNode, "name" | "model" | "ready" | "reachable" | "listsModels" | "answers" | "reason">[];
-  recentActivity: { timestampUtc: string; node: string; reason: string }[];
-};
 
 function StatusDot({ node }: { node: FleetStatus["nodes"][number] }) {
   // A machine switched off by its setting is neutral grey, not red: nothing is broken.

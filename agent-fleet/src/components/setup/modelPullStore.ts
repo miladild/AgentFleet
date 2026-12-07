@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { getJson, sendJson } from "../shared/apiClient";
 import { announceFleetChanged } from "./setupEvents";
-import type { ModelPull } from "./setupTypes";
+import type { ModelPull } from "@/wire/setup";
 
 // One shared poller for every download on the page: fast while something downloads, slow otherwise, off
 // when nothing on the page shows downloads.

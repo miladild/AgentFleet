@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { getResponse } from "../shared/apiClient";
 import { usePolling } from "../shared/usePolling";
-import type { FeedbackCount, FleetConfigData, NodeStatus, Tab } from "./configTypes";
+import type { FeedbackCount, FleetConfigData } from "@/wire/config";
+import type { NodeStatus } from "@/wire/live";
+import type { Tab } from "./configTypes";
 import { snapshot, type FleetMessage } from "./fleetConfigModel";
 
 type DraftState = Dispatch<SetStateAction<FleetConfigData | null>>;

@@ -1,4 +1,5 @@
 using System.Text;
+using static AgentFleet.WorkerPathRules;
 
 namespace AgentFleet;
 
@@ -12,12 +13,6 @@ internal sealed partial class WorkerWorkspaceSession
     /// The reply given when a file tool is asked to change a frozen test file.
     /// </summary>
     internal const string FrozenTestRefusal = FrozenTestFiles.RefusalMessage;
-
-    /// <summary>
-    /// The one rule for what a frozen test file is: the project-relative path, compared as the worker's platform names it.
-    /// </summary>
-    internal static bool IsFrozenFile(string relative, IReadOnlyList<PlanFrozenTestFile> frozen, string platform) =>
-        FrozenTestFiles.Contains(frozen, relative, IsWindowsPlatform(platform));
 
     /// <summary>
     /// Puts back every frozen test file that the worker no longer holds as accepted: changed or deleted, typically by a command the model ran, which no file tool sees. Runs before each check. Returns the project-relative paths it put back.
@@ -48,13 +43,13 @@ internal sealed partial class WorkerWorkspaceSession
     private async Task<bool> RestoreFrozenTestIfChangedAsync(PlanFrozenTestFile frozen, CancellationToken cancellationToken)
     {
         string remote = JoinRemote(RemoteRoot, frozen.Path);
-        EnsureNoLinkComponents(remote);
-        byte[]? current = await ReadRemoteBytesAsync(remote, cancellationToken);
+        _files.EnsureNoLinkComponents(remote);
+        byte[]? current = await _files.ReadRemoteBytesAsync(remote, cancellationToken);
         if (current is not null && string.Equals(HashBytes(current), frozen.Sha256, StringComparison.OrdinalIgnoreCase)) return false;
 
         // The hub copy is the one the tests step was accepted with. It is checked here too: a copy that no longer matches
         // must never be written to the worker.
-        string local = SafeHubPath(frozen.Path);
+        string local = _files.SafeHubPath(frozen.Path);
         if (!File.Exists(local))
             throw new IOException($"Frozen test file {frozen.Path} is missing from the hub copy, so it cannot be put back on {Machine}.");
         byte[] hubBytes = await File.ReadAllBytesAsync(local, cancellationToken);
@@ -62,20 +57,18 @@ internal sealed partial class WorkerWorkspaceSession
             throw new IOException($"Frozen test file {frozen.Path} on the hub copy no longer matches the accepted test, so it cannot be put back on {Machine}.");
         if (_fileAccess is not null)
         {
-            await WriteRemoteFileAsync(remote, Encoding.UTF8.GetString(hubBytes), cancellationToken);
+            await _files.WriteRemoteFileAsync(remote, Encoding.UTF8.GetString(hubBytes), cancellationToken);
         }
         else
         {
-            CreateDirectoryTree(Parent(remote));
-            UploadHubFile(local, remote);
+            _files.CreateDirectoryTree(Parent(remote));
+            _files.UploadHubFile(local, remote);
         }
 
         return true;
     }
 
-    private bool IsFrozen(string relative) => IsFrozenFile(relative, _frozenFiles, _config.Platform);
-
-    // A frozen test file is fixed for the rest of the plan, so a file tool refuses to change it under any of the paths given.
+        // A frozen test file is fixed for the rest of the plan, so a file tool refuses to change it under any of the paths given.
     // Paths are compared in project-relative form. A move or a delete also refuses a path that holds a frozen file, since it would
     // carry that file away or replace it. On a Windows worker a short (8.3) name is refused too: it cannot be matched by name.
     private string? FrozenRefusal(bool covering, params string[] paths)
@@ -103,16 +96,6 @@ internal sealed partial class WorkerWorkspaceSession
         return null;
     }
 
-    private async Task<byte[]?> ReadRemoteBytesAsync(string path, CancellationToken cancellationToken)
-    {
-        if (!RemoteFileExists(path)) return null;
-        if (_fileAccess is not null) return Encoding.UTF8.GetBytes(await _fileAccess.ReadTextAsync(path, cancellationToken));
-
-        using var content = new MemoryStream();
-        _sftp!.DownloadFile(path, content);
-        return content.ToArray();
-    }
-
     /// <summary>
     /// The edit check reads and writes the bytes of a file exactly as the file tools would reach it: the same path resolution and refusals, and no text decoding, so a byte order mark and the line breaks come back as they went in.
     /// </summary>
@@ -122,7 +105,7 @@ internal sealed partial class WorkerWorkspaceSession
         await _gate.WaitAsync(cancellationToken);
         try
         {
-            return await ReadRemoteBytesAsync(remote, cancellationToken);
+            return await _files.ReadRemoteBytesAsync(remote, cancellationToken);
         }
         finally { _gate.Release(); }
     }
@@ -138,20 +121,11 @@ internal sealed partial class WorkerWorkspaceSession
         {
             if (contents is null)
             {
-                DeleteRemoteFile(remote);
+                _files.DeleteRemoteFile(remote);
                 return;
             }
 
-            if (_fileAccess is not null)
-            {
-                _fileAccess.CreateDirectoryTree(Parent(remote));
-                await _fileAccess.WriteTextAsync(remote, Encoding.UTF8.GetString(contents), cancellationToken);
-                return;
-            }
-
-            CreateDirectoryTree(Parent(remote));
-            using var output = _sftp!.Open(remote, FileMode.Create, FileAccess.Write);
-            await output.WriteAsync(contents, cancellationToken);
+            await _files.WriteRemoteBytesAsync(remote, contents, cancellationToken);
         }
         finally { _gate.Release(); }
     }
@@ -161,7 +135,7 @@ internal sealed partial class WorkerWorkspaceSession
     /// </summary>
     public string Canonical(string path)
     {
-        string remote = ResolveRemotePath(path);
+        string remote = _files.ResolveRemotePath(path);
         return IsWindowsPlatform(_config.Platform) ? remote.ToLowerInvariant() : remote;
     }
 
@@ -172,13 +146,6 @@ internal sealed partial class WorkerWorkspaceSession
         string relative = WorkerWorkspacePath.RelativeToProject(path, _hubRoot, RemoteRoot);
         if (!AllowedRelative(relative)) throw new WorkerPathRefusedException($"The edit check does not read or write {path}.");
         if (FrozenRefusal(covering: false, path) is { } frozenRefusal) throw new WorkerPathRefusedException(frozenRefusal);
-        return ResolveRemotePath(path);
-    }
-
-    private void DeleteRemoteFile(string remote)
-    {
-        if (!RemoteFileExists(remote)) return;
-        if (_fileAccess is not null) throw new NotSupportedException("The in-memory file layer cannot delete a file.");
-        _sftp!.DeleteFile(remote);
+        return _files.ResolveRemotePath(path);
     }
 }

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useAgent } from "@copilotkit/react-core/v2";
-import type { Inspection } from "./contextModel";
+import type { Inspection } from "@/wire/context";
 import { ContextHeader } from "./ContextHeader";
 import { ContextRecordBody } from "./ContextRecordBody";
 import { useContextActions } from "./useContextActions";

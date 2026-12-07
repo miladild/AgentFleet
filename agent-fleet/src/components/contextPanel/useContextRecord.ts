@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { getJson } from "../shared/apiClient";
 import { usePolling } from "../shared/usePolling";
-import type { Delivery, Inspection } from "./contextModel";
+import type { Delivery, Inspection } from "@/wire/context";
 
 type ContextRecordOptions = {
   threadId: string | null | undefined;

@@ -1,5 +1,5 @@
 import { CopyCommand } from "../setup/setupApi";
-import type { FleetConfigNode } from "./configTypes";
+import type { FleetConfigNode } from "@/wire/config";
 
 /** A machine's worker-side plan workspace: the switch, the account and key setup steps, and the fields for signing in. */
 export function MachineWorkspace({ node, onChange }: { node: FleetConfigNode; onChange: (node: FleetConfigNode) => void }) {

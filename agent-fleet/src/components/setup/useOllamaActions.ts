@@ -1,7 +1,8 @@
 import { BACKEND_UNREACHABLE } from "@/components/shared/messages";
 import { useState } from "react";
 import { sendJson } from "../shared/apiClient";
-import { confirmQuestion, type OllamaMachine, type OllamaVersionsReport } from "./ollamaUpdatePresentation";
+import type { OllamaMachine, OllamaVersionsReport } from "@/wire/setup";
+import { confirmQuestion } from "./ollamaUpdatePresentation";
 
 type OllamaActionOptions = {
   report: OllamaVersionsReport | null;

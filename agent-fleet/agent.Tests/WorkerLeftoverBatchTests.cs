@@ -66,7 +66,7 @@ public sealed class WorkerLeftoverBatchTests
 
         await session.DeleteLeftoverBatchAsync(files, [], default);
 
-        Assert.Equal(500 / WorkerWorkspaceSession.LeftoverBatchSize, layer.Commands.Count);
+        Assert.Equal(500 / WorkerLeftovers.LeftoverBatchSize, layer.Commands.Count);
     }
 
     [Fact]
@@ -99,8 +99,8 @@ public sealed class WorkerLeftoverBatchTests
     [Fact]
     public void A_name_with_spaces_quotes_and_shell_syntax_is_one_quoted_literal()
     {
-        string command = WorkerWorkspaceSession.BuildLeftoverDeleteCommand("linux", "/work/plan",
-            ["it's here.json", "a b/$(touch pwned).txt", "x;rm -rf y"], WorkerWorkspaceSession.LeftoverKind.File);
+        string command = WorkerLeftovers.BuildLeftoverDeleteCommand("linux", "/work/plan",
+            ["it's here.json", "a b/$(touch pwned).txt", "x;rm -rf y"], WorkerLeftovers.LeftoverKind.File);
 
         Assert.Contains("'it'\\''s here.json'", command, StringComparison.Ordinal);
         Assert.Contains("'a b/$(touch pwned).txt'", command, StringComparison.Ordinal);
@@ -110,7 +110,7 @@ public sealed class WorkerLeftoverBatchTests
     [Fact]
     public void The_windows_script_quotes_each_name_as_a_powershell_literal()
     {
-        string command = WorkerWorkspaceSession.BuildLeftoverDeleteCommand("windows", "/C:/work/plan", ["it's.json"], WorkerWorkspaceSession.LeftoverKind.File);
+        string command = WorkerLeftovers.BuildLeftoverDeleteCommand("windows", "/C:/work/plan", ["it's.json"], WorkerLeftovers.LeftoverKind.File);
 
         Assert.Contains("'it''s.json'", command, StringComparison.Ordinal);
         Assert.Contains("REMOVED:", command, StringComparison.Ordinal);
@@ -119,7 +119,7 @@ public sealed class WorkerLeftoverBatchTests
     [Fact]
     public void A_windows_name_holding_a_chaining_operator_still_runs_through_powershell_not_cmd()
     {
-        string command = WorkerWorkspaceSession.BuildLeftoverDeleteCommand("windows", "/C:/work/plan", ["x&&calc&&y.txt"], WorkerWorkspaceSession.LeftoverKind.File);
+        string command = WorkerLeftovers.BuildLeftoverDeleteCommand("windows", "/C:/work/plan", ["x&&calc&&y.txt"], WorkerLeftovers.LeftoverKind.File);
 
         Assert.StartsWith("Set-Location -LiteralPath ", command, StringComparison.Ordinal);
         Assert.DoesNotContain("cmd.exe", command, StringComparison.Ordinal);
@@ -132,7 +132,7 @@ public sealed class WorkerLeftoverBatchTests
     [InlineData("a\u201Ab\u201B", "'a\u201A\u201Ab\u201B\u201B'")]
     [InlineData("it's", "'it''s'")]
     public void A_typographic_single_quote_in_a_name_is_doubled_so_powershell_keeps_it_literal(string name, string literal) =>
-        Assert.Equal(literal, WorkerWorkspaceSession.PowerShellLiteral(name));
+        Assert.Equal(literal, WorkerShellCommands.PowerShellLiteral(name));
 
     // The command is run for real with a POSIX shell when one is present: a hostile name stays a name, a link is never followed.
     [Fact]
@@ -156,7 +156,7 @@ public sealed class WorkerLeftoverBatchTests
         bool linked = TryLink(Path.Combine(root, "link"), outside);
 
         string[] names = ["it's.json", "a b/$(touch pwned).txt", "link/keep.txt", "missing.txt"];
-        string command = WorkerWorkspaceSession.BuildLeftoverDeleteCommand("linux", posixRoot, names, WorkerWorkspaceSession.LeftoverKind.File);
+        string command = WorkerLeftovers.BuildLeftoverDeleteCommand("linux", posixRoot, names, WorkerLeftovers.LeftoverKind.File);
         string output = await RunBash(bash, command);
 
         Assert.Equal(["it's.json", "a b/$(touch pwned).txt"], output.Split('\0', StringSplitOptions.RemoveEmptyEntries));
@@ -186,7 +186,7 @@ public sealed class WorkerLeftoverBatchTests
         Directory.CreateDirectory(Path.Combine(root, "full"));
         File.WriteAllText(Path.Combine(root, "full", "kept.txt"), "x");
 
-        await RunBash(bash, WorkerWorkspaceSession.BuildLeftoverDeleteCommand("linux", ToPosix(root), ["empty", "full"], WorkerWorkspaceSession.LeftoverKind.EmptyFolder));
+        await RunBash(bash, WorkerLeftovers.BuildLeftoverDeleteCommand("linux", ToPosix(root), ["empty", "full"], WorkerLeftovers.LeftoverKind.EmptyFolder));
 
         Assert.False(Directory.Exists(Path.Combine(root, "empty")));
         Assert.True(File.Exists(Path.Combine(root, "full", "kept.txt")));

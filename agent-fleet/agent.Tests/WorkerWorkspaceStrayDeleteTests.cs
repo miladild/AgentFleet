@@ -23,7 +23,7 @@ public sealed class WorkerWorkspaceStrayDeleteTests : IDisposable
     {
         string path = NewFile();
 
-        Assert.True(WorkerWorkspaceSession.CreatedSincePlanStarted(path, DateTimeOffset.UtcNow.AddMinutes(-5)));
+        Assert.True(WorkerHubSync.CreatedSincePlanStarted(path, DateTimeOffset.UtcNow.AddMinutes(-5)));
     }
 
     [Fact]
@@ -32,7 +32,7 @@ public sealed class WorkerWorkspaceStrayDeleteTests : IDisposable
         string path = NewFile();
         File.SetCreationTimeUtc(path, DateTime.UtcNow.AddDays(-2));
 
-        Assert.False(WorkerWorkspaceSession.CreatedSincePlanStarted(path, DateTimeOffset.UtcNow.AddMinutes(-5)));
+        Assert.False(WorkerHubSync.CreatedSincePlanStarted(path, DateTimeOffset.UtcNow.AddMinutes(-5)));
     }
 
     [Fact]
@@ -40,7 +40,7 @@ public sealed class WorkerWorkspaceStrayDeleteTests : IDisposable
     {
         string path = NewFile();
 
-        Assert.False(WorkerWorkspaceSession.CreatedSincePlanStarted(path, null));
-        Assert.False(WorkerWorkspaceSession.CreatedSincePlanStarted(Path.Combine(_folder, "missing.ts"), DateTimeOffset.UtcNow.AddMinutes(-5)));
+        Assert.False(WorkerHubSync.CreatedSincePlanStarted(path, null));
+        Assert.False(WorkerHubSync.CreatedSincePlanStarted(Path.Combine(_folder, "missing.ts"), DateTimeOffset.UtcNow.AddMinutes(-5)));
     }
 }

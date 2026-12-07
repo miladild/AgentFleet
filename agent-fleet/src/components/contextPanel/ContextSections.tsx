@@ -1,4 +1,5 @@
-import { describe, KIND_STYLE, type Artifact, type ContextEvent, type Delivery } from "./contextModel";
+import type { Artifact, ContextEvent, Delivery } from "@/wire/context";
+import { describe, KIND_STYLE } from "./contextModel";
 import { formatTime } from "@/components/shared/textFormat";
 
 /** Lists the files that earlier work recorded, each marked missing, changed or same against the hash saved at the time. */

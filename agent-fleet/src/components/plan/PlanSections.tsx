@@ -1,4 +1,5 @@
-import { requirementRows, type PlanRequirement } from "./planRequirements";
+import type { PlanRequirement } from "@/wire/plan";
+import { requirementRows } from "./planRequirements";
 
 /** The requirements the tests have to cover, read-only, each with the names of the tests that cover it. */
 export function RequirementsSection({ requirements }: { requirements: PlanRequirement[] | null | undefined }) {

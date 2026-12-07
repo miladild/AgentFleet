@@ -1,4 +1,5 @@
-import { formatFitSize, type FitLatestResult } from "./fitPresentation";
+import type { FitLatestResult } from "@/wire/models";
+import { formatFitSize } from "./fitPresentation";
 import type { FitSave } from "./useFitSave";
 
 /** The suggested context size for a model, with the button that saves it and a note on how the measurement was made. */

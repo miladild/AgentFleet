@@ -1,4 +1,4 @@
-import { type FetchedModel } from "./configTypes";
+import type { FetchedModel } from "@/wire/config";
 import { formatSize } from "./configApi";
 
 export function ModelChips({ models, current, onPick }: { models: FetchedModel[]; current: string; onPick: (name: string) => void }) {

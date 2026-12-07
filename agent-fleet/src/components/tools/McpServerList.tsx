@@ -1,7 +1,8 @@
 import type { Dispatch, SetStateAction } from "react";
 import { ToolTry } from "./ToolTry";
-import { describeServer, type McpServerConfig } from "./mcpCatalog";
-import type { McpStatus, ToolConfig } from "./toolsForm";
+import type { McpServerConfig } from "@/wire/tools";
+import { describeServer } from "./mcpCatalog";
+import type { McpStatus, ToolConfig } from "@/wire/tools";
 
 function StatusBadge({ server, status }: { server: McpServerConfig; status?: McpStatus }) {
   if (!server.enabled) return <span className="text-[11px] text-neutral-500">off</span>;

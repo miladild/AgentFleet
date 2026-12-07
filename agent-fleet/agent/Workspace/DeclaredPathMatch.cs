@@ -18,7 +18,7 @@ internal static class DeclaredPathMatch
     /// </summary>
     public static bool Names(string declared, string path)
     {
-        StringComparison comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        StringComparison comparison = PathComparison.Comparison;
         string trimmed = Path.TrimEndingDirectorySeparator(declared);
         if (IsPattern(trimmed))
         {

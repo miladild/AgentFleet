@@ -1,4 +1,4 @@
-import type { Plan } from "./planModel";
+import type { Plan } from "@/wire/plan";
 
 /** The choices made on the plan card before approving it. A null choice keeps the plan's own setting. */
 export type ApprovalChoices = {

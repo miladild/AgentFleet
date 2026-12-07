@@ -1,8 +1,5 @@
 import type { ParkedStepSummary, PlanSummary } from "@/wire/plan";
 
-/** A plan's row in the plan list (see the wire module). */
-export type { PlanSummary };
-
 /** A plan summary shown in the notification list, marked as a finished result or as a parked step. */
 export type PlanNotification = PlanSummary & {
   notificationKey: string;

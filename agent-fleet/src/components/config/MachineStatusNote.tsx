@@ -1,6 +1,6 @@
 import { DownloadButton } from "../setup/setupApi";
 import { TURNED_OFF_HINT, statusTone } from "../shared/visionPresentation";
-import type { NodeStatus } from "./configTypes";
+import type { NodeStatus } from "@/wire/live";
 import { unreachableHint } from "./configConstants";
 import { statusNoteText } from "./machineCardModel";
 

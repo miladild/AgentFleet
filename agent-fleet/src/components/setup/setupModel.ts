@@ -1,4 +1,4 @@
-import type { SetupCheck, SetupReport } from "./setupApi";
+import type { SetupCheck, SetupReport } from "@/wire/setup";
 
 /** The fields the setup page needs from one model machine: its name, address, model, and whether it does vision and is the fallback. */
 export type NodeLite ={ name: string; url: string; model: string; vision: boolean; fallback: boolean };

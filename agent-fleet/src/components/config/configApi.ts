@@ -1,5 +1,5 @@
 import { BACKEND_UNREACHABLE } from "@/components/shared/messages";
-import { type FetchedModel } from "./configTypes";
+import type { FetchedModel } from "@/wire/config";
 import { getResponse } from "../shared/apiClient";
 import { BYTES_PER_GIB, BYTES_PER_MIB } from "@/components/shared/textFormat";
 

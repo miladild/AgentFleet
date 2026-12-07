@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { LivePlanning } from "./LivePlanning";
 import { LiveRun } from "./LiveRun";
 import { LiveThemeSwitch } from "./LiveThemeSwitch";
-import { type LiveCurrent } from "./liveCurrent";
+import type { LiveCurrent } from "@/wire/plan";
 import { getResponse } from "../shared/apiClient";
 import { startChainedPolling } from "../shared/pollingLoop";
 import { PlanList } from "./LivePlanList";

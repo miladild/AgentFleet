@@ -33,7 +33,7 @@ internal static class StepBaselinePaths
 
     private static bool IsInside(string root, string candidate)
     {
-        StringComparison comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        StringComparison comparison = PathComparison.Comparison;
         string prefix = Path.TrimEndingDirectorySeparator(root) + Path.DirectorySeparatorChar;
         return candidate.Length > prefix.Length && candidate.StartsWith(prefix, comparison);
     }

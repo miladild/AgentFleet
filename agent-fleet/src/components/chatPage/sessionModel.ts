@@ -1,9 +1,6 @@
 import type { useAgent } from "@copilotkit/react-core/v2";
 import type { SessionSummary } from "@/wire/session";
 
-/** A saved conversation in the sessions list (see the wire module). */
-export type { SessionSummary };
-
 /** The agent handle that the chat hook returns, typed from the library so it follows the library's version. */
 export type ChatAgent = ReturnType<typeof useAgent>["agent"];
 

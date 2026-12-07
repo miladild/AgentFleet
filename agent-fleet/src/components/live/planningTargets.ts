@@ -1,4 +1,4 @@
-import type { LiveEvent } from "./useLiveFeed";
+import type { LiveEvent } from "@/wire/live";
 
 // ---------- what the model that writes the plan looked at ----------
 

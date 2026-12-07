@@ -2,7 +2,7 @@
 
 import { BACKEND_UNREACHABLE } from "@/components/shared/messages";
 import { useCallback, useEffect, useState } from "react";
-import type { BenchModels } from "./modelsPresentation";
+import type { BenchModels } from "@/wire/models";
 import { readJson } from "./modelsTabShared";
 import { getResponse } from "../shared/apiClient";
 

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { type PlanStep } from "../plan/PlanCard";
+import type { PlanStep } from "@/wire/plan";
 import { sendJson } from "../shared/apiClient";
 
 /** approve, reject, stop, retry or skip a step, with the confirmation each needs; true while one is on its way. */

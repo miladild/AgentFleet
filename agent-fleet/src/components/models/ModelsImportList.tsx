@@ -1,4 +1,5 @@
-import { formatUtcDateTime, pluralize, type BenchImport, type BenchModels } from "./modelsPresentation";
+import type { BenchImport, BenchModels } from "@/wire/models";
+import { formatUtcDateTime, pluralize } from "./modelsPresentation";
 import type { Message } from "./modelsTabShared";
 
 /** The imports already made, each with its remove control; removing asks first. */

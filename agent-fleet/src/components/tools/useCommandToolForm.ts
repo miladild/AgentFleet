@@ -3,7 +3,8 @@
 import { BACKEND_UNREACHABLE } from "@/components/shared/messages";
 import { useState } from "react";
 import { sendJson } from "../shared/apiClient";
-import { EMPTY, TEMPLATES, placeholders, toForm, toTool, type CommandToolConfig, type CommandToolForm } from "./commandToolModel";
+import type { CommandToolConfig } from "@/wire/tools";
+import { EMPTY, TEMPLATES, placeholders, toForm, toTool, type CommandToolForm } from "./commandToolModel";
 import { validateCommandTool } from "./commandToolFormModel";
 
 /** The outcome of running a command tool test: whether it succeeded, its output, how long it took and the command that ran. */

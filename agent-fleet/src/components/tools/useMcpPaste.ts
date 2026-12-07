@@ -1,9 +1,9 @@
 "use client";
 
 import { useState, type Dispatch, type SetStateAction } from "react";
-import type { McpServerConfig } from "./mcpCatalog";
+import type { McpServerConfig } from "@/wire/tools";
 import { parsePastedServers } from "./mcpImportParse";
-import type { ToolConfig } from "./toolsForm";
+import type { ToolConfig } from "@/wire/tools";
 
 type McpPasteInputs = {
   servers: Record<string, McpServerConfig>;

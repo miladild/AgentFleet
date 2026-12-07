@@ -4,9 +4,6 @@ import { getJson } from "../shared/apiClient";
 import { usePolling } from "../shared/usePolling";
 import type { LiveCurrent } from "@/wire/plan";
 
-/** What the live view should show now (see the wire module). */
-export type { LiveCurrent };
-
 /**
  * Something newer in this plan's conversation (a plan being worked out, or a newer plan), checked every ten seconds
  * while this plan is not running, so a page left open on an old plan shows what came next.

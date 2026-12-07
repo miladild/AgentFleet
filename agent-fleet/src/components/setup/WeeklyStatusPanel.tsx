@@ -1,4 +1,5 @@
-import { lastRunLine, measuredLine, nextWindowLine, regressionLine, type WeeklyStatus } from "./weeklyPresentation";
+import type { WeeklyStatus } from "@/wire/setup";
+import { lastRunLine, measuredLine, nextWindowLine, regressionLine } from "./weeklyPresentation";
 
 /** The measurement's next window, its last complete run, and each worker's last measurement. */
 export function WeeklyStatusPanel({ status, statusError }: { status: WeeklyStatus | null; statusError: string | null }) {

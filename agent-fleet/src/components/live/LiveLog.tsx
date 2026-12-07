@@ -1,5 +1,5 @@
 import { useLayoutEffect,useMemo,useRef } from "react";
-import { type PlanStep } from "../plan/PlanCard";
+import type { PlanStep } from "@/wire/plan";
 import { type LogLine,type StepActivity } from "./useLiveFeed";
 import { hhmmss } from "./liveHelpers";
 

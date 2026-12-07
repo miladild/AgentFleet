@@ -1,4 +1,4 @@
-import type { ModelPull } from "./setupTypes";
+import type { ModelPull } from "@/wire/setup";
 
 const GIGABYTE = 1024 ** 3;
 

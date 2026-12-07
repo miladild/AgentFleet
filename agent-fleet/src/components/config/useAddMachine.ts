@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { fetchModels, normalizeNodeAddress } from "./configApi";
-import type { FetchedModel, FleetConfigNode } from "./configTypes";
+import type { FetchedModel, FleetConfigNode } from "@/wire/config";
 import { NODE_ROLES } from "./configConstants";
 import { addMachineProblem, suggestMachineName } from "./addMachineModel";
 import { withRole } from "../shared/visionPresentation";

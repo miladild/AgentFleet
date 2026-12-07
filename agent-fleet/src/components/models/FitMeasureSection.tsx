@@ -1,5 +1,6 @@
-import type { FitLatestResult } from "./fitPresentation";
-import { fitJobProgress, type FitJob } from "./fitProbeModel";
+import type { FitLatestResult } from "@/wire/models";
+import type { FitJob } from "@/wire/models";
+import { fitJobProgress } from "./fitProbeModel";
 import { FitJobProgressBlock } from "./FitJobProgressBlock";
 import { FitRecommendation } from "./FitRecommendation";
 import type { FitSave } from "./useFitSave";

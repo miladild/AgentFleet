@@ -226,7 +226,7 @@ internal static partial class PlanReview
         for (int index = 0; index < steps.Count; index++)
         {
             if ((steps[index].Files ?? []).Any(file => !string.IsNullOrWhiteSpace(file) &&
-                    string.Equals(Resolve(root, file.Trim()), full, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)))
+                    string.Equals(Resolve(root, file.Trim()), full, PathComparison.Comparison)))
             {
                 return index;
             }

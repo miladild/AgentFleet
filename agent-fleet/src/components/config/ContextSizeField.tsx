@@ -1,5 +1,5 @@
 import { formatFitSize } from "../models/fitPresentation";
-import type { FleetConfigNode } from "./configTypes";
+import type { FleetConfigNode } from "@/wire/config";
 import { CONTEXT_SIZES } from "./machineCardModel";
 
 /** The context size a machine's requests may use: a default, a fixed size, and a link to measure what fits. */

@@ -1,5 +1,6 @@
 import { planEvidenceClass, planEvidenceLabel } from "./planEvidence";
-import { needsOtherThanChain, waitingOn, type Plan } from "./planModel";
+import type { Plan } from "@/wire/plan";
+import { needsOtherThanChain, waitingOn } from "./planModel";
 import { STEP_ICON } from "./planPresentation";
 
 /** The numbered list of a plan's steps, with each step's status, evidence, retry, dependency and check details. */

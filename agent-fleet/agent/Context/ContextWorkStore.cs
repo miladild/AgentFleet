@@ -1,5 +1,7 @@
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using static AgentFleet.ContextDatabase;
+using static AgentFleet.ContextEventStore;
 
 namespace AgentFleet;
 
@@ -7,8 +9,16 @@ namespace AgentFleet;
 /// Tasks, handoffs, checkpoints and summaries recorded for a context. Each write runs in one transaction that creates
 /// the context row when it is missing and updates the context's last-changed time.
 /// </summary>
-internal sealed partial class FleetContextStore
+internal sealed class ContextWorkStore
 {
+    private readonly ContextDatabase _database;
+
+    /// <summary>Creates the task, handoff, checkpoint and summary store over the shared database.</summary>
+    public ContextWorkStore(ContextDatabase database)
+    {
+        _database = database;
+    }
+
     /// <summary>Creates the task, or updates it when its id is already stored.</summary>
     public void UpsertTask(string contextId, string taskId, FleetTaskDetails details)
     {
@@ -19,11 +29,11 @@ internal sealed partial class FleetContextStore
             throw new ArgumentException("Task id is required.", nameof(taskId));
         }
 
-        lock (_writeLock)
+        lock (_database.WriteLock)
         {
-            using SqliteConnection connection = OpenConnection();
+            using SqliteConnection connection = _database.OpenConnection();
             using SqliteTransaction transaction = connection.BeginTransaction();
-            EnsureContextRow(transaction, contextId);
+            ContextDatabase.EnsureContextRow(transaction, contextId);
             string now = Format(DateTimeOffset.UtcNow);
             transaction.Execute("""
                 INSERT INTO tasks(id, context_id, kind, parent_task_id, status, title, created_utc, updated_utc)
@@ -43,7 +53,7 @@ internal sealed partial class FleetContextStore
                 ("@status", status),
                 ("@title", title),
                 ("@now", now));
-            TouchContext(transaction, contextId);
+            ContextDatabase.TouchContext(transaction, contextId);
             transaction.Commit();
         }
     }
@@ -53,11 +63,11 @@ internal sealed partial class FleetContextStore
     {
         ValidateContextId(envelope.ContextId);
         string id = Guid.NewGuid().ToString("N");
-        lock (_writeLock)
+        lock (_database.WriteLock)
         {
-            using SqliteConnection connection = OpenConnection();
+            using SqliteConnection connection = _database.OpenConnection();
             using SqliteTransaction transaction = connection.BeginTransaction();
-            EnsureContextRow(transaction, envelope.ContextId);
+            ContextDatabase.EnsureContextRow(transaction, envelope.ContextId);
             transaction.Execute(
                 "INSERT INTO handoffs(id, context_id, task_id, created_utc, envelope_json) VALUES(@id,@context,@task,@created,@json);",
                 ("@id", id),
@@ -65,7 +75,7 @@ internal sealed partial class FleetContextStore
                 ("@task", envelope.TaskId),
                 ("@created", Format(envelope.CreatedAtUtc)),
                 ("@json", JsonSerializer.Serialize(envelope, JsonOptions)));
-            TouchContext(transaction, envelope.ContextId);
+            ContextDatabase.TouchContext(transaction, envelope.ContextId);
             transaction.Commit();
         }
 
@@ -73,7 +83,7 @@ internal sealed partial class FleetContextStore
     }
 
     /// <summary>Lists the newest handoffs of a context first. The limit is kept between 1 and 100.</summary>
-    public IReadOnlyList<FleetHandoffRecord> ListHandoffs(string contextId, int limit = 20) => Read(connection => connection.Query(
+    public IReadOnlyList<FleetHandoffRecord> ListHandoffs(string contextId, int limit = 20) => _database.Read(connection => connection.Query(
         "SELECT id, context_id, task_id, created_utc, envelope_json FROM handoffs WHERE context_id=@context ORDER BY created_utc DESC LIMIT @limit;",
         ReadHandoffRecord,
         ("@context", contextId),
@@ -96,11 +106,11 @@ internal sealed partial class FleetContextStore
         DateTimeOffset now = DateTimeOffset.UtcNow;
         string json = state is JsonElement element ? element.GetRawText() : JsonSerializer.Serialize(state, JsonOptions);
         long sequence;
-        lock (_writeLock)
+        lock (_database.WriteLock)
         {
-            using SqliteConnection connection = OpenConnection();
+            using SqliteConnection connection = _database.OpenConnection();
             using SqliteTransaction transaction = connection.BeginTransaction();
-            EnsureContextRow(transaction, contextId);
+            ContextDatabase.EnsureContextRow(transaction, contextId);
             sequence = (long)transaction.Scalar(
                 "SELECT COALESCE(MAX(sequence), 0) + 1 FROM checkpoints WHERE context_id=@context;",
                 ("@context", contextId))!;
@@ -115,7 +125,7 @@ internal sealed partial class FleetContextStore
                 ("@state", json));
             InsertEvent(connection, transaction, new EventRow(contextId, FleetContextEventKind.Checkpoint, now,
                 JsonSerializer.Serialize(new { checkpointId = id, sequence, kind }, JsonOptions), TaskId: taskId, Actor: "system", Agent: "fleet"));
-            TouchContext(transaction, contextId);
+            ContextDatabase.TouchContext(transaction, contextId);
             transaction.Commit();
         }
 
@@ -124,7 +134,7 @@ internal sealed partial class FleetContextStore
     }
 
     /// <summary>Returns the checkpoint with the highest sequence number of a context, or null when it has none.</summary>
-    public FleetCheckpoint? LatestCheckpoint(string contextId) => Read(connection => connection.Query(
+    public FleetCheckpoint? LatestCheckpoint(string contextId) => _database.Read(connection => connection.Query(
         "SELECT id, context_id, task_id, sequence, kind, created_utc, state_json FROM checkpoints WHERE context_id=@context ORDER BY sequence DESC LIMIT 1;",
         ReadCheckpoint,
         ("@context", contextId)).FirstOrDefault());
@@ -146,11 +156,11 @@ internal sealed partial class FleetContextStore
         string id = Guid.NewGuid().ToString("N");
         DateTimeOffset now = DateTimeOffset.UtcNow;
         int version;
-        lock (_writeLock)
+        lock (_database.WriteLock)
         {
-            using SqliteConnection connection = OpenConnection();
+            using SqliteConnection connection = _database.OpenConnection();
             using SqliteTransaction transaction = connection.BeginTransaction();
-            EnsureContextRow(transaction, contextId);
+            ContextDatabase.EnsureContextRow(transaction, contextId);
             version = Convert.ToInt32((long)transaction.Scalar(
                 "SELECT COALESCE(MAX(version), 0) + 1 FROM summaries WHERE context_id=@context;",
                 ("@context", contextId))!, System.Globalization.CultureInfo.InvariantCulture);
@@ -173,7 +183,7 @@ internal sealed partial class FleetContextStore
     }
 
     /// <summary>Returns the summary with the highest version of a context, or null when it has none.</summary>
-    public FleetContextSummaryRecord? LatestSummary(string contextId) => Read(connection => connection.Query(
+    public FleetContextSummaryRecord? LatestSummary(string contextId) => _database.Read(connection => connection.Query(
         "SELECT id, context_id, start_sequence, end_sequence, version, created_utc, text, source_event_ids_json FROM summaries WHERE context_id=@context ORDER BY version DESC LIMIT 1;",
         ReadSummaryRecord,
         ("@context", contextId)).FirstOrDefault());
@@ -186,7 +196,7 @@ internal sealed partial class FleetContextStore
     }
 
     /// <summary>Lists the tasks of a context, oldest first.</summary>
-    public IReadOnlyList<FleetTaskRecord> ListTasks(string contextId) => Read(connection => connection.Query("""
+    public IReadOnlyList<FleetTaskRecord> ListTasks(string contextId) => _database.Read(connection => connection.Query("""
         SELECT id, context_id, kind, parent_task_id, status, title, created_utc, updated_utc
         FROM tasks WHERE context_id=@context ORDER BY created_utc ASC, id ASC;
         """, reader => new FleetTaskRecord(
@@ -200,8 +210,4 @@ internal sealed partial class FleetContextStore
         IReadOnlyList<FleetHandoffRecord> all = ListHandoffs(contextId, 100);
         return (taskId is null ? null : all.FirstOrDefault(record => record.TaskId == taskId)) ?? all.FirstOrDefault();
     }
-
-    private static FleetContextSummary ReadContextSummary(SqliteDataReader reader) => new(
-        reader.GetString(0), reader.GetString(1), reader.GetString(2), ParseTime(reader.GetString(3)), ParseTime(reader.GetString(4)),
-        reader.GetInt32(5), reader.GetInt32(6), reader.IsDBNull(7) ? null : reader.GetInt64(7));
 }

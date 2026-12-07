@@ -147,7 +147,7 @@ public sealed class FailFirstTests : IDisposable
     [Fact]
     public void Windows_copy_script_uses_the_powershell_exit_code_variable_and_treats_robocopy_codes_up_to_seven_as_success()
     {
-        string copy = WorkerWorkspaceSession.BuildScratchCopyCommand("windows", "C:/agentfleet/plans/p1/m/project",
+        string copy = WorkerShellCommands.BuildScratchCopyCommand("windows", "C:/agentfleet/plans/p1/m/project",
             "C:/agentfleet/plans/p1/m/project-scratch");
 
         Assert.Contains("$LASTEXITCODE", copy);
@@ -162,10 +162,10 @@ public sealed class FailFirstTests : IDisposable
     public void Windows_scripts_escape_an_apostrophe_in_the_path()
     {
         const string root = "C:/agentfleet/O'Brien/project";
-        string scratch = WorkerWorkspaceSession.ScratchPath(root);
+        string scratch = WorkerShellCommands.ScratchPath(root);
 
-        string copy = WorkerWorkspaceSession.BuildScratchCopyCommand("windows", root, scratch);
-        string delete = WorkerWorkspaceSession.BuildScratchDeleteCommand("windows", scratch);
+        string copy = WorkerShellCommands.BuildScratchCopyCommand("windows", root, scratch);
+        string delete = WorkerShellCommands.BuildScratchDeleteCommand("windows", scratch);
 
         Assert.Contains(@"'C:\agentfleet\O''Brien\project'", copy);
         Assert.Contains(@"'C:\agentfleet\O''Brien\project-scratch'", copy);
@@ -176,12 +176,12 @@ public sealed class FailFirstTests : IDisposable
     public void Posix_copy_quotes_both_paths_and_copies_with_archive_mode()
     {
         const string root = "/srv/worker/agentfleet/plans/p1/m/project";
-        string scratch = WorkerWorkspaceSession.ScratchPath(root);
+        string scratch = WorkerShellCommands.ScratchPath(root);
 
         Assert.Equal($"rm -rf -- '{root}-scratch' && cp -a -- '{root}' '{root}-scratch'",
-            WorkerWorkspaceSession.BuildScratchCopyCommand("linux", root, scratch));
-        Assert.Contains(@"cp -a -- '/srv/O'\''Brien/project' ", WorkerWorkspaceSession.BuildScratchCopyCommand("linux",
-            "/srv/O'Brien/project", WorkerWorkspaceSession.ScratchPath("/srv/O'Brien/project")));
+            WorkerShellCommands.BuildScratchCopyCommand("linux", root, scratch));
+        Assert.Contains(@"cp -a -- '/srv/O'\''Brien/project' ", WorkerShellCommands.BuildScratchCopyCommand("linux",
+            "/srv/O'Brien/project", WorkerShellCommands.ScratchPath("/srv/O'Brien/project")));
     }
 
     [Theory]
@@ -189,8 +189,8 @@ public sealed class FailFirstTests : IDisposable
     [InlineData("linux", "/srv/worker/agentfleet/plans/p1/m/project")]
     public void Delete_commands_only_ever_name_the_scratch_folder(string platform, string root)
     {
-        string scratch = WorkerWorkspaceSession.ScratchPath(root);
-        string delete = WorkerWorkspaceSession.BuildScratchDeleteCommand(platform, scratch);
+        string scratch = WorkerShellCommands.ScratchPath(root);
+        string delete = WorkerShellCommands.BuildScratchDeleteCommand(platform, scratch);
         string quotedRoot = platform == "windows" ? @"'C:\agentfleet\plans\p1\m\project'" : $"'{root}'";
         string quotedScratch = platform == "windows" ? @"'C:\agentfleet\plans\p1\m\project-scratch'" : $"'{root}-scratch'";
 
@@ -207,7 +207,7 @@ public sealed class FailFirstTests : IDisposable
     {
         string trimmed = root.TrimEnd('/', '\\');
 
-        string scratch = WorkerWorkspaceSession.ScratchPath(root);
+        string scratch = WorkerShellCommands.ScratchPath(root);
 
         Assert.Equal(trimmed + "-scratch", scratch);
         Assert.NotEqual(trimmed, scratch);
@@ -218,7 +218,7 @@ public sealed class FailFirstTests : IDisposable
     [Fact]
     public void A_root_with_no_folder_name_has_no_scratch_folder()
     {
-        Assert.Throws<ArgumentException>(() => WorkerWorkspaceSession.ScratchPath("/"));
+        Assert.Throws<ArgumentException>(() => WorkerShellCommands.ScratchPath("/"));
     }
 
     [Theory]

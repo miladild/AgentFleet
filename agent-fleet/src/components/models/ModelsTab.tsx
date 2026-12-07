@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { importFileProblem, modelFor, type BenchModels } from "./modelsPresentation";
+import type { BenchModels } from "@/wire/models";
+import { importFileProblem, modelFor } from "./modelsPresentation";
 import { ModelsCountsTable } from "./ModelsCountsTable";
 import { ModelsImportForm } from "./ModelsImportForm";
 import { ModelsImportList } from "./ModelsImportList";

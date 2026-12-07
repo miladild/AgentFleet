@@ -1,28 +1,4 @@
-/** The weekly block of the fleet config, as GET and PUT /api/fleet-config carry it. */
-export type WeeklyProbeConfig = {
-  enabled: boolean;
-  dayOfWeek: string;
-  startHour: number;
-  hours: number;
-};
-
-/** A regression still open for a machine: when it began, and the reasons in the words the backend uses. */
-type WeeklyRegression = { since: string; summary: string };
-
-type WeeklyNodeStatus = {
-  name: string;
-  model: string;
-  lastMeasuredUtc: string | null;
-  regression: WeeklyRegression | null;
-};
-
-/** What GET /api/lab/weekly returns: the settings, the next window, the last complete run, and each worker. */
-export type WeeklyStatus = WeeklyProbeConfig & {
-  nextWindowStartUtc: string | null;
-  lastRunUtc: string | null;
-  nodes: WeeklyNodeStatus[];
-};
-
+import type { WeeklyRegression, WeeklyStatus } from "@/wire/setup";
 /** The moment the dates are read against, and the zone they are shown in. Without a zone, the viewer's own. */
 type WeeklyClock = { now: Date; timeZone?: string };
 

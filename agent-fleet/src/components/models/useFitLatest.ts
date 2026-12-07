@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { getJson } from "../shared/apiClient";
-import type { FitLatestResult } from "./fitPresentation";
+import type { FitLatestResult } from "@/wire/models";
 
 /** Loads the last context-fit measurement for a machine. */
 export function useFitLatest(nodeName: string) {

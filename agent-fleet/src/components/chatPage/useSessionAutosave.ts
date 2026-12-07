@@ -1,6 +1,7 @@
 import { useEffect, useRef, type Dispatch, type SetStateAction } from "react";
 import { sendJson } from "../shared/apiClient";
-import { ACTIVE_SESSION_KEY, AUTOSAVE_DEBOUNCE_MS, deriveTitle, upsertSession, type ChatAgent, type SessionSummary } from "./sessionModel";
+import type { SessionSummary } from "@/wire/session";
+import { ACTIVE_SESSION_KEY, AUTOSAVE_DEBOUNCE_MS, deriveTitle, upsertSession, type ChatAgent } from "./sessionModel";
 
 type AutosaveOptions = {
   agent: ChatAgent;

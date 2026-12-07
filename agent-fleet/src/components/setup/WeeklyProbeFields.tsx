@@ -1,4 +1,4 @@
-import type { WeeklyProbeConfig } from "./weeklyPresentation";
+import type { WeeklyProbeConfig } from "@/wire/setup";
 import { startHourLabel, windowLengthLabel } from "./weeklyPresentation";
 
 const DAYS: [string, string][] = [

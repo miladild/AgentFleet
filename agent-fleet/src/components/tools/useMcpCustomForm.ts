@@ -3,9 +3,11 @@
 import { BACKEND_UNREACHABLE } from "@/components/shared/messages";
 import { useState, type Dispatch, type SetStateAction } from "react";
 import { sendJson } from "../shared/apiClient";
-import type { CatalogEntry, McpServerConfig } from "./mcpCatalog";
+import type { McpServerConfig } from "@/wire/tools";
+import type { CatalogEntry } from "./mcpCatalog";
 import { validateMcpForm } from "./mcpFormModel";
-import { EMPTY_FORM, formToServer, serverToForm, type McpServerForm, type McpTestResult, type ToolConfig } from "./toolsForm";
+import type { McpTestResult, ToolConfig } from "@/wire/tools";
+import { EMPTY_FORM, formToServer, serverToForm, type McpServerForm } from "./toolsForm";
 
 type McpCustomFormInputs = {
   servers: Record<string, McpServerConfig>;

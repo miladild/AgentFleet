@@ -1,6 +1,6 @@
 import { AddMachine } from "./AddMachine";
 import { MachineCard } from "./MachineCard";
-import type { FleetConfigData } from "./configTypes";
+import type { FleetConfigData } from "@/wire/config";
 import type { FleetConfigState } from "./useFleetConfig";
 
 /** The machine cards, one per machine, and the form that adds one. */

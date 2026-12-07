@@ -1,11 +1,7 @@
-import type { ToolParameter } from "./ToolTry";
-import { type McpServerConfig, catalogPlaceholders, fillPlaceholders, joinCommandLine, splitCommandLine } from "./mcpCatalog";
-
-/** One tool's switch, description and parameters as the tools settings form holds them. */
-export type ToolConfig = { enabled: boolean; description: string; source: string; parameters?: ToolParameter[] };
-
-/** Which launchers the hub found, and the operating system it runs on, so the form can say what is missing. */
-export type Prerequisites = { npx: boolean; uvx: boolean; docker: boolean; git: boolean; os: string };
+import type { ToolConfig } from "@/wire/tools";
+import type { ToolParameter } from "@/wire/tools";
+import type { McpServerConfig } from "@/wire/tools";
+import { catalogPlaceholders, fillPlaceholders, joinCommandLine, splitCommandLine } from "./mcpCatalog";
 
 /** The install hint shown when a catalog server needs npx or uvx and the hub lacks it; the uv command differs by operating system. */
 export function missingHint(requires: "npx" | "uvx", os: string): string {
@@ -14,11 +10,6 @@ export function missingHint(requires: "npx" | "uvx", os: string): string {
     ? "uv is not installed on the hub: in PowerShell, winget install astral-sh.uv, then restart the fleet."
     : "uv is not installed on the hub: curl -LsSf https://astral.sh/uv/install.sh | sh, then restart the fleet.";
 }
-/** One MCP server's live state as the status endpoint reports it: enabled, connected, tool count and last error. */
-export type McpStatus = { name: string; type: string; enabled: boolean; connected: boolean; toolCount: number; error: string | null };
-
-/** The outcome of testing an MCP server before it is saved: whether it answered, the tools it lists and any error. */
-export type McpTestResult = { ok: boolean; tools: { name: string; description: string; readOnly: boolean }[]; error: string | null };
 
 /** One key and value row of the environment or header editor; rows with an empty key are dropped on save. */
 export type Pair = { key: string; value: string };

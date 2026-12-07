@@ -1,4 +1,5 @@
-import type { FitLatestResult, FitSizeResult } from "./fitPresentation";
+import type { FitJob } from "@/wire/models";
+import type { FitLatestResult, FitSizeResult } from "@/wire/models";
 
 /** The context lengths, in tokens, that a fit measurement tries in order from smallest to largest. */
 export const CONTEXTS = [12288, 16384, 24576, 32768];
@@ -10,20 +11,6 @@ export type FitNode = {
   vision: boolean;
   api?: string | null;
   contextLength?: number | null;
-};
-
-/** A fit measurement job as the backend reports it, with the sizes measured so far and its state. */
-export type FitJob = {
-  id: string;
-  node: string;
-  model: string;
-  state: string;
-  currentContext: number | null;
-  results: FitSizeResult[];
-  recommendation: FitLatestResult["recommendation"];
-  startedAtUtc: string;
-  finishedAtUtc: string | null;
-  reason: string | null;
 };
 
 type FitJobProgress = {

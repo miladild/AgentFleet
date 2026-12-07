@@ -1,8 +1,7 @@
+import type { LogTail } from "@/wire/live";
 import { useEffect, useRef, useState } from "react";
 import { getResponse } from "@/components/shared/apiClient";
 import { usePolling } from "@/components/shared/usePolling";
-
-type LogTail = { file: string | null; lines: string[] };
 
 /** The Logs button and the panel that shows the tail of the backend's request log, refreshed every 3 seconds while it is open. */
 export function LogPanel() {

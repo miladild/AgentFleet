@@ -1,5 +1,6 @@
 import { useEffect,useState } from "react";
-import { type LiveNode,type LivePlan } from "./useLiveFeed";
+import type { LiveNode } from "@/wire/live";
+import { type LivePlan } from "./useLiveFeed";
 import { statusTone } from "../shared/visionPresentation";
 import { statusWords } from "@/components/shared/textFormat";
 import { duration } from "./liveHelpers";

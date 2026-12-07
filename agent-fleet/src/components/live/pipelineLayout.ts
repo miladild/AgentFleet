@@ -1,4 +1,4 @@
-import { type PlanStep } from "../plan/PlanCard";
+import type { PlanStep } from "@/wire/plan";
 
 // ---------- layout of the pipeline ----------
 

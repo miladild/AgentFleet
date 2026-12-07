@@ -4,7 +4,8 @@ import { BACKEND_UNREACHABLE } from "@/components/shared/messages";
 import { useState } from "react";
 import { sendJson } from "../shared/apiClient";
 import { announceFleetChanged } from "../setup/setupApi";
-import { isSameMachine, rememberedHostKey, toConfig, toForm, type SandboxForm, type SandboxPayload, type SandboxTestResult } from "./sandboxSettingsModel";
+import type { SandboxPayload, SandboxTestResult } from "@/wire/sandbox";
+import { isSameMachine, rememberedHostKey, toConfig, toForm, type SandboxForm } from "./sandboxSettingsModel";
 import type { SandboxMessage } from "./useSandboxData";
 
 type ActionInputs = {

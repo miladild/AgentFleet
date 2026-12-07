@@ -1,4 +1,4 @@
-import type { OllamaLatest, OllamaMachine, OllamaUpdateJob, OllamaVersionsReport } from "./ollamaUpdatePresentation";
+import type { OllamaLatest, OllamaMachine, OllamaUpdateJob, OllamaVersionsReport } from "@/wire/setup";
 import { isRecord, strings } from "../shared/guards.ts";
 
 /** The machines answer, checked before the panel reads it. An answer without a machines list is refused; a machine

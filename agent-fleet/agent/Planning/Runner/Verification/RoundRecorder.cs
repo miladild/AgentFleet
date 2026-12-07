@@ -21,7 +21,7 @@ internal sealed class RoundRecorder
     /// </summary>
     private static HashSet<string> LeftoversRemovedThisRound(PlanRecord plan, PlanStep step)
     {
-        var removed = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        var removed = new HashSet<string>(PathComparison.Comparer);
         foreach (PlanRunEvent runEvent in (plan.Events ?? []).Where(runEvent => runEvent.StepId == step.Id).Reverse())
         {
             if (runEvent.Kind == RunEventKind.RoundClassified)

@@ -1,4 +1,4 @@
-import type { PlanRunEvent } from "./planModel";
+import type { PlanRunEvent } from "@/wire/runEvents";
 import { EVENT_STYLE } from "./planPresentation";
 import { formatTime, kindWords } from "@/components/shared/textFormat";
 

@@ -1,5 +1,5 @@
 import { useEffect,useMemo,useState } from "react";
-import { type LiveNode } from "./useLiveFeed";
+import type { LiveNode } from "@/wire/live";
 
 // ---------- colours and helpers ----------
 

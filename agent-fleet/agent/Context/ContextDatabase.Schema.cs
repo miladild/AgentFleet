@@ -4,7 +4,7 @@ namespace AgentFleet;
 /// Holds the context database schema as SQL literals grouped by the tables they create, sent on every start. The
 /// blank lines between the groups sit inside the literals, so the joined batch keeps a readable layout.
 /// </summary>
-internal sealed partial class FleetContextStore
+internal sealed partial class ContextDatabase
 {
     /// <summary>
     /// The whole schema batch sent on every start. The blank lines between the groups live inside the
