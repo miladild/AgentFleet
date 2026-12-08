@@ -12,6 +12,9 @@ internal sealed class WorkerConnection(string machine, FleetWorkerWorkspaceConfi
     // SSH.NET reads a command's output streams, which can stay open after a timeout; a read that waits on them must not hold up the failure.
     private static readonly TimeSpan PartialOutputReadLimit = TimeSpan.FromSeconds(5);
 
+    // How long removing a step command's temp folder may take.
+    private static readonly TimeSpan TempFolderRemoveLimit = TimeSpan.FromSeconds(30);
+
     /// <summary>The SFTP client; null until connected.</summary>
     public SftpClient? Sftp { get; private set; }
 
@@ -112,6 +115,38 @@ internal sealed class WorkerConnection(string machine, FleetWorkerWorkspaceConfi
         remote.CommandTimeout = commandTimeout;
         await ExecuteWithPartialOutputAsync(remote, cancellationToken);
         return (remote.ExitStatus, WorkerShellCommands.CommandOutputText(remote));
+    }
+
+    /// <summary>
+    /// Runs a step's command (see <see cref="RunAsync"/>) with TEMP, TMP and TMPDIR pointed at a fresh folder of its own beside the
+    /// plan folder, and removes that folder afterwards, so a test that deletes its temp folder cannot delete the account's.
+    /// </summary>
+    public async Task<(int? ExitStatus, string Output)> RunStepCommandAsync(string remoteRoot, string command, CancellationToken cancellationToken)
+    {
+        string tempFolder = WorkerPathRules.JoinRemote(WorkerShellCommands.TempRootPath(remoteRoot), Guid.NewGuid().ToString("N"));
+        try
+        {
+            return await RunAsync(WorkerShellCommands.WithTempFolder(config.Platform, tempFolder, command), cancellationToken);
+        }
+        finally
+        {
+            await RemoveTempFolderAsync(tempFolder);
+        }
+    }
+
+    // Best effort and short: a broken connection or a file a left-running process holds must not hold up or fail the command's result.
+    private async Task RemoveTempFolderAsync(string tempFolder)
+    {
+        try
+        {
+            using SshCommand remove = Ssh!.CreateCommand(WorkerShellCommands.BuildScratchDeleteCommand(config.Platform, tempFolder));
+            remove.CommandTimeout = TempFolderRemoveLimit;
+            await remove.ExecuteAsync(CancellationToken.None);
+        }
+        catch (Exception)
+        {
+            // The folder sits outside the project; a leftover costs disk only.
+        }
     }
 
     /// <summary>

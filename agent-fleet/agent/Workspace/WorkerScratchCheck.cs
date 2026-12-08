@@ -57,7 +57,7 @@ internal sealed class WorkerScratchCheck(WorkerSessionSetup setup, WorkerConnect
     {
         string remote = InDirectory(Platform, scratch, command);
         var timer = Stopwatch.StartNew();
-        (int? exitStatus, string outputText) = await connection.RunAsync(remote, cancellationToken);
+        (int? exitStatus, string outputText) = await connection.RunStepCommandAsync(state.RemoteRoot, remote, cancellationToken);
         timer.Stop();
         // The end of a long output is kept: that is where a failing check prints its result.
         return new FailFirstCheckResult(exitStatus ?? -1, outputText.Length <= 20_000 ? outputText : outputText[^20_000..], timer.Elapsed.TotalSeconds);

@@ -1,0 +1,219 @@
+using System.Diagnostics;
+using System.Text;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace AgentFleet.Tests;
+
+/// <summary>A fact that is skipped, not failed, on a machine that is not Windows.</summary>
+public sealed class WindowsFactAttribute : FactAttribute
+{
+    public WindowsFactAttribute()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Skip = "needs Windows PowerShell";
+        }
+    }
+}
+
+// A test a model wrote deleted the folder of its own temp file, which was the system temp folder itself. A plan run's commands get
+// a temp folder of their own, on the hub and on workers, so such a delete only removes that folder.
+public sealed class StepCommandTempTests : IDisposable
+{
+    private readonly ScratchFolder _folder = new("fleet-step-temp-", ScratchTeardown.TolerantOrDenied);
+    private readonly HubShellOptions _options = HubShellOptions.Load(new ConfigurationBuilder().Build());
+
+    public void Dispose() => _folder.Dispose();
+
+    // A space and an apostrophe, so the quoting of both shells is exercised.
+    private string RootPath => _folder.Combine("step temp O'Brien");
+
+    private Task<string> RunAsync(string command) =>
+        HubShellTools.RunCommandAsync(command, _folder, new HubShellSettings(_options, NullLogger.Instance), default);
+
+    private static string EchoTempVariables => OperatingSystem.IsWindows()
+        ? "echo TEMP=%TEMP%& echo TMP=%TMP%& echo TMPDIR=%TMPDIR%"
+        : "echo \"TEMP=$TEMP\"; echo \"TMP=$TMP\"; echo \"TMPDIR=$TMPDIR\"";
+
+    private static string Variable(string output, string name) =>
+        output.Split('\n').Select(line => line.Trim()).First(line => line.StartsWith(name + "=", StringComparison.Ordinal))[(name.Length + 1)..];
+
+    [Fact]
+    public async Task A_hub_command_in_a_plan_run_gets_its_own_temp_folder_which_is_removed_afterwards()
+    {
+        using IDisposable scope = StepCommandTemp.Open(RootPath);
+        string root = Path.GetFullPath(RootPath);
+
+        string output = await RunAsync(EchoTempVariables);
+
+        string temp = Variable(output, "TEMP");
+        Assert.Equal(root, Path.GetDirectoryName(temp));
+        Assert.Equal(temp, Variable(output, "TMP"));
+        Assert.Equal(temp, Variable(output, "TMPDIR"));
+        Assert.False(Directory.Exists(temp));
+        Assert.Empty(Directory.GetFileSystemEntries(root));
+    }
+
+    [Fact]
+    public async Task Each_hub_command_gets_a_fresh_folder()
+    {
+        using IDisposable scope = StepCommandTemp.Open(RootPath);
+
+        string first = Variable(await RunAsync(EchoTempVariables), "TEMP");
+        string second = Variable(await RunAsync(EchoTempVariables), "TEMP");
+
+        Assert.NotEqual(first, second);
+    }
+
+    [Fact]
+    public async Task A_hub_command_outside_a_plan_run_keeps_the_backends_temp_folder()
+    {
+        string output = await RunAsync(EchoTempVariables);
+
+        Assert.DoesNotContain("step temp", output);
+        Assert.Null(StepCommandTemp.Root);
+    }
+
+    [Fact]
+    public void Closing_the_run_scope_removes_its_root_and_leaves_no_scope()
+    {
+        string root;
+        using (StepCommandTemp.Open(RootPath))
+        {
+            root = StepCommandTemp.Root!;
+            Directory.CreateDirectory(Path.Combine(root, "left-by-a-command"));
+        }
+
+        Assert.False(Directory.Exists(root));
+        Assert.Null(StepCommandTemp.Root);
+    }
+
+    [Fact]
+    public void A_plan_runs_root_is_under_the_system_temp_folder_and_not_the_folder_itself()
+    {
+        using IDisposable scope = StepCommandTemp.ForPlanRun();
+        string root = StepCommandTemp.Root!;
+        string systemTemp = Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar);
+
+        Assert.StartsWith(systemTemp + Path.DirectorySeparatorChar, root, StringComparison.OrdinalIgnoreCase);
+        // Two levels below, so even deleting the parent of a command's folder stays inside the fleet's own folders.
+        Assert.Equal(systemTemp, Path.GetDirectoryName(Path.GetDirectoryName(root)), ignoreCase: true);
+    }
+
+    [NodeFact]
+    public async Task A_test_that_deletes_the_folder_of_its_temp_file_only_removes_its_own_temp_folder()
+    {
+        string sentinel = _folder.WriteFile("sentinel.txt", "still here");
+        using IDisposable scope = StepCommandTemp.Open(RootPath);
+        string root = StepCommandTemp.Root!;
+        // The pattern from the run, behind a guard: the script refuses to delete anything outside the test's own folder, so a broken
+        // fix cannot delete a real temp folder while the test runs.
+        string script = _folder.WriteFile("delete-temp.js", """
+            const { tmpdir } = require('os');
+            const { join, dirname } = require('path');
+            const { randomUUID } = require('crypto');
+            const { writeFileSync, rmSync } = require('fs');
+            const storePath = join(tmpdir(), `alerts-${randomUUID()}.json`);
+            writeFileSync(storePath, '[]');
+            console.log('TEMP=' + tmpdir());
+            if (!dirname(storePath).startsWith(process.argv[2])) { console.log('REFUSED'); process.exit(3); }
+            rmSync(dirname(storePath), { recursive: true, force: true });
+            console.log('REMOVED');
+            """);
+
+        string output = await RunAsync($"node \"{script}\" \"{root}\"");
+
+        Assert.Contains("REMOVED", output);
+        Assert.Equal(root, Path.GetDirectoryName(Variable(output, "TEMP")));
+        Assert.True(Directory.Exists(root));
+        Assert.True(File.Exists(sentinel));
+        Assert.True(Directory.Exists(Path.GetTempPath()));
+    }
+
+    [Theory]
+    [InlineData("/srv/a/plan")]
+    [InlineData("/srv/a/plan/")]
+    [InlineData("/C:/agentfleet/plan")]
+    public void The_worker_temp_root_is_a_sibling_of_the_plan_folder_and_never_inside_it(string root)
+    {
+        string trimmed = root.TrimEnd('/');
+
+        string temp = WorkerShellCommands.TempRootPath(root);
+
+        Assert.Equal(trimmed + "-tmp", temp);
+        Assert.False(temp.StartsWith(trimmed + "/", StringComparison.Ordinal));
+        Assert.Throws<ArgumentException>(() => WorkerShellCommands.TempRootPath("/"));
+    }
+
+    [Fact]
+    public void A_windows_worker_command_creates_its_temp_folder_and_sets_the_variables_before_the_command()
+    {
+        string command = WorkerShellCommands.WithTempFolder("windows", "/C:/fleet/O'Brien dir/plan-tmp/abc", "npm test");
+        const string folder = @"'C:\fleet\O''Brien dir\plan-tmp\abc'";
+
+        Assert.StartsWith($"try {{ [System.IO.Directory]::CreateDirectory({folder}) | Out-Null }} catch {{", command);
+        Assert.Contains("exit 1 }", command);
+        Assert.Contains($"$env:TEMP = {folder};", command);
+        Assert.Contains($"$env:TMP = {folder};", command);
+        Assert.Contains($"$env:TMPDIR = {folder};", command);
+        Assert.EndsWith("; npm test", command);
+    }
+
+    [Fact]
+    public void A_windows_worker_command_quotes_typographic_quotes_in_the_temp_folder()
+    {
+        string command = WorkerShellCommands.WithTempFolder("windows", "C:/fleet/it’s/plan-tmp/abc", "npm test");
+
+        Assert.Contains(@"$env:TEMP = 'C:\fleet\it’’s\plan-tmp\abc';", command);
+    }
+
+    [Fact]
+    public void A_posix_worker_command_creates_its_temp_folder_exports_the_variables_and_stops_when_it_cannot()
+    {
+        string command = WorkerShellCommands.WithTempFolder("linux", "/srv/O'Brien dir/plan-tmp/abc", "cd '/srv/x' && npm test");
+        const string folder = @"'/srv/O'\''Brien dir/plan-tmp/abc'";
+
+        Assert.Equal(
+            $"mkdir -p -- {folder} || {{ echo 'The command was not run: its temp folder could not be created.' >&2; exit 1; }}; " +
+            $"export TMPDIR={folder} TEMP={folder} TMP={folder}; cd '/srv/x' && npm test",
+            command);
+    }
+
+    [WindowsFact]
+    public async Task A_windows_worker_command_runs_in_powershell_with_its_temp_folder()
+    {
+        string tempFolder = Path.Combine(RootPath, "abc");
+        string inner = WorkerShellCommands.BuildWindowsCommand(_folder, "echo TEMP=%TEMP%&& echo TMPDIR=%TMPDIR%");
+        string script = WorkerShellCommands.WithTempFolder("windows", tempFolder.Replace('\\', '/'), inner) +
+            "; Write-Output \"PS=$env:TMP\"";
+
+        string output = await RunPowerShellAsync(script);
+
+        Assert.Equal(tempFolder, Variable(output, "TEMP"));
+        Assert.Equal(tempFolder, Variable(output, "TMPDIR"));
+        Assert.Equal(tempFolder, Variable(output, "PS"));
+        Assert.True(Directory.Exists(tempFolder));
+    }
+
+    private static async Task<string> RunPowerShellAsync(string script)
+    {
+        var startInfo = new ProcessStartInfo("powershell.exe")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        startInfo.ArgumentList.Add("-NoProfile");
+        startInfo.ArgumentList.Add("-NonInteractive");
+        startInfo.ArgumentList.Add("-EncodedCommand");
+        startInfo.ArgumentList.Add(Convert.ToBase64String(Encoding.Unicode.GetBytes(script)));
+        using Process process = Process.Start(startInfo)!;
+        Task<string> stdout = process.StandardOutput.ReadToEndAsync();
+        Task<string> stderr = process.StandardError.ReadToEndAsync();
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await process.WaitForExitAsync(limit.Token);
+        return await stdout + "\n" + await stderr;
+    }
+}

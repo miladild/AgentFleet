@@ -36,16 +36,38 @@ internal static class HubShellTools
     /// expects. When stopWhenLine is given and it matches a line the command prints (on either stream), the command is
     /// let run on for a moment and then its whole process tree is ended, and what it printed so far is returned (see
     /// EndedEarlyText). That is separate from the run time limit. Without it the command runs to completion.
+    /// Inside a plan run the command gets a temp folder of its own (see <see cref="StepCommandTemp"/>), removed when it ends.
     /// </summary>
-    public static Task<string> RunCommandAsync(
+    public static async Task<string> RunCommandAsync(
         string command,
         string? workingDirectory,
         HubShellSettings settings,
         CancellationToken cancellationToken,
-        Func<string, bool>? stopWhenLine = null) =>
-        OperatingSystem.IsWindows()
-            ? ExecuteAsync(new HubShellCommand("cmd.exe", $"/c {command}", null, workingDirectory), settings, cancellationToken, stopWhenLine)
-            : ExecuteAsync(new HubShellCommand("/bin/sh", null, ["-c", command], workingDirectory), settings, cancellationToken, stopWhenLine);
+        Func<string, bool>? stopWhenLine = null)
+    {
+        string? tempFolder;
+        try
+        {
+            tempFolder = StepCommandTemp.CreateCommandFolder();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Never run a plan's command with the machine's own temp folder: a test that deletes its temp folder would delete that.
+            return $"Error: the command was not run because its temp folder could not be created: {exception.Message}";
+        }
+
+        try
+        {
+            HubShellCommand shell = OperatingSystem.IsWindows()
+                ? new HubShellCommand("cmd.exe", $"/c {command}", null, workingDirectory, tempFolder)
+                : new HubShellCommand("/bin/sh", null, ["-c", command], workingDirectory, tempFolder);
+            return await ExecuteAsync(shell, settings, cancellationToken, stopWhenLine);
+        }
+        finally
+        {
+            if (tempFolder is not null) StepCommandTemp.Remove(tempFolder);
+        }
+    }
 
     private static async Task<string> ExecuteAsync(
         HubShellCommand command,
@@ -148,6 +170,11 @@ internal static class HubShellTools
         else
         {
             startInfo.Arguments = command.Arguments ?? string.Empty;
+        }
+
+        if (command.TempFolder is not null)
+        {
+            StepCommandTemp.Apply(startInfo, command.TempFolder);
         }
 
         return startInfo;

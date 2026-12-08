@@ -84,14 +84,14 @@ internal sealed partial class WorkerWorkspaceSession : IWorkerWorkspaceSession, 
     private void Audit(string tool) => _logger.LogInformation("Worker tool {Tool} invoked on {Machine}.", tool, Machine);
 
     /// <summary>
-    /// Runs a shell command in a folder of the worker, with the configured timeout, and returns its exit code and output.
+    /// Runs a shell command in a folder of the worker, with the configured timeout and a temp folder of its own, and returns its exit code and output.
     /// </summary>
     public async Task<string> RunCommandAsync(string command, string? workingDirectory, CancellationToken cancellationToken, string auditTool = "run_command")
     {
         string directory = _files.ResolveRemotePath(workingDirectory);
         Audit(auditTool);
         string remoteCommand = WorkerShellCommands.InDirectory(_config.Platform, directory, command);
-        return (await _connection.RunAsync(remoteCommand, cancellationToken)).Output;
+        return (await _connection.RunStepCommandAsync(_state.RemoteRoot, remoteCommand, cancellationToken)).Output;
     }
 
     /// <summary>

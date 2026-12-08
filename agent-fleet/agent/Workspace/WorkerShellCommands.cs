@@ -12,6 +12,9 @@ internal static class WorkerShellCommands
     // The newest part of what a killed command printed is kept: a failing assertion is printed last, before the process hangs.
     private const int MaxPartialOutputCharacters = 20_000;
 
+    // Printed when a command's temp folder cannot be made; quoted the same way for PowerShell and sh.
+    private const string TempFolderFailure = "'The command was not run: its temp folder could not be created.'";
+
     /// <summary>
     /// Joins what a killed command printed to stdout and stderr, keeping only the newest characters. Returns null when nothing was printed.
     /// </summary>
@@ -48,6 +51,35 @@ internal static class WorkerShellCommands
         string root = remoteRoot.TrimEnd('/', '\\');
         if (root.Length == 0) throw new ArgumentException("The worker plan folder has no path.", nameof(remoteRoot));
         return root + "-scratch";
+    }
+
+    /// <summary>
+    /// The folder the step commands' own temp folders are made in: a sibling of the plan folder like the scratch folder, so a temp
+    /// file never shows up as a changed project file.
+    /// </summary>
+    internal static string TempRootPath(string remoteRoot)
+    {
+        string root = remoteRoot.TrimEnd('/', '\\');
+        if (root.Length == 0) throw new ArgumentException("The worker plan folder has no path.", nameof(remoteRoot));
+        return root + "-tmp";
+    }
+
+    /// <summary>
+    /// Puts in front of a worker command what creates its temp folder and points TEMP, TMP and TMPDIR at it, so a test that
+    /// deletes its temp folder deletes only that one and not the account's. When the folder cannot be made the command does not run.
+    /// </summary>
+    internal static string WithTempFolder(string platform, string tempFolder, string command)
+    {
+        if (platform == "windows")
+        {
+            string folder = PowerShellLiteral(WindowsPath(tempFolder));
+            return $"try {{ [System.IO.Directory]::CreateDirectory({folder}) | Out-Null }} " +
+                $"catch {{ [Console]::Error.WriteLine({TempFolderFailure}); exit 1 }}; " +
+                $"$env:TEMP = {folder}; $env:TMP = {folder}; $env:TMPDIR = {folder}; {command}";
+        }
+
+        string quoted = QuotePosix(tempFolder);
+        return $"mkdir -p -- {quoted} || {{ echo {TempFolderFailure} >&2; exit 1; }}; export TMPDIR={quoted} TEMP={quoted} TMP={quoted}; {command}";
     }
 
     /// <summary>
