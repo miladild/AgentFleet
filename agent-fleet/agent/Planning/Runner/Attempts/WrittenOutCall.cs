@@ -38,6 +38,6 @@ internal static partial class WrittenOutCall
         return lines.Any(line => CallLine().IsMatch(line)) && prose <= 1 && (CallLine().IsMatch(lines[0]) || CallLine().IsMatch(lines[1]));
     }
 
-    [GeneratedRegex(@"^(?:\d+\.\s*)?(?:read_file|write_file|edit_file|list_directory|find_files|search_files|project_overview|move_file|delete_file|run_command|run_git_command|get_plan|search_context|report_blocker|dispute_test|web_search|web_fetch)\s*\((?:.*\)\s*[;.]?|[^)]*)$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?:\d+\.\s*)?(?:read_file|write_file|edit_file|list_directory|find_files|search_files|project_overview|move_file|delete_file|run_command|run_git_command|get_plan|search_context|report_blocker|dispute_test)\s*\((?:.*\)\s*[;.]?|[^)]*)$", RegexOptions.CultureInvariant)]
     private static partial Regex CallLine();
 }

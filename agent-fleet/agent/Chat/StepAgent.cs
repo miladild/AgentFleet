@@ -46,11 +46,6 @@ internal sealed class FleetStepSession(AIAgent agent, string? role = null) : ISt
     /// <summary>Sets whether the next message offers dispute_test.</summary>
     public void OfferDispute(bool offered) => _offerDispute = offered;
 
-    private bool _offerWebLookup;
-
-    /// <summary>Sets whether the next message offers the web lookup tools.</summary>
-    public void OfferWebLookup(bool offered) => _offerWebLookup = offered;
-
     private StepToolActivity? _activity;
 
     /// <summary>Sets where the next message's tool calls are counted.</summary>
@@ -95,7 +90,7 @@ internal sealed class FleetStepSession(AIAgent agent, string? role = null) : ISt
 
     private ChatClientAgentRunOptions RunOptions(string tier, string? machine, int? answerCap) => new(new ChatOptions
     {
-        AdditionalProperties = RunnerCallContext.Write(new RunnerCallRequest(tier, machine, role, _offerDispute, _offerWebLookup), _activity),
+        AdditionalProperties = RunnerCallContext.Write(new RunnerCallRequest(tier, machine, role, _offerDispute), _activity),
         MaxOutputTokens = answerCap
     });
 

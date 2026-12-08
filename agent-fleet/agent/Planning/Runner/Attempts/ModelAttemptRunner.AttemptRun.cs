@@ -72,7 +72,7 @@ internal sealed partial class ModelAttemptRunner
             // A model call belongs to a conversation. The first attempt of a parallel group opens its own.
             _conversation = request.Round ?? new RoundContext(_agent.OpenSession(), RepairLadder.RequestedTierRung, 1);
             _continuing = _conversation.RepairMessage is not null;
-            _prompt = new AttemptPrompt(_store, _logger, _options);
+            _prompt = new AttemptPrompt(_logger, _options);
             _rewriter = new RewriteWriter(_store);
             _stage = new WorkerStager(core, collaborators.StartingState, collaborators.FrozenTests, collaborators.Environment);
             _router = new MachineRouter(core, collaborators.Machines, collaborators.Recovery);

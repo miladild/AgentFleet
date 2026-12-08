@@ -14,7 +14,7 @@ public sealed class StepWorkerInstructionsTests
     ];
 
     private static string[] OfferedTo(string? role) =>
-        [.. EveryKnownTool.Where(tool => PlanRunnerToolPolicy.Offers(tool, fromRunner: true, role, disputeOffered: true, webOffered: false))];
+        [.. EveryKnownTool.Where(tool => PlanRunnerToolPolicy.Offers(tool, fromRunner: true, role, disputeOffered: true))];
 
     private static ChatOptions OptionsWith(string instructions, IEnumerable<string> tools) => new()
     {

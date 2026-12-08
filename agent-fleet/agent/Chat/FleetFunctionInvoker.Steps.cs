@@ -23,15 +23,7 @@ internal sealed partial class FleetFunctionInvoker
             command = gitArguments?.ToString();
 
         counter?.Record(toolName, toolName == "run_command" ? forcedExitCommand ?? command : null);
-        bool webOffered = RunnerCallContext.WebOffered(context.Options);
-        string? refusal = PlanRunnerToolPolicy.Refusal(toolName, command, RunnerCallContext.Role(context.Options), webOffered);
-        if (refusal is null && webOffered && PlanRunnerToolPolicy.IsWebLookup(toolName))
-        {
-            // What leaves the LAN is logged: the query or the URL.
-            string target = (context.Arguments.TryGetValue(toolName == "web_search" ? "query" : "url", out object? value) ? value?.ToString() : null) ?? "";
-            counter?.RecordWebLookup(toolName, target);
-        }
-
+        string? refusal = PlanRunnerToolPolicy.Refusal(toolName, command, RunnerCallContext.Role(context.Options));
         if (refusal is null)
             return null;
 

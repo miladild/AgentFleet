@@ -5,13 +5,12 @@ namespace AgentFleet.Tests;
 /// <summary>Pins the keys, the writing, the reading (including what a missing or wrong value reads as) and the stripping of the plan runner's side channel.</summary>
 public sealed class RunnerCallContextTests
 {
-    private static readonly string[] SixKeys =
+    private static readonly string[] FiveKeys =
     [
         "fleet.runner.tier",
         "fleet.runner.machine",
         "fleet.runner.role",
         "fleet.runner.dispute",
-        "fleet.runner.web",
         "fleet.runner.activity"
     ];
 
@@ -33,50 +32,48 @@ public sealed class RunnerCallContextTests
         Assert.Equal("fleet.runner.machine", FleetRoutingChatClient.RunnerMachineKey);
         Assert.Equal("fleet.runner.role", FleetRoutingChatClient.RunnerRoleKey);
         Assert.Equal("fleet.runner.dispute", FleetRoutingChatClient.RunnerDisputeKey);
-        Assert.Equal("fleet.runner.web", FleetRoutingChatClient.RunnerWebKey);
         Assert.Equal("fleet.runner.activity", StepToolActivity.Key);
     }
 
     [Fact]
     public void Write_TierOnly_WritesOnlyTheTier()
     {
-        AdditionalPropertiesDictionary properties = RunnerCallContext.Write(new RunnerCallRequest("standard", null, null, false, false), null);
+        AdditionalPropertiesDictionary properties = RunnerCallContext.Write(new RunnerCallRequest("standard", null, null, false), null);
 
         Assert.Equal(new[] { "fleet.runner.tier" }, properties.Keys.ToArray());
         Assert.Equal("standard", properties[FleetRoutingChatClient.RunnerTierKey]);
     }
 
     [Fact]
-    public void Write_NoRole_WritesMachineActivityAndBothFlags()
+    public void Write_NoRole_WritesMachineActivityAndTheDisputeFlag()
     {
         var activity = new StepToolActivity();
 
-        AdditionalPropertiesDictionary properties = RunnerCallContext.Write(new RunnerCallRequest("heavy", "worker", null, true, true), activity);
+        AdditionalPropertiesDictionary properties = RunnerCallContext.Write(new RunnerCallRequest("heavy", "worker", null, true), activity);
 
-        Assert.Equal(SixKeys.Where(key => key != "fleet.runner.role").Order(), properties.Keys.Order());
+        Assert.Equal(FiveKeys.Where(key => key != "fleet.runner.role").Order(), properties.Keys.Order());
         Assert.Equal("heavy", properties[FleetRoutingChatClient.RunnerTierKey]);
         Assert.Equal("worker", properties[FleetRoutingChatClient.RunnerMachineKey]);
         Assert.Same(activity, properties[StepToolActivity.Key]);
         Assert.Equal(true, properties[FleetRoutingChatClient.RunnerDisputeKey]);
-        Assert.Equal(true, properties[FleetRoutingChatClient.RunnerWebKey]);
     }
 
     [Fact]
-    public void Write_RoleSuppressesDisputeAndWeb()
+    public void Write_RoleSuppressesDispute()
     {
-        AdditionalPropertiesDictionary properties = RunnerCallContext.Write(new RunnerCallRequest("standard", null, "check-audit", true, true), null);
+        AdditionalPropertiesDictionary properties = RunnerCallContext.Write(new RunnerCallRequest("standard", null, "check-audit", true), null);
 
         Assert.Equal(new[] { "fleet.runner.tier", "fleet.runner.role" }, properties.Keys.ToArray());
     }
 
     [Fact]
-    public void Write_BlankMachineAndRole_AreOmitted_ButBlankRoleStillAllowsFlags()
+    public void Write_BlankMachineAndRole_AreOmitted_ButBlankRoleStillAllowsTheDisputeFlag()
     {
-        AdditionalPropertiesDictionary plain = RunnerCallContext.Write(new RunnerCallRequest("standard", "   ", "  ", false, false), null);
+        AdditionalPropertiesDictionary plain = RunnerCallContext.Write(new RunnerCallRequest("standard", "   ", "  ", false), null);
         Assert.Equal(new[] { "fleet.runner.tier" }, plain.Keys.ToArray());
 
-        AdditionalPropertiesDictionary flagged = RunnerCallContext.Write(new RunnerCallRequest("standard", null, "  ", true, true), null);
-        Assert.Equal(new[] { "fleet.runner.tier", "fleet.runner.dispute", "fleet.runner.web" }, flagged.Keys.ToArray());
+        AdditionalPropertiesDictionary flagged = RunnerCallContext.Write(new RunnerCallRequest("standard", null, "  ", true), null);
+        Assert.Equal(new[] { "fleet.runner.tier", "fleet.runner.dispute" }, flagged.Keys.ToArray());
     }
 
     [Fact]
@@ -110,14 +107,11 @@ public sealed class RunnerCallContextTests
     }
 
     [Fact]
-    public void Flags_CountOnlyTheBooleanTrue()
+    public void DisputeFlag_CountsOnlyTheBooleanTrue()
     {
-        Assert.False(RunnerCallContext.WebOffered(null));
         Assert.False(RunnerCallContext.DisputeOffered(null));
-        Assert.True(RunnerCallContext.WebOffered(WithProperties((FleetRoutingChatClient.RunnerWebKey, true))));
         Assert.True(RunnerCallContext.DisputeOffered(WithProperties((FleetRoutingChatClient.RunnerDisputeKey, true))));
-        Assert.False(RunnerCallContext.WebOffered(WithProperties((FleetRoutingChatClient.RunnerWebKey, false))));
-        Assert.False(RunnerCallContext.WebOffered(WithProperties((FleetRoutingChatClient.RunnerWebKey, "true"))));
+        Assert.False(RunnerCallContext.DisputeOffered(WithProperties((FleetRoutingChatClient.RunnerDisputeKey, false))));
         Assert.False(RunnerCallContext.DisputeOffered(WithProperties((FleetRoutingChatClient.RunnerDisputeKey, "true"))));
     }
 
@@ -138,7 +132,7 @@ public sealed class RunnerCallContextTests
         Assert.False(RunnerCallContext.IsRunnerCall(new ChatOptions()));
         Assert.False(RunnerCallContext.IsRunnerCall(WithProperties(
             (FleetRoutingChatClient.RunnerRoleKey, "check-audit"),
-            (FleetRoutingChatClient.RunnerWebKey, true),
+            (FleetRoutingChatClient.RunnerDisputeKey, true),
             (StepToolActivity.Key, new StepToolActivity()))));
         Assert.True(RunnerCallContext.IsRunnerCall(WithProperties((FleetRoutingChatClient.RunnerTierKey, "standard"))));
         Assert.True(RunnerCallContext.IsRunnerCall(WithProperties((FleetRoutingChatClient.RunnerTierKey, null))));
@@ -169,9 +163,9 @@ public sealed class RunnerCallContextTests
     }
 
     [Fact]
-    public void Strip_RemovesEachOfTheSixKeys_WhicheverIsPresent()
+    public void Strip_RemovesEachOfTheFiveKeys_WhicheverIsPresent()
     {
-        foreach (string key in SixKeys)
+        foreach (string key in FiveKeys)
         {
             object? value = key switch
             {

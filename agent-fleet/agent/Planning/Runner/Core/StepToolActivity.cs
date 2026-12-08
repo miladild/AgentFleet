@@ -95,12 +95,6 @@ internal sealed class StepToolActivity
     /// <summary>How much of a command the run log keeps.</summary>
     private const int LoggedCommandCharacters = 200;
 
-    /// <summary>Told of each web lookup a stuck step's model makes, with its query or URL, so the run log shows what left the LAN.</summary>
-    public Action<string, string>? WebLookup { get; set; }
-
-    /// <summary>Passes one web lookup of a stuck step's model to the <see cref="WebLookup"/> observer, when one is set.</summary>
-    public void RecordWebLookup(string toolName, string target) => WebLookup?.Invoke(toolName, target);
-
     /// <summary>
     /// Told of each test command the model ran, with its family, outcome class and printed output; answers what the stuck-step guard
     /// makes of it (see <see cref="StuckStepGuard"/>). Null when the guard is off.

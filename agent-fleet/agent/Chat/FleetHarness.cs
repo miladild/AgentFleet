@@ -37,8 +37,7 @@ internal static class FleetHarness
                     toolName,
                     fromRunner: RunnerCallContext.IsRunnerCall(options),
                     role: RunnerCallContext.Role(options),
-                    disputeOffered: RunnerCallContext.DisputeOffered(options),
-                    webOffered: RunnerCallContext.WebOffered(options)) &&
+                    disputeOffered: RunnerCallContext.DisputeOffered(options)) &&
                 ContextTools.ShouldOffer(
                     toolName,
                     hasContext: journal.Current is not null,

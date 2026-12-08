@@ -76,7 +76,6 @@ public sealed class RunnerTelemetryRoutingTests : ContextTestBase
             [FleetRoutingChatClient.RunnerMachineKey] = machine,
             [FleetRoutingChatClient.RunnerRoleKey] = role,
             [FleetRoutingChatClient.RunnerDisputeKey] = true,
-            [FleetRoutingChatClient.RunnerWebKey] = true,
             [StepToolActivity.Key] = new StepToolActivity()
         }
     };

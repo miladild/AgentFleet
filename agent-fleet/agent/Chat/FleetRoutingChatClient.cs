@@ -41,9 +41,6 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
     /// <summary>Set on a plan runner request whose step may dispute a frozen test (the dispute_test tool is offered only then).</summary>
     public const string RunnerDisputeKey = "fleet.runner.dispute";
 
-    /// <summary>Set on a plan runner request whose step may look things up on the web. The web tools are offered only then.</summary>
-    public const string RunnerWebKey = "fleet.runner.web";
-
     private readonly IChatClient _triageClient;
     private readonly IReadOnlyList<FleetRouteTarget> _targets;
     private readonly IReadOnlyList<FleetRouteTarget> _textTargets;

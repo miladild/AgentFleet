@@ -18,17 +18,16 @@ internal static class RunnerCallContext
         FleetRoutingChatClient.RunnerMachineKey,
         FleetRoutingChatClient.RunnerRoleKey,
         FleetRoutingChatClient.RunnerDisputeKey,
-        FleetRoutingChatClient.RunnerWebKey,
         StepToolActivity.Key
     ];
 
     /// <summary>
     /// The properties one step request carries. The tier is always written (even when it is null); the others only when set.
-    /// The dispute and web flags are written only for a request that is not a role request.
+    /// The dispute flag is written only for a request that is not a role request.
     /// </summary>
     internal static AdditionalPropertiesDictionary Write(RunnerCallRequest request, StepToolActivity? activity)
     {
-        (string tier, string? machine, string? role, bool offerDispute, bool offerWeb) = request;
+        (string tier, string? machine, string? role, bool offerDispute) = request;
         var properties = new AdditionalPropertiesDictionary { [FleetRoutingChatClient.RunnerTierKey] = tier };
         if (activity is not null)
         {
@@ -48,11 +47,6 @@ internal static class RunnerCallContext
         if (offerDispute && string.IsNullOrWhiteSpace(role))
         {
             properties[FleetRoutingChatClient.RunnerDisputeKey] = true;
-        }
-
-        if (offerWeb && string.IsNullOrWhiteSpace(role))
-        {
-            properties[FleetRoutingChatClient.RunnerWebKey] = true;
         }
 
         return properties;
@@ -81,10 +75,6 @@ internal static class RunnerCallContext
     /// <summary>True only when the dispute flag holds the boolean true.</summary>
     internal static bool DisputeOffered(ChatOptions? options) =>
         TryRaw(options, FleetRoutingChatClient.RunnerDisputeKey, out object? value) && value is true;
-
-    /// <summary>True only when the web flag holds the boolean true.</summary>
-    internal static bool WebOffered(ChatOptions? options) =>
-        TryRaw(options, FleetRoutingChatClient.RunnerWebKey, out object? value) && value is true;
 
     /// <summary>The step's round counter, or null when the key is missing or holds another type. Read before Strip removes the key (it adds up what Ollama reports for each call; see StepToolActivity.DescribeModelCalls).</summary>
     internal static StepToolActivity? Activity(ChatOptions? options) =>

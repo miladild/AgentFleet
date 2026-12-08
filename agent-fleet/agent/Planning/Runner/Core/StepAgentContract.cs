@@ -42,9 +42,6 @@ internal interface IStepSession
     /// <summary>Whether the next message may offer dispute_test (an ordinary step while frozen tests are in play). Off by default.</summary>
     void OfferDispute(bool offered) { }
 
-    /// <summary>Whether the next message offers web_search and web_fetch: the same for every message of a step, so the tool list does not change part-way (see WebLookupOffered). Off by default.</summary>
-    void OfferWebLookup(bool offered) { }
-
     /// <summary>Where the next message's tool calls are counted, so a timed-out attempt can still say what it did. Doubles ignore it.</summary>
     void TrackActivity(StepToolActivity activity) { }
 

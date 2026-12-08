@@ -15,13 +15,6 @@ internal static partial class PlanRunnerToolPolicy
         "get_plan", "search_context", "report_blocker", DisputeToolName
     };
 
-    // Offered to a model carrying out a step only once the step is stuck (see ModelAttemptRunner.WebLookupOffered): the owner wanted a stuck
-    // step to look things up rather than rely on what the model knows. Each call is logged in the run log with its query or URL.
-    private static readonly HashSet<string> WebLookupTools = new(StringComparer.Ordinal) { "web_search", "web_fetch" };
-
-    /// <summary>Whether a tool is one of the web lookup tools, which are offered only to a stuck step.</summary>
-    internal static bool IsWebLookup(string toolName) => WebLookupTools.Contains(toolName);
-
     /// <summary>The role of a model asked whether a step's check is broken.</summary>
     public const string CheckAuditRole = "check-audit";
 
@@ -61,13 +54,8 @@ internal static partial class PlanRunnerToolPolicy
     /// dispute_test is offered only to a model carrying out an ordinary step, and only when the caller says a frozen
     /// test is in play (disputeOffered), so with the setting off the list is the same as before.
     /// </summary>
-    public static bool Offers(string toolName, bool fromRunner, string? role, bool disputeOffered = false, bool webOffered = false)
+    public static bool Offers(string toolName, bool fromRunner, string? role, bool disputeOffered = false)
     {
-        if (fromRunner && IsWebLookup(toolName))
-        {
-            return webOffered && role is null;
-        }
-
         if (fromRunner && role is TestRulingPromptOnlyRole or FileRewriteRole)
         {
             return false;
@@ -101,13 +89,8 @@ internal static partial class PlanRunnerToolPolicy
     }
 
     /// <summary>The reason a tool call is refused, or null when it may run. The answer depends on the tool, the role of the caller and the command given.</summary>
-    public static string? Refusal(string toolName, string? command = null, string? role = null, bool webOffered = false)
+    public static string? Refusal(string toolName, string? command = null, string? role = null)
     {
-        if (IsWebLookup(toolName) && webOffered && role is null)
-        {
-            return null;
-        }
-
         if (role is not null && IsFixedRole(role))
         {
             return FixedRoleRefusal(toolName, role);

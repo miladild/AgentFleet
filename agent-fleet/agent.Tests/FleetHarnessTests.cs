@@ -234,10 +234,8 @@ public sealed class FleetHarnessTests : ContextTestBase
         }
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task A_stuck_steps_model_is_offered_web_search_and_each_query_is_reported(bool offered)
+    [Fact]
+    public async Task A_steps_model_is_not_offered_web_search_and_a_call_to_it_is_refused()
     {
         var model = new SearchingModel();
         string dir = Path.Combine(Root, "harness-registry-web");
@@ -245,45 +243,30 @@ public sealed class FleetHarnessTests : ContextTestBase
         var config = TestFleetConfig.Open(Path.Combine(dir, "fleet.config.json"));
         var registry = new FleetToolRegistry(config, ["read_file", "web_search"], new SwappableNameSet(["read_file"]), NullLoggerFactory.Instance);
         IChatClient client = FleetHarness.BuildAgentClient(model, new FleetAgentServices(registry, Journal, PlanMode(false), NewInvoker()), NullLoggerFactory.Instance);
-        var lookups = new List<string>();
-        var activity = new StepToolActivity { WebLookup = (tool, target) => lookups.Add($"{tool}: {target}") };
-        var properties = new AdditionalPropertiesDictionary
-        {
-            [FleetRoutingChatClient.RunnerTierKey] = "standard",
-            [StepToolActivity.Key] = activity
-        };
-        if (offered) properties[FleetRoutingChatClient.RunnerWebKey] = true;
 
         await client.GetResponseAsync("fix the step", new ChatOptions
         {
             Tools = [AIFunctionFactory.Create(() => "ok", "read_file"), AIFunctionFactory.Create((string query) => $"results for {query}", "web_search")],
-            AdditionalProperties = properties
+            AdditionalProperties = new AdditionalPropertiesDictionary
+            {
+                [FleetRoutingChatClient.RunnerTierKey] = "standard",
+                [StepToolActivity.Key] = new StepToolActivity()
+            }
         });
 
-        if (offered)
-        {
-            Assert.Contains("web_search", model.OfferedTools[0]);
-            Assert.Equal(["web_search: node test server close"], lookups);
-            Assert.Contains("--- BEGIN UNTRUSTED WEB TEXT (web_search) ---\nresults for node test server close\n--- END UNTRUSTED WEB TEXT ---", model.ToolResult);
-        }
-        else
-        {
-            Assert.DoesNotContain("web_search", model.OfferedTools[0]);
-            Assert.Empty(lookups);
-            Assert.DoesNotContain("results for", model.ToolResult);
-        }
+        Assert.DoesNotContain("web_search", model.OfferedTools[0]);
+        Assert.DoesNotContain("results for", model.ToolResult);
     }
 
     [Fact]
-    public void Web_lookup_is_for_a_steps_own_model_only()
+    public void The_web_tools_are_for_chat_only()
     {
-        Assert.True(PlanRunnerToolPolicy.Offers("web_fetch", fromRunner: true, role: null, webOffered: true));
-        Assert.False(PlanRunnerToolPolicy.Offers("web_fetch", fromRunner: true, role: null, webOffered: false));
-        Assert.False(PlanRunnerToolPolicy.Offers("web_search", fromRunner: true, role: PlanRunnerToolPolicy.TestRulingRole, webOffered: true));
-        Assert.False(PlanRunnerToolPolicy.Offers("web_search", fromRunner: true, role: PlanRunnerToolPolicy.TestWriterRole, webOffered: true));
+        Assert.False(PlanRunnerToolPolicy.Offers("web_fetch", fromRunner: true, role: null));
+        Assert.False(PlanRunnerToolPolicy.Offers("web_search", fromRunner: true, role: null, disputeOffered: true));
+        Assert.False(PlanRunnerToolPolicy.Offers("web_search", fromRunner: true, role: PlanRunnerToolPolicy.TestWriterRole));
         Assert.True(PlanRunnerToolPolicy.Offers("web_search", fromRunner: false, role: null));
-        Assert.Null(PlanRunnerToolPolicy.Refusal("web_search", role: null, webOffered: true));
-        Assert.NotNull(PlanRunnerToolPolicy.Refusal("web_search", role: null, webOffered: false));
-        Assert.NotNull(PlanRunnerToolPolicy.Refusal("web_fetch", role: PlanRunnerToolPolicy.StepReviewRole, webOffered: true));
+        Assert.True(PlanRunnerToolPolicy.Offers("web_fetch", fromRunner: false, role: null));
+        Assert.NotNull(PlanRunnerToolPolicy.Refusal("web_search", role: null));
+        Assert.NotNull(PlanRunnerToolPolicy.Refusal("web_fetch", role: PlanRunnerToolPolicy.StepReviewRole));
     }
 }

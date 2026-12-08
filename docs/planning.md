@@ -835,7 +835,7 @@ enough for that request, in a few fixed sizes from 8K tokens up. Every call of a
 size from the first call, so the size never changes inside a step: a change makes Ollama reload the model and read the
 whole prompt again. The size is at most 32K unless a machine sets its own `contextLength`
 ([configuration.md](configuration.md#nodes)), and never more than the model supports. For the same reason the tools a
-step's model is offered stay the same for the whole step; the web tools are offered from the start when web lookup is on. Ollama's own default is 4K, which
+step's model is offered stay the same for the whole step; the web tools are never among them. Ollama's own default is 4K, which
 is less than the fleet's instructions and tools on their own; before the fleet set the size, Ollama quietly dropped the
 start of every request and a step's model could lose its task. A larger context takes more graphics memory: a model that
 no longer fits runs partly on the processor and becomes much slower, so on a machine with a small card, lower its

@@ -184,7 +184,7 @@ internal sealed partial class FleetFunctionInvoker(
 
         if (fromRunner)
         {
-            result = ApplyRunnerGuards(context, toolName, result, stuck);
+            result = ApplyRunnerGuards(context, result, stuck);
             result = ApplyRepeatedRunWatch(context, toolName, result);
         }
 

@@ -91,7 +91,7 @@ public sealed class FileRewriteTests
     {
         foreach (string tool in new[] { "read_file", "write_file", "run_command", "report_blocker", "web_search" })
         {
-            Assert.False(PlanRunnerToolPolicy.Offers(tool, fromRunner: true, PlanRunnerToolPolicy.FileRewriteRole, webOffered: true));
+            Assert.False(PlanRunnerToolPolicy.Offers(tool, fromRunner: true, PlanRunnerToolPolicy.FileRewriteRole));
         }
     }
 
