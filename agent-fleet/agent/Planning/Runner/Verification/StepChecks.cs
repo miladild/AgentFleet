@@ -17,7 +17,6 @@ internal sealed partial class StepChecks
     private readonly UnverifiedPass _unverified;
     private readonly MachineAssignment _machines;
     private readonly StepAcceptance _acceptance;
-    private readonly TypecheckAdvisor _typecheck;
     private readonly FrozenTestKeeper _frozenTests;
     private readonly CheckHealer _healer;
     private readonly EnvironmentRepairer _environment;
@@ -37,7 +36,6 @@ internal sealed partial class StepChecks
         _unverified = helpers.Unverified;
         _machines = machines;
         _acceptance = acceptance;
-        _typecheck = helpers.Typecheck;
         _frozenTests = helpers.FrozenTests;
         _healer = helpers.Healer;
         _environment = helpers.Environment;
@@ -55,7 +53,6 @@ internal sealed partial class StepChecks
         public string? ParkReason { get; set; }
         public FailFirstResult? FailFirst { get; set; }
         public StepAcceptance.FinalCheckFailure? FinalCheckFailure { get; set; }
-        public string? TypecheckNote { get; set; }
         public bool TimedOut { get; set; }
         // How long the check ran: the check's run-log event records it.
         public Stopwatch Clock { get; } = new();
@@ -99,7 +96,7 @@ internal sealed partial class StepChecks
         }
 
         return new CheckedRound(outcome.Result, outcome.CheckResult, outcome.CheckNote, outcome.ParkReason, outcome.FailFirst,
-            outcome.FinalCheckFailure, outcome.TypecheckNote, outcome.TimedOut, outcome.Clock.Elapsed.TotalSeconds, outcome.Site.Plan, outcome.Site.Step);
+            outcome.FinalCheckFailure, outcome.TimedOut, outcome.Clock.Elapsed.TotalSeconds, outcome.Site.Plan, outcome.Site.Step);
     }
 
     // The stages of one round's check, in the workspace the round ran in. The workspace scope and the telemetry span cover all of them.
@@ -155,7 +152,7 @@ internal sealed partial class StepChecks
         TakeRun(outcome, run);
     }
 
-    // A passing check goes through the whole-project check before it is synced back; a failing one gets a typecheck hint (see TypecheckAdvisor).
+    // A passing check goes through the whole-project check before it is synced back.
     private async Task JudgeRunAsync(CheckOutcome outcome, RepairRound round, CancellationToken cancellationToken)
     {
         StepAttemptSite site = outcome.Site;
@@ -163,12 +160,6 @@ internal sealed partial class StepChecks
         {
             outcome.FinalCheckFailure = await _acceptance.RunFinalCheckAsync(
                 new FinalCheckInput(new LadderRound(site, round.Rung, round.Round), round.IsFinalValidation), cancellationToken);
-        }
-        else if (outcome.ParkReason is null)
-        {
-            // The check failed: type errors in the step's files may be the reason (see TypecheckAdvisor).
-            outcome.TypecheckNote = await _typecheck.HintAsync(round with { Site = site }, outcome.Result.Output ?? outcome.Result.Message,
-                cancellationToken);
         }
     }
 

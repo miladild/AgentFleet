@@ -6,15 +6,13 @@ internal sealed class EditCheckSetup
     private readonly PlanStepRunner _commands;
     private readonly ILogger _logger;
     private readonly PlanRunnerOptions _options;
-    private readonly TypecheckAdvisor _typecheck;
 
     /// <summary>Makes the setup of an attempt from the collaborators the attempts share.</summary>
-    public EditCheckSetup(PlanStepRunner commands, ILogger logger, PlanRunnerOptions options, TypecheckAdvisor typecheck)
+    public EditCheckSetup(PlanStepRunner commands, ILogger logger, PlanRunnerOptions options)
     {
         _commands = commands;
         _logger = logger;
         _options = options;
-        _typecheck = typecheck;
     }
 
     /// <summary>
@@ -33,7 +31,7 @@ internal sealed class EditCheckSetup
         string command = step.Verify!;
         return new EditCheckGate(files, cancellationToken => _commands.RunFrozenTestsAsync(plan, command, cancellationToken),
             output => RoundScore.Of(PlanFailure.FailureSignature(output), output),
-            _typecheck.RenameDue(plan, step) ?_options.EditCheck.ForARename() : _options.EditCheck,
+            _options.EditCheck,
             line => _logger.LogInformation("Plan {PlanId} step {StepId}: edit check: {Line}", plan.Id, step.Id, line));
     }
 

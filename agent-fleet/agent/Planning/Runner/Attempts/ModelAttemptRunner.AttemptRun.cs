@@ -74,7 +74,7 @@ internal sealed partial class ModelAttemptRunner
             _continuing = _conversation.RepairMessage is not null;
             _prompt = new AttemptPrompt(_store, _logger, _options);
             _rewriter = new RewriteWriter(_store);
-            _stage = new WorkerStager(core, collaborators.StartingState, collaborators.FrozenTests, collaborators.Environment, collaborators.Typecheck);
+            _stage = new WorkerStager(core, collaborators.StartingState, collaborators.FrozenTests, collaborators.Environment);
             _router = new MachineRouter(core, collaborators.Machines, collaborators.Recovery);
             _toolWatch = new ToolWatch(_store, _options, collaborators.StuckLog);
             _publisher = new WorkPublisher(_store, core.Tools.Snapshots, _logger, _collaborators.Machines, _collaborators.Acceptance);

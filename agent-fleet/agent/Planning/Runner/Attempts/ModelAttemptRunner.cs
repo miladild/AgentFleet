@@ -13,8 +13,8 @@ internal sealed partial class ModelAttemptRunner
     internal sealed record AttemptWorkspace(StepStartingState StartingState, MachineAssignment Machines, FrozenTestKeeper FrozenTests,
         EnvironmentRepairer Environment);
 
-    /// <summary>The check side of the attempt runner's collaborators: acceptance, the typecheck advisor and interrupted-step recovery.</summary>
-    internal sealed record AttemptChecks(StepAcceptance Acceptance, TypecheckAdvisor Typecheck, InterruptedStepRecovery Recovery);
+    /// <summary>The check side of the attempt runner's collaborators: acceptance and interrupted-step recovery.</summary>
+    internal sealed record AttemptChecks(StepAcceptance Acceptance, InterruptedStepRecovery Recovery);
 
     /// <summary>What the attempts use beyond the plan runner's core. The attempt runner builds it once and hands it to every attempt.</summary>
     private sealed record AttemptCollaborators(
@@ -26,7 +26,6 @@ internal sealed partial class ModelAttemptRunner
         EnvironmentRepairer Environment,
         StuckStepLog StuckLog,
         StepAcceptance Acceptance,
-        TypecheckAdvisor Typecheck,
         InterruptedStepRecovery Recovery);
 
     // The plan runner's shared core, and the collaborators the attempts use beyond it. Each member is held once, here.
@@ -41,7 +40,7 @@ internal sealed partial class ModelAttemptRunner
     {
         _core = core;
         _collaborators = new AttemptCollaborators(runLog.Contexts, runLog.HubMode, workspace.StartingState, workspace.Machines,
-            workspace.FrozenTests, workspace.Environment, runLog.StuckLog, checks.Acceptance, checks.Typecheck, checks.Recovery);
+            workspace.FrozenTests, workspace.Environment, runLog.StuckLog, checks.Acceptance, checks.Recovery);
     }
 
     /// <summary>Runs one model attempt at a step and returns its result. The attempt's state and phases are in AttemptRun.</summary>

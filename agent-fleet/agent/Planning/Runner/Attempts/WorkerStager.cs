@@ -28,8 +28,7 @@ internal sealed class WorkerStager
     private readonly EditCheckSetup _editChecks;
 
     /// <summary>Makes the stager of an attempt from the collaborators the attempts share.</summary>
-    public WorkerStager(PlanRunnerCore core, StepStartingState startingState, FrozenTestKeeper frozenTests, EnvironmentRepairer environment,
-        TypecheckAdvisor typecheck)
+    public WorkerStager(PlanRunnerCore core, StepStartingState startingState, FrozenTestKeeper frozenTests, EnvironmentRepairer environment)
     {
         _store = core.Store;
         _snapshots = core.Tools.Snapshots;
@@ -37,7 +36,7 @@ internal sealed class WorkerStager
         _startingState = startingState;
         _frozenTests = frozenTests;
         _environment = environment;
-        _editChecks = new EditCheckSetup(core.Tools.Commands, core.Logger, core.Options, typecheck);
+        _editChecks = new EditCheckSetup(core.Tools.Commands, core.Logger, core.Options);
     }
 
     /// <summary>The snapshot of the work taken before the attempt, or null before it is taken.</summary>

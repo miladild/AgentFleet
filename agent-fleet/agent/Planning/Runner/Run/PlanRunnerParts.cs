@@ -44,7 +44,6 @@ internal sealed record PlanRunnerParts(
         var acceptance = new StepAcceptance(core, baselines, new StepRoundLog(store));
         var startingState = new StepStartingState(core, baselines, acceptance.LeftoversDetail);
         var reviewers = new IndependentReviewers(services);
-        var typecheck = new TypecheckAdvisor(store, tools.Commands, logger);
         var testRulings = new TestRulingCoordinator(core, baselines, reviewers);
         var frozenTests = new FrozenTestKeeper(store, tools.Commands, logger, options);
         var rounds = new RoundRecorder(store, services.Fleet);
@@ -53,12 +52,12 @@ internal sealed record PlanRunnerParts(
         var environment = new EnvironmentRepairer(store, tools.Commands, options);
         var history = new StepHistory(baselines, startingState);
         var checks = new StepChecks(core, history, acceptance, machines,
-            new CheckHelpers(unverified, typecheck, frozenTests, healer, environment));
+            new CheckHelpers(unverified, frozenTests, healer, environment));
         var changedFiles = new ChangedFilesLog(store, tools.Git, logger);
         var recovery = new InterruptedStepRecovery(core, history, new StepRecording(contexts, rounds, changedFiles), machines, parking);
         var modelAttempts = new ModelAttemptRunner(core, new ModelAttemptRunner.AttemptRunLog(contexts, hubMode, stuckLog),
             new ModelAttemptRunner.AttemptWorkspace(startingState, machines, frozenTests, environment),
-            new ModelAttemptRunner.AttemptChecks(acceptance, typecheck, recovery));
+            new ModelAttemptRunner.AttemptChecks(acceptance, recovery));
         var stepRunner = new StepRunner(new StepRunCollaborators(core, new StepRecords(contexts, parking, startingState, baselines, rounds),
             new StepAttempts(modelAttempts, machines, reviewers, stuckLog), new StepVerification(checks, unverified, frozenTests, testRulings, acceptance)));
         var parallel = new ParallelGroupRunner(core, new ParallelGroupRunner.ParallelGroupStepRunners(stepRunner, modelAttempts),

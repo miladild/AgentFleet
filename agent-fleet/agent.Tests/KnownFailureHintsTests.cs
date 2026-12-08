@@ -101,24 +101,6 @@ public sealed class KnownFailureHintsTests
     }
 
     [Fact]
-    public void The_compiler_advice_to_install_jest_types_is_replaced_by_the_node_test_advice()
-    {
-        const string Line = "test/a.test.ts(3,1): error TS2582: Cannot find name 'describe'. Do you need to install type definitions for a test runner? " +
-                            "Try `npm i --save-dev @types/jest` or `npm i --save-dev @types/mocha`.";
-
-        string original = string.Join('\n', TypecheckAdvisor.TypecheckErrorLines(Line, _ => true));
-        string advised = string.Join('\n', TypecheckAdvisor.TypecheckErrorLines(Line, _ => true, nodeTestRunner: true));
-
-        Assert.Contains("@types/jest", original, StringComparison.Ordinal);
-        Assert.DoesNotContain("node:test", original, StringComparison.Ordinal);
-        Assert.Contains("Cannot find name 'describe'.", advised, StringComparison.Ordinal);
-        Assert.DoesNotContain("@types/jest", advised, StringComparison.Ordinal);
-        Assert.Contains("node:test", advised, StringComparison.Ordinal);
-        Assert.Equal("test/a.test.ts(1,1): error TS2304: Cannot find name 'x'.",
-            TypecheckAdvisor.WithoutTestRunnerTypesAdvice("test/a.test.ts(1,1): error TS2304: Cannot find name 'x'."));
-    }
-
-    [Fact]
     public void The_real_address_failure_matches_and_unrelated_output_gives_no_hint()
     {
         Assert.Contains("0.0.0.0", Assert.Single(Select(AddressNotAvailable)));

@@ -82,10 +82,6 @@ internal sealed partial class StepRunner
             {
                 lastFailure = $"{lastFailure}\n\n{checkedRound.Note}";
             }
-            if (checkedRound.TypecheckNote is not null && !result.Done)
-            {
-                lastFailure = $"{lastFailure}\n\n{checkedRound.TypecheckNote}";
-            }
             if (!result.Done && FailureHints.For(result.Output ?? result.Message, _plan.WorkingDirectory) is { } failureHint)
             {
                 lastFailure = $"{lastFailure}\n\n{failureHint}";
