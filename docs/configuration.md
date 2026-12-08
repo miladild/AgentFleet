@@ -256,7 +256,8 @@ Optional routing for tests steps when tests-first planning is on. See [planning.
 
 ### `limits`
 
-Optional. The fleet-wide limits of a plan run. Every field is optional; Settings edits them.
+Optional. The fleet-wide limits of a plan run. Every field is optional. The **Run limits** tab of the Config panel edits them,
+and each machine's card on the **Machines** tab has its own attempt time.
 
 ```json
 "limits": {
@@ -382,8 +383,6 @@ set them in your user environment variables. For a Windows service set them on t
 | `FLEET_PLAN_STEP_MINUTES` | 240 | The most one plan step may work (its model calls and checks, not waiting for a machine) before it stops with what it tried (5 to 1440). A backstop: what stops a step that is not getting anywhere is the repair ladder, and a step that is getting closer is not stopped for how long it has been at it |
 | `FLEET_PLAN_ATTEMPT_MINUTES` | 30 | The longest one round of model work (its tool calls, not the check) may run (5 to 240). A slow machine, 11 tokens a second, needs most of 20 minutes for a round that writes a test file |
 | `FLEET_PLAN_ROUNDS_PER_RUNG` | 3 | How many rounds (the model works, then the approved check runs) a plan step gets on each rung of the repair ladder before it climbs to the next (1 to 10) |
-
-The four `FLEET_PLAN_*` limits above are fallbacks: the configuration's [`limits`](#limits) block, when it sets a value, wins.
 | `FLEET_PLAN_EDIT_CHECK` | `on` | Runs the step's check after each file edit a worker model makes, inside the same round. An edit that stops a project that loaded from loading is undone and the model is told why; a run that stops improving goes back to its best state. Set to `off`, `false` or `0` to switch it off. Not used for tests steps, for a step with no check, or on the hub |
 | `FLEET_PLAN_EDIT_CHECK_SECONDS` | 20 | The longest one check after an edit may take (5 to 120). A check that takes longer, or fails to run, switches the check off for the rest of that round, and the edits made stay as they are |
 | `FLEET_PLAN_EDIT_CHECK_PATIENCE` | 3 | How many edits in a row may fail to improve the check result before the files go back to the best state so far (1 to 10) |
@@ -392,7 +391,7 @@ The four `FLEET_PLAN_*` limits above are fallbacks: the configuration's [`limits
 | `FLEET_HARNESS_ENABLE_BUDGET_FILTER` | `true` | A repair round already holds the step's files, so a model that only looks is pushed to write: from the `NUDGE_AFTER_READS`th (4) read, search or command in a row without a working edit, the tool's result ends with a line telling it to edit next, and at the `END_AFTER_READS`th (6) the round ends and the run log says so (`read-budget-ended`). A repair round also ends after `MAX_CALLS_REPAIR` (10) tool calls. The first round of a step reads as it needs to. `false` switches it off |
 | `FLEET_HARNESS_UNTOUCHED_SEND_BACKS` | 2 | How many times a plan step whose check passes is sent back for files it lists but left unchanged, after its one extra round, before it is taken with those files named in its done note and an `untouched-files-accepted` line in the run log (1 to 50) |
 | `FLEET_HARNESS_ENABLE_PREPARE_DEPENDENCIES` | true | Before the first model round of a plan on a worker, a Node project with `package-lock.json` or `npm-shrinkwrap.json` (and no yarn or pnpm lock) gets exactly its locked packages there with `npm ci`, once for each plan and machine, logged as an `environment-repaired` line. Without it a fresh worker copy has no packages and the model's first test run fails. `false` switches it off |
-| `FLEET_HARNESS_*` | | The other switches and limits of the repair-loop hardening, read once at startup: `ENABLE_CONTEXT_PACKET`, `ENABLE_REVERT_NOTES`, `ENABLE_BUDGET_FILTER` (true or false; all on) and `MAX_CALLS_REPAIR` (10), `NUDGE_AFTER_READS` (4), `END_AFTER_READS` (6), `MAX_PACKET_TOKENS` (24000). An unknown `FLEET_HARNESS_` name is ignored. Every run's log starts with a `harness-options` line naming the values it used, and each round of a plan step on an Ollama machine logs a `model-timings` line with the prompt tokens and the time Ollama took to read them, and the answer tokens and the time to write them |
+| `FLEET_HARNESS_*` | | The other switches and limits of the repair-loop hardening, read once at startup: `ENABLE_CONTEXT_PACKET`, `ENABLE_REVERT_NOTES`, `ENABLE_BUDGET_FILTER`, `ENABLE_NEW_PRINT_CHECK`, `STUCK_GUARD_ENABLED` (true or false; all on) and `MAX_CALLS_REPAIR` (10), `NUDGE_AFTER_READS` (4), `END_AFTER_READS` (6), `MAX_PACKET_TOKENS` (24000), `STUCK_NOTE_AFTER` (2), `STUCK_STOP_AFTER` (3), `STUCK_UNCHARGED_ROUNDS_PER_ATTEMPT` (3). An unknown `FLEET_HARNESS_` name is ignored, and so are the names of switches that were removed. Every run's log starts with a `harness-options` line naming the values it used, and each round of a plan step on an Ollama machine logs a `model-timings` line with the prompt tokens and the time Ollama took to read them, and the answer tokens and the time to write them |
 | `FLEET_PLAN_FAIL_FIRST` | `off` | Set to `warn` to record whether changed tests fail against the code from the step's first attempt, or `enforce` to require that evidence before accepting a passing check. The default is `off`. Each check copies the worker's whole project folder, installed dependencies included, so it adds time on projects with large dependency folders; try `warn` on a short run first. Any other value is ignored with a warning in the log, and the setting is read once at startup, so a restart is needed after a change. |
 | `FLEET_PLAN_TEST_FIRST` | `off` | Set to `on` to propose separate tests steps and accept them only when real tests fail before implementation and only test paths changed. Other values warn once and mean off. Read once at startup; restart after changing it. See [Tests first](planning.md#tests-first). |
 | `FLEET_CONTEXT_LENGTH` | 32768 | The most tokens of context a machine is asked for when it does not set `contextLength` |
@@ -403,6 +402,10 @@ The four `FLEET_PLAN_*` limits above are fallbacks: the configuration's [`limits
 | `FLEET_TELEMETRY` | `off` | Set to `file` to write span JSONL files beside the logs, or `otlp` to send spans to the endpoint in `OTEL_EXPORTER_OTLP_ENDPOINT` (by default a collector on this computer). An unknown value is ignored with a warning and telemetry stays off. Records span names, sizes, counts, durations, statuses and fleet identifiers, never prompts, tool arguments or tool results. Only an allow-list of identifier, size and count tags is written, so tool definitions, prompts and tool text never are. |
 | `SANDBOX_*` | | The same settings as the `sandbox` section, used when the file does not give them |
 | `HUB_OLLAMA_URL`, `HUB_OLLAMA_MODEL`, `TRIAGE_OLLAMA_MODEL` | | Seed values for the first-ever start only |
+
+The four limits `FLEET_PLAN_STEP_TOOL_ROUNDS`, `FLEET_PLAN_STEP_MINUTES`, `FLEET_PLAN_ATTEMPT_MINUTES` and
+`FLEET_PLAN_ROUNDS_PER_RUNG` are fallbacks: the configuration's [`limits`](#limits) block, when it sets a value, wins, and a
+machine's own `attemptMinutes` wins over both for the attempts that run on it.
 
 ### Fit measurement settings
 

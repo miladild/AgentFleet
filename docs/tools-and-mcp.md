@@ -10,17 +10,17 @@ This page lists what it has, how to switch tools off, and how to add more.
 | `read_file` | Reads a text file on the hub. For a big file, a start and end line read just that part. |
 | `write_file` | Creates a file or replaces one completely. |
 | `edit_file` | Changes part of an existing file by replacing exact text. Far safer than rewriting the whole file, and it cannot drop the rest of the file by accident. |
-| `list_directory` | Lists a folder. |
-| `find_files` | Finds files by name with a pattern like `*.cs` or `src/**/*.tsx`. |
-| `search_files` | Searches file contents for a regular expression, like `grep -rn`. Skips `node_modules`, `bin`, `obj`, `.git` and binary files. |
+| `list_directory` | Lists a folder, folders first. |
+| `find_files` | Finds files with a pattern. A pattern without a slash, like `*.cs`, matches file names anywhere below the folder; one with a slash, like `src/**/*.tsx`, matches the path below it. `*` and `?` stay inside one folder name, `**/` matches any number of folders (none included), and case is ignored. At most 300 paths. |
+| `search_files` | Searches file contents for a regular expression, like `grep -rn`, optionally only in files whose name matches a pattern. Skips dependency and build folders (`node_modules`, `bin`, `obj`, `.git`, `dist` and the like), binary files and files over 2 MB. At most 100 matches. |
 | `run_command` | Runs any shell command on the hub: builds, tests, package installs, any tool you have installed. |
 | `run_git_command` | Runs git in a repository folder. |
 | `run_sandboxed_code` | Runs a snippet of Python, JavaScript or bash in a throwaway Docker container. Off when no Docker is found. |
-| `project_overview` | A project at a glance: its folders a few levels deep (dependencies and build output skipped), how to build and test it from its project files (package.json scripts, `.csproj`, `pyproject.toml`, `Cargo.toml`, `go.mod`, Makefile...), and the start of its README. |
-| `move_file` | Moves or renames a file or folder. Will not replace an existing file unless told to. |
-| `delete_file` | Deletes one file or an empty folder. It refuses a folder with contents. |
-| `web_search` | Searches the web (DuckDuckGo, no key needed). |
-| `web_fetch` | Fetches a page and returns its readable text. |
+| `project_overview` | A project at a glance: its folders a few levels deep (three by default, at most six; dependencies and build output skipped, links shown but not opened), how to build and test it from its project files (package.json scripts, `.csproj`, `pyproject.toml`, `Cargo.toml`, `go.mod`, Makefile...), and the start of its README. |
+| `move_file` | Moves or renames a file or folder. A file moved onto a folder lands inside it. It replaces an existing file only when told to, never replaces a folder, and never moves the project folder itself. |
+| `delete_file` | Deletes one file or an empty folder. It refuses a folder with contents and the project folder itself. |
+| `web_search` | Searches the web (DuckDuckGo, no key needed). Chat and planning only: plan steps never get it. |
+| `web_fetch` | Fetches a page and returns its readable text. Chat and planning only: plan steps never get it. |
 | `http_request` | Calls an HTTP API with any method, headers and body, and returns the status and the raw body (JSON pretty-printed). For trying a local server you are building or any REST API. |
 | `validate_diagram` | Checks Mermaid diagram source with the real Mermaid parser and returns the corrected source. |
 | `record_decision` | Pins a decision or constraint so every later agent receives it. Offered in plan mode, to plan steps, and when you ask it to remember something. See [context.md](context.md#pinning-a-decision). |
@@ -31,7 +31,9 @@ This page lists what it has, how to switch tools off, and how to add more.
 
 In chat, all file and command tools work on **the hub machine's own disk**, as the account the backend runs as. Give
 full paths. During an approved plan step they work in the step's copy of the project on the selected worker instead
-(see [planning.md](planning.md)).
+(see [planning.md](planning.md)). The file tools behave the same on both, with the same limits and replies. When `find_files`,
+`search_files` and `project_overview` walk a folder they never follow a link and never show secret or private files (`.env`
+files, keys, certificates, credential files); see [security.md](security.md).
 
 Small local models do better with small precise tools than big blunt ones, which is why there are separate search, read
 and edit tools instead of one "do anything with files" tool.

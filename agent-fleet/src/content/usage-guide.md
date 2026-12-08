@@ -148,7 +148,10 @@ Built-in tools:
   **delete_file** - work on real files on the hub during chat, and on the selected
   worker's staged project during an approved plan. `edit_file` changes
   part of a file by replacing exact text, which is far safer than rewriting the
-  whole file. `delete_file` removes single files and empty folders only.
+  whole file. `delete_file` removes single files and empty folders only, and
+  neither it nor `move_file` touches the project folder itself. They behave the
+  same on the hub and on a worker; finding and searching never follow a link
+  and never show secret files such as `.env` or keys.
 - **project_overview** - a project at a glance: its layout, how to build and
   test it, and the start of its README. Ask "give me an overview of
   C:\path\to\project" to see it.
@@ -158,7 +161,8 @@ Built-in tools:
   worker project during a plan.
 - **run_sandboxed_code** - runs a snippet in a throwaway Docker container on the
   hub during chat. It is unavailable in a worker plan; use `run_command` there.
-- **web_search**, **web_fetch** - look things up online and read a page.
+- **web_search**, **web_fetch** - look things up online and read a page, in chat
+  and while a plan is made. Plan steps never get them.
 - **http_request** - call an API from the hub and see the raw response. In a
   worker plan, use `run_command` (for example `curl`) to make requests from the
   selected worker.

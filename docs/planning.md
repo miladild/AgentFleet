@@ -105,13 +105,21 @@ happens when its check fails, and what happens when a step cannot be finished. A
 
 ### Time limits
 
-| Limit | Value | What happens |
-|---|---|---|
-| Model turn: tool rounds | 25 (`FLEET_PLAN_STEP_TOOL_ROUNDS`) | The turn ends and the step's check decides. In the last five rounds the model is told how many are left, so it can leave the project in a working state. |
-| Model turn: time | 30 minutes | Same as above, so a model going round in circles cannot hold a machine. |
-| One round of model work | 30 minutes by default (`FLEET_PLAN_ATTEMPT_MINUTES`) | The call is cut short. |
-| A step's working time | 4 hours (`FLEET_PLAN_STEP_MINUTES`) | A backstop on its model calls and checks, not on time spent waiting for a machine. The step stops with the log's **step time limit** line and everything it tried. Retrying the step gives it a fresh clock. |
-| The whole plan | 8 hours by default | The run deadline. A model call is cut short when it would run past the step's backstop or the deadline. |
+| Limit | Default | Setting | What happens |
+|---|---|---|---|
+| Model turn: tool rounds | 25 | `toolCallsPerRound` | The turn ends and the step's check decides. In the last five rounds the model is told how many are left, so it can leave the project in a working state. |
+| Model turn: silence | 30 minutes | none | A model call that stays silent, with no tool call, for this long counts as a failed round, so a model that hangs cannot hold a machine. Each tool call starts the wait again. |
+| One round of model work | 30 minutes | `attemptMinutes`, or the machine's own `attemptMinutes` | The call is cut short. |
+| Rounds on each rung of the repair ladder | 3 | `roundsPerStage` | The step climbs to the next rung (see below). |
+| Attempts per step | 3 | `attemptsPerStep` | The step stops. The plan's automatic retries, and the extra ones a step that keeps getting closer earns, come on top. |
+| A step's working time | 4 hours | `stepMinutes` | A backstop on its model calls and checks, not on time spent waiting for a machine. The step stops with the log's **step time limit** line and everything it tried. Retrying the step gives it a fresh clock. |
+| The whole plan | 8 hours | `runHours` | The run deadline. A model call is cut short when it would run past the step's backstop or the deadline. |
+
+The settings are the [`limits`](configuration.md#limits) block, edited in the **Run limits** tab of the Config panel; a
+slow machine can be given more time per round on its own card. A limit that is not set there comes from its `FLEET_PLAN_*`
+environment variable when it has one, else the default. A run keeps the fleet-wide limits it started with; a machine's own
+time is read when each attempt starts. The run log's `harness-options` line names the limits in effect and where each came
+from, and each `attempt-started` line names that attempt's time limit.
 
 The working-time backstop is not what decides that a step is stuck. A step that is getting closer is not stopped for how
 long it has been at it, and one that stands still is moved up the ladder and then parked (see below).
@@ -189,7 +197,7 @@ A failed check does not restart the model. The runner sends the check's real out
 with what changed since the round before (failing names fixed or new, files changed), so the model still has the task and
 everything it already did. One **round** is: the model works, then the runner runs the approved check.
 
-The step climbs a ladder, three rounds on each rung (`FLEET_PLAN_ROUNDS_PER_RUNG`):
+The step climbs a ladder, three rounds on each rung by default (`roundsPerStage` in the [run limits](configuration.md#limits)):
 
 | Rung | Who works | Conversation |
 |---|---|---|
@@ -261,7 +269,10 @@ on with every step that does not. A step is parked when:
 - its check is broken beyond repair;
 - the machine cannot run it;
 - its working time is used;
-- it keeps failing in a way nobody understands.
+- it keeps failing in a way nobody understands;
+- an attempt ended before any model was called (`no-model-call`): the run log has the attempt's reason, no round is
+  charged, and the step stops at once instead of spending rounds that would meet the same reason. Fix the cause, then
+  retry the step. A worker workspace that cannot be reached is not this: the step moves to another machine or waits.
 
 Waiting for a machine to come back is not parking. The harder stops still end the whole run: the run deadline, and a restart
 in the middle of a step that is not safe to repeat. When nothing more can run, the plan stops as **Blocked** with the first
@@ -293,9 +304,9 @@ parked as `test-suspect`. A flat or rising count, a pass in which a check hung o
 every other cause get none.
 
 When the budget and any extra retries are used, the step is parked and you are notified once. A retry you press yourself
-starts the budget again. Steps with environment problems (a missing runtime), broken checks or unknown failures are not
-retried automatically, and nothing is retried after the run deadline. Approving a blocked plan again tries every parked step
-again.
+starts the budget again. Steps with environment problems (a missing runtime), broken checks, unknown failures, a check
+that ran no test, or an attempt that ended before any model was called are not retried automatically, and nothing is
+retried after the run deadline. Approving a blocked plan again tries every parked step again.
 
 ### Notifications
 
@@ -306,13 +317,12 @@ run deadline passes:
 - one message in VS Code per new parked step (never repeated for the same count, not even after a reload);
 - if `notifyUrl` is set in the fleet config ([configuration.md](configuration.md#notifyurl)), one small JSON message to that
   address. It holds the event, the plan's and the step's titles, the counts of done and parked steps and a cause word
-  (`check-kept-failing`, `check`, `environment`, `working-time`, `no-change`, `review`, `unknown-failure`,
-  `no-model-call`): never a file's
-  contents or a check's output.
+  (`check-kept-failing`, `check`, `environment`, `working-time`, `no-change`, `review`, `test-suspect`, `no-tests-ran`,
+  `unknown-failure`, `no-model-call`): never a file's contents or a check's output.
 
 ### Run deadline and restarts
 
-A plan has an eight-hour default run deadline, and a cross-process lease prevents two backend instances from running it at
+A plan has an eight-hour default run deadline (`runHours` in the [run limits](configuration.md#limits)), and a cross-process lease prevents two backend instances from running it at
 once. Infrastructure waits, attempt counts and a step's place on the repair ladder survive backend restarts; the open
 conversation does not, so a step resumes in a new conversation that starts from a brief of the rounds before. What happens to
 the step that was running is described under [Leaving it overnight](#leaving-it-overnight).
@@ -494,7 +504,7 @@ and, last, the parked step.*
 | What went wrong | What Fleet does by itself | What stops it |
 |---|---|---|
 | **A machine cannot answer** (off, rebooting, overloaded, the network is down) | Waits with growing pauses, asks the machine for a small real answer each time, and carries on when it can. Moves to another ready machine of the same tier, or to the hub when the plan allows it, but never to a machine that just failed without waiting first. No attempt is spent. | The run deadline. The plan stops as blocked and says so once. |
-| **The model's work is wrong** (the check ran and failed) | Sends the real output back into the same conversation. Climbs the repair ladder: more rounds on the step's machine, then the hub model in the same conversation, then a fresh conversation with a brief of what was tried. Undoes a round that made things worse. Stops a model that repeats one failing call. | The ladder is spent or the step's working time backstop (4 hours) is used: the step is **parked**. |
+| **The model's work is wrong** (the check ran and failed) | Sends the real output back into the same conversation. Climbs the repair ladder: more rounds on the step's machine, then the hub model in the same conversation, then a fresh conversation with a brief of what was tried. Undoes a round that made things worse. Stops a model that repeats one failing call. | The ladder is spent or the step's working time backstop (4 hours by default) is used: the step is **parked**. |
 | **The check itself is broken** (it never exits, the shell cannot run it, a program or file it names is not there, it timed out twice the same way) | Asks a model to audit it and applies a replacement only if fixed rules allow it. Keeps the original and logs both. Costs no round. | Two changes to one step, a refused replacement, or **Ask me first**: the step is parked with the reason. |
 | **The machine lacks what the project declares** (no `node_modules`, no restored packages) | Installs it once with the project's own command, as the limited worker account, and runs the check again. | Anything the project does not declare, another package manager, no virtual environment: the step's model is told exactly what is missing. |
 
@@ -650,7 +660,7 @@ If the step still fails after a dispute, and every failing name is a test in a f
 test." A build or compiler error never makes a test suspect, and neither does a failure in a test the step added itself. A
 failing line names a frozen test only when the test's name ends it (a parameter list or a duration after the name is
 allowed), so a longer name that starts with a frozen name is not that test. That cause is retried automatically, as
-`check-kept-failing` is. Every other park cause is unchanged.
+`check-kept-failing` is.
 
 ### Requirements and coverage
 

@@ -118,6 +118,14 @@ Practical limits:
   Plans are not asked: read a plan before you approve it.
 - Work in a git repository so every change can be reviewed and undone.
 - Do not point it at a folder that holds secrets. It can read anything your account can.
+- The file tools behave the same on the hub and on a worker. When `find_files`, `search_files` or `project_overview` walk a
+  folder, they skip dependency and build folders, never follow a link (it could leave the project or loop), and never show
+  secret or private files: `.env` files, key and certificate files (`.pem`, `.key`, `.p12`, `.pfx`, `.kdbx`), credential
+  files such as `.npmrc`, `.netrc` and `.git-credentials`, folders such as `.ssh` and `.aws`, agent instruction files and
+  `fleet.config.json`. This only keeps them out of listings and searches: `read_file` with a full path on the hub still
+  reads them. `move_file` and `delete_file` refuse the project folder itself, `delete_file` removes only single files and
+  empty folders, and while tests are frozen neither may move or delete a frozen test file or a folder that holds one. On a
+  worker every path must stay inside the step's project and may not pass through a link.
 - Pinned decisions are handed to every later agent as "still in force". The assistant can pin one itself, so text it read
   (a page, a file) could steer it into pinning something you did not intend. They are labelled "noted by the assistant" versus
   "from the user", and the Context panel lists them with an **unpin** button. Look at that list before you leave a long plan

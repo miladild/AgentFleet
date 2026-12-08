@@ -187,6 +187,16 @@ this.
   failing check (each one is a "step review" line in the run log), the step climbed the repair ladder, and the plan's
   automatic retries are used up. Read the problems: if they are right, retry the step; if the reviewer is wrong, skip the step.
   Where the reviewer is more trouble than help, choose **Off** under **Second opinion** when approving.
+- **A step is parked with cause `test-suspect`.** With tests first on, the step's model said a fixed test is wrong, and in the
+  end only fixed tests failed. Fleet never changes a fixed test on a model's word: the run log's `test-disputed` line names
+  the test and the model's reason. Read the test against the task. If the test is wrong, correct it yourself and retry the
+  step; if the test is right, retry the step so the model tries again.
+- **A step is parked with cause `no-model-call`.** An attempt ended while its machines were chosen, before any model was
+  called. The run log's line for that attempt gives the reason. No round was spent, and the step is not retried by itself,
+  because a retry would meet the same reason. Fix the cause, then **retry step**.
+- **A round on a slow machine is cut short.** One round of model work may take 30 minutes by default. Give that machine more
+  time on its card in the Config panel's **Machines** tab, or raise the fleet-wide value in the **Run limits** tab (see
+  [configuration.md](configuration.md#limits)). The run log's `attempt-started` line shows the limit each attempt had.
 - **"Worker workspace unavailable: existing worker file ... differs from the hub checkout".** The worker's copy of the
   project holds a change that never reached the hub (the backend stopped in the middle of a step, or someone edited the
   folder on the worker), so Fleet will not overwrite it. A file Fleet itself put there and nobody touched since is replaced

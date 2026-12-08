@@ -26,9 +26,11 @@ right, and the journal at the bottom ends with "plan done".*
   a check command. After you approve, the backend runs the steps in the background.
 - **Checked and repaired steps.** Each step runs on a worker in a staged copy of the project. Fleet runs the step's
   check. A failure goes back to the model, and the step climbs a **repair ladder** (more rounds, then a stronger model,
-  then a fresh start) before it is **parked**: set aside, with its reason, until you look at it.
+  then a fresh start) before it is **parked**: set aside, with its reason, until you look at it. How long a run, a step
+  and a round may take, and how many attempts a step gets, are set in the Config panel's **Run limits** tab; a slow
+  machine can be given more time per round.
 - **Real tools.** Read, search and edit files, run commands and git, call HTTP APIs, run code in a throwaway Docker
-  container, search the web. Add your own commands or [MCP](https://modelcontextprotocol.io) servers without code.
+  container, search the web (in chat and planning; plan steps never get the web tools). Add your own commands or [MCP](https://modelcontextprotocol.io) servers without code.
 - **Two front ends.** A web UI and a VS Code extension (`@fleet`, or Fleet Router in the model picker). Both use the
   same local backend and the same saved conversation record.
 - **Setup in the browser.** A checklist suggests a model for your hardware and downloads it.

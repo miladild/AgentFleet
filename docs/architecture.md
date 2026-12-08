@@ -72,7 +72,7 @@ list of known exceptions).
 | `Planning/Runner/RunLog/` | `PlanRunContexts` (the durable context of each run), `RunEvents` (builders of the run-log events that the store appends), `StepRoundLog` (round events in the store), `ChangedFilesLog` (git's list of changed files), `StuckStepLog` (writes the stuck-step guard's notes and stops), `ToolCallLogKinds` (the run-log kinds of a round's tool calls), `RunText` (text helpers for run-log details), `LastStepFailures` (the last failure of each step, read back from the run log) |
 | `Planning/Checks/` | Judging a step's check: guards, hints and the check run after each edit |
 | `Planning/Repair/` | Repairing a failing step: the ladder, the repair message and packet, and the reading of a disputed frozen test |
-| `Workspace/` | A step's project copy on a worker machine |
+| `Workspace/` | A step's project copy on a worker machine, and the file tools shared by the hub and the workers: `FileTools` (read, write, edit, list, find, search, move, delete and project overview, with one reply text and one set of limits) over an `IFileToolStorage` that decides where files are and which paths are allowed (`HubFileStorage` in `Tools/`, `WorkerFileStorage` here), and `FileGlob` (the glob patterns of `find_files` and `search_files`) |
 | `Context/` | The durable record and what is handed to a model from it |
 | `Chat/` | Routing, the chat client wrappers, context fitting and the tool-call harness |
 | `Tools/` | Tools a model can call (the built-in list is in `BuiltInTools.cs`, its parts in `BuiltInTools.*.cs`), MCP servers and the code sandbox |
@@ -246,8 +246,12 @@ without server-side conversation state.
   that can never finish. The plan's `HealChecks` (`auto` or `ask`) decides whether a proposal is applied or parks the step.
   Before model tools run, a worker
   staging transport failure may move to a ready same-tier workspace; a workspace conflict or sync failure blocks. The route
-  journal records both machines. Every step has a bounded check, the last step must provide whole-project validation, a
-  cross-process lease prevents duplicate runners, and an eight-hour deadline bounds a run.
+  journal records both machines. An attempt that ends before any model is called, for a reason other than its worker
+  workspace, parks the step at once with cause `no-model-call` and charges no round (`StepParking.ParkForNoModelCall`). Every
+  step has a bounded check, the last step must provide whole-project validation, a cross-process lease prevents duplicate
+  runners, and a run deadline (eight hours by default) bounds a run. The run limits (`Config/PlanLimits.cs`: the config's
+  `limits` block, then the `FLEET_PLAN_*` environment variables, then the defaults) are read when a run starts and held for
+  it by `RunLimits`; a machine's own `attemptMinutes` is read when each attempt starts.
 - **Project export is explicit.** The web plan card can save an approved Markdown snapshot under
   `<project>/.agent-fleet/plans/<id>.md`. The checkbox is off by default; chat and VS Code approvals do not export.
 - **Why not let the model report progress?** It was tried: a small model wrote the files, never called the completion tool,
@@ -312,7 +316,12 @@ See [context.md](context.md) for the user-facing description.
 
 - `RequestGuard.cs` rejects requests to unknown host names and browser requests from other origins.
 - `HubFileSystemTools.cs` and `HubShellTools.cs` have no path or command restrictions by design (see
-  [security.md](security.md)). `DockerSandboxExecutor.cs` is the one place with a real boundary.
+  [security.md](security.md)). `DockerSandboxExecutor.cs` is the one place with a real boundary. The shared `FileTools` still
+  never follow a link or show a secret or private file when they walk a folder (`find_files`, `search_files`,
+  `project_overview`), and `move_file` and `delete_file` refuse the project folder itself; on a worker,
+  `WorkerFileStorage` also refuses any path outside the project or through a link.
+- `StepCommandTemp.cs` gives each command the fleet starts on the hub for a model its own TEMP, TMP and TMPDIR folder,
+  removed when the command ends.
 - Nothing here reads or stores credentials. MCP secrets come from environment variables through `${env:NAME}`.
 
 ## Opening the backend in Visual Studio
