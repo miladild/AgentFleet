@@ -34,13 +34,17 @@ internal sealed class HubWorkspaceTools : IWorkspaceTools
 
     /// <inheritdoc />
     public Task<string> RunGitCommandAsync(string repositoryPath, string arguments, HubShellOptions options, ILogger logger, CancellationToken cancellationToken) =>
-        HubShellTools.RunGitCommandAsync(repositoryPath, arguments, options, logger, cancellationToken);
+        StepCommandTemp.RunInScopeAsync(() => HubShellTools.RunGitCommandAsync(repositoryPath, arguments, options, logger, cancellationToken));
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Runs a command line on the hub with a temp folder of its own: a plan run's commands under the run's temp root, a chat call's
+    /// under a root of its own that is removed afterwards, so a test that deletes its temp folder cannot delete the machine's.
+    /// </summary>
     public Task<string> RunCommandAsync(string command, string? workingDirectory, HubShellOptions options, ILogger logger, CancellationToken cancellationToken) =>
-        HubShellTools.RunCommandAsync(command, workingDirectory, new HubShellSettings(options, logger), cancellationToken,
-            // A command that carries the fleet's own preload is ended once the preload reports an open handle (see OpenHandlePreload).
-            OpenHandlePreload.IsLoadedBy(command) ? OpenHandlePreload.IsMarkerLine : null);
+        StepCommandTemp.RunInScopeAsync(() =>
+            HubShellTools.RunCommandAsync(command, workingDirectory, new HubShellSettings(options, logger), cancellationToken,
+                // A command that carries the fleet's own preload is ended once the preload reports an open handle (see OpenHandlePreload).
+                OpenHandlePreload.IsLoadedBy(command) ? OpenHandlePreload.IsMarkerLine : null));
 
     /// <inheritdoc />
     public string ProjectOverview(string path, int? depth) => ProjectTools.ProjectOverview(path, depth);

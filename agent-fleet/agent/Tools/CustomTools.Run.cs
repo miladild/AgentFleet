@@ -83,14 +83,45 @@ internal static partial class CustomToolRunner
             return new CustomToolResult(false, location, stopwatch.ElapsedMilliseconds);
         }
 
-        (ToolProcess? started, string? startError) = StartToolProcess(program, resolved, arguments, workingDirectory);
-        if (started is null)
+        TimeSpan timeout = TimeSpan.FromSeconds(tool.TimeoutSeconds ?? DefaultTimeoutSeconds);
+        return await InOwnTempFolderAsync(stopwatch, async tempFolder =>
         {
-            return new CustomToolResult(false, startError!, stopwatch.ElapsedMilliseconds);
+            (ToolProcess? started, string? startError) = StartToolProcess(program, resolved, arguments, workingDirectory, tempFolder);
+            return started is null
+                ? new CustomToolResult(false, startError!, stopwatch.ElapsedMilliseconds)
+                : await WaitForToolExitAsync(started, timeout, cancellationToken, stopwatch);
+        });
+    }
+
+    // Runs the program with a temp folder of its own, like a plan's commands, so one that deletes its temp folder cannot delete the
+    // machine's. Inside a plan run the folder sits under the run's temp root, otherwise under a root of its own; both go afterwards.
+    // When the folder cannot be made the program does not run.
+    private static async Task<CustomToolResult> InOwnTempFolderAsync(Stopwatch stopwatch, Func<string, Task<CustomToolResult>> run)
+    {
+        IDisposable? scope = null;
+        string tempFolder;
+        try
+        {
+            scope = StepCommandTemp.ForCommand();
+            tempFolder = StepCommandTemp.CreateCommandFolder()!;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            scope?.Dispose();
+            return new CustomToolResult(false, StepCommandTemp.FolderFailure(exception), stopwatch.ElapsedMilliseconds);
         }
 
-        TimeSpan timeout = TimeSpan.FromSeconds(tool.TimeoutSeconds ?? DefaultTimeoutSeconds);
-        return await WaitForToolExitAsync(started, timeout, cancellationToken, stopwatch);
+        using (scope)
+        {
+            try
+            {
+                return await run(tempFolder);
+            }
+            finally
+            {
+                StepCommandTemp.Remove(tempFolder);
+            }
+        }
     }
 
     // The error to report when the program or its working folder cannot be used; null when both are there. resolved is the program's full path.
@@ -119,7 +150,8 @@ internal static partial class CustomToolRunner
         string program,
         string resolved,
         IReadOnlyList<string> arguments,
-        string? workingDirectory)
+        string? workingDirectory,
+        string tempFolder)
     {
         var startInfo = new ProcessStartInfo
         {
@@ -133,6 +165,8 @@ internal static partial class CustomToolRunner
         {
             return (null, unsafeArgumentError);
         }
+
+        StepCommandTemp.Apply(startInfo, tempFolder);
 
         var process = new Process { StartInfo = startInfo };
         OutputBuffers output = OutputBuffers.Attach(process);

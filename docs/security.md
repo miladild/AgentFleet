@@ -132,7 +132,8 @@ Practical limits:
 - Every command a plan run starts for a step (the model's commands, checks, the final validation, the test-first check and
   dependency installs) gets a temp folder of its own: TEMP, TMP and TMPDIR point at a fresh folder outside the project (under
   the hub's temp folder, or beside the plan folder on a worker), removed when the command ends. A test that deletes the folder
-  of its temp file then deletes only that folder, not the account's temp folder.
+  of its temp file then deletes only that folder, not the account's temp folder. The same holds for a command the model runs
+  from chat (`run_command` and `run_git_command`, whose hooks run commands too, on the hub or a worker) and for a command tool from the Config panel, including its test button.
 - **From your other apps** reads the MCP settings of VS Code, Claude Desktop, Claude Code, Cursor and Windsurf for the
   backend's account. Only those files, and only their MCP servers; secret values are never sent to the browser, but an
   imported entry with a secret written into it is copied into `fleet.config.json` as it is.

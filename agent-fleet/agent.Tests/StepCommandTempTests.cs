@@ -17,8 +17,8 @@ public sealed class WindowsFactAttribute : FactAttribute
     }
 }
 
-// A test a model wrote deleted the folder of its own temp file, which was the system temp folder itself. A plan run's commands get
-// a temp folder of their own, on the hub and on workers, so such a delete only removes that folder.
+// A test a model wrote deleted the folder of its own temp file, which was the system temp folder itself. The commands a plan run, a chat
+// tool call or a command tool starts get a temp folder of their own, on the hub and on workers, so such a delete only removes that folder.
 public sealed class StepCommandTempTests : IDisposable
 {
     private readonly ScratchFolder _folder = new("fleet-step-temp-", ScratchTeardown.TolerantOrDenied);
@@ -67,7 +67,7 @@ public sealed class StepCommandTempTests : IDisposable
     }
 
     [Fact]
-    public async Task A_hub_command_outside_a_plan_run_keeps_the_backends_temp_folder()
+    public async Task The_bare_hub_shell_runner_with_no_scope_open_keeps_the_backends_temp_folder()
     {
         string output = await RunAsync(EchoTempVariables);
 
@@ -129,6 +129,112 @@ public sealed class StepCommandTempTests : IDisposable
         Assert.True(Directory.Exists(root));
         Assert.True(File.Exists(sentinel));
         Assert.True(Directory.Exists(Path.GetTempPath()));
+    }
+
+    // The fleet's own temp area under the system temp folder, where a scope opened outside a plan run makes its root.
+    private static string FleetTempArea => Path.Combine(Path.GetFullPath(Path.GetTempPath()), "agentfleet-step-temp");
+
+    private Task<string> RunAsChatAsync(string command) =>
+        WorkspaceTools.RunCommandAsync(command, _folder, _options, NullLogger.Instance, default);
+
+    // The command's folder is private, sits two levels under the fleet's temp area, and is gone with its root once the command ended.
+    private static void AssertPrivateFolderRemoved(string temp)
+    {
+        string root = Path.GetDirectoryName(temp)!;
+        Assert.Equal(FleetTempArea, Path.GetDirectoryName(root), ignoreCase: true);
+        Assert.False(Directory.Exists(temp));
+        Assert.False(Directory.Exists(root));
+        Assert.Null(StepCommandTemp.Root);
+    }
+
+    [Fact]
+    public async Task A_chat_command_outside_a_plan_run_gets_its_own_temp_folder_which_is_removed_afterwards()
+    {
+        string output = await RunAsChatAsync(EchoTempVariables);
+
+        string temp = Variable(output, "TEMP");
+        Assert.Equal(temp, Variable(output, "TMP"));
+        Assert.Equal(temp, Variable(output, "TMPDIR"));
+        AssertPrivateFolderRemoved(temp);
+    }
+
+    [Fact]
+    public async Task A_chat_command_inside_a_plan_run_uses_the_runs_temp_root()
+    {
+        using IDisposable scope = StepCommandTemp.Open(RootPath);
+
+        string temp = Variable(await RunAsChatAsync(EchoTempVariables), "TEMP");
+
+        Assert.Equal(Path.GetFullPath(RootPath), Path.GetDirectoryName(temp));
+        Assert.True(Directory.Exists(RootPath));
+        Assert.False(Directory.Exists(temp));
+    }
+
+    [Fact]
+    public async Task A_plan_check_run_outside_a_plan_run_gets_its_own_temp_folder_which_is_removed_afterwards()
+    {
+        var runner = new PlanStepRunner((command, workingDirectory, cancellationToken) =>
+            WorkspaceTools.RunCommandAsync(command, workingDirectory, _options, NullLogger.Instance, cancellationToken));
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        var plan = new PlanRecord("plan-1", "plan", "goal", PlanStatus.Running, _folder, [], [], [], null, null, [], now, now, now);
+
+        string output = await runner.RunStepCheckAsync(plan, EchoTempVariables, default);
+
+        string temp = Variable(output, "TEMP");
+        Assert.Equal(temp, Variable(output, "TMPDIR"));
+        AssertPrivateFolderRemoved(temp);
+    }
+
+    [NodeFact]
+    public async Task A_git_command_from_chat_gets_its_own_temp_folder_for_what_it_runs()
+    {
+        // A git alias stands in for a hook the project carries: git runs it, and it runs node.
+        const string arguments = """-c "alias.showtemp=!node -p \"'TEMP='+process.env.TEMP+'\nTMP='+process.env.TMP+'\nTMPDIR='+process.env.TMPDIR\"" showtemp""";
+
+        string output = await WorkspaceTools.RunGitCommandAsync(_folder, arguments, _options, NullLogger.Instance, default);
+
+        string temp = Variable(output, "TEMP");
+        Assert.Equal(temp, Variable(output, "TMP"));
+        Assert.Equal(temp, Variable(output, "TMPDIR"));
+        AssertPrivateFolderRemoved(temp);
+    }
+
+    private string PrintTempScript() => _folder.WriteFile("print-temp.js", """
+        console.log('TEMP=' + process.env.TEMP);
+        console.log('TMP=' + process.env.TMP);
+        console.log('TMPDIR=' + process.env.TMPDIR);
+        console.log('OS=' + require('os').tmpdir());
+        """);
+
+    private static Task<CustomToolResult> RunCommandToolAsync(string script) =>
+        CustomToolRunner.RunAsync(new FleetCustomToolConfig("prints its temp folder", $"node \"{script}\""),
+            new Dictionary<string, string?>(), CancellationToken.None);
+
+    [NodeFact]
+    public async Task A_command_tool_outside_a_plan_run_gets_its_own_temp_folder_which_is_removed_afterwards()
+    {
+        CustomToolResult result = await RunCommandToolAsync(PrintTempScript());
+
+        Assert.True(result.Ok, result.Output);
+        string temp = Variable(result.Output, "TEMP");
+        Assert.Equal(temp, Variable(result.Output, "TMP"));
+        Assert.Equal(temp, Variable(result.Output, "TMPDIR"));
+        Assert.Equal(temp, Variable(result.Output, "OS"));
+        AssertPrivateFolderRemoved(temp);
+    }
+
+    [NodeFact]
+    public async Task A_command_tool_inside_a_plan_run_uses_the_runs_temp_root()
+    {
+        string script = PrintTempScript();
+        using IDisposable scope = StepCommandTemp.Open(RootPath);
+
+        CustomToolResult result = await RunCommandToolAsync(script);
+
+        string temp = Variable(result.Output, "TEMP");
+        Assert.Equal(Path.GetFullPath(RootPath), Path.GetDirectoryName(temp));
+        Assert.False(Directory.Exists(temp));
+        Assert.Empty(Directory.GetFileSystemEntries(RootPath));
     }
 
     [Theory]

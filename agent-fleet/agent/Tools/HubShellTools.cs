@@ -21,14 +21,18 @@ internal static class HubShellTools
     private static readonly TimeSpan EarlyEndGrace = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan EarlyEndLimit = TimeSpan.FromSeconds(5);
 
-    /// <summary>Runs a git command in the repository folder, with the same time limit and output handling as the shell tool.</summary>
+    /// <summary>
+    /// Runs a git command in the repository folder, with the same time limit, output handling and temp folder as the shell tool
+    /// (a git hook the project carries runs its own commands).
+    /// </summary>
     public static Task<string> RunGitCommandAsync(
         string repositoryPath,
         string arguments,
         HubShellOptions options,
         ILogger logger,
         CancellationToken cancellationToken) =>
-        ExecuteAsync(new HubShellCommand("git", arguments, null, repositoryPath), new HubShellSettings(options, logger), cancellationToken);
+        WithTempFolderAsync(tempFolder => ExecuteAsync(
+            new HubShellCommand("git", arguments, null, repositoryPath, tempFolder), new HubShellSettings(options, logger), cancellationToken));
 
     /// <summary>
     /// Runs a command line in the hub's own shell (cmd.exe on Windows, /bin/sh elsewhere) and returns its exit code and
@@ -36,14 +40,22 @@ internal static class HubShellTools
     /// expects. When stopWhenLine is given and it matches a line the command prints (on either stream), the command is
     /// let run on for a moment and then its whole process tree is ended, and what it printed so far is returned (see
     /// EndedEarlyText). That is separate from the run time limit. Without it the command runs to completion.
-    /// Inside a plan run the command gets a temp folder of its own (see <see cref="StepCommandTemp"/>), removed when it ends.
+    /// While a temp scope is open the command gets a temp folder of its own (see <see cref="StepCommandTemp"/>), removed when it ends.
     /// </summary>
-    public static async Task<string> RunCommandAsync(
+    public static Task<string> RunCommandAsync(
         string command,
         string? workingDirectory,
         HubShellSettings settings,
         CancellationToken cancellationToken,
-        Func<string, bool>? stopWhenLine = null)
+        Func<string, bool>? stopWhenLine = null) =>
+        WithTempFolderAsync(tempFolder => ExecuteAsync(
+            OperatingSystem.IsWindows()
+                ? new HubShellCommand("cmd.exe", $"/c {command}", null, workingDirectory, tempFolder)
+                : new HubShellCommand("/bin/sh", null, ["-c", command], workingDirectory, tempFolder),
+            settings, cancellationToken, stopWhenLine));
+
+    // Makes the command's own temp folder while a temp scope is open (null otherwise), runs it, and removes the folder afterwards.
+    private static async Task<string> WithTempFolderAsync(Func<string?, Task<string>> run)
     {
         string? tempFolder;
         try
@@ -53,15 +65,12 @@ internal static class HubShellTools
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             // Never run a plan's command with the machine's own temp folder: a test that deletes its temp folder would delete that.
-            return $"Error: the command was not run because its temp folder could not be created: {exception.Message}";
+            return StepCommandTemp.FolderFailure(exception);
         }
 
         try
         {
-            HubShellCommand shell = OperatingSystem.IsWindows()
-                ? new HubShellCommand("cmd.exe", $"/c {command}", null, workingDirectory, tempFolder)
-                : new HubShellCommand("/bin/sh", null, ["-c", command], workingDirectory, tempFolder);
-            return await ExecuteAsync(shell, settings, cancellationToken, stopWhenLine);
+            return await run(tempFolder);
         }
         finally
         {

@@ -3,11 +3,12 @@ using System.Diagnostics;
 namespace AgentFleet;
 
 /// <summary>
-/// The private temp folders of the commands a plan run starts on the hub. A test a model wrote once deleted the folder of its own
-/// temp file, which was the operating system's temp folder itself. While a plan run is in scope every command gets a fresh folder of
+/// The private temp folders of the commands the fleet starts on the hub for a model. A test a model wrote once deleted the folder of
+/// its own temp file, which was the operating system's temp folder itself. While a scope is open every command gets a fresh folder of
 /// its own as TEMP, TMP and TMPDIR (node's os.tmpdir() follows them), so such a delete only removes that folder. The folders live
 /// under the system temp folder, never in the project, so they never show up as changed project files; each is removed after its
-/// command, and the run's folder when the run ends. Commands outside a plan run (chat) keep the backend's own temp folder.
+/// command, and the scope's folder when the scope ends. A plan run opens one scope for the whole run; a command started outside a
+/// run (a chat tool call, a command tool from the Config panel) opens one of its own (see <see cref="ForCommand"/>).
 /// </summary>
 internal static class StepCommandTemp
 {
@@ -19,6 +20,38 @@ internal static class StepCommandTemp
     /// <summary>Opens a fresh temp root for one plan run under the system temp folder; disposing it removes the root.</summary>
     public static IDisposable ForPlanRun() =>
         Open(Path.Combine(Path.GetTempPath(), "agentfleet-step-temp", Guid.NewGuid().ToString("N")));
+
+    /// <summary>
+    /// Opens a fresh temp root for one command started outside a plan run; inside a run the run's root stays and disposing the
+    /// returned value does nothing. Throws IOException or UnauthorizedAccessException when the root cannot be made.
+    /// </summary>
+    public static IDisposable ForCommand() => Root is null ? ForPlanRun() : NoScope.Instance;
+
+    /// <summary>
+    /// Runs a command runner with a temp root in scope (see <see cref="ForCommand"/>), so the commands it starts on the hub get a
+    /// temp folder of their own outside a plan run too. When the root cannot be made nothing runs and the error is returned.
+    /// </summary>
+    internal static async Task<string> RunInScopeAsync(Func<Task<string>> run)
+    {
+        IDisposable scope;
+        try
+        {
+            scope = ForCommand();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return FolderFailure(exception);
+        }
+
+        using (scope)
+        {
+            return await run();
+        }
+    }
+
+    /// <summary>The reply for a command that was not run because its temp folder could not be made.</summary>
+    internal static string FolderFailure(Exception exception) =>
+        $"Error: the command was not run because its temp folder could not be created: {exception.Message}";
 
     /// <summary>Makes the folder (created when missing) the temp root until the returned value is disposed, which removes it.</summary>
     internal static IDisposable Open(string root)
@@ -55,6 +88,15 @@ internal static class StepCommandTemp
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             // Best effort: a process the command left running may still hold a file.
+        }
+    }
+
+    private sealed class NoScope : IDisposable
+    {
+        public static readonly NoScope Instance = new();
+
+        public void Dispose()
+        {
         }
     }
 
