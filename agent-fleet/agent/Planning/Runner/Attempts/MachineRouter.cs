@@ -69,24 +69,30 @@ internal sealed class MachineRouter
 
         // Climbing to the hub is the decision of the repair ladder (see StepRunner), passed in as the model machine.
         string? modelMachine = input.ModelMachineOverride ?? MachineAssignment.ModelMachineFor(_services.Mode?.Mode, step.Machine, machine, fallbackHub);
-        ModelAttemptResult? early = null;
         if (_options.IsTestFirstTestsStep(step))
         {
-            // A tests step's writer may be the hub, which the recovery scope or fleet mode can decline: the heavy tier then writes the
-            // tests in the same worker workspace. The attempt ends here when no heavy-tier writer is configured.
+            // A tests step's writer may be the hub, which the recovery scope or fleet mode can decline: another heavy-tier node then
+            // writes the tests in the same worker workspace. With no such node the step's own model writes them, as it writes any
+            // other step; the attempt is never ended without a model call, which would charge rounds no model worked.
             TestsWriterRoute writer = RouteTestsWriter(plan, step, fallbackHub);
-            modelMachine = writer.ModelMachine;
-            if (writer.HubDeclined)
+            if (!writer.HubDeclined)
             {
+                modelMachine = writer.ModelMachine;
+            }
+            else if (writer.ModelMachine is not null)
+            {
+                modelMachine = writer.ModelMachine;
                 tier = FleetTiers.Heavy;
                 attemptDetail += " The test writer hub is not allowed by recovery scope or fleet mode; using the heavy tier in the same worker workspace.";
-                early = modelMachine is null
-                    ? new ModelAttemptResult(step.Id, string.Empty, "No non-hub heavy-tier test writer is configured.", ShouldVerify: false, Machine: machine)
-                    : null;
+            }
+            else
+            {
+                attemptDetail += " The test writer hub is not allowed by recovery scope or fleet mode and no other heavy-tier node is configured; " +
+                                 "the step's own model writes the tests.";
             }
         }
 
-        return new MachineRoute(plan, step, machine, retryRoute, modelMachine, tier, attemptDetail, early);
+        return new MachineRoute(plan, step, machine, retryRoute, modelMachine, tier, attemptDetail, null);
     }
 
     // Marks the step running in the store. Returns the plan and step as the store holds them now, or the ones this attempt holds when

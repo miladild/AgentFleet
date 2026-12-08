@@ -252,7 +252,7 @@ Optional routing for tests steps when tests-first planning is on. See [planning.
 
 | Field | Meaning |
 |---|---|
-| `testWriterNode` | Configured non-vision node that writes tests steps. Missing uses the fallback node. Recovery scope and fleet mode still control whether the hub may answer; when it cannot, a non-hub heavy-tier node is used. |
+| `testWriterNode` | Configured non-vision node that writes tests steps. Missing uses the fallback node. Recovery scope and fleet mode still control whether the hub may answer; when it cannot, a non-hub heavy-tier node is used, or the step's own model when there is none. |
 
 ### `limits`
 

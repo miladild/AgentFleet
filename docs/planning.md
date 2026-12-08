@@ -565,7 +565,7 @@ on a step, and the plan card labels tests steps with a small **tests** tag.
 
 A tests step uses the node named by `plan.testWriterNode`, or the fallback node when it is unset, while its files and checks
 stay in its worker workspace. If recovery scope or Conservative mode excludes the hub, a non-hub heavy-tier node writes the
-tests instead. A tests step has the same local project tools as an ordinary step and is told to write only tests.
+tests instead; when the fleet has no such node, the step's own model writes them, as it would any other step. A tests step has the same local project tools as an ordinary step and is told to write only tests.
 
 ### When a tests step is accepted
 

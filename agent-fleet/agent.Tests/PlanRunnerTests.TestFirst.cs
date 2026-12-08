@@ -144,6 +144,53 @@ public sealed partial class PlanRunnerTestsTestFirst : PlanRunnerTestBase
     }
 
     [Fact]
+    public async Task Test_first_A_tests_step_after_a_skeleton_is_written_by_its_own_worker_when_the_hub_is_declined_and_no_other_heavy_node_exists()
+    {
+        string project = NewGitProject();
+        await ScratchProject.RunAsync(project, async () =>
+        {
+            // The fleet of a hub and standard-tier workers only: in Conservative mode the hub may not write the tests, and there is
+            // no other heavy-tier node to write them instead.
+            var setup = WorkerPlan(project,
+                new PlanStepInput("Add the limits skeleton", "Declare the limit functions", ["src/limit.cs"], "npx tsc --noEmit", "standard"),
+                TestsStep());
+            FleetNodeConfig worker = new("worker-a", "http://worker.example.test/v1", "m", "worker", "standard",
+                Workspace: new FleetWorkerWorkspaceConfig("worker.example.test", "worker", "C:/fleet-test/key", "SHA256:synthetic-key", "/tmp/fleet-test", "linux"));
+            FleetOptions options = OptionsWithNodes(new FleetNodeConfig("hub", "http://hub.example.test/v1", "m", "hub", "heavy", Fallback: true), worker);
+            var health = new FleetHealthMonitor(options, TestHttpClientFactory.Healthy());
+            var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+                { ["FLEET_CONFIG_PATH"] = Path.Combine(PlansDirectory, "fleet.config.json") }).Build();
+            var mode = new FleetModeService(new FleetConfigStore(configuration));
+            Assert.Equal(FleetMode.Conservative, mode.Mode);
+            int calls = 0;
+            var fake = new FakeStepAgent((_, _, _) =>
+            {
+                // The skeleton step (the first call) declares the code; the tests step writes tests that fail because the behaviour is missing.
+                if (++calls == 1)
+                    File.WriteAllText(Path.Combine(project, "src", "limit.cs"), "skeleton\n");
+                else
+                    WriteProjectFile(project, "tests/LimitTests.cs", "tests\n");
+                return Task.FromResult("Done.");
+            });
+            var workspaces = new FakeWorkerWorkspaceManager(NothingToRecover);
+            await new PlanRunnerBuilder(Store).WithAgent(new WriterAgent(fake))
+                .WithGitAwareChecks(command => command.Contains("tsc", StringComparison.Ordinal) ? TestDoubles.Pass(command) : TestsFailOutput)
+                .OnWorker(options, health, workspaces).WithoutDelays()
+                .WithRoundsPerRung(2).WithFailFirst(FailFirstMode.Warn).WithTestFirst(TestFirstMode.On)
+                .WithTestWriterNode(() => null).WithModeService(mode).Build()
+                .RunPlanAsync(setup.Plan.Id, default);
+
+            PlanRecord after = Store.Get(setup.Plan.Id)!;
+            Assert.Equal(PlanStatus.Done, after.Status);
+            Assert.Equal(2, fake.Calls.Count);
+            Assert.Equal("worker-a", fake.Calls[1].Machine);
+            Assert.Contains(after.Events!, e => e.StepId == 2 && e.Kind == RunEventKind.AttemptStarted && e.Detail.Contains("no other heavy-tier"));
+            Assert.Equal("accepted", OutcomeOf(Assert.Single(after.Events!, e => e.Kind == RunEventKind.TestFirst)));
+            Assert.DoesNotContain(after.Events!, e => e.Kind == RunEventKind.RoundClassified && e.StepId == 2 && e.FailureClass == "NoOp");
+        });
+    }
+
+    [Fact]
     public async Task Test_first_Unknown_initial_change_baseline_is_never_accepted()
     {
         string project = NewFolderProject();
