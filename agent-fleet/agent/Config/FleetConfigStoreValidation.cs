@@ -83,6 +83,12 @@ internal sealed partial class FleetConfigStore
             throw new InvalidOperationException($"Node '{node.Name}' has contextLength {node.ContextLength}: use 2048 to 1048576 tokens, or leave it out for the default.");
         }
 
+        if (node.AttemptMinutes is { } attemptMinutes && !PlanLimitRanges.AttemptMinutes.Contains(attemptMinutes))
+        {
+            throw new InvalidOperationException(
+                $"Node '{node.Name}' has attemptMinutes {attemptMinutes}: use {PlanLimitRanges.AttemptMinutes.Min} to {PlanLimitRanges.AttemptMinutes.Max} minutes, or leave it out for the fleet-wide limit.");
+        }
+
         if (node.Api is not (null or "ollama" or "openai"))
         {
             throw new InvalidOperationException($"Node '{node.Name}' has api '{node.Api}': it must be ollama (the default) or openai.");
@@ -235,6 +241,11 @@ internal sealed partial class FleetConfigStore
         {
             throw new InvalidOperationException(
                 $"history.deleteAfterDays must be between 0 (keep everything) and {FleetConfig.MaxHistoryDays}.");
+        }
+
+        if (config.Limits?.Problem() is { } limitsProblem)
+        {
+            throw new InvalidOperationException(limitsProblem);
         }
 
         if (string.IsNullOrWhiteSpace(config.TriageModel))

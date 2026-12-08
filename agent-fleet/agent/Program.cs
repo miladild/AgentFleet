@@ -147,9 +147,13 @@ AITool[] agentTools = [.. builtInTools.Select(tool => tool.Tool), blockedByPlanT
 // fifth (see ToolLoopGuard).
 Microsoft.Extensions.Logging.ILogger toolLoopLogger = loggerFactory.CreateLogger("AgentFleet.ToolLoop");
 
-// The plan-run limits (FLEET_PLAN_STEP_TOOL_ROUNDS, FLEET_PLAN_STEP_MINUTES, FLEET_PLAN_ATTEMPT_MINUTES and
-// FLEET_PLAN_ROUNDS_PER_RUNG), read once here. See FleetSettings for the ranges and defaults.
+// The plan-run limits the environment sets (FLEET_PLAN_STEP_TOOL_ROUNDS, FLEET_PLAN_STEP_MINUTES, FLEET_PLAN_ATTEMPT_MINUTES and
+// FLEET_PLAN_ROUNDS_PER_RUNG), read once here. See FleetSettings for the ranges and defaults. The config file's limits block wins
+// over them and is read live: a run reads the fleet-wide limits when it starts, an attempt its machine's own time limit, an
+// approval the run time and a model round its tool-round limit, so a change saved in Settings needs no restart (see PlanLimits).
 FleetSettings planSettings = FleetSettings.FromConfiguration(builder.Configuration);
+PlanLimits CurrentPlanLimits() => PlanLimits.Resolve(fleetConfigStore.Current.Limits, planSettings);
+planStore.RunDuration = () => CurrentPlanLimits().RunDuration;
 
 // The edit check runs a step's check after each file edit a worker model makes, and undoes an edit that stops the project
 // loading (see EditCheckGate). On by default; FLEET_PLAN_EDIT_CHECK=off, false or 0 switches it off.
@@ -159,7 +163,10 @@ var editCheckSettings = EditCheckSettings.Parse(builder.Configuration["FLEET_PLA
 // The switches of the repair-loop hardening (FLEET_HARNESS_*): each part is on unless a setting turns it off, and a run's log names them.
 var harnessOptions = HarnessOptions.FromSettings(name => builder.Configuration[name]);
 var invoker = new FleetFunctionInvoker(contextJournal, toolLoopLogger,
-    new FleetPlanCallPolicy(planModeService, planStore, readOnlyTools, planTools, planSettings.PlanStepToolRounds),
+    new FleetPlanCallPolicy(planModeService, planStore, readOnlyTools, planTools, planSettings.PlanStepToolRounds)
+    {
+        StepToolRoundsSource = () => CurrentPlanLimits().ToolCallsPerRound.Value
+    },
     new ChatApprovalPolicy(chatApprovals, () => fleetConfigStore.Current.ChatApprovalSettings.Mode!), harnessOptions);
 var agentServices = new FleetAgentServices(toolRegistry, contextJournal, planModeService, invoker);
 IChatClient agentClient = FleetHarness.BuildAgentClient(fleetClient, agentServices, loggerFactory,
@@ -184,9 +191,6 @@ var planRunner = new PlanRunner(
     new PlanRunnerSetup(
         Options: new PlanRunnerOptions
         {
-            RoundsPerRung = planSettings.PlanRoundsPerRung,
-            StepClock = TimeSpan.FromMinutes(planSettings.PlanStepMinutes),
-            AttemptTimeout = TimeSpan.FromMinutes(planSettings.PlanAttemptMinutes),
             StepGuidance = stepGuidanceEnabled,
             FailFirst = failFirstMode,
             TestFirst = testFirstMode,
@@ -204,7 +208,10 @@ var planRunner = new PlanRunner(
             SleepGuard = new SystemSleepGuard(loggerFactory.CreateLogger("AgentFleet.Power")),
             Notifier = planNotifier,
             CancelFitProbes = reason => fitProbeService.CancelAll(reason),
-            TestWriterNode = () => fleetConfigStore.Current.Plan?.TestWriterNode
+            TestWriterNode = () => fleetConfigStore.Current.Plan?.TestWriterNode,
+            Limits = CurrentPlanLimits,
+            MachineAttemptMinutes = machine => fleetConfigStore.Current.Nodes
+                .FirstOrDefault(node => string.Equals(node.Name, machine, StringComparison.OrdinalIgnoreCase))?.AttemptMinutes
         }));
 planStore.Approved += planRunner.Enqueue;
 app.StartFleetPlanRunner(planRunner);
@@ -212,7 +219,7 @@ app.StartFleetPlanRunner(planRunner);
 app.MapFleetStatusEndpoints(new StatusEndpointServices(healthMonitor, fleetOptions, modeService, planModeService, activityLog));
 var toolSurface = new ConfigEndpoints.ToolSurface(toolRegistry, toolDescriptions, builtInTools, sandbox);
 app.MapFleetConfigEndpoints(new ConfigEndpoints.Dependencies(
-    new FleetConfigSource(fleetConfigStore, fleetOptions, defaultContextLength), toolSurface, router, loggerFactory));
+    new FleetConfigSource(fleetConfigStore, fleetOptions, defaultContextLength, planSettings), toolSurface, router, loggerFactory));
 app.MapFleetPlanEndpoints(new PlanEndpointServices(planStore, planRunner, fleetOptions,
     new PlanSubmitServices(planStore, planTools.Proposer, fleetConfigStore, contextStore, contextJournal)));
 app.MapFleetChatEndpoints(new ChatEndpointServices(chatApprovals, contextStore, planStore, fleetConfigStore, toolSurface));

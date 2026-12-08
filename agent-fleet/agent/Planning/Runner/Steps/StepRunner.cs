@@ -16,6 +16,7 @@ internal sealed partial class StepRunner
     private PlanRunnerClock Clock => _collaborators.Core.Clock;
     private ILogger Logger => _collaborators.Core.Logger;
     private PlanRunnerOptions Options => _collaborators.Core.Options;
+    private RunLimits Limits => _collaborators.Core.Limits;
     private IndependentReviewers Reviewers => _collaborators.Attempts.Reviewers;
     private PlanRunnerServices Services => _collaborators.Core.Services;
     private FleetPlanStore Store => _collaborators.Core.Store;

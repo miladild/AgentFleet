@@ -48,7 +48,7 @@ internal static partial class ConfigEndpoints
                 LogMachineReload(dependencies.LoggerFactory, saved);
             }
 
-            return Results.Json(SavedConfigPayload(saved, version, machinesChanged, dependencies.Source.DefaultContextLength, surface));
+            return Results.Json(SavedConfigPayload(saved, version, machinesChanged, dependencies.Source, surface));
         }
         catch (InvalidOperationException exception)
         {
@@ -77,6 +77,8 @@ internal static partial class ConfigEndpoints
             ChatApprovals = request.ChatApprovals ?? current.ChatApprovals,
             WeeklyProbe = request.WeeklyProbe ?? current.WeeklyProbe,
             Plan = request.Plan ?? current.Plan,
+            // The whole limits block is replaced when sent: a field left out (null) goes back to its environment value or default.
+            Limits = request.Limits ?? current.Limits,
             // Like MCP servers, an empty object is meaningful: it removes every command tool.
             CustomTools = request.CustomTools is not null
                 ? request.CustomTools.ToDictionary(kv => kv.Key.Trim(), kv => kv.Value, StringComparer.Ordinal)
@@ -89,14 +91,15 @@ internal static partial class ConfigEndpoints
             "Machines reloaded from the config: {Nodes}.", string.Join(", ", saved.Nodes.Select(node => $"{node.Name} ({node.Model})")));
 
     // The response to a save: the config as it was saved, with whether the machines went live at once.
-    private static object SavedConfigPayload(FleetConfig saved, string version, bool machinesChanged, int defaultContextLength, ToolSurface surface)
+    private static object SavedConfigPayload(FleetConfig saved, string version, bool machinesChanged, FleetConfigSource source, ToolSurface surface)
     {
         FleetToolRegistry toolRegistry = surface.Registry;
         const bool restartRequired = false;
+        LimitsPayload limits = LimitsPayloadOf(saved, source.Environment);
         return new
         {
             version,
-            defaultContextLength,
+            defaultContextLength = source.DefaultContextLength,
             triageModel = saved.TriageModel,
             nodes = NodesPayload(saved.Nodes),
             tools = ToolsPayload(saved, surface),
@@ -107,6 +110,9 @@ internal static partial class ConfigEndpoints
             chatApprovals = saved.ChatApprovalSettings,
             weeklyProbe = saved.WeeklyProbeSettings,
             plan = saved.Plan,
+            limits = limits.Limits,
+            limitsInEffect = limits.InEffect,
+            limitRanges = limits.Ranges,
             customStatus = toolRegistry.CustomStatuses,
             restartRequired,
             message = machinesChanged

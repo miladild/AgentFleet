@@ -38,6 +38,7 @@ internal static partial class ConfigEndpoints
         group.MapGet("", () =>
         {
             FleetConfig config = fleetConfigStore.Current;
+            LimitsPayload limits = LimitsPayloadOf(config, dependencies.Source.Environment);
             return Results.Json(new
             {
                 version = fleetConfigStore.Version,
@@ -54,6 +55,9 @@ internal static partial class ConfigEndpoints
                 chatApprovals = config.ChatApprovalSettings,
                 weeklyProbe = config.WeeklyProbeSettings,
                 plan = config.Plan,
+                limits = limits.Limits,
+                limitsInEffect = limits.InEffect,
+                limitRanges = limits.Ranges,
                 customStatus = toolRegistry.CustomStatuses
             });
         });
@@ -84,7 +88,7 @@ internal static partial class ConfigEndpoints
     }
 
     private static IEnumerable<object> NodesPayload(IEnumerable<FleetNodeConfig> nodes) =>
-        nodes.Select(node => (object)new { node.Name, node.Url, node.Model, node.Purpose, node.Tier, node.Vision, node.Fallback, node.ContextLength, node.Api, node.Caveman, node.Ponytail, node.Workspace, node.Thinking, node.VisionMode, node.OllamaUpdate });
+        nodes.Select(node => (object)new { node.Name, node.Url, node.Model, node.Purpose, node.Tier, node.Vision, node.Fallback, node.ContextLength, node.Api, node.Caveman, node.Ponytail, node.Workspace, node.Thinking, node.VisionMode, node.OllamaUpdate, node.AttemptMinutes });
 
     // Everything the Config panel can list: each tool's description, parameters and where it comes from.
     // Built from the code's own tool list, not just the persisted file, so a tool added after

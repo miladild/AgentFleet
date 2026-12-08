@@ -46,7 +46,7 @@ internal sealed partial class ModelAttemptRunner
             string failure = !attemptCancelled
                 ? $"A model call got no reply within {MachineAssignment.Duration(_services.Fleet?.NetworkTimeout ?? TimeSpan.FromMinutes(15))}: what it was writing was too long to finish, and is lost."
                 : _limit is null
-                    ? $"The attempt ran out of time after {_options.AttemptTimeout.TotalMinutes:0} minutes."
+                    ? $"The attempt ran out of time after {MachineAssignment.Duration(_attemptTime.Duration)}."
                     : $"The attempt was stopped after {MachineAssignment.Duration(_limit.Duration)} because {_limit.Reason}.";
             StepEventScope at = RoundScope(_modelMachine, _machine);
             _store.AddEvent(at.PlanId, at.Event(RunEventKind.TimedOut, failure) with { Node = _modelMachine ?? _services.Journal?.ActualNode });

@@ -26,7 +26,8 @@ internal sealed partial class FleetConfigStore
             node.ClearWorkspace ? null : node.Workspace ?? previous?.Workspace,
             node.Thinking ?? previous?.Thinking,
             NodeVisionMode.Resolve(node.Vision, node.VisionMode, previous?.VisionMode),
-            node.ClearOllamaUpdate ? null : node.OllamaUpdate ?? previous?.OllamaUpdate);
+            node.ClearOllamaUpdate ? null : node.OllamaUpdate ?? previous?.OllamaUpdate,
+            node.AttemptMinutes);
 
     /// <summary>
     /// Builds the tool table from the on and off switches the panel sends. The web_fetch entry is kept whole, because

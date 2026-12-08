@@ -63,6 +63,11 @@ internal static class FleetTiers
 /// <param name="OllamaUpdate">
 /// Optional: how the web UI may update Ollama on this machine. Missing means it cannot, and the UI shows the manual steps.
 /// </param>
+/// <param name="AttemptMinutes">
+/// Optional: the longest one plan-step attempt whose model runs on this machine may take, in minutes (5 to 240). Missing means
+/// the fleet-wide limit (limits.attemptMinutes, then FLEET_PLAN_ATTEMPT_MINUTES, then 30). A slow machine can be given more time
+/// without giving every machine more.
+/// </param>
 internal sealed record FleetNodeConfig(
     string Name,
     string Url,
@@ -78,7 +83,8 @@ internal sealed record FleetNodeConfig(
     FleetWorkerWorkspaceConfig? Workspace = null,
     string? Thinking = null,
     string? VisionMode = null,
-    FleetOllamaUpdateConfig? OllamaUpdate = null);
+    FleetOllamaUpdateConfig? OllamaUpdate = null,
+    int? AttemptMinutes = null);
 
 /// <summary>SSH workspace for approved plan work. Configure only a dedicated, non-admin worker account.</summary>
 internal sealed record FleetWorkerWorkspaceConfig(

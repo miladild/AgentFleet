@@ -11,4 +11,8 @@ internal sealed record PlanRunnerCore(
     ILogger Logger,
     PlanRunnerOptions Options,
     PlanRunnerServices Services,
-    PlanRunnerClock Clock);
+    PlanRunnerClock Clock)
+{
+    /// <summary>The plan-run limits of the current run, read when a run starts (see RunLimits). Shared by every copy of this record.</summary>
+    public RunLimits Limits { get; } = new(Options, Services);
+}

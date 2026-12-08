@@ -67,7 +67,8 @@ internal sealed record FleetConfigUpdateRequest(
     FleetChatApprovalConfig? ChatApprovals = null,
     FleetWeeklyProbeConfig? WeeklyProbe = null,
     FleetPlanConfig? Plan = null,
-    string? IfVersion = null);
+    string? IfVersion = null,
+    FleetLimitsConfig? Limits = null);
 
 /// <summary>The body of a request that changes one node's context length. When IfVersion is given, the change is refused if the configuration changed since that version.</summary>
 internal sealed record FleetConfigContextUpdateRequest(int? ContextLength, string? IfVersion = null);

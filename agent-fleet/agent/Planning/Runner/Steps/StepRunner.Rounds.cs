@@ -108,24 +108,20 @@ internal sealed partial class StepRunner
             : $"the last round left the same failures and changed no file{apart}";
     }
 
-    private CallLimit? LimitFor(PlanRecord plan, TimeSpan worked)
+    // The tighter of the step's working time left and the time to the run deadline. The attempt compares it with its own time
+    // limit, which depends on the machine its model runs on, and stops the call at it only when it is the shorter of the two.
+    private CallLimit LimitFor(PlanRecord plan, TimeSpan worked)
     {
-        CallLimit? limit = null;
-        TimeSpan left = Options.StepClock - worked;
-        if (left < Options.AttemptTimeout)
-        {
-            limit = new CallLimit(left, "the step's working time ran out");
-        }
-
+        var limit = new CallLimit(Limits.StepClock - worked, "the step's working time ran out");
         if (plan.RunDeadlineUtc is { } deadline)
         {
             TimeSpan untilDeadline = deadline - Clock.UtcNow();
-            if (untilDeadline < (limit?.Duration ?? Options.AttemptTimeout))
+            if (untilDeadline < limit.Duration)
             {
                 limit = new CallLimit(untilDeadline, "the plan's run deadline arrived");
             }
         }
 
-        return limit is null ? null : limit with { Duration = limit.Duration < TimeSpan.FromSeconds(1) ? TimeSpan.FromSeconds(1) : limit.Duration };
+        return limit with { Duration = limit.Duration < TimeSpan.FromSeconds(1) ? TimeSpan.FromSeconds(1) : limit.Duration };
     }
 }

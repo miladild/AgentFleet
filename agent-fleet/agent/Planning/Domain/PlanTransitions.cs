@@ -18,7 +18,8 @@ internal static class PlanTransitions
 {
     /// <summary>
     /// Approves a plan that is waiting, or a blocked plan that needs another go-ahead. A blocked plan's stopped steps get a
-    /// fresh start unless the caller only goes on past a skipped step (retryStopped false).
+    /// fresh start unless the caller only goes on past a skipped step (retryStopped false). The run deadline is now plus
+    /// <paramref name="runDuration"/>, or plus the built-in run time when none is given.
     /// </summary>
     public static PlanApproval Approve(
         PlanRecord plan,
@@ -27,7 +28,8 @@ internal static class PlanTransitions
         string? recoveryScope,
         string? healChecks,
         int? autoRetries,
-        string? review)
+        string? review,
+        TimeSpan? runDuration = null)
     {
         if (plan.Status is not (PlanStatus.AwaitingApproval or PlanStatus.Blocked))
         {
@@ -47,7 +49,7 @@ internal static class PlanTransitions
         {
             Status = PlanStatus.Approved,
             ApprovedUtc = now,
-            RunDeadlineUtc = now + PlanRunDeadline.DefaultDuration,
+            RunDeadlineUtc = now + (runDuration ?? PlanRunDeadline.DefaultDuration),
             RecoveryScope = PlanRecoveryScope.Normalize(recoveryScope) ?? PlanRecoveryScope.Normalize(plan.RecoveryScope) ?? PlanRecoveryScope.AllowHubRescue,
             HealChecks = PlanHealChecks.Normalize(healChecks) ?? PlanHealChecks.Normalize(plan.HealChecks) ?? PlanHealChecks.Auto,
             AutoRetries = Math.Clamp(autoRetries ?? plan.AutoRetries ?? PlanAutoRetry.Default, 0, PlanAutoRetry.Max),

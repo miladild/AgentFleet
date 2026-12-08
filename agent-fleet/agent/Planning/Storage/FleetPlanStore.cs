@@ -32,6 +32,12 @@ internal sealed partial class FleetPlanStore : IWorkerRunStore, IFrozenTestRunSt
     /// <summary>The run duration a plan gets when it does not set its own.</summary>
     public static readonly TimeSpan DefaultRunDuration = PlanRunDeadline.DefaultDuration;
 
+    /// <summary>
+    /// The run time a plan approved now gets, read at each approval so a change saved in Settings applies to the next approval.
+    /// The host points it at the plan-run limits; without that it is the built-in run time.
+    /// </summary>
+    public Func<TimeSpan> RunDuration { get; set; } = () => DefaultRunDuration;
+
     private static readonly JsonSerializerOptions SerializerOptions = new()
     {
         WriteIndented = true,

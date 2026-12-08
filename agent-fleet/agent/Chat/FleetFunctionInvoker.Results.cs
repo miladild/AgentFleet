@@ -100,8 +100,8 @@ internal sealed partial class FleetFunctionInvoker
             context.Terminate = true;
         }
 
-        // Iteration counts from 0: this ends the attempt after plan.StepToolRounds rounds of tool calls.
-        if (fromRunner && context.Iteration >= plan.StepToolRounds - 1)
+        // Iteration counts from 0: this ends the attempt after plan.CurrentStepToolRounds rounds of tool calls.
+        if (fromRunner && context.Iteration >= plan.CurrentStepToolRounds - 1)
         {
             context.Terminate = true;
         }
@@ -156,7 +156,7 @@ internal sealed partial class FleetFunctionInvoker
     // The model is told how many rounds are left in the last few, so it can leave the project in a working state.
     private object? AddRoundsLeftNote(FunctionInvocationContext context, bool fromRunner, object? result)
     {
-        int roundsLeft = plan.StepToolRounds - (context.Iteration + 1);
+        int roundsLeft = plan.CurrentStepToolRounds - (context.Iteration + 1);
         if (fromRunner && roundsLeft is >= 1 and <= ToolLoopGuard.RoundBudgetWarnAt)
         {
             result = ToolLoopGuard.WithRoundBudget(result, roundsLeft);

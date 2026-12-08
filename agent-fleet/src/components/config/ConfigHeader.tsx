@@ -6,6 +6,7 @@ const TABS = [
   ["tools", "Tools"],
   ["sandbox", "Sandbox"],
   ["routing", "Routing"],
+  ["limits", "Run limits"],
   ["history", "History"],
   ["models", "Models"],
 ] as const;

@@ -16,8 +16,8 @@ internal sealed partial class StepParking
     private readonly PlanRunnerClock _clock;
     // The durable context each plan's run writes into, and the calls to the context recorder.
     private readonly PlanRunContexts _contexts;
-    // The runner's settings; the step clock is read from them.
-    private readonly PlanRunnerOptions _options;
+    // The limits of the run: the step clock and the attempts a step gets are read from them.
+    private readonly RunLimits _limits;
 
     /// <summary>
     /// Parks and blocks the steps of one runner. It writes the store and the run log, logs, hands the owner its notices, and
@@ -30,7 +30,7 @@ internal sealed partial class StepParking
         _services = core.Services;
         _clock = core.Clock;
         _contexts = contexts;
-        _options = core.Options;
+        _limits = core.Limits;
     }
 
     /// <summary>

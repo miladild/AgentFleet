@@ -22,7 +22,9 @@ internal sealed partial class ModelAttemptRunner
         private readonly CancellationToken _cancellationToken;
         private readonly string? _workspaceOverride;
         private readonly string? _modelMachineOverride;
-        private readonly CallLimit? _limit;
+        // The step's or the run's time left, as the step gave it; the attempt stops the call at it only when it is shorter than its own limit.
+        private readonly CallLimit? _stepLimit;
+        private readonly RunLimits _limits;
         private readonly RoundContext _conversation;
         private readonly bool _continuing;
         private readonly AttemptPrompt _prompt;
@@ -39,6 +41,9 @@ internal sealed partial class ModelAttemptRunner
         private string? _retryRoute;
         private string? _modelMachine;
         private string _attemptDetail = string.Empty;
+        // Both set by RecordStart, once the machine is known: the attempt's own time limit, and the step's limit when that is shorter.
+        private AttemptTimeLimit _attemptTime = null!;
+        private CallLimit? _limit;
         private StepEventScope _at;
         // Each of the five below is set by RecordStart or WatchTools, which RunAsync calls before any code reads it.
         private System.Diagnostics.Stopwatch _stopwatch = null!;
@@ -68,7 +73,8 @@ internal sealed partial class ModelAttemptRunner
             _cancellationToken = cancellationToken;
             _workspaceOverride = request.WorkspaceOverride;
             _modelMachineOverride = request.ModelMachineOverride;
-            _limit = request.Limit;
+            _stepLimit = request.Limit;
+            _limits = core.Limits;
             // A model call belongs to a conversation. The first attempt of a parallel group opens its own.
             _conversation = request.Round ?? new RoundContext(_agent.OpenSession(), RepairLadder.RequestedTierRung, 1);
             _continuing = _conversation.RepairMessage is not null;
@@ -90,7 +96,7 @@ internal sealed partial class ModelAttemptRunner
             RecordStart();
             try
             {
-                _attemptCancellation.CancelAfter(_limit?.Duration ?? _options.AttemptTimeout);
+                _attemptCancellation.CancelAfter(_limit?.Duration ?? _attemptTime.Duration);
                 WatchTools();
                 await ExecuteAsync();
 
@@ -137,8 +143,12 @@ internal sealed partial class ModelAttemptRunner
         private void RecordStart()
         {
             _collaborators.HubMode.BeforeAttempt(_plan.Id, _step.Id, _attempt);
+            // The time limit is the machine's own when the machine that runs the model sets one, else the run's fleet-wide one.
+            _attemptTime = _limits.AttemptLimitFor(_modelMachine ?? _machine);
+            _limit = _stepLimit is { } stepLimit && stepLimit.Duration < _attemptTime.Duration ? stepLimit : null;
             _at = StepEventScope.For(new StepAttempt(_plan, _step, _attempt, _tier), _modelMachine, _machine, _conversation.Rung, _conversation.Round);
-            _store.AddEvent(_at.PlanId, _at.Event(RunEventKind.AttemptStarted, _attemptDetail) with { Node = _modelMachine });
+            string detail = string.IsNullOrEmpty(_attemptDetail) ? _attemptTime.Describe() : $"{_attemptDetail} {_attemptTime.Describe()}";
+            _store.AddEvent(_at.PlanId, _at.Event(RunEventKind.AttemptStarted, detail) with { Node = _modelMachine });
 
             _stopwatch = System.Diagnostics.Stopwatch.StartNew();
             _result = new(_step.Id, string.Empty, null, ShouldVerify: false, Machine: _machine, ModelNode: _modelMachine);

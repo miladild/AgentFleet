@@ -6,4 +6,14 @@ internal sealed record FleetPlanCallPolicy(
     FleetPlanStore PlanStore,
     SwappableNameSet ReadOnlyTools,
     PlanTools PlanTools,
-    int StepToolRounds);
+    int StepToolRounds)
+{
+    /// <summary>
+    /// Where the tool-round limit is read from each time it is needed, so a change saved in Settings applies to the next model
+    /// round without a restart. Null means <see cref="StepToolRounds"/>.
+    /// </summary>
+    public Func<int>? StepToolRoundsSource { get; init; }
+
+    /// <summary>The tool-round limit in effect now.</summary>
+    public int CurrentStepToolRounds => StepToolRoundsSource?.Invoke() ?? StepToolRounds;
+}

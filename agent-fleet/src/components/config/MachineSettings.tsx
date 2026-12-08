@@ -1,6 +1,7 @@
 import type { FleetConfigNode } from "@/wire/config";
 import { normalizeNodeAddress } from "./configApi";
 import { ContextSizeField } from "./ContextSizeField";
+import { MachineAttemptField, type AttemptLimitInfo } from "./MachineAttemptField";
 import { MachineStyleSettings } from "./MachineStyleSettings";
 import { MachineWorkspace } from "./MachineWorkspace";
 import { ModelChips } from "./ModelChips";
@@ -55,11 +56,12 @@ function ModelAndNoteFields({ node, onChange }: { node: FleetConfigNode; onChang
   );
 }
 
-/** The expanded part of a machine card (opened with Edit): address, model, context size, style and workspace. */
+/** The expanded part of a machine card (opened with Edit): address, model, context size, time per attempt, style and workspace. */
 export function MachineSettings({
   node,
   index,
   defaultContextLength,
+  attemptLimit,
   onChange,
   onMeasure,
   modelCheck,
@@ -67,6 +69,7 @@ export function MachineSettings({
   node: FleetConfigNode;
   index: number;
   defaultContextLength: number;
+  attemptLimit: AttemptLimitInfo;
   onChange: (node: FleetConfigNode) => void;
   onMeasure: () => void;
   modelCheck: ModelCheck;
@@ -77,6 +80,7 @@ export function MachineSettings({
       {modelCheck.models && <ModelChips models={modelCheck.models} current={node.model} onPick={(model) => onChange({ ...node, model })} />}
       <ModelAndNoteFields node={node} onChange={onChange} />
       <ContextSizeField node={node} defaultContextLength={defaultContextLength} onChange={onChange} onMeasure={onMeasure} />
+      <MachineAttemptField node={node} index={index} attemptLimit={attemptLimit} onChange={onChange} />
       <MachineStyleSettings node={node} onChange={onChange} />
       <MachineWorkspace node={node} onChange={onChange} />
       <p className="text-[10px] text-neutral-600">Machine {index + 1}</p>

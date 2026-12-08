@@ -6,6 +6,7 @@ import type { Tab } from "./configTypes";
 import { ConfigMachinesTab } from "./ConfigMachinesTab";
 import { ConfigToolsTab } from "./ConfigToolsTab";
 import { RoutingSettings } from "./RoutingSettings";
+import { RunLimitsSettings } from "./RunLimitsSettings";
 import type { FleetConfigState } from "./useFleetConfig";
 
 /** The body of the Config panel for the open tab. */
@@ -38,6 +39,8 @@ export function ConfigContent({ config }: { config: FleetConfigState }) {
       return <ConfigMachinesTab config={config} draft={draft} />;
     case "tools":
       return <ConfigToolsTab config={config} draft={draft} />;
+    case "limits":
+      return <RunLimitsSettings draft={draft} setDraft={setDraft} />;
     case "history":
       return (
         <HistorySettings

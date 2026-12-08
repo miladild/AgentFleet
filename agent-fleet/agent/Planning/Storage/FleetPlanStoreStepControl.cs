@@ -26,7 +26,7 @@ internal sealed partial class FleetPlanStore
         bool retryingBlockedPlan = false;
         PlanRecord? approved = Update(id, plan =>
         {
-            PlanApproval approval = PlanTransitions.Approve(plan, DateTimeOffset.UtcNow, retryStopped, recoveryScope, healChecks, autoRetries, review);
+            PlanApproval approval = PlanTransitions.Approve(plan, DateTimeOffset.UtcNow, retryStopped, recoveryScope, healChecks, autoRetries, review, RunDuration());
             changed = approval.Changed;
             retryingBlockedPlan = approval.RetryingBlockedPlan;
             if (!changed)

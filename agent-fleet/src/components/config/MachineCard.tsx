@@ -3,6 +3,7 @@ import { FitProbe } from "../models/FitProbe";
 import type { FeedbackCount, FleetConfigNode } from "@/wire/config";
 import type { NodeStatus } from "@/wire/live";
 import { EditToggle, FallbackToggle, FeedbackBadge, MachineNameFields, MachineStatusDot, RemoveMachineButton } from "./MachineCardControls";
+import type { AttemptLimitInfo } from "./MachineAttemptField";
 import { MachineSettings } from "./MachineSettings";
 import { MachineStatusNote } from "./MachineStatusNote";
 import { useModelCheck } from "./useModelCheck";
@@ -18,6 +19,7 @@ export function MachineCard({
   onMakeFallback,
   version,
   defaultContextLength,
+  attemptLimit,
   onContextSaved,
   onReload,
   fallbackNodeName,
@@ -32,6 +34,7 @@ export function MachineCard({
   onMakeFallback: () => void;
   version: string;
   defaultContextLength: number;
+  attemptLimit: AttemptLimitInfo;
   fallbackNodeName: string | null;
   onContextSaved: (nodeName: string, contextLength: number, version: string) => void;
   onReload: () => void;
@@ -68,6 +71,7 @@ export function MachineCard({
           node={node}
           index={index}
           defaultContextLength={defaultContextLength}
+          attemptLimit={attemptLimit}
           onChange={onChange}
           onMeasure={() => {
             setFitOpen(true);

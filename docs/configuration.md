@@ -76,6 +76,7 @@ fallback, found 2."
 | `visionMode` | Vision machines only. `ondemand` (the default when missing): the health check only asks the machine for its model list, so the vision model loads when an image arrives and leaves after Ollama's own idle time. `off`: nothing contacts the machine, so it takes no graphics memory; images get a note that says it is turned off. Its address and model are kept. `always`: checked like a text machine, so the model stays loaded. Before this setting existed a vision machine stayed loaded all the time, which is `always`; a vision machine without the setting now follows `ondemand`. Turn a machine off or on under Machines, or with `Set-FleetVision.ps1`. A machine that is turned off does not make the fleet's status degraded. |
 | `thinking` | `off` (default) or `model`. A model that thinks before it answers is told not to (`off`); `model` leaves it to the model. A small model can spend its whole answer (4096 tokens) on thinking and end the turn with no tool call and no text: measured on a 9B worker, one turn in three. Choose `model` only for a machine whose model does better thinking. |
 | `ollamaUpdate` | Optional. How the Setup tab may update Ollama on this machine. See [Updating Ollama](#updating-ollama). Missing means it cannot, and the Setup tab shows the manual steps instead. |
+| `attemptMinutes` | Optional. The longest one plan-step attempt whose model runs on this machine may take, in minutes (5 to 240). Missing means the fleet-wide limit ([`limits.attemptMinutes`](#limits)). Give a slow machine more time without giving every machine more. Read when each attempt starts, so a change applies to the next attempt. |
 | `workspace` | Optional. Where approved plan steps run their file tools and checks on this machine, over SSH. See [Worker workspace](#worker-workspace). Not allowed on the hub or a vision node. |
 
 At least one text node (not vision) is required.
@@ -253,6 +254,40 @@ Optional routing for tests steps when tests-first planning is on. See [planning.
 |---|---|
 | `testWriterNode` | Configured non-vision node that writes tests steps. Missing uses the fallback node. Recovery scope and fleet mode still control whether the hub may answer; when it cannot, a non-hub heavy-tier node is used. |
 
+### `limits`
+
+Optional. The fleet-wide limits of a plan run. Every field is optional; Settings edits them.
+
+```json
+"limits": {
+  "attemptMinutes": 30,
+  "stepMinutes": 240,
+  "runHours": 8,
+  "toolCallsPerRound": 25,
+  "roundsPerStage": 3,
+  "attemptsPerStep": 3
+}
+```
+
+| Field | Range | Default | Environment variable | Meaning |
+|---|---|---|---|---|
+| `attemptMinutes` | 5 to 240 | 30 | `FLEET_PLAN_ATTEMPT_MINUTES` | The longest one model attempt (one round of model work, not its check) may run. A machine's own [`attemptMinutes`](#nodes) wins over this one |
+| `stepMinutes` | 5 to 1440 | 240 | `FLEET_PLAN_STEP_MINUTES` | The working time one step gets (its model calls and checks, not waiting for a machine) before it stops with what it tried |
+| `runHours` | 1 to 48 | 8 | none | How long an approved run may go on. The deadline is set when the plan is approved (or when a run starts on a plan that has none) |
+| `toolCallsPerRound` | 5 to 200 | 25 | `FLEET_PLAN_STEP_TOOL_ROUNDS` | How many rounds of tool calls one model attempt may make before its turn ends and the step's check decides |
+| `roundsPerStage` | 1 to 10 | 3 | `FLEET_PLAN_ROUNDS_PER_RUNG` | How many rounds a step gets on each stage of the repair ladder before it climbs to the next |
+| `attemptsPerStep` | 1 to 10 | 3 | none | How many attempts (conversations with a model) a step gets before it is stopped. The plan's automatic retries, and the up to two extra ones a step whose failing-check count keeps dropping can earn, come on top of this and are unchanged |
+
+Which value applies: the value here, else the environment variable when it is set to a valid number, else the default. A value out
+of range is refused when the configuration is saved, with the range in the message. Leaving a field out (or `null`) goes back to the
+environment variable or the default.
+
+When a change applies, without a restart: the fleet-wide limits are read when a run starts and hold for that run; a machine's
+`attemptMinutes` when each attempt starts; `runHours` when a plan is approved; `toolCallsPerRound` on each model round. A run that
+is going on keeps the fleet-wide limits it started with. Each run's `harness-options` line in the run log ends with the limits in
+effect and where each came from (`fleet`, `environment` or `default`), and each `attempt-started` line ends with the attempt's time
+limit and its source (`machine`, `fleet`, `environment` or `default`).
+
 ### `chatApprovals`
 
 The default is `risky`: ordinary chat asks before `run_command`, `run_git_command` and `http_request` run. `all` asks
@@ -347,6 +382,8 @@ set them in your user environment variables. For a Windows service set them on t
 | `FLEET_PLAN_STEP_MINUTES` | 240 | The most one plan step may work (its model calls and checks, not waiting for a machine) before it stops with what it tried (5 to 1440). A backstop: what stops a step that is not getting anywhere is the repair ladder, and a step that is getting closer is not stopped for how long it has been at it |
 | `FLEET_PLAN_ATTEMPT_MINUTES` | 30 | The longest one round of model work (its tool calls, not the check) may run (5 to 240). A slow machine, 11 tokens a second, needs most of 20 minutes for a round that writes a test file |
 | `FLEET_PLAN_ROUNDS_PER_RUNG` | 3 | How many rounds (the model works, then the approved check runs) a plan step gets on each rung of the repair ladder before it climbs to the next (1 to 10) |
+
+The four `FLEET_PLAN_*` limits above are fallbacks: the configuration's [`limits`](#limits) block, when it sets a value, wins.
 | `FLEET_PLAN_EDIT_CHECK` | `on` | Runs the step's check after each file edit a worker model makes, inside the same round. An edit that stops a project that loaded from loading is undone and the model is told why; a run that stops improving goes back to its best state. Set to `off`, `false` or `0` to switch it off. Not used for tests steps, for a step with no check, or on the hub |
 | `FLEET_PLAN_EDIT_CHECK_SECONDS` | 20 | The longest one check after an edit may take (5 to 120). A check that takes longer, or fails to run, switches the check off for the rest of that round, and the edits made stay as they are |
 | `FLEET_PLAN_EDIT_CHECK_PATIENCE` | 3 | How many edits in a row may fail to improve the check result before the files go back to the best state so far (1 to 10) |
@@ -445,7 +482,7 @@ The backend answers these on port 8000. They are what the web UI and the VS Code
 |---|---|
 | `GET /health` | Overall status and each node. 503 if the fallback node is down. |
 | `GET /api/fleet-status` | Nodes with recent activity |
-| `GET`, `PUT /api/fleet-config` | Read or change the configuration |
+| `GET`, `PUT /api/fleet-config` | Read or change the configuration. The read also answers `limits` (as saved, `null` when not set), `limitsInEffect` (each limit's `value` and `source`) and `limitRanges` (each limit's `min`, `max`, `default`, `unit`, `environmentKey` and `fallback`); a save may send `limits`, which replaces the whole block (see [`limits`](#limits)) |
 | `GET /api/fleet-config/models?url=` | Models installed at an Ollama address |
 | `GET`, `POST /api/fleet-mode`, `/api/plan-mode` | The two switches |
 | `GET /api/plans`, `/api/plans/{id}`, `/api/plans/{id}/markdown`, `/api/plans/{id}/report` | Plans, a readable copy, and the run report |

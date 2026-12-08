@@ -32,7 +32,8 @@ internal sealed record FleetConfig(
     FleetLabConfig? Lab = null,
     FleetChatApprovalConfig? ChatApprovals = null,
     FleetWeeklyProbeConfig? WeeklyProbe = null,
-    FleetPlanConfig? Plan = null)
+    FleetPlanConfig? Plan = null,
+    FleetLimitsConfig? Limits = null)
 {
     /// <summary>The largest number of days a chat history may be kept before it is deleted.</summary>
     public const int MaxHistoryDays = 3650;

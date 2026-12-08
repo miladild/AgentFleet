@@ -29,6 +29,18 @@ public sealed class PlanTransitionTests : PlanTestBase
     private static string MissingId => Guid.NewGuid().ToString("N");
 
     [Fact]
+    public void Approve_gives_the_run_time_the_settings_give_at_the_moment_of_approval()
+    {
+        PlanRecord plan = Plan();
+        TimeSpan runTime = TimeSpan.FromHours(3);
+        Store.RunDuration = () => runTime;
+
+        PlanRecord approved = Store.Approve(plan.Id)!;
+
+        Assert.Equal(approved.ApprovedUtc!.Value + TimeSpan.FromHours(3), approved.RunDeadlineUtc);
+    }
+
+    [Fact]
     public void Approve_starts_an_awaiting_plan_with_the_defaults()
     {
         PlanRecord plan = Plan();

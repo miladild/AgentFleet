@@ -217,8 +217,9 @@ internal sealed partial class PlanRunner
     // One pass over a claimed plan: its run deadline, recovery from a restart, the start events, the steps, and the end events.
     private async Task ExecuteRunAsync(string planId, CancellationTokenSource runCancellation)
     {
+        PlanLimits limits = _lifecycle.ReadLimits();
         PlanRecord plan = _store.Update(planId, current => current.RunDeadlineUtc is null
-            ? current with { RunDeadlineUtc = _clock.UtcNow() + FleetPlanStore.DefaultRunDuration }
+            ? current with { RunDeadlineUtc = _clock.UtcNow() + limits.RunDuration }
             : current)!;
 
         if (await _recovery.RecoverAsync(planId, plan, runCancellation.Token) is not { } recovered)

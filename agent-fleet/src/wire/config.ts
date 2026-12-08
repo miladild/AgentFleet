@@ -24,6 +24,40 @@ export type FleetConfigNode = {
   clearWorkspace?: boolean;
   /** How the Setup tab may update Ollama on this machine. Edited in fleet.config.json; carried through a save unchanged. */
   ollamaUpdate?: { method?: string | null; host?: string | null; port?: number; user?: string | null; keyPath?: string | null; hostKey?: string | null } | null;
+  /**
+   * The longest one plan-step attempt whose model runs on this machine may take, in minutes (5 to 240). Null or absent means
+   * the fleet-wide limit (limits.attemptMinutes). Sent back as held: null clears it.
+   */
+  attemptMinutes?: number | null;
+};
+
+/** The names of the fleet-wide plan-run limits, as the limits block of the configuration spells them. */
+export type PlanLimitName = "attemptMinutes" | "stepMinutes" | "runHours" | "toolCallsPerRound" | "roundsPerStage" | "attemptsPerStep";
+
+/**
+ * The fleet-wide plan-run limits as saved: each one in its unit (minutes, hours or a count). Null or absent means the
+ * environment variable when one is set, else the built-in default. A save sends the whole block: a key left out or null goes
+ * back to that fallback. Leaving the block out of a save keeps it as it is.
+ */
+export type FleetLimitsConfig = Partial<Record<PlanLimitName, number | null>>;
+
+/** Where a limit in effect comes from: the machine's own setting, the limits block, the environment variable, or the default. */
+export type PlanLimitSource = "machine" | "fleet" | "environment" | "default";
+
+/** One limit in effect, with its source. */
+export type PlanLimitInEffect = { value: number; source: PlanLimitSource };
+
+/** The allowed range of one limit, its built-in default, its environment variable and what applies when the limits block leaves it out. */
+export type PlanLimitRange = {
+  min: number;
+  max: number;
+  default: number;
+  /** A plain-words unit for labels and messages: minutes, hours, tool-call rounds, rounds or attempts. */
+  unit: string;
+  /** The environment variable that sets it when the limits block does not, or null when there is none. */
+  environmentKey: string | null;
+  /** The value that applies when the limits block leaves it out: the environment's (source environment) or the default. */
+  fallback: PlanLimitInEffect;
 };
 
 export type WorkerWorkspaceConfig = {
@@ -50,7 +84,16 @@ export type FleetConfigData = {
   weeklyProbe?: WeeklyProbeConfig;
   customTools?: Record<string, CommandToolConfig>;
   customStatus?: CommandToolStatus[];
+  /** The fleet-wide plan-run limits as saved; every key is present, null when the limits block does not set it. */
+  limits?: Record<PlanLimitName, number | null>;
+  /** Each limit's value in effect now, with its source (fleet, environment or default). */
+  limitsInEffect?: Record<PlanLimitName, PlanLimitInEffect>;
+  /** Each limit's range, default and fallback. */
+  limitRanges?: Record<PlanLimitName, PlanLimitRange>;
 };
+
+/** The body of a configuration save that changes only the plan-run limits. */
+export type FleetLimitsSaveRequest = { limits: FleetLimitsConfig; ifVersion?: string };
 
 /** Thumbs up and down counts that the chat has recorded for one machine's answers. */
 export type FeedbackCount = { node: string; up: number; down: number };

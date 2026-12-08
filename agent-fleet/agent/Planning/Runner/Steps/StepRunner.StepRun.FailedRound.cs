@@ -184,7 +184,7 @@ internal sealed partial class StepRunner
             // The same infrastructure outcome again and again gets a note in the next feedback; on the third the conversation ends and
             // the next round (a new attempt) starts fresh with the diagnosis first. The step is not parked here: the last attempt keeps
             // its conversation, and the ladder decides below, as always.
-            bool endsConversation = judged.Stuck.Action == StuckAction.Stop && start.Attempt < PlanRunnerOptions.MaxAttemptsPerStep;
+            bool endsConversation = judged.Stuck.Action == StuckAction.Stop && start.Attempt < Limits.AttemptsPerStep;
             _lastFailure = WithStuckNote(_lastFailure, judged.Stuck, endsConversation);
 
             // A worker that ran out of time on a round is not given the step's remaining time again when the hub may take it

@@ -2,13 +2,19 @@ namespace AgentFleet;
 
 /// <summary>
 /// How a run starts and ends, and the run-log lines that say so: the start or resumption, the hardening options it uses,
-/// the hub mode, and the end with its done or stopped steps. Recovery after a restart is in Recovery/InterruptedStepRecovery.cs.
+/// the limits in effect, the hub mode, and the end with its done or stopped steps. Recovery after a restart is in Recovery/InterruptedStepRecovery.cs.
 /// </summary>
 internal sealed class RunLifecycle(IPlanRunStore store, HubModeLog hubMode, PlanRunContexts contexts, StepParking parking,
-    PlanRunnerOptions options)
+    PlanRunnerOptions options, RunLimits limits)
 {
     /// <summary>The run-log kind of the line that names the hardening options a run used.</summary>
     private const string HarnessOptionsKind = "harness-options";
+
+    /// <summary>
+    /// Reads the plan-run limits for the run that starts now (see RunLimits): a change saved in Settings since the last run applies
+    /// from here. Called before the run deadline is set, so a plan without one gets the run time in effect now.
+    /// </summary>
+    public PlanLimits ReadLimits() => limits.ReadForRun();
 
     /// <summary>Marks the plan running, or resumed, and opens its durable context.</summary>
     public void BeginRun(string planId, PlanRecord plan)
@@ -24,10 +30,11 @@ internal sealed class RunLifecycle(IPlanRunStore store, HubModeLog hubMode, Plan
         contexts.RunStarted(planId, plan, continuing);
     }
 
-    // Written once at the start of every run, so two runs can be compared knowing which parts were on.
+    // Written once at the start of every run, so two runs can be compared knowing which parts were on and which limits held,
+    // each limit with where it came from (fleet settings, the environment or the built-in default).
     private void LogHarnessOptions(string planId)
     {
-        store.AddEvent(planId, RunEvents.ForPlan(HarnessOptionsKind, options.Harness.Describe()));
+        store.AddEvent(planId, RunEvents.ForPlan(HarnessOptionsKind, $"{options.Harness.Describe()}; limits: {limits.Current.Describe()}"));
         hubMode.RunStarted(planId);
     }
 

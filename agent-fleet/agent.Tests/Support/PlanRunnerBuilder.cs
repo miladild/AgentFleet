@@ -167,6 +167,19 @@ internal sealed class PlanRunnerBuilder(FleetPlanStore store)
         return this;
     }
 
+    // The fleet-wide limits a run reads when it starts, and each machine's own attempt time, as the host gives them from the config.
+    public PlanRunnerBuilder WithLimits(Func<PlanLimits>? limits, Func<string, int?>? machineAttemptMinutes = null)
+    {
+        _services = _services with { Limits = limits, MachineAttemptMinutes = machineAttemptMinutes };
+        return this;
+    }
+
+    public PlanRunnerBuilder WithAttemptsPerStep(int attemptsPerStep)
+    {
+        _options = _options with { AttemptsPerStep = attemptsPerStep };
+        return this;
+    }
+
     public PlanRunnerBuilder WithNotifier(IPlanNotifier? notifier)
     {
         _services = _services with { Notifier = notifier };

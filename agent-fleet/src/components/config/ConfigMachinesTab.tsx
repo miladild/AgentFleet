@@ -21,6 +21,7 @@ export function ConfigMachinesTab({ config, draft }: { config: FleetConfigState;
           feedback={feedback.find((f) => f.node === node.name)}
           version={draft.version}
           defaultContextLength={draft.defaultContextLength}
+          attemptLimit={{ fleetWide: draft.limitsInEffect?.attemptMinutes, range: draft.limitRanges?.attemptMinutes }}
           fallbackNodeName={fallback?.name ?? null}
           onContextSaved={contextSaved}
           onReload={() => void reloadConfig()}

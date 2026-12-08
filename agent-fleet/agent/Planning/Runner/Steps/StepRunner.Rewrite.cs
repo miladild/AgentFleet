@@ -7,7 +7,7 @@ namespace AgentFleet;
 /// </summary>
 internal sealed partial class StepRunner
 {
-    private int RoundsAllowed(bool rewrite) => rewrite ? Harness.RewriteRounds : Options.RoundsPerRung;
+    private int RoundsAllowed(bool rewrite) => rewrite ? Harness.RewriteRounds : Limits.RoundsPerRung;
 
     // Only the fresh rung, only a step with a check whose listed files are plain files, small enough for the answering machine's window.
     private bool Rewrites(PlanRecord plan, PlanStep step, int rung, string? node)

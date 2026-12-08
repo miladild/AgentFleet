@@ -8,8 +8,8 @@ namespace AgentFleet;
 /// </summary>
 internal sealed record PlanRunnerOptions
 {
-    /// <summary>The most attempts a step gets to pass its check before the runner stops it.</summary>
-    public const int MaxAttemptsPerStep = 3;
+    /// <summary>The attempts a step gets to pass its check before the runner stops it, unless a setting gives another number.</summary>
+    public const int DefaultAttemptsPerStep = 3;
 
     /// <summary>
     /// The longest one model attempt (one round: its tool calls, not the check) may run. It is not what decides that a step is
@@ -38,6 +38,7 @@ internal sealed record PlanRunnerOptions
     public static readonly TimeSpan DefaultStallGrace = TimeSpan.FromMinutes(2);
 
     private int _roundsPerRung = RepairLadder.DefaultRoundsPerRung;
+    private int _attemptsPerStep = DefaultAttemptsPerStep;
     private TimeSpan _stepClock = DefaultStepClock;
 
     /// <summary>The longest one model attempt may run. A value given is kept as it is.</summary>
@@ -54,6 +55,16 @@ internal sealed record PlanRunnerOptions
     {
         get => _roundsPerRung;
         init => _roundsPerRung = Math.Max(1, value);
+    }
+
+    /// <summary>
+    /// The attempts a step gets before it is stopped, when the runner has no limits source (see RunLimits). A value below one
+    /// is raised to one.
+    /// </summary>
+    public int AttemptsPerStep
+    {
+        get => _attemptsPerStep;
+        init => _attemptsPerStep = Math.Max(1, value);
     }
 
     /// <summary>The step clock. A value that is not above zero is replaced by <see cref="DefaultStepClock"/>.</summary>

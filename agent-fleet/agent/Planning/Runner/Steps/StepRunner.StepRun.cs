@@ -35,6 +35,7 @@ internal sealed partial class StepRunner
         private MachineAssignment Machines => _collaborators.Attempts.Machines;
         private ModelAttemptRunner ModelAttempts => _collaborators.Attempts.ModelAttempts;
         private PlanRunnerOptions Options => _collaborators.Core.Options;
+        private RunLimits Limits => _collaborators.Core.Limits;
         private StepParking Parking => _collaborators.Records.Parking;
         private RoundRecorder Rounds => _collaborators.Records.Rounds;
         private PlanRunnerServices Services => _collaborators.Core.Services;
@@ -121,7 +122,7 @@ internal sealed partial class StepRunner
             // The restart landed after the last round of a rung and before the climb was written down: the climb is made now.
             _gaveUp = await ClimbSpentRungOnRestartAsync();
 
-            for (int attempt = _firstAttempt; attempt <= PlanRunnerOptions.MaxAttemptsPerStep && !_gaveUp; attempt++)
+            for (int attempt = _firstAttempt; attempt <= Limits.AttemptsPerStep && !_gaveUp; attempt++)
             {
                 StartAttempt();
                 while (!_chat.Over)
@@ -183,7 +184,7 @@ internal sealed partial class StepRunner
                 return RoundResult.StepStopped;
             }
 
-            if (_worked >= Options.StepClock)
+            if (_worked >= Limits.StepClock)
             {
                 Parking.ParkForStepClock(_plan, _step, attempt, _worked, _best);
                 return RoundResult.StepStopped;

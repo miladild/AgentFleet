@@ -46,7 +46,7 @@ internal sealed partial class StepParking
         string kept = best is null
             ? string.Empty
             : $" The project is left as it was after its best round (round {best.Round}, {best.Score.Describe()}).";
-        string reason = $"Step {step.Id} ({step.Title}) used its {(int)_options.StepClock.TotalMinutes} minutes of working time ({(int)worked.TotalMinutes} minutes of model calls and checks) " +
+        string reason = $"Step {step.Id} ({step.Title}) used its {(int)_limits.StepClock.TotalMinutes} minutes of working time ({(int)worked.TotalMinutes} minutes of model calls and checks) " +
                         $"without passing its check, so it was not started again.{kept} Review the run log; retrying the step gives it a fresh clock.";
         _store.AddEvent(plan.Id,
             RunEvents.ForStep(step.Id, attempt, step.Tier, RunEventKind.StepTimeLimit, reason)
@@ -57,7 +57,7 @@ internal sealed partial class StepParking
     /// <summary>Records that the plan is blocked at a step, with the reason, in the step's context and in the run log.</summary>
     internal void AddBlockedEvent(string planId, PlanStep step, string? reason = null)
     {
-        reason ??= $"Step {step.Id} ({step.Title}) did not pass after {PlanRunnerOptions.MaxAttemptsPerStep} attempts.";
+        reason ??= $"Step {step.Id} ({step.Title}) did not pass after {_limits.AttemptsPerStep} attempts.";
         _contexts.StepBlocked(planId, step, reason);
 
         _store.AddEvent(planId, RunEvents.ForStep(step.Id, null, null, RunEventKind.PlanBlocked, reason));
