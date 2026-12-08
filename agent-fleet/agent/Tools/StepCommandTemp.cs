@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 
 namespace AgentFleet;
@@ -14,12 +15,50 @@ internal static class StepCommandTemp
 {
     private static readonly AmbientScope<string> Scope = new();
 
+    // The roots this process has open, so a sweep never removes one that is in use, however old it is.
+    private static readonly ConcurrentDictionary<string, byte> OpenRoots = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>How long a root may sit untouched before a sweep counts it as left behind.</summary>
+    internal static readonly TimeSpan StaleAge = TimeSpan.FromDays(1);
+
     /// <summary>The folder the per-command temp folders are made in, or null outside a plan run.</summary>
     public static string? Root => Scope.Current;
 
+    /// <summary>The folder under the system temp folder that holds the roots of plan runs and of single commands.</summary>
+    internal static string BaseFolder => Path.Combine(Path.GetTempPath(), "agentfleet-step-temp");
+
     /// <summary>Opens a fresh temp root for one plan run under the system temp folder; disposing it removes the root.</summary>
-    public static IDisposable ForPlanRun() =>
-        Open(Path.Combine(Path.GetTempPath(), "agentfleet-step-temp", Guid.NewGuid().ToString("N")));
+    public static IDisposable ForPlanRun() => Open(Path.Combine(BaseFolder, Guid.NewGuid().ToString("N")));
+
+    /// <summary>
+    /// Removes the roots under the base folder that were left behind: a root whose folder a running process still held when its
+    /// run or command ended stays, and nothing else would ever remove it. Only folders untouched for longer than the age go, never
+    /// one this process has open, and a folder that is still locked is skipped and tried again by the next sweep. Returns how many
+    /// were removed.
+    /// </summary>
+    internal static int SweepStale(TimeSpan olderThan, string? baseFolder = null)
+    {
+        string folder = baseFolder ?? BaseFolder;
+        DateTime cutoff = DateTime.UtcNow - olderThan;
+        int removed = 0;
+        try
+        {
+            if (!Directory.Exists(folder)) return 0;
+            foreach (string root in Directory.EnumerateDirectories(folder))
+            {
+                string full = Path.GetFullPath(root);
+                if (OpenRoots.ContainsKey(full) || Directory.GetLastWriteTimeUtc(full) > cutoff) continue;
+                Remove(full);
+                if (!Directory.Exists(full)) removed++;
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Best effort: the base folder itself could not be read; the next sweep tries again.
+        }
+
+        return removed;
+    }
 
     /// <summary>
     /// Opens a fresh temp root for one command started outside a plan run; inside a run the run's root stays and disposing the
@@ -58,6 +97,7 @@ internal static class StepCommandTemp
     {
         string full = Path.GetFullPath(root);
         Directory.CreateDirectory(full);
+        OpenRoots[full] = 0;
         return new RootScope(Scope.Push(full), full);
     }
 
@@ -110,6 +150,7 @@ internal static class StepCommandTemp
             _disposed = true;
             scope.Dispose();
             Remove(root);
+            OpenRoots.TryRemove(root, out _);
         }
     }
 }

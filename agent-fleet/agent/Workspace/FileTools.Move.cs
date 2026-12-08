@@ -116,7 +116,7 @@ internal sealed partial class FileTools
                 if (entries.Count > 0)
                 {
                     return $"Error: {shown}{storage.Place} is a folder that is not empty. delete_file removes single files and empty folders only; " +
-                           "ask the user before removing a whole folder.";
+                           "delete the files inside it first, one by one, or leave the folder in place.";
                 }
 
                 storage.Delete(target, isDirectory: true);

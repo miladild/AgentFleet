@@ -101,6 +101,55 @@ public sealed class StepCommandTempTests : IDisposable
         Assert.Equal(systemTemp, Path.GetDirectoryName(Path.GetDirectoryName(root)), ignoreCase: true);
     }
 
+    // A root whose folder a left-running process still held when its run ended stayed behind for good; the sweep removes such roots
+    // once they are old, and leaves new ones and the ones this process has open.
+    [Fact]
+    public void The_sweep_removes_old_left_behind_roots_but_not_new_or_open_ones()
+    {
+        string baseFolder = _folder.Combine("base");
+        string old = Path.Combine(baseFolder, "old");
+        Directory.CreateDirectory(Path.Combine(old, "command"));
+        File.WriteAllText(Path.Combine(old, "command", "left.txt"), "x");
+        string fresh = Path.Combine(baseFolder, "fresh");
+        Directory.CreateDirectory(fresh);
+        string open = Path.Combine(baseFolder, "open");
+        using IDisposable scope = StepCommandTemp.Open(open);
+        DateTime twoDaysAgo = DateTime.UtcNow.AddDays(-2);
+        Directory.SetLastWriteTimeUtc(old, twoDaysAgo);
+        Directory.SetLastWriteTimeUtc(open, twoDaysAgo);
+
+        int removed = StepCommandTemp.SweepStale(TimeSpan.FromDays(1), baseFolder);
+
+        Assert.Equal(1, removed);
+        Assert.False(Directory.Exists(old));
+        Assert.True(Directory.Exists(fresh));
+        Assert.True(Directory.Exists(open));
+    }
+
+    [Fact]
+    public void The_sweep_skips_a_locked_root_and_a_missing_base_folder()
+    {
+        string baseFolder = _folder.Combine("base");
+        Assert.Equal(0, StepCommandTemp.SweepStale(TimeSpan.FromDays(1), baseFolder));
+
+        string locked = Path.Combine(baseFolder, "locked");
+        Directory.CreateDirectory(locked);
+        string file = Path.Combine(locked, "held.txt");
+        using (var held = new FileStream(file, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+        {
+            Directory.SetLastWriteTimeUtc(locked, DateTime.UtcNow.AddDays(-2));
+
+            int removed = StepCommandTemp.SweepStale(TimeSpan.FromDays(1), baseFolder);
+
+            // Windows refuses to delete a held file, so the root stays; other systems may remove it. Either way nothing throws.
+            if (OperatingSystem.IsWindows())
+            {
+                Assert.Equal(0, removed);
+                Assert.True(File.Exists(file));
+            }
+        }
+    }
+
     [NodeFact]
     public async Task A_test_that_deletes_the_folder_of_its_temp_file_only_removes_its_own_temp_folder()
     {

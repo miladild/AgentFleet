@@ -215,6 +215,7 @@ var planRunner = new PlanRunner(
         }));
 planStore.Approved += planRunner.Enqueue;
 app.StartFleetPlanRunner(planRunner);
+app.SweepStaleCommandTemp();
 
 app.MapFleetStatusEndpoints(new StatusEndpointServices(healthMonitor, fleetOptions, modeService, planModeService, activityLog));
 var toolSurface = new ConfigEndpoints.ToolSurface(toolRegistry, toolDescriptions, builtInTools, sandbox);

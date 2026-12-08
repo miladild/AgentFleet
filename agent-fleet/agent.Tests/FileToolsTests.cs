@@ -215,7 +215,7 @@ public sealed class FileToolsTests
 
         Assert.Equal("Deleted a.txt in worker workspace w1.", _tools.DeleteFile("a.txt"));
         Assert.Equal("Error: src in worker workspace w1 is a folder that is not empty. delete_file removes single files and empty folders only; " +
-                     "ask the user before removing a whole folder.", _tools.DeleteFile("src"));
+                     "delete the files inside it first, one by one, or leave the folder in place.", _tools.DeleteFile("src"));
         Assert.Equal("Deleted the empty folder empty in worker workspace w1.", _tools.DeleteFile("empty"));
         Assert.Equal("Error: not found in worker workspace w1: a.txt", _tools.DeleteFile("a.txt"));
         Assert.Equal(["/p/src/b.txt"], _storage.Files.Keys);

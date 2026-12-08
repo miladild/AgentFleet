@@ -14,8 +14,15 @@ internal sealed class HubFileStorage : IFileToolStorage
     /// <inheritdoc />
     public string Resolve(string? path) => HubFileSystemTools.ResolveAsGiven(string.IsNullOrWhiteSpace(path) ? "." : path);
 
-    /// <inheritdoc />
-    public string Show(string? given, string resolved) => resolved;
+    /// <summary>
+    /// The resolved path with one kind of separator, so "src/a.js" under a Windows root reads as one path rather than a mix.
+    /// Only the shown text changes: names are kept exactly (no trimming as a full-path lookup would do), and a backslash is a
+    /// separator only where the machine treats it as one.
+    /// </summary>
+    public string Show(string? given, string resolved) =>
+        Path.AltDirectorySeparatorChar == Path.DirectorySeparatorChar
+            ? resolved
+            : resolved.Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar);
 
     /// <inheritdoc />
     public string? RefuseChange(string path) => HubFrozenTestScope.Current?.Refusal(path);

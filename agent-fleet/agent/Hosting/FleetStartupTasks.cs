@@ -9,4 +9,11 @@ internal static class FleetStartupTasks
     /// </summary>
     public static void StartFleetPlanRunner(this WebApplication app, PlanRunner planRunner) =>
         app.Lifetime.ApplicationStarted.Register(() => planRunner.Start(app.Lifetime.ApplicationStopping));
+
+    /// <summary>
+    /// Once the host has started, removes in the background the hub command temp folders that earlier runs left behind because a
+    /// process still held them (see <see cref="StepCommandTemp.SweepStale"/>).
+    /// </summary>
+    public static void SweepStaleCommandTemp(this WebApplication app) =>
+        app.Lifetime.ApplicationStarted.Register(() => _ = Task.Run(() => StepCommandTemp.SweepStale(StepCommandTemp.StaleAge)));
 }

@@ -305,6 +305,22 @@ public sealed class ProjectToolTests : IDisposable
     }
 
     [Fact]
+    public void A_hub_move_names_both_paths_with_one_kind_of_separator()
+    {
+        using IDisposable scope = HubProjectFolderScope.Push(_root);
+        char other = Path.DirectorySeparatorChar == '\\' ? '/' : '\\';
+
+        string reply = HubFileSystemTools.MoveFile("src/index.js", "lib/main.js", null);
+
+        Assert.Equal($"Moved {Path.Combine(_root, "src", "index.js")} to {Path.Combine(_root, "lib", "main.js")}.", reply);
+        Assert.True(File.Exists(Path.Combine(_root, "lib", "main.js")));
+        if (Path.AltDirectorySeparatorChar != Path.DirectorySeparatorChar)
+        {
+            Assert.DoesNotContain(other, reply);
+        }
+    }
+
+    [Fact]
     public void The_overview_does_not_name_secret_files()
     {
         File.WriteAllText(Path.Combine(_root, ".env"), "SECRET=1");
