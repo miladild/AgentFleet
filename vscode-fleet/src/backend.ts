@@ -98,9 +98,6 @@ export function backendIsOnThisMachine(): boolean {
 /** The body of a streamed reply (server-sent events). */
 export type ReplyBody = NonNullable<Response["body"]>;
 
-/** The reader of a streamed reply body. */
-export type ReplyReader = ReadableStreamDefaultReader<Uint8Array>;
-
 /**
  * Posts a request to the AG-UI endpoint. No time limit here: a turn can wait many minutes for a model, so the caller
  * decides whether a limit applies (see backendFetch).

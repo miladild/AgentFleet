@@ -68,10 +68,6 @@ internal sealed partial class ContextSizeChatClient
         }
     }
 
-    /// <summary>The options a request would be sent with, including the window size it asks for, without sending anything.</summary>
-    internal async Task<ChatOptions> WithContextAsync(IReadOnlyList<ChatMessage> messages, ChatOptions? options, CancellationToken cancellationToken) =>
-        (await PrepareAsync(messages, options, cancellationToken)).Options;
-
     /// <summary>
     /// Learns from the prompt size Ollama reports. True when the prompt left less than the room kept for an answer, so the same
     /// request is worth asking again if a bigger window can be had.

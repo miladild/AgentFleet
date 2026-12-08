@@ -8,23 +8,11 @@ namespace AgentFleet.Tests;
 
 public sealed partial class ContextSizeTests
 {
-    private sealed class Nothing : ChatClientStub
-    {
-        public override Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new ChatResponse());
-
-        public override async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
-        {
-            await Task.CompletedTask;
-            yield break;
-        }
-    }
-
     private static ContextSizeChatClient Client(string showJson, int wanted, out ReplyHandler handler)
     {
         handler = ReplyHandler.Fixed(showJson);
         var http = new HttpClient(handler) { BaseAddress = new Uri("http://node:11434/") };
-        return new ContextSizeChatClient(new Nothing(), http, NullLogger.Instance, new ContextSizeSettings("m", wanted));
+        return new ContextSizeChatClient(new OptionsRecorder(), http, NullLogger.Instance, new ContextSizeSettings("m", wanted));
     }
 
     private static IReadOnlyList<ChatMessage> Text(int characters) => [new ChatMessage(ChatRole.User, new string('x', characters))];
