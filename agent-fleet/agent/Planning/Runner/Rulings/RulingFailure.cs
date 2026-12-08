@@ -15,9 +15,6 @@ internal static partial class RulingFailure
     /// <summary>The most characters of a failure line.</summary>
     internal const int MaxCharacters = 160;
 
-    [GeneratedRegex(@"\x1B\[[0-?]*[ -/]*[@-~]")]
-    private static partial Regex AnsiEscape();
-
     // "AssertionError [ERR_ASSERTION]: message", "TypeError: message", "Error: message", "System.InvalidOperationException: message".
     // A test's own name ("✖ rejects TypeError: bad input") does not start the line, so it is not read as an error.
     [GeneratedRegex(@"^\s*(?<name>(?:[A-Za-z_$][\w$.]*)?(?:Error|Exception))(?<code>\s*\[[\w-]+\])?:\s*(?<message>.*?)\s*$", RegexOptions.CultureInvariant)]
@@ -41,7 +38,7 @@ internal static partial class RulingFailure
             return null;
         }
 
-        string[] lines = AnsiEscape().Replace(checkOutput, string.Empty).Split('\n');
+        string[] lines = TestOutputText.StripAnsi(checkOutput).Split('\n');
         for (int index = 0; index < lines.Length; index++)
         {
             Match start = ErrorStart().Match(lines[index].TrimEnd('\r'));

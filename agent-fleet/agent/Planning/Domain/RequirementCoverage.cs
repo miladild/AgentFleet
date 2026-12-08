@@ -100,12 +100,10 @@ internal static partial class RequirementCoverage
             return string.Empty;
         }
 
-        string items = string.Join("; ", uncovered.Select(requirement => $"{requirement.Id} ({Shorten(requirement.Text)})"));
+        string items = string.Join("; ", uncovered.Select(requirement => $"{requirement.Id} ({TextClip.Cut(requirement.Text, FeedbackTextCharacters, suffixInsideLimit: true)})"));
         return $"These requirements have no test named after them: {items}. Write a test for each one whose name starts with its id, " +
                "for example \"R2: rejects negatives\" in JavaScript, or a C# method named R2_rejects_negatives.";
     }
-
-    private static string Shorten(string text) => text.Length <= FeedbackTextCharacters ? text : text[..(FeedbackTextCharacters - 3)] + "...";
 
     // Jest, Vitest, Mocha and node:test: test, it and describe, with .only, .each and the rest. A .skip or .todo chain is read and
     // marked skipped. The table of an .each call is skipped over, so the name after it is read.

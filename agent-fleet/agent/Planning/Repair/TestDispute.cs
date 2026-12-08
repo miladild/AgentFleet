@@ -68,7 +68,7 @@ internal static partial class TestDispute
     /// </summary>
     internal static IReadOnlyList<string> FailingItems(string? checkOutput)
     {
-        string output = AnsiEscape().Replace(checkOutput ?? string.Empty, string.Empty);
+        string output = TestOutputText.StripAnsi(checkOutput);
         string[] lines = output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
         var items = new SortedSet<string>(PlanFailure.FailingItems(WithoutRunnerSummaries(lines)), StringComparer.OrdinalIgnoreCase);
         foreach (string line in lines)
@@ -207,9 +207,6 @@ internal static partial class TestDispute
 
     [GeneratedRegex(@"\s+<time>$")]
     private static partial Regex TrailingTime();
-
-    [GeneratedRegex(@"\x1B\[[0-?]*[ -/]*[@-~]")]
-    private static partial Regex AnsiEscape();
 
     [GeneratedRegex(@"^\s*●\s+(?<name>.+?)\s*$")]
     private static partial Regex JestFailureHeading();

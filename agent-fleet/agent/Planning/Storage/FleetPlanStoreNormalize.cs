@@ -50,7 +50,7 @@ internal sealed partial class FleetPlanStore
 
     // A check is one command; a model's rewrite of it that runs to pages is not a check.
     private static string? Shorten(string? text) =>
-        text is null ? null : text.Length <= 600 ? text : text[..600] + "...";
+        text is null ? null : TextClip.Cut(text, 600);
 
     private static string? CleanParallelGroup(string? group)
     {

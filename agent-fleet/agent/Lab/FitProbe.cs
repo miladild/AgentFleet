@@ -123,9 +123,5 @@ internal sealed partial class FitProbe(HttpClient client)
 
     private static FitPoint Failed(int context, string detail) => new(context, FitStatus.Error, null, null, null, Shorten(detail));
 
-    private static string Shorten(string text)
-    {
-        string trimmed = text.Trim();
-        return TextClip.Cut(trimmed, 200, "");
-    }
+    private static string Shorten(string text) => TextClip.Cut(text.Trim(), 200, "");
 }

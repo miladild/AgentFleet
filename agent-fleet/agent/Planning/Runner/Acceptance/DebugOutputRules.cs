@@ -61,5 +61,5 @@ internal static class DebugOutputRules
 
     /// <summary>The text cut to the message's length, with three dots when it is cut.</summary>
     internal static string ShortenedText(string text) =>
-        text.Length <= DebugTextShown ? text : text[..(DebugTextShown - 3)] + "...";
+        TextClip.Cut(text, DebugTextShown, suffixInsideLimit: true);
 }

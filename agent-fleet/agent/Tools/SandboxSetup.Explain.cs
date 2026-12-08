@@ -63,6 +63,6 @@ internal static partial class SandboxSetup
     private static string FirstLine(string text)
     {
         string line = text.Trim().Split('\n')[0].Trim();
-        return line.Length > 400 ? line[..400] + "..." : line;
+        return TextClip.Cut(line, 400);
     }
 }

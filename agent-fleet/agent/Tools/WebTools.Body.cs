@@ -38,14 +38,6 @@ internal static partial class WebTools
         return encoding.GetString(output.GetBuffer(), 0, (int)output.Length);
     }
 
-    private static string Truncate(string text, string url)
-    {
-        if (text.Length <= MaxFetchCharacters)
-        {
-            return text;
-        }
-
-        return text[..MaxFetchCharacters] +
-            $"\n\n[truncated: {url} returned {text.Length} characters, showing first {MaxFetchCharacters}]";
-    }
+    private static string Truncate(string text, string url) =>
+        TextClip.Cut(text, MaxFetchCharacters, $"\n\n[truncated: {url} returned {text.Length} characters, showing first {MaxFetchCharacters}]");
 }

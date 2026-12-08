@@ -91,15 +91,8 @@ internal static partial class HubFileSystemTools
         return Path.Combine(root, path);
     }
 
-    private static string Truncate(string content, string resolved, int totalCharacters)
-    {
-        if (content.Length <= FileToolText.MaxReadCharacters)
-        {
-            return content;
-        }
-
-        return content[..FileToolText.MaxReadCharacters] +
+    private static string Truncate(string content, string resolved, int totalCharacters) =>
+        TextClip.Cut(content, FileToolText.MaxReadCharacters,
             $"\n\n[truncated: {resolved} is {totalCharacters} characters, showing the first {FileToolText.MaxReadCharacters}. " +
-            "Use startLine and endLine to read the rest.]";
-    }
+            "Use startLine and endLine to read the rest.]");
 }

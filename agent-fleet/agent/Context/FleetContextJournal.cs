@@ -261,11 +261,7 @@ internal sealed class FleetContextJournal
     private static string Normalize(string text) =>
         string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).TrimEnd('.', ';', '!').ToLowerInvariant();
 
-    private static string Clip(string? text, int limit)
-    {
-        string value = text ?? string.Empty;
-        return TextClip.Cut(value, limit);
-    }
+    private static string Clip(string? text, int limit) => TextClip.Cut(text ?? string.Empty, limit);
 }
 
 /// <summary>

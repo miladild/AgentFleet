@@ -66,9 +66,6 @@ internal static partial class PlanFailure
     [GeneratedRegex(@"^\s*Failed\s+(?<name>[\w./\\:<>` -]+?)(?:\s+\[\s*\d+(?:\.\d+)?\s*(?:ms|s)\s*\])?\s*$", RegexOptions.IgnoreCase)]
     private static partial Regex XunitFailedLine();
 
-    [GeneratedRegex(@"\x1B\[[0-?]*[ -/]*[@-~]")]
-    private static partial Regex AnsiEscape();
-
     [GeneratedRegex(@"\b\d+(?:\.\d+)?\s*(?:ms|msec|milliseconds?|seconds?|secs?|s)\b", RegexOptions.IgnoreCase)]
     private static partial Regex ElapsedTime();
 
@@ -116,7 +113,7 @@ internal static partial class PlanFailure
     /// repair ladder; a rule that must see every failure (a dispute) reads this list instead.
     /// </summary>
     public static IReadOnlyList<string> FailingItems(string? checkOutput) =>
-        FailingItemsIn(AnsiEscape().Replace(checkOutput ?? string.Empty, string.Empty));
+        FailingItemsIn(TestOutputText.StripAnsi(checkOutput));
 
     // namesOnly leaves out the runner's "failing tests:" header and the file-level lines that name a test file: they name no test.
     // The dispute reader keeps the file-level lines, because a file that did not load may be the step's own test file.
@@ -149,7 +146,7 @@ internal static partial class PlanFailure
     /// </summary>
     public static FailureFingerprint FailureSignature(string? checkOutput)
     {
-        string output = AnsiEscape().Replace(checkOutput ?? string.Empty, string.Empty);
+        string output = TestOutputText.StripAnsi(checkOutput);
         // A run in which no test ran names no failing test to count, whatever line it prints as failing.
         string[] found = NoTestRan(output) ? [] : FailingItemsIn(output, namesOnly: true);
         if (found.Length > 0)
@@ -173,7 +170,7 @@ internal static partial class PlanFailure
     internal static bool BuildBroken(string? checkOutput)
     {
         if (string.IsNullOrEmpty(checkOutput)) return false;
-        string output = AnsiEscape().Replace(checkOutput, string.Empty);
+        string output = TestOutputText.StripAnsi(checkOutput);
         // A failing line that names a test is not a build error, whatever words the name uses; one that prints a compiler error code is.
         string[] lines = output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
         string unnamed = string.Join('\n', lines.Where(line => !NamesATest(line)));
@@ -209,7 +206,7 @@ internal static partial class PlanFailure
     internal static bool IsTestRunOutput(string? output)
     {
         if (string.IsNullOrWhiteSpace(output)) return false;
-        foreach (string line in AnsiEscape().Replace(output, string.Empty).Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        foreach (string line in TestOutputText.StripAnsi(output).Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
         {
             if (NodeTestCount().IsMatch(line)) return true;
             if (FailedTestLine().IsMatch(line) && RunnerFailureStarts.Any(start => line.TrimStart().StartsWith(start, StringComparison.Ordinal))) return true;

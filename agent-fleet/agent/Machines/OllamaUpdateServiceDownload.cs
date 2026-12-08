@@ -102,7 +102,7 @@ internal sealed partial class OllamaUpdateService
     private static string FirstLine(string text)
     {
         string line = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault() ?? string.Empty;
-        return line.Length <= 200 ? line : line[..200] + "...";
+        return TextClip.Cut(line, 200);
     }
 
     private OllamaRelease? Latest(out DateTimeOffset checkedAt)
