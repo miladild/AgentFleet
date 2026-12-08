@@ -89,7 +89,7 @@ internal sealed partial class ModelAttemptRunner
         {
             LogStart();
             ModelAttemptResult? early = await ChooseMachinesAsync();
-            if (early is not null) return early;
+            if (early is not null) return early with { NoModelCall = true };
 
             RecordStart();
             try

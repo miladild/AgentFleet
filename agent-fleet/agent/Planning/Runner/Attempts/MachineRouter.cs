@@ -64,6 +64,12 @@ internal sealed class MachineRouter
             if (unavailable is not null) return new MachineRoute(plan, step, machine, retryRoute, null, tier, string.Empty, unavailable);
         }
 
+        if (_services.EndBeforeModelCall?.Invoke(step) is { } noModelReason)
+        {
+            return new MachineRoute(plan, step, machine, retryRoute, null, tier, string.Empty,
+                new ModelAttemptResult(step.Id, string.Empty, noModelReason, ShouldVerify: false, Machine: machine, Session: input.Conversation.Session));
+        }
+
         string attemptDetail = AttemptStartDetail(input, retryRoute);
         string? fallbackHub = _services.Fleet?.Nodes.SingleOrDefault(node => node.Fallback)?.Name;
 

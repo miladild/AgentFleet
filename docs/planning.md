@@ -306,7 +306,8 @@ run deadline passes:
 - one message in VS Code per new parked step (never repeated for the same count, not even after a reload);
 - if `notifyUrl` is set in the fleet config ([configuration.md](configuration.md#notifyurl)), one small JSON message to that
   address. It holds the event, the plan's and the step's titles, the counts of done and parked steps and a cause word
-  (`check-kept-failing`, `check`, `environment`, `working-time`, `no-change`, `review`, `unknown-failure`): never a file's
+  (`check-kept-failing`, `check`, `environment`, `working-time`, `no-change`, `review`, `unknown-failure`,
+  `no-model-call`): never a file's
   contents or a check's output.
 
 ### Run deadline and restarts

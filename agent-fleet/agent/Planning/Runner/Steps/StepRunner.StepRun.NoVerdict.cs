@@ -10,11 +10,18 @@ internal sealed partial class StepRunner
     {
         /// <summary>
         /// A round with no verdict: a workspace that could not be staged, an environment problem, a failed call (another machine or
-        /// a wait, without using an attempt), or a failure that costs a round. The round never reaches the check.
+        /// a wait, without using an attempt), or a failure that costs a round. The round never reaches the check. An attempt that
+        /// ended before any model was called, for a reason other than its workspace, parks the step at once and costs no round.
         /// </summary>
         private async Task<RoundResult> HandleNoVerdictAsync(RoundStart start, ModelAttemptResult model)
         {
             model.Workspace?.Dispose();
+            if (model.NoModelCall && model.WorkspaceFailure is null)
+            {
+                Parking.ParkForNoModelCall(new StepAttempt(_plan, _step, start.Attempt, start.Tier), model.Machine, model.Failure);
+                return RoundResult.StepStopped;
+            }
+
             WorkChange failedAttemptChange = await Snapshots.ChangedFilesSinceAsync(_plan, model.WorkBefore, _cancellationToken);
             RoundOutcome failedRound = await Rounds.RecordClassifiedAsync(_plan, _step, start.Attempt, model,
                 new RoundReport(model.Failure ?? string.Empty, false, failedAttemptChange.Files, new RoundPosition(_ladder.Rung, null, null)));

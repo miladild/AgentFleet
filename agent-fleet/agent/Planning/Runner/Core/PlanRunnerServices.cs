@@ -42,6 +42,12 @@ internal sealed record PlanRunnerServices
     /// <summary>A machine's own attempt time limit in minutes, read when an attempt starts; null when the machine sets none.</summary>
     public Func<string, int?>? MachineAttemptMinutes { get; init; }
 
+    /// <summary>
+    /// A reason to end an attempt once its machines are chosen and before any model is called, or null to go on. The runner sets
+    /// none; it lets a test drive the path an attempt takes when its route cannot reach a model.
+    /// </summary>
+    internal Func<PlanStep, string?>? EndBeforeModelCall { get; init; }
+
     /// <summary>Whether a step may use the hub for a rescue: its recovery scope allows it, and the hub mode, when one is set, is Aggressive.</summary>
     internal bool AllowsHubRescue(PlanRecord plan, PlanStep step) =>
         PlanRecoveryScope.AllowsHubRescue(plan, step) && (Mode is null || Mode.Mode == FleetMode.Aggressive);

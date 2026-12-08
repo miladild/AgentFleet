@@ -33,6 +33,15 @@ internal sealed partial class ParallelGroupRunner
         // a machine to recover, or queue the step for a retry.
         private async Task RecoverFailedFirstAttemptAsync(PlanStep step, ModelAttemptResult attempt)
         {
+            // An attempt that ended before any model was called, for a reason other than its workspace, meets the same reason
+            // again: the step is parked at once and no round is recorded for it.
+            if (attempt.NoModelCall && attempt.WorkspaceFailure is null)
+            {
+                _parking.ParkForNoModelCall(new StepAttempt(_plan, step, 1, step.Tier), attempt.Machine, attempt.Failure);
+                _failedSteps.Add(step);
+                return;
+            }
+
             FailureClass failureClass = (await _rounds.RecordClassifiedAsync(_plan, step, 1, attempt,
                 new RoundReport(attempt.Failure ?? string.Empty, false, (await _snapshots.ChangedFilesSinceAsync(_plan, attempt.WorkBefore, _cancellationToken)).Files,
                     new RoundPosition(RepairLadder.RequestedTierRung, null, null)))).Class;

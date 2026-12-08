@@ -1,6 +1,9 @@
 namespace AgentFleet;
 
-/// <summary>What one model attempt of a step reported back: its summary and any failure, the workspace and machines it ran on, and what it changed.</summary>
+/// <summary>
+/// What one model attempt of a step reported back: its summary and any failure, the workspace and machines it ran on, and what it
+/// changed. NoModelCall is true when the attempt ended while its machines were chosen, before any model was called.
+/// </summary>
 internal sealed record ModelAttemptResult(
     int StepId,
     string Summary,
@@ -21,4 +24,5 @@ internal sealed record ModelAttemptResult(
     ModelBlocker? Blocker = null,
     bool TimedOut = false,
     TestDisputeCall? Dispute = null,
-    bool Stalled = false);
+    bool Stalled = false,
+    bool NoModelCall = false);

@@ -38,6 +38,30 @@ public sealed partial class PlanRunnerTestsParking : PlanRunnerTestBase
             System.Text.RegularExpressions.Regex.IsMatch(prompt, $@"This step \(\d+ of \d+\): {name}\r?$", System.Text.RegularExpressions.RegexOptions.Multiline)));
 
     [Fact]
+    public async Task An_attempt_that_ends_before_any_model_call_parks_the_step_at_once_with_its_reason_and_charges_no_round()
+    {
+        const string reason = "No model machine may write this step.";
+        PlanRecord plan = Graph(Node("one"), Node("two"));
+        FakeStepAgent agent = FakeStepAgent.Replying();
+
+        await new PlanRunnerBuilder(Store).WithAgent(agent).WithChecks(PassingExcept()).WithoutDelays()
+            .WithEndBeforeModelCall(step => step.Id == 2 ? reason : null).Build()
+            .RunPlanAsync(plan.Id, default);
+
+        PlanRecord after = Store.Get(plan.Id)!;
+        Assert.Equal([StepStatus.Done, StepStatus.Parked], after.Steps.Select(step => step.Status));
+        Assert.Empty(PromptsAbout(agent, "two"));
+        Assert.Contains(reason, after.Steps[1].Note);
+        PlanRunEvent ended = Assert.Single(after.Events!, e => e.StepId == 2 && e.Kind == RunEventKind.AttemptEnded);
+        Assert.Contains("before any model was called", ended.Detail);
+        Assert.Contains(reason, ended.Detail);
+        Assert.Equal("no-model-call", Assert.Single(after.Events!, e => e.Kind == RunEventKind.StepParked).FailureSignature);
+        // No round was charged and the ladder did not move: one attempt, no classified round, no change of rung.
+        Assert.DoesNotContain(after.Events!, e => e.StepId == 2 && e.Kind is RunEventKind.RoundClassified or RunEventKind.RungChanged);
+        Assert.Equal(1, after.Steps[1].Attempts);
+    }
+
+    [Fact]
     public async Task A_chain_whose_second_step_parks_leaves_the_later_steps_unrun_and_the_plan_blocked_with_a_report()
     {
         PlanRecord plan = Graph(Node("one"), Node("two"), Node("three"));

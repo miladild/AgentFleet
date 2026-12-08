@@ -216,6 +216,13 @@ internal sealed class PlanRunnerBuilder(FleetPlanStore store)
         return this;
     }
 
+    // Ends every attempt whose step this function gives a reason for before any model is called, as a route that reaches no model would.
+    public PlanRunnerBuilder WithEndBeforeModelCall(Func<PlanStep, string?>? reason)
+    {
+        _services = _services with { EndBeforeModelCall = reason };
+        return this;
+    }
+
     public PlanRunnerBuilder WithEditCheck(EditCheckSettings? editCheck)
     {
         _options = _options with { EditCheck = editCheck ?? new EditCheckSettings() };

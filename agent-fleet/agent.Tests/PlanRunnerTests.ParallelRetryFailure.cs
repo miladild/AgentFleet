@@ -47,4 +47,42 @@ public sealed partial class PlanRunnerTestsParallel : PlanRunnerTestBase
         FakeStepSession secondStepSession = Assert.Single(agent.Sessions, session => session.Messages[0].Text.Contains("(2 of 4): write the second file", StringComparison.Ordinal));
         Assert.Contains(logged, secondStepSession.Messages[0].Text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task A_parallel_first_attempt_that_ends_before_any_model_call_parks_its_step_at_once_and_records_no_round()
+    {
+        FleetNodeConfig hub = new("hub", "http://hub.example.test/v1", "m", "hub", "heavy", Fallback: true);
+        FleetOptions options = OptionsWithNodes(hub,
+            WorkerNodes.Worker(),
+            new FleetNodeConfig("worker-b", "http://worker-b.example.test/v1", "m", "worker", "light"));
+        var health = new FleetHealthMonitor(options, TestHttpClientFactory.Healthy());
+        PlanRecord plan = Store.Approve(Store.Create(TestPlans.Draft("Group", "Two at once", ProjectDirectory,
+        [
+            new PlanStepInput("write the first file", "detail", ["one.txt"], "check one", "standard"),
+            new PlanStepInput("write the second file", "detail", ["two.txt"], "check two", "light", ParallelGroup: "pair"),
+            new PlanStepInput("write the third file", "detail", ["three.txt"], "check three", "standard", ParallelGroup: "pair"),
+            new PlanStepInput("validate everything", "detail", ["a.cs"], "check all", "standard")
+        ])).Id, recoveryScope: PlanRecoveryScope.WorkerOnly, autoRetries: 0)!;
+        const string reason = "No model machine may write this step.";
+        var agent = new FakeStepAgent((prompt, _, _) =>
+        {
+            string name = prompt.Contains("write the first file", StringComparison.Ordinal) ? "one.txt"
+                : prompt.Contains("write the second file", StringComparison.Ordinal) ? "two.txt"
+                : prompt.Contains("write the third file", StringComparison.Ordinal) ? "three.txt" : "a.cs";
+            File.WriteAllText(Path.Combine(ProjectDirectory, name), "content " + Guid.NewGuid());
+            return Task.FromResult("Wrote " + name);
+        });
+
+        await new PlanRunnerBuilder(Store).WithAgent(agent).WithTools(RepairTools(Pass)).WithFleetOptions(options).WithHealthMonitor(health)
+            .WithoutDelays().WithEndBeforeModelCall(step => step.Id == 3 ? reason : null).Build()
+            .RunPlanAsync(plan.Id, default);
+
+        PlanRecord after = Store.Get(plan.Id)!;
+        Assert.Contains(after.Events!, runEvent => runEvent.Kind == RunEventKind.ParallelStarted);
+        Assert.Equal([StepStatus.Done, StepStatus.Done, StepStatus.Parked, StepStatus.Pending], after.Steps.Select(step => step.Status));
+        Assert.DoesNotContain(agent.Calls, call => call.Prompt.Contains("write the third file", StringComparison.Ordinal));
+        Assert.Contains(after.Events!, e => e.StepId == 3 && e.Kind == RunEventKind.AttemptEnded && e.Detail.Contains(reason, StringComparison.Ordinal));
+        Assert.Equal("no-model-call", Assert.Single(after.Events!, e => e.Kind == RunEventKind.StepParked).FailureSignature);
+        Assert.DoesNotContain(after.Events!, e => e.StepId == 3 && e.Kind == RunEventKind.RoundClassified);
+    }
 }

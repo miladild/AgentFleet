@@ -35,9 +35,15 @@ internal readonly record struct ParkCause
     /// <summary>A check that is broken beyond what the check healer can repair.</summary>
     public static readonly ParkCause Check = new("check", retryable: false);
 
+    /// <summary>
+    /// The attempt ended before any model was called, for a reason other than a worker workspace. Trying again meets the same
+    /// reason, so the step stops at once instead of spending repair rounds no model worked.
+    /// </summary>
+    public static readonly ParkCause NoModelCall = new("no-model-call", retryable: false);
+
     private static readonly ParkCause[] Named =
     [
-        NoTestsRan, NoChange, Review, TestSuspect, CheckKeptFailing, WorkingTime, EnvironmentIssue, UnknownFailure, Check,
+        NoTestsRan, NoChange, Review, TestSuspect, CheckKeptFailing, WorkingTime, EnvironmentIssue, UnknownFailure, Check, NoModelCall,
     ];
 
     private ParkCause(string text, bool retryable)

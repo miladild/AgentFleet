@@ -13,6 +13,7 @@ public sealed class ParkCauseTests
     [InlineData("environment", false)]
     [InlineData("unknown-failure", false)]
     [InlineData("check", false)]
+    [InlineData("no-model-call", false)]
     public void Each_named_cause_keeps_its_word_and_its_retry_rule(string text, bool retryable)
     {
         ParkCause cause = ParkCause.From(text);
@@ -34,6 +35,7 @@ public sealed class ParkCauseTests
         Assert.Equal("environment", ParkCause.EnvironmentIssue.Text);
         Assert.Equal("unknown-failure", ParkCause.UnknownFailure.Text);
         Assert.Equal("check", ParkCause.Check.Text);
+        Assert.Equal("no-model-call", ParkCause.NoModelCall.Text);
 
         Assert.False(ParkCause.NoTestsRan.Retryable);
         Assert.True(ParkCause.NoChange.Retryable);
@@ -44,6 +46,7 @@ public sealed class ParkCauseTests
         Assert.False(ParkCause.EnvironmentIssue.Retryable);
         Assert.False(ParkCause.UnknownFailure.Retryable);
         Assert.False(ParkCause.Check.Retryable);
+        Assert.False(ParkCause.NoModelCall.Retryable);
     }
 
     [Theory]

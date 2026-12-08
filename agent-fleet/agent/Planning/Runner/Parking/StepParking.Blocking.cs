@@ -27,6 +27,21 @@ internal sealed partial class StepParking
         ParkStep(plan, step, reason, ParkCause.EnvironmentIssue);
     }
 
+    /// <summary>
+    /// Parks a step whose attempt ended before any model was called, with the reason the attempt gave. The run log says so in the
+    /// attempt's own line, so the stop is explained where the attempt is, and no repair round is charged for it.
+    /// </summary>
+    internal void ParkForNoModelCall(StepAttempt attempt, string? node, string? cause)
+    {
+        (PlanRecord plan, PlanStep step, int number, string tier) = attempt;
+        string why = string.IsNullOrWhiteSpace(cause) ? "no reason was given." : cause.Trim();
+        string reason = $"The attempt ended before any model was called: {why} No repair round was charged, because no model worked on " +
+                        "the step and another round would meet the same reason. Fix the cause, then retry the step.";
+        _store.AddEvent(plan.Id, RunEvents.ForStep(step.Id, number, tier, RunEventKind.AttemptEnded, reason) with { WorkspaceNode = node });
+        _logger.LogWarning("Plan {PlanId} step {StepId} attempt {Attempt} ended before any model was called: {Cause}", plan.Id, step.Id, number, why);
+        ParkStep(plan, step, reason, ParkCause.NoModelCall);
+    }
+
     /// <summary>Ends a step that was due to run after the plan's run deadline, and blocks the plan unless the caller defers the block.</summary>
     internal void BlockForDeadline(PlanRecord plan, PlanStep step, int attempt, bool deferPlanBlock)
     {

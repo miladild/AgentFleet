@@ -42,6 +42,32 @@ public sealed class FleetTelemetryTests
         .UseOpenTelemetry(NullLoggerFactory.Instance, "AgentFleet.Model", client => client.EnableSensitiveData = false)
         .Build();
 
+    // ActivitySource listeners are process-wide: a listener added here also sees the spans of every other test class
+    // running at the same time (a plan runner test starts plan.round spans, for one). Each test that inspects spans
+    // starts its own root activity and keeps only the spans of that trace, so spans from other tests never count.
+    private static Activity StartTestRoot()
+    {
+        Activity root = new Activity("telemetry-test-root").SetIdFormat(ActivityIdFormat.W3C).Start();
+        root.ActivityTraceFlags = ActivityTraceFlags.Recorded;
+        return root;
+    }
+
+    private static ActivityListener ListenToTrace(ActivityTraceId traceId, List<Activity> stopped)
+    {
+        ActivityListener listener = new()
+        {
+            ShouldListenTo = _ => true,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+            ActivityStopped = activity =>
+            {
+                if (activity.TraceId != traceId) return;
+                lock (stopped) stopped.Add(activity);
+            }
+        };
+        ActivitySource.AddActivityListener(listener);
+        return listener;
+    }
+
     [Fact]
     public void With_telemetry_off_a_node_client_has_no_telemetry_layer()
     {
@@ -178,13 +204,8 @@ public sealed class FleetTelemetryTests
     {
         const string marker = "unique-private-prompt-marker";
         var stopped = new List<Activity>();
-        using ActivityListener listener = new()
-        {
-            ShouldListenTo = _ => true,
-            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
-            ActivityStopped = activity => { lock (stopped) stopped.Add(activity); }
-        };
-        ActivitySource.AddActivityListener(listener);
+        using Activity root = StartTestRoot();
+        using ActivityListener listener = ListenToTrace(root.TraceId, stopped);
         ChatOptions options = new()
         {
             AdditionalProperties = new AdditionalPropertiesDictionary
@@ -220,13 +241,8 @@ public sealed class FleetTelemetryTests
     public async Task Model_failure_span_has_http_status()
     {
         var stopped = new List<Activity>();
-        using ActivityListener listener = new()
-        {
-            ShouldListenTo = _ => true,
-            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
-            ActivityStopped = activity => stopped.Add(activity)
-        };
-        ActivitySource.AddActivityListener(listener);
+        using Activity root = StartTestRoot();
+        using ActivityListener listener = ListenToTrace(root.TraceId, stopped);
 
         await Assert.ThrowsAsync<HttpRequestException>(() => Client(new Model(HttpStatusCode.BadGateway))
             .GetResponseAsync([new ChatMessage(ChatRole.User, "hello")]));
@@ -238,16 +254,20 @@ public sealed class FleetTelemetryTests
     public void File_exporter_writes_json_lines_and_uses_a_dated_file()
     {
         using ScratchFolder folder = new("fleet-telemetry-", ScratchTeardown.IfExists);
+        string traceId;
         using (FleetTelemetry.Configure("file", folder))
         {
+            using Activity root = StartTestRoot();
+            traceId = root.TraceId.ToHexString();
             using Activity? round = FleetTelemetry.StartPlanRound(new PlanActivityTags("synthetic-plan", 1, 2, 3, 4, "worker-a", "worker-a"));
             using (Activity? check = FleetTelemetry.StartPlanCheck(new PlanActivityTags("synthetic-plan", 1, 2, 3, 4, "worker-a", "worker-a"))) { }
         }
 
         string file = Assert.Single(Directory.GetFiles(folder, "telemetry-????????.jsonl"));
-        string[] lines = File.ReadAllLines(file);
-        Assert.Equal(2, lines.Length);
-        JsonElement[] rows = lines.Select(line => JsonDocument.Parse(line).RootElement.Clone()).ToArray();
+        // Other test classes may start fleet spans while the provider is alive; only this test's trace is checked.
+        JsonElement[] rows = File.ReadAllLines(file).Select(line => JsonDocument.Parse(line).RootElement.Clone())
+            .Where(row => row.GetProperty("trace_id").GetString() == traceId).ToArray();
+        Assert.Equal(2, rows.Length);
         JsonElement roundRow = Assert.Single(rows, row => row.GetProperty("name").GetString() == "plan.round");
         JsonElement checkRow = Assert.Single(rows, row => row.GetProperty("name").GetString() == "plan.check");
         Assert.Equal("synthetic-plan", roundRow.GetProperty("tags").GetProperty("fleet.plan_id").GetString());
