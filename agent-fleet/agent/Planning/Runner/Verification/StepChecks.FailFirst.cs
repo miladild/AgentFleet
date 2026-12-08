@@ -32,7 +32,14 @@ internal sealed partial class StepChecks
     {
         (StepAttemptSite site, IWorkerWorkspaceSession workspace, WorkSnapshot stepStart) = subject;
         PlanRecord plan = site.Plan;
-        WorkChange current = await _tools.Snapshots.ChangedFilesSinceAsync(plan, stepStart, cancellationToken);
+        // The round's work is in the hub's copy once it is synced, and the step-start snapshot is of the hub's copy. The worker scope
+        // is still current here, and git in the worker's copy (no commit, its own paths) cannot describe the step's work.
+        WorkChange current;
+        using (WorkerWorkspaceContext.Suspend())
+        {
+            current = await _tools.Snapshots.ChangedFilesSinceAsync(plan, stepStart, cancellationToken);
+        }
+
         string[] tests = [.. current.Files.Where(TestPaths.IsTestPath)];
         string[] code = [.. current.Files.Where(path => !TestPaths.IsTestPath(path))];
         if (tests.Length == 0)

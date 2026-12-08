@@ -30,6 +30,9 @@ internal sealed class FakeWorkerWorkspaceManager(WorkerWorkspaceRecoveryAnalysis
     /// <summary>What each session's restore of frozen test files reports as put back (none by default).</summary>
     public Func<IReadOnlyList<string>>? FrozenRestore { get; set; }
 
+    /// <summary>What entering a session does (nothing by default); a test sets it to make a real worker scope current.</summary>
+    public Func<IDisposable>? EnterScope { get; set; }
+
     public Task<FailFirstCheckResult> RunScratchCheckAsync(ScratchCheckTarget target, IWorkerWorkspaceSession workspace,
         IReadOnlyDictionary<string, byte[]?> overlay, string command, CancellationToken cancellationToken)
     {
@@ -47,7 +50,8 @@ internal sealed class FakeWorkerWorkspaceManager(WorkerWorkspaceRecoveryAnalysis
             SyncFailure = SyncFailure,
             SyncFailuresRemaining = SyncFailures,
             SyncsBeforeFailures = SyncsBeforeFailures,
-            RestoreFrozen = FrozenRestore
+            RestoreFrozen = FrozenRestore,
+            EnterScope = EnterScope
         };
         Sessions.Add(session);
         return session;
@@ -84,6 +88,9 @@ internal sealed class FakeWorkerWorkspaceSession(string machine) : StubWorkerSes
     public Exception? ReconnectFailure { get; set; }
     public int ReconnectFailuresRemaining { get; set; }
     public Func<IReadOnlyList<string>>? RestoreFrozen { get; set; }
+    public Func<IDisposable>? EnterScope { get; set; }
+
+    public override IDisposable Enter() => EnterScope?.Invoke() ?? NoopDisposable.Instance;
 
     public override Task<bool> AnswersAsync(CancellationToken cancellationToken) => Task.FromResult(Answers);
 
