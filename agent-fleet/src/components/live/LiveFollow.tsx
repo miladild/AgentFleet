@@ -8,6 +8,7 @@ import type { LiveCurrent } from "@/wire/plan";
 import { getResponse } from "../shared/apiClient";
 import { startChainedPolling } from "../shared/pollingLoop";
 import { PlanList } from "./LivePlanList";
+import { followNext, readFailure } from "./liveFeedPolicy";
 
 /**
  * /live: follows the fleet. A plan running, else a plan being worked out (the strongest machine reading the code), else
@@ -31,11 +32,16 @@ export function LiveFollow() {
       try {
         const query = mode.context ? `?context=${encodeURIComponent(mode.context)}` : "";
         const res = await getResponse(`/api/live/current${query}`, { cache: "no-store" });
-        const next: LiveCurrent = await res.json();
+        const body: unknown = await res.json().catch(() => null);
         if (!isCurrent()) return;
+        if (!res.ok) {
+          // The backend did not answer: keep the view (and its feed) as it is; the run view shows it is reconnecting.
+          setError(readFailure(res.status, body, "Could not reach the backend.").error);
+          return 4000;
+        }
         setError(null);
         // Only a different target swaps the view; the same one keeps its own feed running.
-        setCurrent((previous) => (previous && sameTarget(previous, next) ? previous : next));
+        setCurrent((previous) => followNext(previous, true, body as LiveCurrent));
       } catch {
         if (isCurrent()) setError("Could not reach the web server.");
       }
@@ -62,11 +68,5 @@ export function LiveFollow() {
     );
   }
   return <PlanList />;
-}
-
-function sameTarget(a: LiveCurrent, b: LiveCurrent) {
-  if (a.kind === "plan" && b.kind === "plan") return a.planId === b.planId;
-  if (a.kind === "planning" && b.kind === "planning") return a.contextId === b.contextId;
-  return a.kind === b.kind;
 }
 

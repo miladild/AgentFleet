@@ -50,6 +50,11 @@ export type ChainedPollingOptions = {
   /** The document to watch. Defaults to the global `document`, and is only read when `pauseWhenHidden` is set. */
   doc?: VisibilityTarget;
   timers?: ChainTimers;
+  /**
+   * An event that asks for a read at once, without waiting for the pending delay (for instance after the person acted
+   * on what is polled). It follows the same rules as any other run: nothing while hidden, nothing over a tick in flight.
+   */
+  wakeOn?: { target: Pick<EventTarget, "addEventListener" | "removeEventListener">; type: string };
 };
 
 /**
@@ -99,12 +104,15 @@ export function startChainedPolling(
     if (isHidden()) timers.clearTimeout(timer);
     else void run();
   };
+  const onWake = () => void run();
   doc?.addEventListener("visibilitychange", onVisibility);
+  opts.wakeOn?.target.addEventListener(opts.wakeOn.type, onWake);
   void run();
 
   return () => {
     stopped = true;
     timers.clearTimeout(timer);
     doc?.removeEventListener("visibilitychange", onVisibility);
+    opts.wakeOn?.target.removeEventListener(opts.wakeOn.type, onWake);
   };
 }

@@ -10,6 +10,7 @@ import { HoverCard, LogPane } from "./LiveLog";
 import { LiveEmpty } from "./LiveEmpty";
 import { LiveRunFocus } from "./LiveRunFocus";
 import { LiveRunRail } from "./LiveRunRail";
+import { StepStatusAnnouncer } from "./StepStatusAnnouncer";
 import { useDocumentHidden } from "./useDocumentHidden";
 import { useRunSelection, useRunView } from "./useRunView";
 
@@ -18,7 +19,7 @@ import { useRunSelection, useRunView } from "./useRunView";
  * page is /live, which moves on by itself to whatever the fleet does next.
  */
 export function LiveRun({ planId, following = false }: { planId: string; following?: boolean }) {
-  const { plan: fed, nodes, activity, log, error, connected } = useLiveFeed(planId);
+  const { plan: fed, nodes, activity, log, error, connected, serverOffsetMs } = useLiveFeed(planId);
   const plan = useMemo(() => (fed ? withRunAttempts(fed) : null), [fed]);
   const colorOf = useMachineColors(nodes);
   const reducedMotion = useReducedMotion();
@@ -38,7 +39,7 @@ export function LiveRun({ planId, following = false }: { planId: string; followi
 
   return (
     <div className={`live-root${hidden ? " live-paused" : ""}`}>
-      <TopBar plan={plan} stages={stages} nodes={nodes} colorOf={colorOf} busyNodes={busyNodes} following={following} />
+      <TopBar plan={plan} stages={stages} nodes={nodes} colorOf={colorOf} busyNodes={busyNodes} following={following} serverOffsetMs={serverOffsetMs} />
       <div className="live-progress" aria-hidden="true">
         <div className="fill" style={{ transform: `scaleX(${steps.length ? done / steps.length : 0})` }} />
         {live && !reducedMotion && <div className="shine" />}
@@ -75,6 +76,7 @@ export function LiveRun({ planId, following = false }: { planId: string; followi
         />
       </div>
       <LogPane log={log} steps={steps} filter={filter} setFilter={setFilter} colorOf={colorOf} live={live} />
+      <StepStatusAnnouncer steps={steps} />
       {hover && hoverStep && <HoverCard step={hoverStep} anchor={hover.rect} log={log} activity={activity.get(hover.id)} />}
     </div>
   );

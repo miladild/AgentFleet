@@ -7,21 +7,33 @@ import { duration } from "./liveHelpers";
 import { type Stage } from "./pipelineLayout";
 import { usePlanAction } from "./liveActions";
 import { LiveThemeSwitch } from "./LiveThemeSwitch";
+import { elapsedMs, nextTickMs } from "./liveClock";
 
 // ---------- pieces ----------
 
-/** The top-bar clock: the time since the plan was approved, frozen once the plan has finished, next to the current time. */
-export function Clock({ from, until }: { from: number | null; until: number | null }) {
+/**
+ * The top-bar clock: the time since the plan was approved, frozen once the plan has finished, next to the current time.
+ * The wall clock keeps ticking after the end (once a minute); only the elapsed timer stops. offset: how far the server's
+ * clock is ahead of the browser's, when known, so the elapsed time is measured on the clock that stamped from and until.
+ */
+export function Clock({ from, until, offset = 0 }: { from: number | null; until: number | null; offset?: number }) {
   const [now, setNow] = useState(() => Date.now());
+  const running = until === null;
   useEffect(() => {
-    if (until !== null) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [until]);
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      const at = Date.now();
+      setNow(at);
+      timer = setTimeout(tick, nextTickMs(running, at));
+    };
+    timer = setTimeout(tick, nextTickMs(running, Date.now()));
+    return () => clearTimeout(timer);
+  }, [running]);
+  const elapsed = elapsedMs(from, until, now, offset);
   return (
     <>
       <span className="mod hide-narrow" title="Time since the plan was approved">
-        ⏱ {from === null ? "--:--" : duration((until ?? now) - from)}
+        ⏱ {elapsed === null ? "--:--" : duration(elapsed)}
       </span>
       <span className="mod hide-narrow">{new Date(now).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })}</span>
     </>
@@ -44,6 +56,7 @@ export function TopBar({
   colorOf,
   busyNodes,
   following,
+  serverOffsetMs = 0,
 }: {
   plan: LivePlan;
   stages: Stage[];
@@ -51,6 +64,8 @@ export function TopBar({
   colorOf: (name: string | null | undefined) => string;
   busyNodes: Set<string>;
   following: boolean;
+  /** Server time minus browser time, so the elapsed timer matches the server's clock. */
+  serverOffsetMs?: number;
 }) {
   const [acting, act] = usePlanAction(plan.id);
   const done = plan.steps.filter((step) => step.status === "done").length;
@@ -80,7 +95,7 @@ export function TopBar({
           ⏸ {plan.steps.filter((step) => step.status === "parked").length}
         </span>
       )}
-      <Clock from={started} until={finished} />
+      <Clock from={started} until={finished} offset={serverOffsetMs} />
       <span className="mod hide-narrow" aria-label="Machines">
         {nodes.map((node) => (
           <span key={node.name} title={`${node.name}: ${node.model} (${statusTone(node) === "off" ? "turned off by its Vision machine setting" : node.ready ? "ready to answer" : node.listsModels ? "model listed, but not answering" : "not ready"})`} style={{ color: node.ready ? colorOf(node.name) : "var(--muted)" }}>

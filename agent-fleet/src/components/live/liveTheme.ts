@@ -19,6 +19,15 @@ export function asLiveTheme(value: string | null | undefined): LiveThemeId {
 }
 
 /**
+ * The theme a storage event from another tab asks for, or null when the event is about another key. A cleared store
+ * (key null, as from localStorage.clear()) means the default.
+ */
+export function themeFromStorage(key: string | null, newValue: string | null): LiveThemeId | null {
+  if (key === null) return DEFAULT_LIVE_THEME;
+  return key === LIVE_THEME_KEY ? asLiveTheme(newValue) : null;
+}
+
+/**
  * A script for the document head that sets the theme attribute before the first paint, so a saved choice shows with no
  * flash of the default. It is inline because it must run before React does.
  */

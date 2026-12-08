@@ -11,7 +11,9 @@
   --line-2: #33385a;
   --fg: #c0caf5;
   --fg-dim: #a9b1d6;
-  --muted: #565f89;
+  /* Raised from the stock Tokyo Night comment colour so small muted text reads at 4.5:1 or better on the background
+     and on panels (checked by liveThemeContrast.test.mjs). */
+  --muted: #7c86b0;
   --blue: #7aa2f7;
   --cyan: #7dcfff;
   --teal: #2ac3de;
@@ -34,6 +36,9 @@
   --scan: rgba(0, 0, 0, 0.16);
   --shine: rgba(255, 255, 255, 0.55);
   --shadow: rgba(0, 0, 0, 0.6);
+  /* How far a waiting step card fades; text on it fades too, so not too far. */
+  --pending-opacity: 0.8;
+  --held-opacity: 0.6;
   --m1: #bb9af7;
   --m2: #7dcfff;
   --m3: #9ece6a;
@@ -228,6 +233,13 @@
   font-weight: 600;
 }
 .live-tile > header .spacer { flex: 1; }
+/* A long working folder is cut with an ellipsis instead of pushing the header wider; the full path is in its title. */
+.live-tile > header .path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .live-side {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
@@ -782,7 +794,8 @@
   max-height: 260px;
   overflow: auto;
 }
-.live-inspector code { color: var(--yellow); }
+/* Paths have no spaces to break at; let them wrap anywhere rather than widen the inspector. */
+.live-inspector code { color: var(--yellow); overflow-wrap: anywhere; }
 .live-why { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-left: 2px solid var(--red); background: color-mix(in srgb, var(--red) 6%, transparent); border-radius: 0 6px 6px 0; }
 .live-why b { color: var(--red); font-weight: 600; }
 .live-why span { font-size: 11px; }

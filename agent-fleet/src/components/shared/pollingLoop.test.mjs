@@ -148,3 +148,23 @@ test("stopping marks the running tick as no longer current, clears the timer and
   assert.equal(clock.timers.size, 0);
   assert.equal(doc.listeners.size, 0);
 });
+
+test("a wake event reads at once instead of waiting for the pending delay, and stopping drops its listener", async () => {
+  const clock = fakeTimeouts();
+  const wake = new EventTarget();
+  let runs = 0;
+  const stop = startChainedPolling(async () => {
+    runs++;
+    return 15000;
+  }, { pauseWhenHidden: false, timers: clock, wakeOn: { target: wake, type: "acted" } });
+  await flush();
+  assert.equal(runs, 1);
+  wake.dispatchEvent(new Event("acted"));
+  await flush();
+  assert.equal(runs, 2);
+  assert.equal(clock.timers.size, 1);
+  stop();
+  wake.dispatchEvent(new Event("acted"));
+  await flush();
+  assert.equal(runs, 2);
+});

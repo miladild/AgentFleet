@@ -128,7 +128,7 @@ function PlanningSide({ turn, title }: { turn: Turn | null; title: string }) {
 
 /** The strongest machine working out a plan in one conversation, before there is a plan to show. */
 export function LivePlanning({ contextId, following = false }: { contextId: string; following?: boolean }) {
-  const { feed, events, error } = usePlanningFeed(contextId);
+  const { feed, events, error, serverOffsetMs } = usePlanningFeed(contextId);
   const nodes = useMemo(() => feed?.nodes ?? [], [feed?.nodes]);
   const colorOf: ColorOf = useMachineColors(nodes);
   const reducedMotion = useReducedMotion();
@@ -148,7 +148,7 @@ export function LivePlanning({ contextId, following = false }: { contextId: stri
   const animate = summary.working && !reducedMotion;
   return (
     <div className={`live-root${hidden ? " live-paused" : ""}`}>
-      <PlanningBar title={feed.context.title} turn={turn} summary={summary} nodes={nodes} colorOf={colorOf} following={following} />
+      <PlanningBar title={feed.context.title} turn={turn} summary={summary} nodes={nodes} colorOf={colorOf} following={following} serverOffsetMs={serverOffsetMs} />
       <PlanningProgress turn={turn} animate={animate} />
       <div className="live-main">
         <PlanningFocus turn={turn} total={total} targets={targets} summary={summary} color={colorOf(summary.planner)} animate={animate} />

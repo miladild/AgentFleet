@@ -74,8 +74,9 @@ function toLine(event: RecordEvent, step: number | null, root: string | null): L
       return { ...base, tool: name, ...describeCall(name, payload.arguments, root) };
     }
     case "tool-result": {
+      // Any exit code but 0 is a failure, a negative one (a killed or timed-out command) included.
       const result = clip(payload.result, 180);
-      return { ...base, text: relative(toolResultText(result), root), ok: !/^error|^blocked/i.test(result) && !/^Exit code: [1-9]/.test(result) };
+      return { ...base, text: relative(toolResultText(result), root), ok: !/^error|^blocked/i.test(result) && !/^Exit code: (?!0\b)-?\d+/.test(result) };
     }
     case "assistant-output":
       return payload.text ? { ...base, node: (payload.node as string) ?? event.node, text: clip(payload.text) } : null;

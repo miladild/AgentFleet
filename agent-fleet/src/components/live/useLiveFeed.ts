@@ -1,17 +1,18 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { LIVE_STATUSES } from "@/wire/plan";
 import type { LiveEvent, LiveNode } from "@/wire/live";
 import { MAX_EVENTS, buildLog, buildStepActivity, mergeEvents, nextAfter, type LivePlan } from "./liveFeedModel";
+import { PLAN_ACTED_EVENT, PLAN_GONE, planPollDelay, readFailure, retryDelay, serverOffset, withHeldRunLog } from "./liveFeedPolicy";
 import { getResponse } from "../shared/apiClient";
 import { startChainedPolling } from "../shared/pollingLoop";
 
 export { RUNG_NAME } from "./liveFeedModel";
 export type { LivePlan, LogLine, StepActivity } from "./liveFeedModel";
 /**
- * Follows one plan for the live view: a single request every two seconds while the plan can still change (fifteen once
- * it cannot), none while the tab is hidden, and only the record's new events each time.
+ * Follows one plan for the live view: a single request every two seconds while the plan runs (slower while it waits
+ * for a person or once it cannot change), none while the tab is hidden, and only the record's new events (and the run
+ * log only when it changed) each time.
  */
 export function useLiveFeed(planId: string) {
   const [plan, setPlan] = useState<LivePlan | null>(null);
@@ -19,44 +20,66 @@ export function useLiveFeed(planId: string) {
   const [nodes, setNodes] = useState<LiveNode[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [connected, setConnected] = useState(false);
+  // Server time minus browser time, from the last answer: for timers drawn against the server's timestamps.
+  const [serverOffsetMs, setServerOffsetMs] = useState(0);
 
   useEffect(() => {
     let after = 0;
-    let live = true;
+    let failures = 0;
+    // The mark of the run log held, sent so the server can leave it out while it has not changed.
+    let seen = "";
     setPlan(null);
     setEvents([]);
+    setNodes([]);
+    setError(null);
+    setConnected(false);
 
-    const poll = async (isCurrent: () => boolean) => {
+    // Two seconds while the plan runs, eight while it waits for a person (their action here wakes it), fifteen once
+    // it cannot change; at once while a long record is read; longer and longer while the server does not answer;
+    // never again once the plan is gone.
+    const poll = async (isCurrent: () => boolean): Promise<number | undefined> => {
       try {
-        const res = await getResponse(`/api/live/${planId}?after=${after}`, { cache: "no-store" });
-        const data = await res.json();
-        if (!isCurrent()) return;
+        const query = `after=${after}${seen ? `&seen=${encodeURIComponent(seen)}` : ""}`;
+        const res = await getResponse(`/api/live/${planId}?${query}`, { cache: "no-store" });
+        const data = await res.json().catch(() => null);
+        if (!isCurrent()) return undefined;
         if (!res.ok) {
-          setError(data.error ?? "Could not load the plan.");
+          const failure = readFailure(res.status, data, "Could not load the plan.");
+          setError(failure.gone ? (data?.error ?? PLAN_GONE) : failure.error);
           setConnected(false);
-        } else {
-          setError(null);
-          setConnected(true);
-          setPlan(data.plan);
-          setNodes(data.nodes ?? []);
-          const fresh: LiveEvent[] = data.events ?? [];
-          after = nextAfter(Math.max(after, Number(data.nextAfter) || 0), fresh);
-          if (fresh.length > 0) setEvents((current) => mergeEvents(current, fresh, MAX_EVENTS));
-          live = LIVE_STATUSES.has(data.plan.status);
+          if (failure.gone) {
+            // The plan is gone (or the id was never one): drop what is drawn and stop asking.
+            seen = "";
+            setPlan(null);
+            setEvents([]);
+            return undefined;
+          }
+          return retryDelay(++failures);
         }
+        failures = 0;
+        setServerOffsetMs((held) => serverOffset(data.serverTime, Date.now(), held));
+        setError(null);
+        setConnected(true);
+        const unchanged = data.runLogUnchanged === true && seen !== "";
+        seen = typeof data.runLog === "string" ? data.runLog : "";
+        setPlan((previous) => withHeldRunLog(previous, data.plan as LivePlan, unchanged));
+        setNodes(data.nodes ?? []);
+        const fresh: LiveEvent[] = data.events ?? [];
+        after = nextAfter(Math.max(after, Number(data.nextAfter) || 0), fresh);
+        if (fresh.length > 0) setEvents((current) => mergeEvents(current, fresh, MAX_EVENTS));
+        return planPollDelay(data.plan.status, data.more === true);
       } catch {
-        if (isCurrent()) {
-          setConnected(false);
-          setError("Could not reach the web server.");
-        }
+        if (!isCurrent()) return undefined;
+        setConnected(false);
+        setError("Could not reach the web server.");
+        return retryDelay(++failures);
       }
     };
 
-    // Two seconds while the plan can still change, fifteen once it cannot.
-    return startChainedPolling(async (isCurrent) => {
-      await poll(isCurrent);
-      return live ? 2000 : 15000;
-    }, { pauseWhenHidden: true });
+    return startChainedPolling(poll, {
+      pauseWhenHidden: true,
+      wakeOn: typeof window === "undefined" ? undefined : { target: window, type: PLAN_ACTED_EVENT },
+    });
   }, [planId]);
 
   // What each step's machine is doing: the machine that took its latest model call, and its latest tool call.
@@ -64,5 +87,5 @@ export function useLiveFeed(planId: string) {
 
   const log = useMemo(() => buildLog(events, plan?.events), [events, plan?.events]);
 
-  return { plan, nodes, events, activity, log, error, connected };
+  return { plan, nodes, events, activity, log, error, connected, serverOffsetMs };
 }

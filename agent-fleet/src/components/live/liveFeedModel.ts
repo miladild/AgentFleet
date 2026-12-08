@@ -29,6 +29,8 @@ export type StepActivity = {
   /** Where the step is on the repair ladder (see the run log's rung-changed lines), when it has been on it. */
   rung: number | null;
   round: number | null;
+  /** How many times the run started the step over by itself (step-retried in the run log). */
+  retries: number;
 };
 
 /** The rungs of the repair ladder, in a few words. */
@@ -146,7 +148,7 @@ export function buildStepActivity(events: LiveEvent[], planEvents: Plan["events"
   const byStep = new Map<number, StepActivity>();
   for (const event of events) {
     if (event.step === null) continue;
-    const entry = byStep.get(event.step) ?? { node: null, workspaceNode: null, lastAction: null, lastAt: null, toolCalls: 0, rung: null, round: null };
+    const entry = byStep.get(event.step) ?? { node: null, workspaceNode: null, lastAction: null, lastAt: null, toolCalls: 0, rung: null, round: null, retries: 0 };
     if (event.kind === "route" && event.node) entry.node = event.node;
     if (event.kind === "tool-call") {
       entry.toolCalls += 1;
@@ -157,11 +159,12 @@ export function buildStepActivity(events: LiveEvent[], planEvents: Plan["events"
   }
   for (const event of planEvents ?? []) {
     if (event.stepId === null) continue;
-    const entry = byStep.get(event.stepId) ?? { node: null, workspaceNode: null, lastAction: null, lastAt: null, toolCalls: 0, rung: null, round: null };
+    const entry = byStep.get(event.stepId) ?? { node: null, workspaceNode: null, lastAction: null, lastAt: null, toolCalls: 0, rung: null, round: null, retries: 0 };
     if (event.modelNode ?? event.node) entry.node = event.modelNode ?? event.node;
     if (event.workspaceNode) entry.workspaceNode = event.workspaceNode;
     // The latest rung and round the log names; a climb starts the new rung's rounds again.
     if (event.rung != null) entry.rung = event.rung;
+    if (event.kind === "step-retried") entry.retries += 1;
     if (event.kind === "rung-changed") entry.round = null;
     else if (event.round != null) entry.round = event.round;
     byStep.set(event.stepId, entry);
@@ -186,9 +189,15 @@ export function buildLog(events: LiveEvent[], planEvents: Plan["events"]): LogLi
       tone: recordTone(event),
     };
   });
-  (planEvents ?? []).forEach((event: PlanRunEvent, index) => {
+  // The run log has no ids and the backend trims its oldest entries, so a position would name a different entry after
+  // a trim: each entry is keyed by what it is, with a count for entries that are alike in every part of the key.
+  const alike = new Map<string, number>();
+  (planEvents ?? []).forEach((event: PlanRunEvent) => {
+    const base = `p${event.atUtc}|${event.kind}|${event.stepId ?? ""}|${event.attempt ?? ""}|${event.rung ?? ""}|${event.round ?? ""}`;
+    const count = alike.get(base) ?? 0;
+    alike.set(base, count + 1);
     lines.push({
-      key: `p${index}`,
+      key: count === 0 ? base : `${base}#${count}`,
       at: Date.parse(event.atUtc),
       step: event.stepId,
       node: event.modelNode ?? event.node,
@@ -199,7 +208,10 @@ export function buildLog(events: LiveEvent[], planEvents: Plan["events"]): LogLi
         : RUN_TONE[event.kind] ?? "info",
     });
   });
-  return lines.sort((a, b) => a.at - b.at || a.key.localeCompare(b.key));
+  // Lines at the same moment: run log first, then the record, each in its own order (the sort is stable, so the order
+  // they were added in holds).
+  const sourceRank = (line: LogLine) => (line.key.startsWith("p") ? 0 : 1);
+  return lines.sort((a, b) => a.at - b.at || sourceRank(a) - sourceRank(b));
 }
 
 /**

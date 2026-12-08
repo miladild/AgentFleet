@@ -66,12 +66,13 @@ export function LogPane({
       seen.current = new Set(log.map((line) => line.key));
       return result;
     }
+    // Keys are stable (record ids, run-log entries by content), so only the lines held now need remembering.
+    const held = new Set<string>();
     for (const line of log) {
-      if (!seen.current.has(line.key)) {
-        result.add(line.key);
-        seen.current.add(line.key);
-      }
+      held.add(line.key);
+      if (!seen.current.has(line.key)) result.add(line.key);
     }
+    seen.current = held;
     return result;
   }, [log]);
 
@@ -107,6 +108,9 @@ export function LogPane({
         </header>
         <div
           className="live-log"
+          role="log"
+          aria-live="off"
+          aria-label="Run log"
           ref={box}
           onScroll={(event) => {
             const element = event.currentTarget;

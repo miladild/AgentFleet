@@ -5,6 +5,10 @@ import { toLive } from "../liveEventText";
 import type { LiveEvent } from "@/wire/live";
 import type { Plan } from "@/wire/plan";
 import { backendRequest } from "../../backend";
+import { runLogMark } from "@/components/live/liveFeedPolicy";
+
+/** The most record events read per tick (the backend's own limit); a full page means more are waiting. */
+const RECORD_PAGE = 1000;
 
 /**
  * One small answer per tick for the live view: the plan, the new events of its durable record cut down to a line
@@ -13,7 +17,9 @@ import { backendRequest } from "../../backend";
  */
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const after = Number(new URL(request.url).searchParams.get("after") ?? "0") || 0;
+  const search = new URL(request.url).searchParams;
+  const after = Number(search.get("after") ?? "0") || 0;
+  const seen = search.get("seen");
   if (id === "demo") return Response.json(demoPayload(after), { headers: { "cache-control": "no-store" } });
   if (!/^[0-9a-f]{32}$/i.test(id)) return Response.json({ error: "Not a plan id." }, { status: 404 });
 
@@ -31,7 +37,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const root = plan.workingDirectory ?? null;
   const [contextEvents, nodes] = await Promise.all([
     plan.contextId
-      ? backend<RecordEvent[]>(`/api/contexts/${plan.contextId}/events?afterEventId=${after}&limit=1000`).then((list) =>
+      ? backend<RecordEvent[]>(`/api/contexts/${plan.contextId}/events?afterEventId=${after}&limit=${RECORD_PAGE}`).then((list) =>
           list ?? [],
         )
       : Promise.resolve([] as RecordEvent[]),
@@ -44,13 +50,28 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     .sort((a, b) => a.id - b.id);
   const nextAfter = contextEvents.length > 0 ? contextEvents[contextEvents.length - 1].id : after;
 
+  // The run log is most of the answer (up to hundreds of entries); it is left out while it is the one the page holds.
+  const runLog = runLogMark(plan.events);
+  const runLogUnchanged = seen !== null && seen === runLog;
   // The run log's details (a failing check's output) are long; the view shows a few lines of each.
-  const runEvents = (plan.events ?? []).map((event) => {
-    const detail = event.detail ?? "";
-    return { ...event, detail: detail.length > 1500 ? `${detail.slice(0, 1499)}…` : detail };
-  });
+  const runEvents = runLogUnchanged
+    ? undefined
+    : (plan.events ?? []).map((event) => {
+        const detail = event.detail ?? "";
+        return { ...event, detail: detail.length > 1500 ? `${detail.slice(0, 1499)}…` : detail };
+      });
   return Response.json(
-    { plan: { ...plan, events: runEvents }, events, nodes, nextAfter, serverTime: new Date().toISOString() },
+    {
+      plan: { ...plan, events: runEvents },
+      runLog,
+      runLogUnchanged,
+      events,
+      nodes,
+      nextAfter,
+      // A full page of the record means more is waiting: the page reads the next one at once.
+      more: contextEvents.length >= RECORD_PAGE,
+      serverTime: new Date().toISOString(),
+    },
     { headers: { "cache-control": "no-store" } },
   );
 }

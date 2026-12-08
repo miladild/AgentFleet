@@ -3,22 +3,25 @@ import type { PlanStep } from "@/wire/plan";
 import { GLYPH, TierMeter } from "./liveHelpers";
 import { NODE_H, NODE_W, type Placed } from "./pipelineLayout";
 import { RUNG_NAME, type StepActivity } from "./useLiveFeed";
-import { isSkippedStep, showsRouteChips, stepFooter } from "./pipelineStepModel";
+import { isActivationKey, isSkippedStep, retryLabel, showsRouteChips, stepFooter } from "./pipelineStepModel";
 import type { StepFlash } from "./useStepTransitions";
 import type { Why } from "./why";
 
 function StepTries({ step, activity }: { step: PlanStep; activity: StepActivity | undefined }) {
   const rungText = activity?.rung ? `\nRepair ladder: rung ${activity.rung} (${RUNG_NAME[activity.rung] ?? "?"})${activity.round ? `, round ${activity.round}` : ""}` : "";
+  const retries = activity?.retries ?? 0;
+  const retryText = retries > 0 ? `\nStarted over by the run ${retries} time${retries === 1 ? "" : "s"}` : "";
   return (
-    <span className="tries" title={`${step.attempts} of 3 attempts (conversations) used${activity?.rung ? rungText : ""}`}>
+    <span className="tries" title={`${step.attempts} of 3 attempts (conversations) used${activity?.rung ? rungText : ""}${retryText}`}>
       ↻ {activity?.rung ? `rung ${activity.rung}${activity.round ? ` · round ${activity.round}` : ""}` : `${step.attempts}/3`}
+      {retries > 0 ? ` · ${retryLabel(retries)}` : ""}
     </span>
   );
 }
 
 function showsTries(step: PlanStep, activity: StepActivity | undefined): boolean {
   const failedOrParked = step.status === "failed" || step.status === "parked";
-  return step.attempts > 1 || (activity?.rung ?? 1) > 1 || (activity?.round ?? 1) > 1 || (failedOrParked && step.attempts > 0);
+  return step.attempts > 1 || (activity?.rung ?? 1) > 1 || (activity?.round ?? 1) > 1 || (activity?.retries ?? 0) > 0 || (failedOrParked && step.attempts > 0);
 }
 
 /** One step card in the pipeline graph, with its number, tier, status, routed model and footer. It is memoised so a card redraws only when its own data changes. */
@@ -60,12 +63,23 @@ export const PipelineStepNode = memo(function PipelineStepNode({
     <div
       role="button"
       tabIndex={0}
+      aria-pressed={selected}
       className={`live-node ${step.status}${waiting.length > 0 ? " held" : ""}${skipped ? " skipped" : ""}${selected ? " selected" : ""}${flash === "glitch" ? " fresh" : ""}`}
       style={{ left: placed.x, top: placed.y, width: NODE_W, height: NODE_H }}
       onClick={() => onSelect(step.id)}
-      onKeyDown={(event) => event.key === "Enter" && onSelect(step.id)}
+      onKeyDown={(event) => {
+        if (isActivationKey(event.key)) {
+          // Space would otherwise scroll the stage; a button reacts to both keys.
+          event.preventDefault();
+          onSelect(step.id);
+        } else if (event.key === "Escape") {
+          onHover(null, null);
+        }
+      }}
       onMouseEnter={(event) => onHover(step.id, event.currentTarget)}
       onMouseLeave={() => onHover(null, null)}
+      onFocus={(event) => onHover(step.id, event.currentTarget)}
+      onBlur={() => onHover(null, null)}
     >
       <div className="head">
         <span className="num">#{step.id}</span>

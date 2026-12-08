@@ -14,6 +14,12 @@ export function useStepTransitions(steps: PlanStep[]) {
   const previous = useRef(new Map<number, string>());
   const [burst, setBurst] = useState<Set<number>>(new Set());
   const [glitch, setGlitch] = useState<Set<number>>(new Set());
+  // The reset timer lives in a ref and is only cleared when a newer flash replaces it or on unmount. Clearing it whenever
+  // `steps` changed would leave a flash on screen for good when the next step list arrives within FLASH_MS without a change.
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (timer.current !== null) clearTimeout(timer.current);
+  }, []);
   useEffect(() => {
     const done: number[] = [];
     const failed: number[] = [];
@@ -28,11 +34,12 @@ export function useStepTransitions(steps: PlanStep[]) {
     if (done.length === 0 && failed.length === 0) return;
     setBurst(new Set(done));
     setGlitch(new Set(failed));
-    const timer = setTimeout(() => {
+    if (timer.current !== null) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      timer.current = null;
       setBurst(new Set());
       setGlitch(new Set());
     }, FLASH_MS);
-    return () => clearTimeout(timer);
   }, [steps]);
 
   return (id: number): StepFlash | undefined => (burst.has(id) ? "burst" : glitch.has(id) ? "glitch" : undefined);

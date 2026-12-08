@@ -8,8 +8,16 @@ export function isSkippedStep(step: PlanStep): boolean {
   return step.status === "done" && Boolean(step.note?.startsWith("Skipped by the user"));
 }
 
-function passedText(step: PlanStep): string {
-  return step.attempts > 1 ? `passed on attempt ${step.attempts}` : "passed its check";
+/** A step the run started over by itself, in a few words: "retried" or "retried ×2". */
+export function retryLabel(retries: number): string {
+  return retries > 1 ? `retried ×${retries}` : "retried";
+}
+
+function passedText(step: PlanStep, activity: StepActivity | undefined): string {
+  const passed = step.attempts > 1 ? `passed on attempt ${step.attempts}` : "passed its check";
+  // A step the run started over looks like a first-time pass otherwise: its attempt count starts again too.
+  const retries = activity?.retries ?? 0;
+  return retries > 0 ? `${passed} after it was ${retryLabel(retries)}` : passed;
 }
 
 function pendingText(step: PlanStep, waiting: number[]): string {
@@ -21,7 +29,7 @@ function pendingText(step: PlanStep, waiting: number[]): string {
 export function stepFooter(step: PlanStep, activity: StepActivity | undefined, waiting: number[], failure: Why | undefined): string {
   if (step.status === "running") return activity?.lastAction ?? "thinking…";
   if (isSkippedStep(step)) return "skipped by you, not checked";
-  if (step.status === "done") return passedText(step);
+  if (step.status === "done") return passedText(step, activity);
   if (step.status === "failed" || step.status === "parked") {
     return failure?.short ?? step.note ?? (step.status === "parked" ? "parked" : "check failed");
   }
@@ -44,6 +52,31 @@ export function parallelSiblings(stages: Stage[]): Map<number, number[]> {
     ),
   );
 }
+
+/** Whether a key press activates a step card, the way it would a real button: Enter or Space. */
+export function isActivationKey(key: string): boolean {
+  return key === "Enter" || key === " " || key === "Spacebar";
+}
+
+/**
+ * A sentence for screen readers about steps whose status changed between two step lists, or "" when none did. Only
+ * status changes are announced, never log lines, so the live region stays quiet while a step works.
+ */
+export function statusChangeText(before: ReadonlyMap<number, string>, steps: readonly Pick<PlanStep, "id" | "title" | "status">[]): string {
+  if (before.size === 0) return "";
+  const changes = steps
+    .filter((step) => before.has(step.id) && before.get(step.id) !== step.status)
+    .map((step) => `Step ${step.id}, ${step.title}: ${STATUS_SPOKEN[step.status] ?? step.status}.`);
+  return changes.join(" ");
+}
+
+const STATUS_SPOKEN: Record<string, string> = {
+  pending: "waiting",
+  running: "running",
+  done: "passed",
+  failed: "failed",
+  parked: "parked",
+};
 
 /** A live edge glows while it carries work ("hot"), is "done" once its target has passed, or is plain. */
 export function edgeKind(edge: Edge): "hot" | "done" | "" {

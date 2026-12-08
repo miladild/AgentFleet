@@ -1,14 +1,25 @@
 import { useSyncExternalStore } from "react";
-import { asLiveTheme, DEFAULT_LIVE_THEME, LIVE_THEME_KEY, LIVE_THEMES, type LiveThemeId } from "./liveTheme";
+import { asLiveTheme, DEFAULT_LIVE_THEME, LIVE_THEME_KEY, LIVE_THEMES, themeFromStorage, type LiveThemeId } from "./liveTheme";
 
 const listeners = new Set<() => void>();
 
+/**
+ * Another tab picked a theme: put the stored value on this page's <html>, the one source of truth, then tell the switches.
+ * Re-reading the attribute alone would never see the change. A cleared store (key null) falls back to the default.
+ */
+function onStorage(event: StorageEvent) {
+  const theme = themeFromStorage(event.key, event.newValue);
+  if (theme === null) return;
+  document.documentElement.setAttribute("data-live-theme", theme);
+  listeners.forEach((listener) => listener());
+}
+
 function subscribe(listener: () => void) {
+  if (listeners.size === 0) window.addEventListener("storage", onStorage);
   listeners.add(listener);
-  window.addEventListener("storage", listener);
   return () => {
     listeners.delete(listener);
-    window.removeEventListener("storage", listener);
+    if (listeners.size === 0) window.removeEventListener("storage", onStorage);
   };
 }
 

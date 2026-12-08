@@ -49,6 +49,7 @@ export function Inspector({
       <div>
         <span className="live-glow-text">{step.status}</span> · <TierMeter tier={step.tier} /> tier · {step.attempts} of 3 attempts
         {activity?.rung ? ` · rung ${activity.rung} (${RUNG_NAME[activity.rung] ?? "?"})${activity.round ? `, round ${activity.round}` : ""}` : ""}
+        {activity?.retries ? ` · started over by the run ${activity.retries} time${activity.retries === 1 ? "" : "s"}` : ""}
         {activity?.node ? ` · model ${activity.node}` : ""}
         {activity?.workspaceNode ? ` · workspace ${activity.workspaceNode}` : ""} · {activity?.toolCalls ?? 0} tool calls
       </div>

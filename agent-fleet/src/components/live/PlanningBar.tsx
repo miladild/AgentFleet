@@ -15,6 +15,7 @@ export function PlanningBar({
   nodes,
   colorOf,
   following,
+  serverOffsetMs = 0,
 }: {
   title: string;
   turn: Turn | null;
@@ -22,6 +23,8 @@ export function PlanningBar({
   nodes: LiveNode[];
   colorOf: ColorOf;
   following: boolean;
+  /** Server time minus browser time, so the elapsed timer matches the server's clock. */
+  serverOffsetMs?: number;
 }) {
   const { working, planner, started } = summary;
   return (
@@ -34,7 +37,7 @@ export function PlanningBar({
         <span className="dot" />
         {working ? "planning" : turn?.planId ? "plan proposed" : "no plan"}
       </span>
-      <Clock from={started} until={working || !turn ? null : Date.parse(turn.lastAt)} />
+      <Clock from={started} until={working || !turn ? null : Date.parse(turn.lastAt)} offset={serverOffsetMs} />
       <span className="mod hide-narrow" aria-label="Machines">
         {nodes.map((node) => (
           <span key={node.name} title={`${node.name}: ${node.model} (${node.ready ? "ready" : "not ready"})`} style={{ color: node.ready ? colorOf(node.name) : "var(--muted)" }}>

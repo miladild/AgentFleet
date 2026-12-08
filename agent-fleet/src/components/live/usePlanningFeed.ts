@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import type { LiveEvent, LiveNode } from "@/wire/live";
 import { getResponse } from "../shared/apiClient";
 import { startChainedPolling } from "../shared/pollingLoop";
-import { mergeEvents, nextAfter } from "./liveFeedModel";
+import { mergeEvents } from "./liveFeedModel";
+import { CATCH_UP_MS, FAST_MS, SLOW_MS, planningCursor, readFailure, retryDelay, serverOffset } from "./liveFeedPolicy";
 
 /** One request to the planning model, from its start to its end, with the plan it produced if it produced one. */
 export type Turn = {
@@ -26,47 +27,56 @@ export function usePlanningFeed(contextId: string) {
   const [feed, setFeed] = useState<Feed | null>(null);
   const [events, setEvents] = useState<LiveEvent[]>([]);
   const [error, setError] = useState<string | null>(null);
+  // Server time minus browser time, from the last answer: for timers drawn against the server's timestamps.
+  const [serverOffsetMs, setServerOffsetMs] = useState(0);
 
   useEffect(() => {
-    let after = 0;
-    let turnStart = 0;
-    let live = true;
+    let state = { after: 0, turnStart: 0 };
+    let failures = 0;
+    setFeed(null);
+    setEvents([]);
+    setError(null);
 
-    const poll = async (isCurrent: () => boolean) => {
+    // Two seconds while the machine works out the plan, fifteen once it has answered; at once while a backlog is read;
+    // longer and longer while the server does not answer; never again once the conversation is gone.
+    const poll = async (isCurrent: () => boolean): Promise<number | undefined> => {
       try {
-        const res = await getResponse(`/api/live/planning/${contextId}?after=${after}`, { cache: "no-store" });
-        const data = await res.json();
-        if (!isCurrent()) return;
+        const res = await getResponse(`/api/live/planning/${contextId}?after=${state.after}`, { cache: "no-store" });
+        const data = await res.json().catch(() => null);
+        if (!isCurrent()) return undefined;
         if (!res.ok) {
-          setError(data.error ?? "Could not load the conversation.");
-          return;
+          const failure = readFailure(res.status, data, "Could not load the conversation.");
+          setError(failure.error);
+          if (failure.gone) {
+            setFeed(null);
+            setEvents([]);
+            return undefined;
+          }
+          return retryDelay(++failures);
         }
+        failures = 0;
+        setServerOffsetMs((held) => serverOffset(data.serverTime, Date.now(), held));
         setError(null);
         const turn: Turn | null = data.turn;
-        // A new turn starts a new picture.
-        if (turn && turn.startId !== turnStart) {
-          turnStart = turn.startId;
-          setEvents([]);
-        }
-        setFeed({ context: data.context, turn, nodes: data.nodes ?? [] });
         const fresh: LiveEvent[] = data.events ?? [];
-        if (fresh.length > 0) {
-          after = nextAfter(after, fresh);
-          setEvents((current) => mergeEvents(current, fresh, MAX_EVENTS));
-        }
-        live = !!turn && !turn.ended && !turn.planId;
+        const next = planningCursor(state, turn?.startId ?? null, fresh, Number(data.nextAfter) || 0);
+        state = { after: next.after, turnStart: next.turnStart };
+        // A new turn starts a new picture.
+        if (next.reset) setEvents([]);
+        setFeed({ context: data.context, turn, nodes: data.nodes ?? [] });
+        if (next.keep.length > 0) setEvents((current) => mergeEvents(current, next.keep, MAX_EVENTS));
+        if (next.reread || data.more) return CATCH_UP_MS;
+        return turn && !turn.ended && !turn.planId ? FAST_MS : SLOW_MS;
       } catch {
-        if (isCurrent()) setError("Could not reach the web server.");
+        if (!isCurrent()) return undefined;
+        setError("Could not reach the web server.");
+        return retryDelay(++failures);
       }
     };
 
-    // Two seconds while the machine works out the plan, fifteen once it has answered.
-    return startChainedPolling(async (isCurrent) => {
-      await poll(isCurrent);
-      return live ? 2000 : 15000;
-    }, { pauseWhenHidden: true });
+    return startChainedPolling(poll, { pauseWhenHidden: true });
   }, [contextId]);
 
-  return { feed, events, error };
+  return { feed, events, error, serverOffsetMs };
 }
 

@@ -53,7 +53,7 @@ export function PlanBanner({ plan, onInspect }: { plan: LivePlan; onInspect: (id
   const endless = why.short.includes("never finishes");
   const environment = why.short.startsWith("environment issue:");
   return (
-    <div className={`live-banner ${stopped ? "warn" : "bad"}`}>
+    <div className={`live-banner ${stopped ? "warn" : "bad"}`} role="alert">
       <div className="head">
         <span className="icon">{stopped ? "■" : "⚠"}</span>
         <b>{stopped ? "STOPPED" : "BLOCKED"}</b>

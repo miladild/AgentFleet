@@ -27,7 +27,9 @@ const asPlan = (plan: PlanSummary): LiveCurrent => ({
 export async function GET(request: Request) {
   const context = new URL(request.url).searchParams.get("context");
   const noStore = { headers: { "cache-control": "no-store" } };
-  const plans = (await backend<PlanSummary[]>("/api/plans")) ?? [];
+  const plans = await backend<PlanSummary[]>("/api/plans");
+  // No answer is not "no plan": the page keeps what it shows rather than swap the run for the plan list.
+  if (plans === null) return Response.json({ error: "Could not reach the backend." }, { status: 502, ...noStore });
 
   if (context) {
     if (!/^[0-9a-f-]{36}$/i.test(context)) return Response.json({ kind: "none" } satisfies LiveCurrent, noStore);

@@ -1,6 +1,22 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { edgeKind, parallelSiblings, showsRouteChips, stepFooter } from "./pipelineStepModel.ts";
+import { edgeKind, isActivationKey, parallelSiblings, retryLabel, showsRouteChips, statusChangeText, stepFooter } from "./pipelineStepModel.ts";
+
+test("a step card is activated by Enter and by Space, like a button, and not by other keys", () => {
+  assert.equal(isActivationKey("Enter"), true);
+  assert.equal(isActivationKey(" "), true);
+  assert.equal(isActivationKey("Spacebar"), true);
+  assert.equal(isActivationKey("Tab"), false);
+  assert.equal(isActivationKey("a"), false);
+});
+
+test("the screen-reader announcement names only steps whose status changed, and nothing on the first list", () => {
+  const steps = [step({ id: 1, title: "Build", status: "done" }), step({ id: 2, title: "Test", status: "running" })];
+  assert.equal(statusChangeText(new Map(), steps), "");
+  assert.equal(statusChangeText(new Map([[1, "done"], [2, "running"]]), steps), "");
+  assert.equal(statusChangeText(new Map([[1, "running"], [2, "pending"]]), steps), "Step 1, Build: passed. Step 2, Test: running.");
+  assert.equal(statusChangeText(new Map([[1, "done"]]), steps), "");
+});
 
 const step = (overrides) => ({ id: 1, title: "Step", status: "pending", attempts: 0, note: null, verify: null, parallelGroup: null, ...overrides });
 
@@ -54,4 +70,11 @@ test("an edge is hot while its target runs after a done source, done once its ta
   assert.equal(edgeKind({ from: placed("running"), to: placed("done"), d: "" }), "done");
   assert.equal(edgeKind({ from: placed("done"), to: placed("pending"), d: "" }), "");
   assert.equal(edgeKind({ from: placed("done"), to: placed("failed"), d: "" }), "done");
+});
+
+test("a step the run started over says so rather than looking like a first-time pass", () => {
+  assert.equal(stepFooter(step({ status: "done", attempts: 1 }), { retries: 1 }, [], undefined), "passed its check after it was retried");
+  assert.equal(stepFooter(step({ status: "done", attempts: 2 }), { retries: 2 }, [], undefined), "passed on attempt 2 after it was retried ×2");
+  assert.equal(stepFooter(step({ status: "done", attempts: 1 }), { retries: 0 }, [], undefined), "passed its check");
+  assert.equal(retryLabel(1), "retried");
 });

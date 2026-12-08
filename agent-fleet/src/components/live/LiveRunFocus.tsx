@@ -47,8 +47,12 @@ export function LiveRunFocus({
       <header>
         <b>pipeline</b> {stages.length} stages · {steps.length} steps
         <span className="spacer" />
-        {!connected && <span style={{ color: "var(--red)" }}>reconnecting…</span>}
-        <span>{plan.workingDirectory}</span>
+        {!connected && <span role="status" style={{ color: "var(--red)" }}>reconnecting…</span>}
+        {plan.workingDirectory && (
+          <span className="path" title={plan.workingDirectory}>
+            {plan.workingDirectory}
+          </span>
+        )}
       </header>
       {newer && newer.kind !== "none" && <NewerBanner newer={newer} />}
       <PlanBanner plan={plan} onInspect={onInspect} />
