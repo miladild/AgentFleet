@@ -104,7 +104,7 @@ internal sealed partial class StepAcceptance
     private async Task<(bool Passed, string Output)> RunWholeProjectCheckAsync(StepEventScope at, PlanRecord plan, string command,
         CancellationToken cancellationToken)
     {
-        (bool passed, string output) = await _tools.Commands.RunRepairCommandAsync(plan, command, cancellationToken);
+        (bool passed, string output) = await _commands.RunRepairCommandAsync(plan, command, cancellationToken);
         if (passed || !CommandMissing(output) || WorkerWorkspaceContext.Current is not { } worker)
         {
             return (passed, output);
@@ -114,7 +114,7 @@ internal sealed partial class StepAcceptance
             $"`{command}` cannot run on {worker.Machine}, so it runs on the hub's copy of the project: {RunText.Cut(output, FinalCheckDetailCharacters)}");
         using (WorkerWorkspaceContext.Suspend())
         {
-            return await _tools.Commands.RunRepairCommandAsync(plan, command, cancellationToken);
+            return await _commands.RunRepairCommandAsync(plan, command, cancellationToken);
         }
     }
 

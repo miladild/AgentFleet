@@ -91,7 +91,7 @@ internal sealed partial class StepRunner
     }
 
     // The run-log notes of one second opinion. Once the hub has given a reason for not reviewing, every later note carries that reason.
-    private sealed class ReviewNotes(FleetPlanStore store, StepEventScope scope)
+    private sealed class ReviewNotes(IPlanRunLog store, StepEventScope scope)
     {
         public string? HubReason { get; set; }
 

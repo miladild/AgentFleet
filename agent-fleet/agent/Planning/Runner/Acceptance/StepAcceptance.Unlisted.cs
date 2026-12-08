@@ -79,7 +79,7 @@ internal sealed partial class StepAcceptance
         }
 
         StepEventScope at = round.Scope;
-        LeftoverRemoval removal = await _tools.Leftovers.RemoveTestRunLeftoversAsync(plan.WorkingDirectory, before, _baselines.FilesToCreate(plan, step) ?? [], cancellationToken);
+        LeftoverRemoval removal = await _leftovers.RemoveTestRunLeftoversAsync(plan.WorkingDirectory, before, _baselines.FilesToCreate(plan, step) ?? [], cancellationToken);
         if (removal.Removed.Count == 0)
         {
             // A folder that is not a git repository has no listing by nature, and saying so on every run would be noise.

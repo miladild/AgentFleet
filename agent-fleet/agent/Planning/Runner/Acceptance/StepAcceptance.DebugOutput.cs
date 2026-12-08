@@ -140,7 +140,7 @@ internal sealed partial class StepAcceptance
         {
             text = snapshot.Files.TryGetValue(full, out byte[]? bytes)
                 ? Encoding.UTF8.GetString(bytes)
-                : snapshot.Uncaptured.Contains(full) ? null : await _tools.Git.ReadAtCommitAsync(plan, snapshot.Head, file.Replace('\\', '/'), cancellationToken);
+                : snapshot.Uncaptured.Contains(full) ? null : await _git.ReadAtCommitAsync(plan, snapshot.Head, file.Replace('\\', '/'), cancellationToken);
         }
 
         return new DebugBaseline(text?.Split('\n').Select(line => line.Trim()).ToHashSet(StringComparer.Ordinal), CreatedByStep: false);

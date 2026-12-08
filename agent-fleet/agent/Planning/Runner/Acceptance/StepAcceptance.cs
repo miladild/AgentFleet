@@ -7,7 +7,10 @@ namespace AgentFleet;
 internal sealed partial class StepAcceptance
 {
     private readonly IStepRoundQueries _store;
-    private readonly PlanTools _tools;
+    private readonly PlanGitRepository _git;
+    private readonly PlanStepRunner _commands;
+    private readonly PlanLeftoverCleaner _leftovers;
+    private readonly PlanWorkSnapshots _snapshots;
     private readonly PlanRunnerOptions _options;
     private readonly ILogger _logger;
     private readonly StepBaselines _baselines;
@@ -20,7 +23,10 @@ internal sealed partial class StepAcceptance
     internal StepAcceptance(PlanRunnerCore core, StepBaselines baselines, StepRoundLog events)
     {
         _store = core.Store;
-        _tools = core.Tools;
+        _git = core.Tools.Git;
+        _commands = core.Tools.Commands;
+        _leftovers = core.Tools.Leftovers;
+        _snapshots = core.Tools.Snapshots;
         _options = core.Options;
         _logger = core.Logger;
         _baselines = baselines;

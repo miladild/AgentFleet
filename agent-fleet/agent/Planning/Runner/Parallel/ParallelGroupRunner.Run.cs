@@ -8,7 +8,8 @@ internal sealed partial class ParallelGroupRunner
     /// <summary>What one parallel group's run uses. The parallel-group runner builds it once and hands it to every group run.</summary>
     private sealed record ParallelGroupRunCollaborators(
         IStepRoundRunStore Store,
-        PlanTools Tools,
+        PlanWorkSnapshots Snapshots,
+        PlanStepCompletion Completion,
         PlanRunnerClock Clock,
         StepRunner StepRunner,
         ModelAttemptRunner ModelAttempts,
@@ -27,7 +28,8 @@ internal sealed partial class ParallelGroupRunner
     private sealed partial class ParallelGroupRun
     {
         private readonly IStepRoundRunStore _store;
-        private readonly PlanTools _tools;
+        private readonly PlanWorkSnapshots _snapshots;
+        private readonly PlanStepCompletion _completion;
         private readonly PlanRunnerClock _clock;
         private readonly StepRunner _stepRunner;
         private readonly ModelAttemptRunner _modelAttempts;
@@ -50,7 +52,8 @@ internal sealed partial class ParallelGroupRunner
             CancellationToken cancellationToken)
         {
             _store = collaborators.Store;
-            _tools = collaborators.Tools;
+            _snapshots = collaborators.Snapshots;
+            _completion = collaborators.Completion;
             _clock = collaborators.Clock;
             _stepRunner = collaborators.StepRunner;
             _modelAttempts = collaborators.ModelAttempts;

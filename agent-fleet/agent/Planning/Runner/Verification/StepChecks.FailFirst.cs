@@ -37,7 +37,7 @@ internal sealed partial class StepChecks
         WorkChange current;
         using (WorkerWorkspaceContext.Suspend())
         {
-            current = await _tools.Snapshots.ChangedFilesSinceAsync(plan, stepStart, cancellationToken);
+            current = await _snapshots.ChangedFilesSinceAsync(plan, stepStart, cancellationToken);
         }
 
         string[] tests = [.. current.Files.Where(TestPaths.IsTestPath)];

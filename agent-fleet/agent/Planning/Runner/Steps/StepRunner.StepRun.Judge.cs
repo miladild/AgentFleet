@@ -33,7 +33,7 @@ internal sealed partial class StepRunner
         /// </summary>
         private async Task<JudgedRound> JudgeRoundAsync(RoundStart start, ModelAttemptResult model, RoundCheck check)
         {
-            WorkChange change = await Tools.Snapshots.ChangedFilesSinceAsync(_plan, model.WorkBefore, _cancellationToken);
+            WorkChange change = await Snapshots.ChangedFilesSinceAsync(_plan, model.WorkBefore, _cancellationToken);
             List<string> frozenNow = [];
             StepCompletion result = await DecideCheckResultAsync(start, model, check, change, frozenNow);
             bool checkPassed = result.Done;
@@ -79,7 +79,7 @@ internal sealed partial class StepRunner
             if (Options.IsTestFirstTestsStep(_step))
             {
                 WorkSnapshot? baseline = Baselines.WorkSnapshotAt(_plan, _step);
-                WorkChange total = await Tools.Snapshots.ChangedFilesSinceAsync(_plan, baseline, _cancellationToken);
+                WorkChange total = await Snapshots.ChangedFilesSinceAsync(_plan, baseline, _cancellationToken);
                 bool known = baseline is not null && total.After is not null && baseline.Uncaptured.Count == 0 &&
                     total.After.Uncaptured.Count == 0 && baseline.Head == total.After.Head;
                 IReadOnlyList<string>? accepted = known ? total.Files : null;
@@ -129,7 +129,7 @@ internal sealed partial class StepRunner
         private void RecordPassedStep(RoundStart start, ModelAttemptResult model, JudgedRound judged)
         {
             StepCompletion result = judged.Result;
-            Tools.Completion.CommitStepDone(_plan.Id, _step.Id, RunText.Summarize(model.Summary));
+            Completion.CommitStepDone(_plan.Id, _step.Id, RunText.Summarize(model.Summary));
             // Only an accepted step's whole-project check becomes a baseline for the steps that depend on it.
             Acceptance.CommitFinalCheckOutcome(_plan.Id, _step.Id);
             StepEventScope passedAt = new StepAttemptSite(_plan, _step, start.Attempt, start.Tier, model).ScopeAt(_ladder.Rung, start.Round);

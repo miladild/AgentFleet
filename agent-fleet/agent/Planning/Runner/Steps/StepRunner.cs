@@ -17,7 +17,7 @@ internal sealed partial class StepRunner
     private RunLimits Limits => _collaborators.Core.Limits;
     private IndependentReviewers Reviewers => _collaborators.Attempts.Reviewers;
     private PlanRunnerServices Services => _collaborators.Core.Services;
-    private FleetPlanStore Store => _collaborators.Core.Store;
+    private IStepRoundRunStore Store => _collaborators.Core.Store;
     private PlanWorkSnapshots Snapshots => _collaborators.Core.Tools.Snapshots;
     private StepStartingState StartingState => _collaborators.Records.StartingState;
 

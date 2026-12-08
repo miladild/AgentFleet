@@ -40,9 +40,10 @@ internal sealed partial class StepRunner
         private RoundRecorder Rounds => _collaborators.Records.Rounds;
         private PlanRunnerServices Services => _collaborators.Core.Services;
         private StepStartingState StartingState => _collaborators.Records.StartingState;
-        private FleetPlanStore Store => _collaborators.Core.Store;
+        private IStepRoundRunStore Store => _collaborators.Core.Store;
         private StuckStepLog StuckLog => _collaborators.Attempts.StuckLog;
-        private PlanTools Tools => _collaborators.Core.Tools;
+        private PlanWorkSnapshots Snapshots => _collaborators.Core.Tools.Snapshots;
+        private PlanStepCompletion Completion => _collaborators.Core.Tools.Completion;
         private UnverifiedPass Unverified => _collaborators.Verification.Unverified;
         private readonly CancellationToken _cancellationToken;
         private readonly bool _deferPlanBlock;

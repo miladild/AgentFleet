@@ -15,7 +15,7 @@ internal sealed partial class StepRunner
         private async Task<RoundResult> HandleNoVerdictAsync(RoundStart start, ModelAttemptResult model)
         {
             model.Workspace?.Dispose();
-            WorkChange failedAttemptChange = await Tools.Snapshots.ChangedFilesSinceAsync(_plan, model.WorkBefore, _cancellationToken);
+            WorkChange failedAttemptChange = await Snapshots.ChangedFilesSinceAsync(_plan, model.WorkBefore, _cancellationToken);
             RoundOutcome failedRound = await Rounds.RecordClassifiedAsync(_plan, _step, start.Attempt, model,
                 new RoundReport(model.Failure ?? string.Empty, false, failedAttemptChange.Files, new RoundPosition(_ladder.Rung, null, null)));
             FailureClass roundClass = failedRound.Class;

@@ -26,7 +26,7 @@ internal sealed partial class ParallelGroupRunner
         _services = core.Services;
         _healer = healer;
         _changedFiles = changedFiles;
-        _collaborators = new ParallelGroupRunCollaborators(core.Store, core.Tools, core.Clock, runners.StepRunner, runners.ModelAttempts,
+        _collaborators = new ParallelGroupRunCollaborators(core.Store, core.Tools.Snapshots, core.Tools.Completion, core.Clock, runners.StepRunner, runners.ModelAttempts,
             support.StartingState, support.Machines, support.Rounds, support.Parking, support.Contexts, support.Baselines);
     }
 

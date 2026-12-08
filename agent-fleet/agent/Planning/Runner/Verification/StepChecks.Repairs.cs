@@ -31,7 +31,7 @@ internal sealed partial class StepChecks
         StepAttemptSite site = round.Site;
         if (_options.IsTestFirstTestsStep(site.Step))
         {
-            return new CheckRun(await _tools.Completion.TryCompleteStepAsync(site.Plan.Id, site.Step.Id, RunText.Summarize(site.Model.Summary),
+            return new CheckRun(await _completion.TryCompleteStepAsync(site.Plan.Id, site.Step.Id, RunText.Summarize(site.Model.Summary),
                 cancellationToken, new StepCompletionOptions(DeferCommit: true, FullCheckOutput: true)), site.Step, null, null);
         }
 
@@ -52,7 +52,7 @@ internal sealed partial class StepChecks
     {
         StepAttemptSite site = round.Site;
         ModelAttemptResult model = site.Model;
-        loop.Result = await _tools.Completion.TryCompleteStepAsync(loop.Plan.Id, loop.Step.Id, RunText.Summarize(model.Summary), cancellationToken,
+        loop.Result = await _completion.TryCompleteStepAsync(loop.Plan.Id, loop.Step.Id, RunText.Summarize(model.Summary), cancellationToken,
             new StepCompletionOptions(_startingState.FilesToCreate(loop.Plan, loop.Step), DeferCommit: true, BoundedRunner: HasHung(loop.Plan, loop.Step)));
         if (loop.Result.Done)
         {

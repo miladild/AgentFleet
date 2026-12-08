@@ -24,7 +24,7 @@ internal sealed partial class StepChecks
         try
         {
             using IDisposable workerScope = workspace.Enter();
-            (_, string output) = await _tools.Commands.RunRepairCommandAsync(plan, command, cancellationToken);
+            (_, string output) = await _commands.RunRepairCommandAsync(plan, command, cancellationToken);
             return output;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)

@@ -9,7 +9,10 @@ namespace AgentFleet;
 internal sealed partial class StepChecks
 {
     private readonly IPlanRunLog _store;
-    private readonly PlanTools _tools;
+    private readonly PlanGitRepository _git;
+    private readonly PlanStepRunner _commands;
+    private readonly PlanStepCompletion _completion;
+    private readonly PlanWorkSnapshots _snapshots;
     private readonly ILogger _logger;
     private readonly PlanRunnerOptions _options;
     private readonly PlanRunnerServices _services;
@@ -28,7 +31,10 @@ internal sealed partial class StepChecks
     public StepChecks(PlanRunnerCore core, StepHistory history, StepAcceptance acceptance, MachineAssignment machines, CheckHelpers helpers)
     {
         _store = core.Store;
-        _tools = core.Tools;
+        _git = core.Tools.Git;
+        _commands = core.Tools.Commands;
+        _completion = core.Tools.Completion;
+        _snapshots = core.Tools.Snapshots;
         _logger = core.Logger;
         _options = core.Options;
         _services = core.Services;
@@ -143,7 +149,7 @@ internal sealed partial class StepChecks
     private async Task RunRoundCheckAsync(CheckOutcome outcome, RepairRound round, CancellationToken cancellationToken)
     {
         // The untracked files before the check: whatever the check's test run adds after it is removed (see RemoveCheckLeftoversAsync).
-        IReadOnlyList<string>? leftoversBefore = await _tools.Git.UntrackedFilesAsync(outcome.Site.Plan.WorkingDirectory, cancellationToken);
+        IReadOnlyList<string>? leftoversBefore = await _git.UntrackedFilesAsync(outcome.Site.Plan.WorkingDirectory, cancellationToken);
         outcome.Clock.Start();
         CheckRun run = await RunCheckAsync(round, cancellationToken);
         outcome.Clock.Stop();
