@@ -7,15 +7,12 @@ namespace AgentFleet;
 internal sealed partial class StepRunner
 {
     /// <summary>
-    /// The conversation a step's rounds run in: the session that answers, the session of a whole-file rewrite (opened apart and
-    /// dropped after it), the workspace the conversation is held on, whether the attempt's conversation is over, and the rounds
-    /// of the attempt that were not charged to the rung.
+    /// The conversation a step's rounds run in: the session that answers, the workspace the conversation is held on, whether the
+    /// attempt's conversation is over, and the rounds of the attempt that were not charged to the rung.
     /// </summary>
     private sealed class StepConversation(IStepSession? session)
     {
         public IStepSession? Session { get; set; } = session;
-
-        public IStepSession? RewriteSession { get; set; }
 
         public string? Workspace { get; set; }
 

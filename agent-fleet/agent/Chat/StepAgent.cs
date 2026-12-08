@@ -51,11 +51,6 @@ internal sealed class FleetStepSession(AIAgent agent, string? role = null) : ISt
     /// <summary>Sets where the next message's tool calls are counted.</summary>
     public void TrackActivity(StepToolActivity activity) => _activity = activity;
 
-    private int? _answerCap;
-
-    /// <summary>Caps the answer of the next message only, in tokens. Null leaves the answer to the node.</summary>
-    public void CapAnswer(int? maxOutputTokens) => _answerCap = maxOutputTokens;
-
     /// <summary>True once a message in this conversation has been answered.</summary>
     public bool HasHistory { get; private set; }
 
@@ -67,10 +62,8 @@ internal sealed class FleetStepSession(AIAgent agent, string? role = null) : ISt
     {
         PlanStepPromptData? data = _promptData;
         _promptData = null;
-        int? answerCap = _answerCap;
-        _answerCap = null;
         _session ??= await _agent.CreateSessionAsync(cancellationToken);
-        ChatClientAgentRunOptions options = RunOptions(tier, machine, answerCap);
+        ChatClientAgentRunOptions options = RunOptions(tier, machine);
         AgentResponse response = await RunTurnAsync(_session, message, data, options, cancellationToken);
         HasHistory = true;
 
@@ -88,10 +81,9 @@ internal sealed class FleetStepSession(AIAgent agent, string? role = null) : ISt
             CountLoopGuardNotes(response.Messages));
     }
 
-    private ChatClientAgentRunOptions RunOptions(string tier, string? machine, int? answerCap) => new(new ChatOptions
+    private ChatClientAgentRunOptions RunOptions(string tier, string? machine) => new(new ChatOptions
     {
-        AdditionalProperties = RunnerCallContext.Write(new RunnerCallRequest(tier, machine, role, _offerDispute), _activity),
-        MaxOutputTokens = answerCap
+        AdditionalProperties = RunnerCallContext.Write(new RunnerCallRequest(tier, machine, role, _offerDispute), _activity)
     });
 
     private async Task<AgentResponse> RunTurnAsync(AgentSession session, string message, PlanStepPromptData? data,

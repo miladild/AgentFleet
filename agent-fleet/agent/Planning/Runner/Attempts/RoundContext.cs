@@ -7,7 +7,5 @@ namespace AgentFleet;
 /// <param name="RepairMessage">The follow-up to send; null when the conversation has to be told the whole task.</param>
 /// <param name="Brief">What the rounds before this conversation tried, for a fresh conversation after them.</param>
 /// <param name="BriefIsPacket">True when the brief is a context packet rather than plain text.</param>
-/// <param name="Rewrite">True when the call asks the model for whole files (see FileRewrite).</param>
-/// <param name="VerifyOnly">True for a round that makes no model call, because the corrected test already passes the check.</param>
 internal sealed record RoundContext(IStepSession Session, int Rung, int Round, string? RepairMessage = null, string? Brief = null,
-    bool BriefIsPacket = false, bool Rewrite = false, bool VerifyOnly = false);
+    bool BriefIsPacket = false);

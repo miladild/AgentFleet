@@ -48,7 +48,7 @@ internal sealed record KnownFailureHint(string Name, IReadOnlyList<Regex> AllOf,
 
 /// <summary>
 /// A small table of failure signatures that a small model cannot work out from the raw text, each with a short hint that is added
-/// to the repair message (and to the rewrite request). A hint is given at most twice per step and a message carries at most two.
+/// to the repair message. A hint is given at most twice per step and a message carries at most two.
 /// </summary>
 internal static class KnownFailureHints
 {

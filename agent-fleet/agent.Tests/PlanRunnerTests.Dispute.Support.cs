@@ -3,16 +3,13 @@ using System.Text;
 
 namespace AgentFleet.Tests;
 
-// Runner-level tests of a dispute: the model says a frozen test is wrong, an independent model rules on it, and a correction
-// is applied on the record only when the guard accepts it. Setting off, no dispute and an unreachable ruler change nothing.
-// Every run has a hard time limit, and every ruler is counted: a loop fails with a timeout or a count, not a hang.
+// Runner-level tests of a dispute: the model says a frozen test is wrong. The dispute is written to the run log, the test is
+// never changed, and a step that cannot pass names the disputed test in its park text. Every run has a hard time limit, so a
+// loop fails with a timeout, not a hang.
 public abstract partial class PlanRunnerTestBase
 {
     internal const string LimitTestFile = "tests/LimitTests.cs";
     internal const string WrongTest = "public class LimitTests\n{\n    [Fact]\n    public void rejects_zero() { Assert.Equal(1, Limit.Check(0)); }\n}\n";
-    internal const string CorrectedTest = "public class LimitTests\n{\n    [Fact]\n    public void rejects_zero() { Assert.True(true); } // CORRECTED\n}\n";
-    internal const string TestWrongRuling = "VERDICT: TEST-WRONG\nFILE: tests/LimitTests.cs\n```csharp\n" + CorrectedTest + "```";
-    internal const string CodeWrongRuling = "VERDICT: CODE-WRONG\nThe limit must refuse zero before it counts the call.";
     internal static readonly TimeSpan DisputeTimeLimit = TimeSpan.FromSeconds(60);
 
     internal static readonly AgentToolCall DisputeCall = new("dispute_test", new Dictionary<string, string?>
@@ -23,42 +20,19 @@ public abstract partial class PlanRunnerTestBase
 
     internal static string Sha256Upper(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 
-    // The worker's own tool calls are not seen by the runner's conversation sessions, so the ruling and the review go to the
-    // auditor side of the fake (a session opened with a role), and everything else is an ordinary step conversation.
-    internal sealed class RulingAgent(FakeStepAgent inner) : IStepAgent
+    // The worker's own tool calls are not seen by the runner's conversation sessions, so the review goes to the auditor side of
+    // the fake (a session opened with a role), and everything else (the tests writer too) is an ordinary step conversation.
+    internal sealed class DisputeAgent(FakeStepAgent inner) : IStepAgent
     {
         public Task<StepAgentReply> RunStepAsync(string prompt, string tier, CancellationToken token) => inner.RunStepAsync(prompt, tier, token);
         public IStepSession OpenSession() => inner.OpenSession();
         public IStepSession OpenSession(string? role) =>
-            role is PlanRunnerToolPolicy.TestRulingRole or PlanRunnerToolPolicy.TestRulingPromptOnlyRole or PlanRunnerToolPolicy.StepReviewRole ? inner.OpenSession(role) : inner.OpenSession();
-    }
-
-    // How many times the ruler may be asked, and what it answers. A call beyond the expected number is counted as a violation
-    // and answered with CODE-WRONG, so a ruling loop ends at once and the test fails on its count.
-    internal sealed class RulingBudget(int maxCalls, Func<FakeAuditCall, StepAgentReply> answer)
-    {
-        public int Calls { get; private set; }
-
-        public int Violations { get; private set; }
-
-        public StepAgentReply Answer(FakeAuditCall call)
-        {
-            Calls++;
-            if (Calls <= maxCalls)
-            {
-                return answer(call);
-            }
-
-            Violations++;
-            return new StepAgentReply("VERDICT: CODE-WRONG\nThe ruler was asked more often than the test expects.", 0, false);
-        }
+            role is PlanRunnerToolPolicy.StepReviewRole ? inner.OpenSession(role) : inner.OpenSession();
     }
 
     // The tests step writes the test file first (testFile). Then the implementer writes the code each message, and the model
     // disputes the test in the messages that disputeAt names (the message index in the implementer's conversation: 0 is the first).
-    // Only the first conversation disputes unless disputeFreshConversations is set, so a climb to a fresh conversation is quiet.
-    internal static FakeStepAgent DisputingImplementer(string project, Func<int, bool> disputeAt, RulingBudget budget, string testFile = WrongTest,
-        bool disputeFreshConversations = false)
+    internal static FakeStepAgent DisputingImplementer(string project, Func<int, bool> disputeAt, string testFile = WrongTest)
     {
         int calls = 0;
         return new FakeStepAgent((_, _, _) =>
@@ -68,28 +42,23 @@ public abstract partial class PlanRunnerTestBase
             return Task.FromResult("Done.");
         })
         {
-            CallsOf = call => (call.Session == 1 || disputeFreshConversations && call.Session > 1) && disputeAt(call.Message) ? [DisputeCall] : [],
-            Auditor = call => call.Role is PlanRunnerToolPolicy.TestRulingRole or PlanRunnerToolPolicy.TestRulingPromptOnlyRole
-                ? budget.Answer(call)
-                : new StepAgentReply("The check is sound.", 0, false)
+            CallsOf = call => call.Session == 1 && disputeAt(call.Message) ? [DisputeCall] : []
         };
     }
 
+    // The check passes only once the test file holds the marker, which no model in these tests writes.
     internal static Func<string, string> CheckReadsTheTestFile(string project, string passMarker) => command =>
         command == "dotnet test"
             ? File.ReadAllText(Path.Combine(project, "tests", "LimitTests.cs")).Contains(passMarker, StringComparison.Ordinal) ? TestsPassOutput : TestsFailOutput
             : BuildPassOutput;
 
-    // The reviewer's context window; a test sets it to try a machine with a small one.
-    internal int? ReviewerWindow { get; set; }
-
-    // The step's worker, and a second worker of the same tier that rules on a dispute (a ruler is never the machine that wrote the code).
+    // The step's worker, and a second worker of the same tier that may review the step (a reviewer is never the machine that wrote the code).
     internal (PlanRecord Plan, FleetOptions Options, FleetHealthMonitor Health) DisputePlan(string project, params PlanStepInput[] steps)
     {
         var worker = new FleetNodeConfig("worker-a", "http://worker.example.test/v1", "m", "worker", "standard",
             Workspace: new FleetWorkerWorkspaceConfig("worker.example.test", "worker", "C:/fleet-test/worker-key.pem",
                 "SHA256:synthetic-host-key", "/tmp/fleet-test/workspaces", "linux"));
-        var reviewer = new FleetNodeConfig("worker-b", "http://reviewer.example.test/v1", "m", "worker", "standard", ContextLength: ReviewerWindow);
+        var reviewer = new FleetNodeConfig("worker-b", "http://reviewer.example.test/v1", "m", "worker", "standard");
         FleetOptions options = OptionsWithNodes(worker, reviewer);
         var health = new FleetHealthMonitor(options, TestHttpClientFactory.Healthy());
         PlanRecord plan = NewPlan(steps);

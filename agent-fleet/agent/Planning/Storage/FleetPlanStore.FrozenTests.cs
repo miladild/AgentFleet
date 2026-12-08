@@ -16,33 +16,4 @@ internal sealed partial class FleetPlanStore
             PlanFrozenTestSet kept = set with { Files = [.. set.Files.Where(file => !frozenBefore.Contains(file.Path))] };
             return current with { FrozenTests = [.. others, kept] };
         });
-
-    /// <summary>
-    /// Replaces the hash of one frozen test file in one step's set, after a ruling corrected it. Returns the hash it had, or null
-    /// when the plan has no such set or the set has no such file (then nothing changes).
-    /// </summary>
-    public string? AmendFrozenFile(string id, int stepId, string path, string newSha256)
-    {
-        // Looked up first, so an amendment that matches nothing leaves the saved plan (and its update time) as it is.
-        PlanFrozenTestFile? found = Get(id)?.FrozenTests?.FirstOrDefault(set => set.StepId == stepId)?.Files
-            .FirstOrDefault(file => string.Equals(file.Path, path, StringComparison.Ordinal));
-        if (found is null)
-        {
-            return null;
-        }
-
-        Update(id, current =>
-        {
-            PlanFrozenTestSet set = current.FrozenTests!.First(candidate => candidate.StepId == stepId);
-            PlanFrozenTestSet amended = set with
-            {
-                Files = [.. set.Files.Select(file => string.Equals(file.Path, path, StringComparison.Ordinal) ? file with { Sha256 = newSha256 } : file)]
-            };
-            return current with
-            {
-                FrozenTests = [.. current.FrozenTests!.Select(candidate => candidate.StepId == stepId ? amended : candidate)]
-            };
-        });
-        return found.Sha256;
-    }
 }

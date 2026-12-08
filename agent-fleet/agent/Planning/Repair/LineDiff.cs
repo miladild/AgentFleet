@@ -8,8 +8,8 @@ namespace AgentFleet;
 internal sealed record LineChange(IReadOnlyList<string> Removed, IReadOnlyList<string> Added, int OldLines, bool TooLarge);
 
 /// <summary>
-/// A plain longest-common-subsequence line diff that shows a ruling's correction and refuses one that rewrites too much
-/// of a test file. Line endings are ignored. Test files are small, so the comparison is kept simple and bounded in size.
+/// A plain longest-common-subsequence line diff that shows what a step changed in a file since it started (see RepairPacket).
+/// Line endings are ignored. The comparison is kept simple and bounded in size.
 /// </summary>
 internal static class LineDiff
 {

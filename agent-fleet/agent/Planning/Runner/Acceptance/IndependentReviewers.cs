@@ -1,8 +1,8 @@
 namespace AgentFleet;
 
 /// <summary>
-/// Chooses the independent model that reviews a step's work, and reads the files that model is shown. The review of an accepted
-/// step and the test rulings both use it, so both pick a model that did not write the code and show it the same files.
+/// Chooses the independent model that reviews a step's work, and reads the files that model is shown: a model that did not
+/// write the code.
 /// </summary>
 internal sealed class IndependentReviewers(PlanRunnerServices services)
 {

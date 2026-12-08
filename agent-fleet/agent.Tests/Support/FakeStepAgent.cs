@@ -42,18 +42,7 @@ internal sealed class FakeStepAgent(
     /// <summary>Every message that went to an auditor, oldest first.</summary>
     public List<FakeAuditCall> Audits { get; } = [];
 
-    public IStepSession OpenSession(string? role)
-    {
-        if (role is not (null or PlanRunnerToolPolicy.FileRewriteRole))
-        {
-            return new FakeAuditSession(this, role);
-        }
-
-        // A rewrite is a step call like any other, asked without tools.
-        IStepSession session = OpenSession();
-        ((FakeStepSession)session).Role = role;
-        return session;
-    }
+    public IStepSession OpenSession(string? role) => role is null ? OpenSession() : new FakeAuditSession(this, role);
 
     internal StepAgentReply Audit(FakeAuditCall call)
     {
@@ -103,26 +92,18 @@ internal sealed class FakeStepAgent(
     }
 }
 
-/// <summary>
-/// One message to a check auditor: the role of its conversation, the model it was sent to, its text, and the answer cap it was
-/// sent with (null when none was set).
-/// </summary>
-internal sealed record FakeAuditCall(string Role, int Number, string Tier, string Message, string? Machine, int? MaxOutputTokens = null);
+/// <summary>One message to a check auditor: the role of its conversation, the model it was sent to, and its text.</summary>
+internal sealed record FakeAuditCall(string Role, int Number, string Tier, string Message, string? Machine);
 
 internal sealed class FakeAuditSession(FakeStepAgent owner, string role) : IStepSession
 {
     private int _messages;
-    private int? _answerCap;
 
     public bool HasHistory { get; private set; }
 
-    public void CapAnswer(int? maxOutputTokens) => _answerCap = maxOutputTokens;
-
     public Task<StepAgentReply> SendAsync(string message, string tier, string? machine, CancellationToken cancellationToken)
     {
-        int? cap = _answerCap;
-        _answerCap = null;
-        StepAgentReply reply = owner.Audit(new FakeAuditCall(role, ++_messages, tier, message, machine, cap));
+        StepAgentReply reply = owner.Audit(new FakeAuditCall(role, ++_messages, tier, message, machine));
         HasHistory = true;
         return Task.FromResult(reply);
     }
@@ -140,8 +121,6 @@ internal sealed class FakeStepSession(FakeStepAgent owner, int index) : IStepSes
     public void OfferDispute(bool offered) => DisputeOffers.Add(offered);
 
     public int Index => index;
-
-    public string? Role { get; set; }
 
     public List<FakeStepCall> Messages { get; } = [];
 

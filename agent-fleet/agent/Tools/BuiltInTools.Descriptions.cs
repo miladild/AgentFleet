@@ -52,7 +52,7 @@ internal static partial class BuiltInTools
                 "Do not call it because tests fail or the work is hard; a failing test or a compiler error is your work to fix. At most once per turn.",
             ["dispute_test"] = "For a model carrying out a plan step whose approved check fails on a frozen test: says that a test an earlier step fixed is wrong. " +
                 "tests names the test or tests you believe are wrong, as the check printed them; reason is the specific assertion or value that is wrong and what the task says instead. " +
-                "The fleet asks another model to rule on it, and the test is corrected only if that model agrees; until then keep to the test as it stands. Do not call it for a failure in code you wrote, a compiler error, or a test you added yourself.",
+                "The dispute is written to the run log, and a step that cannot pass names the disputed test for the person who reads it; the test is not changed, so keep to it as it stands. Do not call it for a failure in code you wrote, a compiler error, or a test you added yourself.",
             ["propose_check"] = "For the auditor of a step's check only: proposes the command that replaces a broken check. check is one line that finishes by itself; why is one sentence. " +
                 "The fleet tests the proposal against its own rules and may refuse it.",
             ["search_context"] = "Searches this conversation's durable record (messages, tool calls and results, decisions, checks) for a word or phrase and returns matching entries with their event ids. Use it to recover something said or done earlier instead of guessing.",

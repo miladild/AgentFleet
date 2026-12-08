@@ -11,11 +11,9 @@ internal sealed partial class StepRunner
 
     // Short names for the collaborators this class uses, each read once from the collaborators record.
     private IStepAgent Agent => _collaborators.Core.Agent;
-    private HarnessOptions Harness => _collaborators.Core.Options.Harness;
     private FleetHealthMonitor? Health => _collaborators.Core.Services.Health;
     private PlanRunnerClock Clock => _collaborators.Core.Clock;
     private ILogger Logger => _collaborators.Core.Logger;
-    private PlanRunnerOptions Options => _collaborators.Core.Options;
     private RunLimits Limits => _collaborators.Core.Limits;
     private IndependentReviewers Reviewers => _collaborators.Attempts.Reviewers;
     private PlanRunnerServices Services => _collaborators.Core.Services;

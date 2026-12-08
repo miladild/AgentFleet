@@ -1,9 +1,9 @@
 namespace AgentFleet;
 
 /// <summary>
-/// The project folder that relative paths of the hub file tools resolve against while a plan session that only reads (a ruler, a
+/// The project folder that relative paths of the hub file tools resolve against while a plan session that only reads (a
 /// reviewer, a check auditor) runs on the hub. The prompt names files relative to the project, so the tools must resolve them
-/// there, not in the backend's own folder, or a ruler in a live run would read the fleet's own files instead of the plan's.
+/// there, not in the backend's own folder, or a reviewer in a live run would read the fleet's own files instead of the plan's.
 /// </summary>
 internal static class HubProjectFolderScope
 {

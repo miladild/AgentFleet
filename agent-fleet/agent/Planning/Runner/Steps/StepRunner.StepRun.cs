@@ -10,7 +10,7 @@ internal sealed partial class StepRunner
 {
     /// <summary>
     /// The loop of one step. The values it carries from round to round are fields: the plan and the step (both change during the
-    /// loop), the last failure, the ladder and the routing, the test rulings, the conversation and the rest of the step's state.
+    /// loop), the last failure, the ladder and the routing, the conversation and the rest of the step's state.
     /// A round is one method (RunRoundAsync) that calls one method per phase, in the order the phases happen.
     /// </summary>
     private sealed partial class StepRun
@@ -42,7 +42,6 @@ internal sealed partial class StepRunner
         private StepStartingState StartingState => _collaborators.Records.StartingState;
         private FleetPlanStore Store => _collaborators.Core.Store;
         private StuckStepLog StuckLog => _collaborators.Attempts.StuckLog;
-        private TestRulingCoordinator TestRulings => _collaborators.Verification.TestRulings;
         private PlanTools Tools => _collaborators.Core.Tools;
         private UnverifiedPass Unverified => _collaborators.Verification.Unverified;
         private readonly CancellationToken _cancellationToken;
@@ -51,7 +50,6 @@ internal sealed partial class StepRunner
         private readonly StepConversation _chat;
         private readonly StepRouting _routing;
         private readonly StepLadder _ladder;
-        private readonly StepRulings _rulings;
         private readonly string? _hub;
         private readonly bool _hubAllowed;
 
@@ -60,7 +58,6 @@ internal sealed partial class StepRunner
         private string? _lastFailure;
         private int? _bestFailing;
         private TimeSpan _worked;
-        private bool _verifyOnly;
         private RoundOutcome? _lastRound;
         private string? _lastCheckOutput;
         private string? _lastUnverified;
@@ -73,16 +70,13 @@ internal sealed partial class StepRunner
         // How often each known failure hint was already given to this step (see KnownFailureHints).
         private readonly Dictionary<string, int> _hintsGiven = [];
 
-        /// <summary>Why the whole-file rewrite stage was ended early by one of its rules, or null when it was not; said again in the park text.</summary>
-        private string? _rewriteEndReason;
-
         /// <summary>The values a round captures before it asks the model. The tier and the number are read before the ladder or the step can change.</summary>
-        private sealed record RoundStart(int Attempt, string Tier, int Round, bool Rewrite, DateTimeOffset StartedAt);
+        private sealed record RoundStart(int Attempt, string Tier, int Round, DateTimeOffset StartedAt);
 
-        /// <summary>The conversation a round is sent: whether it asks for whole files, and the message (null when the conversation is told the whole task).</summary>
-        private sealed record RoundMessage(bool Rewrite, string? RepairMessage, string? Brief, bool BriefHasPacket);
+        /// <summary>The message a round is sent (null when the conversation is told the whole task), and the brief of a fresh conversation.</summary>
+        private sealed record RoundMessage(string? RepairMessage, string? Brief, bool BriefHasPacket);
 
-        /// <summary>Reads the state the step starts with: its earlier rounds since its last retry, its rung, the hub and the carried ruling.</summary>
+        /// <summary>Reads the state the step starts with: its earlier rounds since its last retry, its rung and the hub.</summary>
         public StepRun(StepRunner runner, PlanRecord plan, PlanStep step, CancellationToken cancellationToken, StepStart start)
         {
             _runner = runner;
@@ -99,8 +93,6 @@ internal sealed partial class StepRunner
                 earlierEvents.Count(runEvent => runEvent.Kind == RunEventKind.Waiting));
             _ladder = new StepLadder(RepairLadder.PositionFrom(earlierEvents));
             _bestFailing = RepairLadder.BestFailing(earlierEvents);
-            _rulings = new StepRulings(TestRulingCoordinator.CarriedRulingOf(Store, plan.Id, step.Id));
-            if (_rulings.Note is not null && !string.IsNullOrWhiteSpace(_lastFailure)) _lastFailure = _rulings.Lead(_lastFailure);
             _worked = TimeSpan.FromSeconds(earlierEvents
                 .Where(runEvent => runEvent.Kind == RunEventKind.RoundClassified).Sum(runEvent => runEvent.DurationSeconds ?? 0));
             _hub = Services.Fleet?.Nodes.SingleOrDefault(node => node.Fallback)?.Name;
@@ -194,7 +186,7 @@ internal sealed partial class StepRunner
         }
 
         // One round: the conversation and the message, the model call, then either the no-verdict path or the check, the judgement,
-        // a failed check, the charge to the rung, the ruling and the next move. The activity covers the whole round.
+        // a failed check, the charge to the rung and the next move. The activity covers the whole round.
         private async Task<RoundResult> RunRoundAsync(int attempt)
         {
             // The tier and the round number are read here, before the round can move the ladder or change the step.
@@ -202,7 +194,7 @@ internal sealed partial class StepRunner
             int round = _ladder.Round;
             RoundMessage message = ChooseConversation(round);
             _handover = null;
-            var start = new RoundStart(attempt, tier, round, message.Rewrite, Clock.UtcNow());
+            var start = new RoundStart(attempt, tier, round, Clock.UtcNow());
             using Activity? roundActivity = FleetTelemetry.StartPlanRound(new PlanActivityTags(_plan.Id, _step.Id, attempt, round, _ladder.Rung,
                 _routing.WorkspaceOverride ?? _chat.Workspace ?? _step.Machine, _routing.ModelOverride));
             ModelAttemptResult model = await AskModelAsync(start, message, roundActivity);
@@ -231,7 +223,6 @@ internal sealed partial class StepRunner
             }
 
             ChargeRound(start, judged);
-            await RuleOnRoundAsync(start, model, judged);
             await NextMoveAsync(start, model, judged);
             return RoundResult.Continue;
         }

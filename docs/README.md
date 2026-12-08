@@ -34,7 +34,6 @@ In reading order:
 | **Final check** | The last step's whole-project build or test command. It also runs after each step's own check passes, to catch a step that broke something else. |
 | **Round** | The model works on a step once, then the fleet runs the check. |
 | **Repair ladder**, **rung** | What happens when a step's check keeps failing. Each rung gives the step a few more rounds: first on its own machine, then on the hub's model (in Aggressive hub mode), then in a fresh conversation. |
-| **Test ruling** | When a step keeps failing on a test that may itself be wrong, a second model rules: the test is wrong, or the code is. |
 | **Parked** | A step the fleet could not finish. It is set aside with its reason, only the steps that need it wait, and you decide: retry it or skip it. |
 | **Run log** | The record of everything a plan run did, shown under the plan and in its report. |
 

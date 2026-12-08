@@ -58,11 +58,6 @@ internal sealed class AttemptPrompt
             : null);
         string message = conversation.RepairMessage ??
             PlanStepPromptParts.Create(plan, step, input.ParallelGroup, workerWorkspace: input.Worker is not null, workerMachine: input.Machine).Text;
-        if (conversation.Rewrite)
-        {
-            conversation.Session.CapAnswer(FileRewrite.AnswerTokens);
-        }
-
         return message;
     }
 }

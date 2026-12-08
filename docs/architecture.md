@@ -60,11 +60,10 @@ list of known exceptions).
 | `Planning/Prompts/` | The prompts and context packet given to a model for a plan step |
 | `Planning/Runner/` | `PlanRunner`, the runner itself: its queue, its start and stop, and the running of each plan's ready steps. `PlanRunnerParts` builds the parts below; `PlanRunnerCore`, `PlanRunnerOptions`, `PlanRunnerServices` and `PlanRunnerClock` hold its collaborators, settings and clock |
 | `Planning/Runner/Run/` | `PlanRunQueue` (the plan queue), `HubModeLog` (the hub mode of each run), `RunLifecycle` (how a run starts and ends, and the run-log lines that name them, with the harness options), `RunEnds` (what a run leaves behind when the user stops it, when it ends unexpectedly, and once it is over) |
-| `Planning/Runner/Steps/` | `StepRunner` (runs one step from its first attempt to done, parked or blocked: its rounds, its repair ladder, the judging and review of each round, and the rewrite rules; its loop is the nested `StepRun`), `StuckStepGuard` (notes or stops a step that keeps failing the same way) |
+| `Planning/Runner/Steps/` | `StepRunner` (runs one step from its first attempt to done, parked or blocked: its rounds, its repair ladder, the judging and review of each round; its loop is the nested `StepRun`), `StuckStepGuard` (notes or stops a step that keeps failing the same way) |
 | `Planning/Runner/Attempts/` | `ModelAttemptRunner` (runs one model attempt at a step: its machines, its model call and the publish of its changes to the hub; the attempt's state is in its nested `AttemptRun`), `ModelStallWatch` (notices when a model call stops answering), `PlanRunnerToolPolicy` (which tools a call may use) |
 | `Planning/Runner/Verification/` | `StepChecks` (runs a step's check, with its repairs), `CheckHealer` (heals a check that cannot run or finish), `EnvironmentRepairer` (installs what the machine lacks), `FrozenTestKeeper` (the frozen test files), `RoundRecorder` (classifies each round), `FailureExceptions` (sorts the exception that ended a round into the kinds the failure rules read) |
 | `Planning/Runner/Acceptance/` | `StepAcceptance` (accepts a step's work, with its file rules), `IndependentReviewers` (picks the model that reviews a step; the review itself is in `StepRunner.Review.cs`) |
-| `Planning/Runner/Rulings/` | `TestRulingCoordinator` (disputes over failing tests and their rulings), `StepRulings` (what a step keeps about rulings between rounds) |
 | `Planning/Runner/Routing/` | `MachineAssignment` (picks the machine for a step, reroutes it after a failure, and copies its work to a worker, reconnecting if the link drops) |
 | `Planning/Runner/Recovery/` | `InterruptedStepRecovery` (carries on a step that a restart interrupted) |
 | `Planning/Runner/Parallel/` | `ParallelGroupRunner` (decides whether the next parallel group can run side by side, and runs it; its nested `ParallelGroupRun` runs one group's steps, and the judging of the first attempts is in `ParallelGroupRunner.Run.Judge.cs`), `ParallelGroupEnvironment` (the file-overlap and machine-tier checks, which read the project folder and the fleet settings) |
@@ -72,7 +71,7 @@ list of known exceptions).
 | `Planning/Runner/StartingState/` | `StepStartingState` (records and leaves a step's starting state), `StepBaselines` (the saved baselines), `ProjectFingerprint` (a cheap fingerprint of the project) |
 | `Planning/Runner/RunLog/` | `PlanRunContexts` (the durable context of each run), `RunEvents` (builders of the run-log events that the store appends), `StepRoundLog` (round events in the store), `ChangedFilesLog` (git's list of changed files), `StuckStepLog` (writes the stuck-step guard's notes and stops), `ToolCallLogKinds` (the run-log kinds of a round's tool calls), `RunText` (text helpers for run-log details), `LastStepFailures` (the last failure of each step, read back from the run log) |
 | `Planning/Checks/` | Judging a step's check: guards, hints and the check run after each edit |
-| `Planning/Repair/` | Repairing a failing step: the ladder, test rulings and whole-file rewrites |
+| `Planning/Repair/` | Repairing a failing step: the ladder, the repair message and packet, and the reading of a disputed frozen test |
 | `Workspace/` | A step's project copy on a worker machine |
 | `Context/` | The durable record and what is handed to a model from it |
 | `Chat/` | Routing, the chat client wrappers, context fitting and the tool-call harness |
@@ -232,8 +231,7 @@ without server-side conversation state.
   goes back into the same model conversation (`IStepSession`, a round) and the step climbs a repair ladder in `Planning/Repair/RepairLadder.cs` (its rung and round bookkeeping in the `RepairLadder.*.cs` partials):
   more rounds on its machine, then the same conversation on the hub model if the saved plan recovery scope allows it and
   the hub mode is Aggressive (`PlanRunnerServices`), then a
-  fresh conversation with a brief of what was tried (on a small or medium window, with files that fit, rounds that ask for the
-  files whole without tools instead: `FileRewrite.cs`, `StepRunner.Rewrite.cs`; that rung ends early after two rounds in a row that offered only files the step does not list, the first reply that gives a file back unchanged, or two rounds in a row with the same failure, but not for a reply with no file at all). Plan step workers get a short prompt of their own (`StepWorkerInstructions.cs`), not the chat prompt. A round that changed nothing, or repeated the same failures with no file
+  fresh conversation with a brief of what was tried. Plan step workers get a short prompt of their own (`StepWorkerInstructions.cs`), not the chat prompt. A round that changed nothing, or repeated the same failures with no file
   changed, climbs at once; a round that leaves the step worse than its best round is undone from an in-memory checkpoint of
   the changed files (`PlanWorkSnapshots.RestoreToSnapshotAsync`); a step also has a working-time limit and a loop guard stops a model
   turn that repeats one failing call (`ToolLoopGuard`); climbing changes only the model route, never the workspace or the

@@ -111,8 +111,7 @@ internal sealed partial class FleetPlanStore
     public PlanRecord? AddEvent(string id, PlanRunEvent entry)
     {
         string text = entry.Detail ?? string.Empty;
-        int limit = entry.Kind == RunEventKind.FilesChanged ? MaxFilesChangedCharacters
-            : entry.Kind == RunEventKind.TestRuling ? MaxRulingDetailCharacters : MaxEventDetailCharacters;
+        int limit = entry.Kind == RunEventKind.FilesChanged ? MaxFilesChangedCharacters : MaxEventDetailCharacters;
         if (text.Length > limit)
         {
             text = text[..limit].TrimEnd() + "...";

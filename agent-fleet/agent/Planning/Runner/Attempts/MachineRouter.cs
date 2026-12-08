@@ -160,11 +160,7 @@ internal sealed class MachineRouter
     private static string AttemptStartDetail(MachineRouteInput input, string? retryRoute)
     {
         RoundContext conversation = input.Conversation;
-        return conversation.VerifyOnly
-            ? $"Round {conversation.Round}: the corrected test passes the check, so the step is checked again without asking its model."
-            : conversation.Rewrite
-            ? $"Round {conversation.Round}: the step's files are asked for whole, with what the check printed."
-            : input.Continuing
+        return input.Continuing
             ? $"Round {conversation.Round}: the output of the failed check goes back into the same conversation."
             : retryRoute ?? (string.IsNullOrWhiteSpace(input.LastFailure)
                 ? string.Empty

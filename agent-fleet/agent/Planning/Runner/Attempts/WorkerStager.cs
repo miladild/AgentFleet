@@ -88,7 +88,7 @@ internal sealed class WorkerStager
             await _environment.PrepareWorkerDependenciesAsync(plan,
                 StepEventScope.For(new StepAttempt(plan, step, attempt, tier), input.ModelMachine, machine, input.Conversation.Rung, input.Conversation.Round),
                 Worker, cancellationToken);
-            EditCheck = input.Conversation.Rewrite ? null : _editChecks.Create(plan, step, Worker);
+            EditCheck = _editChecks.Create(plan, step, Worker);
         }
     }
 

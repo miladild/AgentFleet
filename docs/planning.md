@@ -219,18 +219,8 @@ Climbing and rolling back:
 
 #### Details
 
-- **Whole-file rewrite on rung 3.** When the answering machine's window is 32768 tokens or less and the step's files fit in
-  it, rung 3 asks for the files whole instead, without tools. Each round sends the step's text, its files, the project
-  files they import (to read only), what the check printed and what the earlier rounds led to, and writes the files of the
-  reply that the step lists. It may take up to six rounds (`FLEET_HARNESS_REWRITE_ROUNDS`), and an answer that held no whole
-  file at all does not end it. It ends early after two rounds in a row whose files were all ones the step does not list,
-  after the first reply that gives a file back exactly as the step already holds it, and after two rounds in a row that left
-  the check failing with the same failure. The run log then says why in a `rewrite-ended-early` event, and the park text
-  repeats it. The request starts the answer for the model (`FILE: `), so it goes on with the files instead of an
-  explanation, and after three rounds that rewrote only one of the step's files without getting closer it is told to look
-  at the others. `FLEET_HARNESS_ENABLE_FILE_REWRITE=false` keeps the fresh conversation.
 - **Known-failure hints.** When the check's output matches a well-known failure, a short hint in plain words is added to
-  the repair message and to the rewrite request. The hints cover: a test that connects to `0.0.0.0` (address not
+  the repair message. The hints cover: a test that connects to `0.0.0.0` (address not
   available), a port that is already in use, a request sent before the server listens, a wrong import path or module not
   found, mixed ES module and CommonJS styles, a test that never finishes, and a test written in a style the project's runner
   does not have (`expect`, `jest` or `vi` in a `node:test` project, or `describe` and `it` used without an import). The last
@@ -650,47 +640,15 @@ carrying out an ordinary step can say so with the `dispute_test` tool, naming th
 that is wrong and what the task says instead. The tool is offered only on ordinary steps while frozen tests exist. A refused
 file write says to call `dispute_test` rather than to say so in the reply.
 
-When the check then fails and every failing name is a test in a frozen file, a second model that did not write either side
-rules on it. The ruling is read-only and has a time limit. A build or compiler error is never disputed, and neither is a
-failure in a test the step added itself. A failing line names a frozen test only when the test's name ends it (a parameter
-list or a duration after the name is allowed), so a longer name that starts with a frozen name is not that test. The ruler
-answers one of two ways:
+Fleet does not change a frozen test on a model's word. The dispute is written to the run log as a `test-disputed` event
+with the tests it names and its reason, the test stays as it is, and the repair ladder goes on as usual.
 
-- `TEST-WRONG`, with the complete corrected file or files. A correction is written to the hub copy only when the guard
-  accepts it (see the rules below). The new hash replaces the old one in the plan, and the step continues against the
-  corrected tests. Its repair rung gets its rounds back once. A correction that is the same as the old file is refused, and
-  so is one written over a frozen file that changed while the ruler was working.
-- `CODE-WRONG`, with a paragraph saying what the code must do to satisfy the test. If the paragraph names tests, at least
-  one of them must appear in the check's output; otherwise it is not passed on, because it would send the model after a test
-  that did not fail. The paragraph goes into the next round's feedback, and into the feedback of every later round (also
-  after the runner's own retry of the step) for as long as the check fails with the error line it failed with when the ruling
-  was made. When the check fails with a different error line, the paragraph describes something that is no longer there, so
-  it is dropped and a `test-ruling` event of class `Dropped` says so. The test stands, and the step gets no second ruling
-  while the paragraph is still being given.
-
-The guard accepts a correction only when each corrected file:
-
-- is a frozen file that holds a failing test;
-- is not empty and not more than twice its old size plus 4000 characters;
-- keeps every test name the old file had, except the names the failure names;
-- does not remove more lines than the larger of 10 and 30 percent of the old file's lines (a changed line counts as one
-  removed line).
-
-A file over 4000 lines is too large to compare and is refused.
-
-A ruler that cannot be reached, a ruling that times out, a reply with no clear verdict, and a correction the guard refuses
-all change nothing, and the repair ladder goes on as usual. A step may ask the ruler at most twice without a usable answer (a
-reply with no clear verdict, or a correction the guard refuses). Each such call is logged, and a third dispute on the step is
-not ruled on (reason `too-many-asks`). An unreachable ruler does not count.
-
-Every ruling is recorded in the run log as a `test-ruling` event with its verdict, the ruler's machine and, for a
-correction, the old and new SHA-256 hash of each file. The event also holds the changed lines of each corrected file: each
-removed line prefixed `- ` and each added line prefixed `+ `, cut at 3000 characters after the hashes. A ruling is a model's
-judgement, so a corrected test is worth a look by a person, and the event shows what changed.
-
-If the step still fails after a dispute about frozen tests that was not corrected, it is parked with cause `test-suspect` and
-the note "The model says the fixed test <names> is wrong, and the fixed tests still fail: look at the test." That cause is
-retried automatically, as `check-kept-failing` is. Every other park cause is unchanged.
+If the step still fails after a dispute, and every failing name is a test in a frozen file, it is parked with cause
+`test-suspect` and the note "The model says the fixed test <names> is wrong, and the fixed tests still fail: look at the
+test." A build or compiler error never makes a test suspect, and neither does a failure in a test the step added itself. A
+failing line names a frozen test only when the test's name ends it (a parameter list or a duration after the name is
+allowed), so a longer name that starts with a frozen name is not that test. That cause is retried automatically, as
+`check-kept-failing` is. Every other park cause is unchanged.
 
 ### Requirements and coverage
 

@@ -17,12 +17,11 @@ internal sealed record StepAttempts(
     IndependentReviewers Reviewers,
     StuckStepLog StuckLog);
 
-/// <summary>The step's verification: the approved check, the unverified-pass rule, the frozen tests, the test rulings and the acceptance rules.</summary>
+/// <summary>The step's verification: the approved check, the unverified-pass rule, the frozen tests and the acceptance rules.</summary>
 internal sealed record StepVerification(
     StepChecks Checks,
     UnverifiedPass Unverified,
     FrozenTestKeeper FrozenTests,
-    TestRulingCoordinator TestRulings,
     StepAcceptance Acceptance);
 
 /// <summary>What one step's loop uses: the plan runner's core collaborators, and the step's records, attempts and verification.</summary>

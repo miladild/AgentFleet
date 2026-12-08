@@ -35,7 +35,7 @@ internal static class PlanToolRegistration
         ["dispute_test"] = AIFunctionFactory.Create(
             ([Description("The frozen test or tests the model believes are wrong, as the check printed them")] string tests,
                 [Description("The specific assertion or value that is wrong, and what the task says instead")] string reason) =>
-                "Noted. The fleet asks another model to rule on the test after your turn; carry on with the step.",
+                "Noted. The dispute is written to the run log for the person who reads it; the test stays as it is, so carry on with the step.",
             name: "dispute_test",
             description: toolDescriptions["dispute_test"]),
 

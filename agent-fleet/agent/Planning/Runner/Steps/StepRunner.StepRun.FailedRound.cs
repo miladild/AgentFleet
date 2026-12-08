@@ -1,8 +1,7 @@
 namespace AgentFleet;
 
 /// <summary>
-/// The rest of a round that gave a verdict: a failed check, the charge to the rung, the ruling on a test, and the
-/// next move.
+/// The rest of a round that gave a verdict: a failed check, the charge to the rung, and the next move.
 /// </summary>
 internal sealed partial class StepRunner
 {
@@ -11,7 +10,7 @@ internal sealed partial class StepRunner
         /// <summary>
         /// A check that failed: the feedback the next round gets, an environment problem (a replacement machine, or a park), the
         /// check-failed event, and the best state kept or the round undone. Returns how the round ends when it ends here (the step
-        /// stops, or goes on without charging the round), and null when the round goes on to be charged and ruled on.
+        /// stops, or goes on without charging the round), and null when the round goes on to be charged.
         /// </summary>
         private async Task<RoundResult?> HandleFailedCheckAsync(RoundStart start, ModelAttemptResult model, JudgedRound judged)
         {
@@ -157,24 +156,6 @@ internal sealed partial class StepRunner
             _ladder.RoundsTotal++;
         }
 
-        // An independent model may rule on a test. A corrected test gives the rung its rounds back.
-        private async Task RuleOnRoundAsync(RoundStart start, ModelAttemptResult model, JudgedRound judged)
-        {
-            var round = new LadderRound(new StepAttemptSite(_plan, _step, start.Attempt, start.Tier, model), _ladder.Rung, start.Round);
-            (TestRulingOutcome ruling, _plan) = await TestRulings.ArbitrateRoundAsync(_rulings, round, judged.Change.Files, judged.Result, _cancellationToken);
-
-            if (ruling.TestCorrected)
-            {
-                // A checkpoint taken before the correction holds the old test, and undoing a later round would put it back.
-                _ladder.RoundsInRung = 0;
-                _best = null;
-            }
-
-            // A correction that passes the check is verified by the next round without asking the step's model anything.
-            _verifyOnly = ruling.PassesNow;
-            if (_rulings.Note is not null) _lastFailure = _rulings.Lead(_lastFailure);
-        }
-
         /// <summary>
         /// The next move after a charged round: the note of a stuck streak, a climb when the rung's rounds are used up, the end of the
         /// conversation, and a new session after a stalled call.
@@ -191,22 +172,9 @@ internal sealed partial class StepRunner
             // over: the rescue starts at once (a worker-only plan keeps its worker, as before).
             bool hubRung = _runner.HubRungAvailable(_step, _hub, _hubAllowed, model.ModelNode);
             bool tooSlow = model.TimedOut && hubRung && _ladder.Rung == RepairLadder.RequestedTierRung;
-            // A rewrite that changed nothing (an answer that held no whole file) does not end the stage: the next one is asked afresh.
-            RepairDecision decision = RepairLadder.Decide(_ladder.Rung, _ladder.RoundsInRung, _runner.RoundsAllowed(start.Rewrite),
-                new RoundNoChange(!start.Rewrite && (judged.Outcome.NoChange || tooSlow),
+            RepairDecision decision = RepairLadder.Decide(_ladder.Rung, _ladder.RoundsInRung, Limits.RoundsPerRung,
+                new RoundNoChange(judged.Outcome.NoChange || tooSlow,
                     tooSlow && !judged.Outcome.NoChange ? "the worker ran out of time on this round" : NoChangeReason(judged.Outcome)), hubRung);
-            // A rewrite rung that only offers files the step may not write, keeps giving a file back as it is, or leaves the same failure
-            // round after round cannot get better by being asked again: its rounds are not spent, and the reason is logged and kept for the park.
-            _rewriteEndReason = null;
-            if (start.Rewrite && decision.Move == RepairMove.NextRound &&
-                RewriteFileRules.EarlyEndReason(Store.StepEventsSinceRetry(_plan.Id, _step.Id)) is { } endReason)
-            {
-                decision = new RepairDecision(RepairMove.GiveUp, _ladder.Rung, endReason);
-                _rewriteEndReason = endReason;
-                Store.AddEvent(_plan.Id,
-                    RunEvents.ForStep(_step.Id, start.Attempt, start.Tier, RunEventKind.RewriteEndedEarly, $"The whole-file rewrite stage ended early: {endReason}.")
-                        with { Rung = _ladder.Rung, Round = start.Round });
-            }
 
             if (decision.Move != RepairMove.NextRound)
             {

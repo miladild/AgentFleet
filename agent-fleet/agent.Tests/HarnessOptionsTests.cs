@@ -8,7 +8,7 @@ public sealed class HarnessOptionsTests
         HarnessOptions options = HarnessOptions.FromSettings(_ => null);
 
         Assert.True(options.EnableFileGuard && options.EnableContextPacket && options.EnableRevertNotes &&
-                    options.EnableBudgetFilter && options.EnableArbiter);
+                    options.EnableBudgetFilter);
         Assert.Equal((10, 4, 6, 24000),
             (options.MaxCallsRepair, options.NudgeAfterReads, options.EndAfterReads, options.MaxPacketTokens));
         Assert.Equal(2, options.UntouchedSendBacks);
@@ -29,7 +29,7 @@ public sealed class HarnessOptionsTests
         HarnessOptions options = HarnessOptions.FromSettings(name => settings.GetValueOrDefault(name));
 
         Assert.False(options.EnableFileGuard);
-        Assert.True(options.EnableArbiter);
+        Assert.True(options.EnableContextPacket);
         Assert.Equal(12, options.MaxCallsRepair);
         Assert.Equal(4, options.NudgeAfterReads);
         Assert.Equal(6, options.EndAfterReads);
@@ -44,7 +44,11 @@ public sealed class HarnessOptionsTests
             ["FLEET_HARNESS_REVIEW_GATE_BLOCKS"] = "true",
             ["FLEET_HARNESS_MAX_CALLS_INITIAL"] = "3",
             ["FLEET_HARNESS_OLLAMA_NUM_CTX"] = "4096",
-            ["FLEET_HARNESS_STRUCTURED_CALL_TEMPERATURE"] = "0.2"
+            ["FLEET_HARNESS_STRUCTURED_CALL_TEMPERATURE"] = "0.2",
+            ["FLEET_HARNESS_ENABLE_ARBITER"] = "false",
+            ["FLEET_HARNESS_ARBITER_AFTER_ROUNDS"] = "5",
+            ["FLEET_HARNESS_ENABLE_FILE_REWRITE"] = "false",
+            ["FLEET_HARNESS_REWRITE_ROUNDS"] = "3"
         };
 
         Assert.Equal(new HarnessOptions(), HarnessOptions.FromSettings(name => settings.GetValueOrDefault(name)));
@@ -56,9 +60,11 @@ public sealed class HarnessOptionsTests
         string line = new HarnessOptions(EnableFileGuard: false, MaxCallsRepair: 12).Describe();
 
         Assert.Contains("EnableFileGuard=off", line, StringComparison.Ordinal);
-        Assert.Contains("EnableArbiter=on", line, StringComparison.Ordinal);
+        Assert.Contains("EnableBudgetFilter=on", line, StringComparison.Ordinal);
         Assert.Contains("MaxCallsRepair=12", line, StringComparison.Ordinal);
         Assert.Contains("MaxPacketTokens=24000", line, StringComparison.Ordinal);
         Assert.DoesNotContain("ReviewGateBlocks", line, StringComparison.Ordinal);
+        Assert.DoesNotContain("Arbiter", line, StringComparison.Ordinal);
+        Assert.DoesNotContain("Rewrite", line, StringComparison.Ordinal);
     }
 }

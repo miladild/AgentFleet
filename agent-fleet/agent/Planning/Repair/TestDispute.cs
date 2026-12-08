@@ -6,44 +6,39 @@ namespace AgentFleet;
 /// <summary>What a step's model said with dispute_test: the frozen tests it believes are wrong, and the specific reason.</summary>
 internal sealed record TestDisputeCall(string Tests, string Reason);
 
-/// <summary>Whether an independent ruling on a disputed frozen test is due, and the short reason either way (logged).</summary>
-internal sealed record TestRulingDue(bool Due, string Reason);
+/// <summary>Whether a step's failure points at the frozen test its model disputed, and the short reason either way.</summary>
+internal sealed record DisputeReading(bool Suspect, string Reason);
 
 /// <summary>
-/// A model that carries out a step may say that a frozen test an earlier step fixed is wrong (dispute_test). Such a dispute
-/// is ruled on by a model that did not write either side, but only when the failure is one the frozen tests show and nothing
-/// else: a build error is the code's fault, and a failure in a test the step added is not disputed at all.
+/// A model that carries out a step may say that a frozen test an earlier step fixed is wrong (dispute_test). The dispute is
+/// written to the run log, and a step that ends without a passing check names the disputed test in its park text, but only when
+/// the failure is one the frozen tests show and nothing else: a build error is the code's fault, and a failure in a test the step
+/// added is not a frozen test at all.
 /// </summary>
 internal static partial class TestDispute
 {
     /// <summary>The name of the tool a model calls to dispute a frozen test.</summary>
     public const string Tool = PlanRunnerToolPolicy.DisputeToolName;
 
-    /// <summary>How many ruler calls ending in no usable answer or a refused correction a step may make before disputes stop.</summary>
-    public const int MaxUnresolvedAsks = 2;
-
     /// <summary>
-    /// A ruling is due only when every condition holds: the setting is on, the step is an ordinary one, the plan has frozen
-    /// files, the model disputed a test in this attempt, no ruling was made for the step yet, every failing item names a test
-    /// in a frozen file, and none of the failing items is a compiler or build error.
+    /// The frozen test is suspect only when every condition holds: the setting is on, the step is an ordinary one, the plan has
+    /// frozen files, the model disputed a test, every failing item names a test in a frozen file, and none of the failing items
+    /// is a compiler or build error.
     /// </summary>
-    public static TestRulingDue Evaluate(TestDisputeState state, string? checkOutput, IReadOnlyList<TestFileText> frozenFiles)
+    public static DisputeReading Evaluate(TestDisputeState state, string? checkOutput, IReadOnlyList<TestFileText> frozenFiles)
     {
-        if (!state.TestFirstOn) return new TestRulingDue(false, "off");
-        if (!state.OrdinaryStep) return new TestRulingDue(false, "not-ordinary");
-        if (!state.HasFrozenFiles) return new TestRulingDue(false, "no-frozen-files");
-        if (!state.Disputed) return new TestRulingDue(false, "no-dispute");
-        if (state.Rulings.RulingsMade > 0) return new TestRulingDue(false, "already-ruled");
-        // A ruler that gives no usable answer, or a correction the guard refuses, costs a call each time: two are enough.
-        if (state.Rulings.UnresolvedAsks >= MaxUnresolvedAsks) return new TestRulingDue(false, "too-many-asks");
+        if (!state.TestFirstOn) return new DisputeReading(false, "off");
+        if (!state.OrdinaryStep) return new DisputeReading(false, "not-ordinary");
+        if (!state.HasFrozenFiles) return new DisputeReading(false, "no-frozen-files");
+        if (!state.Disputed) return new DisputeReading(false, "no-dispute");
 
         IReadOnlyList<string> items = FailingItems(checkOutput);
-        if (items.Count == 0) return new TestRulingDue(false, "no-failing-items");
-        if (items.Any(PlanFailure.IsBuildErrorCode)) return new TestRulingDue(false, "build-error");
+        if (items.Count == 0) return new DisputeReading(false, "no-failing-items");
+        if (items.Any(PlanFailure.IsBuildErrorCode)) return new DisputeReading(false, "build-error");
 
         var names = frozenFiles.SelectMany(TestNamesOf).ToArray();
-        if (items.Any(item => !names.Any(name => Matches(item, name)))) return new TestRulingDue(false, "not-a-frozen-test");
-        return new TestRulingDue(true, "due");
+        if (items.Any(item => !names.Any(name => Matches(item, name)))) return new DisputeReading(false, "not-a-frozen-test");
+        return new DisputeReading(true, "suspect");
     }
 
     /// <summary>The dispute the model made in this reply, or null when it made none.</summary>
@@ -154,10 +149,6 @@ internal static partial class TestDispute
 
     /// <summary>The names of the tests a test file holds, as the requirement reader finds them; none when it cannot tell.</summary>
     internal static IReadOnlyList<string> TestNamesOf(TestFileText file) => RequirementCoverage.TestNames(file.Path, file.Text) ?? [];
-
-    /// <summary>The frozen files that hold a test one of the failing items names.</summary>
-    internal static IReadOnlyList<TestFileText> Holding(IReadOnlyList<TestFileText> files, IReadOnlyList<string> items) =>
-        [.. files.Where(file => TestNamesOf(file).Any(name => items.Any(item => Matches(item, name))))];
 
     // A failing item may end with a parameter list ("(value: 0)") or a duration ("[1 ms]"), or with the runner's message after " - ".
     private static string Identifier(string item)

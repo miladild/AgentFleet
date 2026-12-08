@@ -33,7 +33,7 @@ public sealed class FolderDependencyTests
         ("Runner/Acceptance", "Runner/Run"), ("Runner/Acceptance", "Runner/Verification"), ("Runner/Attempts", "Runner/Run"),
         ("Runner/Attempts", "Runner/Steps"), ("Runner/Parallel", "Runner/Run"), ("Runner/Parking", "Runner/Run"),
         ("Runner/Parking", "Runner/Steps"), ("Runner/Recovery", "Runner/Run"), ("Runner/Routing", "Runner/Verification"),
-        ("Runner/Rulings", "Runner/Run"), ("Runner/StartingState", "Runner/Run"), ("Runner/Steps", "Runner/Run"),
+        ("Runner/StartingState", "Runner/Run"), ("Runner/Steps", "Runner/Run"),
         ("Runner/Verification", "Runner/Run"), ("Runner/RunLog", "Runner/StartingState"), ("Runner/RunLog", "Runner/Steps"),
         ("Runner/RunLog", "Runner/Verification"), ("Runner/Verification", "Runner/Steps"), ("Runner/Steps", "Runner(root)"),
         ("Checks", "PlanTools"), ("Storage", "PlanTools"), ("Checks", "Runner/Attempts"), ("Repair", "Runner/Attempts"),

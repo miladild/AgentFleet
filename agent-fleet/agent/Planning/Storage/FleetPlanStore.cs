@@ -263,12 +263,6 @@ internal sealed partial class FleetPlanStore : IWorkerRunStore, IFrozenTestRunSt
 
     /// <summary>The longest detail text stored on an ordinary run event; longer text is cut.</summary>
     public const int MaxEventDetailCharacters = 1200;
-
-    /// <summary>
-    /// A ruling keeps more than other events: the start of a ruler's reply that gave no verdict, and a code-wrong paragraph that
-    /// a retried attempt is given again, have to be readable later.
-    /// </summary>
-    public const int MaxRulingDetailCharacters = 6000;
     /// <summary>The longest detail text stored on a files-changed run event.</summary>
     public const int MaxFilesChangedCharacters = 4000;
     /// <summary>The most changed file names kept on one run event.</summary>

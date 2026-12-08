@@ -44,7 +44,6 @@ internal sealed record PlanRunnerParts(
         var acceptance = new StepAcceptance(core, baselines, new StepRoundLog(store));
         var startingState = new StepStartingState(core, baselines, acceptance.LeftoversDetail);
         var reviewers = new IndependentReviewers(services);
-        var testRulings = new TestRulingCoordinator(core, baselines, reviewers);
         var frozenTests = new FrozenTestKeeper(store, tools.Commands, logger, options);
         var rounds = new RoundRecorder(store, services.Fleet);
         var unverified = new UnverifiedPass(store);
@@ -59,7 +58,7 @@ internal sealed record PlanRunnerParts(
             new ModelAttemptRunner.AttemptWorkspace(startingState, machines, frozenTests, environment),
             new ModelAttemptRunner.AttemptChecks(acceptance, recovery));
         var stepRunner = new StepRunner(new StepRunCollaborators(core, new StepRecords(contexts, parking, startingState, baselines, rounds),
-            new StepAttempts(modelAttempts, machines, reviewers, stuckLog), new StepVerification(checks, unverified, frozenTests, testRulings, acceptance)));
+            new StepAttempts(modelAttempts, machines, reviewers, stuckLog), new StepVerification(checks, unverified, frozenTests, acceptance)));
         var parallel = new ParallelGroupRunner(core, new ParallelGroupRunner.ParallelGroupStepRunners(stepRunner, modelAttempts),
             new ParallelGroupRunner.ParallelGroupSupport(startingState, machines, rounds, parking, contexts, baselines),
             healer, changedFiles);

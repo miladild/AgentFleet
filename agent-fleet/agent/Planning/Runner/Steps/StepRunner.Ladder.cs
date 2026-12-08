@@ -27,7 +27,7 @@ internal sealed partial class StepRunner
         /// </summary>
         private async Task<bool> ClimbSpentRungOnRestartAsync()
         {
-            int restartRounds = _runner.RoundsAllowed(_runner.Rewrites(_plan, _step, _ladder.Rung, _routing.ModelOverride ?? _routing.WorkspaceOverride ?? _step.Machine));
+            int restartRounds = Limits.RoundsPerRung;
             if (_ladder.RoundsInRung < restartRounds) return false;
 
             RepairDecision spent = RepairLadder.Decide(_ladder.Rung, _ladder.RoundsInRung, restartRounds, new RoundNoChange(false, string.Empty), hubRungAvailable: false);

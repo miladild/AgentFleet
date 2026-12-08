@@ -1,7 +1,7 @@
 namespace AgentFleet.Tests;
 
 // Which tools a plan runner request is offered. With the setting off the list is the one a step had before dispute_test
-// existed; dispute_test goes only to an ordinary step while frozen tests are in play; the ruler and the reviewer read and answer.
+// existed; dispute_test goes only to an ordinary step while frozen tests are in play; the reviewer reads and answers.
 public sealed class DisputeToolPolicyTests
 {
     // Every tool name the fleet registers for a model (Program.cs).
@@ -47,17 +47,8 @@ public sealed class DisputeToolPolicyTests
     }
 
     [Fact]
-    public void A_ruler_with_no_tool_to_read_with_is_offered_nothing_and_refused_everything()
+    public void The_reviewer_is_offered_only_the_read_only_tools()
     {
-        Assert.Empty(Offered(fromRunner: true, role: PlanRunnerToolPolicy.TestRulingPromptOnlyRole, disputeOffered: true));
-        Assert.NotNull(PlanRunnerToolPolicy.Refusal("read_file", null, PlanRunnerToolPolicy.TestRulingPromptOnlyRole));
-        Assert.NotNull(PlanRunnerToolPolicy.Refusal("write_file", null, PlanRunnerToolPolicy.TestRulingPromptOnlyRole));
-    }
-
-    [Fact]
-    public void The_ruler_and_the_reviewer_are_offered_only_the_read_only_tools()
-    {
-        Assert.Equal(Sorted(ReadOnlyTools), Offered(fromRunner: true, role: PlanRunnerToolPolicy.TestRulingRole, disputeOffered: true));
         Assert.Equal(Sorted(ReadOnlyTools), Offered(fromRunner: true, role: PlanRunnerToolPolicy.StepReviewRole, disputeOffered: true));
     }
 
@@ -74,13 +65,13 @@ public sealed class DisputeToolPolicyTests
     }
 
     [Fact]
-    public void The_ruler_is_refused_dispute_test_and_every_tool_but_the_read_tools()
+    public void The_reviewer_is_refused_dispute_test_and_every_tool_but_the_read_tools()
     {
         Assert.Null(PlanRunnerToolPolicy.Refusal(TestDispute.Tool, null, null));
-        Assert.NotNull(PlanRunnerToolPolicy.Refusal(TestDispute.Tool, null, PlanRunnerToolPolicy.TestRulingRole));
-        Assert.NotNull(PlanRunnerToolPolicy.Refusal("report_blocker", null, PlanRunnerToolPolicy.TestRulingRole));
-        Assert.NotNull(PlanRunnerToolPolicy.Refusal("write_file", null, PlanRunnerToolPolicy.TestRulingRole));
-        Assert.Null(PlanRunnerToolPolicy.Refusal("read_file", null, PlanRunnerToolPolicy.TestRulingRole));
+        Assert.NotNull(PlanRunnerToolPolicy.Refusal(TestDispute.Tool, null, PlanRunnerToolPolicy.StepReviewRole));
+        Assert.NotNull(PlanRunnerToolPolicy.Refusal("report_blocker", null, PlanRunnerToolPolicy.StepReviewRole));
+        Assert.NotNull(PlanRunnerToolPolicy.Refusal("write_file", null, PlanRunnerToolPolicy.StepReviewRole));
+        Assert.Null(PlanRunnerToolPolicy.Refusal("read_file", null, PlanRunnerToolPolicy.StepReviewRole));
     }
 
     [Fact]

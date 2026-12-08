@@ -129,7 +129,7 @@ public sealed class KnownFailureHintsTests
     }
 
     [Fact]
-    public void The_repair_message_and_the_rewrite_request_for_a_failed_round_contain_the_hint()
+    public void The_repair_message_for_a_failed_round_contains_the_hint()
     {
         var step = new PlanStep(1, "fix it", "detail", ["src/server.test.js"], "node --test", "standard", StepStatus.Running, null, 1, null, null);
         var plan = new PlanRecord("0123456789abcdef0123456789abcdef", "t", "Serve it", PlanStatus.Running, null, [], [], [], null, null,
@@ -138,11 +138,8 @@ public sealed class KnownFailureHintsTests
 
         string message = RepairMessages.Build(plan, step, new RepairSubject(AddressNotAvailable, 2, KnownHints: hints),
             new RoundComparison([], [], SameOutput: false, ChangedFiles: null));
-        string rewrite = FileRewrite.Prompt(step, new RewriteFileSet([new RewriteFile("src/server.test.js", "x")], []), AddressNotAvailable, [],
-            knownHints: hints);
 
         Assert.Contains(hints[0], message);
-        Assert.Contains(hints[0], rewrite);
         Assert.DoesNotContain("0.0.0.0 (or ::)", RepairMessages.Build(plan, step, new RepairSubject(AddressNotAvailable, 2),
             new RoundComparison([], [], SameOutput: false, ChangedFiles: null)));
     }

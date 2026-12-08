@@ -11,8 +11,7 @@ internal sealed partial class ModelAttemptRunner
         // Sends the step's message to the model, then finishes the edit check and records the reply (the scopes stay open for both).
         private async Task CallModelAsync()
         {
-            // A rewrite is sent on its own: no record of the plan is put into it.
-            using IDisposable? scope = _services.Journal is not null && _contextId is not null && !_conversation.Rewrite
+            using IDisposable? scope = _services.Journal is not null && _contextId is not null
                 ? _services.Journal.Push(new FleetRequestIdentity(_contextId, _runId, "plan-runner", FleetPlanContext.StepTaskId(_plan.Id, _step.Id)))
                 : null;
             // dispute_test is offered to an ordinary step while frozen tests are in play, and a dispute from any other reply is not read.
@@ -31,10 +30,6 @@ internal sealed partial class ModelAttemptRunner
                 Task<StepAgentReply> call = StartModelCall(message);
                 reply = await _stall.WaitAsync(call, _attemptCancellation, _cancellationToken);
                 reply = await ReaskWrittenOutCallAsync(reply);
-                if (_conversation.Rewrite && !_conversation.VerifyOnly)
-                {
-                    reply = await _rewriter.WriteAsync(reply, _plan, _step, RoundScope(_modelMachine, _machine), _machine, _attemptCancellation.Token);
-                }
             }
             string? editCheckNote = await FinishEditCheckAsync();
             _stage.EditCheck = null;
@@ -49,7 +44,7 @@ internal sealed partial class ModelAttemptRunner
         // same round, and the first reply is dropped. A second such reply is used as it is, as any reply without a call is.
         private async Task<StepAgentReply> ReaskWrittenOutCallAsync(StepAgentReply reply)
         {
-            if (_conversation.Rewrite || _conversation.VerifyOnly || reply.ToolCalls != 0 || !WrittenOutCall.Looks(reply.Text))
+            if (reply.ToolCalls != 0 || !WrittenOutCall.Looks(reply.Text))
             {
                 return reply;
             }
@@ -61,14 +56,8 @@ internal sealed partial class ModelAttemptRunner
             return await _stall.WaitAsync(again, _attemptCancellation, _cancellationToken);
         }
 
-        // Starts the model call for a message. A verify-only round makes no model call: its corrected test already passes the check.
+        // Starts the model call for a message.
         private Task<StepAgentReply> StartModelCall(string message) =>
-            _conversation.VerifyOnly
-                ? Task.FromResult(new StepAgentReply("No model round: the corrected test passes the check.", 0, false))
-                : _conversation.Session.SendAsync(
-                    message,
-                    _tier,
-                    _modelMachine,
-                    _attemptCancellation.Token);
+            _conversation.Session.SendAsync(message, _tier, _modelMachine, _attemptCancellation.Token);
     }
 }

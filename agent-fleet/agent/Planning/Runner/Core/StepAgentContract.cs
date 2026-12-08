@@ -45,12 +45,6 @@ internal interface IStepSession
     /// <summary>Where the next message's tool calls are counted, so a timed-out attempt can still say what it did. Doubles ignore it.</summary>
     void TrackActivity(StepToolActivity activity) { }
 
-    /// <summary>
-    /// Caps the answer the next message may run to, in tokens; null leaves the answer to the node. The cap is for that one
-    /// message: it is cleared when the message is sent. Doubles ignore it.
-    /// </summary>
-    void CapAnswer(int? maxOutputTokens) { }
-
     /// <summary>Sends one message in this conversation, on the given tier and machine, and returns the reply.</summary>
     Task<StepAgentReply> SendAsync(string message, string tier, string? machine, CancellationToken cancellationToken);
 }

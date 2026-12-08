@@ -230,9 +230,6 @@ public abstract partial class PlanRunnerTestBase
 
     internal string SourceFile => Path.Combine(ProjectDirectory, "a.cs");
 
-    internal static PlanStepInput StepWithItsOwnTest() =>
-        new("Implement limits", "Reject zero, with a test for it", ["src/limit.cs", LimitTestFile], "dotnet test", "standard");
-
     internal PlanRunner TestFirstRunner(IStepAgent agent, IWorkerWorkspaceManager workspaces) =>
         new PlanRunnerBuilder(Store).WithAgent(agent).WithChecks(Pass).WithWorkers(workspaces).WithoutDelays()
             .WithTestFirst(TestFirstMode.On).Build();
@@ -270,23 +267,6 @@ public abstract partial class PlanRunnerTestBase
         public Task<StepAgentReply> RunStepAsync(string prompt, string tier, CancellationToken token) => inner.RunStepAsync(prompt, tier, token);
         public IStepSession OpenSession() => OpenSession(null);
         public IStepSession OpenSession(string? role) { Roles.Add(role); return inner.OpenSession(); }
-    }
-
-    // The step's model writes its test in the first message and changes the code in every message after it.
-    internal static FakeStepAgent WritesItsOwnTest(string project, RulingBudget budget, string testFile = WrongTest)
-    {
-        int calls = 0;
-        return new FakeStepAgent((_, _, _) =>
-        {
-            if (calls++ == 0) WriteProjectFile(project, LimitTestFile, testFile);
-            WriteProjectFile(project, "src/limit.cs", $"version {calls}\n");
-            return Task.FromResult("The code is right; the provider in my test always returns the same price.");
-        })
-        {
-            Auditor = call => call.Role == PlanRunnerToolPolicy.TestRulingRole
-                ? budget.Answer(call)
-                : new StepAgentReply("The check is sound.", 0, false)
-        };
     }
 
     // The model's rounds in order: round n writes texts[n], and the last text is kept for any later round.

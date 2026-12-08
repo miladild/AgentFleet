@@ -224,9 +224,8 @@ public sealed class PlanRunnerToolPolicyTests
 
     [Theory]
     [InlineData(PlanRunnerToolPolicy.StepReviewRole)]
-    [InlineData(PlanRunnerToolPolicy.TestRulingRole)]
     [InlineData(PlanRunnerToolPolicy.CheckAuditRole)]
-    public void The_reviewing_auditing_and_ruling_roles_are_not_judged_by_this_rule(string role) =>
+    public void The_reviewing_and_auditing_roles_are_not_judged_by_this_rule(string role) =>
         Assert.Null(PlanRunnerToolPolicy.UnregisteredTestFileRefusal("write_file", "test/add.test.js", ScriptOnlyTest, role));
 
     [Fact]

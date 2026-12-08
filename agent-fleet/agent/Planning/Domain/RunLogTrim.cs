@@ -2,7 +2,7 @@ namespace AgentFleet;
 
 /// <summary>
 /// Keeps the run log within MaxEvents. A decision that looks back over the log (a step's automatic retries, its
-/// repair rung, its rulings) reads the events of a step that is still open, so those are never dropped while the step is open.
+/// repair rung, its disputes) reads the events of a step that is still open, so those are never dropped while the step is open.
 /// Finished steps and plan-level events are read only in a few places, so the cap drops those first, oldest first.
 /// </summary>
 internal static class RunLogTrim

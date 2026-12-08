@@ -190,7 +190,7 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
         RecordRoute(target, request.Gate, request.Tier, routeReason);
         ContextInjectionParts context = ContextBlock(target.Node);
         // The stable part leads the prompt and stays the same between calls; what changes per call goes after the conversation.
-        sendMessages = StartAnswer(runnerRole, ContextInjection.ApplyTail(ContextInjection.Apply(sendMessages, context.Stable), context.Tail));
+        sendMessages = ContextInjection.ApplyTail(ContextInjection.Apply(sendMessages, context.Stable), context.Tail);
         carried = carried is null || stepRound is null ? carried : carried with { Round = stepRound, Injection = context.Stable };
         return new RoutedStream(target.Node.Name, stepRound, carried, sendMessages, sendOptions);
     }
@@ -241,34 +241,12 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
     private const string TurnedOffImageNote =
         "[An image was attached, but the vision machine is turned off, so it could not be read. To use it, set its visionMode to ondemand under Machines, or run Set-FleetVision.ps1.]";
 
-    // A rewrite's answer is started for it (see FileRewrite.AnswerStart).
-    /// <summary>Adds the rewrite's answer opening to a file-rewrite request so the model continues from it. Other roles are returned unchanged.</summary>
-    internal static IReadOnlyList<ChatMessage> StartAnswer(string? role, IReadOnlyList<ChatMessage> messages) =>
-        role == PlanRunnerToolPolicy.FileRewriteRole
-            ? [.. messages, new ChatMessage(ChatRole.Assistant, FileRewrite.AnswerStart)]
-            : messages;
-
-    // A rewrite is told only how to answer: the agent's own instructions describe tools it is not offered.
     /// <summary>
-    /// Gives a file-rewrite request the rewrite's own instructions in place of the agent's, because the agent's describe tools the
-    /// rewrite is not offered. Other roles keep their options.
+    /// Gives a request from a model carrying out a step (or writing the tests of a tests step) the step worker's instructions.
+    /// Other roles keep their options.
     /// </summary>
-    internal static ChatOptions? ForRole(string? role, ChatOptions? options, bool fromRunner = false)
-    {
-        if (fromRunner && role is null or PlanRunnerToolPolicy.TestWriterRole)
-        {
-            return ForStepWorker(options);
-        }
-
-        if (role != PlanRunnerToolPolicy.FileRewriteRole)
-        {
-            return options;
-        }
-
-        ChatOptions rewrite = options?.Clone() ?? new ChatOptions();
-        rewrite.Instructions = FileRewrite.Instructions;
-        return rewrite;
-    }
+    internal static ChatOptions? ForRole(string? role, ChatOptions? options, bool fromRunner = false) =>
+        fromRunner && role is null or PlanRunnerToolPolicy.TestWriterRole ? ForStepWorker(options) : options;
 
     /// <summary>
     /// Gives a request from a model carrying out a step its own short instructions in place of the chat agent's text, which

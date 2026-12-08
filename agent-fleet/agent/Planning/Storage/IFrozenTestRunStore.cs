@@ -1,8 +1,8 @@
 namespace AgentFleet;
 
 /// <summary>
-/// The run store plus the frozen tests of a plan: the accepted bytes of each frozen file, the set recorded per step, and the
-/// amendment of one file after a ruling. What freezing, checking and ruling on a step's tests needs.
+/// The run store plus the frozen tests of a plan: the accepted bytes of each frozen file and the set recorded per step. What
+/// freezing and checking a step's tests needs.
 /// </summary>
 internal interface IFrozenTestRunStore : IPlanRunStore
 {
@@ -14,7 +14,4 @@ internal interface IFrozenTestRunStore : IPlanRunStore
 
     /// <summary>Records the frozen test set of a step on the plan and returns the plan, or null when there is no such plan.</summary>
     PlanRecord? AddFrozenTests(string id, PlanFrozenTestSet set);
-
-    /// <summary>Replaces the accepted hash of one frozen file after a ruling and returns the new hash, or null when nothing was amended.</summary>
-    string? AmendFrozenFile(string id, int stepId, string path, string newSha256);
 }

@@ -19,17 +19,9 @@ public abstract partial class TestDisputeTestBase : PlanTestBase
     internal static readonly TestFileText Frozen = new("tests/LimitTests.cs", LimitTestsText);
     internal static readonly TestFileText[] FrozenFiles = [Frozen];
 
-    internal static TestRulingDue Due(string? output = RejectsFailure, bool testFirstOn = true, bool ordinary = true, bool hasFrozen = true,
-        bool disputed = true, int rulings = 0, int asks = 0, IReadOnlyList<TestFileText>? frozen = null) =>
-        TestDispute.Evaluate(new TestDisputeState(testFirstOn, ordinary, hasFrozen, disputed, new RulingTally(rulings, asks)), output, frozen ?? FrozenFiles);
-
-    internal static TestFileText Limit(string text) => new("tests/LimitTests.cs", text);
-
-    internal static string Numbered(int count) => string.Concat(Enumerable.Range(1, count).Select(number => "// line " + number + "\n"));
-
-    // A long test file: the test under dispute, then comment lines that a correction may or may not remove.
-    internal static string LongTest(int comments) =>
-        "public class LimitTests\n{\n    [Fact]\n    public void Rejects_over_limit() { }\n" + Numbered(comments) + "}\n";
+    internal static DisputeReading Due(string? output = RejectsFailure, bool testFirstOn = true, bool ordinary = true, bool hasFrozen = true,
+        bool disputed = true, IReadOnlyList<TestFileText>? frozen = null) =>
+        TestDispute.Evaluate(new TestDisputeState(testFirstOn, ordinary, hasFrozen, disputed), output, frozen ?? FrozenFiles);
 
     internal static TestFileText BigFrozenFile()
     {

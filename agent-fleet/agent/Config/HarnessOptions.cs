@@ -13,21 +13,17 @@ internal sealed record HarnessOptions(
     bool EnableContextPacket = true,
     bool EnableRevertNotes = true,
     bool EnableBudgetFilter = true,
-    bool EnableArbiter = true,
     int MaxCallsRepair = 10,
     int NudgeAfterReads = 4,
     int EndAfterReads = 6,
     int MaxPacketTokens = 24000,
     int UntouchedSendBacks = 2,
-    int ArbiterAfterRounds = 2,
     bool EnableNewPrintCheck = true,
     bool StuckGuardEnabled = true,
     int StuckNoteAfter = 2,
     int StuckStopAfter = 3,
     int StuckUnchargedRoundsPerAttempt = 3,
-    bool EnablePrepareDependencies = true,
-    bool EnableFileRewrite = true,
-    int RewriteRounds = 6)
+    bool EnablePrepareDependencies = true)
 {
     private const string Prefix = "FLEET_HARNESS_";
 
@@ -42,22 +38,18 @@ internal sealed record HarnessOptions(
             Flag(setting, "ENABLE_CONTEXT_PACKET", defaults.EnableContextPacket),
             Flag(setting, "ENABLE_REVERT_NOTES", defaults.EnableRevertNotes),
             Flag(setting, "ENABLE_BUDGET_FILTER", defaults.EnableBudgetFilter),
-            Flag(setting, "ENABLE_ARBITER", defaults.EnableArbiter),
             Number(setting, "MAX_CALLS_REPAIR", defaults.MaxCallsRepair, 1, 200),
             Number(setting, "NUDGE_AFTER_READS", defaults.NudgeAfterReads, 1, 100),
             Number(setting, "END_AFTER_READS", defaults.EndAfterReads, 1, 100),
             Number(setting, "MAX_PACKET_TOKENS", defaults.MaxPacketTokens, 1000, 200000),
             Number(setting, "UNTOUCHED_SEND_BACKS", defaults.UntouchedSendBacks, 1, 50),
-            Number(setting, "ARBITER_AFTER_ROUNDS", defaults.ArbiterAfterRounds, 1, 50),
             Flag(setting, "ENABLE_NEW_PRINT_CHECK", defaults.EnableNewPrintCheck),
             Flag(setting, "STUCK_GUARD_ENABLED", defaults.StuckGuardEnabled),
             stuckNoteAfter,
             // A stop below the note would never be reached after it: it is raised to the note's setting.
             Math.Max(stuckNoteAfter, Number(setting, "STUCK_STOP_AFTER", defaults.StuckStopAfter, 2, 20)),
             Number(setting, "STUCK_UNCHARGED_ROUNDS_PER_ATTEMPT", defaults.StuckUnchargedRoundsPerAttempt, 0, 10),
-            Flag(setting, "ENABLE_PREPARE_DEPENDENCIES", defaults.EnablePrepareDependencies),
-            Flag(setting, "ENABLE_FILE_REWRITE", defaults.EnableFileRewrite),
-            Number(setting, "REWRITE_ROUNDS", defaults.RewriteRounds, 1, 20));
+            Flag(setting, "ENABLE_PREPARE_DEPENDENCIES", defaults.EnablePrepareDependencies));
     }
 
     private static bool Flag(Func<string, string?> setting, string name, bool fallback) =>
@@ -71,14 +63,13 @@ internal sealed record HarnessOptions(
         string.Join(", ", new (string Name, object Value)[]
         {
             (nameof(EnableFileGuard), EnableFileGuard), (nameof(EnableContextPacket), EnableContextPacket),
-            (nameof(EnableRevertNotes), EnableRevertNotes), (nameof(EnableBudgetFilter), EnableBudgetFilter), (nameof(EnableArbiter), EnableArbiter),
+            (nameof(EnableRevertNotes), EnableRevertNotes), (nameof(EnableBudgetFilter), EnableBudgetFilter),
             (nameof(MaxCallsRepair), MaxCallsRepair), (nameof(NudgeAfterReads), NudgeAfterReads), (nameof(EndAfterReads), EndAfterReads),
             (nameof(MaxPacketTokens), MaxPacketTokens),
-            (nameof(UntouchedSendBacks), UntouchedSendBacks), (nameof(ArbiterAfterRounds), ArbiterAfterRounds),
+            (nameof(UntouchedSendBacks), UntouchedSendBacks),
             (nameof(EnableNewPrintCheck), EnableNewPrintCheck),
             (nameof(StuckGuardEnabled), StuckGuardEnabled), (nameof(StuckNoteAfter), StuckNoteAfter), (nameof(StuckStopAfter), StuckStopAfter),
             (nameof(StuckUnchargedRoundsPerAttempt), StuckUnchargedRoundsPerAttempt),
-            (nameof(EnablePrepareDependencies), EnablePrepareDependencies),
-            (nameof(EnableFileRewrite), EnableFileRewrite), (nameof(RewriteRounds), RewriteRounds)
+            (nameof(EnablePrepareDependencies), EnablePrepareDependencies)
         }.Select(option => $"{option.Name}={(option.Value is bool flag ? (flag ? "on" : "off") : option.Value)}"));
 }

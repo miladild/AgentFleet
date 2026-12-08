@@ -46,16 +46,16 @@ public sealed partial class TestDisputeTestsNodeOutput : TestDisputeTestBase
             "";
 
     [Fact]
-    public void The_spec_reporter_failing_test_is_the_only_item_and_its_summary_lines_do_not_block_a_ruling()
+    public void The_spec_reporter_failing_test_is_the_only_item_and_its_summary_lines_do_not_block_a_suspect()
     {
         Assert.Equal(["subtracts"], TestDispute.FailingItems(NodeSpecOutput));
         // The shared reading still takes the header as an item; the dispute path leaves it out.
         Assert.Contains("failing tests:", PlanFailure.FailingItems(NodeSpecOutput));
-        Assert.True(Due(output: NodeSpecOutput, frozen: [NodeFrozen]).Due);
+        Assert.True(Due(output: NodeSpecOutput, frozen: [NodeFrozen]).Suspect);
     }
 
     // From a real run on Windows. The failing test's name holds a URL path, which the shared reading of a failing line replaces with
-    // "<path>", so the name in the test file never matched it and no ruling was ever asked for the step's own test.
+    // "<path>", so the name in the test file never matched it.
     private const string NodeSpecOutputWithTeardownAssertion =
         "Exit code: 1\n" +
         "--- stdout ---\n" +
@@ -90,7 +90,7 @@ public sealed partial class TestDisputeTestsNodeOutput : TestDisputeTestBase
     {
         Assert.Single(TestDispute.FailingItems(NodeSpecOutputWithTeardownAssertion));
         Assert.True(TestDispute.Matches("GET <path> reports lastFiredUtc from history", "GET /api/health reports lastFiredUtc from history"));
-        Assert.True(TestRulingCoordinator.OnlyOwnTestsFail(NodeSpecOutputWithTeardownAssertion, [OwnHealthTests]));
+        Assert.True(Due(output: NodeSpecOutputWithTeardownAssertion, frozen: [OwnHealthTests]).Suspect);
     }
 
     [Fact]

@@ -150,14 +150,8 @@ internal static class RunEventKind
     /// <summary>A test was disputed as wrong.</summary>
     public const string TestDisputed = "test-disputed";
 
-    /// <summary>A ruling was made on a disputed test.</summary>
-    public const string TestRuling = "test-ruling";
-
     /// <summary>A note or a stop the stuck-step guard gave after the same time limit, crash or open handle came back again and again.</summary>
     public const string StuckGuard = "stuck-guard";
-
-    /// <summary>The whole-file rewrite stage was ended before its rounds were used because a rule says another round cannot help.</summary>
-    public const string RewriteEndedEarly = "rewrite-ended-early";
 
     /// <summary>A step's check was killed at the time limit, so its later rounds run it with a short limit per test.</summary>
     public const string CheckBounded = "check-bounded";

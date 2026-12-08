@@ -30,19 +30,7 @@ internal static partial class PlanRunnerToolPolicy
     /// <summary>The role of a model that did not write a step's code and is asked whether the step's requirements are met.</summary>
     public const string StepReviewRole = "step-review";
 
-    /// <summary>The role of a model that did not write a disputed frozen test or the code under it, and rules on it.</summary>
-    public const string TestRulingRole = "test-ruling";
-
-    /// <summary>
-    /// The same ruler on a machine with a small context window (see MachineProfile): it is offered no tool and answers from the prompt,
-    /// which already holds what it needs. One model call instead of a call for each file it would read.
-    /// </summary>
-    public const string TestRulingPromptOnlyRole = "test-ruling-prompt-only";
-
-    /// <summary>A model asked for a stuck step's files whole (see FileRewrite): it is offered no tool and answers with the files.</summary>
-    public const string FileRewriteRole = "file-rewrite";
-
-    // The reviewer and the ruler read. They cannot run a command, write a file or call anything else.
+    // The reviewer reads. It cannot run a command, write a file or call anything else.
     private static readonly HashSet<string> ReviewTools = new(StringComparer.Ordinal)
     {
         "read_file", "list_directory", "find_files", "search_files", "project_overview"
@@ -56,14 +44,9 @@ internal static partial class PlanRunnerToolPolicy
     /// </summary>
     public static bool Offers(string toolName, bool fromRunner, string? role, bool disputeOffered = false)
     {
-        if (fromRunner && role is TestRulingPromptOnlyRole or FileRewriteRole)
+        if (fromRunner && role is StepReviewRole)
         {
-            return false;
-        }
-
-        if (fromRunner && role is StepReviewRole or TestRulingRole)
-        {
-            // The reviewer and the ruler are offered the read-only tools and nothing that answers for the step.
+            // The reviewer is offered the read-only tools and nothing that answers for the step.
             return ReviewTools.Contains(toolName);
         }
 
@@ -121,7 +104,7 @@ internal static partial class PlanRunnerToolPolicy
         return null;
     }
 
-    private static bool IsFixedRole(string role) => role is StepReviewRole or TestRulingRole or TestRulingPromptOnlyRole or CheckAuditRole;
+    private static bool IsFixedRole(string role) => role is StepReviewRole or CheckAuditRole;
 
     private static string? FixedRoleRefusal(string toolName, string role)
     {
@@ -130,18 +113,6 @@ internal static partial class PlanRunnerToolPolicy
             return ReviewTools.Contains(toolName)
                 ? null
                 : $"Blocked: `{toolName}` is not available while a step is being reviewed. You can read files and answer in words.";
-        }
-
-        if (role == TestRulingPromptOnlyRole)
-        {
-            return $"Blocked: `{toolName}` is not available here. Answer from the text you were given.";
-        }
-
-        if (role == TestRulingRole)
-        {
-            return ReviewTools.Contains(toolName)
-                ? null
-                : $"Blocked: `{toolName}` is not available while a disputed test is being ruled on. You can read files and answer in words.";
         }
 
         return AuditTools.Contains(toolName)
@@ -168,7 +139,7 @@ internal static partial class PlanRunnerToolPolicy
     /// The refusal for a worker's whole-file write (write_file) to a test file whose content registers no test, or null. A script with
     /// top-level code and asserts runs, but the test runner counts no test in it, so the file passes without testing anything. A call
     /// inside a comment does not count. The refusal is the tool's result: nothing is written and the round goes on. A partial edit
-    /// (edit_file) is not judged, and neither is any role but the step worker's (the reviewing, auditing and ruling roles cannot write).
+    /// (edit_file) is not judged, and neither is any role but the step worker's (the reviewing and auditing roles cannot write).
     /// </summary>
     public static string? UnregisteredTestFileRefusal(string toolName, string? path, string? content, string? role)
     {

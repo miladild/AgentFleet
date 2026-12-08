@@ -75,7 +75,6 @@ public sealed class StepWorkerInstructionsTests
     [Theory]
     [InlineData(null, false)]
     [InlineData(PlanRunnerToolPolicy.StepReviewRole, true)]
-    [InlineData(PlanRunnerToolPolicy.TestRulingRole, true)]
     [InlineData(PlanRunnerToolPolicy.CheckAuditRole, true)]
     public void Chat_requests_and_review_roles_keep_the_chat_text(string? role, bool fromRunner)
     {

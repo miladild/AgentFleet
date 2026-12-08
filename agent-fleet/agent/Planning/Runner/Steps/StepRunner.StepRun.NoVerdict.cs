@@ -53,7 +53,7 @@ internal sealed partial class StepRunner
             SetLastFailureWhenNothingBetter(model);
             _ladder.RoundsInRung++;
             _ladder.RoundsTotal++;
-            RepairDecision failedDecision = RepairLadder.Decide(_ladder.Rung, _ladder.RoundsInRung, _runner.RoundsAllowed(start.Rewrite), new RoundNoChange(false, string.Empty),
+            RepairDecision failedDecision = RepairLadder.Decide(_ladder.Rung, _ladder.RoundsInRung, Limits.RoundsPerRung, new RoundNoChange(false, string.Empty),
                 _runner.HubRungAvailable(_step, _hub, _hubAllowed, model.ModelNode));
             if (failedDecision.Move != RepairMove.NextRound)
             {

@@ -16,7 +16,7 @@ public sealed partial class TestDisputeTestsRunnerOutput : TestDisputeTestBase
             "=================== 2 failed, 2 passed, 1 skipped in 0.08s ===================\n";
 
         Assert.Equal(2, TestDispute.FailingItems(pytestOutput).Count);
-        Assert.True(Due(output: pytestOutput, frozen: [PytestFrozen]).Due);
+        Assert.True(Due(output: pytestOutput, frozen: [PytestFrozen]).Suspect);
     }
 
     // A jest failure is headed "● suite › test" in the default reporter, which the shared reading does not read.
@@ -33,13 +33,13 @@ public sealed partial class TestDisputeTestsRunnerOutput : TestDisputeTestBase
             "Tests:       1 failed, 1 total\n";
 
         Assert.Equal(["mul"], TestDispute.FailingItems(jestOutput));
-        Assert.True(Due(output: jestOutput, frozen: [JestFrozen]).Due);
+        Assert.True(Due(output: jestOutput, frozen: [JestFrozen]).Suspect);
     }
 
     // The real jest run also prints a test.each row as "table 2 2", while the frozen name is the template "table %i %i".
-    // That row is not matched to its template, so no ruling is due: refusing is the safe side.
+    // That row is not matched to its template, so the test is not suspect: refusing is the safe side.
     [Fact]
-    public void A_jest_test_each_row_is_not_matched_to_its_template_so_no_ruling_is_due()
+    public void A_jest_test_each_row_is_not_matched_to_its_template_so_no_test_is_suspect()
     {
         const string jestOutput =
             "FAIL ./fail.test.js\n" +
@@ -51,9 +51,9 @@ public sealed partial class TestDisputeTestsRunnerOutput : TestDisputeTestBase
             "  test.each([[1,1,2],[2,2,5]])('table %i %i', (a, b, r) => { expect(add(a, b)).toBe(r); });\n});\n");
 
         Assert.Contains("math › subtracts", TestDispute.FailingItems(jestOutput));
-        TestRulingDue due = Due(output: jestOutput, frozen: [frozen]);
+        DisputeReading due = Due(output: jestOutput, frozen: [frozen]);
 
-        Assert.False(due.Due);
+        Assert.False(due.Suspect);
         Assert.Equal("not-a-frozen-test", due.Reason);
     }
 
@@ -75,7 +75,7 @@ public sealed partial class TestDisputeTestsRunnerOutput : TestDisputeTestBase
             "      Tests  1 failed | 1 passed | 1 skipped (3)\n";
 
         Assert.Contains("subtracts <time>", TestDispute.FailingItems(vitestOutput));
-        Assert.True(Due(output: vitestOutput, frozen: [VitestFrozen]).Due);
+        Assert.True(Due(output: vitestOutput, frozen: [VitestFrozen]).Suspect);
     }
 
     [Fact]
@@ -85,9 +85,9 @@ public sealed partial class TestDisputeTestsRunnerOutput : TestDisputeTestBase
             " FAIL  vmissing.test.mjs [ vmissing.test.mjs ]\n" +
             "Error: Cannot find module './nothing.js' imported from /work/project/vmissing.test.mjs\n";
 
-        TestRulingDue due = Due(output: vitestOutput, frozen: [VitestFrozen]);
+        DisputeReading due = Due(output: vitestOutput, frozen: [VitestFrozen]);
 
-        Assert.False(due.Due);
+        Assert.False(due.Suspect);
         Assert.Equal("not-a-frozen-test", due.Reason);
     }
 
@@ -95,7 +95,7 @@ public sealed partial class TestDisputeTestsRunnerOutput : TestDisputeTestBase
     public void The_tap_reporter_nested_failing_test_is_matched_and_its_suite_line_is_not_an_item()
     {
         Assert.Equal(["subtracts"], TestDispute.FailingItems(NodeTapOutput));
-        Assert.True(Due(output: NodeTapOutput, frozen: [NodeFrozen]).Due);
+        Assert.True(Due(output: NodeTapOutput, frozen: [NodeFrozen]).Suspect);
     }
 
     [Fact]
@@ -115,9 +115,9 @@ public sealed partial class TestDisputeTestsRunnerOutput : TestDisputeTestBase
 
     // The jest heading of a suite that fails to run is taken from the real jest sample. The "● Console" heading is not from a
     // real run here: it is pinned as the reading the code applies to that heading. Either heading names no frozen test, so
-    // it blocks a ruling, which is the safe side.
+    // it blocks a suspect, which is the safe side.
     [Fact]
-    public void Jest_headings_of_a_suite_that_fails_to_run_or_a_console_block_block_a_ruling()
+    public void Jest_headings_of_a_suite_that_fails_to_run_or_a_console_block_block_a_suspect()
     {
         const string jestOutput =
             "FAIL ./syntax.test.js\n" +
@@ -129,9 +129,9 @@ public sealed partial class TestDisputeTestsRunnerOutput : TestDisputeTestBase
             "Test Suites: 1 failed, 1 total\n";
 
         Assert.Equal(["Console", "Test suite failed to run"], TestDispute.FailingItems(jestOutput));
-        TestRulingDue due = Due(output: jestOutput, frozen: [NodeFrozen]);
+        DisputeReading due = Due(output: jestOutput, frozen: [NodeFrozen]);
 
-        Assert.False(due.Due);
+        Assert.False(due.Suspect);
         Assert.Equal("not-a-frozen-test", due.Reason);
     }
 }

@@ -24,6 +24,6 @@ public sealed partial class PlanNoChangeTestsHarness : PlanNoChangeTestBase
         PlanRunEvent logged = Assert.Single(Store.Get(plan.Id)!.Events!, runEvent => runEvent.Kind == "harness-options");
         Assert.Contains("EnableFileGuard=off", logged.Detail, StringComparison.Ordinal);
         Assert.Contains("MaxCallsRepair=12", logged.Detail, StringComparison.Ordinal);
-        Assert.Contains("EnableArbiter=on", logged.Detail, StringComparison.Ordinal);
+        Assert.Contains("EnableBudgetFilter=on", logged.Detail, StringComparison.Ordinal);
     }
 }

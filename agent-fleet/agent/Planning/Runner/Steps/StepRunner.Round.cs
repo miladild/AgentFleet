@@ -43,16 +43,11 @@ internal sealed partial class StepRunner
     private sealed partial class StepRun
     {
         /// <summary>
-        /// What a round is sent. A rewrite asks for the files whole; a conversation that goes on gets the failed check back;
-        /// a new one after earlier rounds gets a brief of them, with the packet where it fits. All empty for a first round.
+        /// What a round is sent. A conversation that goes on gets the failed check back; a new one after earlier rounds gets a
+        /// brief of them, with the packet where it fits. All empty for a first round.
         /// </summary>
-        private (string? RepairMessage, string? Brief, bool BriefHasPacket) ComposeRoundMessage(bool rewrite, int round, string? answering)
+        private (string? RepairMessage, string? Brief, bool BriefHasPacket) ComposeRoundMessage(int round, string? answering)
         {
-            if (rewrite)
-            {
-                return (_runner.RewriteMessage(_plan, _step, _lastFailure!, KnownFailureHints.Select(_lastFailure, _hintsGiven, TestRunnerKind.UsesNodeRunner(_plan.WorkingDirectory, _step.Verify))), null, false);
-            }
-
             if (Conversation.HasHistory)
             {
                 string repairMessage = BuildRepairMessage(round, answering);
