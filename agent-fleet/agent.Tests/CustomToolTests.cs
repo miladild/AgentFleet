@@ -256,7 +256,7 @@ public sealed class ProjectToolTests : IDisposable
     [Fact]
     public void The_overview_shows_the_tree_how_to_build_and_the_readme_but_not_dependencies()
     {
-        string overview = ProjectTools.ProjectOverview(_root, 2);
+        string overview = HubFileSystemTools.ProjectOverview(_root, 2);
 
         Assert.Contains("src/", overview);
         Assert.Contains("  index.js", overview);
@@ -272,22 +272,43 @@ public sealed class ProjectToolTests : IDisposable
         string from = Path.Combine(_root, "src", "index.js");
         string to = Path.Combine(_root, "lib", "main.js");
 
-        Assert.StartsWith("Moved", ProjectTools.MoveFile(from, to, null));
+        Assert.StartsWith("Moved", HubFileSystemTools.MoveFile(from, to, null));
         Assert.True(File.Exists(to));
 
         File.WriteAllText(from, "again");
-        Assert.Contains("already exists", ProjectTools.MoveFile(from, to, null));
-        Assert.StartsWith("Moved", ProjectTools.MoveFile(from, to, true));
+        Assert.Contains("already exists", HubFileSystemTools.MoveFile(from, to, null));
+        Assert.StartsWith("Moved", HubFileSystemTools.MoveFile(from, to, true));
         Assert.Equal("again", File.ReadAllText(to));
     }
 
     [Fact]
     public void Delete_removes_a_file_or_an_empty_folder_but_not_a_full_one()
     {
-        Assert.StartsWith("Deleted", ProjectTools.DeleteFile(Path.Combine(_root, "README.md")));
-        Assert.Contains("not empty", ProjectTools.DeleteFile(Path.Combine(_root, "src")));
+        Assert.StartsWith("Deleted", HubFileSystemTools.DeleteFile(Path.Combine(_root, "README.md")));
+        Assert.Contains("not empty", HubFileSystemTools.DeleteFile(Path.Combine(_root, "src")));
         Assert.True(Directory.Exists(Path.Combine(_root, "src")));
         Directory.CreateDirectory(Path.Combine(_root, "empty"));
-        Assert.StartsWith("Deleted the empty folder", ProjectTools.DeleteFile(Path.Combine(_root, "empty")));
+        Assert.StartsWith("Deleted the empty folder", HubFileSystemTools.DeleteFile(Path.Combine(_root, "empty")));
+    }
+
+    [Fact]
+    public void A_file_moved_onto_a_folder_lands_inside_it_and_a_folder_is_never_replaced()
+    {
+        Directory.CreateDirectory(Path.Combine(_root, "lib"));
+        File.WriteAllText(Path.Combine(_root, "lib", "keep.js"), "keep");
+
+        Assert.StartsWith("Moved", HubFileSystemTools.MoveFile(Path.Combine(_root, "src", "index.js"), Path.Combine(_root, "lib"), null));
+        Assert.True(File.Exists(Path.Combine(_root, "lib", "index.js")));
+        Assert.Contains("replaces only a file with a file", HubFileSystemTools.MoveFile(Path.Combine(_root, "src"), Path.Combine(_root, "lib"), true));
+        Assert.Equal("keep", File.ReadAllText(Path.Combine(_root, "lib", "keep.js")));
+        Assert.True(Directory.Exists(Path.Combine(_root, "src", "deep")));
+    }
+
+    [Fact]
+    public void The_overview_does_not_name_secret_files()
+    {
+        File.WriteAllText(Path.Combine(_root, ".env"), "SECRET=1");
+
+        Assert.DoesNotContain(".env", HubFileSystemTools.ProjectOverview(_root, 2));
     }
 }

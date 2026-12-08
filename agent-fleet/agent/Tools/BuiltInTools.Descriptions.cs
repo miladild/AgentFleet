@@ -63,9 +63,9 @@ internal static partial class BuiltInTools
                 "afterward to actually read it. Never put file contents, secrets or code in a search query.",
             ["web_fetch"] = "Fetches a URL and returns its readable text content (HTML tags, scripts, and styles stripped) " +
                 "- not raw markup. Use this to actually read a page found via web_search, or any URL you already have.",
-            ["project_overview"] = "Shows a local project folder at a glance. In chat it includes build/test hints from project manifests; in a plan step it shows the selected worker's staged tree, so use read_file on manifests or the README for details. " +
+            ["project_overview"] = "Shows a local project folder at a glance: its folder tree, build/test hints from the project manifests and the start of the README. During a plan step, it shows the selected worker's staged project. " +
                 "Dependency and build folders are skipped. Use it first on an unfamiliar project instead of listing folders one by one.",
-            ["move_file"] = "Moves or renames a file in the local project. During a plan step, operates in the selected worker workspace. Creates destination parent folders and refuses replacement unless overwrite is true.",
+            ["move_file"] = "Moves or renames a file or folder in the local project. During a plan step, operates in the selected worker workspace. A file moved onto a folder lands inside it. Creates destination parent folders, replaces an existing file only when overwrite is true and never replaces a folder.",
             ["delete_file"] = "Deletes one file or an empty folder in the local project. During a plan step, operates in the selected worker workspace.",
             ["http_request"] = "Sends an HTTP request (GET, POST, PUT, PATCH, DELETE) from the hub to any URL, including a local server such as http://localhost:5000, and returns the status, " +
                 "main headers and the raw body (JSON pretty-printed). During worker plan steps, use run_command on the selected worker for requests from that machine. Use web_fetch to read a web page. " +

@@ -47,7 +47,8 @@ internal sealed partial class WorkerWorkspaceSession : IWorkerWorkspaceSession, 
         _leftovers = new WorkerLeftovers(setup, _connection, _files, _state, path => FrozenRefusal(covering: true, path), Audit);
         _scratchCheck = new WorkerScratchCheck(setup, _connection, _files, _state);
         _fileTools = new FileTools(new WorkerFileStorage(new WorkerFileStorageSetup(
-            Machine, _state, _connection, _files, _gate, path => FrozenRefusal(covering: false, path), Audit)));
+            Machine, _state, _connection, _files, _gate, path => FrozenRefusal(covering: false, path),
+            path => FrozenRefusal(covering: true, path), Audit)));
     }
 
     /// <summary>The machine this session runs on.</summary>

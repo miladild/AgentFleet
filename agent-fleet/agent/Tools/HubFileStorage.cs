@@ -21,6 +21,9 @@ internal sealed class HubFileStorage : IFileToolStorage
     public string? RefuseChange(string path) => HubFrozenTestScope.Current?.Refusal(path);
 
     /// <inheritdoc />
+    public string? RefuseRemoval(string path) => HubFrozenTestScope.Current?.CoveringRefusal(path);
+
+    /// <inheritdoc />
     public void Audit(string tool)
     {
     }
@@ -50,6 +53,37 @@ internal sealed class HubFileStorage : IFileToolStorage
         }
 
         return File.WriteAllBytesAsync(resolved, contents, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public void Move(string from, string to, bool replaceFile)
+    {
+        if (Path.GetDirectoryName(to) is { Length: > 0 } directory)
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        if (File.Exists(from))
+        {
+            File.Move(from, to, replaceFile);
+        }
+        else
+        {
+            Directory.Move(from, to);
+        }
+    }
+
+    /// <inheritdoc />
+    public void Delete(string resolved, bool isDirectory)
+    {
+        if (isDirectory)
+        {
+            Directory.Delete(resolved, recursive: false);
+        }
+        else
+        {
+            File.Delete(resolved);
+        }
     }
 
     /// <inheritdoc />

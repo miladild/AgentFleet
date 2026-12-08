@@ -47,13 +47,13 @@ internal sealed class HubWorkspaceTools : IWorkspaceTools
                 OpenHandlePreload.IsLoadedBy(command) ? OpenHandlePreload.IsMarkerLine : null));
 
     /// <inheritdoc />
-    public string ProjectOverview(string path, int? depth) => ProjectTools.ProjectOverview(path, depth);
+    public string ProjectOverview(string path, int? depth) => HubFileSystemTools.ProjectOverview(path, depth);
 
     /// <inheritdoc />
-    public string MoveFile(string source, string destination, bool? overwrite) => ProjectTools.MoveFile(source, destination, overwrite);
+    public string MoveFile(string source, string destination, bool? overwrite) => HubFileSystemTools.MoveFile(source, destination, overwrite);
 
     /// <inheritdoc />
-    public string DeleteFile(string path) => ProjectTools.DeleteFile(path);
+    public string DeleteFile(string path) => HubFileSystemTools.DeleteFile(path);
 
     /// <inheritdoc />
     public Task<IReadOnlyList<string>> DeleteLeftoverBatchAsync(IReadOnlyList<string> files, IReadOnlyList<string> folders, CancellationToken cancellationToken) =>
@@ -63,7 +63,7 @@ internal sealed class HubWorkspaceTools : IWorkspaceTools
             foreach (string file in files)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (ProjectTools.DeleteFile(file).StartsWith("Deleted ", StringComparison.Ordinal))
+                if (HubFileSystemTools.DeleteFile(file).StartsWith("Deleted ", StringComparison.Ordinal))
                 {
                     removed.Add(file);
                 }
@@ -71,7 +71,7 @@ internal sealed class HubWorkspaceTools : IWorkspaceTools
 
             foreach (string folder in folders)
             {
-                ProjectTools.DeleteFile(folder);
+                HubFileSystemTools.DeleteFile(folder);
             }
 
             return removed;

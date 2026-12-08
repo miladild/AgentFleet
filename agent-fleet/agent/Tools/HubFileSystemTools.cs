@@ -40,6 +40,15 @@ internal static class HubFileSystemTools
     public static string SearchFiles(string pattern, string? path, string? fileGlob, bool? ignoreCase) =>
         Tools.SearchFiles(pattern, path, fileGlob, ignoreCase);
 
+    /// <summary>Shows a project folder at a glance (see <see cref="FileTools.ProjectOverview"/>).</summary>
+    public static string ProjectOverview(string path, int? depth) => Tools.ProjectOverview(path, depth);
+
+    /// <summary>Moves or renames a file or folder (see <see cref="FileTools.MoveFile"/>).</summary>
+    public static string MoveFile(string source, string destination, bool? overwrite) => Tools.MoveFile(source, destination, overwrite);
+
+    /// <summary>Deletes one file or an empty folder (see <see cref="FileTools.DeleteFile"/>).</summary>
+    public static string DeleteFile(string path) => Tools.DeleteFile(path);
+
     // Relative paths resolve against the project folder of a plan session that reads on the hub (HubProjectFolderScope), else
     // FLEET_FILES_ROOT if set, otherwise the backend's own working directory - absolute paths are used exactly as given either way.
     private static string ResolvePath(string path)

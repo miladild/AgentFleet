@@ -25,6 +25,12 @@ internal interface IFileToolStorage
     /// <summary>The refusal to give when a write or an edit to this path is not allowed (a frozen test file), or null.</summary>
     string? RefuseChange(string path);
 
+    /// <summary>
+    /// The refusal to give when a move or a delete touches this path, or null: a path that names a frozen test file is refused,
+    /// and so is one that holds a frozen file, since moving or deleting it would carry that file away or replace it.
+    /// </summary>
+    string? RefuseRemoval(string path);
+
     /// <summary>Notes that a tool ran, for the storage's own log.</summary>
     void Audit(string tool);
 
@@ -45,6 +51,19 @@ internal interface IFileToolStorage
 
     /// <summary>Writes a file's exact bytes, creating its folders first.</summary>
     Task WriteBytesAsync(string resolved, byte[] contents, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Moves or renames a file or a folder, creating the destination's folders first. With <paramref name="replaceFile"/> an
+    /// existing file at the destination is replaced; the caller has checked it is a file. A failure throws an
+    /// <see cref="IOException"/> or an <see cref="UnauthorizedAccessException"/>.
+    /// </summary>
+    void Move(string from, string to, bool replaceFile);
+
+    /// <summary>
+    /// Deletes a file, or a folder the caller has found empty (never one with contents). A failure throws an
+    /// <see cref="IOException"/> or an <see cref="UnauthorizedAccessException"/>.
+    /// </summary>
+    void Delete(string resolved, bool isDirectory);
 
     /// <summary>The entries of a folder, without "." and "..", or null when the folder cannot be read.</summary>
     IReadOnlyList<FileToolEntry>? List(string directory);

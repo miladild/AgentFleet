@@ -27,6 +27,9 @@ internal sealed class WorkerFileStorage(WorkerFileStorageSetup setup) : IFileToo
     public string? RefuseChange(string path) => setup.RefuseChange(path);
 
     /// <inheritdoc />
+    public string? RefuseRemoval(string path) => setup.RefuseRemoval(path);
+
+    /// <inheritdoc />
     public void Audit(string tool) => setup.Audit(tool);
 
     /// <inheritdoc />
@@ -62,6 +65,38 @@ internal sealed class WorkerFileStorage(WorkerFileStorageSetup setup) : IFileToo
     /// <inheritdoc />
     public Task WriteBytesAsync(string resolved, byte[] contents, CancellationToken cancellationToken) =>
         Files.WriteRemoteBytesAsync(resolved, contents, cancellationToken);
+
+    /// <inheritdoc />
+    public void Move(string from, string to, bool replaceFile)
+    {
+        if (Files.InMemoryLayer is not null) throw new NotSupportedException("The in-memory file layer cannot move a file.");
+        try
+        {
+            Files.CreateDirectoryTree(Parent(to));
+            // An SFTP rename does not replace a file, so the one in the way (a file, never a folder) is removed first.
+            if (replaceFile) setup.Connection.Sftp!.DeleteFile(to);
+            setup.Connection.Sftp!.RenameFile(from, to);
+        }
+        catch (SftpException exception)
+        {
+            throw new IOException(exception.Message, exception);
+        }
+    }
+
+    /// <inheritdoc />
+    public void Delete(string resolved, bool isDirectory)
+    {
+        if (Files.InMemoryLayer is not null) throw new NotSupportedException("The in-memory file layer cannot delete a file.");
+        try
+        {
+            if (isDirectory) setup.Connection.Sftp!.DeleteDirectory(resolved);
+            else setup.Connection.Sftp!.DeleteFile(resolved);
+        }
+        catch (SftpException exception)
+        {
+            throw new IOException(exception.Message, exception);
+        }
+    }
 
     /// <inheritdoc />
     public IReadOnlyList<FileToolEntry>? List(string directory)
@@ -110,7 +145,7 @@ internal sealed class WorkerFileStorage(WorkerFileStorageSetup setup) : IFileToo
 
 /// <summary>
 /// What the worker's file storage works with: the session's machine, connection, file layer and gate, the staged project on
-/// the worker, and the session's frozen-file refusal and audit log.
+/// the worker, the session's frozen-file refusals (for a write or an edit, and for a move or a delete) and its audit log.
 /// </summary>
 internal sealed record WorkerFileStorageSetup(
     string Machine,
@@ -119,4 +154,5 @@ internal sealed record WorkerFileStorageSetup(
     WorkerRemoteFiles Files,
     SemaphoreSlim Gate,
     Func<string, string?> RefuseChange,
+    Func<string, string?> RefuseRemoval,
     Action<string> Audit);

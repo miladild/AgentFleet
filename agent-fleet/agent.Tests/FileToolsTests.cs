@@ -129,21 +129,197 @@ public sealed class FileToolsTests
         Assert.Equal("fixed\n", Encoding.UTF8.GetString(_storage.Files["/p/tests/a.test.ts"]));
     }
 
+    [Fact]
+    public void Move_renames_a_file_and_names_both_paths_and_the_machine()
+    {
+        _storage.Add("a.txt", "one");
+
+        Assert.Equal("Moved a.txt to lib/b.txt in worker workspace w1.", _tools.MoveFile("a.txt", "lib/b.txt", null));
+        Assert.Equal("one", Encoding.UTF8.GetString(_storage.Files["/p/lib/b.txt"]));
+        Assert.False(_storage.Files.ContainsKey("/p/a.txt"));
+        Assert.Equal("Error: not found in worker workspace w1: a.txt", _tools.MoveFile("a.txt", "c.txt", null));
+    }
+
+    [Fact]
+    public void A_file_moved_onto_a_folder_lands_inside_it()
+    {
+        // The hub put the file inside the folder; a worker tried to rename the file onto the folder's own path.
+        _storage.Add("a.txt", "one").Add("lib/x.txt", "");
+
+        Assert.Equal("Moved a.txt to lib/a.txt in worker workspace w1.", _tools.MoveFile("a.txt", "lib", null));
+        Assert.Equal("one", Encoding.UTF8.GetString(_storage.Files["/p/lib/a.txt"]));
+    }
+
+    [Fact]
+    public void An_existing_file_is_replaced_only_when_overwrite_is_true()
+    {
+        _storage.Add("a.txt", "new").Add("b.txt", "old");
+
+        Assert.Equal("Error: b.txt already exists in worker workspace w1. Pass overwrite true to replace it (files only).", _tools.MoveFile("a.txt", "b.txt", null));
+        Assert.Equal("old", Encoding.UTF8.GetString(_storage.Files["/p/b.txt"]));
+        Assert.Equal("Moved a.txt to b.txt in worker workspace w1.", _tools.MoveFile("a.txt", "b.txt", true));
+        Assert.Equal("new", Encoding.UTF8.GetString(_storage.Files["/p/b.txt"]));
+    }
+
+    [Fact]
+    public void A_folder_is_never_replaced_and_never_replaces_a_file_even_with_overwrite()
+    {
+        // A worker used to delete the whole destination folder, contents and all, when overwrite was true.
+        _storage.Add("src/a.txt", "a").Add("old/keep.txt", "keep").Add("file.txt", "f");
+
+        string ontoFolder = _tools.MoveFile("src", "old", true);
+        string ontoFile = _tools.MoveFile("src", "file.txt", true);
+
+        Assert.Equal("Error: old already exists in worker workspace w1, and move_file replaces only a file with a file. Move or delete what is there first.", ontoFolder);
+        Assert.StartsWith("Error: file.txt already exists", ontoFile);
+        Assert.Equal(["/p/file.txt", "/p/old/keep.txt", "/p/src/a.txt"], _storage.Files.Keys.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void A_folder_moves_with_everything_in_it()
+    {
+        _storage.Add("src/a.txt", "a").Add("src/deep/b.txt", "b");
+
+        Assert.Equal("Moved src to lib in worker workspace w1.", _tools.MoveFile("src", "lib", null));
+        Assert.Equal(["/p/lib/a.txt", "/p/lib/deep/b.txt"], _storage.Files.Keys.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void A_move_onto_its_own_path_changes_nothing_and_a_case_only_rename_never_deletes_the_file()
+    {
+        // On a machine whose names ignore case the renamed file is "in the way" of itself; replacing it would delete it.
+        var storage = new MemoryStorage(ignoreCase: true);
+        var tools = new FileTools(storage);
+        storage.Add("a.txt", "keep");
+
+        Assert.Equal("Error: a.txt is already at that path in worker workspace w1; nothing was moved.", tools.MoveFile("a.txt", "a.txt", true));
+        Assert.Equal("Moved a.txt to A.txt in worker workspace w1.", tools.MoveFile("a.txt", "A.txt", true));
+        Assert.Equal("keep", Encoding.UTF8.GetString(Assert.Single(storage.Files).Value));
+        Assert.Equal(0, storage.ReplacingMoves);
+    }
+
+    [Fact]
+    public void A_failed_move_is_reported_not_thrown()
+    {
+        _storage.Add("a.txt", "one");
+        _storage.FailMoves = true;
+
+        Assert.Equal("Error: could not move a.txt in worker workspace w1: disk full", _tools.MoveFile("a.txt", "b.txt", null));
+    }
+
+    [Fact]
+    public void Delete_removes_a_file_or_an_empty_folder_but_not_a_full_one()
+    {
+        // A worker used to answer a full folder with a shorter note and name every deletion the same way.
+        _storage.Add("a.txt", "").Add("src/b.txt", "").Folder("empty");
+
+        Assert.Equal("Deleted a.txt in worker workspace w1.", _tools.DeleteFile("a.txt"));
+        Assert.Equal("Error: src in worker workspace w1 is a folder that is not empty. delete_file removes single files and empty folders only; " +
+                     "ask the user before removing a whole folder.", _tools.DeleteFile("src"));
+        Assert.Equal("Deleted the empty folder empty in worker workspace w1.", _tools.DeleteFile("empty"));
+        Assert.Equal("Error: not found in worker workspace w1: a.txt", _tools.DeleteFile("a.txt"));
+        Assert.Equal(["/p/src/b.txt"], _storage.Files.Keys);
+    }
+
+    [Fact]
+    public void The_project_folder_itself_is_never_moved_or_deleted()
+    {
+        _storage.Add("a.txt", "");
+
+        Assert.Equal("Error: source must name the file or folder to move.", _tools.MoveFile(" ", "elsewhere", null));
+        Assert.Equal("Error: move_file does not move the project folder itself.", _tools.MoveFile(".", "elsewhere", null));
+        Assert.Equal("Error: path must name the file or folder to delete.", _tools.DeleteFile(""));
+        Assert.Equal("Error: delete_file does not delete the project folder itself.", _tools.DeleteFile("."));
+        Assert.Equal(["/p/a.txt"], _storage.Files.Keys);
+    }
+
+    [Fact]
+    public void A_refused_move_or_delete_is_answered_before_anything_is_touched()
+    {
+        // A move or a delete asks the covering refusal (a path that names or holds a frozen file), not the one for a write.
+        _storage.Add("tests/a.test.ts", "fixed\n").Add("src/b.ts", "b");
+        _storage.RemovalRefusal = path => path.StartsWith("tests", StringComparison.Ordinal) ? "frozen" : null;
+
+        Assert.Equal("frozen", _tools.MoveFile("tests", "old_tests", null));
+        Assert.Equal("frozen", _tools.MoveFile("src/b.ts", "tests/a.test.ts", true));
+        Assert.Equal("frozen", _tools.DeleteFile("tests/a.test.ts"));
+        Assert.Equal(["/p/src/b.ts", "/p/tests/a.test.ts"], _storage.Files.Keys.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void The_overview_shows_the_tree_folders_first_the_build_hints_and_the_readme()
+    {
+        // A worker used to show only a tree, files and folders mixed, with no counts, hints or readme; the hub followed links and
+        // showed secret files by name.
+        _storage.Add("src/index.js", "").Add("src/deep/deeper/x.js", "").Add("node_modules/left-pad/i.js", "")
+            .Add(".env", "SECRET=1").Add("linked/e.js", "").Link("linked")
+            .Add("package.json", """{ "name": "demo", "scripts": { "dev": "next dev", "test": "node --test" } }""")
+            .Add("yarn.lock", "").Add("Makefile", "build:\n\tcc\ntest: build\n.PHONY: test\n")
+            .Add("README.md", "# Demo\n\nA tiny demo project.\n");
+
+        string overview = _tools.ProjectOverview(null, 2);
+
+        string[] expectedTree =
+        [
+            ". in worker workspace w1 (folders 2 deep; " +
+                $"{string.Join(", ", WorkerPathRules.SkippedDirectories.Order().Take(8))} and similar are skipped)",
+            "src/",
+            "  deep/ (0 files, 1 folders)",
+            "  index.js",
+            "linked (link)",
+            "Makefile",
+            "package.json",
+            "README.md",
+            "yarn.lock",
+        ];
+        Assert.StartsWith(string.Join('\n', expectedTree) + "\n\nHow to build and test, from the project files:\n", overview);
+        Assert.EndsWith(
+            "- package.json: yarn install, then yarn run <script>; scripts: dev, test\n- Makefile: make build, make test\n\nREADME.md begins: # Demo A tiny demo project.",
+            overview);
+    }
+
+    [Fact]
+    public void The_overview_says_when_the_tree_is_cut_and_names_a_missing_folder_or_a_file()
+    {
+        for (int i = 0; i < FileTools.MaxOverviewLines + 5; i++) _storage.Add($"f{i:D3}.txt", "");
+
+        string overview = _tools.ProjectOverview(".", 1);
+
+        Assert.Contains($"\n[tree cut at {FileTools.MaxOverviewLines} lines: use a smaller depth or look inside one folder]", overview);
+        Assert.Equal(FileTools.MaxOverviewLines - 1, overview.Split('\n').Count(line => line.StartsWith('f')));
+        Assert.Contains("- nothing recognised", overview);
+        Assert.Equal("Error: folder not found in worker workspace w1: gone", _tools.ProjectOverview("gone", null));
+        Assert.Equal("Error: f000.txt in worker workspace w1 is a file. Give the project's folder.", _tools.ProjectOverview("f000.txt", null));
+    }
+
     // A project at /p held in memory, named in replies as a worker names it: the path as given and the machine.
-    private sealed class MemoryStorage : IFileToolStorage
+    private sealed class MemoryStorage(bool ignoreCase = false) : IFileToolStorage
     {
         private const string Root = "/p";
         private readonly HashSet<string> _links = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _folders = new(StringComparer.Ordinal);
 
-        public Dictionary<string, byte[]> Files { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, byte[]> Files { get; } = new(ignoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
         public string? Refusal { get; set; }
+
+        public Func<string, string?> RemovalRefusal { get; set; } = _ => null;
+
+        public bool FailMoves { get; set; }
+
+        public int ReplacingMoves { get; private set; }
 
         public string Place => " in worker workspace w1";
 
         public MemoryStorage Add(string relative, string text)
         {
             Files[Root + "/" + relative] = Encoding.UTF8.GetBytes(text);
+            return this;
+        }
+
+        public MemoryStorage Folder(string relative)
+        {
+            _folders.Add(Root + "/" + relative);
             return this;
         }
 
@@ -160,6 +336,30 @@ public sealed class FileToolsTests
 
         public string? RefuseChange(string path) => Refusal;
 
+        public string? RefuseRemoval(string path) => RemovalRefusal(path);
+
+        public void Move(string from, string to, bool replaceFile)
+        {
+            if (FailMoves) throw new IOException("disk full");
+            if (replaceFile) ReplacingMoves++;
+            if (Files.Remove(from, out byte[]? bytes))
+            {
+                Files[to] = bytes;
+                return;
+            }
+
+            foreach (string file in Files.Keys.Where(file => file.StartsWith(from + "/", StringComparison.Ordinal)).ToList())
+            {
+                Files.Remove(file, out byte[]? moved);
+                Files[to + file[from.Length..]] = moved!;
+            }
+        }
+
+        public void Delete(string resolved, bool isDirectory)
+        {
+            if (!(isDirectory ? _folders.Remove(resolved) : Files.Remove(resolved))) throw new IOException("not there");
+        }
+
         public void Audit(string tool)
         {
         }
@@ -170,7 +370,8 @@ public sealed class FileToolsTests
 
         public bool FileExists(string resolved) => Files.ContainsKey(resolved);
 
-        public bool DirectoryExists(string resolved) => resolved == Root || Files.Keys.Any(file => file.StartsWith(resolved + "/", StringComparison.Ordinal));
+        public bool DirectoryExists(string resolved) => resolved == Root || _folders.Contains(resolved) ||
+            Files.Keys.Any(file => file.StartsWith(resolved + "/", StringComparison.Ordinal));
 
         public async Task<string> ReadTextAsync(string resolved, CancellationToken cancellationToken)
         {
@@ -201,6 +402,8 @@ public sealed class FileToolsTests
                 .. Files.Keys.Where(file => file.StartsWith(prefix, StringComparison.Ordinal))
                     .Select(file => file[prefix.Length..])
                     .Select(rest => (Name: rest.Split('/')[0], IsDirectory: rest.Contains('/')))
+                    .Concat(_folders.Where(folder => folder.StartsWith(prefix, StringComparison.Ordinal) && !folder[prefix.Length..].Contains('/'))
+                        .Select(folder => (Name: folder[prefix.Length..], IsDirectory: true)))
                     .Distinct()
                     .Select(entry => new FileToolEntry(entry.Name, prefix + entry.Name, entry.IsDirectory, _links.Contains(prefix + entry.Name))),
             ];
