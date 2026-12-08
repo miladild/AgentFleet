@@ -17,16 +17,16 @@ internal sealed record AttemptPublishRequest(PlanRecord Plan, PlanStep Step, int
 internal sealed class WorkPublisher
 {
     private readonly IWorkerRunStore _store;
-    private readonly PlanTools _tools;
+    private readonly PlanWorkSnapshots _snapshots;
     private readonly ILogger _logger;
     private readonly MachineAssignment _machines;
     private readonly StepAcceptance _acceptance;
 
     /// <summary>Makes a publisher over the store, the tools, the machine assignment and the acceptance check the attempts share.</summary>
-    public WorkPublisher(IWorkerRunStore store, PlanTools tools, ILogger logger, MachineAssignment machines, StepAcceptance acceptance)
+    public WorkPublisher(IWorkerRunStore store, PlanWorkSnapshots snapshots, ILogger logger, MachineAssignment machines, StepAcceptance acceptance)
     {
         _store = store;
-        _tools = tools;
+        _snapshots = snapshots;
         _logger = logger;
         _machines = machines;
         _acceptance = acceptance;
@@ -84,7 +84,7 @@ internal sealed class WorkPublisher
         }
 
         (PlanRecord plan, PlanStep step, int attempt) = (request.Plan, request.Step, request.Attempt);
-        IReadOnlyList<string> restored = await _tools.RestoreDiscardedWorkAsync(_store.Get(plan.Id) ?? plan, _acceptance.EarlierWorkOnly(plan, step, request.Work), CancellationToken.None);
+        IReadOnlyList<string> restored = await _snapshots.RestoreDiscardedWorkAsync(_store.Get(plan.Id) ?? plan, _acceptance.EarlierWorkOnly(plan, step, request.Work), CancellationToken.None);
         if (restored.Count == 0)
         {
             return;

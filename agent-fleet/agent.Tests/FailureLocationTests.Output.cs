@@ -18,7 +18,7 @@ public sealed partial class FailureLocationTests
                         string.Concat(Enumerable.Range(0, 80).Select(line => $"progress line {line} with some padding so the output is long enough to shorten\n"));
         Assert.True(output.Length > 2500);
 
-        string shown = PlanTools.ShortenCheckOutput(output);
+        string shown = PlanCheckOutput.Shorten(output);
 
         Assert.Contains("at TestContext.<anonymous> (test\\alpha.test.ts:3:9)", shown);
         Assert.DoesNotContain("alpha.test.ts:7:1", shown);

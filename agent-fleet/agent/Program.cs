@@ -100,7 +100,7 @@ var workerWorkspaces = new WorkerWorkspaceManager(fleetOptions, loggerFactory.Cr
 
 // Plan tools. They are offered only in plan mode (PlanGate hides them otherwise), and the
 // rules that matter - approval before any step completes, steps in order, a step only done
-// when its own verify command passes - live in PlanTools, not in the prompt.
+// when its own verify command passes - live in the parts PlanTools builds, not in the prompt.
 string frontendUrl = builder.Configuration["FLEET_FRONTEND_URL"] ?? "http://localhost:3000";
 var planTools = new PlanTools(
     planStore,
@@ -214,7 +214,7 @@ var toolSurface = new ConfigEndpoints.ToolSurface(toolRegistry, toolDescriptions
 app.MapFleetConfigEndpoints(new ConfigEndpoints.Dependencies(
     new FleetConfigSource(fleetConfigStore, fleetOptions, defaultContextLength), toolSurface, router, loggerFactory));
 app.MapFleetPlanEndpoints(new PlanEndpointServices(planStore, planRunner, fleetOptions,
-    new PlanSubmitServices(planStore, planTools, fleetConfigStore, contextStore, contextJournal)));
+    new PlanSubmitServices(planStore, planTools.Proposer, fleetConfigStore, contextStore, contextJournal)));
 app.MapFleetChatEndpoints(new ChatEndpointServices(chatApprovals, contextStore, planStore, fleetConfigStore, toolSurface));
 
 // ---- Setup: the web UI's checklist, and the fixes it can make itself --------------------------------------

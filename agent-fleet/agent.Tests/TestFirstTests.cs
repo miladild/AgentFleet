@@ -167,7 +167,7 @@ public sealed class TestFirstTests
     public void Kind_survives_parse_store_reload_and_markdown()
     {
         using var folder = new ScratchFolder("fleet-kind-", ScratchTeardown.IfExists);
-        var inputs = PlanTools.ToSteps(JsonSerializer.SerializeToElement(new[] { new { title = "Write limits tests", detail = "Cover zero", files = new[] { "tests/LimitsTests.cs" }, kind = "tests" } }));
+        var inputs = PlanArguments.ToSteps(JsonSerializer.SerializeToElement(new[] { new { title = "Write limits tests", detail = "Cover zero", files = new[] { "tests/LimitsTests.cs" }, kind = "tests" } }));
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["FLEET_PLANS_DIR"] = folder }).Build();
         var store = new FleetPlanStore(configuration);
         PlanRecord plan = store.Create(new PlanDraft("Limits", "Reject zero", null, [], [], [], null, null, inputs));

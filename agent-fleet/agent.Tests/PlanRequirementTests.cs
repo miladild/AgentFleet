@@ -21,7 +21,7 @@ public sealed class PlanRequirementTests : PlanTestBase
     });
 
     private async Task<string> Propose(PlanTools tools, string goal, JsonElement? requirements, bool plannerProposed = true) =>
-        await tools.ProposePlanAsync("Limit", goal, @"C:\p", null, null, null, null, TestFirstSteps(), default,
+        await tools.Proposer.ProposePlanAsync("Limit", goal, @"C:\p", null, null, null, null, TestFirstSteps(), default,
             plannerProposed: plannerProposed, requirements: requirements);
 
     private PlanRecord Saved() => Store.Get(Assert.Single(Store.List()).Id)!;

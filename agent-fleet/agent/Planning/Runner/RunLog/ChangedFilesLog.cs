@@ -6,16 +6,16 @@ namespace AgentFleet;
 internal sealed class ChangedFilesLog
 {
     private readonly IPlanRunLog _store;
-    private readonly PlanTools _tools;
+    private readonly PlanGitRepository _git;
     private readonly ILogger _logger;
 
     /// <summary>
     /// Creates the log writer over the store, the plan tools that ask git for the changed files, and the logger.
     /// </summary>
-    public ChangedFilesLog(IPlanRunLog store, PlanTools tools, ILogger logger)
+    public ChangedFilesLog(IPlanRunLog store, PlanGitRepository git, ILogger logger)
     {
         _store = store;
-        _tools = tools;
+        _git = git;
         _logger = logger;
     }
 
@@ -28,7 +28,7 @@ internal sealed class ChangedFilesLog
         try
         {
             PlanRecord? plan = _store.Get(planId);
-            string? changed = await _tools.ChangedFilesAsync(plan?.WorkingDirectory, CancellationToken.None);
+            string? changed = await _git.ChangedFilesAsync(plan?.WorkingDirectory, CancellationToken.None);
             if (changed is not null)
             {
                 _store.AddEvent(planId,

@@ -20,7 +20,7 @@ internal sealed partial class TypecheckAdvisor
     private const int TypecheckLinesShown = 20;
 
     private readonly IPlanRunLog _store;
-    private readonly PlanTools _tools;
+    private readonly PlanStepRunner _commands;
     private readonly ILogger _logger;
     // What type errors each step was last sent, so the same ones are not sent for ever.
     private readonly RepeatedHintLimiter _hints = new();
@@ -29,10 +29,10 @@ internal sealed partial class TypecheckAdvisor
     /// The advisor of one runner. It writes the run log, runs the type checks through the tools and logs the ones it cannot run.
     /// It holds the repeated-hint memory, which lives as long as the runner and is not cleared at the end of a run.
     /// </summary>
-    internal TypecheckAdvisor(IPlanRunLog store, PlanTools tools, ILogger logger)
+    internal TypecheckAdvisor(IPlanRunLog store, PlanStepRunner commands, ILogger logger)
     {
         _store = store;
-        _tools = tools;
+        _commands = commands;
         _logger = logger;
     }
 
@@ -208,7 +208,7 @@ internal sealed partial class TypecheckAdvisor
             }
 
             string[] declared = [.. FleetPlanContext.DeclaredPaths(plan, step)];
-            (bool passed, string output) = await _tools.RunRepairCommandAsync(plan, TypecheckScriptCommand, cancellationToken);
+            (bool passed, string output) = await _commands.RunRepairCommandAsync(plan, TypecheckScriptCommand, cancellationToken);
             if (passed)
             {
                 return null;

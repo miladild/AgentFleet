@@ -201,7 +201,7 @@ A diagram of how one step is run, checked and repaired (repair ladder, test ruli
 [diagrams/step-repair-flow.html](diagrams/step-repair-flow.html); open it in a browser. [planning.md](planning.md) describes
 the same behaviour for users.
 
-- **Files.** `PlanRecord.cs` and `PlanStep.cs` (in `Planning/Domain/`), `FleetPlanStore.cs` (a plan is `plans/<id>.json` plus a `.md`), `PlanTools.cs` (`propose_plan`,
+- **Files.** `PlanRecord.cs` and `PlanStep.cs` (in `Planning/Domain/`), `FleetPlanStore.cs` (a plan is `plans/<id>.json` plus a `.md`), `PlanToolRegistration.cs` and `PlanProposer.cs` (`propose_plan`,
   `get_plan`), `PlanGate.cs`, `PlanRunner.cs`, `DiagramValidator.cs`.
 - **Phase is derived, not stored.** `PlanGate.Evaluate` finds a `[plan:<id>]` marker (`PlanMarker`) in the conversation (put there by the plan
   tool result or the approval message) and combines it with the stored plan status: `Planning`,
@@ -235,7 +235,7 @@ without server-side conversation state.
   fresh conversation with a brief of what was tried (on a small or medium window, with files that fit, rounds that ask for the
   files whole without tools instead: `FileRewrite.cs`, `StepRunner.Rewrite.cs`; that rung ends early after two rounds in a row that offered only files the step does not list, the first reply that gives a file back unchanged, or two rounds in a row with the same failure, but not for a reply with no file at all). Plan step workers get a short prompt of their own (`StepWorkerInstructions.cs`), not the chat prompt. A round that changed nothing, or repeated the same failures with no file
   changed, climbs at once; a round that leaves the step worse than its best round is undone from an in-memory checkpoint of
-  the changed files (`PlanTools.RestoreToSnapshotAsync`); a step also has a working-time limit and a loop guard stops a model
+  the changed files (`PlanWorkSnapshots.RestoreToSnapshotAsync`); a step also has a working-time limit and a loop guard stops a model
   turn that repeats one failing call (`ToolLoopGuard`); climbing changes only the model route, never the workspace or the
   tier, and the rung survives a restart through the run log. A check that is broken rather than failing is not a round:
   `StepChecks.RunCheckWithRepairsAsync` (in `Verification/StepChecks.Repairs.cs`) runs the check inside the worker scope and, on a defect
@@ -290,7 +290,7 @@ small projection of it.
 - **Plans.** `PlanContextRecorder` gives a plan a context (the chat's, if proposed there), a task per step, verification
   events, hashed artifacts for each step's files, drift detection (`RecordArtifactDivergences`), a `HandoffEnvelope` at each
   step boundary, and checkpoints. The runner sets the step's identity around each model attempt so everything the model does
-  lands under that step's task. `PlanTools.TryCompleteStepAsync` refuses a step whose declared new files do not exist.
+  lands under that step's task. `PlanStepCompletion.TryCompleteStepAsync` refuses a step whose declared new files do not exist.
 - **Sessions** are the chats of the journal (`/api/sessions*`); old JSON sessions are imported once per file.
 - **Retention.** `ContextRetention` trims each context to its newest delivered blocks and, when `history.deleteAfterDays` is
   set, deletes contexts idle that long except those an unfinished plan uses (`FleetPlanStore.UnfinishedContextIds`).

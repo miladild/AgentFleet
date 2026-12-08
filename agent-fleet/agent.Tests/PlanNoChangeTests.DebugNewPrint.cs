@@ -203,7 +203,7 @@ public sealed partial class PlanNoChangeTestsDebug : PlanNoChangeTestBase
         });
         PlanRecord plan = OneStepPlan(StepListing("edit a", "a.js"));
 
-        string? text = await tools.ReadAtCommitAsync(plan, commit, path, default);
+        string? text = await tools.Git.ReadAtCommitAsync(plan, commit, path, default);
 
         Assert.Equal(runs ? "the text" : null, text);
         Assert.Equal(runs ? [$"git show {commit}:\"{path}\""] : [], commands);

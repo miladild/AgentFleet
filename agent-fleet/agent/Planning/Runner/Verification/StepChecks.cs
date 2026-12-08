@@ -146,7 +146,7 @@ internal sealed partial class StepChecks
     private async Task RunRoundCheckAsync(CheckOutcome outcome, RepairRound round, CancellationToken cancellationToken)
     {
         // The untracked files before the check: whatever the check's test run adds after it is removed (see RemoveCheckLeftoversAsync).
-        IReadOnlyList<string>? leftoversBefore = await _tools.UntrackedFilesAsync(outcome.Site.Plan.WorkingDirectory, cancellationToken);
+        IReadOnlyList<string>? leftoversBefore = await _tools.Git.UntrackedFilesAsync(outcome.Site.Plan.WorkingDirectory, cancellationToken);
         outcome.Clock.Start();
         CheckRun run = await RunCheckAsync(round, cancellationToken);
         outcome.Clock.Stop();

@@ -44,17 +44,17 @@ internal sealed record PlanRunnerParts(
         var acceptance = new StepAcceptance(core, baselines, new StepRoundLog(store));
         var startingState = new StepStartingState(core, baselines, acceptance.LeftoversDetail);
         var reviewers = new IndependentReviewers(services);
-        var typecheck = new TypecheckAdvisor(store, tools, logger);
+        var typecheck = new TypecheckAdvisor(store, tools.Commands, logger);
         var testRulings = new TestRulingCoordinator(core, baselines, reviewers);
-        var frozenTests = new FrozenTestKeeper(store, tools, logger, options);
+        var frozenTests = new FrozenTestKeeper(store, tools.Commands, logger, options);
         var rounds = new RoundRecorder(store, services.Fleet);
         var unverified = new UnverifiedPass(store);
         var healer = new CheckHealer(core, parking);
-        var environment = new EnvironmentRepairer(store, tools, options);
+        var environment = new EnvironmentRepairer(store, tools.Commands, options);
         var history = new StepHistory(baselines, startingState);
         var checks = new StepChecks(core, history, acceptance, machines,
             new CheckHelpers(unverified, typecheck, frozenTests, healer, environment));
-        var changedFiles = new ChangedFilesLog(store, tools, logger);
+        var changedFiles = new ChangedFilesLog(store, tools.Git, logger);
         var recovery = new InterruptedStepRecovery(core, history, new StepRecording(contexts, rounds, changedFiles), machines, parking);
         var modelAttempts = new ModelAttemptRunner(core, new ModelAttemptRunner.AttemptRunLog(contexts, hubMode, stuckLog),
             new ModelAttemptRunner.AttemptWorkspace(startingState, machines, frozenTests, environment),

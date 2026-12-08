@@ -179,7 +179,7 @@ internal sealed partial class FrozenTestKeeper
     {
         foreach (string command in sets.Select(set => set.Command).Distinct(StringComparer.Ordinal))
         {
-            string output = await _tools.RunFrozenTestsAsync(plan, command, cancellationToken);
+            string output = await _commands.RunFrozenTestsAsync(plan, command, cancellationToken);
             bool noTests = CheckVacuity.NoTestsRan(output);
             if (!noTests && output.StartsWith("Exit code: 0", StringComparison.Ordinal)) continue;
 

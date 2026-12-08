@@ -19,7 +19,7 @@ internal sealed partial class StepRunner
     private IndependentReviewers Reviewers => _collaborators.Attempts.Reviewers;
     private PlanRunnerServices Services => _collaborators.Core.Services;
     private FleetPlanStore Store => _collaborators.Core.Store;
-    private PlanTools Tools => _collaborators.Core.Tools;
+    private PlanWorkSnapshots Snapshots => _collaborators.Core.Tools.Snapshots;
     private StepStartingState StartingState => _collaborators.Records.StartingState;
 
     /// <summary>The step runner, built once by the plan runner's parts with the collaborators they share.</summary>

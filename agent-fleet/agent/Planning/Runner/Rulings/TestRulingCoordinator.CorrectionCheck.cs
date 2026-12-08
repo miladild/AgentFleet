@@ -46,7 +46,7 @@ internal sealed partial class TestRulingCoordinator
         {
             using (WorkerWorkspaceContext.Suspend())
             {
-                return await _tools.RunRepairCommandAsync(plan, CorrectionCheckCommand(command), cancellationToken);
+                return await _commands.RunRepairCommandAsync(plan, CorrectionCheckCommand(command), cancellationToken);
             }
         }
         catch (Exception exception) when (exception is not OperationCanceledException)

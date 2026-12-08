@@ -7,14 +7,14 @@ namespace AgentFleet;
 internal sealed class EnvironmentRepairer
 {
     private readonly IPlanRunLog _store;
-    private readonly PlanTools _tools;
+    private readonly PlanStepRunner _commands;
     private readonly PlanRunnerOptions _options;
 
     /// <summary>Takes the store, the plan tools and the runner options.</summary>
-    public EnvironmentRepairer(IPlanRunLog store, PlanTools tools, PlanRunnerOptions options)
+    public EnvironmentRepairer(IPlanRunLog store, PlanStepRunner commands, PlanRunnerOptions options)
     {
         _store = store;
-        _tools = tools;
+        _commands = commands;
         _options = options;
     }
 
@@ -47,7 +47,7 @@ internal sealed class EnvironmentRepairer
             return (false, $"Fleet note: {repair.Advice}");
         }
 
-        (bool succeeded, string result) = await _tools.RunRepairCommandAsync(plan, repair.Command, cancellationToken);
+        (bool succeeded, string result) = await _commands.RunRepairCommandAsync(plan, repair.Command, cancellationToken);
         _store.AddEvent(scope.PlanId, scope.Event(RunEventKind.EnvironmentRepaired,
                 $"{repair.Advice} `{repair.Command}` {(succeeded ? "succeeded" : "failed")}: {RunText.Summarize(result)}")
             with { FailureClass = succeeded ? "Repaired" : "RepairFailed", FailureSignature = repair.Cause });
@@ -77,7 +77,7 @@ internal sealed class EnvironmentRepairer
         string result;
         using (worker.Enter())
         {
-            (succeeded, result) = await _tools.RunRepairCommandAsync(plan, command, cancellationToken);
+            (succeeded, result) = await _commands.RunRepairCommandAsync(plan, command, cancellationToken);
         }
 
         _store.AddEvent(scope.PlanId, scope.Event(RunEventKind.EnvironmentRepaired,

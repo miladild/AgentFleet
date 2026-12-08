@@ -51,7 +51,7 @@ public sealed partial class FailureLocationTests
                         "ℹ tests 5\nℹ pass 0\nℹ fail 5\n\n✖ failing tests:\n\n" + string.Concat(Enumerable.Range(1, 5).Select(Failure));
         Assert.True(output.Length > 2500);
 
-        string shown = PlanTools.ShortenCheckOutput(output);
+        string shown = PlanCheckOutput.Shorten(output);
         string? where = FailureLocation.Describe(shown, _root)?.Replace("\r\n", "\n");
 
         Assert.NotNull(where);

@@ -128,7 +128,7 @@ public sealed class PlanFileTests : PlanTestBase
             "## Step 4: Everything together\n\n- Tier: standard\n- Files: `package.json`\n- Check: `npm test`\n\nRun all the tests.\n\n## Notes"));
         var tools = new PlanTools(Store, Valid, (_, _, _) => Task.FromResult("Exit code: 0"), null, new PlanToolsOptions(ProgramExists: program => program is "npm" or "node"));
 
-        string result = await tools.ProposePlanFromFileAsync(file, default);
+        string result = await tools.Proposer.ProposePlanFromFileAsync(file, default);
 
         Assert.StartsWith("Plan saved", result);
         PlanRecord plan = Store.Get(PlanMarker.FindMarkerId(result)!)!;
@@ -226,12 +226,12 @@ public sealed class PlanFileTests : PlanTestBase
         File.WriteAllText(file, "# Plan\n\nWorking directory: `" + _project + "`\n\n## Step 1: Guess\n\n- Files: `src/a.js`\n- Check: make sure it works\n\nDo it.");
         var tools = new PlanTools(Store, Valid, (_, _, _) => Task.FromResult("Exit code: 0"), null, new PlanToolsOptions(ProgramExists: program => program is "npm" or "node"));
 
-        string result = await tools.ProposePlanFromFileAsync(file, default);
+        string result = await tools.Proposer.ProposePlanFromFileAsync(file, default);
 
         Assert.StartsWith("The plan was NOT saved", result);
         Assert.Contains("tell the user what to change in the plan file", result);
         Assert.Empty(Store.List());
-        Assert.StartsWith("The plan file could not be read", await tools.ProposePlanFromFileAsync(Path.Combine(_project, "missing.md"), default));
-        Assert.StartsWith("The plan file could not be read", await tools.ProposePlanFromFileAsync("PLAN.md", default));
+        Assert.StartsWith("The plan file could not be read", await tools.Proposer.ProposePlanFromFileAsync(Path.Combine(_project, "missing.md"), default));
+        Assert.StartsWith("The plan file could not be read", await tools.Proposer.ProposePlanFromFileAsync("PLAN.md", default));
     }
 }

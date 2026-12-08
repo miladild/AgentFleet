@@ -79,7 +79,7 @@ internal sealed partial class FleetFunctionInvoker(
         }
 
         // A conversation with no plan marker still gets the protection: nothing it could name makes a protected file writable.
-        (string? WorkingDirectory, IReadOnlyList<string> DeclaredPaths)? scope = plan.PlanTools.RunningStepScope(context.Messages);
+        (string? WorkingDirectory, IReadOnlyList<string> DeclaredPaths)? scope = plan.PlanTools.Scopes.RunningStepScope(context.Messages);
         return FileGuard.FileToolDenial(toolName, context.Arguments, scope?.WorkingDirectory, scope?.DeclaredPaths ?? []);
     }
 
@@ -94,12 +94,12 @@ internal sealed partial class FleetFunctionInvoker(
             return null;
         }
 
-        if (plan.PlanTools.RunningStepScope(context.Messages) is not { } scope || scope.WorkingDirectory is not { } folder)
+        if (plan.PlanTools.Scopes.RunningStepScope(context.Messages) is not { } scope || scope.WorkingDirectory is not { } folder)
         {
             return null;
         }
 
-        return (folder, await plan.PlanTools.UntrackedFilesAsync(folder, cancellationToken), scope.DeclaredPaths);
+        return (folder, await plan.PlanTools.Git.UntrackedFilesAsync(folder, cancellationToken), scope.DeclaredPaths);
     }
 
     private async ValueTask<(object? Result, string Outcome)> InvokeCoreAsync(FunctionInvocationContext context, CancellationToken cancellationToken)
@@ -206,7 +206,7 @@ internal sealed partial class FleetFunctionInvoker(
     // What the stuck-step guard makes of a test command's result. A command the runner killed at its time limit says so at the start
     // of its result (on a worker it is the exception that was turned into one), and the exit code is the result's leading line.
     private static StuckDecision StuckDecisionFor(Func<string, OutcomeClass, string?, StuckDecision> guard, string text, bool killed) =>
-        guard(OutcomeClassifier.TestRunFamily, OutcomeClassifier.OfRunnerResult(PlanTools.ExitCodeOf(text), killed, text), text);
+        guard(OutcomeClassifier.TestRunFamily, OutcomeClassifier.OfRunnerResult(PlanCheckOutput.ExitCodeOf(text), killed, text), text);
 
     private static StepToolActivity? ActivityOf(FunctionInvocationContext context) =>
         RunnerCallContext.Activity(context.Options);

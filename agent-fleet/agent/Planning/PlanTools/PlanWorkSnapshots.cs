@@ -81,7 +81,7 @@ internal sealed partial class PlanWorkSnapshots
 
     /// <summary>
     /// The files git sees as changed or new before the call against the same files after it, and the ones it deleted. Empty
-    /// when git could not tell (see PlanTools.SnapshotWorkAsync).
+    /// when git could not tell (see SnapshotWorkAsync).
     /// </summary>
     internal async Task<WorkChange> ChangedFilesSinceAsync(PlanRecord plan, WorkSnapshot? before, CancellationToken cancellationToken)
     {

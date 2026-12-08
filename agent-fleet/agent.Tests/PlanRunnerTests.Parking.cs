@@ -347,7 +347,7 @@ public sealed class PlanGraphTests : PlanTestBase
             new { title = "b", detail = "d", verify = "npm test", dependsOn = new[] { "step 99999999999" } }
         });
         PlanTools tools = new(Store, FakeValidator.AlwaysValid, (_, _, _) => Task.FromResult("Exit code: 0"));
-        IReadOnlyList<string> review = tools.Review(@"C:\p", steps);
+        IReadOnlyList<string> review = tools.Proposer.Review(@"C:\p", steps);
         Assert.Contains(review, problem => problem.Contains("which is not in the plan"));
     }
 
@@ -378,7 +378,7 @@ public sealed class PlanGraphTests : PlanTestBase
             new { title = "e", detail = "d", verify = "npm test", dependsOn = Array.Empty<int>() }
         });
         PlanTools tools = new(Store, FakeValidator.AlwaysValid, (_, _, _) => Task.FromResult("Exit code: 0"));
-        IReadOnlyList<string> problems = tools.Review(@"C:\p", steps);
+        IReadOnlyList<string> problems = tools.Proposer.Review(@"C:\p", steps);
         Assert.DoesNotContain(problems, problem => problem.Contains("cycle") || problem.Contains("not in the plan"));
     }
 
@@ -393,18 +393,18 @@ public sealed class PlanGraphTests : PlanTestBase
             new(title, "do " + title, [], "npm test", "standard", DependsOn: dependsOn.Length > 0 ? dependsOn : null);
         JsonElement Steps(params PlanStepInput[] steps) => JsonSerializer.SerializeToElement(steps);
 
-        string refused = await tools.ProposePlanAsync("Cycle", "G", root, null, null, null, null,
+        string refused = await tools.Proposer.ProposePlanAsync("Cycle", "G", root, null, null, null, null,
             Steps(Part("a", 2), Part("b", 1), Part("c")), default);
         Assert.Contains("NOT saved", refused);
         Assert.Contains("a cycle of dependencies", refused);
         Assert.Empty(Store.List());
 
-        string unknown = await tools.ProposePlanAsync("Unknown", "G", root, null, null, null, null,
+        string unknown = await tools.Proposer.ProposePlanAsync("Unknown", "G", root, null, null, null, null,
             Steps(Part("a"), Part("b", 9), Part("c")), default);
         Assert.Contains("step 9, which is not in the plan", unknown);
         Assert.Empty(Store.List());
 
-        string saved = await tools.ProposePlanAsync("Graph", "G", root, null, null, null, null,
+        string saved = await tools.Proposer.ProposePlanAsync("Graph", "G", root, null, null, null, null,
             Steps(Part("a"), Part("b", 1), Part("c", 1), Part("d")), default);
         Assert.StartsWith("Plan saved", saved);
         PlanRecord plan = Store.Get(Assert.Single(Store.List()).Id)!;

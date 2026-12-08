@@ -70,7 +70,7 @@ internal sealed partial class InterruptedStepRecovery
                 _store.AddEvent(plan.Id,
                     RunEvents.ForStep(step.Id, attempt, step.Tier, RunEventKind.FinalValidationStarted, $"Runner is rechecking `{step.Verify}` on reconciled worker edits.")
                         with { ModelNode = staged.ModelNode, WorkspaceNode = baseline.Machine });
-            StepCompletion check = await _tools.TryCompleteStepAsync(plan.Id, step.Id,
+            StepCompletion check = await _completion.TryCompleteStepAsync(plan.Id, step.Id,
                 "Recovered worker edits after a backend restart.", cancellationToken,
                 new StepCompletionOptions(_startingState.FilesToCreate(plan, step), DeferCommit: true));
             await _machines.SyncToHubWithReconnectAsync(new StepAttempt(plan, step, attempt, step.Tier), session, cancellationToken, cancellationToken);
@@ -81,7 +81,7 @@ internal sealed partial class InterruptedStepRecovery
     private void RecordPassedRecoveredCheck(RecoveryAttempt recovery, StepCompletion check, long? verification, bool final)
     {
         var (plan, step, attempt, staged, baseline) = recovery;
-        _tools.CommitStepDone(plan.Id, step.Id, "Recovered worker edits.");
+        _completion.CommitStepDone(plan.Id, step.Id, "Recovered worker edits.");
         _store.AddEvent(plan.Id,
             RunEvents.ForStep(step.Id, attempt, step.Tier, RunEventKind.CheckPassed, final ? $"Final validation passed: `{step.Verify}`." : $"`{step.Verify}` passed after worker recovery.")
                 with { ModelNode = staged.ModelNode, WorkspaceNode = baseline.Machine });

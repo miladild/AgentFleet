@@ -7,7 +7,7 @@ public sealed partial class PlanToolsTests : PlanTestBase
     {
         PlanRecord plan = NewPlan(Step("a"));
 
-        string reply = (await Tools(Pass).TryCompleteStepAsync(plan.Id, 1, null, default)).Message;
+        string reply = (await Tools(Pass).Completion.TryCompleteStepAsync(plan.Id, 1, null, default)).Message;
 
         Assert.StartsWith("Error", reply);
         Assert.Contains("approval", reply);
@@ -21,7 +21,7 @@ public sealed partial class PlanToolsTests : PlanTestBase
         var ran = new List<string>();
         PlanTools tools = Tools(command => { ran.Add(command); return Pass(command); });
 
-        string reply = (await tools.TryCompleteStepAsync(plan.Id, 1, "built fine", default)).Message;
+        string reply = (await tools.Completion.TryCompleteStepAsync(plan.Id, 1, "built fine", default)).Message;
 
         Assert.Equal(["dotnet build"], ran);
         Assert.Contains("verified and marked done", reply);
@@ -38,8 +38,8 @@ public sealed partial class PlanToolsTests : PlanTestBase
         PlanRecord plan = Approved(Step("a"));
         PlanTools tools = Tools(Fail);
 
-        string first = (await tools.TryCompleteStepAsync(plan.Id, 1, null, default)).Message;
-        string second = (await tools.TryCompleteStepAsync(plan.Id, 1, null, default)).Message;
+        string first = (await tools.Completion.TryCompleteStepAsync(plan.Id, 1, null, default)).Message;
+        string second = (await tools.Completion.TryCompleteStepAsync(plan.Id, 1, null, default)).Message;
 
         Assert.Contains("NOT done", first);
         Assert.Contains("CS1002", first);
@@ -57,9 +57,9 @@ public sealed partial class PlanToolsTests : PlanTestBase
         bool fix = false;
         PlanTools tools = Tools(command => fix ? Pass(command) : Fail(command));
 
-        await tools.TryCompleteStepAsync(plan.Id, 1, null, default);
+        await tools.Completion.TryCompleteStepAsync(plan.Id, 1, null, default);
         fix = true;
-        string reply = (await tools.TryCompleteStepAsync(plan.Id, 1, null, default)).Message;
+        string reply = (await tools.Completion.TryCompleteStepAsync(plan.Id, 1, null, default)).Message;
 
         Assert.Contains("marked done", reply);
         Assert.Equal(PlanStatus.Done, Store.Get(plan.Id)!.Status);
@@ -70,7 +70,7 @@ public sealed partial class PlanToolsTests : PlanTestBase
     {
         PlanRecord plan = Approved(Step("a"), Step("b"));
 
-        string reply = (await Tools(Pass).TryCompleteStepAsync(plan.Id, 2, null, default)).Message;
+        string reply = (await Tools(Pass).Completion.TryCompleteStepAsync(plan.Id, 2, null, default)).Message;
 
         Assert.Contains("step 1", reply);
         Assert.Contains("depends on it", reply);
@@ -82,7 +82,7 @@ public sealed partial class PlanToolsTests : PlanTestBase
     {
         PlanRecord plan = Approved(Step("a", verify: null));
 
-        string reply = (await Tools(_ => throw new InvalidOperationException("must not run")).TryCompleteStepAsync(plan.Id, 1, null, default)).Message;
+        string reply = (await Tools(_ => throw new InvalidOperationException("must not run")).Completion.TryCompleteStepAsync(plan.Id, 1, null, default)).Message;
 
         Assert.Contains("nothing was checked", reply);
         Assert.Equal(PlanStatus.Done, Store.Get(plan.Id)!.Status);
@@ -94,8 +94,8 @@ public sealed partial class PlanToolsTests : PlanTestBase
         PlanRecord plan = Approved(Step("a"), Step("b"));
         PlanTools tools = Tools(Pass);
 
-        await tools.TryCompleteStepAsync(plan.Id, 1, null, default);
-        string last = (await tools.TryCompleteStepAsync(plan.Id, 2, null, default)).Message;
+        await tools.Completion.TryCompleteStepAsync(plan.Id, 1, null, default);
+        string last = (await tools.Completion.TryCompleteStepAsync(plan.Id, 2, null, default)).Message;
 
         Assert.Contains("All steps are done", last);
         Assert.Equal(PlanStatus.Done, Store.Get(plan.Id)!.Status);
@@ -107,7 +107,7 @@ public sealed partial class PlanToolsTests : PlanTestBase
         PlanRecord plan = Approved(Step("a"));
         PlanTools tools = Tools(Pass);
 
-        Assert.Contains("no plan", (await tools.TryCompleteStepAsync("nope", 1, null, default)).Message);
-        Assert.Contains("no step 9", (await tools.TryCompleteStepAsync(plan.Id, 9, null, default)).Message);
+        Assert.Contains("no plan", (await tools.Completion.TryCompleteStepAsync("nope", 1, null, default)).Message);
+        Assert.Contains("no step 9", (await tools.Completion.TryCompleteStepAsync(plan.Id, 9, null, default)).Message);
     }
 }

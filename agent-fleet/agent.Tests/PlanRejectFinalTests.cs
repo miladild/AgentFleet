@@ -42,7 +42,7 @@ public sealed class PlanRejectFinalTests : PlanTestBase
         Store.Reject(blocked.Id);
         var tools = new PlanTools(Store, TestDoubles.Valid, (_, _, _) => Task.FromResult("ok"));
 
-        tools.CommitStepDone(blocked.Id, 1, "finished");
+        tools.Completion.CommitStepDone(blocked.Id, 1, "finished");
 
         PlanRecord stored = Store.Get(blocked.Id)!;
         Assert.Equal(PlanStatus.Rejected, stored.Status);

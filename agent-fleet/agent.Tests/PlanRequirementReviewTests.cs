@@ -127,7 +127,7 @@ public sealed class PlanRequirementReviewTests
     [Fact]
     public void A_placeholder_word_at_the_start_of_a_requirement_is_kept()
     {
-        IReadOnlyList<string> texts = PlanTools.ToRequirementTexts(Json("[\"None of the inputs may be mutated\", \"Rejects zero\"]"));
+        IReadOnlyList<string> texts = PlanArguments.ToRequirementTexts(Json("[\"None of the inputs may be mutated\", \"Rejects zero\"]"));
 
         Assert.Equal(["None of the inputs may be mutated", "Rejects zero"], texts);
     }
@@ -135,7 +135,7 @@ public sealed class PlanRequirementReviewTests
     [Fact]
     public void A_requirement_that_is_only_a_placeholder_is_still_dropped()
     {
-        IReadOnlyList<string> texts = PlanTools.ToRequirementTexts(Json("[\"None\", \"N/A\", \"Nothing.\", \"Rejects zero\"]"));
+        IReadOnlyList<string> texts = PlanArguments.ToRequirementTexts(Json("[\"None\", \"N/A\", \"Nothing.\", \"Rejects zero\"]"));
 
         Assert.Equal(["Rejects zero"], texts);
     }
@@ -143,7 +143,7 @@ public sealed class PlanRequirementReviewTests
     [Fact]
     public void Assumptions_still_drop_a_sentence_that_starts_with_none()
     {
-        IReadOnlyList<string> items = PlanTools.ToStringList(Json("[\"None of the inputs may be mutated\", \"Keeps order\"]"));
+        IReadOnlyList<string> items = PlanArguments.ToStringList(Json("[\"None of the inputs may be mutated\", \"Keeps order\"]"));
 
         Assert.Equal(["Keeps order"], items);
     }
@@ -151,7 +151,7 @@ public sealed class PlanRequirementReviewTests
     [Fact]
     public void An_object_with_another_text_field_name_keeps_its_text()
     {
-        IReadOnlyList<string> texts = PlanTools.ToRequirementTexts(Json("[{\"id\":\"A1\",\"requirement\":\"Rejects zero\"}]"));
+        IReadOnlyList<string> texts = PlanArguments.ToRequirementTexts(Json("[{\"id\":\"A1\",\"requirement\":\"Rejects zero\"}]"));
 
         Assert.Equal(["Rejects zero"], texts);
     }
@@ -159,7 +159,7 @@ public sealed class PlanRequirementReviewTests
     [Fact]
     public void A_requirement_with_a_line_break_is_stored_on_one_line()
     {
-        IReadOnlyList<string> texts = PlanTools.ToRequirementTexts(Json("[\"Rejects zero\\nand one\"]"));
+        IReadOnlyList<string> texts = PlanArguments.ToRequirementTexts(Json("[\"Rejects zero\\nand one\"]"));
 
         Assert.Equal(["Rejects zero and one"], texts);
     }

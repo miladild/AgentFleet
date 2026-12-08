@@ -10,7 +10,7 @@ namespace AgentFleet;
 internal sealed partial class FrozenTestKeeper
 {
     private readonly IFrozenTestRunStore _store;
-    private readonly PlanTools _tools;
+    private readonly PlanStepRunner _commands;
     private readonly ILogger _logger;
     private readonly PlanRunnerOptions _options;
 
@@ -18,10 +18,10 @@ internal sealed partial class FrozenTestKeeper
     /// The test-first and frozen-test rules of one runner. They read and write the store, run the frozen tests through the plan tools,
     /// and log a copy that cannot be put back. The runner passes its own options, so the test-first mode is the runner's.
     /// </summary>
-    internal FrozenTestKeeper(IFrozenTestRunStore store, PlanTools tools, ILogger logger, PlanRunnerOptions options)
+    internal FrozenTestKeeper(IFrozenTestRunStore store, PlanStepRunner commands, ILogger logger, PlanRunnerOptions options)
     {
         _store = store;
-        _tools = tools;
+        _commands = commands;
         _logger = logger;
         _options = options;
     }

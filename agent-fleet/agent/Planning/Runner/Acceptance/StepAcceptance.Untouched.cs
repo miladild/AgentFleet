@@ -38,7 +38,7 @@ internal sealed partial class StepAcceptance
         PlanRunEvent[] events = [.. (_store.Get(plan.Id)?.Events ?? [])];
 
         // The start snapshot is the one the fail-first check keeps: the state before the step's first model call, kept across restarts.
-        WorkChange since = await _tools.ChangedFilesSinceAsync(plan, start, cancellationToken);
+        WorkChange since = await _tools.Snapshots.ChangedFilesSinceAsync(plan, start, cancellationToken);
         if (since.After is not { } after)
         {
             return [];

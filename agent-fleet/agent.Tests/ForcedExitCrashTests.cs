@@ -37,7 +37,7 @@ public sealed class ForcedExitCrashTests : PlanTestBase
         var ran = new List<string>();
         PlanTools tools = Tools(ran, command => command.Contains("--test-force-exit", StringComparison.Ordinal) ? Crashed : Passed);
 
-        string result = await tools.RunStepCheckAsync(NewPlan(), "node --test test/a.test.js", CancellationToken.None);
+        string result = await tools.Commands.RunStepCheckAsync(NewPlan(), "node --test test/a.test.js", CancellationToken.None);
 
         Assert.Equal(["node --test --test-force-exit test/a.test.js", $"node {OpenHandlePreload.Argument()} --test test/a.test.js"], ran);
         Assert.Equal(Passed, result);
@@ -49,7 +49,7 @@ public sealed class ForcedExitCrashTests : PlanTestBase
         var ran = new List<string>();
         PlanTools tools = Tools(ran, _ => AssertionFailure);
 
-        string result = await tools.RunStepCheckAsync(NewPlan(), "node --test test/a.test.js", CancellationToken.None);
+        string result = await tools.Commands.RunStepCheckAsync(NewPlan(), "node --test test/a.test.js", CancellationToken.None);
 
         Assert.Equal(["node --test --test-force-exit test/a.test.js"], ran);
         Assert.Equal(AssertionFailure, result);

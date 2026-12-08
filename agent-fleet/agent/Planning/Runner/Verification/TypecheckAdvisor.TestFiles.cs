@@ -82,7 +82,7 @@ internal sealed partial class TypecheckAdvisor
     // Runs the compiler on the test files and returns the report for the failed check, or null when it passes or names no error in them.
     private async Task<string?> CompileTestFilesAsync(TypecheckRound round, TestFileSet files, string options, CancellationToken cancellationToken)
     {
-        (bool passed, string output) = await _tools.RunRepairCommandAsync(round.Plan, CompilerCommand(options, files.Tests), cancellationToken);
+        (bool passed, string output) = await _commands.RunRepairCommandAsync(round.Plan, CompilerCommand(options, files.Tests), cancellationToken);
         if (passed)
         {
             return null;

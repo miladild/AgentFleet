@@ -28,7 +28,7 @@ public sealed partial class PlanToolsTests : PlanTestBase
     {
         PlanTools tools = Tools(Pass);
 
-        string reply = await tools.ProposePlanAsync("T", "G", @"C:\p", Items("a"), null, Items("r"), "flowchart TD\n A-->B", Steps(Step("x")), default);
+        string reply = await tools.Proposer.ProposePlanAsync("T", "G", @"C:\p", Items("a"), null, Items("r"), "flowchart TD\n A-->B", Steps(Step("x")), default);
 
         PlanRecord saved = Assert.Single(Store.List()) is { } s ? Store.Get(s.Id)! : null!;
         Assert.Contains($"[plan:{saved.Id}]", reply);
@@ -40,7 +40,7 @@ public sealed partial class PlanToolsTests : PlanTestBase
     [Fact]
     public async Task A_proposed_plan_offers_the_hub_the_steps_its_workers_cannot_fix_and_the_user_can_still_choose_worker_only_at_approval()
     {
-        await Tools(Pass).ProposePlanAsync("T", "G", @"C:\p", Items("a"), null, Items("r"), null, Steps(Step("x")), default);
+        await Tools(Pass).Proposer.ProposePlanAsync("T", "G", @"C:\p", Items("a"), null, Items("r"), null, Steps(Step("x")), default);
         PlanRecord proposed = Store.Get(Assert.Single(Store.List()).Id)!;
 
         // The ladder follows the plan's scope, whatever the fleet mode: unattended runs escalate unless told not to.
@@ -54,7 +54,7 @@ public sealed partial class PlanToolsTests : PlanTestBase
     [Fact]
     public async Task A_plan_without_steps_is_refused()
     {
-        string reply = await Tools(Pass).ProposePlanAsync("T", "G", null, null, null, null, null, Steps(), default);
+        string reply = await Tools(Pass).Proposer.ProposePlanAsync("T", "G", null, null, null, null, null, Steps(), default);
 
         Assert.StartsWith("Error", reply);
         Assert.Empty(Store.List());
@@ -66,12 +66,12 @@ public sealed partial class PlanToolsTests : PlanTestBase
         var broken = new FakeValidator(code => new DiagramCheck(false, true, code, "Parse error on line 2"));
         PlanTools tools = Tools(Pass, broken);
 
-        string first = await tools.ProposePlanAsync("Same title", "G", @"C:\p", null, null, null, "flowchart TD\n A(", Steps(Step("x")), default);
+        string first = await tools.Proposer.ProposePlanAsync("Same title", "G", @"C:\p", null, null, null, "flowchart TD\n A(", Steps(Step("x")), default);
         Assert.Contains("NOT saved", first);
         Assert.Contains("Parse error on line 2", first);
         Assert.Empty(Store.List());
 
-        string second = await tools.ProposePlanAsync("Same title", "G", @"C:\p", null, null, null, "flowchart TD\n A(", Steps(Step("x")), default);
+        string second = await tools.Proposer.ProposePlanAsync("Same title", "G", @"C:\p", null, null, null, "flowchart TD\n A(", Steps(Step("x")), default);
         Assert.Contains("Plan saved", second);
         PlanRecord saved = Store.Get(Store.List()[0].Id)!;
         Assert.Null(saved.Diagram);
@@ -83,7 +83,7 @@ public sealed partial class PlanToolsTests : PlanTestBase
     {
         var unchecked_ = new FakeValidator(code => new DiagramCheck(true, false, code, null));
 
-        await Tools(Pass, unchecked_).ProposePlanAsync("T", "G", @"C:\p", null, null, null, "flowchart TD\n A-->B", Steps(Step("x")), default);
+        await Tools(Pass, unchecked_).Proposer.ProposePlanAsync("T", "G", @"C:\p", null, null, null, "flowchart TD\n A-->B", Steps(Step("x")), default);
 
         PlanRecord saved = Store.Get(Store.List()[0].Id)!;
         Assert.NotNull(saved.Diagram);
@@ -95,14 +95,14 @@ public sealed partial class PlanToolsTests : PlanTestBase
     {
         PlanRecord plan = NewPlan();
 
-        Assert.Contains($"[plan:{plan.Id}]", Tools(Pass).GetPlan(null));
-        Assert.Contains("no plan", Tools(Pass).GetPlan("0000"), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains($"[plan:{plan.Id}]", Tools(Pass).Proposer.GetPlan(null));
+        Assert.Contains("no plan", Tools(Pass).Proposer.GetPlan("0000"), StringComparison.OrdinalIgnoreCase);
     }
 
     private static JsonElement Json(string json) => TestJson.Element(json);
 
     // Proposes a plan with the arguments the fleet's own model sent; only the steps differ between calls.
-    private Task<string> ProposeWithModelArguments(JsonElement steps) => Tools(Pass).ProposePlanAsync(
+    private Task<string> ProposeWithModelArguments(JsonElement steps) => Tools(Pass).Proposer.ProposePlanAsync(
         "Create Token Bucket Rate Limiter Module",
         "Create a JavaScript module with a TokenBucket class and a test file",
         @"C:\work",
@@ -144,7 +144,7 @@ public sealed partial class PlanToolsTests : PlanTestBase
     [Fact]
     public async Task A_plan_with_no_usable_steps_tells_the_model_the_expected_shape()
     {
-        string reply = await Tools(Pass).ProposePlanAsync("T", "G", null, null, null, null, null, JsonDocument.Parse("[]").RootElement, default);
+        string reply = await Tools(Pass).Proposer.ProposePlanAsync("T", "G", null, null, null, null, null, JsonDocument.Parse("[]").RootElement, default);
 
         Assert.StartsWith("Error", reply);
         Assert.Contains("title, detail, files, verify and tier", reply);

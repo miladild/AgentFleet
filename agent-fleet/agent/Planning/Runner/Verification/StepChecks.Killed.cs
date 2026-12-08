@@ -24,7 +24,7 @@ internal sealed partial class StepChecks
         try
         {
             using IDisposable workerScope = workspace.Enter();
-            (_, string output) = await _tools.RunRepairCommandAsync(plan, command, cancellationToken);
+            (_, string output) = await _tools.Commands.RunRepairCommandAsync(plan, command, cancellationToken);
             return output;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -138,13 +138,13 @@ internal sealed partial class StepChecks
         if (string.IsNullOrWhiteSpace(partialOutput)) return failure + "The check never finished. " + InfiniteLoopSentence;
 
         string printed = "\n\n--- output before it was killed ---\n" +
-            PlanTools.ShortenCheckOutput(FailureLocation.ProjectRelative(partialOutput, projectRoot));
+            PlanCheckOutput.Shorten(FailureLocation.ProjectRelative(partialOutput, projectRoot));
         if (PlanFailure.IsTestRunOutput(partialOutput))
         {
             string again = string.IsNullOrWhiteSpace(rerunOutput)
                 ? string.Empty
                 : "\n\n--- the same command run again with the test runner forced to exit, so the errors print ---\n" +
-                  PlanTools.ShortenCheckOutput(FailureLocation.ProjectRelative(rerunOutput, projectRoot));
+                  PlanCheckOutput.Shorten(FailureLocation.ProjectRelative(rerunOutput, projectRoot));
             string hint = TestRunFindings.ErrorIsShown(partialOutput, rerunOutput) ? TestRunHint : HungCheckHint;
             return failure + "The check never finished. " + HangLead(TestRunFindings.Lines(partialOutput, rerunOutput)) + printed + again + "\n\n" + hint;
         }

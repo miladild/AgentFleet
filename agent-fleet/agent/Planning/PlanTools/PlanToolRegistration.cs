@@ -19,7 +19,7 @@ internal static class PlanToolRegistration
         ["propose_plan"] = CreateProposePlanTool(toolDescriptions, planTools),
 
         ["get_plan"] = AIFunctionFactory.Create(
-            (string? planId = null) => planTools.GetPlan(planId),
+            (string? planId = null) => planTools.Proposer.GetPlan(planId),
             name: "get_plan",
             description: toolDescriptions["get_plan"]),
 
@@ -47,7 +47,7 @@ internal static class PlanToolRegistration
             description: toolDescriptions["propose_check"]),
 
         ["validate_diagram"] = AIFunctionFactory.Create(
-            (string code, CancellationToken cancellationToken) => planTools.ValidateDiagramAsync(code, cancellationToken),
+            (string code, CancellationToken cancellationToken) => planTools.Diagrams.ValidateDiagramAsync(code, cancellationToken),
             name: "validate_diagram",
             description: toolDescriptions["validate_diagram"]),
     };
@@ -69,8 +69,8 @@ internal static class PlanToolRegistration
                 [Description("Array of strings, or objects with a text field: each requirement the task states, one per must or should clause, named edge case or example, written so a test can check it. Leave empty for a one-sentence goal")] System.Text.Json.JsonElement? requirements = null,
                 CancellationToken cancellationToken = default) =>
                 !string.IsNullOrWhiteSpace(planFile)
-                    ? planTools.ProposePlanFromFileAsync(planFile, cancellationToken)
-                    : planTools.ProposePlanAsync(title, string.IsNullOrWhiteSpace(goal) ? title : goal, workingDirectory, assumptions, openQuestions, risks, diagram, steps, cancellationToken, requirements: requirements),
+                    ? planTools.Proposer.ProposePlanFromFileAsync(planFile, cancellationToken)
+                    : planTools.Proposer.ProposePlanAsync(title, string.IsNullOrWhiteSpace(goal) ? title : goal, workingDirectory, assumptions, openQuestions, risks, diagram, steps, cancellationToken, requirements: requirements),
             name: "propose_plan",
             description: toolDescriptions["propose_plan"]);
 }

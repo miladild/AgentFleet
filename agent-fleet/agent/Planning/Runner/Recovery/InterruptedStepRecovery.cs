@@ -7,7 +7,7 @@ namespace AgentFleet;
 internal sealed partial class InterruptedStepRecovery
 {
     private readonly IWorkerRunStore _store;
-    private readonly PlanTools _tools;
+    private readonly PlanStepCompletion _completion;
     private readonly ILogger _logger;
     private readonly PlanRunnerOptions _options;
     private readonly PlanRunnerServices _services;
@@ -23,7 +23,7 @@ internal sealed partial class InterruptedStepRecovery
     public InterruptedStepRecovery(PlanRunnerCore core, StepHistory history, StepRecording recording, MachineAssignment machines, StepParking parking)
     {
         _store = core.Store;
-        _tools = core.Tools;
+        _completion = core.Tools.Completion;
         _logger = core.Logger;
         _options = core.Options;
         _services = core.Services;

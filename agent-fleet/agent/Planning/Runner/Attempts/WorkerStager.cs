@@ -20,7 +20,7 @@ internal sealed record WorkerStageInput(PlanRecord Plan, PlanStep Step, int Atte
 internal sealed class WorkerStager
 {
     private readonly IWorkerRunStore _store;
-    private readonly PlanTools _tools;
+    private readonly PlanWorkSnapshots _snapshots;
     private readonly PlanRunnerServices _services;
     private readonly StepStartingState _startingState;
     private readonly FrozenTestKeeper _frozenTests;
@@ -32,12 +32,12 @@ internal sealed class WorkerStager
         TypecheckAdvisor typecheck)
     {
         _store = core.Store;
-        _tools = core.Tools;
+        _snapshots = core.Tools.Snapshots;
         _services = core.Services;
         _startingState = startingState;
         _frozenTests = frozenTests;
         _environment = environment;
-        _editChecks = new EditCheckSetup(core.Tools, core.Logger, core.Options, typecheck);
+        _editChecks = new EditCheckSetup(core.Tools.Commands, core.Logger, core.Options, typecheck);
     }
 
     /// <summary>The snapshot of the work taken before the attempt, or null before it is taken.</summary>
@@ -59,7 +59,7 @@ internal sealed class WorkerStager
     public async Task PrepareAsync(WorkerStageInput input, CancellationToken cancellationToken)
     {
         (PlanRecord plan, PlanStep step, int attempt, string tier) = (input.Plan, input.Step, input.Attempt, input.Tier);
-        Work = await _tools.SnapshotWorkAsync(plan, cancellationToken);
+        Work = await _snapshots.SnapshotWorkAsync(plan, cancellationToken);
         // The starting state is recorded before the model is called and before the worker copy is staged (which heals the hub).
         _startingState.RecordStartingState(new StepAttempt(plan, step, attempt, tier),
             new AttemptPlacement(input.Machine, input.ModelMachine, input.Conversation.Rung, input.Conversation.Round), Work);

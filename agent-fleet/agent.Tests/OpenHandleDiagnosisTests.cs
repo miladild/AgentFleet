@@ -174,7 +174,7 @@ public sealed class OpenHandleCheckTests : PlanTestBase
             return Task.FromResult(output(command));
         });
 
-        return (await tools.TryCompleteStepAsync(plan.Id, 1, null, default), ran);
+        return (await tools.Completion.TryCompleteStepAsync(plan.Id, 1, null, default), ran);
     }
 
     [Fact]

@@ -20,7 +20,7 @@ internal sealed record TestRulingOutcome(string? Note, bool TestCorrected, bool 
 internal sealed partial class TestRulingCoordinator
 {
     private readonly IFrozenTestRunStore _store;
-    private readonly PlanTools _tools;
+    private readonly PlanStepRunner _commands;
     private readonly IStepAgent _agent;
     private readonly ILogger _logger;
     private readonly PlanRunnerOptions _options;
@@ -37,7 +37,7 @@ internal sealed partial class TestRulingCoordinator
     internal TestRulingCoordinator(PlanRunnerCore core, StepBaselines baselines, IndependentReviewers reviewers)
     {
         _store = core.Store;
-        _tools = core.Tools;
+        _commands = core.Tools.Commands;
         _agent = core.Agent;
         _logger = core.Logger;
         _options = core.Options;

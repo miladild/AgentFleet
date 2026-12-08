@@ -15,7 +15,7 @@ public sealed class CheckOutputPathsTests : PlanTestBase
         var tools = new PlanTools(Store, FakeValidator.AlwaysValid,
             (command, _, _) => Task.FromResult($"Exit code: 1\n--- stdout ---\nTypeError: boom\n    at parse ({worker})\n    at run ({project}{Backslash}src{Backslash}b.js:9:1)"));
 
-        StepCompletion result = await tools.TryCompleteStepAsync(plan.Id, 1, null, default);
+        StepCompletion result = await tools.Completion.TryCompleteStepAsync(plan.Id, 1, null, default);
 
         Assert.False(result.Done);
         Assert.Contains($"at parse (src{Backslash}a.js:7:3)", result.Output);

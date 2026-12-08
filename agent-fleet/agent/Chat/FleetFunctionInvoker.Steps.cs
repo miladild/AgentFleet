@@ -100,7 +100,7 @@ internal sealed partial class FleetFunctionInvoker
     {
         if (fromRunner && toolName == "run_command" &&
             string.IsNullOrWhiteSpace(context.Arguments.TryGetValue("workingDirectory", out object? folder) ? folder?.ToString() : null) &&
-            plan.PlanTools.StepWorkingDirectory(context.Messages) is { } stepFolder)
+            plan.PlanTools.Scopes.StepWorkingDirectory(context.Messages) is { } stepFolder)
         {
             context.Arguments["workingDirectory"] = stepFolder;
         }

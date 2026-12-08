@@ -262,14 +262,14 @@ public sealed class PlanPromptTests : PlanTestBase
         string prompt = PlanPromptComposition.BuildPrompt(plan, plan.Steps[0], 1, null);
         var tools = new PlanTools(Store, FakeValidator.AlwaysValid, (_, _, _) => Task.FromResult("Exit code: 0"));
 
-        Assert.Equal(PlansDirectory, tools.StepWorkingDirectory([new Microsoft.Extensions.AI.ChatMessage(Microsoft.Extensions.AI.ChatRole.User, prompt)]));
-        Assert.Null(tools.StepWorkingDirectory([new Microsoft.Extensions.AI.ChatMessage(Microsoft.Extensions.AI.ChatRole.User, "hello")]));
+        Assert.Equal(PlansDirectory, tools.Scopes.StepWorkingDirectory([new Microsoft.Extensions.AI.ChatMessage(Microsoft.Extensions.AI.ChatRole.User, prompt)]));
+        Assert.Null(tools.Scopes.StepWorkingDirectory([new Microsoft.Extensions.AI.ChatMessage(Microsoft.Extensions.AI.ChatRole.User, "hello")]));
         Assert.Contains("run_command runs in the project folder", prompt);
         Assert.Contains("Never install anything globally", prompt);
 
         // A plan whose folder is gone gives no folder rather than a wrong one.
         PlanRecord elsewhere = Store.Approve(NewPlan(Step("x")).Id)!;
-        Assert.Null(tools.StepWorkingDirectory([new Microsoft.Extensions.AI.ChatMessage(Microsoft.Extensions.AI.ChatRole.User, PlanPromptComposition.BuildPrompt(elsewhere, elsewhere.Steps[0], 1, null))]));
+        Assert.Null(tools.Scopes.StepWorkingDirectory([new Microsoft.Extensions.AI.ChatMessage(Microsoft.Extensions.AI.ChatRole.User, PlanPromptComposition.BuildPrompt(elsewhere, elsewhere.Steps[0], 1, null))]));
     }
 
     [Theory]
@@ -307,14 +307,14 @@ public sealed class PlanPromptTests : PlanTestBase
                         string.Concat(holidays.Select(Failure)) + "ℹ tests 11\nℹ pass 7\nℹ fail 4\n\n✖ failing tests:\n\n" +
                         string.Concat(holidays.Select(Failure));
 
-        string shown = PlanTools.ShortenCheckOutput(output);
+        string shown = PlanCheckOutput.Shorten(output);
 
         Assert.True(output.Length > 2500);
         Assert.All(holidays, name => Assert.Contains($"✖ {name}", shown[..shown.IndexOf("The end of the output", StringComparison.Ordinal)]));
         Assert.Contains("ℹ fail 4", shown);
         Assert.DoesNotContain("✔ market session", shown[..shown.IndexOf("The end of the output", StringComparison.Ordinal)]);
         Assert.EndsWith(output[^200..], shown);
-        Assert.Equal("Exit code: 0\nshort", PlanTools.ShortenCheckOutput("Exit code: 0\nshort"));
+        Assert.Equal("Exit code: 0\nshort", PlanCheckOutput.Shorten("Exit code: 0\nshort"));
     }
 
     [Fact]

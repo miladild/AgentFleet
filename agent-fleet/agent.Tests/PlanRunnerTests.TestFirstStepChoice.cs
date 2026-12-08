@@ -20,7 +20,7 @@ public sealed partial class PlanRunnerTestsTestFirst : PlanRunnerTestBase
         new(stepId, FrozenCommand, [new PlanFrozenTestFile("test/x.test.ts", "00")]);
 
     private FrozenTestKeeper ImplementationKeeper(bool enabled) =>
-        new(Store, new PlanTools(Store, TestDoubles.Valid, (_, _, _) => Task.FromResult("")), NullLogger.Instance,
+        new(Store, new PlanStepRunner((_, _, _) => Task.FromResult("")), NullLogger.Instance,
             new PlanRunnerOptions { TestFirst = enabled ? TestFirstMode.On : TestFirstMode.Off });
 
     [Fact]

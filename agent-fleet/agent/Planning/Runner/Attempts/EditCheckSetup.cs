@@ -3,15 +3,15 @@ namespace AgentFleet;
 /// <summary>Makes the edit check of a worker attempt and writes down how it finished.</summary>
 internal sealed class EditCheckSetup
 {
-    private readonly PlanTools _tools;
+    private readonly PlanStepRunner _commands;
     private readonly ILogger _logger;
     private readonly PlanRunnerOptions _options;
     private readonly TypecheckAdvisor _typecheck;
 
     /// <summary>Makes the setup of an attempt from the collaborators the attempts share.</summary>
-    public EditCheckSetup(PlanTools tools, ILogger logger, PlanRunnerOptions options, TypecheckAdvisor typecheck)
+    public EditCheckSetup(PlanStepRunner commands, ILogger logger, PlanRunnerOptions options, TypecheckAdvisor typecheck)
     {
-        _tools = tools;
+        _commands = commands;
         _logger = logger;
         _options = options;
         _typecheck = typecheck;
@@ -31,7 +31,7 @@ internal sealed class EditCheckSetup
         }
 
         string command = step.Verify!;
-        return new EditCheckGate(files, cancellationToken => _tools.RunFrozenTestsAsync(plan, command, cancellationToken),
+        return new EditCheckGate(files, cancellationToken => _commands.RunFrozenTestsAsync(plan, command, cancellationToken),
             output => RoundScore.Of(PlanFailure.FailureSignature(output), output),
             _typecheck.RenameDue(plan, step) ?_options.EditCheck.ForARename() : _options.EditCheck,
             line => _logger.LogInformation("Plan {PlanId} step {StepId}: edit check: {Line}", plan.Id, step.Id, line));

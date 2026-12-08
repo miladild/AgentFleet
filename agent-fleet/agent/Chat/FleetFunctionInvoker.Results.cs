@@ -15,7 +15,7 @@ internal sealed partial class FleetFunctionInvoker
     {
         if (fromRunner && toolName == "run_command" && OpenHandlePreload.IsLoadedBy(ArgumentText(context.Arguments, "command")) &&
             result?.ToString() is { } openText && (!run.WatchedForStuck || run.Stuck.Repeats <= 1) &&
-            OutcomeClassifier.OfRunnerResult(PlanTools.ExitCodeOf(openText), run.Killed, openText) == OutcomeClass.OpenHandle)
+            OutcomeClassifier.OfRunnerResult(PlanCheckOutput.ExitCodeOf(openText), run.Killed, openText) == OutcomeClass.OpenHandle)
         {
             return $"{openText}\n\n[HARNESS] {OpenHandlePreload.Explanation(OpenHandlePreload.ResourceFrom(openText))}";
         }
@@ -27,7 +27,7 @@ internal sealed partial class FleetFunctionInvoker
     private async Task<object?> RemoveTestRunLeftoversAsync(
         (string Folder, IReadOnlyList<string>? Before, IReadOnlyList<string> Planned) started, object? result, CancellationToken cancellationToken)
     {
-        LeftoverRemoval removal = await plan.PlanTools.RemoveTestRunLeftoversAsync(started.Folder, started.Before, started.Planned, cancellationToken);
+        LeftoverRemoval removal = await plan.PlanTools.Leftovers.RemoveTestRunLeftoversAsync(started.Folder, started.Before, started.Planned, cancellationToken);
         if (removal.Skipped is { } skippedReason)
         {
             toolLoopLogger.LogWarning("A worker's test run left files that were not removed: {Reason}", skippedReason);
@@ -138,7 +138,7 @@ internal sealed partial class FleetFunctionInvoker
         HarnessOptions limits = harness ?? DefaultHarness;
         // Only a write to the step's own files starts the count again: a model that writes scratch scripts to try things is still looking.
         bool worked = !ToolLoopGuard.IsError(result?.ToString() ?? string.Empty) &&
-            (!StepToolActivity.IsEdit(toolName) || plan.PlanTools.RunningStepScope(context.Messages) is not { } scope ||
+            (!StepToolActivity.IsEdit(toolName) || plan.PlanTools.Scopes.RunningStepScope(context.Messages) is not { } scope ||
              FileGuard.WritesDeclaredFile(toolName, context.Arguments, scope.WorkingDirectory, scope.DeclaredPaths));
         int reads = round.CountRead(toolName, worked);
         if (reads >= limits.EndAfterReads)

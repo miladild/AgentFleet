@@ -17,7 +17,7 @@ public sealed partial class PlanContextTests : ContextTestBase
         using (Scope(chat))
         {
             Journal.RecordDecision("Do not touch the public API", "another team depends on it", "constraint");
-            await planTools.ProposePlanAsync("Add a limiter", "Limit logins", _project, null, null, null, null, steps, default);
+            await planTools.Proposer.ProposePlanAsync("Add a limiter", "Limit logins", _project, null, null, null, null, steps, default);
         }
 
         PlanRecord plan = Plans.List().Select(s => Plans.Get(s.Id)!).Single();

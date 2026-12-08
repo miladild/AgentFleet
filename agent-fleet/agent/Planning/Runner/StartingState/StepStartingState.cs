@@ -16,7 +16,7 @@ internal sealed partial class StepStartingState
     internal const string StepBaselineUnsavedEvent = "step-baseline-unsaved";
 
     private readonly IPlanRunStore _store;
-    private readonly PlanTools _tools;
+    private readonly PlanWorkSnapshots _snapshots;
     private readonly ILogger _logger;
     private readonly PlanRunnerOptions _options;
     private readonly PlanRunnerClock _clock;
@@ -29,7 +29,7 @@ internal sealed partial class StepStartingState
     public StepStartingState(PlanRunnerCore core, StepBaselines baselines, Func<PlanRecord, PlanStep, string> leftoversDetail)
     {
         _store = core.Store;
-        _tools = core.Tools;
+        _snapshots = core.Tools.Snapshots;
         _logger = core.Logger;
         _options = core.Options;
         _clock = core.Clock;
@@ -58,7 +58,7 @@ internal sealed partial class StepStartingState
     {
         BaselineRecording? recording = await _baselines.EnterAsync(plan, step, async carried =>
         {
-            WorkSnapshot? work = await _tools.SnapshotWorkAsync(plan, cancellationToken);
+            WorkSnapshot? work = await _snapshots.SnapshotWorkAsync(plan, cancellationToken);
             return TakeStartingState(plan, step, work) with { FilesToCreate = carried };
         });
         WriteBaselineEvents(new StepAttempt(plan, step, attempt, step.Tier), new AttemptPlacement(null, null, null, null), recording);

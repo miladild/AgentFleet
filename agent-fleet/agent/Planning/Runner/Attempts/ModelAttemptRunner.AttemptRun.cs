@@ -11,7 +11,6 @@ internal sealed partial class ModelAttemptRunner
     private sealed partial class AttemptRun
     {
         private readonly IWorkerRunStore _store;
-        private readonly PlanTools _tools;
         private readonly IStepAgent _agent;
         private readonly ILogger _logger;
         private readonly PlanRunnerOptions _options;
@@ -55,7 +54,6 @@ internal sealed partial class ModelAttemptRunner
         public AttemptRun(PlanRunnerCore core, AttemptCollaborators collaborators, AttemptRequest request, CancellationToken cancellationToken)
         {
             _store = core.Store;
-            _tools = core.Tools;
             _agent = core.Agent;
             _logger = core.Logger;
             _options = core.Options;
@@ -79,7 +77,7 @@ internal sealed partial class ModelAttemptRunner
             _stage = new WorkerStager(core, collaborators.StartingState, collaborators.FrozenTests, collaborators.Environment, collaborators.Typecheck);
             _router = new MachineRouter(core, collaborators.Machines, collaborators.Recovery);
             _toolWatch = new ToolWatch(_store, _options, collaborators.StuckLog);
-            _publisher = new WorkPublisher(_store, _tools, _logger, _collaborators.Machines, _collaborators.Acceptance);
+            _publisher = new WorkPublisher(_store, core.Tools.Snapshots, _logger, _collaborators.Machines, _collaborators.Acceptance);
         }
 
         // Runs the attempt: logs the start, chooses the machines, records the start and watches the tools, then runs the model work.

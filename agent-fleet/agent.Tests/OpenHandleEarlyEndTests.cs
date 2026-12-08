@@ -137,7 +137,7 @@ public sealed class OpenHandleEarlyEndTests : IDisposable
         Assert.Contains("TCPServerWrap", OpenHandlePreload.ResourceFrom(result) ?? string.Empty, StringComparison.Ordinal);
         Assert.Contains("first test", result, StringComparison.Ordinal);
         Assert.Contains("second test", result, StringComparison.Ordinal);
-        Assert.Equal(OutcomeClass.OpenHandle, OutcomeClassifier.OfRunnerResult(PlanTools.ExitCodeOf(result), false, result));
+        Assert.Equal(OutcomeClass.OpenHandle, OutcomeClassifier.OfRunnerResult(PlanCheckOutput.ExitCodeOf(result), false, result));
         Assert.False(CheckDefects.IsTimeout(result));
         Assert.DoesNotContain("timeout", result, StringComparison.OrdinalIgnoreCase);
         // The preload ends the file's own process with the tests' exit code, so the run is a normal one that carries the marker.
@@ -156,7 +156,7 @@ public sealed class OpenHandleEarlyEndTests : IDisposable
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), $"the run took {clock.Elapsed.TotalSeconds:0.0} s");
         Assert.Contains("[open-after-tests]", result, StringComparison.Ordinal);
         Assert.Contains("failing test", result, StringComparison.Ordinal);
-        Assert.Equal(OutcomeClass.OpenHandle, OutcomeClassifier.OfRunnerResult(PlanTools.ExitCodeOf(result), false, result));
+        Assert.Equal(OutcomeClass.OpenHandle, OutcomeClassifier.OfRunnerResult(PlanCheckOutput.ExitCodeOf(result), false, result));
         Assert.True(NodeProcessIsGone("fail.pid"), "the test's node process was left running");
     }
 
@@ -171,7 +171,7 @@ public sealed class OpenHandleEarlyEndTests : IDisposable
         Assert.DoesNotContain("[open-after-tests]", result, StringComparison.Ordinal);
         Assert.Contains("first test", result, StringComparison.Ordinal);
         Assert.Contains("second test", result, StringComparison.Ordinal);
-        Assert.Equal(OutcomeClass.Pass, OutcomeClassifier.OfRunnerResult(PlanTools.ExitCodeOf(result), false, result));
+        Assert.Equal(OutcomeClass.Pass, OutcomeClassifier.OfRunnerResult(PlanCheckOutput.ExitCodeOf(result), false, result));
     }
 
     [NodeFact]
@@ -183,7 +183,7 @@ public sealed class OpenHandleEarlyEndTests : IDisposable
 
         Assert.StartsWith("Exit code: 1", result, StringComparison.Ordinal);
         Assert.DoesNotContain("[open-after-tests]", result, StringComparison.Ordinal);
-        Assert.Equal(OutcomeClass.TestFailure, OutcomeClassifier.OfRunnerResult(PlanTools.ExitCodeOf(result), false, result));
+        Assert.Equal(OutcomeClass.TestFailure, OutcomeClassifier.OfRunnerResult(PlanCheckOutput.ExitCodeOf(result), false, result));
     }
 
     [NodeFact]

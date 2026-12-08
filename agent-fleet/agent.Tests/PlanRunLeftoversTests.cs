@@ -163,12 +163,12 @@ public sealed partial class PlanRunLeftoversTests : PlanTestBase
         File.WriteAllText(Path.Combine(repo, "data", "kept.json"), "{}");
         var tools = new PlanTools(Store, Valid, (command, directory, _) => Task.FromResult(
             command.StartsWith("git ", StringComparison.Ordinal) ? RunGit(command, directory) : Pass));
-        IReadOnlyList<string>? before = await tools.UntrackedFilesAsync(repo, default);
+        IReadOnlyList<string>? before = await tools.Git.UntrackedFilesAsync(repo, default);
         Assert.NotNull(before);
         Assert.Contains("data/kept.json", before, StringComparer.Ordinal);
 
         File.WriteAllText(Path.Combine(repo, "data", "new.json"), "{}");
-        LeftoverRemoval removal = await tools.RemoveTestRunLeftoversAsync(repo, before, [], default);
+        LeftoverRemoval removal = await tools.Leftovers.RemoveTestRunLeftoversAsync(repo, before, [], default);
 
         Assert.Equal(["data/new.json"], removal.Removed);
         Assert.Null(removal.Skipped);
@@ -176,7 +176,7 @@ public sealed partial class PlanRunLeftoversTests : PlanTestBase
 
         string plain = Path.Combine(PlansDirectory, "plain-seam");
         Directory.CreateDirectory(plain);
-        LeftoverRemoval unavailable = await tools.RemoveTestRunLeftoversAsync(plain, [], [], default);
+        LeftoverRemoval unavailable = await tools.Leftovers.RemoveTestRunLeftoversAsync(plain, [], [], default);
         Assert.Empty(unavailable.Removed);
         Assert.NotNull(unavailable.Skipped);
     }
@@ -195,7 +195,7 @@ public sealed partial class PlanRunLeftoversTests : PlanTestBase
             return Task.FromResult($"Exit code: 0\n--- stdout ---\n{(zero ? output : output.Replace('\0', '\n'))}--- stderr ---\n");
         });
 
-        LeftoverRemoval result = await tools.RemoveTestRunLeftoversAsync(repo, [], [], default);
+        LeftoverRemoval result = await tools.Leftovers.RemoveTestRunLeftoversAsync(repo, [], [], default);
 
         Assert.True(File.Exists(Path.Combine(repo, "src", "index.ts")));
         Assert.Equal(["made.json"], result.Removed);
@@ -220,7 +220,7 @@ public sealed partial class PlanRunLeftoversTests : PlanTestBase
             return Task.FromResult($"Exit code: 0\n--- stdout ---\n{output}--- stderr ---\n");
         });
 
-        LeftoverRemoval result = await tools.RemoveTestRunLeftoversAsync(repo, [], [], default);
+        LeftoverRemoval result = await tools.Leftovers.RemoveTestRunLeftoversAsync(repo, [], [], default);
 
         Assert.True(File.Exists(Path.Combine(repo, "src", "index.ts")), "the tracked file stays");
         Assert.Equal(["made.json"], result.Removed);

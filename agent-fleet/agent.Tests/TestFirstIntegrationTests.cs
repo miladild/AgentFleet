@@ -38,14 +38,14 @@ public sealed class TestFirstIntegrationTests : PlanTestBase
         var tools = new PlanTools(Store, FakeValidator.AlwaysValid,
             (_, _, _) => Task.FromResult("Exit code: 0"), null, new PlanToolsOptions(WorkerWorkspacesEnabled: true, TestFirst: TestFirstMode.On));
         var steps = JsonSerializer.SerializeToElement(new[] { new { title = "Implement limits", detail = "Reject zero", files = new[] { "src/limits.cs" }, verify = "dotnet test" } });
-        Assert.Empty(tools.Review(PlansDirectory, steps));
-        string rejected = await tools.ProposePlanAsync("Limits", "Reject zero", PlansDirectory, null, null, null, null, steps, default);
+        Assert.Empty(tools.Proposer.Review(PlansDirectory, steps));
+        string rejected = await tools.Proposer.ProposePlanAsync("Limits", "Reject zero", PlansDirectory, null, null, null, null, steps, default);
         Assert.Contains("earlier tests step", rejected);
-        string accepted = await tools.ProposePlanAsync("Limits", "Reject zero", PlansDirectory, null, null, null, null, steps, default, plannerProposed: false);
+        string accepted = await tools.Proposer.ProposePlanAsync("Limits", "Reject zero", PlansDirectory, null, null, null, null, steps, default, plannerProposed: false);
         Assert.StartsWith("Plan saved", accepted);
         string file = Path.Combine(PlansDirectory, "plan.md");
         File.WriteAllText(file, $"# Limits\n\nGoal: Reject zero\n\nWorking directory: {PlansDirectory}\n\n## Step 1: Implement limits\n- Tier: standard\n- Files: src/limits.cs\n- Check: dotnet test\n\nReject zero\n");
-        Assert.StartsWith("Plan saved", await tools.ProposePlanFromFileAsync(file, default));
+        Assert.StartsWith("Plan saved", await tools.Proposer.ProposePlanFromFileAsync(file, default));
     }
 
     [Fact]

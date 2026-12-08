@@ -95,7 +95,7 @@ public sealed class PlanRunLogTests : PlanTestBase
         var tools = new PlanTools(Store, Valid, (command, _, _) => Task.FromResult(
             "Exit code: 0\n--- stdout ---\n" + string.Join('\n', Enumerable.Range(1, 100).Select(i => $"?? file{i}.txt"))));
 
-        string? list = await tools.ChangedFilesAsync(@"C:\work", default);
+        string? list = await tools.Git.ChangedFilesAsync(@"C:\work", default);
 
         Assert.Contains("?? file60.txt", list);
         Assert.DoesNotContain("file61.txt", list);
@@ -107,7 +107,7 @@ public sealed class PlanRunLogTests : PlanTestBase
     {
         var tools = new PlanTools(Store, Valid, (command, _, _) => Task.FromResult(Pass(command)));
 
-        Assert.Null(await tools.ChangedFilesAsync(null, default));
+        Assert.Null(await tools.Git.ChangedFilesAsync(null, default));
     }
 
     [Fact]
