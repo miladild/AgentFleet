@@ -6,7 +6,8 @@ import type { FleetConfigData } from "@/wire/config";
 export type FleetMessage = Notice & { reload?: boolean };
 
 /** What the draft looks like when it matches the saved configuration; comparing two snapshots tells whether anything changed. */
-export const snapshot = (data: FleetConfigData) => JSON.stringify({ nodes: data.nodes, triageModel: data.triageModel, limits: data.limits ?? null });
+export const snapshot = (data: FleetConfigData) =>
+  JSON.stringify({ nodes: data.nodes, triageModel: data.triageModel, limits: data.limits ?? null, testWriter: data.plan?.testWriterNode ?? null });
 
 /** The body of a save. The tool switches go as plain on and off flags. */
 export function toSavePayload(next: FleetConfigData) {
@@ -20,6 +21,8 @@ export function toSavePayload(next: FleetConfigData) {
     customTools: next.customTools,
     // The whole limits block; left out when unknown, so the backend keeps what it has.
     limits: next.limits,
+    // The whole plan block; testWriterNode null means the automatic writer. Left out when unknown, so the backend keeps what it has.
+    plan: next.plan ?? undefined,
   };
 }
 
@@ -41,5 +44,7 @@ export function configFromSaveResponse(data: FleetConfigData): FleetConfigData {
     limits: data.limits,
     limitsInEffect: data.limitsInEffect,
     limitRanges: data.limitRanges,
+    plan: data.plan,
+    testWriter: data.testWriter,
   };
 }

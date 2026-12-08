@@ -1,9 +1,23 @@
 import type { FleetConfigData } from "@/wire/config";
 import { LimitNumberField } from "./LimitNumberField";
 import { fallbackPlaceholder, inEffectText, limitError, rangeHint, RUN_LIMIT_FIELDS, withLimit } from "./runLimitsModel";
+import { TestWriterSetting } from "./TestWriterSetting";
 
-/** Run limits tab: the fleet-wide time and count limits of a plan run. Empty means the environment value or the default. */
+/**
+ * Run limits tab: the fleet-wide time and count limits of a plan run (empty means the environment value or the default), and who
+ * writes the tests of a tests-first plan.
+ */
 export function RunLimitsSettings({ draft, setDraft }: { draft: FleetConfigData; setDraft: (next: FleetConfigData) => void }) {
+  return (
+    <div className="space-y-6">
+      <FleetLimits draft={draft} setDraft={setDraft} />
+      <TestWriterSetting draft={draft} setDraft={setDraft} />
+    </div>
+  );
+}
+
+// The fleet-wide limits, each a number field with its range and what is in effect.
+function FleetLimits({ draft, setDraft }: { draft: FleetConfigData; setDraft: (next: FleetConfigData) => void }) {
   const ranges = draft.limitRanges;
   if (!ranges) return <p className="text-sm text-neutral-500">The backend does not report run limits yet.</p>;
   return (

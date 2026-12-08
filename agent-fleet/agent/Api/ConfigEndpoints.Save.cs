@@ -59,8 +59,8 @@ internal static partial class ConfigEndpoints
     private static string? FirstBuiltInNameClash(FleetConfig updated, ToolSurface surface) =>
         updated.CustomToolMap.Keys.FirstOrDefault(name => surface.Descriptions.ContainsKey(name) || name == PlanGate.BlockedToolName);
 
-    // Builds the config the panel asked for from the current one; a section the request leaves out keeps what it had.
-    private static FleetConfig BuildUpdatedConfig(FleetConfigUpdateRequest request, FleetConfig current, Dictionary<string, FleetToolConfig>? updatedTools) =>
+    /// <summary>Builds the config the panel asked for from the current one; a section the request leaves out keeps what it had.</summary>
+    internal static FleetConfig BuildUpdatedConfig(FleetConfigUpdateRequest request, FleetConfig current, Dictionary<string, FleetToolConfig>? updatedTools) =>
         current with
         {
             TriageModel = request.TriageModel?.Trim() is { Length: > 0 } triageModel ? triageModel : current.TriageModel,
@@ -110,6 +110,7 @@ internal static partial class ConfigEndpoints
             chatApprovals = saved.ChatApprovalSettings,
             weeklyProbe = saved.WeeklyProbeSettings,
             plan = saved.Plan,
+            testWriter = TestWriterPayloadOf(saved),
             limits = limits.Limits,
             limitsInEffect = limits.InEffect,
             limitRanges = limits.Ranges,

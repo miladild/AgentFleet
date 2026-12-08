@@ -60,6 +60,31 @@ export type PlanLimitRange = {
   fallback: PlanLimitInEffect;
 };
 
+/**
+ * Plan settings as saved. testWriterNode says who writes the tests step of a tests-first plan: "auto", "step" or the name of a
+ * configured non-vision node. Null or absent means the built-in default (testWriter.default).
+ */
+export type FleetPlanConfig = { testWriterNode?: string | null };
+
+/** Where the test writer in effect comes from: plan.testWriterNode, or the built-in default when it is not set. */
+export type TestWriterSource = "setting" | "default";
+
+/** The test writer of a tests-first plan as a config read or save reports it. */
+export type TestWriterInfo = {
+  /** plan.testWriterNode as saved, or null when it is not set. */
+  setting: string | null;
+  /** The built-in default used when the setting is not there ("auto" unless changed in code). */
+  default: string;
+  /** The choice in effect now ("auto", "step" or a node name) and its source. */
+  inEffect: { value: string; source: TestWriterSource };
+  /**
+   * What the automatic choice picks now: the hub, the heavy-tier node used when the hub is not allowed (null when there is
+   * none, and then the step's own machine writes), and whether the hub mode allows the hub (a plan's recovery scope can still
+   * turn it away).
+   */
+  automatic: { hub: string | null; heavyNode: string | null; hubAllowed: boolean };
+};
+
 export type WorkerWorkspaceConfig = {
   host: string;
   user: string;
@@ -90,6 +115,10 @@ export type FleetConfigData = {
   limitsInEffect?: Record<PlanLimitName, PlanLimitInEffect>;
   /** Each limit's range, default and fallback. */
   limitRanges?: Record<PlanLimitName, PlanLimitRange>;
+  /** Plan settings as saved; sent back whole on save, and testWriterNode null means the automatic writer. */
+  plan?: FleetPlanConfig | null;
+  /** The test writer in effect and what the automatic choice picks now. */
+  testWriter?: TestWriterInfo;
 };
 
 /** The body of a configuration save that changes only the plan-run limits. */

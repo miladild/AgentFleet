@@ -70,7 +70,7 @@ internal sealed record PlanRunnerParts(
             services,
             changedFiles,
             recovery,
-            new RunLifecycle(store, hubMode, contexts, parking, options, core.Limits),
+            new RunLifecycle(store, hubMode, contexts, parking, options, core.Limits, services.TestWriterNode),
             stepRunner,
             healer,
             parking,

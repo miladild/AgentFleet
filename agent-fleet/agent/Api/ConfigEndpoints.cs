@@ -55,6 +55,7 @@ internal static partial class ConfigEndpoints
                 chatApprovals = config.ChatApprovalSettings,
                 weeklyProbe = config.WeeklyProbeSettings,
                 plan = config.Plan,
+                testWriter = TestWriterPayloadOf(config),
                 limits = limits.Limits,
                 limitsInEffect = limits.InEffect,
                 limitRanges = limits.Ranges,

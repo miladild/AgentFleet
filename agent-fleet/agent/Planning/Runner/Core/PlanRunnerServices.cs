@@ -33,7 +33,10 @@ internal sealed record PlanRunnerServices
     /// <summary>Stops the model fit tests in progress when a plan starts; the argument is the reason shown to the user.</summary>
     public Action<string>? CancelFitProbes { get; init; }
 
-    /// <summary>The machine set to write the tests of a tests step, read each time it is needed. Null means no choice.</summary>
+    /// <summary>
+    /// The plan.testWriterNode setting ("auto", "step" or a node name), read each time it is needed. Null, or a null answer, means
+    /// the setting is not there and FleetPlanConfig.DefaultTestWriter applies (see TestWriterChoice).
+    /// </summary>
     public Func<string?>? TestWriterNode { get; init; }
 
     /// <summary>The fleet-wide plan-run limits, read when a run starts. Null means the runner's own options (see RunLimits).</summary>

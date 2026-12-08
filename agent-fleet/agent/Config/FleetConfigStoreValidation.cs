@@ -173,10 +173,12 @@ internal sealed partial class FleetConfigStore
 
     private static void ValidateRoles(FleetConfig config)
     {
-        if (config.Plan?.TestWriterNode is { } writer &&
+        // Null or missing is the default writer (FleetPlanConfig.DefaultTestWriter); "auto" and "step" are words, anything else a node.
+        if (config.Plan?.TestWriterNode is { } writer && !TestWriterChoice.IsWord(writer) &&
             !config.Nodes.Any(node => node.Name == writer && !node.Vision))
         {
-            throw new InvalidOperationException($"plan.testWriterNode '{writer}' must name a configured non-vision node.");
+            throw new InvalidOperationException(
+                $"plan.testWriterNode '{writer}' must be \"{TestWriterChoice.AutoWord}\", \"{TestWriterChoice.StepWord}\" or the name of a configured non-vision node.");
         }
 
         int fallbackCount = config.Nodes.Count(node => node.Fallback);

@@ -77,8 +77,19 @@ internal sealed record FleetConfig(
 }
 
 /// <summary>Plan settings from the config file.</summary>
-/// <param name="TestWriterNode">The node that writes a plan's tests, or null to use the hub.</param>
-internal sealed record FleetPlanConfig(string? TestWriterNode = null);
+/// <param name="TestWriterNode">
+/// Who writes the tests step of a tests-first plan: "auto", "step" or the name of a configured non-vision node (see
+/// TestWriterChoice). Null or missing means <see cref="DefaultTestWriter"/>.
+/// </param>
+internal sealed record FleetPlanConfig(string? TestWriterNode = null)
+{
+    /// <summary>
+    /// The test writer used when plan.testWriterNode is not set. This is the one place to change that default: "auto" (the hub when
+    /// hub use is allowed, else another heavy-tier node, else the step's own model), "step" (always the step's own model) or the
+    /// name of a node. A node named here that the fleet does not have falls back to "auto" at run time.
+    /// </summary>
+    public const string DefaultTestWriter = TestWriterChoice.AutoWord;
+}
 
 /// <summary>
 /// The thresholds the model-fit probe uses to decide which model sizes run well on a machine.

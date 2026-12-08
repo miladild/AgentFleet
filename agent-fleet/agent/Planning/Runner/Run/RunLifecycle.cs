@@ -5,7 +5,7 @@ namespace AgentFleet;
 /// the limits in effect, the hub mode, and the end with its done or stopped steps. Recovery after a restart is in Recovery/InterruptedStepRecovery.cs.
 /// </summary>
 internal sealed class RunLifecycle(IPlanRunStore store, HubModeLog hubMode, PlanRunContexts contexts, StepParking parking,
-    PlanRunnerOptions options, RunLimits limits)
+    PlanRunnerOptions options, RunLimits limits, Func<string?>? testWriter = null)
 {
     /// <summary>The run-log kind of the line that names the hardening options a run used.</summary>
     private const string HarnessOptionsKind = "harness-options";
@@ -31,10 +31,14 @@ internal sealed class RunLifecycle(IPlanRunStore store, HubModeLog hubMode, Plan
     }
 
     // Written once at the start of every run, so two runs can be compared knowing which parts were on and which limits held,
-    // each limit with where it came from (fleet settings, the environment or the built-in default).
+    // each limit with where it came from (fleet settings, the environment or the built-in default). A tests-first run also names
+    // its test writer setting and whether it came from the config or the default; each tests attempt says which machine wrote.
     private void LogHarnessOptions(string planId)
     {
-        store.AddEvent(planId, RunEvents.ForPlan(HarnessOptionsKind, $"{options.Harness.Describe()}; limits: {limits.Current.Describe()}"));
+        string writer = options.TestFirst == TestFirstMode.On
+            ? $"; test writer: {TestWriterChoice.Resolve(testWriter?.Invoke()).Describe()}"
+            : string.Empty;
+        store.AddEvent(planId, RunEvents.ForPlan(HarnessOptionsKind, $"{options.Harness.Describe()}; limits: {limits.Current.Describe()}{writer}"));
         hubMode.RunStarted(planId);
     }
 

@@ -252,7 +252,7 @@ Optional routing for tests steps when tests-first planning is on. See [planning.
 
 | Field | Meaning |
 |---|---|
-| `testWriterNode` | Configured non-vision node that writes tests steps. Missing uses the fallback node. Recovery scope and fleet mode still control whether the hub may answer; when it cannot, a non-hub heavy-tier node is used, or the step's own model when there is none. |
+| `testWriterNode` | Who writes tests steps: `"auto"`, `"step"` or the name of a configured non-vision node. Missing or `null` uses the built-in default, `"auto"`. `"auto"` uses the fallback node (the hub) when recovery scope and fleet mode allow it; when they do not, a non-hub heavy-tier node is used, or the step's own model when there is none. `"step"` always uses the step's own model, as for any other step. A named node writes the tests; if it is the hub, recovery scope and fleet mode still apply as for `"auto"`. Any other word is refused when the config is loaded or saved. Settings shows it on the Run limits tab as "Who writes the tests in a tests-first plan", with what Automatic picks now. The run log names the writer and whether it came from the setting or the default (`harness-options` and each tests step's `attempt-started` line). |
 
 ### `limits`
 

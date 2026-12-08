@@ -574,9 +574,11 @@ The last step always runs the whole project's checks and is never a tests step. 
 planning model proposes; plans submitted through the API or a plan file keep their supplied shape. The API can carry `kind`
 on a step, and the plan card labels tests steps with a small **tests** tag.
 
-A tests step uses the node named by `plan.testWriterNode`, or the fallback node when it is unset, while its files and checks
-stay in its worker workspace. If recovery scope or Conservative mode excludes the hub, a non-hub heavy-tier node writes the
-tests instead; when the fleet has no such node, the step's own model writes them, as it would any other step. A tests step has the same local project tools as an ordinary step and is told to write only tests.
+A tests step's writer is set by `plan.testWriterNode` (Settings, Run limits tab): automatic (the default when it is unset),
+the step's own model, or a named node. Its files and checks stay in its worker workspace whoever writes. Automatic uses the
+fallback node; if recovery scope or Conservative mode excludes the hub, a non-hub heavy-tier node writes the tests instead, and
+when the fleet has no such node, the step's own model writes them, as it would any other step. The attempt's run-log line says
+which writer was used and whether that came from the setting or the default. A tests step has the same local project tools as an ordinary step and is told to write only tests.
 
 ### When a tests step is accepted
 

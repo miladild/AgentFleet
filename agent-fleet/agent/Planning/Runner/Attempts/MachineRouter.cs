@@ -31,8 +31,9 @@ internal sealed record MachineRoute(PlanRecord Plan, PlanStep Step, string? Mach
 /// </summary>
 internal sealed class MachineRouter
 {
-    // The machine a tests step's model runs on, and whether the hub was turned away from writing it.
-    private sealed record TestsWriterRoute(string? ModelMachine, bool HubDeclined);
+    // The machine a tests step's model runs on (null keeps the step's own), whether it runs on the heavy tier because the hub was
+    // turned away, and what the run log says about the writer.
+    private sealed record TestsWriterRoute(string? ModelMachine, bool HeavyTier, string Note);
 
     private readonly IPlanRunStore _store;
     private readonly PlanRunnerOptions _options;
@@ -81,21 +82,17 @@ internal sealed class MachineRouter
             // writes the tests in the same worker workspace. With no such node the step's own model writes them, as it writes any
             // other step; the attempt is never ended without a model call, which would charge rounds no model worked.
             TestsWriterRoute writer = RouteTestsWriter(plan, step, fallbackHub);
-            if (!writer.HubDeclined)
+            if (writer.ModelMachine is not null)
             {
                 modelMachine = writer.ModelMachine;
             }
-            else if (writer.ModelMachine is not null)
+
+            if (writer.HeavyTier)
             {
-                modelMachine = writer.ModelMachine;
                 tier = FleetTiers.Heavy;
-                attemptDetail += " The test writer hub is not allowed by recovery scope or fleet mode; using the heavy tier in the same worker workspace.";
             }
-            else
-            {
-                attemptDetail += " The test writer hub is not allowed by recovery scope or fleet mode and no other heavy-tier node is configured; " +
-                                 "the step's own model writes the tests.";
-            }
+
+            attemptDetail = $"{attemptDetail} {writer.Note}".TrimStart();
         }
 
         return new MachineRoute(plan, step, machine, retryRoute, modelMachine, tier, attemptDetail, null);
@@ -156,16 +153,52 @@ internal sealed class MachineRouter
         }
     }
 
-    // A tests step is written on the test writer node. The hub is turned away when recovery scope or fleet mode does not allow
-    // it, and then the first heavy-tier node that is not the hub does the writing.
+    // A tests step is written by the writer plan.testWriterNode chooses (FleetPlanConfig.DefaultTestWriter when it is not set):
+    // "step" keeps the step's own model; a node name uses that node; "auto" uses the hub. The hub is turned away when recovery
+    // scope or fleet mode does not allow it, and then the first heavy-tier node that is not the hub does the writing, or the
+    // step's own model when there is none. The note says which writer was used and why, for the run log.
     private TestsWriterRoute RouteTestsWriter(PlanRecord plan, PlanStep step, string? fallbackHub)
     {
-        string? writer = _services.TestWriterNode?.Invoke() ?? fallbackHub;
-        bool hubDeclined = writer is not null && string.Equals(writer, fallbackHub, StringComparison.OrdinalIgnoreCase) && !_services.AllowsHubRescue(plan, step);
-        string? modelMachine = hubDeclined
-            ? _services.Fleet?.Nodes.FirstOrDefault(node => !node.Fallback && !node.Vision && node.Tier == FleetTiers.Heavy)?.Name
-            : writer;
-        return new TestsWriterRoute(modelMachine, hubDeclined);
+        TestWriterChoice choice = TestWriterChoice.Resolve(_services.TestWriterNode?.Invoke());
+        string setting = $"test writer {choice.Describe()}";
+        if (choice.Kind == TestWriterKind.Step)
+        {
+            return new TestsWriterRoute(null, false, $"The step's own model writes the tests ({setting}).");
+        }
+
+        string? writer = fallbackHub;
+        string unknownNode = string.Empty;
+        if (choice.Kind == TestWriterKind.Node)
+        {
+            bool known = _services.Fleet is null ||
+                         _services.Fleet.Nodes.Any(node => !node.Vision && string.Equals(node.Name, choice.Node, StringComparison.OrdinalIgnoreCase));
+            if (known)
+            {
+                writer = choice.Node;
+            }
+            else
+            {
+                unknownNode = $" The fleet has no node '{choice.Node}', so the automatic writer is used.";
+            }
+        }
+
+        if (writer is null)
+        {
+            return new TestsWriterRoute(null, false, $"The step's own model writes the tests ({setting}; no hub is configured).{unknownNode}");
+        }
+
+        bool isHub = string.Equals(writer, fallbackHub, StringComparison.OrdinalIgnoreCase);
+        if (!isHub || _services.AllowsHubRescue(plan, step))
+        {
+            return new TestsWriterRoute(writer, false, $"{writer} writes the tests ({setting}).{unknownNode}");
+        }
+
+        string? heavy = _services.Fleet?.Nodes.FirstOrDefault(node => !node.Fallback && !node.Vision && node.Tier == FleetTiers.Heavy)?.Name;
+        return heavy is not null
+            ? new TestsWriterRoute(heavy, true, $"{heavy} writes the tests ({setting}): the test writer hub is not allowed by recovery scope or fleet mode; " +
+                                                $"using the heavy tier in the same worker workspace.{unknownNode}")
+            : new TestsWriterRoute(null, false, $"The step's own model writes the tests ({setting}): the test writer hub is not allowed by recovery " +
+                                                $"scope or fleet mode and no other heavy-tier node is configured.{unknownNode}");
     }
 
     // What the run log says about why this attempt or round starts.
