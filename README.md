@@ -53,8 +53,9 @@ flowchart LR
 ```
 
 In plan mode, each step follows this path. Each rung of the repair ladder allows a few rounds; a round that leaves fewer
-failing tests than before does not use one up, so a step that is improving keeps going. When the failing test may be
-the mistake rather than the code, a second model gives a **test ruling**: test wrong or code wrong.
+failing tests than before does not use one up, so a step that is improving keeps going. When the step's model says a
+fixed test is wrong, the claim is logged and the test is left alone; if in the end only fixed tests fail, the step is
+parked as **test-suspect**, naming the test, for a person to check.
 
 ```mermaid
 flowchart TD
@@ -63,14 +64,15 @@ flowchart TD
   C -->|yes| D["Done"]
   C -->|no| L1["More rounds on the step's machine"]
   L1 --> L2["Hub model, same conversation (Aggressive hub mode)"]
-  L2 --> L3["Fresh conversation, or whole-file rewrite"]
-  L3 --> P["Parked for a human"]
-  L1 -.->|"test may be wrong"| T["Test ruling"]
-  T -.-> W
+  L2 --> L3["Fresh conversation with tools"]
+  L3 --> R["Automatic retry"]
+  R --> P["Parked for a human"]
+  L1 -.->|"model disputes a fixed test"| T["Dispute logged"]
+  T -.->|"only fixed tests fail"| P
   L1 -.->|"fewer failures each round"| W
 ```
 
-![Diagram of how one plan step is run, checked and repaired: worker round, step check, final check, then the repair ladder, test ruling and parking for a human when checks fail](docs/images/step-repair-flow.png)
+![Diagram of how one plan step is run, checked and repaired: worker round, step check, final check, then the repair ladder, a fresh conversation, the automatic retry and parking for a human when checks fail](docs/images/step-repair-flow.png)
 
 *The same path with every check: follow the green arrows for a step that passes its own check and then the
 whole-project final check, and the dashed arrows for what happens when a check fails.*

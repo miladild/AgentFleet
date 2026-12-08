@@ -196,7 +196,7 @@ An unhandled error in any endpoint is caught by one global handler (`Hosting/Fle
 
 ## Plan mode
 
-A diagram of how one step is run, checked and repaired (repair ladder, test ruling, final check, retries) is in
+A diagram of how one step is run, checked and repaired (repair ladder, fresh conversation, final check, retries, parking) is in
 [diagrams/step-repair-flow.html](diagrams/step-repair-flow.html); open it in a browser. [planning.md](planning.md) describes
 the same behaviour for users.
 

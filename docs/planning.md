@@ -483,11 +483,12 @@ report.
 The picture below follows one step through a worker round, the checks and the repair ladder. An interactive version
 is in [diagrams/step-repair-flow.html](diagrams/step-repair-flow.html) (download it and open it in a browser).
 
-![Diagram of how one plan step is run, checked and repaired: worker round, step check, final check, then the repair ladder, test ruling and parking for a human when checks fail](images/step-repair-flow.png)
+![Diagram of how one plan step is run, checked and repaired: worker round, step check, final check, then the repair ladder, a fresh conversation, the automatic retry and parking for a human when checks fail](images/step-repair-flow.png)
 
 *Read it from the top: the step's prompt goes to a worker round, then the step check and the whole-project final check.
-A failed check drops into the repair ladder (row 04); the bottom row shows the test ruling, the automatic retries and,
-last, the parked step.*
+A failed check drops into the repair ladder (the red row, 04): rounds on the requested tier, then the hub when the
+plan allows it, then a fresh conversation. The bottom row shows a disputed frozen test being logged, the automatic retries
+and, last, the parked step.*
 
 | What went wrong | What Fleet does by itself | What stops it |
 |---|---|---|

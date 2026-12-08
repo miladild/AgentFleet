@@ -40,7 +40,7 @@ In reading order:
 ## Diagrams
 
 [diagrams/step-repair-flow.html](diagrams/step-repair-flow.html) shows how one plan step is run, checked and repaired: the
-repair ladder, test rulings, the whole-project final check and retries. It is a standalone page; download it and open it
+repair ladder, the whole-project final check, disputed tests, retries and parking. It is a standalone page; download it and open it
 in a browser.
 
 ## Code graph
