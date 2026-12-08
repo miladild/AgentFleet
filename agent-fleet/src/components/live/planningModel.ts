@@ -1,6 +1,6 @@
 import type { LiveEvent, LiveNode } from "@/wire/live";
 import type { LogLine } from "./liveFeedModel";
-import type { Turn } from "./usePlanningFeed";
+import type { Turn } from "./liveTypes";
 
 /** What the planning page shows about the current turn: whether it is working, which machine runs the model that writes the plan, and how far it has got. */
 export type PlanningSummary = {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { registerTsResolver } from "../../../components/live/tsResolver.mjs";
+import { registerTsResolver } from "../../../components/shared/tsResolver.mjs";
 
 registerTsResolver();
 const current = await import("./current/route.ts");

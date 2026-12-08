@@ -1,22 +1,11 @@
 import assert from "node:assert/strict";
-import { register } from "node:module";
 import { test } from "node:test";
 import { JSDOM } from "jsdom";
 import { fakeIntervals } from "./testTimers.mjs";
+import { registerTsResolver } from "./tsResolver.mjs";
 
-// usePolling.ts imports ./pollingLoop without an extension, which Node does not resolve for .ts files. This resolver adds it.
-const resolverSource = `
-export async function resolve(specifier, context, nextResolve) {
-  try {
-    return await nextResolve(specifier, context);
-  } catch (error) {
-    if (error.code === "ERR_MODULE_NOT_FOUND" && specifier.startsWith("./") && !specifier.endsWith(".ts")) {
-      return nextResolve(specifier + ".ts", context);
-    }
-    throw error;
-  }
-}`;
-register(`data:text/javascript,${encodeURIComponent(resolverSource)}`, import.meta.url);
+// usePolling.ts imports ./pollingLoop without an extension.
+registerTsResolver();
 
 const dom = new JSDOM("<!doctype html><html><body></body></html>");
 globalThis.window = dom.window;

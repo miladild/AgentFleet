@@ -14,7 +14,11 @@ internal static class HubShellTools
 
     // How long a command that showed the stop line is let run on, so the rest of its output arrives, and how long ending its
     // process tree and reading what it printed may take. Ending a tree can be slow, so it has a limit of its own and is never waited on twice.
-    private static readonly TimeSpan EarlyEndGrace = TimeSpan.FromMilliseconds(300);
+    // node's test runner prints its summary (the pass and fail counts, the failing tests again) and its exit code only after the
+    // marker, once the file's process has ended. On a busy machine that can take longer than a few hundred milliseconds, and ending
+    // the tree then cuts the summary and the exit code off. A command that does end by itself stops the wait at once, so the longer grace
+    // only costs time when something really keeps the tree alive.
+    private static readonly TimeSpan EarlyEndGrace = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan EarlyEndLimit = TimeSpan.FromSeconds(5);
 
     /// <summary>Runs a git command in the repository folder, with the same time limit and output handling as the shell tool.</summary>

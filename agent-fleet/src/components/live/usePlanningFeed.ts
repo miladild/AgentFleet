@@ -4,19 +4,7 @@ import { getResponse } from "../shared/apiClient";
 import { startChainedPolling } from "../shared/pollingLoop";
 import { mergeEvents } from "./liveFeedModel";
 import { CATCH_UP_MS, FAST_MS, SLOW_MS, planningCursor, readFailure, retryDelay, serverOffset } from "./liveFeedPolicy";
-
-/** One request to the planning model, from its start to its end, with the plan it produced if it produced one. */
-export type Turn = {
-  startId: number;
-  startedAt: string;
-  lastAt: string;
-  surface: string | null;
-  request: string | null;
-  planning: boolean;
-  planId: string | null;
-  ended: boolean;
-  answer: string | null;
-};
+import type { Turn } from "./liveTypes";
 
 type Feed = { context: { id: string; title: string }; turn: Turn | null; nodes: LiveNode[] };
 

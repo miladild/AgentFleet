@@ -9,7 +9,8 @@ import { PlanningBar } from "./PlanningBar";
 import { planningLogLines, planningSummary, type PlanningSummary } from "./planningModel";
 import { targetsOf } from "./planningTargets";
 import { useDocumentHidden } from "./useDocumentHidden";
-import { usePlanningFeed, type Turn } from "./usePlanningFeed";
+import type { Turn } from "./liveTypes";
+import { usePlanningFeed } from "./usePlanningFeed";
 
 const PHASES = ["read the code", "propose a plan", "your approval", "the fleet runs it"];
 

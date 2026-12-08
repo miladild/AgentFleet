@@ -4,7 +4,7 @@ import { Clock } from "./LiveTopBar";
 import { LiveThemeSwitch } from "./LiveThemeSwitch";
 import type { LiveNode } from "@/wire/live";
 import type { PlanningSummary } from "./planningModel";
-import type { Turn } from "./usePlanningFeed";
+import type { Turn } from "./liveTypes";
 import type { ColorOf } from "./liveHelpers";
 
 /** The top bar of the planning page: the request, its state, the clock and the machines. */

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { registerTsResolver } from "./tsResolver.mjs";
+import { registerTsResolver } from "../shared/tsResolver.mjs";
 
 registerTsResolver();
 const { runPlanAction } = await import("./liveActions.ts");

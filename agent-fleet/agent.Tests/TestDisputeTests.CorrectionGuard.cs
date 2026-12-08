@@ -1,6 +1,7 @@
 namespace AgentFleet.Tests;
 
-public sealed partial class TestDisputeTestsCorrections : TestDisputeTestBase
+/// <summary>Which test corrections the guard accepts before they are written: the file, its test names, its size and what it drops.</summary>
+public sealed partial class TestDisputeTestsCorrectionGuard : TestDisputeTestBase
 {
     [Fact]
     public void A_correction_that_keeps_every_name_and_fixes_the_value_is_accepted()

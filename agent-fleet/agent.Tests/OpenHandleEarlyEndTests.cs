@@ -43,6 +43,10 @@ public sealed class OpenHandleEarlyEndTests : IDisposable
     private readonly ScratchFolder _folder = new("fleet-open-handle-", ScratchTeardown.TolerantOrDenied);
     private readonly HubShellOptions _options = HubShellOptions.Load(new ConfigurationBuilder().Build());
 
+    // Far below the 120 s run limit, so a run inside it was still ended early, but loose enough for a slow start of cmd and node
+    // while the rest of the suite runs in parallel.
+    private static readonly TimeSpan EarlyEndBound = TimeSpan.FromSeconds(30);
+
     public void Dispose()
     {
         // A test that failed to end its node process must not leave it running.
@@ -58,13 +62,38 @@ public sealed class OpenHandleEarlyEndTests : IDisposable
     {
         try
         {
-            using Process process = Process.GetProcessById(int.Parse(File.ReadAllText(pidFile).Trim()));
-            process.Kill(entireProcessTree: true);
+            using Process? process = TestNodeProcess(pidFile);
+            process?.Kill(entireProcessTree: true);
         }
         catch (Exception)
         {
             // Not running any more: the normal case.
         }
+    }
+
+    // The node process that wrote the pid file, or null when it has ended. Windows reuses process ids, and the rest of the suite
+    // starts many processes at the same time, so a process with the same id that started after the file was written is a
+    // different one: it is neither counted as left running nor killed.
+    private static Process? TestNodeProcess(string pidFile)
+    {
+        int pid = int.Parse(File.ReadAllText(pidFile).Trim());
+        DateTime writtenUtc = File.GetLastWriteTimeUtc(pidFile);
+        Process? process = null;
+        try
+        {
+            process = Process.GetProcessById(pid);
+            if (!process.HasExited && process.StartTime.ToUniversalTime() <= writtenUtc)
+            {
+                return process;
+            }
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            // No such process, or one this test cannot look at: not the test's own node.
+        }
+
+        process?.Dispose();
+        return null;
     }
 
     private const string Header =
@@ -102,18 +131,11 @@ public sealed class OpenHandleEarlyEndTests : IDisposable
 
     private bool NodeProcessIsGone(string pidFile)
     {
-        int pid = int.Parse(File.ReadAllText(Path.Combine(_folder, pidFile)).Trim());
-        for (int attempt = 0; attempt < 40; attempt++)
+        string path = Path.Combine(_folder, pidFile);
+        for (int attempt = 0; attempt < 100; attempt++)
         {
-            try
-            {
-                using Process process = Process.GetProcessById(pid);
-                if (process.HasExited)
-                {
-                    return true;
-                }
-            }
-            catch (ArgumentException)
+            using Process? process = TestNodeProcess(path);
+            if (process is null)
             {
                 return true;
             }
@@ -132,7 +154,7 @@ public sealed class OpenHandleEarlyEndTests : IDisposable
 
         string result = await RunAsync(Preloaded(file));
 
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), $"the run took {clock.Elapsed.TotalSeconds:0.0} s");
+        Assert.True(clock.Elapsed < EarlyEndBound, $"the run took {clock.Elapsed.TotalSeconds:0.0} s");
         Assert.Contains("[open-after-tests]", result, StringComparison.Ordinal);
         Assert.Contains("TCPServerWrap", OpenHandlePreload.ResourceFrom(result) ?? string.Empty, StringComparison.Ordinal);
         Assert.Contains("first test", result, StringComparison.Ordinal);
@@ -153,7 +175,7 @@ public sealed class OpenHandleEarlyEndTests : IDisposable
 
         string result = await RunAsync(Preloaded(file));
 
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), $"the run took {clock.Elapsed.TotalSeconds:0.0} s");
+        Assert.True(clock.Elapsed < EarlyEndBound, $"the run took {clock.Elapsed.TotalSeconds:0.0} s");
         Assert.Contains("[open-after-tests]", result, StringComparison.Ordinal);
         Assert.Contains("failing test", result, StringComparison.Ordinal);
         Assert.Equal(OutcomeClass.OpenHandle, OutcomeClassifier.OfRunnerResult(PlanCheckOutput.ExitCodeOf(result), false, result));
@@ -210,7 +232,7 @@ public sealed class OpenHandleEarlyEndTests : IDisposable
         string result = await HubShellTools.RunCommandAsync($"node {script}", _folder, new HubShellSettings(_options, NullLogger.Instance), default,
             stopWhenLine: OpenHandlePreload.IsMarkerLine);
 
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), $"the run took {clock.Elapsed.TotalSeconds:0.0} s");
+        Assert.True(clock.Elapsed < EarlyEndBound, $"the run took {clock.Elapsed.TotalSeconds:0.0} s");
         Assert.Contains("[open-after-tests] Fake", result, StringComparison.Ordinal);
         Assert.Contains("late line", result, StringComparison.Ordinal);
         Assert.True(NodeProcessIsGone("marker.pid"), "the node process was left running");

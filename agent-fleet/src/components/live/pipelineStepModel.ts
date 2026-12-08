@@ -1,6 +1,6 @@
 import type { PlanStep } from "@/wire/plan";
 import type { Edge, Stage } from "./pipelineLayout";
-import type { StepActivity } from "./useLiveFeed";
+import type { StepActivity } from "./liveFeedModel";
 import type { Why } from "./why";
 
 /** Whether the user skipped the step by hand: it counts as done with nothing checked, and its note says so. */
