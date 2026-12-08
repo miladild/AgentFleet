@@ -86,9 +86,9 @@ public sealed partial class EditCheckGateTests : IDisposable
     }
 
     private static EditCheckGate NewGate(MemoryFiles files, Func<CancellationToken, Task<string>> check,
-        EditCheckSettings? settings = null, List<string>? log = null) =>
+        EditCheckSettings? settings = null, List<string>? log = null, TimeProvider? time = null) =>
         new(files, check, output => RoundScore.Of(PlanFailure.FailureSignature(output), output), settings ?? new EditCheckSettings(),
-            line => log?.Add(line));
+            line => log?.Add(line), time ?? new ManualClock());
 
     /// <summary>One model edit as the file tools make it: the gate looks before, the file changes, the gate looks after.</summary>
     private static async Task<string> Write(EditCheckGate gate, MemoryFiles files, string path, string? content)

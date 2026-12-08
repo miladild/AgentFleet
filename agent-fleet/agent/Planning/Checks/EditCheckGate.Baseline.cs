@@ -1,5 +1,3 @@
-using System.Diagnostics;
-
 namespace AgentFleet;
 
 /// <summary>
@@ -11,8 +9,8 @@ internal sealed partial class EditCheckGate
     /// <summary>Runs the check under three times the maximum time. A check that cannot finish or throws disables the gate.</summary>
     private async Task<string?> RunCheckAsync(CancellationToken cancellationToken)
     {
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        limit.CancelAfter(_settings.MaximumCheckTime * 3);
+        using var timeout = new CancellationTokenSource(_settings.MaximumCheckTime * 3, _time);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
         try
         {
             return await _runCheck(limit.Token);
@@ -31,13 +29,14 @@ internal sealed partial class EditCheckGate
 
     private async Task TakeBaselineAsync(CancellationToken cancellationToken)
     {
-        var clock = Stopwatch.StartNew();
+        long started = _time.GetTimestamp();
         string? output = await RunCheckAsync(cancellationToken);
-        long milliseconds = clock.ElapsedMilliseconds;
+        TimeSpan elapsed = _time.GetElapsedTime(started);
+        long milliseconds = (long)elapsed.TotalMilliseconds;
         if (output is null) return;
 
         _checks++;
-        if (clock.Elapsed > _settings.MaximumCheckTime)
+        if (elapsed > _settings.MaximumCheckTime)
         {
             Disable("the baseline check took longer than the maximum check time");
             return;

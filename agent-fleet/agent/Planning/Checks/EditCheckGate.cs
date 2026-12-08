@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text.RegularExpressions;
 
 namespace AgentFleet;
@@ -23,6 +22,7 @@ internal sealed partial class EditCheckGate : IEditCheck
     private readonly Func<string, RoundScore?> _scoreOf;
     private readonly EditCheckSettings _settings;
     private readonly Action<string> _log;
+    private readonly TimeProvider _time;
     private readonly Dictionary<string, Touched> _touched = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _refusals = new(StringComparer.Ordinal);
     private PendingEdit? _pending;
@@ -40,15 +40,19 @@ internal sealed partial class EditCheckGate : IEditCheck
     private bool _disabled;
     private string? _disabledReason;
 
-    /// <summary>Creates the gate for one attempt. A settings value that switches it off makes every call do nothing.</summary>
+    /// <summary>
+    /// Creates the gate for one attempt. A settings value that switches it off makes every call do nothing. The clock times
+    /// each check and its time limit; it is the system clock unless one is given.
+    /// </summary>
     public EditCheckGate(IEditCheckFiles files, Func<CancellationToken, Task<string>> runCheck, Func<string, RoundScore?> scoreOf,
-        EditCheckSettings settings, Action<string> log)
+        EditCheckSettings settings, Action<string> log, TimeProvider? time = null)
     {
         _files = files;
         _runCheck = runCheck;
         _scoreOf = scoreOf;
         _settings = settings;
         _log = log;
+        _time = time ?? TimeProvider.System;
         if (!settings.Enabled) Disable("switched off in the settings");
     }
 
@@ -110,9 +114,9 @@ internal sealed partial class EditCheckGate : IEditCheck
 
         Touched touched = TrackEdit(path, pending, current);
         (RoundScore? scoreBeforeEdit, bool checkedBeforeEdit) = TakeLastCheckState();
-        var clock = Stopwatch.StartNew();
+        long started = _time.GetTimestamp();
         string? output = await RunCheckAsync(cancellationToken);
-        long milliseconds = clock.ElapsedMilliseconds;
+        long milliseconds = (long)_time.GetElapsedTime(started).TotalMilliseconds;
         if (output is null) return toolReply;
 
         _checks++;

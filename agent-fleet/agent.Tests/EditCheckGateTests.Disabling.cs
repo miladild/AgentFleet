@@ -38,14 +38,17 @@ public sealed partial class EditCheckGateTests : IDisposable
     [Fact]
     public async Task A_baseline_slower_than_the_maximum_disables_the_gate()
     {
+        // The baseline takes more than the maximum but well under the three-times limit, on a clock the test moves itself,
+        // so machine load cannot push it past the limit and change the reason.
         var files = new MemoryFiles();
-        var settings = new EditCheckSettings { MaximumCheckTime = TimeSpan.FromMilliseconds(50) };
+        var clock = new ManualClock();
+        var settings = new EditCheckSettings { MaximumCheckTime = TimeSpan.FromSeconds(20) };
         var check = new ScriptedCheck(Failing(3));
-        EditCheckGate gate = NewGate(files, async ct =>
+        EditCheckGate gate = NewGate(files, ct =>
         {
-            await Task.Delay(TimeSpan.FromMilliseconds(120), ct);
-            return await check.RunAsync(ct);
-        }, settings);
+            clock.Advance(TimeSpan.FromSeconds(30));
+            return check.RunAsync(ct);
+        }, settings, time: clock);
 
         string reply = await Write(gate, files, Path3, "v1");
 
@@ -59,15 +62,17 @@ public sealed partial class EditCheckGateTests : IDisposable
     public async Task A_check_slower_than_three_times_the_maximum_after_an_edit_disables_the_gate()
     {
         var files = new MemoryFiles();
-        var settings = new EditCheckSettings { MaximumCheckTime = TimeSpan.FromMilliseconds(50) };
+        var clock = new ManualClock();
+        var settings = new EditCheckSettings { MaximumCheckTime = TimeSpan.FromSeconds(20) };
         int calls = 0;
         EditCheckGate gate = NewGate(files, async ct =>
         {
             calls++;
             if (calls == 1) return Failing(3);
+            clock.Advance(TimeSpan.FromSeconds(61));
             await Task.Delay(Timeout.Infinite, ct);
             return Failing(3);
-        }, settings);
+        }, settings, time: clock);
 
         string reply = await Write(gate, files, Path3, "v1");
 
@@ -75,6 +80,7 @@ public sealed partial class EditCheckGateTests : IDisposable
         Assert.Equal("v1", files.Text(Path3));
         EditCheckSummary summary = await gate.FinishAsync(CancellationToken.None);
         Assert.True(summary.Switch.Disabled);
+        Assert.Equal("the check did not finish within three times the maximum check time", summary.Switch.DisabledReason);
     }
 
     [Fact]
