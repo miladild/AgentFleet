@@ -24,6 +24,7 @@ internal sealed partial class WorkerWorkspaceSession : IWorkerWorkspaceSession, 
     private readonly WorkerRecovery _recovery;
     private readonly WorkerLeftovers _leftovers;
     private readonly WorkerScratchCheck _scratchCheck;
+    private readonly FileTools _fileTools;
     private bool _disposed;
 
     /// <summary>Creates the session for one plan attempt on one worker; nothing is connected until it is used.</summary>
@@ -45,6 +46,8 @@ internal sealed partial class WorkerWorkspaceSession : IWorkerWorkspaceSession, 
         _recovery = new WorkerRecovery(setup, _connection, _files, _staging, _state);
         _leftovers = new WorkerLeftovers(setup, _connection, _files, _state, path => FrozenRefusal(covering: true, path), Audit);
         _scratchCheck = new WorkerScratchCheck(setup, _connection, _files, _state);
+        _fileTools = new FileTools(new WorkerFileStorage(new WorkerFileStorageSetup(
+            Machine, _state, _connection, _files, _gate, path => FrozenRefusal(covering: false, path), Audit)));
     }
 
     /// <summary>The machine this session runs on.</summary>

@@ -1,0 +1,105 @@
+namespace AgentFleet;
+
+/// <summary>
+/// The hub's own disk as the file tools reach it. Paths resolve as <see cref="HubFileSystemTools.ResolveAsGiven"/> says, a
+/// reply names the path it resolved, and a frozen test file of a plan that runs on the hub is refused.
+/// </summary>
+internal sealed class HubFileStorage : IFileToolStorage
+{
+    private static readonly IDisposable Nothing = new NothingHeld();
+
+    /// <inheritdoc />
+    public string Place => string.Empty;
+
+    /// <inheritdoc />
+    public string Resolve(string? path) => HubFileSystemTools.ResolveAsGiven(string.IsNullOrWhiteSpace(path) ? "." : path);
+
+    /// <inheritdoc />
+    public string Show(string? given, string resolved) => resolved;
+
+    /// <inheritdoc />
+    public string? RefuseChange(string path) => HubFrozenTestScope.Current?.Refusal(path);
+
+    /// <inheritdoc />
+    public void Audit(string tool)
+    {
+    }
+
+    /// <inheritdoc />
+    public Task<IDisposable> EnterAsync(CancellationToken cancellationToken) => Task.FromResult(Nothing);
+
+    /// <inheritdoc />
+    public IDisposable Enter() => Nothing;
+
+    /// <inheritdoc />
+    public bool FileExists(string resolved) => File.Exists(resolved);
+
+    /// <inheritdoc />
+    public bool DirectoryExists(string resolved) => Directory.Exists(resolved);
+
+    /// <inheritdoc />
+    public async Task<byte[]?> ReadBytesAsync(string resolved, CancellationToken cancellationToken) =>
+        File.Exists(resolved) ? await File.ReadAllBytesAsync(resolved, cancellationToken) : null;
+
+    /// <inheritdoc />
+    public Task WriteBytesAsync(string resolved, byte[] contents, CancellationToken cancellationToken)
+    {
+        if (Path.GetDirectoryName(resolved) is { Length: > 0 } directory)
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        return File.WriteAllBytesAsync(resolved, contents, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<FileToolEntry>? List(string directory)
+    {
+        try
+        {
+            return
+            [
+                .. new DirectoryInfo(directory).EnumerateFileSystemInfos().Select(entry => new FileToolEntry(
+                    entry.Name, entry.FullName, entry is DirectoryInfo, (entry.Attributes & FileAttributes.ReparsePoint) != 0)),
+            ];
+        }
+        catch (Exception exception) when (FileErrors.IsExpected(exception))
+        {
+            return null;
+        }
+    }
+
+    /// <inheritdoc />
+    public byte[]? ReadSmallFile(string file, long maxBytes)
+    {
+        try
+        {
+            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            if (stream.Length > maxBytes)
+            {
+                return null;
+            }
+
+            using var content = new MemoryStream((int)stream.Length);
+            stream.CopyTo(content);
+            return content.ToArray();
+        }
+        catch (Exception exception) when (FileErrors.IsExpected(exception))
+        {
+            return null;
+        }
+    }
+
+    /// <inheritdoc />
+    public string Relative(string root, string file) => Path.GetRelativePath(root, file).Replace('\\', '/');
+
+    /// <inheritdoc />
+    public bool IsVisible(string root, string file) => WorkerPathRules.AllowedRelative(Relative(root, file));
+
+    private sealed class NothingHeld : IDisposable
+    {
+        public void Dispose()
+        {
+        }
+    }
+}

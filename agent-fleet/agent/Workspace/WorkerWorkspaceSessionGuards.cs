@@ -1,4 +1,3 @@
-using System.Text;
 using static AgentFleet.WorkerPathRules;
 
 namespace AgentFleet;
@@ -57,7 +56,7 @@ internal sealed partial class WorkerWorkspaceSession
             throw new IOException($"Frozen test file {frozen.Path} on the hub copy no longer matches the accepted test, so it cannot be put back on {Machine}.");
         if (_fileAccess is not null)
         {
-            await _files.WriteRemoteFileAsync(remote, Encoding.UTF8.GetString(hubBytes), cancellationToken);
+            await _files.WriteRemoteBytesAsync(remote, hubBytes, cancellationToken);
         }
         else
         {

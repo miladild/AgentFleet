@@ -205,6 +205,30 @@ public sealed class HubFileSystemToolsTests : IDisposable
     }
 
     [Fact]
+    public void FindFiles_and_SearchFiles_on_the_hub_hide_secret_files_as_a_worker_does()
+    {
+        Write(".env", "TOKEN=secret\n");
+        Write("config/id_rsa", "TOKEN key\n");
+        Write("src/app.ts", "const TOKEN = 1;\n");
+
+        Assert.Equal("src/app.ts", HubFileSystemTools.FindFiles("**/*", _root));
+        string search = HubFileSystemTools.SearchFiles("TOKEN", _root, null, null);
+        Assert.Contains("src/app.ts:1: const TOKEN = 1;", search);
+        Assert.DoesNotContain(".env", search);
+        Assert.DoesNotContain("id_rsa", search);
+    }
+
+    [Fact]
+    public void FindFiles_reads_a_question_mark_as_one_character_inside_a_folder()
+    {
+        Write("src/a.ts", "");
+        Write("src/ab.ts", "");
+
+        Assert.Equal("src/a.ts", HubFileSystemTools.FindFiles("src/?.ts", _root));
+        Assert.StartsWith("No files matching", HubFileSystemTools.FindFiles("src?a.ts", _root));
+    }
+
+    [Fact]
     public void SearchFiles_returns_path_line_text_and_honours_filters()
     {
         Write("a.cs", "class Foo {}\nvar x = 1;\n// TODO fix\n");

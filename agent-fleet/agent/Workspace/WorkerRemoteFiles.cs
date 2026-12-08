@@ -148,31 +148,6 @@ internal sealed class WorkerRemoteFiles(WorkerConnection connection, string plat
     /// <summary>Tells whether a path exists on the worker (or in the test file layer).</summary>
     public bool RemoteFileExists(string path) => fileAccess?.Exists(path) ?? Sftp.Exists(path);
 
-    /// <summary>Reads a worker file as text.</summary>
-    public async Task<string> ReadRemoteFileAsync(string path, CancellationToken cancellationToken)
-    {
-        if (fileAccess is not null) return await fileAccess.ReadTextAsync(path, cancellationToken);
-        using var stream = Sftp.OpenRead(path);
-        using var reader = new StreamReader(stream, detectEncodingFromByteOrderMarks: true);
-        return await reader.ReadToEndAsync(cancellationToken);
-    }
-
-    /// <summary>Writes a worker file as UTF-8 text without a byte order mark, creating its folders first.</summary>
-    public async Task WriteRemoteFileAsync(string path, string content, CancellationToken cancellationToken)
-    {
-        if (fileAccess is not null)
-        {
-            fileAccess.CreateDirectoryTree(Parent(path));
-            await fileAccess.WriteTextAsync(path, content, cancellationToken);
-            return;
-        }
-
-        CreateDirectoryTree(Parent(path));
-        using var output = Sftp.Open(path, FileMode.Create, FileAccess.Write);
-        using var writer = new StreamWriter(output, new UTF8Encoding(false));
-        await writer.WriteAsync(content.AsMemory(), cancellationToken);
-    }
-
     /// <summary>Reads a worker file's exact bytes, or null when it does not exist.</summary>
     public async Task<byte[]?> ReadRemoteBytesAsync(string path, CancellationToken cancellationToken)
     {

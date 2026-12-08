@@ -1,9 +1,8 @@
 namespace AgentFleet;
 
 /// <summary>
-/// The text and limits that the hub file tools and the worker file tools share: the line-range slice of a read and the
-/// caps on read, find and search output. Each side keeps its own reply wording and its own glob rules, because those
-/// differ between the hub and the worker.
+/// The limits of the file tools (<see cref="FileTools"/>), the same on the hub and on a worker: the line-range slice of a
+/// read and the caps on read, find and search output.
 /// </summary>
 internal static class FileToolText
 {

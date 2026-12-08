@@ -53,7 +53,7 @@ public sealed partial class WorkerWorkspaceTests
 
         string result = await session.EditFileAsync("src/long.txt", "line 0500 " + new string('x', 52), "line 0500 changed", null, default);
 
-        Assert.Equal("Edited src/long.txt: replaced 1 occurrence(s) in worker workspace worker-test.", result);
+        Assert.Equal("Edited src/long.txt in worker workspace worker-test: replaced 1 occurrence at line 501.", result);
         Assert.Equal(expected, files.Files[remote]);
     }
 
@@ -83,7 +83,7 @@ public sealed partial class WorkerWorkspaceTests
 
         string result = await session.EditFileAsync("src/app.js", "const a = 1;\nconst b = 2;", "const a = 3;\nconst b = 2;", null, default);
 
-        Assert.Equal("Edited src/app.js: replaced 1 occurrence(s) in worker workspace worker-test, matched after ignoring trailing whitespace.", result);
+        Assert.Equal("Edited src/app.js in worker workspace worker-test: replaced 1 occurrence at line 1, matched after ignoring trailing whitespace.", result);
         Assert.Equal("const a = 3;\nconst b = 2;\n", files.Files[remote]);
     }
 

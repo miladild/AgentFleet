@@ -3,20 +3,14 @@ namespace AgentFleet;
 /// <summary>
 /// Direct, unsandboxed file access on the hub's own local filesystem. Unlike the sandbox, there is no container
 /// boundary here and no path allowlist; the only limit is whatever the backend process's own OS-level permissions allow.
+/// The tools themselves are the shared <see cref="FileTools"/>, the same ones a worker runs.
 /// </summary>
-internal static partial class HubFileSystemTools
+internal static class HubFileSystemTools
 {
-    private const int MaxSearchLineLength = 240;
-
-    // Directories nobody wants search results from: dependency and build output.
-    private static readonly HashSet<string> SkippedDirectories = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ".git", "node_modules", "bin", "obj", ".next", "dist", "build", "out", ".venv", "venv",
-        "__pycache__", ".idea", ".vs", "target", "coverage"
-    };
+    private static readonly FileTools Tools = new(new HubFileStorage());
 
     /// <summary>Dependency and build folders the file tools never descend into.</summary>
-    internal static IReadOnlySet<string> SkippedFolderNames => SkippedDirectories;
+    internal static IReadOnlySet<string> SkippedFolderNames => WorkerPathRules.SkippedDirectories;
 
     /// <summary>A path as every hub tool reads it: absolute as given, relative to FLEET_FILES_ROOT or the working folder.</summary>
     internal static string Resolve(string path) => Path.GetFullPath(ResolvePath(path));
@@ -24,59 +18,27 @@ internal static partial class HubFileSystemTools
     /// <summary>A path as given, relative to FLEET_FILES_ROOT or the working folder, for a name that GetFullPath cannot resolve.</summary>
     internal static string ResolveAsGiven(string path) => ResolvePath(path);
 
-    /// <summary>
-    /// Reads a text file, or only the lines from startLine to endLine. A very long result is cut, with a note on how to
-    /// read the rest, so one read cannot flood the model's context.
-    /// </summary>
-    public static async Task<string> ReadFileAsync(
-        string path,
-        int? startLine,
-        int? endLine,
-        CancellationToken cancellationToken)
-    {
-        string resolved = ResolvePath(path);
-        if (!File.Exists(resolved))
-        {
-            return $"Error: file not found: {resolved}";
-        }
+    /// <summary>Reads a text file, or only the lines from startLine to endLine (see <see cref="FileTools.ReadFileAsync"/>).</summary>
+    public static Task<string> ReadFileAsync(string path, int? startLine, int? endLine, CancellationToken cancellationToken) =>
+        Tools.ReadFileAsync(path, startLine, endLine, cancellationToken);
 
-        string content = await File.ReadAllTextAsync(resolved, cancellationToken);
+    /// <summary>Writes a file, creating its folder when needed (see <see cref="FileTools.WriteFileAsync"/>).</summary>
+    public static Task<string> WriteFileAsync(string path, string content, CancellationToken cancellationToken) =>
+        Tools.WriteFileAsync(path, content, cancellationToken);
 
-        if (startLine is not null || endLine is not null)
-        {
-            if (!FileToolText.TrySliceLines(content, startLine, endLine, out string shown))
-            {
-                return shown;
-            }
+    /// <summary>Replaces exact text in a file (see <see cref="FileTools.EditFileAsync"/>).</summary>
+    public static Task<string> EditFileAsync(string path, string oldText, string newText, bool? replaceAll, CancellationToken cancellationToken) =>
+        Tools.EditFileAsync(path, oldText, newText, replaceAll, cancellationToken);
 
-            return Truncate(shown, resolved, content.Length);
-        }
+    /// <summary>Lists a folder's entries, folders first (see <see cref="FileTools.ListDirectory"/>).</summary>
+    public static string ListDirectory(string path) => Tools.ListDirectory(path);
 
-        return Truncate(content, resolved, content.Length);
-    }
+    /// <summary>Finds files by glob (see <see cref="FileTools.FindFiles"/>).</summary>
+    public static string FindFiles(string pattern, string? path) => Tools.FindFiles(pattern, path);
 
-    /// <summary>
-    /// Writes a file, creating its folder when needed. When the file already holds exactly this content nothing is
-    /// written, and the reply says so, so a repeated write is not taken for a change.
-    /// </summary>
-    public static async Task<string> WriteFileAsync(string path, string content, CancellationToken cancellationToken)
-    {
-        if (HubFrozenTestScope.Current?.Refusal(path) is { } frozenRefusal) return frozenRefusal;
-        string resolved = ResolvePath(path);
-        if (File.Exists(resolved) && await File.ReadAllTextAsync(resolved, cancellationToken) == content)
-        {
-            return $"Unchanged: {path} already has exactly this content; nothing was written. Run the tests with run_command to see what actually fails.";
-        }
-
-        string? directory = Path.GetDirectoryName(resolved);
-        if (!string.IsNullOrEmpty(directory))
-        {
-            Directory.CreateDirectory(directory);
-        }
-
-        await File.WriteAllTextAsync(resolved, content, cancellationToken);
-        return $"Wrote {content.Length} characters to {resolved}";
-    }
+    /// <summary>Searches file contents with a regular expression (see <see cref="FileTools.SearchFiles"/>).</summary>
+    public static string SearchFiles(string pattern, string? path, string? fileGlob, bool? ignoreCase) =>
+        Tools.SearchFiles(pattern, path, fileGlob, ignoreCase);
 
     // Relative paths resolve against the project folder of a plan session that reads on the hub (HubProjectFolderScope), else
     // FLEET_FILES_ROOT if set, otherwise the backend's own working directory - absolute paths are used exactly as given either way.
@@ -90,9 +52,4 @@ internal static partial class HubFileSystemTools
         string root = HubProjectFolderScope.Current ?? Environment.GetEnvironmentVariable("FLEET_FILES_ROOT") ?? Directory.GetCurrentDirectory();
         return Path.Combine(root, path);
     }
-
-    private static string Truncate(string content, string resolved, int totalCharacters) =>
-        TextClip.Cut(content, FileToolText.MaxReadCharacters,
-            $"\n\n[truncated: {resolved} is {totalCharacters} characters, showing the first {FileToolText.MaxReadCharacters}. " +
-            "Use startLine and endLine to read the rest.]");
 }
