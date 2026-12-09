@@ -158,8 +158,28 @@ internal sealed class HubFileStorage : IFileToolStorage
     /// <inheritdoc />
     public string Relative(string root, string file) => Path.GetRelativePath(root, file).Replace('\\', '/');
 
-    /// <inheritdoc />
-    public bool IsVisible(string root, string file) => WorkerPathRules.AllowedRelative(Relative(root, file));
+    /// <summary>
+    /// Tells whether a file found while walking below <paramref name="root"/> may be listed and searched. Inside the project folder
+    /// of a plan session or plan step on the hub the path is judged from the project folder, as a worker judges it, so a walk that starts inside
+    /// <c>.git</c>, <c>node_modules</c> or <c>.ssh</c> still shows nothing of them. Without a project folder (chat with full paths)
+    /// or for a file outside it, the path is judged from the folder the walk started in.
+    /// </summary>
+    public bool IsVisible(string root, string file) => WorkerPathRules.AllowedRelative(Relative(VisibilityRoot(file) ?? root, file));
+
+    // The project folder in scope when the file lies inside it, otherwise null.
+    private static string? VisibilityRoot(string file)
+    {
+        string? project = HubProjectFolderScope.Current ?? HubFrozenTestScope.Current?.Root ?? HubVisibilityScope.Current;
+        if (project is null)
+        {
+            return null;
+        }
+
+        string relative = Path.GetRelativePath(project, file);
+        bool inside = !Path.IsPathRooted(relative) && relative != "." &&
+            !relative.Replace('\\', '/').Split('/').Any(part => part == "..");
+        return inside ? project : null;
+    }
 
     private sealed class NothingHeld : IDisposable
     {

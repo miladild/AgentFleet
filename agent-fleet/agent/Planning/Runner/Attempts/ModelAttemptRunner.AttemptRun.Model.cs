@@ -18,6 +18,7 @@ internal sealed partial class ModelAttemptRunner
             bool disputeOffered = !_options.IsTestFirstTestsStep(_step) && _options.TestFirst == TestFirstMode.On && _plan.FrozenTests is { Count: > 0 };
             StepAgentReply reply;
             using IDisposable? hubScope = _stage.Worker is null ? _collaborators.FrozenTests.HubFrozenScopeFor(_plan) : null;
+            using IDisposable? hubVisibility = _stage.Worker is null ? HubVisibilityScope.For(_plan.WorkingDirectory) : null;
             using (IDisposable? workerScope = _stage.Worker?.Enter())
             {
                 // The edit check looks at each file edit the model makes; the context is ambient for the model call only.

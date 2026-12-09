@@ -19,6 +19,9 @@ internal sealed class HubFrozenTestScope
     /// <summary>The frozen test scope of the running hub attempt, or null outside one.</summary>
     public static HubFrozenTestScope? Current => CurrentScope.Current;
 
+    /// <summary>The full path of the project folder the frozen files belong to.</summary>
+    public string Root => _root;
+
     /// <summary>Makes a frozen test scope for the project root and files current until the returned value is disposed.</summary>
     public static IDisposable Push(string projectRoot, IReadOnlyList<PlanFrozenTestFile> files) =>
         CurrentScope.Push(new HubFrozenTestScope(Path.GetFullPath(projectRoot), files));

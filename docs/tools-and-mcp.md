@@ -33,7 +33,8 @@ In chat, all file and command tools work on **the hub machine's own disk**, as t
 full paths. During an approved plan step they work in the step's copy of the project on the selected worker instead
 (see [planning.md](planning.md)). The file tools behave the same on both, with the same limits and replies. When `find_files`,
 `search_files` and `project_overview` walk a folder they never follow a link and never show secret or private files (`.env`
-files, keys, certificates, credential files); see [security.md](security.md).
+files, keys, certificates, credential files), judged from the project folder when there is one and, in chat on the hub,
+from the folder the walk starts in; see [security.md](security.md).
 
 Small local models do better with small precise tools than big blunt ones, which is why there are separate search, read
 and edit tools instead of one "do anything with files" tool.

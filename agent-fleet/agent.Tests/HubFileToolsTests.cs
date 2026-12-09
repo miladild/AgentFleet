@@ -219,6 +219,57 @@ public sealed class HubFileToolsTests : IDisposable
     }
 
     [Fact]
+    public void A_walk_started_inside_a_hidden_folder_of_the_project_in_scope_lists_nothing_of_it()
+    {
+        Write("node_modules/pkg/index.js", "const TOKEN = 1;\n");
+        Write(".git/config", "TOKEN = 1\n");
+        Write(".ssh/known_hosts", "TOKEN host\n");
+        Write("src/app.js", "const TOKEN = 1;\n");
+        string modules = Path.Combine(_root, "node_modules");
+        string git = Path.Combine(_root, ".git");
+
+        using (HubProjectFolderScope.Push(_root))
+        {
+            Assert.StartsWith("No files matching", HubWorkspaceTools.Instance.FindFiles("**/*", modules));
+            Assert.StartsWith("No files matching", HubWorkspaceTools.Instance.FindFiles("**/*", git));
+            Assert.StartsWith("No files matching", HubWorkspaceTools.Instance.FindFiles("**/*", Path.Combine(_root, ".ssh")));
+            Assert.StartsWith("No matches", HubWorkspaceTools.Instance.SearchFiles("TOKEN", modules, null, null));
+            Assert.DoesNotContain("index.js", HubWorkspaceTools.Instance.ProjectOverview(modules, null));
+            Assert.Equal("app.js", HubWorkspaceTools.Instance.FindFiles("*.js", Path.Combine(_root, "src")));
+        }
+
+        using (HubFrozenTestScope.Push(_root, []))
+        {
+            Assert.StartsWith("No matches", HubWorkspaceTools.Instance.SearchFiles("TOKEN", git, null, null));
+        }
+    }
+
+    [Fact]
+    public void Without_a_project_in_scope_a_walk_is_judged_from_the_folder_it_starts_in()
+    {
+        Write("node_modules/pkg/index.js", "const TOKEN = 1;\n");
+        Write("node_modules/.env", "TOKEN=secret\n");
+        string modules = Path.Combine(_root, "node_modules");
+
+        Assert.Equal("pkg/index.js", HubWorkspaceTools.Instance.FindFiles("**/*", modules));
+        Assert.DoesNotContain(".env", HubWorkspaceTools.Instance.SearchFiles("TOKEN", modules, null, null));
+    }
+
+    [Fact]
+    public void A_walk_outside_the_project_in_scope_is_judged_from_the_folder_it_starts_in()
+    {
+        using var other = new ScratchFolder("fleet-fs-other-");
+        string file = Path.Combine(other, "node_modules", "pkg", "index.js");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllText(file, "x\n");
+
+        using (HubProjectFolderScope.Push(_root))
+        {
+            Assert.Equal("pkg/index.js", HubWorkspaceTools.Instance.FindFiles("**/*", Path.Combine(other, "node_modules")));
+        }
+    }
+
+    [Fact]
     public void FindFiles_reads_a_question_mark_as_one_character_inside_a_folder()
     {
         Write("src/a.ts", "");
