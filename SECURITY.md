@@ -17,3 +17,5 @@ passwords, private keys, machine names, addresses, file contents, and personal p
 Agent Fleet has no authentication and can read files and run configured tools with the account that starts it. Keep the web UI
 on loopback and the backend on a trusted private network, restrict model endpoints to the hub, and never expose these services
 to the internet. See [docs/security.md](docs/security.md) for the deployment controls.
+
+Next: [Security](docs/security.md) for what is exposed and how to keep it small.

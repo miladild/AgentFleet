@@ -11,7 +11,7 @@ A coding assistant that you host yourself. It shares the work between the PCs on
 > **At a glance**
 > - **What it is:** a web UI and a VS Code extension that answer with local models run by [Ollama](https://ollama.com). Nothing is sent to a cloud model.
 > - **Time to try:** about 30 minutes on one PC, most of it the model download.
-> - **You need:** Windows, Linux or macOS, [Node.js 20 or newer](https://nodejs.org), Ollama, and about 10 GB of free disk space. A graphics card with 8 GB of memory or more is best.
+> - **You need:** Windows or Linux for the download (macOS: run from source), [Node.js 20 or newer](https://nodejs.org), Ollama, and about 10 GB of free disk space. A graphics card with 8 GB of memory or more is best.
 
 New to a word on this page? See the [glossary](docs/glossary.md).
 

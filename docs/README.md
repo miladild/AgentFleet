@@ -1,7 +1,7 @@
 # Documentation
 
 > **At a glance**
-> - **For:** finding the right page quickly.
+> - **What this page is for:** finding the right page quickly.
 > - **Time:** 1 minute.
 > - **You need first:** nothing.
 

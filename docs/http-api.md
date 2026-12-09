@@ -34,6 +34,7 @@ There is no authentication. See [security.md](security.md).
 | Path | What |
 |---|---|
 | `GET`, `PUT /api/fleet-config` | Read or change the configuration. The read also answers `limits` (as saved, `null` when not set), `limitsInEffect` (each limit's `value` and `source`) and `limitRanges` (each limit's `min`, `max`, `default`, `unit`, `environmentKey` and `fallback`). A save may send `limits`, which replaces the whole block. See [`limits`](configuration.md#limits). |
+| `GET /api/fleet-tools` | The name, source, description and input schema of each enabled fleet tool. No URLs or headers. |
 | `GET /api/fleet-config/models?url=` | Models installed at an Ollama address. |
 | `PATCH /api/fleet-config/nodes/{name}/context` | Change only one node's `contextLength` with `{ "contextLength": 24576, "ifVersion": "..." }`. A stale version returns `409`. A successful save creates the normal timestamped config backup. |
 | `GET`, `POST /api/fleet-mode`, `/api/plan-mode` | The two switches. |
@@ -45,6 +46,7 @@ There is no authentication. See [security.md](security.md).
 | `GET /api/plans`, `/api/plans/{id}`, `/api/plans/{id}/markdown`, `/api/plans/{id}/report` | Plans, a readable copy, and the run report. |
 | `POST /api/plans/{id}/approve`, `/reject`, `/stop` | Act on a plan. Approve takes the options in the table below. |
 | `POST /api/plans/{id}/retry?step=`, `/skip?step=` | Try one parked or stopped step again with a fresh repair ladder, or count it as done without its check. The rest of the plan is left alone. |
+| `POST /api/plans/{id}/machine` `{stepId, machine}` | Pin a ready, failed or parked step to another worker for its next attempt. The worker must have its own workspace and match the step's tier. An empty `machine` clears the pin. `404` for an unknown plan or step, `409` when the step cannot be moved now. |
 | `POST /api/plans` | Save a plan written elsewhere (the VS Code extension's tool uses it). See the notes below the table. |
 
 Options of `POST /api/plans/{id}/approve`:
@@ -77,8 +79,9 @@ Notes on `POST /api/plans`:
 | `GET`, `PUT`, `DELETE /api/sessions[/{id}]` | Saved conversations (the visible chats of the durable record). |
 | `GET /api/contexts`, `/api/contexts/{id}` and its `/events`, `/deliveries`, `/artifacts` and `/export`; `POST .../decisions`, `.../compact` | The durable record. See [context.md](context.md). |
 | `GET /api/contexts/storage?olderThanDays=`, `POST /api/contexts/cleanup` | The record's size and a preview of a cleanup. Delete chats not used for a number of days. |
+| `POST /api/contexts/{id}/events/{n}/pin?pinned=` | Pin an event so a cleanup keeps it (`pinned=false` unpins). See [context.md](context.md). |
 | `POST /api/contexts/{id}/feedback` `{rating, messageId, excerpt}`, `GET /api/feedback` | A thumbs up or down on an answer, kept with the machine that answered. Counts per machine. |
-| `POST /` | The chat itself, over the [AG-UI](https://github.com/ag-ui-protocol/ag-ui) protocol. |
+| `POST /` | The chat itself, over the [AG-UI](https://github.com/ag-ui-protocol/ag-ui) protocol (the chat streaming protocol). |
 
 ## Lab: fit measurement and benchmarks
 

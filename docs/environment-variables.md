@@ -39,7 +39,7 @@ The backend reads these from its own environment. It does not read `.env.local`.
 | `FLEET_FRONTEND_URL` | `http://localhost:3000` | Where the backend finds the web UI. It is used to check plan diagrams. | `http://localhost:3001` |
 | `FLEET_NETWORK_TIMEOUT_SECONDS` | 900 | How long to wait for one model reply, 10 to 900. See the note below. | `600` |
 | `FLEET_HEALTH_PROBE_TIMEOUT_SECONDS` | 3 | Health probe timeout, 1 to 30. | `5` |
-| `FLEET_HEALTH_CACHE_SECONDS` | 10 | How often nodes are probed, 1 to 300. | `30` |
+| `FLEET_HEALTH_CACHE_SECONDS` | 10 | How long a machine's health result is reused before it is checked again, 1 to 300. | `30` |
 | `SHELL_EXECUTION_TIMEOUT_SECONDS` | 120 | How long one `run_command` may run, 1 to 600. A bad value stops start-up. | `300` |
 
 Note on `FLEET_NETWORK_TIMEOUT_SECONDS`:

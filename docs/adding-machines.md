@@ -239,7 +239,7 @@ Replace `<hub-private-ip>` with the hub's private address (the same one you gave
    - Linux: `sudo ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`
 
    You should see: a line with `SHA256:...`.
-4. On the hub, open **Config > Machines**, and enter the worker's workspace: the SSH host, the account (`agentfleet`), the private key path on the hub, the fingerprint, the platform and the workspace root (for example `/home/agentfleet/workspaces` on Linux or `C:/fleet-work` on Windows).
+4. On the hub, open **Config > Machines**, and enter the worker's workspace: the SSH host, the account (`agentfleet`), the private key path on the hub, the fingerprint, the platform and the workspace root (for example `/home/agentfleet/workspaces` on Linux or `/C:/ProgramData/AgentFleet/Workspaces` on Windows: note the `/` before the drive).
 
    You should see: the workspace entry on the machine's card.
 

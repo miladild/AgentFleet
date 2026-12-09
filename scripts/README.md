@@ -120,7 +120,7 @@ Plan steps run on a worker inside a dedicated, limited account. Follow these ste
    - the private key path on the hub
    - the SHA256 fingerprint from step 4
    - the platform
-   - the absolute workspace root. Linux SFTP roots look like `/home/agentfleet/workspaces`. Windows examples use `/C:/fleet-test/workspaces`.
+   - the absolute workspace root. Linux SFTP roots look like `/home/agentfleet/workspaces`. Windows roots start with a `/` before the drive, for example `/C:/ProgramData/AgentFleet/Workspaces` (the folder `Setup-WorkerWorkspace.ps1` creates by default). SFTP (the file transfer part of SSH) reads paths in this form.
 
 You should see: plan steps for that worker run in the workspace folder, and the worker's account cannot read outside it.
 

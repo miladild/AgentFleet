@@ -75,10 +75,10 @@ You should see: `Setup-Hub.ps1` finishes without an error. It has done these thi
 4. Downloaded a coding model chosen for this computer:
    - `qwen3-coder:30b` (about 19 GB) for an NVIDIA card with 22 GB of memory or more.
    - `qwen2.5-coder:14b` (about 9 GB) for 11 GB or more.
-   - `qwen2.5-coder:7b` (about 5 GB) for 6 GB or more. It is also chosen when there is no NVIDIA card and the computer has 16 GB of RAM or more.
+   - `qwen2.5-coder:7b` (about 5 GB) for 6 GB or more. It is also chosen when the computer has 16 GB of RAM or more.
    - `qwen2.5-coder:3b` (about 2 GB) in every other case.
 
-   Only NVIDIA cards are detected (through `nvidia-smi`). With another card, choose the model yourself with `-Model`.
+   Only NVIDIA cards are detected (through `nvidia-smi`). With another card, choose the model yourself with `-Model`. On a Mac the shared memory is used instead.
 5. Offered to install the `@fleet` VS Code extension.
 
 Common mistake: running `Setup-Hub.ps1`, a build or an agent command as administrator. Never do that. Only the toolchain installer needs administrator rights.
@@ -127,7 +127,7 @@ On Linux or macOS, read [security.md](security.md) before you make the hub reach
 
 **Config > Setup** is a checklist of everything the fleet needs. It runs the same checks as `Test-Fleet.ps1`, and each check comes with its fix. Where the fleet can do the fix itself, there is a button.
 
-![The Setup tab: a checklist of this computer, machines and models, the code sandbox, tools, and network and security, each with a status and a fix](images/setup-checklist.png)
+![The Setup tab: this computer's memory and graphics card, three suggested models with Download and use buttons, and a ready mark for each machine](images/setup-checklist.png)
 
 *The Setup tab shows what is ready and what to fix, so you do not need to read logs first.*
 
@@ -280,7 +280,7 @@ The Linux path was tested on Ubuntu 24.04 (install, reboot, update, `--at-boot`,
 
 ### The tray icon and the shortcut
 
-On Windows, installation adds an **Agent Fleet** shortcut under the **Agent Fleet** Start Menu folder and an icon in the notification area near the clock. Windows may hide a new icon under the up-arrow. Drag it onto the bar to keep it visible. To add the tray to an existing install, run `.\scripts\Install-FleetTray.ps1` from a lasting scripts folder.
+On Windows, installation adds an **Agent Fleet** shortcut under the **Agent Fleet** Start Menu folder and an icon in the notification area near the clock. Windows may hide a new icon under the up-arrow. To keep it visible, drag it onto the bar. To add the tray to an existing install, run `.\scripts\Install-FleetTray.ps1` from a lasting scripts folder.
 
 - **Open Agent Fleet**, or a double-click on the icon, opens the web UI and starts the fleet if it is closed.
 - **Close Agent Fleet** stops it and exits the tray. If a plan is running or approved, Close asks first. The default is No.
@@ -296,7 +296,7 @@ On Windows, installation adds an **Agent Fleet** shortcut under the **Agent Flee
 | Machines, models, tools, settings | `agent-fleet\fleet.config.json` | `<install-root>\backend\fleet.config.json` |
 | Plans | `agent-fleet\data\plans\` | `<install-root>\backend\plans\` |
 | Conversations and what the fleet remembers (the durable record) | `agent-fleet\data\contexts\` | `<install-root>\backend\contexts\` |
-| Logs | `agent\bin\...\logs\` | `<install-root>\backend\logs\` |
+| Logs | `agent-fleet\agent\bin\...\logs\` | `<install-root>\backend\logs\` |
 
 Installed on Linux, the same folders are under `~/.local/share/agent-fleet/backend/`. On macOS they are under `~/Library/Application Support/AgentFleet/backend/`.
 

@@ -4,8 +4,8 @@
 >
 > - **What this page is for:** how to hand the fleet a plan that was written elsewhere: as a Markdown plan file, or from a chat with GitHub Copilot in VS Code. It lists every field a plan file can hold.
 > - **Who needs it:** anyone who writes plans by hand or plans in another chat first.
-> - **How long it takes:** about 5 minutes.
-> - **What you need first:** read [Plan mode](planning.md). Terms such as [step](glossary.md) and [check](glossary.md) are in the [glossary](glossary.md).
+> - **Time:** about 5 minutes.
+> - **You need first:** read [Plan mode](planning.md). Terms such as [step](glossary.md) and [check](glossary.md) are in the [glossary](glossary.md).
 
 ## Contents
 

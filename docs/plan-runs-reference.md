@@ -4,8 +4,8 @@
 >
 > - **What this page is for:** the exact rules a plan run follows: where a step runs, the time limits, the repair ladder, the guards inside a round, when a step is parked, what survives a restart, the run log events and what Fleet never does.
 > - **Who needs it:** anyone who wants to know why a run did what it did, or who tunes the run limits.
-> - **How long it takes:** read only the section you need. The whole page is long.
-> - **What you need first:** read [Plan mode](planning.md). Terms such as [step](glossary.md), [round](glossary.md), [rung](glossary.md), [repair ladder](glossary.md), [park](glossary.md) and [check](glossary.md) are in the [glossary](glossary.md).
+> - **Time:** read only the section you need. The whole page is long.
+> - **You need first:** read [Plan mode](planning.md). Terms such as [step](glossary.md), [round](glossary.md), [rung](glossary.md), [repair ladder](glossary.md), [park](glossary.md) and [check](glossary.md) are in the [glossary](glossary.md).
 
 ## Contents
 
@@ -102,7 +102,7 @@ How to prepare workers:
 |---|---|---|---|---|
 | Model turn: tool rounds | 25 | `toolCallsPerRound` | `FLEET_PLAN_STEP_TOOL_ROUNDS` | The turn ends and the step's check decides. In the last five rounds the model is told how many are left, so it can leave the project in a working state. |
 | Model turn: silence | 30 minutes | none | none | A model call that stays silent, with no tool call, for this long counts as a failed round. A model that hangs cannot hold a machine. Each tool call starts the wait again. |
-| One model attempt | 30 minutes | `attemptMinutes`, or the machine's own `attemptMinutes` | `FLEET_PLAN_ATTEMPT_MINUTES` | The call is cut short. |
+| Model work in one round | 30 minutes | `attemptMinutes`, or the machine's own `attemptMinutes` | `FLEET_PLAN_ATTEMPT_MINUTES` | The call is cut short. The timer starts again for each round. |
 | A check | 120 seconds | none | `SHELL_EXECUTION_TIMEOUT_SECONDS` (1 to 600) | The check is stopped. Two identical timeouts in a row start a check audit (see [A broken check is not a failing check](#a-broken-check-is-not-a-failing-check)). |
 | Rounds on each rung of the repair ladder | 3 | `roundsPerStage` | `FLEET_PLAN_ROUNDS_PER_RUNG` | The step climbs to the next rung. |
 | Attempts per step | 3 | `attemptsPerStep` | none | The step stops. The plan's automatic retries come on top, and so do the extra ones a step that keeps getting closer earns. |
@@ -726,7 +726,7 @@ How machines are used:
 
 - The strongest machine plans.
 - Ordinary steps start on the machine assigned to their tier. Retries keep that task tier.
-- From **Live**, you can choose another ready machine for a waiting, ready or failed step. Running steps and steps waiting for a dependency cannot be moved.
+- From **Live**, you can choose another ready machine for a ready, failed or parked step. Running steps and steps waiting for an earlier step cannot be moved.
 - Planning on a large model can take a few minutes, especially if the model does not fit in graphics memory.
 
 A worker model that describes what it would do ("I'll read the file...") instead of calling its tools is too small for tool use. Give that machine a model that handles tool calls well. See [Choosing models](adding-machines.md#choosing-models).

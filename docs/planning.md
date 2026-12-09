@@ -4,8 +4,8 @@
 >
 > - **What this page is for:** how to ask for a plan, approve it, follow the run, and fix a step that is stuck.
 > - **Who needs it:** anyone who wants the fleet to do larger work in the background, for example overnight.
-> - **How long it takes:** this page takes about 10 minutes to read. The rules behind a run are on three other pages, listed at the bottom: read them only when you need them.
-> - **What you need first:** a working fleet with at least one worker that has a [worker workspace](configuration.md#worker-workspace). See [Getting started](getting-started.md). Terms such as [hub](glossary.md), [worker](glossary.md), [step](glossary.md) and [park](glossary.md) are explained in the [glossary](glossary.md).
+> - **Time:** this page takes about 10 minutes to read. The rules behind a run are on three other pages, listed at the bottom: read them only when you need them.
+> - **You need first:** a working fleet with at least one worker that has a [worker workspace](configuration.md#worker-workspace). See [Getting started](getting-started.md). Terms such as [hub](glossary.md), [worker](glossary.md), [step](glossary.md) and [park](glossary.md) are explained in the [glossary](glossary.md).
 
 Most problems with an AI coding assistant start when it types before it understands the task. Plan mode makes the assistant
 look first, write down what it intends to do, and wait for you. Then it does the work in small steps. It checks each step
@@ -29,7 +29,7 @@ This is the whole path on one screen. Each point is explained in the sections be
 These four things matter most. Read them before your first run.
 
 1. **Modes.** The fleet has a [Hub mode](adding-machines.md#hub-mode): *Conservative* (the default) or *Aggressive*. In Conservative mode the hub's own model is left alone, so only workers do the work. Hub rescue (the hub model taking over a failing step) works only in Aggressive mode.
-2. **Run limits.** Every plan has limits: 8 hours for the whole run, 4 hours of working time per step, 3 rounds on each rung of the repair ladder, and more. They are set in the **Run limits** tab of the Config panel. See [Change the limits](#change-the-limits).
+2. **Run limits.** Every plan has limits: 8 hours for the whole run, 4 hours of working time per step, 3 rounds on each [rung](glossary.md#rung) of the repair ladder, and more. They are set in the **Run limits** tab of the Config panel. See [Change the limits](#change-the-limits).
 3. **What parked means.** A parked step is set aside with a reason. The rest of the plan goes on with every step that does not depend on it. Nothing is deleted and nothing is overwritten. See [A step is parked: what to do](#a-step-is-parked-what-to-do).
 4. **Where to look when it stops.** Open the plan in the **Plans** panel, expand **Run log**, and press **Open the full report**. See [Where to look when a plan stops](#where-to-look-when-a-plan-stops).
 
@@ -40,7 +40,7 @@ Also: tests-first planning is off by default (see [Tests-first plans](tests-firs
 1. **Turn plan mode on.** Use the switch at the top right of the web UI. The backend stores the setting, so the web UI and `@fleet` in VS Code both follow it. In VS Code you can instead start the request with **`@fleet /plan`**. Plan mode then applies to that chat only, and stays on for its follow-ups, whatever the switch says.
 2. **Ask for the change** in plain words, with the project folder. Example: `In C:\src\shop, add rate limiting to the login endpoint.`
 3. **Wait while the assistant explores.** The strongest machine reads your code with read-only tools: read, list, find, search, web search. It cannot write files or run commands at this stage. Code enforces this: write tools are not offered, a call to one is turned into an explanation, and the execution layer refuses it as well.
-4. **Read the plan card.** The assistant calls `propose_plan`. You should see a card with the goal, assumptions, risks, an optional [diagram](plan-runs-reference.md#diagrams-on-a-plan-card) and numbered steps. Each step names the files it touches. Each step has a **check** (a command that must succeed, such as `dotnet build` or `npm test`) and a tier (which kind of machine should do it). The plan is saved as a file.
+4. **Read the plan card.** The assistant calls `propose_plan`. You should see a card with the goal, assumptions, risks, an optional [diagram](plan-runs-reference.md#diagrams-on-a-plan-card) and numbered steps. Each step names the files it touches. Each step has a **check** (a command that must succeed, such as `dotnet build` or `npm test`) and a [tier](glossary.md#tier) (which kind of machine should do it). The plan is saved as a file.
 
 ![A plan card: the goal, the assumptions and the numbered steps with their checks. This one is already running; a plan waiting for you also shows an Approve and run button](images/plan-new.png)
 
@@ -112,12 +112,12 @@ In the web UI, these open it: the **Live** button next to **Plans**, the **Live*
 
 ![The live plan view while a plan runs: the step pipeline with passed steps and the current one, the machines panel showing which machine is busy, the plan goal and the event journal](images/plan-running.png)
 
-*A plan at step 7 of 8. The pipeline at the top shows the passed steps, some with the repair rung and round they needed (`rung 1 · round 2`). On the right, worker-1 is busy with step 7. The log at the bottom shows its latest model and tool calls.*
+*A plan at step 9 of 10. The pipeline at the top shows the passed steps, some with the repair rung and round they needed (`rung 1 · round 2`). On the right, worker-1 is busy with step 9. The log at the bottom shows its latest model and tool calls.*
 
 ### What the live view shows
 
 - **Planning.** While the strongest machine works out a plan, the page shows it at the centre of a map. Every file, folder and search it goes through lands around it, the latest one lit. Under the map you see what it last said and how long it has been thinking. Once it proposes the plan, the page shows the plan. When it answers in the chat without a plan (it had a question, or the request was not for one), the page says so and shows the answer.
-- **Pipeline.** The steps run from left to right in stages, by how far they are from the start of the plan. Steps that do not depend on each other stand side by side (top to bottom in a narrow pane). A line joins a step to what it waits for. A running step glows. It labels the model machine separately from its worker workspace, alongside its latest tool call. Data flows along the edges into it. A step that needed repair shows where it is on the repair ladder (`↻ rung 2 · round 2`) and keeps its requested tier visible. The machine chip and run log show the selected and actual responder, including an automatic climb to the hub. Hover a step for its latest lines. Click it for its instructions, its check, its next-attempt machine selector and the output of its last check.
+- **Pipeline.** The steps run from left to right in stages, by how far they are from the start of the plan. Steps that do not depend on each other stand side by side (top to bottom in a narrow pane). A line joins a step to what it waits for. A running step glows. It labels the model machine separately from its worker workspace, alongside its latest tool call. Data flows along the edges into it. A step that needed repair shows where it is on the repair ladder (`↻ rung 2 · round 2`) and keeps its requested tier visible. The machine chip and run log show the machine chosen and the machine that really answered, including an automatic climb to the hub. Hover a step for its latest lines. Click it for its instructions, its check, its next-attempt machine selector and the output of its last check.
 - **What needs you.** A plan waiting for approval has **approve and run** and **reject** at the top. A blocked plan says at which step, after how many rounds and on which machines, and why in plain words (the check's failing line, a check that never finishes, a file that was never created). It offers **retry** (a fresh repair ladder for that step), **skip the step and go on** (it counts as done without its check) and **details**. A stopped plan offers **resume**.
 - **Machines.** Each machine, what it is working on, and its tool calls over the last two minutes.
 - **Log.** Everything the machines do, as a terminal: model calls, tool calls and results, what the model said, and the runner's own events with the attempt, rung and round. Filter it by step, or to errors only.
@@ -126,7 +126,7 @@ The page asks the web server for news every two seconds while the plan runs (eve
 
 ### Move a step to another machine
 
-In **Live**, select a waiting or failed step to pin a configured text machine for its next attempt. That choice takes precedence over automatic rerouting. A running step, or one waiting for an earlier dependency, cannot be moved. Clear the selection to restore automatic tier routing.
+In **Live**, select a step that is ready (everything it waits for is done), failed or parked, and pin a configured text machine for its next attempt. That choice takes precedence over automatic rerouting. Before you approve, you can do this for any step. A running step, or a step still waiting for an earlier step, cannot be moved. Clear the selection to restore automatic tier routing.
 
 ### Where to look when a plan stops
 
@@ -144,7 +144,7 @@ To read it:
 2. Expand **Run log**.
 3. Press **Open the full report** for a readable page.
 
-The report shows how the run ended, where it stopped and why, the files git says changed (when the project is a git repository), per-step attempts, repair rounds and timings, and the timeline in your local time. In VS Code, **Show status** opens the same report. The report is also saved next to the plan as `<id>.report.md` and served at `/api/plans/<id>/report`. The log keeps the first line and the most recent 400 lines, and cuts long outputs, so it stays small however long a plan retries.
+The report shows how the run ended, where it stopped and why, the files git says changed (when the project is a git repository), per-step attempts, repair rounds and timings, and the timeline in your local time. In VS Code, **Show status** opens the same report. The report is also saved next to the plan as `<id>.report.md` and served at `/api/plans/<id>/report`. The log is trimmed to about 400 lines. It keeps the first line and everything about steps that are not done yet, and drops the oldest lines of finished steps first. It never grows past 2000 lines. Long outputs are cut, so it stays small however long a plan retries.
 
 In VS Code, **`@fleet /status`** shows the current plan's report in the chat, with **Stop it**, or **Approve and resume** for a blocked plan. The **Plans** button in the web UI lists every plan and how far it got.
 
@@ -164,7 +164,7 @@ A step is **parked** when it cannot be finished. It is set aside with its reason
 
 ![A plan with a parked step: the parked step is dashed and amber, the steps waiting for it say waiting on, and a banner offers retry and skip](images/plan-parked.png)
 
-*A parked step in the live view. The banner lists each parked step with its reason and two buttons.*
+*A parked step in the live view. The banner names each parked step and its reason, with **retry step**, **skip step and go on** and **details**.*
 
 1. **Find the reason.** In **Live**, a parked step is dashed and amber. The steps waiting for it say `waiting on #2`. A banner lists each parked step with its reason. The same reason is in the run log (**step parked**) and in the report.
 2. **Fix the cause if you can.** Common causes are in the table below.
@@ -188,7 +188,7 @@ You should see: the retried step runs again, and the steps that waited for it st
 | `unknown-failure` | The step keeps failing in a way nobody understands. | Read the report, then retry or skip. |
 | `no-model-call` | An attempt ended before any model was called. | Fix the cause named in the run log, then retry. |
 
-Waiting for a machine to come back is not parking. See [A machine goes down or slows down](plan-runs-reference.md#leaving-it-overnight).
+Waiting for a machine to come back is not parking. See [Leaving it overnight](plan-runs-reference.md#leaving-it-overnight).
 
 The harder stops still end the whole run: the run deadline, and a restart in the middle of a step that is not safe to repeat. When nothing more can run, the plan stops as **Blocked**. The report names the first parked step's reason, the steps that were not run, and what is done. The steps that did finish stay done, and your files stay as they are.
 

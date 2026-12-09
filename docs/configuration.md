@@ -301,7 +301,7 @@ Set it in **Config > Machines**, or by hand:
   "user": "fleetwork",
   "keyPath": "C:\\Users\\me\\.ssh\\fleetwork",
   "hostKey": "SHA256:...",
-  "root": "D:/fleet-work",
+  "root": "/C:/ProgramData/AgentFleet/Workspaces",
   "platform": "windows"
 }
 ```
@@ -313,7 +313,7 @@ Set it in **Config > Machines**, or by hand:
 | `user` | none, required | A dedicated SSH account without admin rights, used only for plan work. | `"fleetwork"` |
 | `keyPath` | none, required | The private key on the hub that logs in as that account. | `"C:\\Users\\me\\.ssh\\fleetwork"` |
 | `hostKey` | none, required | The worker's SSH host key fingerprint (`SHA256:...`), read on the worker itself. A machine that answers with another key is refused. | `"SHA256:..."` |
-| `root` | none, required | The absolute folder on the worker that holds the plan workspaces. Use `/...` on Linux and `C:/...` on Windows (forward slashes). | `"D:/fleet-work"` |
+| `root` | none, required | The absolute folder on the worker that holds the plan workspaces. As SFTP sees it. Linux: `/home/agentfleet/workspaces`. Windows: put a `/` before the drive and use forward slashes, for example `/C:/ProgramData/AgentFleet/Workspaces` (the folder `Setup-WorkerWorkspace.ps1` creates). | `"/C:/ProgramData/AgentFleet/Workspaces"` |
 | `platform` | none, required | `linux` or `windows`. | `"windows"` |
 
 A workspace with a missing or invalid key is rejected when the configuration is saved or loaded.

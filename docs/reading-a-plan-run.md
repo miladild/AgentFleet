@@ -157,13 +157,15 @@ For help on a cause word, see [Troubleshooting: Plan](troubleshooting.md#plan).
 
 ## Details
 
-### What the three screenshots show
+### What the screenshots show
 
 | Image | Plan | State |
 |---|---|---|
 | `plan-finished.png` | 8 steps | Done in 1 hour 19 minutes |
 | `plan-running.png` | 10 steps | Running, step 9 of 10 |
 | `plan-parked.png` | 10 steps | Blocked at step 2 |
+| `plan-pipeline.png` | 10 steps | Done, steps 6 and 7 needed repair |
+| `plan-journal.png` | 10 steps | The last lines of a finished run |
 
 They are different runs of the same example plan, so step numbers differ between them.
 
