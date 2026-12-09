@@ -68,7 +68,7 @@ internal static partial class TestFirst
             return Decision("non-test-changed", $"a non-test file changed: {implementation}; restore it and write only tests");
         if (PlanFailure.BuildBroken(text) || signature.Items.Any(PlanFailure.IsBuildErrorCode))
             return Decision("build-error", "the check has a build or syntax error, not a failing behaviour test; fix the test setup or use report_blocker");
-        if (CheckVacuity.NoTestsRan(text) || NoExecution().IsMatch(text) || TestTotal().IsMatch(text) && executed == 0 ||
+        if (CheckVacuity.NoTestsRan(text) || NoExecution().IsMatch(PlanFailure.WithoutTestFailureDetails(text)) ||TestTotal().IsMatch(text) && executed == 0 ||
             runners.Found && executed == 0 || runners.Problems.NoTestFiles)
             return Decision("no-test-ran", "no test ran: if the tests cannot import the code under test, say so with report_blocker");
         // A test file that failed to load beside the others is not a test that ran, so the step cannot be accepted on the others alone.
@@ -167,8 +167,23 @@ internal static partial class TestFirst
     }
 
     // A skeleton has no behaviour to test yet; its signatures must build before the tests can import them.
-    private static bool IsSkeleton(PlanStepInput step) =>
-        step.Detail.Contains("skeleton", StringComparison.OrdinalIgnoreCase) &&
-        step.Detail.Contains("not implemented", StringComparison.OrdinalIgnoreCase) &&
-        Regex.IsMatch(step.Verify ?? string.Empty, @"^(?:dotnet build|(?:npx )?tsc --noEmit|(?:python|python3|py -3) -m py_compile\s+\S+|node --check\s+\S+\.(?:js|mjs|cjs))$", RegexOptions.IgnoreCase);
+    private static bool IsSkeleton(PlanStepInput step) => IsSkeleton(step.Detail, step.Verify);
+
+    private static bool IsSkeleton(string detail, string? verify) =>
+        detail.Contains("skeleton", StringComparison.OrdinalIgnoreCase) &&
+        detail.Contains("not implemented", StringComparison.OrdinalIgnoreCase) &&
+        Regex.IsMatch(verify ?? string.Empty, @"^(?:dotnet build|(?:npx )?tsc --noEmit|(?:python|python3|py -3) -m py_compile\s+\S+|node --check\s+\S+\.(?:js|mjs|cjs))$", RegexOptions.IgnoreCase);
+
+    /// <summary>
+    /// True when an accepted tests step follows a skeleton step and most of its tests already pass. Against bodies that only throw
+    /// "not implemented", nearly every test of the new behaviour should fail, so a mostly passing run says the skeleton step wrote
+    /// the behaviour itself. Only the plan's shape marks a skeleton; its code is never checked, so this is a warning for the run
+    /// log and does not refuse the step: a tests step may also cover behaviour that already exists.
+    /// </summary>
+    internal static bool SkeletonLooksImplemented(IReadOnlyList<PlanStep> steps, PlanStep testsStep, TestFirstDecision decision)
+    {
+        if (!decision.Accepted || decision.Failing * 2 >= decision.Executed) return false;
+        PlanStep? before = steps.Where(step => step.Id < testsStep.Id && !PlanTestsSteps.IsTestsKind(step)).MaxBy(step => step.Id);
+        return before is not null && IsSkeleton(before.Detail, before.Verify);
+    }
 }

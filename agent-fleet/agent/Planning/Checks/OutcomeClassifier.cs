@@ -57,7 +57,8 @@ internal static partial class OutcomeClassifier
             return OutcomeClass.Pass;
         }
 
-        if (PlanFailure.BuildBroken(output) || ReferenceOrModuleError().IsMatch(output))
+        // An error quoted under a test that ran and failed is that test's failure, so only the text outside those details is read.
+        if (PlanFailure.BuildBroken(output) || ReferenceOrModuleError().IsMatch(PlanFailure.WithoutTestFailureDetails(output)))
         {
             return OutcomeClass.CompileError;
         }

@@ -45,10 +45,17 @@ internal sealed partial class FrozenTestKeeper
             decision = RefuseUncoveredRequirements(decision, covered);
         }
 
+        bool skeletonImplemented = TestFirst.SkeletonLooksImplemented(plan.Steps, step, decision);
+        if (skeletonImplemented)
+        {
+            _logger.LogWarning("Plan {PlanId} step {StepId}: {Passing} of {Executed} new tests already pass against the skeleton, so the skeleton step may have written the behaviour.",
+                plan.Id, step.Id, decision.Executed - decision.Failing, decision.Executed);
+        }
+
         StepEventScope testFirstAt = round.Scope;
         _store.AddEvent(testFirstAt.PlanId, testFirstAt.Event(RunEventKind.TestFirst,
                 JsonSerializer.Serialize(new { outcome = decision.Outcome, executed = decision.Executed, failing = decision.Failing,
-                    changedFiles = changedFiles?.Count }))
+                    changedFiles = changedFiles?.Count, skeletonImplemented }))
             with { Node = model.ModelNode });
         if (decision.Accepted && covered is not null)
         {

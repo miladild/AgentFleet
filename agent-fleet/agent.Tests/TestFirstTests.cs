@@ -142,6 +142,24 @@ public sealed class TestFirstTests
             Assert.Contains(problems, problem => problem.StartsWith("Step 1 ", StringComparison.Ordinal) && problem.Contains("needs an earlier tests step"));
     }
 
+    private static PlanStep RunStep(int id, string detail, string verify, string? kind = null) =>
+        new(id, $"step {id}", detail, ["src/alerts.ts"], verify, "standard", StepStatus.Running, null, 1, null, null, Kind: kind);
+
+    // Against a skeleton whose bodies only throw, nearly every new test fails; a tests step that mostly passes against one is flagged.
+    [Theory]
+    [InlineData("Create a skeleton whose bodies throw \"not implemented\"", 11, 2, true)]
+    [InlineData("Create a skeleton whose bodies throw \"not implemented\"", 11, 6, false)]
+    [InlineData("Create a skeleton whose bodies throw \"not implemented\"", 11, 11, false)]
+    [InlineData("Add the alert store", 11, 2, false)]
+    public void A_tests_step_that_mostly_passes_after_a_skeleton_is_flagged(string skeletonDetail, int executed, int failing, bool flagged)
+    {
+        PlanStep[] steps = [RunStep(1, skeletonDetail, "npx tsc --noEmit"), RunStep(2, "Write the alert tests", "node --import tsx --test test/alerts.test.ts", "tests")];
+        var decision = new TestFirstDecision("accepted", executed, failing, "");
+
+        Assert.Equal(flagged, TestFirst.SkeletonLooksImplemented(steps, steps[1], decision));
+        Assert.False(TestFirst.SkeletonLooksImplemented(steps, steps[1], decision with { Outcome = "build-error" }));
+    }
+
     [Theory]
     [InlineData("unknown")]
     [InlineData("TESTS")]

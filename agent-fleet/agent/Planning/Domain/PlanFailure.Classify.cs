@@ -41,8 +41,12 @@ internal static partial class PlanFailure
     }
 
     // A syntax error in a project source file is the code's fault, not the check's; the verify command's own parser errors have no such file.
-    private static bool IsCheckDefect(string evidence) =>
-        (CheckSyntaxError().IsMatch(evidence) && !InSourceFile(evidence)) || MissingCheckInput().IsMatch(evidence);
+    // An error quoted in the details of a test that ran is the test's failure, not the check's.
+    private static bool IsCheckDefect(string evidence)
+    {
+        string outsideTests = WithoutTestFailureDetails(evidence);
+        return (CheckSyntaxError().IsMatch(outsideTests) && !InSourceFile(outsideTests)) || MissingCheckInput().IsMatch(outsideTests);
+    }
 
     private static FailureClass ClassifyRepeat(
         FailureFingerprint current,

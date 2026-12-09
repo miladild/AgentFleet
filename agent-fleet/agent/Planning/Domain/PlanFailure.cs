@@ -172,7 +172,8 @@ internal static partial class PlanFailure
         if (string.IsNullOrEmpty(checkOutput)) return false;
         string output = TestOutputText.StripAnsi(checkOutput);
         // A failing line that names a test is not a build error, whatever words the name uses; one that prints a compiler error code is.
-        string[] lines = output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+        // Nor are the details printed under it: a test that ran and failed may quote any error the code under test threw.
+        string[] lines = WithoutTestFailureDetails(output).Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
         string unnamed = string.Join('\n', lines.Where(line => !NamesATest(line)));
         return BuildBrokenOutput().IsMatch(unnamed) || TransformFailure().IsMatch(output) ||
                lines.Any(line => !char.IsWhiteSpace(line[0]) && !NamesATest(line) && UnexpectedTokenInSource().IsMatch(line)) ||
@@ -217,14 +218,67 @@ internal static partial class PlanFailure
         return false;
     }
 
+    /// <summary>
+    /// The output without the details a runner prints under a test that ran and failed: the lines indented deeper than the line
+    /// naming the test (node's "✖ name", TAP's "not ok 1 - name", jest's "● name"), and the blank lines among them. Those details
+    /// are the test's assertion message and stack, which may quote any error the code under test threw ("SyntaxError: Unexpected
+    /// token" from a JSON parse), so they say nothing about whether the code builds. A line that names a test file and not a test
+    /// (a file that did not load), and jest's "Test suite failed to run", keep their details: those are load errors.
+    /// </summary>
+    internal static string WithoutTestFailureDetails(string output)
+    {
+        var kept = new StringBuilder(output.Length);
+        int? detailsDeeperThan = null;
+        foreach (string line in output.Split('\n'))
+        {
+            string bare = line.TrimEnd('\r');
+            if (detailsDeeperThan is int indent)
+            {
+                if (bare.Trim().Length == 0 || Indent(bare) > indent) continue;
+                detailsDeeperThan = null;
+            }
+
+            kept.Append(line).Append('\n');
+            if (NamesATestThatRan(bare)) detailsDeeperThan = Indent(bare);
+        }
+
+        return kept.ToString();
+    }
+
+    private static int Indent(string line) => line.Length - line.TrimStart().Length;
+
+    [GeneratedRegex(@"^\s*not ok \d+(?:\s*-\s*|\s+)(?<name>.+?)\s*(?:#[^\r\n]*)?$")]
+    private static partial Regex TapFailedLine();
+
+    [GeneratedRegex(@"^\s*●\s+(?<name>\S.*?)\s*$")]
+    private static partial Regex JestFailedBlock();
+
+    private static bool NamesATestThatRan(string line)
+    {
+        if (TestOutputText.SpecFailingHeader().IsMatch(line) || CompilerErrorCode().IsMatch(line)) return false;
+        // Only the runners' own spellings: an ordinary "Failed to parse source" line names no test.
+        Match named = FailedTestLine().Match(line);
+        if (!RunnerFailureStarts.Any(start => line.TrimStart().StartsWith(start, StringComparison.Ordinal))) named = Match.Empty;
+        if (!named.Success && line.Contains('[')) named = XunitFailedLine().Match(line);
+        if (!named.Success) named = TapFailedLine().Match(line);
+        if (!named.Success && JestFailedBlock().Match(line) is { Success: true } jest)
+        {
+            named = jest;
+            if (jest.Groups["name"].Value is "Test suite failed to run" or "Console") return false;
+        }
+
+        return named.Success && !TestOutputText.BareTestFile().IsMatch(named.Groups["name"].Value.Trim());
+    }
+
     private static bool NamesATest(string line) =>
         (FailedTestLine().IsMatch(line) || XunitFailedLine().IsMatch(line)) && !CompilerErrorCode().IsMatch(line);
 
     // A test file that did not load is printed as the one failure, and node counts it as the one test that ran: no test ran at all.
     // A failing line that names a test, or a count of tests that differs from the file lines, means the file did load.
+    // node prints each failure twice, once as it runs and once more under its "failing tests:" recap, so files are counted once each.
     private static bool TestFileDidNotLoad(string output)
     {
-        int files = 0;
+        var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         int? tests = null;
         foreach (string line in output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
         {
@@ -236,11 +290,12 @@ internal static partial class PlanFailure
             Match failed = FailedTestLine().Match(line);
             if (!failed.Success) failed = XunitFailedLine().Match(line);
             if (!failed.Success || TestOutputText.SpecFailingHeader().IsMatch(line)) continue;
-            if (!TestOutputText.BareTestFile().IsMatch(failed.Groups["name"].Value.Trim())) return false;
-            files++;
+            string name = failed.Groups["name"].Value.Trim();
+            if (!TestOutputText.BareTestFile().IsMatch(name)) return false;
+            files.Add(name);
         }
 
-        return files > 0 && tests == files;
+        return files.Count > 0 && tests == files.Count;
     }
 
     private static bool InSourceFile(string evidence)
