@@ -195,6 +195,12 @@ The field names are the same as VS Code's `mcp.json`. A change made by hand in t
 
 ## Details
 
+This part is reference. It has three sections:
+
+1. [The sandbox](#the-sandbox): limits, the four choices and the `sandbox` settings.
+2. [How to set up the sandbox over SSH](#how-to-set-up-the-sandbox-over-ssh): five steps.
+3. [How to add a tool in code](#how-to-add-a-tool-in-code): for people who change the backend.
+
 ### The sandbox
 
 `run_sandboxed_code` runs code in a Docker container with these limits:
@@ -218,12 +224,21 @@ You should see: the setting applies at once, without a restart.
 
 The four choices:
 
-- **Automatic** (default): Docker on the hub if it is installed. Otherwise the tool is not offered.
-- **This computer**: Docker Desktop (Windows, macOS) or Docker Engine (Linux) on the hub.
-- **Another machine, over SSH**: Docker on a Linux machine, reached over SSH with a key. Use this when the hub has no Docker. It also keeps model-written code off the hub entirely.
-- **Off**: no sandbox tool.
+| Choice | `mode` | Where the container runs | When to use it |
+|---|---|---|---|
+| **Automatic** (default) | `auto` | Docker on the hub, if it is installed | Most setups. If Docker is missing, the tool is not offered. |
+| **This computer** | `local` | Docker Desktop (Windows, macOS) or Docker Engine (Linux) on the hub | The hub has Docker and you want to be explicit. |
+| **Another machine, over SSH** | `ssh` | Docker on a Linux machine, reached over SSH with a key | The hub has no Docker. It also keeps model-written code off the hub entirely. |
+| **Off** | `off` | Nowhere | You want no sandbox tool. |
 
-**Test** checks each step and says what to do when one fails. It signs in. It checks that Docker runs there and that the account may use it (with the exact `usermod` line when it may not). It checks whether the two container images are already downloaded. If not, **Download them now** fetches them (about 250 MB) and runs a real snippet. This way the model's first call does not spend its time limit waiting for a download.
+**Test** checks these things in order and says what to do when one fails:
+
+1. It signs in.
+2. It checks that Docker runs there and that the account may use it. When it may not, it shows the exact `usermod` line.
+3. It checks whether the two container images are already downloaded.
+4. If they are not, **Download them now** fetches them (about 250 MB) and runs a real snippet.
+
+This way the model's first call does not spend its time limit waiting for a download.
 
 ### How to set up the sandbox over SSH
 
@@ -242,11 +257,13 @@ The same settings are the `sandbox` section of `fleet.config.json`. A hand edit 
              "hostKey": "SHA256:..." }
 ```
 
-- `mode` is `auto`, `local`, `ssh` or `off`.
-- For `ssh`: `host`, `user`, `keyPath`, and optionally `port`.
-- `"sudo": true` is for an account that may run `sudo docker` without a password instead of being in the `docker` group.
-- `hostKey`: without it, any host key is accepted.
-- `timeoutSeconds` (1 to 120, default 20) is the time limit per run in every mode.
+| Setting | Meaning |
+|---|---|
+| `mode` | `auto`, `local`, `ssh` or `off`. |
+| `host`, `user`, `keyPath`, `port` | For `ssh`. `port` is optional. |
+| `sudo` | `true` is for an account that may run `sudo docker` without a password instead of being in the `docker` group. |
+| `hostKey` | The remembered host key. Without it, any host key is accepted. |
+| `timeoutSeconds` | The time limit per run in every mode. Range 1 to 120, default 20. |
 
 ### How to add a tool in code
 
@@ -254,8 +271,8 @@ Most tools do not need code: a command tool or an MCP server covers them. Write 
 
 1. Write a static method that returns a string (see `HubShellTools.cs`).
 2. Add its description to the dictionary that `CreateDescriptions()` returns, in `BuiltInTools.Descriptions.cs`. That string is what the model reads and what the Config panel shows.
-3. Wrap it with `AIFunctionFactory.Create(...)` in the matching `BuiltInTools.*.cs` file (for example `BuiltInTools.Workspace.cs`). Add it to the `builtInTools` list in `BuiltInTools.cs`.
-4. Say when to use it in the agent's instructions (in `Program.cs`). If it changes anything, add it to the plan-mode rules.
+3. Wrap it with `AIFunctionFactory.Create(...)` in the matching `BuiltInTools.*.cs` file (for example `BuiltInTools.Workspace.cs`). Add it to the list in `OfferedTools` in `BuiltInTools.cs`.
+4. Say when to use it in the agent's instructions (`Chat/AgentInstructions.cs`). If it changes anything, keep it out of the read-only set, because plan mode allows only read-only tools before approval.
 5. Optional: add a renderer in `src/components/toolRenderers/` and register it in `src/components/toolRenderers/ToolRenderers.tsx`. Add tests in `agent.Tests`.
 
 Two things trip people up with local models:

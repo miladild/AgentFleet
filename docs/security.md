@@ -56,6 +56,22 @@ You need this only for `@fleet` in VS Code on a different computer. Choose one:
 
 ## Details
 
+This part is reference. Pick the section that answers your question.
+
+| Question | Section |
+|---|---|
+| How are the Ollama ports limited on a worker? | [How Ollama ports are limited on a worker](#how-ollama-ports-are-limited-on-a-worker) |
+| How does the backend stop web pages? | [Protection against web pages](#protection-against-web-pages) |
+| Which account runs the tools? | [The account the fleet runs as](#the-account-the-fleet-runs-as) |
+| How are runtimes installed on workers? | [Installing runtimes on workers](#installing-runtimes-on-workers) |
+| What can a plan step do on a worker? | [Worker plan workspaces](#worker-plan-workspaces) |
+| What are the risks of a model with tools? | [What the model can do to you](#what-the-model-can-do-to-you) |
+| Which files do the file tools hide? | [What the file tools show and hide](#what-the-file-tools-show-and-hide) |
+| Which outside servers does the fleet contact? | [Other connections the fleet makes](#other-connections-the-fleet-makes) |
+| What does `web_fetch` refuse? | [What `web_fetch` refuses](#what-web_fetch-refuses) |
+| Where are secrets kept? | [Secrets](#secrets) |
+| What is stored about my chats? | [The conversation record](#the-conversation-record) |
+
 ### How Ollama ports are limited on a worker
 
 The worker scripts require an explicit private IPv4 peer address. They scope the firewall rules to that address. They reject CIDR networks, `LocalSubnet`, host names and wildcards.
@@ -154,8 +170,10 @@ The file tools behave the same on the hub and on a worker. When `find_files`, `s
 
 Which folder decides what is private:
 
-- During a plan step or review, on the hub or on a worker, the project folder decides. A walk started inside `.git`, `node_modules` or `.ssh` shows nothing of them either.
-- In chat on the hub there is no project folder. A path is judged from the folder the walk starts in. A walk you start inside such a folder lists its files.
+| Where the walk runs | Which folder decides | Result |
+|---|---|---|
+| A plan step or review, on the hub or on a worker | The project folder | A walk started inside `.git`, `node_modules` or `.ssh` shows nothing of them either. |
+| Chat on the hub | None. A path is judged from the folder the walk starts in. | A walk you start inside such a folder lists its files. |
 
 This only keeps secret files out of listings and searches. `read_file` with a full path on the hub still reads them.
 
@@ -168,9 +186,11 @@ Moving and deleting:
 
 ### Other connections the fleet makes
 
-- **From your other apps** reads the MCP settings of VS Code, Claude Desktop, Claude Code, Cursor and Windsurf for the backend's account. It reads only those files and only their MCP servers. Secret values are never sent to the browser. An imported entry with a secret written into it is copied into `fleet.config.json` as it is.
-- **Ollama updates** contact GitHub (`api.github.com`, and `github.com` for the download) only when you press Check for updates and then confirm an Update. There is no timer and no start-up call. A download runs only after its SHA-256 equals the one in the release. Over SSH it works only with a dedicated key-only account whose passwordless sudo covers exactly the update commands (see [Updating Ollama](configuration.md#updating-ollama)). These calls are guarded like the rest of the API.
-- **`web_search` and `web_fetch`** send queries to DuckDuckGo and fetch pages that you or the model choose, in ordinary chat. They are unavailable to unattended plan steps. Switch them off in the Config panel for a fully offline fleet.
+| Connection | When it happens | Details |
+|---|---|---|
+| **From your other apps** | When you use that import in Config | It reads the MCP settings of VS Code, Claude Desktop, Claude Code, Cursor and Windsurf for the backend's account. It reads only those files and only their MCP servers. Secret values are never sent to the browser. An imported entry with a secret written into it is copied into `fleet.config.json` as it is. |
+| **Ollama updates** | Only when you press Check for updates and then confirm an Update | It contacts GitHub (`api.github.com`, and `github.com` for the download). There is no timer and no start-up call. A download runs only after its SHA-256 equals the one in the release. Over SSH it works only with a dedicated key-only account whose passwordless sudo covers exactly the update commands (see [Updating Ollama](configuration.md#updating-ollama)). These calls are guarded like the rest of the API. |
+| **`web_search` and `web_fetch`** | In ordinary chat, when you or the model use them | They send queries to DuckDuckGo and fetch pages that you or the model choose. They are unavailable to unattended plan steps. Switch them off in the Config panel for a fully offline fleet. |
 
 ### What `web_fetch` refuses
 
@@ -184,8 +204,10 @@ It checks each redirect. It caps the response body it reads at 2 MB. This keeps 
 
 Two optional lists in `fleet.config.json` change this:
 
-- `tools.webFetch.allowedInternalHosts` adds a trusted internal documentation host. Fleet node addresses remain blocked. Keep this list empty unless you need an internal documentation server.
-- `tools.webFetch.allowedHosts` limits `web_fetch` to the listed hosts, including every redirect, before it resolves or connects. An empty or missing list keeps the public-host behaviour above. Entries may be exact host names, IP literals, or `*.example.com` for subdomains at any depth (not the bare domain). When this list is not empty, internal exceptions must also match it. This list limits `web_fetch` only.
+| Setting | Effect | Notes |
+|---|---|---|
+| `tools.webFetch.allowedInternalHosts` | Adds a trusted internal documentation host. | Fleet node addresses remain blocked. Keep this list empty unless you need an internal documentation server. |
+| `tools.webFetch.allowedHosts` | Limits `web_fetch` to the listed hosts, including every redirect, before it resolves or connects. | An empty or missing list keeps the public-host behaviour above. Entries may be exact host names, IP literals, or `*.example.com` for subdomains at any depth (not the bare domain). When this list is not empty, internal exceptions must also match it. It limits `web_fetch` only. |
 
 `web_search` queries still leave the network. They must never contain file contents, secrets or code.
 

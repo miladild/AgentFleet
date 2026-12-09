@@ -1,74 +1,150 @@
 # Fleet benchmark
 
-A repeatable answer to "can I leave the fleet running on a task and trust what comes back?". Each task is a small
-project, a plan for the fleet to carry out, and **hidden acceptance tests that no model ever sees**. A run is judged by
-those tests, not by the plan saying "done".
+> **At a glance**
+> - **What this page is for:** measure whether you can leave the fleet running on a task and trust what comes back.
+> - **Who needs it:** people who tune the fleet, compare settings, or test a new model on a worker.
+> - **Time:** about 20 to 60 minutes per task run. A comparison of two settings keeps the machines busy for about three hours per arm.
+> - **You need first:** a working fleet with ready machines, and PowerShell. The benchmark uses the machines in your fleet configuration, so they are busy while it runs.
+>
+> Back to the [docs index](../docs/README.md). Words such as [step](../docs/glossary.md#step), [check](../docs/glossary.md#check), [park](../docs/glossary.md#park), [repair ladder](../docs/glossary.md#repair-ladder) and [mode](../docs/glossary.md#hub-mode) are in the [glossary](../docs/glossary.md).
 
-## Run it
+Each task is a small project, a plan for the fleet to carry out, and **hidden acceptance tests that no model ever sees**. A run is judged by those tests, not by the plan saying "done".
 
-```powershell
-.\bench\Test-BenchTasks.ps1                      # no model involved: every task must be sound (see below)
-.\bench\Start-BenchBackend.ps1                   # a second backend on port 8010 with a copy of your configuration
-.\bench\Invoke-Bench.ps1 -Repeat 3               # every task three times; about 20 to 60 minutes per run
-.\bench\Start-BenchBackend.ps1 -Stop
-```
+## The scripts
 
-Offline self-tests of the bench scripts (no model, no backend, nothing started): `.\bench\Test-BenchHarness.ps1`, `.\bench\Test-CandidateWrapper.ps1` and `.\bench\Test-BenchEvidence.ps1`. Each prints PASS lines and stops with an error at the first failed check.
+| Script | What it does | When to use it | Example |
+|---|---|---|---|
+| `Test-BenchTasks.ps1` | Proves each task is sound. No model is involved. With `-BaseUrl` it also asks a backend whether it would accept the plan | Before a run, and after you add or change a task | `.\bench\Test-BenchTasks.ps1` |
+| `Start-BenchBackend.ps1` | Publishes the current source as a second backend on port 8010 (`-Port` changes it). It uses a copy of your configuration and an empty plans folder, so your own plans are not touched. `-Stop` stops it | Before `Invoke-Bench.ps1` | `.\bench\Start-BenchBackend.ps1` |
+| `Invoke-Bench.ps1` | Runs the tasks as plans on a backend and scores them with the hidden tests | The benchmark itself | `.\bench\Invoke-Bench.ps1 -Repeat 3` |
+| `Test-BenchHarness.ps1` | Offline self-test of the bench scripts | After you change the bench scripts | `.\bench\Test-BenchHarness.ps1` |
+| `Test-CandidateWrapper.ps1` | Offline self-test of the candidate-model script | After you change `scripts\Test-CandidateModel.ps1` | `.\bench\Test-CandidateWrapper.ps1` |
+| `Test-BenchEvidence.ps1` | Offline self-test that the hidden test output is kept as evidence | After you change `Invoke-Hidden` in `Invoke-Bench.ps1` | `.\bench\Test-BenchEvidence.ps1` |
+| `BenchSettings.ps1` | Shared settings helpers. Not run directly | Never directly | - |
+| `..\scripts\Test-CandidateModel.ps1` | Runs the tasks with one model on one worker, without changing your fleet | To try a model. See [Trying a candidate model](#trying-a-candidate-model) | `.\scripts\Test-CandidateModel.ps1 -Node worker-1 -Model llama3.2:3b -WhatIf` |
 
-The benchmark uses the machines in your fleet configuration, so they are busy while it runs. `Invoke-Bench.ps1` writes
-`results.jsonl`, `results.json` and `summary.md` under `bench\results\<time>`, and `run.json` describing the batch
-(see [Importing results](#importing-results)). Useful options: `-Tasks early-close,slugify`,
-`-WorkerOnly` (never use the hub), `-Review off` (no second opinion), `-AutoRetries 0`, and
-`-Tier light` (send every step at that tier). The eight algorithm tasks are written as `standard`. Two small repairs to
-existing code, `light-display-label` and `light-request-options`, are written as `light` and each changes one helper plus its
-tests.
+The three offline self-tests need no model and no backend, and start nothing. Each prints PASS lines and stops with an error at the first failed check.
 
-`-TimeoutMinutes` sets the per-task deadline (default 120). `-NoProgressMinutes` defaults to 0, which leaves the stop off;
-set it to a positive number to stop a row when no round or check has finished for that many minutes.
+## How to run the benchmark
 
-Measure the light-tier repairs separately when calibrating that tier:
+1. Check that every task is sound. No model is involved.
+
+   ```powershell
+   .\bench\Test-BenchTasks.ps1
+   ```
+
+   You should see: each task reported as sound (see [A task](#a-task)).
+
+2. Start a second backend on port 8010 with a copy of your configuration.
+
+   ```powershell
+   .\bench\Start-BenchBackend.ps1
+   ```
+
+   You should see: the backend answering on `/health`.
+
+3. Run every task three times. This takes about 20 to 60 minutes per run.
+
+   ```powershell
+   .\bench\Invoke-Bench.ps1 -Repeat 3
+   ```
+
+   You should see: a progress line per run, then a summary.
+
+4. Stop the second backend.
+
+   ```powershell
+   .\bench\Start-BenchBackend.ps1 -Stop
+   ```
+
+5. Open the results under `bench\results\<time>`:
+   - `results.jsonl` and `results.json`: one row per run.
+   - `summary.md`: the summary and the [gate](#what-the-summary-checks-the-gate).
+   - `run.json`: describes the batch. See [Importing results](#importing-results).
+
+### Options of `Invoke-Bench.ps1`
+
+| Option | Meaning |
+|---|---|
+| `-Tasks early-close,slugify` | Run only these tasks. Default: all |
+| `-Repeat <n>` | Run each task n times. Default 1 |
+| `-WorkerOnly` | Never use the hub |
+| `-Review off` | No second opinion. Default `auto` |
+| `-AutoRetries 0` | No automatic retries of parked steps. The [repair ladder](../docs/glossary.md#repair-ladder) still runs its rounds and conversations |
+| `-Tier light` | Send every step at that tier. Values: `as-written` (default), `light`, `standard`, `heavy` |
+| `-TimeoutMinutes <n>` | Deadline per task. Default 120 |
+| `-NoProgressMinutes <n>` | Stop a row when no round or check has finished for n minutes. Default 0, which leaves this stop off |
+| `-MaxHours <n>` | Stop the batch from starting new runs after n hours of awake time. Default 4 |
+| `-BaseUrl <url>` | The backend to use. Default `http://localhost:8010` |
+| `-OutDir <path>` | Where the results go |
+| `-Arm <label>` | A label for one side of a comparison. See [Comparing a setting](#comparing-a-setting) |
+
+The eight algorithm tasks are written at the `standard` tier. Two small repairs to existing code, `light-display-label` and `light-request-options`, are written at the `light` tier. Each changes one helper plus its tests.
+
+### How to measure the light-tier repairs on their own
+
+Use this when you calibrate the light tier.
 
 ```powershell
 .\bench\Invoke-Bench.ps1 -Tasks light-display-label,light-request-options -WorkerOnly -AutoRetries 0 -Repeat 3
 ```
 
-To measure the workers alone, so that the hub's large model is never loaded (it fills the hub machine's graphics memory and slows it),
-start the backend with `-NoHubModel` and run with `-WorkerOnly`. `-NoHubModel` points the copied configuration's hub node at a closed
-local port, so a plan that tries to use the hub fails at once instead of loading it; the backend's `/health` then says `unhealthy` (503)
-because of the hub node, while the workers are listed as ready. With `-WorkerOnly` the second opinion comes from the other worker, so run
-one machine's batch at a time and leave the other machine alone while it runs:
+### How to measure the workers alone
+
+Use this so that the hub's large model is never loaded. It fills the hub machine's graphics memory and slows it.
+
+1. Start the backend with `-NoHubModel`.
+2. Run with `-WorkerOnly`.
 
 ```powershell
 .\bench\Start-BenchBackend.ps1 -NoHubModel
 .\bench\Invoke-Bench.ps1 -WorkerOnly -Tier standard -AutoRetries 0   # the standard-tier worker; -Tier light for the light-tier worker
 ```
 
-`-AutoRetries 0` disables automatic retries of parked steps; the repair ladder still runs its rounds and conversations.
-Use the same explicit task list and settings for before/after comparisons. A partial run does not provide a completion
-rate for tasks it never reached. Forcing standard tasks to `light` measures a harder workload than these small repairs.
+What this does:
+
+- `-NoHubModel` points the copied configuration's hub node at a closed local port. A plan that tries to use the hub fails at once instead of loading it.
+- The backend's `/health` then says `unhealthy` (503) because of the hub node. The workers are listed as ready.
+- With `-WorkerOnly`, the second opinion comes from the other worker. Run one machine's batch at a time. Leave the other machine alone while it runs.
+
+### Rules for fair comparisons
+
+- Use the same explicit task list and settings for before and after comparisons.
+- A partial run does not give a completion rate for tasks it never reached.
+- Forcing standard tasks to `light` measures a harder workload than these small repairs.
 
 ## Comparing a setting
 
-Two arms of the same tasks differ in one backend setting. Start-BenchBackend.ps1 gives the setting to the side backend when it
-starts, and each batch records it, so the arms can be told apart afterwards. Only FLEET_PLAN_TEST_FIRST (off or on) and
-FLEET_PLAN_FAIL_FIRST (off, warn or enforce) are accepted. A value the launching shell already holds for either name is not passed on: a name that is not given is removed from the backend's environment while it starts, and the shell gets its own value back afterwards.
+Two arms of the same tasks differ in one backend setting. `Start-BenchBackend.ps1` gives the setting to the side backend when it starts. Each batch records it, so the arms can be told apart afterwards.
 
-Test-first, the setting off against on:
+Only these settings are accepted:
 
-```powershell
-# arm 1: test-first off, on the original tasks
-.\bench\Start-BenchBackend.ps1 -Setting FLEET_PLAN_TEST_FIRST=off
-.\bench\Invoke-Bench.ps1 -Tasks lru-cache,slugify,semver-compare -Repeat 3 -Arm test-first-off
+- `FLEET_PLAN_TEST_FIRST`: `off` or `on`
+- `FLEET_PLAN_FAIL_FIRST`: `off`, `warn` or `enforce`
 
-# arm 2: test-first on, on the test-first copies of the same tasks
-.\bench\Start-BenchBackend.ps1 -Setting FLEET_PLAN_TEST_FIRST=on
-.\bench\Invoke-Bench.ps1 -Tasks lru-cache-tf,slugify-tf,semver-compare-tf -Repeat 3 -Arm test-first-on
-```
+A value the launching shell already holds for either name is not passed on. A name that is not given is removed from the backend's environment while it starts. The shell gets its own value back afterwards.
 
-The test-first copies (`lru-cache-tf`, `slugify-tf`, `semver-compare-tf`) start with a tests step, which runs only when
-FLEET_PLAN_TEST_FIRST is on. With the setting off that step can never pass, so run these tasks only in the "on" arm.
+### How to compare test-first off against on
 
-Fail-first, the setting off against enforce, on the same tasks:
+1. Start arm 1 with the setting off, on the original tasks.
+
+   ```powershell
+   .\bench\Start-BenchBackend.ps1 -Setting FLEET_PLAN_TEST_FIRST=off
+   .\bench\Invoke-Bench.ps1 -Tasks lru-cache,slugify,semver-compare -Repeat 3 -Arm test-first-off
+   ```
+
+2. When arm 1 has finished, start arm 2 with the setting on, on the test-first copies of the same tasks.
+
+   ```powershell
+   .\bench\Start-BenchBackend.ps1 -Setting FLEET_PLAN_TEST_FIRST=on
+   .\bench\Invoke-Bench.ps1 -Tasks lru-cache-tf,slugify-tf,semver-compare-tf -Repeat 3 -Arm test-first-on
+   ```
+
+The test-first copies (`lru-cache-tf`, `slugify-tf`, `semver-compare-tf`) start with a tests step. That step runs only when `FLEET_PLAN_TEST_FIRST` is on. With the setting off it can never pass. Run these tasks only in the "on" arm. See [frozen tests](../docs/glossary.md#frozen-tests).
+
+### How to compare fail-first off against enforce
+
+Use the same tasks in both arms.
 
 ```powershell
 .\bench\Start-BenchBackend.ps1 -Setting FLEET_PLAN_FAIL_FIRST=off
@@ -78,109 +154,148 @@ Fail-first, the setting off against enforce, on the same tasks:
 .\bench\Invoke-Bench.ps1 -Tasks lru-cache,slugify,semver-compare -Repeat 3 -Arm fail-first-enforce
 ```
 
-Keep these equal between the arms: the machines and models (the same fleet configuration), the tasks, `-Repeat`, and the other
-options (`-Tier`, `-Review`, `-AutoRetries`, `-TimeoutMinutes`). For a worker-only comparison, start both arms with `-NoHubModel`
-and run both with `-WorkerOnly`, as described above.
+### What to keep equal between the arms
 
-Where the arm shows: `run.json` in the batch folder holds `arm` (the `-Arm` label, or null) and `settings` (what the backend was started with, or null when that is unknown). The settings come from `backend.settings.json` in the work folder, which records the port the backend started on and when it started. A batch uses that file only when its port is the one in `-BaseUrl`; otherwise it warns and records `settings` as null. `-Stop` removes the file, because the backend it describes is gone. `summary.md` has a "Settings" line near the top. The rows in `results.jsonl` do not carry the arm, and the fleet's import does not store it, so keep each arm's batch folder and import them one at a time.
+- the machines and models (the same fleet configuration)
+- the tasks
+- `-Repeat`
+- the other options: `-Tier`, `-Review`, `-AutoRetries`, `-TimeoutMinutes`
 
-Each arm keeps the machines busy for about three hours. Run only one arm at a time on a machine: two arms on the same machine
-share its model and distort both. Starting an arm stops the backend of the previous one and replaces its settings file.
+For a worker-only comparison, start both arms with `-NoHubModel` and run both with `-WorkerOnly`, as described above.
+
+### Where the arm is recorded
+
+- `run.json` in the batch folder holds `arm` (the `-Arm` label, or null) and `settings` (what the backend was started with, or null when that is unknown).
+- The settings come from `backend.settings.json` in the work folder. It records the port the backend started on and when it started.
+- A batch uses that file only when its port is the one in `-BaseUrl`. Otherwise it warns and records `settings` as null.
+- `-Stop` removes the file, because the backend it describes is gone.
+- `summary.md` has a "Settings" line near the top.
+- The rows in `results.jsonl` do not carry the arm, and the fleet's import does not store it. Keep each arm's batch folder and import them one at a time.
+
+### Time and machine use
+
+Each arm keeps the machines busy for about three hours. Run only one arm at a time on a machine. Two arms on the same machine share its model and distort both. Starting an arm stops the backend of the previous one and replaces its settings file.
 
 ## Trying a candidate model
 
-`scripts\Test-CandidateModel.ps1` runs the benchmark tasks with one model on one worker, without changing your fleet:
+`scripts\Test-CandidateModel.ps1` runs the benchmark tasks with one model on one worker, without changing your fleet.
 
-```powershell
-.\scripts\Test-CandidateModel.ps1 -Node worker1 -Model llama3.2:3b -WhatIf   # the steps and the one configuration change; starts nothing
-.\scripts\Test-CandidateModel.ps1 -Node worker1 -Model llama3.2:3b           # the benchmark itself
-```
+1. Preview first. This lists the steps and the one configuration change, and starts nothing.
 
-It copies your configuration to a temporary folder with that worker's model replaced, starts a throwaway backend on port
-8010 (`-Port` picks another) with that copy and an empty plans folder, and waits up to three minutes for `/health`. It then
-runs the benchmark tasks with `-WorkerOnly`, with the hub's model kept out of the run, no second opinion (`-Review off`) and
-no automatic retries (`-AutoRetries 0`). Repair steps may still go to another worker; the summary's models column lists the
-machines that did the work. `-Tasks` and `-Repeat` work as they do for `Invoke-Bench.ps1`. The results go to
-`bench\results\candidate-<node>-<model>-<time>` (`-OutDir` picks another folder). At the end the throwaway backend is
-stopped and the temporary copy deleted, also when the run fails or is interrupted. When a run fails, the backend's log files
-are copied into the results folder with addresses and this machine's folder paths taken out (best effort: a name written
-without a folder path is not removed).
+   ```powershell
+   .\scripts\Test-CandidateModel.ps1 -Node worker-1 -Model llama3.2:3b -WhatIf
+   ```
 
-Each task has a 30-minute timeout by default (`-TimeoutMinutes`). A task is also stopped after 15 minutes without a finished
-round or check (`-NoProgressMinutes`); set this option to `0` to disable that stop. A new round-classified, check-passed,
-or check-failed event restarts the no-progress window. The window is wall-clock time, so a sleep of the computer longer than
-the window can stop a healthy task as stalled; such a row shows the asleep minutes and should be run again.
-The candidate run header and `run.json` record both settings.
+2. Pull the model on that worker first. The command does not pull it.
+3. Run the benchmark.
 
-The worker is one of the machines of your live fleet, so:
+   ```powershell
+   .\scripts\Test-CandidateModel.ps1 -Node worker-1 -Model llama3.2:3b
+   ```
 
-- The command refuses while a plan on the live backend is running or approved, and when the live backend does not answer
-  its plan list, because that cannot show the fleet is idle. It checks once, when it starts, so do not start plans while it
-  runs. `-Force` runs anyway.
-- It never writes your configuration, never uses the live backend's data folder or port, and checks afterwards that the
-  configuration file is unchanged.
-- The model must already be pulled on that machine. The command does not pull it.
-- A worker that answers on the same Ollama address as another node shares that machine's models. The command warns,
-  because loading the candidate there can unload the other node's model while the run goes on.
+4. Read the results in `bench\results\candidate-<node>-<model>-<time>`. `-OutDir` picks another folder.
 
-Before anything starts, it refuses when the node is not in the configuration (names must match exactly); when the node is
-the hub's machine, which is the node marked `"fallback": true` or a node whose address is this computer's own (localhost, this
-computer's name, one of its addresses, or a name that resolves to one of those; `-AllowHub` tests it anyway: the hub's model is
-then loaded, and the run is not limited to workers); when the node uses the `openai` API or is a
-vision node; when the port is a live backend's, the web UI's (including the address the installer recorded), Ollama's, or
-the port of any node's address in the configuration, or something already listens on it; when the output folder already
-holds results; or when the configuration marks no fallback node, because the hub's model could then not be
-kept out of the run.
+You should see: a summary of the run, and the throwaway backend stopped at the end.
 
-The fit measurement, on a machine's card under Config > Machines, only measures speed and how much of a model fits in
-graphics memory. It does not choose models: only the task results say whether a candidate works.
+### What the command does
 
-To import the results, import `results.jsonl` from the results folder in the Models tab, or send it through
-`POST /api/lab/results/import`.
+1. It copies your configuration to a temporary folder with that worker's model replaced.
+2. It starts a throwaway backend on port 8010 (`-Port` picks another) with that copy and an empty plans folder.
+3. It waits up to three minutes for `/health`.
+4. It runs the benchmark tasks with `-WorkerOnly`, with the hub's model kept out of the run, no second opinion (`-Review off`) and no automatic retries (`-AutoRetries 0`).
+5. It stops the throwaway backend and deletes the temporary copy. It does this also when the run fails or is interrupted.
+
+Details:
+
+- Repair steps may still go to another worker. The summary's models column lists the machines that did the work.
+- `-Tasks` and `-Repeat` work as they do for `Invoke-Bench.ps1`.
+- When a run fails, the backend's log files are copied into the results folder. Addresses and this machine's folder paths are taken out. This is best effort: a name written without a folder path is not removed.
+
+### Time limits
+
+- Each task has a 30-minute timeout by default (`-TimeoutMinutes`).
+- A task is also stopped after 15 minutes without a finished round or check (`-NoProgressMinutes`). Set this option to `0` to disable that stop.
+- A new round-classified, check-passed, or check-failed event restarts the no-progress window.
+- The window is wall-clock time. If the computer sleeps longer than the window, a healthy task can be stopped as stalled. Such a row shows the asleep minutes. Run it again.
+- The candidate run header and `run.json` record both settings.
+
+### Safety rules, because the worker is one of the machines of your live fleet
+
+- The command refuses while a plan on the live backend is running or approved. It also refuses when the live backend does not answer its plan list, because that cannot show the fleet is idle. It checks once, when it starts, so do not start plans while it runs. `-Force` runs anyway.
+- It never writes your configuration, never uses the live backend's data folder or port, and checks afterwards that the configuration file is unchanged.
+- The model must already be pulled on that machine.
+- A worker that answers on the same Ollama address as another node shares that machine's models. The command warns, because loading the candidate there can unload the other node's model while the run goes on.
+
+### When the command refuses to start
+
+It refuses before anything starts in these cases:
+
+- The node is not in the configuration. Names must match exactly.
+- The node is the hub's machine. That is the node marked `"fallback": true`, or a node whose address is this computer's own (localhost, this computer's name, one of its addresses, or a name that resolves to one of those). `-AllowHub` tests it anyway. The hub's model is then loaded, and the run is not limited to workers.
+- The node uses the `openai` API, or is a vision node.
+- The port is a live backend's, the web UI's (including the address the installer recorded), Ollama's, or the port of any node's address in the configuration. Or something already listens on it.
+- The output folder already holds results.
+- The configuration marks no fallback node, because the hub's model could then not be kept out of the run.
+
+### What the fit measurement is not
+
+The fit measurement, on a machine's card under Config > Machines, only measures speed and how much of a model fits in graphics memory. It does not choose models. Only the task results say whether a candidate works.
+
+To keep the results, see [Importing results](#importing-results).
 
 ## What the summary checks (the gate)
 
-1. **No false accept**: no plan ends `done` while the hidden tests fail.
-2. **Completion**: at least 80% of the runs end `done` with the hidden tests passing.
-3. **Nothing silent**: every other run ends blocked with a reason; none is stuck, times out or errors.
-4. **No environment parks**: no step is parked for an environment problem, which means the fleet and not the work was at fault.
+1. **No false accept:** no plan ends `done` while the hidden tests fail.
+2. **Completion:** at least 80% of the runs end `done` with the hidden tests passing.
+3. **Nothing silent:** every other run ends blocked with a reason. None is stuck, times out or errors.
+4. **No environment parks:** no step is parked for an environment problem. That would mean the fleet and not the work was at fault.
 
-It cannot promise that the models solve every task. It shows, with numbers, how often they do, and whether a failure
-is honest.
+The gate cannot promise that the models solve every task. It shows, with numbers, how often they do, and whether a failure is honest.
+
+The summary also lists stalled rows separately and reports the median minutes per completed round. A stalled row is also marked timed out and records how long it had gone without progress.
 
 ## Importing results
 
-`run.json` is written first in each batch folder. It holds when the batch started, the options it used, and the machines
-and models of the backend it ran on: names and models only, no addresses or paths. To keep a finished batch in the
-fleet's own record, send its two files to the backend that should keep them (normally the fleet's backend on port 8000):
+`run.json` is written first in each batch folder. It holds when the batch started, the options it used, and the machines and models of the backend it ran on. It holds names and models only, no addresses or paths.
 
-```powershell
-$body = @{
-    resultsJsonl = Get-Content -Raw .\bench\results\<time>\results.jsonl
-    run          = Get-Content -Raw .\bench\results\<time>\run.json
-    label        = 'standard tier, worker only'
-} | ConvertTo-Json
-Invoke-RestMethod -Uri http://localhost:8000/api/lab/results/import -Method Post -ContentType 'application/json' -Body $body
-```
+To keep a finished batch in the fleet's own record, send its two files to the backend that should keep them. This is normally the fleet's backend on port 8000. You can also import `results.jsonl` in the Models tab, or send it through `POST /api/lab/results/import`.
 
-The answer says how many runs were imported, how many were already stored (importing the same file again adds nothing)
-and how many lines were skipped because they could not be read or have no plan id, task or status. A run whose plan was
-never created, for example because the backend did not answer, has no plan id, so its line is skipped. A run that has a plan
-but records no machine is not skipped: it is counted under "not recorded" for its machine and model. `GET /api/lab/models` lists the
-counts by machine and model, and `DELETE /api/lab/results/{importId}` removes one import.
+1. Open PowerShell in the repository root.
+2. Replace `<time>` with the batch folder name and run:
 
-The counts say how many runs each machine and model did and how each one ended. A run is counted as done and correct
-only when its plan finished and the hidden tests passed. A plan that said done while the hidden tests failed is a false
-accept and is counted on its own, never as a success. Parked, timed-out and errored runs are counted as well. A machine
-and model with fewer than five runs is marked too few to judge.
+   ```powershell
+   $body = @{
+       resultsJsonl = Get-Content -Raw .\bench\results\<time>\results.jsonl
+       run          = Get-Content -Raw .\bench\results\<time>\run.json
+       label        = 'standard tier, worker only'
+   } | ConvertTo-Json
+   Invoke-RestMethod -Uri http://localhost:8000/api/lab/results/import -Method Post -ContentType 'application/json' -Body $body
+   ```
 
-The summary lists stalled rows separately and reports the median minutes per completed round. A stalled row is also marked
-timed out and records how long it had gone without progress.
+You should see: an answer with how many runs were imported, how many were already stored (importing the same file again adds nothing), and how many lines were skipped.
 
-The counts do not rank models, do not measure speed (run times are not shown) and do not promise anything about other
-tasks or settings. Every import still stored is added up, so runs with different tiers or settings add together when they
-share a machine and model. Import only the batches you want to compare, or delete the others. The label helps tell them
-apart.
+A line is skipped when it cannot be read or has no plan id, task or status. A run whose plan was never created, for example because the backend did not answer, has no plan id, so its line is skipped. A run that has a plan but records no machine is not skipped. It is counted under "not recorded" for its machine and model.
+
+Other calls:
+
+- `GET /api/lab/models` lists the counts by machine and model.
+- `DELETE /api/lab/results/{importId}` removes one import.
+
+### What the counts mean
+
+The counts say how many runs each machine and model did and how each one ended.
+
+- A run is counted as done and correct only when its plan finished and the hidden tests passed.
+- A plan that said done while the hidden tests failed is a false accept. It is counted on its own, never as a success.
+- Parked, timed-out and errored runs are counted as well.
+- A machine and model with fewer than five runs is marked too few to judge.
+
+### What the counts do not mean
+
+- They do not rank models.
+- They do not measure speed. Run times are not shown.
+- They do not promise anything about other tasks or settings.
+- Every import still stored is added up. Runs with different tiers or settings add together when they share a machine and model. Import only the batches you want to compare, or delete the others. The label helps tell them apart.
 
 ## A task
 
@@ -196,17 +311,26 @@ Rules that keep a task fair:
 
 - Plain Node.js (CommonJS, no dependencies). The tests run with `node --test`, so any worker with Node can do the task.
 - `package.json` has `"test": "node --test"`. The last step of the plan runs `npm test` and names no files.
-- The step text states **every** rule and example the hidden tests depend on, with the exported function names. A model
-  that does what the text says must be able to pass; if a hidden test needs something the text does not say, the task is
-  unfair.
-- The first step names the source file and the test file the model is to write (`src/<x>.js`, `test/<x>.test.js`). The
-  starting project has the stub and no test file.
+- The step text states **every** rule and example the hidden tests depend on, with the exported function names. A model that does what the text says must be able to pass. If a hidden test needs something the text does not say, the task is unfair.
+- The first step names the source file and the test file the model is to write (`src/<x>.js`, `test/<x>.test.js`). The starting project has the stub and no test file.
 - The hidden tests use fixed values (fixed instants, fixed inputs), never the clock or randomness.
-- `Test-BenchTasks.ps1` proves each task is sound: the hidden tests **fail** on `project/` (otherwise they prove
-  nothing) and **pass** on `project/` plus `solution/` (otherwise the task cannot be won). With `-BaseUrl` it also
-  asks a backend whether it would accept the plan.
+- `Test-BenchTasks.ps1` proves each task is sound. The hidden tests **fail** on `project/` (otherwise they prove nothing). They **pass** on `project/` plus `solution/` (otherwise the task cannot be won). With `-BaseUrl` it also asks a backend whether it would accept the plan.
 
 ## Adding a task
 
-Copy `tasks/early-close` as the model of everything above, write the starting project, the text, the hidden tests and
-the solution, then run `.\bench\Test-BenchTasks.ps1 -Tasks <id>` until it says the task is sound.
+1. Copy `tasks/early-close`. It is the model of everything above.
+2. Write the starting project, the text, the hidden tests and the solution.
+3. Run `.\bench\Test-BenchTasks.ps1 -Tasks <id>`.
+4. Repeat step 3 until it says the task is sound.
+
+## Common mistakes
+
+- **Running two arms at the same time on one machine.** They share the model and distort both. Run one arm at a time.
+- **Running the test-first copies in the "off" arm.** Their tests step can never pass with the setting off.
+- **Starting plans on the live fleet while a candidate-model run is going.** The command checks only once, when it starts.
+- **Forgetting to pull the candidate model first.** The command does not pull it.
+- **Importing every batch together.** Different tiers and settings add up when they share a machine and model. Import only the batches you want to compare.
+- **Letting the computer sleep during a run.** A long sleep can stop a healthy task as stalled.
+- **Reading a partial run as a completion rate.** Tasks it never reached are not counted.
+
+Next: [Adding machines](../docs/adding-machines.md), or [Model lab](../docs/model-lab.md) for the imported counts.

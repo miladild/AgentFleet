@@ -35,9 +35,25 @@ A diagram of a whole plan run is in [diagrams/plan-run-overview.html](diagrams/p
 
 The diagram of one step's repair ladder is in [diagrams/step-repair-flow.html](diagrams/step-repair-flow.html).
 
-## Deeper sections
+## Details
 
-The sections below are reference for people who change the code.
+The sections below are reference for people who change the code. Each section answers one question.
+
+| Question | Section |
+|---|---|
+| Which parts exist and how do they connect? | [Pieces](#pieces) |
+| Which folder holds which backend code? | [Where the backend code is](#where-the-backend-code-is) |
+| Which folder may use which? | [Folder dependency rules](#folder-dependency-rules) |
+| Where is the web UI code? | [Where the web UI code is](#where-the-web-ui-code-is) |
+| Where is the VS Code extension code? | [Where the VS Code extension code is](#where-the-vs-code-extension-code-is) |
+| What happens to one chat request? | [A request, end to end](#a-request-end-to-end) |
+| How is the agent built? | [Agent Framework harness](#agent-framework-harness) |
+| How is configuration loaded? | [Configuration as data](#configuration-as-data) |
+| How does plan mode work in code? | [Plan mode](#plan-mode) |
+| How is the durable record kept? | [Durable context](#durable-context) |
+| Which code protects the machine? | [Security-relevant code](#security-relevant-code) |
+| How do I open and test the backend? | [Opening the backend in Visual Studio](#opening-the-backend-in-visual-studio), [Tests](#tests) |
+| Which libraries does it build on? | [Building blocks worth knowing](#building-blocks-worth-knowing) |
 
 ### Pieces
 
@@ -69,7 +85,7 @@ flowchart TB
   Health --> Ollama
 ```
 
-| Folder | What |
+| Folder | What it holds |
 |---|---|
 | `agent-fleet/agent/` | The backend: ASP.NET Core minimal API, Microsoft Agent Framework (`HarnessAgent`), AG-UI server |
 | `agent-fleet/agent.Tests/` | xUnit tests |
@@ -80,51 +96,115 @@ flowchart TB
 
 ## Where the backend code is
 
-`agent-fleet/agent/` is one project and one namespace. `Program.cs` builds the services, the tools and the agent; the
-folders hold everything else. File names on this page are given without their folder. The folders form layers, low to high:
-`Common`, `Config`, `Diagnostics`, `Machines`, `Context`, `Workspace`, `Tools`, `Planning`, `Chat`, then `Lab`, `Setup`, `Api` and
-`Hosting`. A folder names types of its own folder and of those below it, not above (`FolderDependencyTests` checks this, with a short
-list of known exceptions).
+`agent-fleet/agent/` is one project and one namespace. `Program.cs` builds the services, the tools and the agent. The folders hold everything else. File names on this page are given without their folder.
 
-| Folder | What is in it |
+The sections here:
+
+1. [Top-level folders](#top-level-folders), in layer order.
+2. [Folders inside Planning](#folders-inside-planning).
+3. [Folders inside Planning/Runner](#folders-inside-planningrunner).
+4. [Folder dependency rules](#folder-dependency-rules).
+
+### Top-level folders
+
+The folders are listed from the lowest layer to the highest. A folder may use types of its own folder and of the folders listed above it in this table. It may not use types of a folder listed below it.
+
+| Folder | What it holds | Examples |
+|---|---|---|
+| `Common/` | Small helpers with no fleet knowledge | `AtomicFile`, `IpAddressPolicy`, `PlanMarker`, `TextClip`, `ProcessTools` |
+| `Config/` | The saved configuration and its settings types | `FleetConfigStore`, `FleetConfig`, `PlanLimits`, `WebFetchHosts` |
+| `Diagnostics/` | The activity log and telemetry | `FleetActivityLog`, `FleetTelemetry` |
+| `Machines/` | Ollama access, machine health, model pulls and Ollama updates | `FleetHealthMonitor`, `OllamaApi`, `ModelPullService` |
+| `Context/` | The durable record and what is handed to a model from it | `FleetContextStore`, `ContextAssembler`, `ContextRetention` |
+| `Workspace/` | A step's project copy on a worker, and the file tools shared by the hub and the workers | `FileTools`, `IFileToolStorage`, `WorkerFileStorage`, `FileGlob`, `WorkerWorkspaceManager` |
+| `Tools/` | Tools a model can call, MCP servers and the code sandbox | `BuiltInTools`, `HubFileStorage`, `HubShellTools`, `CommandTempFolders`, `DockerSandboxExecutor`, `McpToolProvider` |
+| `Planning/` | Plan mode: the model, storage, tools, checks, repair and the runner | See the next two sections |
+| `Chat/` | Routing, the chat client wrappers, context fitting and the tool-call harness | `FleetRoutingChatClient`, `FleetHarness`, `ContextSizeChatClient`, `ToolLoopGuard` |
+| `Lab/` | Context-fit measurements and benchmark counts | `FitProbe`, `ModelScorecards`, `WeeklyFitCheck` |
+| `Setup/` | The setup checklist | `FleetSetup` |
+| `Api/` | HTTP routes, one file group per area, and the request guard | `RequestGuard`, `PlanEndpoints`, `ConfigEndpoints` |
+| `Hosting/` | Service registration, endpoint mapping, startup tasks and the global exception handler | `FleetServiceRegistration`, `FleetExceptionHandler` |
+
+How the file tools are split:
+
+- `FileTools` (in `Workspace/`) holds the behaviour of read, write, edit, list, find, search, move, delete and project overview. It has one reply text and one set of limits.
+- `IFileToolStorage` (in `Workspace/`) says where files are and which paths are allowed.
+- `HubFileStorage` (in `Tools/`) is the hub's storage. `WorkerFileStorage` (in `Workspace/`) is the worker's storage.
+- `FileGlob` holds the glob patterns of `find_files` and `search_files`.
+- `CommandTempFolders` (in `Tools/`) gives each command that the hub starts for a model its own temp folder.
+- The built-in tool list is in `BuiltInTools.cs`. Its parts are in `BuiltInTools.*.cs`.
+
+### Folders inside Planning
+
+| Folder | What it holds | Builds on |
+|---|---|---|
+| `Planning/` (files directly in it) | `FleetPlanModeService`, `FleetModeService` and `PlanNotices.cs` (the webhook notifier) | The folders below |
+| `Planning/Domain/` | The plan's rules only: the plan model, steps, the step graph, failures, park causes, repair rungs, transitions and requirements coverage | Nothing else in Planning |
+| `Planning/Notices/` | The notice contracts (`IPlanNotifier`) and the few notice types: plan, step, kind and cause | Nothing else in Planning |
+| `Planning/Storage/` | Saving plans and step baselines to disk, the run-log store, scheduling and step control, and the plan documents | `Domain` |
+| `Planning/Checks/` | Judging a step's check: guards, hints, failure location, the check run after each edit, `PlanRunnerToolPolicy` and `EnvironmentDoctor` | `Domain`, `Storage` |
+| `Planning/PlanTools/` | The planning tools: arguments, completion, git queries, snapshots and running a step | `Domain`, `Storage`, `Checks` |
+| `Planning/Proposing/` | Proposing a plan: `PlanGate`, existing tests, project documents, the toolchain review and the diagram check | `Domain`, `Checks` |
+| `Planning/Prompts/` | The prompts and context packet given to a model for a plan step | `Domain`, `Checks`, `Proposing` |
+| `Planning/Repair/` | Repairing a failing step: the ladder, the repair message and packet, and the reading of a disputed frozen test | `Domain`, `Checks`, `Prompts` |
+| `Planning/Runner/` | The plan runner. See the next section | All of the above |
+
+`PlanningDomainDependencyTests` checks that `Planning/Domain` names no type that another folder declares.
+
+### Folders inside Planning/Runner
+
+`PlanRunner` (the runner itself) is directly in `Planning/Runner/`. It owns the queue, the start and stop, and the running of each plan's ready steps. `PlanRunnerSetup` and `FileGuard` are in this folder too. `FileGuard` keeps a step's model from changing the project's dependencies and settings on its own.
+
+| Folder | What it holds |
 |---|---|
-| `Api/` | HTTP routes, one file per group, and the request guard |
-| `Planning/` | Plan mode services, plan notices and the IP address policy; the rest of planning is in the folders below |
-| `Planning/Domain/` | The plan's rules only: the plan model, steps, the step graph, failures, transitions and requirements coverage. It names no type declared outside the folder (`PlanningDomainDependencyTests` checks this) |
-| `Planning/Storage/` | Saving plans and step baselines to disk, and their scheduling and step control |
-| `Planning/PlanTools/` | The planning tools: arguments, completion, git queries, review, snapshots and running a step |
-| `Planning/Proposing/` | Proposing a plan: the planning gate, plan review, existing tests, project documents and the diagram check |
-| `Planning/Prompts/` | The prompts and context packet given to a model for a plan step |
-| `Planning/Runner/` | `PlanRunner`, the runner itself: its queue, its start and stop, and the running of each plan's ready steps. `PlanRunnerParts` builds the parts below; `PlanRunnerCore`, `PlanRunnerOptions`, `PlanRunnerServices` and `PlanRunnerClock` hold its collaborators, settings and clock |
-| `Planning/Runner/Run/` | `PlanRunQueue` (the plan queue), `HubModeLog` (the hub mode of each run), `RunLifecycle` (how a run starts and ends, and the run-log lines that name them, with the harness options), `RunEnds` (what a run leaves behind when the user stops it, when it ends unexpectedly, and once it is over) |
-| `Planning/Runner/Steps/` | `StepRunner` (runs one step from its first attempt to done, parked or blocked: its rounds, its repair ladder, the judging and review of each round; its loop is the nested `StepRun`), `StuckStepGuard` (notes or stops a step that keeps failing the same way) |
-| `Planning/Runner/Attempts/` | `ModelAttemptRunner` (runs one model attempt at a step: its machines, its model call and the publish of its changes to the hub; the attempt's state is in its nested `AttemptRun`), `ModelStallWatch` (notices when a model call stops answering), `PlanRunnerToolPolicy` (which tools a call may use) |
-| `Planning/Runner/Verification/` | `StepChecks` (runs a step's check, with its repairs), `CheckHealer` (heals a check that cannot run or finish), `EnvironmentRepairer` (installs what the machine lacks), `FrozenTestKeeper` (the frozen test files), `RoundRecorder` (classifies each round), `FailureExceptions` (sorts the exception that ended a round into the kinds the failure rules read) |
-| `Planning/Runner/Acceptance/` | `StepAcceptance` (accepts a step's work, with its file rules), `IndependentReviewers` (picks the model that reviews a step; the review itself is in `StepRunner.Review.cs`) |
-| `Planning/Runner/Routing/` | `MachineAssignment` (picks the machine for a step, reroutes it after a failure, and copies its work to a worker, reconnecting if the link drops) |
-| `Planning/Runner/Recovery/` | `InterruptedStepRecovery` (carries on a step that a restart interrupted) |
-| `Planning/Runner/Parallel/` | `ParallelGroupRunner` (decides whether the next parallel group can run side by side, and runs it; its nested `ParallelGroupRun` runs one group's steps, and the judging of the first attempts is in `ParallelGroupRunner.Run.Judge.cs`), `ParallelGroupEnvironment` (the file-overlap and machine-tier checks, which read the project folder and the fleet settings) |
-| `Planning/Runner/Parking/` | `StepParking` (parks a step that cannot be finished and ends a run with stopped steps), `EnvironmentProblems` (spots a broken worker setup in a failed check's output) |
-| `Planning/Runner/StartingState/` | `StepStartingState` (records and leaves a step's starting state), `StepBaselines` (the saved baselines), `ProjectFingerprint` (a cheap fingerprint of the project) |
-| `Planning/Runner/RunLog/` | `PlanRunContexts` (the durable context of each run), `RunEvents` (builders of the run-log events that the store appends), `StepRoundLog` (round events in the store), `ChangedFilesLog` (git's list of changed files), `StuckStepLog` (writes the stuck-step guard's notes and stops), `ToolCallLogKinds` (the run-log kinds of a round's tool calls), `RunText` (text helpers for run-log details), `LastStepFailures` (the last failure of each step, read back from the run log) |
-| `Planning/Checks/` | Judging a step's check: guards, hints and the check run after each edit |
-| `Planning/Repair/` | Repairing a failing step: the ladder, the repair message and packet, and the reading of a disputed frozen test |
-| `Workspace/` | A step's project copy on a worker machine, and the file tools shared by the hub and the workers: `FileTools` (read, write, edit, list, find, search, move, delete and project overview, with one reply text and one set of limits) over an `IFileToolStorage` that decides where files are and which paths are allowed (`HubFileStorage` in `Tools/`, `WorkerFileStorage` here), and `FileGlob` (the glob patterns of `find_files` and `search_files`) |
-| `Context/` | The durable record and what is handed to a model from it |
-| `Chat/` | Routing, the chat client wrappers, context fitting and the tool-call harness |
-| `Tools/` | Tools a model can call (the built-in list is in `BuiltInTools.cs`, its parts in `BuiltInTools.*.cs`), MCP servers and the code sandbox |
-| `Machines/` | Ollama, machine health and setup |
-| `Lab/` | Context-fit measurements and benchmark counts |
-| `Config/`, `Diagnostics/` | The saved configuration; activity log and telemetry |
+| `Core/` | The runner's shared parts: `PlanRunnerCore`, `PlanRunnerOptions`, `PlanRunnerServices` and `PlanRunnerClock`. Also `RunLimits`, `HubModeLog`, `RepairRound`, `StepToolActivity`, `StepAgentContract`, `PrefixDiagnostics`, `EditLoopWatch` and `RepeatedRunWatch` |
+| `Run/` | `PlanRunnerParts` (builds the parts below), `PlanRunQueue` (the plan queue), `RunLifecycle` (how a run starts and ends, and the run-log lines that name them) and `RunEnds` (what a run leaves behind when the user stops it, when it ends unexpectedly, and once it is over) |
+| `Steps/` | `StepRunner` runs one step from its first attempt to done, parked or blocked: its rounds, its repair ladder, and the judging and review of each round. Its loop is the nested `StepRun` (files `StepRunner.StepRun.*.cs`). Also `StepCheckVerdict` and `ExhaustedStepParking` |
+| `Attempts/` | `ModelAttemptRunner` runs one model attempt (its machines, its model call and the publish of its changes to the hub). Its state is in the nested `AttemptRun`. Also `ModelStallWatch`, `ToolWatch`, `MachineRouter`, `WorkerStager` and `WorkPublisher` |
+| `Verification/` | `StepChecks` (runs a step's check, with its repairs), `CheckHealer`, `EnvironmentRepairer`, `FrozenTestKeeper`, `RoundRecorder` and `UnverifiedPass` |
+| `Acceptance/` | `StepAcceptance` (the rules a passing check must still pass), `StepReview` and `IndependentReviewers` (pick the model that reviews a step) |
+| `Routing/` | `MachineAssignment`: picks the machine for a step, reroutes it after a failure, and copies its work to a worker, reconnecting if the link drops |
+| `Recovery/` | `InterruptedStepRecovery`: carries on a step that a restart interrupted |
+| `Parallel/` | `ParallelGroupRunner` and `ParallelGroupEnvironment`: run the first attempts of consecutive steps side by side when it is safe |
+| `Parking/` | `StepParking` (parks a step that cannot be finished and ends a run with stopped steps), `EnvironmentProblems`, `ProgressRetry` and `StepCheckpoint` |
+| `StartingState/` | `StepStartingState`, `StepBaselines`, `StepHistory`, `AttemptPlacement` and `ProjectFingerprint` (a cheap fingerprint of the project) |
+| `RunLog/` | `PlanRunContexts` (the durable context of each run), `StepRoundLog`, `ChangedFilesLog`, `StuckStepGuard`, `StuckStepLog`, `ToolCallLogKinds`, `RunText` and `LastStepFailures` |
+
+The parts of one step, and what each does:
+
+| Part | Folder | What it does |
+|---|---|---|
+| `StepRun` | `Steps/` | The loop of one step: its state, its attempts and its rounds. One method runs a round and calls one method per phase (ask, judge, failed round, no verdict) |
+| `StepCheckVerdict` | `Steps/` | Gives a round's result under the step's own rules: the tests step's decision (which freezes the tests it accepts), a passing check that verified nothing it names, and a passing check whose tests do not test the change (fail-first) |
+| `ExhaustedStepParking` | `Steps/` | Parks a step that ran out of rounds and records why: no test ran, no work done, the review failed or the check failed |
+| `StepAcceptance` | `Acceptance/` | The rules a passing check still has to pass: listed files left untouched, files the plan does not name, the whole-project check, debugging output, and the skeleton-step rule in test-first mode. Each rule gives the worker at most one extra round per attempt |
+| `EditLoopWatch` | `Core/` | Counts test runs in a row that fail on the same named tests although the model edited files between them. It adds a note first, then ends the round, so the next round can start a new conversation with the last failure |
+| `RepeatedRunWatch` | `Core/` | Counts identical commands run in a row with no file change between them. It adds a note at 3 runs and ends the round at 5 |
+| `ToolWatch` | `Attempts/` | Watches the tool calls of one attempt. Each call is progress for the stall watch, a changing call is logged, and the stuck guard sees test commands |
+| `ModelStallWatch` | `Attempts/` | Asks a model call to stop when it is silent for the whole limit, then stops waiting for it |
+| `StuckStepGuard` | `RunLog/` | Notes or stops a step that keeps failing the same way |
+
+### Folder dependency rules
+
+All of the backend shares one namespace, so the compiler does not say which folder may use which. Tests read the source and enforce the order.
+
+1. `FolderDependencyTests` keeps the top-level folders in the order of the table above. A folder may name types of its own folder and of the folders before it, never of a folder after it. The order is `Common`, `Config`, `Diagnostics`, `Machines`, `Context`, `Workspace`, `Tools`, `Planning`, `Chat`, `Lab`, `Setup`, `Api`, `Hosting`, then files in the project root.
+2. The same tests fail when two top-level folders depend on each other in a loop, when a type is declared in more than one top-level folder, and when a new folder has no place in the order.
+3. Inside `Planning`, `Planning/Domain` is the leaf: it names no other Planning folder. `Planning/Storage` does not name `Planning/Runner` types.
+4. Inside `Planning`, a list of folder pairs stays one way. The lower folder of a pair may not name a type of the higher one. Examples: `Checks` below `Prompts`, `Proposing` and `Repair`; and `Acceptance`, `Attempts`, `Parking`, `Steps`, `Verification` and `RunLog` below `Run`.
+5. No loop of Planning folders is allowed, and there is no exception list for Planning.
+6. When a lower folder needs a type of a higher one, move the type down. Or declare a small interface in the lower folder and implement it in the higher one. The edit check port is the example: it is declared in `Workspace` and implemented in `Planning`.
+
+The scan maps each top-level type to the folder of its file. It skips comments and string literals. If a member shares a type's name and shows up as a false edge, rename the member. Do not weaken the test.
 
 ## Where the web UI code is
 
-`agent-fleet/src/` is the Next.js app. Its pages are in `src/app/`, and the panels and their helpers in `src/components/`:
+`agent-fleet/src/` is the Next.js app. Its pages are in `src/app/`. The panels and their helpers are in `src/components/`.
 
-| Folder | What is in it |
+| Folder | What it holds |
 |---|---|
 | `src/app/` | `(chat)/page.tsx` (the chat page), `live/` (the live plan view) and `api/` (proxy routes to the backend) |
-| `src/components/` | No files directly in this folder; the panels and helpers are grouped in the folders below |
+| `src/components/` | No files directly in this folder. The panels and helpers are grouped in the folders below |
 | `src/components/shared/` | Helpers used across panels: the API client, the polling hook and loop, and the vision presentation |
 | `src/components/chatPage/` | The chat page's sidebar, toggles, status, log, help and session panels, and the attachment and project-folder controls |
 | `src/components/toolRenderers/` | How each tool call looks in the chat |
@@ -140,65 +220,63 @@ list of known exceptions).
 
 ## Where the VS Code extension code is
 
-`vscode-fleet/src/` has one file per concern: `extension.ts` (activation and commands), `chatParticipant.ts` (the `@fleet`
-handler, with its turn steps in `chatTurnSetup.ts` and its tool rounds in `chatToolRounds.ts`), `languageModelProvider.ts`
-(Fleet Router), `backend.ts` (the calls to the backend), `chatApprovals.ts` (approval prompts), `planWatch.ts` (plan progress
-and notices) and `chatContinuation.ts` (continuing a fleet chat in VS Code). Logic that the tests run without VS Code is kept
-in files such as `fleetLink.ts`, `planNotices.ts` and `approvalPrompts.ts`.
+`vscode-fleet/src/` has one file per concern.
+
+| File | What it does |
+|---|---|
+| `extension.ts` | Activation and commands |
+| `chatParticipant.ts` | The `@fleet` handler. Its turn steps are in `chatTurnSetup.ts` and its tool rounds in `chatToolRounds.ts` |
+| `languageModelProvider.ts` | Fleet Router |
+| `backend.ts` | The calls to the backend |
+| `chatApprovals.ts` | Approval prompts |
+| `planWatch.ts` | Plan progress and notices |
+| `chatContinuation.ts` | Continuing a fleet chat in VS Code |
+
+Logic that the tests run without VS Code is kept in files such as `fleetLink.ts`, `planNotices.ts` and `approvalPrompts.ts`.
 
 ## A request, end to end
 
-1. The client posts an AG-UI run to `POST /` with the conversation, any client-declared tools (VS Code sends its own; the
-   web UI declares `open_fleet_settings` and `set_project_folder`, which run in the browser) and AG-UI `context` (the web
-   UI's project folder). The AG-UI endpoint drops `context`, so `FleetRequestContext` reads it (bounded: 8 entries of 2000
-   characters) and the router hands it to the model with the durable-record block.
-2. The agent (a `HarnessAgent`) calls its chat client: the outer layers of the harness (see [Agent Framework harness](#agent-framework-harness)),
-   ending in `FleetRoutingChatClient`. The function-invocation layer runs tool calls by name, with a per-request cap of 200
-   iterations and detailed errors (small models need to see the real error to correct themselves).
-3. `FleetRoutingChatClient` decides where the call goes:
-   - It works out the **plan phase** from the messages (see below).
-   - Images in the conversation go to a vision node; with no vision node they are stripped.
-   - Planning always goes to the heavy tier. A runner request goes to its step's tier. Otherwise the triage model, run on
-     the fallback node, picks a node (the prompt is generated from the tiers actually present; with one text node, triage is
-     skipped).
-   - It picks a client for that node. Each node client is a `ResilientChatClient` (health-aware, falls back to the fallback
-     node on failure) around a `ToolCallRescueChatClient` (repairs a known Ollama bug where the `qwen3-coder` parser leaks a
-     tool call as text) around a `ContextSizeChatClient` (fits the conversation to that machine's context window, once per
-     machine) around the Ollama client. A node with `"api": "openai"` gets the OpenAI-compatible client in its place, with
-     no context sizing.
-4. Streamed updates pass back through `PlanGate.GuardCalls`, which rewrites any disallowed tool call while planning.
-5. Routes, outputs, tool calls, errors and partial streamed output are journaled against the conversation context. The
-   route is also identified in the response and Context timeline.
+These steps follow one chat request.
 
-The backend is **stateless per request**: the client sends the whole conversation each time. Sessions are saved by clients
-through `/api/sessions`, not needed by the backend to answer.
+1. The client posts an AG-UI run to `POST /`. The post holds the conversation, any client-declared tools and AG-UI `context`. VS Code sends its own tools. The web UI declares `open_fleet_settings` and `set_project_folder`, which run in the browser. The web UI sends its project folder as `context`.
+2. The AG-UI endpoint drops `context`. `FleetRequestContext` reads it instead, bounded to 8 entries of 2000 characters. The router hands it to the model with the durable-record block.
+3. The agent (a `HarnessAgent`) calls its chat client. The outer layers are described in [Agent Framework harness](#agent-framework-harness). They end in `FleetRoutingChatClient`.
+4. The function-invocation layer runs tool calls by name. It allows 200 iterations per request. It returns detailed errors, because small models need to see the real error to correct themselves.
+5. `FleetRoutingChatClient` decides where the call goes. It works out the **plan phase** from the messages (see [Plan mode](#plan-mode)).
+6. Images in the conversation go to a vision node. With no vision node they are stripped.
+7. Planning always goes to the heavy tier. A runner request goes to its step's tier. Otherwise the triage model, run on the fallback node, picks a node. The triage prompt is generated from the tiers actually present. With one text node, triage is skipped.
+8. The router picks a client for that node. The layers of a node client are listed in the next section.
+9. Streamed updates pass back through `PlanGate.GuardCalls`. It rewrites any disallowed tool call while planning.
+10. The journal records routes, outputs, tool calls, errors and partial streamed output against the conversation context. The route is also identified in the response and in the Context timeline.
 
-The VS Code participant adds bounded, untrusted editor context (attachments,
-selections and the active editor path) before posting the request. It invokes
-VS Code tools through `vscode.lm.invokeTool` with the chat invocation token, so
-tools can request VS Code's native confirmation UI. `/api/fleet-tools` exposes
-only enabled fleet MCP tool descriptions and schemas for safe duplicate
-detection; it does not return MCP URLs, headers or the full config.
+The backend is **stateless per request**. The client sends the whole conversation each time. Clients save sessions through `/api/sessions`, and the backend does not need them to answer.
+
+What the VS Code participant adds:
+
+- It adds bounded, untrusted editor context (attachments, selections and the active editor path) before it posts the request.
+- It invokes VS Code tools through `vscode.lm.invokeTool` with the chat invocation token. Tools can then request VS Code's native confirmation UI.
+- `/api/fleet-tools` exposes only the descriptions and schemas of enabled fleet MCP tools, for safe duplicate detection. It does not return MCP URLs, headers or the full config.
 
 ## Agent Framework harness
 
-The agent is a `HarnessAgent` from Microsoft Agent Framework, built by `FleetHarness.BuildAgent` and served over AG-UI. Plan steps call the same agent
-through its session API (`FleetStepSession`), so a step and a chat turn share one composition. The chat client is built
-in one place, `FleetHarness.BuildAgentClient`. From outermost to innermost, a request passes these layers:
+The agent is a `HarnessAgent` from Microsoft Agent Framework. `FleetHarness.BuildAgent` builds it and AG-UI serves it. Plan steps call the same agent through its session API (`FleetStepSession`), so a step and a chat turn share one composition. The chat client is built in one place, `FleetHarness.BuildAgentClient`.
 
-1. `HarnessAgent`: the agent, its sessions, and the AG-UI endpoint.
-2. `ChatRecoveryNoteClient`: only when `FLEET_CHAT_RECOVERY_NOTE` is `on`. It reminds the model about recorded tool calls that are missing from the transcript.
-3. `DynamicToolsChatClient`: offers the tools that the registry and the tool policies allow for this request (`FleetToolRegistry`).
-4. `FunctionInvokingChatClient`: the framework's tool-call loop, with the `FleetFunctionInvoker` hook (runner policy,
-   plan gate, loop guard, journal). It sits above the router and calls it on every round.
-5. `SwappableChatClient`: holds the current router, so a saved configuration takes effect on the next request.
-6. `FleetRoutingChatClient`: chooses a machine for each request.
-7. Per machine: `ResilientChatClient` (fails over to the hub fallback when a node fails before it answers), then
-   `ToolCallRescueChatClient` (repairs a known Ollama tool-call parser bug), then `ContextSizeChatClient` (sizes the
-   context window and shortens a conversation that outgrew it through the context policy), then the model server.
+A request passes these layers, from outermost to innermost:
 
-`ContextSizeChatClient` is used for the Ollama-native API. Nodes configured with the `openai` API get the raw
-OpenAI-compatible client and no context sizing.
+| # | Layer | What it does |
+|---|---|---|
+| 1 | `HarnessAgent` | The agent, its sessions and the AG-UI endpoint |
+| 2 | `ChatRecoveryNoteClient` | Only when `FLEET_CHAT_RECOVERY_NOTE` is `on`. It reminds the model about recorded tool calls that are missing from the transcript |
+| 3 | `DynamicToolsChatClient` | Offers the tools that the registry and the tool policies allow for this request (`FleetToolRegistry`) |
+| 4 | `FunctionInvokingChatClient` | The framework's tool-call loop, with the `FleetFunctionInvoker` hook (runner policy, plan gate, loop guard, journal). It sits above the router and calls it on every round |
+| 5 | `SwappableChatClient` | Holds the current router, so a saved configuration takes effect on the next request |
+| 6 | `FleetRoutingChatClient` | Chooses a machine for each request |
+| 7a | `ResilientChatClient` | Per machine. Fails over to the hub fallback when a node fails before it answers |
+| 7b | `ToolCallRescueChatClient` | Per machine. Repairs a known Ollama parser bug, where the `qwen3-coder` parser leaks a tool call as text |
+| 7c | `ContextSizeChatClient` | Per machine. Sizes the context window and shortens a conversation that outgrew it through the context policy. It runs once per machine |
+| 8 | The model server | Ollama |
+
+`ContextSizeChatClient` is used for the Ollama-native API. A node configured with `"api": "openai"` gets the OpenAI-compatible client in its place, with no context sizing.
 
 The rules the harness follows:
 
@@ -206,198 +284,266 @@ The rules the harness follows:
 2. The tools a model is offered are decided in one place: the tool registry through `DynamicToolsChatClient`.
 3. Tool-call policy lives in the function invoker (`FleetFunctionInvoker`).
 4. Conversation history has one owner: the session store.
-5. New hooks use the framework's extension points (middleware, the function-invocation hook, context providers for
-   adding instructions, the session store).
+5. New hooks use the framework's extension points (middleware, the function-invocation hook, context providers for adding instructions, the session store).
 
 ### What stays our own code, and why
 
-The plan engine is ours: durable steps, checks, the repair ladder, parks and deadlines. Plan-level approval is ours too.
-The SSH worker sandbox is ours as well: it pins each worker's SHA256 host key, confines paths to the staged project, and
-filters what is staged. The framework's harness offers no equivalent for any of these, and the project's security
-requirements (see [security.md](security.md)) keep them in our code.
+These parts are ours:
+
+- The plan engine: durable steps, checks, the repair ladder, parks and deadlines.
+- Plan-level approval.
+- The SSH worker sandbox: it pins each worker's SHA256 host key, confines paths to the staged project, and filters what is staged.
+
+The framework's harness offers no equivalent for any of these. The project's security requirements (see [security.md](security.md)) keep them in our code.
 
 ### Context policy
 
-`FLEET_CONTEXT_FIT` selects the context-window policy. The default is `classic`; the framework's compaction policies
-(`maf-truncate`, `maf-collapse`) are experimental alternatives. Context is cut exactly once, per machine, in the node client.
+`FLEET_CONTEXT_FIT` selects the context-window policy. The default is `classic`. The framework's compaction policies (`maf-truncate`, `maf-collapse`) are experimental alternatives. Context is cut exactly once, per machine, in the node client.
 
 ## Configuration as data
 
-`FleetConfigStore` loads `fleet.config.json`, normalizes it (default tiers, one fallback, `/v1` on addresses), validates it,
-and persists changes. `Current` is a lock-free read; writers take a lock. Nodes, tools, MCP servers and the sandbox are read
-once at startup and baked into the clients and the agent's tool list. Mode and plan mode are read per request.
+`FleetConfigStore` loads `fleet.config.json`, normalizes it (default tiers, one fallback, `/v1` on addresses), validates it, and persists changes. `Current` is a lock-free read. Writers take a lock.
 
-Context-fit measurement is handled by `FitProbe` and `FitProbeService`: the service checks whether a measurement is allowed, runs and records it, and cancels it when plan work needs the machine. `ModelScorecards` summarizes recent plan work as counts. The context recommendation is based on measured speed and can change only a node's context length; it does not rank models or measure coding skill. The weekly measurement runs as a hosted service that starts with the backend and acts only inside the configured window.
+| Setting | When it is read |
+|---|---|
+| Nodes, tools, MCP servers, the sandbox | Once at startup. They are baked into the clients and the agent's tool list |
+| Mode and plan mode | Per request |
+| Run limits (`limits` block) | When a plan run starts |
 
-An unhandled error in any endpoint is caught by one global handler (`Hosting/FleetExceptionHandler.cs`): the caller gets HTTP 500 with `{ "error": "..." }` and a generic message, and the cause is written to the backend log.
+Context-fit measurement:
+
+- `FitProbe` and `FitProbeService` do it. The service checks whether a measurement is allowed, runs and records it, and cancels it when plan work needs the machine.
+- `ModelScorecards` summarizes recent plan work as counts.
+- The context recommendation is based on measured speed. It can change only a node's context length. It does not rank models or measure coding skill.
+- The weekly measurement runs as a hosted service. It starts with the backend and acts only inside the configured window.
+
+One global handler catches an unhandled error in any endpoint (`Hosting/FleetExceptionHandler.cs`). The caller gets HTTP 500 with `{ "error": "..." }` and a generic message. The cause is written to the backend log.
 
 ## Plan mode
 
-A diagram of how one step is run, checked and repaired (repair ladder, fresh conversation, final check, retries, parking) is in
-[diagrams/step-repair-flow.html](diagrams/step-repair-flow.html); open it in a browser. An overview of a whole plan run is in
-[diagrams/plan-run-overview.html](diagrams/plan-run-overview.html). [planning.md](planning.md) describes
-the same behaviour for users.
+A diagram of how one step is run, checked and repaired (repair ladder, fresh conversation, final check, retries, parking) is in [diagrams/step-repair-flow.html](diagrams/step-repair-flow.html). Open it in a browser. An overview of a whole plan run is in [diagrams/plan-run-overview.html](diagrams/plan-run-overview.html). [planning.md](planning.md) describes the same behaviour for users.
 
-- **Files.** `PlanRecord.cs` and `PlanStep.cs` (in `Planning/Domain/`), `FleetPlanStore.cs` (a plan is `plans/<id>.json` plus a `.md`), `PlanToolRegistration.cs` and `PlanProposer.cs` (`propose_plan`,
-  `get_plan`), `PlanGate.cs`, `PlanRunner.cs`, `DiagramValidator.cs`.
-- **Phase is derived, not stored.** `PlanGate.Evaluate` finds a `[plan:<id>]` marker (`PlanMarker`) in the conversation (put there by the plan
-  tool result or the approval message) and combines it with the stored plan status: `Planning`,
-  `Executing` (`Off` when plan mode is off). While a plan awaits approval the phase is still `Planning`. Any client works
-without server-side conversation state.
-- **Three layers stop writes while planning.** The tool list offered to the model is filtered; `PlanGate.GuardCalls` rewrites a call
-  to a disallowed tool into `blocked_by_plan_mode`; and the function-invocation layer re-checks at execution time with the
-  whole conversation. The first layer alone leaked in testing, because the invocation layer runs any call by name.
-- **Execution is code, not conversation.** `PlanRunner` takes approved plans from a queue, one plan at a time. The plan is a
-  graph (`PlanGraph`: `PlanStep.DependsOn`, read as the straight chain when a saved plan has none, the last step always
-  depending on all): `RunPlanAsync` runs the next step whose dependencies are done, a step that cannot be finished is
-  parked (`StepStatus.Parked`, `ParkStep` in `Parking/StepParking.cs`, event `step-parked`) and only its dependents wait, and
-  the run ends partial (`EndWithStoppedSteps`, events `plan-needs-attention` and `plan-blocked`) when nothing can run.
-  The run deadline and a restart that is unsafe to repeat still end the whole run. `IPlanNotifier` (`PlanNotices.cs`)
-  gets one notice per transition; `WebhookPlanNotifier` posts it to the optional private-network `notifyUrl`. Steps are
-  run one at a time. `ParallelGroupRunner` can run the first model attempts of consecutive steps in one `parallelGroup`
-  together only when their project-local file paths are disjoint and their distinct tiers have ready nodes, and never
-  when worker workspaces are configured (each step syncs back before the next one stages), so in a normal plan run groups
-  run in order. Each attempt includes bounded text context from the
-  step's named project-local files; the prompt labels their contents as untrusted data. State lives in the plan file.
-  After a restart, `InterruptedStepRecovery` compares an interrupted worker step's files with the baseline staged before
-  the stop: a conflict blocks and preserves the workspace, non-conflicting edits are checked as a round, and an unchanged
-  workspace is requeued when the step is safe to replay or made no changing call. Any other interrupted step that is not
-  marked safe to replay blocks for review. Requests from the runner carry `fleet.runner.tier` in
-  `ChatOptions.AdditionalProperties` and pass through a separate execution-time tool policy. Conservative mode routes by
-  the requested tier; Aggressive mode sends unpinned model calls to the hub while all file tools and checks use a configured
-  worker workspace. An explicitly pinned worker normally handles its own model call. When a step's check fails, its output
-  goes back into the same model conversation (`IStepSession`, a round) and the step climbs a repair ladder in `Planning/Repair/RepairLadder.cs` (its rung and round bookkeeping in the `RepairLadder.*.cs` partials):
-  more rounds on its machine, then the same conversation on the hub model if the saved plan recovery scope allows it and
-  the hub mode is Aggressive (`PlanRunnerServices`), then a
-  fresh conversation with a brief of what was tried. Plan step workers get a short prompt of their own (`StepWorkerInstructions.cs`), not the chat prompt. A round that changed nothing, or repeated the same failures with no file
-  changed, climbs at once; a round that leaves the step worse than its best round is undone from an in-memory checkpoint of
-  the changed files (`PlanWorkSnapshots.RestoreToSnapshotAsync`); a step also has a working-time limit and a loop guard stops a model
-  turn that repeats one failing call (`ToolLoopGuard`); climbing changes only the model route, never the workspace or the
-  tier, and the rung survives a restart through the run log. A check that is broken rather than failing is not a round:
-  `StepChecks.RunCheckWithRepairsAsync` (in `Verification/StepChecks.Repairs.cs`) runs the check inside the worker scope and, on a defect
-  (`CheckDefects`: never exits, shell parse error, missing program or file, two identical timeouts, a model's
-  `report_blocker` backed by the output), asks an auditor session (`IStepAgent.OpenSession(role)` with
-  `PlanRunnerToolPolicy.CheckAuditRole`: read-only tools and `propose_check`, nothing else) for one replacement that
-  `CheckGuard` accepts or refuses; an accepted one is stored (`PlanStep.OriginalVerify` keeps the saved check), logged as
-  `check-healed` and run again in the same workspace. `EnvironmentDoctor` does the same for a project dependency the
-  machine lacks, from a fixed list of project-local commands. Before a step starts, `CheckHealer.PreflightChecksAsync` heals a check
-  that can never finish. The plan's `HealChecks` (`auto` or `ask`) decides whether a proposal is applied or parks the step.
-  Before model tools run, a worker
-  staging transport failure may move to a ready same-tier workspace; a workspace conflict or sync failure blocks. The route
-  journal records both machines. An attempt that the machine router ends on purpose before any model is called (it marks
-  the result `NoModelCall`; a wait for a machine or a workspace is never marked), for a reason other than its worker
-  workspace, parks the step at once with cause `no-model-call` and charges no round (`StepParking.ParkForNoModelCall`). Every
-  step has a bounded check, the last step must provide whole-project validation, a cross-process lease prevents duplicate
-  runners, and a run deadline (eight hours by default) bounds a run. The run limits (`Config/PlanLimits.cs`: the config's
-  `limits` block, then the `FLEET_PLAN_*` environment variables, then the defaults) are read when a run starts and held for
-  it by `RunLimits`; a machine's own `attemptMinutes` is read when each attempt starts.
-- **Project export is explicit.** The web plan card can save an approved Markdown snapshot under
-  `<project>/.agent-fleet/plans/<id>.md`. The checkbox is off by default; chat and VS Code approvals do not export.
-- **Why not let the model report progress?** It was tried: a small model wrote the files, never called the completion tool,
-  and drifted into unrelated work. The completion decision moved into code.
-- **Tool arguments are parsed leniently.** Models send list arguments as strings and whole arrays as JSON text.
-  `propose_plan` takes raw `JsonElement`s and normalizes them. A raw `JsonElement` parameter needs a `[Description]`, or
-  Ollama rejects the schema (`true` is not an object); optional parameters need `= null` or they are marked required.
-- **Diagrams** are validated by a child Node process (Mermaid plus a jsdom shim) exposed by the web app at
-  `/api/validate-diagram`; the backend fails open if the web app is unreachable. `DiagramSanitizer` quotes labels with
-  parentheses, the commonest error of small models. The ordinary chat Markdown renderer uses Streamdown's Mermaid
-  fence renderer with Mermaid's strict security level. The read-only `validate_diagram` tool exposes the same parser
-  and sanitizer outside plan creation.
-- **Morning plan notice.** `PlansPanel` polls the persisted plan summaries and shows an in-app notice for done or blocked
-  plans updated in the last 36 hours. Dismissals are stored in browser `localStorage`, keyed by plan, status, and update
-  time, so closing the app does not lose an unread result and an intentional retry can notify again.
+![The repair flow of one step: rounds, the repair ladder, the final check and parking.](images/step-repair-flow.png)
 
-When a step is done, its own check passed. The plan card labels that evidence; it shows a second-opinion label only when an independent review also agrees. The plan label reflects its weakest completed step.
+*The step repair flow: it shows where a failing check sends the step next.*
+
+The sections here:
+
+1. [Main files](#main-files)
+2. [How the phase is found and writes are stopped](#how-the-phase-is-found-and-writes-are-stopped)
+3. [How the runner executes a plan](#how-the-runner-executes-a-plan)
+4. [How a step is repaired](#how-a-step-is-repaired)
+5. [Checks that are broken, not failing](#checks-that-are-broken-not-failing)
+6. [Limits and safety nets](#limits-and-safety-nets)
+7. [Other plan mode facts](#other-plan-mode-facts)
+
+### Main files
+
+| File | Folder | What it does |
+|---|---|---|
+| `PlanRecord.cs`, `PlanStep.cs` | `Planning/Domain/` | The plan and step models |
+| `FleetPlanStore.cs` | `Planning/Storage/` | Saves a plan as `plans/<id>.json` plus a `.md` file |
+| `PlanToolRegistration.cs`, `PlanProposer.cs` | `Planning/PlanTools/` | The tools `propose_plan` and `get_plan` |
+| `PlanGate.cs`, `DiagramValidator.cs` | `Planning/Proposing/` | The plan gate and the diagram check |
+| `PlanRunner.cs` | `Planning/Runner/` | The runner |
+
+### How the phase is found and writes are stopped
+
+**The phase is derived, not stored.** `PlanGate.Evaluate` finds a `[plan:<id>]` marker (`PlanMarker`) in the conversation. The plan tool result or the approval message puts it there. The gate combines it with the stored plan status. The phase is `Planning`, `Executing` or `Off` (plan mode is off). While a plan awaits approval, the phase is still `Planning`. Any client works without server-side conversation state.
+
+**Three layers stop writes while planning:**
+
+1. The tool list offered to the model is filtered.
+2. `PlanGate.GuardCalls` rewrites a call to a disallowed tool into `blocked_by_plan_mode`.
+3. The function-invocation layer checks again at execution time with the whole conversation.
+
+The first layer alone leaked in testing, because the invocation layer runs any call by name.
+
+### How the runner executes a plan
+
+**Execution is code, not conversation.** `PlanRunner` takes approved plans from a queue, one plan at a time.
+
+1. The plan is a graph (`PlanGraph`). `PlanStep.DependsOn` holds the edges. A saved plan with none is read as a straight chain, and the last step always depends on all the others.
+2. `RunPlanAsync` runs the next step whose dependencies are done.
+3. A step that cannot be finished is parked (`StepStatus.Parked`, `ParkStep` in `Parking/StepParking.cs`, event `step-parked`). Only its dependents wait.
+4. The run ends partial when nothing can run (`EndWithStoppedSteps`, events `plan-needs-attention` and `plan-blocked`).
+5. The run deadline, and a restart that is unsafe to repeat, still end the whole run.
+6. `IPlanNotifier` gets one notice per transition. `WebhookPlanNotifier` (`PlanNotices.cs`) posts it to the optional private-network `notifyUrl`.
+
+How steps run side by side:
+
+- Steps run one at a time.
+- `ParallelGroupRunner` can run the first model attempts of consecutive steps in one `parallelGroup` together. It does so only when their project-local file paths are disjoint and their distinct tiers have ready nodes.
+- It never does so when worker workspaces are configured, because each step syncs back before the next one stages. So in a normal plan run, groups run in order.
+- Each attempt includes bounded text context from the step's named project-local files. The prompt labels their contents as untrusted data.
+- State lives in the plan file.
+
+How a restart is handled:
+
+- `InterruptedStepRecovery` compares an interrupted worker step's files with the baseline staged before the stop.
+- A conflict blocks the step and keeps the workspace.
+- Non-conflicting edits are checked as a round.
+- An unchanged workspace is requeued when the step is safe to replay or made no changing call.
+- Any other interrupted step that is not marked safe to replay blocks for review.
+
+How requests are routed:
+
+- Requests from the runner carry `fleet.runner.tier` in `ChatOptions.AdditionalProperties`. They pass through a separate execution-time tool policy (`PlanRunnerToolPolicy`).
+- Conservative mode routes by the requested tier.
+- Aggressive mode sends unpinned model calls to the hub. All file tools and checks still use a configured worker workspace.
+- An explicitly pinned worker normally handles its own model call.
+- Before model tools run, a worker staging transport failure may move to a ready same-tier workspace. A workspace conflict or sync failure blocks. The route journal records both machines.
+- An attempt that the machine router ends on purpose before any model is called marks the result `NoModelCall`. A wait for a machine or a workspace is never marked. For a reason other than its worker workspace, the step is parked at once with cause `no-model-call` and no round is charged (`StepParking.ParkForNoModelCall`).
+
+### How a step is repaired
+
+When a step's check fails, its output goes back into the same model conversation (`IStepSession`, one round). The repair ladder is in `Planning/Repair/RepairLadder.cs`. The `RepairLadder.*.cs` partials hold its rung and round bookkeeping. The rungs are:
+
+1. More rounds on the step's machine.
+2. The same conversation on the hub model. This happens only if the saved plan recovery scope allows it and the hub mode is Aggressive (`PlanRunnerServices`).
+3. A fresh conversation with a brief of what was tried.
+
+Plan step workers get a short prompt of their own (`StepWorkerInstructions.cs`), not the chat prompt.
+
+What changes how fast a step climbs:
+
+- A round that changed nothing, or repeated the same failures with no file changed, climbs at once.
+- `EditLoopWatch` ends a round when the model keeps editing and rerunning the same failing tests. `RepeatedRunWatch` ends a round when it keeps running one command with no change.
+- A round that leaves the step worse than its best round is undone from an in-memory checkpoint of the changed files (`PlanWorkSnapshots.RestoreToSnapshotAsync`).
+- A step has a working-time limit.
+- A loop guard stops a model turn that repeats one failing call (`ToolLoopGuard`).
+- Climbing changes only the model route, never the workspace or the tier. The rung survives a restart through the run log.
+
+After a round, the step is judged in this order:
+
+1. `StepChecks` runs the check.
+2. `StepCheckVerdict` applies the step's own rules (tests step, unverified pass, fail-first).
+3. `StepAcceptance` applies the acceptance rules (untouched files, unlisted files, whole-project check, debugging output, skeleton bodies).
+4. An independent review runs when the plan asks for one (`StepRunner.Review.cs`).
+5. A step that ran out of rounds is parked by `ExhaustedStepParking`, with the reason.
+
+### Checks that are broken, not failing
+
+A check that is broken rather than failing is not a round.
+
+1. `StepChecks.RunCheckWithRepairsAsync` (in `Verification/StepChecks.Repairs.cs`) runs the check inside the worker scope.
+2. On a defect, it asks an auditor session for one replacement. A defect (`CheckDefects`) is: the check never exits, a shell parse error, a missing program or file, two identical timeouts, or a model's `report_blocker` backed by the output.
+3. The auditor session is `IStepAgent.OpenSession(role)` with `PlanRunnerToolPolicy.CheckAuditRole`. It has read-only tools and `propose_check`, nothing else.
+4. `CheckGuard` accepts or refuses the replacement.
+5. An accepted replacement is stored (`PlanStep.OriginalVerify` keeps the saved check), logged as `check-healed` and run again in the same workspace.
+
+Related parts:
+
+- `EnvironmentDoctor` does the same for a project dependency the machine lacks, from a fixed list of project-local commands.
+- Before a step starts, `CheckHealer.PreflightChecksAsync` heals a check that can never finish.
+- The plan's `HealChecks` (`auto` or `ask`) decides whether a proposal is applied or parks the step.
+
+### Limits and safety nets
+
+- Every step has a bounded check.
+- The last step must provide whole-project validation.
+- A cross-process lease prevents duplicate runners.
+- A run deadline bounds a run. The default is eight hours.
+- The run limits (`Config/PlanLimits.cs`) come from three places, in this order: the config's `limits` block, then the `FLEET_PLAN_*` environment variables, then the defaults.
+- The limits are read when a run starts and held for it by `RunLimits`. A machine's own `attemptMinutes` is read when each attempt starts.
+- Every command a plan run starts for a step gets its own temp folder (`CommandTempFolders`).
+
+### Other plan mode facts
+
+- **Project export is explicit.** The web plan card can save an approved Markdown snapshot under `<project>/.agent-fleet/plans/<id>.md`. The checkbox is off by default. Chat and VS Code approvals do not export.
+- **Why not let the model report progress?** It was tried. A small model wrote the files, never called the completion tool, and drifted into unrelated work. The completion decision moved into code.
+- **Tool arguments are parsed leniently.** Models send list arguments as strings and whole arrays as JSON text. `propose_plan` takes raw `JsonElement`s and normalizes them. A raw `JsonElement` parameter needs a `[Description]`, or Ollama rejects the schema (`true` is not an object). Optional parameters need `= null`, or they are marked required.
+- **Diagrams** are validated by a child Node process (Mermaid plus a jsdom shim). The web app exposes it at `/api/validate-diagram`. The backend fails open if the web app is unreachable. `DiagramSanitizer` quotes labels with parentheses, the commonest error of small models. The ordinary chat Markdown renderer uses Streamdown's Mermaid fence renderer with Mermaid's strict security level. The read-only `validate_diagram` tool exposes the same parser and sanitizer outside plan creation.
+- **Morning plan notice.** `PlansPanel` polls the persisted plan summaries. It shows an in-app notice for done or blocked plans updated in the last 36 hours. Dismissals are stored in browser `localStorage`, keyed by plan, status and update time. Closing the app does not lose an unread result, and an intentional retry can notify again.
+- **Evidence labels.** When a step is done, its own check passed. The plan card labels that evidence. It shows a second-opinion label only when an independent review also agrees. The plan label reflects its weakest completed step.
 
 ## Durable context
 
-Everything a conversation does is appended to one SQLite journal (`FleetContextStore`, WAL mode), and each model call gets a
-small projection of it.
+Everything a conversation does is appended to one SQLite journal (`FleetContextStore`, WAL mode). Each model call gets a small projection of it. [context.md](context.md) is the user-facing description.
 
-- **Identity.** The AG-UI `threadId` is the context id when it is a hyphenated GUID (`FleetContextMiddleware` reads it without
-  consuming the body and puts it in an `AsyncLocal`, `FleetRequestContext`). Any other thread id is simply not journaled.
-  A client that joins a conversation with a message list of its own (the VS Code model picker linked with "Continue a fleet
-  chat") sends `forwardedProps.fleetTranscript: "journal"`: its messages are journaled without replacing the visible
-  transcript, and the assembled block then includes the conversation's latest turns.
-- **Writing.** `FleetContextJournal` records routes and assistant output (from `FleetRoutingChatClient`), executed tool calls
-  and results (from `FleetFunctionInvoker`), and pinned decisions. The run's transcript is upserted by the
-  middleware (idempotent by message id and content hash). Every method is best effort and never throws.
-- **Reading.** `ContextAssembler.AssembleSplit` builds two parts with their own size budgets. The stable part (pinned facts,
-  handoff, summary) leads the prompt: `FleetRoutingChatClient` inserts it after the leading system messages
-  (`ContextInjection.Apply`), and it stays the same between calls so the model server can reuse its work. The background note
-  (artifact status against the disk, recent failures) goes at the end as a user-role message (`ContextInjection.ApplyTail`),
-  marked as data and wrapped in marker lines. The journal records what it inserted. `ContextCompactor` writes rule-based, versioned
-  summaries without deleting anything.
-- **Plans.** `PlanContextRecorder` gives a plan a context (the chat's, if proposed there), a task per step, verification
-  events, hashed artifacts for each step's files, drift detection (`RecordArtifactDivergences`), a `HandoffEnvelope` at each
-  step boundary, and checkpoints. The runner sets the step's identity around each model attempt so everything the model does
-  lands under that step's task. `PlanStepCompletion.TryCompleteStepAsync` refuses a step whose declared new files do not exist.
-- **Sessions** are the chats of the journal (`/api/sessions*`); old JSON sessions are imported once per file.
-- **Retention.** `ContextRetention` trims each context to its newest delivered blocks and, when `history.deleteAfterDays` is
-  set, deletes contexts idle that long except those an unfinished plan uses (`FleetPlanStore.UnfinishedContextIds`).
-  `ContextRetentionService` runs it every six hours. Connections use `secure_delete`, and every delete checkpoints and
-  truncates the WAL, so deleted text does not stay in the files; a manual cleanup also runs `VACUUM`.
+| Topic | How it works |
+|---|---|
+| **Identity** | The AG-UI `threadId` is the context id when it is a hyphenated GUID. `FleetContextMiddleware` reads it without consuming the body and puts it in an `AsyncLocal`, `FleetRequestContext`. Any other thread id is not journaled. A client that joins a conversation with a message list of its own (the VS Code model picker linked with "Continue a fleet chat") sends `forwardedProps.fleetTranscript: "journal"`. Its messages are journaled without replacing the visible transcript, and the assembled block then includes the conversation's latest turns |
+| **Writing** | `FleetContextJournal` records routes and assistant output (from `FleetRoutingChatClient`), executed tool calls and results (from `FleetFunctionInvoker`), and pinned decisions. The middleware upserts the run's transcript (idempotent by message id and content hash). Every method is best effort and never throws |
+| **Reading** | `ContextAssembler.AssembleSplit` builds two parts with their own size budgets. See below |
+| **Plans** | `PlanContextRecorder` gives a plan a context (the chat's, if proposed there), a task per step, verification events, hashed artifacts for each step's files, drift detection (`RecordArtifactDivergences`), a `HandoffEnvelope` at each step boundary, and checkpoints. The runner sets the step's identity around each model attempt, so everything the model does lands under that step's task. `PlanStepCompletion.TryCompleteStepAsync` refuses a step whose declared new files do not exist |
+| **Sessions** | Sessions are the chats of the journal (`/api/sessions*`). Old JSON sessions are imported once per file |
+| **Retention** | `ContextRetention` trims each context to its newest delivered blocks. When `history.deleteAfterDays` is set, it deletes contexts idle that long, except those an unfinished plan uses (`FleetPlanStore.UnfinishedContextIds`). `ContextRetentionService` runs it every six hours. Connections use `secure_delete`. Every delete checkpoints and truncates the WAL, so deleted text does not stay in the files. A manual cleanup also runs `VACUUM` |
+| **Per-machine response styles** | `caveman` and `ponytail` values are read from each node's config and added to that node's model instructions. They are prompt modes (brevity and minimal coding changes), not skill installs. The request style is carried through fallback, so a change of machine does not silently change the requested style |
+| **Live plan feed** | See below |
 
-- **Per-machine response styles.** `caveman` and `ponytail` values are read from each node's config and added to that
-  node's model instructions. They are prompt modes (brevity and minimal coding changes), not skill installs. The request
-  style is carried through fallback so a change of machine does not silently change the requested style.
+The two parts that reading builds:
 
-- **Live plan feed.** The web UI's `/api/live` routes project recent plan-run and context events into a small polling
-  feed. The page shows planning reads, step and retry state, requested tier and answering machine, tool activity, and
-  verification output. A saved machine choice applies to the next eligible attempt without changing the requested tier;
-  running, dependency-waiting, and in-flight parallel steps cannot be moved. The machine/step rail and event journal
-  collapse independently; their summaries keep busy/failed step counts and live event alerts visible. It currently
-  identifies the machine and tier, not the exact Ollama model alias for each visual agent card.
+1. The stable part (pinned facts, handoff, summary) leads the prompt. `FleetRoutingChatClient` inserts it after the leading system messages (`ContextInjection.Apply`). It stays the same between calls, so the model server can reuse its work.
+2. The background note (artifact status against the disk, recent failures) goes at the end as a user-role message (`ContextInjection.ApplyTail`). It is marked as data and wrapped in marker lines.
 
-See [context.md](context.md) for the user-facing description.
+The journal records what it inserted. `ContextCompactor` writes rule-based, versioned summaries without deleting anything.
+
+The live plan feed:
+
+- The web UI's `/api/live` routes project recent plan-run and context events into a small polling feed.
+- The page shows planning reads, step and retry state, requested tier and answering machine, tool activity, and verification output.
+- A saved machine choice applies to the next eligible attempt without changing the requested tier. Running, dependency-waiting and in-flight parallel steps cannot be moved.
+- The machine and step rail and the event journal collapse independently. Their summaries keep busy and failed step counts and live event alerts visible.
+- It identifies the machine and tier. It does not identify the exact Ollama model alias for each visual agent card.
 
 ## Security-relevant code
 
-- `RequestGuard.cs` rejects requests to unknown host names and browser requests from other origins.
-- `HubFileStorage.cs` and `HubShellTools.cs` have no path or command restrictions by design (see
-  [security.md](security.md)). `DockerSandboxExecutor.cs` is the one place with a real boundary. The shared `FileTools` still
-  never follow a link or show a secret or private file when they walk a folder (`find_files`, `search_files`,
-  `project_overview`), and `move_file` and `delete_file` refuse the project folder itself; on a worker,
-  `WorkerFileStorage` also refuses any path outside the project or through a link.
-- `CommandTempFolders.cs` gives each command the fleet starts on the hub for a model its own TEMP, TMP and TMPDIR folder,
-  removed when the command ends. Folders left behind are swept after a day, except those whose owning backend process still
-  runs. A base temp folder that is a link is neither used nor swept, and on Linux and macOS it is kept private to its user.
-- Nothing here reads or stores credentials. MCP secrets come from environment variables through `${env:NAME}`.
+| File | What it does for security |
+|---|---|
+| `Api/RequestGuard.cs` | Rejects requests to unknown host names and browser requests from other origins |
+| `Tools/HubFileStorage.cs`, `Tools/HubShellTools.cs` | No path or command restrictions, by design (see [security.md](security.md)) |
+| `Tools/DockerSandboxExecutor.cs` | The one place with a real boundary |
+| `Workspace/FileTools.cs` (shared) | Never follows a link and never shows a secret or private file when it walks a folder (`find_files`, `search_files`, `project_overview`). `move_file` and `delete_file` refuse the project folder itself |
+| `Workspace/WorkerFileStorage.cs` | On a worker, refuses any path outside the project or through a link |
+| `Tools/CommandTempFolders.cs` | See below |
+
+`CommandTempFolders` rules:
+
+- Each command the fleet starts on the hub for a model gets its own `TEMP`, `TMP` and `TMPDIR` folder. The folder is removed when the command ends.
+- Folders left behind are swept after a day, except those whose owning backend process still runs.
+- A base temp folder that is a link is neither used nor swept.
+- On Linux and macOS the base temp folder is kept private to its user.
+
+Nothing here reads or stores credentials. MCP secrets come from environment variables through `${env:NAME}`.
 
 ## Opening the backend in Visual Studio
 
-Open `AgentFleet.slnx` at the top of the repository. It holds the backend and its tests. Visual Studio 2026 and recent
-Visual Studio 2022 releases open it. The web UI (`agent-fleet/`) and the VS Code extension (`vscode-fleet/`) are Node projects
-and are not part of it.
+1. Open `AgentFleet.slnx` at the top of the repository. It holds the backend and its tests. Visual Studio 2026 and recent Visual Studio 2022 releases open it.
+2. Start the backend.
 
-Without extra settings, a backend started from Visual Studio listens on `http://localhost:5000` and keeps its settings and
-data beside the built program, apart from an installed fleet. To use the same port and folders as `npm run dev`, set the
-variables listed in `agent-fleet/scripts/run-agent.bat` in the debug profile.
+You should see: the backend listens on `http://localhost:5000`. It keeps its settings and data beside the built program, apart from an installed fleet.
+
+To use the same port and folders as `npm run dev`, set the variables listed in `agent-fleet/scripts/run-agent.bat` in the debug profile.
+
+The web UI (`agent-fleet/`) and the VS Code extension (`vscode-fleet/`) are Node projects. They are not part of the solution.
 
 ## Tests
+
+| Part | Folder | Command |
+|---|---|---|
+| Backend | `agent-fleet/agent.Tests/` | `dotnet test` |
+| Web UI (Playwright) | `agent-fleet/e2e/` | `npm run test:e2e`, run from `agent-fleet/` |
+| VS Code extension | `vscode-fleet/test/` | `npm test`, run from `vscode-fleet/` |
 
 ```powershell
 cd agent-fleet\agent.Tests
 dotnet test
 ```
 
-The backend tests cover the file tools, config loading and validation, routing prompt and route parsing, tool-call rescue,
-MCP helpers, the plan store, gate, tools, runner and prompts, the request guard, and the sandbox options. The Next.js UI has
-Playwright coverage in `agent-fleet/e2e/`; it runs against a loopback test server with mocked Fleet APIs and does not need
-Ollama. Run `npm run test:e2e` from `agent-fleet/`. The VS Code extension has Node tests under `vscode-fleet/test/`, run
-with `npm test` there. Real-model behavior (routing quality, plan quality) is not unit-testable; it is evaluated with
-local model runs and recorded in the plan documentation.
+What they cover:
+
+- The backend tests cover the file tools, config loading and validation, routing prompt and route parsing, tool-call rescue, MCP helpers, the plan store, gate, tools, runner and prompts, the request guard, the sandbox options and the folder dependency rules.
+- The web UI tests run against a loopback test server with mocked Fleet APIs. They do not need Ollama.
+- Real-model behavior (routing quality, plan quality) is not unit-testable. It is evaluated with local model runs and recorded in the plan documentation.
 
 ## Building blocks worth knowing
 
-- **AG-UI** ([ag-ui-protocol](https://github.com/ag-ui-protocol/ag-ui)) is the streaming protocol between the UI and the agent.
-  CopilotKit is the React side. `AGUI.Server` is pinned to 0.0.6 or later: 0.0.5, which the hosting preview pulls in, hid
-  every server tool call of a run once the chat had used a browser-side tool. The web UI uses CopilotKit's `useRenderTool`
-  (tool cards, with `useDefaultRenderTool` for MCP and command tools), `useFrontendTool`, `useAgentContext`,
-  `useConfigureSuggestions` and the assistant message's thumbs callbacks.
+- **AG-UI** ([ag-ui-protocol](https://github.com/ag-ui-protocol/ag-ui)) is the streaming protocol between the UI and the agent. CopilotKit is the React side.
+  - `AGUI.Server` is pinned to 0.0.6 or later. Version 0.0.5, which the hosting preview pulls in, hid every server tool call of a run once the chat had used a browser-side tool.
+  - The web UI uses CopilotKit's `useRenderTool` (tool cards, with `useDefaultRenderTool` for MCP and command tools), `useFrontendTool`, `useAgentContext`, `useConfigureSuggestions` and the assistant message's thumbs callbacks.
 - **Microsoft Agent Framework** provides `HarnessAgent` and the AG-UI hosting package.
-- **`Microsoft.Extensions.AI`** provides `IChatClient`, `FunctionInvokingChatClient` and `AIFunctionFactory`. Most of the
-  routing and guarding logic is `DelegatingChatClient` layers around it.
+- **`Microsoft.Extensions.AI`** provides `IChatClient`, `FunctionInvokingChatClient` and `AIFunctionFactory`. Most of the routing and guarding logic is `DelegatingChatClient` layers around it.
 - **ModelContextProtocol** (the official C# SDK) is the MCP client.
 
 Next: [Planning](planning.md), [Security](security.md)
