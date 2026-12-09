@@ -231,6 +231,6 @@ Every conversation is kept in the durable record (`contexts\fleet-context.db`, s
 
 ### Reporting a problem
 
-If you find a way to reach the backend or run a tool that you think should not be possible, open an issue that describes it. Do not publish a working exploit.
+If you find a way to reach the backend or run a tool that you think should not be possible, report it privately. Use the repository's **Security > Report a vulnerability** form. Do not open a public issue. Do not put credentials, private network details, conversation data or logs in the report. Do not publish a working exploit. The full policy is in [SECURITY.md](../SECURITY.md).
 
 Next: [Tools and MCP](tools-and-mcp.md), [Configuration](configuration.md)

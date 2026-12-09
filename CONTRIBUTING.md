@@ -104,6 +104,7 @@ What `Build-Release.ps1` does:
 - **Enforce in code what matters.** If a rule must hold (plan mode cannot write, a step is done only when its [check](docs/glossary.md#check) passes), do not rely on the prompt alone.
 - **Explain the why in comments** where it is not obvious, especially workarounds for Ollama or model behavior. Link the issue.
 - **Write docs in plain words.** Short sentences, no filler, no em dashes.
+- **Page template.** Every docs page has the same parts, in this order: an "At a glance" box (What this page is for, Who needs it, Time, You need first), the body with steps that each say what you should see, a "Details" section for reference, and a "Next:" line with one or two links.
 
 ## Common mistakes
 
@@ -115,10 +116,10 @@ What `Build-Release.ps1` does:
 
 ## How to report a problem
 
-1. Run `.\scripts\Test-Fleet.ps1`.
+1. On Windows run `.\scripts\Test-Fleet.ps1`. On Linux or macOS open **Config > Setup** in the web UI and copy what it shows.
 2. Copy its output and the end of the backend log. Remove anything private.
 3. Add them to your report.
 
-For a security issue, describe it without a working exploit. See [SECURITY.md](SECURITY.md).
+For a security issue, do not open a public issue. Use the repository's **Security > Report a vulnerability** form and do not include a working exploit. See [SECURITY.md](SECURITY.md).
 
 Next: [Docs index](docs/README.md), or [Scripts](scripts/README.md).

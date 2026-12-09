@@ -1,7 +1,8 @@
 # Troubleshooting
 
 > **At a glance**
-> - **For:** anyone whose fleet does not work as expected.
+> - **What this page is for:** finding the cause of a problem and the fix, one card per problem.
+> - **Who needs it:** anyone whose fleet does not work as expected.
 > - **Time:** 2 to 10 minutes per problem.
 > - **You need first:** a fleet you have already tried to install or start. See [getting-started.md](getting-started.md).
 
@@ -10,7 +11,7 @@ Every problem here is a card with four lines: **Symptom**, **Cause**, **Fix** an
 ## Check these two places first
 
 1. Open the web UI's **Config > Setup** tab. It checks this computer, every machine, the sandbox, the tools and the network. It says what to do about each problem and has a button for fixes it can make itself (downloading a model, starting Ollama).
-2. From a terminal, run `.\scripts\Test-Fleet.ps1`. It checks the same things and also the VS Code extension.
+2. On Windows, from a terminal, run `.\scripts\Test-Fleet.ps1`. It checks the same things and also the VS Code extension. On Linux or macOS there is no shell version of this script, so use the **Config > Setup** tab, which runs the same checks.
 
 The web UI's **Logs** button shows the backend's log live. Terms such as [step](glossary.md#step), [park](glossary.md#park) and [check](glossary.md#check) are in the [glossary](glossary.md).
 
@@ -60,6 +61,7 @@ Plan:
 - [A step is parked with cause `test-suspect`](#a-step-is-parked-with-cause-test-suspect)
 - [A step is parked with cause `no-model-call`](#a-step-is-parked-with-cause-no-model-call)
 - [A round on a slow machine is cut short](#a-round-on-a-slow-machine-is-cut-short)
+- ["sshd must already be running"](#the-workspace-script-says-sshd-must-already-be-running)
 - ["Worker workspace unavailable ..."](#worker-workspace-unavailable)
 - ["Blocked by unattended plan policy"](#blocked-by-unattended-plan-policy)
 - ["running scripts is disabled on this system"](#a-check-fails-with-running-scripts-is-disabled-on-this-system)
@@ -357,6 +359,13 @@ For how plans run, see [planning.md](planning.md). The diagram [step-repair-flow
 - **Cause:** one round of model work may take 30 minutes by default.
 - **Fix:** give that machine more time on its card in the Config panel's **Machines** tab, or raise the fleet-wide value in the **Run limits** tab (see [configuration.md](configuration.md#limits)).
 - **You should see:** the run log's `attempt-started` line shows the new limit.
+
+### The workspace script says sshd must already be running
+
+- **Symptom:** `Setup-WorkerWorkspace.ps1` or `setup-worker-workspace.sh` stops with "OpenSSH Server (sshd) must already be running". Or a plan step cannot connect to a worker.
+- **Cause:** the worker has no SSH server running, or port 22 is blocked for the hub. The scripts do not install or start an SSH server and do not change the firewall.
+- **Fix:** on the worker, install and start the SSH server, and allow TCP port 22 from the hub only. The steps are in [Install the SSH server on the worker](adding-machines.md#install-the-ssh-server-on-the-worker). Then run the workspace script again.
+- **You should see:** `Get-Service sshd` shows `Running` (Windows) or `systemctl is-active ssh` prints `active` (Linux), and the script ends without an error.
 
 ### Worker workspace unavailable
 

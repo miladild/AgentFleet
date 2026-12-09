@@ -35,7 +35,7 @@ A diagram of a whole plan run is in [diagrams/plan-run-overview.html](diagrams/p
 
 The diagram of one step's repair ladder is in [diagrams/step-repair-flow.html](diagrams/step-repair-flow.html).
 
-## Details
+## Contents of the reference sections
 
 The sections below are reference for people who change the code. Each section answers one question.
 
@@ -55,7 +55,7 @@ The sections below are reference for people who change the code. Each section an
 | How do I open and test the backend? | [Opening the backend in Visual Studio](#opening-the-backend-in-visual-studio), [Tests](#tests) |
 | Which libraries does it build on? | [Building blocks worth knowing](#building-blocks-worth-knowing) |
 
-### Pieces
+## Pieces
 
 ```mermaid
 flowchart TB
@@ -298,7 +298,7 @@ The framework's harness offers no equivalent for any of these. The project's sec
 
 ### Context policy
 
-`FLEET_CONTEXT_FIT` selects the context-window policy. The default is `classic`. The framework's compaction policies (`maf-truncate`, `maf-collapse`) are experimental alternatives. Context is cut exactly once, per machine, in the node client.
+`FLEET_CONTEXT_FIT` selects the context-window policy. The default is `maf-collapse`: the framework's truncation plus tool-result collapsing. `maf-truncate` (truncation only) and `classic` (the fleet's own rules) are kept for comparison runs. Context is cut exactly once, per machine, in the node client. The values are listed in [configuration.md](configuration.md#environment-variables).
 
 ## Configuration as data
 
@@ -306,7 +306,7 @@ The framework's harness offers no equivalent for any of these. The project's sec
 
 | Setting | When it is read |
 |---|---|
-| Nodes, tools, MCP servers, the sandbox | Once at startup. They are fixed into the clients and the agent's tool list |
+| Nodes, triage model, tools, MCP servers, sandbox, history | When saved from the Config panel or the API: the tool registry reloads and `ReloadableRouter` swaps in a new router. A hand edit of the file applies at start-up |
 | Mode and plan mode | Per request |
 | Run limits (`limits` block) | When a plan run starts |
 

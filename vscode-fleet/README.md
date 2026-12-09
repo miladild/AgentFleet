@@ -151,17 +151,17 @@ The setting `agentFleet.readWholeChat` turns this off.
 
 ## Which tools does `@fleet` see?
 
-`@fleet` gets tools from three places. They are configured in different files. Only the third is VS Code's own configuration.
+`@fleet` gets tools from four places. They are configured in different files. Only the last is VS Code's own configuration.
 
-| | Built-in tools | Fleet MCP servers | VS Code tools |
-|---|---|---|---|
-| Examples | `read_file`, `edit_file`, `search_files`, `find_files`, `write_file`, `run_command`, `run_git_command`, `web_search`, `web_fetch` | Any MCP server you add to the fleet | Tools from VS Code's `mcp.json`, and other extensions' language model tools |
-| Defined in | C# in `agent-fleet/agent/Tools/BuiltInTools.cs` | `mcpServers` in `fleet.config.json`, or the web UI's Config panel | `.vscode/mcp.json`, or the user-level `mcp.json` |
-| Turned on or off in | `fleet.config.json` or the Config panel | The same, per server and per tool | `mcp.json` (add or remove the server) |
-| Runs | On the hub, inside the backend | On the hub, started by the backend | Through VS Code: a local process it launches, or a remote server it calls |
-| In the web UI at `localhost:3000` | Yes | Yes | **No** |
-| In `@fleet` inside VS Code | Yes | Yes | Yes |
-| Confirmation | Shell, Git and HTTP calls ask first by default, and every tool at the `all` level (an Allow / Refuse prompt). Other tools run without a prompt | No prompt at the default level. At the `all` level an Allow / Refuse prompt (a tool a server marks read-only never asks) | The tool can ask inline through VS Code's native confirmation flow. MCP servers also have a trust prompt |
+| | Built-in tools | Your own tools | Fleet MCP servers | VS Code tools |
+|---|---|---|---|---|
+| Examples | `read_file`, `edit_file`, `search_files`, `find_files`, `write_file`, `run_command`, `run_git_command`, `web_search`, `web_fetch` | A command you define, such as a project script | Any MCP server you add to the fleet | Tools from VS Code's `mcp.json`, and other extensions' language model tools |
+| Defined in | C# in `agent-fleet/agent/Tools/BuiltInTools.cs` | `customTools` in `fleet.config.json`, or the web UI's Config panel | `mcpServers` in `fleet.config.json`, or the web UI's Config panel | `.vscode/mcp.json`, or the user-level `mcp.json` |
+| Turned on or off in | `fleet.config.json` or the Config panel | The same, per tool | The same, per server and per tool | `mcp.json` (add or remove the server) |
+| Runs | On the hub, inside the backend | On the hub, started by the backend | On the hub, started by the backend | Through VS Code: a local process it launches, or a remote server it calls |
+| In the web UI at `localhost:3000` | Yes | Yes | Yes | **No** |
+| In `@fleet` inside VS Code | Yes | Yes | Yes | Yes |
+| Confirmation | `run_command`, `run_git_command` and `http_request` ask first by default. At the `all` level every tool that is not read-only asks (an Allow / Refuse prompt). Other tools run without a prompt at the default level | No prompt at the default level. At the `all` level an Allow / Refuse prompt | No prompt at the default level. At the `all` level an Allow / Refuse prompt (a tool a server marks read-only never asks) | The tool can ask inline through VS Code's native confirmation flow. MCP servers also have a trust prompt |
 
 The rule: **`.vscode/mcp.json` configures VS Code, not the fleet.** The backend never reads that file.
 
@@ -176,7 +176,7 @@ How a tool call works:
 3. VS Code runs any tool the model requests and hands the result back, so the fleet can continue.
 4. In the `@fleet` flow, the extension passes VS Code's chat invocation token to `vscode.lm.invokeTool`. A tool that asks for confirmation through its `prepareInvocation` hook gets the native inline Continue/Cancel prompt.
 
-Chat approvals (Config, Tools tab) are on at the `risky` level by default. A shell, Git or HTTP call waits for your answer before it runs. At the `all` level every tool that can change something waits. The extension shows its own Allow and Refuse prompt for the chats it started. The web UI card still works.
+Chat approvals (Config, Tools tab) are on at the `risky` level by default. A shell, Git or HTTP call waits for your answer before it runs. At the `all` level every tool that is not read-only waits. The extension shows its own Allow and Refuse prompt for the chats it started. The web UI card still works.
 
 ### How to add an MCP server for `@fleet` only (VS Code's config)
 
@@ -274,7 +274,7 @@ Tests: `npm test` compiles the extension and runs the tests of the parts that do
 These match the fleet's own design choices.
 
 - Text-file attachments and selections are passed as context. Image attachments are not forwarded. Use the web UI at `localhost:3000` for screenshots.
-- Hub tools such as `run_command`, `write_file` and `edit_file` run immediately with backend permissions and do not ask for confirmation, unless chat approvals are on (see above). VS Code tools can request their own native confirmation.
+- Hub tools run with the backend's permissions. Chat approvals are on by default at the `risky` level: `run_command`, `run_git_command` and `http_request` ask first. File tools such as `write_file` and `edit_file` run without asking unless you set the level to `all` (see [chatApprovals](../docs/configuration.md#chatapprovals)). VS Code tools can request their own native confirmation.
 - The model picker entry reports fixed context and output limits and uses approximate token counting. Actual model limits vary with the fleet config.
 
 ## Common mistakes

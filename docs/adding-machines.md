@@ -27,7 +27,7 @@ Do the steps in order. Each step says what you should see afterwards.
 7. **Check that it works.** Follow [Check that it works](#check-that-it-works).
    You should see: a green dot for the machine and a passing `Test-Fleet.ps1`.
 8. **Optional: let plans run on it.** Chat needs only Ollama. Plan steps also need a worker workspace. See [Let plans run on a worker](#let-plans-run-on-a-worker).
-   You should see: a workspace entry on the machine's card.
+   You should see: a workspace entry on the machine's card. This step needs an SSH server on the worker first. See [Install the SSH server on the worker](#install-the-ssh-server-on-the-worker).
 
 ### Prepare a Windows worker
 
@@ -120,7 +120,7 @@ You should see: a card for the machine with a status dot.
 The dot means:
 
 - Green: ready.
-- Amber: reachable, but the model is missing. The card has a **Download** button for it.
+- Amber: reachable, but not ready. Most often the model is missing, and the card has a **Download** button for it. Point at the dot to read the reason.
 - Red: unreachable.
 
 **Edit** on a card opens its address, its model and a **Check and list models** button. Changing a machine's role, model or address, removing one, or changing the fallback applies when you save. There is no restart.
@@ -142,7 +142,7 @@ With two or more machines, the **Routing** tab offers to download the small rout
 
 ![The chat page, whose Nodes list on the left shows each machine with its model and a status dot](images/chat.png)
 
-*Under **Nodes**, each machine has its model on the right and a dot on the left. Green is ready, amber is reachable but not answering, red is unreachable, and grey is turned off (here the vision machine).*
+*Under **Nodes**, each machine has its model on the right and a dot on the left. Green is ready, amber is reachable but not ready (usually the model is missing), red is unreachable, and grey is turned off (here the vision machine).*
 
 3. Send a short chat message that your tier should handle.
    You should see: an answer, and the machine's name in the chat's activity.
@@ -156,10 +156,92 @@ Chat needs only Ollama on a worker. Plan steps also need a **worker workspace**.
 - An SSH login to a dedicated, limited account on the worker.
 - A folder on the worker where each step gets its own copy of the project.
 
-To set it up:
+The workspace scripts refuse to run until an SSH server is running on the worker. They do not install it, start it or change the firewall. Do the steps below in order.
 
-1. Create the account and folder with `scripts/Setup-WorkerWorkspace.ps1` (Windows) or `scripts/setup-worker-workspace.sh` (Linux).
-2. Enter the SSH details in **Config > Machines**.
+### Install the SSH server on the worker
+
+Do this on the worker, before anything else in this section.
+
+**Windows worker.** Open PowerShell as administrator.
+
+1. Install OpenSSH Server:
+
+   ```powershell
+   Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0
+   ```
+
+   You should see: `State : Installed` (or `RestartNeeded : False`) in the output.
+2. Start it, and start it again at every boot:
+
+   ```powershell
+   Set-Service sshd -StartupType Automatic
+   Start-Service sshd
+   ```
+
+   You should see: `Get-Service sshd` shows `Running`.
+3. Allow TCP port 22 from the hub only. The installer may have made a rule that allows every address. Narrow it to the hub, or make one if it is missing:
+
+   ```powershell
+   if (Get-NetFirewallRule -Name OpenSSH-Server-In-TCP -ErrorAction SilentlyContinue) {
+       Set-NetFirewallRule -Name OpenSSH-Server-In-TCP -RemoteAddress <hub-private-ip>
+   } else {
+       New-NetFirewallRule -Name OpenSSH-Server-In-TCP -DisplayName 'OpenSSH Server (hub only)' `
+           -Direction Inbound -Protocol TCP -LocalPort 22 -Action Allow -RemoteAddress <hub-private-ip>
+   }
+   ```
+
+   You should see: `(Get-NetFirewallRule -Name OpenSSH-Server-In-TCP | Get-NetFirewallAddressFilter).RemoteAddress` prints the hub's address and nothing else. Check that no other enabled inbound rule opens port 22 to all addresses.
+
+**Linux worker.**
+
+1. Install and start the server. On Debian or Ubuntu:
+
+   ```bash
+   sudo apt install openssh-server
+   sudo systemctl enable --now ssh
+   ```
+
+   You should see: `systemctl is-active ssh` prints `active`. The workspace script checks the service named `ssh`. On a distribution that names it `sshd`, the script stops with a message. Make `ssh` an alias of the real service, or ask for help in an issue.
+2. Allow TCP port 22 from the hub only. With `ufw`:
+
+   ```bash
+   sudo ufw allow from <hub-private-ip> to any port 22 proto tcp
+   ```
+
+   With `firewalld`:
+
+   ```bash
+   sudo firewall-cmd --permanent --add-rich-rule='rule family="ipv4" source address="<hub-private-ip>" port port="22" protocol="tcp" accept'
+   sudo firewall-cmd --reload
+   ```
+
+   You should see: the rule in `sudo ufw status` or `sudo firewall-cmd --list-rich-rules`.
+
+Replace `<hub-private-ip>` with the hub's private address (the same one you gave `Setup-Worker`). **Warning:** if you manage the worker over SSH from another computer, a hub-only rule shuts that computer out. Work at the worker's own keyboard, or also allow your own address.
+
+### Create the workspace account and enter its details
+
+1. On the hub, create a key with no passphrase. The backend must be able to read it while it runs.
+
+   ```powershell
+   ssh-keygen -t ed25519 -N "" -f "$env:USERPROFILE\.ssh\agentfleet-worker"
+   Get-Content "$env:USERPROFILE\.ssh\agentfleet-worker.pub" -Raw
+   ```
+
+   You should see: one line that starts with `ssh-ed25519`. This is the public key.
+2. On the worker, run the workspace script with the public key. Never pass the private key.
+   - Windows, in an elevated PowerShell: `.\scripts\Setup-WorkerWorkspace.ps1 -PublicKey '<public key>'`
+   - Linux: `sudo bash scripts/setup-worker-workspace.sh agentfleet '<public key>' /home/agentfleet/workspaces`
+
+   You should see: the script ends without an error. Add `-DryRun` (Windows) or `--dry-run` as the fourth argument (Linux) first to preview. If it says that sshd must already be running, go back to the SSH server steps.
+3. Read the worker's SSH host fingerprint on the worker itself.
+   - Windows: `ssh-keygen -lf C:\ProgramData\ssh\ssh_host_ed25519_key.pub`
+   - Linux: `sudo ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`
+
+   You should see: a line with `SHA256:...`.
+4. On the hub, open **Config > Machines**, and enter the worker's workspace: the SSH host, the account (`agentfleet`), the private key path on the hub, the fingerprint, the platform and the workspace root (for example `/home/agentfleet/workspaces` on Linux or `C:/fleet-work` on Windows).
+
+   You should see: the workspace entry on the machine's card.
 
 [configuration.md](configuration.md#worker-workspace) lists the fields. [security.md](security.md#worker-plan-workspaces) says what the account can and cannot reach.
 

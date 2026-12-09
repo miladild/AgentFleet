@@ -1,9 +1,10 @@
 # Getting started
 
 > **At a glance**
-> - **For:** a first-time user. No earlier knowledge is needed.
-> - **Time:** about 30 minutes, most of it the model download.
-> - **You need first:** a Windows 10 or 11 computer (Linux and macOS have their own steps), about 10 GB of free disk space and an internet connection.
+> - **What this page is for:** installing the fleet on one computer, asking a first question and looking at a first plan.
+> - **Who needs it:** a first-time user. No earlier knowledge is needed.
+> - **Time:** about 30 minutes with a small model on a fast connection. Allow an hour or more for the largest model. The model download takes most of the time.
+> - **You need first:** a Windows 10 or 11 computer (Linux and macOS have their own steps), 10 to 30 GB of free disk space (see [What you need](#what-you-need)) and an internet connection.
 > - **You get:** one computer running the fleet with one model, a first chat answer and a first plan.
 
 This page takes you in a straight line: install, start, first chat, first plan. Each step says what you should see afterwards.
@@ -13,7 +14,7 @@ The computer you set up here becomes the [hub](glossary.md#hub): the machine tha
 ## What you need
 
 - Windows 10 or 11, or Linux or macOS (see [Linux or macOS](#linux-or-macos)).
-- About 10 GB of free disk space for the tools and one model.
+- Free disk space: about 10 GB for the tools and a 7B model, about 15 GB with a 14B model, and about 30 GB with the largest model the setup script can choose (`qwen3-coder:30b`, a download of about 19 GB). The model you get depends on your graphics card, see [Step 1](#step-1-install-the-tools-and-set-up-the-hub). The model download is also what makes the install take longer than 30 minutes on a slow connection.
 - A graphics card with 8 GB or more of memory is best. Without one, a smaller model still works, but more slowly.
 - An internet connection for the first setup (packages and the model). Afterwards the fleet works offline, except for web search.
 
@@ -71,7 +72,13 @@ You should see: `Setup-Hub.ps1` finishes without an error. It has done these thi
 1. Checked the .NET, Node/npm and Python runtimes, and Ollama.
 2. Installed the web UI's packages and built the backend.
 3. Created `agent-fleet\.env.local` and `agent-fleet\fleet.config.json`. This machine is the only node.
-4. Downloaded a coding model chosen for your graphics memory: `qwen2.5-coder:7b` for a 6 to 10 GB card, `qwen2.5-coder:14b` from 11 GB, `qwen3-coder:30b` from 22 GB.
+4. Downloaded a coding model chosen for this computer:
+   - `qwen3-coder:30b` (about 19 GB) for an NVIDIA card with 22 GB of memory or more.
+   - `qwen2.5-coder:14b` (about 9 GB) for 11 GB or more.
+   - `qwen2.5-coder:7b` (about 5 GB) for 6 GB or more. It is also chosen when there is no NVIDIA card and the computer has 16 GB of RAM or more.
+   - `qwen2.5-coder:3b` (about 2 GB) in every other case.
+
+   Only NVIDIA cards are detected (through `nvidia-smi`). With another card, choose the model yourself with `-Model`.
 5. Offered to install the `@fleet` VS Code extension.
 
 Common mistake: running `Setup-Hub.ps1`, a build or an agent command as administrator. Never do that. Only the toolchain installer needs administrator rights.
@@ -158,7 +165,7 @@ Under each answer are a thumbs up and a thumbs down. They are kept with the mach
 
 ## Step 4: try plan mode
 
-1. Switch **Plan mode** on (top right).
+1. Switch **Plan mode** on (top right). You can plan with one machine, but an approved plan only runs once a worker has a workspace (see below).
 2. Ask for a change, for example:
 
    > In C:\path\to\your\project, add input validation to the signup form.
@@ -176,6 +183,30 @@ Running an approved plan needs at least one worker with a [worker workspace](con
 
 Common mistake: approving a plan on a single machine and expecting it to run. Add a worker first. See [adding-machines.md](adding-machines.md).
 
+### What a worker needs before a plan can run on it
+
+A worker needs an SSH server. The workspace scripts (`Setup-WorkerWorkspace.ps1` and `setup-worker-workspace.sh`) stop with "OpenSSH Server (sshd) must already be running" if it is missing. They do not install it and they do not open the firewall. Do this on the worker first:
+
+1. Install and start the SSH server.
+   - Windows, in PowerShell as administrator:
+
+     ```powershell
+     Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0
+     Set-Service sshd -StartupType Automatic
+     Start-Service sshd
+     ```
+
+   - Linux (Debian or Ubuntu):
+
+     ```bash
+     sudo apt install openssh-server
+     sudo systemctl enable --now ssh
+     ```
+
+   You should see: `Get-Service sshd` shows `Running` (Windows), or `systemctl is-active ssh` prints `active` (Linux).
+2. Allow TCP port 22 from the hub only, never from every address. The exact firewall commands are in [Install the SSH server on the worker](adding-machines.md#install-the-ssh-server-on-the-worker).
+3. Run the workspace script. [adding-machines.md](adding-machines.md#let-plans-run-on-a-worker) lists every step, including the key.
+
 [planning.md](planning.md) explains what happens after you approve.
 
 ## Step 5: check that everything is healthy
@@ -187,6 +218,8 @@ Run:
 ```
 
 You should see: a list of what passed and what to fix, with the command for each problem.
+
+On Linux or macOS there is no shell version of this script. Open **Config > Setup** in the web UI instead. It runs the same checks.
 
 ## Optional: pin something the fleet must remember
 
