@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -72,36 +71,6 @@ public sealed partial class StepBaselineStoreTests : IDisposable
         File.WriteAllText(BaselinePath(stepId), json.ToJsonString());
     }
 
-    private static bool CreateDirectoryLink(string link, string target)
-    {
-        try
-        {
-            Directory.CreateSymbolicLink(link, target);
-            return true;
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException)
-        {
-        }
-
-        if (!OperatingSystem.IsWindows())
-        {
-            return false;
-        }
-
-        // A junction needs no special privilege on Windows.
-        using Process process = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{target}\"")
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        })!;
-        process.StandardOutput.ReadToEnd();
-        process.StandardError.ReadToEnd();
-        process.WaitForExit();
-        return process.ExitCode == 0;
-    }
-
     public static TheoryData<string> EscapingPaths => new()
     {
         "../outside.txt",
@@ -137,7 +106,7 @@ public sealed partial class StepBaselineStoreTests : IDisposable
         string outside = Path.Combine(_base, "outside");
         Directory.CreateDirectory(outside);
         File.WriteAllText(Path.Combine(outside, "secret.txt"), "secret");
-        Assert.True(CreateDirectoryLink(Path.Combine(_project, "linked"), outside));
+        Assert.True(TestLinks.CreateDirectoryLink(Path.Combine(_project, "linked"), outside));
         return "linked/secret.txt";
     }
 }

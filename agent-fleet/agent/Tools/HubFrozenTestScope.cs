@@ -39,11 +39,11 @@ internal sealed class HubFrozenTestScope
             string resolved;
             try
             {
-                resolved = HubFileSystemTools.Resolve(path);
+                resolved = HubFileStorage.ResolveFull(path);
             }
             catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
             {
-                resolved = HubFileSystemTools.ResolveAsGiven(path);
+                resolved = HubFileStorage.ResolveAsGiven(path);
             }
 
             string? relative = FrozenTestFiles.ProjectRelativeOrNull(resolved, _root);

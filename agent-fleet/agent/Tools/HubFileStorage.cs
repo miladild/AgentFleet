@@ -1,18 +1,39 @@
 namespace AgentFleet;
 
 /// <summary>
-/// The hub's own disk as the file tools reach it. Paths resolve as <see cref="HubFileSystemTools.ResolveAsGiven"/> says, a
-/// reply names the path it resolved, and a frozen test file of a plan that runs on the hub is refused.
+/// The hub's own disk as the file tools reach it: direct, unsandboxed access. Unlike the sandbox, there is no container boundary
+/// here and no path allowlist; the only limit is whatever the backend process's own OS-level permissions allow. Paths resolve as
+/// <see cref="ResolveAsGiven"/> says, a reply names the path it resolved, and a frozen test file of a plan that runs on the hub is
+/// refused.
 /// </summary>
 internal sealed class HubFileStorage : IFileToolStorage
 {
     private static readonly IDisposable Nothing = new NothingHeld();
 
+    /// <summary>A path as every hub tool reads it: absolute as given, relative to FLEET_FILES_ROOT or the working folder.</summary>
+    internal static string ResolveFull(string path) => Path.GetFullPath(ResolveAsGiven(path));
+
+    /// <summary>
+    /// A path as given, for a name that GetFullPath cannot resolve. Relative paths resolve against the project folder of a plan
+    /// session that reads on the hub (HubProjectFolderScope), else FLEET_FILES_ROOT if set, otherwise the backend's own working
+    /// directory; absolute paths are used exactly as given either way.
+    /// </summary>
+    internal static string ResolveAsGiven(string path)
+    {
+        if (Path.IsPathRooted(path))
+        {
+            return path;
+        }
+
+        string root = HubProjectFolderScope.Current ?? Environment.GetEnvironmentVariable("FLEET_FILES_ROOT") ?? Directory.GetCurrentDirectory();
+        return Path.Combine(root, path);
+    }
+
     /// <inheritdoc />
     public string Place => string.Empty;
 
     /// <inheritdoc />
-    public string Resolve(string? path) => HubFileSystemTools.ResolveAsGiven(string.IsNullOrWhiteSpace(path) ? "." : path);
+    public string Resolve(string? path) => ResolveAsGiven(string.IsNullOrWhiteSpace(path) ? "." : path);
 
     /// <summary>
     /// The resolved path with one kind of separator, so "src/a.js" under a Windows root reads as one path rather than a mix.

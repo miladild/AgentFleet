@@ -256,7 +256,7 @@ public sealed class ProjectToolTests : IDisposable
     [Fact]
     public void The_overview_shows_the_tree_how_to_build_and_the_readme_but_not_dependencies()
     {
-        string overview = HubFileSystemTools.ProjectOverview(_root, 2);
+        string overview = HubWorkspaceTools.Instance.ProjectOverview(_root, 2);
 
         Assert.Contains("src/", overview);
         Assert.Contains("  index.js", overview);
@@ -272,23 +272,23 @@ public sealed class ProjectToolTests : IDisposable
         string from = Path.Combine(_root, "src", "index.js");
         string to = Path.Combine(_root, "lib", "main.js");
 
-        Assert.StartsWith("Moved", HubFileSystemTools.MoveFile(from, to, null));
+        Assert.StartsWith("Moved", HubWorkspaceTools.Instance.MoveFile(from, to, null));
         Assert.True(File.Exists(to));
 
         File.WriteAllText(from, "again");
-        Assert.Contains("already exists", HubFileSystemTools.MoveFile(from, to, null));
-        Assert.StartsWith("Moved", HubFileSystemTools.MoveFile(from, to, true));
+        Assert.Contains("already exists", HubWorkspaceTools.Instance.MoveFile(from, to, null));
+        Assert.StartsWith("Moved", HubWorkspaceTools.Instance.MoveFile(from, to, true));
         Assert.Equal("again", File.ReadAllText(to));
     }
 
     [Fact]
     public void Delete_removes_a_file_or_an_empty_folder_but_not_a_full_one()
     {
-        Assert.StartsWith("Deleted", HubFileSystemTools.DeleteFile(Path.Combine(_root, "README.md")));
-        Assert.Contains("not empty", HubFileSystemTools.DeleteFile(Path.Combine(_root, "src")));
+        Assert.StartsWith("Deleted", HubWorkspaceTools.Instance.DeleteFile(Path.Combine(_root, "README.md")));
+        Assert.Contains("not empty", HubWorkspaceTools.Instance.DeleteFile(Path.Combine(_root, "src")));
         Assert.True(Directory.Exists(Path.Combine(_root, "src")));
         Directory.CreateDirectory(Path.Combine(_root, "empty"));
-        Assert.StartsWith("Deleted the empty folder", HubFileSystemTools.DeleteFile(Path.Combine(_root, "empty")));
+        Assert.StartsWith("Deleted the empty folder", HubWorkspaceTools.Instance.DeleteFile(Path.Combine(_root, "empty")));
     }
 
     [Fact]
@@ -297,9 +297,9 @@ public sealed class ProjectToolTests : IDisposable
         Directory.CreateDirectory(Path.Combine(_root, "lib"));
         File.WriteAllText(Path.Combine(_root, "lib", "keep.js"), "keep");
 
-        Assert.StartsWith("Moved", HubFileSystemTools.MoveFile(Path.Combine(_root, "src", "index.js"), Path.Combine(_root, "lib"), null));
+        Assert.StartsWith("Moved", HubWorkspaceTools.Instance.MoveFile(Path.Combine(_root, "src", "index.js"), Path.Combine(_root, "lib"), null));
         Assert.True(File.Exists(Path.Combine(_root, "lib", "index.js")));
-        Assert.Contains("replaces only a file with a file", HubFileSystemTools.MoveFile(Path.Combine(_root, "src"), Path.Combine(_root, "lib"), true));
+        Assert.Contains("replaces only a file with a file", HubWorkspaceTools.Instance.MoveFile(Path.Combine(_root, "src"), Path.Combine(_root, "lib"), true));
         Assert.Equal("keep", File.ReadAllText(Path.Combine(_root, "lib", "keep.js")));
         Assert.True(Directory.Exists(Path.Combine(_root, "src", "deep")));
     }
@@ -310,7 +310,7 @@ public sealed class ProjectToolTests : IDisposable
         using IDisposable scope = HubProjectFolderScope.Push(_root);
         char other = Path.DirectorySeparatorChar == '\\' ? '/' : '\\';
 
-        string reply = HubFileSystemTools.MoveFile("src/index.js", "lib/main.js", null);
+        string reply = HubWorkspaceTools.Instance.MoveFile("src/index.js", "lib/main.js", null);
 
         Assert.Equal($"Moved {Path.Combine(_root, "src", "index.js")} to {Path.Combine(_root, "lib", "main.js")}.", reply);
         Assert.True(File.Exists(Path.Combine(_root, "lib", "main.js")));
@@ -325,6 +325,6 @@ public sealed class ProjectToolTests : IDisposable
     {
         File.WriteAllText(Path.Combine(_root, ".env"), "SECRET=1");
 
-        Assert.DoesNotContain(".env", HubFileSystemTools.ProjectOverview(_root, 2));
+        Assert.DoesNotContain(".env", HubWorkspaceTools.Instance.ProjectOverview(_root, 2));
     }
 }

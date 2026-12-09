@@ -1,10 +1,16 @@
 namespace AgentFleet;
 
-/// <summary>The hub's side of the tool operations: the project on this machine, used when no plan step has a worker session.</summary>
+/// <summary>
+/// The hub's side of the tool operations: the project on this machine, used when no plan step has a worker session. The file
+/// tools are the shared <see cref="FileTools"/> over the hub's own disk (<see cref="HubFileStorage"/>, unsandboxed by design), the
+/// same ones a worker runs.
+/// </summary>
 internal sealed class HubWorkspaceTools : IWorkspaceTools
 {
     /// <summary>The shared hub instance. It holds no state; the shell options and logger arrive with each shell call.</summary>
     public static readonly HubWorkspaceTools Instance = new();
+
+    private static readonly FileTools Files = new(new HubFileStorage());
 
     private HubWorkspaceTools()
     {
@@ -12,25 +18,25 @@ internal sealed class HubWorkspaceTools : IWorkspaceTools
 
     /// <inheritdoc />
     public Task<string> ReadFileAsync(string path, int? startLine, int? endLine, CancellationToken cancellationToken) =>
-        HubFileSystemTools.ReadFileAsync(path, startLine, endLine, cancellationToken);
+        Files.ReadFileAsync(path, startLine, endLine, cancellationToken);
 
     /// <inheritdoc />
     public Task<string> WriteFileAsync(string path, string content, CancellationToken cancellationToken) =>
-        HubFileSystemTools.WriteFileAsync(path, content, cancellationToken);
+        Files.WriteFileAsync(path, content, cancellationToken);
 
     /// <inheritdoc />
     public Task<string> EditFileAsync(string path, string oldText, string newText, bool? replaceAll, CancellationToken cancellationToken) =>
-        HubFileSystemTools.EditFileAsync(path, oldText, newText, replaceAll, cancellationToken);
+        Files.EditFileAsync(path, oldText, newText, replaceAll, cancellationToken);
 
     /// <inheritdoc />
-    public string ListDirectory(string path) => HubFileSystemTools.ListDirectory(path);
+    public string ListDirectory(string path) => Files.ListDirectory(path);
 
     /// <inheritdoc />
-    public string FindFiles(string pattern, string? path) => HubFileSystemTools.FindFiles(pattern, path);
+    public string FindFiles(string pattern, string? path) => Files.FindFiles(pattern, path);
 
     /// <inheritdoc />
     public string SearchFiles(string pattern, string? path, string? fileGlob, bool? ignoreCase) =>
-        HubFileSystemTools.SearchFiles(pattern, path, fileGlob, ignoreCase);
+        Files.SearchFiles(pattern, path, fileGlob, ignoreCase);
 
     /// <inheritdoc />
     public Task<string> RunGitCommandAsync(string repositoryPath, string arguments, HubShellOptions options, ILogger logger, CancellationToken cancellationToken) =>
@@ -47,13 +53,13 @@ internal sealed class HubWorkspaceTools : IWorkspaceTools
                 OpenHandlePreload.IsLoadedBy(command) ? OpenHandlePreload.IsMarkerLine : null));
 
     /// <inheritdoc />
-    public string ProjectOverview(string path, int? depth) => HubFileSystemTools.ProjectOverview(path, depth);
+    public string ProjectOverview(string path, int? depth) => Files.ProjectOverview(path, depth);
 
     /// <inheritdoc />
-    public string MoveFile(string source, string destination, bool? overwrite) => HubFileSystemTools.MoveFile(source, destination, overwrite);
+    public string MoveFile(string source, string destination, bool? overwrite) => Files.MoveFile(source, destination, overwrite);
 
     /// <inheritdoc />
-    public string DeleteFile(string path) => HubFileSystemTools.DeleteFile(path);
+    public string DeleteFile(string path) => Files.DeleteFile(path);
 
     /// <inheritdoc />
     public Task<IReadOnlyList<string>> DeleteLeftoverBatchAsync(IReadOnlyList<string> files, IReadOnlyList<string> folders, CancellationToken cancellationToken) =>
@@ -63,7 +69,7 @@ internal sealed class HubWorkspaceTools : IWorkspaceTools
             foreach (string file in files)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (HubFileSystemTools.DeleteFile(file).StartsWith("Deleted ", StringComparison.Ordinal))
+                if (Files.DeleteFile(file).StartsWith("Deleted ", StringComparison.Ordinal))
                 {
                     removed.Add(file);
                 }
@@ -71,7 +77,7 @@ internal sealed class HubWorkspaceTools : IWorkspaceTools
 
             foreach (string folder in folders)
             {
-                HubFileSystemTools.DeleteFile(folder);
+                Files.DeleteFile(folder);
             }
 
             return removed;

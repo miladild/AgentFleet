@@ -234,7 +234,7 @@ only. Otherwise `@fleet` sees it twice under different names.
 Most tools do not need code: a command tool or an MCP server covers them. For something that has to live inside the
 backend:
 
-1. Write a static method that returns a string (see `HubFileSystemTools.cs`).
+1. Write a static method that returns a string (see `HubShellTools.cs`).
 2. Add its description to the dictionary that `CreateDescriptions()` returns, in `BuiltInTools.Descriptions.cs`. That string
    is what the model reads and what the Config panel shows.
 3. Wrap it with `AIFunctionFactory.Create(...)` in the matching `BuiltInTools.*.cs` file (for example

@@ -52,8 +52,12 @@ public sealed class StepCommandTempTests : IDisposable
         Assert.Equal(temp, Variable(output, "TMP"));
         Assert.Equal(temp, Variable(output, "TMPDIR"));
         Assert.False(Directory.Exists(temp));
-        Assert.Empty(Directory.GetFileSystemEntries(root));
+        Assert.Empty(EntriesBesideTheMarker(root));
     }
+
+    // What a root holds apart from the marker that names the process that opened it.
+    private static IEnumerable<string> EntriesBesideTheMarker(string root) =>
+        Directory.GetFileSystemEntries(root).Where(entry => Path.GetFileName(entry) != StepCommandTemp.OwnerMarkerName);
 
     [Fact]
     public async Task Each_hub_command_gets_a_fresh_folder()
@@ -99,6 +103,119 @@ public sealed class StepCommandTempTests : IDisposable
         Assert.StartsWith(systemTemp + Path.DirectorySeparatorChar, root, StringComparison.OrdinalIgnoreCase);
         // Two levels below, so even deleting the parent of a command's folder stays inside the fleet's own folders.
         Assert.Equal(systemTemp, Path.GetDirectoryName(Path.GetDirectoryName(root)), ignoreCase: true);
+        Assert.Equal(systemTemp, Path.GetDirectoryName(Path.GetFullPath(StepCommandTemp.DefaultBaseFolder)), ignoreCase: true);
+    }
+
+    // A test run that swept the real base folder could remove the folder of a backend running on the same machine.
+    [Fact]
+    public void The_tests_keep_their_roots_in_a_base_folder_of_their_own()
+    {
+        using IDisposable scope = StepCommandTemp.ForPlanRun();
+
+        Assert.Equal(Path.GetFullPath(TestCommandTemp.BaseFolder), Path.GetDirectoryName(StepCommandTemp.Root!));
+        Assert.NotEqual(Path.GetFullPath(StepCommandTemp.DefaultBaseFolder), Path.GetFullPath(StepCommandTemp.BaseFolder), StringComparer.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void A_root_names_the_process_that_opened_it()
+    {
+        using IDisposable scope = StepCommandTemp.Open(RootPath);
+
+        string[] marker = File.ReadAllLines(Path.Combine(RootPath, StepCommandTemp.OwnerMarkerName));
+
+        Assert.Equal(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture), marker[0]);
+        Assert.True(StepCommandTemp.OwnerIsRunning(RootPath));
+    }
+
+    // Another backend on the same machine has its roots open, but not in this process's list: its marker keeps them.
+    [Fact]
+    public void The_sweep_keeps_an_old_root_whose_owning_process_still_runs()
+    {
+        string baseFolder = _folder.Combine("base");
+        string other = Path.Combine(baseFolder, "other-backend");
+        Directory.CreateDirectory(other);
+        using (Process self = Process.GetCurrentProcess())
+        {
+            WriteMarker(other, Environment.ProcessId, self.StartTime);
+        }
+
+        Directory.SetLastWriteTimeUtc(other, DateTime.UtcNow.AddDays(-2));
+
+        Assert.Equal(0, StepCommandTemp.SweepStale(TimeSpan.FromDays(1), baseFolder));
+        Assert.True(Directory.Exists(other));
+    }
+
+    [Fact]
+    public void The_sweep_removes_an_old_root_whose_owner_ended_or_whose_process_id_was_reused()
+    {
+        string baseFolder = _folder.Combine("base");
+        string ended = Path.Combine(baseFolder, "ended");
+        Directory.CreateDirectory(ended);
+        WriteMarker(ended, int.MaxValue, DateTime.UtcNow.AddDays(-3));
+        string reused = Path.Combine(baseFolder, "reused");
+        Directory.CreateDirectory(reused);
+        WriteMarker(reused, Environment.ProcessId, DateTime.UtcNow.AddDays(-30));
+        foreach (string root in new[] { ended, reused })
+        {
+            Directory.SetLastWriteTimeUtc(root, DateTime.UtcNow.AddDays(-2));
+        }
+
+        Assert.Equal(2, StepCommandTemp.SweepStale(TimeSpan.FromDays(1), baseFolder));
+        Assert.False(Directory.Exists(ended));
+        Assert.False(Directory.Exists(reused));
+    }
+
+    private static void WriteMarker(string root, int processId, DateTime started) =>
+        File.WriteAllLines(Path.Combine(root, StepCommandTemp.OwnerMarkerName),
+            [processId.ToString(System.Globalization.CultureInfo.InvariantCulture), started.ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture)]);
+
+    // In a shared temp folder anyone can put a link where a root or the base folder is expected; the sweep must not delete through it.
+    [Fact]
+    public void The_sweep_leaves_a_linked_root_and_what_it_points_at()
+    {
+        string baseFolder = _folder.Combine("base");
+        Directory.CreateDirectory(baseFolder);
+        string target = _folder.Combine("someone-elses");
+        string kept = Path.Combine(target, "kept.txt");
+        Directory.CreateDirectory(target);
+        File.WriteAllText(kept, "x");
+        string link = Path.Combine(baseFolder, "linked");
+        if (!TestLinks.CreateDirectoryLink(link, target)) return;
+
+        StepCommandTemp.SweepStale(TimeSpan.Zero, baseFolder);
+
+        Assert.True(Directory.Exists(link));
+        Assert.True(File.Exists(kept));
+    }
+
+    [Fact]
+    public void A_base_folder_that_is_a_link_is_neither_swept_nor_used()
+    {
+        string target = _folder.Combine("someone-elses");
+        string old = Path.Combine(target, "old-root");
+        Directory.CreateDirectory(old);
+        Directory.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddDays(-2));
+        string link = _folder.Combine("linked-base");
+        if (!TestLinks.CreateDirectoryLink(link, target)) return;
+
+        Assert.Equal(0, StepCommandTemp.SweepStale(TimeSpan.FromDays(1), link));
+        Assert.True(Directory.Exists(old));
+        Assert.Throws<IOException>(() => StepCommandTemp.PrepareBaseFolder(link));
+        Assert.Throws<IOException>(() => StepCommandTemp.Open(link));
+        Assert.Null(StepCommandTemp.Root);
+    }
+
+    [Fact]
+    public void On_linux_and_macos_the_base_folder_is_private_to_its_user()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        string baseFolder = _folder.Combine("base");
+        Directory.CreateDirectory(baseFolder);
+        File.SetUnixFileMode(baseFolder, (UnixFileMode)0b111_111_111);
+
+        StepCommandTemp.PrepareBaseFolder(baseFolder);
+
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(baseFolder));
     }
 
     // A root whose folder a left-running process still held when its run ended stayed behind for good; the sweep removes such roots
@@ -180,8 +297,8 @@ public sealed class StepCommandTempTests : IDisposable
         Assert.True(Directory.Exists(Path.GetTempPath()));
     }
 
-    // The fleet's own temp area under the system temp folder, where a scope opened outside a plan run makes its root.
-    private static string FleetTempArea => Path.Combine(Path.GetFullPath(Path.GetTempPath()), "agentfleet-step-temp");
+    // The fleet's own temp area, where a scope opened outside a plan run makes its root (the tests' own, see TestCommandTemp).
+    private static string FleetTempArea => Path.GetFullPath(StepCommandTemp.BaseFolder);
 
     private Task<string> RunAsChatAsync(string command) =>
         WorkspaceTools.RunCommandAsync(command, _folder, _options, NullLogger.Instance, default);
@@ -283,7 +400,7 @@ public sealed class StepCommandTempTests : IDisposable
         string temp = Variable(result.Output, "TEMP");
         Assert.Equal(Path.GetFullPath(RootPath), Path.GetDirectoryName(temp));
         Assert.False(Directory.Exists(temp));
-        Assert.Empty(Directory.GetFileSystemEntries(RootPath));
+        Assert.Empty(EntriesBesideTheMarker(RootPath));
     }
 
     [Theory]

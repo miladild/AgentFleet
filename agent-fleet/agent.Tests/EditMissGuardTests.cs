@@ -25,7 +25,7 @@ public sealed class EditMissGuardTests : IDisposable
     private static async Task<string[]> RunAsync(IReadOnlyList<FunctionCallContent> script)
     {
         AITool edit = AIFunctionFactory.Create(
-            (string path, string oldText, string newText) => HubFileSystemTools.EditFileAsync(path, oldText, newText, null, default),
+            (string path, string oldText, string newText) => HubWorkspaceTools.Instance.EditFileAsync(path, oldText, newText, null, default),
             "edit_file", "Edits a file.");
         IChatClient client = new ChatClientBuilder(ScriptedToolCallModel.Script(script))
             .UseFunctionInvocation(null, options =>

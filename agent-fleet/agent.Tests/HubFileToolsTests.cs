@@ -2,7 +2,7 @@ using System.Text;
 
 namespace AgentFleet.Tests;
 
-public sealed class HubFileSystemToolsTests : IDisposable
+public sealed class HubFileToolsTests : IDisposable
 {
     private readonly ScratchFolder _root = new("fleet-fs-tests-");
 
@@ -22,7 +22,7 @@ public sealed class HubFileSystemToolsTests : IDisposable
     {
         string file = Write("a.txt", "one\ntwo\nthree\n");
 
-        string result = await HubFileSystemTools.EditFileAsync(file, "two", "TWO", null, default);
+        string result = await HubWorkspaceTools.Instance.EditFileAsync(file, "two", "TWO", null, default);
 
         Assert.Equal("one\nTWO\nthree\n", File.ReadAllText(file));
         Assert.Contains("line 2", result);
@@ -33,7 +33,7 @@ public sealed class HubFileSystemToolsTests : IDisposable
     {
         string file = Write("crlf.txt", "first\r\nsecond\r\nthird\r\n");
 
-        string result = await HubFileSystemTools.EditFileAsync(file, "first\nsecond", "1\n2", null, default);
+        string result = await HubWorkspaceTools.Instance.EditFileAsync(file, "first\nsecond", "1\n2", null, default);
 
         Assert.DoesNotContain("Error", result);
         Assert.Equal("1\r\n2\r\nthird\r\n", File.ReadAllText(file));
@@ -44,12 +44,12 @@ public sealed class HubFileSystemToolsTests : IDisposable
     {
         string file = Write("dup.txt", "x = 1\nx = 1\n");
 
-        string refused = await HubFileSystemTools.EditFileAsync(file, "x = 1", "x = 2", null, default);
+        string refused = await HubWorkspaceTools.Instance.EditFileAsync(file, "x = 1", "x = 2", null, default);
         Assert.StartsWith("Error", refused);
         Assert.Contains("2 places", refused);
         Assert.Equal("x = 1\nx = 1\n", File.ReadAllText(file));
 
-        string all = await HubFileSystemTools.EditFileAsync(file, "x = 1", "x = 2", true, default);
+        string all = await HubWorkspaceTools.Instance.EditFileAsync(file, "x = 1", "x = 2", true, default);
         Assert.Contains("2 occurrences", all);
         Assert.Equal("x = 2\nx = 2\n", File.ReadAllText(file));
     }
@@ -59,12 +59,12 @@ public sealed class HubFileSystemToolsTests : IDisposable
     {
         string file = Write("b.txt", "hello\n");
 
-        Assert.Contains("not found", await HubFileSystemTools.EditFileAsync(file, "absent", "x", null, default));
-        Assert.StartsWith("Error: file not found", await HubFileSystemTools.EditFileAsync(Path.Combine(_root, "nope.txt"), "a", "b", null, default));
+        Assert.Contains("not found", await HubWorkspaceTools.Instance.EditFileAsync(file, "absent", "x", null, default));
+        Assert.StartsWith("Error: file not found", await HubWorkspaceTools.Instance.EditFileAsync(Path.Combine(_root, "nope.txt"), "a", "b", null, default));
         Assert.Equal(
             $"Unchanged: this edit changes nothing in {file} (oldText and newText are the same, or the file already contains the new text). The file is as it was. Run the tests with run_command to see what actually fails, or read the file and change something else.",
-            await HubFileSystemTools.EditFileAsync(file, "hello", "hello", null, default));
-        Assert.Contains("must not be empty", await HubFileSystemTools.EditFileAsync(file, "", "x", null, default));
+            await HubWorkspaceTools.Instance.EditFileAsync(file, "hello", "hello", null, default));
+        Assert.Contains("must not be empty", await HubWorkspaceTools.Instance.EditFileAsync(file, "", "x", null, default));
         Assert.Equal("hello\n", File.ReadAllText(file));
     }
 
@@ -73,7 +73,7 @@ public sealed class HubFileSystemToolsTests : IDisposable
     {
         string file = Write("trail.txt", "one  \ntwo\nthree\n");
 
-        string result = await HubFileSystemTools.EditFileAsync(file, "one\ntwo", "1\n2", null, default);
+        string result = await HubWorkspaceTools.Instance.EditFileAsync(file, "one\ntwo", "1\n2", null, default);
 
         Assert.Equal("1\n2\nthree\n", File.ReadAllText(file));
         Assert.Equal($"Edited {file}: replaced 1 occurrence at line 1, matched after ignoring trailing whitespace.", result);
@@ -84,7 +84,7 @@ public sealed class HubFileSystemToolsTests : IDisposable
     {
         string file = Write("trail-crlf.txt", "first  \r\nsecond\r\nthird\r\n");
 
-        await HubFileSystemTools.EditFileAsync(file, "first\nsecond", "1\n2", null, default);
+        await HubWorkspaceTools.Instance.EditFileAsync(file, "first\nsecond", "1\n2", null, default);
 
         Assert.Equal("1\r\n2\r\nthird\r\n", File.ReadAllText(file));
     }
@@ -94,7 +94,7 @@ public sealed class HubFileSystemToolsTests : IDisposable
     {
         string file = Write("indent.py", "def f():\n    return 1\n");
 
-        string result = await HubFileSystemTools.EditFileAsync(file, "def f():\n  return 1", "def f():\n  return 2", null, default);
+        string result = await HubWorkspaceTools.Instance.EditFileAsync(file, "def f():\n  return 1", "def f():\n  return 2", null, default);
 
         Assert.StartsWith($"Error: oldText was not found in {file}. The closest text starts at line 1:", result);
         Assert.Contains("\n2:     return 1 (differs from your line 2)\n", result);
@@ -106,7 +106,7 @@ public sealed class HubFileSystemToolsTests : IDisposable
     {
         string file = Write("ambiguous.txt", "a \nb\na \nb\n");
 
-        string result = await HubFileSystemTools.EditFileAsync(file, "a\nb", "x", null, default);
+        string result = await HubWorkspaceTools.Instance.EditFileAsync(file, "a\nb", "x", null, default);
 
         Assert.Equal($"Error: oldText matches 2 places in {file} once trailing whitespace is ignored. Include more surrounding lines so it is unique.", result);
         Assert.Equal("a \nb\na \nb\n", File.ReadAllText(file));
@@ -117,7 +117,7 @@ public sealed class HubFileSystemToolsTests : IDisposable
     {
         string file = Write("wording.txt", "alpha\nbeta\ngamma\n");
 
-        string result = await HubFileSystemTools.EditFileAsync(file, "beta\nGAMMA", "x", null, default);
+        string result = await HubWorkspaceTools.Instance.EditFileAsync(file, "beta\nGAMMA", "x", null, default);
 
         Assert.StartsWith($"Error: oldText was not found in {file}. The closest text starts at line 2:\n", result);
         Assert.EndsWith("Copy the exact lines from here, or read_file the region.", result);
@@ -131,7 +131,7 @@ public sealed class HubFileSystemToolsTests : IDisposable
         DateTime lastWrite = new(2001, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         File.SetLastWriteTimeUtc(file, lastWrite);
 
-        string result = await HubFileSystemTools.WriteFileAsync(file, "same content\n", default);
+        string result = await HubWorkspaceTools.Instance.WriteFileAsync(file, "same content\n", default);
 
         Assert.Equal($"Unchanged: {file} already has exactly this content; nothing was written. Run the tests with run_command to see what actually fails.", result);
         Assert.Equal(lastWrite, File.GetLastWriteTimeUtc(file));
@@ -143,7 +143,7 @@ public sealed class HubFileSystemToolsTests : IDisposable
     {
         string file = Write("bom.txt", "café\n", new UTF8Encoding(true));
 
-        await HubFileSystemTools.EditFileAsync(file, "café", "cafe", null, default);
+        await HubWorkspaceTools.Instance.EditFileAsync(file, "café", "cafe", null, default);
 
         byte[] bytes = File.ReadAllBytes(file);
         Assert.Equal(new byte[] { 0xEF, 0xBB, 0xBF }, bytes[..3]);
@@ -155,7 +155,7 @@ public sealed class HubFileSystemToolsTests : IDisposable
     {
         string file = Write("package.json", "{\n  \"name\": \"café\"\n}\n");
 
-        await HubFileSystemTools.EditFileAsync(file, "\"name\"", "\"title\"", null, default);
+        await HubWorkspaceTools.Instance.EditFileAsync(file, "\"name\"", "\"title\"", null, default);
 
         Assert.Equal("{\n  \"title\": \"café\"\n}\n", Encoding.UTF8.GetString(File.ReadAllBytes(file)));
     }
@@ -165,7 +165,7 @@ public sealed class HubFileSystemToolsTests : IDisposable
     {
         string file = Write("lines.txt", "l1\nl2\nl3\nl4\nl5\n");
 
-        string slice = await HubFileSystemTools.ReadFileAsync(file, 2, 4, default);
+        string slice = await HubWorkspaceTools.Instance.ReadFileAsync(file, 2, 4, default);
 
         Assert.StartsWith("[lines 2-4 of 6]", slice);
         Assert.Contains("l2\nl3\nl4", slice);
@@ -178,7 +178,7 @@ public sealed class HubFileSystemToolsTests : IDisposable
     {
         string file = Write("whole.txt", "abc");
 
-        Assert.Equal("abc", await HubFileSystemTools.ReadFileAsync(file, null, null, default));
+        Assert.Equal("abc", await HubWorkspaceTools.Instance.ReadFileAsync(file, null, null, default));
     }
 
     [Fact]
@@ -190,18 +190,18 @@ public sealed class HubFileSystemToolsTests : IDisposable
         Write("node_modules/pkg/index.cs", "");
         Write("bin/Debug/Out.cs", "");
 
-        string byName = HubFileSystemTools.FindFiles("*.cs", _root);
+        string byName = HubWorkspaceTools.Instance.FindFiles("*.cs", _root);
         Assert.Contains("src/App.cs", byName);
         Assert.Contains("src/deep/Util.cs", byName);
         Assert.DoesNotContain("node_modules", byName);
         Assert.DoesNotContain("bin/", byName);
         Assert.DoesNotContain("readme.md", byName);
 
-        string byPath = HubFileSystemTools.FindFiles("src/**/*.cs", _root);
+        string byPath = HubWorkspaceTools.Instance.FindFiles("src/**/*.cs", _root);
         Assert.Contains("src/App.cs", byPath);
         Assert.Contains("src/deep/Util.cs", byPath);
 
-        Assert.StartsWith("No files matching", HubFileSystemTools.FindFiles("*.rs", _root));
+        Assert.StartsWith("No files matching", HubWorkspaceTools.Instance.FindFiles("*.rs", _root));
     }
 
     [Fact]
@@ -211,8 +211,8 @@ public sealed class HubFileSystemToolsTests : IDisposable
         Write("config/id_rsa", "TOKEN key\n");
         Write("src/app.ts", "const TOKEN = 1;\n");
 
-        Assert.Equal("src/app.ts", HubFileSystemTools.FindFiles("**/*", _root));
-        string search = HubFileSystemTools.SearchFiles("TOKEN", _root, null, null);
+        Assert.Equal("src/app.ts", HubWorkspaceTools.Instance.FindFiles("**/*", _root));
+        string search = HubWorkspaceTools.Instance.SearchFiles("TOKEN", _root, null, null);
         Assert.Contains("src/app.ts:1: const TOKEN = 1;", search);
         Assert.DoesNotContain(".env", search);
         Assert.DoesNotContain("id_rsa", search);
@@ -224,8 +224,8 @@ public sealed class HubFileSystemToolsTests : IDisposable
         Write("src/a.ts", "");
         Write("src/ab.ts", "");
 
-        Assert.Equal("src/a.ts", HubFileSystemTools.FindFiles("src/?.ts", _root));
-        Assert.StartsWith("No files matching", HubFileSystemTools.FindFiles("src?a.ts", _root));
+        Assert.Equal("src/a.ts", HubWorkspaceTools.Instance.FindFiles("src/?.ts", _root));
+        Assert.StartsWith("No files matching", HubWorkspaceTools.Instance.FindFiles("src?a.ts", _root));
     }
 
     [Fact]
@@ -236,17 +236,17 @@ public sealed class HubFileSystemToolsTests : IDisposable
         Write("node_modules/dep.cs", "TODO in a dependency\n");
         File.WriteAllBytes(Path.Combine(_root, "blob.bin"), [0x54, 0x4F, 0x44, 0x4F, 0x00, 0x01]);
 
-        string sensitive = HubFileSystemTools.SearchFiles("TODO", _root, null, null);
+        string sensitive = HubWorkspaceTools.Instance.SearchFiles("TODO", _root, null, null);
         Assert.Contains("a.cs:3: // TODO fix", sensitive);
         Assert.DoesNotContain("b.txt", sensitive);
         Assert.DoesNotContain("node_modules", sensitive);
         Assert.DoesNotContain("blob.bin", sensitive);
 
-        string insensitive = HubFileSystemTools.SearchFiles("todo", _root, null, true);
+        string insensitive = HubWorkspaceTools.Instance.SearchFiles("todo", _root, null, true);
         Assert.Contains("a.cs:3:", insensitive);
         Assert.Contains("b.txt:1:", insensitive);
 
-        string onlyCs = HubFileSystemTools.SearchFiles("todo", _root, "*.cs", true);
+        string onlyCs = HubWorkspaceTools.Instance.SearchFiles("todo", _root, "*.cs", true);
         Assert.Contains("a.cs", onlyCs);
         Assert.DoesNotContain("b.txt", onlyCs);
     }
@@ -256,9 +256,9 @@ public sealed class HubFileSystemToolsTests : IDisposable
     {
         Write("a.txt", "hello\n");
 
-        Assert.StartsWith("Error: pattern is not a valid regular expression", HubFileSystemTools.SearchFiles("(unclosed", _root, null, null));
-        Assert.StartsWith("No matches", HubFileSystemTools.SearchFiles("zzz", _root, null, null));
-        Assert.StartsWith("Error: path not found", HubFileSystemTools.SearchFiles("x", Path.Combine(_root, "missing"), null, null));
+        Assert.StartsWith("Error: pattern is not a valid regular expression", HubWorkspaceTools.Instance.SearchFiles("(unclosed", _root, null, null));
+        Assert.StartsWith("No matches", HubWorkspaceTools.Instance.SearchFiles("zzz", _root, null, null));
+        Assert.StartsWith("Error: path not found", HubWorkspaceTools.Instance.SearchFiles("x", Path.Combine(_root, "missing"), null, null));
     }
 
     [Fact]
@@ -266,7 +266,7 @@ public sealed class HubFileSystemToolsTests : IDisposable
     {
         Write("many.txt", string.Join("\n", Enumerable.Repeat("needle", 500)));
 
-        string result = HubFileSystemTools.SearchFiles("needle", _root, null, null);
+        string result = HubWorkspaceTools.Instance.SearchFiles("needle", _root, null, null);
 
         Assert.Contains("stopped at 100 matches", result);
         Assert.Equal(100, result.Split('\n').Count(line => line.StartsWith("many.txt:")));
