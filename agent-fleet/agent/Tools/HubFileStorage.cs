@@ -32,6 +32,9 @@ internal sealed class HubFileStorage : IFileToolStorage
     /// <inheritdoc />
     public string Place => string.Empty;
 
+    /// <summary>Windows and macOS file systems ignore case by default; Linux ones keep it.</summary>
+    public bool NamesIgnoreCase => OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
+
     /// <inheritdoc />
     public string Resolve(string? path) => ResolveAsGiven(string.IsNullOrWhiteSpace(path) ? "." : path);
 

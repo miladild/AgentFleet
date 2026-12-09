@@ -14,6 +14,12 @@ internal interface IFileToolStorage
     string Place { get; }
 
     /// <summary>
+    /// Whether the file system names files without regard to case, so that "a.txt" and "A.txt" are one file. A rename that
+    /// changes only the case of a name is then the file meeting itself, not a file in the way.
+    /// </summary>
+    bool NamesIgnoreCase { get; }
+
+    /// <summary>
     /// Turns a tool path into the path this storage reads. A null or blank path is the project folder. A path the storage may not
     /// reach throws (a worker refuses one outside its project or through a link).
     /// </summary>
@@ -26,8 +32,9 @@ internal interface IFileToolStorage
     string? RefuseChange(string path);
 
     /// <summary>
-    /// The refusal to give when a move or a delete touches this path, or null: a path that names a frozen test file is refused,
-    /// and so is one that holds a frozen file, since moving or deleting it would carry that file away or replace it.
+    /// The refusal to give when a move or a delete takes this path away, or null: a path that names a frozen test file is refused,
+    /// and so is one that holds a frozen file, since moving or deleting it would carry that file away. A move's destination is
+    /// checked with <see cref="RefuseChange"/> (the file it would replace) or, for a folder, with this check on the new path.
     /// </summary>
     string? RefuseRemoval(string path);
 

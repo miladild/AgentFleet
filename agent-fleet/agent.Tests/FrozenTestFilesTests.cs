@@ -274,13 +274,14 @@ public sealed class FrozenTestFilesTests : PlanTestBase
     }
 
     [Fact]
-    public async Task A_folder_move_or_delete_that_would_carry_or_replace_a_frozen_file_is_refused()
+    public async Task A_folder_move_or_delete_that_would_carry_a_frozen_file_away_is_refused()
     {
+        // The folder a file is moved into is not taken away, so only the source gets this covering check; replacing a frozen file
+        // by moving into its folder is covered by the shared file tool tests.
         var files = new InMemoryWorkerFiles();
         using WorkerWorkspaceSession session = FrozenSession(files, ScratchPaths.AnyExistingFolder, frozen: Frozen);
 
         Assert.Equal(FixedMessage, session.MoveFile("tests", "old_tests", null));
-        Assert.Equal(FixedMessage, session.MoveFile("src/Limit.cs", "tests", true));
         Assert.Equal(FixedMessage, session.DeleteFile("tests"));
         Assert.Empty(files.Writes);
     }

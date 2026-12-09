@@ -236,14 +236,140 @@ public sealed class FileToolsTests
     [Fact]
     public void A_refused_move_or_delete_is_answered_before_anything_is_touched()
     {
-        // A move or a delete asks the covering refusal (a path that names or holds a frozen file), not the one for a write.
+        // What a move or a delete takes away gets the covering refusal (a path that names or holds a frozen file); what a move
+        // writes gets the exact one, as a write does.
         _storage.Add("tests/a.test.ts", "fixed\n").Add("src/b.ts", "b");
         _storage.RemovalRefusal = path => path.StartsWith("tests", StringComparison.Ordinal) ? "frozen" : null;
+        _storage.ChangeRefusal = path => path == "tests/a.test.ts" ? "frozen" : null;
 
         Assert.Equal("frozen", _tools.MoveFile("tests", "old_tests", null));
         Assert.Equal("frozen", _tools.MoveFile("src/b.ts", "tests/a.test.ts", true));
         Assert.Equal("frozen", _tools.DeleteFile("tests/a.test.ts"));
         Assert.Equal(["/p/src/b.ts", "/p/tests/a.test.ts"], _storage.Files.Keys.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void A_move_into_a_folder_that_holds_a_frozen_test_or_to_the_project_root_is_allowed()
+    {
+        // The destination used to get the covering check meant for what a move takes away, so a folder holding a frozen test and
+        // the project root (which holds every file) refused every move into them.
+        _storage.Add("tests/a.test.ts", "fixed\n").Add("src/b.ts", "b").Add("src/c.ts", "c").Add("src/d.ts", "d");
+        _storage.Freeze("tests/a.test.ts");
+
+        Assert.Equal("Moved src/b.ts to tests/b.ts in worker workspace w1.", _tools.MoveFile("src/b.ts", "tests", null));
+        Assert.Equal("Moved src/c.ts to c.ts in worker workspace w1.", _tools.MoveFile("src/c.ts", ".", null));
+        Assert.Equal("Moved src/d.ts to d.ts in worker workspace w1.", _tools.MoveFile("src/d.ts", " ", null));
+        Assert.Equal(["/p/c.ts", "/p/d.ts", "/p/tests/a.test.ts", "/p/tests/b.ts"], _storage.Files.Keys.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void A_move_that_would_replace_a_frozen_test_is_refused_even_when_the_name_comes_from_the_source()
+    {
+        _storage.Add("tests/a.test.ts", "fixed\n").Add("src/a.test.ts", "changed").Add("src/e.ts", "e");
+        _storage.Freeze("tests/a.test.ts");
+
+        Assert.Equal(FrozenTestFiles.RefusalMessage, _tools.MoveFile("src/a.test.ts", "tests", true));
+        Assert.Equal(FrozenTestFiles.RefusalMessage, _tools.MoveFile("src/e.ts", "./tests/a.test.ts", true));
+        Assert.Equal(FrozenTestFiles.RefusalMessage, _tools.MoveFile("tests", "old_tests", null));
+        Assert.Equal("fixed\n", Encoding.UTF8.GetString(_storage.Files["/p/tests/a.test.ts"]));
+        Assert.Equal(0, _storage.ReplacingMoves);
+    }
+
+    [Fact]
+    public void On_a_machine_whose_names_keep_case_a_rename_to_another_case_never_replaces_what_is_there()
+    {
+        // A folder renamed onto an existing empty folder of another case would replace that folder.
+        var storage = new MemoryStorage(ignoreCase: false);
+        var tools = new FileTools(storage);
+        storage.Add("Lib/x.txt", "x").Folder("lib").Add("a.txt", "a").Add("A.txt", "other");
+
+        Assert.Equal("Error: lib already exists in worker workspace w1, and move_file replaces only a file with a file. Move or delete what is there first.",
+            tools.MoveFile("Lib", "lib", null));
+        Assert.Equal("Error: A.txt already exists in worker workspace w1. Pass overwrite true to replace it (files only).", tools.MoveFile("a.txt", "A.txt", null));
+        Assert.Equal("Moved a.txt to A.txt in worker workspace w1.", tools.MoveFile("a.txt", "A.txt", true));
+        Assert.Equal(1, storage.ReplacingMoves);
+        Assert.Equal("a", Encoding.UTF8.GetString(storage.Files["/p/A.txt"]));
+    }
+
+    [Fact]
+    public void Storage_says_whether_its_names_ignore_case()
+    {
+        Assert.Equal(OperatingSystem.IsWindows() || OperatingSystem.IsMacOS(), new HubFileStorage().NamesIgnoreCase);
+        using WorkerConnection windows = WorkerConnectionFor("windows");
+        using WorkerConnection linux = WorkerConnectionFor("linux");
+        Assert.True(windows.NamesIgnoreCase);
+        Assert.False(linux.NamesIgnoreCase);
+    }
+
+    [Fact]
+    public void A_worker_replace_falls_back_to_a_reversible_rename_and_keeps_the_old_file_when_the_move_fails()
+    {
+        // Deleting the old file first and then renaming lost it when the rename failed.
+        var remote = new FakeRenames { PosixSupported = false, FailMoveOf = "/p/a.txt" };
+
+        Assert.Throws<IOException>(() => WorkerFileStorage.Replace("/p/a.txt", "/p/b.txt", remote));
+
+        Assert.Equal(["/p/a.txt", "/p/b.txt"], remote.Files.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal("old", remote.Files["/p/b.txt"]);
+        Assert.Equal("new", remote.Files["/p/a.txt"]);
+
+        remote.FailMoveOf = null;
+        WorkerFileStorage.Replace("/p/a.txt", "/p/b.txt", remote);
+        Assert.Equal(["/p/b.txt"], remote.Files.Keys);
+        Assert.Equal("new", remote.Files["/p/b.txt"]);
+    }
+
+    [Fact]
+    public void A_worker_replace_uses_the_atomic_rename_when_the_server_has_it()
+    {
+        var remote = new FakeRenames { PosixSupported = true };
+
+        WorkerFileStorage.Replace("/p/a.txt", "/p/b.txt", remote);
+
+        Assert.Equal(["/p/b.txt"], remote.Files.Keys);
+        Assert.Equal("new", remote.Files["/p/b.txt"]);
+        Assert.Equal(0, remote.Deletes);
+        Assert.Equal(0, remote.PlainRenames);
+    }
+
+    private static WorkerConnection WorkerConnectionFor(string platform) => new("w1",
+        new FleetWorkerWorkspaceConfig("worker.example.test", "fleet-test", "/tmp/fleet-test/key", "SHA256:synthetic-host-key", "/tmp/fleet-test", platform),
+        TimeSpan.FromSeconds(1));
+
+    // A worker's renames held in memory: a.txt holds the new file, b.txt the one it replaces.
+    private sealed class FakeRenames : IWorkerRenames
+    {
+        public Dictionary<string, string> Files { get; } = new(StringComparer.Ordinal) { ["/p/a.txt"] = "new", ["/p/b.txt"] = "old" };
+
+        public bool PosixSupported { get; init; }
+
+        public string? FailMoveOf { get; set; }
+
+        public int Deletes { get; private set; }
+
+        public int PlainRenames { get; private set; }
+
+        public void PosixRename(string from, string to)
+        {
+            if (!PosixSupported) throw new NotSupportedException("Request 'posix-rename@openssh.com' is not supported.");
+            Files[to] = Files[from];
+            Files.Remove(from);
+        }
+
+        public void Rename(string from, string to)
+        {
+            if (from == FailMoveOf) throw new IOException("disk full");
+            if (Files.ContainsKey(to)) throw new IOException("exists");
+            PlainRenames++;
+            Files[to] = Files[from];
+            Files.Remove(from);
+        }
+
+        public void Delete(string path)
+        {
+            Deletes++;
+            Files.Remove(path);
+        }
     }
 
     [Fact]
@@ -305,6 +431,10 @@ public sealed class FileToolsTests
 
         public Func<string, string?> RemovalRefusal { get; set; } = _ => null;
 
+        public Func<string, string?>? ChangeRefusal { get; set; }
+
+        public bool NamesIgnoreCase => ignoreCase;
+
         public bool FailMoves { get; set; }
 
         public int ReplacingMoves { get; private set; }
@@ -314,6 +444,17 @@ public sealed class FileToolsTests
         public MemoryStorage Add(string relative, string text)
         {
             Files[Root + "/" + relative] = Encoding.UTF8.GetBytes(text);
+            return this;
+        }
+
+        // Freezes test files the way a worker does: a write may not name one, and a move or a delete may not carry one away.
+        public MemoryStorage Freeze(params string[] relatives)
+        {
+            PlanFrozenTestFile[] frozen = [.. relatives.Select(relative => new PlanFrozenTestFile(relative, ""))];
+            ChangeRefusal = path =>
+                FrozenTestFiles.Contains(frozen, WorkerWorkspacePath.RelativeToProject(path, Root), false) ? FrozenTestFiles.RefusalMessage : null;
+            RemovalRefusal = path =>
+                FrozenTestFiles.Covers(frozen, WorkerWorkspacePath.RelativeToProject(path, Root), false) ? FrozenTestFiles.RefusalMessage : null;
             return this;
         }
 
@@ -334,7 +475,7 @@ public sealed class FileToolsTests
 
         public string Show(string? given, string resolved) => string.IsNullOrWhiteSpace(given) ? "." : given;
 
-        public string? RefuseChange(string path) => Refusal;
+        public string? RefuseChange(string path) => ChangeRefusal is { } refusal ? refusal(path) : Refusal;
 
         public string? RefuseRemoval(string path) => RemovalRefusal(path);
 

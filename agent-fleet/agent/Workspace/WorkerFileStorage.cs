@@ -18,6 +18,9 @@ internal sealed class WorkerFileStorage(WorkerFileStorageSetup setup) : IFileToo
     public string Place => $" in worker workspace {setup.Machine}";
 
     /// <inheritdoc />
+    public bool NamesIgnoreCase => setup.Connection.NamesIgnoreCase;
+
+    /// <inheritdoc />
     public string Resolve(string? path) => Files.ResolveRemotePath(path);
 
     /// <inheritdoc />
@@ -73,14 +76,64 @@ internal sealed class WorkerFileStorage(WorkerFileStorageSetup setup) : IFileToo
         try
         {
             Files.CreateDirectoryTree(Parent(to));
-            // An SFTP rename does not replace a file, so the one in the way (a file, never a folder) is removed first.
-            if (replaceFile) setup.Connection.Sftp!.DeleteFile(to);
-            setup.Connection.Sftp!.RenameFile(from, to);
+            // A plain SFTP rename does not replace a file, so the one in the way (a file, never a folder) is replaced without ever
+            // being deleted before the new one is in place.
+            if (replaceFile) Replace(from, to, new SftpRenames(setup.Connection.Sftp!));
+            else setup.Connection.Sftp!.RenameFile(from, to);
         }
         catch (SftpException exception)
         {
             throw new IOException(exception.Message, exception);
         }
+    }
+
+    /// <summary>
+    /// Replaces the file at <paramref name="to"/> with the one at <paramref name="from"/> so that a failure never loses the old
+    /// file: in one step where the server offers the POSIX rename, otherwise by moving the old file aside, moving the new one in,
+    /// and putting the old one back if that fails. A failure throws.
+    /// </summary>
+    internal static void Replace(string from, string to, IWorkerRenames remote)
+    {
+        try
+        {
+            remote.PosixRename(from, to);
+            return;
+        }
+        catch (NotSupportedException)
+        {
+            // The server lacks the POSIX rename; a plain SFTP rename does not replace a file, so the old one steps aside first.
+        }
+
+        string aside = $"{to}.replaced-{Guid.NewGuid():N}";
+        remote.Rename(to, aside);
+        try
+        {
+            remote.Rename(from, to);
+        }
+        catch
+        {
+            remote.Rename(aside, to);
+            throw;
+        }
+
+        try
+        {
+            remote.Delete(aside);
+        }
+        catch (Exception exception) when (exception is SftpException or IOException)
+        {
+            // The move is done; the old copy left beside it is harmless and not worth reporting the move as failed.
+        }
+    }
+
+    // The worker's SFTP connection as the replace sees it.
+    private sealed class SftpRenames(Renci.SshNet.SftpClient sftp) : IWorkerRenames
+    {
+        public void PosixRename(string from, string to) => sftp.RenameFile(from, to, isPosix: true);
+
+        public void Rename(string from, string to) => sftp.RenameFile(from, to);
+
+        public void Delete(string path) => sftp.DeleteFile(path);
     }
 
     /// <inheritdoc />
@@ -141,6 +194,19 @@ internal sealed class WorkerFileStorage(WorkerFileStorageSetup setup) : IFileToo
     {
         public void Dispose() => release();
     }
+}
+
+/// <summary>The renames and the delete a worker's file replace is made of.</summary>
+internal interface IWorkerRenames
+{
+    /// <summary>Renames a file over an existing one in one step; throws <see cref="NotSupportedException"/> when the server cannot.</summary>
+    void PosixRename(string from, string to);
+
+    /// <summary>Renames a file to a path where nothing is.</summary>
+    void Rename(string from, string to);
+
+    /// <summary>Deletes a file.</summary>
+    void Delete(string path);
 }
 
 /// <summary>

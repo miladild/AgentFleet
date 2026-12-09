@@ -15,6 +15,9 @@ internal sealed class WorkerConnection(string machine, FleetWorkerWorkspaceConfi
     // How long removing a step command's temp folder may take.
     private static readonly TimeSpan TempFolderRemoveLimit = TimeSpan.FromSeconds(30);
 
+    /// <summary>Whether the worker's file system ignores the case of names: a Windows worker does, a Linux one does not.</summary>
+    public bool NamesIgnoreCase => WorkerPathRules.IsWindowsPlatform(config.Platform);
+
     /// <summary>The SFTP client; null until connected.</summary>
     public SftpClient? Sftp { get; private set; }
 

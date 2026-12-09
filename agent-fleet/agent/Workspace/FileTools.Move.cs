@@ -5,12 +5,15 @@ internal sealed partial class FileTools
 {
     /// <summary>
     /// Moves or renames a file or folder. A file moved onto an existing folder lands inside it. An existing file is replaced only
-    /// when overwrite is true; an existing folder is never replaced, and a folder never replaces anything. A path that names or
-    /// holds a frozen test file is refused, and so is the project folder itself.
+    /// when overwrite is true; an existing folder is never replaced, and a folder never replaces anything. A source that names or
+    /// holds a frozen test file is refused, so is a destination that would replace or create one, and so is the project folder
+    /// itself. A destination folder that merely holds a frozen file (the project folder among them) may receive a file.
     /// </summary>
     public string MoveFile(string source, string destination, bool? overwrite)
     {
-        if ((storage.RefuseRemoval(source) ?? storage.RefuseRemoval(destination)) is { } refusal) return refusal;
+        // What the move takes away gets the covering check; the destination as given is checked exactly here, and again below once
+        // the path the move writes is known.
+        if ((storage.RefuseRemoval(source) ?? storage.RefuseChange(destination)) is { } refusal) return refusal;
         if (string.IsNullOrWhiteSpace(source))
         {
             return "Error: source must name the file or folder to move.";
@@ -37,7 +40,8 @@ internal sealed partial class FileTools
         if (isFile && storage.DirectoryExists(to))
         {
             string name = Path.GetFileName(from);
-            givenTo = string.IsNullOrWhiteSpace(destination) ? name : destination.TrimEnd('/', '\\') + "/" + name;
+            string folder = string.IsNullOrWhiteSpace(destination) ? "" : destination.TrimEnd('/', '\\');
+            givenTo = folder is "" or "." ? name : folder + "/" + name;
             to = storage.Resolve(givenTo);
         }
 
@@ -48,21 +52,27 @@ internal sealed partial class FileTools
         }
 
         // A rename that changes only the case of a name finds itself at the destination on a machine whose names ignore case. It is
-        // moved without replacing anything, so the file can never be deleted as if it were the one in the way.
-        bool caseOnly = string.Equals(from, to, StringComparison.OrdinalIgnoreCase);
+        // moved without replacing anything, so the file can never be deleted as if it were the one in the way. Where names keep
+        // their case, the other-case name is a different file or folder and gets the usual checks.
+        bool caseOnly = storage.NamesIgnoreCase && string.Equals(from, to, StringComparison.OrdinalIgnoreCase);
         bool targetIsFile = !caseOnly && storage.FileExists(to);
-        if (!caseOnly && (targetIsFile || storage.DirectoryExists(to)))
+        bool targetExists = !caseOnly && (targetIsFile || storage.DirectoryExists(to));
+        if (targetExists && (!targetIsFile || !isFile))
         {
-            if (!targetIsFile || !isFile)
-            {
-                return $"Error: {shownTo} already exists{storage.Place}, and move_file replaces only a file with a file. " +
-                       "Move or delete what is there first.";
-            }
+            return $"Error: {shownTo} already exists{storage.Place}, and move_file replaces only a file with a file. " +
+                   "Move or delete what is there first.";
+        }
 
-            if (overwrite != true)
-            {
-                return $"Error: {shownTo} already exists{storage.Place}. Pass overwrite true to replace it (files only).";
-            }
+        // The destination is checked at the exact path the move writes: a file may not replace or become a frozen file, and a
+        // folder (which lands at a new path) may not bring one into being. The folder it lands in is not itself taken away.
+        if ((isFile ? storage.RefuseChange(givenTo) : storage.RefuseRemoval(givenTo)) is { } destinationRefusal)
+        {
+            return destinationRefusal;
+        }
+
+        if (targetExists && overwrite != true)
+        {
+            return $"Error: {shownTo} already exists{storage.Place}. Pass overwrite true to replace it (files only).";
         }
 
         try
