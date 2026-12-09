@@ -1,112 +1,129 @@
 # Agent Fleet
 
-Agent Fleet is a coding assistant that you host yourself. It spreads work across the PCs on your home or small-office
-network and answers with local models run by [Ollama](https://ollama.com). Nothing is sent to a cloud model.
+A coding assistant that you host yourself. It shares the work between the PCs on your network and checks each change with a command, such as your tests.
 
-![.NET 10](https://img.shields.io/badge/.NET-10-512BD4) ![License: MIT](https://img.shields.io/badge/license-MIT-green)
+[![Latest release](https://img.shields.io/github/v/release/miladild/AgentFleet)](https://github.com/miladild/AgentFleet/releases) ![.NET 10](https://img.shields.io/badge/.NET-10-512BD4) ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
-![The live plan view: a finished eight-step plan with every step passed, the machines panel, the plan goal and the event journal](docs/images/plan-finished.png)
+![The live plan view: eight plan steps in a row, each marked as passed, the machines on the right, and the event journal at the bottom ending with "plan done"](docs/images/plan-finished.png)
 
-*A finished plan in the live view: all eight steps passed their checks, and the journal at the bottom ends with "plan done".*
+*A finished plan: all eight steps passed their checks on a worker PC. The journal at the bottom ends with "plan done".*
 
 > **At a glance**
-> - **What this page is for:** a short overview of Fleet and where to read more.
-> - **Who needs it:** anyone who is deciding whether to try Fleet.
-> - **Time:** 3 minutes to read. About 15 minutes to install on one machine, most of it downloading a model.
-> - **You need first:** nothing to read this page. To install, see [Requirements](#requirements).
-
-## Who it is for
-
-- People who want their code and models to stay on their own hardware, with no cloud account and no per-token bill.
-- People with one strong PC and, optionally, older PCs or laptops that can share the work.
-- People who accept that small local models make mistakes, and want a tool that checks and repairs their work.
+> - **What it is:** a web UI and a VS Code extension that answer with local models run by [Ollama](https://ollama.com). Nothing is sent to a cloud model.
+> - **Time to try:** about 30 minutes on one PC, most of it the model download.
+> - **You need:** Windows, Linux or macOS, [Node.js 20 or newer](https://nodejs.org), Ollama, and about 10 GB of free disk space. A graphics card with 8 GB of memory or more is best.
 
 New to a word on this page? See the [glossary](docs/glossary.md).
 
+## Why you might want this
+
+- **Your code stays on your hardware.** There is no cloud account and no bill per token.
+- **The PCs you already have do the work.** The strongest PC plans and answers hard questions. Older PCs and laptops take the smaller work.
+- **You can leave a change running and come back to checked work.** Each step must pass its [check](docs/glossary.md#check) before it counts. A step that cannot pass is set aside with its reason, so you know what to look at.
+
+## See it work
+
+![The Setup tab: this computer's memory and graphics card, three suggested models with Download and use buttons, and a ready mark for each machine](docs/images/setup-checklist.png)
+
+*Setup in the browser: Fleet suggests a model that fits your graphics card and downloads it with one button.*
+
+![The live plan view during a run: eight of ten steps done, one worker busy, and the journal showing the model's latest edits and test runs](docs/images/plan-running.png)
+
+*A plan while it runs: a worker does step 9, and the journal shows each edit and each check as it happens.*
+
+![A plan with a parked step: a red banner names the step and the reason, with the buttons retry step and skip step and go on](docs/images/plan-parked.png)
+
+*A step that keeps failing its check is parked. The banner says why, and you choose to retry it or skip it.*
+
 ## Start in 5 steps
 
-1. Install [Node.js 20+](https://nodejs.org) and [Ollama](https://ollama.com/download) on the hub, the machine that runs Fleet.
-2. Get Fleet: download a build from the [Releases page](https://github.com/miladild/AgentFleet/releases), or clone the repository to run from source.
-3. Start it: on Windows run **Start Agent Fleet.cmd** (download) or `scripts\Setup-Hub.ps1` (source). On Linux run `bash scripts/start-fleet.sh` (download) or `bash scripts/setup-hub.sh` (source). From source, then run `npm run dev` in `agent-fleet`.
-4. Open <http://localhost:3000>. Use the **Setup** tab to pick a model for your hardware and download it.
-5. Ask a question in the chat.
+These steps use a download. They take about 30 minutes, most of it the model download.
 
-You should see: an answer from your local model.
+1. On the PC that will run Fleet (the [hub](docs/glossary.md#hub)), install [Node.js 20 or newer](https://nodejs.org) and [Ollama](https://ollama.com/download).
+2. From the [Releases page](https://github.com/miladild/AgentFleet/releases), download `AgentFleet-<version>-win-x64.zip` (Windows) or `AgentFleet-<version>-linux-x64.tar.gz` (Linux). Unpack it to a folder that you keep. Do not use a temporary folder.
+3. Start Fleet from that folder:
+   - Windows: double-click **Start Agent Fleet.cmd**.
+   - Linux: run `bash scripts/start-fleet.sh` and keep the terminal open.
 
-Details, including macOS, the VS Code extension and starting Fleet at logon: [Getting started](docs/getting-started.md).
-To add more machines, see [Adding machines](docs/adding-machines.md).
+   You should see: the web UI opens in your browser at <http://localhost:3000>.
+4. Open **Config > Setup**. Next to the model marked **recommended**, press **Download and use** (or **Download**).
 
-## What Fleet does
+   You should see: a progress bar, then the words **in use** next to that model.
+5. Type a question in the chat box and send it.
 
-- **Chat that picks the machine.** A small router model sends each request to the machine that fits it.
-- **Plan mode.** The strongest model reads your code and proposes small steps, each with a check. You approve the plan before anything changes.
-- **Checked and repaired steps.** Each step runs on a worker, and Fleet runs its check. A failing step is repaired or parked for you.
-- **Real tools.** Read and edit files, run commands and git, call HTTP APIs, run code in Docker, search the web, and add your own [MCP](https://modelcontextprotocol.io) servers.
-- **Two front ends.** A web UI and a VS Code extension (`@fleet`). Both use the same backend.
-- **Setup in the browser.** A checklist suggests a model for your hardware and downloads it.
+   You should see: an answer from your local model.
 
-## How the parts fit together
+<details>
+<summary>Run from source instead (Windows, Linux or macOS)</summary>
 
-The backend is .NET 10. The web UI is Next.js. Every request goes to the backend on the hub, which sends it to a machine running Ollama.
+Running from source also needs the [.NET 10 SDK](https://dotnet.microsoft.com/download) and Python 3.13 or newer.
+On Windows, `.\scripts\Install-FleetToolchains.ps1`, run once from an administrator PowerShell, installs them.
+Run everything else as your normal user, not as administrator.
 
-```mermaid
-flowchart LR
-  VS["VS Code extension"] --> API
-  UI["Web UI"] --> API
-  subgraph Hub["Hub"]
-    API["Backend: routing, planning, tools"]
-    H["Ollama: strongest model"]
-  end
-  API --> H
-  API --> W1["Worker: mid-size model"]
-  API --> W2["Worker: small fast model"]
-  API --> W3["Worker: vision model"]
+Windows (PowerShell):
+
+```powershell
+git clone https://github.com/miladild/AgentFleet.git
+cd AgentFleet
+.\scripts\Setup-Hub.ps1
+cd agent-fleet
+npm run dev
 ```
 
-*The extension and the web UI talk to the backend on the hub. The backend sends work to the hub's own model or to a worker.*
+Linux or macOS:
 
-How a plan step is run, checked and repaired is shown in [Plan mode](docs/planning.md) and in two diagrams:
-[step repair flow](docs/diagrams/step-repair-flow.html) and [plan run overview](docs/diagrams/plan-run-overview.html).
-Download an HTML file and open it in a browser. GitHub shows only its source.
+```sh
+git clone https://github.com/miladild/AgentFleet.git
+cd AgentFleet
+bash scripts/setup-hub.sh
+cd agent-fleet
+npm run dev
+```
 
-## Security
+You should see: the backend starts on <http://localhost:8000> and the web UI on <http://localhost:3000>. Keep the terminal open.
 
-Fleet is for your local network only and has **no login**. By default it listens only on your own machine.
-**Never make it reachable from the internet.** Anything that can reach the backend can make it read your files and run commands with your account's permissions.
-Read [Security](docs/security.md) before you add a second machine.
+</details>
 
-## Documentation
+Chat works on one PC. To run an approved plan you need at least one [worker](docs/glossary.md#worker): a second PC that runs Ollama. See [Adding machines](docs/adding-machines.md).
+Every detail, including starting Fleet at logon, is in [Getting started](docs/getting-started.md).
 
-| Page | What it covers |
+## How it works
+
+![Diagram: you work in the web UI or VS Code. Both send requests to the Fleet backend on the hub. The backend uses the strongest model on the hub, reads and edits your project folder with tools, and sends work to models on worker PCs](docs/images/fleet-at-a-glance.png)
+
+*The hub runs the backend and the strongest model. Workers are optional PCs with smaller models.*
+
+1. You ask in the web UI or in VS Code (`@fleet`).
+2. The backend on the hub sends each request to the machine that fits it. A small router model makes that choice.
+3. The assistant uses real tools: files, commands, git, HTTP, code in Docker, web search and your own [MCP](https://modelcontextprotocol.io) servers.
+4. In plan mode the strongest model proposes small [steps](docs/glossary.md#step), each with a check. Nothing changes until you approve the plan.
+5. Each step runs on a worker, in a copy of your project. Fleet runs the step's check. A failing step gets more tries. A step that still fails is [parked](docs/glossary.md#park).
+
+How one step is checked and repaired: [Plan mode](docs/planning.md).
+
+## Safe by default
+
+- Fleet has **no login**. By default it listens only on the hub itself.
+- **Never make Fleet reachable from the internet.** Anything that can reach the backend can make it read your files and run commands with your account's permissions.
+- Read [Security](docs/security.md) before you add a second machine.
+
+## Learn more
+
+| I want to ... | Read |
 |---|---|
-| [Documentation index](docs/README.md) | All pages in reading order |
-| [Glossary](docs/glossary.md) | The words the docs use |
-| [Getting started](docs/getting-started.md) | Install, first run, first questions |
-| [Adding machines](docs/adding-machines.md) | Workers, models, tiers, vision, firewalls |
-| [Security](docs/security.md) | What is exposed, and how to keep it small |
-| [Tools and MCP](docs/tools-and-mcp.md) | What the assistant can do, and how to add tools |
-| [Configuration](docs/configuration.md) | Every setting in `fleet.config.json` and the environment |
-| [Plan mode](docs/planning.md) | Plan, approve, run in the background, read the result |
-| [Durable context](docs/context.md) | What Fleet remembers, and how to pin a decision |
-| [Model lab](docs/model-lab.md) | Which context size fits each machine |
-| [Troubleshooting](docs/troubleshooting.md) | Red machines, slow models and other problems |
-| [Architecture](docs/architecture.md) | How it works, for people changing the code |
-| [Scripts](scripts/README.md) | What each script does |
-| [VS Code extension](vscode-fleet/README.md) | `@fleet` and Fleet Router in the model picker |
-| [Benchmark](bench/README.md) | Measure whether a plan run can be trusted, or compare a model |
-| [Contributing](CONTRIBUTING.md) | How to change the code and send a change |
+| Install step by step, on Windows, Linux or macOS | [Getting started](docs/getting-started.md) |
+| Look up a word such as hub, worker, step or park | [Glossary](docs/glossary.md) |
+| Add a worker PC | [Adding machines](docs/adding-machines.md) |
+| Plan a change, approve it and read the result | [Plan mode](docs/planning.md) |
+| Know what is exposed and how to keep it small | [Security](docs/security.md) |
+| Use Fleet from the VS Code chat panel | [VS Code extension](vscode-fleet/README.md) |
+| Fix a red machine, a slow model or a blocked plan | [Troubleshooting](docs/troubleshooting.md) |
+| See every page, in reading order | [Documentation index](docs/README.md) |
+| Change the code | [Contributing](CONTRIBUTING.md) and [Architecture](docs/architecture.md) |
 
-## Requirements
+## Status
 
-- Hub: Windows 10 or 11, Linux or macOS, with [Node.js 20+](https://nodejs.org) and [Ollama](https://ollama.com/download).
-- To run from source, also the [.NET 10 SDK](https://dotnet.microsoft.com/download) and npm. A download does not need them.
-- A graphics card with 8 GB of memory or more is best on the hub. Without one, 16 GB of RAM runs the smaller models, more slowly.
-- Workers are optional: any other Windows or Linux machines that run Ollama.
-- The VS Code extension needs VS Code with GitHub Copilot Chat.
-
-## Status and limits
-
-Fleet is used daily on one home network. Expect rough edges. Small local models vary from run to run, and the router sometimes guesses wrong.
+Fleet is used daily on one home network. Expect rough edges. Small local models give different results from run to run, and the router sometimes picks the wrong machine.
 
 ## License
 
