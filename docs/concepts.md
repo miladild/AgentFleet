@@ -68,22 +68,22 @@ Glossary: [step](glossary.md#step). Deep: [Write plan requests that work](writin
 ### Check
 
 A check is the command a step must pass, for example `npm test`. Only a passing check marks a step done. Fleet never edits a check that failed on its merits.
-Glossary: [check](glossary.md#check). Deep: [Why the checks matter](planning.md#why-the-checks-matter).
+Glossary: [check](glossary.md#check). Deep: [Why the checks matter](plan-runs-reference.md#why-the-checks-matter).
 
 ### Round
 
 A round is one turn of work: the model works on the step, then Fleet runs the check. A failed check sends its real output back into the same conversation.
-Glossary: [round](glossary.md#round). Deep: [The repair ladder](planning.md#the-repair-ladder).
+Glossary: [round](glossary.md#round). Deep: [The repair ladder](plan-runs-reference.md#the-repair-ladder).
 
 ### Attempt
 
 An attempt is one try at a step by a model. It is made of one or more rounds. By default a step gets 3 attempts, and automatic retries come on top.
-Glossary: [attempt](glossary.md#attempt). Deep: [Time limits](planning.md#time-limits).
+Glossary: [attempt](glossary.md#attempt). Deep: [Time limits](plan-runs-reference.md#time-limits).
 
 ### Repair ladder
 
 The repair ladder is what happens when a check keeps failing. The step climbs one rung at a time and gets a few more rounds on each. Rung 1 is the step's own machine. Rung 2 is the hub's model, and only when the plan allows it and the hub mode is Aggressive. Rung 3 is a fresh conversation.
-Glossary: [repair ladder](glossary.md#repair-ladder), [rung](glossary.md#rung). Deep: [The repair ladder](planning.md#the-repair-ladder).
+Glossary: [repair ladder](glossary.md#repair-ladder), [rung](glossary.md#rung). Deep: [The repair ladder](plan-runs-reference.md#the-repair-ladder).
 
 ### Park
 
@@ -93,7 +93,7 @@ Glossary: [park](glossary.md#park). Deep: [A step is parked: what to do](plannin
 ### Frozen tests
 
 Frozen tests are the test files from an accepted tests step. The file tools refuse to change them for the rest of the plan, so code cannot pass by editing its tests. This works only in tests-first plans, which are off by default.
-Glossary: [frozen tests](glossary.md#frozen-tests). Deep: [Freezing accepted tests](planning.md#freezing-accepted-tests).
+Glossary: [frozen tests](glossary.md#frozen-tests). Deep: [Freezing accepted tests](tests-first.md#freezing-accepted-tests).
 
 ## Where files live
 

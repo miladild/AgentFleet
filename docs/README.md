@@ -29,7 +29,9 @@ The other pages are for when you need them.
 | Add a second computer and choose its tier | [adding-machines.md](adding-machines.md) |
 | Know what is protected and what network rules to follow | [security.md](security.md) |
 | Switch tools off or add MCP servers | [tools-and-mcp.md](tools-and-mcp.md) |
-| Change a setting, an environment variable or use the HTTP API | [configuration.md](configuration.md) |
+| Change a setting | [configuration.md](configuration.md) |
+| Look up an environment variable | [environment-variables.md](environment-variables.md) |
+| Use the HTTP API | [http-api.md](http-api.md) |
 | See what the fleet records, pin a decision or delete a record | [context.md](context.md) |
 | Measure the context size a machine can use at good speed | [model-lab.md](model-lab.md) |
 | Fix a red machine, a failed chat or a blocked plan | [troubleshooting.md](troubleshooting.md) |
@@ -48,6 +50,8 @@ The other pages are for when you need them.
 | [security.md](security.md) | Anyone using more than one PC |
 | [tools-and-mcp.md](tools-and-mcp.md) | Users and operators |
 | [configuration.md](configuration.md) | Operators |
+| [environment-variables.md](environment-variables.md) | Operators |
+| [http-api.md](http-api.md) | People who write scripts or tools |
 | [planning.md](planning.md) | Users who leave jobs running overnight |
 | [plan-runs-reference.md](plan-runs-reference.md) | Anyone who wants the exact rules of a plan run |
 | [tests-first.md](tests-first.md) | Anyone who turns on tests-first planning |

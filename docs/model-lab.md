@@ -205,6 +205,6 @@ An **endpoint** is an address on the backend that the web page or a script calls
 | `GET /api/lab/models?days=` | Benchmark counts by machine and model. `days` 1 to 3650; omitted means all |
 | `DELETE /api/lab/results/{importId}` | Remove one import: `200` with `{ removed }`, or `404` |
 
-The save button uses `PATCH /api/fleet-config/nodes/{name}/context`, which is outside `/api/lab`. [configuration.md](configuration.md) lists every setting and the rest of the HTTP interface.
+The save button uses `PATCH /api/fleet-config/nodes/{name}/context`, which is outside `/api/lab`. [configuration.md](configuration.md) lists every setting, and [http-api.md](http-api.md) lists the rest of the HTTP interface.
 
 Next: [Configuration](configuration.md), [Troubleshooting](troubleshooting.md)

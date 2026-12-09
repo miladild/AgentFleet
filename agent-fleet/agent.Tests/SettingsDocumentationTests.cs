@@ -8,7 +8,7 @@ namespace AgentFleet.Tests;
 public sealed class SettingsDocumentationTests
 {
     private const string RootMarker = "AgentFleet.slnx";
-    private const string ReferencePath = "docs/configuration.md";
+    private static readonly string[] ReferencePaths = ["docs/configuration.md", "docs/environment-variables.md", "docs/http-api.md"];
     private const string BackendPath = "agent-fleet/agent";
 
     // A quoted name that is a prefix of a family of settings, not a setting of its own. Each entry says why it is allowed.
@@ -29,7 +29,7 @@ public sealed class SettingsDocumentationTests
     {
         string root = FindRepositoryRoot();
         (Dictionary<string, SortedSet<string>> settings, int sourceFiles) = ReadBackendSettings(root);
-        string reference = File.ReadAllText(Path.Combine(root, ReferencePath));
+        string reference = string.Join(Environment.NewLine, ReferencePaths.Select(path => File.ReadAllText(Path.Combine(root, path))));
 
         Assert.True(settings.Count >= MinimumSettings, $"Found only {settings.Count} setting names in the backend; expected at least {MinimumSettings}.");
         Assert.True(sourceFiles >= MinimumSourceFiles, $"Found only {sourceFiles} source files in the backend; expected at least {MinimumSourceFiles}.");

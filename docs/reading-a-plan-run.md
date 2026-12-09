@@ -85,7 +85,7 @@ The panel lists every machine, what it works on and whether it is busy.
 - `turned off by setting` means the vision machine is switched off in its setting. It is not an error.
 - The line above the list, for example `1 busy`, counts busy machines.
 
-You should see: while a plan runs, one machine busy at a time. Steps run one after another. See [What plan mode does not do](planning.md#what-plan-mode-does-not-do).
+You should see: while a plan runs, one machine busy at a time. Steps run one after another. See [What plan mode does not do](plan-runs-reference.md#what-plan-mode-does-not-do).
 
 ## How to read the journal
 
@@ -113,7 +113,7 @@ Here is each line from the top. The times are an example.
 
 The tabs above the journal filter it: **all**, one tab per step, and **errors**. Press `#6` to see only step 6.
 
-Other names you will meet are in [Run log events](planning.md#run-log-events). Lines such as `rung changed`, `round rolled back`, `step retried` and `step parked` tell you the repair story of a step.
+Other names you will meet are in [Run log events](plan-runs-reference.md#run-log-events). Lines such as `rung changed`, `round rolled back`, `step retried` and `step parked` tell you the repair story of a step.
 
 ## How to read the report
 
@@ -124,7 +124,7 @@ The journal is the live view. The report is the saved summary. Open the plan in 
 3. A summary, such as `8 of 10 steps done, 1 parked or stopped`.
 4. **Where it stopped** and **What to do next**, only when the plan is blocked.
 5. **Files changed (git status)**.
-6. **Checks changed by Fleet**, only when Fleet replaced a broken check. See [A broken check is not a failing check](planning.md#a-broken-check-is-not-a-failing-check).
+6. **Checks changed by Fleet**, only when Fleet replaced a broken check. See [A broken check is not a failing check](plan-runs-reference.md#a-broken-check-is-not-a-failing-check).
 7. **Environment repairs**, only when Fleet installed a dependency the project declares.
 8. **Steps**: one line per step. `[x]` is done, `[p]` is parked, `[!]` is failed, `[~]` is running. Each line has the tier, the attempts and the time.
 9. **Timeline**: every event, in your local time.

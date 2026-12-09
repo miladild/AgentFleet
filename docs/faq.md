@@ -72,7 +72,7 @@ No. The plan runs in the backend. You can close the browser and VS Code. See [Ap
 
 ### 16. What does a step's check do, and can the model skip it?
 
-The check is a command that must pass. Fleet never edits, weakens or skips a check that failed on its merits. See [What Fleet never does](planning.md#what-fleet-never-does).
+The check is a command that must pass. Fleet never edits, weakens or skips a check that failed on its merits. See [What Fleet never does](plan-runs-reference.md#what-fleet-never-does).
 
 ### 17. Where can I read what a plan did?
 

@@ -19,6 +19,7 @@ Explained in [Adding machines: Hub mode](adding-machines.md#hub-mode).
 One try at a step by a model. An attempt is made of one or more rounds.
 The rounds of an attempt normally share one conversation. The fleet can open a new conversation inside the same attempt, for example after a round ends early because the model keeps rerunning the same failing tests.
 Example: a step with the default limit gets 3 attempts before it stops. Automatic retries come on top.
+The time limit `attemptMinutes` does not cover a whole attempt. It covers the model's work in one round, and the timer starts again for each round.
 Explained in [Plan mode: time limits](plan-runs-reference.md#time-limits).
 
 ## Check
@@ -132,7 +133,7 @@ Explained in [Adding machines](adding-machines.md) and [Architecture](architectu
 ## Run limits
 
 The time and count limits for a plan run, edited in the **Run limits** tab of the Config panel: working time, rounds per rung, attempts per step and more.
-Example: `attemptMinutes` is 30 by default.
+Example: `attemptMinutes` is 30 by default. It is the longest the model may work in one round.
 Explained in [Plan mode: time limits](plan-runs-reference.md#time-limits) and [Configuration: limits](configuration.md#limits).
 
 ## Rung

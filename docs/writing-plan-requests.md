@@ -21,7 +21,7 @@ Also helpful:
 
 - Name the files or folders you expect to change.
 - Say which behaviour needs a test.
-- Put the project under Git first. Several protections work only in a Git project. See [Files the runner protects](planning.md#files-the-runner-protects).
+- Put the project under Git first. Several protections work only in a Git project. See [Files the runner protects](plan-runs-reference.md#files-the-runner-protects).
 
 ## Four weak requests and strong versions
 
@@ -81,17 +81,17 @@ A good check:
 2. **Finishes by itself.** A command that starts a server or a watcher is refused when the plan is saved. This covers `npm run dev`, `npm start`, `vite`, `nodemon` and anything with `--watch`.
 3. **Is one command line.** Fleet cannot run a sentence. A check that is a sentence is sent back to the planning model.
 4. **Runs only what is relevant.** A check for a new test should run that test file.
-5. **Works on the worker.** The worker needs the same runtimes as the hub. See [Where a step runs and what it sees](planning.md#where-a-step-runs-and-what-it-sees).
+5. **Works on the worker.** The worker needs the same runtimes as the hub. See [Where a step runs and what it sees](plan-runs-reference.md#where-a-step-runs-and-what-it-sees).
 6. **Names files that exist or that a step creates.** A check that needs a file only a later step creates is sent back.
 
-The last step is the final check. It must be a whole-project build, typecheck or test suite. Fleet also runs it after each step's own check to catch a step that broke something else. See [Why the checks matter](planning.md#why-the-checks-matter).
+The last step is the final check. It must be a whole-project build, typecheck or test suite. Fleet also runs it after each step's own check to catch a step that broke something else. See [Why the checks matter](plan-runs-reference.md#why-the-checks-matter).
 
 ## How big a step should be
 
 - One step changes one thing that one check can verify.
 - A step that names many files is probably too big. Split it.
 - A step that names a file it creates must create it. The file must exist when the step ends, even if the check passes.
-- Small local models do better with small steps. A step can need a repair round or two. See [What to expect from small local models](planning.md#what-to-expect-from-small-local-models).
+- Small local models do better with small steps. A step can need a repair round or two. See [What to expect from small local models](plan-runs-reference.md#what-to-expect-from-small-local-models).
 - If a plan has more than about eight steps, ask for a plan first, read it, and split it in two.
 - A light-tier step that names more than 2 files is raised to the standard tier when the plan is saved.
 
@@ -102,7 +102,7 @@ How to split work:
 
 ## Tests-first tips
 
-Tests-first plans write the tests before the code. Fleet then freezes the tests so the code cannot change them to pass. This is off by default. To turn it on, set `FLEET_PLAN_TEST_FIRST=on` for the backend and restart it. See [Tests-first plans](planning.md#tests-first-plans).
+Tests-first plans write the tests before the code. Fleet then freezes the tests so the code cannot change them to pass. This is off by default. To turn it on, set `FLEET_PLAN_TEST_FIRST=on` for the backend and restart it. See [Tests-first plans](tests-first.md#tests-first-plans).
 
 Tips:
 
@@ -110,9 +110,9 @@ Tips:
 2. **Name edge cases and examples.** Example: "an empty list returns 0".
 3. **Ask for a skeleton first when the code does not exist.** A skeleton step creates names and signatures that throw "not implemented". The tests step after it then fails for the right reason.
 4. **Keep the tests step to tests only.** Its check should run only those tests. A check that runs the whole suite can be satisfied by an unrelated failure.
-5. **Read the tests before you approve.** Frozen tests are final. If one is wrong, the step is parked as `test-suspect`, and you correct the test yourself. See [Disputing a frozen test](planning.md#disputing-a-frozen-test).
+5. **Read the tests before you approve.** Frozen tests are final. If one is wrong, the step is parked as `test-suspect`, and you correct the test yourself. See [Disputing a frozen test](tests-first.md#disputing-a-frozen-test).
 
-A plan can also come from a file that you write. See [A plan file](planning.md#a-plan-file).
+A plan can also come from a file that you write. See [A plan file](plan-files.md#a-plan-file).
 
 ## Details
 
@@ -128,6 +128,6 @@ The fleet reviews each plan and sends it back to the planning model when it find
 
 ### When the steps are checked for the change
 
-A step that names files to change must change at least one of them. If it names test files, at least one test file must change. If it does not, the step fails the round, even when its check passes. See [A passing check is not always accepted](planning.md#a-passing-check-is-not-always-accepted).
+A step that names files to change must change at least one of them. If it names test files, at least one test file must change. If it does not, the step fails the round, even when its check passes. See [A passing check is not always accepted](plan-runs-reference.md#a-passing-check-is-not-always-accepted).
 
 Next: [Plan mode](planning.md) to approve and run a plan, or [Reading a plan run](reading-a-plan-run.md) to read the result.

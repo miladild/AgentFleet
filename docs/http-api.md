@@ -1,0 +1,133 @@
+# HTTP interface
+
+> **At a glance**
+> - **What this page is for:** listing the web addresses (paths) that the backend answers on port 8000.
+> - **Who needs it:** a person who writes a script or a tool that talks to the [hub](glossary.md). The web UI and the VS Code extension use the same paths.
+> - **Time:** 2 minutes per lookup. It is a reference.
+> - **You need first:** a running backend. There is no authentication, so read [security.md](security.md) first.
+
+**Contents**
+
+- [Health and status](#health-and-status)
+- [Configuration](#configuration)
+- [Plans](#plans)
+- [Chat approvals](#chat-approvals)
+- [Chats and the durable record](#chats-and-the-durable-record)
+- [Lab: fit measurement and benchmarks](#lab-fit-measurement-and-benchmarks)
+- [Setup](#setup)
+- [Tools](#tools)
+
+The backend answers these on port 8000. The web UI and the VS Code extension use them.
+
+There is no authentication. See [security.md](security.md).
+
+## Health and status
+
+| Path | What |
+|---|---|
+| `GET /health` | Overall status and each node. 503 if the fallback node is down. |
+| `GET /api/fleet-status` | Nodes with recent activity. |
+| `GET /api/logs/tail?lines=` | End of today's log. |
+
+## Configuration
+
+| Path | What |
+|---|---|
+| `GET`, `PUT /api/fleet-config` | Read or change the configuration. The read also answers `limits` (as saved, `null` when not set), `limitsInEffect` (each limit's `value` and `source`) and `limitRanges` (each limit's `min`, `max`, `default`, `unit`, `environmentKey` and `fallback`). A save may send `limits`, which replaces the whole block. See [`limits`](configuration.md#limits). |
+| `GET /api/fleet-config/models?url=` | Models installed at an Ollama address. |
+| `PATCH /api/fleet-config/nodes/{name}/context` | Change only one node's `contextLength` with `{ "contextLength": 24576, "ifVersion": "..." }`. A stale version returns `409`. A successful save creates the normal timestamped config backup. |
+| `GET`, `POST /api/fleet-mode`, `/api/plan-mode` | The two switches. |
+
+## Plans
+
+| Path | What |
+|---|---|
+| `GET /api/plans`, `/api/plans/{id}`, `/api/plans/{id}/markdown`, `/api/plans/{id}/report` | Plans, a readable copy, and the run report. |
+| `POST /api/plans/{id}/approve`, `/reject`, `/stop` | Act on a plan. Approve takes the options in the table below. |
+| `POST /api/plans/{id}/retry?step=`, `/skip?step=` | Try one parked or stopped step again with a fresh repair ladder, or count it as done without its check. The rest of the plan is left alone. |
+| `POST /api/plans` | Save a plan written elsewhere (the VS Code extension's tool uses it). See the notes below the table. |
+
+Options of `POST /api/plans/{id}/approve`:
+
+| Option | Values | Default | Meaning |
+|---|---|---|---|
+| `recoveryScope` | `allow-hub-rescue`, `worker-only` | `allow-hub-rescue` | Whether the hub may rescue a step. |
+| `healChecks` | `auto`, `ask` | `auto` | Whether the fleet repairs a broken check by itself. |
+| `autoRetries` | 0 to 5 | 2 | How many times the fleet retries a parked step before it waits for you. |
+| `review` | `auto`, `off` | `off` | Whether a second-opinion reviewer reads each step's changed files. |
+
+Notes on `POST /api/plans`:
+
+- Send `title`, `goal`, `workingDirectory` and `steps`, as in `propose_plan`.
+- Each step may also include `retries` (0 to 5), `rescue` (`worker-only` or `allow-hub-rescue`) and `review` (`off` or `auto`). They override the plan's settings for that step only. Unknown values are ignored.
+- `dryRun` only reviews the plan. `approve` starts it.
+- A plan that would fail is refused with its `problems`.
+
+## Chat approvals
+
+| Path | What |
+|---|---|
+| `GET /api/approvals` | Chat tool calls waiting for an answer. See [`chatApprovals`](configuration.md#chatapprovals). Each has its id, chat, tool, arguments, the times and `secondsLeft`. |
+| `POST /api/approvals/{id}/approve`, `/reject` | Answer one waiting call. `200` with `{"decided": true}`, or `404` when the call is unknown, already answered or timed out. |
+
+## Chats and the durable record
+
+| Path | What |
+|---|---|
+| `GET`, `PUT`, `DELETE /api/sessions[/{id}]` | Saved conversations (the visible chats of the durable record). |
+| `GET /api/contexts`, `/api/contexts/{id}` and its `/events`, `/deliveries`, `/artifacts` and `/export`; `POST .../decisions`, `.../compact` | The durable record. See [context.md](context.md). |
+| `GET /api/contexts/storage?olderThanDays=`, `POST /api/contexts/cleanup` | The record's size and a preview of a cleanup. Delete chats not used for a number of days. |
+| `POST /api/contexts/{id}/feedback` `{rating, messageId, excerpt}`, `GET /api/feedback` | A thumbs up or down on an answer, kept with the machine that answered. Counts per machine. |
+| `POST /` | The chat itself, over the [AG-UI](https://github.com/ag-ui-protocol/ag-ui) protocol. |
+
+## Lab: fit measurement and benchmarks
+
+| Path | What |
+|---|---|
+| `POST /api/lab/fit` | Start a context-fit measurement with `{ "node": "name", "force": false, "confirmHub": false }`. Returns `202` with the job id, or `409` with a refusal reason. |
+| `GET /api/lab/fit`, `GET /api/lab/fit/latest?node=name`, `POST /api/lab/fit/{id}/cancel` | List recent measurement jobs, get a node's latest result, or cancel a job. |
+| `GET /api/lab/weekly` | The weekly fit measurement. See [`weeklyProbe`](configuration.md#weeklyprobe). Read only. |
+| `GET /api/lab/scorecards?days=7` | Count recent plan-step outcomes by machine and model. `days` defaults to 7 and must be 1 to 90. |
+| `POST /api/lab/results/import` | Keep a finished benchmark batch. See the notes below the table. |
+| `GET /api/lab/models?days=` | Benchmark counts by machine and model. See the notes below the table. |
+| `DELETE /api/lab/results/{importId}` | Remove one import. `200` with `{ removed }`, or `404` when there is no such import. |
+
+Notes on `POST /api/lab/results/import`:
+
+- The body is `{ "resultsJsonl": "...", "run": the run.json content (optional), "models": { "node": "model" } (optional, used when run.json names no machines), "label": up to 80 characters (optional) }`.
+- It answers `{ imported, duplicates, skipped, models }`.
+- A plan already stored counts as a duplicate, so the same file twice adds nothing.
+- `413` for text over 2 MB or a body over 8 MB.
+- `400` for an empty results file, a label over 80 characters, or a body that is not an import.
+- See [importing results](../bench/README.md#importing-results).
+
+Notes on `GET /api/lab/models`:
+
+- It returns runs, done and correct, false accepts, parked, timed out, errors, distinct tasks, too few to judge, and the last run. It also lists the imports they came from.
+- `days` (1 to 3650) counts only runs that started in that window. For an import with no recorded batch start, the import time is used. Omitted means all.
+- It returns counts only. There is no ranking, no fraction and no speed.
+
+## Setup
+
+| Path | What |
+|---|---|
+| `GET /api/setup` | The Setup tab's checklist: this computer's hardware, suggested models and every check with its fix. |
+| `GET /api/setup/hub` | This computer's name and private addresses (for the worker setup commands). |
+| `POST /api/setup/pull` `{url, model}`, `GET /api/setup/pulls`, `POST /api/setup/pulls/{id}/cancel` | Download a model onto a machine in the background, and follow or cancel it. |
+| `GET /api/setup/ollama-versions` | Each distinct Ollama address: its machines, whether it answers, its version, whether it may be updated now and if not why, and the manual steps. Contacts only the fleet's own machines. |
+| `POST /api/setup/ollama-versions/check` | The one call that contacts GitHub. It looks up the newest stable Ollama release and keeps it in memory. |
+| `POST /api/setup/ollama-update` `{url}` or `{all: true}`, `GET /api/setup/ollama-updates` | Update one machine, or every machine that may be updated, one at a time in the background. Then follow the jobs. Answers `202`, or `409` when nothing was checked, a plan is running or approved, an update is already running, or the machine may not be updated. |
+| `POST /api/setup/start-ollama` | Start the Ollama app on this computer (not when the backend runs as a Windows service). |
+| `GET`, `PUT /api/setup/sandbox` | The sandbox settings. A PUT applies them at once. |
+| `POST /api/setup/sandbox/key`, `/test`, `/install-key`, `/prepare` | Make the fleet's SSH key. Test a sandbox setting. Add the key to a machine with its password (used once, never stored). Download the container images. |
+
+## Tools
+
+| Path | What |
+|---|---|
+| `POST /api/tools/run` `{name, arguments}` | Run one tool as the model would (the Try links). Plan and context tools are refused. |
+| `POST /api/tools/custom/test` `{name, tool, arguments}` | Run a command tool that is not saved yet. |
+| `GET /api/tools/prerequisites` | Whether `npx`, `uvx`, `docker` and `git` are on the backend's PATH. |
+| `GET`, `POST /api/tools/import` | MCP servers found in other apps' settings (secrets masked), and adding chosen ones. |
+
+Next: [Configuration](configuration.md) for the settings behind these paths, or [Tools and MCP servers](tools-and-mcp.md).
