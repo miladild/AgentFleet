@@ -120,8 +120,16 @@ internal static partial class PlanFailure
     private static string[] FailingItemsIn(string output, bool namesOnly = false)
     {
         var items = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        var jestBlocks = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        var jestMarks = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (string line in output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
         {
+            if (JestBlockName(line) is { } block && NormalizeLine(block) is { Length: > 0 } blockName) jestBlocks.Add(blockName);
+            if (JestFailedMark().Match(line) is { Success: true } mark && NormalizeLine(mark.Groups["name"].Value) is { Length: > 0 } markName)
+            {
+                jestMarks.Add(markName);
+            }
+
             if (CompilerErrorCode().Match(line) is { Success: true } code)
             {
                 items.Add(code.Groups["code"].Value.ToUpperInvariant());
@@ -137,6 +145,9 @@ internal static partial class PlanFailure
             }
         }
 
+        // jest names a failing test twice, as "✕ name" (verbose runs) and as the "● suite › name" block; the block names the whole path,
+        // so the short name is only used when no block was printed. The names of a failing test then do not depend on the reporter.
+        items.UnionWith(jestBlocks.Count > 0 ? jestBlocks : jestMarks);
         return [.. items];
     }
 
@@ -253,6 +264,19 @@ internal static partial class PlanFailure
     [GeneratedRegex(@"^\s*●\s+(?<name>\S.*?)\s*$")]
     private static partial Regex JestFailedBlock();
 
+    // jest's verbose reporter (and vitest's list reporter) mark a failing test "✕ name (3 ms)".
+    [GeneratedRegex(@"^\s*✕\s+(?<name>\S.*?)\s*(?:\(\s*\d+(?:\.\d+)?\s*(?:ms|s)\s*\))?\s*$")]
+    private static partial Regex JestFailedMark();
+
+    /// <summary>The test a jest "● suite › name" block header names, or null for any other line, and for the headers that name no test.</summary>
+    private static string? JestBlockName(string line)
+    {
+        if (JestFailedBlock().Match(line) is not { Success: true } block) return null;
+        string name = block.Groups["name"].Value.Trim();
+        // "Test suite failed to run" is a load failure and "Console" a log block; a trailing colon is a warning ("Validation Warning:").
+        return name is "Test suite failed to run" or "Console" || name.EndsWith(':') ? null : name;
+    }
+
     private static bool NamesATestThatRan(string line)
     {
         if (TestOutputText.SpecFailingHeader().IsMatch(line) || CompilerErrorCode().IsMatch(line)) return false;
@@ -271,7 +295,8 @@ internal static partial class PlanFailure
     }
 
     private static bool NamesATest(string line) =>
-        (FailedTestLine().IsMatch(line) || XunitFailedLine().IsMatch(line)) && !CompilerErrorCode().IsMatch(line);
+        (FailedTestLine().IsMatch(line) || XunitFailedLine().IsMatch(line) || JestFailedMark().IsMatch(line) || JestBlockName(line) is not null) &&
+        !CompilerErrorCode().IsMatch(line);
 
     // A test file that did not load is printed as the one failure, and node counts it as the one test that ran: no test ran at all.
     // A failing line that names a test, or a count of tests that differs from the file lines, means the file did load.
