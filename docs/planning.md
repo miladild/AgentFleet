@@ -570,6 +570,17 @@ For each new behaviour, the plan uses:
    behaviour exists.
 3. An ordinary implementation step whose check runs those tests.
 
+A skeleton step is known by its shape: its text says "skeleton" and "not implemented", and its check is a build or syntax
+check. When one is followed by a tests step and its build passes, the runner reads its code files (the files it lists and the
+files it changed, not tests, type declarations or dependency folders). If none of them holds a body that throws "not
+implemented" (`NotImplementedException`, `NotImplementedError`, `Error("not implemented")`, Rust's `todo!()` or
+`unimplemented!()`), the skeleton already does the work and the tests step after it could not fail on the missing behaviour.
+The worker then gets one more round in the same conversation to put the throws back, once per attempt and not charged to the
+repair ladder; the run log shows a `skeleton-bodies` event. If the bodies still do the work after that round, the step is
+accepted anyway with a `skeleton-bodies-accepted` event and a note in its step-done line, so this rule never climbs the ladder
+or parks the step. The tests step itself is not refused for it: when most of its tests already pass after a skeleton, the
+`test-first` event only carries a warning, because a tests step cannot change the skeleton.
+
 The last step always runs the whole project's checks and is never a tests step. These shape rules apply to plans the
 planning model proposes; plans submitted through the API or a plan file keep their supplied shape. The API can carry `kind`
 on a step, and the plan card labels tests steps with a small **tests** tag.

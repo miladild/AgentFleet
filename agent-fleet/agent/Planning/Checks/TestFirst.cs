@@ -169,6 +169,20 @@ internal static partial class TestFirst
     // A skeleton has no behaviour to test yet; its signatures must build before the tests can import them.
     private static bool IsSkeleton(PlanStepInput step) => IsSkeleton(step.Detail, step.Verify);
 
+    /// <summary>
+    /// Whether a plan step is a skeleton step by its shape: its text says "skeleton" and "not implemented", and its verify command
+    /// is a build or syntax check.
+    /// </summary>
+    internal static bool IsSkeletonStep(PlanStep step) => IsSkeleton(step.Detail, step.Verify);
+
+    // "not implemented" in any spelling (NotImplementedException, NotImplementedError, Error("not implemented")), and the Rust
+    // macros that stand for a missing body.
+    [GeneratedRegex(@"(?i)not ?implemented|\bunimplemented!\s*\(|\btodo!\s*\(")]
+    private static partial Regex NotImplementedMarker();
+
+    /// <summary>Whether a source file's text holds a body that throws or panics with "not implemented".</summary>
+    internal static bool HasNotImplementedBody(string text) => NotImplementedMarker().IsMatch(text);
+
     private static bool IsSkeleton(string detail, string? verify) =>
         detail.Contains("skeleton", StringComparison.OrdinalIgnoreCase) &&
         detail.Contains("not implemented", StringComparison.OrdinalIgnoreCase) &&
@@ -177,8 +191,9 @@ internal static partial class TestFirst
     /// <summary>
     /// True when an accepted tests step follows a skeleton step and most of its tests already pass. Against bodies that only throw
     /// "not implemented", nearly every test of the new behaviour should fail, so a mostly passing run says the skeleton step wrote
-    /// the behaviour itself. Only the plan's shape marks a skeleton; its code is never checked, so this is a warning for the run
-    /// log and does not refuse the step: a tests step may also cover behaviour that already exists.
+    /// the behaviour itself. The skeleton step itself is checked when it is accepted (see StepAcceptance.Skeleton): a skeleton
+    /// whose bodies do not throw "not implemented" gets one more round. This is only a warning for the run log and does not
+    /// refuse the tests step: it cannot change the skeleton, and a tests step may also cover behaviour that already exists.
     /// </summary>
     internal static bool SkeletonLooksImplemented(IReadOnlyList<PlanStep> steps, PlanStep testsStep, TestFirstDecision decision)
     {

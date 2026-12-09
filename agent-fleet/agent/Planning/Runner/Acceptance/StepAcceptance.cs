@@ -53,6 +53,7 @@ internal sealed partial class StepAcceptance
         }
 
         result = ApplyUnlistedRule(accepted, result);
+        result = ApplySkeletonRule(accepted, result);
 
         // A passing step whose whole-project check failed gets one round too, once per attempt (see StepAcceptance.FinalCheck).
         // It comes before the review, so a step sent back for it is not reviewed first.

@@ -161,6 +161,31 @@ public sealed class TestFirstTests
     }
 
     [Theory]
+    [InlineData("export function limit(n: number): number {\n  throw new Error(\"not implemented\");\n}")]
+    [InlineData("export function limit(n) { throw new Error('Not implemented'); }")]
+    [InlineData("public int Limit(int n) => throw new NotImplementedException();")]
+    [InlineData("def limit(n):\n    raise NotImplementedError")]
+    [InlineData("func Limit(n int) int {\n\tpanic(\"not implemented\")\n}")]
+    [InlineData("fn limit(n: u32) -> u32 {\n    todo!()\n}")]
+    [InlineData("fn limit(n: u32) -> u32 {\n    unimplemented!()\n}")]
+    public void A_body_that_throws_not_implemented_is_found(string text) => Assert.True(TestFirst.HasNotImplementedBody(text));
+
+    [Theory]
+    [InlineData("export function limit(n: number): number {\n  if (n <= 0) throw new RangeError(\"zero\");\n  return n;\n}")]
+    [InlineData("public int Limit(int n) => n > 0 ? n : throw new ArgumentOutOfRangeException(nameof(n));")]
+    [InlineData("def limit(n):\n    return max(n, 1)")]
+    [InlineData("export interface Limits { max: number; }")]
+    public void Real_code_has_no_not_implemented_body(string text) => Assert.False(TestFirst.HasNotImplementedBody(text));
+
+    [Theory]
+    [InlineData("Create a skeleton whose bodies throw \"not implemented\"", "npx tsc --noEmit", true)]
+    [InlineData("Create a skeleton whose bodies throw not implemented", "dotnet build", true)]
+    [InlineData("Create a skeleton whose bodies throw not implemented", "npm test", false)]
+    [InlineData("Add the alert store", "npx tsc --noEmit", false)]
+    public void A_skeleton_step_is_known_by_its_text_and_its_build_check(string detail, string verify, bool skeleton) =>
+        Assert.Equal(skeleton, TestFirst.IsSkeletonStep(RunStep(1, detail, verify)));
+
+    [Theory]
     [InlineData("unknown")]
     [InlineData("TESTS")]
     public void Unknown_kinds_are_refused_only_when_on(string kind)
