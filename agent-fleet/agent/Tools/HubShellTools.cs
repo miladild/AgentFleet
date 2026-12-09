@@ -40,7 +40,7 @@ internal static class HubShellTools
     /// expects. When stopWhenLine is given and it matches a line the command prints (on either stream), the command is
     /// let run on for a moment and then its whole process tree is ended, and what it printed so far is returned (see
     /// EndedEarlyText). That is separate from the run time limit. Without it the command runs to completion.
-    /// While a temp scope is open the command gets a temp folder of its own (see <see cref="StepCommandTemp"/>), removed when it ends.
+    /// While a temp scope is open the command gets a temp folder of its own (see <see cref="CommandTempFolders"/>), removed when it ends.
     /// </summary>
     public static Task<string> RunCommandAsync(
         string command,
@@ -60,12 +60,12 @@ internal static class HubShellTools
         string? tempFolder;
         try
         {
-            tempFolder = StepCommandTemp.CreateCommandFolder();
+            tempFolder = CommandTempFolders.CreateCommandFolder();
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             // Never run a plan's command with the machine's own temp folder: a test that deletes its temp folder would delete that.
-            return StepCommandTemp.FolderFailure(exception);
+            return CommandTempFolders.FolderFailure(exception);
         }
 
         try
@@ -74,7 +74,7 @@ internal static class HubShellTools
         }
         finally
         {
-            if (tempFolder is not null) StepCommandTemp.Remove(tempFolder);
+            if (tempFolder is not null) CommandTempFolders.Remove(tempFolder);
         }
     }
 
@@ -183,7 +183,7 @@ internal static class HubShellTools
 
         if (command.TempFolder is not null)
         {
-            StepCommandTemp.Apply(startInfo, command.TempFolder);
+            CommandTempFolders.Apply(startInfo, command.TempFolder);
         }
 
         return startInfo;

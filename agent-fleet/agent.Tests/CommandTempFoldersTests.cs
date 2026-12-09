@@ -19,7 +19,7 @@ public sealed class WindowsFactAttribute : FactAttribute
 
 // A test a model wrote deleted the folder of its own temp file, which was the system temp folder itself. The commands a plan run, a chat
 // tool call or a command tool starts get a temp folder of their own, on the hub and on workers, so such a delete only removes that folder.
-public sealed class StepCommandTempTests : IDisposable
+public sealed class CommandTempFoldersTests : IDisposable
 {
     private readonly ScratchFolder _folder = new("fleet-step-temp-", ScratchTeardown.TolerantOrDenied);
     private readonly HubShellOptions _options = HubShellOptions.Load(new ConfigurationBuilder().Build());
@@ -42,7 +42,7 @@ public sealed class StepCommandTempTests : IDisposable
     [Fact]
     public async Task A_hub_command_in_a_plan_run_gets_its_own_temp_folder_which_is_removed_afterwards()
     {
-        using IDisposable scope = StepCommandTemp.Open(RootPath);
+        using IDisposable scope = CommandTempFolders.Open(RootPath);
         string root = Path.GetFullPath(RootPath);
 
         string output = await RunAsync(EchoTempVariables);
@@ -57,12 +57,12 @@ public sealed class StepCommandTempTests : IDisposable
 
     // What a root holds apart from the marker that names the process that opened it.
     private static IEnumerable<string> EntriesBesideTheMarker(string root) =>
-        Directory.GetFileSystemEntries(root).Where(entry => Path.GetFileName(entry) != StepCommandTemp.OwnerMarkerName);
+        Directory.GetFileSystemEntries(root).Where(entry => Path.GetFileName(entry) != CommandTempFolders.OwnerMarkerName);
 
     [Fact]
     public async Task Each_hub_command_gets_a_fresh_folder()
     {
-        using IDisposable scope = StepCommandTemp.Open(RootPath);
+        using IDisposable scope = CommandTempFolders.Open(RootPath);
 
         string first = Variable(await RunAsync(EchoTempVariables), "TEMP");
         string second = Variable(await RunAsync(EchoTempVariables), "TEMP");
@@ -76,55 +76,55 @@ public sealed class StepCommandTempTests : IDisposable
         string output = await RunAsync(EchoTempVariables);
 
         Assert.DoesNotContain("step temp", output);
-        Assert.Null(StepCommandTemp.Root);
+        Assert.Null(CommandTempFolders.Root);
     }
 
     [Fact]
     public void Closing_the_run_scope_removes_its_root_and_leaves_no_scope()
     {
         string root;
-        using (StepCommandTemp.Open(RootPath))
+        using (CommandTempFolders.Open(RootPath))
         {
-            root = StepCommandTemp.Root!;
+            root = CommandTempFolders.Root!;
             Directory.CreateDirectory(Path.Combine(root, "left-by-a-command"));
         }
 
         Assert.False(Directory.Exists(root));
-        Assert.Null(StepCommandTemp.Root);
+        Assert.Null(CommandTempFolders.Root);
     }
 
     [Fact]
     public void A_plan_runs_root_is_under_the_system_temp_folder_and_not_the_folder_itself()
     {
-        using IDisposable scope = StepCommandTemp.ForPlanRun();
-        string root = StepCommandTemp.Root!;
+        using IDisposable scope = CommandTempFolders.ForRun();
+        string root = CommandTempFolders.Root!;
         string systemTemp = Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar);
 
         Assert.StartsWith(systemTemp + Path.DirectorySeparatorChar, root, StringComparison.OrdinalIgnoreCase);
         // Two levels below, so even deleting the parent of a command's folder stays inside the fleet's own folders.
         Assert.Equal(systemTemp, Path.GetDirectoryName(Path.GetDirectoryName(root)), ignoreCase: true);
-        Assert.Equal(systemTemp, Path.GetDirectoryName(Path.GetFullPath(StepCommandTemp.DefaultBaseFolder)), ignoreCase: true);
+        Assert.Equal(systemTemp, Path.GetDirectoryName(Path.GetFullPath(CommandTempFolders.DefaultBaseFolder)), ignoreCase: true);
     }
 
     // A test run that swept the real base folder could remove the folder of a backend running on the same machine.
     [Fact]
     public void The_tests_keep_their_roots_in_a_base_folder_of_their_own()
     {
-        using IDisposable scope = StepCommandTemp.ForPlanRun();
+        using IDisposable scope = CommandTempFolders.ForRun();
 
-        Assert.Equal(Path.GetFullPath(TestCommandTemp.BaseFolder), Path.GetDirectoryName(StepCommandTemp.Root!));
-        Assert.NotEqual(Path.GetFullPath(StepCommandTemp.DefaultBaseFolder), Path.GetFullPath(StepCommandTemp.BaseFolder), StringComparer.OrdinalIgnoreCase);
+        Assert.Equal(Path.GetFullPath(TestCommandTempFolders.BaseFolder), Path.GetDirectoryName(CommandTempFolders.Root!));
+        Assert.NotEqual(Path.GetFullPath(CommandTempFolders.DefaultBaseFolder), Path.GetFullPath(CommandTempFolders.BaseFolder), StringComparer.OrdinalIgnoreCase);
     }
 
     [Fact]
     public void A_root_names_the_process_that_opened_it()
     {
-        using IDisposable scope = StepCommandTemp.Open(RootPath);
+        using IDisposable scope = CommandTempFolders.Open(RootPath);
 
-        string[] marker = File.ReadAllLines(Path.Combine(RootPath, StepCommandTemp.OwnerMarkerName));
+        string[] marker = File.ReadAllLines(Path.Combine(RootPath, CommandTempFolders.OwnerMarkerName));
 
         Assert.Equal(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture), marker[0]);
-        Assert.True(StepCommandTemp.OwnerIsRunning(RootPath));
+        Assert.True(CommandTempFolders.OwnerIsRunning(RootPath));
     }
 
     // Another backend on the same machine has its roots open, but not in this process's list: its marker keeps them.
@@ -141,7 +141,7 @@ public sealed class StepCommandTempTests : IDisposable
 
         Directory.SetLastWriteTimeUtc(other, DateTime.UtcNow.AddDays(-2));
 
-        Assert.Equal(0, StepCommandTemp.SweepStale(TimeSpan.FromDays(1), baseFolder));
+        Assert.Equal(0, CommandTempFolders.SweepStale(TimeSpan.FromDays(1), baseFolder));
         Assert.True(Directory.Exists(other));
     }
 
@@ -160,13 +160,13 @@ public sealed class StepCommandTempTests : IDisposable
             Directory.SetLastWriteTimeUtc(root, DateTime.UtcNow.AddDays(-2));
         }
 
-        Assert.Equal(2, StepCommandTemp.SweepStale(TimeSpan.FromDays(1), baseFolder));
+        Assert.Equal(2, CommandTempFolders.SweepStale(TimeSpan.FromDays(1), baseFolder));
         Assert.False(Directory.Exists(ended));
         Assert.False(Directory.Exists(reused));
     }
 
     private static void WriteMarker(string root, int processId, DateTime started) =>
-        File.WriteAllLines(Path.Combine(root, StepCommandTemp.OwnerMarkerName),
+        File.WriteAllLines(Path.Combine(root, CommandTempFolders.OwnerMarkerName),
             [processId.ToString(System.Globalization.CultureInfo.InvariantCulture), started.ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture)]);
 
     // In a shared temp folder anyone can put a link where a root or the base folder is expected; the sweep must not delete through it.
@@ -182,7 +182,7 @@ public sealed class StepCommandTempTests : IDisposable
         string link = Path.Combine(baseFolder, "linked");
         if (!TestLinks.CreateDirectoryLink(link, target)) return;
 
-        StepCommandTemp.SweepStale(TimeSpan.Zero, baseFolder);
+        CommandTempFolders.SweepStale(TimeSpan.Zero, baseFolder);
 
         Assert.True(Directory.Exists(link));
         Assert.True(File.Exists(kept));
@@ -198,11 +198,11 @@ public sealed class StepCommandTempTests : IDisposable
         string link = _folder.Combine("linked-base");
         if (!TestLinks.CreateDirectoryLink(link, target)) return;
 
-        Assert.Equal(0, StepCommandTemp.SweepStale(TimeSpan.FromDays(1), link));
+        Assert.Equal(0, CommandTempFolders.SweepStale(TimeSpan.FromDays(1), link));
         Assert.True(Directory.Exists(old));
-        Assert.Throws<IOException>(() => StepCommandTemp.PrepareBaseFolder(link));
-        Assert.Throws<IOException>(() => StepCommandTemp.Open(link));
-        Assert.Null(StepCommandTemp.Root);
+        Assert.Throws<IOException>(() => CommandTempFolders.PrepareBaseFolder(link));
+        Assert.Throws<IOException>(() => CommandTempFolders.Open(link));
+        Assert.Null(CommandTempFolders.Root);
     }
 
     [Fact]
@@ -213,7 +213,7 @@ public sealed class StepCommandTempTests : IDisposable
         Directory.CreateDirectory(baseFolder);
         File.SetUnixFileMode(baseFolder, (UnixFileMode)0b111_111_111);
 
-        StepCommandTemp.PrepareBaseFolder(baseFolder);
+        CommandTempFolders.PrepareBaseFolder(baseFolder);
 
         Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(baseFolder));
     }
@@ -230,12 +230,12 @@ public sealed class StepCommandTempTests : IDisposable
         string fresh = Path.Combine(baseFolder, "fresh");
         Directory.CreateDirectory(fresh);
         string open = Path.Combine(baseFolder, "open");
-        using IDisposable scope = StepCommandTemp.Open(open);
+        using IDisposable scope = CommandTempFolders.Open(open);
         DateTime twoDaysAgo = DateTime.UtcNow.AddDays(-2);
         Directory.SetLastWriteTimeUtc(old, twoDaysAgo);
         Directory.SetLastWriteTimeUtc(open, twoDaysAgo);
 
-        int removed = StepCommandTemp.SweepStale(TimeSpan.FromDays(1), baseFolder);
+        int removed = CommandTempFolders.SweepStale(TimeSpan.FromDays(1), baseFolder);
 
         Assert.Equal(1, removed);
         Assert.False(Directory.Exists(old));
@@ -247,7 +247,7 @@ public sealed class StepCommandTempTests : IDisposable
     public void The_sweep_skips_a_locked_root_and_a_missing_base_folder()
     {
         string baseFolder = _folder.Combine("base");
-        Assert.Equal(0, StepCommandTemp.SweepStale(TimeSpan.FromDays(1), baseFolder));
+        Assert.Equal(0, CommandTempFolders.SweepStale(TimeSpan.FromDays(1), baseFolder));
 
         string locked = Path.Combine(baseFolder, "locked");
         Directory.CreateDirectory(locked);
@@ -256,7 +256,7 @@ public sealed class StepCommandTempTests : IDisposable
         {
             Directory.SetLastWriteTimeUtc(locked, DateTime.UtcNow.AddDays(-2));
 
-            int removed = StepCommandTemp.SweepStale(TimeSpan.FromDays(1), baseFolder);
+            int removed = CommandTempFolders.SweepStale(TimeSpan.FromDays(1), baseFolder);
 
             // Windows refuses to delete a held file, so the root stays; other systems may remove it. Either way nothing throws.
             if (OperatingSystem.IsWindows())
@@ -271,8 +271,8 @@ public sealed class StepCommandTempTests : IDisposable
     public async Task A_test_that_deletes_the_folder_of_its_temp_file_only_removes_its_own_temp_folder()
     {
         string sentinel = _folder.WriteFile("sentinel.txt", "still here");
-        using IDisposable scope = StepCommandTemp.Open(RootPath);
-        string root = StepCommandTemp.Root!;
+        using IDisposable scope = CommandTempFolders.Open(RootPath);
+        string root = CommandTempFolders.Root!;
         // The pattern from the run, behind a guard: the script refuses to delete anything outside the test's own folder, so a broken
         // fix cannot delete a real temp folder while the test runs.
         string script = _folder.WriteFile("delete-temp.js", """
@@ -297,8 +297,8 @@ public sealed class StepCommandTempTests : IDisposable
         Assert.True(Directory.Exists(Path.GetTempPath()));
     }
 
-    // The fleet's own temp area, where a scope opened outside a plan run makes its root (the tests' own, see TestCommandTemp).
-    private static string FleetTempArea => Path.GetFullPath(StepCommandTemp.BaseFolder);
+    // The fleet's own temp area, where a scope opened outside a plan run makes its root (the tests' own, see TestCommandTempFolders).
+    private static string FleetTempArea => Path.GetFullPath(CommandTempFolders.BaseFolder);
 
     private Task<string> RunAsChatAsync(string command) =>
         WorkspaceTools.RunCommandAsync(command, _folder, _options, NullLogger.Instance, default);
@@ -310,7 +310,7 @@ public sealed class StepCommandTempTests : IDisposable
         Assert.Equal(FleetTempArea, Path.GetDirectoryName(root), ignoreCase: true);
         Assert.False(Directory.Exists(temp));
         Assert.False(Directory.Exists(root));
-        Assert.Null(StepCommandTemp.Root);
+        Assert.Null(CommandTempFolders.Root);
     }
 
     [Fact]
@@ -327,7 +327,7 @@ public sealed class StepCommandTempTests : IDisposable
     [Fact]
     public async Task A_chat_command_inside_a_plan_run_uses_the_runs_temp_root()
     {
-        using IDisposable scope = StepCommandTemp.Open(RootPath);
+        using IDisposable scope = CommandTempFolders.Open(RootPath);
 
         string temp = Variable(await RunAsChatAsync(EchoTempVariables), "TEMP");
 
@@ -393,7 +393,7 @@ public sealed class StepCommandTempTests : IDisposable
     public async Task A_command_tool_inside_a_plan_run_uses_the_runs_temp_root()
     {
         string script = PrintTempScript();
-        using IDisposable scope = StepCommandTemp.Open(RootPath);
+        using IDisposable scope = CommandTempFolders.Open(RootPath);
 
         CustomToolResult result = await RunCommandToolAsync(script);
 

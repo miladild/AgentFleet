@@ -12,8 +12,8 @@ internal static class FleetStartupTasks
 
     /// <summary>
     /// Once the host has started, removes in the background the hub command temp folders that earlier runs left behind because a
-    /// process still held them (see <see cref="StepCommandTemp.SweepStale"/>).
+    /// process still held them (see <see cref="CommandTempFolders.SweepStale"/>).
     /// </summary>
     public static void SweepStaleCommandTemp(this WebApplication app) =>
-        app.Lifetime.ApplicationStarted.Register(() => _ = Task.Run(() => StepCommandTemp.SweepStale(StepCommandTemp.StaleAge)));
+        app.Lifetime.ApplicationStarted.Register(() => _ = Task.Run(() => CommandTempFolders.SweepStale(CommandTempFolders.StaleAge)));
 }

@@ -156,8 +156,8 @@ internal sealed partial class PlanRunner
         using IDisposable awake = _services.SleepGuard.Hold($"Agent Fleet is running the plan \"{plan.Title}\"");
         // Every command the run starts on the hub gets a temp folder of its own, so a test that deletes its temp folder cannot
         // delete the machine's. Worker commands get theirs from the worker session. Folders earlier runs could not remove go first.
-        StepCommandTemp.SweepStale(StepCommandTemp.StaleAge);
-        using IDisposable commandTemp = StepCommandTemp.ForPlanRun();
+        CommandTempFolders.SweepStale(CommandTempFolders.StaleAge);
+        using IDisposable commandTemp = CommandTempFolders.ForRun();
 
         try
         {

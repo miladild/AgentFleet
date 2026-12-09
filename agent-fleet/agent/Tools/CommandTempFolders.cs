@@ -13,7 +13,7 @@ namespace AgentFleet;
 /// command, and the scope's folder when the scope ends. A plan run opens one scope for the whole run; a command started outside a
 /// run (a chat tool call, a command tool from the Config panel) opens one of its own (see <see cref="ForCommand"/>).
 /// </summary>
-internal static class StepCommandTemp
+internal static class CommandTempFolders
 {
     private const UnixFileMode OwnerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
 
@@ -34,7 +34,7 @@ internal static class StepCommandTemp
     /// </summary>
     internal const string OwnerMarkerName = ".owner";
 
-    /// <summary>The folder the per-command temp folders are made in, or null outside a plan run.</summary>
+    /// <summary>The folder the per-command temp folders are made in, or null when no scope is open.</summary>
     public static string? Root => Scope.Current;
 
     /// <summary>The folder under the system temp folder that holds the roots of plan runs and of single commands by default.</summary>
@@ -50,10 +50,11 @@ internal static class StepCommandTemp
     internal static void UseBaseFolder(string folder) => Volatile.Write(ref _baseFolderOverride, Path.GetFullPath(folder));
 
     /// <summary>
-    /// Opens a fresh temp root for one plan run under the base folder; disposing it removes the root. Throws IOException or
+    /// Opens a fresh temp root under the base folder, for a plan run or for a single command (see <see cref="ForCommand"/>);
+    /// disposing it removes the root. Throws IOException or
     /// UnauthorizedAccessException when the base folder is a link or, on Linux and macOS, cannot be made private to this user.
     /// </summary>
-    public static IDisposable ForPlanRun() => Open(Path.Combine(PrepareBaseFolder(BaseFolder), Guid.NewGuid().ToString("N")));
+    public static IDisposable ForRun() => Open(Path.Combine(PrepareBaseFolder(BaseFolder), Guid.NewGuid().ToString("N")));
 
     /// <summary>
     /// Removes the roots under the base folder that were left behind: a root whose folder a running process still held when its
@@ -90,7 +91,7 @@ internal static class StepCommandTemp
     /// Opens a fresh temp root for one command started outside a plan run; inside a run the run's root stays and disposing the
     /// returned value does nothing. Throws IOException or UnauthorizedAccessException when the root cannot be made.
     /// </summary>
-    public static IDisposable ForCommand() => Root is null ? ForPlanRun() : NoScope.Instance;
+    public static IDisposable ForCommand() => Root is null ? ForRun() : NoScope.Instance;
 
     /// <summary>
     /// Runs a command runner with a temp root in scope (see <see cref="ForCommand"/>), so the commands it starts on the hub get a
@@ -133,7 +134,7 @@ internal static class StepCommandTemp
     }
 
     /// <summary>
-    /// Creates a fresh, empty temp folder for one command, or returns null when no plan run is in scope. A root that a command
+    /// Creates a fresh, empty temp folder for one command, or returns null when no scope is open. A root that a command
     /// removed is made again, with its marker.
     /// </summary>
     internal static string? CreateCommandFolder()

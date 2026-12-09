@@ -102,13 +102,13 @@ internal static partial class CustomToolRunner
         string tempFolder;
         try
         {
-            scope = StepCommandTemp.ForCommand();
-            tempFolder = StepCommandTemp.CreateCommandFolder()!;
+            scope = CommandTempFolders.ForCommand();
+            tempFolder = CommandTempFolders.CreateCommandFolder()!;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             scope?.Dispose();
-            return new CustomToolResult(false, StepCommandTemp.FolderFailure(exception), stopwatch.ElapsedMilliseconds);
+            return new CustomToolResult(false, CommandTempFolders.FolderFailure(exception), stopwatch.ElapsedMilliseconds);
         }
 
         using (scope)
@@ -119,7 +119,7 @@ internal static partial class CustomToolRunner
             }
             finally
             {
-                StepCommandTemp.Remove(tempFolder);
+                CommandTempFolders.Remove(tempFolder);
             }
         }
     }
@@ -166,7 +166,7 @@ internal static partial class CustomToolRunner
             return (null, unsafeArgumentError);
         }
 
-        StepCommandTemp.Apply(startInfo, tempFolder);
+        CommandTempFolders.Apply(startInfo, tempFolder);
 
         var process = new Process { StartInfo = startInfo };
         OutputBuffers output = OutputBuffers.Attach(process);

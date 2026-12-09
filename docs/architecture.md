@@ -321,7 +321,7 @@ See [context.md](context.md) for the user-facing description.
   never follow a link or show a secret or private file when they walk a folder (`find_files`, `search_files`,
   `project_overview`), and `move_file` and `delete_file` refuse the project folder itself; on a worker,
   `WorkerFileStorage` also refuses any path outside the project or through a link.
-- `StepCommandTemp.cs` gives each command the fleet starts on the hub for a model its own TEMP, TMP and TMPDIR folder,
+- `CommandTempFolders.cs` gives each command the fleet starts on the hub for a model its own TEMP, TMP and TMPDIR folder,
   removed when the command ends. Folders left behind are swept after a day, except those whose owning backend process still
   runs. A base temp folder that is a link is neither used nor swept, and on Linux and macOS it is kept private to its user.
 - Nothing here reads or stores credentials. MCP secrets come from environment variables through `${env:NAME}`.
