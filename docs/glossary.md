@@ -19,7 +19,7 @@ Explained in [Adding machines: Hub mode](adding-machines.md#hub-mode).
 One try at a step by a model. An attempt is made of one or more rounds.
 The rounds of an attempt normally share one conversation. The fleet can open a new conversation inside the same attempt, for example after a round ends early because the model keeps rerunning the same failing tests.
 Example: a step with the default limit gets 3 attempts before it stops. Automatic retries come on top.
-Explained in [Plan mode: time limits](planning.md#time-limits).
+Explained in [Plan mode: time limits](plan-runs-reference.md#time-limits).
 
 ## Check
 
@@ -49,7 +49,7 @@ Explained in [Plan mode](planning.md).
 
 Test files from an accepted tests step. The file tools refuse to change them for the rest of the plan, so code cannot pass by editing its tests.
 Example: after a tests step is accepted, a later step that tries to edit `tests/parser.test.js` is told to change the code instead.
-Explained in [Plan mode: freezing accepted tests](planning.md#freezing-accepted-tests). Frozen tests need `FLEET_PLAN_TEST_FIRST=on`.
+Explained in [Plan mode: freezing accepted tests](tests-first.md#freezing-accepted-tests). Frozen tests need `FLEET_PLAN_TEST_FIRST=on`.
 
 ## Hub
 
@@ -97,7 +97,7 @@ Explained in [Getting started](getting-started.md).
 
 To set a step aside, with its reason, when Fleet could not finish it. Only the steps that depend on it wait. You then retry it or skip it.
 Example: a step whose check still fails after the last rung is parked.
-Explained in [Plan mode: a stuck step is parked](planning.md#a-stuck-step-is-parked-not-the-end-of-the-plan).
+Explained in [Plan mode: a stuck step is parked](plan-runs-reference.md#a-stuck-step-is-parked-not-the-end-of-the-plan).
 
 ## Plan
 
@@ -115,13 +115,13 @@ Explained in [Plan mode](planning.md).
 
 What happens when a step's check keeps failing. The step climbs one rung at a time and gets a few more rounds on each.
 Example: rung 1 is the step's own machine, rung 2 is the hub's model, rung 3 is a fresh conversation.
-Explained in [Plan mode: the repair ladder](planning.md#the-repair-ladder).
+Explained in [Plan mode: the repair ladder](plan-runs-reference.md#the-repair-ladder).
 
 ## Round
 
 The model works on a step once, then Fleet runs the check.
 Example: round 2 on rung 1.
-Explained in [Plan mode: the repair ladder](planning.md#the-repair-ladder).
+Explained in [Plan mode: the repair ladder](plan-runs-reference.md#the-repair-ladder).
 
 ## Route, router
 
@@ -133,13 +133,13 @@ Explained in [Adding machines](adding-machines.md) and [Architecture](architectu
 
 The time and count limits for a plan run, edited in the **Run limits** tab of the Config panel: working time, rounds per rung, attempts per step and more.
 Example: `attemptMinutes` is 30 by default.
-Explained in [Plan mode: time limits](planning.md#time-limits) and [Configuration: limits](configuration.md#limits).
+Explained in [Plan mode: time limits](plan-runs-reference.md#time-limits) and [Configuration: limits](configuration.md#limits).
 
 ## Rung
 
 One level of the repair ladder. Each rung gives the step a few more rounds, by default three.
 Example: `rung 2 · round 2` on a plan card.
-Explained in [Plan mode: the repair ladder](planning.md#the-repair-ladder).
+Explained in [Plan mode: the repair ladder](plan-runs-reference.md#the-repair-ladder).
 
 ## Run log
 
@@ -151,7 +151,7 @@ Explained in [Plan mode](planning.md).
 
 A step that creates names and signatures whose bodies throw "not implemented", so the tests step after it can fail for the right reason. Its check is a build.
 Example: a class whose methods throw `NotImplementedException`.
-Explained in [Plan mode: tests first](planning.md#tests-first).
+Explained in [Plan mode: tests first](tests-first.md).
 
 ## Staged copy
 
@@ -169,13 +169,13 @@ Explained in [Plan mode](planning.md).
 
 A parked step whose model says a frozen test is wrong, while only frozen tests still fail. Fleet leaves the test alone and asks a person to look.
 Example: a step parked as `test-suspect`, naming the test.
-Explained in [Plan mode: disputing a frozen test](planning.md#disputing-a-frozen-test).
+Explained in [Plan mode: disputing a frozen test](tests-first.md#disputing-a-frozen-test).
 
 ## Tests step
 
 A step that writes only test files. Its check must fail until the behaviour exists. Fleet then freezes the tests. It is part of tests-first planning, which needs `FLEET_PLAN_TEST_FIRST=on`.
 Example: a step tagged **tests** on the plan card.
-Explained in [Plan mode: tests first](planning.md#tests-first).
+Explained in [Plan mode: tests first](tests-first.md).
 
 ## Tier
 

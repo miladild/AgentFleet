@@ -37,8 +37,8 @@ The columns "Chat", "Plan mode" and "Plan steps" show where each tool is offered
 | `record_decision` | Pins a decision or constraint so every later agent receives it. | Plan mode, plan steps, and in chat when you ask it to remember something | See [context.md](context.md#how-to-pin-a-decision). |
 | `search_context` | Searches this conversation's durable record for a word. | Chat, plan mode, plan steps | See [context.md](context.md). |
 | `propose_plan`, `get_plan` | Propose a plan. Read the saved plan. | Plan mode only | See [planning.md](planning.md). |
-| `report_blocker`, `propose_check` | `report_blocker` lets a step's model say the check cannot pass or the machine stops the work. The runner verifies this against the check's own output. `propose_check` is how the auditor of a broken check proposes a replacement. | The plan runner only, never chat | See [planning.md](planning.md). |
-| `dispute_test` | Says that a frozen test is wrong. | A plan step, only while tests are frozen | See [planning.md](planning.md#disputing-a-frozen-test). |
+| `report_blocker`, `propose_check` | `report_blocker` lets a step's model say the check cannot pass or the machine stops the work. The runner verifies this against the check's own output. `propose_check` is how the auditor of a broken check proposes a replacement. | The plan runner only, never chat | See [plan-runs-reference.md](plan-runs-reference.md#a-broken-check-is-not-a-failing-check). |
+| `dispute_test` | Says that a frozen test is wrong. | A plan step, only while tests are frozen | See [planning.md](tests-first.md#disputing-a-frozen-test). |
 
 Where the file and command tools run:
 

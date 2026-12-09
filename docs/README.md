@@ -49,6 +49,9 @@ The other pages are for when you need them.
 | [tools-and-mcp.md](tools-and-mcp.md) | Users and operators |
 | [configuration.md](configuration.md) | Operators |
 | [planning.md](planning.md) | Users who leave jobs running overnight |
+| [plan-runs-reference.md](plan-runs-reference.md) | Anyone who wants the exact rules of a plan run |
+| [tests-first.md](tests-first.md) | Anyone who turns on tests-first planning |
+| [plan-files.md](plan-files.md) | Anyone who writes a plan as a file or plans with GitHub Copilot |
 | [context.md](context.md) | Users and operators |
 | [model-lab.md](model-lab.md) | Operators tuning machines |
 | [troubleshooting.md](troubleshooting.md) | Anyone stuck |

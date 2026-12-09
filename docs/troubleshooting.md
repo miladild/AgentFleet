@@ -298,7 +298,7 @@ For how plans run, see [planning.md](planning.md). The diagram [step-repair-flow
 ### The plan is blocked with a parked step
 
 - **Symptom:** the plan stopped because nothing more could run. One or more steps are parked.
-- **Cause:** the fleet retries a parked step by itself first (see [planning.md](planning.md)). Once those retries are used, the step is parked and you are notified.
+- **Cause:** the fleet retries a parked step by itself first (see [plan-runs-reference.md](plan-runs-reference.md#automatic-retries)). Once those retries are used, the step is parked and you are notified.
 - **Fix:** open the plan (or `@fleet /status` in VS Code). The report says which step is parked and why, which steps waited for it and what to do. Fix the cause, then use **retry step** (a fresh [repair ladder](glossary.md#repair-ladder) with a new budget) or **skip step** (it counts as done without its check). **Approve and resume** retries every parked step.
 - **You should see:** the plan runs on. Steps that did not depend on the parked one have already run.
 

@@ -1,0 +1,245 @@
+# Tests-first plans
+
+> **At a glance**
+>
+> - **What this page is for:** how tests-first planning works: the steps a plan gets, when a tests step is accepted, how accepted tests are frozen, how a frozen test is disputed, and how requirements are covered.
+> - **Who needs it:** anyone who turns on `FLEET_PLAN_TEST_FIRST=on`, or wants to know why a tests step was sent back.
+> - **How long it takes:** about 5 minutes for "Turn it on". The rest is reference: read the section you need.
+> - **What you need first:** read [Plan mode](planning.md). Terms such as [tests step](glossary.md), [skeleton step](glossary.md), [frozen tests](glossary.md) and [check](glossary.md) are in the [glossary](glossary.md).
+
+Tests-first planning has the planning model write tests before the code that must pass them. The fleet then freezes those tests, so the implementation cannot change them to pass.
+
+- It is off by default. Set `FLEET_PLAN_TEST_FIRST=on` to turn it on. The backend reads it once at startup.
+- Ordinary steps keep their usual rules.
+
+## Contents
+
+| Topic | Section |
+|---|---|
+| How to turn it on | [Turn it on](#turn-it-on) |
+| Which steps a plan has | [The shape of a tests-first plan](#the-shape-of-a-tests-first-plan) |
+| When a tests step is accepted | [When a tests step is accepted](#when-a-tests-step-is-accepted) |
+| How tests are frozen | [Freezing accepted tests](#freezing-accepted-tests) |
+| When the implementation step is accepted | [The implementation rule](#the-implementation-rule) |
+| A test that seems wrong | [Disputing a frozen test](#disputing-a-frozen-test) |
+| Requirements and coverage | [Requirements and coverage](#requirements-and-coverage) |
+
+## Turn it on
+
+To turn it on:
+
+1. Set the environment variable `FLEET_PLAN_TEST_FIRST=on` for the backend. The backend reads it once at startup.
+2. Restart the backend.
+3. Ask for a plan as usual.
+
+You should see: the plan card labels the tests steps with a small **tests** tag.
+
+For each new behaviour, the plan has these steps:
+
+1. A **skeleton step**, if the code does not exist yet: names and signatures with bodies that throw "not implemented".
+2. A **tests step**: only test files, and a check that runs only those tests. These tests must fail until the behaviour exists.
+3. An **implementation step** whose check runs those tests.
+
+The writer of the tests is set by `plan.testWriterNode` (Settings, Run limits tab). See [The shape of a tests-first plan](#the-shape-of-a-tests-first-plan) for the choices.
+
+![The Settings page, test writer section: automatic, the step's own model, or a named machine](images/settings-test-writer.png)
+
+*The test writer setting. Automatic is the default when it is unset.*
+
+If a frozen test seems wrong, the model can say so with the `dispute_test` tool. Fleet never changes a frozen test on a model's word. See [Disputing a frozen test](#disputing-a-frozen-test).
+
+## The shape of a tests-first plan
+
+For each new behaviour, the plan uses these steps:
+
+1. An ordinary **skeleton step**, if the code does not exist yet. It has names and signatures with bodies that throw "not implemented". A build or syntax check verifies it.
+2. A step with `kind: "tests"`. It holds only test files. Its check runs only those tests. These tests must fail until the behaviour exists.
+3. An ordinary **implementation step**. Its check runs those tests.
+
+Other rules of the shape:
+
+- The last step always runs the whole project's checks. It is never a tests step.
+- These shape rules apply to plans the planning model proposes. Plans submitted through the API or a plan file keep their supplied shape.
+- The API can carry `kind` on a step. The plan card labels tests steps with a small **tests** tag.
+
+### The skeleton-bodies rule
+
+A skeleton step is known by its shape. Its text says "skeleton" and "not implemented", and its check is a build or syntax check.
+
+The rule applies when a skeleton step is followed by a tests step and its build passes.
+
+1. The runner reads the skeleton's code files. These are the files it lists and the files it changed. Tests, type declarations and dependency folders are left out.
+2. It looks for a body that throws "not implemented". The throws it knows are `NotImplementedException`, `NotImplementedError`, `Error("not implemented")`, and Rust's `todo!()` and `unimplemented!()`.
+3. If at least one file holds such a body, the step is accepted as usual.
+4. If none does, the skeleton already does the work. The tests step after it could not fail on the missing behaviour.
+5. The worker then gets one more round in the same conversation to put the throws back. The run log shows a `skeleton-bodies` event. This round happens once per attempt and is not charged to the repair ladder.
+6. If the bodies still do the work after that round, the step is accepted anyway. The run log shows a `skeleton-bodies-accepted` event, and the step-done line carries a note.
+
+This rule never climbs the ladder and never parks the step.
+
+The tests step itself is not refused for this. When most of its tests already pass after a skeleton, the `test-first` event only carries a warning. A tests step cannot change the skeleton.
+
+### Who writes the tests
+
+A tests step's writer is set by `plan.testWriterNode` (Settings, Run limits tab). The choices are:
+
+- automatic (the default when it is unset);
+- the step's own model;
+- a named node.
+
+Rules of the choice:
+
+- Its files and checks stay in its worker workspace, whoever writes.
+- Automatic uses the fallback node.
+- If the recovery scope or Conservative mode excludes the hub, a non-hub heavy-tier node writes the tests instead.
+- When the fleet has no such node, the step's own model writes them, as it would any other step.
+- The attempt's run-log line says which writer was used, and whether that came from the setting or the default.
+- A tests step has the same local project tools as an ordinary step. It is told to write only tests.
+
+## When a tests step is accepted
+
+The runner accepts a tests step only when all of these hold:
+
+- its check exits unsuccessfully;
+- readable output shows at least one executed test and one named failing test (a test file that fails to load is not a named test);
+- every changed file since the step started is a test path.
+
+A tests step is sent back for repair in these cases:
+
+| Case | Why |
+|---|---|
+| The tests pass | They must fail until the behaviour exists |
+| The step wrote no file, or no tests | Nothing to freeze |
+| Import failures, build errors or syntax errors | The tests did not run |
+| Unreadable results | The runner cannot count tests |
+| Implementation edits | A tests step must change only tests |
+| Unknown changes, including files too large for the change snapshot | The runner cannot prove only tests changed |
+
+A failing assertion whose message quotes an error (a parse error from a corrupt file, for example) is a failing test, not a build error. Only errors outside the failing tests' own detail lines, and files that did not load, are read as build or syntax errors.
+
+Interrupted tests steps wait for review, because the original change snapshot is no longer available.
+
+A tests step is only as good as its check command. A check that runs more than the new tests, such as the whole suite, can be satisfied by an unrelated failing test even when the new tests pass. So the planning model is told to run only those tests.
+
+What tests steps skip:
+
+- check auditing;
+- check healing;
+- comparison against old code;
+- the second opinion;
+- the edit-loop guard and the check after each edit.
+
+Groups containing tests steps run in order, so another step cannot contaminate their change baseline.
+
+The run log records each acceptance decision as a `test-first` event with its outcome and counts. Accepted tests are frozen for the rest of the plan.
+
+Which test output is read:
+
+- The counts come from the standard summaries of `dotnet test` and Node's test runner.
+- They also come from the final summaries of pytest, jest and vitest.
+- An unsupported output format is refused. Go's `go test` is not read yet.
+
+## Freezing accepted tests
+
+When a tests step is accepted, the test files it changed are recorded with their SHA-256 hashes, together with that step's check command. In every later step, three things hold.
+
+1. **Writes are refused.** The file tools refuse to write, edit, move or delete those files. The refusal says to change the code, not the test. This holds on the worker. It also holds on the hub when the step runs there, for example a plan run on the hub alone or a step the hub takes over after its worker failed.
+2. **Files are put back.** Before each check, the runner compares the frozen files in the worker workspace with the accepted hashes. For a step that runs on the hub, it compares the files in the project folder. It puts back any file that a command changed or deleted. The model is told in its next round which files were put back. The run log records one `frozen-tests` event per round that froze or restored something.
+3. **Sync never carries a frozen file.** The hub copy stays the accepted one. When a plan is staged again, a frozen file whose hub copy differs from the accepted hash is put back from the stored copy first, even when no sync record exists.
+
+More about freezing:
+
+- **Stored copies.** The accepted bytes are kept in a folder next to the plan file. Its name is the plan id with the suffix `.frozen`. It holds one file per accepted content, named by its SHA-256. A stored copy is trusted only while its bytes still hash to its name.
+- **Older plans.** A plan frozen before stored copies existed has none. The worker restore then checks the hub copy against the hash as before. On the hub, a changed frozen file fails the round, because nothing is left to put back.
+- **Hub commands.** Commands run on the hub (`run_command`, `run_git_command`) cannot be refused. A change they make to a frozen file is detected and put back before the check and before the implementation step's frozen run.
+- **Folders.** A move or a delete of a folder that holds a frozen file is refused, on the worker and on the hub. A move whose destination is a folder that holds one is refused too, because the move would replace that file. Other moves and deletes are unaffected.
+- **Windows names.** On a Windows worker or hub, a name that Windows reads as a frozen file is refused too. Examples are a trailing dot and a stream name such as `::$DATA`. A path in the short (8.3) form is refused while tests are frozen, because that form cannot be matched by name.
+
+## The implementation rule
+
+The first ordinary step after a tests step that names a non-test code file is that set's implementation step.
+
+1. The step's own check passes.
+2. The frozen command then runs in the worker workspace.
+3. The step is accepted only when that command finds tests and exits successfully.
+4. Otherwise the step is sent back with the output and the message that the fixed tests still fail, or did not run.
+
+Other steps keep only their own checks.
+
+- With the setting off, nothing is frozen and no frozen command runs.
+- When several tests steps name the same implementation step, every one of their commands must pass. A command that appears more than once runs once.
+- A step that runs without a worker workspace gets the same refusal, restore and frozen run in the project folder. This covers a plan run on the hub alone, and a step handed to the hub after its worker could not finish it.
+
+## Disputing a frozen test
+
+A frozen test can be wrong. An example is a test that builds the wrong value.
+
+With `FLEET_PLAN_TEST_FIRST=on`, the model carrying out an ordinary step can say so with the `dispute_test` tool.
+
+- It names the test, the specific assertion or value that is wrong, and what the task says instead.
+- The tool is offered only on ordinary steps while frozen tests exist.
+- A refused file write says to call `dispute_test` rather than to say so in the reply.
+
+Fleet does not change a frozen test on a model's word.
+
+1. The dispute is written to the run log as a `test-disputed` event with the tests it names and its reason.
+2. The test stays as it is.
+3. The repair ladder goes on as usual.
+
+If the step still fails after a dispute, and every failing name is a test in a frozen file, it is parked. The cause is `test-suspect`. The note reads "The model says the fixed test <names> is wrong, and the fixed tests still fail: look at the test."
+
+When a test is not suspect:
+
+- A build or compiler error never makes a test suspect.
+- A failure in a test the step added itself does not either.
+- A failing line names a frozen test only when the test's name ends it. A parameter list or a duration after the name is allowed. A longer name that starts with a frozen name is not that test.
+
+That cause is retried automatically, as `check-kept-failing` is.
+
+## Requirements and coverage
+
+The planning model also lists the requirements the task states in `requirements`.
+
+- Write one per must or should clause, named edge case or example.
+- Write each so that a test can check it.
+- The fleet numbers the list itself (R1, R2, ...). Any ids the model sends are ignored.
+- Plans from a plan file or the API carry no list.
+
+The plan is refused without a list in these cases:
+
+| Case | Limit |
+|---|---|
+| The goal is long | Two or more sentences, or over 160 characters |
+| A requirement is blank or repeated | Repeats are compared without case, spacing or punctuation |
+| The list is long | More than 40 requirements |
+| A requirement is long | Over 200 characters |
+
+How coverage works:
+
+1. The tests step is told the list. It is asked to start each test's name with the ids it covers. Examples: `test("R3 R4: rejects leading zeros", ...)`, or a C# method named `R3_R4_rejects_leading_zeros`.
+2. When the last tests step is accepted, every requirement must be covered by at least one test name. The names are searched across the test files of all the plan's tests steps.
+3. The fleet reads those files from the hub checkout, where a worker's edits are synced before the check is decided.
+4. A requirement with no covering name refuses the step. The feedback holds the requirement's text. The outcome in the `test-first` event is `uncovered`.
+5. Earlier tests steps are not held to the full list.
+6. The names that cover each requirement are stored on the plan and shown on the plan card. The exported plan file lists them.
+
+Coverage shows that a test is named after a requirement. It does not show that the test really checks it. That judgement stays with the fail-first run and the implementation steps.
+
+How test names are read:
+
+| Language | What counts as a test name |
+|---|---|
+| JavaScript and TypeScript | `test`, `it` and `describe` strings |
+| C# | Methods with a test attribute (Fact, Theory, Test, TestMethod, TestCase), and `DisplayName` strings. A helper method named after an id does not count. A file with no such attribute at all is read as before |
+| Python | `def test_`. A docstring is not read as code |
+| Go | `func Test`. The id follows `Test`, as in `TestR3_rejects_zero` |
+
+Other rules:
+
+- A comment never counts.
+- Ids match as whole tokens. R3 is not R30.
+- A skipped test is read but covers nothing. Skips are JavaScript `skip` or `todo`, a C# `Skip` or `Ignore` attribute, and a Python skip decorator.
+- A file whose names cannot be read at all is searched as plain text, comments included. The record says so.
+- A file whose only tests are skipped is not searched as text.
+
+Next: [Plan mode](planning.md) for the steps you do, or [How a plan run works](plan-runs-reference.md) for the repair ladder and the run log events.

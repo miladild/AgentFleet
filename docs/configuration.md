@@ -85,7 +85,7 @@ A run that is going on keeps the limits it started with. The next run uses the n
 
 ## Choose who writes tests
 
-This applies only when tests-first planning is on (`FLEET_PLAN_TEST_FIRST=on`). See [planning.md](planning.md#tests-first).
+This applies only when tests-first planning is on (`FLEET_PLAN_TEST_FIRST=on`). See [planning.md](tests-first.md).
 
 1. Open **Config**, then the **Run limits** tab.
 2. Find "Who writes the tests in a tests-first plan".
@@ -252,7 +252,7 @@ At least one text node (not vision) is required.
 
 | Field | Default | Meaning | Example |
 |---|---|---|---|
-| `contextLength` | 32768, or `FLEET_CONTEXT_LENGTH` | The most tokens of conversation the model may be asked to see (Ollama's `num_ctx`). A chat request asks for what it needs, up to this size. A plan step asks for this full size from its first call. Lower it for a machine whose model spills out of graphics memory. See [planning.md](planning.md#how-much-a-model-sees). | `24576` |
+| `contextLength` | 32768, or `FLEET_CONTEXT_LENGTH` | The most tokens of conversation the model may be asked to see (Ollama's `num_ctx`). A chat request asks for what it needs, up to this size. A plan step asks for this full size from its first call. Lower it for a machine whose model spills out of graphics memory. See [planning.md](plan-runs-reference.md#how-much-a-model-sees). | `24576` |
 | `thinking` | `off` | `off` tells a model that thinks before it answers not to. `model` leaves it to the model. | `"model"` |
 | `caveman` | `off` | `off`, `lite`, `full` or `ultra`. Asks the model to answer more briefly and keep useful detail and safety conditions. | `"lite"` |
 | `ponytail` | `off` | `off`, `lite`, `full` or `ultra`. Asks the model to make small, correct coding changes and avoid speculative work. | `"lite"` |
@@ -521,7 +521,7 @@ This sets how long the durable record keeps chats. See [context.md](context.md#k
 
 #### `plan`
 
-This is optional routing for tests steps when tests-first planning is on. Turn tests-first on with `FLEET_PLAN_TEST_FIRST=on`. See [planning.md](planning.md#tests-first).
+This is optional routing for tests steps when tests-first planning is on. Turn tests-first on with `FLEET_PLAN_TEST_FIRST=on`. See [planning.md](tests-first.md).
 
 | Field | Default | Meaning | Example |
 |---|---|---|---|
@@ -748,7 +748,7 @@ These four are read once at start-up. The [`limits`](#limits) block wins when it
 | `FLEET_PLAN_EDIT_CHECK` | `on` | Runs the step's check after each file edit a worker model makes, inside the same round. `off`, `false` or `0` switches it off. Any other value leaves it on. See the notes below. | `off` |
 | `FLEET_PLAN_EDIT_CHECK_SECONDS` | 20 | The longest one check after an edit may take, 5 to 120. A value outside the range means 20. | `60` |
 | `FLEET_PLAN_EDIT_CHECK_PATIENCE` | 3 | How many edits in a row may fail to improve the check result before the files go back to the best state so far, 1 to 10. A value outside the range means 3. | `5` |
-| `FLEET_PLAN_TEST_FIRST` | `off` | `on` proposes separate tests steps. It accepts them only when real tests fail before the implementation and only test paths changed. Other values warn once and mean off. Restart after a change. See [Tests first](planning.md#tests-first). | `on` |
+| `FLEET_PLAN_TEST_FIRST` | `off` | `on` proposes separate tests steps. It accepts them only when real tests fail before the implementation and only test paths changed. Other values warn once and mean off. Restart after a change. See [Tests first](tests-first.md). | `on` |
 | `FLEET_PLAN_FAIL_FIRST` | `off` | `warn` records whether changed tests fail against the code from the step's first attempt. `enforce` requires that evidence before it accepts a passing check. Other values are ignored with a warning in the log and mean off. Restart after a change. See the note below. | `warn` |
 
 Notes on the edit check:

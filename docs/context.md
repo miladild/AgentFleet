@@ -129,7 +129,7 @@ as `node --test` passes when there are no tests at all.)
 
 If the backend restarts while a plan is running, the plan keeps its context and its handoff. Whether the interrupted
 step carries on by itself or waits for you to approve the plan again depends on what it had done and whether it is
-marked safe to replay; see [Leaving it overnight](planning.md#leaving-it-overnight).
+marked safe to replay; see [Leaving it overnight](plan-runs-reference.md#leaving-it-overnight).
 
 ## Continuing a conversation somewhere else
 
