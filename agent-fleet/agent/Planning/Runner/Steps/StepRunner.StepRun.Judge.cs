@@ -68,43 +68,14 @@ internal sealed partial class StepRunner
         }
 
         /// <summary>
-        /// The result the check gives under the step's own rules: the tests step's decision (which freezes the tests it accepts), a
-        /// passing check that verified nothing it names, and a passing check whose tests do not test the change (fail-first).
+        /// The result the check gives under the step's own rules (see StepCheckVerdict), and the reason a passing check could not
+        /// show the work done, kept for the park of a step whose rounds run out.
         /// </summary>
         private async Task<StepCompletion> DecideCheckResultAsync(RoundStart start, ModelAttemptResult model, RoundCheck check, WorkChange change,
             List<string> frozenNow)
         {
-            CheckedRound checkedRound = check.Checked;
-            StepCompletion result = checkedRound.Result;
-            if (Options.IsTestFirstTestsStep(_step))
-            {
-                WorkSnapshot? baseline = Baselines.WorkSnapshotAt(_plan, _step);
-                WorkChange total = await Snapshots.ChangedFilesSinceAsync(_plan, baseline, _cancellationToken);
-                bool known = baseline is not null && total.After is not null && baseline.Uncaptured.Count == 0 &&
-                    total.After.Uncaptured.Count == 0 && baseline.Head == total.After.Head;
-                IReadOnlyList<string>? accepted = known ? total.Files : null;
-                result = FrozenTests.DecideTestsStep(new RepairRound(new StepAttemptSite(_plan, _step, start.Attempt, start.Tier, model), _ladder.Rung,
-                    start.Round, check.IsFinal), result, accepted);
-                if (result.Done && accepted is not null) FrozenTests.FreezeAcceptedTests(_plan, _step, accepted, frozenNow);
-            }
-
-            // A check that passes although the step changed nothing it names cannot show that the step's work is done.
-            _lastUnverified = !Options.IsTestFirstTestsStep(_step) && result.Done
-                ? Unverified.Reason(new StepAttemptSite(_plan, _step, start.Attempt, start.Tier, model), change.Files, check.IsFinal,
-                    result.Output ?? result.Message)
-                : null;
-            if (_lastUnverified is not null)
-            {
-                string unverified = UnverifiedPass.Message(_step, _lastUnverified);
-                result = new StepCompletion(false, unverified, unverified, result.Restored);
-            }
-
-            if (result.Done && _lastUnverified is null && Options.FailFirst == FailFirstMode.Enforce && checkedRound.FailFirst?.Outcome == "passed-before")
-            {
-                const string feedback = "Your tests also pass on the code as it was before this step, so they do not test your change. Add tests for what this step must make true; they must fail without your change.";
-                result = new StepCompletion(false, feedback, feedback, result.Restored);
-            }
-
+            var round = new RepairRound(new StepAttemptSite(_plan, _step, start.Attempt, start.Tier, model), _ladder.Rung, start.Round, check.IsFinal);
+            (StepCompletion result, _lastUnverified) = await CheckVerdict.DecideAsync(round, check.Checked, change, frozenNow, _cancellationToken);
             return result;
         }
 

@@ -44,7 +44,11 @@ internal sealed partial class StepRunner
         private StuckStepLog StuckLog => _collaborators.Attempts.StuckLog;
         private PlanWorkSnapshots Snapshots => _collaborators.Core.Tools.Snapshots;
         private PlanStepCompletion Completion => _collaborators.Core.Tools.Completion;
-        private UnverifiedPass Unverified => _collaborators.Verification.Unverified;
+        private StepCheckVerdict CheckVerdict => _checkVerdict ??= new StepCheckVerdict(Options, Baselines, Snapshots, FrozenTests,
+            _collaborators.Verification.Unverified);
+        private ExhaustedStepParking ExhaustedParking => _exhaustedParking ??= new ExhaustedStepParking(Parking, FrozenTests, Store);
+        private StepCheckVerdict? _checkVerdict;
+        private ExhaustedStepParking? _exhaustedParking;
         private readonly CancellationToken _cancellationToken;
         private readonly bool _deferPlanBlock;
         private readonly int _firstAttempt;
