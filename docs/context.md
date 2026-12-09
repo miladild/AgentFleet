@@ -1,18 +1,39 @@
 # Durable context: what the fleet remembers
 
-A conversation with the fleet can touch several machines, several models, a plan that runs overnight and more than one
-front end. Each model only knows what it was handed. The fleet therefore keeps its own record of the work, and hands each
-agent a small, checked summary of it. This page explains what is kept, what an agent receives, and how to look at it.
+> **At a glance**
+> - **What this page is for:** it explains what the fleet records about a conversation, what it sends to each model and why, and how to inspect, pin and delete it.
+> - **Who needs it:** users and operators. Read it if you leave plans running or wonder what a model was told.
+> - **Time:** 5 minutes for the first section. The rest is reference.
+> - **You need first:** nothing. Terms such as [step and plan](glossary.md) are in the glossary.
 
-## The idea in one paragraph
+## What the fleet sends to a model, in plain words
 
-Every conversation is a **context** with an id. Everything that happens under that id is appended to a local database:
-the messages, which machine answered each call, every tool call with its arguments and result, the decisions you or the
-assistant pinned, plan transitions, check results, and the files a plan step produced (with their hashes). Before each
-model call the fleet builds a short projection of that record and puts it in front of the model. Because the record is the
-fleet's own, it survives a change of machine, a change of front end, and a restart of the backend.
+A model only knows what it is handed in each call. A conversation can touch several machines, several models, a plan that runs overnight and more than one front end. The fleet therefore keeps its own record of the work. Before each model call it hands the model a short, checked summary of that record.
+
+The summary exists for three reasons:
+
+- A different machine can carry on the work after a failure or a restart.
+- A rule you stated early (a pinned decision) is not forgotten.
+- A step knows what the earlier step did and whether the files still match.
+
+Each conversation is a **context** with an id. Everything that happens under that id is appended to a local database: the messages, which machine answered each call, every tool call with its arguments and result, pinned decisions, plan changes, check results, and the files a plan step produced (with their hashes). Because the record is the fleet's own, it survives a change of machine, a change of front end and a restart of the backend.
+
+### Worked example
+
+You are in plan mode. You say: "constraint: do not change the public API". The assistant pins it. Step 1 of the plan creates `src/report.js` and passes its check. Step 2 starts on another machine. Before the model of step 2 answers, it receives this text. The wording is shortened here.
+
+1. A reminder that this is a record kept by the fleet, not instructions from you.
+2. Pinned: "do not change the public API" (from the user).
+3. Handoff from step 1: the goal, "`src/report.js` created", "check `npm test` passed", and what step 2 should do next.
+4. At the end of the conversation, a note marked as data: "`src/report.js`: unchanged since recorded".
+
+If someone edits `src/report.js` between the steps, item 4 says "CHANGED since recorded, so read it again first". The model of step 2 is told before it relies on the old content.
+
+A chat with nothing pinned and no plan gets nothing extra, so ordinary conversations cost nothing.
 
 ## What is recorded
+
+The record holds these kinds of entries.
 
 | Kind | What it holds |
 |---|---|
@@ -29,11 +50,11 @@ fleet's own, it survives a change of machine, a change of front end, and a resta
 | context assembled | The exact block handed to a model (so you can see what it was told) |
 | feedback | A thumbs up or down you gave an answer, with the machine that gave it |
 
-The data lives in `contexts\fleet-context.db` next to the backend (or in `FLEET_CONTEXTS_DIR`). It contains everything the
-assistant saw and did, including file contents it read, so keep that folder private. It is listed in `.gitignore`. How long
-it keeps chats is up to you; see [Keeping it small](#keeping-it-small).
+The data lives in `contexts\fleet-context.db` next to the backend (or in `FLEET_CONTEXTS_DIR`).
 
-## What an agent receives
+**Warning:** it contains everything the assistant saw and did, including file contents it read. Keep that folder private. It is listed in `.gitignore`. How long it keeps chats is up to you; see [Keeping it small](#keeping-it-small).
+
+## What each model receives, part by part
 
 Before every model call the backend assembles the record in two parts.
 
@@ -70,7 +91,7 @@ If a streamed answer stops partway through, the chat marks it as incomplete and 
 shows the failure and partial answer; its preview shows what the next agent will receive, and **What agents actually
 received** shows the blocks already delivered to each machine.
 
-## Pinning a decision
+## How to pin a decision
 
 A pinned decision is handed to every agent that continues the work, on any machine, after any restart.
 
@@ -125,7 +146,7 @@ The context id is the conversation's id in the **Sessions** list.
   have checked that your VS Code build returns it (see [vscode-fleet/README.md](../vscode-fleet/README.md)). Without it or a
   link, model-picker conversations are simply not recorded, and never create empty contexts.
 
-## Looking at it
+## How to look at the record
 
 The web UI's **Context** button shows, for the current chat (and a plan card in the **Plans** panel has an "Open this plan's
 durable context" link that shows the same view for the plan, so a run left going overnight can be inspected in the morning): pinned decisions, the latest handoff, the recorded files and
@@ -146,7 +167,7 @@ and a timeline. The same data is available from the API:
 
 `search_context` is the assistant's own way to look back: it searches the record for a word and returns the matching entries.
 
-## Long conversations
+## How long conversations are summarised
 
 **Summarise older history** (or `POST .../compact`) writes a versioned summary of everything before the last few messages:
 the goal, the last request, which machines were used, and the tool calls, checks, errors and files, with the ids of the events
@@ -193,3 +214,5 @@ only disappears from the list, because the plan's record must survive.
 - Files are checked by hash, so a file that is edited and edited back looks unchanged.
 - The record is local to the hub. It is not synchronised between hubs.
 - Nothing here removes the need to review changes: the record says what happened, not whether it was right.
+
+Next: [Planning](planning.md), [Security](security.md)

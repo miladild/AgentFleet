@@ -1,9 +1,35 @@
 # Configuration
 
-Almost everything is in one file, `fleet.config.json`. A few settings that belong to the machine rather than the fleet are
-environment variables.
+> **At a glance**
+> - **What this page is for:** changing how the fleet behaves, and looking up what each setting means.
+> - **Who needs it:** the person who runs the [hub](glossary.md) and adds or tunes [worker](glossary.md) machines.
+> - **Time:** 5 minutes for a task section. The Details part is a reference; you do not read it from start to end.
+> - **You need first:** a running fleet (see [getting-started.md](getting-started.md)).
 
-## Where the file is
+## The 5 settings most people change
+
+1. **Machines** (`nodes`). Which computers do the work, and which model each one serves. See [Set limits per machine](#set-limits-per-machine) and [adding-machines.md](adding-machines.md).
+2. **Attempt time** (`limits.attemptMinutes`). How long one round of model work in an attempt may run. A slow machine needs more. See [Change how long a step may run](#change-how-long-a-step-may-run).
+3. **Test writer** (`plan.testWriterNode`). Which machine writes tests in a tests-first plan. See [Choose who writes tests](#choose-who-writes-tests).
+4. **Hub mode** (`mode`). Whether the hub's strongest model takes ordinary requests. See [Hub mode](adding-machines.md#hub-mode).
+5. **Chat approvals** (`chatApprovals`). Whether chat asks before it runs a shell, Git or HTTP call. See [`chatApprovals`](#chatapprovals).
+
+## In what order settings are read
+
+The fleet looks for a setting in this order. The first place that has a valid value wins.
+
+1. **The file `fleet.config.json`.** This is the source of truth.
+2. **Environment variables.** These are fallbacks for some settings. Plan limits are the main example.
+3. **The built-in default.**
+
+The web UI does not keep its own settings. The **Config** panel reads and writes the file for you.
+
+Two other facts:
+
+- A few settings that belong to the computer rather than the fleet exist only as environment variables. See [Environment variables](#environment-variables).
+- A value outside its allowed range is refused when you save, and the message gives the range.
+
+### Where the file is
 
 | How you run it | Path |
 |---|---|
@@ -11,16 +37,128 @@ environment variables.
 | Installed with `Install-Autostart.ps1` | `<install-root>\backend\fleet.config.json` (set `AGENT_FLEET_INSTALL_ROOT` or pass `-InstallRoot`) |
 | Either, if you set `FLEET_CONFIG_PATH` | wherever you point it |
 
-If the file does not exist, the backend creates one on first start with a single node: this machine, running
-`qwen2.5-coder:7b`. After that the file is the only source of truth. Edit it by hand, from the web UI's **Config** panel,
-or with `Add-FleetNode.ps1`. Machines, the triage model, tools, MCP servers, the history setting and the sandbox apply as soon as they are saved from the Config panel (or through
-`PUT /api/fleet-config` and `PUT /api/setup/sandbox`). A change made by hand in the file applies when the backend starts. The
-mode and plan-mode switches apply at once. `agent-fleet\fleet.config.example.json` is a complete example.
+If the file does not exist, the backend creates one on first start. It has one node: this machine, running `qwen2.5-coder:7b`.
+`agent-fleet\fleet.config.example.json` is a complete example.
 
-The backend refuses to start on an invalid file and says what is wrong, for example "Exactly one node must be the
-fallback, found 2."
+The backend refuses to start on an invalid file and says what is wrong. Example: "Exactly one node must be the fallback, found 2."
 
-## The file
+### How to edit the file, and when a change applies
+
+You can edit it by hand, in the web UI's **Config** panel, or with `Add-FleetNode.ps1`.
+
+| Change | When it applies |
+|---|---|
+| Machines, triage model, tools, MCP servers, history, sandbox, saved from the Config panel (or through `PUT /api/fleet-config` and `PUT /api/setup/sandbox`) | At once |
+| Mode and plan-mode switches | At once |
+| A hand edit of the file | When the backend starts |
+| Environment variables | When the backend starts |
+
+## Change how long a step may run
+
+Three limits control time. Each has a different scope.
+
+| Limit | What it stops |
+|---|---|
+| `attemptMinutes` | The time one round of model work may take inside an attempt (an attempt is one conversation with a model and holds several rounds; the check is not counted). Default 30 minutes. |
+| `stepMinutes` | One whole step, with all its attempts and checks. Default 240 minutes. |
+| `runHours` | The whole approved run. Default 8 hours. |
+
+To change them in the web UI:
+
+1. Open **Config**, then the **Run limits** tab.
+2. Change the value you need. The allowed range is shown beside it.
+3. Save.
+
+You should see: the new value on the tab, and no error message.
+
+![The Run limits tab of Config, listing each plan limit with its range and the value in effect](images/settings-run-limits.png)
+
+*The Run limits tab shows each limit, its allowed range and where its value comes from.*
+
+To change them in the file, add a `limits` block. Leave out a field to go back to the default.
+
+```json
+"limits": { "attemptMinutes": 45, "stepMinutes": 240, "runHours": 8 }
+```
+
+A run that is going on keeps the limits it started with. The next run uses the new ones. See [`limits`](#limits) for all six limits.
+
+## Choose who writes tests
+
+This applies only when tests-first planning is on (`FLEET_PLAN_TEST_FIRST=on`). See [planning.md](planning.md#tests-first).
+
+1. Open **Config**, then the **Run limits** tab.
+2. Find "Who writes the tests in a tests-first plan".
+3. Choose Automatic, the step's own model, or one named machine.
+4. Save.
+
+You should see: the choice on the tab. Automatic also shows which machine it picks now.
+
+![The Run limits tab, showing the choice of who writes the tests](images/settings-test-writer.png)
+
+*The test writer choice. Automatic names the machine it would pick today.*
+
+In the file this is `"plan": { "testWriterNode": "auto" }`. The values are `"auto"`, `"step"` or the name of a node. See [`plan`](#plan).
+
+## Set limits per machine
+
+A machine can have its own attempt time. Use it for a slow machine. Other machines keep the fleet-wide limit.
+
+1. Open **Config**, then the **Machines** tab.
+2. Open the machine's card and choose **Edit**.
+3. Set the attempt time in minutes (5 to 240).
+4. Save.
+
+You should see: the plan run log's `attempt-started` line ends with the attempt's time limit and `machine` as its source.
+
+In the file, set `attemptMinutes` on the node. A machine can also set `contextLength` (how much conversation its model sees) and a `workspace` (where plan steps run). See [`nodes`](#nodes).
+
+## Details
+
+Everything below is reference. The sections keep their names so that links from other pages still work.
+
+### Reference table: the settings you are most likely to look up
+
+| Name | Default | Meaning | Example |
+|---|---|---|---|
+| `limits.attemptMinutes` | 30 | Longest one model attempt, 5 to 240 | `"attemptMinutes": 45` |
+| `limits.stepMinutes` | 240 | Working time of one step, 5 to 1440 | `"stepMinutes": 120` |
+| `limits.runHours` | 8 | Length of an approved run, 1 to 48 | `"runHours": 12` |
+| `limits.toolCallsPerRound` | 25 | Tool-call rounds in one attempt, 5 to 200 | `"toolCallsPerRound": 40` |
+| `limits.roundsPerStage` | 3 | Rounds per rung of the repair ladder, 1 to 10 | `"roundsPerStage": 4` |
+| `limits.attemptsPerStep` | 3 | Attempts a step gets, 1 to 10 | `"attemptsPerStep": 4` |
+| node `attemptMinutes` | the fleet limit | Attempt time for one machine, 5 to 240 | `"attemptMinutes": 90` |
+| node `contextLength` | 32768 | Most tokens the model may see | `"contextLength": 24576` |
+| node `tier` | `standard` | `heavy`, `standard` or `light` | `"tier": "heavy"` |
+| node `visionMode` | `ondemand` | `off`, `ondemand` or `always` | `"visionMode": "off"` |
+| node `thinking` | `off` | `off` or `model` | `"thinking": "model"` |
+| `plan.testWriterNode` | `auto` | Who writes tests steps | `"testWriterNode": "step"` |
+| `chatApprovals.mode` | `risky` | `off`, `risky` or `all` | `"mode": "all"` |
+| `chatApprovals.timeoutSeconds` | 240 | Wait for an answer, 30 to 280 | `"timeoutSeconds": 120` |
+| `history.deleteAfterDays` | 0 (keep all) | Delete idle chats after this many days | `"deleteAfterDays": 90` |
+| `sandbox.mode` | `auto` | `auto`, `local`, `ssh` or `off` | `"mode": "off"` |
+| `sandbox.timeoutSeconds` | 20 | How long a snippet may run, 1 to 120 | `"timeoutSeconds": 30` |
+| `notifyUrl` | off | Private address that gets a message when a plan needs you | `"notifyUrl": "http://192.0.2.10:8080/fleet"` |
+| `weeklyProbe.enabled` | `false` | Measure context fit once a week | `"enabled": true` |
+| `FLEET_CONFIG_PATH` | next to the program | The config file | `D:\fleet\fleet.config.json` |
+| `FLEET_NETWORK_TIMEOUT_SECONDS` | 900 | Wait for one model reply, 10 to 900 | `600` |
+| `FLEET_HEALTH_PROBE_TIMEOUT_SECONDS` | 3 | Health probe timeout, 1 to 30 | `5` |
+| `FLEET_HEALTH_CACHE_SECONDS` | 10 | How often machines are probed, 1 to 300 | `30` |
+| `SHELL_EXECUTION_TIMEOUT_SECONDS` | 120 | How long one `run_command` may run, 1 to 600 | `300` |
+| `FLEET_PLAN_STEP_TOOL_ROUNDS` | 25 | Fallback for `limits.toolCallsPerRound` | `40` |
+| `FLEET_PLAN_STEP_MINUTES` | 240 | Fallback for `limits.stepMinutes` | `120` |
+| `FLEET_PLAN_ATTEMPT_MINUTES` | 30 | Fallback for `limits.attemptMinutes` | `45` |
+| `FLEET_PLAN_ROUNDS_PER_RUNG` | 3 | Fallback for `limits.roundsPerStage` | `4` |
+| `FLEET_PLAN_EDIT_CHECK` | `on` | Check after each file edit | `off` |
+| `FLEET_PLAN_TEST_FIRST` | `off` | Tests-first planning | `on` |
+| `FLEET_PLAN_FAIL_FIRST` | `off` | Fail-first evidence for changed tests | `warn` |
+| `FLEET_CONTEXT_LENGTH` | 32768 | Context size when a node sets none | `16384` |
+| `FLEET_TELEMETRY` | `off` | `file` or `otlp` writes span records | `file` |
+| `PORT` | 3000 | Web UI port | `3001` |
+
+The sections below give the full text for each setting, and the ones the table leaves out.
+
+### The file
 
 ```json
 {
@@ -44,7 +182,7 @@ fallback, found 2."
 | `mode` | `conservative` or `aggressive`. See [adding-machines.md](adding-machines.md#hub-mode). Changed from the web UI. |
 | `planModeEnabled` | Plan mode on or off. Changed from the web UI. |
 
-### `nodes`
+#### `nodes`
 
 ```json
 {
@@ -85,7 +223,7 @@ At least one text node (not vision) is required.
 request through fallback; set the same levels on machines that may hand work to each other when you want consistent
 responses.
 
-#### Worker workspace
+##### Worker workspace
 
 Set it in **Config > Machines**, or by hand:
 
@@ -114,7 +252,7 @@ A workspace with any of these missing or invalid is rejected when the configurat
 
 A plan step whose tier has no worker with a workspace uses the nearest tier that has one: the tier above first, then the tier below. The run log says which machine was used and why, and the step's tier is unchanged. The hub never holds a workspace, so a step asked for the heavy tier on a fleet whose only heavy machine is the hub runs on a standard or light worker that has one.
 
-#### Updating Ollama
+##### Updating Ollama
 
 The Setup tab of the Config panel has an **Ollama versions** panel. It lists each distinct Ollama address (machines that
 share an address are listed once) with whether it answers and the version it reports (`GET /api/version` on that machine).
@@ -174,7 +312,7 @@ on a network you trust, to read the host key fingerprint to pin.
 
 The block is kept when the Config panel saves the machines. A hand edit applies at start-up.
 
-### `tools`
+#### `tools`
 
 `"tools": { "run_command": { "enabled": false } }`. A tool that is not listed is on. See
 [tools-and-mcp.md](tools-and-mcp.md) for the names.
@@ -200,7 +338,7 @@ are read without regard to case, so `AllowedHosts` and `allowedHosts` are the sa
 read the same way (`WebFetch` carries its list too, and if both spellings are present the exact `webFetch` wins). An internal host must also pass `allowedInternalHosts`, and fleet
 node destinations remain blocked. The Config panel keeps this file-configured list when saving tool switches.
 
-### `mcpServers`
+#### `mcpServers`
 
 Same shape as VS Code's `mcp.json`:
 
@@ -211,10 +349,10 @@ Same shape as VS Code's `mcp.json`:
 | `url`, `headers` | http | Where to connect. `${env:NAME}` works here too. |
 | `enabled` | both | `false` keeps the entry but does not connect |
 
-### `customTools`
+#### `customTools`
 
 Tools made from a command, usually from **Config > Tools > Your own tools**. See
-[tools-and-mcp.md](tools-and-mcp.md#your-own-tools-from-a-command).
+[tools-and-mcp.md](tools-and-mcp.md#how-to-add-your-own-command-tool).
 
 | Field | Meaning |
 |---|---|
@@ -227,7 +365,7 @@ Tools made from a command, usually from **Config > Tools > Your own tools**. See
 | `readOnly` | It changes nothing, so it stays available while a plan waits for approval |
 | `enabled` | Offered to the model |
 
-### `sandbox`
+#### `sandbox`
 
 Where `run_sandboxed_code` runs its container. See [tools-and-mcp.md](tools-and-mcp.md#the-sandbox).
 
@@ -238,7 +376,7 @@ Where `run_sandboxed_code` runs its container. See [tools-and-mcp.md](tools-and-
 | `hostKey` | For `ssh` mode: that machine's SSH host key fingerprint (`SHA256:...`), saved by the Sandbox tab after a test. A machine answering with another key is refused. Missing means any key is accepted |
 | `timeoutSeconds` | How long a snippet may run, 1 to 120 (default 20) |
 
-### `history`
+#### `history`
 
 How long the durable record keeps chats. See [context.md](context.md#keeping-it-small).
 
@@ -246,7 +384,7 @@ How long the durable record keeps chats. See [context.md](context.md#keeping-it-
 |---|---|
 | `deleteAfterDays` | Delete a chat and its record once nothing has happened in it for this many days, 1 to 3650. `0` or missing keeps everything. A chat an unfinished plan runs in is kept. |
 
-### `plan`
+#### `plan`
 
 Optional routing for tests steps when tests-first planning is on. See [planning.md](planning.md#tests-first).
 
@@ -254,7 +392,7 @@ Optional routing for tests steps when tests-first planning is on. See [planning.
 |---|---|
 | `testWriterNode` | Who writes tests steps: `"auto"`, `"step"` or the name of a configured non-vision node. Missing or `null` uses the built-in default, `"auto"`. `"auto"` uses the fallback node (the hub) when recovery scope and fleet mode allow it; when they do not, a non-hub heavy-tier node is used, or the step's own model when there is none. `"step"` always uses the step's own model, as for any other step. A named node writes the tests; if it is the hub, recovery scope and fleet mode still apply as for `"auto"`. Any other word is refused when the config is loaded or saved. Settings shows it on the Run limits tab as "Who writes the tests in a tests-first plan", with what Automatic picks now. The run log names the writer and whether it came from the setting or the default (`harness-options` and each tests step's `attempt-started` line). |
 
-### `limits`
+#### `limits`
 
 Optional. The fleet-wide limits of a plan run. Every field is optional. The **Run limits** tab of the Config panel edits them,
 and each machine's card on the **Machines** tab has its own attempt time.
@@ -272,7 +410,7 @@ and each machine's card on the **Machines** tab has its own attempt time.
 
 | Field | Range | Default | Environment variable | Meaning |
 |---|---|---|---|---|
-| `attemptMinutes` | 5 to 240 | 30 | `FLEET_PLAN_ATTEMPT_MINUTES` | The longest one model attempt (one round of model work, not its check) may run. A machine's own [`attemptMinutes`](#nodes) wins over this one |
+| `attemptMinutes` | 5 to 240 | 30 | `FLEET_PLAN_ATTEMPT_MINUTES` | The longest one round of model work in an attempt (an attempt is one conversation with a model and holds several rounds; the check is not counted) may run. A machine's own [`attemptMinutes`](#nodes) wins over this one |
 | `stepMinutes` | 5 to 1440 | 240 | `FLEET_PLAN_STEP_MINUTES` | The working time one step gets (its model calls and checks, not waiting for a machine) before it stops with what it tried |
 | `runHours` | 1 to 48 | 8 | none | How long an approved run may go on. The deadline is set when the plan is approved (or when a run starts on a plan that has none) |
 | `toolCallsPerRound` | 5 to 200 | 25 | `FLEET_PLAN_STEP_TOOL_ROUNDS` | How many rounds of tool calls one model attempt may make before its turn ends and the step's check decides |
@@ -289,7 +427,7 @@ is going on keeps the fleet-wide limits it started with. Each run's `harness-opt
 effect and where each came from (`fleet`, `environment` or `default`), and each `attempt-started` line ends with the attempt's time
 limit and its source (`machine`, `fleet`, `environment` or `default`).
 
-### `chatApprovals`
+#### `chatApprovals`
 
 The default is `risky`: ordinary chat asks before `run_command`, `run_git_command` and `http_request` run. `all` asks
 before every tool that is not read-only or fleet bookkeeping; `off` runs tools without asking. Read-only tools and the
@@ -316,7 +454,7 @@ request that arrives while you look at the other page is still seen. A chat star
 extension shows its own Allow and Refuse prompt for it, and the web UI card still works. Waiting calls are listed at
 `GET /api/approvals` and answered with `POST /api/approvals/{id}/approve` or `/reject`; see the [HTTP interface](#http-interface).
 
-### `notifyUrl`
+#### `notifyUrl`
 
 Optional, off when missing. An address on the private network that gets one small JSON message (`POST`) when a plan needs
 you: a step was parked, the run ended with steps waiting, the plan is done, the run deadline passed. See
@@ -326,7 +464,7 @@ followed, and there is no way to put a user name or password in the address. The
 and title, the step's number and title, the counts of done, parked and total steps and a cause word, never a file's
 contents or a check's output. It is edited in the file; a save from the Config panel keeps it. A changed address takes effect after the backend restarts, because the notifier is built once, at startup.
 
-### `weeklyProbe`
+#### `weeklyProbe`
 
 Off when missing. When it is on, the worker machines' context fit is measured once a week, inside a window you set, and the
 fleet says so when a machine's fit has got worse since its last measurement. The measurement is the same one as the fit check
@@ -361,7 +499,7 @@ and any open regression (see the [HTTP interface](#http-interface)). The block i
 `GET` and `PUT /api/fleet-config` like the other blocks. The Setup tab of the Config panel in the web UI has the switch, the
 day, start hour and window length, and this status.
 
-## Environment variables
+### Environment variables
 
 The backend reads these from its own environment, not from `.env.local`. When you run it with `npm run dev` or as a task,
 set them in your user environment variables. For a Windows service set them on the service.
@@ -408,7 +546,7 @@ The four limits `FLEET_PLAN_STEP_TOOL_ROUNDS`, `FLEET_PLAN_STEP_MINUTES`, `FLEET
 `FLEET_PLAN_ROUNDS_PER_RUNG` are fallbacks: the configuration's [`limits`](#limits) block, when it sets a value, wins, and a
 machine's own `attemptMinutes` wins over both for the attempts that run on it.
 
-### Fit measurement settings
+#### Fit measurement settings
 
 The optional `lab` object in `fleet.config.json` controls the context-fit recommendation:
 
@@ -436,7 +574,7 @@ For the PowerShell scripts in `scripts\`:
 |---|---|---|
 | `AGENT_FLEET_INSTALL_ROOT` | the configured install folder, else the standard application-data folder | Where `Install-Autostart.ps1` installs, and where `Deploy-Fleet.ps1`, `Test-Fleet.ps1`, `Add-FleetNode.ps1` and `Get-FleetModels.ps1` look. `-InstallRoot` on any of them wins. |
 
-## Windows tray configuration
+### Windows tray configuration
 
 `Install-FleetTray.ps1` writes `fleet-install.json` in the install root, alongside the `backend` folder. The tray reads
 this record to find the install and its two programs. It contains no credentials. When it is absent, the tray derives
@@ -465,7 +603,7 @@ For isolated scripted checks, set `FLEET_TRAY_NO_BROWSER=1` in the tray's enviro
 `<install-root>\tray-open-url.txt`, and the resident tray records its PID in `tray.pid` for cleanup. It launches no
 browser. `-StartMenuFolder` and `-DesktopFolder` let installer checks keep shortcuts in a temporary folder.
 
-## Ports
+### Ports
 
 | Port | What |
 |---|---|
@@ -473,7 +611,7 @@ browser. `-StartMenuFolder` and `-DesktopFolder` let installer checks keep short
 | 8000 | Backend (also `@fleet`'s address) |
 | 11434 | Ollama on each machine |
 
-## HTTP interface
+### HTTP interface
 
 The backend answers these on port 8000. They are what the web UI and the VS Code extension use.
 
@@ -519,3 +657,5 @@ The backend answers these on port 8000. They are what the web UI and the VS Code
 | `POST /` | The chat itself, over the [AG-UI](https://github.com/ag-ui-protocol/ag-ui) protocol |
 
 There is no authentication. See [security.md](security.md).
+
+Next: [Tools and MCP servers](tools-and-mcp.md), then [Adding machines](adding-machines.md).

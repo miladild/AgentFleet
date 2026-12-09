@@ -1,8 +1,45 @@
 # Architecture
 
-For people changing the code. Users do not need this page. The other pages are listed in the [documentation index](README.md).
+> **At a glance**
+> - **What this page is for:** it shows how the backend, the web UI and the VS Code extension fit together, and where the code is.
+> - **Who needs it:** people who change the code. Users do not need this page. The other pages are listed in the [documentation index](README.md).
+> - **Time:** 3 minutes for the overview. The deeper sections are reference.
+> - **You need first:** basic knowledge of C# and TypeScript. Terms such as [hub, worker, step, round and repair ladder](glossary.md) are in the glossary.
 
-## Pieces
+## Overview on one page
+
+The fleet is one backend and two clients.
+
+- The **backend** is a .NET program on the hub. It serves the AG-UI protocol, routes each model call to a machine, offers tools, keeps plans and a durable record, and runs approved plans in the background.
+- The **web UI** (Next.js) and the **VS Code extension** (`@fleet`) are the clients. Each client sends the whole conversation with every request. The backend keeps no conversation state between requests.
+- The **machines** run Ollama and answer model calls over an OpenAI-compatible `/v1` address. The hub is also a machine.
+
+What happens in a chat request:
+
+1. A client posts a request to the backend.
+2. The agent calls its chat client. The router decides which machine answers.
+3. The model may call tools. Tool calls run in the backend, on the hub or, during a plan step, on a worker.
+4. The journal records the route, the answer and the tool calls.
+
+What happens in a plan run:
+
+1. In plan mode the assistant proposes a plan. Only read-only tools exist until you approve it.
+2. After approval, `PlanRunner` runs the plan's steps in code, not in conversation. It runs each step on a worker. It asks the model to work on the step. Each time the model finishes a round, the runner runs the step's check.
+3. A failing check starts the repair ladder. A step that cannot be finished is parked. The run ends when nothing can run.
+
+A diagram of a whole plan run is in [diagrams/plan-run-overview.html](diagrams/plan-run-overview.html). Open it in a browser.
+
+![A picture of one plan run, from approval to done or parked.](images/plan-run-overview.png)
+
+*The plan run overview diagram: it shows the order of the stages and where a step can be parked.*
+
+The diagram of one step's repair ladder is in [diagrams/step-repair-flow.html](diagrams/step-repair-flow.html).
+
+## Deeper sections
+
+The sections below are reference for people who change the code.
+
+### Pieces
 
 ```mermaid
 flowchart TB
@@ -362,3 +399,5 @@ local model runs and recorded in the plan documentation.
 - **`Microsoft.Extensions.AI`** provides `IChatClient`, `FunctionInvokingChatClient` and `AIFunctionFactory`. Most of the
   routing and guarding logic is `DelegatingChatClient` layers around it.
 - **ModelContextProtocol** (the official C# SDK) is the MCP client.
+
+Next: [Planning](planning.md), [Security](security.md)
