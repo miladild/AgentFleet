@@ -27,7 +27,7 @@ public sealed partial class MafContextWindowFitterTests
         Assert.Equal(0, fitter.FallbackCount);
 
         // Exactly ONE merged message
-        var mergedMessages = MergedMessages(fitted, CollapsedToolCalls.EarlierCallsSummary);
+        var mergedMessages = MergedMessages(fitted, ContextLimits.EarlierCallsSummary);
 
         Assert.Single(mergedMessages);
         var mergedMessage = mergedMessages[0];
@@ -82,7 +82,7 @@ public sealed partial class MafContextWindowFitterTests
             .Count(m => m.Role == ChatRole.Assistant &&
                         m.Contents.Count == 1 &&
                         m.Contents[0] is TextContent t &&
-                        t.Text.StartsWith(CollapsedToolCalls.EarlierCallsSummary, StringComparison.Ordinal));
+                        t.Text.StartsWith(ContextLimits.EarlierCallsSummary, StringComparison.Ordinal));
 
         Assert.Equal(0, mergedCount);
     }
@@ -114,7 +114,7 @@ public sealed partial class MafContextWindowFitterTests
         IReadOnlyList<ChatMessage> fitted = await fitter.FitAsync(input, null, 20_000, 1.0, CancellationToken.None);
 
         // Find the merged message
-        var mergedMessages = MergedMessages(fitted, CollapsedToolCalls.EarlierCallsSummary);
+        var mergedMessages = MergedMessages(fitted, ContextLimits.EarlierCallsSummary);
 
         // Must have at least one merged message
         Assert.NotEmpty(mergedMessages);
@@ -140,7 +140,7 @@ public sealed partial class MafContextWindowFitterTests
 
         IReadOnlyList<ChatMessage> fitted = await fitter.FitAsync(input, null, 20_000, 1.0, CancellationToken.None);
 
-        string note = ((TextContent)Assert.Single(MergedMessages(fitted, CollapsedToolCalls.EarlierCallsSummary)).Contents[0]).Text;
+        string note = ((TextContent)Assert.Single(MergedMessages(fitted, ContextLimits.EarlierCallsSummary)).Contents[0]).Text;
         Assert.DoesNotContain("[", note);
         Assert.DoesNotContain("(", note);
         Assert.DoesNotContain("{", note);
@@ -160,7 +160,7 @@ public sealed partial class MafContextWindowFitterTests
 
         IReadOnlyList<ChatMessage> fitted = await fitter.FitAsync(input, null, 20_000, 1.0, CancellationToken.None);
 
-        string note = ((TextContent)Assert.Single(MergedMessages(fitted, CollapsedToolCalls.EarlierCallsSummary)).Contents[0]).Text;
+        string note = ((TextContent)Assert.Single(MergedMessages(fitted, ContextLimits.EarlierCallsSummary)).Contents[0]).Text;
         Assert.Contains("read_file", note);
         Assert.DoesNotContain("console.log", note);
         Assert.DoesNotContain("render", note);

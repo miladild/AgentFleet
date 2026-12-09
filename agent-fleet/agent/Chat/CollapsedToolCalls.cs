@@ -50,7 +50,7 @@ internal static partial class CollapsedToolCalls
     /// <summary>
     /// Merge consecutive collapsed messages into one per run.
     /// A collapsed message is: role Assistant, one TextContent starting with EarlierToolCallPrefix.
-    /// Merges into one plain sentence that counts the calls by tool name (see <see cref="EarlierCallsSummary"/>).
+    /// Merges into one plain sentence that counts the calls by tool name (see <see cref="ContextLimits.EarlierCallsSummary"/>).
     /// </summary>
     public static List<ChatMessage> Merge(IEnumerable<ChatMessage> messages)
     {
@@ -187,11 +187,8 @@ internal static partial class CollapsedToolCalls
         string list = counts.Count == 0
             ? "several tools"
             : string.Join(", ", counts.Select(call => call.Value == 1 ? call.Key : $"{call.Key} x{call.Value}"));
-        return new ChatMessage(ChatRole.Assistant, $"{EarlierCallsSummary}{list}. Their details were left out to save room.");
+        return new ChatMessage(ChatRole.Assistant, $"{ContextLimits.EarlierCallsSummary}{list}. Their details were left out to save room.");
     }
-
-    /// <summary>The start of the summary sentence that stands in for a run of collapsed tool calls.</summary>
-    internal const string EarlierCallsSummary = "Earlier in this step you already called: ";
 
     [GeneratedRegex(@"^([A-Za-z_][\w.-]*)\(")]
     private static partial Regex CallName();

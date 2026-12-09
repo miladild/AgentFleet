@@ -25,7 +25,7 @@ internal static partial class WrittenOutCall
         }
 
         string trimmed = text.TrimStart();
-        if (trimmed.StartsWith(CollapsedToolCalls.EarlierCallsSummary, StringComparison.Ordinal) ||
+        if (trimmed.StartsWith(ContextLimits.EarlierCallsSummary, StringComparison.Ordinal) ||
             trimmed.StartsWith("[earlier tool call", StringComparison.OrdinalIgnoreCase))
         {
             return true;

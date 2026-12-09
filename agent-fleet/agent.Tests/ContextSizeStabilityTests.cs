@@ -147,7 +147,7 @@ public sealed class ContextSizeStabilityTests
     {
         var fitter = new MafContextWindowFitter(collapseToolResults: true);
         List<string> previous = await Shortened(fitter, 15, 1.0);
-        Assert.Contains(previous, text => text.Contains(CollapsedToolCalls.EarlierCallsSummary));
+        Assert.Contains(previous, text => text.Contains(ContextLimits.EarlierCallsSummary));
 
         // The first call after the conversation outgrew the window collapsed its oldest turns; the next two only add to the end.
         for (int rounds = 16; rounds <= 17; rounds++)

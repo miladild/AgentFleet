@@ -99,7 +99,7 @@ public sealed partial class PlanRunnerTestsRepair : PlanRunnerTestBase
         ChatMessage note = Assert.Single(CollapsedToolCalls.Merge(collapsed));
 
         string text = note.Text;
-        Assert.StartsWith(CollapsedToolCalls.EarlierCallsSummary, text, StringComparison.Ordinal);
+        Assert.StartsWith(ContextLimits.EarlierCallsSummary, text, StringComparison.Ordinal);
         Assert.Contains("edit_file x2", text, StringComparison.Ordinal);
         Assert.Contains("read_file", text, StringComparison.Ordinal);
         Assert.DoesNotContain("[", text, StringComparison.Ordinal);

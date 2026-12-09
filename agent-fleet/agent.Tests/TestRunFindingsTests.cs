@@ -24,4 +24,17 @@ public sealed class TestRunFindingsTests
         Assert.True(lines[5].Failed);
         Assert.Equal(9, lines[5].Milliseconds);
     }
+
+    [Fact]
+    public void Colour_and_cursor_codes_are_stripped_from_test_lines()
+    {
+        // A colour code around the mark and a hide-cursor code (with its "?" parameter) at the start of a line.
+        const string output = "\u001B[32m✔\u001B[39m adds (1 ms)\n\u001B[?25l\u001B[31m✖ subtracts\u001B[0m (2 ms)\n";
+
+        IReadOnlyList<TestRunLine> lines = TestRunFindings.Lines(output);
+
+        Assert.Equal(["adds", "subtracts"], lines.Select(line => line.Name));
+        Assert.True(lines[1].Failed);
+        Assert.Equal(2, lines[1].Milliseconds);
+    }
 }

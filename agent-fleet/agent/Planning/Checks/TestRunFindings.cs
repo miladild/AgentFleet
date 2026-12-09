@@ -26,9 +26,6 @@ internal static partial class TestRunFindings
     [GeneratedRegex(@"^\s*(?<mark>[✔✖✓✗×])\s+(?<name>.+?)(?:\s+\((?<ms>\d+(?:\.\d+)?)\s*ms\))?\s*$", RegexOptions.CultureInvariant)]
     private static partial Regex TestLine();
 
-    [GeneratedRegex(@"\x1B\[[0-9;]*[A-Za-z]")]
-    private static partial Regex AnsiEscape();
-
     // The ways a test that never ends is reported when the runner stops it: not a failing check of the code under test.
     [GeneratedRegex(@"timed out|still pending|cancelledByParent", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex HangMarker();
@@ -48,7 +45,7 @@ internal static partial class TestRunFindings
         var indexByName = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (string? output in outputs.Where(text => !string.IsNullOrWhiteSpace(text)))
         {
-            foreach (string line in AnsiEscape().Replace(output!, string.Empty).Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+            foreach (string line in TestOutputText.StripAnsi(output).Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
             {
                 Match match = TestLine().Match(line);
                 if (!match.Success)
@@ -91,7 +88,7 @@ internal static partial class TestRunFindings
     /// <param name="outputs">What the run printed.</param>
     internal static bool ErrorIsShown(params string?[] outputs) =>
         outputs.Any(output => !string.IsNullOrWhiteSpace(output) &&
-            AnsiEscape().Replace(output, string.Empty).Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+            TestOutputText.StripAnsi(output).Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
                 .Any(line => !HangMarker().IsMatch(line) && ErrorShown().IsMatch(line)));
 
     /// <summary>A duration for a message: seconds with one decimal from one second on, otherwise whole milliseconds.</summary>
