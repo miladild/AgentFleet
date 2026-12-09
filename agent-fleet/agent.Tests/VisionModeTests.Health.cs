@@ -71,7 +71,7 @@ public sealed partial class VisionModeTests
         FleetConfigStore store = ConfigStore();
         store.Save(WithNodes(store, Hub(), Worker(), Vision("ondemand")));
         FleetOptions options = Options(store);
-        var machine = new Machine("{\"models\":[]}");
+        var machine = Machine("{\"models\":[]}");
         var monitor = new FleetHealthMonitor(options, TestHttpClientFactory.Shared(machine));
         Assert.True((await monitor.GetNodeAsync("vision", forceProbe: true)).Ready);
 

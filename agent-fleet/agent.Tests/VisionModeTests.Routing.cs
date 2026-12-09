@@ -25,7 +25,7 @@ public sealed partial class VisionModeTests
             new RecordingNodeClient(),
             targets,
             new FleetRouterServices(
-                new FleetHealthMonitor(options, TestHttpClientFactory.Shared(new Machine("{\"models\":[]}"))),
+                new FleetHealthMonitor(options, TestHttpClientFactory.Shared(Machine("{\"models\":[]}"))),
                 new FleetModeService(store),
                 new FleetPlanModeService(store),
                 new FleetPlanStore(Configuration()),

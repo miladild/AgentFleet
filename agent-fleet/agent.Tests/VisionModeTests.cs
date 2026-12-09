@@ -1,5 +1,3 @@
-using System.Net;
-using System.Text;
 using Microsoft.Extensions.Configuration;
 
 namespace AgentFleet.Tests;
@@ -41,40 +39,22 @@ public sealed partial class VisionModeTests : IDisposable
     private FleetOptions Options(FleetConfigStore store) => FleetOptions.Load(Configuration(), store);
 
     // A machine that answers every request the health check or a routed image can make, and records each one.
-    private sealed class Machine(string psJson) : HttpMessageHandler
+    private static RecordingOllama Machine(string psJson) => new()
     {
-        public readonly List<string> Paths = [];
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        Replies =
         {
-            if (request.Content is not null)
-            {
-                await request.Content.ReadAsStringAsync(cancellationToken);
-            }
-
-            string path = request.RequestUri!.AbsolutePath;
-            lock (Paths)
-            {
-                Paths.Add(path);
-            }
-
-            string json = path switch
-            {
-                "/api/tags" => "{\"models\":[{\"name\":\"vision-m:latest\"},{\"name\":\"m:latest\"}]}",
-                "/api/ps" => psJson,
-                "/api/chat" => "{\"model\":\"m\",\"message\":{\"role\":\"assistant\",\"content\":\"OK\"},\"done\":true,\"done_reason\":\"stop\"}",
-                _ => "{}"
-            };
-            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+            ["/api/tags"] = "{\"models\":[{\"name\":\"vision-m:latest\"},{\"name\":\"m:latest\"}]}",
+            ["/api/ps"] = psJson,
+            ["/api/chat"] = "{\"model\":\"m\",\"message\":{\"role\":\"assistant\",\"content\":\"OK\"},\"done\":true,\"done_reason\":\"stop\"}"
         }
-    }
+    };
 
-    private (FleetHealthMonitor Monitor, FleetOptions Options, Machine Machine) Health(FleetConfig config, string psJson = "{\"models\":[]}")
+    private (FleetHealthMonitor Monitor, FleetOptions Options, RecordingOllama Machine) Health(FleetConfig config, string psJson = "{\"models\":[]}")
     {
         FleetConfigStore store = ConfigStore();
         store.Save(config);
         FleetOptions options = FleetOptions.Load(Configuration(), store);
-        var machine = new Machine(psJson);
+        var machine = Machine(psJson);
         return (new FleetHealthMonitor(options, TestHttpClientFactory.Shared(machine)), options, machine);
     }
 

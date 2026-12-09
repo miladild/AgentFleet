@@ -1,5 +1,3 @@
-using System.Net;
-using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
@@ -23,35 +21,19 @@ public sealed class NodeHealthProbeAndThinkingTests : IDisposable
         _directory.Dispose();
     }
 
-    private sealed record Seen(HttpMethod Method, string Path, string Body);
-
-    private sealed class FakeOllama(string psJson) : HttpMessageHandler
+    // A fake Ollama that answers the health probe and the chat client; every reply ends with a newline, as Ollama sends it.
+    private static RecordingOllama FakeOllama(string psJson) => new()
     {
-        public readonly List<Seen> Requests = [];
-
-        public string ChatAnswer { get; set; } = "{\"model\":\"m\",\"message\":{\"role\":\"assistant\",\"content\":\"OK\"},\"done\":true,\"done_reason\":\"stop\"}";
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        NewlineAfterJson = true,
+        Replies =
         {
-            string body = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
-            string path = request.RequestUri!.AbsolutePath;
-            lock (Requests)
-            {
-                Requests.Add(new Seen(request.Method, path, body));
-            }
-
-            string json = path switch
-            {
-                "/api/tags" => "{\"models\":[{\"name\":\"m:latest\"}]}",
-                "/api/ps" => psJson,
-                "/api/show" => "{}",
-                "/api/chat" => ChatAnswer,
-                "/v1/chat/completions" => "{\"choices\":[{\"message\":{\"content\":\"OK\"},\"finish_reason\":\"stop\"}]}",
-                _ => "{}"
-            };
-            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json + "\n", Encoding.UTF8, "application/json") };
+            ["/api/tags"] = "{\"models\":[{\"name\":\"m:latest\"}]}",
+            ["/api/ps"] = psJson,
+            ["/api/show"] = "{}",
+            ["/api/chat"] = "{\"model\":\"m\",\"message\":{\"role\":\"assistant\",\"content\":\"OK\"},\"done\":true,\"done_reason\":\"stop\"}",
+            ["/v1/chat/completions"] = "{\"choices\":[{\"message\":{\"content\":\"OK\"},\"finish_reason\":\"stop\"}]}"
         }
-    }
+    };
 
     private FleetConfigStore ConfigStore()
     {
@@ -61,7 +43,7 @@ public sealed class NodeHealthProbeAndThinkingTests : IDisposable
         return new FleetConfigStore(configuration);
     }
 
-    private (FleetHealthMonitor Monitor, FakeOllama Ollama) Monitor(string psJson, string? api = null, MeasuringMachines? measuringMachines = null)
+    private (FleetHealthMonitor Monitor, RecordingOllama Ollama) Monitor(string psJson, string? api = null, MeasuringMachines? measuringMachines = null)
     {
         FleetConfigStore store = ConfigStore();
         store.Save(store.Current with
@@ -76,18 +58,18 @@ public sealed class NodeHealthProbeAndThinkingTests : IDisposable
         {
             ["FLEET_CONFIG_PATH"] = Path.Combine(_directory, "fleet.config.json")
         }).Build(), store);
-        var ollama = new FakeOllama(psJson);
+        var ollama = FakeOllama(psJson);
         return (new FleetHealthMonitor(options, TestHttpClientFactory.Shared(ollama), measuringMachines), ollama);
     }
 
-    private static Seen Only(FakeOllama ollama, string path) => Assert.Single(ollama.Requests, r => r.Path == path);
+    private static RecordingOllama.Request Only(RecordingOllama ollama, string path) => Assert.Single(ollama.Requests, r => r.Path == path);
 
     private static JsonElement Json(string body) => JsonDocument.Parse(body).RootElement;
 
     [Fact]
     public async Task The_probe_asks_through_the_native_api_at_the_window_the_model_already_has()
     {
-        (FleetHealthMonitor monitor, FakeOllama ollama) = Monitor("{\"models\":[{\"name\":\"m:latest\",\"context_length\":16384}]}");
+        (FleetHealthMonitor monitor, RecordingOllama ollama) = Monitor("{\"models\":[{\"name\":\"m:latest\",\"context_length\":16384}]}");
 
         NodeHealthSnapshot snapshot = await monitor.GetNodeAsync("worker-a", forceProbe: true);
 
@@ -103,7 +85,7 @@ public sealed class NodeHealthProbeAndThinkingTests : IDisposable
     [Fact]
     public async Task The_probe_asks_for_the_smallest_window_when_nothing_is_loaded()
     {
-        (FleetHealthMonitor monitor, FakeOllama ollama) = Monitor("{\"models\":[]}");
+        (FleetHealthMonitor monitor, RecordingOllama ollama) = Monitor("{\"models\":[]}");
 
         Assert.True((await monitor.GetNodeAsync("worker-a", forceProbe: true)).Ready);
 
@@ -113,7 +95,7 @@ public sealed class NodeHealthProbeAndThinkingTests : IDisposable
     [Fact]
     public async Task A_routine_probe_does_not_load_a_model_while_a_different_one_is_working_on_the_machine()
     {
-        (FleetHealthMonitor monitor, FakeOllama ollama) = Monitor("{\"models\":[{\"name\":\"other:7b\",\"context_length\":8192}]}");
+        (FleetHealthMonitor monitor, RecordingOllama ollama) = Monitor("{\"models\":[{\"name\":\"other:7b\",\"context_length\":8192}]}");
 
         NodeHealthSnapshot snapshot = await monitor.GetNodeAsync("worker-a", forceProbe: true);
 
@@ -126,7 +108,7 @@ public sealed class NodeHealthProbeAndThinkingTests : IDisposable
     public async Task A_routine_probe_does_not_load_the_hubs_own_model_but_asks_it_when_it_is_loaded_anyway()
     {
         // Measured: a probe every five minutes against Ollama's five-minute keep-alive kept the hub's 22 GB model resident all day.
-        (FleetHealthMonitor idle, FakeOllama idleOllama) = Monitor("{\"models\":[]}");
+        (FleetHealthMonitor idle, RecordingOllama idleOllama) = Monitor("{\"models\":[]}");
 
         NodeHealthSnapshot snapshot = await idle.GetNodeAsync("hub", forceProbe: true);
 
@@ -134,7 +116,7 @@ public sealed class NodeHealthProbeAndThinkingTests : IDisposable
         Assert.Null(snapshot.Failure);
         Assert.DoesNotContain(idleOllama.Requests, r => r.Method == HttpMethod.Post);
 
-        (FleetHealthMonitor busy, FakeOllama busyOllama) = Monitor("{\"models\":[{\"name\":\"m:latest\",\"context_length\":16384}]}");
+        (FleetHealthMonitor busy, RecordingOllama busyOllama) = Monitor("{\"models\":[{\"name\":\"m:latest\",\"context_length\":16384}]}");
 
         Assert.True((await busy.GetNodeAsync("hub", forceProbe: true)).Ready);
         Assert.Equal(16384, Json(Only(busyOllama, "/api/chat").Body).GetProperty("options").GetProperty("num_ctx").GetInt32());
@@ -144,7 +126,7 @@ public sealed class NodeHealthProbeAndThinkingTests : IDisposable
     public async Task A_hub_model_that_is_loaded_but_reports_no_window_is_still_asked()
     {
         // An Ollama that does not say which window a loaded model has: loaded is loaded.
-        (FleetHealthMonitor monitor, FakeOllama ollama) = Monitor("{\"models\":[{\"name\":\"m:latest\"}]}");
+        (FleetHealthMonitor monitor, RecordingOllama ollama) = Monitor("{\"models\":[{\"name\":\"m:latest\"}]}");
 
         Assert.True((await monitor.GetNodeAsync("hub", forceProbe: true)).Ready);
 
@@ -154,12 +136,12 @@ public sealed class NodeHealthProbeAndThinkingTests : IDisposable
     [Fact]
     public async Task A_forced_probe_after_an_outage_still_loads_the_hubs_model_and_a_worker_is_asked_even_when_idle()
     {
-        (FleetHealthMonitor monitor, FakeOllama ollama) = Monitor("{\"models\":[]}");
+        (FleetHealthMonitor monitor, RecordingOllama ollama) = Monitor("{\"models\":[]}");
 
         Assert.True((await monitor.GetNodeAsync("hub", forceProbe: true, forceInferenceProbe: true)).Ready);
         Assert.Equal(ContextSizeChatClient.SmallestSize, Json(Only(ollama, "/api/chat").Body).GetProperty("options").GetProperty("num_ctx").GetInt32());
 
-        (FleetHealthMonitor workerMonitor, FakeOllama workerOllama) = Monitor("{\"models\":[]}");
+        (FleetHealthMonitor workerMonitor, RecordingOllama workerOllama) = Monitor("{\"models\":[]}");
 
         Assert.True((await workerMonitor.GetNodeAsync("worker-a", forceProbe: true)).Ready);
         Assert.Single(workerOllama.Requests, r => r.Path == "/api/chat");
@@ -168,7 +150,7 @@ public sealed class NodeHealthProbeAndThinkingTests : IDisposable
     [Fact]
     public async Task A_forced_probe_after_an_outage_still_asks_the_model()
     {
-        (FleetHealthMonitor monitor, FakeOllama ollama) = Monitor("{\"models\":[{\"name\":\"other:7b\",\"context_length\":8192}]}");
+        (FleetHealthMonitor monitor, RecordingOllama ollama) = Monitor("{\"models\":[{\"name\":\"other:7b\",\"context_length\":8192}]}");
 
         NodeHealthSnapshot snapshot = await monitor.GetNodeAsync("worker-a", forceProbe: true, forceInferenceProbe: true);
 
@@ -182,7 +164,7 @@ public sealed class NodeHealthProbeAndThinkingTests : IDisposable
         MeasuringMachines measuring = new();
         Uri root = new("http://worker-a.example.test/");
         measuring.Begin(root);
-        (FleetHealthMonitor monitor, FakeOllama ollama) = Monitor("{\"models\":[]}", measuringMachines: measuring);
+        (FleetHealthMonitor monitor, RecordingOllama ollama) = Monitor("{\"models\":[]}", measuringMachines: measuring);
 
         NodeHealthSnapshot during = await monitor.GetNodeAsync("worker-a", forceProbe: true);
 
@@ -200,7 +182,7 @@ public sealed class NodeHealthProbeAndThinkingTests : IDisposable
     {
         MeasuringMachines measuring = new();
         measuring.Begin(new Uri("http://worker-a.example.test/"));
-        (FleetHealthMonitor monitor, FakeOllama ollama) = Monitor("{\"models\":[]}", measuringMachines: measuring);
+        (FleetHealthMonitor monitor, RecordingOllama ollama) = Monitor("{\"models\":[]}", measuringMachines: measuring);
 
         Assert.True((await monitor.GetNodeAsync("worker-a", forceProbe: true, forceInferenceProbe: true)).Ready);
         Assert.Contains(ollama.Requests, request => request.Method == HttpMethod.Post && request.Path == "/api/chat");
@@ -209,7 +191,7 @@ public sealed class NodeHealthProbeAndThinkingTests : IDisposable
     [Fact]
     public async Task A_server_that_is_not_ollama_is_probed_through_its_openai_endpoint()
     {
-        (FleetHealthMonitor monitor, FakeOllama ollama) = Monitor("{\"models\":[]}", api: "openai");
+        (FleetHealthMonitor monitor, RecordingOllama ollama) = Monitor("{\"models\":[]}", api: "openai");
 
         Assert.True((await monitor.GetNodeAsync("worker-a", forceProbe: true)).Ready);
 
@@ -220,8 +202,8 @@ public sealed class NodeHealthProbeAndThinkingTests : IDisposable
     [Fact]
     public async Task A_native_answer_that_never_finishes_is_not_ready()
     {
-        (FleetHealthMonitor monitor, FakeOllama ollama) = Monitor("{\"models\":[]}");
-        ollama.ChatAnswer = "{}";
+        (FleetHealthMonitor monitor, RecordingOllama ollama) = Monitor("{\"models\":[]}");
+        ollama.Replies["/api/chat"] = "{}";
 
         NodeHealthSnapshot snapshot = await monitor.GetNodeAsync("worker-a", forceProbe: true);
 
@@ -231,7 +213,7 @@ public sealed class NodeHealthProbeAndThinkingTests : IDisposable
 
     private static async Task<string> ChatBodyAsync(bool thinkingOff, ChatOptions? options = null)
     {
-        var ollama = new FakeOllama("{\"models\":[]}");
+        var ollama = FakeOllama("{\"models\":[]}");
         var http = new HttpClient(ollama) { BaseAddress = new Uri("http://node:11434/") };
         var client = new ContextSizeChatClient(new OllamaApiClient(http, "m"), http, NullLogger.Instance, new ContextSizeSettings("m", 32768, thinkingOff));
 
@@ -273,7 +255,7 @@ public sealed class NodeHealthProbeAndThinkingTests : IDisposable
     [InlineData("model", false)]
     public async Task A_machines_client_follows_its_nodes_thinking_setting(string? thinking, bool toldNotToThink)
     {
-        var ollama = new FakeOllama("{\"models\":[]}");
+        var ollama = FakeOllama("{\"models\":[]}");
         IChatClient client = OllamaNodeClient.Create(new OllamaNodeConnection(new Uri("http://node:11434/v1"), "m", null, 32768, TimeSpan.FromSeconds(30),
             thinking ?? NodeThinking.Off, ollama), NullLogger.Instance);
 

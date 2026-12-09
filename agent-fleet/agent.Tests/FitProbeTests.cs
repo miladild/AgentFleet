@@ -1,5 +1,4 @@
 using System.Net;
-using System.Text;
 using System.Text.Json;
 
 namespace AgentFleet.Tests;
@@ -18,59 +17,21 @@ public sealed class FitProbeTests
         "{\"model\":\"demo:8b\",\"message\":{\"role\":\"assistant\",\"content\":\"1, 2, 3\"},\"done\":true," +
         "\"load_duration\":2000000000,\"eval_count\":64,\"eval_duration\":4000000000}";
 
-    private sealed record Seen(HttpMethod Method, string Path, string Body);
-
     // A fake Ollama that records every request. The loaded-model list replies run in order and the last one repeats.
-    private sealed class FakeOllama : HttpMessageHandler
-    {
-        public readonly List<Seen> Requests = [];
-
-        public List<string> PsReplies { get; set; } = [EmptyLoadedList];
-
-        public HttpStatusCode ChatStatus { get; set; } = HttpStatusCode.OK;
-
-        public string ChatBody { get; set; } = ChatReply;
-
-        // When set, the chat request cancels this source and then waits, so the caller sees a cancellation mid-measurement.
-        public CancellationTokenSource? CancelOnChat { get; set; }
-
-        private int _psCalls;
-
-        public int UnloadCount => Requests.Count(seen => seen.Method == HttpMethod.Post && seen.Path == "/api/generate" && IsUnload(seen.Body));
-
-        public static bool IsUnload(string body) =>
-            JsonDocument.Parse(body).RootElement.TryGetProperty("keep_alive", out JsonElement keepAlive) &&
-            keepAlive.ValueKind == JsonValueKind.Number && keepAlive.GetInt32() == 0;
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    private static RecordingOllama Fake(
+        List<string>? psReplies = null,
+        HttpStatusCode chatStatus = HttpStatusCode.OK,
+        string chatBody = ChatReply,
+        CancellationTokenSource? cancelOnChat = null) =>
+        new()
         {
-            string body = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
-            string path = request.RequestUri!.AbsolutePath;
-            lock (Requests)
-            {
-                Requests.Add(new Seen(request.Method, path, body));
-            }
+            PsReplies = psReplies ?? [EmptyLoadedList],
+            ChatStatus = chatStatus,
+            CancelOnChat = cancelOnChat,
+            Replies = { ["/api/chat"] = chatBody }
+        };
 
-            switch (path)
-            {
-                case "/api/ps":
-                    int index = Math.Min(_psCalls++, PsReplies.Count - 1);
-                    return TestDoubles.JsonReply(PsReplies[index]);
-                case "/api/chat":
-                    if (CancelOnChat is not null)
-                    {
-                        CancelOnChat.Cancel();
-                        await Task.Delay(Timeout.Infinite, cancellationToken);
-                    }
-
-                    return TestDoubles.JsonReply(ChatBody, ChatStatus);
-                default:
-                    return TestDoubles.JsonReply("{}");
-            }
-        }
-    }
-
-    private static (FitProbe Probe, FakeOllama Fake) Probe(FakeOllama fake) => (new FitProbe(new HttpClient(fake)), fake);
+    private static (FitProbe Probe, RecordingOllama Fake) Probe(RecordingOllama fake) => (new FitProbe(new HttpClient(fake)), fake);
 
     private static JsonDocument Parse(string body) => JsonDocument.Parse(body);
 
@@ -79,7 +40,7 @@ public sealed class FitProbeTests
     [Fact]
     public async Task Measures_speed_load_time_and_graphics_share_from_a_successful_run()
     {
-        FakeOllama fake = new() { PsReplies = [EmptyLoadedList, ModelLoaded] };
+        RecordingOllama fake = Fake(psReplies: [EmptyLoadedList, ModelLoaded]);
         (FitProbe probe, _) = Probe(fake);
 
         FitPoint point = await probe.MeasureAsync(Root, ModelName, 16384, CancellationToken.None);
@@ -94,12 +55,12 @@ public sealed class FitProbeTests
     [Fact]
     public async Task Unloads_first_then_chats_with_the_expected_body_and_unloads_last()
     {
-        FakeOllama fake = new() { PsReplies = [EmptyLoadedList, ModelLoaded] };
+        RecordingOllama fake = Fake(psReplies: [EmptyLoadedList, ModelLoaded]);
         (FitProbe probe, _) = Probe(fake);
 
         await probe.MeasureAsync(Root, ModelName, 16384, CancellationToken.None);
 
-        Seen first = fake.Requests[0];
+        RecordingOllama.Request first = fake.Requests[0];
         Assert.Equal(HttpMethod.Post, first.Method);
         Assert.Equal("/api/generate", first.Path);
         using (JsonDocument unload = Parse(first.Body))
@@ -108,7 +69,7 @@ public sealed class FitProbeTests
             Assert.Equal(0, unload.RootElement.GetProperty("keep_alive").GetInt32());
         }
 
-        Seen chat = fake.Requests.Single(seen => seen.Path == "/api/chat");
+        RecordingOllama.Request chat = fake.Requests.Single(seen => seen.Path == "/api/chat");
         using (JsonDocument body = Parse(chat.Body))
         {
             JsonElement root = body.RootElement;
@@ -122,16 +83,16 @@ public sealed class FitProbeTests
             Assert.StartsWith("Ref ", content);
         }
 
-        Seen last = fake.Requests[^1];
+        RecordingOllama.Request last = fake.Requests[^1];
         Assert.Equal(HttpMethod.Post, last.Method);
         Assert.Equal("/api/generate", last.Path);
-        Assert.True(FakeOllama.IsUnload(last.Body));
+        Assert.True(RecordingOllama.IsUnload(last.Body));
     }
 
     [Fact]
     public async Task Two_measurements_of_the_same_size_use_different_nonces()
     {
-        FakeOllama fake = new();
+        RecordingOllama fake = Fake();
         (FitProbe probe, _) = Probe(fake);
 
         await probe.MeasureAsync(Root, ModelName, 8192, CancellationToken.None);
@@ -148,11 +109,9 @@ public sealed class FitProbeTests
     [Fact]
     public async Task A_memory_error_reports_does_not_fit_and_still_unloads_the_model()
     {
-        FakeOllama fake = new()
-        {
-            ChatStatus = HttpStatusCode.InternalServerError,
-            ChatBody = "{\"error\":\"model requires more system memory (2.1 GiB) than is available\"}"
-        };
+        RecordingOllama fake = Fake(
+            chatStatus: HttpStatusCode.InternalServerError,
+            chatBody: "{\"error\":\"model requires more system memory (2.1 GiB) than is available\"}");
         (FitProbe probe, _) = Probe(fake);
 
         FitPoint point = await probe.MeasureAsync(Root, ModelName, 32768, CancellationToken.None);
@@ -166,7 +125,7 @@ public sealed class FitProbeTests
     [Fact]
     public async Task Any_other_server_error_reports_an_error_status()
     {
-        FakeOllama fake = new() { ChatStatus = HttpStatusCode.InternalServerError, ChatBody = "boom" };
+        RecordingOllama fake = Fake(chatStatus: HttpStatusCode.InternalServerError, chatBody: "boom");
         (FitProbe probe, _) = Probe(fake);
 
         FitPoint point = await probe.MeasureAsync(Root, ModelName, 8192, CancellationToken.None);
@@ -179,7 +138,7 @@ public sealed class FitProbeTests
     public async Task Cancelling_during_the_chat_throws_and_still_unloads_the_model()
     {
         using CancellationTokenSource cancellation = new();
-        FakeOllama fake = new() { CancelOnChat = cancellation };
+        RecordingOllama fake = Fake(cancelOnChat: cancellation);
         (FitProbe probe, _) = Probe(fake);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(

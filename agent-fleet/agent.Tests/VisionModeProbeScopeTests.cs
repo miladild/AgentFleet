@@ -1,5 +1,3 @@
-using System.Net;
-using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -26,29 +24,9 @@ public sealed class VisionModeProbeScopeTests : IDisposable
         })
         .Build();
 
-    // Counts every request the fit probe makes and answers each with an empty object.
-    private sealed class Machine : HttpMessageHandler
-    {
-        public readonly List<string> Paths = [];
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            if (request.Content is not null)
-            {
-                await request.Content.ReadAsStringAsync(cancellationToken);
-            }
-
-            lock (Paths)
-            {
-                Paths.Add(request.RequestUri!.AbsolutePath);
-            }
-
-            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}", Encoding.UTF8, "application/json") };
-        }
-    }
-
     // A vision machine in the given mode, with one stored measurement of its model, as an earlier measurement would have left it.
-    private (FitProbeService Service, Machine Machine) FitService(string mode)
+    // The machine counts every request the fit probe makes and answers each with an empty object.
+    private (FitProbeService Service, RecordingOllama Machine) FitService(string mode)
     {
         IConfiguration configuration = Configuration();
         var store = new FleetConfigStore(configuration);
@@ -71,7 +49,7 @@ public sealed class VisionModeProbeScopeTests : IDisposable
         var camelCase = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
         File.WriteAllText(Path.Combine(labDirectory, "fit-history.jsonl"), JsonSerializer.Serialize(measured, camelCase) + "\n");
 
-        var machine = new Machine();
+        var machine = new RecordingOllama();
         var service = new FitProbeService(
             new FitProbeDependencies(options, new FleetPlanStore(configuration), store, TestHttpClientFactory.Shared(machine)),
             configuration,
@@ -83,7 +61,7 @@ public sealed class VisionModeProbeScopeTests : IDisposable
     [Fact]
     public async Task A_turned_off_vision_machine_reports_no_measurement_and_is_not_contacted()
     {
-        (FitProbeService service, Machine machine) = FitService("off");
+        (FitProbeService service, RecordingOllama machine) = FitService("off");
 
         FitProbeLatestResult? latest = await service.LatestAsync("vision-node", CancellationToken.None);
 
@@ -94,7 +72,7 @@ public sealed class VisionModeProbeScopeTests : IDisposable
     [Fact]
     public async Task A_vision_machine_that_is_on_still_reports_its_measurement_and_is_read_as_before()
     {
-        (FitProbeService service, Machine machine) = FitService("ondemand");
+        (FitProbeService service, RecordingOllama machine) = FitService("ondemand");
 
         FitProbeLatestResult? latest = await service.LatestAsync("vision-node", CancellationToken.None);
 
