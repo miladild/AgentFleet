@@ -306,7 +306,7 @@ The framework's harness offers no equivalent for any of these. The project's sec
 
 | Setting | When it is read |
 |---|---|
-| Nodes, tools, MCP servers, the sandbox | Once at startup. They are baked into the clients and the agent's tool list |
+| Nodes, tools, MCP servers, the sandbox | Once at startup. They are fixed into the clients and the agent's tool list |
 | Mode and plan mode | Per request |
 | Run limits (`limits` block) | When a plan run starts |
 

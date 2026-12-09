@@ -237,7 +237,9 @@ If VS Code and the backend run on different machines, file tools still run on th
 - The extension tells the fleet which local workspace folders are open, so a request such as "run the tests" has a project location. It sends paths only when the backend URL is loopback and the workspace uses local files. Remote workspaces and a backend on another machine are left out.
 - Conversations are saved to the same record as the web UI. A chat started in VS Code can be resumed from the web UI's Sessions list. For the other direction, see [How to continue a fleet chat](#how-to-continue-a-fleet-chat).
 
-Each `@fleet` chat has a **context id**. It is the id of that conversation in the fleet's durable record ([durable context](../docs/context.md) explains the record). The extension keeps it in the metadata of every response. VS Code returns it in the history of the next turn of the same chat. So a chat keeps its pinned decisions, plans and handoffs across turns, machines and restarts of the backend. Nothing is inferred from what you typed.
+Each `@fleet` chat has a **context id**. It is the id of that conversation in the fleet's durable record ([durable context](../docs/context.md) explains the record).
+
+The extension keeps it in the metadata of every response. VS Code returns it in the history of the next turn of the same chat. So a chat keeps its pinned decisions, plans and handoffs across turns, machines and restarts of the backend. Nothing is inferred from what you typed.
 
 ## How to continue a fleet chat
 

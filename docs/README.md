@@ -14,6 +14,8 @@ This page is a map. Find what you want to do, then open the page next to it. The
 3. [planning.md](planning.md): plan mode. How a plan is proposed, approved, run in the background, checked and repaired.
 4. [adding-machines.md](adding-machines.md): add worker machines. Needed to run approved plans.
 5. [security.md](security.md): what the fleet protects, what it does not, and the network rules. Read before you use more than one PC.
+6. [../vscode-fleet/README.md](../vscode-fleet/README.md): use the fleet from VS Code. Optional.
+7. [../scripts/README.md](../scripts/README.md): what each setup and check script does.
 
 The other pages are for when you need them.
 
@@ -32,6 +34,10 @@ The other pages are for when you need them.
 | Measure the context size a machine can use at good speed | [model-lab.md](model-lab.md) |
 | Fix a red machine, a failed chat or a blocked plan | [troubleshooting.md](troubleshooting.md) |
 | Understand how the parts fit together or find the code | [architecture.md](architecture.md) |
+| Use the fleet from the VS Code Chat panel | [VS Code extension](../vscode-fleet/README.md) |
+| Find out what a setup or check script does | [Scripts](../scripts/README.md) |
+| Measure whether a plan run can be trusted, or test a candidate model on a worker | [Benchmark](../bench/README.md) |
+| Change the code and send a change | [Contributing](../CONTRIBUTING.md) |
 
 ## Who reads what
 
@@ -47,6 +53,10 @@ The other pages are for when you need them.
 | [model-lab.md](model-lab.md) | Operators tuning machines |
 | [troubleshooting.md](troubleshooting.md) | Anyone stuck |
 | [architecture.md](architecture.md) | Contributors |
+| [VS Code extension](../vscode-fleet/README.md) | Anyone who uses VS Code |
+| [Scripts](../scripts/README.md) | Anyone who sets up, updates or checks a fleet |
+| [Benchmark](../bench/README.md) | Operators who compare settings or models |
+| [Contributing](../CONTRIBUTING.md) | Contributors |
 
 ## Diagrams
 

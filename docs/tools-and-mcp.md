@@ -6,7 +6,7 @@
 > - **Time:** 5 minutes to read the table. 10 minutes to add a command tool or an MCP server.
 > - **You need first:** a running fleet and the web UI open. Read [security.md](security.md) before you add tools that run commands or fetch pages.
 
-A tool is an action the assistant can take, such as reading a file or running a command. This page covers built-in tools, your own command tools, MCP servers and tools in VS Code.
+A tool is an action the assistant can take, such as reading a file or running a command. This page covers built-in tools, your own command tools, [MCP](glossary.md#mcp) servers and tools in VS Code. Words such as hub, worker and step are in the [glossary](glossary.md).
 
 ## All built-in tools
 

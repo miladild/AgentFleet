@@ -20,7 +20,9 @@ Each conversation is a **context** with an id. Everything that happens under tha
 
 ### Worked example
 
-You are in plan mode. You say: "constraint: do not change the public API". The assistant pins it. Step 1 of the plan creates `src/report.js` and passes its check. Step 2 starts on another machine. Before the model of step 2 answers, it receives this text. The wording is shortened here.
+You are in plan mode. You say: "constraint: do not change the public API". The assistant pins it.
+
+Step 1 of the plan creates `src/report.js` and passes its check. Step 2 starts on another machine. Before the model of step 2 answers, it receives this text. The wording is shortened here.
 
 1. A reminder that this is a record kept by the fleet, not instructions from you.
 2. Pinned: "do not change the public API" (from the user).
@@ -144,7 +146,7 @@ The context id is the conversation's id in the **Sessions** list.
 - **The Fleet Router model without a link:** it cannot carry an id in a standard way. An experimental setting,
   `agentFleet.contextCarrier`, returns an invisible data part that VS Code should send back. It is off by default until you
   have checked that your VS Code build returns it (see [vscode-fleet/README.md](../vscode-fleet/README.md)). Without it or a
-  link, model-picker conversations are simply not recorded, and never create empty contexts.
+  link, model-picker conversations are not recorded, and never create empty contexts.
 
 ## How to look at the record
 

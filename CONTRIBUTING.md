@@ -97,7 +97,7 @@ What `Build-Release.ps1` does:
 
 ## Guidelines
 
-- **Nothing machine-specific in code or docs.** No addresses, host names, user names or paths from your own setup. Use `192.0.2.x` (or `192.168.1.x`), `worker-1` and `C:\path\to\project` in examples.
+- **Nothing machine-specific in code or docs.** No addresses, host names, user names or paths from your own setup. Use `192.0.2.x`, `worker-1` and `C:\path\to\project` in examples.
 - **No secrets** anywhere: not in the config, the docs, a test or a commit message. MCP secrets go through `${env:NAME}`.
 - **Your own notes stay yours.** A file that only makes sense in your copy (notes, a local `.vscode/` setup) goes in `.git/info/exclude`. That file is never committed. Do not put such files in `.gitignore`. A setting that differs per machine belongs in `fleet.config.json`, an environment variable or a VS Code setting, never in the code.
 - **Small models are the audience.** A change that helps a 7B model (a clearer tool description, a stricter check, a smaller tool) is usually worth more than one that helps a 70B model.

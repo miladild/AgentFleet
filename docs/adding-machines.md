@@ -34,10 +34,10 @@ Do the steps in order. Each step says what you should see afterwards.
 On the worker, open PowerShell as administrator (Run as administrator). Use a clone of this repository, or copy the `scripts` folder over. Then run:
 
 ```powershell
-.\scripts\Setup-Worker.ps1 -AllowFrom 192.0.2.10
+.\scripts\Setup-Worker.ps1 -AllowFrom <hub-private-ip>
 ```
 
-Replace `192.0.2.10` with the hub's private IPv4 address before you run it. `192.0.2.10` is a reserved documentation address and is not accepted as a real worker address.
+Replace `<hub-private-ip>` with the hub's private IPv4 address before you run it (10.x, 172.16 to 172.31.x or 192.168.x). Addresses in the documentation range 192.0.2.x are refused.
 
 The `-AllowFrom` value is required. The script rejects subnet ranges, host names, wildcards and `LocalSubnet`.
 
@@ -59,10 +59,10 @@ Options:
 ### Prepare a Linux worker
 
 ```bash
-sudo ./scripts/setup-worker.sh --allow-from 192.0.2.10
+sudo ./scripts/setup-worker.sh --allow-from <hub-private-ip>
 ```
 
-Replace `192.0.2.10` with the hub's private IPv4 address. The script rejects CIDR networks, host names, wildcards and whole-subnet rules.
+Replace `<hub-private-ip>` with the hub's private IPv4 address. The script rejects CIDR networks, host names, wildcards and whole-subnet rules.
 
 The script does these things:
 
@@ -244,7 +244,9 @@ Plan rescue and the second-opinion reviewer use the hub model only in Aggressive
 
 ### Choosing models
 
-Start small and go up. A model that fits in graphics memory runs many times faster than one that spills into system RAM. As a rough guide, a 4-bit quantized model needs about 0.6 GB per billion parameters plus some working space. A 7B model wants about 5 to 6 GB. A 30B model wants about 20 GB. Ollama's default downloads are already 4-bit.
+Start small and go up. A model that fits in graphics memory runs many times faster than one that spills into system RAM.
+
+As a rough guide, a 4-bit quantized model needs about 0.6 GB per billion parameters plus some working space. A 7B model wants about 5 to 6 GB. A 30B model wants about 20 GB. Ollama's default downloads are already 4-bit.
 
 `ollama pull <name>` downloads a model. The [Ollama library](https://ollama.com/library) lists what exists. Models that handle tool calls well matter more for this fleet than raw size, so prefer ones labelled for coding and tools.
 

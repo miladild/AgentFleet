@@ -93,6 +93,8 @@ Read [Security](docs/security.md) before you add a second machine.
 | [Architecture](docs/architecture.md) | How it works, for people changing the code |
 | [Scripts](scripts/README.md) | What each script does |
 | [VS Code extension](vscode-fleet/README.md) | `@fleet` and Fleet Router in the model picker |
+| [Benchmark](bench/README.md) | Measure whether a plan run can be trusted, or compare a model |
+| [Contributing](CONTRIBUTING.md) | How to change the code and send a change |
 
 ## Requirements
 

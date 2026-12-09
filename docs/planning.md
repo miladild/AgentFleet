@@ -155,7 +155,9 @@ In VS Code, **`@fleet /status`** shows the current plan's report in the chat, wi
 
 ### Where plans are stored
 
-Each plan is stored in the backend's `plans` folder as `<id>.json` (status, attempts and notes per step) and `<id>.md` (a readable copy). The backend also serves it at `/api/plans/<id>/markdown`. When approving in the web UI, you can check **Save a Markdown copy** to export an approved snapshot to `<project>/.agent-fleet/plans/<id>.md`. The folder is created if needed. This is optional and unchecked by default. If the file cannot be written, approval does not start. Approving by typing in chat or from VS Code does not export a copy.
+Each plan is stored in the backend's `plans` folder as `<id>.json` (status, attempts and notes per step) and `<id>.md` (a readable copy). The backend also serves it at `/api/plans/<id>/markdown`. When approving in the web UI, you can check **Save a Markdown copy** to export an approved snapshot to `<project>/.agent-fleet/plans/<id>.md`.
+
+The folder is created if needed. This is optional and unchecked by default. If the file cannot be written, approval does not start. Approving by typing in chat or from VS Code does not export a copy.
 
 ## A step is parked: what to do
 
@@ -187,7 +189,9 @@ You should see: the retried step runs again, and the steps that waited for it st
 | `unknown-failure` | The step keeps failing in a way nobody understands. | Read the report, then retry or skip. |
 | `no-model-call` | An attempt ended before any model was called. | Fix the cause named in the run log, then retry. |
 
-Waiting for a machine to come back is not parking. See [A machine goes down or slows down](#leaving-it-overnight). The harder stops still end the whole run: the run deadline, and a restart in the middle of a step that is not safe to repeat. When nothing more can run, the plan stops as **Blocked**. The report names the first parked step's reason, the steps that were not run, and what is done. The steps that did finish stay done, and your files stay as they are.
+Waiting for a machine to come back is not parking. See [A machine goes down or slows down](#leaving-it-overnight).
+
+The harder stops still end the whole run: the run deadline, and a restart in the middle of a step that is not safe to repeat. When nothing more can run, the plan stops as **Blocked**. The report names the first parked step's reason, the steps that were not run, and what is done. The steps that did finish stay done, and your files stay as they are.
 
 Fleet also tells you once when a step is parked. See [Notifications](#notifications).
 
@@ -206,7 +210,7 @@ You should see: the plan card labels the tests steps with a small **tests** tag.
 For each new behaviour, the plan has these steps:
 
 1. A **skeleton step**, if the code does not exist yet: names and signatures with bodies that throw "not implemented".
-2. A **tests step**: only test files, and a check that runs just those tests. These tests must fail until the behaviour exists.
+2. A **tests step**: only test files, and a check that runs only those tests. These tests must fail until the behaviour exists.
 3. An **implementation step** whose check runs those tests.
 
 The writer of the tests is set by `plan.testWriterNode` (Settings, Run limits tab). See [The shape of a tests-first plan](#the-shape-of-a-tests-first-plan) for the choices.
@@ -230,9 +234,9 @@ You should see: the new value is used by the next plan run. A run keeps the flee
 
 ![The Run limits tab of the Config panel: the six limits with their ranges and defaults](images/settings-run-limits.png)
 
-*The Run limits tab. A slow machine can be given more time per round on its own card.*
+*The Run limits tab. A slow machine can be given more time per attempt on its own card.*
 
-A slow machine can be given more time per round on its own card. A machine's own `attemptMinutes` is read when each attempt starts. A limit that is not set in the Config panel comes from its `FLEET_PLAN_*` environment variable when it has one, else the default. The run log's `harness-options` line names the limits in effect and where each came from. Each `attempt-started` line names that attempt's time limit.
+A slow machine can be given more time per attempt on its own card. A machine's own `attemptMinutes` is read when each attempt starts. A limit that is not set in the Config panel comes from its `FLEET_PLAN_*` environment variable when it has one, else the default. The run log's `harness-options` line names the limits in effect and where each came from. Each `attempt-started` line names that attempt's time limit.
 
 The limits and their defaults are in the table under [Time limits](#time-limits).
 
@@ -334,7 +338,7 @@ How to prepare workers:
 |---|---|---|---|---|
 | Model turn: tool rounds | 25 | `toolCallsPerRound` | `FLEET_PLAN_STEP_TOOL_ROUNDS` | The turn ends and the step's check decides. In the last five rounds the model is told how many are left, so it can leave the project in a working state. |
 | Model turn: silence | 30 minutes | none | none | A model call that stays silent, with no tool call, for this long counts as a failed round. A model that hangs cannot hold a machine. Each tool call starts the wait again. |
-| One round of model work | 30 minutes | `attemptMinutes`, or the machine's own `attemptMinutes` | `FLEET_PLAN_ATTEMPT_MINUTES` | The call is cut short. |
+| One model attempt | 30 minutes | `attemptMinutes`, or the machine's own `attemptMinutes` | `FLEET_PLAN_ATTEMPT_MINUTES` | The call is cut short. |
 | Rounds on each rung of the repair ladder | 3 | `roundsPerStage` | `FLEET_PLAN_ROUNDS_PER_RUNG` | The step climbs to the next rung. |
 | Attempts per step | 3 | `attemptsPerStep` | none | The step stops. The plan's automatic retries come on top, and so do the extra ones a step that keeps getting closer earns. |
 | A step's working time | 4 hours | `stepMinutes` | `FLEET_PLAN_STEP_MINUTES` | A backstop on its model calls and checks. Time spent waiting for a machine does not count. The step stops with the log's `step-time-limit` line and everything it tried. Retrying the step gives it a fresh clock. |
@@ -537,7 +541,7 @@ What happens, with the default of three:
 2. The second run with the same failing tests gets a note in its result. The note says the edits are not changing the result and tells the model to change its approach.
 3. The third run ends the round. The run log says `edit-loop-ended` with the names of the tests.
 4. The round's check runs as usual. The round counts like any failed round.
-5. The next round of the same attempt starts a **new conversation**. It holds the step, a brief of what was tried, and the last failure. No attempt is used.
+5. The next round of the same attempt starts a new conversation. It holds the step, a brief of what was tried, and the last failure. No attempt is used.
 
 If a climb of the ladder happens in the same round, the climb decides first.
 
@@ -937,7 +941,7 @@ Tests-first planning has the planning model write tests before the code that mus
 For each new behaviour, the plan uses these steps:
 
 1. An ordinary **skeleton step**, if the code does not exist yet. It has names and signatures with bodies that throw "not implemented". A build or syntax check verifies it.
-2. A step with `kind: "tests"`. It holds only test files. Its check runs just those tests. These tests must fail until the behaviour exists.
+2. A step with `kind: "tests"`. It holds only test files. Its check runs only those tests. These tests must fail until the behaviour exists.
 3. An ordinary **implementation step**. Its check runs those tests.
 
 Other rules of the shape:
@@ -1003,7 +1007,7 @@ A failing assertion whose message quotes an error (a parse error from a corrupt 
 
 Interrupted tests steps wait for review, because the original change snapshot is no longer available.
 
-A tests step is only as good as its check command. A check that runs more than the new tests, such as the whole suite, can be satisfied by an unrelated failing test even when the new tests pass. So the planning model is told to run just those tests.
+A tests step is only as good as its check command. A check that runs more than the new tests, such as the whole suite, can be satisfied by an unrelated failing test even when the new tests pass. So the planning model is told to run only those tests.
 
 What tests steps skip:
 

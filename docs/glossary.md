@@ -16,7 +16,8 @@ Explained in [Adding machines: Hub mode](adding-machines.md#hub-mode).
 
 ## Attempt
 
-One conversation between a model and a step. An attempt contains several rounds.
+One try at a step by a model. An attempt is made of one or more rounds.
+The rounds of an attempt normally share one conversation. The fleet can open a new conversation inside the same attempt, for example after a round ends early because the model keeps rerunning the same failing tests.
 Example: a step with the default limit gets 3 attempts before it stops. Automatic retries come on top.
 Explained in [Plan mode: time limits](planning.md#time-limits).
 

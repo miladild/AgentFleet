@@ -467,7 +467,7 @@ For how plans run, see [planning.md](planning.md). The diagram [step-repair-flow
   2. **The worker slept.**
   3. **Wi-Fi power saving.** Linux laptops and mini PCs put Wi-Fi to sleep.
 - **Fix:**
-  1. Give the hub and every worker a fixed address with a DHCP reservation in your router. If the hub must move, rerun the worker setup with its new private IPv4 address, for example `Setup-Worker.ps1 -AllowFrom 192.0.2.10` on Windows or `sudo ./scripts/setup-worker.sh --allow-from 192.0.2.10` on Linux. Do not open Ollama to the whole subnet. The backend logs a warning when the address it uses to reach a worker changes.
+  1. Give the hub and every worker a fixed address with a DHCP reservation in your router. If the hub must move, rerun the worker setup with its new private IPv4 address, for example `Setup-Worker.ps1 -AllowFrom <hub-private-ip>` on Windows or `sudo ./scripts/setup-worker.sh --allow-from <hub-private-ip>` on Linux. Do not open Ollama to the whole subnet. The backend logs a warning when the address it uses to reach a worker changes.
   2. Turn off sleep with `Setup-Worker.ps1 -KeepAwake` and prefer a wired connection.
   3. Run `setup-worker.sh --wifi-powersave-off`.
 - **You should see:** the machine green after the night.
