@@ -42,9 +42,9 @@ Also: tests-first planning is off by default (see [Tests-first plans](tests-firs
 3. **Wait while the assistant explores.** The strongest machine reads your code with read-only tools: read, list, find, search, web search. It cannot write files or run commands at this stage. Code enforces this: write tools are not offered, a call to one is turned into an explanation, and the execution layer refuses it as well.
 4. **Read the plan card.** The assistant calls `propose_plan`. You should see a card with the goal, assumptions, risks, an optional [diagram](plan-runs-reference.md#diagrams-on-a-plan-card) and numbered steps. Each step names the files it touches. Each step has a **check** (a command that must succeed, such as `dotnet build` or `npm test`) and a [tier](glossary.md#tier) (which kind of machine should do it). The plan is saved as a file.
 
-![A plan card: the goal, the assumptions and the numbered steps with their checks. This one is already running; a plan waiting for you also shows an Approve and run button](images/plan-new.png)
+![A plan card: the goal, the assumptions and the numbered steps with their checks. This one waits for approval: the Approve and run button is at the bottom](images/plan-new.png)
 
-*A plan card. A plan waiting for approval also shows an Approve and run button. Read each step's check before you approve.*
+*A plan card, scrolled to the bottom. A plan waiting for approval shows an Approve and run button. Read each step's check before you approve.*
 
 Before saving, the fleet reviews the plan for mistakes that would only show at night. It sends the plan back to the planning model to fix when it finds one of these:
 

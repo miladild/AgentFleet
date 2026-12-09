@@ -172,9 +172,9 @@ Under each answer are a thumbs up and a thumbs down. They are kept with the mach
 
 You should see: the assistant explores with read-only tools and proposes a [plan](glossary.md#step) as a card. Nothing runs yet.
 
-![A plan card: the goal, the assumptions and the numbered steps with their checks. This one is already running; a new plan also shows an Approve and run button](images/plan-new.png)
+![A plan card: the goal, the assumptions and the numbered steps with their checks. This one waits for approval: the Approve and run button is at the bottom](images/plan-new.png)
 
-*A plan card. A plan that is waiting for you also shows an Approve and run button. Read the steps and checks before you approve.*
+*A plan card, scrolled to the bottom. A plan that waits for you shows an Approve and run button. Read the steps and checks before you approve.*
 
 3. Read the plan.
 4. Press **Approve and run**, or tell the assistant what to change.
