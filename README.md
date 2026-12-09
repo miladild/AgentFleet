@@ -74,13 +74,14 @@ flowchart TD
   L1 -.->|"fewer failures each round"| W
 ```
 
-![Diagram of how one plan step is run, checked and repaired: worker round, step check, final check, then the repair ladder, a fresh conversation, the automatic retry and parking for a human when checks fail](docs/images/step-repair-flow.png)
+![Diagram of how one plan step is run, checked and repaired: worker round, the edit-loop guard, step check, skeleton check, final check, then the repair ladder, a fresh conversation, the automatic retry and parking for a human when checks fail](docs/images/step-repair-flow.png)
 
 *The same path with every check: follow the green arrows for a step that passes its own check and then the
 whole-project final check, and the dashed arrows for what happens when a check fails.*
 
-The full interactive diagram is in [docs/diagrams/step-repair-flow.html](docs/diagrams/step-repair-flow.html) (download
-the file and open it in a browser; GitHub shows only its source). Details: [Plan mode](docs/planning.md) and
+The full interactive diagram is in [docs/diagrams/step-repair-flow.html](docs/diagrams/step-repair-flow.html), and a
+whole-run overview is in [docs/diagrams/plan-run-overview.html](docs/diagrams/plan-run-overview.html) (download
+the files and open them in a browser; GitHub shows only their source). Details: [Plan mode](docs/planning.md) and
 [Architecture](docs/architecture.md).
 
 ## Requirements
@@ -185,6 +186,7 @@ something (Config, Tools tab). Plan mode makes the assistant look and propose be
 | [Troubleshooting](docs/troubleshooting.md) | A machine turns red, the model is slow, and other common problems |
 | [Architecture](docs/architecture.md) | How it works, for people changing the code |
 | [Step repair flow](docs/diagrams/step-repair-flow.html) | Interactive diagram of one plan step |
+| [Plan run overview](docs/diagrams/plan-run-overview.html) | Interactive diagram of a whole plan run |
 | [Scripts](scripts/README.md) | What each script does |
 | [VS Code extension](vscode-fleet/README.md) | `@fleet` and Fleet Router in the model picker |
 

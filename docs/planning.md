@@ -502,13 +502,16 @@ it stays inside the plan's run deadline (eight hours by default), and everything
 report.
 
 The picture below follows one step through a worker round, the checks and the repair ladder. An interactive version
-is in [diagrams/step-repair-flow.html](diagrams/step-repair-flow.html) (download it and open it in a browser).
+is in [diagrams/step-repair-flow.html](diagrams/step-repair-flow.html) (download it and open it in a browser). A wider
+overview of a plan run (steps, machines, checks, frozen tests, the repair ladder and why a step is parked) is in
+[diagrams/plan-run-overview.html](diagrams/plan-run-overview.html).
 
-![Diagram of how one plan step is run, checked and repaired: worker round, step check, final check, then the repair ladder, a fresh conversation, the automatic retry and parking for a human when checks fail](images/step-repair-flow.png)
+![Diagram of how one plan step is run, checked and repaired: worker round, the edit-loop guard, step check, skeleton check, final check, then the repair ladder, a fresh conversation, the automatic retry and parking for a human when checks fail](images/step-repair-flow.png)
 
 *Read it from the top: the step's prompt goes to a worker round, then the step check and the whole-project final check.
 A failed check drops into the repair ladder (the red row, 04): rounds on the requested tier, then the hub when the
-plan allows it, then a fresh conversation. The bottom row shows a disputed frozen test being logged, the automatic retries
+plan allows it, then a fresh conversation. The guard in the worker row ends a round early when the model keeps rerunning
+the same failing tests, and the skeleton check gives a skeleton step one extra round. The bottom row shows a disputed frozen test being logged, the automatic retries
 and, last, the parked step.*
 
 | What went wrong | What Fleet does by itself | What stops it |
@@ -611,7 +614,9 @@ The runner accepts a tests step only when all of these hold:
 - every changed file since the step started is a test path.
 
 Sent back for repair: passing tests, a step that wrote no file, no tests, import failures, build or syntax errors,
-unreadable results and implementation edits. Unknown changes, including files too large for the change snapshot, are also
+unreadable results and implementation edits. A failing assertion whose message quotes an error (a parse error from a
+corrupt file, for example) is a failing test, not a build error: only errors outside the failing tests' own detail lines, and
+files that did not load, are read as build or syntax errors. Unknown changes, including files too large for the change snapshot, are also
 refused. Interrupted tests steps wait for review because the original change snapshot is no longer available.
 
 A tests step is only as good as its check command. A check that runs more than the new tests, such as the whole suite, can

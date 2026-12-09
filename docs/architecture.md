@@ -197,7 +197,8 @@ An unhandled error in any endpoint is caught by one global handler (`Hosting/Fle
 ## Plan mode
 
 A diagram of how one step is run, checked and repaired (repair ladder, fresh conversation, final check, retries, parking) is in
-[diagrams/step-repair-flow.html](diagrams/step-repair-flow.html); open it in a browser. [planning.md](planning.md) describes
+[diagrams/step-repair-flow.html](diagrams/step-repair-flow.html); open it in a browser. An overview of a whole plan run is in
+[diagrams/plan-run-overview.html](diagrams/plan-run-overview.html). [planning.md](planning.md) describes
 the same behaviour for users.
 
 - **Files.** `PlanRecord.cs` and `PlanStep.cs` (in `Planning/Domain/`), `FleetPlanStore.cs` (a plan is `plans/<id>.json` plus a `.md`), `PlanToolRegistration.cs` and `PlanProposer.cs` (`propose_plan`,

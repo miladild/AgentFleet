@@ -41,7 +41,8 @@ In reading order:
 
 [diagrams/step-repair-flow.html](diagrams/step-repair-flow.html) shows how one plan step is run, checked and repaired: the
 repair ladder, the whole-project final check, disputed tests, retries and parking. It is a standalone page; download it and open it
-in a browser.
+in a browser. [diagrams/plan-run-overview.html](diagrams/plan-run-overview.html) shows a whole plan run: steps, machines,
+checks, frozen tests, the repair ladder and the reasons a step is parked.
 
 ## Code graph
 
