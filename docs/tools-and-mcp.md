@@ -143,6 +143,10 @@ Rules for command tools:
 
 You should see: the server in the list with its tools. It is connected straight away and the next message can use it. There is no restart.
 
+![The Tools tab of Config: the chat approval choices, your own command tools, and the MCP servers section with its catalog](images/tools-tab.png)
+
+*The Tools tab: chat approvals at the top, then your own tools and MCP servers.*
+
 Each server then has **Turn off**, **Edit** and **Remove**. Each of its tools has its own switch.
 
 The four ways to add a server:

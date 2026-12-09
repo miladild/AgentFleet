@@ -2,7 +2,7 @@
 
 > **At a glance**
 >
-> - **What this page is for:** the exact rules a plan run follows: where a step runs, the time limits, the repair ladder, the guards inside a round, when a step is parked, what survives a restart, the run log events and what Fleet never does.
+> - **What this page is for:** the exact rules a plan run follows. It covers where a step runs, the time limits, the repair ladder and the guards inside a round. It also covers when a step is parked, what survives a restart, the run log events and what Fleet never does.
 > - **Who needs it:** anyone who wants to know why a run did what it did, or who tunes the run limits.
 > - **Time:** read only the section you need. The whole page is long.
 > - **You need first:** read [Plan mode](planning.md). Terms such as [step](glossary.md), [round](glossary.md), [rung](glossary.md), [repair ladder](glossary.md), [park](glossary.md) and [check](glossary.md) are in the [glossary](glossary.md).

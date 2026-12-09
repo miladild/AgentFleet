@@ -104,7 +104,11 @@ What `Build-Release.ps1` does:
 - **Enforce in code what matters.** If a rule must hold (plan mode cannot write, a step is done only when its [check](docs/glossary.md#check) passes), do not rely on the prompt alone.
 - **Explain the why in comments** where it is not obvious, especially workarounds for Ollama or model behavior. Link the issue.
 - **Write docs in plain words.** Short sentences, no filler, no em dashes.
-- **Page template.** Every docs page has the same parts, in this order: an "At a glance" box (What this page is for, Who needs it, Time, You need first), the body with steps that each say what you should see, a "Details" section for reference, and a "Next:" line with one or two links.
+- **Page template.** Every docs page has the same four parts, in this order:
+  1. An "At a glance" box with four lines: What this page is for, Who needs it, Time, You need first.
+  2. The body. Each step says what you should see.
+  3. A "Details" section for reference.
+  4. A "Next:" line with one or two links.
 
 ## Common mistakes
 

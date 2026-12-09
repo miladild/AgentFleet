@@ -117,6 +117,10 @@ You should see: the new machine is used at once. There is no restart. If the bac
 
 You should see: a card for the machine with a status dot.
 
+![The Machines tab of Config: one card per machine with its name, role, model, a status dot, and Edit and Remove links](images/machines-panel.png)
+
+*The Machines tab after the machines are added.*
+
 The dot means:
 
 - Green: ready.
@@ -126,6 +130,10 @@ The dot means:
 **Edit** on a card opens its address, its model and a **Check and list models** button. Changing a machine's role, model or address, removing one, or changing the fallback applies when you save. There is no restart.
 
 With two or more machines, the **Routing** tab offers to download the small routing model onto the fallback machine. The **Setup** tab lists anything still missing on any machine.
+
+![The Routing tab of Config: the small routing model that picks a machine, and a button to download it onto the fallback machine](images/routing-tab.png)
+
+*The Routing tab names the small model that picks the machine for each message.*
 
 ## Check that it works
 

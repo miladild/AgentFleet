@@ -2,7 +2,7 @@
 
 > **At a glance**
 >
-> - **What this page is for:** how tests-first planning works: the steps a plan gets, when a tests step is accepted, how accepted tests are frozen, how a frozen test is disputed, and how requirements are covered.
+> - **What this page is for:** how tests-first planning works. It covers the steps a plan gets and when a tests step is accepted. It also covers how accepted tests are frozen, how a frozen test is disputed and how requirements are covered.
 > - **Who needs it:** anyone who turns on `FLEET_PLAN_TEST_FIRST=on`, or wants to know why a tests step was sent back.
 > - **Time:** about 5 minutes for "Turn it on". The rest is reference: read the section you need.
 > - **You need first:** read [Plan mode](planning.md). Terms such as [tests step](glossary.md), [skeleton step](glossary.md), [frozen tests](glossary.md) and [check](glossary.md) are in the [glossary](glossary.md).

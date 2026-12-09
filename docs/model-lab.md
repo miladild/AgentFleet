@@ -120,6 +120,10 @@ How to import a batch:
 
 You should see: a table with one row per machine and model. The file is read in the browser and sent once. Files over 2 MB are not sent. Importing the same file again adds nothing, because each run is recognised by its plan.
 
+![The Models tab of Config: a table of runs by machine and model, and the form to import a benchmark run](images/models-tab.png)
+
+*The Models tab with two imported batches. The counts are not a recommendation.*
+
 The columns:
 
 - **Machine**: the machine that did the work. A run that used several machines is one row, with their names joined by commas.

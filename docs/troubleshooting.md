@@ -412,7 +412,14 @@ For how plans run, see [planning.md](planning.md). The diagram [step-repair-flow
 ### A step fails again and again on the same test error
 
 - **Symptom:** a step fails again and again on the same test error.
-- **Cause:** for common causes the repair message carries a short hint in plain words: address not available (a test connecting to `0.0.0.0`), port in use, a request sent before the server listens, a module not found, ES module and CommonJS mixed, a test that never finishes, and jest-style tests or `expect` in a project that uses `node:test`.
+- **Cause:** for common causes the repair message carries a short hint in plain words. The hints cover:
+  - address not available (a test connecting to `0.0.0.0`);
+  - port in use;
+  - a request sent before the server listens;
+  - a module not found;
+  - ES module and CommonJS mixed;
+  - a test that never finishes;
+  - jest-style tests or `expect` in a project that uses `node:test`.
 - **Fix:** read the check's output in the run log. The cause is usually there.
 - **You should see:** the check passing once the cause is fixed.
 
