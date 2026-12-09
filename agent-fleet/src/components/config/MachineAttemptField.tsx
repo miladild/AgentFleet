@@ -5,7 +5,7 @@ import { limitError, MACHINE_ATTEMPT_LABEL, machineAttemptPlaceholder, rangeHint
 /** The fleet-wide attempt time and its range, which a machine's own attempt time falls back to and is checked against. */
 export type AttemptLimitInfo = { fleetWide: PlanLimitInEffect | undefined; range: PlanLimitRange | undefined };
 
-/** A machine's own time per attempt: empty uses the fleet-wide value, which the placeholder shows. */
+/** A machine's own time per round: empty uses the fleet-wide value, which the placeholder shows. */
 export function MachineAttemptField({
   node,
   index,
@@ -27,7 +27,7 @@ export function MachineAttemptField({
       value={node.attemptMinutes}
       placeholder={machineAttemptPlaceholder(fleetWide)}
       hints={[
-        `The longest one model attempt on this machine may take. Allowed: ${rangeHint(range)}. Empty uses the fleet-wide value from the Run limits tab; a slower machine may need more.`,
+        `The longest one round of model work on this machine may take; the timer restarts each round. Allowed: ${rangeHint(range)}. Empty uses the fleet-wide value from the Run limits tab; a slower machine may need more.`,
       ]}
       error={limitError(node.attemptMinutes, range, MACHINE_ATTEMPT_LABEL, "the fleet-wide value")}
       onChange={(attemptMinutes) => onChange({ ...node, attemptMinutes })}

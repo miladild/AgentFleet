@@ -5,7 +5,7 @@ export type RunLimitField = { name: PlanLimitName; label: string; help: string }
 
 /** The time limits first (they may differ per machine for the attempt time), then the counts. */
 export const RUN_LIMIT_FIELDS: RunLimitField[] = [
-  { name: "attemptMinutes", label: "Time per attempt", help: "The longest one model attempt at a step may take." },
+  { name: "attemptMinutes", label: "Time per round", help: "The longest one round of model work at a step may take. The timer restarts each round." },
   { name: "stepMinutes", label: "Working time per step", help: "The total working time one step may use over all its attempts." },
   { name: "runHours", label: "Run deadline", help: "The longest a whole plan run may take before it stops." },
   { name: "toolCallsPerRound", label: "Tool calls per round", help: "How many tool calls a model may make in one round." },
@@ -60,7 +60,7 @@ export function machineAttemptPlaceholder(fleetWide: PlanLimitInEffect | undefin
 }
 
 /** The label used in a machine's attempt-time message. */
-export const MACHINE_ATTEMPT_LABEL = "Time per attempt";
+export const MACHINE_ATTEMPT_LABEL = "Time per round";
 
 /** Every limit and machine attempt time in the draft that is out of range, as messages; empty when the draft can be saved. */
 export function draftLimitErrors(draft: FleetConfigData): string[] {

@@ -56,7 +56,7 @@ function ModelAndNoteFields({ node, onChange }: { node: FleetConfigNode; onChang
   );
 }
 
-/** The expanded part of a machine card (opened with Edit): address, model, context size, time per attempt, style and workspace. */
+/** The expanded part of a machine card (opened with Edit): address, model, context size, time per round, style and workspace. */
 export function MachineSettings({
   node,
   index,

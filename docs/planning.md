@@ -207,9 +207,9 @@ You should see: the new value is used by the next plan run. A run keeps the flee
 
 ![The Run limits tab of the Config panel: the six limits with their ranges and defaults](images/settings-run-limits.png)
 
-*The Run limits tab. A slow machine can be given more time per attempt on its own card.*
+*The Run limits tab. A slow machine can be given more time per round on its own card.*
 
-A slow machine can be given more time per attempt on its own card. A machine's own `attemptMinutes` is read when each attempt starts. A limit that is not set in the Config panel comes from its `FLEET_PLAN_*` environment variable when it has one, else the default. The run log's `harness-options` line names the limits in effect and where each came from. Each `attempt-started` line names that attempt's time limit.
+A slow machine can be given more time per round on its own card. A machine's own `attemptMinutes` is read when each attempt starts. A limit that is not set in the Config panel comes from its `FLEET_PLAN_*` environment variable when it has one, else the default. The run log's `harness-options` line names the limits in effect and where each came from. Each `attempt-started` line names that attempt's time limit.
 
 The limits and their defaults are in the table under [Time limits](plan-runs-reference.md#time-limits).
 

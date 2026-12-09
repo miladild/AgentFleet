@@ -40,18 +40,18 @@ test("an empty field means not set; a number is kept as typed", () => {
 });
 
 test("a value in range, or empty, has no error", () => {
-  assert.equal(limitError(null, MINUTES, "Time per attempt", "the default"), null);
-  assert.equal(limitError(undefined, MINUTES, "Time per attempt", "the default"), null);
-  assert.equal(limitError(5, MINUTES, "Time per attempt", "the default"), null);
-  assert.equal(limitError(240, MINUTES, "Time per attempt", "the default"), null);
+  assert.equal(limitError(null, MINUTES, "Time per round", "the default"), null);
+  assert.equal(limitError(undefined, MINUTES, "Time per round", "the default"), null);
+  assert.equal(limitError(5, MINUTES, "Time per round", "the default"), null);
+  assert.equal(limitError(240, MINUTES, "Time per round", "the default"), null);
 });
 
 test("a value out of range, not whole or not a number is named with its range", () => {
-  const expected = "Time per attempt must be a whole number from 5 to 240 minutes, or leave it empty for the default.";
-  assert.equal(limitError(4, MINUTES, "Time per attempt", "the default"), expected);
-  assert.equal(limitError(241, MINUTES, "Time per attempt", "the default"), expected);
-  assert.equal(limitError(30.5, MINUTES, "Time per attempt", "the default"), expected);
-  assert.equal(limitError(Number.NaN, MINUTES, "Time per attempt", "the default"), expected);
+  const expected = "Time per round must be a whole number from 5 to 240 minutes, or leave it empty for the default.";
+  assert.equal(limitError(4, MINUTES, "Time per round", "the default"), expected);
+  assert.equal(limitError(241, MINUTES, "Time per round", "the default"), expected);
+  assert.equal(limitError(30.5, MINUTES, "Time per round", "the default"), expected);
+  assert.equal(limitError(Number.NaN, MINUTES, "Time per round", "the default"), expected);
 });
 
 test("the placeholder shows the value that applies when empty, and where it comes from", () => {
@@ -76,7 +76,7 @@ test("the draft's errors cover fleet limits and each machine's attempt time", ()
   assert.equal(draftLimitErrors(bad).length, 1);
   assert.match(draftLimitErrors(bad)[0], /^Run deadline must be/);
   const badNode = draft({ nodes: [{ ...draft().nodes[0], attemptMinutes: 0 }] });
-  assert.match(draftLimitErrors(badNode)[0], /^Time per attempt on worker must be .* or leave it empty for the fleet-wide value\.$/);
+  assert.match(draftLimitErrors(badNode)[0], /^Time per round on worker must be .* or leave it empty for the fleet-wide value\.$/);
   assert.deepEqual(draftLimitErrors(draft({ limitRanges: undefined })), []);
 });
 

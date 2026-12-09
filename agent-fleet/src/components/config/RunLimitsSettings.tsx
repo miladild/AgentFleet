@@ -28,7 +28,7 @@ function FleetLimits({ draft, setDraft }: { draft: FleetConfigData; setDraft: (n
         </h3>
         <p className="text-xs text-neutral-500">
           How long and how much a plan run may work. Leave a field empty to use the value shown in it. Time limits can differ
-          per machine, because machines run at different speeds: set a machine&apos;s own time per attempt in its settings on the
+          per machine, because machines run at different speeds: set a machine&apos;s own time per round in its settings on the
           Machines tab. The counts are fleet-wide, so runs stay comparable.
         </p>
       </div>
