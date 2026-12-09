@@ -27,11 +27,19 @@ internal sealed class ToolWatch
     /// <summary>
     /// Makes the tool activity and the stall watch of an attempt and connects them. <paramref name="at"/> is the run-log scope of the
     /// round on <paramref name="machine"/>; <paramref name="workerStaged"/> is read at each call, because the worker is staged after the watch starts.
+    /// <paramref name="testsStep"/> is true for the tests step of test-first mode: its tests are meant to fail while it edits them,
+    /// so the edit-loop watch is left off.
     /// </summary>
-    public (StepToolActivity Activity, ModelStallWatch Stall) Start(RoundContext conversation, StepEventScope at, string? machine, Func<bool> workerStaged)
+    public (StepToolActivity Activity, ModelStallWatch Stall) Start(RoundContext conversation, StepEventScope at, string? machine, Func<bool> workerStaged,
+        bool testsStep = false)
     {
+        int editLoopAfterRuns = _options.Harness.EditLoopAfterRuns;
         // A round that goes on from a failed check, or a fresh conversation with a brief, is a repair round (see StepToolActivity.RepairRound).
-        var activity = new StepToolActivity { RepairRound = conversation.RepairMessage is not null || !string.IsNullOrEmpty(conversation.Brief) };
+        var activity = new StepToolActivity
+        {
+            RepairRound = conversation.RepairMessage is not null || !string.IsNullOrEmpty(conversation.Brief),
+            EditLoop = editLoopAfterRuns > 0 && !testsStep ? new EditLoopWatch(editLoopAfterRuns) : null
+        };
         var stall = new ModelStallWatch(_options.StallLimit, _options.StallGrace);
         activity.Observed = (toolName, command) =>
         {

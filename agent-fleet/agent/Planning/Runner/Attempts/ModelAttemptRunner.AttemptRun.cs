@@ -154,9 +154,10 @@ internal sealed partial class ModelAttemptRunner
             _attemptCancellation = CancellationTokenSource.CreateLinkedTokenSource(_cancellationToken);
         }
 
-        // Watches the model's tool calls: each one is progress for the stall watch, a changing one is logged, and the stuck guard sees test commands.
+        // Watches the model's tool calls: each one is progress for the stall watch, a changing one is logged, the stuck guard sees test
+        // commands, and the edit-loop watch sees them too, except in a test-first tests step.
         private void WatchTools() =>
-            (_activity, _stall) = _toolWatch.Start(_conversation, _at, _machine, () => _stage.Worker is not null);
+            (_activity, _stall) = _toolWatch.Start(_conversation, _at, _machine, () => _stage.Worker is not null, _options.IsTestFirstTestsStep(_step));
 
         // The model work with its catch blocks: a failure becomes the attempt's result, and a stopped run is rethrown after the finally.
         private async Task ExecuteAsync()

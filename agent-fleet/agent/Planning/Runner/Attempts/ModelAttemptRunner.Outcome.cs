@@ -11,6 +11,12 @@ internal sealed partial class ModelAttemptRunner
     /// <summary>The run-log kind of the line that says a repair round was ended for reading without writing (HarnessOptions.EnableBudgetFilter).</summary>
     private const string ReadBudgetKind = "read-budget-ended";
 
+    /// <summary>
+    /// The run-log kind of the line that says a round was ended because the same tests kept failing after edits (see EditLoopWatch).
+    /// Not a hang: the converging-retry rule does not read it.
+    /// </summary>
+    internal const string EditLoopKind = "edit-loop-ended";
+
     private sealed partial class AttemptRun
     {
         // The run log of a model call that answered: how it ended, its timings and whether reading ended it.
@@ -31,6 +37,15 @@ internal sealed partial class ModelAttemptRunner
             {
                 _store.AddEvent(at.PlanId, at.Event(ReadBudgetKind,
                     $"The round was ended after {_options.Harness.EndAfterReads} read calls in a row without an edit.")
+                    with { Node = _modelMachine ?? viaNode });
+            }
+
+            if (_activity.EndedForEditLoop)
+            {
+                _store.AddEvent(at.PlanId, at.Event(EditLoopKind,
+                    $"The round was ended after {_options.Harness.EditLoopAfterRuns} test runs failed on the same tests with edits in between: " +
+                    $"{string.Join(", ", _activity.EditLoopNames.Take(5))}{(_activity.EditLoopNames.Count > 5 ? $", and {_activity.EditLoopNames.Count - 5} more" : string.Empty)}. " +
+                    "The next round starts a new conversation.")
                     with { Node = _modelMachine ?? viaNode });
             }
         }

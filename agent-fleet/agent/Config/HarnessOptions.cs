@@ -23,7 +23,8 @@ internal sealed record HarnessOptions(
     int StuckNoteAfter = 2,
     int StuckStopAfter = 3,
     int StuckUnchargedRoundsPerAttempt = 3,
-    bool EnablePrepareDependencies = true)
+    bool EnablePrepareDependencies = true,
+    int EditLoopAfterRuns = 3)
 {
     private const string Prefix = "FLEET_HARNESS_";
 
@@ -49,8 +50,16 @@ internal sealed record HarnessOptions(
             // A stop below the note would never be reached after it: it is raised to the note's setting.
             Math.Max(stuckNoteAfter, Number(setting, "STUCK_STOP_AFTER", defaults.StuckStopAfter, 2, 20)),
             Number(setting, "STUCK_UNCHARGED_ROUNDS_PER_ATTEMPT", defaults.StuckUnchargedRoundsPerAttempt, 0, 10),
-            Flag(setting, "ENABLE_PREPARE_DEPENDENCIES", defaults.EnablePrepareDependencies));
+            Flag(setting, "ENABLE_PREPARE_DEPENDENCIES", defaults.EnablePrepareDependencies),
+            EditLoopRuns(setting, defaults.EditLoopAfterRuns));
     }
+
+    // The test runs on the same failing tests, with edits in between, that end a round (see EditLoopWatch): 0 turns the watch off,
+    // 2 to 20 is read as given, anything else keeps the default.
+    private static int EditLoopRuns(Func<string, string?> setting, int fallback) =>
+        int.TryParse(setting(Prefix + "EDIT_LOOP_AFTER_RUNS"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int value) && value is 0 or (>= 2 and <= 20)
+            ? value
+            : fallback;
 
     private static bool Flag(Func<string, string?> setting, string name, bool fallback) =>
         bool.TryParse(setting(Prefix + name), out bool value) ? value : fallback;
@@ -70,6 +79,7 @@ internal sealed record HarnessOptions(
             (nameof(EnableNewPrintCheck), EnableNewPrintCheck),
             (nameof(StuckGuardEnabled), StuckGuardEnabled), (nameof(StuckNoteAfter), StuckNoteAfter), (nameof(StuckStopAfter), StuckStopAfter),
             (nameof(StuckUnchargedRoundsPerAttempt), StuckUnchargedRoundsPerAttempt),
-            (nameof(EnablePrepareDependencies), EnablePrepareDependencies)
+            (nameof(EnablePrepareDependencies), EnablePrepareDependencies),
+            (nameof(EditLoopAfterRuns), EditLoopAfterRuns)
         }.Select(option => $"{option.Name}={(option.Value is bool flag ? (flag ? "on" : "off") : option.Value)}"));
 }

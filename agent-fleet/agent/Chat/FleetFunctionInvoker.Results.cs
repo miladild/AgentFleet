@@ -65,6 +65,35 @@ internal sealed partial class FleetFunctionInvoker
         return $"{result}\n\n[Fleet repeated-run guard] {decision.Note}";
     }
 
+    // The same failing tests coming back after edits: the run before the limit says so, and the run at the limit ends the turn and
+    // marks the round, so the next round starts a new conversation. A test run passes its printed result and whether the runner
+    // killed it; any other call passes null, and only an edit among those counts.
+    private static object? ApplyEditLoopWatch(FunctionInvocationContext context, string toolName, object? result, (string Text, bool Killed)? testRun)
+    {
+        if (ActivityOf(context) is not { EditLoop: { } watch } activity)
+        {
+            return result;
+        }
+
+        OutcomeClass? outcome = testRun is { } ran
+            ? OutcomeClassifier.OfRunnerResult(PlanCheckOutput.ExitCodeOf(ran.Text), ran.Killed, ran.Text)
+            : null;
+        EditLoopDecision decision = watch.Observe(toolName, !ToolLoopGuard.IsError(result?.ToString() ?? string.Empty), outcome, testRun?.Text);
+        if (decision.Action == EditLoopAction.None)
+        {
+            return result;
+        }
+
+        if (decision.Action == EditLoopAction.Stop)
+        {
+            activity.EditLoopNames = decision.Names;
+            activity.EndedForEditLoop = true;
+            context.Terminate = true;
+        }
+
+        return $"{result}\n\n[Fleet edit-loop guard] {decision.Note}";
+    }
+
     // The runner's result is shaped here: the loop guard's note and the stuck-step note (a stop ends the turn).
     private object? ApplyRunnerGuards(FunctionInvocationContext context, object? result, StuckDecision stuck)
     {

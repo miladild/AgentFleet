@@ -3,7 +3,8 @@ namespace AgentFleet;
 /// <summary>
 /// What one model attempt of a step reported back: its summary and any failure, the workspace and machines it ran on, and what it
 /// changed. NoModelCall is true when the machine router ended the attempt on purpose while its machines were chosen, before any
-/// model was called; a result that only waits for a machine or a workspace does not carry it.
+/// model was called; a result that only waits for a machine or a workspace does not carry it. EditLoopEnded is true when the round
+/// was ended because the same tests kept failing after edits, so the next round starts a new conversation.
 /// </summary>
 internal sealed record ModelAttemptResult(
     int StepId,
@@ -26,4 +27,5 @@ internal sealed record ModelAttemptResult(
     bool TimedOut = false,
     TestDisputeCall? Dispute = null,
     bool Stalled = false,
-    bool NoModelCall = false);
+    bool NoModelCall = false,
+    bool EditLoopEnded = false);

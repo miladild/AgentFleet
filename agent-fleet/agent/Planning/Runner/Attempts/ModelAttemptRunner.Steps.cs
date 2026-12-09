@@ -17,6 +17,6 @@ internal sealed partial class ModelAttemptRunner
                 ModelNode: _modelMachine ?? RunText.ViaNode(summary) ?? _services.Journal?.ActualNode, ToolCalls: reply.ToolCalls,
                 EditToolCalled: reply.EditToolCalled, LoopGuardNotes: reply.LoopGuardNotes, WorkBefore: _stage.Work,
                 Blocker: CheckAudit.BlockerFrom(reply),
-                Dispute: disputeOffered ? TestDispute.DisputeFrom(reply) : null);
+                Dispute: disputeOffered ? TestDispute.DisputeFrom(reply) : null, EditLoopEnded: _activity.EndedForEditLoop);
     }
 }

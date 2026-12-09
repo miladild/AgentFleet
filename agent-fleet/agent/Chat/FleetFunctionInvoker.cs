@@ -37,7 +37,8 @@ internal sealed partial class FleetFunctionInvoker(
         (object? Result, string Outcome)? Refusal,
         string? WorkerCommand = null,
         Func<string, OutcomeClass, string?, StuckDecision>? StuckGuard = null,
-        bool WatchedForStuck = false);
+        bool WatchedForStuck = false,
+        bool TestRun = false);
 
     /// <summary>
     /// Runs one tool call the model asked for, inside a telemetry activity that records the tool's name and outcome.
@@ -161,7 +162,10 @@ internal sealed partial class FleetFunctionInvoker(
 
         // A step attempt's test commands are watched for the same kind of result coming back again and again, however each is written.
         (Func<string, OutcomeClass, string?, StuckDecision>? stuckGuard, bool watchedForStuck) = StuckWatchFor(context, toolName, fromRunner, writtenCommand);
-        return new CallChecks(null, workerCommand, stuckGuard, watchedForStuck);
+        // A step attempt's test commands are also watched for the same failing tests coming back after edits, however each is written.
+        bool testRun = fromRunner && toolName == "run_command" &&
+            OutcomeClassifier.CommandFamily(writtenCommand ?? ArgumentText(context.Arguments, "command")) == OutcomeClassifier.TestRunFamily;
+        return new CallChecks(null, workerCommand, stuckGuard, watchedForStuck, testRun);
     }
 
     // The run of a call that passed its checks, then the notes and the turn end that follow the result.
@@ -173,7 +177,8 @@ internal sealed partial class FleetFunctionInvoker(
         // A test run in a plan step's folder may leave files behind: the ones it created are removed once it ends (see TestRunLeftovers).
         var testRun = await StartTestRunAsync(context, fromRunner, cancellationToken);
         (object? result, bool killed) = await RunToolAsync(context, fromRunner, checks.WorkerCommand, checks.WatchedForStuck, cancellationToken);
-        StuckDecision stuck = checks.WatchedForStuck ? StuckDecisionFor(checks.StuckGuard!, result?.ToString() ?? string.Empty, killed) : default;
+        string ranText = result?.ToString() ?? string.Empty;
+        StuckDecision stuck = checks.WatchedForStuck ? StuckDecisionFor(checks.StuckGuard!, ranText, killed) : default;
 
         result = ExplainOpenHandle(context, toolName, fromRunner, result, new CommandRunOutcome(killed, checks.WatchedForStuck, stuck));
 
@@ -186,6 +191,7 @@ internal sealed partial class FleetFunctionInvoker(
         {
             result = ApplyRunnerGuards(context, result, stuck);
             result = ApplyRepeatedRunWatch(context, toolName, result);
+            result = ApplyEditLoopWatch(context, toolName, result, checks.TestRun ? (ranText, killed) : null);
         }
 
         RecordToolCall(context, toolName, result?.ToString() ?? string.Empty, isError: false);

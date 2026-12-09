@@ -196,6 +196,14 @@ internal sealed partial class StepRunner
             {
                 _chat.Session = OpenSessionFor(_step);
             }
+
+            // A round ended because the same tests kept failing after edits: that conversation is going round in circles, so the next
+            // round of this attempt starts a new one with the last failure, and no attempt is used. A climb decides first (a hub
+            // take-over carries the conversation on purpose, a climb to the last rung already starts fresh).
+            else if (model.EditLoopEnded && decision.Move == RepairMove.NextRound && !_chat.Over)
+            {
+                _chat.Session = OpenSessionFor(_step);
+            }
         }
     }
 }

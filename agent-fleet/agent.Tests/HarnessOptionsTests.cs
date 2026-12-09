@@ -66,5 +66,23 @@ public sealed class HarnessOptionsTests
         Assert.DoesNotContain("ReviewGateBlocks", line, StringComparison.Ordinal);
         Assert.DoesNotContain("Arbiter", line, StringComparison.Ordinal);
         Assert.DoesNotContain("Rewrite", line, StringComparison.Ordinal);
+        Assert.Contains("EditLoopAfterRuns=3", line, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(null, 3)]
+    [InlineData("5", 5)]
+    [InlineData("2", 2)]
+    [InlineData("20", 20)]
+    [InlineData("0", 0)]
+    [InlineData("1", 3)]
+    [InlineData("21", 3)]
+    [InlineData("-1", 3)]
+    [InlineData("abc", 3)]
+    public void The_edit_loop_setting_is_three_by_default_zero_turns_it_off_and_a_value_outside_two_to_twenty_keeps_the_default(string? value, int expected)
+    {
+        HarnessOptions options = HarnessOptions.FromSettings(name => name == "FLEET_HARNESS_EDIT_LOOP_AFTER_RUNS" ? value : null);
+
+        Assert.Equal(expected, options.EditLoopAfterRuns);
     }
 }

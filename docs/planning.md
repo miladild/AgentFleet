@@ -243,6 +243,16 @@ Climbing and rolling back:
   check, or on the hub. A check that cannot finish within `FLEET_PLAN_EDIT_CHECK_SECONDS`, or that does not run at all,
   switches the check off for the rest of the round; the edits made stay as they are, and the attempt's event says so. At the
   end of each round the best state is put back before the files are synced to the hub if the last state is worse.
+- **Edit loops end the round.** Inside a round, the model's own test runs are watched too, on the hub and on a worker alike.
+  When a test run fails on exactly the same named tests as the run before it, although the model edited files in between,
+  the edits are going round in circles. With the default of three (`FLEET_HARNESS_EDIT_LOOP_AFTER_RUNS`), the second such
+  run gets a note in its result and the third ends the round; the run log says **edit-loop ended** with the tests' names.
+  The round's check then runs as usual and the round counts like any failed round, but the next round of the same attempt
+  starts a **new conversation** with the step, a brief of what was tried and the last failure, as after a call that stopped
+  answering, so no attempt is used. A climb of the ladder in the same round decides first. Runs are matched by the failing
+  test names, not by how the command is written; a rerun with no edit, a different set of failing tests, a pass, a time limit
+  or a crash do not add to the count, and output that names no failing test (only compiler error codes, for example) is not
+  counted. The tests step of test-first mode is left out: its tests are meant to fail while it writes them.
 - **Fail-first comparison.** `FLEET_PLAN_FAIL_FIRST` is off by default. In `warn` or `enforce`, a passing step check is also
   run in a disposable copy of the worker's project, where each changed non-test file is put back to its content at the
   step's first attempt and the test files are left as they are. This checks whether the command failed before the
