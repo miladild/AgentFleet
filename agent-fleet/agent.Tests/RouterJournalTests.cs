@@ -9,47 +9,10 @@ namespace AgentFleet.Tests;
 /// <summary>The router with a fake machine: what it hands the model, and what it writes into the durable record.</summary>
 public sealed class RouterJournalTests : ContextTestBase
 {
-    private sealed class RecordingClient : ChatClientStub
-    {
-        public List<IReadOnlyList<ChatMessage>> Calls { get; } = [];
-        public List<ChatOptions?> Options { get; } = [];
-        public bool FailAfterFirstChunk { get; set; }
-        public bool FailBeforeFirstChunk { get; set; }
-
-        public override Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
-        {
-            Calls.Add(messages.ToList());
-            Options.Add(options);
-            return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "hello")));
-        }
-
-        public override async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
-            IEnumerable<ChatMessage> messages,
-            ChatOptions? options = null,
-            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
-        {
-            Calls.Add(messages.ToList());
-            Options.Add(options);
-            if (FailBeforeFirstChunk)
-            {
-                throw new HttpRequestException("worker is offline");
-            }
-
-            yield return new ChatResponseUpdate(ChatRole.Assistant, "hel");
-            if (FailAfterFirstChunk)
-            {
-                throw new IOException("worker stream disconnected");
-            }
-
-            yield return new ChatResponseUpdate(ChatRole.Assistant, "lo");
-            await Task.CompletedTask;
-        }
-    }
-
     // Answers probes with the test model listed, and every chat request with "OK".
     private static TestHttpClientFactory TagsFactory() => new(() => new HealthyNodeHandler("test-model:latest"), infiniteTimeout: false);
 
-    private readonly RecordingClient _node = new();
+    private readonly RecordingNodeClient _node = new();
     private readonly FleetRoutingChatClient _router;
 
     public RouterJournalTests()
@@ -140,8 +103,8 @@ public sealed class RouterJournalTests : ContextTestBase
     {
         string id = NewContextId();
         using IDisposable scope = Scope(id, "plan-abc-step-2");
-        var hubRaw = new RecordingClient();
-        var workerRaw = new RecordingClient();
+        var hubRaw = new RecordingNodeClient();
+        var workerRaw = new RecordingNodeClient();
         var (router, _) = RouterRig.Build(Root, "aggressive-plan.config.json", [hubRaw, workerRaw], FleetMode.Aggressive, Journal);
         var requestOptions = new ChatOptions
         {
@@ -164,8 +127,8 @@ public sealed class RouterJournalTests : ContextTestBase
         string id = NewContextId();
         string task = "plan-abc-step-2";
         using IDisposable scope = Scope(id, task);
-        var hubRaw = new RecordingClient();
-        var workerRaw = new RecordingClient();
+        var hubRaw = new RecordingNodeClient();
+        var workerRaw = new RecordingNodeClient();
         var (router, _) = RouterRig.Build(Root, "selected-machine.config.json", [hubRaw, workerRaw], FleetMode.Aggressive, Journal);
         var requestOptions = new ChatOptions
         {
@@ -196,7 +159,7 @@ public sealed class RouterJournalTests : ContextTestBase
     {
         string id = NewContextId();
         using IDisposable scope = Scope(id, "plan-abc-step-4");
-        var hubRaw = new RecordingClient();
+        var hubRaw = new RecordingNodeClient();
         var (router, _) = RouterRig.Build(Root, "runner-keys.config.json", [hubRaw], mode: null, Journal);
         var requestOptions = new ChatOptions
         {
@@ -266,12 +229,12 @@ public sealed class RouterJournalTests : ContextTestBase
         FleetNodeDefinition hub = options.Nodes.Single(node => node.Fallback);
         FleetNodeDefinition worker = options.Nodes.Single(node => node.Name == "worker");
         var health = new FleetHealthMonitor(options, TagsFactory());
-        var fallbackRaw = new RecordingClient();
-        var workerRaw = new RecordingClient { FailBeforeFirstChunk = true };
+        var fallbackRaw = new RecordingNodeClient();
+        var workerRaw = new RecordingNodeClient { FailBeforeFirstChunk = true };
         IChatClient fallback = new ResilientChatClient(fallbackRaw, new FleetNodeContext(hub, health, NullLogger.Instance), journal: Journal);
         IChatClient workerClient = new ResilientChatClient(workerRaw, new FleetNodeContext(worker, health, NullLogger.Instance), new FleetFallback(fallback, hub), Journal);
         var router = new FleetRoutingChatClient(
-            new RecordingClient(),
+            new RecordingNodeClient(),
             [new FleetRouteTarget(hub, fallback), new FleetRouteTarget(worker, workerClient)],
             new FleetRouterServices(
                 health,

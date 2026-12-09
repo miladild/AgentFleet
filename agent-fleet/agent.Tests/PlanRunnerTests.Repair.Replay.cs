@@ -4,7 +4,7 @@ namespace AgentFleet.Tests;
 // approved check prints output N. A round that leaves a test file that does not load must be undone, and a round that loads
 // and fails fewer tests must become the best state, so the step never ends on a file that does not load while a loading round
 // existed. Each run has a time limit, and the model's calls are counted: a runaway loop fails with a count, not a hang.
-public sealed partial class PlanRunnerTestsReplay : PlanRunnerTestBase
+public sealed partial class PlanRunnerTestsRepair : PlanRunnerTestBase
 {
     private const int ReplayRounds = 7;
     private const int ReplayCallLimit = 30;

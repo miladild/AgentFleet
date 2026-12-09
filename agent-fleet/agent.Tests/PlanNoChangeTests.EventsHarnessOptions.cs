@@ -4,7 +4,7 @@ using static AgentFleet.Tests.TestDoubles;
 namespace AgentFleet.Tests;
 
 /// <summary>A run's log names the hardening options it used, so two runs can be compared knowing which parts were on.</summary>
-public sealed partial class PlanNoChangeTestsHarness : PlanNoChangeTestBase
+public sealed partial class PlanNoChangeTestsEvents : PlanNoChangeTestBase
 {
     [Fact]
     public async Task The_run_log_names_the_hardening_options_at_the_start_of_the_run()

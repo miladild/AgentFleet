@@ -7,28 +7,7 @@ public sealed partial class VisionModeTests
 {
     // ---- Routing ----
 
-    private sealed class RecordingClient : ChatClientStub
-    {
-        public List<IReadOnlyList<ChatMessage>> Calls { get; } = [];
-
-        public override Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
-        {
-            Calls.Add(messages.ToList());
-            return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "hello")));
-        }
-
-        public override async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
-            IEnumerable<ChatMessage> messages,
-            ChatOptions? options = null,
-            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
-        {
-            Calls.Add(messages.ToList());
-            yield return new ChatResponseUpdate(ChatRole.Assistant, "hello");
-            await Task.CompletedTask;
-        }
-    }
-
-    private FleetRoutingChatClient Router(FleetConfig config, RecordingClient hub, RecordingClient vision)
+    private FleetRoutingChatClient Router(FleetConfig config, RecordingNodeClient hub, RecordingNodeClient vision)
     {
         FleetConfigStore store = ConfigStore();
         store.Save(config);
@@ -43,7 +22,7 @@ public sealed partial class VisionModeTests
         }
 
         return new FleetRoutingChatClient(
-            new RecordingClient(),
+            new RecordingNodeClient(),
             targets,
             new FleetRouterServices(
                 new FleetHealthMonitor(options, TestHttpClientFactory.Shared(new Machine("{\"models\":[]}"))),
@@ -65,7 +44,7 @@ public sealed partial class VisionModeTests
         await foreach (ChatResponseUpdate _ in router.GetStreamingResponseAsync(ImageQuestion())) { }
     }
 
-    private static string TextSentToModel(RecordingClient client)
+    private static string TextSentToModel(RecordingNodeClient client)
     {
         IReadOnlyList<ChatMessage> sent = Assert.Single(client.Calls);
         return string.Join("\n", sent.SelectMany(message => message.Contents).OfType<TextContent>().Select(text => text.Text));
@@ -74,8 +53,8 @@ public sealed partial class VisionModeTests
     [Fact]
     public async Task An_image_to_an_off_vision_machine_becomes_a_note_and_the_vision_client_is_never_called()
     {
-        var hub = new RecordingClient();
-        var vision = new RecordingClient();
+        var hub = new RecordingNodeClient();
+        var vision = new RecordingNodeClient();
         FleetRoutingChatClient router = Router(Config(Hub(), Vision("off")), hub, vision);
 
         await RouteAsync(router);
@@ -94,8 +73,8 @@ public sealed partial class VisionModeTests
     [InlineData("always")]
     public async Task An_image_to_a_vision_machine_that_is_on_reaches_it(string mode)
     {
-        var hub = new RecordingClient();
-        var vision = new RecordingClient();
+        var hub = new RecordingNodeClient();
+        var vision = new RecordingNodeClient();
         FleetRoutingChatClient router = Router(Config(Hub(), Vision(mode)), hub, vision);
 
         await RouteAsync(router);
@@ -107,8 +86,8 @@ public sealed partial class VisionModeTests
     [Fact]
     public async Task With_no_vision_machine_at_all_the_image_gets_the_existing_note()
     {
-        var hub = new RecordingClient();
-        FleetRoutingChatClient router = Router(Config(Hub()), hub, new RecordingClient());
+        var hub = new RecordingNodeClient();
+        FleetRoutingChatClient router = Router(Config(Hub()), hub, new RecordingNodeClient());
 
         await RouteAsync(router);
 
