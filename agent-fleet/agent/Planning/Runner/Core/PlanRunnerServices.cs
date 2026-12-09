@@ -1,5 +1,13 @@
 namespace AgentFleet;
 
+/// <summary>Why an attempt ends once its machines are chosen and before any model is called.</summary>
+/// <param name="Reason">The reason the run log and the step's note give.</param>
+/// <param name="NoModelCall">
+/// Whether the router marks the result as ending before any model call, which parks the step at once. False lets a test check
+/// that an early result the router does not mark is handled as an ordinary failed round.
+/// </param>
+internal sealed record EarlyAttemptEnd(string Reason, bool NoModelCall = true);
+
 /// <summary>
 /// The optional collaborators of the plan runner. A collaborator that is null is one the runner was not given and works
 /// without. The sleep guard defaults to one that does nothing.
@@ -46,10 +54,10 @@ internal sealed record PlanRunnerServices
     public Func<string, int?>? MachineAttemptMinutes { get; init; }
 
     /// <summary>
-    /// A reason to end an attempt once its machines are chosen and before any model is called, or null to go on. The runner sets
+    /// How to end an attempt once its machines are chosen and before any model is called, or null to go on. The runner sets
     /// none; it lets a test drive the path an attempt takes when its route cannot reach a model.
     /// </summary>
-    internal Func<PlanStep, string?>? EndBeforeModelCall { get; init; }
+    internal Func<PlanStep, EarlyAttemptEnd?>? EndBeforeModelCall { get; init; }
 
     /// <summary>Whether a step may use the hub for a rescue: its recovery scope allows it, and the hub mode, when one is set, is Aggressive.</summary>
     internal bool AllowsHubRescue(PlanRecord plan, PlanStep step) =>

@@ -2,7 +2,8 @@ namespace AgentFleet;
 
 /// <summary>
 /// What one model attempt of a step reported back: its summary and any failure, the workspace and machines it ran on, and what it
-/// changed. NoModelCall is true when the attempt ended while its machines were chosen, before any model was called.
+/// changed. NoModelCall is true when the machine router ended the attempt on purpose while its machines were chosen, before any
+/// model was called; a result that only waits for a machine or a workspace does not carry it.
 /// </summary>
 internal sealed record ModelAttemptResult(
     int StepId,

@@ -246,7 +246,8 @@ without server-side conversation state.
   that can never finish. The plan's `HealChecks` (`auto` or `ask`) decides whether a proposal is applied or parks the step.
   Before model tools run, a worker
   staging transport failure may move to a ready same-tier workspace; a workspace conflict or sync failure blocks. The route
-  journal records both machines. An attempt that ends before any model is called, for a reason other than its worker
+  journal records both machines. An attempt that the machine router ends on purpose before any model is called (it marks
+  the result `NoModelCall`; a wait for a machine or a workspace is never marked), for a reason other than its worker
   workspace, parks the step at once with cause `no-model-call` and charges no round (`StepParking.ParkForNoModelCall`). Every
   step has a bounded check, the last step must provide whole-project validation, a cross-process lease prevents duplicate
   runners, and a run deadline (eight hours by default) bounds a run. The run limits (`Config/PlanLimits.cs`: the config's

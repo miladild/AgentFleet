@@ -16,17 +16,9 @@ internal sealed class StubWorkerManager(
     public static StubWorkerManager Stage(Func<string, IWorkerWorkspaceSession> create) =>
         new(create, _ => throw new InvalidOperationException("No interrupted worker is part of these tests."));
 
-    /// <summary>A manager whose staging throws the given error.</summary>
-    public static StubWorkerManager StageFails(Exception error) =>
-        new(_ => throw error, _ => throw new InvalidOperationException("No interrupted worker is part of these tests."));
-
     /// <summary>A manager whose recovery throws the given error; staging is not expected in such a test.</summary>
     public static StubWorkerManager ResumeFails(Exception error) =>
         new(_ => throw new NotSupportedException("No staging in these tests."), _ => throw error);
-
-    /// <summary>A manager whose recovery answers with the given result; staging is not expected in such a test.</summary>
-    public static StubWorkerManager ResumeReturns(WorkerWorkspaceResume resume) =>
-        new(_ => throw new NotSupportedException("No staging in these tests."), _ => resume);
 
     public Task<IWorkerWorkspaceSession> StageAsync(WorkerStepScope scope, string machine, CancellationToken cancellationToken)
     {

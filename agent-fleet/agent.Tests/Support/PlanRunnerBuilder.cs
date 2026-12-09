@@ -174,21 +174,9 @@ internal sealed class PlanRunnerBuilder(FleetPlanStore store)
         return this;
     }
 
-    public PlanRunnerBuilder WithAttemptsPerStep(int attemptsPerStep)
-    {
-        _options = _options with { AttemptsPerStep = attemptsPerStep };
-        return this;
-    }
-
     public PlanRunnerBuilder WithNotifier(IPlanNotifier? notifier)
     {
         _services = _services with { Notifier = notifier };
-        return this;
-    }
-
-    public PlanRunnerBuilder WithStepGuidance(bool stepGuidance)
-    {
-        _options = _options with { StepGuidance = stepGuidance };
         return this;
     }
 
@@ -216,10 +204,14 @@ internal sealed class PlanRunnerBuilder(FleetPlanStore store)
         return this;
     }
 
-    // Ends every attempt whose step this function gives a reason for before any model is called, as a route that reaches no model would.
-    public PlanRunnerBuilder WithEndBeforeModelCall(Func<PlanStep, string?>? reason)
+    // Ends every attempt whose step this function gives a reason for before any model is called, as a route that reaches no model
+    // would. With marked false the router leaves the result unmarked, as a result that only waits for a machine is.
+    public PlanRunnerBuilder WithEndBeforeModelCall(Func<PlanStep, string?>? reason, bool marked = true)
     {
-        _services = _services with { EndBeforeModelCall = reason };
+        _services = _services with
+        {
+            EndBeforeModelCall = reason is null ? null : step => reason(step) is { } text ? new EarlyAttemptEnd(text, marked) : null
+        };
         return this;
     }
 

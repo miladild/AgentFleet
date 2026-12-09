@@ -141,13 +141,6 @@ public abstract partial class PlanRunnerTestBase
     internal static string? OutcomeOf(PlanRunEvent runEvent) =>
         JsonDocument.Parse(runEvent.Detail).RootElement.GetProperty("outcome").GetString();
 
-    internal PlanRunner OwnTestRunner(IStepAgent agent, FakeWorkerWorkspaceManager workspaces, FleetOptions options, FleetHealthMonitor health,
-        Func<string, string> run, HarnessOptions? harness = null, int roundsPerRung = 2) =>
-        new PlanRunnerBuilder(Store).WithAgent(agent)
-            .WithGitAwareChecks(run)
-            .OnWorker(options, health, workspaces).WithoutDelays()
-            .WithRoundsPerRung(roundsPerRung).WithFailFirst(FailFirstMode.Off).WithTestFirst(TestFirstMode.Off).WithHarness(harness).Build();
-
     internal const string ParserError =
         "Exit code: 1\n--- stdout ---\n\n--- stderr ---\nAt line:1 char:15\n+ npm run build && npm test\n+               ~~\n" +
         "The token '&&' is not a valid statement separator in this version.\n    + CategoryInfo          : ParserError: (:) [], ParentContainsErrorRecordException";

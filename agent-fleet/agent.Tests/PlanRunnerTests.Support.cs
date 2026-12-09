@@ -8,8 +8,6 @@ public abstract partial class PlanRunnerTestBase
     // The recovery of a worker with nothing to recover: no changed files, nothing to apply, no conflicts.
     internal static readonly WorkerWorkspaceRecoveryAnalysis NothingToRecover = new([], [], []);
 
-    internal static FakeWorkerWorkspaceManager CleanWorkspaces() => new(NothingToRecover);
-
     // A git project committed in its state before the step: src/limit.cs holds the old code and there are no tests yet.
     internal static string NewGitProject() => ScratchProject.NewGitProject();
 

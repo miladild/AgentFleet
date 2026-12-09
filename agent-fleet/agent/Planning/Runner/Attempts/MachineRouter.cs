@@ -65,10 +65,14 @@ internal sealed class MachineRouter
             if (unavailable is not null) return new MachineRoute(plan, step, machine, retryRoute, null, tier, string.Empty, unavailable);
         }
 
-        if (_services.EndBeforeModelCall?.Invoke(step) is { } noModelReason)
+        // An attempt the router ends on purpose before any model call is marked so, and the step is parked at once with its reason.
+        // Only the router sets the mark: a result that waits for a machine or a workspace must not carry it, or the step would be
+        // parked with no retry.
+        if (_services.EndBeforeModelCall?.Invoke(step) is { } end)
         {
             return new MachineRoute(plan, step, machine, retryRoute, null, tier, string.Empty,
-                new ModelAttemptResult(step.Id, string.Empty, noModelReason, ShouldVerify: false, Machine: machine, Session: input.Conversation.Session));
+                new ModelAttemptResult(step.Id, string.Empty, end.Reason, ShouldVerify: false, Machine: machine, Session: input.Conversation.Session,
+                    NoModelCall: end.NoModelCall));
         }
 
         string attemptDetail = AttemptStartDetail(input, retryRoute);

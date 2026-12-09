@@ -61,9 +61,6 @@ internal static class WorkerPathRules
     /// <summary>The part of a remote path below a root, or empty when it is not below it.</summary>
     internal static string RelativeRemote(string root, string path) => path.StartsWith(root.TrimEnd('/') + "/", StringComparison.Ordinal) ? path[(root.TrimEnd('/').Length + 1)..] : string.Empty;
 
-    /// <summary>The file name of a remote path.</summary>
-    internal static string BaseName(string path) => path[(path.LastIndexOf('/') + 1)..];
-
     /// <summary>Replaces every character that is not safe in a folder name.</summary>
     internal static string SafePart(string value) => Regex.Replace(value, "[^A-Za-z0-9_-]", "_");
 

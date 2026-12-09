@@ -20,7 +20,6 @@ internal sealed class StepToolActivity
 
     private readonly object _gate = new();
     private OllamaCallTiming _total;
-    private string? _doneReason;
 
     /// <summary>Adds one model call's timings, as Ollama reported them, to the round's totals.</summary>
     public void RecordModelCall(OllamaCallTiming timing)
@@ -28,7 +27,6 @@ internal sealed class StepToolActivity
         lock (_gate)
         {
             ModelCalls++;
-            _doneReason = string.IsNullOrWhiteSpace(timing.DoneReason) ? _doneReason : timing.DoneReason;
             _total = new OllamaCallTiming(_total.PromptTokens + timing.PromptTokens, _total.PromptEvalSeconds + timing.PromptEvalSeconds,
                 _total.EvalTokens + timing.EvalTokens, _total.EvalSeconds + timing.EvalSeconds, _total.LoadSeconds + timing.LoadSeconds, _total.TotalSeconds + timing.TotalSeconds);
         }
@@ -59,33 +57,6 @@ internal sealed class StepToolActivity
             System.Globalization.CultureInfo c = System.Globalization.CultureInfo.InvariantCulture;
             return string.Create(c, $"{ModelCalls} model call{(ModelCalls == 1 ? string.Empty : "s")}: prompt {_total.PromptTokens} tokens in {_total.PromptEvalSeconds:0.0} s ({Rate(_total.PromptTokens, _total.PromptEvalSeconds)}), " +
                 $"answer {_total.EvalTokens} tokens in {_total.EvalSeconds:0.0} s ({Rate(_total.EvalTokens, _total.EvalSeconds)}), model load {_total.LoadSeconds:0.0} s, total {_total.TotalSeconds:0.0} s.") + _prefixes.Describe();
-        }
-    }
-
-    /// <summary>
-    /// How the last model call ended and what it held, as Ollama reports it: the prompt tokens, the answer tokens and the reason it
-    /// stopped ("stop" for a finished answer, "length" for one cut by its cap). Says so when no call reported anything, so a reply
-    /// with no text can be told from a call that never reached the machine.
-    /// </summary>
-    public string DescribeEnd()
-    {
-        lock (_gate)
-        {
-            return ModelCalls == 0
-                ? "the machine reported no model call"
-                : $"{ModelCalls} model call{(ModelCalls == 1 ? string.Empty : "s")}, prompt {_total.PromptTokens} tokens, answer {_total.EvalTokens} tokens, ended: {_doneReason ?? "no reason reported"}";
-        }
-    }
-
-    /// <summary>Whether the last model call that reported a reason was cut off by its answer cap (the reason is "length").</summary>
-    public bool EndedByLength
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return string.Equals(_doneReason, "length", StringComparison.OrdinalIgnoreCase);
-            }
         }
     }
 

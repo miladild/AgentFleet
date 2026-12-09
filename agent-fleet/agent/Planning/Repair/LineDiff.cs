@@ -1,8 +1,8 @@
 namespace AgentFleet;
 
-/// <summary>The lines a correction removed from and added to an old file, in order.</summary>
-/// <param name="Removed">The lines of the old file that the correction takes out, in order.</param>
-/// <param name="Added">The lines that the correction puts in, in order.</param>
+/// <summary>The lines removed from an old file and added in its new text, in order.</summary>
+/// <param name="Removed">The lines of the old file that the new text no longer has, in order.</param>
+/// <param name="Added">The lines the new text has that the old file did not, in order.</param>
 /// <param name="OldLines">How many lines the old file has.</param>
 /// <param name="TooLarge">True when a file has more lines than the comparison takes; then Removed and Added are empty.</param>
 internal sealed record LineChange(IReadOnlyList<string> Removed, IReadOnlyList<string> Added, int OldLines, bool TooLarge);

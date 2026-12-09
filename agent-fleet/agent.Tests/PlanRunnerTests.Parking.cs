@@ -62,6 +62,27 @@ public sealed partial class PlanRunnerTestsParking : PlanRunnerTestBase
     }
 
     [Fact]
+    public async Task An_early_result_the_router_does_not_mark_is_an_ordinary_failed_round_and_never_a_no_model_call_park()
+    {
+        const string reason = "Waiting for a machine.";
+        PlanRecord plan = Graph(Node("one"), Node("two"));
+        FakeStepAgent agent = FakeStepAgent.Replying();
+        int ended = 0;
+
+        // Only the first attempt of step 2 ends early, unmarked; the next one goes on to the model.
+        await new PlanRunnerBuilder(Store).WithAgent(agent).WithChecks(PassingExcept()).WithoutDelays()
+            .WithEndBeforeModelCall(step => step.Id == 2 && ended++ == 0 ? reason : null, marked: false).Build()
+            .RunPlanAsync(plan.Id, default);
+
+        PlanRecord after = Store.Get(plan.Id)!;
+        Assert.True(ended >= 2, $"the route was chosen {ended} times for step 2");
+        Assert.Equal([StepStatus.Done, StepStatus.Done], after.Steps.Select(step => step.Status));
+        Assert.NotEmpty(PromptsAbout(agent, "two"));
+        Assert.DoesNotContain(after.Events!, e => e.Kind == RunEventKind.StepParked);
+        Assert.Contains(after.Events!, e => e.StepId == 2 && e.Kind == RunEventKind.RoundClassified);
+    }
+
+    [Fact]
     public async Task A_chain_whose_second_step_parks_leaves_the_later_steps_unrun_and_the_plan_blocked_with_a_report()
     {
         PlanRecord plan = Graph(Node("one"), Node("two"), Node("three"));
