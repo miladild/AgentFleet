@@ -141,6 +141,12 @@ if (-not $SkipFleet) {
         foreach ($file in $trayFiles) { Copy-Item -LiteralPath (Join-Path $root "scripts\tray\$file") -Destination $trayStage }
     }
     Copy-Tracked 'docs' $stage
+    # The docs link to these pages by relative path, so they go in at the same relative place.
+    foreach ($page in 'CONTRIBUTING.md', 'SECURITY.md', 'scripts/README.md', 'vscode-fleet/README.md', 'bench/README.md') {
+        $pageTarget = Join-Path $stage $page
+        $null = New-Item -ItemType Directory -Force -Path (Split-Path $pageTarget -Parent)
+        Copy-Item -LiteralPath (Join-Path $root $page) -Destination $pageTarget
+    }
     Copy-Item (Join-Path $root 'LICENSE') $stage
     Copy-Item (Join-Path $web 'fleet.config.example.json') $stage
     Copy-Item (Join-Path $root 'scripts/release/README.md') (Join-Path $stage 'README.md')

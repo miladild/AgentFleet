@@ -141,6 +141,11 @@ Every plan keeps a **run log**. It records:
 To read it:
 
 1. Open the **Plans** panel and open the plan.
+
+   ![The Plans panel: a list of plans, each with a status dot, its title, how many steps are done and when it ran, and a Live button](images/plan-list.png)
+
+   *The Plans panel lists every plan, newest first.*
+
 2. Expand **Run log**.
 3. Press **Open the full report** for a readable page.
 

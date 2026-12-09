@@ -159,6 +159,10 @@ A chat that a plan still runs in, waits in or is blocked in is never deleted by 
 
 **Config > History** also shows how big the record is. It has **Delete chats not used for...**. It lists the chats it would delete and asks you to confirm. Then it deletes them and compacts the file, so the space goes back to the disk. The API is:
 
+![The History tab of Config: the size of the record, the Delete chats automatically choice, and Delete chats not used for](images/history-tab.png)
+
+*The History tab shows the size of the record and the two ways to delete old chats.*
+
 - `GET /api/contexts/storage?olderThanDays=N` returns sizes and a preview. Nothing is deleted.
 - `POST /api/contexts/cleanup` with `{"olderThanDays": N}` deletes.
 

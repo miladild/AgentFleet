@@ -31,6 +31,8 @@ The backend reads these from its own environment. It does not read `.env.local`.
 | `FLEET_LAB_DIR` | `lab` beside the plans folder | Where fit-measurement history, scorecard notification state and imported benchmark results are stored. | `D:\fleet\lab` |
 | `FLEET_FILES_ROOT` | the backend's working folder | What relative paths in file tools are relative to. | `D:\projects` |
 
+A development run (`npm run dev`) sets the contexts, sessions and plans folders to `agent-fleet\data\contexts`, `agent-fleet\data\sessions` and `agent-fleet\data\plans`.
+
 **Network and access**
 
 | Variable | Default | Meaning | Example |
