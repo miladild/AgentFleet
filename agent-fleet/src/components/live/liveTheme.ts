@@ -1,16 +1,26 @@
-/** The looks of the live view. Their colours are in live.css, one block per id under html[data-live-theme]. */
+/**
+ * The looks of the live view. The default look (neon) is the first block of live.css; paper, dusk and contrast are
+ * blocks at its end; the newer looks each have a file of their own under themes/, one block per id under
+ * html[data-live-theme]. swatch: four colours that stand for the look in a picker (background, then three accents).
+ */
 export const LIVE_THEMES = [
-  { id: "neon", label: "Neon night" },
-  { id: "paper", label: "Paper" },
-  { id: "dusk", label: "Calm dusk" },
-  { id: "contrast", label: "High contrast" },
+  { id: "neon", label: "Neon night", tone: "dark", hint: "Dark, with neon glows and a faint CRT", swatch: ["#0b0c12", "#7dcfff", "#bb9af7", "#00ff99"] },
+  { id: "paper", label: "Paper", tone: "light", hint: "Light warm paper, for daylight and printing", swatch: ["#f4efe3", "#1d4fb8", "#a81c3a", "#1b6a2a"] },
+  { id: "dusk", label: "Calm dusk", tone: "dark", hint: "Soft muted dark, no neon", swatch: ["#262b36", "#8fb0e0", "#e3b08a", "#a9cc92"] },
+  { id: "contrast", label: "High contrast", tone: "dark", hint: "Black and white with bright hues, for projectors", swatch: ["#000000", "#ffe14d", "#4de2ff", "#6dff8a"] },
+  { id: "terminal", label: "Phosphor terminal", tone: "dark", hint: "Green phosphor on black, square corners, scan lines", swatch: ["#020a04", "#39ff6a", "#c8ff39", "#5ad1ff"] },
+  { id: "nord", label: "Nord frost", tone: "light", hint: "Cool arctic light greys and blues", swatch: ["#eceff4", "#3b6ea5", "#b4572c", "#3f7a3a"] },
+  { id: "solar", label: "Solar ember", tone: "dark", hint: "Warm amber and ember on deep brown", swatch: ["#140d06", "#ffa53d", "#ff6a3d", "#c6e36a"] },
+  { id: "blueprint", label: "Blueprint", tone: "dark", hint: "White lines on drafting blue, a technical drawing", swatch: ["#0d3b78", "#ffffff", "#ffe27a", "#9ff2c2"] },
+  { id: "sakura", label: "Sakura", tone: "light", hint: "Soft blossom pink, rounded and airy", swatch: ["#fbf1f3", "#b8336a", "#4f6f9a", "#3d7a4f"] },
+  { id: "graphite", label: "Graphite", tone: "dark", hint: "Flat grey, sharp edges, one signal orange", swatch: ["#1c1d1f", "#ff6b1a", "#d9dadc", "#8fd18a"] },
 ] as const;
 
 export type LiveThemeId = (typeof LIVE_THEMES)[number]["id"];
 
 export const DEFAULT_LIVE_THEME: LiveThemeId = "neon";
 
-/** The localStorage key the choice is kept under. */
+/** The localStorage key the choice is kept under. The live view and the chat's Config panel share it. */
 export const LIVE_THEME_KEY = "fleet-live-theme";
 
 /** Whether a stored value is a theme this build knows; anything else falls back to the default. */

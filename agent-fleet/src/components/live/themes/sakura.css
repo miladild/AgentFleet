@@ -1,0 +1,44 @@
+/* The sakura look of the live view. Placeholder: a copy of the dusk tokens until this look is written. */
+html[data-live-theme="sakura"] .live-root {
+  --bg: #262b36;
+  --bg-2: #2d3340;
+  --panel: rgba(48, 54, 68, 0.88);
+  --panel-solid: #303644;
+  --line: #404859;
+  --line-2: #576177;
+  --fg: #e1e6ef;
+  --fg-dim: #c5ccdb;
+  --muted: #a3adc0;
+  --blue: #8fb0e0;
+  --cyan: #8fcbd6;
+  --teal: #7fc4bd;
+  --magenta: #c4a3d4;
+  --pink: #e0a0b8;
+  --green: #a9cc92;
+  --mint: #8fd6ae;
+  --red: #e69a9f;
+  --orange: #e3b08a;
+  --yellow: #e3cb8c;
+  --on-accent: #1d222b;
+  --bar-bg: rgba(38, 43, 54, 0.95);
+  --node-bg: #2f3543;
+  --ring-a: rgba(143, 203, 214, 0.8);
+  --ring-b: rgba(143, 214, 174, 0.8);
+  --glow-a: rgba(143, 176, 224, 0.06);
+  --glow-b: rgba(196, 163, 212, 0.05);
+  --grid: rgba(143, 176, 224, 0.03);
+  --scan: transparent;
+  --shine: rgba(255, 255, 255, 0.25);
+  --shadow: rgba(0, 0, 0, 0.45);
+  --text-glow: none;
+  --pending-opacity: 0.85;
+  --held-opacity: 0.75;
+  --m1: #c4a3d4;
+  --m2: #8fcbd6;
+  --m3: #a9cc92;
+  --m4: #e3b08a;
+  --m5: #e3cb8c;
+  --m6: #7fc4bd;
+  --m7: #e0a0b8;
+  --m8: #8fb0e0;
+}

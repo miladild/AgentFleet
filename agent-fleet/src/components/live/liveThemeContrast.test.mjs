@@ -1,12 +1,16 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
+import { DEFAULT_LIVE_THEME, LIVE_THEMES } from "./liveTheme.ts";
 
-// Reads the colour tokens of every live theme straight from live.css and checks that the text tokens meet the WCAG AA
-// ratio for small text (4.5:1) on the surfaces they are drawn on. A theme block only replaces tokens, so each theme is
-// the default block with its own tokens on top. Translucent surfaces are laid over the theme's background first.
+// Reads the colour tokens of every live theme straight from live.css and the files under themes/, and checks that the
+// text tokens meet the WCAG AA ratio for small text (4.5:1) on the surfaces they are drawn on. A theme block only
+// replaces tokens, so each theme is the default block with its own tokens on top. Translucent surfaces are laid over the theme's background first.
 
-const css = readFileSync(new URL("./live.css", import.meta.url), "utf8");
+const themeDir = new URL("./themes/", import.meta.url);
+const css = [readFileSync(new URL("./live.css", import.meta.url), "utf8")]
+  .concat(readdirSync(themeDir).filter((name) => name.endsWith(".css")).map((name) => readFileSync(new URL(name, themeDir), "utf8")))
+  .join("\n");
 
 function tokensOf(block) {
   const tokens = {};
@@ -44,12 +48,10 @@ function contrast(a, b) {
 }
 
 const base = tokensOf(blockAfter(".live-root"));
-const themes = {
-  neon: base,
-  paper: { ...base, ...tokensOf(blockAfter('html[data-live-theme="paper"] .live-root')) },
-  dusk: { ...base, ...tokensOf(blockAfter('html[data-live-theme="dusk"] .live-root')) },
-  contrast: { ...base, ...tokensOf(blockAfter('html[data-live-theme="contrast"] .live-root')) },
-};
+const themes = Object.fromEntries(LIVE_THEMES.map(({ id }) => [
+  id,
+  id === DEFAULT_LIVE_THEME ? base : { ...base, ...tokensOf(blockAfter(`html[data-live-theme="${id}"] .live-root`)) },
+]));
 
 const TEXT = ["--fg", "--fg-dim", "--muted"];
 const SURFACES = ["--bg", "--panel", "--panel-solid", "--node-bg"];
