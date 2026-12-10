@@ -1,44 +1,93 @@
-/* The terminal look of the live view. Placeholder: a copy of the dusk tokens until this look is written. */
+/* The terminal look: green phosphor on near-black, square corners, a soft glow and faint scan lines, like an old green-screen terminal. */
 html[data-live-theme="terminal"] .live-root {
-  --bg: #262b36;
-  --bg-2: #2d3340;
-  --panel: rgba(48, 54, 68, 0.88);
-  --panel-solid: #303644;
-  --line: #404859;
-  --line-2: #576177;
-  --fg: #e1e6ef;
-  --fg-dim: #c5ccdb;
-  --muted: #a3adc0;
-  --blue: #8fb0e0;
-  --cyan: #8fcbd6;
-  --teal: #7fc4bd;
-  --magenta: #c4a3d4;
-  --pink: #e0a0b8;
-  --green: #a9cc92;
-  --mint: #8fd6ae;
-  --red: #e69a9f;
-  --orange: #e3b08a;
-  --yellow: #e3cb8c;
-  --on-accent: #1d222b;
-  --bar-bg: rgba(38, 43, 54, 0.95);
-  --node-bg: #2f3543;
-  --ring-a: rgba(143, 203, 214, 0.8);
-  --ring-b: rgba(143, 214, 174, 0.8);
-  --glow-a: rgba(143, 176, 224, 0.06);
-  --glow-b: rgba(196, 163, 212, 0.05);
-  --grid: rgba(143, 176, 224, 0.03);
-  --scan: transparent;
-  --shine: rgba(255, 255, 255, 0.25);
-  --shadow: rgba(0, 0, 0, 0.45);
-  --text-glow: none;
+  --bg: #020a04;
+  --bg-2: #04100a;
+  --panel: rgba(6, 24, 12, 0.9);
+  --panel-solid: #061a0d;
+  --line: #1d4d2a;
+  --line-2: #2e7a42;
+  --fg: #a6ffa8;
+  --fg-dim: #7fe38a;
+  --muted: #5fb070;
+  --blue: #6fb8ff;
+  --cyan: #5ad1ff;
+  --teal: #3fd6b0;
+  --magenta: #b89cff;
+  --pink: #ff7ac8;
+  --green: #7dff8a;
+  --mint: #c8ff39;
+  --red: #ff5a3c;
+  --orange: #ff8a3d;
+  --yellow: #ffb000;
+  --on-accent: #020a04;
+  --bar-bg: rgba(2, 12, 5, 0.95);
+  --node-bg: rgba(4, 22, 10, 0.95);
+  --ring-a: #5ad1ff;
+  --ring-b: #c8ff39;
+  --glow-a: rgba(60, 255, 110, 0.07);
+  --glow-b: rgba(200, 255, 57, 0.04);
+  --grid: rgba(60, 255, 110, 0.05);
+  --scan: rgba(0, 0, 0, 0.35);
+  --shine: rgba(170, 255, 180, 0.18);
+  --shadow: rgba(0, 0, 0, 0.85);
+  --text-glow: 0 0 5px rgba(125, 255, 138, 0.45);
   --pending-opacity: 0.85;
-  --held-opacity: 0.75;
-  --m1: #c4a3d4;
-  --m2: #8fcbd6;
-  --m3: #a9cc92;
-  --m4: #e3b08a;
-  --m5: #e3cb8c;
-  --m6: #7fc4bd;
-  --m7: #e0a0b8;
-  --m8: #8fb0e0;
+  --held-opacity: 0.7;
+  --m1: #c8ff39;
+  --m2: #5ad1ff;
+  --m3: #7dff8a;
+  --m4: #ffb000;
+  --m5: #3fd6b0;
+  --m6: #6fb8ff;
+  --m7: #ff8a3d;
+  --m8: #b89cff;
+  color-scheme: dark;
+}
+
+/* Square corners on every box the look draws. */
+html[data-live-theme="terminal"] .live-root .live-tile,
+html[data-live-theme="terminal"] .live-root .live-node,
+html[data-live-theme="terminal"] .live-root .live-chip,
+html[data-live-theme="terminal"] .live-root .live-machine,
+html[data-live-theme="terminal"] .live-root .live-bar .mod,
+html[data-live-theme="terminal"] .live-root .live-route-choice select,
+html[data-live-theme="terminal"] .live-root .live-logtile,
+html[data-live-theme="terminal"] .live-root .live-log-summary,
+html[data-live-theme="terminal"] .live-root .live-why,
+html[data-live-theme="terminal"] .live-root button,
+html[data-live-theme="terminal"] .live-root input,
+html[data-live-theme="terminal"] .live-root select,
+html[data-live-theme="terminal"] .live-root textarea {
+  border-radius: 0;
+}
+
+/* The soft phosphor glow on the main panes; text-shadow inherits, so the text inside them glows too. */
+html[data-live-theme="terminal"] .live-root .live-bar,
+html[data-live-theme="terminal"] .live-root .live-tile,
+html[data-live-theme="terminal"] .live-root .live-side,
+html[data-live-theme="terminal"] .live-root .live-main,
+html[data-live-theme="terminal"] .live-root .live-inspector {
+  text-shadow: var(--text-glow);
+}
+
+/* Tile headers read like a terminal title line: upper-case, tracked, on a faint green band. */
+html[data-live-theme="terminal"] .live-root .live-tile > header {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  background: color-mix(in srgb, var(--green) 8%, transparent);
+  border-bottom-color: var(--line-2);
+}
+
+/* A focused tile or node gets a solid lime edge, not a soft ring. */
+html[data-live-theme="terminal"] .live-root .live-tile.focus { border-color: var(--mint); }
+html[data-live-theme="terminal"] .live-root .live-node.selected { border-color: var(--mint); }
+
+/* A blinking block cursor after the bar title, like a prompt. Off for people who ask for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-live-theme="terminal"] .live-root .live-bar .title span::after {
+    content: "_";
+    margin-left: 0.15em;
+    color: var(--mint);
+    animation: live-blink 1.1s steps(1) infinite;
+  }
 }

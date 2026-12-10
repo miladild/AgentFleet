@@ -1,3 +1,4 @@
+import { AppearanceSettings } from "./AppearanceSettings";
 import { HistorySettings } from "./HistorySettings";
 import { ModelsTab } from "../models/ModelsTab";
 import { SandboxSettings } from "../sandbox/SandboxSettings";
@@ -15,6 +16,8 @@ export function ConfigContent({ config }: { config: FleetConfigState }) {
 
   if (tab === "sandbox") return <SandboxSettings />;
   if (tab === "models") return <ModelsTab />;
+  // Appearance is per browser, so it does not wait for the fleet config to load.
+  if (tab === "appearance") return <AppearanceSettings />;
   if (draft === null) return <p className="text-sm text-neutral-500">{message?.text ?? "Loading..."}</p>;
 
   switch (tab) {

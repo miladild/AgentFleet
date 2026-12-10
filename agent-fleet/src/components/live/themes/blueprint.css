@@ -1,44 +1,124 @@
-/* The blueprint look of the live view. Placeholder: a copy of the dusk tokens until this look is written. */
+/* Blueprint: a technical drawing, white line work on drafting blue. Flat, no glows and no scan lines. */
+
 html[data-live-theme="blueprint"] .live-root {
-  --bg: #262b36;
-  --bg-2: #2d3340;
-  --panel: rgba(48, 54, 68, 0.88);
-  --panel-solid: #303644;
-  --line: #404859;
-  --line-2: #576177;
-  --fg: #e1e6ef;
-  --fg-dim: #c5ccdb;
-  --muted: #a3adc0;
-  --blue: #8fb0e0;
-  --cyan: #8fcbd6;
-  --teal: #7fc4bd;
-  --magenta: #c4a3d4;
-  --pink: #e0a0b8;
-  --green: #a9cc92;
-  --mint: #8fd6ae;
-  --red: #e69a9f;
-  --orange: #e3b08a;
-  --yellow: #e3cb8c;
-  --on-accent: #1d222b;
-  --bar-bg: rgba(38, 43, 54, 0.95);
-  --node-bg: #2f3543;
-  --ring-a: rgba(143, 203, 214, 0.8);
-  --ring-b: rgba(143, 214, 174, 0.8);
-  --glow-a: rgba(143, 176, 224, 0.06);
-  --glow-b: rgba(196, 163, 212, 0.05);
-  --grid: rgba(143, 176, 224, 0.03);
+  --bg: #0d3b78;
+  --bg-2: #0a326a;
+  --panel: rgba(6, 34, 80, 0.78);
+  --panel-solid: #0a2e66;
+  --line: rgba(191, 227, 255, 0.28);
+  --line-2: rgba(191, 227, 255, 0.62);
+  --fg: #ffffff;
+  --fg-dim: #e3f0ff;
+  --muted: #a8cdf0;
+  --blue: #bfe3ff;
+  --cyan: #ffffff;
+  --teal: #d6ecff;
+  --magenta: #ffe27a;
+  --pink: #ffa3a3;
+  --green: #9ff2c2;
+  --mint: #9ff2c2;
+  --red: #ffa3a3;
+  --orange: #ffe27a;
+  --yellow: #ffe27a;
+  --on-accent: #0a2a57;
+  --bar-bg: rgba(6, 30, 70, 0.94);
+  --node-bg: #0b3170;
+  --ring-a: #ffffff;
+  --ring-b: #bfe3ff;
+  --glow-a: transparent;
+  --glow-b: transparent;
+  --grid: rgba(255, 255, 255, 0.07);
   --scan: transparent;
-  --shine: rgba(255, 255, 255, 0.25);
-  --shadow: rgba(0, 0, 0, 0.45);
+  --shine: rgba(255, 255, 255, 0.35);
+  --shadow: rgba(3, 18, 44, 0.45);
   --text-glow: none;
-  --pending-opacity: 0.85;
-  --held-opacity: 0.75;
-  --m1: #c4a3d4;
-  --m2: #8fcbd6;
-  --m3: #a9cc92;
-  --m4: #e3b08a;
-  --m5: #e3cb8c;
-  --m6: #7fc4bd;
-  --m7: #e0a0b8;
-  --m8: #8fb0e0;
+  --pending-opacity: 0.9;
+  --held-opacity: 0.8;
+  --m1: #ffffff;
+  --m2: #bfe3ff;
+  --m3: #9ff2c2;
+  --m4: #ffe27a;
+  --m5: #ffa3a3;
+  --m6: #d6ecff;
+  --m7: #c9f7dc;
+  --m8: #fff0b3;
+  color-scheme: dark;
+}
+
+/* The drawing sheet: a fine 24px grid with a stronger 120px major grid over the drafting blue. */
+html[data-live-theme="blueprint"] .live-root {
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.16) 1px, transparent 1px) 0 0 / 120px 120px,
+    linear-gradient(90deg, rgba(255, 255, 255, 0.16) 1px, transparent 1px) 0 0 / 120px 120px,
+    linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 24px 24px,
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0 / 24px 24px,
+    var(--bg);
+  font-family: "Bahnschrift", "DIN Alternate", "Segoe UI", sans-serif;
+}
+
+/* The log, hover card, thought line and inspector code keep the monospace face. */
+html[data-live-theme="blueprint"] .live-root .live-log,
+html[data-live-theme="blueprint"] .live-root .live-hover,
+html[data-live-theme="blueprint"] .live-root .live-thought,
+html[data-live-theme="blueprint"] .live-root .live-inspector pre,
+html[data-live-theme="blueprint"] .live-root .live-inspector code {
+  font-family: var(--live-font), "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+}
+
+/* Small corners everywhere, like a drawn box. */
+html[data-live-theme="blueprint"] .live-root .live-tile,
+html[data-live-theme="blueprint"] .live-root .live-node,
+html[data-live-theme="blueprint"] .live-root .live-machine,
+html[data-live-theme="blueprint"] .live-root .live-banner,
+html[data-live-theme="blueprint"] .live-root .live-bar .mod,
+html[data-live-theme="blueprint"] .live-root .live-ws i,
+html[data-live-theme="blueprint"] .live-root .live-chip,
+html[data-live-theme="blueprint"] .live-root .live-filter button {
+  border-radius: 3px;
+}
+
+/* Labels read like drawing annotations: uppercase, letter-spaced. */
+html[data-live-theme="blueprint"] .live-root .live-tile > header,
+html[data-live-theme="blueprint"] .live-root .live-status,
+html[data-live-theme="blueprint"] .live-root .live-chip,
+html[data-live-theme="blueprint"] .live-root .live-filter button,
+html[data-live-theme="blueprint"] .live-root .live-phases li,
+html[data-live-theme="blueprint"] .live-root .live-log-summary {
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+
+/* Thin white borders for the frames and the machine cards. */
+html[data-live-theme="blueprint"] .live-root .live-tile,
+html[data-live-theme="blueprint"] .live-root .live-machine {
+  border-color: var(--line-2);
+}
+
+/* Pending steps are construction lines: dashed, and a held step is dashed too, only dimmer. */
+html[data-live-theme="blueprint"] .live-root .live-node.pending,
+html[data-live-theme="blueprint"] .live-root .live-node.pending.held {
+  border-style: dashed;
+}
+
+/* A running step has a solid white border and no glow or sweep. */
+html[data-live-theme="blueprint"] .live-root .live-node.running {
+  border-color: #ffffff;
+  border-style: solid;
+}
+html[data-live-theme="blueprint"] .live-root .live-node.running::before,
+html[data-live-theme="blueprint"] .live-root .live-node.running::after {
+  display: none;
+}
+
+/* Done steps in pale mint, failed steps in pale coral. */
+html[data-live-theme="blueprint"] .live-root .live-node.done {
+  border-color: var(--green);
+}
+html[data-live-theme="blueprint"] .live-root .live-node.failed {
+  border-color: var(--red);
+}
+
+/* No text shadows anywhere in this look. */
+html[data-live-theme="blueprint"] .live-root .live-glow-text {
+  text-shadow: none;
 }

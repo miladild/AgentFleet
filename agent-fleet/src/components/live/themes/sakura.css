@@ -1,44 +1,114 @@
-/* The sakura look of the live view. Placeholder: a copy of the dusk tokens until this look is written. */
+/* Sakura: a soft, airy light look with blossom-pink paper, white panels, plum-brown text and rose, slate and leaf accents. */
 html[data-live-theme="sakura"] .live-root {
-  --bg: #262b36;
-  --bg-2: #2d3340;
-  --panel: rgba(48, 54, 68, 0.88);
-  --panel-solid: #303644;
-  --line: #404859;
-  --line-2: #576177;
-  --fg: #e1e6ef;
-  --fg-dim: #c5ccdb;
-  --muted: #a3adc0;
-  --blue: #8fb0e0;
-  --cyan: #8fcbd6;
-  --teal: #7fc4bd;
-  --magenta: #c4a3d4;
-  --pink: #e0a0b8;
-  --green: #a9cc92;
-  --mint: #8fd6ae;
-  --red: #e69a9f;
-  --orange: #e3b08a;
-  --yellow: #e3cb8c;
-  --on-accent: #1d222b;
-  --bar-bg: rgba(38, 43, 54, 0.95);
-  --node-bg: #2f3543;
-  --ring-a: rgba(143, 203, 214, 0.8);
-  --ring-b: rgba(143, 214, 174, 0.8);
-  --glow-a: rgba(143, 176, 224, 0.06);
-  --glow-b: rgba(196, 163, 212, 0.05);
-  --grid: rgba(143, 176, 224, 0.03);
+  --bg: #fbf1f3;
+  --bg-2: #f6e6eb;
+  --panel: rgba(255, 255, 255, 0.9);
+  --panel-solid: #ffffff;
+  --line: #ecccd5;
+  --line-2: #d8a6b8;
+  --fg: #3a2430;
+  --fg-dim: #4f3a46;
+  --muted: #6e5563;
+  --blue: #4f6f9a;
+  --cyan: #2f6b78;
+  --teal: #23675f;
+  --magenta: #7a4aa8;
+  --pink: #b8336a;
+  --green: #3d7a4f;
+  --mint: #2b7a5c;
+  --red: #b3263f;
+  --orange: #9a4f12;
+  --yellow: #7a5a00;
+  --on-accent: #ffffff;
+  --bar-bg: rgba(255, 255, 255, 0.92);
+  --node-bg: #ffffff;
+  --ring-a: #b8336a;
+  --ring-b: #4f6f9a;
+  --glow-a: rgba(79, 111, 154, 0.05);
+  --glow-b: rgba(184, 51, 106, 0.10);
+  --grid: rgba(184, 51, 106, 0.025);
   --scan: transparent;
-  --shine: rgba(255, 255, 255, 0.25);
-  --shadow: rgba(0, 0, 0, 0.45);
+  --shine: rgba(255, 255, 255, 0.7);
+  --shadow: rgba(184, 51, 106, 0.18);
   --text-glow: none;
   --pending-opacity: 0.85;
   --held-opacity: 0.75;
-  --m1: #c4a3d4;
-  --m2: #8fcbd6;
-  --m3: #a9cc92;
-  --m4: #e3b08a;
-  --m5: #e3cb8c;
-  --m6: #7fc4bd;
-  --m7: #e0a0b8;
-  --m8: #8fb0e0;
+  --m1: #7a4aa8;
+  --m2: #2f6b78;
+  --m3: #3d7a4f;
+  --m4: #9a4f12;
+  --m5: #7a5a00;
+  --m6: #23675f;
+  --m7: #b8336a;
+  --m8: #4f6f9a;
+  color-scheme: light;
+}
+
+/* Rounded sans-serif for the interface; the log, the inspector's code and the preformatted blocks stay monospace. */
+html[data-live-theme="sakura"] .live-root {
+  font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  font-size: 12.5px;
+}
+html[data-live-theme="sakura"] .live-root .live-log,
+html[data-live-theme="sakura"] .live-root .live-inspector pre,
+html[data-live-theme="sakura"] .live-root .live-inspector code,
+html[data-live-theme="sakura"] .live-root .live-hover .line {
+  font-family: "JetBrainsMono Nerd Font", "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+}
+
+/* Generous rounding on windows and step cards, pill-shaped chips and buttons, soft rose-tinted shadows. */
+html[data-live-theme="sakura"] .live-root .live-tile,
+html[data-live-theme="sakura"] .live-root .live-node,
+html[data-live-theme="sakura"] .live-root .live-planner {
+  border-radius: 16px;
+  box-shadow: 0 8px 22px -14px var(--shadow);
+}
+html[data-live-theme="sakura"] .live-root .live-machine {
+  border-radius: 14px;
+}
+html[data-live-theme="sakura"] .live-root .live-banner {
+  border-radius: 14px;
+}
+html[data-live-theme="sakura"] .live-root .live-rail-summary,
+html[data-live-theme="sakura"] .live-root .live-log-summary,
+html[data-live-theme="sakura"] .live-root .live-rail[open] > .live-rail-summary,
+html[data-live-theme="sakura"] .live-root .live-rail:not([open]) > .live-rail-summary {
+  border-radius: 12px;
+}
+html[data-live-theme="sakura"] .live-root .live-bar .mod,
+html[data-live-theme="sakura"] .live-root .live-ws i,
+html[data-live-theme="sakura"] .live-root .live-chip,
+html[data-live-theme="sakura"] .live-root .live-banner button,
+html[data-live-theme="sakura"] .live-root .live-filter button {
+  border-radius: 999px;
+}
+html[data-live-theme="sakura"] .live-root .live-bar .mod {
+  padding: 4px 12px;
+}
+html[data-live-theme="sakura"] .live-root .live-chip {
+  padding: 2px 9px;
+}
+html[data-live-theme="sakura"] .live-root .live-hover {
+  border-radius: 16px;
+  box-shadow: 0 12px 30px -16px var(--shadow);
+}
+
+/* No neon: the status dots, the running step's halo and the glow on the planner's latest target are soft and flat. */
+html[data-live-theme="sakura"] .live-root .live-status .dot {
+  box-shadow: none;
+}
+html[data-live-theme="sakura"] .live-root .live-node.running::before {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cyan) 16%, transparent);
+}
+html[data-live-theme="sakura"] .live-root .live-node.running::after {
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--cyan) 7%, transparent), transparent);
+}
+html[data-live-theme="sakura"] .live-root .live-target.latest {
+  box-shadow: 0 2px 8px -4px var(--shadow);
+}
+html[data-live-theme="sakura"] .live-root .live-edge-glow {
+  stroke: color-mix(in srgb, var(--cyan) 8%, transparent);
+}
+html[data-live-theme="sakura"] .live-root .live-glow-text {
+  text-shadow: none;
 }

@@ -953,18 +953,75 @@
   .live-bar .hide-narrow { display: none; }
 }
 
-/* ---------- the theme picker in the bar ---------- */
+/* ---------- the theme picker in the bar ----------
+   The pill is the .mod of the bar; the button fills it. The popup is fixed to the viewport (its top and right are set
+   from the button in LiveThemeSwitch), so the bar's and the page's overflow never clip it. */
 .live-bar .live-theme { cursor: pointer; }
-.live-bar .live-theme select {
-  color: inherit;
-  background: transparent;
+.live-bar .live-theme:hover,
+.live-bar .live-theme:focus-within { border-color: var(--cyan); }
+.live-theme-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
   border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
   font: inherit;
   cursor: pointer;
 }
-.live-bar .live-theme select option { color: var(--fg); background: var(--panel-solid); }
-.live-bar .live-theme:hover,
-.live-bar .live-theme:focus-within { border-color: var(--cyan); }
+.live-theme-button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.live-theme-swatch {
+  display: inline-flex;
+  flex: none;
+  height: 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.live-theme-swatch > span { width: 8px; }
+.live-theme-menu {
+  position: fixed;
+  z-index: 6500;
+  box-sizing: border-box;
+  width: min(340px, calc(100vw - 16px));
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--panel-solid);
+  color: var(--fg);
+  box-shadow: 0 12px 32px var(--shadow);
+  font-size: 12px;
+  white-space: normal;
+  animation: live-in 120ms ease-out;
+}
+.live-theme-group {
+  padding: 6px 8px 4px;
+  color: var(--muted);
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.live-theme-option {
+  display: grid;
+  grid-template-columns: 14px auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  box-sizing: border-box;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.live-theme-option:hover { background: var(--line); }
+.live-theme-option[aria-selected="true"] { background: color-mix(in srgb, var(--cyan) 14%, transparent); }
+.live-theme-option:focus-visible { outline: 2px solid var(--cyan); outline-offset: -2px; }
+.live-theme-check { color: var(--cyan); font-weight: 700; text-align: center; }
+.live-theme-text { display: grid; min-width: 0; }
+.live-theme-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-theme-hint { color: var(--muted); font-size: 11px; line-height: 1.3; }
 
 /* ---------- themes ----------
    The default look is the block at the top of this file. A theme only replaces tokens: html[data-live-theme] is set by a

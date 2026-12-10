@@ -1,44 +1,70 @@
-/* The solar look of the live view. Placeholder: a copy of the dusk tokens until this look is written. */
+/* Solar ember: a warm dark look with an amber sunrise glow in the top corner, cream text and amber-to-ember highlights. */
 html[data-live-theme="solar"] .live-root {
-  --bg: #262b36;
-  --bg-2: #2d3340;
-  --panel: rgba(48, 54, 68, 0.88);
-  --panel-solid: #303644;
-  --line: #404859;
-  --line-2: #576177;
-  --fg: #e1e6ef;
-  --fg-dim: #c5ccdb;
-  --muted: #a3adc0;
-  --blue: #8fb0e0;
-  --cyan: #8fcbd6;
-  --teal: #7fc4bd;
-  --magenta: #c4a3d4;
-  --pink: #e0a0b8;
-  --green: #a9cc92;
-  --mint: #8fd6ae;
-  --red: #e69a9f;
-  --orange: #e3b08a;
-  --yellow: #e3cb8c;
-  --on-accent: #1d222b;
-  --bar-bg: rgba(38, 43, 54, 0.95);
-  --node-bg: #2f3543;
-  --ring-a: rgba(143, 203, 214, 0.8);
-  --ring-b: rgba(143, 214, 174, 0.8);
-  --glow-a: rgba(143, 176, 224, 0.06);
-  --glow-b: rgba(196, 163, 212, 0.05);
-  --grid: rgba(143, 176, 224, 0.03);
+  --bg: #140d06;
+  --bg-2: #1d130a;
+  --panel: rgba(44, 28, 16, 0.86);
+  --panel-solid: #2a1b0f;
+  --line: #4a3420;
+  --line-2: #6e4e30;
+  --fg: #fde9cf;
+  --fg-dim: #ecd0a8;
+  --muted: #c9a886;
+  --blue: #ffc26b;
+  --cyan: #ffa53d;
+  --teal: #e8a05a;
+  --magenta: #c9a6ff;
+  --pink: #ff8a5c;
+  --green: #c6e36a;
+  --mint: #e2d46a;
+  --red: #ff7a6a;
+  --orange: #ff8c3a;
+  --yellow: #ffd166;
+  --on-accent: #140d06;
+  --bar-bg: rgba(20, 13, 6, 0.94);
+  --node-bg: #241710;
+  --ring-a: rgba(255, 165, 61, 0.9);
+  --ring-b: rgba(255, 106, 61, 0.9);
+  --glow-a: rgba(255, 150, 60, 0.22);
+  --glow-b: rgba(230, 70, 35, 0.14);
+  --grid: rgba(255, 165, 61, 0.03);
   --scan: transparent;
-  --shine: rgba(255, 255, 255, 0.25);
-  --shadow: rgba(0, 0, 0, 0.45);
-  --text-glow: none;
+  --shine: rgba(255, 240, 210, 0.35);
+  --shadow: rgba(10, 4, 0, 0.6);
+  --text-glow: 0 0 10px rgba(255, 165, 61, 0.45);
   --pending-opacity: 0.85;
   --held-opacity: 0.75;
-  --m1: #c4a3d4;
-  --m2: #8fcbd6;
-  --m3: #a9cc92;
-  --m4: #e3b08a;
-  --m5: #e3cb8c;
-  --m6: #7fc4bd;
-  --m7: #e0a0b8;
-  --m8: #8fb0e0;
+  --m1: #c9a6ff;
+  --m2: #ffa53d;
+  --m3: #c6e36a;
+  --m4: #ff6a3d;
+  --m5: #ffd166;
+  --m6: #e8a05a;
+  --m7: #ff8fb0;
+  --m8: #ffc26b;
+  color-scheme: dark;
+  background:
+    radial-gradient(1400px 700px at 92% -18%, var(--glow-a), transparent 62%),
+    radial-gradient(900px 500px at 8% 118%, var(--glow-b), transparent 60%),
+    linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 32px 32px,
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0 / 32px 32px,
+    var(--bg);
+}
+
+/* Progress line: amber to ember. */
+html[data-live-theme="solar"] .live-root .live-progress .fill {
+  background: linear-gradient(90deg, #ffa53d, #ff6a3d);
+}
+
+/* Corners about 10px on the cards. */
+html[data-live-theme="solar"] .live-root .live-tile,
+html[data-live-theme="solar"] .live-root .live-node,
+html[data-live-theme="solar"] .live-root .live-machine,
+html[data-live-theme="solar"] .live-root .live-banner {
+  border-radius: 10px;
+}
+
+/* Running step cards: a warm amber halo around the card. */
+html[data-live-theme="solar"] .live-root .live-node.running {
+  border-color: #ffa53d;
+  box-shadow: 0 0 16px rgba(255, 165, 61, 0.35);
 }

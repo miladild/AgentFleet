@@ -9,6 +9,7 @@ const TABS = [
   ["limits", "Run limits"],
   ["history", "History"],
   ["models", "Models"],
+  ["appearance", "Appearance"],
 ] as const;
 
 /** The title, the tab strip and the close button at the top of the Config panel. */
