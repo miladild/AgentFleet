@@ -1,0 +1,195 @@
+using System.Net;
+using System.Net.Sockets;
+
+namespace AgentFleet;
+
+/// <summary>
+/// Works out why a machine that failed its health check is down, and tries to reach it again. Only this computer's own side is
+/// changed: which of the machine's addresses is used. Nothing is started, stopped or reconfigured on any machine.
+/// </summary>
+internal sealed class NodeRecovery
+{
+    private readonly FleetHealthMonitor _monitor;
+    private readonly IHttpClientFactory _clients;
+    private readonly INetworkChecks _network;
+    private readonly MachineConnector _connector;
+    private readonly ILogger<NodeRecovery> _logger;
+    private readonly TimeProvider _time;
+    private readonly TimeSpan _wait = TimeSpan.FromSeconds(3);
+
+    /// <summary>Creates the recovery step from the monitor it records into and the ways it has of looking at the network.</summary>
+    public NodeRecovery(FleetHealthMonitor monitor, IHttpClientFactory clients, INetworkChecks network, MachineConnector connector,
+        ILogger<NodeRecovery> logger, TimeProvider? time = null)
+    {
+        _monitor = monitor;
+        _clients = clients;
+        _network = network;
+        _connector = connector;
+        _logger = logger;
+        _time = time ?? TimeProvider.System;
+    }
+
+    /// <summary>Records why the machine is down after a check, or forgets the earlier reason when it is up or turned off.</summary>
+    public async Task AfterProbeAsync(FleetNodeDefinition node, NodeHealthSnapshot snapshot, CancellationToken cancellationToken)
+    {
+        if (snapshot.Ready || snapshot.TurnedOff)
+        {
+            _monitor.ClearDiagnosis(node.Name);
+            return;
+        }
+
+        if (await FindCauseAsync(node, snapshot, cancellationToken) is not { } found)
+        {
+            _monitor.ClearDiagnosis(node.Name);
+            _logger.LogInformation("Fleet node {NodeName} was reached again over another of its addresses.", node.Name);
+            return;
+        }
+
+        DateTimeOffset now = _time.GetUtcNow();
+        bool known = _monitor.TryGetDiagnosis(node.Name, out NodeDiagnosis? previous);
+        _monitor.SetDiagnosis(node.Name, new NodeDiagnosis(found.Cause, found.Detail, known ? previous!.SinceUtc : now, now, found.Attempt));
+        if (previous?.Cause != found.Cause)
+        {
+            _logger.LogWarning("Fleet node {NodeName} is down ({Cause}). {Detail}", node.Name, found.Cause, found.Detail);
+        }
+    }
+
+    private sealed record Finding(string Cause, string Detail, string Attempt);
+
+    // Null when the machine answered again along the way.
+    private async Task<Finding?> FindCauseAsync(FleetNodeDefinition node, NodeHealthSnapshot snapshot, CancellationToken cancellationToken)
+    {
+        const string AskedAgain = "Asked the model server again.";
+        if (snapshot.Failure == "model_missing")
+        {
+            return new Finding(NodeCause.ModelMissing,
+                $"The model server answers, but {node.Model} is not installed there. Download it, or pick an installed model.", AskedAgain);
+        }
+
+        if (snapshot.Failure == "unauthorized")
+        {
+            return new Finding(NodeCause.Authentication,
+                "The model server refused the request (HTTP 401 or 403). It asks for credentials, which the fleet does not send.", AskedAgain);
+        }
+
+        return await FindNetworkCauseAsync(node, snapshot, cancellationToken);
+    }
+
+    private async Task<Finding?> FindNetworkCauseAsync(FleetNodeDefinition node, NodeHealthSnapshot snapshot, CancellationToken cancellationToken)
+    {
+        string host = node.OllamaRoot.DnsSafeHost;
+        int port = node.OllamaRoot.Port;
+        IPAddress[] resolved = await _network.ResolveAsync(host, cancellationToken);
+        if (resolved.Length == 0)
+        {
+            return new Finding(NodeCause.NameNotResolved,
+                $"The name {host} does not lead to an address. Check the machine's name, or put its address in the machine's settings.",
+                "Looked the name up again.");
+        }
+
+        IReadOnlyList<IPAddress> addresses = _connector.Order(host, port, resolved);
+        string attempt = $"Checked {host} and port {port} again.";
+        if (addresses.Count > 1)
+        {
+            if (await ReachOverAnotherAddressAsync(node, addresses, cancellationToken))
+            {
+                return null;
+            }
+
+            attempt = $"Tried each address of {host} on port {port}; none gave a working model server.";
+        }
+
+        return await FindPortCauseAsync(node, snapshot, addresses, attempt, cancellationToken);
+    }
+
+    // Asks each address for itself; the first that answers is used from now on, and the machine is checked again.
+    private async Task<bool> ReachOverAnotherAddressAsync(FleetNodeDefinition node, IReadOnlyList<IPAddress> addresses, CancellationToken cancellationToken)
+    {
+        // A link-local address cannot be written into a request address.
+        foreach (IPAddress address in addresses.Where(address => !address.IsIPv6LinkLocal))
+        {
+            if (!await AnswersAtAsync(node, address, cancellationToken))
+            {
+                continue;
+            }
+
+            _connector.Prefer(node.OllamaRoot.DnsSafeHost, node.OllamaRoot.Port, address);
+            NodeHealthSnapshot again = await _monitor.GetNodeAsync(node.Name, cancellationToken, forceProbe: true);
+            return again.Ready;
+        }
+
+        return false;
+    }
+
+    private async Task<bool> AnswersAtAsync(FleetNodeDefinition node, IPAddress address, CancellationToken cancellationToken)
+    {
+        Uri list = string.Equals(node.Api, "openai", StringComparison.OrdinalIgnoreCase)
+            ? new Uri(node.OpenAiEndpoint.ToString().TrimEnd('/') + "/models")
+            : node.TagsEndpoint;
+        string host = address.AddressFamily == AddressFamily.InterNetworkV6 ? $"[{address}]" : address.ToString();
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(_wait);
+        try
+        {
+            using HttpClient client = _clients.CreateClient(FleetHealthMonitor.HttpClientName);
+            using HttpResponseMessage response = await client.GetAsync(new UriBuilder(list) { Host = host }.Uri, limit.Token);
+            return response.IsSuccessStatusCode;
+        }
+        catch (HttpRequestException)
+        {
+            return false;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return false;
+        }
+    }
+
+    private async Task<Finding> FindPortCauseAsync(FleetNodeDefinition node, NodeHealthSnapshot snapshot, IReadOnlyList<IPAddress> addresses,
+        string attempt, CancellationToken cancellationToken)
+    {
+        int port = node.OllamaRoot.Port;
+        ConnectOutcome[] outcomes = await Task.WhenAll(addresses.Select(address => _network.ConnectAsync(address, port, cancellationToken)));
+        if (outcomes.Contains(ConnectOutcome.Accepted))
+        {
+            return new Finding(NodeCause.ServerNotAnswering,
+                $"Port {port} is open, but the model server did not answer the check ({snapshot.Failure}). " +
+                "It may be busy, loading or stuck; restarting it on that machine usually helps.", attempt);
+        }
+
+        if (outcomes.Contains(ConnectOutcome.Refused))
+        {
+            return new Finding(NodeCause.PortClosed,
+                $"The machine is on, but nothing listens on port {port}. Start the model server there, and check that it accepts connections from the network.",
+                attempt);
+        }
+
+        if (await IsOnAsync(node, addresses, cancellationToken))
+        {
+            string? source = _network.SourceAddress(addresses[0], port);
+            return new Finding(NodeCause.PortBlocked,
+                $"The machine is on, but port {port} gets no answer: its firewall most likely does not allow this computer's address" +
+                $"{(source is null ? string.Empty : $" ({source})")}. Update that rule on the machine, or give this computer a fixed address.",
+                attempt);
+        }
+
+        return new Finding(NodeCause.HostUnreachable,
+            $"{node.OllamaRoot.DnsSafeHost} answers neither a ping nor a connection: it is probably off, asleep, off the network, or its address changed.",
+            attempt);
+    }
+
+    // A ping, or else the remote login port (many machines ignore pings): a refusal there proves the machine is on too.
+    private async Task<bool> IsOnAsync(FleetNodeDefinition node, IReadOnlyList<IPAddress> addresses, CancellationToken cancellationToken)
+    {
+        foreach (IPAddress address in addresses)
+        {
+            if (await _network.PingAsync(address, cancellationToken) ||
+                await _network.ConnectAsync(address, node.Workspace?.Port ?? 22, cancellationToken) != ConnectOutcome.NoAnswer)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}

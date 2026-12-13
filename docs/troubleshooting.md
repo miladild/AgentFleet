@@ -463,7 +463,21 @@ For how plans run, see [planning.md](planning.md). The diagram [step-repair-flow
 ### A machine is red
 
 - **Symptom:** a machine shows a red dot.
-- **Cause:** the backend could not reach that machine's Ollama, or could not find its model. `Test-Fleet.ps1` (or the backend's `/health` page) says why. The reason tells you which:
+- **Cause:** the backend could not reach that machine's Ollama, or could not find its model.
+- **What the fleet does on its own:** it keeps checking the machine in the background. A name that leads to several addresses is tried on each one, IPv4 first, and the one that works is used. It never changes anything on the machine.
+- **Where it says why:** under the machine on the start page, and as `diagnosis` for that node on `/health`:
+
+  | Cause | What it means | Fix |
+  |---|---|---|
+  | `name_not_resolved` | The machine's name leads to no address | Check the name, or enter the address |
+  | `host_unreachable` | Neither a ping nor a connection is answered | Switch the machine on, wake it, or check its address |
+  | `port_blocked` | The machine is on, but the model port is silent | Its firewall most likely allows another address for this computer. Update the rule, and give this computer a fixed address |
+  | `port_closed` | Nothing listens on the model port | Start Ollama and set `OLLAMA_HOST=0.0.0.0` there |
+  | `server_not_answering` | The port is open, but the check fails | The server is busy or stuck. Restart Ollama there |
+  | `model_missing` | The model is not installed | Download it (below) |
+  | `authentication` | The server asks for credentials | The fleet sends none: point it at a server that needs none |
+
+  `Test-Fleet.ps1` and the `reason` field of `/health` give the plain result of the check:
 
   | Reason | What it means | Fix |
   |---|---|---|

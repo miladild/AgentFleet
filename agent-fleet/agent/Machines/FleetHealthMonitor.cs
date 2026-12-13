@@ -55,6 +55,8 @@ internal sealed partial class FleetHealthMonitor
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _probeLocks = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, (DateTimeOffset Until, string Failure)> _coolingDown = new(StringComparer.Ordinal);
 
+    private readonly ConcurrentDictionary<string, NodeDiagnosis> _diagnoses = new(StringComparer.Ordinal);
+
     /// <summary>Creates the monitor from the fleet settings, the HTTP client factory and, when present, the measurement tracker and a clock (the system clock by default).</summary>
     public FleetHealthMonitor(FleetOptions options, IHttpClientFactory httpClientFactory, MeasuringMachines? measuringMachines = null, TimeProvider? time = null)
     {
@@ -106,6 +108,12 @@ internal sealed partial class FleetHealthMonitor
         FleetNodeDefinition node, bool forceProbe, bool forceInferenceProbe, CancellationToken cancellationToken)
     {
         SemaphoreSlim probeLock = _probeLocks.GetOrAdd(node.Name, _ => new SemaphoreSlim(1, 1));
+        // A request does not wait out a slow or hanging check that is already running: the last known answer serves it.
+        if (!forceProbe && !forceInferenceProbe && probeLock.CurrentCount == 0 && TryGetCachedNode(node.Name, out NodeHealthSnapshot? last))
+        {
+            return last;
+        }
+
         await probeLock.WaitAsync(cancellationToken);
         try
         {
@@ -187,7 +195,17 @@ internal sealed partial class FleetHealthMonitor
         _snapshots.Clear();
         _inference.Clear();
         _coolingDown.Clear();
+        _diagnoses.Clear();
     }
+
+    /// <summary>Why the background health check last found a machine down. False when it has nothing against it.</summary>
+    public bool TryGetDiagnosis(string nodeName, [NotNullWhen(true)] out NodeDiagnosis? diagnosis) => _diagnoses.TryGetValue(nodeName, out diagnosis);
+
+    /// <summary>Records why a machine is down.</summary>
+    public void SetDiagnosis(string nodeName, NodeDiagnosis diagnosis) => _diagnoses[nodeName] = diagnosis;
+
+    /// <summary>Forgets why a machine was down.</summary>
+    public void ClearDiagnosis(string nodeName) => _diagnoses.TryRemove(nodeName, out _);
 
     /// <summary>Takes a machine out of use for a while after a real request failed on it, whatever its probes say.</summary>
     public void CoolDown(string nodeName, string failure, TimeSpan duration)

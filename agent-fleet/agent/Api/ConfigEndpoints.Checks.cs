@@ -76,7 +76,7 @@ internal static partial class ConfigEndpoints
     /// <param name="services">The service collection to add the client to.</param>
     public static void AddModelListClient(IServiceCollection services) =>
         services.AddHttpClient(ModelListClientName, client => client.Timeout = Timeout.InfiniteTimeSpan)
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+            .ConfigurePrimaryHttpMessageHandler(() => MachineConnector.Shared.CreateHandler(allowAutoRedirect: false));
 
     /// <summary>The models a machine's Ollama lists at its tags address, sorted by name; a 502 when it cannot be read.</summary>
     internal static async Task<IResult> InstalledModelsResultAsync(Uri endpoint, IHttpClientFactory httpClientFactory, CancellationToken cancellationToken)

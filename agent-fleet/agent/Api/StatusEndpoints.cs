@@ -12,6 +12,10 @@ internal static class StatusEndpoints
         MapLogTail(app);
     }
 
+    // Null for a machine that is up: a probe on request can find it back before the background check does.
+    private static NodeDiagnosis? DiagnosisOf(FleetHealthMonitor healthMonitor, NodeHealthSnapshot node) =>
+        !node.Ready && !node.TurnedOff && healthMonitor.TryGetDiagnosis(node.Name, out NodeDiagnosis? diagnosis) ? diagnosis : null;
+
     private static void MapHealth(WebApplication app, FleetHealthMonitor healthMonitor, FleetOptions fleetOptions)
     {
         var group = app.MapGroup("/health");
@@ -35,6 +39,7 @@ internal static class StatusEndpoints
                         answers = node.Answers,
                         checkedAtUtc = node.CheckedAtUtc,
                         reason = node.Failure,
+                        diagnosis = DiagnosisOf(healthMonitor, node),
                         mode = fleetOptions.GetNode(node.Name) is { Vision: true } vision ? vision.VisionMode : null
                     })
                 },
@@ -97,6 +102,7 @@ internal static class StatusEndpoints
                     listsModels = node.ModelAvailable,
                     answers = node.Answers,
                     reason = node.Failure,
+                    diagnosis = DiagnosisOf(healthMonitor, node),
                     vision = fleetOptions.GetNode(node.Name).Vision,
                     mode = fleetOptions.GetNode(node.Name) is { Vision: true } visionNode ? visionNode.VisionMode : null,
                     workspace = fleetOptions.GetNode(node.Name).Workspace is not null && !fleetOptions.GetNode(node.Name).Fallback

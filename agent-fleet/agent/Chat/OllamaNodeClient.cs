@@ -1,4 +1,5 @@
 using System.ClientModel;
+using System.ClientModel.Primitives;
 using Microsoft.Extensions.AI;
 using OllamaSharp;
 using OpenAI;
@@ -48,13 +49,18 @@ internal static class OllamaNodeClient
         {
             var client = new OpenAIClient(
                 new ApiKeyCredential("ollama"), // Servers that ignore the key still need one.
-                new OpenAIClientOptions { Endpoint = endpoint, NetworkTimeout = connection.NetworkTimeout });
+                new OpenAIClientOptions
+                {
+                    Endpoint = endpoint,
+                    NetworkTimeout = connection.NetworkTimeout,
+                    Transport = new HttpClientPipelineTransport(new HttpClient(MachineConnector.Shared.CreateHandler()) { Timeout = Timeout.InfiniteTimeSpan })
+                });
             raw = client.GetChatClient(connection.Model).AsIChatClient();
         }
         else
         {
             var root = new UriBuilder(endpoint.Scheme, endpoint.Host, endpoint.IsDefaultPort ? -1 : endpoint.Port, "/").Uri;
-            var http = new HttpClient(new OllamaErrorBodyHandler(new OllamaNoTruncationHandler(connection.Handler ?? new HttpClientHandler()), logger, connection.Model))
+            var http = new HttpClient(new OllamaErrorBodyHandler(new OllamaNoTruncationHandler(connection.Handler ?? MachineConnector.Shared.CreateHandler()), logger, connection.Model))
             {
                 BaseAddress = root,
                 Timeout = connection.NetworkTimeout

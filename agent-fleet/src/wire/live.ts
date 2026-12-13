@@ -15,6 +15,9 @@ export type LiveEvent = {
   target?: string;
 };
 
+/** Why a machine is down, as the background health check worked it out. */
+export type NodeDiagnosis = { cause: string; detail: string; sinceUtc: string; lastAttemptUtc: string; lastAttempt: string };
+
 /** One machine of the fleet, as the fleet status reports it: whether it is up and what it can do. */
 export type LiveNode = {
   name: string;
@@ -25,6 +28,8 @@ export type LiveNode = {
   listsModels?: boolean;
   answers?: boolean;
   reason?: string | null;
+  /** Why the background check found the machine down, and what it last tried; null while it is up. */
+  diagnosis?: NodeDiagnosis | null;
   vision?: boolean;
   workspace?: boolean;
 };
@@ -38,7 +43,7 @@ export type FleetMode = "conservative" | "aggressive";
 export type FleetStatus = {
   mode: FleetMode;
   planMode: boolean;
-  nodes: Pick<LiveNode, "name" | "model" | "ready" | "reachable" | "listsModels" | "answers" | "reason">[];
+  nodes: Pick<LiveNode, "name" | "model" | "ready" | "reachable" | "listsModels" | "answers" | "reason" | "diagnosis">[];
   recentActivity: { timestampUtc: string; node: string; reason: string }[];
 };
 

@@ -51,14 +51,21 @@ export function StatusPanel() {
             {status.nodes.map((node) => (
               <div
                 key={node.name}
-                className="flex items-center justify-between bg-neutral-900 border border-neutral-800 rounded-md px-3 py-2 text-sm"
+                className="bg-neutral-900 border border-neutral-800 rounded-md px-3 py-2 text-sm"
                 title={node.reason === "turned_off" ? TURNED_OFF_HINT : node.ready ? "Ready to answer" : node.listsModels ? "Model listed, but not answering" : node.reachable ? "Reachable, but model not listed" : "Not reachable"}
               >
-                <span className="flex items-center gap-2">
-                  <StatusDot node={node} />
-                  <span className="font-medium capitalize">{node.name}</span>
-                </span>
-                <span className="text-neutral-500">{node.model}</span>
+                <div className="flex items-center justify-between">
+                  <span className="flex items-center gap-2">
+                    <StatusDot node={node} />
+                    <span className="font-medium capitalize">{node.name}</span>
+                  </span>
+                  <span className="text-neutral-500">{node.model}</span>
+                </div>
+                {node.diagnosis && (
+                  <p className="mt-1 text-xs text-neutral-400">
+                    {node.diagnosis.detail} Last try {formatTime(node.diagnosis.lastAttemptUtc)}: {node.diagnosis.lastAttempt}
+                  </p>
+                )}
               </div>
             ))}
           </div>

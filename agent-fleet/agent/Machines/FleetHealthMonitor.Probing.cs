@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 
 namespace AgentFleet;
@@ -49,7 +50,8 @@ internal sealed partial class FleetHealthMonitor
         if (!response.IsSuccessStatusCode)
         {
             _inference.TryRemove(node.Name, out _);
-            return Unavailable(node, "http_error", reachable: true);
+            bool refused = response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden;
+            return Unavailable(node, refused ? "unauthorized" : "http_error", reachable: true);
         }
 
         OllamaTagsResponse? tags = await response.Content.ReadFromJsonAsync<OllamaTagsResponse>(cancellationToken: probeToken);

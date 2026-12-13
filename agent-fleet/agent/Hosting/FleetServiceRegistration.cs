@@ -22,7 +22,8 @@ internal static class FleetServiceRegistration
     public static void AddFleetHttpClients(this WebApplicationBuilder builder)
     {
         builder.Services.AddHttpClient(FleetHealthMonitor.HttpClientName, client =>
-            client.Timeout = Timeout.InfiniteTimeSpan);
+                client.Timeout = Timeout.InfiniteTimeSpan)
+            .ConfigurePrimaryHttpMessageHandler(() => MachineConnector.Shared.CreateHandler());
         ConfigEndpoints.AddModelListClient(builder.Services);
         builder.Services.AddHttpClient(WebTools.HttpClientName, client =>
             client.Timeout = TimeSpan.FromSeconds(20));
@@ -42,6 +43,12 @@ internal static class FleetServiceRegistration
         builder.Services.AddSingleton<FleetPlanStore>();
         builder.Services.AddSingleton<MeasuringMachines>();
         builder.Services.AddSingleton<FleetHealthMonitor>();
+        builder.Services.AddSingleton(services => new NodeRecovery(
+            services.GetRequiredService<FleetHealthMonitor>(),
+            services.GetRequiredService<IHttpClientFactory>(),
+            new NetworkChecks(),
+            MachineConnector.Shared,
+            services.GetRequiredService<ILogger<NodeRecovery>>()));
         builder.Services.AddHostedService<FleetHealthBackgroundService>();
         builder.Services.AddSingleton<FleetModeService>();
         builder.Services.AddSingleton<FleetPlanModeService>();

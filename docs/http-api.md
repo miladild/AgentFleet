@@ -25,7 +25,7 @@ There is no authentication. See [security.md](security.md).
 
 | Path | What |
 |---|---|
-| `GET /health` | Overall status and each node. 503 if the fallback node is down. |
+| `GET /health` | Overall status and each node, with a `diagnosis` for a node that is down. 503 if the fallback node is down. |
 | `GET /api/fleet-status` | Nodes with recent activity. |
 | `GET /api/logs/tail?lines=` | End of today's log. |
 

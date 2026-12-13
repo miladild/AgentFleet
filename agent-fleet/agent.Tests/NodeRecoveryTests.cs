@@ -1,0 +1,197 @@
+using System.Net;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace AgentFleet.Tests;
+
+/// <summary>What the background health check works out about a machine that is down, and what it does to reach it again.</summary>
+public sealed class NodeRecoveryTests : IDisposable
+{
+    private static readonly IPAddress First = IPAddress.Parse("192.0.2.10");
+    private static readonly IPAddress Second = IPAddress.Parse("192.0.2.11");
+
+    private readonly ScratchFolder _directory = new("fleet-recovery-", ScratchTeardown.Tolerant);
+    private readonly ManualClock _clock = new();
+
+    public void Dispose() => _directory.Dispose();
+
+    // A network where each test says what the name resolves to, what each port does and whether pings are answered.
+    private sealed class FakeNetwork : INetworkChecks
+    {
+        public IPAddress[] Addresses { get; set; } = [First];
+        public Dictionary<int, ConnectOutcome> Ports { get; } = [];
+        public bool Pings { get; set; }
+
+        public Task<IPAddress[]> ResolveAsync(string host, CancellationToken cancellationToken) => Task.FromResult(Addresses);
+
+        public Task<ConnectOutcome> ConnectAsync(IPAddress address, int port, CancellationToken cancellationToken) =>
+            Task.FromResult(Ports.GetValueOrDefault(port, ConnectOutcome.NoAnswer));
+
+        public Task<bool> PingAsync(IPAddress address, CancellationToken cancellationToken) => Task.FromResult(Pings);
+
+        public string? SourceAddress(IPAddress target, int port) => "192.0.2.1";
+    }
+
+    private sealed record Rig(FleetHealthMonitor Monitor, NodeRecovery Recovery, FleetNodeDefinition Node, MachineConnector Connector)
+    {
+        public async Task<NodeDiagnosis?> CheckAsync()
+        {
+            NodeHealthSnapshot snapshot = await Monitor.GetNodeAsync("worker", forceProbe: true);
+            await Recovery.AfterProbeAsync(Node, snapshot, CancellationToken.None);
+            return Monitor.TryGetDiagnosis("worker", out NodeDiagnosis? diagnosis) ? diagnosis : null;
+        }
+    }
+
+    private Rig NewRig(INetworkChecks network, Func<HttpRequestMessage, HttpResponseMessage> reply, MachineConnector? connector = null)
+    {
+        IConfiguration configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["FLEET_CONFIG_PATH"] = Path.Combine(_directory, "fleet.config.json") })
+            .Build();
+        FleetConfigStore store = new(configuration);
+        store.Save(store.Current with
+        {
+            Nodes =
+            [
+                new FleetNodeConfig("hub", "http://127.0.0.1:11434/v1", "m", "", "heavy", Fallback: true),
+                new FleetNodeConfig("worker", "http://worker.example.test:11434/v1", "m", "", "standard")
+            ]
+        });
+        FleetOptions options = FleetOptions.Load(configuration, store);
+        IHttpClientFactory clients = TestHttpClientFactory.Shared(new ReplyHandler(reply));
+        connector ??= new MachineConnector();
+        var monitor = new FleetHealthMonitor(options, clients, time: _clock);
+        var recovery = new NodeRecovery(monitor, clients, network, connector, NullLogger<NodeRecovery>.Instance, _clock);
+        return new Rig(monitor, recovery, options.GetNode("worker"), connector);
+    }
+
+    private static HttpResponseMessage NoConnection(HttpRequestMessage request) => throw new HttpRequestException("no connection");
+
+    [Fact]
+    public async Task A_name_that_does_not_resolve_is_reported_as_such()
+    {
+        Rig rig = NewRig(new FakeNetwork { Addresses = [] }, NoConnection);
+
+        NodeDiagnosis? diagnosis = await rig.CheckAsync();
+
+        Assert.Equal(NodeCause.NameNotResolved, diagnosis?.Cause);
+    }
+
+    [Fact]
+    public async Task A_machine_that_answers_nothing_at_all_is_unreachable()
+    {
+        Rig rig = NewRig(new FakeNetwork(), NoConnection);
+
+        NodeDiagnosis? diagnosis = await rig.CheckAsync();
+
+        Assert.Equal(NodeCause.HostUnreachable, diagnosis?.Cause);
+    }
+
+    [Fact]
+    public async Task A_silent_model_port_on_a_machine_that_answers_points_at_its_firewall_and_names_this_hubs_address()
+    {
+        var network = new FakeNetwork();
+        network.Ports[22] = ConnectOutcome.Accepted;
+        Rig rig = NewRig(network, NoConnection);
+
+        NodeDiagnosis? diagnosis = await rig.CheckAsync();
+
+        Assert.Equal(NodeCause.PortBlocked, diagnosis?.Cause);
+        Assert.Contains("192.0.2.1", diagnosis!.Detail);
+        Assert.Contains("11434", diagnosis.Detail);
+    }
+
+    [Fact]
+    public async Task A_refused_model_port_means_the_model_server_is_not_listening()
+    {
+        var network = new FakeNetwork();
+        network.Ports[11434] = ConnectOutcome.Refused;
+        Rig rig = NewRig(network, NoConnection);
+
+        NodeDiagnosis? diagnosis = await rig.CheckAsync();
+
+        Assert.Equal(NodeCause.PortClosed, diagnosis?.Cause);
+    }
+
+    [Fact]
+    public async Task An_open_port_with_failing_requests_means_the_model_server_is_not_answering()
+    {
+        var network = new FakeNetwork();
+        network.Ports[11434] = ConnectOutcome.Accepted;
+        Rig rig = NewRig(network, NoConnection);
+
+        NodeDiagnosis? diagnosis = await rig.CheckAsync();
+
+        Assert.Equal(NodeCause.ServerNotAnswering, diagnosis?.Cause);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    public async Task A_server_that_wants_credentials_is_reported_as_an_authentication_problem(HttpStatusCode status)
+    {
+        Rig rig = NewRig(new FakeNetwork(), _ => new HttpResponseMessage(status));
+
+        NodeDiagnosis? diagnosis = await rig.CheckAsync();
+
+        Assert.Equal(NodeCause.Authentication, diagnosis?.Cause);
+    }
+
+    [Fact]
+    public async Task A_missing_model_is_reported_by_name()
+    {
+        Rig rig = NewRig(new FakeNetwork(), request => HealthyNodeHandler.Reply(request, "other:latest"));
+
+        NodeDiagnosis? diagnosis = await rig.CheckAsync();
+
+        Assert.Equal(NodeCause.ModelMissing, diagnosis?.Cause);
+        Assert.Contains("m", diagnosis!.Detail);
+    }
+
+    [Fact]
+    public async Task The_diagnosis_keeps_when_the_machine_went_down_and_records_each_new_attempt()
+    {
+        Rig rig = NewRig(new FakeNetwork(), NoConnection);
+        NodeDiagnosis first = (await rig.CheckAsync())!;
+
+        _clock.Advance(TimeSpan.FromMinutes(3));
+        NodeDiagnosis second = (await rig.CheckAsync())!;
+
+        Assert.Equal(first.SinceUtc, second.SinceUtc);
+        Assert.Equal(first.LastAttemptUtc + TimeSpan.FromMinutes(3), second.LastAttemptUtc);
+        Assert.NotEmpty(second.LastAttempt);
+    }
+
+    [Fact]
+    public async Task The_diagnosis_is_dropped_once_the_machine_answers_again()
+    {
+        bool down = true;
+        Rig rig = NewRig(new FakeNetwork(), request => down ? NoConnection(request) : HealthyNodeHandler.Reply(request));
+        Assert.NotNull(await rig.CheckAsync());
+
+        down = false;
+
+        Assert.Null(await rig.CheckAsync());
+    }
+
+    [Fact]
+    public async Task Another_address_of_the_machine_that_answers_is_used_and_the_machine_comes_back()
+    {
+        var connector = new MachineConnector();
+        var network = new FakeNetwork { Addresses = [First, Second] };
+        // The name leads to the first address, which does not answer, until the second one is preferred.
+        HttpResponseMessage Reply(HttpRequestMessage request)
+        {
+            bool secondPreferred = connector.Order("worker.example.test", 11434, [First, Second])[0].Equals(Second);
+            bool reachesSecond = request.RequestUri!.Host == Second.ToString() || secondPreferred;
+            return reachesSecond ? HealthyNodeHandler.Reply(request) : NoConnection(request);
+        }
+
+        Rig rig = NewRig(network, Reply, connector);
+
+        NodeDiagnosis? diagnosis = await rig.CheckAsync();
+
+        Assert.Null(diagnosis);
+        Assert.True(rig.Monitor.TryGetCachedNode("worker", out NodeHealthSnapshot? snapshot));
+        Assert.True(snapshot.Ready);
+    }
+}

@@ -1,5 +1,5 @@
+using System.Collections.Concurrent;
 using System.Net;
-using System.Net.Sockets;
 
 namespace AgentFleet;
 
@@ -21,44 +21,72 @@ namespace AgentFleet;
 /// then makes every probe time out while SSH (usually open to the whole subnet) keeps
 /// working - a real incident here. Logging the address and any change to it makes that
 /// failure name itself instead of looking like a dead node.
+///
+/// A machine that is down is diagnosed and, where this computer's side allows it, reached again (see NodeRecovery). Each
+/// machine is checked on its own, so one that hangs does not delay the others; nodes that share a model server take turns.
 /// </summary>
 internal sealed class FleetHealthBackgroundService : BackgroundService
 {
     private readonly FleetHealthMonitor _healthMonitor;
     private readonly FleetOptions _options;
+    private readonly NodeRecovery _recovery;
     private readonly ILogger<FleetHealthBackgroundService> _logger;
-    private readonly Dictionary<string, bool> _lastReady = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, string> _lastSourceAddress = new(StringComparer.Ordinal);
+    private readonly NetworkChecks _network = new();
+    private readonly ConcurrentDictionary<string, bool> _lastReady = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, string> _lastSourceAddress = new(StringComparer.Ordinal);
+    // The check under way for each model server, so a slow one is not started again on top of itself.
+    private readonly Dictionary<Uri, Task> _checks = [];
 
-    /// <summary>Creates the background service from the health monitor and the fleet settings it refreshes.</summary>
+    /// <summary>Creates the background service from the health monitor, the fleet settings and the recovery step.</summary>
     public FleetHealthBackgroundService(
         FleetHealthMonitor healthMonitor,
         FleetOptions options,
+        NodeRecovery recovery,
         ILogger<FleetHealthBackgroundService> logger)
     {
         _healthMonitor = healthMonitor;
         _options = options;
+        _recovery = recovery;
         _logger = logger;
     }
 
-    /// <summary>The background loop: probes every machine once per health-cache period until the host stops.</summary>
+    /// <summary>The background loop: checks every machine once per health-cache period until the host stops.</summary>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(_options.HealthCacheDuration);
-        do
+        try
         {
-            await ProbeAllAsync(stoppingToken);
+            do
+            {
+                StartChecks(stoppingToken);
+            }
+            while (await timer.WaitForNextTickAsync(stoppingToken));
         }
-        while (!stoppingToken.IsCancellationRequested && await timer.WaitForNextTickAsync(stoppingToken));
+        finally
+        {
+            await Task.WhenAll(_checks.Values).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        }
     }
 
     /// <summary>The machines a background probe visits. A turned-off vision machine is left out before any DNS or UDP lookup.</summary>
     internal static IReadOnlyList<FleetNodeDefinition> MachinesToProbe(IEnumerable<FleetNodeDefinition> nodes) =>
         [.. nodes.Where(node => !node.IsTurnedOff)];
 
-    private async Task ProbeAllAsync(CancellationToken cancellationToken)
+    private void StartChecks(CancellationToken cancellationToken)
     {
-        foreach (FleetNodeDefinition node in MachinesToProbe(_options.Nodes))
+        foreach (IGrouping<Uri, FleetNodeDefinition> server in MachinesToProbe(_options.Nodes).GroupBy(node => node.OllamaRoot))
+        {
+            if (!_checks.TryGetValue(server.Key, out Task? running) || running.IsCompleted)
+            {
+                FleetNodeDefinition[] nodes = [.. server];
+                _checks[server.Key] = Task.Run(() => CheckAsync(nodes, cancellationToken), cancellationToken);
+            }
+        }
+    }
+
+    private async Task CheckAsync(IReadOnlyList<FleetNodeDefinition> nodes, CancellationToken cancellationToken)
+    {
+        foreach (FleetNodeDefinition node in nodes)
         {
             if (cancellationToken.IsCancellationRequested)
             {
@@ -67,7 +95,7 @@ internal sealed class FleetHealthBackgroundService : BackgroundService
 
             try
             {
-                string? sourceAddress = ResolveSourceAddress(node);
+                string? sourceAddress = await ResolveSourceAddressAsync(node, cancellationToken);
                 TrackSourceAddress(node.Name, sourceAddress);
 
                 NodeHealthSnapshot snapshot = await _healthMonitor.GetNodeAsync(
@@ -75,6 +103,7 @@ internal sealed class FleetHealthBackgroundService : BackgroundService
                     cancellationToken,
                     forceProbe: true);
                 LogTransition(node.Name, snapshot, sourceAddress);
+                await _recovery.AfterProbeAsync(node, snapshot, cancellationToken);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
@@ -83,29 +112,13 @@ internal sealed class FleetHealthBackgroundService : BackgroundService
         }
     }
 
-    // A UDP "connect" sends nothing: it only makes the OS pick the route and source
-    // address it would use to reach the node, which is exactly what a firewall on the
-    // node sees. Loopback nodes (the hub talking to itself) have nothing to report.
-    private static string? ResolveSourceAddress(FleetNodeDefinition node)
+    // Loopback machines (this computer talking to itself) have no address worth reporting.
+    private async Task<string?> ResolveSourceAddressAsync(FleetNodeDefinition node, CancellationToken cancellationToken)
     {
-        try
-        {
-            IPAddress[] targets = Dns.GetHostAddresses(node.OpenAiEndpoint.Host);
-            IPAddress? target = targets.FirstOrDefault(address => address.AddressFamily == AddressFamily.InterNetwork)
-                ?? targets.FirstOrDefault();
-            if (target is null || IPAddress.IsLoopback(target))
-            {
-                return null;
-            }
-
-            using var socket = new Socket(target.AddressFamily, SocketType.Dgram, ProtocolType.Udp);
-            socket.Connect(target, node.OpenAiEndpoint.Port);
-            return (socket.LocalEndPoint as IPEndPoint)?.Address.ToString();
-        }
-        catch (Exception exception) when (exception is SocketException or ArgumentException)
-        {
-            return null;
-        }
+        IPAddress[] targets = await _network.ResolveAsync(node.OpenAiEndpoint.DnsSafeHost, cancellationToken);
+        IPAddress? target = targets.FirstOrDefault(address => address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+            ?? targets.FirstOrDefault();
+        return target is null ? null : _network.SourceAddress(target, node.OpenAiEndpoint.Port);
     }
 
     private void TrackSourceAddress(string nodeName, string? sourceAddress)
