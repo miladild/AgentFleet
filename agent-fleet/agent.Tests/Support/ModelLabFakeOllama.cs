@@ -10,7 +10,7 @@ namespace AgentFleet.Tests;
 internal sealed class ModelLabFakeOllama : HttpMessageHandler
 {
     /// <summary>One request as the machine received it.</summary>
-    internal sealed record Call(HttpMethod Method, string Path, string Body);
+    internal sealed record Call(HttpMethod Method, string Path, string Body, byte[]? Raw = null);
 
     /// <summary>Every request in arrival order.</summary>
     public List<Call> Calls { get; } = [];
@@ -32,11 +32,12 @@ internal sealed class ModelLabFakeOllama : HttpMessageHandler
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        string body = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
+        byte[] raw = request.Content is null ? [] : await request.Content.ReadAsByteArrayAsync(cancellationToken);
+        string body = Encoding.UTF8.GetString(raw);
         string path = request.RequestUri!.AbsolutePath;
         lock (Calls)
         {
-            Calls.Add(new Call(request.Method, path, body));
+            Calls.Add(new Call(request.Method, path, body, raw));
         }
 
         if (path == "/api/create" && CreateDelay > TimeSpan.Zero)

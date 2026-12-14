@@ -214,7 +214,8 @@ internal sealed class ModelLabService
         return value;
     }
 
-    private static string ValidVariantName(string? name)
+    /// <summary>Checks a variant name the lab accepts (lab- prefix added when missing) and returns it trimmed. Refused with a bad-request failure otherwise.</summary>
+    internal static string ValidVariantName(string? name)
     {
         string value = (name ?? string.Empty).Trim();
         if (!value.StartsWith(VariantPrefix, StringComparison.Ordinal))
