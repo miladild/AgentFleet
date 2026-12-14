@@ -11,6 +11,9 @@ import type {
   ModelLabMachine,
   ModelLabSourceSettings,
   ModelLabVariant,
+  ModelLabTrainingBases,
+  ModelLabTrainingJob,
+  ModelLabTrainingRequest,
   ModelLabVariantRequest,
 } from "@/wire/modelLab";
 
@@ -111,6 +114,11 @@ export function stopComparison(id: string): Promise<LabResult<ModelLabComparison
   return call<ModelLabComparison>(`/comparisons/${encodeURIComponent(id)}/stop`, "POST");
 }
 
+/** The base models the training runner can start from, and whether this computer can run it. */
+export function listTrainingBases(): Promise<LabResult<ModelLabTrainingBases>> {
+  return call<ModelLabTrainingBases>("/training/bases", "GET");
+}
+
 /** The saved chats, newest first, from the same list the chat's sidebar reads. They are the only chat source a dataset can use. */
 export async function listSavedChats(): Promise<LabResult<SessionSummary[]>> {
   const result = await getJson<SessionSummary[]>("/api/sessions");
@@ -136,4 +144,25 @@ export async function listDatasets(): Promise<LabResult<ModelLabDataset[]>> {
 /** Deletes a saved dataset and its file. */
 export function deleteDataset(id: string): Promise<LabResult<void>> {
   return call<void>(`/datasets/${encodeURIComponent(id)}`, "DELETE");
+}
+
+/** Starts a training job. The backend answers with the job as it starts, or refuses with a reason. */
+export function startTraining(request: ModelLabTrainingRequest): Promise<LabResult<ModelLabTrainingJob>> {
+  return call<ModelLabTrainingJob>("/training", "POST", request);
+}
+
+/** The training jobs, newest first. */
+export async function listTrainingJobs(): Promise<LabResult<ModelLabTrainingJob[]>> {
+  const result = await call<{ jobs: ModelLabTrainingJob[] }>("/training", "GET");
+  return result.ok ? { ok: true, data: result.data.jobs } : result;
+}
+
+/** Asks a running training job to stop. */
+export function stopTraining(id: string): Promise<LabResult<ModelLabTrainingJob>> {
+  return call<ModelLabTrainingJob>(`/training/${encodeURIComponent(id)}/stop`, "POST");
+}
+
+/** Deletes a training job and the models it made, from the machine and from the lab's records. */
+export function deleteTraining(id: string): Promise<LabResult<void>> {
+  return call<void>(`/training/${encodeURIComponent(id)}`, "DELETE");
 }

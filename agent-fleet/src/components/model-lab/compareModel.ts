@@ -14,6 +14,9 @@ export const LOAD_NOTE =
   "The benchmark keeps the chosen machine busy while it runs, so plan runs on it wait. A comparison cannot start while a plan runs or is approved.";
 
 /** The repeat counts the form offers. */
+/** Two models to start the comparison with, as another tab (such as Training) asks for them. */
+export type ComparePreset = { baseline: string; candidate: string };
+
 export const REPEAT_CHOICES = [1, 2, 3, 4, 5] as const;
 
 /** One side's figures for one task. `present` is false when the comparison has no result for that side yet. */

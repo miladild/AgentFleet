@@ -8,6 +8,7 @@ import {
   EVIDENCE_NOTE,
   LOAD_NOTE,
   REPEAT_CHOICES,
+  type ComparePreset,
   baseOfVariant,
   comparisonRows,
   failureText,
@@ -38,9 +39,10 @@ const POLL_MS = 2000;
 
 /**
  * The Compare section: the source folder setting, then the comparison form, its progress and the side-by-side table. The
- * form is remounted when the folder changes, so its lists are read again from the new checkout.
+ * form is remounted when the folder changes, so its lists are read again from the new checkout. A preset picks the
+ * baseline and candidate to start with; the user can still change both.
  */
-export function ComparePanel() {
+export function ComparePanel({ preset = null }: { preset?: ComparePreset | null }) {
   const source = useLoad<ModelLabSourceSettings, null>(null, () => readSource());
   const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
@@ -79,7 +81,7 @@ export function ComparePanel() {
           Change folder
         </Button>
       </p>
-      <CompareWork key={sourceDir} />
+      <CompareWork key={sourceDir} preset={preset} />
     </div>
   );
 }
@@ -151,7 +153,7 @@ function SourceFolder({
 }
 
 /** The form, the progress and the results. Reads its lists once per source folder. */
-function CompareWork() {
+function CompareWork({ preset }: { preset: ComparePreset | null }) {
   const machines = useLoad<ModelLabMachine[], null>(null, () => listMachines());
   const variants = useLoad<ModelLabVariant[], null>(null, () => listVariants());
   const tasks = useLoad<string[], null>(null, () => listTasks());
@@ -163,8 +165,8 @@ function CompareWork() {
 
   const models = useLoad<string[], string>(node, (key) => (key ? listModels(key) : emptyList()));
   const modelList = models.load.status === "ready" ? models.load.data : [];
-  const [pickedBaseline, setPickedBaseline] = useState("");
-  const [pickedCandidate, setPickedCandidate] = useState("");
+  const [pickedBaseline, setPickedBaseline] = useState(preset?.baseline ?? "");
+  const [pickedCandidate, setPickedCandidate] = useState(preset?.candidate ?? "");
   const baseline = modelList.includes(pickedBaseline) ? pickedBaseline : modelList[0] ?? "";
   const candidate = modelList.includes(pickedCandidate) ? pickedCandidate : modelList[1] ?? modelList[0] ?? "";
 
