@@ -16,8 +16,8 @@ export function RecentActivity({ className }: { className?: string }) {
       ) : (
         <div className="fleet-activity-list">
           {status.recentActivity.map((entry, i) => (
-            <div key={i} className="flex justify-between gap-2 text-xs text-ui-muted">
-              <span className="capitalize font-semibold text-ui-text">{entry.node}</span>
+            <div key={i} className="fleet-activity-row">
+              <span className="fleet-activity-node">{entry.node}</span>
               <span className="truncate" title={entry.reason}>{entry.reason}</span>
               <span className="tabular-nums">{formatTime(entry.timestampUtc)}</span>
             </div>

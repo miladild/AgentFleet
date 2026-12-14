@@ -2,12 +2,11 @@
 
 import { useRef, useState } from "react";
 import { statusTone } from "../shared/visionPresentation";
-import { machineDotClass } from "../config/machineCardModel";
 import { openConfig } from "../setup/setupApi";
 import { Button } from "../ui/Button";
 import { Popover } from "../ui/Popover";
 import { useFleetStatus } from "./fleetStatusStore";
-import { MachinesList } from "./MachinesList";
+import { fleetDotClass, MachinesList } from "./MachinesList";
 import { RecentActivity } from "./RecentActivity";
 
 /** A compact "N of M machines answering" button that opens the machines and the recent activity. */
@@ -28,15 +27,15 @@ export function MachinesButton({ className }: { className?: string }) {
         title="Machines and recent activity"
         onClick={() => setOpen((current) => !current)}
       >
-        <span aria-hidden="true" className="inline-flex gap-1">
+        <span aria-hidden="true" className="fleet-dots">
           {nodes.map((node) => (
-            <span key={node.name} className={`inline-block w-2 h-2 rounded-full ${machineDotClass(statusTone(node))}`} />
+            <span key={node.name} className={fleetDotClass(statusTone(node))} />
           ))}
         </span>
         {status ? `${nodes.filter((node) => node.ready).length} of ${nodes.length} machines answering` : "Machines"}
       </Button>
       <Popover open={open} onClose={() => setOpen(false)} anchorRef={ref}>
-        <div role="dialog" aria-label="Machines and recent activity" className="w-[min(22rem,calc(100vw-2rem))] space-y-3 p-2">
+        <div role="dialog" aria-label="Machines and recent activity" className="fleet-popover">
           <MachinesList />
           <RecentActivity />
           <Button
