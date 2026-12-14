@@ -1,0 +1,278 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text.Json;
+
+namespace AgentFleet;
+
+/// <summary>
+/// Registers a GGUF file as a model on the hub's Ollama and deletes the models the lab recorded. "This computer's Ollama" is the
+/// configured fallback node (the hub, see FleetOptions): its root is the only machine these calls reach. A change to the machine
+/// and to the lab's records happens under one lock, so a name cannot be taken twice by two requests.
+/// </summary>
+internal sealed class ModelLabRegistrar : IModelLabRegistrar
+{
+    /// <summary>The kind of a model used as the file is.</summary>
+    public const string BaselineKind = "baseline";
+
+    /// <summary>The kind of a model made by training.</summary>
+    public const string TrainedKind = "trained";
+
+    private const string GgufExtension = ".gguf";
+    private const string DigestPrefix = "sha256:";
+
+    private readonly FleetOptions _options;
+    private readonly ModelLabStore _store;
+    private readonly ModelLabOllama _ollama;
+    private readonly SemaphoreSlim _changes = new(1, 1);
+
+    /// <summary>Creates the registrar over the saved machine settings, the variant store and the HTTP clients.</summary>
+    public ModelLabRegistrar(FleetOptions options, ModelLabStore store, IHttpClientFactory clients)
+    {
+        _options = options;
+        _store = store;
+        _ollama = new ModelLabOllama(clients);
+    }
+
+    /// <inheritdoc />
+    public async Task<ModelLabVariant> RegisterAsync(string kind, string name, string ggufPath, string stockModel, CancellationToken ct)
+    {
+        if (kind is not (BaselineKind or TrainedKind))
+        {
+            throw new ModelLabException(ModelLabFailure.Invalid, "kind must be baseline or trained.");
+        }
+
+        string variantName = ModelLabService.ValidVariantName(name);
+        string baseName = ModelLabService.ValidBaseName(stockModel);
+        string filePath = ValidGgufPath(ggufPath);
+        FleetNodeDefinition hub = ThisComputersOllama();
+        Uri root = hub.OllamaRoot;
+
+        await _changes.WaitAsync(ct);
+        try
+        {
+            if (_store.List().Any(variant => variant.Node == hub.Name && ModelLabService.SameName(variant.Name, variantName)))
+            {
+                throw new ModelLabException(ModelLabFailure.Conflict, $"A model named {variantName} is already recorded on {hub.Name}.");
+            }
+
+            IReadOnlyList<string> installed = await _ollama.TagsAsync(root, ct);
+            if (installed.Any(model => ModelLabService.SameName(model, variantName)))
+            {
+                throw new ModelLabException(ModelLabFailure.Conflict, $"{hub.Name} already has a model named {variantName}.");
+            }
+
+            // The stock model supplies the chat template. Without it the new model would answer with the wrong prompt format.
+            ModelLabShow stock = await _ollama.ShowAsync(root, baseName, ct)
+                ?? throw new ModelLabException(ModelLabFailure.NotFound, $"Pull {baseName} first, its chat template is needed.");
+
+            string digest = DigestPrefix + await HashAsync(filePath, ct);
+            if (!await _ollama.HasBlobAsync(root, digest, ct))
+            {
+                await _ollama.UploadBlobAsync(root, digest, filePath, ct);
+            }
+
+            Dictionary<string, object> parameters = TypedParameters(stock.Parameters);
+            await _ollama.CreateFromFilesAsync(root, CreateBody(variantName, Path.GetFileName(filePath), digest, stock, parameters), ct);
+
+            var variant = new ModelLabVariant(
+                Guid.NewGuid().ToString("N"),
+                variantName,
+                hub.Name,
+                baseName,
+                kind,
+                ToElements(parameters),
+                stock.System,
+                DateTimeOffset.UtcNow,
+                await ToolsSupportedAsync(root, variantName, ct));
+
+            try
+            {
+                _store.Add(variant);
+            }
+            catch
+            {
+                // The record could not be saved, so the model it stands for must not stay on the machine without one.
+                await RemoveQuietlyAsync(root, variantName);
+                throw;
+            }
+
+            return variant;
+        }
+        finally
+        {
+            _changes.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task DeleteAsync(string name, CancellationToken ct)
+    {
+        string variantName = ModelLabService.ValidVariantName(name);
+        await _changes.WaitAsync(ct);
+        try
+        {
+            ModelLabVariant variant = _store.List().FirstOrDefault(record => ModelLabService.SameName(record.Name, variantName))
+                ?? throw new ModelLabException(ModelLabFailure.NotFound, $"The lab has no model named {variantName}.");
+            if (!_options.TryGetNode(variant.Node, out FleetNodeDefinition? node) || !IsTextOllama(node))
+            {
+                throw new ModelLabException(
+                    ModelLabFailure.Conflict,
+                    $"{variant.Node} is no longer a text machine in the saved settings, so {variantName} cannot be deleted from here.");
+            }
+
+            await _ollama.DeleteAsync(node.OllamaRoot, variant.Name, ct);
+            _store.Remove(variant.Id);
+        }
+        finally
+        {
+            _changes.Release();
+        }
+    }
+
+    // The hub is the one configured fallback node; its Ollama is this computer's own.
+    private FleetNodeDefinition ThisComputersOllama()
+    {
+        FleetNodeDefinition? hub = _options.Nodes.SingleOrDefault(node => node.Fallback);
+        if (hub is null)
+        {
+            throw new ModelLabException(ModelLabFailure.NotFound, "The saved settings have no hub, so this computer's Ollama cannot be found.");
+        }
+
+        if (!IsTextOllama(hub))
+        {
+            throw new ModelLabException(
+                ModelLabFailure.NotFound,
+                $"The hub {hub.Name} does not use the Ollama API, so this computer's Ollama cannot be used for model registration.");
+        }
+
+        return hub;
+    }
+
+    // Same rule as the text machines the lab lists: an Ollama node that is not a vision machine.
+    private static bool IsTextOllama(FleetNodeDefinition node) =>
+        !node.Vision && !string.Equals(node.Api, "openai", StringComparison.OrdinalIgnoreCase);
+
+    private static string ValidGgufPath(string? path)
+    {
+        string value = (path ?? string.Empty).Trim();
+        if (value.Length == 0 || value.Contains("://", StringComparison.Ordinal) ||
+            !string.Equals(Path.GetExtension(value), GgufExtension, StringComparison.OrdinalIgnoreCase) || !File.Exists(value))
+        {
+            throw new ModelLabException(ModelLabFailure.Invalid, "ggufPath must be the path of an existing .gguf file on this computer.");
+        }
+
+        return Path.GetFullPath(value);
+    }
+
+    private static async Task<string> HashAsync(string path, CancellationToken ct)
+    {
+        using FileStream file = File.OpenRead(path);
+        return Convert.ToHexString(await SHA256.HashDataAsync(file, ct)).ToLowerInvariant();
+    }
+
+    // The request sends only the fields the stock model's show answer has. A renderer or parser model has both, and they are
+    // needed so Ollama formats the prompt and reads the reply the way the stock model does.
+    private static Dictionary<string, object?> CreateBody(string name, string fileName, string digest, ModelLabShow stock, IReadOnlyDictionary<string, object> parameters)
+    {
+        var body = new Dictionary<string, object?>
+        {
+            ["model"] = name,
+            ["files"] = new Dictionary<string, string> { [fileName] = digest },
+            ["stream"] = false,
+        };
+        if (!string.IsNullOrEmpty(stock.Template))
+        {
+            body["template"] = stock.Template;
+        }
+
+        if (!string.IsNullOrEmpty(stock.Renderer))
+        {
+            body["renderer"] = stock.Renderer;
+        }
+
+        if (!string.IsNullOrEmpty(stock.Parser))
+        {
+            body["parser"] = stock.Parser;
+        }
+
+        if (!string.IsNullOrEmpty(stock.System))
+        {
+            body["system"] = stock.System;
+        }
+
+        if (parameters.Count > 0)
+        {
+            body["parameters"] = parameters;
+        }
+
+        return body;
+    }
+
+    /// <summary>
+    /// Turns the stock model's parameter text into typed values: whole numbers and decimals become numbers, true and false become
+    /// booleans, a stop sequence is always a list, and anything else stays text.
+    /// </summary>
+    internal static Dictionary<string, object> TypedParameters(IReadOnlyDictionary<string, object> text)
+    {
+        Dictionary<string, object> typed = new(StringComparer.Ordinal);
+        foreach ((string key, object value) in text)
+        {
+            typed[key] = value switch
+            {
+                string[] list => list,
+                string single when key == "stop" => new[] { single },
+                string single => Typed(single),
+                _ => value,
+            };
+        }
+
+        return typed;
+    }
+
+    private static object Typed(string text)
+    {
+        if (long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long whole))
+        {
+            return whole;
+        }
+
+        if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double number) && double.IsFinite(number))
+        {
+            return number;
+        }
+
+        return text is "true" or "false" ? text == "true" : text;
+    }
+
+    private static Dictionary<string, JsonElement> ToElements(Dictionary<string, object> parameters)
+    {
+        using JsonDocument document = JsonDocument.Parse(JsonSerializer.Serialize(parameters));
+        return document.RootElement.EnumerateObject().ToDictionary(property => property.Name, property => property.Value.Clone(), StringComparer.Ordinal);
+    }
+
+    private async Task<bool> ToolsSupportedAsync(Uri root, string name, CancellationToken ct)
+    {
+        try
+        {
+            ModelLabShow? show = await _ollama.ShowAsync(root, name, ct);
+            return show?.Capabilities.Contains("tools", StringComparer.Ordinal) ?? false;
+        }
+        catch (ModelLabException)
+        {
+            // The model exists and is recorded; a capabilities read that fails leaves the flag off rather than failing the register.
+            return false;
+        }
+    }
+
+    private async Task RemoveQuietlyAsync(Uri root, string name)
+    {
+        try
+        {
+            await _ollama.DeleteAsync(root, name, CancellationToken.None);
+        }
+        catch (ModelLabException)
+        {
+            // The original failure is the one the caller needs to see; a failed clean-up is left to the owner to remove.
+        }
+    }
+}

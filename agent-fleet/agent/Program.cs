@@ -253,7 +253,7 @@ var setupService = new FleetSetupService(fleetConfigStore,
 // Benchmark batches imported by hand (see BenchResults.cs). They sit in the same lab folder as the fit history.
 BenchResultStore benchResults = new(fitProbeService.LabDirectory);
 // The model lab's settings variants: their records sit in the same lab folder.
-ModelLabService modelLab = new(fleetOptions, new ModelLabStore(Path.Combine(fitProbeService.LabDirectory, "model-lab-variants.json")), httpClientFactory);
+ModelLabService modelLab = new(fleetOptions, app.Services.GetRequiredService<ModelLabStore>(), httpClientFactory);
 
 // The comparisons share one lab job gate (a training job will too) and never run while a plan runs or is approved.
 var labJobs = new LabJobGate();

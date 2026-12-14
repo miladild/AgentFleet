@@ -71,6 +71,13 @@ internal static class FleetServiceRegistration
             services.GetRequiredService<FleetConfigStore>(),
             services.GetRequiredService<IHttpClientFactory>()));
         builder.Services.AddSingleton<FitProbeService>();
+        // The model lab's variant records sit in the lab folder. One store instance is shared, so its lock covers every writer.
+        builder.Services.AddSingleton(services => new ModelLabStore(
+            Path.Combine(services.GetRequiredService<FitProbeService>().LabDirectory, "model-lab-variants.json")));
+        builder.Services.AddSingleton<IModelLabRegistrar>(services => new ModelLabRegistrar(
+            services.GetRequiredService<FleetOptions>(),
+            services.GetRequiredService<ModelLabStore>(),
+            services.GetRequiredService<IHttpClientFactory>()));
         // The plan notices are built once, so the plan runner and the weekly fit measurement share one webhook.
         builder.Services.AddSingleton(services =>
         {

@@ -4,7 +4,13 @@ using System.Text.Json;
 namespace AgentFleet;
 
 /// <summary>What an Ollama machine says about one model: its system prompt, parameters and capabilities.</summary>
-internal sealed record ModelLabShow(string? System, IReadOnlyDictionary<string, object> Parameters, IReadOnlyList<string> Capabilities);
+internal sealed record ModelLabShow(
+    string? System,
+    IReadOnlyDictionary<string, object> Parameters,
+    IReadOnlyList<string> Capabilities,
+    string? Template = null,
+    string? Renderer = null,
+    string? Parser = null);
 
 /// <summary>
 /// The calls the model lab makes to an Ollama machine's native API. The caller passes the machine's root address, which comes
@@ -23,6 +29,9 @@ internal sealed class ModelLabOllama(IHttpClientFactory clients)
 
     // Creating a variant reads and rewrites the model's weights, which can take minutes on a slow disk.
     private static readonly TimeSpan CreateLimit = TimeSpan.FromMinutes(10);
+
+    // A model file is several gigabytes; over a slow link its upload alone can take hours.
+    private static readonly TimeSpan UploadLimit = TimeSpan.FromHours(4);
 
     /// <summary>The names of the models a machine has, as Ollama lists them (name:tag).</summary>
     public async Task<IReadOnlyList<string>> TagsAsync(Uri root, CancellationToken ct)
@@ -71,7 +80,46 @@ internal sealed class ModelLabOllama(IHttpClientFactory clients)
             }
         }
 
-        return new ModelLabShow(StringProperty(top, "system"), ParseParameterText(StringProperty(top, "parameters")), capabilities);
+        return new ModelLabShow(
+            StringProperty(top, "system"),
+            ParseParameterText(StringProperty(top, "parameters")),
+            capabilities,
+            StringProperty(top, "template"),
+            StringProperty(top, "renderer"),
+            StringProperty(top, "parser"));
+    }
+
+    /// <summary>Whether the machine already holds the blob with this digest ("sha256:&lt;hex&gt;"). HEAD answers 200 or 404.</summary>
+    public async Task<bool> HasBlobAsync(Uri root, string digest, CancellationToken ct)
+    {
+        const string action = "check for the model file";
+        (HttpStatusCode status, string text) = await SendAsync(HttpMethod.Head, root, BlobPath(digest), null, QuickLimit, action, ct);
+        if (status == HttpStatusCode.NotFound)
+        {
+            return false;
+        }
+
+        Require(status, text, action);
+        return true;
+    }
+
+    /// <summary>Uploads a local file as the blob with this digest. The file is streamed, not read into memory.</summary>
+    public async Task UploadBlobAsync(Uri root, string digest, string path, CancellationToken ct)
+    {
+        const string action = "receive the model file";
+        using FileStream file = File.OpenRead(path);
+        using var content = new StreamContent(file);
+        content.Headers.ContentLength = file.Length;
+        (HttpStatusCode status, string text) = await SendAsync(HttpMethod.Post, root, BlobPath(digest), content, UploadLimit, action, ct);
+        Require(status, text, action);
+    }
+
+    /// <summary>Makes a model from blobs already on the machine. The body is sent as given; the caller decides its fields. Not streamed.</summary>
+    public async Task CreateFromFilesAsync(Uri root, IReadOnlyDictionary<string, object?> body, CancellationToken ct)
+    {
+        const string action = "create the model";
+        (HttpStatusCode status, string text) = await SendAsync(HttpMethod.Post, root, CreatePath, body, CreateLimit, action, ct);
+        Require(status, text, action);
     }
 
     /// <summary>Makes a model named <paramref name="name"/> from an installed model, with the given parameters and system prompt. Not streamed.</summary>
@@ -149,13 +197,20 @@ internal sealed class ModelLabOllama(IHttpClientFactory clients)
         return result;
     }
 
+    private static string BlobPath(string digest) => "api/blobs/" + digest;
+
+    // A body that is already HTTP content (a streamed file) is sent as it is; anything else is sent as JSON.
     private async Task<(HttpStatusCode Status, string Text)> SendAsync(HttpMethod method, Uri root, string path, object? body, TimeSpan limit, string action, CancellationToken ct)
     {
         using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(limit);
         using HttpClient client = clients.CreateClient(HttpClientName);
         using var request = new HttpRequestMessage(method, OllamaAddress.Endpoint(root, path));
-        if (body is not null)
+        if (body is HttpContent content)
+        {
+            request.Content = content;
+        }
+        else if (body is not null)
         {
             request.Content = JsonContent.Create(body);
         }
