@@ -37,12 +37,12 @@ export function MermaidDiagram({ code }: { code: string }) {
 
   if (error) {
     return (
-      <div className="rounded-md border border-red-900/60 bg-red-950/20 p-2 text-xs">
-        <div className="text-red-400 mb-1">This diagram could not be drawn: {error.split("\n")[0]}</div>
-        <pre className="text-neutral-400 whitespace-pre-wrap break-words max-h-40 overflow-y-auto">{code}</pre>
+      <div className="plan-diagram-error">
+        <div className="plan-ev-bad">This diagram could not be drawn: {error.split("\n")[0]}</div>
+        <pre>{code}</pre>
       </div>
     );
   }
 
-  return <div ref={container} className="overflow-x-auto [&_svg]:max-w-full [&_svg]:h-auto" />;
+  return <div ref={container} className="plan-diagram" />;
 }
