@@ -202,7 +202,8 @@ internal sealed class ModelLabService
     private static bool IsTextOllama(FleetNodeDefinition node) =>
         !node.Vision && !string.Equals(node.Api, "openai", StringComparison.OrdinalIgnoreCase);
 
-    private static string ValidBaseName(string? model)
+    /// <summary>Checks a model name the lab accepts, and returns it trimmed. Refused with a bad-request failure otherwise.</summary>
+    internal static string ValidBaseName(string? model)
     {
         string value = (model ?? string.Empty).Trim();
         if (!BaseModelName.IsMatch(value))
@@ -232,7 +233,8 @@ internal sealed class ModelLabService
     }
 
     // "lab-x" and "lab-x:latest" are the same model to Ollama.
-    private static bool SameName(string first, string second) =>
+    /// <summary>True when two Ollama model names are the same model.</summary>
+    internal static bool SameName(string first, string second) =>
         string.Equals(WithTag(first), WithTag(second), StringComparison.Ordinal);
 
     private static string WithTag(string name) => name.Contains(':') ? name : name + DefaultTag;

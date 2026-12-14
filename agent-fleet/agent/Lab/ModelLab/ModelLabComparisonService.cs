@@ -1,0 +1,339 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Globalization;
+using System.Text.Json;
+
+namespace AgentFleet;
+
+/// <summary>
+/// The model lab's comparisons. Each one runs the candidate-model script twice on the same tasks: the baseline, then the
+/// candidate, each on its own machine name with -SingleNode. Each finished side is imported into the bench result store.
+/// Comparisons share the lab job gate with other lab jobs and never run while a plan runs or is approved. A stop ends only the
+/// process this service started. A comparison a restart finds still running is marked interrupted.
+/// </summary>
+internal sealed partial class ModelLabComparisonService
+{
+    /// <summary>The most times each task may run per side.</summary>
+    public const int MaximumRepeat = 5;
+
+    /// <summary>The job kind the lab job gate records for a comparison.</summary>
+    public const string JobKind = "comparison";
+
+    private const string ResultsFile = "results.jsonl";
+    private const int TailLines = 20;
+
+    private static readonly TimeSpan DefaultPollInterval = TimeSpan.FromSeconds(2);
+
+    private readonly ModelLabService _lab;
+    private readonly ModelLabSource _source;
+    private readonly LabJobGate _gate;
+    private readonly ILabProcessLauncher _launcher;
+    private readonly BenchResultStore _bench;
+    private readonly ModelLabComparisonStore _store;
+    private readonly string _runsRoot;
+    private readonly Func<bool> _planBusy;
+    private readonly string _shell;
+    private readonly TimeSpan _pollInterval;
+    private readonly ConcurrentDictionary<string, LiveComparison> _live = new(StringComparer.Ordinal);
+
+    /// <summary>Creates the service and marks any comparison the last run left running as interrupted.</summary>
+    /// <param name="lab">The model lab, for the machines and their installed models.</param>
+    /// <param name="source">The saved source folder and its task list.</param>
+    /// <param name="gate">The lab job gate shared with the other lab jobs.</param>
+    /// <param name="launcher">Starts the script processes.</param>
+    /// <param name="bench">The bench result store the finished sides are imported into.</param>
+    /// <param name="store">The record of comparisons.</param>
+    /// <param name="runsRoot">The folder under which each comparison keeps its results, one folder per side.</param>
+    /// <param name="planBusy">True while a plan runs or is approved.</param>
+    /// <param name="shell">The PowerShell executable the script runs under.</param>
+    /// <param name="pollInterval">How often the progress is read from the results file. Tests shorten it.</param>
+    public ModelLabComparisonService(
+        ModelLabService lab,
+        ModelLabSource source,
+        LabJobGate gate,
+        ILabProcessLauncher launcher,
+        BenchResultStore bench,
+        ModelLabComparisonStore store,
+        string runsRoot,
+        Func<bool> planBusy,
+        string? shell = null,
+        TimeSpan? pollInterval = null)
+    {
+        _lab = lab;
+        _source = source;
+        _gate = gate;
+        _launcher = launcher;
+        _bench = bench;
+        _store = store;
+        _runsRoot = runsRoot;
+        _planBusy = planBusy;
+        _shell = shell ?? (OperatingSystem.IsWindows() ? "powershell.exe" : "pwsh");
+        _pollInterval = pollInterval ?? DefaultPollInterval;
+
+        // Nothing from before this start can still be running, so a record that says running is a lost one.
+        foreach (ModelLabComparison stale in _store.List().Where(comparison => comparison.Status == ModelLabComparisonStatus.Running))
+        {
+            _store.Save(stale with
+            {
+                Status = ModelLabComparisonStatus.Interrupted,
+                FinishedUtc = DateTimeOffset.UtcNow,
+                Error = "The backend restarted before this comparison finished.",
+                Side = null,
+            });
+        }
+    }
+
+    /// <summary>The comparisons, newest first, with the progress of any that is running.</summary>
+    public IReadOnlyList<ModelLabComparison> List() => [.. _store.List().Select(Merge)];
+
+    /// <summary>One comparison, or a not-found failure.</summary>
+    public ModelLabComparison Get(string id)
+    {
+        ModelLabComparison comparison = _store.Find(id) ?? throw new ModelLabException(ModelLabFailure.NotFound, "No comparison has that id.");
+        return Merge(comparison);
+    }
+
+    /// <summary>
+    /// Checks the request, takes the lab job gate and starts the comparison in the background. Refuses with a bad-request
+    /// failure for a request that cannot run, and a conflict while another lab job runs or a plan runs or is approved.
+    /// </summary>
+    public async Task<ModelLabComparison> StartAsync(ModelLabComparisonRequest request, CancellationToken ct)
+    {
+        string node = (request.Node ?? string.Empty).Trim();
+        if (node.Length == 0) throw new ModelLabException(ModelLabFailure.Invalid, "node is required.");
+        string baseline = ModelLabService.ValidBaseName(request.Baseline);
+        string candidate = ModelLabService.ValidBaseName(request.Candidate);
+        if (ModelLabService.SameName(baseline, candidate))
+        {
+            throw new ModelLabException(ModelLabFailure.Invalid, "baseline and candidate must be different models.");
+        }
+
+        int repeat = request.Repeat ?? 1;
+        if (repeat < 1 || repeat > MaximumRepeat)
+        {
+            throw new ModelLabException(ModelLabFailure.Invalid, $"repeat must be from 1 to {MaximumRepeat}.");
+        }
+
+        string sourceDir = _source.RequireSourceDir();
+        IReadOnlyList<string> tasks = ValidTasks(request.Tasks, _source.TaskIds(sourceDir));
+
+        IReadOnlyList<string> installed = await _lab.ModelsAsync(node, ct);
+        foreach (string model in new[] { baseline, candidate })
+        {
+            if (!installed.Any(name => ModelLabService.SameName(name, model)))
+            {
+                throw new ModelLabException(ModelLabFailure.Invalid, $"{node} has no model named {model}. Install it on that machine first.");
+            }
+        }
+
+        LabJobLease lease = _gate.TryAcquire(JobKind)
+            ?? throw new ModelLabException(ModelLabFailure.Conflict, "Another model lab job is running. Wait for it to finish or stop it.");
+        try
+        {
+            if (_planBusy())
+            {
+                throw new ModelLabException(ModelLabFailure.Conflict, "A plan is running or approved. A comparison waits until it has ended.");
+            }
+
+            var comparison = new ModelLabComparison(
+                Guid.NewGuid().ToString("N"), node, baseline, candidate, tasks, repeat, ModelLabComparisonStatus.Running,
+                DateTimeOffset.UtcNow, null, null, null, 0, tasks.Count * repeat, null, null, []);
+            _store.Save(comparison);
+            var live = new LiveComparison();
+            _live[comparison.Id] = live;
+            _ = Task.Run(() => RunAsync(comparison, live, sourceDir, lease));
+            return Merge(comparison);
+        }
+        catch
+        {
+            lease.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>Asks a running comparison to stop. Its script process and that process's tree are ended; the record says cancelled.</summary>
+    public ModelLabComparison Stop(string id)
+    {
+        if (!_live.TryGetValue(id, out LiveComparison? live))
+        {
+            Get(id);
+            throw new ModelLabException(ModelLabFailure.Conflict, "That comparison is not running.");
+        }
+
+        live.Cancel.Cancel();
+        return Get(id);
+    }
+
+    private static IReadOnlyList<string> ValidTasks(IReadOnlyList<string>? requested, IReadOnlyList<string> known)
+    {
+        if (requested is null || requested.Count == 0)
+        {
+            throw new ModelLabException(ModelLabFailure.Invalid, "Choose at least one task.");
+        }
+
+        List<string> tasks = [];
+        foreach (string raw in requested)
+        {
+            string task = (raw ?? string.Empty).Trim();
+            if (!known.Contains(task, StringComparer.Ordinal))
+            {
+                throw new ModelLabException(ModelLabFailure.Invalid, $"'{task}' is not a task in the source folder.");
+            }
+
+            if (!tasks.Contains(task, StringComparer.Ordinal)) tasks.Add(task);
+        }
+
+        return tasks;
+    }
+
+    private ModelLabComparison Merge(ModelLabComparison comparison)
+    {
+        if (!_live.TryGetValue(comparison.Id, out LiveComparison? live)) return comparison;
+        return comparison with { Side = live.Side, CompletedRuns = live.Completed };
+    }
+
+    /// <summary>Runs both sides, then saves the outcome. It never throws: a failure is recorded on the comparison.</summary>
+    private async Task RunAsync(ModelLabComparison comparison, LiveComparison live, string sourceDir, LabJobLease lease)
+    {
+        ModelLabSide? baseline = null;
+        ModelLabSide? candidate = null;
+        ModelLabComparison outcome;
+        try
+        {
+            baseline = await RunSideAsync(comparison, live, "baseline", comparison.Baseline, sourceDir);
+            candidate = await RunSideAsync(comparison, live, "candidate", comparison.Candidate, sourceDir);
+            // A side that stopped early still shows what it measured, but the comparison is not presented as complete.
+            outcome = live.Shortfall is null
+                ? comparison with { Status = ModelLabComparisonStatus.Done, BaselineResult = baseline, CandidateResult = candidate }
+                : comparison with { Status = ModelLabComparisonStatus.Failed, Error = live.Shortfall, BaselineResult = baseline, CandidateResult = candidate };
+        }
+        catch (OperationCanceledException) when (live.Cancel.IsCancellationRequested)
+        {
+            outcome = comparison with { Status = ModelLabComparisonStatus.Cancelled, Error = "Stopped on request.", BaselineResult = baseline, CandidateResult = candidate };
+        }
+        catch (ModelLabJobException failure)
+        {
+            outcome = comparison with { Status = ModelLabComparisonStatus.Failed, Error = failure.Message, OutputTail = failure.Output, BaselineResult = baseline, CandidateResult = candidate };
+        }
+        catch (Exception exception)
+        {
+            outcome = comparison with { Status = ModelLabComparisonStatus.Failed, Error = $"The comparison could not finish. {exception.Message}", BaselineResult = baseline, CandidateResult = candidate };
+        }
+        finally
+        {
+            lease.Dispose();
+        }
+
+        _store.Save(outcome with { FinishedUtc = DateTimeOffset.UtcNow, Side = null });
+        _live.TryRemove(comparison.Id, out _);
+    }
+
+    private async Task<ModelLabSide> RunSideAsync(ModelLabComparison comparison, LiveComparison live, string side, string model, string sourceDir)
+    {
+        string outDir = Path.Combine(_runsRoot, comparison.Id, side);
+        Directory.CreateDirectory(outDir);
+        string resultsPath = Path.Combine(outDir, ResultsFile);
+        ProcessStartInfo startInfo = BuildStartInfo(sourceDir, comparison.Node, model, comparison.Tasks, comparison.Repeat, outDir);
+
+        live.Side = side;
+        live.Completed = 0;
+        ILabProcess process = _launcher.Start(startInfo);
+        live.Process = process;
+        try
+        {
+            while (!process.HasExited)
+            {
+                live.Cancel.Token.ThrowIfCancellationRequested();
+                live.Completed = CountLines(resultsPath);
+                await Task.WhenAny(process.Exited, Task.Delay(_pollInterval, live.Cancel.Token));
+            }
+
+            int code = await process.Exited;
+            live.Cancel.Token.ThrowIfCancellationRequested();
+            string text = File.Exists(resultsPath) ? await File.ReadAllTextAsync(resultsPath, live.Cancel.Token) : string.Empty;
+            IReadOnlyList<ModelLabRunRow> rows = ModelLabComparisonResults.ParseRows(text);
+            if (rows.Count == 0)
+            {
+                throw new ModelLabJobException(
+                    $"The {side} run wrote no results (exit code {code.ToString(CultureInfo.InvariantCulture)}).",
+                    process.RecentOutput().TakeLast(TailLines).ToArray());
+            }
+
+            live.Completed = rows.Count;
+            int expected = comparison.Tasks.Count * comparison.Repeat;
+            if (rows.Count < expected)
+            {
+                live.Shortfall = string.Create(CultureInfo.InvariantCulture, $"The {side} run finished only {rows.Count} of {expected} runs, so the two sides are not comparable.");
+            }
+
+            BenchImportResult imported = await ImportAsync(comparison, side, model, text, live.Cancel.Token);
+            return ModelLabComparisonResults.Summarize(model, comparison.Tasks, rows, imported);
+        }
+        finally
+        {
+            // Only the process this side started is ended, and only when the comparison was stopped while it ran.
+            if (live.Cancel.IsCancellationRequested) process.KillTree();
+            live.Process = null;
+        }
+    }
+
+    private async Task<BenchImportResult> ImportAsync(ModelLabComparison comparison, string side, string model, string resultsText, CancellationToken ct)
+    {
+        var envelope = new Dictionary<string, object?>
+        {
+            ["resultsJsonl"] = resultsText,
+            ["models"] = new Dictionary<string, string> { [comparison.Node] = model },
+            ["label"] = $"Comparison {comparison.Id[..8]} {side}",
+        };
+        using var body = new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(envelope));
+        return await _bench.ImportAsync(body, DateTimeOffset.UtcNow, ct);
+    }
+
+    /// <summary>The start info for one side: the shell, the script and its arguments as a list. Nothing is joined into a command string.</summary>
+    internal ProcessStartInfo BuildStartInfo(string sourceDir, string node, string model, IReadOnlyList<string> tasks, int repeat, string outDir)
+    {
+        var startInfo = new ProcessStartInfo(_shell) { WorkingDirectory = sourceDir };
+        string[] arguments =
+        [
+            "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+            "-File", Path.Combine(sourceDir, ModelLabSource.ScriptRelativePath.Replace('/', Path.DirectorySeparatorChar)),
+            "-Node", node,
+            "-Model", model,
+            "-SingleNode",
+            // One argument holding the comma-separated ids: -File binds a second value to nothing, and the script splits the list.
+            "-Tasks", string.Join(',', tasks),
+            "-Repeat", repeat.ToString(CultureInfo.InvariantCulture),
+            "-OutDir", outDir,
+        ];
+        foreach (string argument in arguments)
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+
+        return startInfo;
+    }
+
+    private static int CountLines(string path)
+    {
+        if (!File.Exists(path)) return 0;
+        try
+        {
+            return File.ReadLines(path).Count(line => line.Trim().Length > 0);
+        }
+        catch (IOException)
+        {
+            // The script is still writing the file; the next poll counts again.
+            return 0;
+        }
+    }
+
+    /// <summary>The live state of a running comparison: its side, the runs done on it, its process and its stop token.</summary>
+    private sealed class LiveComparison
+    {
+        public CancellationTokenSource Cancel { get; } = new();
+        public volatile string? Side;
+        public volatile string? Shortfall;
+        public volatile int Completed;
+        public volatile ILabProcess? Process;
+    }
+}

@@ -84,6 +84,12 @@ param(
     [Alias('DryRun')][switch]$WhatIf
 )
 
+# Under -File, PowerShell binds a string array from one element per argument only for the first value, so a list passed
+# as one comma-separated argument arrives as one text. Split it here so -Tasks a,b and -Tasks a b both give two tasks.
+if ($PSBoundParameters.ContainsKey('Tasks')) {
+    $Tasks = @($Tasks | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+}
+
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\FleetCommon.ps1"
 

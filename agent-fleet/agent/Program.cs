@@ -255,8 +255,17 @@ BenchResultStore benchResults = new(fitProbeService.LabDirectory);
 // The model lab's settings variants: their records sit in the same lab folder.
 ModelLabService modelLab = new(fleetOptions, new ModelLabStore(Path.Combine(fitProbeService.LabDirectory, "model-lab-variants.json")), httpClientFactory);
 
+// The comparisons share one lab job gate (a training job will too) and never run while a plan runs or is approved.
+var labJobs = new LabJobGate();
+var modelLabSource = new ModelLabSource(Path.Combine(fitProbeService.LabDirectory, "model-lab-settings.json"));
+var modelLabComparisons = new ModelLabComparisonService(
+    modelLab, modelLabSource, labJobs, new SystemLabProcessLauncher(), benchResults,
+    new ModelLabComparisonStore(Path.Combine(fitProbeService.LabDirectory, "model-lab-comparisons.json")),
+    Path.Combine(fitProbeService.LabDirectory, "model-lab-runs"),
+    () => planStore.List().Any(plan => plan.Status is PlanStatus.Running or PlanStatus.Approved));
+
 app.MapFleetLabAndSetupEndpoints(
-    new LabEndpointServices(fitProbeService, weeklyFitProbe, planStore, benchResults, modelLab),
+    new LabEndpointServices(fitProbeService, weeklyFitProbe, planStore, benchResults, modelLab, modelLabComparisons, modelLabSource),
     new SetupEndpointServices(setupService, modelPulls, toolRegistry, healthMonitor, fleetOptions));
 app.MapFleetOllamaAndSandboxEndpoints(ollamaUpdates,
     new SandboxEndpointServices(fleetConfigStore, sandbox, sandboxLogger, builder.Configuration));

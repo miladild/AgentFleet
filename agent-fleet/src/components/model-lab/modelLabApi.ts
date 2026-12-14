@@ -1,5 +1,13 @@
 import { getResponse, sendJson } from "../shared/apiClient";
-import type { ModelLabBase, ModelLabMachine, ModelLabVariant, ModelLabVariantRequest } from "@/wire/modelLab";
+import type {
+  ModelLabBase,
+  ModelLabComparison,
+  ModelLabComparisonRequest,
+  ModelLabMachine,
+  ModelLabSourceSettings,
+  ModelLabVariant,
+  ModelLabVariantRequest,
+} from "@/wire/modelLab";
 
 /** One call's result: the data, or the message to show. The message is the backend's own when it gave one. */
 export type LabResult<T> = { ok: true; data: T } | { ok: false; message: string };
@@ -7,7 +15,7 @@ export type LabResult<T> = { ok: true; data: T } | { ok: false; message: string 
 const ROOT = "/api/model-lab";
 
 /** Sends one call to the model lab proxy and reads the answer: the data, or the backend's error message. */
-async function call<T>(path: string, method: "GET" | "POST" | "DELETE", body?: unknown): Promise<LabResult<T>> {
+async function call<T>(path: string, method: "GET" | "POST" | "PUT" | "DELETE", body?: unknown): Promise<LabResult<T>> {
   let response: Response;
   try {
     response = method === "GET" ? await getResponse(`${ROOT}${path}`, { cache: "no-store" }) : await sendJson(`${ROOT}${path}`, method, body);
@@ -59,4 +67,41 @@ export function createVariant(request: ModelLabVariantRequest): Promise<LabResul
 /** Deletes a variant, from the machine and from the lab's records. */
 export function deleteVariant(id: string): Promise<LabResult<void>> {
   return call<void>(`/variants/${encodeURIComponent(id)}`, "DELETE");
+}
+
+/** The source folder setting: the Fleet source checkout the comparisons run from, or null when it is not set yet. */
+export function readSource(): Promise<LabResult<ModelLabSourceSettings>> {
+  return call<ModelLabSourceSettings>("/settings", "GET");
+}
+
+/** Saves the source folder. The backend checks that it exists and holds the candidate script, and says so when it does not. */
+export function saveSource(sourceDir: string): Promise<LabResult<ModelLabSourceSettings>> {
+  return call<ModelLabSourceSettings>("/settings", "PUT", { sourceDir });
+}
+
+/** The benchmark task ids in the source folder. */
+export async function listTasks(): Promise<LabResult<string[]>> {
+  const result = await call<{ tasks: string[] }>("/tasks", "GET");
+  return result.ok ? { ok: true, data: result.data.tasks } : result;
+}
+
+/** Starts a comparison. The backend answers with the comparison as it starts, or refuses with a reason. */
+export function startComparison(request: ModelLabComparisonRequest): Promise<LabResult<ModelLabComparison>> {
+  return call<ModelLabComparison>("/comparisons", "POST", request);
+}
+
+/** The comparisons, newest first. */
+export async function listComparisons(): Promise<LabResult<ModelLabComparison[]>> {
+  const result = await call<{ comparisons: ModelLabComparison[] }>("/comparisons", "GET");
+  return result.ok ? { ok: true, data: result.data.comparisons } : result;
+}
+
+/** One comparison with its progress or results. */
+export function readComparison(id: string): Promise<LabResult<ModelLabComparison>> {
+  return call<ModelLabComparison>(`/comparisons/${encodeURIComponent(id)}`, "GET");
+}
+
+/** Asks a running comparison to stop. */
+export function stopComparison(id: string): Promise<LabResult<ModelLabComparison>> {
+  return call<ModelLabComparison>(`/comparisons/${encodeURIComponent(id)}/stop`, "POST");
 }

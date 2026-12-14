@@ -6,4 +6,6 @@ internal sealed record LabEndpointServices(
     WeeklyFitProbeService WeeklyFitProbe,
     FleetPlanStore PlanStore,
     BenchResultStore BenchResults,
-    ModelLabService ModelLab);
+    ModelLabService ModelLab,
+    ModelLabComparisonService ModelLabComparisons,
+    ModelLabSource ModelLabSource);

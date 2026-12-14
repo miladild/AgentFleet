@@ -19,13 +19,18 @@ async function forward(request: Request, path: string[] | undefined) {
   });
 }
 
-/** Proxies a model lab read (machines, models, an installed model's settings, variants) to the backend. */
+/** Proxies a model lab read (machines, models, an installed model's settings, variants, settings, tasks, comparisons) to the backend. */
 export async function GET(request: Request, { params }: PathParams) {
   return forward(request, (await params).path);
 }
 
-/** Proxies a variant request to the backend. */
+/** Proxies a variant, comparison start or comparison stop to the backend. */
 export async function POST(request: Request, { params }: PathParams) {
+  return forward(request, (await params).path);
+}
+
+/** Proxies a settings save (the source folder) to the backend. */
+export async function PUT(request: Request, { params }: PathParams) {
   return forward(request, (await params).path);
 }
 

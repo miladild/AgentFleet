@@ -4,13 +4,17 @@ import { useState } from "react";
 import { ButtonLink } from "../ui/Button";
 import { cx } from "../ui/cx";
 import { ThemeSwitch } from "../theme/ThemeSwitch";
+import { ComparePanel } from "./ComparePanel";
 import { VariantsPanel } from "./VariantsPanel";
 
 /**
- * The sections of the model lab. Only Variants exists now; the later ones (Compare, Datasets, Training) are added here
- * with their own panel and no change to the page around them.
+ * The sections of the model lab. The later ones (Datasets, Training) are added here with their own panel and no change
+ * to the page around them.
  */
-const SECTIONS = [{ id: "variants", label: "Variants" }] as const;
+const SECTIONS = [
+  { id: "variants", label: "Variants" },
+  { id: "compare", label: "Compare" },
+] as const;
 type SectionId = (typeof SECTIONS)[number]["id"];
 
 /** The model lab page: a header with a way back to the chat, the section tabs, and the open section. */
@@ -47,6 +51,7 @@ export function ModelLabView() {
           </ul>
         </nav>
         {section === "variants" && <VariantsPanel />}
+        {section === "compare" && <ComparePanel />}
       </main>
     </div>
   );

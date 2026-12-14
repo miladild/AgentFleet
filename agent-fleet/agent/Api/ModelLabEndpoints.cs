@@ -31,7 +31,8 @@ internal static class ModelLabEndpoints
             }));
     }
 
-    private static async Task<IResult> Guard(Func<Task<IResult>> action)
+    /// <summary>Runs a model lab action and turns its failure into the status code and the message it answers with.</summary>
+    internal static async Task<IResult> Guard(Func<Task<IResult>> action)
     {
         try
         {
@@ -43,7 +44,8 @@ internal static class ModelLabEndpoints
         }
     }
 
-    private static IResult Guard(Func<IResult> action)
+    /// <summary>Runs a synchronous model lab action and turns its failure into the status code and the message it answers with.</summary>
+    internal static IResult Guard(Func<IResult> action)
     {
         try
         {

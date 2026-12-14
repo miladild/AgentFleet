@@ -2,10 +2,11 @@
  * The backend paths under /api/model-lab that the web UI may reach through its own proxy route. Anything else is refused
  * there, so the browser cannot use the proxy to reach the rest of the backend.
  */
-const VARIANT_ID = "[0-9a-f]{32}";
-const GET = /^(machines|models|base|variants)$/;
-const POST = /^variants$/;
-const DELETE = new RegExp(`^variants/${VARIANT_ID}$`);
+const ID = "[0-9a-f]{32}";
+const GET = new RegExp(`^(machines|models|base|variants|settings|tasks|comparisons|comparisons/${ID})$`);
+const POST = new RegExp(`^(variants|comparisons|comparisons/${ID}/stop)$`);
+const PUT = /^settings$/;
+const DELETE = new RegExp(`^variants/${ID}$`);
 
 /** Whether the proxy passes this request on: the path under /api/model-lab as its segments, and the HTTP method. */
 export function modelLabPathAllowed(segments: string[], method: string): boolean {
@@ -15,6 +16,8 @@ export function modelLabPathAllowed(segments: string[], method: string): boolean
       return GET.test(joined);
     case "POST":
       return POST.test(joined);
+    case "PUT":
+      return PUT.test(joined);
     case "DELETE":
       return DELETE.test(joined);
     default:

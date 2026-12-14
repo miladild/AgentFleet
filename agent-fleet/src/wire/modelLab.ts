@@ -45,3 +45,58 @@ export type ModelLabVariantRequest = {
   parameters?: Record<string, unknown>;
   system?: string;
 };
+
+/** The lab's source folder: the Fleet source checkout that holds scripts/ and bench/. Null until it is set. */
+export type ModelLabSourceSettings = { sourceDir: string | null };
+
+/** One task's results on one side: runs, runs that passed the hidden tests, plan status, attempts, minutes and why runs failed. */
+export type ModelLabTaskResult = {
+  task: string;
+  runs: number;
+  passedHidden: number;
+  planStatus: string;
+  attempts: number;
+  minutes: number;
+  failureClass: string;
+};
+
+/** One side of a comparison: its model, each task's results, the totals, and how many rows the import stored or skipped as repeats. */
+export type ModelLabSide = {
+  model: string;
+  tasks: ModelLabTaskResult[];
+  totals: { runs: number; passedHidden: number; minutes: number };
+  imported: number;
+  duplicates: number;
+};
+
+/** The states a comparison can be in. */
+export type ModelLabComparisonStatus = "running" | "done" | "failed" | "cancelled" | "interrupted";
+
+/** A baseline and a candidate run on the same tasks. Side and completedRuns are set while it runs. */
+export type ModelLabComparison = {
+  id: string;
+  node: string;
+  baseline: string;
+  candidate: string;
+  tasks: string[];
+  repeat: number;
+  status: ModelLabComparisonStatus;
+  startedUtc: string;
+  finishedUtc: string | null;
+  error: string | null;
+  side: "baseline" | "candidate" | null;
+  completedRuns: number;
+  runsPerSide: number;
+  baselineResult: ModelLabSide | null;
+  candidateResult: ModelLabSide | null;
+  outputTail: string[];
+};
+
+/** The body of a request to start a comparison. */
+export type ModelLabComparisonRequest = {
+  node: string;
+  baseline: string;
+  candidate: string;
+  tasks: string[];
+  repeat: number;
+};

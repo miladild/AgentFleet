@@ -154,3 +154,34 @@
 .ml-page .ui-btn:focus-visible,
 .ml-page .ui-input:focus-visible,
 .ml-page a:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+
+/* Compare section */
+.ml-compare { display: grid; gap: 16px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.ml-compare-body { display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.ml-compare-body > section { grid-template-columns: minmax(0, 1fr); }
+.ml-compare-result { display: grid; gap: 12px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 900px) {
+  .ml-compare-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); align-items: start; }
+}
+.ml-source-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ml-source-path { font-family: var(--ui-mono, ui-monospace, monospace); overflow-wrap: anywhere; color: var(--ui-text); }
+.ml-tasks { border: 0; padding: 0; margin: 0; min-width: 0; }
+.ml-task-grid { display: grid; gap: 6px 16px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 560px) { .ml-task-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ml-task { display: flex; align-items: center; gap: 8px; font-size: 13px; min-width: 0; }
+.ml-repeat { min-width: 0; }
+.ml-progress { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ml-progress progress { flex: 1 1 160px; min-width: 120px; }
+.ml-output { margin: 0; max-height: 180px; overflow: auto; white-space: pre-wrap; font-size: 12px; }
+.ml-compare-scroll { overflow-x: auto; max-width: 100%; border: 1px solid var(--ui-line); border-radius: 8px; }
+.ml-compare-scroll:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+.ml-compare-table { width: max-content; min-width: 100%; border-collapse: collapse; font-size: 13px; }
+.ml-compare-table th,
+.ml-compare-table td { padding: 6px 10px; border-bottom: 1px solid var(--ui-line); text-align: left; vertical-align: top; white-space: nowrap; }
+.ml-compare-table thead th { color: var(--ui-muted); font-weight: 600; }
+.ml-compare-table tfoot th,
+.ml-compare-table tfoot td { font-weight: 600; border-top: 1px solid var(--ui-line-strong); }
+.ml-recent summary { cursor: pointer; font-size: 13px; color: var(--ui-muted); margin-top: 8px; }
+.ml-recent ul { display: grid; gap: 4px; margin-top: 8px; }
+.ml-recent-pick { background: none; border: 0; padding: 4px 0; text-align: left; color: var(--ui-text); cursor: pointer; font-size: 13px; }
+.ml-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
