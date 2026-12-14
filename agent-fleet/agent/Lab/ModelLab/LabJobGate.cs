@@ -1,13 +1,22 @@
 namespace AgentFleet;
 
 /// <summary>
-/// The one-at-a-time rule for model lab jobs that run for a long time: a comparison now, a training run later. A job takes
-/// the gate for its whole run and gives it back when it ends, however it ends. A second start while the gate is held gets
-/// no lease, so the caller answers 409.
+/// The one place that knows which long job uses the machines now. Model lab jobs (a comparison, a training run) take the
+/// gate for their whole run and give it back when it ends, however it ends; only one of them runs at a time. The other long
+/// jobs keep their own state and are watched here: a context-fit measurement and an Ollama update. A lab job gets no lease
+/// while another lab job holds the gate or a watched job runs, so the caller answers 409. The watched jobs, and the plan
+/// approval, ask <see cref="Running"/> which of the jobs they must not overlap is running, and refuse in their own words.
 /// </summary>
 internal sealed class LabJobGate
 {
+    /// <summary>The kind a context-fit measurement is watched under.</summary>
+    public const string FitMeasurement = "fit-measurement";
+
+    /// <summary>The kind an Ollama update is watched under.</summary>
+    public const string OllamaUpdate = "ollama-update";
+
     private readonly object _gate = new();
+    private readonly List<(string Kind, Func<bool> IsRunning)> _watched = [];
     private LabJobLease? _holder;
 
     /// <summary>The kind of job that holds the gate, or null when no lab job runs.</summary>
@@ -22,9 +31,54 @@ internal sealed class LabJobGate
         }
     }
 
-    /// <summary>Takes the gate for a job of the given kind. Returns null when another lab job holds it.</summary>
+    /// <summary>Watches a long job that keeps its own state: while it runs no lab job starts, and the others can ask about it.</summary>
+    public void Watch(string kind, Func<bool> isRunning)
+    {
+        lock (_gate)
+        {
+            _watched.Add((kind, isRunning));
+        }
+    }
+
+    /// <summary>
+    /// The first of the given kinds of long job that runs now, named so it can start a sentence ("A training job"), or null
+    /// when none of them runs. With no kinds given, any long job counts.
+    /// </summary>
+    public string? Running(params string[] kinds)
+    {
+        (string Kind, Func<bool> IsRunning)[] watched;
+        string? held;
+        lock (_gate)
+        {
+            held = _holder?.Kind;
+            watched = [.. _watched];
+        }
+
+        if (held is not null && Counts(held, kinds)) return Describe(held);
+
+        // Asked outside the lock: each watched job reads its own state under its own lock.
+        foreach ((string kind, Func<bool> isRunning) in watched)
+        {
+            if (Counts(kind, kinds) && isRunning()) return Describe(kind);
+        }
+
+        return null;
+    }
+
+    /// <summary>Why a lab job cannot start now, for its 409 answer.</summary>
+    public string Refusal() => $"{Running() ?? "Another model lab job"} is running. Wait for it to finish or stop it.";
+
+    /// <summary>Takes the gate for a job of the given kind. Returns null when another lab job holds it or a watched job runs.</summary>
     public LabJobLease? TryAcquire(string kind)
     {
+        (string Kind, Func<bool> IsRunning)[] watched;
+        lock (_gate)
+        {
+            watched = [.. _watched];
+        }
+
+        if (watched.Any(job => job.IsRunning())) return null;
+
         lock (_gate)
         {
             if (_holder is not null) return null;
@@ -41,6 +95,17 @@ internal sealed class LabJobGate
             if (ReferenceEquals(_holder, lease)) _holder = null;
         }
     }
+
+    private static bool Counts(string kind, string[] kinds) => kinds.Length == 0 || kinds.Contains(kind, StringComparer.Ordinal);
+
+    private static string Describe(string kind) => kind switch
+    {
+        ModelLabComparisonService.JobKind => "A model comparison",
+        ModelLabTrainingService.JobKind => "A model lab training job",
+        FitMeasurement => "A context-fit measurement",
+        OllamaUpdate => "An Ollama update",
+        _ => "Another long job",
+    };
 }
 
 /// <summary>The right to run one lab job. Disposing it gives the gate back; disposing it twice does nothing more.</summary>

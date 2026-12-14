@@ -45,7 +45,7 @@ There is no authentication. See [security.md](security.md).
 | Path | What |
 |---|---|
 | `GET /api/plans`, `/api/plans/{id}`, `/api/plans/{id}/markdown`, `/api/plans/{id}/report` | Plans, a readable copy, and the run report. |
-| `POST /api/plans/{id}/approve`, `/reject`, `/stop` | Act on a plan. Approve takes the options in the table below. |
+| `POST /api/plans/{id}/approve`, `/reject`, `/stop` | Act on a plan. Approve takes the options in the table below. Approve, and a retry or skip that resumes a blocked plan, answer `409` while a model lab training job or an Ollama update runs. |
 | `POST /api/plans/{id}/retry?step=`, `/skip?step=&resume=` | Try one parked or stopped step again with a fresh repair ladder, or count it as done without its check. The rest of the plan is left alone. With `resume=true`, a blocked plan is approved again right after the skip. |
 | `POST /api/plans/{id}/machine` `{stepId, machine}` | Pin a ready, failed or parked step to another worker for its next attempt. The worker must have its own workspace and match the step's tier. An empty `machine` clears the pin. `404` for an unknown plan or step, `409` when the step cannot be moved now. |
 | `POST /api/plans` | Save a plan written elsewhere (the VS Code extension's tool uses it). See the notes below the table. |
@@ -140,7 +140,7 @@ The rules behind these paths are in [model-variants.md](model-variants.md). A fa
 | `POST /api/setup/pull` `{url, model}`, `GET /api/setup/pulls`, `POST /api/setup/pulls/{id}/cancel` | Download a model onto a machine in the background, and follow or cancel it. |
 | `GET /api/setup/ollama-versions` | Each distinct Ollama address: its machines, whether it answers, its version, whether it may be updated now and if not why, and the manual steps. Contacts only the fleet's own machines. |
 | `POST /api/setup/ollama-versions/check` | The one call that contacts GitHub. It looks up the newest stable Ollama release and keeps it in memory. |
-| `POST /api/setup/ollama-update` `{url}` or `{all: true}`, `GET /api/setup/ollama-updates` | Update one machine, or every machine that may be updated, one at a time in the background. Then follow the jobs. Answers `202`, or `409` when nothing was checked, a plan is running or approved, an update is already running, or the machine may not be updated. |
+| `POST /api/setup/ollama-update` `{url}` or `{all: true}`, `GET /api/setup/ollama-updates` | Update one machine, or every machine that may be updated, one at a time in the background. Then follow the jobs. Answers `202`, or `409` when nothing was checked, a plan is running or approved, a model lab job or fit measurement is running, an update is already running, or the machine may not be updated. |
 | `POST /api/setup/start-ollama` | Start the Ollama app on this computer (not when the backend runs as a Windows service). |
 | `GET`, `PUT /api/setup/sandbox` | The sandbox settings. A PUT applies them at once. |
 | `POST /api/setup/sandbox/key`, `/test`, `/install-key`, `/prepare` | Make the fleet's SSH key. Test a sandbox setting. Add the key to a machine with its password (used once, never stored). Download the container images. |

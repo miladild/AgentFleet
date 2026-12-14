@@ -38,6 +38,13 @@ internal sealed partial class FleetPlanStore : IWorkerRunStore, IFrozenTestRunSt
     /// </summary>
     public Func<TimeSpan> RunDuration { get; set; } = () => DefaultRunDuration;
 
+    /// <summary>
+    /// Why no plan may start now, or null when nothing stops one. Read at each approval, under the store's lock, so a long job
+    /// that starts at the same moment either sees the approved plan or makes the approval refuse. The host points it at the
+    /// long jobs that share the machines with plans; without that nothing refuses.
+    /// </summary>
+    public Func<string?> StartRefusal { get; set; } = () => null;
+
     private static readonly JsonSerializerOptions SerializerOptions = new()
     {
         WriteIndented = true,
@@ -208,6 +215,9 @@ internal sealed partial class FleetPlanStore : IWorkerRunStore, IFrozenTestRunSt
         }
     }
 
+    /// <summary>True when a plan is running or approved: the long jobs that share the machines with plans wait for it.</summary>
+    public bool AnyActive() => List().Any(plan => plan.Status is PlanStatus.Running or PlanStatus.Approved);
+
     /// <summary>
     /// The most recently updated plan that is waiting, approved, running or blocked, or null when there is none.
     /// </summary>
@@ -280,3 +290,6 @@ internal sealed partial class FleetPlanStore : IWorkerRunStore, IFrozenTestRunSt
 
 /// <summary>Raised when a plan cannot be exported to its project folder, with the reason.</summary>
 internal sealed class PlanExportException(string message) : Exception(message);
+
+/// <summary>Raised when a plan cannot start now because another long job uses the machines, with the reason; nothing was changed.</summary>
+internal sealed class PlanStartRefusedException(string message) : Exception(message);

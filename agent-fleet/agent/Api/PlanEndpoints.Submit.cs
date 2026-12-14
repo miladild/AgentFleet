@@ -38,6 +38,12 @@ internal static partial class PlanEndpoints
             return Results.Json(new { problems, machines });
         }
 
+        // A plan that is to start at once is not saved while it could not start (a long job uses the machines).
+        if (request.Approve && services.PlanStore.StartRefusal() is { } refusal)
+        {
+            return Results.Conflict(new { error = refusal });
+        }
+
         PlanSubmission submission = PlanSubmission.From(request, title);
         services.ContextStore.EnsureContext(submission.ContextId, title);
         string result = await ProposeInJournalAsync(services, request, submission, cancellationToken);
@@ -53,7 +59,15 @@ internal static partial class PlanEndpoints
 
         if (request.Approve)
         {
-            plan = services.PlanStore.Approve(planId, exportToProject: false) ?? plan;
+            try
+            {
+                plan = services.PlanStore.Approve(planId, exportToProject: false) ?? plan;
+            }
+            catch (PlanStartRefusedException exception)
+            {
+                // Saved, but not started: it waits for approval like any other plan.
+                return Results.Conflict(new { error = exception.Message, id = plan.Id, contextId = submission.ContextId });
+            }
         }
 
         return Results.Json(new { id = plan.Id, contextId = submission.ContextId, status = plan.Status, title = plan.Title, markdown, machines });

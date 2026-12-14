@@ -31,6 +31,12 @@ internal static class FleetPlanModeInjection
                     instructions += "\n\n" + PlanGate.PlanFileNote(named.Path, named.Steps);
                 }
 
+                if (gate.ApprovalRefused is { } refused)
+                {
+                    instructions += "\n\nThe user's approval was not applied, so the plan has not started: " + refused +
+                        " Tell the user this, and that they can approve the plan again once it has finished.";
+                }
+
                 if (filtered?.Instructions is null)
                 {
                     return (Prepend(instructions, messages), filtered);

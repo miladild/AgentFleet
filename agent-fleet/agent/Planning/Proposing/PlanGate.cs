@@ -16,8 +16,11 @@ internal enum PlanPhase
     Executing
 }
 
-/// <summary>The phase a conversation is in, and the plan it refers to when it refers to one.</summary>
-internal sealed record PlanGateResult(PlanPhase Phase, PlanRecord? Plan);
+/// <summary>
+/// The phase a conversation is in, and the plan it refers to when it refers to one. When the user typed the approval word but
+/// the plan could not start, the reason is carried so the model can tell the user.
+/// </summary>
+internal sealed record PlanGateResult(PlanPhase Phase, PlanRecord? Plan, string? ApprovalRefused = null);
 
 /// <summary>
 /// Plan-first, enforced in code. In the planning phase the write and execute tools are not
@@ -66,15 +69,24 @@ internal static partial class PlanGate
         // Typing the approval word in chat works everywhere, including VS Code where there is
         // no button. It is recognised here, in code - the model never gets to decide whether
         // it was approved.
+        string? refused = null;
         if (plan.Status is PlanStatus.AwaitingApproval or PlanStatus.Blocked &&
             IsApproval(LastUserText(messages)))
         {
-            plan = store.Approve(plan.Id) ?? plan;
+            try
+            {
+                plan = store.Approve(plan.Id) ?? plan;
+            }
+            catch (PlanStartRefusedException exception)
+            {
+                // A long job uses the machines; the plan keeps waiting for approval.
+                refused = exception.Message;
+            }
         }
 
         return plan.Status is PlanStatus.Approved or PlanStatus.Running
             ? new PlanGateResult(PlanPhase.Executing, plan)
-            : new PlanGateResult(PlanPhase.Planning, plan);
+            : new PlanGateResult(PlanPhase.Planning, plan, refused);
     }
 
     /// <summary>

@@ -130,6 +130,58 @@ public sealed class FitProbeServiceTests : IDisposable
         Assert.Contains("plan", result.Reason, StringComparison.OrdinalIgnoreCase);
     }
 
+    private FitProbeService Service(FakeApi api, LabJobGate longJobs) => new(
+        new FitProbeDependencies(_options, _plans, _configStore, TestHttpClientFactory.Shared(api), longJobs),
+        _configuration,
+        NullLogger<FitProbeService>.Instance,
+        _measuringMachines);
+
+    [Theory]
+    [InlineData("comparison", "A model comparison is running.")]
+    [InlineData("training", "A model lab training job is running.")]
+    public void A_model_lab_job_refuses_a_measurement_and_the_reason_names_it(string kind, string reason)
+    {
+        var longJobs = new LabJobGate();
+        using LabJobLease? lease = longJobs.TryAcquire(kind);
+        FakeApi api = new();
+
+        FitProbeStartResult result = Service(api, longJobs).Start("worker-a");
+
+        Assert.Null(result.Job);
+        Assert.StartsWith(reason, result.Reason, StringComparison.Ordinal);
+        Assert.Empty(api.Requests);
+    }
+
+    [Fact]
+    public void An_Ollama_update_refuses_a_measurement()
+    {
+        var longJobs = new LabJobGate();
+        longJobs.Watch(LabJobGate.OllamaUpdate, () => true);
+
+        FitProbeStartResult result = Service(new FakeApi(), longJobs).Start("worker-a");
+
+        Assert.Null(result.Job);
+        Assert.StartsWith("An Ollama update is running.", result.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_running_measurement_keeps_model_lab_jobs_out_until_it_ends()
+    {
+        var longJobs = new LabJobGate();
+        FakeApi api = new() { HoldChat = true };
+        FitProbeService service = Service(api, longJobs);
+        FitProbeStartResult started = service.Start("worker-a");
+        await api.ChatStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Null(longJobs.TryAcquire(ModelLabTrainingService.JobKind));
+        Assert.StartsWith("A context-fit measurement is running.", longJobs.Refusal(), StringComparison.Ordinal);
+
+        Assert.True(service.Cancel(started.Job!.Id));
+        await WaitFor(service, started.Job.Id);
+        using LabJobLease? lease = longJobs.TryAcquire(ModelLabTrainingService.JobKind);
+        Assert.NotNull(lease);
+    }
+
     [Fact]
     public async Task A_second_node_at_the_same_address_is_refused()
     {

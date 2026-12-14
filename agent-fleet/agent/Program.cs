@@ -230,7 +230,15 @@ app.MapFleetChatEndpoints(new ChatEndpointServices(chatApprovals, contextStore, 
 // so a first-time user does not need a terminal. RequestGuard keeps other websites out, as for the rest.
 ModelPullService modelPulls = app.Services.GetRequiredService<ModelPullService>();
 modelPulls.Finished += _ => healthMonitor.Forget();
-// Updating Ollama on a machine: only on the owner's click, never while a plan is running or approved.
+// The long jobs that share the machines see each other through one gate (see LabJobGate): model lab jobs hold it, fit
+// measurements and Ollama updates are watched by it. A plan does not start while training holds the hub's GPU or Ollama is
+// being updated; comparisons and fit measurements give way to a plan by themselves.
+var labJobs = app.Services.GetRequiredService<LabJobGate>();
+planStore.StartRefusal = () => labJobs.Running(ModelLabTrainingService.JobKind, LabJobGate.OllamaUpdate) is { } busy
+    ? $"{busy} is running and uses a machine plans need. Wait until it has finished before starting a plan."
+    : null;
+
+// Updating Ollama on a machine: only on the owner's click, never while a plan, a model lab job or a fit measurement runs.
 var ollamaUpdates = new OllamaUpdateService(
     httpClientFactory,
     () => fleetConfigStore.Current,
@@ -238,8 +246,10 @@ var ollamaUpdates = new OllamaUpdateService(
         new HttpOllamaVersionProbe(httpClientFactory),
         new WindowsOllamaHost(),
         new SshRemoteShellFactory(),
-        () => planStore.List().Any(plan => plan.Status is PlanStatus.Running or PlanStatus.Approved)),
+        planStore.AnyActive,
+        () => labJobs.Running(ModelLabComparisonService.JobKind, ModelLabTrainingService.JobKind, LabJobGate.FitMeasurement)),
     loggerFactory.CreateLogger("AgentFleet.OllamaUpdate"));
+labJobs.Watch(LabJobGate.OllamaUpdate, () => ollamaUpdates.IsUpdating);
 ollamaUpdates.Finished += _ => healthMonitor.Forget();
 var modelRegressionNotifier = webhookNotifier is null
     ? null
@@ -255,8 +265,7 @@ BenchResultStore benchResults = new(fitProbeService.LabDirectory);
 // The model lab's settings variants: their records sit in the same lab folder.
 ModelLabService modelLab = new(fleetOptions, app.Services.GetRequiredService<ModelLabStore>(), httpClientFactory);
 
-// The comparisons share one lab job gate (a training job will too) and never run while a plan runs or is approved.
-var labJobs = new LabJobGate();
+// The comparisons share the lab job gate with training and never run while a plan runs or is approved.
 var modelLabSource = new ModelLabSource(Path.Combine(fitProbeService.LabDirectory, "model-lab-settings.json"));
 // Training datasets: built from uploaded JSONL and from the saved chats picked (nothing from a chat is used unless it is picked).
 var modelLabDatasets = new ModelLabDatasetService(
@@ -267,7 +276,7 @@ var modelLabComparisons = new ModelLabComparisonService(
     modelLab, modelLabSource, labJobs, new SystemLabProcessLauncher(), benchResults,
     new ModelLabComparisonStore(Path.Combine(fitProbeService.LabDirectory, "model-lab-comparisons.json")),
     Path.Combine(fitProbeService.LabDirectory, "model-lab-runs"),
-    () => planStore.List().Any(plan => plan.Status is PlanStatus.Running or PlanStatus.Approved),
+    planStore.AnyActive,
     configPath: fleetConfigStore.ConfigPath,
     liveUrl: () => ModelLabComparisonService.LoopbackUrl(
         app.Services.GetRequiredService<Microsoft.AspNetCore.Hosting.Server.IServer>()
@@ -280,7 +289,7 @@ var modelLabTraining = new ModelLabTrainingService(
     app.Services.GetRequiredService<IModelLabRegistrar>(), modelLabDatasets,
     new ModelLabOllama(httpClientFactory), new Uri(builder.Configuration["FLEET_MODELLAB_OLLAMA"] ?? "http://127.0.0.1:11434/"),
     new ModelLabTrainingStore(Path.Combine(fitProbeService.LabDirectory, "model-lab-training.json")),
-    () => planStore.List().Any(plan => plan.Status is PlanStatus.Running or PlanStatus.Approved),
+    planStore.AnyActive,
     builder.Configuration["FLEET_MODELLAB_WSL_DISTRO"] ?? ModelLabTrainingPaths.DefaultDistro);
 
 app.MapFleetLabAndSetupEndpoints(

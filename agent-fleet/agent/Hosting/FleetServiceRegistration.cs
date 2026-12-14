@@ -68,11 +68,14 @@ internal static class FleetServiceRegistration
             services.GetRequiredService<FleetPlanStore>().UnfinishedContextIds,
             services.GetRequiredService<ILogger<ContextRetentionService>>()));
         builder.Services.AddSingleton<ModelPullService>();
+        // The one record of which long job uses the machines (model lab jobs, fit measurements, Ollama updates; see LabJobGate).
+        builder.Services.AddSingleton<LabJobGate>();
         builder.Services.AddSingleton(services => new FitProbeDependencies(
             services.GetRequiredService<FleetOptions>(),
             services.GetRequiredService<FleetPlanStore>(),
             services.GetRequiredService<FleetConfigStore>(),
-            services.GetRequiredService<IHttpClientFactory>()));
+            services.GetRequiredService<IHttpClientFactory>(),
+            services.GetRequiredService<LabJobGate>()));
         builder.Services.AddSingleton<FitProbeService>();
         // The model lab's variant records sit in the lab folder. One store instance is shared, so its lock covers every writer.
         builder.Services.AddSingleton(services => new ModelLabStore(

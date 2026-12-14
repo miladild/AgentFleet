@@ -20,6 +20,7 @@ internal sealed class OllamaUpdateFixture : IDisposable
     public readonly FakeHost Host = new();
     public readonly FakeRemote Remote = new();
     public bool PlanRunning;
+    public string? OtherLongJob;
     public string ReleaseJson;
     public HttpStatusCode ReleaseStatus = HttpStatusCode.OK;
     public Func<HttpRequestMessage, HttpResponseMessage>? Download;
@@ -116,7 +117,7 @@ internal sealed class OllamaUpdateFixture : IDisposable
         return new OllamaUpdateService(
             TestHttpClientFactory.Shared(handler, infiniteTimeout: false),
             () => _config,
-            new OllamaUpdateSeams(Host.AsProbe(), Host, Remote, () => PlanRunning),
+            new OllamaUpdateSeams(Host.AsProbe(), Host, Remote, () => PlanRunning, () => OtherLongJob),
             NullLogger.Instance,
             new OllamaUpdateTuning(Timings, IsThisMachine: root => root.IsLoopback));
     }

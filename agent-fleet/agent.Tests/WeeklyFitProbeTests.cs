@@ -129,4 +129,23 @@ public sealed partial class WeeklyFitProbeTests : IDisposable
         FitProbeJobSnapshot started = await RunWeeklyAsync(weekly, fit);
         Assert.Equal("worker-a", started.Node);
     }
+
+    [Fact]
+    public async Task Nothing_is_measured_while_a_model_lab_job_runs_and_the_next_wake_up_after_it_measures()
+    {
+        Configure();
+        UseNodes(HubNode, WorkerA);
+        var longJobs = new LabJobGate();
+        LabJobLease comparison = longJobs.TryAcquire(ModelLabComparisonService.JobKind)!;
+        FitProbeService fit = Fit(longJobs);
+        WeeklyFitProbeService weekly = Weekly(fit, Clock(SundayAt(2, 30)));
+
+        await weekly.TickAsync(CancellationToken.None);
+        Assert.Empty(fit.List());
+        Assert.Empty(_api.Requests);
+
+        comparison.Dispose();
+        FitProbeJobSnapshot started = await RunWeeklyAsync(weekly, fit);
+        Assert.Equal("worker-a", started.Node);
+    }
 }

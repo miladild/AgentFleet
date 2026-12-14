@@ -69,7 +69,7 @@ public sealed partial class WeeklyFitProbeTests : IDisposable
     private void Configure(bool enabled = true, string day = "sunday", int startHour = 2, int hours = 4) =>
         _configStore.Save(_configStore.Current with { WeeklyProbe = new FleetWeeklyProbeConfig(enabled, day, startHour, hours) });
 
-    private FitProbeService Fit() => new(new FitProbeDependencies(_options, _plans, _configStore, TestHttpClientFactory.Shared(_api)), _configuration,
+    private FitProbeService Fit(LabJobGate? longJobs = null) => new(new FitProbeDependencies(_options, _plans, _configStore, TestHttpClientFactory.Shared(_api), longJobs), _configuration,
         NullLogger<FitProbeService>.Instance, _measuringMachines);
 
     private WeeklyFitProbeService Weekly(FitProbeService fit, TimeProvider clock, IWeeklyFitNoticeSender? sender = null) =>

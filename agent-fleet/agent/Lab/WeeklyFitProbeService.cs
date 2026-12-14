@@ -5,7 +5,8 @@ namespace AgentFleet;
 /// <summary>
 /// Measures the worker machines' context fit once a week, inside the window the config sets, and says so when a machine's
 /// fit got worse since its previous measurement. Each measurement goes through FitProbeService, one at a time. The hub is
-/// never measured here, and no new measurement starts once the window has closed.
+/// never measured here, no new measurement starts once the window has closed, and none starts while a plan, a model lab
+/// job or an Ollama update runs (the next wake-up tries again).
 /// </summary>
 internal sealed partial class WeeklyFitProbeService : BackgroundService
 {
@@ -108,10 +109,12 @@ internal sealed partial class WeeklyFitProbeService : BackgroundService
         }
     }
 
-    // FitProbeService refuses a measurement during a plan as well. Checking here first means no machine is contacted meanwhile.
+    // FitProbeService refuses a measurement during a plan, a model lab job or an Ollama update as well. Checking here first
+    // means no machine is contacted meanwhile.
     private bool IsPlanOrMeasurementBusy() =>
-        _plans.List().Any(plan => plan.Status is PlanStatus.Running or PlanStatus.Approved) ||
-        _fitProbes.List().Any(job => job.State == JobState.Running.ToWire());
+        _plans.AnyActive() ||
+        _fitProbes.List().Any(job => job.State == JobState.Running.ToWire()) ||
+        _fitProbes.OtherLongJob() is not null;
 
     // Returns false when the machine's measurement waits, so the next machine is tried.
     private bool TryStartMeasurement(FleetNodeDefinition node)

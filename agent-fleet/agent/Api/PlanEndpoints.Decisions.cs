@@ -46,8 +46,29 @@ internal static partial class PlanEndpoints
             {
                 return Results.BadRequest(new { error = exception.Message });
             }
+            catch (PlanStartRefusedException exception)
+            {
+                return Results.Conflict(new { error = exception.Message });
+            }
         });
     }
+
+    // Approves a blocked plan again so it goes on, or answers 409 when no plan may start now (a long job uses the machines).
+    private static (PlanRecord? Plan, IResult? Refused) Resume(FleetPlanStore planStore, string id)
+    {
+        try
+        {
+            return (planStore.Approve(id, retryStopped: false), null);
+        }
+        catch (PlanStartRefusedException exception)
+        {
+            return (null, Results.Conflict(new { error = exception.Message }));
+        }
+    }
+
+    // The 409 for a request that would start a plan while a long job uses the machines, checked before anything is changed.
+    private static IResult? StartConflict(FleetPlanStore planStore) =>
+        planStore.StartRefusal() is { } refusal ? Results.Conflict(new { error = refusal }) : null;
 
     // Skips one step of a plan, and optionally resumes a blocked plan with it.
     private static void MapSkipRoute(WebApplication app, FleetPlanStore planStore, PlanRunner planRunner)
@@ -70,10 +91,17 @@ internal static partial class PlanEndpoints
                 return Results.BadRequest(new { error = $"This plan is {plan.Status.Replace('-', ' ')}; only a stopped or blocked plan, or a parked step of a running one, can be skipped." });
             }
 
+            if (resume && plan.Status == PlanStatus.Blocked && StartConflict(planStore) is { } conflict)
+            {
+                return conflict;
+            }
+
             PlanRecord? skipped = planRunner.SkipStep(id, step);
             if (resume && skipped?.Status == PlanStatus.Blocked)
             {
-                skipped = planStore.Approve(id, retryStopped: false) ?? skipped;
+                (PlanRecord? resumed, IResult? refused) = Resume(planStore, id);
+                if (refused is not null) return refused;
+                skipped = resumed ?? skipped;
             }
 
             return skipped is null ? Results.NotFound() : Results.Json(skipped);
@@ -94,6 +122,11 @@ internal static partial class PlanEndpoints
                 return Results.NotFound();
             }
 
+            if (plan.Status == PlanStatus.Blocked && StartConflict(planStore) is { } conflict)
+            {
+                return conflict;
+            }
+
             PlanRecord? retried = planStore.RetryStep(id, step);
             if (retried is null)
             {
@@ -107,7 +140,9 @@ internal static partial class PlanEndpoints
 
             if (retried.Status == PlanStatus.Blocked)
             {
-                retried = planStore.Approve(id, retryStopped: false) ?? retried;
+                (PlanRecord? resumed, IResult? refused) = Resume(planStore, id);
+                if (refused is not null) return refused;
+                retried = resumed ?? retried;
             }
 
             return Results.Json(retried);

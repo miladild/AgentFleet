@@ -19,6 +19,7 @@ internal sealed partial class FleetPlanStore
     /// </param>
     /// <param name="autoRetries">The budget of automatic retries for the plan's steps, clamped to the allowed range; null keeps the plan's own setting.</param>
     /// <param name="review">The second opinion on the plan's steps; null keeps the plan's own setting, or the default (off).</param>
+    /// <exception cref="PlanStartRefusedException">The plan would start, but <see cref="StartRefusal"/> says no plan may start now.</exception>
     public PlanRecord? Approve(string id, bool exportToProject = false, string? recoveryScope = null, string? healChecks = null, bool retryStopped = true,
         int? autoRetries = null, string? review = null)
     {
@@ -32,6 +33,12 @@ internal sealed partial class FleetPlanStore
             if (!changed)
             {
                 return approval.Plan;
+            }
+
+            // Thrown inside the change, so nothing is saved and no listener hears of an approval.
+            if (StartRefusal() is { } refusal)
+            {
+                throw new PlanStartRefusedException(refusal);
             }
 
             PlanRecord result = approval.Plan;

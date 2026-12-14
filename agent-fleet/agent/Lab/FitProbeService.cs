@@ -23,6 +23,7 @@ internal sealed partial class FitProbeService
     private readonly JobRegistry<Job> _jobs = new();
     private readonly HashSet<string> _activeAddresses = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _historyGate = new();
+    private readonly LabJobGate? _longJobs;
 
     /// <summary>Sets up the lab folder and marks measurements that a restart interrupted as incomplete.</summary>
     public FitProbeService(
@@ -47,7 +48,27 @@ internal sealed partial class FitProbeService
         _labDirectory = labDirectory;
         _historyPath = Path.Combine(labDirectory, "fit-history.jsonl");
         LoadInterruptedJobs();
+        _longJobs = dependencies.LongJobs;
+        _longJobs?.Watch(LabJobGate.FitMeasurement, () => IsMeasuring);
     }
+
+    /// <summary>True while a measurement runs on any machine.</summary>
+    internal bool IsMeasuring
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _activeAddresses.Count > 0;
+            }
+        }
+    }
+
+    /// <summary>
+    /// A model lab job or an Ollama update that runs now, named so it can start a sentence, or null. A measurement next to
+    /// either would load models on a machine that is already busy and measure the wrong thing.
+    /// </summary>
+    internal string? OtherLongJob() => _longJobs?.Running(ModelLabComparisonService.JobKind, ModelLabTrainingService.JobKind, LabJobGate.OllamaUpdate);
 
     /// <summary>Raised when a measurement job reaches its final state.</summary>
     public event Action<FitProbeJobSnapshot>? Finished;
@@ -106,9 +127,14 @@ internal sealed partial class FitProbeService
             return RefusedForConfirmation("Measuring this computer needs confirmation.");
         }
 
-        if (_plans.List().Any(plan => plan.Status is PlanStatus.Running or PlanStatus.Approved))
+        if (_plans.AnyActive())
         {
             return Refused("A plan is running or approved. Wait until it has finished before measuring.");
+        }
+
+        if (OtherLongJob() is { } other)
+        {
+            return Refused($"{other} is running. Wait until it has finished before measuring.");
         }
 
         return null;

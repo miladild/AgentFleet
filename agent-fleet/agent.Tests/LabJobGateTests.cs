@@ -28,4 +28,33 @@ public sealed class LabJobGateTests
         second.Dispose();
         Assert.Null(gate.HeldBy);
     }
+
+    [Fact]
+    public void A_watched_job_that_runs_keeps_lab_jobs_out_and_the_refusal_names_it()
+    {
+        var gate = new LabJobGate();
+        bool updating = true;
+        gate.Watch(LabJobGate.OllamaUpdate, () => updating);
+
+        Assert.Null(gate.TryAcquire(ModelLabTrainingService.JobKind));
+        Assert.Equal("An Ollama update is running. Wait for it to finish or stop it.", gate.Refusal());
+
+        updating = false;
+        using LabJobLease? lease = gate.TryAcquire(ModelLabTrainingService.JobKind);
+        Assert.NotNull(lease);
+    }
+
+    [Fact]
+    public void Running_answers_only_for_the_kinds_asked_about()
+    {
+        var gate = new LabJobGate();
+        bool measuring = false;
+        gate.Watch(LabJobGate.FitMeasurement, () => measuring);
+        using LabJobLease? lease = gate.TryAcquire(ModelLabComparisonService.JobKind);
+        measuring = true;
+
+        Assert.Equal("A model comparison", gate.Running(ModelLabComparisonService.JobKind, ModelLabTrainingService.JobKind));
+        Assert.Equal("A context-fit measurement", gate.Running(LabJobGate.FitMeasurement));
+        Assert.Null(gate.Running(ModelLabTrainingService.JobKind, LabJobGate.OllamaUpdate));
+    }
 }

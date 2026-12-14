@@ -164,7 +164,7 @@ internal sealed partial class ModelLabComparisonService
         }
 
         LabJobLease lease = _gate.TryAcquire(JobKind)
-            ?? throw new ModelLabException(ModelLabFailure.Conflict, "Another model lab job is running. Wait for it to finish or stop it.");
+            ?? throw new ModelLabException(ModelLabFailure.Conflict, _gate.Refusal());
         try
         {
             if (_planBusy())

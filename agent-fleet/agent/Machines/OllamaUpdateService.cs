@@ -2,12 +2,16 @@ using System.Net.Http.Headers;
 
 namespace AgentFleet;
 
-/// <summary>The outside calls the update service makes: the version probe, the host's own actions, the remote shell and the plan check.</summary>
+/// <summary>
+/// The outside calls the update service makes: the version probe, the host's own actions, the remote shell, the plan check,
+/// and the other long jobs that load models (a model lab job or a fit measurement), named so they can start a sentence.
+/// </summary>
 internal sealed record OllamaUpdateSeams(
     IOllamaVersionProbe Probe,
     IOllamaHostActions Host,
     IRemoteShellFactory Remote,
-    Func<bool> PlanRunning);
+    Func<bool> PlanRunning,
+    Func<string?>? OtherLongJob = null);
 
 /// <summary>How the update service paces itself and tells its own machine apart. Production uses the defaults.</summary>
 internal sealed record OllamaUpdateTuning(
@@ -40,6 +44,7 @@ internal sealed partial class OllamaUpdateService
     private readonly IOllamaHostActions _host;
     private readonly IRemoteShellFactory _remote;
     private readonly Func<bool> _planRunning;
+    private readonly Func<string?> _otherLongJob;
     private readonly Func<Uri, bool> _isThisMachine;
     private readonly ILogger _logger;
     private readonly OllamaUpdateTimings _timings;
@@ -65,6 +70,7 @@ internal sealed partial class OllamaUpdateService
         _host = seams.Host;
         _remote = seams.Remote;
         _planRunning = seams.PlanRunning;
+        _otherLongJob = seams.OtherLongJob ?? (() => null);
         _logger = logger;
         _timings = tuning?.Timings ?? OllamaUpdateTimings.Default;
         _isThisMachine = tuning?.IsThisMachine ?? OllamaAddress.IsThisMachine;
@@ -168,7 +174,8 @@ internal sealed partial class OllamaUpdateService
 
     /// <summary>
     /// Starts updating the machine at <paramref name="url"/>, or every machine that may be updated when it is null.
-    /// Refuses when nothing was checked, a plan is running, another update is running, or the machine may not be updated.
+    /// Refuses when nothing was checked, a plan is running, a model lab job or a fit measurement is running, another update is
+    /// running, or the machine may not be updated.
     /// </summary>
     public async Task<IReadOnlyList<OllamaUpdateStatus>> StartAsync(string? url, CancellationToken cancellationToken)
     {
@@ -176,6 +183,11 @@ internal sealed partial class OllamaUpdateService
         if (SafePlanRunning())
         {
             throw new OllamaUpdateException(PlanRunningMessage);
+        }
+
+        if (_otherLongJob() is { } other)
+        {
+            throw new OllamaUpdateException($"{other} is running. Wait until it has finished before updating Ollama: an update restarts it and interrupts model use.");
         }
 
         if (IsUpdating)

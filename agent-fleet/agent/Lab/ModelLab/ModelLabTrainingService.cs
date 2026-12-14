@@ -127,7 +127,8 @@ internal sealed partial class ModelLabTrainingService
 
     /// <summary>
     /// Checks the request, takes the lab job gate and starts the job in the background. A bad request is refused with 400; a
-    /// job that cannot start now (another lab job, a plan, a missing environment, a name in use) with 409.
+    /// job that cannot start now (another lab job, a fit measurement or an Ollama update, a plan, a missing environment, a name
+    /// in use) with 409.
     /// </summary>
     public async Task<ModelLabTrainingJobView> StartAsync(ModelLabTrainingRequest request, CancellationToken ct)
     {
@@ -155,7 +156,7 @@ internal sealed partial class ModelLabTrainingService
         await RequireFreeSpaceAsync(ct);
 
         LabJobLease lease = _gate.TryAcquire(JobKind)
-            ?? throw new ModelLabException(ModelLabFailure.Conflict, "Another model lab job is running. Wait for it to finish or stop it.");
+            ?? throw new ModelLabException(ModelLabFailure.Conflict, _gate.Refusal());
         try
         {
             if (_planBusy())

@@ -24,6 +24,22 @@ public sealed partial class OllamaUpdateServiceTests
     }
 
     [Fact]
+    public async Task A_model_lab_job_or_fit_measurement_that_runs_gives_a_409_that_names_it_and_nothing_is_touched()
+    {
+        var fixture = LinuxMachine();
+        await fixture.Service.CheckLatestAsync(CancellationToken.None);
+        fixture.OtherLongJob = "A model comparison";
+
+        OllamaUpdateException refused = await RefusedAsync(() => fixture.Service.StartAsync(Worker, CancellationToken.None));
+
+        Assert.Equal(StatusCodes.Status409Conflict, refused.Status);
+        Assert.StartsWith("A model comparison is running.", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(0, fixture.Remote.Opened);
+        Assert.Empty(fixture.Service.List());
+        Assert.False(fixture.Service.IsUpdating);
+    }
+
+    [Fact]
     public async Task An_address_that_is_not_a_fleet_machine_or_not_an_address_is_a_400()
     {
         var fixture = LinuxMachine();
