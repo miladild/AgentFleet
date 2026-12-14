@@ -53,6 +53,19 @@ public sealed partial class FleetConfigStoreTests : IDisposable
     }
 
     [Fact]
+    public void A_file_without_a_tools_section_loads_with_every_tool_on()
+    {
+        File.WriteAllText(
+            ConfigPath,
+            """{"triageModel":"t","mode":"conservative","planModeEnabled":false,"nodes":[{"name":"hub","url":"http://127.0.0.1:11434/v1","model":"m","purpose":"local"}]}""");
+
+        FleetConfig config = Open().Current;
+
+        Assert.Empty(config.Tools);
+        Assert.True(config.IsToolEnabled("read_file"));
+    }
+
+    [Fact]
     public void Worker_workspace_round_trips_with_a_pinned_host_key()
     {
         WriteConfig("""[{"name":"hub","url":"http://127.0.0.1:11434/v1","model":"m","purpose":"local","tier":"heavy","fallback":true},{"name":"worker","url":"http://192.0.2.30:11434/v1","model":"m","purpose":"worker","tier":"standard","workspace":{"host":"192.0.2.30","user":"agentfleet","keyPath":"C:/fleet-test/worker-key","hostKey":"SHA256:known","root":"/home/agentfleet/workspaces","platform":"linux","port":22}}]""");

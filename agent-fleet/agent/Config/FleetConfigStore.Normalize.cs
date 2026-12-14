@@ -118,8 +118,9 @@ internal sealed partial class FleetConfigStore
         }
     }
 
-    private static IReadOnlyDictionary<string, FleetToolConfig> NormalizeTools(IReadOnlyDictionary<string, FleetToolConfig> tools) =>
-        CanonicalToolKeys(tools).ToDictionary(
+    // A hand-written file may have no tools section at all: every tool is then on, the same as with an empty section.
+    private static IReadOnlyDictionary<string, FleetToolConfig> NormalizeTools(IReadOnlyDictionary<string, FleetToolConfig>? tools) =>
+        CanonicalToolKeys(tools ?? new Dictionary<string, FleetToolConfig>()).ToDictionary(
             pair => pair.Key,
             pair => pair.Key == "webFetch" ? NormalizeWebFetchTool(pair.Value) : pair.Value,
             StringComparer.Ordinal);
