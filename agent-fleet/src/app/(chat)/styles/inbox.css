@@ -1,15 +1,24 @@
-/* The Inbox layout: a top bar, the inbox column and the chat. */
+/* The Inbox layout: a top bar, the inbox column and the chat. The lists inside the column are styled in inbox-lists.css. */
 
 .inbox-shell { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--ui-bg); }
-.inbox-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 52px; padding: 4px 12px; border-bottom: 1px solid var(--ui-line); background: var(--ui-surface); flex: none; }
-.inbox-brand { font-weight: 650; white-space: nowrap; }
+.inbox-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-height: 52px; padding: 4px 12px; border-bottom: 1px solid var(--ui-line); background: var(--ui-surface); flex: none; }
+.inbox-brand { padding: 2px 6px; font-weight: 650; white-space: nowrap; }
 .inbox-body { display: flex; flex: 1; min-height: 0; }
+
+/* The column: a new-chat row, the waiting lists (scroll when long), the sessions (always in view), and the plans button. */
 .inbox-rail { width: 330px; flex: none; min-height: 0; background: var(--ui-surface-2); border-right: 1px solid var(--ui-line); }
-.inbox-content { display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 0; padding: 12px 8px 8px; }
-.inbox-scroll { display: flex; flex-direction: column; gap: 14px; flex: 1; min-height: 0; overflow-y: auto; }
-.inbox-sessions { min-height: 240px; flex: 1 0 auto; }
-.inbox-sessions .fleet-sessions-scroll { overflow: visible; }
-.inbox-foot { display: flex; justify-content: flex-end; border-top: 1px solid var(--ui-line); padding-top: 8px; }
+.inbox-content { display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 0; padding: 12px 10px 8px; }
+.inbox-top { display: flex; align-items: center; gap: 6px; flex: none; }
+.inbox-new { flex: 1; min-width: 0; }
+.inbox-scroll { display: flex; flex-direction: column; gap: 14px; flex: 0 1 auto; max-height: 45%; min-height: 0; overflow-y: auto; padding-right: 2px; }
+.inbox-sessions { flex: 1 1 200px; min-height: 200px; }
+.inbox-foot { display: flex; justify-content: flex-end; flex: none; border-top: 1px solid var(--ui-line); padding-top: 8px; }
+
 .inbox-main { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; background: var(--ui-surface); }
-.inbox-head { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 8px 16px; border-bottom: 1px solid var(--ui-line); flex: none; }
+.inbox-head { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 8px 16px; border-bottom: 1px solid var(--ui-line); flex: none; min-width: 0; }
 .inbox-folder { max-width: 640px; padding: 8px 16px 0; flex: none; }
+
+@media (max-width: 600px) {
+  .inbox-brand { display: none; }
+  .inbox-head { padding: 8px 12px; }
+}
