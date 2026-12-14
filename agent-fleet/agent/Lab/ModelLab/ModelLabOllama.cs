@@ -24,6 +24,8 @@ internal sealed class ModelLabOllama(IHttpClientFactory clients)
     private const string ShowPath = "api/show";
     private const string CreatePath = "api/create";
     private const string DeletePath = "api/delete";
+    private const string PsPath = "api/ps";
+    private const string GeneratePath = "api/generate";
 
     private static readonly TimeSpan QuickLimit = TimeSpan.FromSeconds(30);
 
@@ -40,8 +42,13 @@ internal sealed class ModelLabOllama(IHttpClientFactory clients)
         (HttpStatusCode status, string text) = await SendAsync(HttpMethod.Get, root, OllamaAddress.TagsPath, null, QuickLimit, action, ct);
         Require(status, text, action);
         using JsonDocument document = Parse(text, action);
+        return ModelNames(document.RootElement);
+    }
+
+    private static List<string> ModelNames(JsonElement root)
+    {
         List<string> names = [];
-        if (document.RootElement.TryGetProperty("models", out JsonElement models) && models.ValueKind == JsonValueKind.Array)
+        if (root.TryGetProperty("models", out JsonElement models) && models.ValueKind == JsonValueKind.Array)
         {
             foreach (JsonElement model in models.EnumerateArray())
             {
@@ -53,6 +60,25 @@ internal sealed class ModelLabOllama(IHttpClientFactory clients)
         }
 
         return names;
+    }
+
+    /// <summary>The names of the models a machine has loaded in memory, from api/ps.</summary>
+    public async Task<IReadOnlyList<string>> LoadedAsync(Uri root, CancellationToken ct)
+    {
+        const string action = "list its loaded models";
+        (HttpStatusCode status, string text) = await SendAsync(HttpMethod.Get, root, PsPath, null, QuickLimit, action, ct);
+        Require(status, text, action);
+        using JsonDocument document = Parse(text, action);
+        return ModelNames(document.RootElement);
+    }
+
+    /// <summary>Unloads a model from memory by asking Ollama to keep it for zero seconds. The model stays installed.</summary>
+    public async Task UnloadAsync(Uri root, string model, CancellationToken ct)
+    {
+        const string action = "unload the model";
+        var body = new Dictionary<string, object?> { ["model"] = model, ["keep_alive"] = 0 };
+        (HttpStatusCode status, string text) = await SendAsync(HttpMethod.Post, root, GeneratePath, body, QuickLimit, action, ct);
+        Require(status, text, action);
     }
 
     /// <summary>What the machine says about one model. Null when the machine has no model of that name.</summary>

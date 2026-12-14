@@ -29,6 +29,8 @@ The backend reads these from its own environment. It does not read `.env.local`.
 | `FLEET_SESSIONS_DIR` | `sessions` next to the program | Old JSON sessions. They are imported into the record once at start-up. | `D:\fleet\sessions` |
 | `FLEET_PLANS_DIR` | `plans` next to the program | Saved plans. | `D:\fleet\plans` |
 | `FLEET_LAB_DIR` | `lab` beside the plans folder | Where fit-measurement history, scorecard notification state and imported benchmark results are stored. | `D:\fleet\lab` |
+| `FLEET_MODELLAB_OLLAMA` | `http://127.0.0.1:11434/` | The Ollama address of this PC that the model lab unloads and registers training output in. | `http://127.0.0.1:11434/` |
+| `FLEET_MODELLAB_WSL_DISTRO` | `Ubuntu` | The WSL distro that holds the model lab training environment. | `Ubuntu` |
 | `FLEET_FILES_ROOT` | the backend's working folder | What relative paths in file tools are relative to. | `D:\projects` |
 
 A development run (`npm run dev`) sets the contexts, sessions and plans folders to `agent-fleet\data\contexts`, `agent-fleet\data\sessions` and `agent-fleet\data\plans`.

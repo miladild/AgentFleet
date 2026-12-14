@@ -1,0 +1,378 @@
+using System.Collections.Concurrent;
+using System.Text.Json;
+
+namespace AgentFleet;
+
+/// <summary>
+/// The model lab's training jobs. A job runs an optional untrained baseline export, then a LoRA fine-tune, in WSL through
+/// scripts/model-lab/train.py, and registers each GGUF in this PC's Ollama through the registrar. A job holds the lab job gate
+/// for its whole run and never starts while a plan runs or is approved. Stop ends only the runner process this service started.
+/// A job a restart finds still running is marked interrupted, and its runner is ended if it still belongs to train.py.
+/// </summary>
+internal sealed partial class ModelLabTrainingService
+{
+    /// <summary>The job kind the lab job gate records for a training job.</summary>
+    public const string JobKind = "training";
+
+    /// <summary>The kind of a model made from the untrained base.</summary>
+    public const string BaselineKind = "baseline";
+
+    /// <summary>The kind of a model made from the fine-tuned base.</summary>
+    public const string TrainedKind = "trained";
+
+    private static readonly TimeSpan DefaultPollInterval = TimeSpan.FromSeconds(2);
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    private readonly ModelLabSource _source;
+    private readonly LabJobGate _gate;
+    private readonly ILabProcessLauncher _launcher;
+    private readonly ILabWsl _wsl;
+    private readonly ILabWslFiles _files;
+    private readonly IModelLabRegistrar _registrar;
+    private readonly IModelLabDatasets _datasets;
+    private readonly ModelLabOllama _ollama;
+    private readonly Uri _localOllama;
+    private readonly ModelLabTrainingStore _store;
+    private readonly Func<bool> _planBusy;
+    private readonly string _distro;
+    private readonly TimeSpan _pollInterval;
+    private readonly ConcurrentDictionary<string, LiveTraining> _live = new(StringComparer.Ordinal);
+
+    /// <summary>Creates the service. Jobs the last run left running are marked interrupted, and their runners are checked in the background.</summary>
+    /// <param name="source">The saved source folder, which holds the training script.</param>
+    /// <param name="gate">The lab job gate shared with the other lab jobs.</param>
+    /// <param name="launcher">Starts the wsl.exe process of a runner.</param>
+    /// <param name="wsl">Runs short commands inside the distro.</param>
+    /// <param name="files">Reads and writes job files inside the distro.</param>
+    /// <param name="registrar">Adds and removes the lab's models in this PC's Ollama.</param>
+    /// <param name="datasets">Finds the dataset file behind a dataset id.</param>
+    /// <param name="ollama">The Ollama calls, used to unload this PC's models before a run.</param>
+    /// <param name="localOllama">The API root of this PC's Ollama.</param>
+    /// <param name="store">The record of training jobs.</param>
+    /// <param name="planBusy">True while a plan runs or is approved.</param>
+    /// <param name="distro">The WSL distro that holds the environment.</param>
+    /// <param name="pollInterval">How often status.json is read. Tests shorten it.</param>
+    public ModelLabTrainingService(
+        ModelLabSource source,
+        LabJobGate gate,
+        ILabProcessLauncher launcher,
+        ILabWsl wsl,
+        ILabWslFiles files,
+        IModelLabRegistrar registrar,
+        IModelLabDatasets datasets,
+        ModelLabOllama ollama,
+        Uri localOllama,
+        ModelLabTrainingStore store,
+        Func<bool> planBusy,
+        string distro,
+        TimeSpan? pollInterval = null)
+    {
+        if (!ModelLabTrainingPaths.IsValidDistro(distro))
+        {
+            throw new ArgumentException("The WSL distro name is not valid.", nameof(distro));
+        }
+
+        _source = source;
+        _gate = gate;
+        _launcher = launcher;
+        _wsl = wsl;
+        _files = files;
+        _registrar = registrar;
+        _datasets = datasets;
+        _ollama = ollama;
+        _localOllama = localOllama;
+        _store = store;
+        _planBusy = planBusy;
+        _distro = distro;
+        _pollInterval = pollInterval ?? DefaultPollInterval;
+
+        // Nothing from before this start can still be running in this process, so a record that says running is a lost one.
+        var now = DateTimeOffset.UtcNow;
+        var interrupted = new List<ModelLabTrainingJob>();
+        foreach (ModelLabTrainingJob stale in _store.List().Where(job => job.Status == ModelLabTrainingStatus.Running))
+        {
+            ModelLabTrainingJob marked = stale with
+            {
+                Status = ModelLabTrainingStatus.Interrupted,
+                FinishedUtc = now,
+                Error = "The backend restarted before this job finished.",
+            };
+            _store.Save(marked);
+            interrupted.Add(marked);
+        }
+
+        Recovery = Task.Run(() => RecoverRunnersAsync(interrupted, CancellationToken.None));
+    }
+
+    /// <summary>Completes when the runners of the interrupted jobs have been checked and ended where they still run.</summary>
+    public Task Recovery { get; }
+
+    /// <summary>The listed bases and whether this PC can train at all.</summary>
+    public async Task<ModelLabTrainingBasesView> BasesAsync(CancellationToken ct)
+    {
+        ModelLabWslEnvironment environment = await CheckEnvironmentAsync(ct);
+        return new ModelLabTrainingBasesView(
+            [.. ModelLabTrainingBases.All.Select(entry => new ModelLabTrainingBaseView(entry.Id, entry.StockModel, entry.Note))],
+            new ModelLabEnvironmentView(environment.Ready, environment.Problem));
+    }
+
+    /// <summary>Every training job, newest first.</summary>
+    public IReadOnlyList<ModelLabTrainingJobView> List() => [.. _store.List().Select(View)];
+
+    /// <summary>One training job, or a not-found failure.</summary>
+    public ModelLabTrainingJobView Get(string id) => View(Find(id));
+
+    /// <summary>
+    /// Checks the request, takes the lab job gate and starts the job in the background. A bad request is refused with 400; a
+    /// job that cannot start now (another lab job, a plan, a missing environment, a name in use) with 409.
+    /// </summary>
+    public async Task<ModelLabTrainingJobView> StartAsync(ModelLabTrainingRequest request, CancellationToken ct)
+    {
+        ValidTraining valid = Validate(request, _datasets);
+        string sourceDir = _source.RequireSourceDir();
+        string scriptPath = Path.Combine(sourceDir, ModelLabTrainingPaths.ScriptRelativePath.Replace('/', Path.DirectorySeparatorChar));
+        if (!File.Exists(scriptPath))
+        {
+            throw new ModelLabException(ModelLabFailure.Invalid, $"The source folder does not hold {ModelLabTrainingPaths.ScriptRelativePath}.");
+        }
+
+        string scriptWsl = ModelLabTrainingPaths.WslPathOf(scriptPath);
+
+        if (_store.List().Any(job => string.Equals(job.Name, valid.Name, StringComparison.Ordinal)))
+        {
+            throw new ModelLabException(ModelLabFailure.Conflict, $"A training job named {valid.Name} already exists. Delete it first.");
+        }
+
+        ModelLabWslEnvironment environment = await CheckEnvironmentAsync(ct);
+        if (!environment.Ready || environment.Home is null)
+        {
+            throw new ModelLabException(ModelLabFailure.Conflict, environment.Problem ?? "The training environment is not ready.");
+        }
+
+        LabJobLease lease = _gate.TryAcquire(JobKind)
+            ?? throw new ModelLabException(ModelLabFailure.Conflict, "Another model lab job is running. Wait for it to finish or stop it.");
+        try
+        {
+            if (_planBusy())
+            {
+                throw new ModelLabException(ModelLabFailure.Conflict, "A plan is running or approved. Training waits until it has ended.");
+            }
+
+            await UnloadLocalModelsAsync(ct);
+
+            string id = Guid.NewGuid().ToString("N");
+            var job = new ModelLabTrainingJob
+            {
+                Id = id,
+                Name = valid.Name,
+                BaseModel = valid.BaseModel,
+                StockModel = valid.StockModel,
+                DatasetId = valid.DatasetId,
+                Status = ModelLabTrainingStatus.Running,
+                Stage = "starting",
+                TotalSteps = valid.MaxSteps,
+                CreatedUtc = DateTimeOffset.UtcNow,
+                IncludeBaseline = valid.IncludeBaseline,
+                Epochs = valid.Epochs,
+                MaxSteps = valid.MaxSteps,
+                LearningRate = valid.LearningRate,
+                MaxSeqLength = valid.MaxSeqLength,
+                Distro = _distro,
+                Home = environment.Home,
+                JobDir = ModelLabTrainingPaths.Join(environment.Home, ModelLabTrainingPaths.HomeFolder, "jobs", id),
+                DatasetWslPath = valid.DatasetWslPath,
+                ScriptWslPath = scriptWsl,
+            };
+            _store.Save(job);
+            var live = new LiveTraining();
+            _live[id] = live;
+            _ = Task.Run(() => RunJobAsync(job, live, lease));
+            return View(job);
+        }
+        catch
+        {
+            lease.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Asks a running job to stop. The runner gets SIGTERM through WSL, then the wsl.exe process that started it is ended.
+    /// The record says stopped once the job has ended.
+    /// </summary>
+    public async Task<ModelLabTrainingJobView> StopAsync(string id, CancellationToken ct)
+    {
+        ModelLabTrainingJob job = Find(id);
+        if (!_live.TryGetValue(id, out LiveTraining? live))
+        {
+            throw new ModelLabException(ModelLabFailure.Conflict, "That training job is not running.");
+        }
+
+        live.StopRequested = true;
+        string? pid = live.RunDir is null ? null : ReadRunnerPid(job.Distro, live.RunDir);
+        if (pid is not null)
+        {
+            await TerminateAsync(job.Distro, pid, ct);
+        }
+
+        live.Process?.KillTree();
+        return View(job);
+    }
+
+    /// <summary>
+    /// Deletes a job: its models are removed through the registrar first, then its job files and its record. Refused while the
+    /// job runs. If a model cannot be removed, the record stays so the deletion can be retried.
+    /// </summary>
+    public async Task DeleteAsync(string id, CancellationToken ct)
+    {
+        ModelLabTrainingJob job = Find(id);
+        if (_live.ContainsKey(id))
+        {
+            throw new ModelLabException(ModelLabFailure.Conflict, "Stop the job before deleting it.");
+        }
+
+        foreach (ModelLabTrainingModel model in job.Models)
+        {
+            await _registrar.DeleteAsync(model.Name, ct);
+        }
+
+        try
+        {
+            _files.DeleteDirectory(job.Distro, job.JobDir);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new ModelLabException(ModelLabFailure.Upstream, $"The job files could not be deleted: {exception.Message}");
+        }
+
+        _store.Remove(id);
+    }
+
+    private ModelLabTrainingJob Find(string id) =>
+        _store.Find(id) ?? throw new ModelLabException(ModelLabFailure.NotFound, "No training job has that id.");
+
+    private ModelLabTrainingJobView View(ModelLabTrainingJob job)
+    {
+        if (_live.TryGetValue(job.Id, out LiveTraining? live))
+        {
+            job = job with { Stage = live.Stage, Step = live.Step, TotalSteps = live.TotalSteps, Loss = live.Loss, Error = live.Error ?? job.Error };
+        }
+
+        return new ModelLabTrainingJobView(
+            job.Id, job.Name, job.BaseModel, job.StockModel, job.DatasetId, job.Status, job.Stage, job.Step, job.TotalSteps,
+            job.Loss, job.Error, job.CreatedUtc, job.FinishedUtc, job.Models);
+    }
+
+    /// <summary>Whether training can run: WSL answers, and the environment's Python is in place. Never throws.</summary>
+    internal async Task<ModelLabWslEnvironment> CheckEnvironmentAsync(CancellationToken ct)
+    {
+        LabWslResult home;
+        try
+        {
+            home = await _wsl.RunAsync(_distro, ["printenv", "HOME"], ct);
+        }
+        catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            return new ModelLabWslEnvironment(false, "WSL is not available on this PC.", null);
+        }
+
+        string homeDir = home.Output.Trim();
+        if (home.ExitCode != 0 || !homeDir.StartsWith('/'))
+        {
+            return new ModelLabWslEnvironment(false, $"WSL distro {_distro} did not answer. Check that WSL is installed and the distro name is right.", null);
+        }
+
+        string python = ModelLabTrainingPaths.Join(homeDir, ModelLabTrainingPaths.HomeFolder, "venv", "bin", "python");
+        LabWslResult check = await _wsl.RunAsync(_distro, ["test", "-x", python], ct);
+        return check.ExitCode == 0
+            ? new ModelLabWslEnvironment(true, null, homeDir)
+            : new ModelLabWslEnvironment(false, "The training environment is not set up in WSL yet. Run the model lab setup first.", homeDir);
+    }
+
+    private async Task UnloadLocalModelsAsync(CancellationToken ct)
+    {
+        // A failed list is refused: training needs the whole GPU, and the lab cannot tell what is still loaded.
+        IReadOnlyList<string> loaded = await _ollama.LoadedAsync(_localOllama, ct);
+        foreach (string model in loaded)
+        {
+            await _ollama.UnloadAsync(_localOllama, model, ct);
+        }
+    }
+
+    private async Task TerminateAsync(string distro, string pid, CancellationToken ct)
+    {
+        try
+        {
+            await _wsl.RunAsync(distro, ["kill", "-TERM", pid], ct);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // The process is ended below either way; the status of the job says what happened.
+        }
+    }
+
+    private string? ReadRunnerPid(string distro, string runDir)
+    {
+        try
+        {
+            string path = ModelLabTrainingPaths.Join(runDir, "runner.pid");
+            return _files.FileExists(distro, path) ? ParsePid(_files.ReadAllText(distro, path)) : null;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The pid in a runner.pid file, or null when the text is not a process id above 1.</summary>
+    internal static string? ParsePid(string text)
+    {
+        string value = text.Trim();
+        return value.Length > 0 && value.All(char.IsAsciiDigit) && int.TryParse(value, System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture, out int pid) && pid > 1
+            ? value
+            : null;
+    }
+
+    /// <summary>The state of a running job, shared between the run loop and the endpoints.</summary>
+    private sealed class LiveTraining
+    {
+        /// <summary>True once Stop was asked for.</summary>
+        public volatile bool StopRequested;
+
+        /// <summary>The runner's wsl.exe process while a run is in progress.</summary>
+        public volatile ILabProcess? Process;
+
+        /// <summary>The run folder inside WSL that holds the runner's pid and status.</summary>
+        public volatile string? RunDir;
+
+        /// <summary>The stage shown for the job.</summary>
+        public volatile string Stage = "starting";
+
+        /// <summary>The training step reached.</summary>
+        public volatile int Step;
+
+        /// <summary>The total training steps, when known.</summary>
+        public volatile int TotalSteps;
+
+        /// <summary>The failure message the runner reported, or null.</summary>
+        public volatile string? Error;
+
+        /// <summary>The GGUF file the runner exported, as a WSL path.</summary>
+        public volatile string? GgufPath;
+
+        /// <summary>The last training loss, when known.</summary>
+        public double? Loss;
+
+        /// <summary>Resets the progress for a run that is about to start in the given folder.</summary>
+        public void Begin(string runDir)
+        {
+            RunDir = runDir;
+            Stage = "starting";
+            Step = 0;
+            Loss = null;
+            Error = null;
+            GgufPath = null;
+        }
+    }
+}

@@ -5,7 +5,7 @@ namespace AgentFleet;
 /// unless its id is picked; a preview saves nothing. Examples that look like they hold a secret are flagged and left out
 /// of a save unless the caller lists them in IncludeFlagged.
 /// </summary>
-internal sealed class ModelLabDatasetService
+internal sealed class ModelLabDatasetService : IModelLabDatasets
 {
     /// <summary>The most chats one request may pick.</summary>
     public const int MaxChatIds = 20000;
@@ -83,6 +83,9 @@ internal sealed class ModelLabDatasetService
 
     /// <summary>The absolute path of a saved dataset's JSONL file, or null when there is no such dataset.</summary>
     public string? FilePathOf(string id) => _store.FilePathOf(id);
+
+    /// <inheritdoc />
+    public string? PathFor(string datasetId) => _store.FilePathOf(datasetId);
 
     private Derived Derive(string? jsonl, List<string>? chatIds)
     {

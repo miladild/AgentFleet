@@ -45,6 +45,9 @@ internal static class FleetServiceRegistration
     public static void AddFleetRuntimeServices(this WebApplicationBuilder builder, FleetConfigStore fleetConfigStore)
     {
         builder.Services.AddSingleton<FleetPlanStore>();
+        // The model lab's training seams. The registrar and the dataset lookup are registered with the rest of the lab.
+        builder.Services.AddSingleton<ILabWsl, SystemLabWsl>();
+        builder.Services.AddSingleton<ILabWslFiles, SystemLabWslFiles>();
         builder.Services.AddSingleton<MeasuringMachines>();
         builder.Services.AddSingleton<FleetHealthMonitor>();
         builder.Services.AddSingleton(services => new NodeRecovery(

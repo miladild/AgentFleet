@@ -1,0 +1,384 @@
+using System.Diagnostics;
+using System.Net;
+
+namespace AgentFleet.Tests;
+
+public sealed class ModelLabTrainingTests : IDisposable
+{
+    private const string GgufName = "model-q4_k_m.gguf";
+    private const string Ps = "GET /api/ps";
+    private const string Generate = "/api/generate";
+
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), "model-lab-train-" + Guid.NewGuid().ToString("N"));
+    private readonly string _source;
+    private readonly string _data;
+
+    public ModelLabTrainingTests()
+    {
+        _source = Path.Combine(_folder, "source");
+        _data = Path.Combine(_folder, "data.jsonl");
+        Directory.CreateDirectory(Path.Combine(_source, "scripts", "model-lab"));
+        File.WriteAllText(Path.Combine(_source, "scripts", "Test-CandidateModel.ps1"), "# stub\n");
+        File.WriteAllText(Path.Combine(_source, "scripts", "model-lab", "train.py"), "# stub, never run in tests\n");
+        File.WriteAllText(_data, """{"messages":[{"role":"user","content":"hi"},{"role":"assistant","content":"hello"}]}""" + "\n");
+        Directory.CreateDirectory(Path.Combine(_folder, "lab"));
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_folder))
+        {
+            Directory.Delete(_folder, recursive: true);
+        }
+    }
+
+    private sealed class Rig
+    {
+        public required ModelLabTrainingService Service { get; init; }
+        public required FakeLabWsl Wsl { get; init; }
+        public required FakeLabLauncher Launcher { get; init; }
+        public required LabJobGate Gate { get; init; }
+        public required FakeModelLabRegistrar Registrar { get; init; }
+        public required ModelLabFakeOllama Ollama { get; init; }
+    }
+
+    private sealed class FixedDatasets(string? path) : IModelLabDatasets
+    {
+        public string? PathFor(string datasetId) => datasetId == "ds1" ? path : null;
+    }
+
+    /// <summary>A runner that writes its status through the rig's fake WSL and ends at once, with success or failure.</summary>
+    private static Func<FakeLabWsl, Action<ProcessStartInfo, FakeLabProcess>> Finishing(Func<string, bool> succeeds) => wsl => (info, process) =>
+    {
+        string runDir = FakeLabWsl.RunDirOf(info);
+        if (succeeds(runDir))
+        {
+            wsl.WriteStatus(runDir, "done", ggufPath: runDir + "/gguf/" + GgufName);
+            process.Finish(0);
+        }
+        else
+        {
+            wsl.WriteStatus(runDir, "failed", error: "out of memory");
+            process.Finish(1);
+        }
+    };
+
+    private Rig Build(Func<FakeLabWsl, Action<ProcessStartInfo, FakeLabProcess>>? runner = null, Func<bool>? planBusy = null, ModelLabTrainingStore? store = null)
+    {
+        var wsl = new FakeLabWsl();
+        var launcher = new FakeLabLauncher { OnStart = (runner ?? Finishing(_ => true))(wsl) };
+        var gate = new LabJobGate();
+        var registrar = new FakeModelLabRegistrar();
+        var ollama = new ModelLabFakeOllama();
+        ollama.Replies[Ps] = (HttpStatusCode.OK, """{"models":[{"name":"qwen3:0.6b"}]}""");
+        var source = new ModelLabSource(Path.Combine(_folder, "lab", "settings.json"));
+        source.Save(_source);
+        store ??= new ModelLabTrainingStore(Path.Combine(_folder, "lab", "training.json"));
+        var service = new ModelLabTrainingService(
+            source, gate, launcher, wsl, wsl, registrar,
+            new FixedDatasets(_data),
+            new ModelLabOllama(TestHttpClientFactory.Shared(ollama)),
+            new Uri("http://127.0.0.1:11434/"),
+            store,
+            planBusy ?? (() => false),
+            ModelLabTrainingPaths.DefaultDistro,
+            pollInterval: TimeSpan.FromMilliseconds(5));
+        return new Rig { Service = service, Wsl = wsl, Launcher = launcher, Gate = gate, Registrar = registrar, Ollama = ollama };
+    }
+
+    private static ModelLabTrainingRequest Request(
+        string baseModel = "unsloth/Qwen3-0.6B",
+        string? stock = null,
+        string name = "tiny-tune",
+        bool includeBaseline = true,
+        int epochs = 1,
+        int maxSteps = 0,
+        double learningRate = 0.0002,
+        int maxSeqLength = 2048,
+        string datasetId = "ds1") =>
+        new(baseModel, stock, datasetId, name, epochs, maxSteps, learningRate, maxSeqLength, includeBaseline);
+
+    private static async Task<ModelLabTrainingJobView> WaitForEndAsync(ModelLabTrainingService service, string id)
+    {
+        for (int attempt = 0; attempt < 1000; attempt++)
+        {
+            ModelLabTrainingJobView view = service.Get(id);
+            if (view.Status != ModelLabTrainingStatus.Running) return view;
+            await Task.Delay(10);
+        }
+
+        throw new TimeoutException("The job did not end.");
+    }
+
+    private static async Task WaitForStageAsync(ModelLabTrainingService service, string id, string stage)
+    {
+        for (int attempt = 0; attempt < 1000; attempt++)
+        {
+            if (service.Get(id).Stage == stage) return;
+            await Task.Delay(10);
+        }
+
+        throw new TimeoutException($"The job did not reach {stage}.");
+    }
+
+    private static Task<ModelLabException> FailureOfAsync(Func<Task> action) => Assert.ThrowsAsync<ModelLabException>(action);
+
+    private static ModelLabTrainingJob Stored(string jobDir) => new()
+    {
+        Id = "abc",
+        Name = "old",
+        BaseModel = "unsloth/Qwen3-0.6B",
+        StockModel = "qwen3:0.6b",
+        DatasetId = "ds1",
+        Status = ModelLabTrainingStatus.Running,
+        Stage = "training",
+        CreatedUtc = DateTimeOffset.UtcNow,
+        Distro = "Ubuntu",
+        Home = FakeLabWsl.Home,
+        JobDir = jobDir,
+        DatasetWslPath = "/mnt/c/data.jsonl",
+        ScriptWslPath = "/mnt/c/train.py",
+    };
+
+    [Fact]
+    public async Task A_baseline_and_a_trained_run_register_two_models_and_unload_this_pc_first()
+    {
+        Rig rig = Build();
+
+        ModelLabTrainingJobView started = await rig.Service.StartAsync(Request(), CancellationToken.None);
+        ModelLabTrainingJobView done = await WaitForEndAsync(rig.Service, started.Id);
+
+        Assert.Equal(ModelLabTrainingStatus.Done, done.Status);
+        Assert.Equal(2, rig.Launcher.Started.Count);
+        Assert.Equal(new[] { "lab-tiny-tune-base", "lab-tiny-tune" }, rig.Registrar.Registered.Select(entry => entry.Name).ToArray());
+        Assert.All(rig.Registrar.Registered, entry => Assert.StartsWith(@"\\wsl.localhost\Ubuntu\home\tester\fleet-modellab\jobs\", entry.GgufPath, StringComparison.Ordinal));
+        Assert.Equal(new[] { "baseline", "trained" }, done.Models.Select(model => model.Kind).ToArray());
+        Assert.All(done.Models, model => Assert.True(model.ToolsSupported));
+        Assert.Null(rig.Gate.HeldBy);
+
+        var unload = rig.Ollama.CallsTo(HttpMethod.Post, Generate);
+        Assert.Single(unload);
+        Assert.Contains("\"keep_alive\":0", unload[0].Body, StringComparison.Ordinal);
+
+        string trainedJob = rig.Wsl.ReadAllText(string.Empty, FakeLabWsl.JobFileOf(rig.Launcher.Started[1]));
+        Assert.Contains(ModelLabTrainingPaths.WslPathOf(_data), trainedJob, StringComparison.Ordinal);
+        Assert.Contains("\"train\":true", trainedJob, StringComparison.Ordinal);
+        Assert.Contains("\"train\":false", rig.Wsl.ReadAllText(string.Empty, FakeLabWsl.JobFileOf(rig.Launcher.Started[0])), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Without_the_baseline_only_the_trained_run_starts()
+    {
+        Rig rig = Build();
+
+        ModelLabTrainingJobView started = await rig.Service.StartAsync(Request(includeBaseline: false), CancellationToken.None);
+        ModelLabTrainingJobView done = await WaitForEndAsync(rig.Service, started.Id);
+
+        Assert.Equal(ModelLabTrainingStatus.Done, done.Status);
+        Assert.Single(rig.Launcher.Started);
+        Assert.Equal(new[] { "trained" }, done.Models.Select(model => model.Kind).ToArray());
+    }
+
+    [Fact]
+    public async Task A_failed_baseline_ends_the_job_before_the_trained_run()
+    {
+        Rig rig = Build(Finishing(_ => false));
+
+        ModelLabTrainingJobView started = await rig.Service.StartAsync(Request(), CancellationToken.None);
+        ModelLabTrainingJobView done = await WaitForEndAsync(rig.Service, started.Id);
+
+        Assert.Equal(ModelLabTrainingStatus.Failed, done.Status);
+        Assert.Equal("out of memory", done.Error);
+        Assert.Single(rig.Launcher.Started);
+        Assert.Empty(rig.Registrar.Registered);
+    }
+
+    [Fact]
+    public async Task A_stop_ends_the_runner_through_wsl_and_the_job_says_stopped()
+    {
+        Rig rig = Build(wsl => (info, process) =>
+        {
+            string runDir = FakeLabWsl.RunDirOf(info);
+            wsl.WriteAllText(string.Empty, runDir + "/runner.pid", "4242\n");
+            wsl.WriteStatus(runDir, "training", step: 3, totalSteps: 10);
+        });
+        ModelLabTrainingJobView started = await rig.Service.StartAsync(Request(includeBaseline: false), CancellationToken.None);
+        await WaitForStageAsync(rig.Service, started.Id, "training");
+
+        await rig.Service.StopAsync(started.Id, CancellationToken.None);
+        ModelLabTrainingJobView done = await WaitForEndAsync(rig.Service, started.Id);
+
+        Assert.Equal(ModelLabTrainingStatus.Stopped, done.Status);
+        Assert.Contains(rig.Wsl.Commands, command => command.SequenceEqual(new[] { "kill", "-TERM", "4242" }));
+        Assert.True(rig.Launcher.Processes[0].Killed);
+        Assert.Empty(rig.Registrar.Registered);
+    }
+
+    [Fact]
+    public async Task A_second_start_is_refused_while_the_gate_is_held_or_a_plan_is_busy()
+    {
+        Rig rig = Build();
+        using LabJobLease held = rig.Gate.TryAcquire("comparison")!;
+
+        ModelLabException gated = await FailureOfAsync(() => rig.Service.StartAsync(Request(), CancellationToken.None));
+        Assert.Equal(ModelLabFailure.Conflict, gated.Failure);
+
+        Rig planned = Build(planBusy: () => true);
+        ModelLabException busy = await FailureOfAsync(() => planned.Service.StartAsync(Request(), CancellationToken.None));
+        Assert.Equal(ModelLabFailure.Conflict, busy.Failure);
+        Assert.Empty(planned.Launcher.Started);
+    }
+
+    [Fact]
+    public async Task Training_is_refused_when_the_environment_is_not_set_up_and_the_bases_say_why()
+    {
+        Rig rig = Build();
+        rig.Wsl.PythonReady = false;
+
+        ModelLabException failure = await FailureOfAsync(() => rig.Service.StartAsync(Request(), CancellationToken.None));
+        Assert.Equal(ModelLabFailure.Conflict, failure.Failure);
+        Assert.Contains("not set up", failure.Message, StringComparison.Ordinal);
+
+        ModelLabTrainingBasesView bases = await rig.Service.BasesAsync(CancellationToken.None);
+        Assert.False(bases.Environment.Ready);
+        Assert.NotNull(bases.Environment.Problem);
+        Assert.Equal(4, bases.Bases.Count);
+        Assert.Empty(rig.Launcher.Started);
+    }
+
+    [Fact]
+    public async Task A_missing_wsl_is_a_problem_on_the_bases_not_an_error()
+    {
+        Rig rig = Build();
+        rig.Wsl.Missing = true;
+
+        ModelLabTrainingBasesView bases = await rig.Service.BasesAsync(CancellationToken.None);
+
+        Assert.False(bases.Environment.Ready);
+        Assert.Equal("WSL is not available on this PC.", bases.Environment.Problem);
+    }
+
+    [Theory]
+    [InlineData(0, 0.0002, 2048, "epochs must")]
+    [InlineData(11, 0.0002, 2048, "epochs must")]
+    [InlineData(1, 0.5, 2048, "learningRate must")]
+    [InlineData(1, 0.0, 2048, "learningRate must")]
+    [InlineData(1, 0.0002, 100, "maxSeqLength must")]
+    public async Task Bad_numbers_are_refused_with_a_message_naming_the_field(int epochs, double rate, int sequence, string message)
+    {
+        Rig rig = Build();
+
+        ModelLabException failure = await FailureOfAsync(() => rig.Service.StartAsync(
+            Request(epochs: epochs, learningRate: rate, maxSeqLength: sequence), CancellationToken.None));
+
+        Assert.Equal(ModelLabFailure.Invalid, failure.Failure);
+        Assert.Contains(message, failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Unknown_datasets_bad_names_and_bad_base_ids_are_refused()
+    {
+        Rig rig = Build();
+
+        Assert.Equal(ModelLabFailure.Invalid, (await FailureOfAsync(() => rig.Service.StartAsync(Request(datasetId: "nope"), CancellationToken.None))).Failure);
+        Assert.Equal(ModelLabFailure.Invalid, (await FailureOfAsync(() => rig.Service.StartAsync(Request(name: "Bad Name"), CancellationToken.None))).Failure);
+        Assert.Equal(ModelLabFailure.Invalid, (await FailureOfAsync(() => rig.Service.StartAsync(Request(baseModel: "nobody"), CancellationToken.None))).Failure);
+        Assert.Equal(ModelLabFailure.Invalid, (await FailureOfAsync(() => rig.Service.StartAsync(Request(baseModel: "owner/model", stock: "Not A Model!"), CancellationToken.None))).Failure);
+        Assert.Empty(rig.Launcher.Started);
+    }
+
+    [Fact]
+    public async Task A_custom_base_takes_its_stock_model_and_a_listed_base_refuses_another()
+    {
+        Rig rig = Build();
+
+        ModelLabTrainingJobView custom = await rig.Service.StartAsync(
+            Request(baseModel: "someone/Custom-Model", stock: "qwen3:8b", includeBaseline: false), CancellationToken.None);
+        await WaitForEndAsync(rig.Service, custom.Id);
+        Assert.Equal("qwen3:8b", rig.Registrar.Registered[0].StockModel);
+
+        ModelLabException mismatch = await FailureOfAsync(() => rig.Service.StartAsync(Request(stock: "qwen3:8b", name: "other"), CancellationToken.None));
+        Assert.Equal(ModelLabFailure.Invalid, mismatch.Failure);
+    }
+
+    [Fact]
+    public async Task A_name_in_use_is_a_conflict_and_delete_removes_its_models_and_files()
+    {
+        Rig rig = Build();
+        ModelLabTrainingJobView first = await rig.Service.StartAsync(Request(includeBaseline: false), CancellationToken.None);
+        await WaitForEndAsync(rig.Service, first.Id);
+
+        ModelLabException duplicate = await FailureOfAsync(() => rig.Service.StartAsync(Request(includeBaseline: false), CancellationToken.None));
+        Assert.Equal(ModelLabFailure.Conflict, duplicate.Failure);
+
+        await rig.Service.DeleteAsync(first.Id, CancellationToken.None);
+
+        Assert.Equal(new[] { "lab-tiny-tune" }, rig.Registrar.Removed.ToArray());
+        Assert.Empty(rig.Wsl.Files);
+        Assert.Equal(ModelLabFailure.NotFound, Assert.Throws<ModelLabException>(() => rig.Service.Get(first.Id)).Failure);
+    }
+
+    [Fact]
+    public async Task A_job_a_restart_found_running_is_interrupted_and_its_runner_is_ended_when_it_is_train_py()
+    {
+        string jobDir = "/home/tester/fleet-modellab/jobs/abc";
+        var store = new ModelLabTrainingStore(Path.Combine(_folder, "lab", "training.json"));
+        store.Save(Stored(jobDir));
+        Rig rig = Build(store: store);
+        rig.Wsl.Files[jobDir + "/trained/runner.pid"] = "4242\n";
+        rig.Wsl.Answer = arguments => arguments[0] == "cat" ? new LabWslResult(0, "/usr/bin/python3\0/mnt/c/train.py\0--job\0x") : null;
+
+        await rig.Service.Recovery;
+
+        Assert.Equal(ModelLabTrainingStatus.Interrupted, rig.Service.Get("abc").Status);
+        Assert.Contains(rig.Wsl.Commands, command => command.SequenceEqual(new[] { "kill", "-TERM", "4242" }));
+    }
+
+    [Fact]
+    public async Task A_recovered_pid_that_is_not_train_py_is_left_alone()
+    {
+        string jobDir = "/home/tester/fleet-modellab/jobs/abc";
+        var store = new ModelLabTrainingStore(Path.Combine(_folder, "lab", "training.json"));
+        store.Save(Stored(jobDir));
+        Rig rig = Build(store: store);
+        rig.Wsl.Files[jobDir + "/trained/runner.pid"] = "4242\n";
+        rig.Wsl.Answer = arguments => arguments[0] == "cat" ? new LabWslResult(0, "/bin/bash\0") : null;
+
+        await rig.Service.Recovery;
+
+        Assert.Equal(ModelLabTrainingStatus.Interrupted, rig.Service.Get("abc").Status);
+        Assert.DoesNotContain(rig.Wsl.Commands, command => command[0] == "kill");
+    }
+
+    [Fact]
+    public void Paths_map_drives_build_network_paths_and_refuse_odd_input()
+    {
+        Assert.Equal("/mnt/d/some folder/data.jsonl", ModelLabTrainingPaths.WslPathOf(@"D:\some folder\data.jsonl"));
+        Assert.Equal(@"\\wsl.localhost\Ubuntu\home\u\fleet-modellab\gguf.gguf", ModelLabTrainingPaths.UncOf("Ubuntu", "/home/u/fleet-modellab/gguf.gguf"));
+        Assert.Equal("/home/u/fleet-modellab/jobs/x", ModelLabTrainingPaths.Join("/home/u/", "fleet-modellab", "jobs", "x"));
+        Assert.Throws<ModelLabException>(() => ModelLabTrainingPaths.WslPathOf(@"\\server\share\data.jsonl"));
+        Assert.True(ModelLabTrainingPaths.IsCustomBaseId("owner/model.v2"));
+        Assert.False(ModelLabTrainingPaths.IsCustomBaseId("../etc/passwd"));
+        Assert.False(ModelLabTrainingPaths.IsValidName("Upper"));
+        Assert.True(ModelLabTrainingPaths.IsValidDistro("Ubuntu-22.04"));
+        Assert.False(ModelLabTrainingPaths.IsValidDistro("Ubuntu; rm"));
+        Assert.Equal("123", ModelLabTrainingService.ParsePid("123\n"));
+        Assert.Null(ModelLabTrainingService.ParsePid("1"));
+        Assert.Null(ModelLabTrainingService.ParsePid("12; rm -rf"));
+    }
+
+    [Fact]
+    public void The_runner_start_info_is_an_argument_list_and_names_wsl_exe()
+    {
+        Rig rig = Build();
+        var job = Stored("/home/u/fleet-modellab/jobs/abc") with { Home = "/home/u", Distro = "Ubuntu", ScriptWslPath = "/mnt/f/train.py" };
+
+        ProcessStartInfo info = rig.Service.BuildRunnerStartInfo(job, "/home/u/fleet-modellab/jobs/abc/trained/job.json");
+
+        Assert.Equal("wsl.exe", info.FileName);
+        Assert.Equal(
+            new[] { "-d", "Ubuntu", "--cd", "/home/u/fleet-modellab", "--", "/home/u/fleet-modellab/venv/bin/python", "/mnt/f/train.py", "--job", "/home/u/fleet-modellab/jobs/abc/trained/job.json" },
+            info.ArgumentList.ToArray());
+        Assert.False(info.UseShellExecute);
+    }
+}

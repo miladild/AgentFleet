@@ -1,0 +1,33 @@
+using Microsoft.AspNetCore.Routing;
+
+namespace AgentFleet;
+
+/// <summary>The model lab's training routes: the bases and environment check, and the jobs. Failures answer {"error": "..."} with their status code.</summary>
+internal static class ModelLabTrainingEndpoints
+{
+    /// <summary>Maps the training routes under /api/model-lab.</summary>
+    public static void Map(IEndpointRouteBuilder app, ModelLabTrainingService training)
+    {
+        var group = app.MapGroup("/api/model-lab");
+
+        group.MapGet("/training/bases", (CancellationToken ct) =>
+            ModelLabEndpoints.Guard(async () => Results.Json(await training.BasesAsync(ct))));
+
+        group.MapPost("/training", (ModelLabTrainingRequest request, CancellationToken ct) =>
+            ModelLabEndpoints.Guard(async () => Results.Json(await training.StartAsync(request, ct), statusCode: StatusCodes.Status202Accepted)));
+
+        group.MapGet("/training", () => ModelLabEndpoints.Guard(() => Results.Json(new { jobs = training.List() })));
+
+        group.MapGet("/training/{id}", (string id) => ModelLabEndpoints.Guard(() => Results.Json(training.Get(id))));
+
+        group.MapPost("/training/{id}/stop", (string id, CancellationToken ct) =>
+            ModelLabEndpoints.Guard(async () => Results.Json(await training.StopAsync(id, ct))));
+
+        group.MapDelete("/training/{id}", (string id, CancellationToken ct) =>
+            ModelLabEndpoints.Guard(async () =>
+            {
+                await training.DeleteAsync(id, ct);
+                return Results.NoContent();
+            }));
+    }
+}

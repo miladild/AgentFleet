@@ -268,8 +268,18 @@ var modelLabComparisons = new ModelLabComparisonService(
     Path.Combine(fitProbeService.LabDirectory, "model-lab-runs"),
     () => planStore.List().Any(plan => plan.Status is PlanStatus.Running or PlanStatus.Approved));
 
+// Training runs Unsloth in WSL (see scripts/model-lab/train.py) and registers each GGUF in this PC's Ollama. It shares the job gate.
+var modelLabTraining = new ModelLabTrainingService(
+    modelLabSource, labJobs, new SystemLabProcessLauncher(),
+    app.Services.GetRequiredService<ILabWsl>(), app.Services.GetRequiredService<ILabWslFiles>(),
+    app.Services.GetRequiredService<IModelLabRegistrar>(), modelLabDatasets,
+    new ModelLabOllama(httpClientFactory), new Uri(builder.Configuration["FLEET_MODELLAB_OLLAMA"] ?? "http://127.0.0.1:11434/"),
+    new ModelLabTrainingStore(Path.Combine(fitProbeService.LabDirectory, "model-lab-training.json")),
+    () => planStore.List().Any(plan => plan.Status is PlanStatus.Running or PlanStatus.Approved),
+    builder.Configuration["FLEET_MODELLAB_WSL_DISTRO"] ?? ModelLabTrainingPaths.DefaultDistro);
+
 app.MapFleetLabAndSetupEndpoints(
-    new LabEndpointServices(fitProbeService, weeklyFitProbe, planStore, benchResults, modelLab, modelLabComparisons, modelLabSource, modelLabDatasets),
+    new LabEndpointServices(fitProbeService, weeklyFitProbe, planStore, benchResults, modelLab, modelLabComparisons, modelLabSource, modelLabDatasets, modelLabTraining),
     new SetupEndpointServices(setupService, modelPulls, toolRegistry, healthMonitor, fleetOptions));
 app.MapFleetOllamaAndSandboxEndpoints(ollamaUpdates,
     new SandboxEndpointServices(fleetConfigStore, sandbox, sandboxLogger, builder.Configuration));
