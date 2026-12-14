@@ -5,12 +5,13 @@ import type { SetupReport } from "@/wire/setup";
 import { openConfig } from "./setupApi";
 import { getJson } from "../shared/apiClient";
 import { usePolling } from "../shared/usePolling";
+import { Button, Icon, cx } from "../ui";
 
 /**
  * Shown above the chat list when the fleet is not ready to answer yet, or on its very first run: says what is
  * missing in a line and opens the Setup tab, where each item has its fix.
  */
-export function SetupBanner() {
+export function SetupBanner({ className }: { className?: string }) {
   const [report, setReport] = useState<SetupReport | null>(null);
   const [offline, setOffline] = useState(false);
 
@@ -37,9 +38,12 @@ export function SetupBanner() {
 
   if (offline) {
     return (
-      <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">
-        The fleet&apos;s backend is not answering yet. If you just started it, give it a few seconds. If this stays, its log is in the
-        backend folder (logs), and scripts/Test-Fleet.ps1 says what is wrong.
+      <div className={cx("setup-banner", className)}>
+        <Icon name="alert" size={16} className="setup-banner-icon" />
+        <p className="setup-banner-text">
+          The fleet&apos;s backend is not answering yet. If you just started it, give it a few seconds. If this stays, its log is in the
+          backend folder (logs), and scripts/Test-Fleet.ps1 says what is wrong.
+        </p>
       </div>
     );
   }
@@ -49,23 +53,24 @@ export function SetupBanner() {
   if (failing.length === 0 && !(report.firstRun && !report.ready)) return null;
 
   return (
-    <div className="rounded-md border border-sky-500/40 bg-sky-500/10 px-3 py-2.5 space-y-1.5">
-      <p className="text-sm font-medium text-sky-100">
-        {report.ready ? "Almost there" : report.firstRun ? "Welcome! A few steps before the first chat" : "The fleet cannot answer yet"}
-      </p>
-      <ul className="text-xs text-sky-100/80 list-disc pl-4 space-y-0.5">
-        {failing.slice(0, 3).map((check) => (
-          <li key={check.id}>{check.title}</li>
-        ))}
-        {failing.length > 3 && <li>and {failing.length - 3} more</li>}
-      </ul>
-      <button
-        type="button"
-        onClick={() => openConfig("setup")}
-        className="text-xs px-3 py-1 rounded-md bg-sky-500/20 text-sky-100 border border-sky-400/50 hover:bg-sky-500/30"
-      >
-        Open setup
-      </button>
+    <div className={cx("setup-banner", className)}>
+      <Icon name="alert" size={16} className="setup-banner-icon" />
+      <div className="setup-banner-body">
+        <p className="setup-banner-title">
+          {report.ready ? "Almost there" : report.firstRun ? "Welcome! A few steps before the first chat" : "The fleet cannot answer yet"}
+        </p>
+        <ul className="setup-banner-list">
+          {failing.slice(0, 3).map((check) => (
+            <li key={check.id}>{check.title}</li>
+          ))}
+          {failing.length > 3 && <li>and {failing.length - 3} more</li>}
+        </ul>
+        <div>
+          <Button size="sm" onClick={() => openConfig("setup")}>
+            Open setup
+          </Button>
+        </div>
+      </div>
     </div>
   );
 }
