@@ -484,6 +484,119 @@ public sealed class ModelLabComparisonTests : IDisposable
     }
 
     [Fact]
+    public async Task Rows_run_under_a_borrowed_machine_name_are_stored_with_the_side_model()
+    {
+        // A machine without a workspace of its own runs its steps under the name of the machine that lends one. The run
+        // record the benchmark writes names both, each with the model of the side.
+        var launcher = new FakeLabLauncher
+        {
+            OnStart = (info, process) =>
+            {
+                if (info.ArgumentList.Contains("-Stop")) return;
+                string outDir = ArgumentAfter(info, "-OutDir");
+                string model = ArgumentAfter(info, "-Model");
+                WriteResults(info,
+                    $$"""{"task":"lru-cache","run":1,"planId":"{{Guid.NewGuid():N}}","status":"done","hiddenPass":true,"minutes":2,"rounds":1,"models":"lender"}""",
+                    $$"""{"task":"merge-intervals","run":1,"planId":"{{Guid.NewGuid():N}}","status":"done","hiddenPass":false,"minutes":2,"rounds":1,"models":"alpha,lender"}""");
+                string run = $$"""{"startedAtUtc":"2026-12-01T10:00:00Z","nodes":[{"name":"alpha","model":"{{model}}"},{"name":"lender","model":"{{model}}"}]}""";
+                // Written with a byte-order mark, as Windows PowerShell writes it.
+                File.WriteAllText(Path.Combine(outDir, "run.json"), run, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+                process.Finish(0);
+            },
+        };
+        Rig rig = Build(launcher);
+
+        ModelLabComparison started = await rig.Service.StartAsync(Request(), CancellationToken.None);
+        ModelLabComparison done = await WaitFor(rig.Service, started.Id, comparison => comparison.Status == ModelLabComparisonStatus.Done);
+
+        IReadOnlyList<BenchModelGroup> groups = rig.Bench.Models(null, DateTimeOffset.UtcNow).Groups;
+        Assert.Equal(4, groups.Sum(group => group.Runs));
+        Assert.All(groups, group => Assert.Contains(group.Model, new[] { Baseline, Candidate }));
+        Assert.Equal(2, groups.Where(group => group.Model == Baseline).Sum(group => group.Runs));
+        Assert.Equal(2, groups.Where(group => group.Model == Candidate).Sum(group => group.Runs));
+        Assert.Equal(2, done.BaselineResult!.Imported);
+    }
+
+    [Fact]
+    public async Task A_side_without_a_readable_run_record_is_still_imported_under_its_own_machine()
+    {
+        var launcher = new FakeLabLauncher
+        {
+            OnStart = (info, process) =>
+            {
+                if (info.ArgumentList.Contains("-Stop")) return;
+                WriteResults(info, Row("lru-cache", pass: true), Row("merge-intervals", pass: true));
+                File.WriteAllText(Path.Combine(ArgumentAfter(info, "-OutDir"), "run.json"), "{ half written");
+                process.Finish(0);
+            },
+        };
+        Rig rig = Build(launcher);
+
+        ModelLabComparison started = await rig.Service.StartAsync(Request(), CancellationToken.None);
+        ModelLabComparison done = await WaitFor(rig.Service, started.Id, comparison => comparison.Status != ModelLabComparisonStatus.Running);
+
+        Assert.Equal(ModelLabComparisonStatus.Done, done.Status);
+        IReadOnlyList<BenchModelGroup> groups = rig.Bench.Models(null, DateTimeOffset.UtcNow).Groups;
+        Assert.Equal(4, groups.Sum(group => group.Runs));
+        Assert.All(groups, group => Assert.Contains(group.Model, new[] { Baseline, Candidate }));
+    }
+
+    [Fact]
+    public async Task An_unreadable_settings_file_during_restart_recovery_does_not_block_later_comparisons()
+    {
+        string workRoot = Path.Combine(_labDir, "model-lab-runs", "fed789", "work-baseline");
+        Directory.CreateDirectory(workRoot);
+        File.WriteAllText(Path.Combine(workRoot, "backend.pid"), "4242");
+        new ModelLabComparisonStore(Path.Combine(_labDir, "model-lab-comparisons.json")).Save(new ModelLabComparison(
+            "fed789", Alpha, Baseline, Candidate, ["lru-cache"], 1, ModelLabComparisonStatus.Running,
+            DateTimeOffset.UtcNow.AddMinutes(-5), null, null, "baseline", 0, 1, null, null, []));
+        File.WriteAllText(Path.Combine(_labDir, "model-lab-settings.json"), "{ \"sourceDir\": ");
+        var launcher = new FakeLabLauncher();
+
+        Rig rig = Build(launcher, saveSource: false);
+        await rig.Service.Recovery;
+
+        // Once the folder is saved again, a comparison starts without a restart.
+        rig.Source.Save(_source);
+        ModelLabComparison started = await rig.Service.StartAsync(Request(), CancellationToken.None);
+        Assert.Equal(ModelLabComparisonStatus.Running, started.Status);
+        rig.Service.Stop(started.Id);
+        await WaitFor(rig.Service, started.Id, comparison => comparison.Status != ModelLabComparisonStatus.Running);
+    }
+
+    [Fact]
+    public async Task A_stop_that_cannot_be_launched_during_restart_recovery_does_not_block_later_comparisons()
+    {
+        foreach (string side in new[] { "work-baseline", "work-candidate" })
+        {
+            string workRoot = Path.Combine(_labDir, "model-lab-runs", "fed790", side);
+            Directory.CreateDirectory(workRoot);
+            File.WriteAllText(Path.Combine(workRoot, "backend.pid"), "4242");
+        }
+
+        new ModelLabComparisonStore(Path.Combine(_labDir, "model-lab-comparisons.json")).Save(new ModelLabComparison(
+            "fed790", Alpha, Baseline, Candidate, ["lru-cache"], 1, ModelLabComparisonStatus.Running,
+            DateTimeOffset.UtcNow.AddMinutes(-5), null, null, "candidate", 0, 1, null, null, []));
+        var launcher = new FakeLabLauncher
+        {
+            OnStart = (info, _) =>
+            {
+                if (info.ArgumentList.Contains("-Stop")) throw new NotSupportedException("The shell cannot be started.");
+            },
+        };
+
+        Rig rig = Build(launcher);
+        await rig.Service.Recovery;
+
+        // Both sides were tried: the first failure did not end the recovery.
+        Assert.Equal(2, launcher.Started.Count(info => info.ArgumentList.Contains("-Stop")));
+        ModelLabComparison started = await rig.Service.StartAsync(Request(), CancellationToken.None);
+        Assert.Equal(ModelLabComparisonStatus.Running, started.Status);
+        rig.Service.Stop(started.Id);
+        await WaitFor(rig.Service, started.Id, comparison => comparison.Status != ModelLabComparisonStatus.Running);
+    }
+
+    [Fact]
     public async Task Rows_without_a_plan_id_are_counted_as_not_imported()
     {
         var launcher = new FakeLabLauncher

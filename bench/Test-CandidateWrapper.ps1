@@ -87,6 +87,7 @@ $scratch = $prefix + [Guid]::NewGuid().ToString('N')
 # The candidate script finds a live install through this variable: pointing it at an empty folder keeps the check from
 # reading the install record of a real installation.
 $previousInstallRoot = $env:AGENT_FLEET_INSTALL_ROOT
+$foreignProcess = $null
 try {
     New-Item -ItemType Directory -Path $scratch -Force | Out-Null
     $env:AGENT_FLEET_INSTALL_ROOT = Join-Path $scratch 'no-live-install'
@@ -276,6 +277,49 @@ try {
     $argcOut = Join-Path $scratch 'argc-out.txt'
     Start-Process -FilePath $engine -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "' + $argcScript + '" ' + $dllArgument) -RedirectStandardOutput $argcOut -Wait -WindowStyle Hidden
     Assert-Check ((Get-Content -LiteralPath $argcOut -Raw).Trim() -eq 'count=1') 'backend start: the DLL path reaches the process as one argument, also when its folder has a space'
+
+    # Stopping the backend: only dotnet running the copy published into the work folder is ever ended.
+    foreach ($name in 'Test-IsBenchBackend', 'Assert-BenchPortFree') {
+        $definition = $startAst.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true)
+        Assert-Check ($null -ne $definition) "backend stop: Start-BenchBackend.ps1 defines $name"
+        Invoke-Expression $definition.Extent.Text
+    }
+    $ownDll = Join-Path (Join-Path (Join-Path $scratch 'with space') 'bin') 'AgentFleet.dll'
+    $dotnetExe = Join-Path (Join-Path $scratch 'dotnet') 'dotnet.exe'
+    Assert-Check (Test-IsBenchBackend $dotnetExe ('"' + $dotnetExe + '" "' + $ownDll + '"') $ownDll) 'backend stop: dotnet running the work folder''s copy is the backend'
+    Assert-Check (Test-IsBenchBackend $dotnetExe ('dotnet ' + $ownDll.ToUpperInvariant()) $ownDll) 'backend stop: the path is compared without regard to case or quotes'
+    $otherDll = Join-Path (Join-Path (Join-Path $scratch 'with space2') 'bin') 'AgentFleet.dll'
+    Assert-Check (-not (Test-IsBenchBackend $dotnetExe ('"' + $dotnetExe + '" "' + $otherDll + '"') $ownDll)) 'backend stop: the backend of another work folder is not this one'
+    Assert-Check (-not (Test-IsBenchBackend $engine ('"' + $engine + '" -Command "' + $ownDll + '"') $ownDll)) 'backend stop: a program that is not dotnet is not the backend, whatever its arguments'
+    Assert-Check (-not (Test-IsBenchBackend $dotnetExe '' $ownDll)) 'backend stop: a process whose command line cannot be read is not the backend'
+
+    # A real stop: the process id in backend.pid belongs to another program that also listens on the port. It must survive.
+    $foreignPort = Get-FreeTestPort
+    $benchWork = Join-Path $scratch 'bench-work'
+    New-Item -ItemType Directory -Path $benchWork -Force | Out-Null
+    $listenCommand = "`$l = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback, $foreignPort); `$l.Start(); Start-Sleep -Seconds 120"
+    # Encoded, because Start-Process passes its argument text on without quoting it.
+    $encodedListen = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($listenCommand))
+    $foreignProcess = Start-Process -FilePath $engine -ArgumentList ('-NoProfile -NonInteractive -EncodedCommand ' + $encodedListen) -PassThru -WindowStyle Hidden
+    $listenDeadline = (Get-Date).AddSeconds(20)
+    while (-not (Get-NetTCPConnection -LocalPort $foreignPort -State Listen -ErrorAction SilentlyContinue) -and (Get-Date) -lt $listenDeadline) { Start-Sleep -Milliseconds 200 }
+    Assert-Check ([bool](Get-NetTCPConnection -LocalPort $foreignPort -State Listen -ErrorAction SilentlyContinue)) 'backend stop: the stand-in program listens on its port'
+    [IO.File]::WriteAllText((Join-Path $benchWork 'backend.pid'), "$($foreignProcess.Id)", $utf8)
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { $stopText = & $engine -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $startScript -Stop -Port $foreignPort -WorkRoot $benchWork 2>&1 | Out-String; $stopCode = $LASTEXITCODE }
+    finally { $ErrorActionPreference = $previous }
+    Start-Sleep -Milliseconds 500
+    Assert-Check ($stopCode -eq 0) 'backend stop: the stop ends cleanly when nothing of its own is running'
+    Assert-Check (-not $foreignProcess.HasExited) 'backend stop: a process named in backend.pid that is not the backend keeps running'
+    Assert-Check ([bool](Get-NetTCPConnection -LocalPort $foreignPort -State Listen -ErrorAction SilentlyContinue)) 'backend stop: a program on the port that is not the backend keeps listening'
+    Assert-Check ($stopText -match 'left running') 'backend stop: the stop says what it left running'
+    Assert-Check (-not (Test-Path -LiteralPath (Join-Path $benchWork 'backend.pid'))) 'backend stop: the stale backend.pid is removed'
+    $portRefused = $null
+    try { Assert-BenchPortFree $foreignPort 1 } catch { $portRefused = $_.Exception.Message }
+    Assert-Check ($portRefused -match "listens on port $foreignPort") 'backend start: a port another program holds is refused, not taken over'
+    Stop-Process -Id $foreignProcess.Id -Force
+    $foreignProcess.WaitForExit(10000) | Out-Null
 
     # Config files are UTF-8 without a byte-order mark: their characters must survive a read and a write under both engines.
     $purposeText = 'caf' + [char]0x00E9 + ' ' + [char]0x2014 + ' hub'
@@ -474,6 +518,8 @@ try {
     Assert-Check ($finalHash -eq $configHashBefore) 'the configuration is byte-identical after every check'
 }
 finally {
+    # The stand-in listener this check started, when a failed check left it running.
+    if ($foreignProcess -and -not $foreignProcess.HasExited) { Stop-Process -Id $foreignProcess.Id -Force -ErrorAction SilentlyContinue; $foreignProcess.WaitForExit(10000) | Out-Null }
     $env:AGENT_FLEET_INSTALL_ROOT = $previousInstallRoot
     if (Test-Path -LiteralPath $scratch) {
         $resolved = (Resolve-Path -LiteralPath $scratch).Path

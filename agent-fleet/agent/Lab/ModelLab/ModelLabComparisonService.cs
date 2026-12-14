@@ -24,6 +24,7 @@ internal sealed partial class ModelLabComparisonService
     public const int BenchPort = 8010;
 
     private const string ResultsFile = "results.jsonl";
+    private const string RunRecordFile = "run.json";
     private const string BackendPidFile = "backend.pid";
     private const string ConfigCopyFile = "fleet.config.json";
     private const string CandidateConfigFile = "candidate-fleet.config.json";
@@ -308,7 +309,7 @@ internal sealed partial class ModelLabComparisonService
                 live.Shortfall = string.Create(CultureInfo.InvariantCulture, $"The {side} run finished only {rows.Count} of {expected} runs, so the two sides are not comparable.");
             }
 
-            BenchImportResult imported = await ImportAsync(comparison, side, model, text, live.Cancel.Token);
+            BenchImportResult imported = await ImportAsync(comparison, side, model, text, outDir, live.Cancel.Token);
             return ModelLabComparisonResults.Summarize(model, comparison.Tasks, rows, imported);
         }
         finally
@@ -379,18 +380,35 @@ internal sealed partial class ModelLabComparisonService
     }
 
     // The leftovers of comparisons a restart found running: each side whose work folder holds a backend pid is stopped.
+    // It never throws: every comparison start waits for it, so a failure here (an unreadable settings file, a stop that
+    // cannot be launched) would otherwise refuse every later comparison until the next restart. A backend it could not
+    // stop is reported by the port check of the next start instead.
     private async Task StopLeftoverBackendsAsync(IReadOnlyList<ModelLabComparison> stale)
     {
-        string? sourceDir = SavedSourceOrNull();
-        if (sourceDir is null) return;
-        foreach (ModelLabComparison comparison in stale)
+        try
         {
-            foreach (string side in Sides)
+            string? sourceDir = SavedSourceOrNull();
+            if (sourceDir is null) return;
+            foreach (ModelLabComparison comparison in stale)
             {
-                string workRoot = WorkRootOf(comparison.Id, side);
-                if (!File.Exists(Path.Combine(workRoot, BackendPidFile))) continue;
-                _ = await TryStopBackendAsync(sourceDir, workRoot);
+                foreach (string side in Sides)
+                {
+                    string workRoot = WorkRootOf(comparison.Id, side);
+                    try
+                    {
+                        if (!File.Exists(Path.Combine(workRoot, BackendPidFile))) continue;
+                        _ = await TryStopBackendAsync(sourceDir, workRoot);
+                    }
+                    catch (Exception exception) when (exception is not OperationCanceledException)
+                    {
+                        // One side that cannot be stopped does not keep the others from being stopped.
+                    }
+                }
             }
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // See above: nothing more can be done for these leftovers here.
         }
     }
 
@@ -400,13 +418,18 @@ internal sealed partial class ModelLabComparisonService
         {
             return _source.Read().SourceDir;
         }
-        catch (ModelLabException)
+        catch (Exception exception) when (exception is ModelLabException or JsonException or IOException or UnauthorizedAccessException)
         {
             return null;
         }
     }
 
-    private async Task<BenchImportResult> ImportAsync(ModelLabComparison comparison, string side, string model, string resultsText, CancellationToken ct)
+    // The side's run record (run.json, written by the benchmark next to the results) names every machine of the throwaway
+    // backend with its model. A side can run its steps under a second machine name: a machine without a workspace of its
+    // own borrows another machine's, under that machine's name. Without the record those rows would name a machine the
+    // import does not know and be stored without a model. The machine the comparison ran on stays in the map as well, for a
+    // side whose record is missing or unreadable.
+    private async Task<BenchImportResult> ImportAsync(ModelLabComparison comparison, string side, string model, string resultsText, string outDir, CancellationToken ct)
     {
         var envelope = new Dictionary<string, object?>
         {
@@ -414,8 +437,26 @@ internal sealed partial class ModelLabComparisonService
             ["models"] = new Dictionary<string, string> { [comparison.Node] = model },
             ["label"] = $"Comparison {comparison.Id[..8]} {side}",
         };
+        string? run = await ReadRunRecordAsync(Path.Combine(outDir, RunRecordFile), ct);
+        if (run is not null) envelope["run"] = run;
         using var body = new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(envelope));
         return await _bench.ImportAsync(body, DateTimeOffset.UtcNow, ct);
+    }
+
+    // The run record's text when it is a JSON object, or null: a missing or broken record must not fail the import of the results.
+    private static async Task<string?> ReadRunRecordAsync(string path, CancellationToken ct)
+    {
+        try
+        {
+            if (!File.Exists(path)) return null;
+            string text = (await File.ReadAllTextAsync(path, ct)).TrimStart((char)0xFEFF);
+            using JsonDocument document = JsonDocument.Parse(text);
+            return document.RootElement.ValueKind == JsonValueKind.Object ? text : null;
+        }
+        catch (Exception exception) when (exception is JsonException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     private static string Untagged(string model) => model.EndsWith(":latest", StringComparison.Ordinal) ? model[..^":latest".Length] : model;

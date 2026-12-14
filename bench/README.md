@@ -15,7 +15,7 @@ Each task is a small project, a plan for the fleet to carry out, and **hidden ac
 | Script | What it does | When to use it | Example |
 |---|---|---|---|
 | `Test-BenchTasks.ps1` | Proves each task is sound. No model is involved. With `-BaseUrl` it also asks a backend whether it would accept the plan | Before a run, and after you add or change a task | `.\bench\Test-BenchTasks.ps1` |
-| `Start-BenchBackend.ps1` | Publishes the current source as a second backend on port 8010 (`-Port` changes it). It uses a copy of your configuration and an empty plans folder, so your own plans are not touched. `-Stop` stops it | Before `Invoke-Bench.ps1` | `.\bench\Start-BenchBackend.ps1` |
+| `Start-BenchBackend.ps1` | Publishes the current source as a second backend on port 8010 (`-Port` changes it). It uses a copy of your configuration and an empty plans folder, so your own plans are not touched. `-Stop` stops it, and only it: another program on the port is left running | Before `Invoke-Bench.ps1` | `.\bench\Start-BenchBackend.ps1` |
 | `Invoke-Bench.ps1` | Runs the tasks as plans on a backend and scores them with the hidden tests | The benchmark itself | `.\bench\Invoke-Bench.ps1 -Repeat 3` |
 | `Test-BenchHarness.ps1` | Offline self-test of the bench scripts | After you change the bench scripts | `.\bench\Test-BenchHarness.ps1` |
 | `Test-CandidateWrapper.ps1` | Offline self-test of the candidate-model script | After you change `scripts\Test-CandidateModel.ps1` | `.\bench\Test-CandidateWrapper.ps1` |

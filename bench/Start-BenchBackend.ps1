@@ -10,6 +10,10 @@
 
     Stop it with:  .\bench\Start-BenchBackend.ps1 -Stop
 
+    A stop, and the stop before each start, ends only the backend this work folder started: dotnet running the copy published
+    into its bin folder. Any other process is left running, even one whose id is in backend.pid or one that listens on the
+    port, and a start refuses a port that such a process still holds.
+
 .PARAMETER Config
     The fleet.config.json to copy. Default: the one Find-FleetConfig finds (the installed copy).
 
@@ -45,17 +49,72 @@ param(
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\..\scripts\FleetCommon.ps1"
 . "$PSScriptRoot\BenchSettings.ps1"
+# A relative folder is made absolute first: the backend is recognised later by the full path it was started with.
+$WorkRoot = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($WorkRoot)
 $pidFile = Join-Path $WorkRoot 'backend.pid'
 # Refused before anything is stopped or published: a bad setting must not touch the backend that is running.
 $settings = ConvertTo-BenchSettings $Setting
 
+# The program file of the backend this work folder starts. A process is only ever stopped when it is that backend.
+$backendDll = [IO.Path]::GetFullPath((Join-Path (Join-Path $WorkRoot 'bin') 'AgentFleet.dll'))
+
+# The executable and the command line of a process, or $null when the process is gone or cannot be read.
+function Get-ProcessIdentity([int]$Id) {
+    if ($Id -le 0) { return $null }
+    try {
+        $found = Get-CimInstance Win32_Process -Filter "ProcessId = $Id" -ErrorAction Stop
+        if ($found) { return [pscustomobject]@{ Path = $found.ExecutablePath; CommandLine = $found.CommandLine } }
+        return $null
+    }
+    catch [System.Management.Automation.CommandNotFoundException] {
+        # No CIM (PowerShell 7 off Windows): the process object carries its command line there.
+        $process = Get-Process -Id $Id -ErrorAction SilentlyContinue
+        if ($process) { return [pscustomobject]@{ Path = $process.Path; CommandLine = $process.CommandLine } }
+        return $null
+    }
+    catch { return $null }
+}
+
+# True only for dotnet running the backend published into this work folder. A process id read from a file can belong to
+# another program by now (after a restart the number is reused), and another program can listen on the port: neither is
+# stopped. A process whose command line cannot be read is not stopped either.
+function Test-IsBenchBackend([string]$ExecutablePath, [string]$CommandLine, [string]$BackendDll) {
+    if (-not $ExecutablePath -or -not $CommandLine -or -not $BackendDll) { return $false }
+    if ([IO.Path]::GetFileNameWithoutExtension($ExecutablePath) -ine 'dotnet') { return $false }
+    # The program file as a whole argument, quoted or not: a folder whose name only starts the same does not match.
+    return $CommandLine -match ('(^|[\s"])' + [regex]::Escape($BackendDll) + '($|[\s"])')
+}
+
+function Stop-IfBenchBackend([int]$Id, [string]$Found) {
+    $identity = Get-ProcessIdentity $Id
+    if (-not $identity) { return }
+    if (Test-IsBenchBackend $identity.Path $identity.CommandLine $backendDll) {
+        Stop-Process -Id $Id -Force -ErrorAction SilentlyContinue
+    }
+    else { Write-Warn "Process $Id ($Found) is not the benchmark backend of $WorkRoot, so it was left running." }
+}
+
 function Stop-BenchBackend {
     if (Test-Path -LiteralPath $pidFile) {
-        Stop-Process -Id ([int](Get-Content -LiteralPath $pidFile)) -Force -ErrorAction SilentlyContinue
+        $id = 0
+        if ([int]::TryParse(("$(Get-Content -LiteralPath $pidFile -TotalCount 1)").Trim(), [ref]$id)) { Stop-IfBenchBackend $id 'named in backend.pid' }
         Remove-Item -LiteralPath $pidFile -Force -ErrorAction SilentlyContinue
     }
-    $listener = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue
-    if ($listener) { Stop-Process -Id $listener.OwningProcess -Force -ErrorAction SilentlyContinue }
+    foreach ($owner in @(Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | ForEach-Object { $_.OwningProcess } | Select-Object -Unique)) {
+        Stop-IfBenchBackend ([int]$owner) "listening on port $Port"
+    }
+}
+
+# A start refuses a port that something else still holds: the new backend could not listen on it, and the health check
+# would be answered by that other program.
+function Assert-BenchPortFree([int]$PortNumber, [int]$WaitSeconds = 5) {
+    $deadline = (Get-Date).AddSeconds($WaitSeconds)
+    while (Get-NetTCPConnection -LocalPort $PortNumber -State Listen -ErrorAction SilentlyContinue) {
+        if ((Get-Date) -ge $deadline) {
+            throw "Something that is not the benchmark backend of this work folder listens on port $PortNumber. Stop it or choose another -Port."
+        }
+        Start-Sleep -Milliseconds 250
+    }
 }
 
 if ($Stop) {
@@ -71,6 +130,7 @@ if ($Stop) {
 New-Item -ItemType Directory -Path $WorkRoot -Force | Out-Null
 Stop-BenchBackend
 Start-Sleep -Seconds 1
+Assert-BenchPortFree $Port
 # A file left by an earlier start describes a backend that is gone; it is replaced once this one answers.
 Remove-Item -LiteralPath (Join-Path $WorkRoot 'backend.settings.json') -Force -ErrorAction SilentlyContinue
 

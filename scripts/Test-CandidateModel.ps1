@@ -39,7 +39,8 @@
 
 .PARAMETER Port
     The port of the throwaway backend. Default 8010. It must not be a live backend's port, the web UI's or Ollama's, and
-    nothing may already listen on it, because the benchmark backend stops whatever listens on its port.
+    nothing may already listen on it: the benchmark backend needs the port for itself, and its start refuses a port another
+    program holds.
 
 .PARAMETER OutDir
     Where the results go. Default: bench\results\candidate-<node>-<model>-<time>. The folder must not already hold results.
@@ -106,8 +107,8 @@ if ($PSBoundParameters.ContainsKey('Tasks')) {
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\FleetCommon.ps1"
 
-# The web UI and Ollama answer on these ports on every machine. The benchmark backend stops whatever listens on its
-# port, so a candidate must never be given one of them.
+# The web UI and Ollama answer on these ports on every machine, and the benchmark backend needs its port for itself,
+# so a candidate must never be given one of them.
 $reservedPorts = @(3000, 11434)
 $startScript = Join-Path $script:RepoRoot 'bench\Start-BenchBackend.ps1'
 $benchScript = Join-Path $script:RepoRoot 'bench\Invoke-Bench.ps1'
@@ -253,7 +254,7 @@ function Get-CandidateRefusal {
     }
     if ($LivePorts -contains $Port) { return "Port $Port is the port of a live backend." }
     if ($ReservedPorts -contains $Port) { return "Port $Port is used by the web UI or by Ollama." }
-    if ($PortInUse) { return "Something already listens on port $Port. The benchmark backend stops whatever listens on its port, so choose another -Port." }
+    if ($PortInUse) { return "Something already listens on port $Port. The benchmark backend needs the port for itself, so choose another -Port." }
     return $null
 }
 
