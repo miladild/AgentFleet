@@ -6,7 +6,11 @@ import type {
   ModelLabMachine,
   ModelLabSourceSettings,
   ModelLabVariant,
+  ModelLabTrainingBases,
+  ModelLabTrainingJob,
+  ModelLabTrainingRequest,
   ModelLabVariantRequest,
+  ModelLabDataset,
 } from "@/wire/modelLab";
 
 /** One call's result: the data, or the message to show. The message is the backend's own when it gave one. */
@@ -104,4 +108,36 @@ export function readComparison(id: string): Promise<LabResult<ModelLabComparison
 /** Asks a running comparison to stop. */
 export function stopComparison(id: string): Promise<LabResult<ModelLabComparison>> {
   return call<ModelLabComparison>(`/comparisons/${encodeURIComponent(id)}/stop`, "POST");
+}
+
+/** The base models the training runner can start from, and whether this computer can run it. */
+export function listTrainingBases(): Promise<LabResult<ModelLabTrainingBases>> {
+  return call<ModelLabTrainingBases>("/training/bases", "GET");
+}
+
+/** The datasets the training runs can learn from. */
+export async function listDatasets(): Promise<LabResult<ModelLabDataset[]>> {
+  const result = await call<{ datasets: ModelLabDataset[] }>("/datasets", "GET");
+  return result.ok ? { ok: true, data: result.data.datasets } : result;
+}
+
+/** Starts a training job. The backend answers with the job as it starts, or refuses with a reason. */
+export function startTraining(request: ModelLabTrainingRequest): Promise<LabResult<ModelLabTrainingJob>> {
+  return call<ModelLabTrainingJob>("/training", "POST", request);
+}
+
+/** The training jobs, newest first. */
+export async function listTrainingJobs(): Promise<LabResult<ModelLabTrainingJob[]>> {
+  const result = await call<{ jobs: ModelLabTrainingJob[] }>("/training", "GET");
+  return result.ok ? { ok: true, data: result.data.jobs } : result;
+}
+
+/** Asks a running training job to stop. */
+export function stopTraining(id: string): Promise<LabResult<ModelLabTrainingJob>> {
+  return call<ModelLabTrainingJob>(`/training/${encodeURIComponent(id)}/stop`, "POST");
+}
+
+/** Deletes a training job and the models it made, from the machine and from the lab's records. */
+export function deleteTraining(id: string): Promise<LabResult<void>> {
+  return call<void>(`/training/${encodeURIComponent(id)}`, "DELETE");
 }

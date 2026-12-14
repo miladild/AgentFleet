@@ -100,3 +100,55 @@ export type ModelLabComparisonRequest = {
   tasks: string[];
   repeat: number;
 };
+
+/** A base model the training runner can start from: its id, the stock model it stands for, and a note for the user. */
+export type ModelLabTrainingBase = { id: string; stockModel: string; note: string };
+
+/** Whether the training runner can run on this computer, and the plain reason when it cannot. */
+export type ModelLabTrainingEnvironment = { ready: boolean; problem: string | null };
+
+/** The base models and the environment check, as the training tab reads them. */
+export type ModelLabTrainingBases = { bases: ModelLabTrainingBase[]; environment: ModelLabTrainingEnvironment };
+
+/** A dataset the training runs learn from. */
+export type ModelLabDataset = { id: string; name: string; examples: number; createdUtc: string };
+
+/** The states a training job can be in. */
+export type ModelLabTrainingStatus = "running" | "done" | "failed" | "stopped" | "interrupted";
+
+/** The steps a training job goes through, in order. */
+export type ModelLabTrainingStage = "starting" | "loading" | "training" | "saving" | "exporting" | "registering" | "done";
+
+/** A model a training job made: the untrained base (baseline) or the trained one, with whether it can use tools. */
+export type ModelLabTrainingModel = { kind: "baseline" | "trained"; name: string; toolsSupported: boolean };
+
+/** A training job: its settings, where it is, its progress, and the models it has made so far. */
+export type ModelLabTrainingJob = {
+  id: string;
+  name: string;
+  baseModel: string;
+  stockModel: string;
+  datasetId: string;
+  status: ModelLabTrainingStatus;
+  stage: ModelLabTrainingStage;
+  step: number;
+  totalSteps: number;
+  loss: number | null;
+  error: string | null;
+  createdUtc: string;
+  finishedUtc: string | null;
+  models: ModelLabTrainingModel[];
+};
+
+/** The body of a request to start a training job. */
+export type ModelLabTrainingRequest = {
+  baseModel: string;
+  stockModel: string;
+  datasetId: string;
+  name: string;
+  epochs: number;
+  maxSteps: number;
+  learningRate: number;
+  maxSeqLength: number;
+  includeBaseline: boolean;
+};
