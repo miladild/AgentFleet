@@ -29,21 +29,23 @@ export function SessionsList({ className, onNavigate }: { className?: string; on
 
       <div className="fleet-sessions-scroll">
         {filtered.length === 0 ? (
-          <p className="text-sm text-ui-muted">No sessions yet.</p>
+          <p className="fleet-sessions-empty">{sessions.length === 0 ? "No sessions yet." : "No session matches."}</p>
         ) : (
-          filtered.map((session) => (
-            <SessionRow
-              key={session.id}
-              session={session}
-              active={session.id === activeSessionId}
-              livePlan={livePlans[session.id]}
-              onOpen={() => {
-                openSession(session.id);
-                onNavigate?.();
-              }}
-              onDelete={() => deleteSession(session.id)}
-            />
-          ))
+          <ul className="sess-list">
+            {filtered.map((session) => (
+              <SessionRow
+                key={session.id}
+                session={session}
+                active={session.id === activeSessionId}
+                livePlan={livePlans[session.id]}
+                onOpen={() => {
+                  openSession(session.id);
+                  onNavigate?.();
+                }}
+                onDelete={() => deleteSession(session.id)}
+              />
+            ))}
+          </ul>
         )}
       </div>
     </div>

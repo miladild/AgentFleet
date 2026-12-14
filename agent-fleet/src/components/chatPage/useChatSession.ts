@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { getResponse, sendJson } from "../shared/apiClient";
+import { showToast } from "../ui/toast";
 import type { SessionSummary } from "@/wire/session";
-import { ACTIVE_SESSION_KEY, type ChatAgent } from "./sessionModel";
+import { ACTIVE_SESSION_KEY, UNDO_WINDOW_MS, deletedMessage, withoutPending, type ChatAgent } from "./sessionModel";
 import { useResumeLastSession } from "./useResumeLastSession";
 import { useSessionAutosave } from "./useSessionAutosave";
 
@@ -9,6 +10,10 @@ import { useSessionAutosave } from "./useSessionAutosave";
 export function useChatSession(agent: ChatAgent, isReady: boolean) {
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  // Deletes waiting in their Undo window. The ref is what the toast's callbacks read, since they keep the render they
+  // were made in; the state only redraws the list without them.
+  const [pendingIds, setPendingIds] = useState<string[]>([]);
+  const pendingRef = useRef<Set<string>>(new Set());
   const skipNextAutosaveRef = useRef(false);
 
   useEffect(() => {
@@ -16,6 +21,24 @@ export function useChatSession(agent: ChatAgent, isReady: boolean) {
       .then((res) => res.json())
       .then((data: SessionSummary[]) => setSessions(data))
       .catch(() => {});
+  }, []);
+
+  // A page close or reload does not undo a delete: every delete still waiting is sent now. It goes with keepalive, so
+  // the browser can finish the request after the page has gone. The hidden row is removed here too, in case the page
+  // is kept in the back-forward cache.
+  useEffect(() => {
+    function flushDeletes() {
+      const ids = [...pendingRef.current];
+      if (ids.length === 0) return;
+      for (const id of ids) {
+        pendingRef.current.delete(id);
+        fetch(`/api/sessions/${id}`, { method: "DELETE", keepalive: true }).catch(() => {});
+      }
+      setSessions((prev) => prev.filter((s) => !ids.includes(s.id)));
+      setPendingIds([]);
+    }
+    window.addEventListener("pagehide", flushDeletes);
+    return () => window.removeEventListener("pagehide", flushDeletes);
   }, []);
 
   useResumeLastSession({ agent, isReady, skipNextAutosaveRef, setActiveSessionId });
@@ -47,14 +70,47 @@ export function useChatSession(agent: ChatAgent, isReady: boolean) {
       .catch(() => {});
   }
 
+  /**
+   * Hides the session and offers Undo for a few seconds. The backend delete is sent when the message expires, so Undo
+   * costs nothing and needs no restore. An open chat is cleared at once, so nothing saves a session that is going.
+   */
   function deleteSession(id: string) {
-    sendJson(`/api/sessions/${id}`, "DELETE")
-      .then(() => {
-        setSessions((prev) => prev.filter((s) => s.id !== id));
-        if (id === activeSessionId) startNewChat();
-      })
-      .catch(() => {});
+    if (pendingRef.current.has(id)) return;
+    const title = sessions.find((s) => s.id === id)?.title ?? "Untitled";
+    pendingRef.current.add(id);
+    setPendingIds((ids) => [...ids, id]);
+    if (id === activeSessionId) startNewChat();
+
+    showToast(deletedMessage(title), {
+      duration: UNDO_WINDOW_MS,
+      action: { label: "Undo", run: () => undoDelete(id) },
+      onExpire: () => sendDelete(id, title),
+    });
   }
 
-  return { sessions, activeSessionId, startNewChat, openSession, deleteSession };
+  function undoDelete(id: string) {
+    if (!pendingRef.current.has(id)) return;
+    pendingRef.current.delete(id);
+    setPendingIds((ids) => ids.filter((x) => x !== id));
+  }
+
+  function sendDelete(id: string, title: string) {
+    if (!pendingRef.current.has(id)) return;
+    sendJson(`/api/sessions/${id}`, "DELETE")
+      .then((res) => {
+        if (!res.ok && res.status !== 404) throw new Error(`The delete failed with status ${res.status}.`);
+        setSessions((prev) => prev.filter((s) => s.id !== id));
+      })
+      .catch(() => {
+        // The session was never removed from the list, so it is shown again; the message says why.
+        showToast(`Could not delete "${title}". It is still in the list.`);
+      })
+      .finally(() => {
+        pendingRef.current.delete(id);
+        setPendingIds((ids) => ids.filter((x) => x !== id));
+      });
+  }
+
+  const visibleSessions = useMemo(() => withoutPending(sessions, pendingIds), [sessions, pendingIds]);
+  return { sessions: visibleSessions, activeSessionId, startNewChat, openSession, deleteSession };
 }
