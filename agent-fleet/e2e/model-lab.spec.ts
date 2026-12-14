@@ -146,3 +146,14 @@ for (const width of [1280, 390]) {
     });
   }
 }
+
+// The shared tokens stop the body from scrolling, so the page has to scroll itself.
+test("the model lab page scrolls when it is taller than the window", async ({ page }) => {
+  await mockModelLab(page);
+  await page.setViewportSize({ width: 390, height: 500 });
+  await page.goto("/model-lab");
+  await expect(page.getByRole("combobox", { name: "Installed model" })).toHaveValue("qwen2.5:7b");
+  await page.mouse.move(200, 300);
+  await page.mouse.wheel(0, 2000);
+  await expect.poll(() => page.locator(".ml-page").evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+});

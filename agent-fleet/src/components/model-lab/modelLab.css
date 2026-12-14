@@ -3,8 +3,11 @@
   follow the same switch as the chat. Two columns from 900px; one column below, which fits a 390px phone.
 */
 
+/* The shared tokens stop the body from scrolling (the chat is an app shell), so this page scrolls itself. */
 .ml-page {
-  min-height: 100vh;
+  height: 100vh;
+  height: 100dvh;
+  overflow-y: auto;
   background: var(--ui-bg);
   color: var(--ui-text);
   font-family: var(--ui-font);
