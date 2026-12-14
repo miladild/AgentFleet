@@ -17,8 +17,11 @@ export const ACTIVE_SESSION_KEY = "fleet-active-session";
 const RESUME_WITHIN_MS = 12 * 60 * 60 * 1000;
 /** How long the chat waits after the last change before it saves the session, so typing does not save on every key. */
 export const AUTOSAVE_DEBOUNCE_MS = 800;
+/** How long a deleted session can be brought back with Undo before the delete is sent to the backend. */
+export const UNDO_WINDOW_MS = 5000;
 
 const TITLE_LENGTH = 42;
+const DELETED_TITLE_LENGTH = 32;
 
 /** The first user message, collapsed to one line and cut to a short title. */
 export function deriveTitle(messages: readonly unknown[]): string {
@@ -64,6 +67,17 @@ export function isStaleSession(updatedAtUtc: string | undefined, now: number): b
 export function filterSessions(sessions: SessionSummary[], search: string): SessionSummary[] {
   const query = search.trim().toLowerCase();
   return query ? sessions.filter((s) => s.title.toLowerCase().includes(query)) : sessions;
+}
+
+/** The sessions that are not waiting in the Undo window: a deleted session stays out of the list until its delete is sent. */
+export function withoutPending(sessions: SessionSummary[], pendingIds: readonly string[]): SessionSummary[] {
+  return pendingIds.length === 0 ? sessions : sessions.filter((s) => !pendingIds.includes(s.id));
+}
+
+/** The message after a delete, with a long title cut short. */
+export function deletedMessage(title: string): string {
+  const short = title.length > DELETED_TITLE_LENGTH ? `${title.slice(0, DELETED_TITLE_LENGTH).trimEnd()}…` : title;
+  return `Deleted "${short}".`;
 }
 
 /** Puts a saved conversation first, replacing its older entry, newest updated first. */

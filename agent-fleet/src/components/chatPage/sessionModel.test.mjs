@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { deriveTitle, filterSessions, isStaleSession, relativeTime, upsertSession } from "./sessionModel.ts";
+import { deletedMessage, deriveTitle, filterSessions, isStaleSession, relativeTime, upsertSession, withoutPending } from "./sessionModel.ts";
 
 const session = (id, title, updatedAtUtc = "2026-10-05T00:00:00Z") => ({
   id,
@@ -52,4 +52,15 @@ test("a saved session replaces its older entry and moves to the top", () => {
   const saved = session("a", "New", "2026-10-03T00:00:00Z");
   assert.deepEqual(upsertSession([older, other], saved).map((s) => s.id), ["a", "b"]);
   assert.equal(upsertSession([older, other], saved)[0].title, "New");
+});
+
+test("sessions waiting in the Undo window are left out of the list", () => {
+  const sessions = [session("a", "One"), session("b", "Two")];
+  assert.deepEqual(withoutPending(sessions, ["a"]), [sessions[1]]);
+  assert.equal(withoutPending(sessions, []), sessions);
+});
+
+test("the delete message cuts a long title and keeps a short one whole", () => {
+  assert.equal(deletedMessage("Fix the build"), 'Deleted "Fix the build".');
+  assert.equal(deletedMessage("a".repeat(40)), `Deleted "${"a".repeat(32)}…".`);
 });

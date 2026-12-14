@@ -3,8 +3,18 @@
 import { Button } from "../ui/Button";
 import { useSessions } from "./sessionStore";
 
-/** Starts an empty chat. */
-export function NewChatButton({ iconOnly, wide, className, onNavigate }: { iconOnly?: boolean; wide?: boolean; className?: string; onNavigate?: () => void }) {
+/** Starts an empty chat. `onNavigate` runs after it starts, so a drawer can close. */
+export function NewChatButton({
+  iconOnly,
+  wide,
+  className,
+  onNavigate,
+}: {
+  iconOnly?: boolean;
+  wide?: boolean;
+  className?: string;
+  onNavigate?: () => void;
+}) {
   const { startNewChat } = useSessions();
   return (
     <Button
