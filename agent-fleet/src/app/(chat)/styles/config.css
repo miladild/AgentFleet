@@ -1,1 +1,334 @@
-/* The Config panel. */
+/*
+  The Config panel: a side sheet with a header, a section list beside the section's content, and a footer. The colours
+  are the chat page's tokens (tokens.css), so the panel follows the light and dark themes. Narrow windows put the section
+  list in a row above the content.
+*/
+
+.cfg-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px 12px 18px;
+  border-bottom: 1px solid var(--ui-line);
+  flex: none;
+}
+
+.cfg-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* The section list and the content share the height of the sheet between the header and the footer. */
+.cfg {
+  display: grid;
+  grid-template-columns: 172px minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+}
+
+.cfg-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 8px;
+  border-right: 1px solid var(--ui-line);
+  background: var(--ui-surface-2);
+  overflow: auto;
+  min-height: 0;
+}
+
+.cfg-tab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  border-radius: 7px;
+  text-align: left;
+  font-size: 13px;
+  color: var(--ui-muted);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cfg-tab:hover {
+  color: var(--ui-text);
+  background: var(--ui-surface-3);
+}
+
+.cfg-tab-on {
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--ui-line);
+}
+
+.cfg-tab:focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 2px;
+}
+
+.cfg-panel {
+  padding: 18px 20px;
+  min-height: 0;
+}
+
+/* The footer: the save button, the message line and the note about unsaved changes. */
+.cfg-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--ui-line);
+  flex: none;
+  font-size: 12.5px;
+  color: var(--ui-muted);
+}
+
+/* Section headings and their lead text inside the tabs. */
+.cfg-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 22px;
+}
+
+.cfg-heading {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ui-muted);
+}
+
+.cfg-lead {
+  margin: 4px 0 0;
+  max-width: 72ch;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ui-muted);
+}
+
+.cfg-panel > .cfg-lead {
+  margin: 0 0 14px;
+  font-size: 13px;
+}
+
+/* A machine card in the Machines tab. The neutral classes it also carries stay for the tests. */
+.cfg-machine {
+  background: var(--ui-surface-2);
+  border: 1px solid var(--ui-line);
+  border-radius: 10px;
+}
+
+/* The chat theme as a segmented control. */
+.cfg-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--ui-surface-2);
+  border: 1px solid var(--ui-line);
+}
+
+.cfg-seg-option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  min-width: 88px;
+  padding: 0 14px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  color: var(--ui-muted);
+  cursor: pointer;
+}
+
+.cfg-seg-option:hover {
+  color: var(--ui-text);
+}
+
+.cfg-seg-option-on {
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), inset 0 0 0 1px var(--ui-line);
+}
+
+.cfg-seg-option:has(input:focus-visible),
+.cfg-layout:has(input:focus-visible),
+.cfg-look:has(input:focus-visible) {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 2px;
+}
+
+/* The layout picker: three cards, each with a schematic of its arrangement. */
+.cfg-layouts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 8px;
+}
+
+.cfg-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--ui-line);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: border-color 0.15s;
+}
+
+.cfg-layout:hover {
+  border-color: var(--ui-line-strong);
+}
+
+.cfg-layout-on,
+.cfg-layout-on:hover {
+  border-color: var(--ui-ink);
+  box-shadow: inset 0 0 0 1px var(--ui-ink);
+}
+
+.cfg-layout-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ui-text);
+}
+
+.cfg-layout-hint {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ui-muted);
+}
+
+.cfg-layout-preview {
+  display: grid;
+  height: 56px;
+  gap: 3px;
+  padding: 5px;
+  border-radius: 6px;
+  background: var(--ui-bg);
+  border: 1px solid var(--ui-line);
+}
+
+.cfg-layout-preview i {
+  display: block;
+  border-radius: 3px;
+  background: var(--ui-surface-3);
+}
+
+/* Workbench: sessions, chat and fleet side by side. */
+.cfg-layout-preview-workbench {
+  grid-template-columns: 1fr 2fr 1fr;
+}
+
+/* Focus: a status line over one reading column. */
+.cfg-layout-preview-focus {
+  grid-template-columns: 1fr;
+  grid-template-rows: 6px 1fr;
+}
+
+.cfg-layout-preview-focus i:nth-child(2) {
+  margin: 0 20%;
+}
+
+.cfg-layout-preview-focus i:nth-child(3) {
+  display: none;
+}
+
+/* Inbox: a tall list of what needs the user, with two blocks beside it. */
+.cfg-layout-preview-inbox {
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+}
+
+.cfg-layout-preview-inbox i:nth-child(1) {
+  grid-row: span 2;
+}
+
+/* The live view looks as a grid of cards with a swatch each. */
+.cfg-looks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.cfg-look {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px;
+  border: 1px solid var(--ui-line);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: border-color 0.15s;
+}
+
+.cfg-look:hover {
+  border-color: var(--ui-line-strong);
+}
+
+.cfg-look-on,
+.cfg-look-on:hover {
+  border-color: var(--ui-ink);
+  box-shadow: inset 0 0 0 1px var(--ui-ink);
+}
+
+.cfg-look-swatch {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  height: 64px;
+  padding: 10px;
+  border-radius: 7px;
+}
+
+.cfg-look-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--ui-text);
+}
+
+.cfg-look-tone {
+  padding: 1px 6px;
+  border: 1px solid var(--ui-line-strong);
+  border-radius: 4px;
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ui-muted);
+}
+
+.cfg-look-hint {
+  font-size: 11px;
+  color: var(--ui-muted);
+}
+
+/* Narrow windows: the section list becomes a scrolling row above the content. */
+@media (max-width: 760px) {
+  .cfg {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .cfg-tabs {
+    flex-direction: row;
+    border-right: 0;
+    border-bottom: 1px solid var(--ui-line);
+    padding: 8px;
+  }
+}

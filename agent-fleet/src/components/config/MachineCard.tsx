@@ -45,7 +45,7 @@ export function MachineCard({
   const [fitMeasureSignal, setFitMeasureSignal] = useState(0);
 
   return (
-    <div className="bg-neutral-800/60 border border-neutral-700 rounded-md p-3 space-y-2">
+    <div className="cfg-machine bg-neutral-800/60 border border-neutral-700 rounded-md p-3 space-y-2">
       <div className="flex items-center gap-2">
         <MachineStatusDot status={status} />
         <MachineNameFields node={node} onChange={onChange} />

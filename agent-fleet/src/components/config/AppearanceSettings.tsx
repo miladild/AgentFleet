@@ -26,30 +26,21 @@ export function AppearanceSettings() {
 function ChatThemeSection() {
   const [choice, setChoice] = useThemeChoice();
   return (
-    <section aria-labelledby="appearance-chat-title" className="space-y-3">
+    <section aria-labelledby="appearance-chat-title" className="cfg-section">
       <div>
-        <h3 id="appearance-chat-title" className="text-xs uppercase tracking-wide text-neutral-500 mb-1">
+        <h3 id="appearance-chat-title" className="cfg-heading">
           Chat
         </h3>
-        <p className="text-xs text-neutral-500">
+        <p className="cfg-lead">
           Light or dark for this chat page. System follows the light or dark setting of this computer. The choice is kept in
           this browser.
         </p>
       </div>
-      <div
-        role="radiogroup"
-        aria-labelledby="appearance-chat-title"
-        className="inline-flex gap-0.5 rounded-md p-0.5 bg-neutral-800 border border-neutral-700"
-      >
+      <div role="radiogroup" aria-labelledby="appearance-chat-title" className="cfg-seg">
         {THEME_CHOICES.map((option) => {
           const selected = option === choice;
           return (
-            <label
-              key={option}
-              className={`relative inline-flex items-center justify-center min-h-11 min-w-24 px-4 rounded text-xs cursor-pointer transition-colors has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-sky-400 ${
-                selected ? "bg-neutral-700 text-neutral-100" : "text-neutral-400 hover:text-neutral-100 hover:bg-neutral-700/60"
-              }`}
-            >
+            <label key={option} className={`cfg-seg-option${selected ? " cfg-seg-option-on" : ""}`}>
               <input
                 type="radio"
                 name="chat-theme"
@@ -71,17 +62,17 @@ function ChatThemeSection() {
 function LiveThemeSection() {
   const [theme, setTheme] = useLiveTheme();
   return (
-    <section aria-labelledby="appearance-live-title" className="space-y-3">
+    <section aria-labelledby="appearance-live-title" className="cfg-section">
       <div>
-        <h3 id="appearance-live-title" className="text-xs uppercase tracking-wide text-neutral-500 mb-1">
+        <h3 id="appearance-live-title" className="cfg-heading">
           Live view
         </h3>
-        <p className="text-xs text-neutral-500">
+        <p className="cfg-lead">
           Sets the look of the live runner page (/live). The choice is kept in this browser, and an open live view in another
           tab follows it.
         </p>
       </div>
-      <div role="radiogroup" aria-labelledby="appearance-live-title" className="grid grid-cols-2 lg:grid-cols-3 gap-3">
+      <div role="radiogroup" aria-labelledby="appearance-live-title" className="cfg-looks">
         {LIVE_THEMES.map((item) => (
           <LiveThemeCard
             key={item.id}
@@ -128,9 +119,7 @@ function LiveThemeCard({
   const [background, ...accents] = swatch;
   return (
     <label
-      className={`flex flex-col gap-2 min-h-11 p-2 rounded-lg border cursor-pointer transition-colors has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-sky-400 ${
-        selected ? "border-sky-400 ring-2 ring-sky-400 bg-neutral-800/60" : "border-neutral-700 hover:border-neutral-500"
-      }`}
+      className={`cfg-look${selected ? " cfg-look-on" : ""}`}
     >
       <input
         type="radio"
@@ -140,17 +129,15 @@ function LiveThemeCard({
         onChange={() => onSelect(id)}
         className="sr-only"
       />
-      <span aria-hidden="true" className="flex flex-col justify-center gap-1.5 h-16 rounded-md p-2.5" style={{ background }}>
+      <span aria-hidden="true" className="cfg-look-swatch" style={{ background }}>
         {accents.slice(0, BAR_WIDTHS.length).map((colour, index) => (
           <span key={index} className="block h-2 rounded-sm" style={{ background: colour, width: BAR_WIDTHS[index] }} />
         ))}
       </span>
       <span className="flex items-center justify-between gap-2">
-        <span className="flex items-center gap-2 text-xs text-neutral-200">
+        <span className="cfg-look-name">
           {label}
-          <span className="text-[10px] uppercase tracking-wide text-neutral-400 border border-neutral-700 rounded px-1.5 py-0.5">
-            {tone === "dark" ? "Dark" : "Light"}
-          </span>
+          <span className="cfg-look-tone">{tone === "dark" ? "Dark" : "Light"}</span>
         </span>
         {selected && (
           <svg
@@ -163,13 +150,13 @@ function LiveThemeCard({
             strokeLinecap="round"
             strokeLinejoin="round"
             aria-hidden="true"
-            className="shrink-0 text-sky-400"
+            className="shrink-0 text-ui-text"
           >
             <path d="M20 6 9 17l-5-5" />
           </svg>
         )}
       </span>
-      <span className="text-[11px] text-neutral-500">{hint}</span>
+      <span className="cfg-look-hint">{hint}</span>
     </label>
   );
 }

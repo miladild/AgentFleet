@@ -8,14 +8,14 @@ export function ConfigFooter({ config }: { config: FleetConfigState }) {
   // An out-of-range limit is shown at its field; the save waits until it is fixed.
   const limitErrors = draft ? draftLimitErrors(draft) : [];
   return (
-    <div className="flex items-center gap-3 px-6 py-3 border-t border-neutral-800">
+    <div className="cfg-foot">
       {onMachinesOrRouting && (
         <button
           type="button"
           onClick={() => draft && save(draft)}
           disabled={saving || !dirty || limitErrors.length > 0}
           title={limitErrors.length > 0 ? limitErrors.join(" ") : undefined}
-          className="rounded-full px-4 py-1.5 text-sm font-medium bg-emerald-600/20 text-emerald-300 border border-emerald-600/40 hover:bg-emerald-600/30 transition-colors disabled:opacity-40"
+          className="ui-btn ui-btn-primary ui-btn-sm"
         >
           {saving ? "Saving..." : dirty ? "Save" : "Saved"}
         </button>
