@@ -11,7 +11,8 @@ import { usePlanActions } from "./usePlanActions";
 import { usePlan } from "./usePlan";
 
 /** A plan as the user sees it: goal, assumptions, diagram, and steps with live status, plus
- * the approve and reject buttons that unlock the agent's write tools. */
+ * the approve and reject buttons that unlock the agent's write tools. The approve and reject bar sticks to the
+ * bottom of the scrolling chat or plans sheet, so it stays in reach on a long plan. */
 export function PlanCard({ planId }: { planId: string }) {
   const { plan, error, refresh } = usePlan(planId);
   const { agent } = useAgent();
@@ -24,31 +25,40 @@ export function PlanCard({ planId }: { planId: string }) {
   const choices: ApprovalChoices = { exportToProject, recoveryChoice, healChoice, retryChoice, reviewChoice };
 
   if (!plan) {
-    return (
-      <div className="my-2 rounded-md border border-neutral-800 bg-neutral-950 px-3 py-2 text-xs text-neutral-500">
-        {error ?? "Loading plan..."}
-      </div>
-    );
+    return <div className="plan-card plan-card-note">{error ?? "Loading plan..."}</div>;
   }
 
   const canApprove = plan.status === "awaiting-approval" || plan.status === "blocked";
   const canStop = plan.status === "approved" || plan.status === "running";
 
   return (
-    <div className="my-2 rounded-md border border-neutral-700 bg-neutral-950 overflow-hidden text-sm">
+    <article className="plan-card" aria-label={plan.title}>
       <PlanHeader plan={plan} />
       <PlanBody plan={plan} />
 
+      <PlanChoiceSelects
+        plan={plan}
+        canApprove={canApprove}
+        busy={busy}
+        exportToProject={exportToProject}
+        setExportToProject={setExportToProject}
+        recoveryChoice={recoveryChoice}
+        setRecoveryChoice={setRecoveryChoice}
+        healChoice={healChoice}
+        setHealChoice={setHealChoice}
+        retryChoice={retryChoice}
+        setRetryChoice={setRetryChoice}
+        reviewChoice={reviewChoice}
+        setReviewChoice={setReviewChoice}
+      />
+
       {(canApprove || canStop) && (
-        <div className="px-3 py-2 border-t border-neutral-800 flex flex-wrap items-center gap-2">
-          <PlanChoiceSelects plan={plan} canApprove={canApprove} busy={busy} recoveryChoice={recoveryChoice} setRecoveryChoice={setRecoveryChoice} healChoice={healChoice} setHealChoice={setHealChoice} retryChoice={retryChoice} setRetryChoice={setRetryChoice} reviewChoice={reviewChoice} setReviewChoice={setReviewChoice} />
+        <div className="plan-foot">
           <PlanActionButtons
             plan={plan}
             canApprove={canApprove}
             canStop={canStop}
             busy={busy}
-            exportToProject={exportToProject}
-            setExportToProject={setExportToProject}
             actionError={actionError}
             approve={() =>
               approve(approvalBody(choices, plan), (approved) =>
@@ -60,6 +70,6 @@ export function PlanCard({ planId }: { planId: string }) {
           />
         </div>
       )}
-    </div>
+    </article>
   );
 }

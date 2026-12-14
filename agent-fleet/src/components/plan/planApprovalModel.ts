@@ -21,6 +21,26 @@ export function approvalBody(choices: ApprovalChoices, plan: Plan | null) {
 }
 
 /**
+ * The one-line summary of the run options, shown when they are folded. It reads the same values that
+ * approvalBody sends, so what the summary says is what the approval does.
+ */
+export function runOptionsSummary(choices: ApprovalChoices, plan: Plan | null): string {
+  const body = approvalBody(choices, plan);
+  const parts = [
+    body.recoveryScope === "worker-only" ? "worker only" : "allow hub rescue",
+    body.healChecks === "ask" ? "ask before fixing broken checks" : "fix broken checks automatically",
+    body.autoRetries === 0
+      ? "wait for parked steps"
+      : body.autoRetries === 1
+        ? "retry parked steps once"
+        : `retry parked steps up to ${body.autoRetries} times`,
+    body.review === "auto" ? "second opinion on each step" : "second opinion off",
+  ];
+  if (body.exportToProject) parts.push("Markdown copy saved");
+  return parts.join(" · ");
+}
+
+/**
  * The note the chat gets when a plan is approved. The marker keeps a later question in this conversation tied to the plan.
  * Approving starts the plan runner on the backend, which carries the plan out in the background: there is no chat turn to
  * resume, so the note points at the plan card, which shows the progress.

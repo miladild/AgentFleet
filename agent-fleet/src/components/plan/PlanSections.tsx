@@ -6,34 +6,36 @@ export function RequirementsSection({ requirements }: { requirements: PlanRequir
   const rows = requirementRows(requirements);
   if (rows.length === 0) return null;
   return (
-    <div>
-      <div className="text-[10px] uppercase tracking-wide text-neutral-500 mb-0.5">Requirements</div>
-      <ul className="space-y-1 text-xs text-neutral-300">
+    <details className="plan-mini">
+      <summary>Requirements ({rows.length})</summary>
+      <ul className="plan-mini-list">
         {rows.map((row) => (
           <li key={row.id}>
-            <span className="font-mono text-neutral-400">{row.id}</span> {row.text}
-            <div className="text-[11px] text-neutral-500">{row.coverage}</div>
+            <span className="plan-mono">{row.id}</span> {row.text}
+            <div className="plan-muted">{row.coverage}</div>
           </li>
         ))}
       </ul>
-    </div>
+    </details>
   );
 }
 
 /**
- * A titled bullet list for a plan section such as assumptions or risks.
- * Renders nothing when the list is empty.
+ * A titled list for a plan section such as assumptions or risks, folded behind a chip that shows its count.
+ * Renders nothing when the list is empty. Open questions pass defaultOpen so they are read before approval.
  */
-export function Section({ title, items }: { title: string; items: string[] }) {
+export function Section({ title, items, defaultOpen }: { title: string; items: string[]; defaultOpen?: boolean }) {
   if (items.length === 0) return null;
   return (
-    <div>
-      <div className="text-[10px] uppercase tracking-wide text-neutral-500 mb-0.5">{title}</div>
-      <ul className="list-disc pl-4 text-xs text-neutral-300 space-y-0.5">
+    <details className="plan-mini" open={defaultOpen}>
+      <summary>
+        {title} ({items.length})
+      </summary>
+      <ul className="plan-mini-list">
         {items.map((item, i) => (
           <li key={i}>{item}</li>
         ))}
       </ul>
-    </div>
+    </details>
   );
 }
