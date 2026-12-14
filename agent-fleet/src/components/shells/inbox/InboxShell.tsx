@@ -12,6 +12,7 @@ import {
   LiveViewLink,
   LogsButton,
   MachinesButton,
+  ModelLabLink,
   NeedsYou,
   NewChatButton,
   PlanModeToggle,
@@ -58,6 +59,7 @@ export function InboxShell() {
         <div className="inbox-more" role="group" aria-label="More">
           {barIsNarrow && <HubModeToggle />}
           <div className="inbox-more-row">
+            <ModelLabLink />
             <LiveViewLink />
             <LogsButton />
             {barIsNarrow && <HelpButton />}
@@ -85,6 +87,7 @@ export function InboxShell() {
         {!barIsNarrow && <HubModeToggle />}
         <span className="flex-1" />
         {/* Below 900px these are also at the foot of the inbox drawer, so the bar keeps to one row. */}
+        {!inboxIsDrawer && <ModelLabLink />}
         {!inboxIsDrawer && <LiveViewLink />}
         {!inboxIsDrawer && <LogsButton />}
         {!barIsNarrow && <HelpButton iconOnly />}

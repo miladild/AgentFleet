@@ -14,6 +14,8 @@ export function backendRequest(path: string, init?: RequestInit): Promise<Respon
 
 /** The backend's status and body, as text, under the given content type. */
 export async function relayAs(upstream: Response, contentType: string): Promise<Response> {
+  // A 204 (no content) cannot carry a body, so an empty one is passed on without it.
+  if (upstream.status === 204 || upstream.status === 304) return new Response(null, { status: upstream.status });
   return new Response(await upstream.text(), {
     status: upstream.status,
     headers: { "content-type": contentType },

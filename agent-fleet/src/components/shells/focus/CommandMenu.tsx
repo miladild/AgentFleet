@@ -85,6 +85,7 @@ export function CommandMenu({ onClose }: { onClose: () => void }) {
     ];
     for (const panel of panels) list.push({ id: `panel-${panel.kind}`, group: "Panels", label: panel.label, detail: panel.detail, run: run(() => openPanel(panel.kind)) });
     list.push({ id: "live", group: "Panels", label: "Open the Live view", detail: "new tab", run: run(() => window.open("/live", "_blank", "noopener")) });
+    list.push({ id: "model-lab", group: "Panels", label: "Open the Model lab", run: run(() => window.location.assign("/model-lab")) });
 
     for (const choice of THEME_CHOICES) {
       list.push({

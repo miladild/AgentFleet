@@ -25,6 +25,7 @@ export { HubModeToggle, PlanModeToggle } from "../chatPage/FleetToggles";
 export { PlansButton } from "../plan/PlansButton";
 export { NotificationBell } from "../plan/NotificationBell";
 export { LiveViewLink } from "../plan/LiveViewLink";
+export { ModelLabLink } from "../model-lab/ModelLabLink";
 export { ContextButton } from "../contextPanel/ContextPanel";
 export { ConfigButton } from "../config/ConfigPanel";
 export { HelpButton } from "../chatPage/HelpPanel";

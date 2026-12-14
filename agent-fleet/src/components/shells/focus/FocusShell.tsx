@@ -14,6 +14,7 @@ import {
   LiveViewLink,
   LogsButton,
   MachinesButton,
+  ModelLabLink,
   NeedsYou,
   NewChatButton,
   NotificationBell,
@@ -71,6 +72,9 @@ export function FocusShell() {
         </span>
         <span className="focus-hide-mid">
           <ContextButton />
+        </span>
+        <span className="focus-hide-mid">
+          <ModelLabLink />
         </span>
         <span className="focus-hide-mid">
           <LiveViewLink />

@@ -1,0 +1,156 @@
+/*
+  The model lab page. It uses the shared tokens (--ui-*) and controls (.ui-btn, .ui-input, .ui-pill), so both themes
+  follow the same switch as the chat. Two columns from 900px; one column below, which fits a 390px phone.
+*/
+
+.ml-page {
+  min-height: 100vh;
+  background: var(--ui-bg);
+  color: var(--ui-text);
+  font-family: var(--ui-font);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.ml-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--ui-line);
+  background: var(--ui-surface);
+}
+
+.ml-main {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 20px 16px 48px;
+}
+
+.ml-heading { margin-bottom: 16px; }
+.ml-title { font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
+.ml-subtitle { color: var(--ui-muted); margin-top: 2px; }
+.ml-h2 { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+
+.ml-tabs { border-bottom: 1px solid var(--ui-line); margin-bottom: 20px; }
+.ml-tabs ul { display: flex; gap: 4px; overflow-x: auto; }
+.ml-tab {
+  height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--ui-muted);
+  font: inherit;
+  cursor: pointer;
+}
+.ml-tab:hover { color: var(--ui-text); }
+.ml-tab-active { color: var(--ui-text); border-bottom-color: var(--ui-text); font-weight: 600; }
+.ml-tab:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
+
+.ml-panel {
+  display: grid;
+  gap: 24px;
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 900px) {
+  .ml-panel { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); align-items: start; }
+}
+
+.ml-make,
+.ml-list {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--ui-line);
+  border-radius: 12px;
+  background: var(--ui-surface);
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+
+.ml-note { color: var(--ui-muted); font-size: 13px; }
+.ml-label { display: block; font-size: 12px; color: var(--ui-muted); margin-bottom: 4px; }
+
+.ml-choosers { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 560px) {
+  .ml-choosers { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+.ml-field { min-width: 0; }
+.ml-field select.ui-input { cursor: pointer; }
+
+.ml-base-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ml-base-title { font-family: var(--ui-mono); font-weight: 600; overflow-wrap: anywhere; }
+
+.ml-settings { display: grid; gap: 8px; }
+.ml-setting {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid var(--ui-line-strong);
+  border-radius: 10px;
+  background: var(--ui-surface-2);
+}
+.ml-setting-changed { border-color: var(--ui-blue-line); }
+/* Settings that plan runs do not pick up stay editable, but read as secondary. */
+.ml-setting-quiet { background: transparent; border-style: dashed; border-color: var(--ui-line); }
+.ml-setting-quiet .ml-setting-name { color: var(--ui-muted); }
+.ml-setting-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.ml-setting-name { font-family: var(--ui-mono); font-size: 13px; overflow-wrap: anywhere; }
+.ml-setting-note { color: var(--ui-muted); font-size: 12.5px; }
+.ml-setting-values {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 560px) {
+  .ml-setting-values { grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.3fr); align-items: start; }
+}
+.ml-base-value {
+  display: block;
+  font-family: var(--ui-mono);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+  max-height: 6.5em;
+  overflow: hidden;
+}
+.ml-textarea { height: auto; padding: 6px 10px; font-family: var(--ui-mono); font-size: 12.5px; resize: vertical; }
+.ml-setting-message { font-size: 12px; color: var(--ui-muted); margin-top: 4px; }
+.ml-setting-error { color: var(--ui-red); }
+.ml-setting .ui-input[aria-invalid="true"] { border-color: var(--ui-red-line); }
+
+.ml-name-row { display: flex; align-items: center; gap: 0; }
+.ml-name-prefix {
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 8px;
+  border: 1px solid var(--ui-line-strong);
+  border-right: 0;
+  border-radius: 8px 0 0 8px;
+  background: var(--ui-surface-3);
+  color: var(--ui-muted);
+  font-family: var(--ui-mono);
+  font-size: 13px;
+}
+.ml-name-row .ui-input { border-radius: 0 8px 8px 0; font-family: var(--ui-mono); }
+
+.ml-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+.ml-notice { padding: 10px 12px; border-radius: 8px; border: 1px solid var(--ui-line-strong); display: grid; gap: 8px; justify-items: start; font-size: 13px; }
+.ml-notice p { margin: 0; }
+.ml-notice-error { color: var(--ui-red); background: var(--ui-red-bg); border-color: var(--ui-red-line); }
+.ml-notice-ok { color: var(--ui-green); background: var(--ui-green-bg); border-color: var(--ui-green-line); }
+
+.ml-variant-list { display: grid; gap: 8px; }
+.ml-variant { display: grid; gap: 4px; padding: 12px; border: 1px solid var(--ui-line-strong); border-radius: 10px; background: var(--ui-surface-2); }
+.ml-variant-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.ml-variant-name { font-family: var(--ui-mono); font-weight: 600; overflow-wrap: anywhere; }
+.ml-variant-from { color: var(--ui-muted); font-size: 12.5px; }
+.ml-variant-changes { font-size: 12.5px; overflow-wrap: anywhere; }
+.ml-confirm { display: grid; gap: 8px; padding-top: 4px; font-size: 13px; }
+.ml-confirm p { margin: 0; }
+
+.ml-page .ui-btn:focus-visible,
+.ml-page .ui-input:focus-visible,
+.ml-page a:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }

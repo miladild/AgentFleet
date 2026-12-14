@@ -1,0 +1,35 @@
+import { forwardAllowed, PathParams } from "../../backend";
+import { modelLabPathAllowed } from "../modelLabPaths";
+
+/** The largest body the model lab accepts: a variant request, which is a few settings and a system prompt of at most 8000 characters. */
+const MAX_MODEL_LAB_BODY_BYTES = 64 * 1024;
+
+async function forward(request: Request, path: string[] | undefined) {
+  const segments = path ?? [];
+  return forwardAllowed({
+    prefix: "/api/model-lab",
+    request,
+    segments,
+    isAllowed: () => modelLabPathAllowed(segments, request.method),
+    method: request.method,
+    relay: "json",
+    catchUnreachable: true,
+    keepQuery: true,
+    maxBodyBytes: MAX_MODEL_LAB_BODY_BYTES,
+  });
+}
+
+/** Proxies a model lab read (machines, models, an installed model's settings, variants) to the backend. */
+export async function GET(request: Request, { params }: PathParams) {
+  return forward(request, (await params).path);
+}
+
+/** Proxies a variant request to the backend. */
+export async function POST(request: Request, { params }: PathParams) {
+  return forward(request, (await params).path);
+}
+
+/** Proxies a variant delete to the backend. */
+export async function DELETE(request: Request, { params }: PathParams) {
+  return forward(request, (await params).path);
+}

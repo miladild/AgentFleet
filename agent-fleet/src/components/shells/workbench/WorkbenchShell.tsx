@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ChatFill, ChatSlot, ChatTitle, LiveViewLink, NotificationBell, PlanModeToggle } from "../../parts";
+import { ChatFill, ChatSlot, ChatTitle, LiveViewLink, ModelLabLink, NotificationBell, PlanModeToggle } from "../../parts";
 import { Button } from "../../ui/Button";
 import { cx } from "../../ui/cx";
 import { Sheet } from "../../ui/Sheet";
@@ -55,6 +55,7 @@ export function WorkbenchShell() {
           <ChatTitle />
           <span className="flex-1" />
           <NotificationBell />
+          <ModelLabLink iconOnly={liveIconOnly} />
           <LiveViewLink iconOnly={liveIconOnly} />
           <FleetPanelButton shown={sideShown} onClick={() => (sideIsDrawer ? setSideOpen(true) : setSideHidden(!sideHidden))} />
         </header>
