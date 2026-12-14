@@ -1,31 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import {
-  ChatFill,
-  ChatSlot,
-  ChatTitle,
-  ConfigButton,
-  ContextButton,
-  HelpButton,
-  HubModeToggle,
-  LiveViewLink,
-  LogsButton,
-  MachinesList,
-  NeedsYou,
-  NewChatButton,
-  NotificationBell,
-  openConfig,
-  PlanModeToggle,
-  PlansButton,
-  ProjectFolder,
-  RecentActivity,
-  SessionsList,
-  ThemeSwitch,
-} from "../../parts";
+import { ChatFill, ChatSlot, ChatTitle, LiveViewLink, NotificationBell, PlanModeToggle } from "../../parts";
 import { Button } from "../../ui/Button";
+import { cx } from "../../ui/cx";
 import { Sheet } from "../../ui/Sheet";
 import { useMediaQuery } from "../../ui/useMediaQuery";
+import { FleetPanelButton } from "./FleetPanelButton";
+import { WorkbenchRail } from "./WorkbenchRail";
+import { WorkbenchSide } from "./WorkbenchSide";
+
+/** Puts the cursor in the message box, past the sessions pane. */
+function focusMessageBox() {
+  document.querySelector<HTMLTextAreaElement>(".wb-center textarea")?.focus();
+}
 
 /**
  * Three panes, each kind of thing with a fixed home: what needs the user, the project and the sessions on the left,
@@ -34,46 +22,23 @@ import { useMediaQuery } from "../../ui/useMediaQuery";
 export function WorkbenchShell() {
   const sideIsDrawer = useMediaQuery("(max-width: 1180px)");
   const railIsDrawer = useMediaQuery("(max-width: 760px)");
+  const liveIconOnly = useMediaQuery("(max-width: 380px)");
   const [railOpen, setRailOpen] = useState(false);
   const [sideOpen, setSideOpen] = useState(false);
+  // In a wide window the fleet pane can be put away to give the chat its room.
+  const [sideHidden, setSideHidden] = useState(false);
   const closeRail = () => setRailOpen(false);
-
-  const rail = (
-    <div className="wb-rail-content">
-      <p className="wb-brand">Agent Fleet</p>
-      <NewChatButton wide onNavigate={closeRail} />
-      <NeedsYou onNavigate={closeRail} />
-      <ProjectFolder />
-      <SessionsList className="wb-sessions" onNavigate={closeRail} />
-      <div className="wb-rail-foot">
-        <HelpButton />
-        <LogsButton />
-        <ConfigButton />
-        <ThemeSwitch className="ml-auto" />
-      </div>
-    </div>
-  );
-
-  const side = (
-    <div className="wb-side-content">
-      <HubModeToggle />
-      <MachinesList />
-      <Button size="sm" icon="server" className="self-start" onClick={() => openConfig("machines")}>
-        Machine settings
-      </Button>
-      <div className="flex gap-2">
-        <PlansButton variant="default" />
-        <ContextButton variant="default" />
-      </div>
-      <RecentActivity />
-    </div>
-  );
+  const closeSide = () => setSideOpen(false);
+  const sideShown = sideIsDrawer ? sideOpen : !sideHidden;
 
   return (
-    <div className="wb">
+    <div className={cx("wb", !sideShown && "wb-no-side")}>
+      <button type="button" className="wb-skip" onClick={focusMessageBox}>
+        Skip to the message box
+      </button>
       {!railIsDrawer && (
         <aside className="wb-rail" aria-label="Sessions">
-          {rail}
+          <WorkbenchRail />
         </aside>
       )}
       <main className="wb-center" aria-label="Conversation">
@@ -82,25 +47,25 @@ export function WorkbenchShell() {
           <ChatTitle />
           <span className="flex-1" />
           <NotificationBell />
-          <LiveViewLink iconOnly={railIsDrawer} />
-          {sideIsDrawer && <Button variant="ghost" iconOnly icon="panelRight" aria-label="Fleet panel" title="Machines, hub mode, plans and context" onClick={() => setSideOpen(true)} />}
+          <LiveViewLink iconOnly={liveIconOnly} />
+          <FleetPanelButton shown={sideShown} onClick={() => (sideIsDrawer ? setSideOpen(true) : setSideHidden(!sideHidden))} />
         </header>
         <ChatSlot />
       </main>
-      {!sideIsDrawer && (
+      {!sideIsDrawer && !sideHidden && (
         <aside className="wb-side" aria-label="Fleet panel">
-          {side}
+          <WorkbenchSide />
         </aside>
       )}
       <ChatFill name="composer-tools">
         <PlanModeToggle />
       </ChatFill>
       {/* The panels a drawer's buttons open lie over it: they stack higher. */}
-      <Sheet open={railIsDrawer && railOpen} onClose={closeRail} side="left" width="300px" zIndex={40} label="Sessions">
-        {rail}
+      <Sheet open={railIsDrawer && railOpen} onClose={closeRail} side="left" width="300px" zIndex={40} label="Sessions" className="wb-drawer">
+        <WorkbenchRail onClose={closeRail} />
       </Sheet>
-      <Sheet open={sideIsDrawer && sideOpen} onClose={() => setSideOpen(false)} width="320px" zIndex={40} label="Fleet panel">
-        {side}
+      <Sheet open={sideIsDrawer && sideOpen} onClose={closeSide} width="320px" zIndex={40} label="Fleet panel" className="wb-drawer">
+        <WorkbenchSide onClose={closeSide} />
       </Sheet>
     </div>
   );

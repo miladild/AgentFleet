@@ -1,15 +1,38 @@
 /* The Workbench layout: three panes. */
 
 .wb { position: fixed; inset: 0; display: grid; grid-template-columns: 264px minmax(0, 1fr) 300px; grid-template-rows: minmax(0, 1fr); background: var(--ui-surface); }
-.wb-rail { min-height: 0; background: var(--ui-surface-2); border-right: 1px solid var(--ui-line); }
-.wb-side { min-height: 0; overflow-y: auto; background: var(--ui-surface-2); border-left: 1px solid var(--ui-line); }
+.wb-no-side { grid-template-columns: 264px minmax(0, 1fr); }
+.wb-rail, .wb-side { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--ui-surface-2); }
+.wb-rail { border-right: 1px solid var(--ui-line); }
+.wb-side { border-left: 1px solid var(--ui-line); }
+.wb-drawer.ui-sheet { background: var(--ui-surface-2); }
 .wb-center { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .wb-bar { display: flex; align-items: center; gap: 6px; height: 52px; padding: 0 12px; border-bottom: 1px solid var(--ui-line); flex: none; min-width: 0; }
-.wb-brand { font-weight: 650; padding: 2px 4px; }
-.wb-rail-content { display: flex; flex-direction: column; gap: 14px; height: 100%; min-height: 0; padding: 12px 10px 10px; }
-.wb-sessions { flex: 1; }
-.wb-rail-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; border-top: 1px solid var(--ui-line); padding-top: 10px; }
-.wb-side-content { display: flex; flex-direction: column; gap: 16px; padding: 14px 12px; min-height: 0; overflow-y: auto; }
+
+/* Off the page until the keyboard reaches it. */
+.wb-skip { position: fixed; left: 8px; top: -48px; z-index: 30; border: 0; border-radius: 6px; padding: 6px 10px; background: var(--ui-ink); color: var(--ui-on-ink); cursor: pointer; }
+.wb-skip:focus { top: 8px; }
+
+/* The left pane. It scrolls as a whole only when the window is too short for the sessions' least height. */
+.wb-rail-content { display: flex; flex: 1; flex-direction: column; gap: 14px; min-height: 0; overflow-y: auto; padding: 12px 10px 10px; }
+.wb-rail-content > * { flex: none; }
+.wb-rail-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 28px; padding: 0 4px; }
+.wb-brand { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-weight: 650; white-space: nowrap; }
+.wb-new-chat { min-height: 32px; }
+/* Many waiting items scroll among themselves, so the sessions stay on screen. */
+.wb-needs { max-height: 28vh; overflow-y: auto; }
+.wb-rail-content > .wb-sessions { flex: 1 0 160px; min-height: 160px; }
+.wb-rail-foot { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--ui-line); padding-top: 8px; }
+.wb-foot-buttons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.wb-foot-buttons > * { justify-content: center; }
+.wb-foot-theme { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px; font-size: 12.5px; color: var(--ui-muted); }
+
+/* The right pane: a head as tall as the chat's bar, then the fleet. */
+.wb-side-content { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.wb-side-head { display: flex; flex: none; align-items: center; gap: 4px; height: 52px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--ui-line); }
+.wb-side-title { flex: 1; min-width: 0; margin: 0; font-size: 13.5px; font-weight: 600; }
+.wb-side-body { display: flex; flex: 1; flex-direction: column; gap: 16px; min-height: 0; overflow-y: auto; padding: 14px 12px; }
+.wb-side-body > * { flex: none; }
 
 @media (max-width: 1180px) {
   .wb { grid-template-columns: 264px minmax(0, 1fr); }
@@ -17,4 +40,6 @@
 
 @media (max-width: 760px) {
   .wb { grid-template-columns: minmax(0, 1fr); }
+  .wb-fleet-label { display: none; }
+  .wb-bar { padding: 0 8px; gap: 4px; }
 }
