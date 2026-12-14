@@ -3,12 +3,19 @@
 import { useRef, useState } from "react";
 import { openPanel } from "../panels/panelStore";
 import { planProgressText } from "../shared/textFormat";
-import { Badge } from "../ui/Badge";
+import { Badge, Pill, type PillTone } from "../ui/Badge";
 import { Button } from "../ui/Button";
+import { Icon } from "../ui/icons";
 import { Popover } from "../ui/Popover";
-import { planEvidenceClass, planEvidenceLabel } from "./planEvidence";
+import { planEvidenceLabel, planEvidenceTone } from "./planEvidence";
 import { dismissNotifications, usePlanInbox } from "./planInboxStore";
-import { notificationBadge } from "./planNotifications";
+import { noticeLabel, notificationBadge } from "./planNotifications";
+
+/** The tone of a notice's label: amber for a parked step, green for a finished plan, red for a blocked one. */
+function noticeTone(notice: { notificationType: "result" | "parked"; status: string }): PillTone {
+  if (notice.notificationType === "parked") return "amber";
+  return notice.status === "done" ? "green" : "red";
+}
 
 /** The bell: a count of new plan results and parked steps, and the list of them to open or dismiss. */
 export function NotificationBell({ className }: { className?: string }) {
@@ -32,72 +39,65 @@ export function NotificationBell({ className }: { className?: string }) {
         title="Plan results and parked steps you have not looked at yet"
       >
         {badge && (
-          <Badge aria-hidden="true" className="absolute -top-1 -right-1">
+          <Badge aria-hidden="true" className="fleet-bell-count">
             {badge}
           </Badge>
         )}
       </Button>
 
       <Popover open={open} onClose={() => setOpen(false)} anchorRef={ref}>
-        <aside
-          aria-live="polite"
-          aria-label="Recent plan results"
-          className="w-[min(24rem,calc(100vw-2rem))] p-2 space-y-2"
-        >
-          <div className="flex items-center justify-between px-1">
-            <p className="text-xs font-semibold uppercase tracking-wide text-neutral-400">Notifications</p>
+        <aside aria-live="polite" aria-label="Recent plan results" className="fleet-bell">
+          <div className="fleet-bell-head">
+            <h2 className="ui-heading">Notifications</h2>
             {notifications.length > 0 && (
-              <button
-                type="button"
-                onClick={() => dismissNotifications(notifications)}
-                className="text-xs text-neutral-300 hover:text-neutral-100 underline underline-offset-2"
-              >
+              <button type="button" className="ui-link ml-auto" onClick={() => dismissNotifications(notifications)}>
                 Clear all
               </button>
             )}
           </div>
-          {notifications.length === 0 && <p className="px-1 py-2 text-sm text-neutral-500">Nothing new.</p>}
-      {notifications.map((notice) => (
-        <div key={notice.notificationKey} className="rounded-lg border border-neutral-700 bg-neutral-900 p-4 text-neutral-100 shadow-xl">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <p className={`text-xs font-semibold uppercase tracking-wide ${notice.notificationType === "parked" ? "text-amber-400" : notice.status === "done" ? "text-emerald-400" : "text-red-400"}`}>
-                {notice.notificationType === "parked" ? "Step parked" : `Plan ${notice.status === "done" ? "finished" : "blocked"}`}
-              </p>
-              <p className="mt-1 truncate text-sm font-medium" title={notice.title}>{notice.title}</p>
-              <p className="mt-1 text-xs text-neutral-400">
-                {notice.notificationType === "parked" && notice.parkedStep
-                  ? `Step ${notice.parkedStep.stepId} (${notice.parkedStep.title}) needs attention${notice.parkedStep.cause ? ` · ${notice.parkedStep.cause}` : ""}. The plan continues.`
-                  : planProgressText(notice)}
-              </p>
-              {notice.status === "done" && planEvidenceLabel(notice.evidence) && (
-                <span className={`mt-2 inline-flex rounded-full border px-2 py-0.5 text-[10px] ${planEvidenceClass(notice.evidence)}`}>
-                  {planEvidenceLabel(notice.evidence)}
-                </span>
-              )}
-            </div>
-            <button
-              type="button"
-              aria-label="Dismiss plan notification"
-              onClick={() => dismissNotifications([notice])}
-              className="shrink-0 text-neutral-400 hover:text-neutral-100"
-            >
-              ×
-            </button>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              dismissNotifications([notice]);
-              setOpen(false);
-              openPanel("plans", { planId: notice.id });
-            }}
-            className="mt-3 rounded-md bg-neutral-800 px-3 py-1.5 text-xs text-neutral-200 hover:bg-neutral-700"
-          >
-            Open plan
-          </button>
-        </div>
-      ))}
+          {notifications.length === 0 && <p className="fleet-inbox-empty">Nothing new.</p>}
+          {notifications.map((notice) => {
+            const evidence = notice.status === "done" && notice.notificationType === "result" ? planEvidenceLabel(notice.evidence) : null;
+            return (
+              <div key={notice.notificationKey} className="fleet-bell-note">
+                <div className="fleet-bell-note-head">
+                  <Pill tone={noticeTone(notice)}>{noticeLabel(notice)}</Pill>
+                  <button
+                    type="button"
+                    aria-label="Dismiss plan notification"
+                    title="Dismiss"
+                    className="ui-btn ui-btn-ghost ui-btn-sm ui-btn-icon"
+                    onClick={() => dismissNotifications([notice])}
+                  >
+                    <Icon name="close" size={14} />
+                  </button>
+                </div>
+                <p className="fleet-bell-title" title={notice.title}>{notice.title}</p>
+                <p className="fleet-bell-text">
+                  {notice.notificationType === "parked" && notice.parkedStep
+                    ? `Step ${notice.parkedStep.stepId} (${notice.parkedStep.title}) needs attention${notice.parkedStep.cause ? ` · ${notice.parkedStep.cause}` : ""}. The plan continues.`
+                    : planProgressText(notice)}
+                </p>
+                {evidence && (
+                  <span>
+                    <Pill tone={planEvidenceTone(notice.evidence) ?? "plain"}>{evidence}</Pill>
+                  </span>
+                )}
+                <div>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      dismissNotifications([notice]);
+                      setOpen(false);
+                      openPanel("plans", { planId: notice.id });
+                    }}
+                  >
+                    Open plan
+                  </Button>
+                </div>
+              </div>
+            );
+          })}
         </aside>
       </Popover>
     </>

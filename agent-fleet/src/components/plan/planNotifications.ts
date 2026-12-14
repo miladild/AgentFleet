@@ -27,3 +27,9 @@ export function notificationBadge(count: number): string | null {
   if (count <= 0) return null;
   return count > 9 ? "9+" : String(count);
 }
+
+/** The kind of a notice in words: a parked step, a finished plan or a blocked plan. */
+export function noticeLabel(notice: { notificationType: "result" | "parked"; status: string }): string {
+  if (notice.notificationType === "parked") return "Step parked";
+  return notice.status === "done" ? "Plan finished" : "Plan blocked";
+}

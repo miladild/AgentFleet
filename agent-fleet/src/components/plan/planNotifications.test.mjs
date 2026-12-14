@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mergeNotifications, notificationBadge, rememberDismissed } from "./planNotifications.ts";
+import { mergeNotifications, noticeLabel, notificationBadge, rememberDismissed } from "./planNotifications.ts";
 
 const notice = (key) => ({ notificationKey: key });
 
@@ -31,4 +31,10 @@ test("the badge shows the count, caps it at 9+ and hides at zero", () => {
   assert.equal(notificationBadge(1), "1");
   assert.equal(notificationBadge(9), "9");
   assert.equal(notificationBadge(10), "9+");
+});
+
+test("a notice is named by its kind: a parked step, a finished plan or a blocked plan", () => {
+  assert.equal(noticeLabel({ notificationType: "parked", status: "running" }), "Step parked");
+  assert.equal(noticeLabel({ notificationType: "result", status: "done" }), "Plan finished");
+  assert.equal(noticeLabel({ notificationType: "result", status: "blocked" }), "Plan blocked");
 });
