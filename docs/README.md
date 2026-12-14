@@ -54,6 +54,7 @@ This page is a map. Find what you want to do, then open the page next to it. The
 | See what is recorded, or delete it | [context.md](context.md), [privacy.md](privacy.md) |
 | Update, back up or uninstall | [update-backup-uninstall.md](update-backup-uninstall.md) |
 | Measure what a machine can handle | [model-lab.md](model-lab.md) |
+| Change a model's settings, compare two models, or fine-tune one | [model-variants.md](model-variants.md) |
 | Fix a problem | [troubleshooting.md](troubleshooting.md) |
 | See how the parts fit | [architecture.md](architecture.md) |
 | Compare models or settings | [Benchmark](../bench/README.md) |
