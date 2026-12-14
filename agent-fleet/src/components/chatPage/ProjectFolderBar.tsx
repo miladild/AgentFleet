@@ -1,15 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { setProjectFolder, useProjectFolder } from "./projectFolder";
 import { sendJson } from "../shared/apiClient";
+import { Button, Icon, cx } from "../ui";
 
 /**
- * "Working on: <project folder>". Every message then carries that folder as context, so "run the tests" or "where
- * is login handled?" work without typing the path. The assistant can also set it when you name a project in chat.
+ * "Project folder": the folder the user works in. Every message then carries that folder as context, so "run the tests"
+ * or "where is login handled?" work without typing the path. The assistant can also set it when you name a project in chat.
  */
-export function ProjectFolderBar() {
+export function ProjectFolderBar({ className }: { className?: string }) {
   const folder = useProjectFolder();
+  const inputId = useId();
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState("");
   const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null);
@@ -43,10 +45,14 @@ export function ProjectFolderBar() {
 
   if (editing || !folder) {
     return (
-      <div className="space-y-1">
-        <h2 className="text-xs uppercase tracking-wide text-neutral-500">Project folder</h2>
-        <div className="flex gap-2">
+      <div className={cx("proj", className)}>
+        <label className="proj-heading" htmlFor={inputId}>
+          Project folder
+        </label>
+        <div className="proj-edit">
           <input
+            id={inputId}
+            className="ui-input"
             value={editing ? value : ""}
             onFocus={() => {
               if (!editing) {
@@ -66,41 +72,45 @@ export function ProjectFolderBar() {
                 setEditing(false);
               }
             }}
-            placeholder="C:\projects\my-app  (optional: then you can just say 'run the tests')"
-            className="flex-1 text-sm px-3 py-1.5 rounded-md bg-neutral-900 border border-neutral-800 text-neutral-200 font-mono placeholder:font-sans placeholder:text-neutral-600"
+            placeholder="C:\projects\my-app (optional)"
+            spellCheck={false}
           />
           {editing && (
-            <button type="button" onClick={save} className="text-xs px-3 rounded-md bg-neutral-800 border border-neutral-700 text-neutral-200 hover:bg-neutral-700">
+            <Button size="sm" onClick={save}>
               {value.trim() ? "Use it" : "Clear"}
-            </button>
+            </Button>
           )}
         </div>
+        <p className="proj-note">Optional. Then you can just say &quot;run the tests&quot;.</p>
       </div>
     );
   }
 
   return (
-    <div className="space-y-1">
-      <h2 className="text-xs uppercase tracking-wide text-neutral-500">Project folder</h2>
-      <div className="flex items-center gap-2 bg-neutral-900 border border-neutral-800 rounded-md px-3 py-2 text-sm">
-        <span className="font-mono text-neutral-200 truncate flex-1" title={folder}>
+    <div className={cx("proj", className)}>
+      <h2 className="proj-heading">Project folder</h2>
+      <div className="proj-row">
+        <Icon name="folder" size={14} />
+        <span className="proj-path" title={folder}>
           {folder}
         </span>
         <button
           type="button"
+          className="ui-link"
           onClick={() => {
             setValue(folder);
             setEditing(true);
           }}
-          className="text-xs text-sky-400 hover:underline"
         >
           Change
         </button>
-        <button type="button" onClick={() => setProjectFolder("")} className="text-xs text-neutral-500 hover:text-neutral-300" title="Forget the folder">
-          ×
-        </button>
+        <Button variant="ghost" size="sm" iconOnly icon="close" aria-label="Forget the folder" title="Forget the folder" onClick={() => setProjectFolder("")} />
       </div>
-      {note && <p className={`text-[11px] ${note.bad ? "text-amber-300" : "text-neutral-500"} truncate`} title={note.text}>{note.text}</p>}
+      {note && (
+        <p className={cx("proj-note", note.bad && "proj-note-bad")} title={note.text}>
+          {note.text}
+        </p>
+      )}
     </div>
   );
 }
