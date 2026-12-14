@@ -80,3 +80,34 @@ test("the inbox layout does not scroll sideways on a phone-width window", async 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
 });
+
+test("on a phone-width window the top bar keeps one row, and what it leaves out is in the inbox drawer", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 780 });
+  await openInbox(page);
+
+  const bar = page.locator(".inbox-bar");
+  expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(52);
+  expect(await bar.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(0);
+  await expect(page.getByRole("button", { name: "Config", exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Inbox", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Inbox" });
+  await expect(drawer.getByRole("button", { name: /^Hub mode:/ })).toBeVisible();
+  await expect(drawer.getByRole("link", { name: /^Live view/ })).toBeVisible();
+  await expect(drawer.getByRole("group", { name: "Colour theme" })).toBeVisible();
+  await drawer.getByRole("button", { name: "Logs", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Backend log" })).toBeVisible();
+});
+
+test("a drawer put away by widening the window does not come back when it narrows again", async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 700 });
+  await openInbox(page);
+  await page.getByRole("button", { name: "Inbox", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Inbox" })).toBeVisible();
+
+  await page.setViewportSize({ width: 1280, height: 700 });
+  await expect(page.getByRole("dialog", { name: "Inbox" })).toBeHidden();
+  await page.setViewportSize({ width: 800, height: 700 });
+  await expect(page.getByRole("button", { name: "Inbox", exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Inbox" })).toBeHidden();
+});

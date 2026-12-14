@@ -21,6 +21,9 @@
 .wb-new-chat { min-height: 32px; }
 /* Many waiting items scroll among themselves, so the sessions stay on screen. */
 .wb-needs { max-height: 28vh; overflow-y: auto; }
+/* The row that runs on past the list's edge fades out, so it reads as "scroll for more" rather than as cut off. The
+   fade lies on the bottom padding, so nothing is faded once the list is scrolled to its end. */
+.wb-needs { padding-bottom: 12px; margin-bottom: -6px; -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 12px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 12px), transparent); }
 .wb-rail-content > .wb-sessions { flex: 1 0 160px; min-height: 160px; }
 .wb-rail-foot { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--ui-line); padding-top: 8px; }
 .wb-foot-buttons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }

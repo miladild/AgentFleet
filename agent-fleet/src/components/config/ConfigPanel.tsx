@@ -6,10 +6,19 @@ import { ConfigDialog } from "./ConfigDialog";
 import { useFleetConfig } from "./useFleetConfig";
 
 /** Opens the fleet configuration where it was left, unsaved edits included. */
-export function ConfigButton({ className, variant = "ghost" }: { className?: string; variant?: ButtonVariant }) {
+export function ConfigButton({ className, variant = "ghost", iconOnly }: { className?: string; variant?: ButtonVariant; iconOnly?: boolean }) {
   return (
-    <Button size="sm" variant={variant} icon="gear" className={className} title="Machines, models, tools and routing" onClick={() => openPanel("config")}>
-      Config
+    <Button
+      size="sm"
+      variant={variant}
+      icon="gear"
+      iconOnly={iconOnly}
+      className={className}
+      aria-label={iconOnly ? "Config" : undefined}
+      title="Machines, models, tools and routing"
+      onClick={() => openPanel("config")}
+    >
+      {!iconOnly && "Config"}
     </Button>
   );
 }

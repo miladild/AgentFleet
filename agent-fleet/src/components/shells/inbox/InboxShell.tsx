@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ChatSlot,
   ChatTitle,
@@ -32,8 +32,14 @@ import { useMediaQuery } from "../../ui/useMediaQuery";
  */
 export function InboxShell() {
   const inboxIsDrawer = useMediaQuery("(max-width: 900px)");
+  // A narrow bar keeps one row: what it drops moves to the foot of the inbox drawer.
+  const barIsNarrow = useMediaQuery("(max-width: 680px)");
   const [inboxOpen, setInboxOpen] = useState(false);
   const close = () => setInboxOpen(false);
+  // A drawer closed by widening the window stays closed when the window narrows again.
+  useEffect(() => {
+    if (!inboxIsDrawer) setInboxOpen(false);
+  }, [inboxIsDrawer]);
 
   // The same column in the side rail and in the drawer; the drawer also gets a close control.
   const inbox = (inDrawer: boolean) => (
@@ -48,6 +54,18 @@ export function InboxShell() {
         <SinceYouLooked onNavigate={close} />
       </div>
       <SessionsList className="inbox-sessions" onNavigate={close} />
+      {inDrawer && (
+        <div className="inbox-more" role="group" aria-label="More">
+          {barIsNarrow && <HubModeToggle />}
+          <div className="inbox-more-row">
+            <LiveViewLink />
+            <LogsButton />
+            {barIsNarrow && <HelpButton />}
+            <span className="flex-1" />
+            <ThemeSwitch />
+          </div>
+        </div>
+      )}
       <div className="inbox-foot">
         <PlansButton label="All plans" />
       </div>
@@ -62,15 +80,16 @@ export function InboxShell() {
             Inbox
           </Button>
         )}
-        <span className="inbox-brand">Agent Fleet</span>
+        {!inboxIsDrawer && <span className="inbox-brand">Agent Fleet</span>}
         <MachinesButton />
-        <HubModeToggle />
+        {!barIsNarrow && <HubModeToggle />}
         <span className="flex-1" />
-        <LiveViewLink />
-        <LogsButton />
-        <HelpButton iconOnly />
-        <ThemeSwitch />
-        <ConfigButton />
+        {/* Below 900px these are also at the foot of the inbox drawer, so the bar keeps to one row. */}
+        {!inboxIsDrawer && <LiveViewLink />}
+        {!inboxIsDrawer && <LogsButton />}
+        {!barIsNarrow && <HelpButton iconOnly />}
+        {!inboxIsDrawer && <ThemeSwitch />}
+        <ConfigButton iconOnly={barIsNarrow} />
       </header>
       <div className="inbox-body">
         {!inboxIsDrawer && (

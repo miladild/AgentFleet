@@ -156,6 +156,10 @@
     width: 24rem;
   }
 }
+/* On the chat page the box starts under the layout's own bars at every width: the Inbox layout has two of them (the
+   top bar and the chat's head with its Context button). */
+body:has(.wb, .focus-shell) .approval-float { top: 60px; }
+body:has(.inbox-shell) .approval-float { top: 112px; max-height: calc(100vh - 180px); }
 .approval-inline {
   display: flex;
   flex-direction: column;

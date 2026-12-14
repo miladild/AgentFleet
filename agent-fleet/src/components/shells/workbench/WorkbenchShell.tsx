@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ChatFill, ChatSlot, ChatTitle, LiveViewLink, NotificationBell, PlanModeToggle } from "../../parts";
 import { Button } from "../../ui/Button";
 import { cx } from "../../ui/cx";
@@ -30,6 +30,14 @@ export function WorkbenchShell() {
   const closeRail = () => setRailOpen(false);
   const closeSide = () => setSideOpen(false);
   const sideShown = sideIsDrawer ? sideOpen : !sideHidden;
+  // A drawer that a wider window put away stays closed when the window narrows again, rather than coming back over
+  // the chat and taking the keyboard.
+  useEffect(() => {
+    if (!railIsDrawer) setRailOpen(false);
+  }, [railIsDrawer]);
+  useEffect(() => {
+    if (!sideIsDrawer) setSideOpen(false);
+  }, [sideIsDrawer]);
 
   return (
     <div className={cx("wb", !sideShown && "wb-no-side")}>
