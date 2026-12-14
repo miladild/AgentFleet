@@ -185,3 +185,39 @@
 .ml-recent ul { display: grid; gap: 4px; margin-top: 8px; }
 .ml-recent-pick { background: none; border: 0; padding: 4px 0; text-align: left; color: var(--ui-text); cursor: pointer; font-size: 13px; }
 .ml-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+/* The datasets section: the file picker, the chat picker, the review and the saved list. */
+.ml-datasets { display: grid; gap: 24px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.ml-datasets > section { min-width: 0; display: grid; gap: 12px; align-content: start; }
+.ml-notice-plain { color: var(--ui-muted); background: var(--ui-surface-2); border-color: var(--ui-line); }
+.ml-notice-warn { color: var(--ui-amber, var(--ui-text)); background: var(--ui-amber-bg, var(--ui-surface-2)); border-color: var(--ui-amber-line, var(--ui-line-strong)); }
+.ml-file { max-width: 100%; font: inherit; color: var(--ui-text); }
+.ml-chat-picker { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: 6px; }
+.ml-chat-picker legend { padding: 0; }
+.ml-chat-list { display: grid; gap: 2px; max-height: 220px; overflow-y: auto; border: 1px solid var(--ui-line); border-radius: 8px; padding: 6px; min-width: 0; }
+.ml-chat-list .ml-task { padding: 4px 4px; flex-wrap: wrap; }
+.ml-chat-title { overflow-wrap: anywhere; min-width: 0; }
+.ml-counts { font-weight: 600; }
+.ml-error-list { margin: 0; padding-left: 18px; display: grid; gap: 2px; font-size: 13px; overflow-wrap: anywhere; }
+.ml-example-list { display: grid; gap: 10px; min-width: 0; }
+.ml-example { display: grid; gap: 8px; min-width: 0; padding: 12px; border: 1px solid var(--ui-line-strong); border-radius: 10px; background: var(--ui-surface-2); }
+.ml-example-out { opacity: 0.6; border-style: dashed; }
+.ml-example-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.ml-example-title { font-weight: 600; }
+.ml-messages { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; min-width: 0; }
+.ml-message { display: grid; gap: 2px; min-width: 0; }
+.ml-role { font-size: 12px; color: var(--ui-muted); font-family: var(--ui-mono); }
+.ml-message-text {
+  margin: 0;
+  max-height: 160px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  font-size: 13px;
+  min-width: 0;
+}
+.ml-pager { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.ml-field { display: grid; gap: 4px; min-width: 0; justify-items: start; }
+.ml-field .ui-input { width: 100%; max-width: 420px; }
+.ml-datasets .ml-variant-name { overflow-wrap: anywhere; }

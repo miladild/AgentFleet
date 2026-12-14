@@ -1,8 +1,13 @@
-import { getResponse, sendJson } from "../shared/apiClient";
+import { getJson, getResponse, sendJson } from "../shared/apiClient";
+import type { SessionSummary } from "@/wire/session";
 import type {
+  DatasetCreateRequest,
+  DatasetPreview,
+  DatasetPreviewRequest,
   ModelLabBase,
   ModelLabComparison,
   ModelLabComparisonRequest,
+  ModelLabDataset,
   ModelLabMachine,
   ModelLabSourceSettings,
   ModelLabVariant,
@@ -104,4 +109,31 @@ export function readComparison(id: string): Promise<LabResult<ModelLabComparison
 /** Asks a running comparison to stop. */
 export function stopComparison(id: string): Promise<LabResult<ModelLabComparison>> {
   return call<ModelLabComparison>(`/comparisons/${encodeURIComponent(id)}/stop`, "POST");
+}
+
+/** The saved chats, newest first, from the same list the chat's sidebar reads. They are the only chat source a dataset can use. */
+export async function listSavedChats(): Promise<LabResult<SessionSummary[]>> {
+  const result = await getJson<SessionSummary[]>("/api/sessions");
+  return result.ok ? { ok: true, data: result.data } : { ok: false, message: result.error || "The saved chats could not be read." };
+}
+
+/** Reads the examples a file and picked chats give. Nothing is saved. */
+export function previewDataset(request: DatasetPreviewRequest): Promise<LabResult<DatasetPreview>> {
+  return call<DatasetPreview>("/datasets/preview", "POST", request);
+}
+
+/** Saves a dataset from the same input as the preview, with the examples removed and the flagged ones to include. */
+export function saveDataset(request: DatasetCreateRequest): Promise<LabResult<ModelLabDataset>> {
+  return call<ModelLabDataset>("/datasets", "POST", request);
+}
+
+/** The saved datasets, newest first. */
+export async function listDatasets(): Promise<LabResult<ModelLabDataset[]>> {
+  const result = await call<{ datasets: ModelLabDataset[] }>("/datasets", "GET");
+  return result.ok ? { ok: true, data: result.data.datasets } : result;
+}
+
+/** Deletes a saved dataset and its file. */
+export function deleteDataset(id: string): Promise<LabResult<void>> {
+  return call<void>(`/datasets/${encodeURIComponent(id)}`, "DELETE");
 }

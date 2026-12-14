@@ -3,10 +3,10 @@
  * there, so the browser cannot use the proxy to reach the rest of the backend.
  */
 const ID = "[0-9a-f]{32}";
-const GET = new RegExp(`^(machines|models|base|variants|settings|tasks|comparisons|comparisons/${ID})$`);
-const POST = new RegExp(`^(variants|comparisons|comparisons/${ID}/stop)$`);
+const GET = new RegExp(`^(machines|models|base|variants|settings|tasks|comparisons|comparisons/${ID}|datasets)$`);
+const POST = new RegExp(`^(variants|comparisons|comparisons/${ID}/stop|datasets|datasets/preview)$`);
 const PUT = /^settings$/;
-const DELETE = new RegExp(`^variants/${ID}$`);
+const DELETE = new RegExp(`^(variants|datasets)/${ID}$`);
 
 /** Whether the proxy passes this request on: the path under /api/model-lab as its segments, and the HTTP method. */
 export function modelLabPathAllowed(segments: string[], method: string): boolean {

@@ -258,6 +258,10 @@ ModelLabService modelLab = new(fleetOptions, new ModelLabStore(Path.Combine(fitP
 // The comparisons share one lab job gate (a training job will too) and never run while a plan runs or is approved.
 var labJobs = new LabJobGate();
 var modelLabSource = new ModelLabSource(Path.Combine(fitProbeService.LabDirectory, "model-lab-settings.json"));
+// Training datasets: built from uploaded JSONL and from the saved chats picked (nothing from a chat is used unless it is picked).
+var modelLabDatasets = new ModelLabDatasetService(
+    new ModelLabDatasetStore(Path.Combine(fitProbeService.LabDirectory, "model-lab-datasets.json"), Path.Combine(fitProbeService.LabDirectory, "model-lab-datasets")),
+    contextStore.GetSessionRecord);
 var modelLabComparisons = new ModelLabComparisonService(
     modelLab, modelLabSource, labJobs, new SystemLabProcessLauncher(), benchResults,
     new ModelLabComparisonStore(Path.Combine(fitProbeService.LabDirectory, "model-lab-comparisons.json")),
@@ -265,7 +269,7 @@ var modelLabComparisons = new ModelLabComparisonService(
     () => planStore.List().Any(plan => plan.Status is PlanStatus.Running or PlanStatus.Approved));
 
 app.MapFleetLabAndSetupEndpoints(
-    new LabEndpointServices(fitProbeService, weeklyFitProbe, planStore, benchResults, modelLab, modelLabComparisons, modelLabSource),
+    new LabEndpointServices(fitProbeService, weeklyFitProbe, planStore, benchResults, modelLab, modelLabComparisons, modelLabSource, modelLabDatasets),
     new SetupEndpointServices(setupService, modelPulls, toolRegistry, healthMonitor, fleetOptions));
 app.MapFleetOllamaAndSandboxEndpoints(ollamaUpdates,
     new SandboxEndpointServices(fleetConfigStore, sandbox, sandboxLogger, builder.Configuration));

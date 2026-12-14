@@ -33,6 +33,7 @@ internal static class FleetEndpointMapping
         LabEndpoints.Map(app, lab.FitProbes, lab.WeeklyFitProbe, lab.PlanStore, lab.BenchResults);
         ModelLabEndpoints.Map(app, lab.ModelLab);
         ModelLabComparisonEndpoints.Map(app, lab.ModelLabComparisons, lab.ModelLabSource);
+        ModelLabDatasetEndpoints.Map(app, lab.ModelLabDatasets);
         SetupEndpoints.Map(app, setup);
     }
 

@@ -62,6 +62,7 @@ internal static class ModelLabEndpoints
         ModelLabFailure.Invalid => StatusCodes.Status400BadRequest,
         ModelLabFailure.NotFound => StatusCodes.Status404NotFound,
         ModelLabFailure.Conflict => StatusCodes.Status409Conflict,
+        ModelLabFailure.TooLarge => StatusCodes.Status413PayloadTooLarge,
         _ => StatusCodes.Status502BadGateway,
     };
 }

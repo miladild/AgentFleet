@@ -100,3 +100,34 @@ export type ModelLabComparisonRequest = {
   tasks: string[];
   repeat: number;
 };
+
+/** One message of a training example: a role of system, user, assistant or tool, and its text. */
+export type DatasetMessage = { role: "system" | "user" | "assistant" | "tool"; content: string };
+
+/** One example in a preview. Source is "file" for a line of the uploaded file, or "chat" for a saved chat. Flags holds "secret" when the text looks like a key, token or password. */
+export type DatasetExample = {
+  index: number;
+  source: "file" | "chat";
+  chatTitle: string | null;
+  messages: DatasetMessage[];
+  flags: string[];
+};
+
+/** A problem with one line of the file (line is its number) or with one picked chat (line is null). */
+export type DatasetLineError = { line: number | null; message: string };
+
+/** What a preview found in the input. Nothing is saved by a preview. */
+export type DatasetPreview = { examples: DatasetExample[]; errors: DatasetLineError[] };
+
+/** A saved dataset. */
+export type ModelLabDataset = { id: string; name: string; examples: number; createdUtc: string };
+
+/** The body of a preview: the file text (or null) and the saved chats picked. */
+export type DatasetPreviewRequest = { jsonl: string | null; chatIds: string[] };
+
+/** The body of a save: the same input as the preview, plus the examples removed and the flagged examples to include, by index. */
+export type DatasetCreateRequest = DatasetPreviewRequest & {
+  name: string;
+  excluded: number[];
+  includeFlagged: number[];
+};

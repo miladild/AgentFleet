@@ -4,8 +4,15 @@ import { modelLabPathAllowed } from "../modelLabPaths";
 /** The largest body the model lab accepts: a variant request, which is a few settings and a system prompt of at most 8000 characters. */
 const MAX_MODEL_LAB_BODY_BYTES = 64 * 1024;
 
+/**
+ * The largest body the dataset routes accept. The backend's file limit is 20 MB; JSON text of a file can be about twice that once
+ * escaped, so this is set above it. Only the dataset routes get this limit.
+ */
+const MAX_DATASET_BODY_BYTES = 64 * 1024 * 1024;
+
 async function forward(request: Request, path: string[] | undefined) {
   const segments = path ?? [];
+  const maxBodyBytes = segments[0] === "datasets" ? MAX_DATASET_BODY_BYTES : MAX_MODEL_LAB_BODY_BYTES;
   return forwardAllowed({
     prefix: "/api/model-lab",
     request,
@@ -15,7 +22,7 @@ async function forward(request: Request, path: string[] | undefined) {
     relay: "json",
     catchUnreachable: true,
     keepQuery: true,
-    maxBodyBytes: MAX_MODEL_LAB_BODY_BYTES,
+    maxBodyBytes,
   });
 }
 

@@ -5,15 +5,17 @@ import { ButtonLink } from "../ui/Button";
 import { cx } from "../ui/cx";
 import { ThemeSwitch } from "../theme/ThemeSwitch";
 import { ComparePanel } from "./ComparePanel";
+import { DatasetsPanel } from "./DatasetsPanel";
 import { VariantsPanel } from "./VariantsPanel";
 
 /**
- * The sections of the model lab. The later ones (Datasets, Training) are added here with their own panel and no change
- * to the page around them.
+ * The sections of the model lab. The later ones (Training) are added here with their own panel and no change to the page
+ * around them.
  */
 const SECTIONS = [
   { id: "variants", label: "Variants" },
   { id: "compare", label: "Compare" },
+  { id: "datasets", label: "Datasets" },
 ] as const;
 type SectionId = (typeof SECTIONS)[number]["id"];
 
@@ -52,6 +54,7 @@ export function ModelLabView() {
         </nav>
         {section === "variants" && <VariantsPanel />}
         {section === "compare" && <ComparePanel />}
+        {section === "datasets" && <DatasetsPanel />}
       </main>
     </div>
   );

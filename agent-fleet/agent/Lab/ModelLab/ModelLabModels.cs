@@ -62,6 +62,9 @@ internal enum ModelLabFailure
 
     /// <summary>Ollama failed or did not answer. Answered 502 with its message.</summary>
     Upstream,
+
+    /// <summary>The request body is larger than the lab accepts. Answered 413.</summary>
+    TooLarge,
 }
 
 /// <summary>A model lab failure, carrying the message the response shows.</summary>
