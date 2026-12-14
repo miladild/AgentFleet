@@ -61,7 +61,8 @@ internal static class ModelLabComparisonResults
         }
 
         ModelLabRunRow[] counted = [.. rows.Where(row => tasks.Contains(row.Task, StringComparer.Ordinal))];
-        var totals = new ModelLabSideTotals(counted.Length, counted.Count(row => row.HiddenPass), Math.Round(counted.Sum(row => row.Minutes), 1));
+        var totals = new ModelLabSideTotals(
+            counted.Length, counted.Count(row => row.HiddenPass), Math.Round(counted.Sum(row => row.Minutes), 1), imported.Skipped);
         return new ModelLabSide(model, perTask, totals, imported.Imported, imported.Duplicates);
     }
 

@@ -44,6 +44,15 @@
 .PARAMETER OutDir
     Where the results go. Default: bench\results\candidate-<node>-<model>-<time>. The folder must not already hold results.
 
+.PARAMETER LiveUrl
+    The address of the live backend that calls this script, such as http://localhost:8000. It is checked for plans with the
+    default addresses (the installer's record and localhost:8000), and its port is reserved. Only http addresses are accepted.
+
+.PARAMETER WorkRoot
+    Where the throwaway backend keeps its published copy, its logs and its configuration copy. Default: a temporary folder that
+    is deleted at the end. When it is given, the configuration copies are deleted at the end and the rest stays, so a caller
+    can keep the logs with its own results.
+
 .PARAMETER AllowHub
     Allows the candidate on the hub's own machine. The run then uses the hub's model, which loads the hub's graphics
     memory, and the tasks are no longer limited to workers.
@@ -78,6 +87,8 @@ param(
     [ValidateRange(0, 10000)][int]$NoProgressMinutes = 15,
     [ValidateRange(1, 65535)][int]$Port = 8010,
     [string]$OutDir,
+    [string]$LiveUrl,
+    [string]$WorkRoot,
     [switch]$AllowHub,
     [switch]$SingleNode,
     [switch]$Force,
@@ -197,6 +208,16 @@ function Get-LiveBackendUrls([string]$InstallRoot) {
         }
     }
     return @($urls | Select-Object -Unique)
+}
+
+# The default live addresses plus the one a caller names (-LiveUrl). Returns $null when the named address is not an http(s) address.
+function Add-LiveUrl([string[]]$Urls, [string]$Extra) {
+    $list = @($Urls | Where-Object { $_ })
+    $text = "$Extra".Trim().TrimEnd('/')
+    if (-not $text) { return @($list | Select-Object -Unique) }
+    $uri = $null
+    if (-not [Uri]::TryCreate($text, [UriKind]::Absolute, [ref]$uri) -or $uri.Scheme -notin 'http', 'https') { return $null }
+    return @(@($list) + $text | Select-Object -Unique)
 }
 
 function Get-LivePorts([string[]]$Urls) {
@@ -373,9 +394,11 @@ try { $original = Read-FleetConfig $source } catch { Stop-Refused "The configura
 
 if (-not $OutDir) { $OutDir = Join-Path $script:RepoRoot ('bench\results\' + (Get-CandidateOutDirName $Node $Model (Get-Date -Format 'yyyyMMdd-HHmmss'))) }
 $OutDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutDir)
+if ($WorkRoot) { $WorkRoot = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($WorkRoot) }
 
 $installRoot = Resolve-InstallRoot $null
-$liveUrls = Get-LiveBackendUrls $installRoot
+$liveUrls = Add-LiveUrl (Get-LiveBackendUrls $installRoot) $LiveUrl
+if ($null -eq $liveUrls) { Stop-Refused "-LiveUrl is not an http address: $LiveUrl" }
 # -SingleNode implies -AllowHub: the only node may be the hub's machine.
 $allowHubHere = [bool]($AllowHub -or $SingleNode)
 $refusal = Get-CandidateRefusal -Nodes $original.nodes -NodeName $Node -Port $Port -LivePorts (Get-LivePorts $liveUrls) `
@@ -445,14 +468,22 @@ foreach ($url in $liveUrls) {
 }
 
 $tempRoot = Join-Path ([IO.Path]::GetTempPath()) ('agent-fleet-candidate-' + [Guid]::NewGuid().ToString('N'))
-$candidatePath = Join-Path $tempRoot 'candidate-fleet.config.json'
-$workRoot = Join-Path $tempRoot 'work'
+# With -WorkRoot the caller owns that folder, and the configuration copy goes in it, so a caller can find and delete it after a kill.
+if ($WorkRoot) {
+    $workRoot = $WorkRoot
+    $candidatePath = Join-Path $workRoot 'candidate-fleet.config.json'
+}
+else {
+    $workRoot = Join-Path $tempRoot 'work'
+    $candidatePath = Join-Path $tempRoot 'candidate-fleet.config.json'
+}
 $pidFile = Join-Path $workRoot 'backend.pid'
 $hashBefore = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash
 $exitCode = 0
 
 try {
     New-Item -ItemType Directory -Path $tempRoot -Force | Out-Null
+    New-Item -ItemType Directory -Path $workRoot -Force | Out-Null
     Write-FleetConfig $candidatePath $candidate
     Write-Ok 'Candidate configuration written to a temporary folder.'
 
@@ -502,6 +533,10 @@ finally {
         Remove-Item -LiteralPath $tempRoot -Recurse -Force -ErrorAction SilentlyContinue
     }
     if (Test-Path -LiteralPath $tempRoot) { Write-Warn "Could not delete $tempRoot. Delete it by hand: it holds a copy of the configuration." }
+    # The configuration copies (the candidate's and the backend's) are deleted even when -WorkRoot keeps the rest of the folder.
+    foreach ($copy in @($candidatePath, (Join-Path $workRoot 'fleet.config.json'))) {
+        if (Test-Path -LiteralPath $copy) { Remove-Item -LiteralPath $copy -Force -ErrorAction SilentlyContinue }
+    }
 
     try { $hashAfter = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash } catch { $hashAfter = '' }
     if ($hashAfter -ne $hashBefore) {

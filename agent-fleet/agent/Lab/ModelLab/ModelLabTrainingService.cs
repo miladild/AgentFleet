@@ -20,6 +20,9 @@ internal sealed partial class ModelLabTrainingService
     /// <summary>The kind of a model made from the fine-tuned base.</summary>
     public const string TrainedKind = "trained";
 
+    /// <summary>The least free space, in bytes, that each drive (the distro's and the lab folder's) must have before a job starts: 20 GB.</summary>
+    public const long MinimumFreeBytes = 20L * 1024 * 1024 * 1024;
+
     private static readonly TimeSpan DefaultPollInterval = TimeSpan.FromSeconds(2);
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -148,6 +151,8 @@ internal sealed partial class ModelLabTrainingService
         {
             throw new ModelLabException(ModelLabFailure.Conflict, environment.Problem ?? "The training environment is not ready.");
         }
+
+        await RequireFreeSpaceAsync(ct);
 
         LabJobLease lease = _gate.TryAcquire(JobKind)
             ?? throw new ModelLabException(ModelLabFailure.Conflict, "Another model lab job is running. Wait for it to finish or stop it.");
@@ -287,6 +292,28 @@ internal sealed partial class ModelLabTrainingService
         return check.ExitCode == 0
             ? new ModelLabWslEnvironment(true, null, homeDir)
             : new ModelLabWslEnvironment(false, "The training environment is not set up in WSL yet. Run the model lab setup first.", homeDir);
+    }
+
+    // Training writes the base, the datasets and the GGUF files to the distro's drive and the lab folder's drive. A drive below the
+    // least free space, or one that cannot be read, refuses the job before anything is written.
+    private async Task RequireFreeSpaceAsync(CancellationToken ct)
+    {
+        LabDiskSpace space = await _wsl.DiskSpaceAsync(_distro, _source.LabFolder, ct);
+        RequireDrive(space.DistroDriveFreeBytes, "the drive that holds the WSL distro");
+        RequireDrive(space.LabDriveFreeBytes, "the drive that holds the lab folder");
+    }
+
+    private static void RequireDrive(long? freeBytes, string which)
+    {
+        if (freeBytes is null)
+        {
+            throw new ModelLabException(ModelLabFailure.Invalid, $"The free space on {which} could not be read, so training cannot start.");
+        }
+
+        if (freeBytes < MinimumFreeBytes)
+        {
+            throw new ModelLabException(ModelLabFailure.Invalid, $"Training needs 20 GB free, and {which} has less. Free some space, then start the job again.");
+        }
     }
 
     private async Task UnloadLocalModelsAsync(CancellationToken ct)

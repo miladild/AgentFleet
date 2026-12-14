@@ -39,9 +39,24 @@ internal sealed class SystemLabProcessLauncher : ILabProcessLauncher
         startInfo.RedirectStandardInput = true;
         startInfo.RedirectStandardOutput = true;
         startInfo.RedirectStandardError = true;
+        RemoveModulePathForPowerShell(startInfo);
         Process process = Process.Start(startInfo) ?? throw new InvalidOperationException("The process did not start.");
         process.StandardInput.Close();
         return new SystemLabProcess(process);
+    }
+
+    /// <summary>
+    /// A PowerShell child must not inherit PSModulePath from a PowerShell 7 parent: Windows PowerShell then looks for the
+    /// modules of the other edition and cannot find its own commands (such as Get-FileHash). The variable is removed from
+    /// the child's environment for every PowerShell the lab starts.
+    /// </summary>
+    internal static void RemoveModulePathForPowerShell(ProcessStartInfo startInfo)
+    {
+        string name = Path.GetFileNameWithoutExtension(startInfo.FileName ?? string.Empty);
+        if (name.Equals("powershell", StringComparison.OrdinalIgnoreCase) || name.Equals("pwsh", StringComparison.OrdinalIgnoreCase))
+        {
+            startInfo.Environment.Remove("PSModulePath");
+        }
     }
 }
 

@@ -36,8 +36,11 @@ internal sealed record ModelLabRunRow(string Task, string Status, bool HiddenPas
 /// <summary>One task's results on one side. Attempts are the plan rounds; the failure class says why a run did not pass.</summary>
 internal sealed record ModelLabTaskResult(string Task, int Runs, int PassedHidden, string PlanStatus, int Attempts, double Minutes, string FailureClass);
 
-/// <summary>The totals of one side over every task.</summary>
-internal sealed record ModelLabSideTotals(int Runs, int PassedHidden, double Minutes);
+/// <summary>
+/// The totals of one side over every task. NotImported counts the lines of the side's results that the bench store refused,
+/// such as a run without a plan id: they are shown here and are not in the bench results.
+/// </summary>
+internal sealed record ModelLabSideTotals(int Runs, int PassedHidden, double Minutes, int NotImported = 0);
 
 /// <summary>One side of a comparison: its model, each task's results, the totals, and what the import stored.</summary>
 internal sealed record ModelLabSide(

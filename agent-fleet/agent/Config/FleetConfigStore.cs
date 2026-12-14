@@ -48,6 +48,9 @@ internal sealed partial class FleetConfigStore
     /// <summary>The config as last loaded or saved. Readers take it without a lock.</summary>
     public FleetConfig Current => _current;
 
+    /// <summary>The full path of the config file this backend reads and writes.</summary>
+    public string ConfigPath => _path;
+
     /// <summary>A short hash of the exact bytes currently saved on disk.</summary>
     public string Version => ReadVersion();
 

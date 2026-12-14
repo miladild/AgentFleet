@@ -1,17 +1,24 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
+using Microsoft.Win32;
 
 namespace AgentFleet;
 
 /// <summary>The result of one short command run inside a WSL distro: its exit code and its standard output.</summary>
 internal sealed record LabWslResult(int ExitCode, string Output);
 
+/// <summary>The free bytes on the drive that holds the distro's virtual disk and on the drive that holds the lab folder. Null when a drive cannot be read.</summary>
+internal sealed record LabDiskSpace(long? DistroDriveFreeBytes, long? LabDriveFreeBytes);
+
 /// <summary>Runs short commands inside a WSL distro. Each call is an argument list; nothing is joined into a command string.</summary>
 internal interface ILabWsl
 {
     /// <summary>Runs the command with the arguments inside the distro and waits for it to end.</summary>
     Task<LabWslResult> RunAsync(string distro, IReadOnlyList<string> arguments, CancellationToken ct);
+
+    /// <summary>Reads the free space on the drive that holds the distro and on the drive that holds the lab folder.</summary>
+    Task<LabDiskSpace> DiskSpaceAsync(string distro, string labFolder, CancellationToken ct);
 }
 
 /// <summary>Reads and writes files inside a WSL distro through their Windows network path.</summary>
@@ -37,6 +44,7 @@ internal interface ILabWslFiles
 internal sealed class SystemLabWsl : ILabWsl
 {
     private static readonly TimeSpan Limit = TimeSpan.FromMinutes(2);
+    private const string LxssKey = @"Software\Microsoft\Windows\CurrentVersion\Lxss";
 
     /// <inheritdoc />
     public async Task<LabWslResult> RunAsync(string distro, IReadOnlyList<string> arguments, CancellationToken ct)
@@ -64,6 +72,43 @@ internal sealed class SystemLabWsl : ILabWsl
         await process.WaitForExitAsync(CancellationToken.None);
         await errors;
         return new LabWslResult(process.ExitCode, await output);
+    }
+
+    /// <inheritdoc />
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public Task<LabDiskSpace> DiskSpaceAsync(string distro, string labFolder, CancellationToken ct) =>
+        Task.FromResult(new LabDiskSpace(FreeBytesOf(DistroFolder(distro)), FreeBytesOf(labFolder)));
+
+    // The folder WSL keeps the distro's virtual disk in, from the distro's registry entry. Null when the distro is not registered.
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static string? DistroFolder(string distro)
+    {
+        using RegistryKey? lxss = Registry.CurrentUser.OpenSubKey(LxssKey);
+        if (lxss is null) return null;
+        foreach (string name in lxss.GetSubKeyNames())
+        {
+            using RegistryKey? entry = lxss.OpenSubKey(name);
+            if (entry?.GetValue("DistributionName") is not string registered || !string.Equals(registered, distro, StringComparison.Ordinal)) continue;
+            string? basePath = entry.GetValue("BasePath") as string;
+            return basePath?.StartsWith(@"\\?\", StringComparison.Ordinal) == true ? basePath[4..] : basePath;
+        }
+
+        return null;
+    }
+
+    // The free bytes of the drive a local folder is on. A path that cannot be read gives null.
+    private static long? FreeBytesOf(string? folder)
+    {
+        if (string.IsNullOrWhiteSpace(folder)) return null;
+        try
+        {
+            string root = Path.GetPathRoot(Path.GetFullPath(folder)) ?? string.Empty;
+            return root.Length == 0 ? null : new DriveInfo(root).AvailableFreeSpace;
+        }
+        catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return null;
+        }
     }
 
     private static void EndTree(Process process)

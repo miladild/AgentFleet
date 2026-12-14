@@ -19,7 +19,8 @@
     hub machine's graphics memory. Use it for runs that must use only the workers; combine it with Invoke-Bench.ps1 -WorkerOnly.
 
 .PARAMETER WorkRoot
-    Where the published backend, the copied configuration, the plans and the logs live.
+    Where the published backend, the copied configuration, the plans and the logs live. With -Stop, the copied configuration in
+    this folder is deleted as well, once the backend is stopped.
 
 .PARAMETER HealthTimeoutSeconds
     How long to wait for /health before giving up. Default 90.
@@ -61,6 +62,8 @@ if ($Stop) {
     Stop-BenchBackend
     # The file describes a backend that is gone now; a batch must not read its settings afterwards.
     Remove-Item -LiteralPath (Join-Path $WorkRoot 'backend.settings.json') -Force -ErrorAction SilentlyContinue
+    # The configuration copy belongs to the backend that is gone now: it holds the fleet's machines, so it is not kept.
+    Remove-Item -LiteralPath (Join-Path $WorkRoot 'fleet.config.json') -Force -ErrorAction SilentlyContinue
     Write-Ok "The benchmark backend on port $Port is stopped."
     return
 }
@@ -92,6 +95,10 @@ if ($LASTEXITCODE) { throw 'dotnet publish failed' }
 $plans = Join-Path $WorkRoot 'plans'
 $env:FLEET_CONFIG_PATH = $configCopy
 $env:FLEET_PLANS_DIR = $plans
+# Its own lab folder too: a value inherited from the launching backend would let this one open that backend's lab files
+# and mark its running jobs as interrupted.
+$previousLabDir = $env:FLEET_LAB_DIR
+$env:FLEET_LAB_DIR = Join-Path $WorkRoot 'lab'
 $env:FLEET_FRONTEND_URL = 'http://localhost:3005'
 $env:ASPNETCORE_URLS = "http://localhost:$Port"
 $previousSettings = $null
@@ -105,7 +112,7 @@ try {
         -RedirectStandardOutput (Join-Path $WorkRoot 'backend.out.log') -RedirectStandardError (Join-Path $WorkRoot 'backend.err.log')
 }
 finally {
-    $env:FLEET_CONFIG_PATH = $null; $env:FLEET_PLANS_DIR = $null; $env:FLEET_FRONTEND_URL = $null; $env:ASPNETCORE_URLS = $null
+    $env:FLEET_CONFIG_PATH = $null; $env:FLEET_PLANS_DIR = $null; $env:FLEET_LAB_DIR = $previousLabDir; $env:FLEET_FRONTEND_URL = $null; $env:ASPNETCORE_URLS = $null
     # The started process keeps the copy it took; this puts back what the shell had, rather than deleting it.
     if ($null -ne $previousSettings) { Restore-BenchSettingEnvironment $previousSettings }
 }

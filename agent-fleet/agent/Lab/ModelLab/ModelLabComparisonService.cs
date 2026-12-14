@@ -9,7 +9,8 @@ namespace AgentFleet;
 /// The model lab's comparisons. Each one runs the candidate-model script twice on the same tasks: the baseline, then the
 /// candidate, each on its own machine name with -SingleNode. Each finished side is imported into the bench result store.
 /// Comparisons share the lab job gate with other lab jobs and never run while a plan runs or is approved. A stop ends only the
-/// process this service started. A comparison a restart finds still running is marked interrupted.
+/// process this service started, and the throwaway backend that process left behind. A comparison a restart finds still
+/// running is marked interrupted, and the backends it left behind are stopped.
 /// </summary>
 internal sealed partial class ModelLabComparisonService
 {
@@ -19,9 +20,18 @@ internal sealed partial class ModelLabComparisonService
     /// <summary>The job kind the lab job gate records for a comparison.</summary>
     public const string JobKind = "comparison";
 
-    private const string ResultsFile = "results.jsonl";
-    private const int TailLines = 20;
+    /// <summary>The port the throwaway benchmark backend of a comparison runs on. The script refuses a live backend's or Ollama's port.</summary>
+    public const int BenchPort = 8010;
 
+    private const string ResultsFile = "results.jsonl";
+    private const string BackendPidFile = "backend.pid";
+    private const string ConfigCopyFile = "fleet.config.json";
+    private const string CandidateConfigFile = "candidate-fleet.config.json";
+    private const int TailLines = 20;
+    private const int StopLimitSeconds = 60;
+    private const string PlanStarted = "A plan was approved or started while this comparison ran, so the side was stopped. Run the comparison again when the fleet is idle.";
+
+    private static readonly string[] Sides = ["baseline", "candidate"];
     private static readonly TimeSpan DefaultPollInterval = TimeSpan.FromSeconds(2);
 
     private readonly ModelLabService _lab;
@@ -34,6 +44,8 @@ internal sealed partial class ModelLabComparisonService
     private readonly Func<bool> _planBusy;
     private readonly string _shell;
     private readonly TimeSpan _pollInterval;
+    private readonly string? _configPath;
+    private readonly Func<string?>? _liveUrl;
     private readonly ConcurrentDictionary<string, LiveComparison> _live = new(StringComparer.Ordinal);
 
     /// <summary>Creates the service and marks any comparison the last run left running as interrupted.</summary>
@@ -47,6 +59,8 @@ internal sealed partial class ModelLabComparisonService
     /// <param name="planBusy">True while a plan runs or is approved.</param>
     /// <param name="shell">The PowerShell executable the script runs under.</param>
     /// <param name="pollInterval">How often the progress is read from the results file. Tests shorten it.</param>
+    /// <param name="configPath">The backend's own fleet.config.json, passed to the script as -Config.</param>
+    /// <param name="liveUrl">The loopback address of the running backend, passed to the script as -LiveUrl. Read when a side starts.</param>
     public ModelLabComparisonService(
         ModelLabService lab,
         ModelLabSource source,
@@ -57,7 +71,9 @@ internal sealed partial class ModelLabComparisonService
         string runsRoot,
         Func<bool> planBusy,
         string? shell = null,
-        TimeSpan? pollInterval = null)
+        TimeSpan? pollInterval = null,
+        string? configPath = null,
+        Func<string?>? liveUrl = null)
     {
         _lab = lab;
         _source = source;
@@ -69,11 +85,14 @@ internal sealed partial class ModelLabComparisonService
         _planBusy = planBusy;
         _shell = shell ?? (OperatingSystem.IsWindows() ? "powershell.exe" : "pwsh");
         _pollInterval = pollInterval ?? DefaultPollInterval;
+        _configPath = configPath;
+        _liveUrl = liveUrl;
 
         // Nothing from before this start can still be running, so a record that says running is a lost one.
-        foreach (ModelLabComparison stale in _store.List().Where(comparison => comparison.Status == ModelLabComparisonStatus.Running))
+        List<ModelLabComparison> stale = [.. _store.List().Where(comparison => comparison.Status == ModelLabComparisonStatus.Running)];
+        foreach (ModelLabComparison lost in stale)
         {
-            _store.Save(stale with
+            _store.Save(lost with
             {
                 Status = ModelLabComparisonStatus.Interrupted,
                 FinishedUtc = DateTimeOffset.UtcNow,
@@ -81,7 +100,13 @@ internal sealed partial class ModelLabComparisonService
                 Side = null,
             });
         }
+
+        // A restart can leave a throwaway backend running. The new comparisons wait for these stops (see StartAsync).
+        Recovery = Task.Run(() => StopLeftoverBackendsAsync(stale));
     }
+
+    /// <summary>Completes when the throwaway backends a restart found still running have been stopped. Never faults.</summary>
+    public Task Recovery { get; }
 
     /// <summary>The comparisons, newest first, with the progress of any that is running.</summary>
     public IReadOnlyList<ModelLabComparison> List() => [.. _store.List().Select(Merge)];
@@ -126,6 +151,8 @@ internal sealed partial class ModelLabComparisonService
             }
         }
 
+        // A backend a restart left behind must be stopped before its port is used again.
+        await Recovery.WaitAsync(ct);
         LabJobLease lease = _gate.TryAcquire(JobKind)
             ?? throw new ModelLabException(ModelLabFailure.Conflict, "Another model lab job is running. Wait for it to finish or stop it.");
         try
@@ -209,7 +236,9 @@ internal sealed partial class ModelLabComparisonService
         }
         catch (OperationCanceledException) when (live.Cancel.IsCancellationRequested)
         {
-            outcome = comparison with { Status = ModelLabComparisonStatus.Cancelled, Error = "Stopped on request.", BaselineResult = baseline, CandidateResult = candidate };
+            outcome = live.Failure is null
+                ? comparison with { Status = ModelLabComparisonStatus.Cancelled, Error = "Stopped on request.", BaselineResult = baseline, CandidateResult = candidate }
+                : comparison with { Status = ModelLabComparisonStatus.Failed, Error = live.Failure, BaselineResult = baseline, CandidateResult = candidate };
         }
         catch (ModelLabJobException failure)
         {
@@ -233,7 +262,9 @@ internal sealed partial class ModelLabComparisonService
         string outDir = Path.Combine(_runsRoot, comparison.Id, side);
         Directory.CreateDirectory(outDir);
         string resultsPath = Path.Combine(outDir, ResultsFile);
-        ProcessStartInfo startInfo = BuildStartInfo(sourceDir, comparison.Node, model, comparison.Tasks, comparison.Repeat, outDir);
+        string workRoot = WorkRootOf(comparison.Id, side);
+        ProcessStartInfo startInfo = BuildStartInfo(sourceDir, comparison.Node, model, comparison.Tasks, comparison.Repeat, outDir,
+            workRoot, _configPath, _liveUrl?.Invoke(), BenchPort);
 
         live.Side = side;
         live.Completed = 0;
@@ -243,12 +274,14 @@ internal sealed partial class ModelLabComparisonService
         {
             while (!process.HasExited)
             {
+                StopIfPlanBusy(live);
                 live.Cancel.Token.ThrowIfCancellationRequested();
                 live.Completed = CountLines(resultsPath);
                 await Task.WhenAny(process.Exited, Task.Delay(_pollInterval, live.Cancel.Token));
             }
 
             int code = await process.Exited;
+            StopIfPlanBusy(live);
             live.Cancel.Token.ThrowIfCancellationRequested();
             string text = File.Exists(resultsPath) ? await File.ReadAllTextAsync(resultsPath, live.Cancel.Token) : string.Empty;
             IReadOnlyList<ModelLabRunRow> rows = ModelLabComparisonResults.ParseRows(text);
@@ -271,9 +304,96 @@ internal sealed partial class ModelLabComparisonService
         }
         finally
         {
-            // Only the process this side started is ended, and only when the comparison was stopped while it ran.
-            if (live.Cancel.IsCancellationRequested) process.KillTree();
+            // Only the process this side started is ended, and only when the comparison was stopped while it ran. Killing the
+            // script skips its own cleanup, so the throwaway backend it started is stopped here, with the same work folder.
+            if (live.Cancel.IsCancellationRequested)
+            {
+                process.KillTree();
+                if (!await TryStopBackendAsync(sourceDir, workRoot))
+                {
+                    live.Failure ??= $"The throwaway backend could not be stopped. Stop it with bench\\Start-BenchBackend.ps1 -Stop -Port {BenchPort}.";
+                }
+            }
+
             live.Process = null;
+        }
+    }
+
+    // A plan that starts or is approved while a side runs ends the side: the fleet's machines are not to be shared with a benchmark.
+    private void StopIfPlanBusy(LiveComparison live)
+    {
+        if (live.Cancel.IsCancellationRequested || !_planBusy()) return;
+        live.Failure = PlanStarted;
+        live.Cancel.Cancel();
+    }
+
+    private string WorkRootOf(string comparisonId, string side) => Path.Combine(_runsRoot, comparisonId, "work-" + side);
+
+    private async Task<bool> TryStopBackendAsync(string sourceDir, string workRoot)
+    {
+        try
+        {
+            return await StopBenchBackendAsync(sourceDir, workRoot, CancellationToken.None);
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            return false;
+        }
+    }
+
+    // Runs the benchmark backend script with -Stop on the comparison port and the given work folder, then deletes the
+    // configuration copies the backend and the script left in that folder. True when the stop script exited cleanly.
+    private async Task<bool> StopBenchBackendAsync(string sourceDir, string workRoot, CancellationToken ct)
+    {
+        ILabProcess process = _launcher.Start(BuildStopStartInfo(sourceDir, workRoot));
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(TimeSpan.FromSeconds(StopLimitSeconds));
+        using CancellationTokenRegistration end = limit.Token.Register(process.KillTree);
+        int code = await process.Exited;
+        DeleteConfigCopies(workRoot);
+        return code == 0;
+    }
+
+    private static void DeleteConfigCopies(string workRoot)
+    {
+        foreach (string name in new[] { ConfigCopyFile, CandidateConfigFile })
+        {
+            try
+            {
+                File.Delete(Path.Combine(workRoot, name));
+            }
+            catch (IOException)
+            {
+                // A copy that cannot be deleted is named in the record of the side; the backend is stopped either way.
+            }
+        }
+    }
+
+    // The leftovers of comparisons a restart found running: each side whose work folder holds a backend pid is stopped.
+    private async Task StopLeftoverBackendsAsync(IReadOnlyList<ModelLabComparison> stale)
+    {
+        string? sourceDir = SavedSourceOrNull();
+        if (sourceDir is null) return;
+        foreach (ModelLabComparison comparison in stale)
+        {
+            foreach (string side in Sides)
+            {
+                string workRoot = WorkRootOf(comparison.Id, side);
+                if (!File.Exists(Path.Combine(workRoot, BackendPidFile))) continue;
+                _ = await TryStopBackendAsync(sourceDir, workRoot);
+            }
+        }
+    }
+
+    private string? SavedSourceOrNull()
+    {
+        try
+        {
+            return _source.Read().SourceDir;
+        }
+        catch (ModelLabException)
+        {
+            return null;
         }
     }
 
@@ -289,11 +409,16 @@ internal sealed partial class ModelLabComparisonService
         return await _bench.ImportAsync(body, DateTimeOffset.UtcNow, ct);
     }
 
-    /// <summary>The start info for one side: the shell, the script and its arguments as a list. Nothing is joined into a command string.</summary>
-    internal ProcessStartInfo BuildStartInfo(string sourceDir, string node, string model, IReadOnlyList<string> tasks, int repeat, string outDir)
+    /// <summary>
+    /// The start info for one side: the shell, the script and its arguments as a list. Nothing is joined into a command string.
+    /// The script gets the backend's own configuration (-Config) and address (-LiveUrl), so it checks the live backend this
+    /// process runs, and the throwaway backend's port and work folder, so a stop can find them afterwards.
+    /// </summary>
+    internal ProcessStartInfo BuildStartInfo(string sourceDir, string node, string model, IReadOnlyList<string> tasks, int repeat, string outDir,
+        string? workRoot = null, string? configPath = null, string? liveUrl = null, int port = BenchPort)
     {
         var startInfo = new ProcessStartInfo(_shell) { WorkingDirectory = sourceDir };
-        string[] arguments =
+        List<string> arguments =
         [
             "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
             "-File", Path.Combine(sourceDir, ModelLabSource.ScriptRelativePath.Replace('/', Path.DirectorySeparatorChar)),
@@ -304,6 +429,30 @@ internal sealed partial class ModelLabComparisonService
             "-Tasks", string.Join(',', tasks),
             "-Repeat", repeat.ToString(CultureInfo.InvariantCulture),
             "-OutDir", outDir,
+            "-Port", port.ToString(CultureInfo.InvariantCulture),
+        ];
+        if (configPath is not null) arguments.AddRange(["-Config", configPath]);
+        if (liveUrl is not null) arguments.AddRange(["-LiveUrl", liveUrl]);
+        if (workRoot is not null) arguments.AddRange(["-WorkRoot", workRoot]);
+        foreach (string argument in arguments)
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+
+        return startInfo;
+    }
+
+    /// <summary>The start info that stops the throwaway backend of one work folder on the comparison port.</summary>
+    internal ProcessStartInfo BuildStopStartInfo(string sourceDir, string workRoot)
+    {
+        var startInfo = new ProcessStartInfo(_shell) { WorkingDirectory = sourceDir };
+        string[] arguments =
+        [
+            "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+            "-File", Path.Combine(sourceDir, "bench", "Start-BenchBackend.ps1"),
+            "-Stop",
+            "-Port", BenchPort.ToString(CultureInfo.InvariantCulture),
+            "-WorkRoot", workRoot,
         ];
         foreach (string argument in arguments)
         {
@@ -311,6 +460,23 @@ internal sealed partial class ModelLabComparisonService
         }
 
         return startInfo;
+    }
+
+    /// <summary>
+    /// The loopback address of a backend that listens on loopback or on every interface, written as http://localhost:port.
+    /// Addresses are tried in order; a wildcard listener (+, *, 0.0.0.0, [::]) counts as reachable on loopback. Null when none fits.
+    /// </summary>
+    internal static string? LoopbackUrl(IEnumerable<string> addresses)
+    {
+        foreach (string address in addresses)
+        {
+            string text = address.Replace("://+", "://0.0.0.0", StringComparison.Ordinal).Replace("://*", "://0.0.0.0", StringComparison.Ordinal);
+            if (!Uri.TryCreate(text, UriKind.Absolute, out Uri? uri) || uri.Scheme != Uri.UriSchemeHttp) continue;
+            bool reachable = uri.IsLoopback || uri.Host is "0.0.0.0" or "[::]" or "::" or "localhost";
+            if (reachable) return $"http://localhost:{uri.Port.ToString(CultureInfo.InvariantCulture)}";
+        }
+
+        return null;
     }
 
     private static int CountLines(string path)
@@ -333,6 +499,8 @@ internal sealed partial class ModelLabComparisonService
         public CancellationTokenSource Cancel { get; } = new();
         public volatile string? Side;
         public volatile string? Shortfall;
+        /// <summary>The plain reason the comparison was ended by the lab rather than by a request, or null.</summary>
+        public volatile string? Failure;
         public volatile int Completed;
         public volatile ILabProcess? Process;
     }

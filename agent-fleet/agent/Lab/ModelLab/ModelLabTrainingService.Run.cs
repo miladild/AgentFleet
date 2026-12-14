@@ -62,7 +62,8 @@ internal sealed partial class ModelLabTrainingService
         ModelLabTrainingJob final = current with
         {
             Status = status,
-            Stage = live.Stage,
+            // A job that ended done is at its last stage, whatever stage the live state was left at (registering, saving).
+            Stage = status == ModelLabTrainingStatus.Done ? ReadyStage : live.Stage,
             Step = live.Step,
             TotalSteps = live.TotalSteps,
             Loss = live.Loss,

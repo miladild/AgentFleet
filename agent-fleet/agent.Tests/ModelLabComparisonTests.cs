@@ -51,7 +51,8 @@ public sealed class ModelLabComparisonTests : IDisposable
 
     private static FleetNodeConfig Text(string name, string url) => new(name, url, Baseline, "test machine");
 
-    private Rig Build(FakeLabLauncher launcher, Func<bool>? planBusy = null, LabJobGate? gate = null, bool saveSource = true, TimeSpan? poll = null)
+    private Rig Build(FakeLabLauncher launcher, Func<bool>? planBusy = null, LabJobGate? gate = null, bool saveSource = true, TimeSpan? poll = null,
+        string? configPath = null, Func<string?>? liveUrl = null)
     {
         ModelLabFakeOllama ollama = new();
         ollama.Replies[Tags] = (HttpStatusCode.OK, """{"models":[{"name":"qwen2.5:7b"},{"name":"lab-tuned:latest"}]}""");
@@ -72,7 +73,9 @@ public sealed class ModelLabComparisonTests : IDisposable
             Path.Combine(_labDir, "model-lab-runs"),
             planBusy ?? (() => false),
             shell: "pwsh",
-            pollInterval: poll ?? TimeSpan.FromMilliseconds(20));
+            pollInterval: poll ?? TimeSpan.FromMilliseconds(20),
+            configPath: configPath,
+            liveUrl: liveUrl);
         return new Rig { Service = service, Launcher = launcher, Gate = gateInstance, Source = source, Bench = bench };
     }
 
@@ -269,7 +272,8 @@ public sealed class ModelLabComparisonTests : IDisposable
 
         Assert.True(launcher.Processes[0].Killed);
         Assert.Equal("Stopped on request.", stopped.Error);
-        Assert.Single(launcher.Started);
+        // The side's script and the stop of its throwaway backend; nothing else was started.
+        Assert.Single(launcher.Started, info => !info.ArgumentList.Contains("-Stop"));
         ModelLabException notRunning = Assert.Throws<ModelLabException>(() => rig.Service.Stop(started.Id));
         Assert.Equal(ModelLabFailure.Conflict, notRunning.Failure);
         Assert.Equal(ModelLabFailure.NotFound, Assert.Throws<ModelLabException>(() => rig.Service.Stop("missing")).Failure);
@@ -327,6 +331,163 @@ public sealed class ModelLabComparisonTests : IDisposable
         Assert.Equal("lru-cache,merge-intervals", ArgumentAfter(info, "-Tasks"));
         Assert.Equal("3", ArgumentAfter(info, "-Repeat"));
         Assert.Contains("-File", info.ArgumentList);
+        Assert.Equal("8010", ArgumentAfter(info, "-Port"));
+        Assert.DoesNotContain("-Config", info.ArgumentList);
+        Assert.DoesNotContain("-LiveUrl", info.ArgumentList);
+        Assert.DoesNotContain("-WorkRoot", info.ArgumentList);
+    }
+
+    [Fact]
+    public void The_script_is_given_the_backend_config_its_loopback_address_and_the_work_folder()
+    {
+        Rig rig = Build(new FakeLabLauncher(), configPath: Path.Combine(_labDir, "fleet.config.json"), liveUrl: () => "http://localhost:8123");
+        string workRoot = Path.Combine(_labDir, "work-baseline");
+
+        ProcessStartInfo info = rig.Service.BuildStartInfo(_source, Alpha, Baseline, ["lru-cache"], 1, Path.Combine(_labDir, "out"),
+            workRoot, Path.Combine(_labDir, "fleet.config.json"), "http://localhost:8123", 8011);
+
+        Assert.Equal(Path.Combine(_labDir, "fleet.config.json"), ArgumentAfter(info, "-Config"));
+        Assert.Equal("http://localhost:8123", ArgumentAfter(info, "-LiveUrl"));
+        Assert.Equal(workRoot, ArgumentAfter(info, "-WorkRoot"));
+        Assert.Equal("8011", ArgumentAfter(info, "-Port"));
+    }
+
+    [Fact]
+    public async Task A_running_side_is_given_the_backend_config_address_port_and_its_own_work_folder()
+    {
+        var launcher = new FakeLabLauncher { OnStart = (info, process) => { WriteResults(info, Row("lru-cache", pass: true), Row("merge-intervals", pass: true)); process.Finish(0); } };
+        Rig rig = Build(launcher, configPath: Path.Combine(_labDir, "fleet.config.json"), liveUrl: () => "http://localhost:8123");
+
+        ModelLabComparison started = await rig.Service.StartAsync(Request(), CancellationToken.None);
+        await WaitFor(rig.Service, started.Id, comparison => comparison.Status == ModelLabComparisonStatus.Done);
+
+        ProcessStartInfo baseline = launcher.Started[0];
+        Assert.Equal(Path.Combine(_labDir, "fleet.config.json"), ArgumentAfter(baseline, "-Config"));
+        Assert.Equal("http://localhost:8123", ArgumentAfter(baseline, "-LiveUrl"));
+        Assert.Equal("8010", ArgumentAfter(baseline, "-Port"));
+        Assert.Equal(Path.Combine(_labDir, "model-lab-runs", started.Id, "work-baseline"), ArgumentAfter(baseline, "-WorkRoot"));
+        Assert.Equal(Path.Combine(_labDir, "model-lab-runs", started.Id, "work-candidate"), ArgumentAfter(launcher.Started[1], "-WorkRoot"));
+    }
+
+    [Theory]
+    [InlineData("http://+:8000", "http://localhost:8000")]
+    [InlineData("http://0.0.0.0:8001", "http://localhost:8001")]
+    [InlineData("http://[::]:8002", "http://localhost:8002")]
+    [InlineData("http://127.0.0.1:8003", "http://localhost:8003")]
+    [InlineData("http://192.0.2.10:8004", null)]
+    [InlineData("https://localhost:8443", null)]
+    public void The_backend_address_is_given_in_loopback_form(string address, string? expected)
+    {
+        Assert.Equal(expected, ModelLabComparisonService.LoopbackUrl([address]));
+    }
+
+    [Fact]
+    public void The_first_loopback_address_that_fits_is_used()
+    {
+        Assert.Equal("http://localhost:8001", ModelLabComparisonService.LoopbackUrl(["http://192.0.2.10:8000", "http://127.0.0.1:8001"]));
+        Assert.Null(ModelLabComparisonService.LoopbackUrl([]));
+    }
+
+    [Fact]
+    public async Task Stop_also_stops_the_backend_the_script_left_running_and_deletes_its_config_copies()
+    {
+        var launcher = new FakeLabLauncher();
+        Rig rig = Build(launcher);
+        ModelLabComparison started = await rig.Service.StartAsync(Request(), CancellationToken.None);
+        await WaitFor(rig.Service, started.Id, comparison => launcher.Processes.Count == 1);
+        string workRoot = Path.Combine(_labDir, "model-lab-runs", started.Id, "work-baseline");
+        Directory.CreateDirectory(workRoot);
+        File.WriteAllText(Path.Combine(workRoot, "fleet.config.json"), "{}");
+        File.WriteAllText(Path.Combine(workRoot, "candidate-fleet.config.json"), "{}");
+
+        rig.Service.Stop(started.Id);
+        await WaitFor(rig.Service, started.Id, comparison => comparison.Status == ModelLabComparisonStatus.Cancelled);
+
+        ProcessStartInfo stop = Assert.Single(launcher.Started, info => info.ArgumentList.Contains("-Stop"));
+        Assert.Equal(workRoot, ArgumentAfter(stop, "-WorkRoot"));
+        Assert.Equal("8010", ArgumentAfter(stop, "-Port"));
+        Assert.Contains("Start-BenchBackend.ps1", string.Join(' ', stop.ArgumentList), StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(workRoot, "fleet.config.json")));
+        Assert.False(File.Exists(Path.Combine(workRoot, "candidate-fleet.config.json")));
+    }
+
+    [Fact]
+    public async Task A_failed_backend_stop_is_named_in_the_record()
+    {
+        var launcher = new FakeLabLauncher { StopExitCode = 1 };
+        Rig rig = Build(launcher);
+        ModelLabComparison started = await rig.Service.StartAsync(Request(), CancellationToken.None);
+        await WaitFor(rig.Service, started.Id, comparison => launcher.Processes.Count == 1);
+
+        rig.Service.Stop(started.Id);
+        ModelLabComparison ended = await WaitFor(rig.Service, started.Id, comparison => comparison.Status != ModelLabComparisonStatus.Running);
+
+        Assert.Equal(ModelLabComparisonStatus.Failed, ended.Status);
+        Assert.Contains("could not be stopped", ended.Error, StringComparison.Ordinal);
+        Assert.Contains("-Port 8010", ended.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_plan_that_starts_while_a_side_runs_ends_the_side_with_a_plain_reason()
+    {
+        var launcher = new FakeLabLauncher();
+        bool busy = false;
+        var gate = new LabJobGate();
+        Rig rig = Build(launcher, planBusy: () => busy, gate: gate);
+        ModelLabComparison started = await rig.Service.StartAsync(Request(), CancellationToken.None);
+        await WaitFor(rig.Service, started.Id, comparison => launcher.Processes.Count == 1);
+
+        busy = true;
+        ModelLabComparison ended = await WaitFor(rig.Service, started.Id, comparison => comparison.Status != ModelLabComparisonStatus.Running);
+
+        Assert.Equal(ModelLabComparisonStatus.Failed, ended.Status);
+        Assert.Contains("plan", ended.Error, StringComparison.Ordinal);
+        Assert.True(launcher.Processes[0].Killed);
+        Assert.DoesNotContain(launcher.Started, info => info.ArgumentList.Contains("-Model") && ArgumentAfter(info, "-Model") == Candidate);
+        Assert.Null(ended.CandidateResult);
+        Assert.Null(gate.HeldBy);
+    }
+
+    [Fact]
+    public async Task A_restart_stops_the_backend_a_comparison_left_running()
+    {
+        string workRoot = Path.Combine(_labDir, "model-lab-runs", "def456", "work-candidate");
+        Directory.CreateDirectory(workRoot);
+        File.WriteAllText(Path.Combine(workRoot, "backend.pid"), "4242");
+        var store = new ModelLabComparisonStore(Path.Combine(_labDir, "model-lab-comparisons.json"));
+        store.Save(new ModelLabComparison("def456", Alpha, Baseline, Candidate, ["lru-cache"], 1, ModelLabComparisonStatus.Running,
+            DateTimeOffset.UtcNow.AddMinutes(-5), null, null, "candidate", 1, 1, null, null, []));
+        var launcher = new FakeLabLauncher();
+
+        Rig rig = Build(launcher);
+        await rig.Service.Recovery;
+
+        ProcessStartInfo stop = Assert.Single(launcher.Started);
+        Assert.Contains("-Stop", stop.ArgumentList);
+        Assert.Equal(workRoot, ArgumentAfter(stop, "-WorkRoot"));
+        Assert.Equal(ModelLabComparisonStatus.Interrupted, rig.Service.Get("def456").Status);
+    }
+
+    [Fact]
+    public async Task Rows_without_a_plan_id_are_counted_as_not_imported()
+    {
+        var launcher = new FakeLabLauncher
+        {
+            OnStart = (info, process) =>
+            {
+                WriteResults(info, Row("lru-cache", pass: true), """{"task":"lru-cache","run":2,"status":"done","hiddenPass":true,"minutes":1,"rounds":1}""");
+                process.Finish(0);
+            },
+        };
+        Rig rig = Build(launcher);
+        ModelLabComparison started = await rig.Service.StartAsync(Request(tasks: ["lru-cache"]), CancellationToken.None);
+
+        ModelLabComparison done = await WaitFor(rig.Service, started.Id, comparison => comparison.Status == ModelLabComparisonStatus.Done);
+
+        Assert.Equal(2, done.BaselineResult!.Totals.Runs);
+        Assert.Equal(1, done.BaselineResult.Totals.NotImported);
+        Assert.Equal(1, done.BaselineResult.Imported);
+        Assert.Equal(1, done.CandidateResult!.Totals.NotImported);
     }
 
     [Fact]

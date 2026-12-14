@@ -11,6 +11,9 @@ internal sealed class FakeLabLauncher : ILabProcessLauncher
     /// <summary>The fake processes, in the order they were started.</summary>
     public List<FakeLabProcess> Processes { get; } = [];
 
+    /// <summary>The exit code of the benchmark backend's stop script, which ends as soon as it starts. Zero unless a test says otherwise.</summary>
+    public int StopExitCode { get; init; }
+
     /// <summary>Runs when a process starts, to write results or finish it.</summary>
     public Action<ProcessStartInfo, FakeLabProcess>? OnStart { get; init; }
 
@@ -20,6 +23,8 @@ internal sealed class FakeLabLauncher : ILabProcessLauncher
         var process = new FakeLabProcess();
         Started.Add(startInfo);
         Processes.Add(process);
+        // The benchmark backend's stop script ends at once; the tests decide only how the benchmark scripts end.
+        if (startInfo.ArgumentList.Contains("-Stop")) process.Finish(StopExitCode);
         OnStart?.Invoke(startInfo, process);
         return process;
     }

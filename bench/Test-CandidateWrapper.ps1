@@ -99,7 +99,7 @@ try {
 
     # Script surface: parameters, mandatory inputs and defaults, and the bench parameters the candidate relies on.
     $wrapperParams = Get-ParameterNames $wrapperAst
-    $documented = 'Node', 'Model', 'Config', 'Tasks', 'Repeat', 'TimeoutMinutes', 'NoProgressMinutes', 'Port', 'OutDir', 'AllowHub', 'SingleNode', 'Force', 'WhatIf'
+    $documented = 'Node', 'Model', 'Config', 'Tasks', 'Repeat', 'TimeoutMinutes', 'NoProgressMinutes', 'Port', 'OutDir', 'LiveUrl', 'WorkRoot', 'AllowHub', 'SingleNode', 'Force', 'WhatIf'
     Assert-Check (@($documented | Where-Object { $wrapperParams -notcontains $_ }).Count -eq 0) 'the candidate script has every documented parameter'
     $mandatory = @($wrapperAst.ParamBlock.Parameters | Where-Object { $_.Attributes.Extent.Text -match 'Mandatory' } | ForEach-Object { $_.Name.VariablePath.UserPath })
     Assert-Check (($mandatory -join ',') -eq 'Node,Model') '-Node and -Model are mandatory'
@@ -208,6 +208,12 @@ try {
     $recorded = Get-LiveBackendUrls $installRoot
     Assert-Check (($recorded -join ' ') -eq 'http://localhost:8000 http://192.0.2.10:8100') 'live backend: the recorded address is checked as well'
     Assert-Check (((Get-LivePorts $recorded) -join ',') -eq '8000,8100') 'live backend: the ports of those addresses are reserved'
+    $withLive = Add-LiveUrl $recorded 'http://localhost:8123/'
+    Assert-Check (($withLive -join ' ') -eq 'http://localhost:8000 http://192.0.2.10:8100 http://localhost:8123') 'live backend: a named -LiveUrl is added and the default addresses are kept'
+    Assert-Check (((Get-LivePorts $withLive) -join ',') -eq '8000,8100,8123') 'live backend: the port of the named -LiveUrl is reserved'
+    Assert-Check (((Add-LiveUrl $recorded '') -join ' ') -eq 'http://localhost:8000 http://192.0.2.10:8100') 'live backend: without -LiveUrl the default addresses are used'
+    Assert-Check ($null -eq (Add-LiveUrl $recorded 'file:///C:/not-a-backend')) 'live backend: a -LiveUrl that is not an http address is refused'
+    Assert-Check ($null -eq (Add-LiveUrl $recorded 'localhost:8123')) 'live backend: a -LiveUrl without a scheme is refused'
     [IO.File]::WriteAllText((Join-Path $installRoot 'fleet-install.json'), '{ not json', $utf8)
     Assert-Check (((Get-LiveBackendUrls $installRoot) -join ' ') -eq 'http://localhost:8000') 'live backend: an unreadable install record is ignored'
 
@@ -386,6 +392,12 @@ try {
 
     $dryAlias = Invoke-CandidateScript @('-Node', 'worker1', '-Model', 'candidate-model:2b', '-Config', $configPath, '-OutDir', $outDir, '-Port', "$freePort", '-DryRun')
     Assert-Check ($dryAlias.ExitCode -eq 0) '-DryRun is accepted as -WhatIf'
+
+    $liveDry = Invoke-CandidateScript @('-Node', 'worker1', '-Model', 'candidate-model:2b', '-Config', $configPath, '-OutDir', $outDir, '-Port', "$freePort", '-LiveUrl', 'http://localhost:18999', '-WorkRoot', (Join-Path $scratch 'work-kept'), '-WhatIf')
+    Assert-Check ($liveDry.ExitCode -eq 0 -and $liveDry.Text -match 'localhost:18999') '-LiveUrl is checked for plans in the dry run, next to the default addresses'
+    Assert-Check (-not (Test-Path -LiteralPath (Join-Path $scratch 'work-kept'))) 'a dry run with -WorkRoot creates no work folder'
+    $badLiveDry = Invoke-CandidateScript @('-Node', 'worker1', '-Model', 'candidate-model:2b', '-Config', $configPath, '-OutDir', $outDir, '-Port', "$freePort", '-LiveUrl', 'ftp://192.0.2.5', '-WhatIf')
+    Assert-Check ($badLiveDry.ExitCode -eq 2 -and $badLiveDry.Text -match '-LiveUrl is not an http address') 'a -LiveUrl that is not http is refused before anything runs'
 
     $hubDry = Invoke-CandidateScript @('-Node', 'hub', '-Model', 'candidate-model:2b', '-Config', $configPath, '-OutDir', $outDir, '-Port', "$freePort", '-WhatIf', '-AllowHub')
     Assert-Check ($hubDry.ExitCode -eq 0 -and $hubDry.Text -match "is the hub's machine \(-AllowHub\)") 'with -AllowHub the hub is accepted and the run is said to use it'

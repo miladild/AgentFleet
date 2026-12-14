@@ -180,6 +180,74 @@ public sealed class ModelLabTrainingTests : IDisposable
     }
 
     [Fact]
+    public async Task A_job_that_ends_done_is_at_stage_done_not_registering()
+    {
+        Rig rig = Build();
+
+        ModelLabTrainingJobView started = await rig.Service.StartAsync(Request(), CancellationToken.None);
+        ModelLabTrainingJobView done = await WaitForEndAsync(rig.Service, started.Id);
+
+        Assert.Equal(ModelLabTrainingStatus.Done, done.Status);
+        Assert.Equal("done", done.Stage);
+        Assert.Equal("done", rig.Service.Get(started.Id).Stage);
+    }
+
+    private const long Gb = 1024L * 1024 * 1024;
+
+    [Fact]
+    public async Task A_distro_drive_under_20_gb_free_refuses_the_job_before_anything_starts()
+    {
+        Rig rig = Build();
+        rig.Wsl.Disk = new LabDiskSpace(19 * Gb, 200 * Gb);
+
+        ModelLabException refused = await Assert.ThrowsAsync<ModelLabException>(() => rig.Service.StartAsync(Request(), CancellationToken.None));
+
+        Assert.Equal(ModelLabFailure.Invalid, refused.Failure);
+        Assert.Contains("20 GB", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("WSL distro", refused.Message, StringComparison.Ordinal);
+        Assert.Empty(rig.Launcher.Started);
+        Assert.Empty(rig.Registrar.Registered);
+    }
+
+    [Fact]
+    public async Task A_lab_folder_drive_under_20_gb_free_refuses_the_job_before_anything_starts()
+    {
+        Rig rig = Build();
+        rig.Wsl.Disk = new LabDiskSpace(200 * Gb, 5 * Gb);
+
+        ModelLabException refused = await Assert.ThrowsAsync<ModelLabException>(() => rig.Service.StartAsync(Request(), CancellationToken.None));
+
+        Assert.Equal(ModelLabFailure.Invalid, refused.Failure);
+        Assert.Contains("lab folder", refused.Message, StringComparison.Ordinal);
+        Assert.Empty(rig.Launcher.Started);
+    }
+
+    [Fact]
+    public async Task A_drive_whose_free_space_cannot_be_read_refuses_the_job()
+    {
+        Rig rig = Build();
+        rig.Wsl.Disk = new LabDiskSpace(null, 200 * Gb);
+
+        ModelLabException refused = await Assert.ThrowsAsync<ModelLabException>(() => rig.Service.StartAsync(Request(), CancellationToken.None));
+
+        Assert.Equal(ModelLabFailure.Invalid, refused.Failure);
+        Assert.Contains("could not be read", refused.Message, StringComparison.Ordinal);
+        Assert.Empty(rig.Launcher.Started);
+    }
+
+    [Fact]
+    public async Task Exactly_20_gb_free_on_both_drives_is_enough_to_start()
+    {
+        Rig rig = Build();
+        rig.Wsl.Disk = new LabDiskSpace(20 * Gb, 20 * Gb);
+
+        ModelLabTrainingJobView started = await rig.Service.StartAsync(Request(includeBaseline: false), CancellationToken.None);
+        await WaitForEndAsync(rig.Service, started.Id);
+
+        Assert.Single(rig.Launcher.Started);
+    }
+
+    [Fact]
     public async Task A_failed_baseline_ends_the_job_before_the_trained_run()
     {
         Rig rig = Build(Finishing(_ => false));

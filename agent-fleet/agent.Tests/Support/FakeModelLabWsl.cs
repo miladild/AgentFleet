@@ -27,6 +27,12 @@ internal sealed class FakeLabWsl : ILabWsl, ILabWslFiles
     /// <summary>Answers a command before the defaults do, when it returns a result.</summary>
     public Func<IReadOnlyList<string>, LabWslResult?>? Answer { get; set; }
 
+    /// <summary>The free space the fake drives report. The default is ample space on both drives.</summary>
+    public LabDiskSpace Disk { get; set; } = new(200L * 1024 * 1024 * 1024, 200L * 1024 * 1024 * 1024);
+
+    /// <inheritdoc />
+    public Task<LabDiskSpace> DiskSpaceAsync(string distro, string labFolder, CancellationToken ct) => Task.FromResult(Disk);
+
     /// <inheritdoc />
     public Task<LabWslResult> RunAsync(string distro, IReadOnlyList<string> arguments, CancellationToken ct)
     {

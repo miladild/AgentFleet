@@ -262,11 +262,16 @@ var modelLabSource = new ModelLabSource(Path.Combine(fitProbeService.LabDirector
 var modelLabDatasets = new ModelLabDatasetService(
     new ModelLabDatasetStore(Path.Combine(fitProbeService.LabDirectory, "model-lab-datasets.json"), Path.Combine(fitProbeService.LabDirectory, "model-lab-datasets")),
     contextStore.GetSessionRecord);
+// The script checks this backend's own configuration and its own loopback address, so it never checks another live backend.
 var modelLabComparisons = new ModelLabComparisonService(
     modelLab, modelLabSource, labJobs, new SystemLabProcessLauncher(), benchResults,
     new ModelLabComparisonStore(Path.Combine(fitProbeService.LabDirectory, "model-lab-comparisons.json")),
     Path.Combine(fitProbeService.LabDirectory, "model-lab-runs"),
-    () => planStore.List().Any(plan => plan.Status is PlanStatus.Running or PlanStatus.Approved));
+    () => planStore.List().Any(plan => plan.Status is PlanStatus.Running or PlanStatus.Approved),
+    configPath: fleetConfigStore.ConfigPath,
+    liveUrl: () => ModelLabComparisonService.LoopbackUrl(
+        app.Services.GetRequiredService<Microsoft.AspNetCore.Hosting.Server.IServer>()
+            .Features.Get<Microsoft.AspNetCore.Hosting.Server.Features.IServerAddressesFeature>()?.Addresses ?? Array.Empty<string>()));
 
 // Training runs Unsloth in WSL (see scripts/model-lab/train.py) and registers each GGUF in this PC's Ollama. It shares the job gate.
 var modelLabTraining = new ModelLabTrainingService(

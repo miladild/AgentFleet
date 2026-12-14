@@ -22,13 +22,20 @@ internal sealed class ModelLabSource
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web);
 
     private readonly string _settingsPath;
+    private readonly Func<string, bool> _isNetworkDrive;
     private readonly object _gate = new();
 
     /// <summary>Opens the setting at a file path. The file is created when the folder is first saved.</summary>
-    public ModelLabSource(string settingsPath)
+    /// <param name="settingsPath">The settings file in the lab folder.</param>
+    /// <param name="isNetworkDrive">Tells whether a drive root (such as C:\) is a mapped network drive. Tests pass a fixed answer.</param>
+    public ModelLabSource(string settingsPath, Func<string, bool>? isNetworkDrive = null)
     {
         _settingsPath = settingsPath;
+        _isNetworkDrive = isNetworkDrive ?? IsMappedNetworkDrive;
     }
+
+    /// <summary>The lab folder the settings file is in. Training checks the free space on its drive.</summary>
+    public string LabFolder => Path.GetDirectoryName(Path.GetFullPath(_settingsPath)) ?? string.Empty;
 
     /// <summary>The saved setting.</summary>
     public ModelLabSourceSettings Read()
@@ -47,16 +54,7 @@ internal sealed class ModelLabSource
             throw new ModelLabException(ModelLabFailure.Invalid, "sourceDir is required.");
         }
 
-        string folder;
-        try
-        {
-            folder = Path.GetFullPath(sourceDir.Trim());
-        }
-        catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
-        {
-            throw new ModelLabException(ModelLabFailure.Invalid, "That is not a folder path.");
-        }
-
+        string folder = CheckedFolder(sourceDir);
         if (!Directory.Exists(folder))
         {
             throw new ModelLabException(ModelLabFailure.Invalid, "That folder does not exist.");
@@ -73,6 +71,47 @@ internal sealed class ModelLabSource
         }
 
         return new ModelLabSourceSettings(folder);
+    }
+
+    /// <summary>
+    /// Checks a folder path: it must be a full path on a drive of this computer. A network share (\\server\share or //server/share),
+    /// a mapped network drive and a relative path are refused with a message. The same check runs when the saved value is read.
+    /// </summary>
+    internal string CheckedFolder(string text)
+    {
+        string trimmed = text.Trim();
+        if (IsShareText(trimmed))
+        {
+            throw new ModelLabException(ModelLabFailure.Invalid, "Use a folder on this computer, not a network share (\\\\server\\share).");
+        }
+
+        if (!Path.IsPathFullyQualified(trimmed))
+        {
+            throw new ModelLabException(ModelLabFailure.Invalid, "Give the full path of the folder, starting with its drive letter, such as C:\\Fleet.");
+        }
+
+        string folder;
+        try
+        {
+            folder = Path.GetFullPath(trimmed);
+        }
+        catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            throw new ModelLabException(ModelLabFailure.Invalid, "That is not a folder path.");
+        }
+
+        if (IsShareText(folder))
+        {
+            throw new ModelLabException(ModelLabFailure.Invalid, "Use a folder on this computer, not a network share (\\\\server\\share).");
+        }
+
+        string root = Path.GetPathRoot(folder) ?? string.Empty;
+        if (root.Length > 0 && _isNetworkDrive(root))
+        {
+            throw new ModelLabException(ModelLabFailure.Invalid, "That folder is on a mapped network drive. Use a folder on this computer.");
+        }
+
+        return folder;
     }
 
     /// <summary>The saved folder, checked again: it must still hold the candidate script. Refused with a message when it does not.</summary>
@@ -111,7 +150,24 @@ internal sealed class ModelLabSource
     {
         if (!File.Exists(_settingsPath)) return null;
         ModelLabSourceSettings? saved = JsonSerializer.Deserialize<ModelLabSourceSettings>(File.ReadAllText(_settingsPath, Encoding.UTF8), Options);
-        return string.IsNullOrWhiteSpace(saved?.SourceDir) ? null : saved.SourceDir;
+        return string.IsNullOrWhiteSpace(saved?.SourceDir) ? null : CheckedFolder(saved.SourceDir);
+    }
+
+    // A UNC share in either slash form, or the extended-length form, which is never a folder on this computer's drives.
+    private static bool IsShareText(string text) =>
+        text.StartsWith(@"\\", StringComparison.Ordinal) || text.StartsWith("//", StringComparison.Ordinal);
+
+    // A drive that Windows reports as a network drive. A drive that cannot be read is not treated as a network drive.
+    private static bool IsMappedNetworkDrive(string root)
+    {
+        try
+        {
+            return new DriveInfo(root).DriveType == DriveType.Network;
+        }
+        catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     private static string ScriptOf(string folder) => Path.Combine(folder, ScriptRelativePath.Replace('/', Path.DirectorySeparatorChar));
