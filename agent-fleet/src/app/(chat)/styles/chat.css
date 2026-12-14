@@ -1,6 +1,6 @@
 /*
-  The chat: the box the layouts give it, the chat component's own colours mapped to the page's tokens, the message
-  box and the plus menu.
+  The chat: the box the layouts give it, the chat component's own colours mapped to the page's tokens, the messages
+  (bubbles, Markdown, code), the message box and the plus menu.
 */
 
 .fleet-chat-slot { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -25,4 +25,156 @@ html[data-theme] [data-copilotkit] {
   --ring: var(--ui-focus);
 }
 
+/* Messages. A question is a quiet bubble at the right; an answer is open text at the left. */
+.fleet-chat .copilotKitUserMessage [class*="bg-muted"] {
+  max-width: 85%;
+  padding: 9px 14px;
+  border: 1px solid var(--ui-line);
+  border-radius: 14px 14px 4px 14px;
+  background: var(--ui-surface-2);
+  color: var(--ui-text);
+  font-size: 14.5px;
+  line-height: 1.6;
+}
+
+.fleet-chat .copilotKitAssistantMessage {
+  color: var(--ui-text);
+  font-size: 14.5px;
+  line-height: 1.6;
+}
+
+.fleet-chat .copilotKitAssistantMessage p { margin: 0 0 8px; }
+.fleet-chat .copilotKitAssistantMessage p:last-child { margin-bottom: 0; }
+.fleet-chat .copilotKitAssistantMessage a { color: var(--ui-link); text-decoration: underline; text-underline-offset: 2px; }
+
+/* Inline code and code blocks use the page's mono face and surfaces. The prose styles add back-ticks around inline code; drop them. */
+.fleet-chat code::before,
+.fleet-chat code::after { content: none; }
+
+.fleet-chat code {
+  font-family: var(--ui-mono);
+  font-size: 0.9em;
+  background: var(--ui-surface-2);
+  border: 1px solid var(--ui-line);
+  border-radius: 4px;
+  padding: 0 4px;
+}
+
+.fleet-chat pre code {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: inherit;
+}
+
+.fleet-chat pre {
+  font-family: var(--ui-mono);
+  font-size: 12.5px;
+  line-height: 1.55;
+  background: var(--ui-surface-2) !important;
+  border: 1px solid var(--ui-line) !important;
+  border-radius: 8px;
+  color: var(--ui-text);
+}
+
+/* The copy, good and bad buttons under an answer: small, quiet, and bright only on hover or focus. */
+.fleet-chat .copilotKitAssistantMessage button {
+  color: var(--ui-muted);
+  border-radius: 6px;
+}
+
+.fleet-chat .copilotKitAssistantMessage button:hover,
+.fleet-chat .copilotKitAssistantMessage button:focus-visible {
+  color: var(--ui-text);
+  background: var(--ui-surface-3);
+}
+
+/* The message box: one rounded panel, a focus ring when it is being typed in, and a round send button. */
+.fleet-chat .copilotKitInput {
+  border: 1px solid var(--ui-line-strong);
+  border-radius: 14px;
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  box-shadow: none;
+}
+
+.fleet-chat .copilotKitInput:focus-within {
+  border-color: var(--ui-focus);
+  box-shadow: 0 0 0 1px var(--ui-focus);
+}
+
+.fleet-chat .copilotKitInput textarea {
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: var(--ui-text);
+}
+
+.fleet-chat .copilotKitInput textarea::placeholder { color: var(--ui-muted); opacity: 1; }
+
+.fleet-chat [data-testid="copilot-send-button"] {
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  background: var(--ui-ink);
+  color: var(--ui-on-ink);
+}
+
+.fleet-chat [data-testid="copilot-send-button"]:hover:not(:disabled) { opacity: 0.86; }
+.fleet-chat [data-testid="copilot-send-button"]:disabled { background: var(--ui-surface-3); color: var(--ui-muted); }
+
+/* The plus button and its menu, under the message box. */
 .fleet-composer-tools { display: flex; align-items: center; gap: 6px; }
+.fleet-attach-wrap { position: relative; }
+
+.fleet-plus {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin-left: 4px;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--ui-text);
+  font-size: 24px;
+  font-weight: 300;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.fleet-plus:hover:not(:disabled) { background: var(--ui-surface-3); }
+.fleet-plus:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+.fleet-plus:disabled,
+.fleet-plus[data-inactive] { opacity: 0.5; cursor: not-allowed; }
+
+.fleet-attach-menu {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  z-index: 1301;
+  min-width: 190px;
+  padding: 4px;
+  border: 1px solid var(--ui-line-strong);
+  border-radius: 10px;
+  background: var(--ui-surface-2);
+  color: var(--ui-text);
+  box-shadow: var(--ui-shadow);
+}
+
+.fleet-attach-item {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fleet-attach-item:hover,
+.fleet-attach-item:focus-visible { background: var(--ui-surface-3); outline: none; }
