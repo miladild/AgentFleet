@@ -14,6 +14,7 @@
 - [Chat approvals](#chat-approvals)
 - [Chats and the durable record](#chats-and-the-durable-record)
 - [Lab: fit measurement and benchmarks](#lab-fit-measurement-and-benchmarks)
+- [Model lab: variants, comparisons, datasets and training](#model-lab-variants-comparisons-datasets-and-training)
 - [Setup](#setup)
 - [Tools](#tools)
 
@@ -45,7 +46,7 @@ There is no authentication. See [security.md](security.md).
 |---|---|
 | `GET /api/plans`, `/api/plans/{id}`, `/api/plans/{id}/markdown`, `/api/plans/{id}/report` | Plans, a readable copy, and the run report. |
 | `POST /api/plans/{id}/approve`, `/reject`, `/stop` | Act on a plan. Approve takes the options in the table below. |
-| `POST /api/plans/{id}/retry?step=`, `/skip?step=` | Try one parked or stopped step again with a fresh repair ladder, or count it as done without its check. The rest of the plan is left alone. |
+| `POST /api/plans/{id}/retry?step=`, `/skip?step=&resume=` | Try one parked or stopped step again with a fresh repair ladder, or count it as done without its check. The rest of the plan is left alone. With `resume=true`, a blocked plan is approved again right after the skip. |
 | `POST /api/plans/{id}/machine` `{stepId, machine}` | Pin a ready, failed or parked step to another worker for its next attempt. The worker must have its own workspace and match the step's tier. An empty `machine` clears the pin. `404` for an unknown plan or step, `409` when the step cannot be moved now. |
 | `POST /api/plans` | Save a plan written elsewhere (the VS Code extension's tool uses it). See the notes below the table. |
 
@@ -57,6 +58,7 @@ Options of `POST /api/plans/{id}/approve`:
 | `healChecks` | `auto`, `ask` | `auto` | Whether the fleet repairs a broken check by itself. |
 | `autoRetries` | 0 to 5 | 2 | How many times the fleet retries a parked step before it waits for you. |
 | `review` | `auto`, `off` | `off` | Whether a second-opinion reviewer reads each step's changed files. |
+| `exportToProject` | `true`, `false` | `false` | Save a Markdown copy of the plan in `<project>/.agent-fleet/plans/<id>.md`. If the file cannot be written, the approval is refused with `400`. See [planning.md](planning.md). |
 
 Notes on `POST /api/plans`:
 
@@ -110,6 +112,25 @@ Notes on `GET /api/lab/models`:
 - `days` (1 to 3650) counts only runs that started in that window. For an import with no recorded batch start, the import time is used. Omitted means all.
 - It returns counts only. There is no ranking, no fraction and no speed.
 
+## Model lab: variants, comparisons, datasets and training
+
+The rules behind these paths are in [model-variants.md](model-variants.md). A failure answers `{ "error": "..." }` with `400` (bad request), `404` (unknown id), `409` (cannot be done now, for example another lab job or a plan is running), `413` (too large) or `502` (Ollama or WSL failed).
+
+| Path | What |
+|---|---|
+| `GET /api/model-lab/machines`, `GET /api/model-lab/models?node=` | The text machines that run Ollama, and the models installed on one of them. |
+| `GET /api/model-lab/base?node=&model=` | An installed model's own settings, and which of them reach plan runs. |
+| `GET`, `POST /api/model-lab/variants`, `DELETE /api/model-lab/variants/{id}` | List the variants, make one with `{ node, baseModel, name, parameters, system }` (`201`), or delete one with its model on the machine (`204`). |
+| `GET`, `PUT /api/model-lab/settings` | The source folder that comparisons and training run from: `{ "sourceDir": "..." }`. |
+| `GET /api/model-lab/tasks` | The benchmark task ids in the source folder. |
+| `POST /api/model-lab/comparisons` | Start a comparison with `{ node, baseline, candidate, tasks, repeat }`. `202` with the comparison. |
+| `GET /api/model-lab/comparisons`, `/api/model-lab/comparisons/{id}`, `POST /api/model-lab/comparisons/{id}/stop` | List the comparisons, read one, or stop one. |
+| `POST /api/model-lab/datasets/preview` | Read examples from `{ jsonl, chatIds }` without saving them. Answers the examples and the problems found. |
+| `POST /api/model-lab/datasets`, `GET /api/model-lab/datasets`, `DELETE /api/model-lab/datasets/{id}` | Save a dataset with `{ name, jsonl, chatIds, excluded, includeFlagged }` (`201`), list them, or delete one (`204`). A body may be up to 64 MB. |
+| `GET /api/model-lab/training/bases` | The base models that can be trained, and whether WSL is ready. |
+| `POST /api/model-lab/training` | Start a training job with `{ baseModel, stockModel, datasetId, name, epochs, maxSteps, learningRate, maxSeqLength, includeBaseline }`. `202` with the job. |
+| `GET /api/model-lab/training`, `/api/model-lab/training/{id}`, `POST /api/model-lab/training/{id}/stop`, `DELETE /api/model-lab/training/{id}` | List the jobs, read one, stop one, or delete one with its models and files (`204`). |
+
 ## Setup
 
 | Path | What |
@@ -132,5 +153,6 @@ Notes on `GET /api/lab/models`:
 | `POST /api/tools/custom/test` `{name, tool, arguments}` | Run a command tool that is not saved yet. |
 | `GET /api/tools/prerequisites` | Whether `npx`, `uvx`, `docker` and `git` are on the backend's PATH. |
 | `GET`, `POST /api/tools/import` | MCP servers found in other apps' settings (secrets masked), and adding chosen ones. |
+| `POST /api/mcp/test` `{name, server}` | Start an MCP server entry that is not saved yet, once, and list its tools. `server` has the shape of an [`mcpServers`](configuration.md#mcpservers) entry. A `stdio` entry runs its command on the hub. Answers `{ ok, tools, error }`, or `400` when the type is not `stdio` or `http`, or the command or URL is missing. |
 
 Next: [Configuration](configuration.md) for the settings behind these paths, or [Tools and MCP servers](tools-and-mcp.md).

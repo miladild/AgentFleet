@@ -202,7 +202,7 @@ The file is JSON. This is its shape:
 }
 ```
 
-The file can also hold `customTools` and `lab`. Both have their own sections below.
+The file can also hold `customTools` and `lab`. `customTools` has its own section below. `lab` (the context-fit recommendation) is described in [Fit measurement settings](environment-variables.md#fit-measurement-settings).
 
 | Field | Meaning |
 |---|---|

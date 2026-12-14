@@ -300,7 +300,13 @@ On Windows, installation adds an **Agent Fleet** shortcut under the **Agent Flee
 
 Installed on Linux, the same folders are under `~/.local/share/agent-fleet/backend/`. On macOS they are under `~/Library/Application Support/AgentFleet/backend/`.
 
-The web UI's **Logs** button shows the backend log. **Config** edits machines, tools, MCP servers and how long chats are kept. The three small buttons at the end of the top row switch the page between a light theme, the dark one (the default) and your system's setting. The browser remembers the choice.
+The web UI's **Logs** button shows the backend log. **Config** edits machines, tools, MCP servers and how long chats are kept. The theme switch, three small buttons, sets the page to a light theme, the dark one (the default) or your system's setting. The browser remembers the choice.
+
+The chat page has three layouts. Choose one in **Config > Appearance**, which also holds the theme and the look of the live view. The browser remembers each choice.
+
+- **Workbench** (the default): sessions on the left, the chat in the middle, the fleet on the right.
+- **Focus**: one reading column, the fleet in a status line at the bottom, sessions in a drawer. Ctrl+K (Cmd+K on a Mac), or the button at the top right, opens a command menu. Type to find a command: a new chat, a panel, a session, the theme or the layout.
+- **Inbox**: starts from what needs you: waiting plans, running work, results, then chats.
 
 ### If something does not work
 

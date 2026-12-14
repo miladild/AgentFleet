@@ -120,7 +120,7 @@ The folders are listed from the lowest layer to the highest. A folder may use ty
 | `Tools/` | Tools a model can call, MCP servers and the code sandbox | `BuiltInTools`, `HubFileStorage`, `HubShellTools`, `CommandTempFolders`, `DockerSandboxExecutor`, `McpToolProvider` |
 | `Planning/` | Plan mode: the model, storage, tools, checks, repair and the runner | See the next two sections |
 | `Chat/` | Routing, the chat client wrappers, context fitting and the tool-call harness | `FleetRoutingChatClient`, `FleetHarness`, `ContextSizeChatClient`, `ToolLoopGuard` |
-| `Lab/` | Context-fit measurements and benchmark counts | `FitProbe`, `ModelScorecards`, `WeeklyFitCheck` |
+| `Lab/` | Context-fit measurements and benchmark counts. `Lab/ModelLab/` holds the model lab: settings variants, comparisons, training datasets and training in WSL | `FitProbe`, `ModelScorecards`, `WeeklyFitCheck`, `ModelLabService`, `ModelLabComparisonService`, `ModelLabDatasetStore`, `ModelLabTrainingService` |
 | `Setup/` | The setup checklist | `FleetSetup` |
 | `Api/` | HTTP routes, one file group per area, and the request guard | `RequestGuard`, `PlanEndpoints`, `ConfigEndpoints` |
 | `Hosting/` | Service registration, endpoint mapping, startup tasks and the global exception handler | `FleetServiceRegistration`, `FleetExceptionHandler` |

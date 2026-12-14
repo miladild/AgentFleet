@@ -61,7 +61,7 @@ Back up before an update you are unsure about, and before you delete anything.
 | Config backups | `fleet.config.json.*.bak` | The last ten saved versions. Optional. |
 | Conversation record | The `contexts` folder | Chats and what Fleet remembers. |
 | Plans | The `plans` folder | Plans, run logs, reports, frozen tests and baselines. |
-| Fit measurements | The `lab` folder | Speed numbers. You can measure again. Optional. |
+| Lab data | The `lab` folder | Fit and benchmark numbers, which you can measure again, and the model lab's datasets and records. Back it up if you want to keep the datasets. They can hold chat text. |
 | Worker key | The private key file named in each machine's `workspace.keyPath` | Without it the hub cannot log in to the worker. |
 | Your projects | Your own folders | Fleet changes files there. Keep them in Git. |
 
@@ -80,7 +80,7 @@ The backup holds your chats and may hold file contents and tool results. It is u
 ### How to restore a backup
 
 1. Stop the backend.
-2. Copy `fleet.config.json`, `contexts` and `plans` into the backend folder of the new or reset install. Replace what is there.
+2. Copy `fleet.config.json`, `contexts` and `plans` into the backend folder of the new or reset install, and `lab` if you backed it up. Replace what is there.
 3. Delete `fleet-context.db-wal` and `fleet-context.db-shm` from the `contexts` folder if your copy was made while Fleet ran.
 4. Start Fleet.
 5. Open **Config > Machines** and check that every machine is green. Addresses in the config must still be valid on the new network.
@@ -104,6 +104,8 @@ Fleet has no uninstaller program. These steps remove what the scripts added. Do 
 4. Delete the files. Uninstall leaves them on purpose. They hold your config, chats and plans. [Back up](#back-up-what-matters) first if you want to keep them.
    - Delete the install root (see [Where the files are](#where-the-files-are)), or the folder you unpacked, or the repository folder.
    - Delete the sandbox key `~/.ssh/agent-fleet_rsa` if you made one.
+   - If you used model lab training, run `rm -rf ~/fleet-modellab` in WSL. The setup script also put `uv` in `~/.local/bin` there. Remove it, and the Python and cache it keeps (`uv python dir` and `uv cache dir` show where), if nothing else uses them.
+   - Remove the model lab's models: `ollama list` on the hub and on each machine where you made variants, then `ollama rm` each name that starts with `lab-`.
 5. Remove the machine-wide settings you set up for Fleet, if you want to.
    - Remove the `AGENT_FLEET_INSTALL_ROOT` environment variable if you set it.
    - Runtimes installed by `Install-FleetToolchains.ps1` (.NET, Node.js, Python) and Ollama stay. Remove them in Windows **Installed apps** if nothing else needs them.
@@ -145,7 +147,7 @@ If you ran `Setup-WorkerWorkspace.ps1` or `setup-worker-workspace.sh`:
 
 You should see: the machine is gone from the web UI and the hub cannot log in to the worker.
 
-Ollama and its models stay on the worker. Remove a model with `ollama rm <model>`.
+Ollama and its models stay on the worker. Remove a model with `ollama rm <model>`. Variants that the model lab made there start with `lab-`.
 
 ## Updating Ollama
 
