@@ -34,12 +34,14 @@ internal sealed class ModelLabRegistrar : IModelLabRegistrar
     }
 
     // The interface reports only what a training job needs. A model that is already gone is not an error for it.
+    /// <inheritdoc />
     async Task<ModelLabTrainedModel> IModelLabRegistrar.RegisterAsync(string kind, string name, string ggufPath, string stockModel, CancellationToken ct)
     {
         ModelLabVariant variant = await RegisterAsync(kind, name, ggufPath, stockModel, ct);
         return new ModelLabTrainedModel(variant.Kind, variant.Name, variant.ToolsSupported);
     }
 
+    /// <inheritdoc />
     async Task IModelLabRegistrar.DeleteAsync(string name, CancellationToken ct)
     {
         try
