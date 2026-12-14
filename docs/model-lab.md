@@ -6,6 +6,8 @@
 > - **Time:** your first measurement takes about 5 to 20 minutes.
 > - **You need first:** a running fleet with at least one worker that runs Ollama, and no plan running. See [adding-machines.md](adding-machines.md).
 
+See also: [Model lab: change a model and compare it](model-variants.md) for settings variants, model comparisons, datasets and fine-tuning.
+
 ## What the model lab is for
 
 A **context size** is how much of a conversation a model can read at once, counted in tokens (short pieces of text). A bigger context size uses more graphics memory. If the model no longer fits in graphics memory, it runs partly on the processor and becomes slower.
