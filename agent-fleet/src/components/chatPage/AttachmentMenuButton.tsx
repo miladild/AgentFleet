@@ -6,6 +6,7 @@ import { useCopilotChatConfiguration, type ToolsMenuItem } from "@copilotkit/rea
 import { flattenMenuItems, type FlatMenuItem } from "./attachmentMenuItems";
 import { AttachmentMenuPanel } from "./AttachmentMenuPanel";
 import { ChatOutlet } from "../chat/outlets";
+import { cx } from "../ui/cx";
 import { useAttachmentMenuEffects } from "./useAttachmentMenuEffects";
 
 type AttachmentMenuButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -52,7 +53,7 @@ export function AttachmentMenuButton({
 
   return (
     <div className="fleet-composer-tools">
-      <div ref={containerRef} style={{ position: "relative" }}>
+      <div ref={containerRef} className="fleet-attach-wrap">
         <button
           {...buttonProps}
           ref={triggerRef}
@@ -62,25 +63,11 @@ export function AttachmentMenuButton({
           aria-expanded={open}
           aria-controls={open ? menuId : undefined}
           data-testid="copilot-add-menu-button"
-          className={className}
+          className={cx("fleet-plus", className)}
+          data-inactive={inactive || undefined}
           onClick={toggleMenu}
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            justifyContent: "center",
-            width: 36,
-            height: 36,
-            marginLeft: 4,
-            borderRadius: "9999px",
-            color: "inherit",
-            cursor: inactive ? "not-allowed" : "pointer",
-            opacity: inactive ? 0.5 : 1,
-            ...buttonProps.style,
-          }}
         >
-          <span aria-hidden="true" style={{ fontSize: 24, lineHeight: 1, fontWeight: 300 }}>
-            +
-          </span>
+          <span aria-hidden="true">+</span>
         </button>
 
         {open && <AttachmentMenuPanel menuId={menuId} menuRef={menuRef} items={menuItems} onRun={runMenuItem} />}
