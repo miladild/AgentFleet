@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ChatFill, useChatOutlet } from "../chat/outlets";
+import { useSessions } from "../chatPage/sessionStore";
 import { sortApprovals } from "./approvalPresentation";
 import { ApprovalCard } from "./ApprovalCard";
 import { publishApprovals } from "./approvalStore";
@@ -9,11 +11,19 @@ import { sendJson } from "../shared/apiClient";
 
 /**
  * The chat tool calls that wait for the user's answer. It is mounted in every page, so a request that arrives while the
- * user is on the other page is still seen. The list is read every two seconds while the tab is visible.
+ * user is on the other page is still seen.
+ *
+ * A request for the open chat is shown at the end of its conversation, where the user is reading, while that end is on
+ * screen. Every other request, and one for a chat whose end is scrolled away or hidden in a closed drawer, is shown in a
+ * fixed box on top of the page. So a request is always on screen somewhere. The list is read every two seconds while the
+ * tab is visible.
  */
 export function ApprovalPrompts() {
   const { items, setItems, now, answered, load } = useApprovalList();
   const [failures, setFailures] = useState<Record<string, string>>({});
+  const activeChatId = useSessions().activeSessionId;
+  const tail = useChatOutlet("thread-tail");
+  const tailShown = useShownOnScreen(tail);
 
   useEffect(() => {
     publishApprovals(items);
@@ -43,23 +53,46 @@ export function ApprovalPrompts() {
     await load();
   }
 
-  if (items.length === 0) return null;
+  const inChat = (item: Shown) => tailShown && activeChatId !== null && item.contextId === activeChatId;
+  const inline = items.filter(inChat);
+  const floating = items.filter((item) => !inChat(item));
+
+  const card = (item: Shown) => (
+    <ApprovalCard
+      key={item.id}
+      item={item}
+      now={now}
+      failure={failures[item.id]}
+      onDecide={(decision) => void decide(item, decision)}
+    />
+  );
 
   return (
-    <section
-      aria-label="Approval requests"
-      aria-live="assertive"
-      className="fixed inset-x-4 top-4 z-[6100] flex max-h-[50vh] flex-col gap-3 overflow-y-auto sm:left-auto sm:w-96"
-    >
-      {items.map((item) => (
-        <ApprovalCard
-          key={item.id}
-          item={item}
-          now={now}
-          failure={failures[item.id]}
-          onDecide={(decision) => void decide(item, decision)}
-        />
-      ))}
-    </section>
+    <>
+      {inline.length > 0 && (
+        <ChatFill name="thread-tail">
+          <div role="group" aria-label="Waiting in this chat" className="approval-inline">
+            {inline.map(card)}
+          </div>
+        </ChatFill>
+      )}
+      {floating.length > 0 && (
+        <section aria-label="Approval requests" aria-live="assertive" className="approval-float">
+          {floating.map(card)}
+        </section>
+      )}
+    </>
   );
+}
+
+/** Whether the element is on screen: false while there is none, or while it is scrolled away or hidden by a closed drawer. */
+function useShownOnScreen(node: HTMLElement | null): boolean {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (!node) return;
+    const observer = new IntersectionObserver(([entry]) => setShown(entry.isIntersecting));
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [node]);
+  return node !== null && shown;
 }

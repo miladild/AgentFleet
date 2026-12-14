@@ -1,6 +1,6 @@
 import { useRenderTool } from "@copilotkit/react-core/v2";
 import { z } from "zod";
-import { CodeBlock, ToolFrame } from "./ToolFrame";
+import { CodeBlock, ToolFrame, ToolOutput } from "./ToolFrame";
 import { resultText } from "./toolResultText";
 import { useEditFileRenderer, useFindFilesRenderer, useSearchFilesRenderer } from "./useEditToolRenderers";
 
@@ -40,9 +40,7 @@ function useSandboxRenderer() {
             detail={failed ? "failed" : "exit code 0"}
           >
             {parameters?.code && <CodeBlock text={parameters.code} />}
-            <div className={`px-3 py-2 border-t border-neutral-800 text-xs whitespace-pre-wrap ${failed ? "text-red-400" : "text-emerald-400"}`}>
-              {text}
-            </div>
+            <ToolOutput text={text} tone={failed ? "bad" : "ok"} />
           </ToolFrame>
         );
       },
@@ -75,9 +73,7 @@ function useWriteFileRenderer() {
             detail={parameters?.path ?? ""}
           >
             {parameters?.content && <CodeBlock text={parameters.content} />}
-            <div className={`px-3 py-1.5 border-t border-neutral-800 text-xs ${failed ? "text-red-400" : "text-emerald-400"}`}>
-              {text}
-            </div>
+            <ToolOutput text={text} tone={failed ? "bad" : "ok"} />
           </ToolFrame>
         );
       },
@@ -128,9 +124,9 @@ function useListDirectoryRenderer() {
         const entries = resultText(result).split("\n").filter(Boolean);
         return (
           <ToolFrame label="Listed directory" detail={parameters?.path ?? ""}>
-            <ul className="px-3 py-2 text-xs text-neutral-300 space-y-0.5">
+            <ul className="tool-list">
               {entries.map((entry, i) => (
-                <li key={i} className={entry.endsWith("/") ? "text-sky-400" : ""}>
+                <li key={i} className={entry.endsWith("/") ? "tool-list-dir" : undefined}>
                   {entry}
                 </li>
               ))}

@@ -1,6 +1,6 @@
 import { useRenderTool } from "@copilotkit/react-core/v2";
 import { z } from "zod";
-import { CodeBlock, ToolFrame } from "./ToolFrame";
+import { CodeBlock, ToolFrame, ToolOutput } from "./ToolFrame";
 
 /** Registers the chat cards for the git, shell command and HTTP request tools. Each card shows the call while it runs and the result once it finishes, in red when it failed. */
 export function useCommandToolRenderers() {
@@ -23,9 +23,7 @@ export function useCommandToolRenderers() {
         return (
           <ToolFrame label="Ran git" detail={parameters?.repositoryPath ?? ""}>
             <CodeBlock text={cmd} />
-            <div className={`px-3 py-2 border-t border-neutral-800 text-xs whitespace-pre-wrap ${failed ? "text-red-400" : "text-emerald-400"}`}>
-              {text}
-            </div>
+            <ToolOutput text={text} tone={failed ? "bad" : "ok"} />
           </ToolFrame>
         );
       },
@@ -56,9 +54,7 @@ export function useCommandToolRenderers() {
             detail={parameters?.workingDirectory ?? ""}
           >
             {parameters?.command && <CodeBlock text={parameters.command} />}
-            <div className={`px-3 py-2 border-t border-neutral-800 text-xs whitespace-pre-wrap ${failed ? "text-red-400" : "text-emerald-400"}`}>
-              {text}
-            </div>
+            <ToolOutput text={text} tone={failed ? "bad" : "ok"} />
           </ToolFrame>
         );
       },
@@ -102,7 +98,7 @@ export function useCommandToolRenderers() {
         return (
           <ToolFrame label={failed ? `API call failed${code ? ` (${code})` : ""}` : `API answered ${code ?? ""}`} detail={call}>
             {parameters?.body && <CodeBlock text={parameters.body} />}
-            <div className={`border-t border-neutral-800 ${failed ? "text-red-300" : ""}`}>
+            <div className={failed ? "tool-failed" : undefined}>
               <CodeBlock text={text} />
             </div>
           </ToolFrame>
