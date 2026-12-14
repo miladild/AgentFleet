@@ -5,6 +5,37 @@
    <html> carries in the dark theme, not on the operating system's setting, so they match the theme the page shows. */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Utilities for the chat page's design tokens (bg-ui-surface, text-ui-muted, border-ui-line ...). The values are
+   set in (chat)/tokens.css; the live view does not use these utilities. */
+@theme inline {
+  --color-ui-bg: var(--ui-bg);
+  --color-ui-surface: var(--ui-surface);
+  --color-ui-surface-2: var(--ui-surface-2);
+  --color-ui-surface-3: var(--ui-surface-3);
+  --color-ui-line: var(--ui-line);
+  --color-ui-line-strong: var(--ui-line-strong);
+  --color-ui-text: var(--ui-text);
+  --color-ui-muted: var(--ui-muted);
+  --color-ui-ink: var(--ui-ink);
+  --color-ui-on-ink: var(--ui-on-ink);
+  --color-ui-focus: var(--ui-focus);
+  --color-ui-link: var(--ui-link);
+  --color-ui-amber: var(--ui-amber);
+  --color-ui-amber-bg: var(--ui-amber-bg);
+  --color-ui-amber-line: var(--ui-amber-line);
+  --color-ui-green: var(--ui-green);
+  --color-ui-green-bg: var(--ui-green-bg);
+  --color-ui-green-line: var(--ui-green-line);
+  --color-ui-red: var(--ui-red);
+  --color-ui-red-bg: var(--ui-red-bg);
+  --color-ui-red-line: var(--ui-red-line);
+  --color-ui-blue: var(--ui-blue);
+  --color-ui-blue-bg: var(--ui-blue-bg);
+  --color-ui-blue-line: var(--ui-blue-line);
+  --color-ui-diff-add: var(--ui-diff-add);
+  --color-ui-diff-del: var(--ui-diff-del);
+}
+
 /* The dark theme, the default. The chat page's light theme overrides these in (chat)/themes.css. */
 :root {
   --background: #0a0a0a;
@@ -24,27 +55,8 @@ body {
   color: var(--foreground);
 }
 
-/* Real bug found in CopilotKit v2's own bundled CSS: the chat's "+"
-   attachment menu did nothing when clicked. CopilotKit's own
-   <aside class="copilotKitSidebar"> chat panel is z-index:1200, but its
-   Radix dropdown-menu portals (e.g. the attachment menu) are only
-   z-index:50, an inconsistency in their own CSS. Since both are
-   position:fixed at the same top-level stacking context, the sidebar
-   visually and interactively buried its own dropdown - confirmed via
-   elementFromPoint: clicks aimed at the menu item were landing on the
-   sidebar's own input container instead. Force these portals above it.
-
-   (An earlier attempt also force-enabled pointer-events on
-   body[data-scroll-locked]. Reverted: that strips out Radix's own
-   intentional "block the background while the menu is open" behavior,
-   not just the click-blocking bug, and caused a real regression - the
-   trigger button stopped releasing focus when the menu opened, which the
-   browser surfaces as "Blocked aria-hidden on an element because its
-   descendant retained focus." The z-index fix alone is sufficient; the
-   popper's own portal root already carries its own pointer-events
-   exception, so body's pointer-events:none was never actually the
-   problem for clicking the menu itself.)
-*/
+/* The chat library's popup menus sit at z-index 50, under the page's own drawers and panels, so they could open
+   buried. Only the z-index is raised: forcing pointer events as well broke focus handling when a menu opened. */
 [data-radix-popper-content-wrapper] {
   z-index: 1300 !important;
 }

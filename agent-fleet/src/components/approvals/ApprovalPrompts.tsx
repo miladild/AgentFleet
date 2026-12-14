@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { sortApprovals } from "./approvalPresentation";
 import { ApprovalCard } from "./ApprovalCard";
+import { publishApprovals } from "./approvalStore";
 import { REQUEST_TIMEOUT_MS, useApprovalList, type Shown } from "./useApprovalList";
 import { sendJson } from "../shared/apiClient";
 
@@ -13,6 +14,10 @@ import { sendJson } from "../shared/apiClient";
 export function ApprovalPrompts() {
   const { items, setItems, now, answered, load } = useApprovalList();
   const [failures, setFailures] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    publishApprovals(items);
+  }, [items]);
 
   async function decide(item: Shown, decision: "approve" | "reject") {
     answered.current.add(item.id);

@@ -1,11 +1,25 @@
+"use client";
+
 import type { LogTail } from "@/wire/live";
 import { useEffect, useRef, useState } from "react";
-import { getResponse } from "@/components/shared/apiClient";
-import { usePolling } from "@/components/shared/usePolling";
+import { openPanel, usePanel } from "../panels/panelStore";
+import { getResponse } from "../shared/apiClient";
+import { usePolling } from "../shared/usePolling";
+import { Button } from "../ui/Button";
+import { Sheet, SheetBody } from "../ui/Sheet";
 
-/** The Logs button and the panel that shows the tail of the backend's request log, refreshed every 3 seconds while it is open. */
-export function LogPanel() {
-  const [open, setOpen] = useState(false);
+/** Opens the tail of the backend's request log. */
+export function LogsButton({ className }: { className?: string }) {
+  return (
+    <Button size="sm" variant="ghost" icon="terminal" className={className} title="View the backend's request log" onClick={() => openPanel("logs")}>
+      Logs
+    </Button>
+  );
+}
+
+/** The panel with the tail of the backend's request log, refreshed every 3 seconds while it is open. */
+export function LogsSheet() {
+  const { open, zIndex, close } = usePanel("logs");
   const [tail, setTail] = useState<LogTail | null>(null);
   const preRef = useRef<HTMLPreElement>(null);
 
@@ -20,53 +34,28 @@ export function LogPanel() {
     if (preRef.current) {
       preRef.current.scrollTop = preRef.current.scrollHeight;
     }
-  }, [tail]);
+  }, [tail, open]);
 
   return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        title="View the backend's request log"
-        className="absolute top-4 left-16 rounded-full px-4 py-2 text-sm font-medium bg-neutral-800 text-neutral-300 border border-neutral-700 hover:bg-neutral-700 transition-colors"
-      >
-        Logs
-      </button>
-
-      {open && (
-        <div
-          className="fixed inset-y-0 left-0 right-[420px] z-50 flex items-center justify-center bg-black/60 p-6"
-          onClick={() => setOpen(false)}
+    <Sheet
+      open={open}
+      onClose={close}
+      zIndex={zIndex}
+      title="Backend log"
+      headerExtra={tail?.file && <span className="truncate font-mono text-xs text-ui-muted">{tail.file}</span>}
+    >
+      <SheetBody className="flex flex-col">
+        <pre
+          ref={preRef}
+          className="text-xs font-mono whitespace-pre-wrap overflow-y-auto flex-1 bg-ui-surface-2 rounded-lg p-3 border border-ui-line"
         >
-          <div
-            className="bg-neutral-900 text-neutral-100 rounded-lg max-w-3xl w-full h-[80vh] p-6 flex flex-col"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between mb-3 shrink-0">
-              <h2 className="text-sm font-medium text-neutral-300">
-                Backend log{tail?.file ? `: ${tail.file}` : ""}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                className="text-neutral-400 hover:text-neutral-100"
-              >
-                Close
-              </button>
-            </div>
-            <pre
-              ref={preRef}
-              className="text-xs font-mono text-neutral-300 whitespace-pre-wrap overflow-y-auto flex-1 bg-neutral-950 rounded p-3 border border-neutral-800"
-            >
-              {tail === null
-                ? "Loading..."
-                : tail.lines.length === 0
-                  ? "No log entries yet."
-                  : tail.lines.join("\n")}
-            </pre>
-          </div>
-        </div>
-      )}
-    </>
+          {tail === null
+            ? "Loading..."
+            : tail.lines.length === 0
+              ? "No log entries yet."
+              : tail.lines.join("\n")}
+        </pre>
+      </SheetBody>
+    </Sheet>
   );
 }

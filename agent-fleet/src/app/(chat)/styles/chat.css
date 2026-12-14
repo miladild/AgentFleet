@@ -1,0 +1,28 @@
+/*
+  The chat: the box the layouts give it, the chat component's own colours mapped to the page's tokens, the message
+  box and the plus menu.
+*/
+
+.fleet-chat-slot { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.fleet-chat-host { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.fleet-chat { flex: 1; min-height: 0; }
+
+html[data-theme] [data-copilotkit] {
+  --background: var(--ui-surface);
+  --foreground: var(--ui-text);
+  --popover: var(--ui-surface);
+  --popover-foreground: var(--ui-text);
+  --primary: var(--ui-ink);
+  --primary-foreground: var(--ui-on-ink);
+  --secondary: var(--ui-surface-2);
+  --secondary-foreground: var(--ui-text);
+  --muted: var(--ui-surface-2);
+  --muted-foreground: var(--ui-muted);
+  --accent: var(--ui-surface-3);
+  --accent-foreground: var(--ui-text);
+  --border: var(--ui-line);
+  --input: var(--ui-line-strong);
+  --ring: var(--ui-focus);
+}
+
+.fleet-composer-tools { display: flex; align-items: center; gap: 6px; }

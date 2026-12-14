@@ -25,9 +25,9 @@ export function ConfigHeader({
   onClose: () => void;
 }) {
   return (
-    <div className="flex items-center gap-4 px-6 pt-5 border-b border-neutral-800">
+    <div className="flex flex-wrap items-center gap-x-4 px-6 pt-5 border-b border-neutral-800">
       <h2 className="text-sm font-medium text-neutral-300 pb-3">Fleet configuration</h2>
-      <div className="flex text-xs">
+      <div className="order-last flex w-full overflow-x-auto text-xs whitespace-nowrap">
         {TABS.map(([key, label]) => (
           <button
             key={key}

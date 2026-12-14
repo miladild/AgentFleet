@@ -37,7 +37,7 @@ Also: tests-first planning is off by default (see [Tests-first plans](tests-firs
 
 ## Create a plan
 
-1. **Turn plan mode on.** Use the switch at the top right of the web UI. The backend stores the setting, so the web UI and `@fleet` in VS Code both follow it. In VS Code you can instead start the request with **`@fleet /plan`**. Plan mode then applies to that chat only, and stays on for its follow-ups, whatever the switch says.
+1. **Turn plan mode on.** Use the **Plan mode** switch in the web UI, at the message box or in the status line, depending on the layout. The backend stores the setting, so the web UI and `@fleet` in VS Code both follow it. In VS Code you can instead start the request with **`@fleet /plan`**. Plan mode then applies to that chat only, and stays on for its follow-ups, whatever the switch says.
 2. **Ask for the change** in plain words, with the project folder. Example: `In C:\src\shop, add rate limiting to the login endpoint.`
 3. **Wait while the assistant explores.** The strongest machine reads your code with read-only tools: read, list, find, search, web search. It cannot write files or run commands at this stage. Code enforces this: write tools are not offered, a call to one is turned into an explanation, and the execution layer refuses it as well.
 4. **Read the plan card.** The assistant calls `propose_plan`. You should see a card with the goal, assumptions, risks, an optional [diagram](plan-runs-reference.md#diagrams-on-a-plan-card) and numbered steps. Each step names the files it touches. Each step has a **check** (a command that must succeed, such as `dotnet build` or `npm test`) and a [tier](glossary.md#tier) (which kind of machine should do it). The plan is saved as a file.

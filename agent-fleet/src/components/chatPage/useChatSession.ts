@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getResponse, sendJson } from "../shared/apiClient";
 import type { SessionSummary } from "@/wire/session";
 import { ACTIVE_SESSION_KEY, type ChatAgent } from "./sessionModel";
@@ -47,8 +47,7 @@ export function useChatSession(agent: ChatAgent, isReady: boolean) {
       .catch(() => {});
   }
 
-  function deleteSession(id: string, event: MouseEvent) {
-    event.stopPropagation();
+  function deleteSession(id: string) {
     sendJson(`/api/sessions/${id}`, "DELETE")
       .then(() => {
         setSessions((prev) => prev.filter((s) => s.id !== id));

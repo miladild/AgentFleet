@@ -1,0 +1,93 @@
+/*
+  The design tokens of the chat page: one restrained monochrome look in a dark and a light version, with colour kept
+  for state (waiting, ready, down, busy). Every name starts with --ui- so it cannot collide with the variables the
+  chat component sets on its own subtree (--muted, --border and so on). The dark values are the default; the light
+  ones apply when <html> says data-theme="light" (the "system" choice is settled to one of the two before paint).
+
+  This file is loaded by the chat page's layout only; the live view has a layout and themes of its own. The
+  Tailwind utilities for these tokens (bg-ui-surface, text-ui-muted, border-ui-line ...) are declared in globals.css.
+*/
+
+:root {
+  --ui-bg: #101215;
+  --ui-surface: #16191d;
+  --ui-surface-2: #1b1f24;
+  --ui-surface-3: #242930;
+  --ui-line: #2a2f36;
+  --ui-line-strong: #3a4049;
+  --ui-text: #e6e8eb;
+  --ui-muted: #a1a9b3;
+  --ui-ink: #e6e8eb;
+  --ui-on-ink: #101215;
+  --ui-focus: #7fb0ff;
+  --ui-link: #8db8ff;
+  --ui-amber: #f0bb5b;
+  --ui-amber-bg: #30250f;
+  --ui-amber-line: #69501f;
+  --ui-green: #6ccf97;
+  --ui-green-bg: #11271b;
+  --ui-green-line: #285b3d;
+  --ui-red: #ff9387;
+  --ui-red-bg: #381613;
+  --ui-red-line: #782e27;
+  --ui-blue: #8db8ff;
+  --ui-blue-bg: #15213a;
+  --ui-blue-line: #2e4876;
+  --ui-dot-ready: #4cc47e;
+  --ui-dot-busy: #6ea2ff;
+  --ui-dot-off: #7c848e;
+  --ui-dot-down: #ff6b5e;
+  --ui-diff-add: #12281b;
+  --ui-diff-del: #361614;
+  --ui-shadow: 0 16px 40px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.4);
+  --ui-scrim: rgba(0, 0, 0, 0.55);
+  --ui-font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --ui-mono: "Cascadia Mono", "Cascadia Code", ui-monospace, "SF Mono", Consolas, Menlo, monospace;
+}
+
+html[data-theme="light"] {
+  --ui-bg: #f3f4f6;
+  --ui-surface: #ffffff;
+  --ui-surface-2: #eceef1;
+  --ui-surface-3: #e2e5e9;
+  --ui-line: #d8dce1;
+  --ui-line-strong: #c2c8cf;
+  --ui-text: #14171b;
+  --ui-muted: #535b66;
+  --ui-ink: #14171b;
+  --ui-on-ink: #ffffff;
+  --ui-focus: #1f5fd6;
+  --ui-link: #1c57c0;
+  --ui-amber: #875100;
+  --ui-amber-bg: #fbf0d8;
+  --ui-amber-line: #e5c482;
+  --ui-green: #166c3c;
+  --ui-green-bg: #e2f2e8;
+  --ui-green-line: #a6d5b8;
+  --ui-red: #b0251c;
+  --ui-red-bg: #fbe6e3;
+  --ui-red-line: #ecb0a9;
+  --ui-blue: #1c57c0;
+  --ui-blue-bg: #e4ecfb;
+  --ui-blue-line: #b0c6ef;
+  --ui-dot-ready: #1e9a52;
+  --ui-dot-busy: #2c6bdc;
+  --ui-dot-off: #89919b;
+  --ui-dot-down: #d3352b;
+  --ui-diff-add: #e2f2e8;
+  --ui-diff-del: #fbe6e3;
+  --ui-shadow: 0 12px 32px rgba(20, 23, 27, 0.14), 0 2px 6px rgba(20, 23, 27, 0.08);
+  --ui-scrim: rgba(20, 23, 27, 0.34);
+}
+
+html[data-theme] {
+  --background: var(--ui-bg);
+  --foreground: var(--ui-text);
+}
+
+html[data-theme] body {
+  font-family: var(--ui-font);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow: hidden;
+}

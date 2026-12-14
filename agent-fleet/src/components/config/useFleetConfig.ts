@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { usePanel } from "../panels/panelStore";
 import type { FetchedModel, FleetConfigData } from "@/wire/config";
 import type { Tab } from "./configTypes";
 import { snapshot, type FleetMessage } from "./fleetConfigModel";
@@ -7,7 +8,7 @@ import { useFleetDraftLoad, useFleetFeedback, useFleetOpenEvent, useFleetStatuse
 
 /** Loads, saves and reloads the fleet configuration for the Config panel, and keeps the panel's open state and tab. */
 export function useFleetConfig() {
-  const [open, setOpen] = useState(false);
+  const { open, setOpen } = usePanel("config");
   const [tab, setTab] = useState<Tab>("setup");
   const [draft, setDraft] = useState<FleetConfigData | null>(null);
   const [saved, setSaved] = useState<string>("");

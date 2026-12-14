@@ -1,92 +1,41 @@
-import type { FleetMode } from "@/wire/live";
-import { useEffect, useState } from "react";
-import { getResponse, sendJson } from "../shared/apiClient";
+"use client";
 
-/** Button that flips the fleet between the two modes. It reads the mode from the backend and writes the change back, so it shows what the fleet is doing. */
-export function FleetModeToggle() {
-  const [mode, setMode] = useState<FleetMode | null>(null);
-  const [pending, setPending] = useState(false);
+import { Button } from "../ui/Button";
+import { cx } from "../ui/cx";
+import { useHubMode, usePlanMode } from "./fleetToggleStore";
 
-  useEffect(() => {
-    getResponse("/api/fleet-mode")
-      .then((res) => res.json())
-      .then((data) => setMode(data.mode))
-      .catch(() => setMode(null));
-  }, []);
-
-  async function toggle() {
-    if (!mode || pending) return;
-    const next: FleetMode = mode === "conservative" ? "aggressive" : "conservative";
-    setPending(true);
-    try {
-      const res = await sendJson("/api/fleet-mode", "POST", { mode: next });
-      const data = await res.json();
-      setMode(data.mode);
-    } finally {
-      setPending(false);
-    }
-  }
-
+/** Button that flips the fleet between the two hub modes. It shows what the fleet is doing. */
+export function HubModeToggle({ className }: { className?: string }) {
+  const { mode, pending, setMode } = useHubMode();
   const isAggressive = mode === "aggressive";
-
   return (
-    <button
-      type="button"
-      onClick={toggle}
+    <Button
+      size="sm"
+      icon={isAggressive ? "moon" : "sun"}
       disabled={mode === null || pending}
       title="Aggressive mode routes ordinary chat and unpinned plan steps to the hub"
-      className={`absolute top-4 right-4 rounded-full px-4 py-2 text-sm font-medium transition-colors disabled:opacity-50 ${
-        isAggressive
-          ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
-          : "bg-neutral-800 text-neutral-300 border border-neutral-700"
-      }`}
+      className={cx(isAggressive && "ui-pill-amber", className)}
+      onClick={() => void setMode(isAggressive ? "conservative" : "aggressive")}
     >
-      {mode === null
-        ? "Loading..."
-        : isAggressive
-          ? "Hub mode: Aggressive (night)"
-          : "Hub mode: Conservative (day)"}
-    </button>
+      {mode === null ? "Loading..." : isAggressive ? "Hub mode: Aggressive (night)" : "Hub mode: Conservative (day)"}
+    </Button>
   );
 }
 
-/** Button that turns plan mode on or off. When it is on, the agent proposes a plan and waits for a CONFIRM reply before it writes files or runs code. */
-export function PlanModeToggle() {
-  const [enabled, setEnabled] = useState<boolean | null>(null);
-  const [pending, setPending] = useState(false);
-
-  useEffect(() => {
-    getResponse("/api/plan-mode")
-      .then((res) => res.json())
-      .then((data) => setEnabled(data.enabled))
-      .catch(() => setEnabled(null));
-  }, []);
-
-  async function toggle() {
-    if (enabled === null || pending) return;
-    setPending(true);
-    try {
-      const res = await sendJson("/api/plan-mode", "POST", { enabled: !enabled });
-      const data = await res.json();
-      setEnabled(data.enabled);
-    } finally {
-      setPending(false);
-    }
-  }
-
+/** Button that turns plan mode on or off. When it is on, the agent proposes a plan and waits for approval before it writes files or runs code. */
+export function PlanModeToggle({ className }: { className?: string }) {
+  const { enabled, pending, toggle } = usePlanMode();
   return (
-    <button
-      type="button"
-      onClick={toggle}
+    <Button
+      size="sm"
+      icon="plans"
       disabled={enabled === null || pending}
+      aria-pressed={enabled ?? undefined}
       title="When on, the agent proposes a plan and waits for you to reply CONFIRM before writing files or running code"
-      className={`absolute top-16 right-4 rounded-full px-4 py-2 text-sm font-medium transition-colors disabled:opacity-50 ${
-        enabled
-          ? "bg-sky-500/20 text-sky-300 border border-sky-500/40"
-          : "bg-neutral-800 text-neutral-300 border border-neutral-700"
-      }`}
+      className={cx(enabled && "ui-pill-blue", className)}
+      onClick={() => void toggle()}
     >
       {enabled === null ? "Loading..." : enabled ? "Plan mode: On" : "Plan mode: Off"}
-    </button>
+    </Button>
   );
 }

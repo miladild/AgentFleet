@@ -1,0 +1,20 @@
+/* The Workbench layout: three panes. */
+
+.wb { position: fixed; inset: 0; display: grid; grid-template-columns: 264px minmax(0, 1fr) 300px; grid-template-rows: minmax(0, 1fr); background: var(--ui-surface); }
+.wb-rail { min-height: 0; background: var(--ui-surface-2); border-right: 1px solid var(--ui-line); }
+.wb-side { min-height: 0; overflow-y: auto; background: var(--ui-surface-2); border-left: 1px solid var(--ui-line); }
+.wb-center { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.wb-bar { display: flex; align-items: center; gap: 6px; height: 52px; padding: 0 12px; border-bottom: 1px solid var(--ui-line); flex: none; min-width: 0; }
+.wb-brand { font-weight: 650; padding: 2px 4px; }
+.wb-rail-content { display: flex; flex-direction: column; gap: 14px; height: 100%; min-height: 0; padding: 12px 10px 10px; }
+.wb-sessions { flex: 1; }
+.wb-rail-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; border-top: 1px solid var(--ui-line); padding-top: 10px; }
+.wb-side-content { display: flex; flex-direction: column; gap: 16px; padding: 14px 12px; min-height: 0; overflow-y: auto; }
+
+@media (max-width: 1180px) {
+  .wb { grid-template-columns: 264px minmax(0, 1fr); }
+}
+
+@media (max-width: 760px) {
+  .wb { grid-template-columns: minmax(0, 1fr); }
+}

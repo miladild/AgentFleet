@@ -89,7 +89,7 @@ flowchart TB
 |---|---|
 | `agent-fleet/agent/` | The backend: ASP.NET Core minimal API, Microsoft Agent Framework (`HarnessAgent`), AG-UI server |
 | `agent-fleet/agent.Tests/` | xUnit tests |
-| `agent-fleet/src/` | The web UI: Next.js App Router, CopilotKit sidebar, the API proxy routes |
+| `agent-fleet/src/` | The web UI: Next.js App Router, CopilotKit chat, the API proxy routes |
 | `agent-fleet/scripts/` | Dev run scripts, the UI launcher, the headless Mermaid checker |
 | `vscode-fleet/` | The VS Code extension: the `@fleet` chat participant and the Fleet Router chat model |
 | `scripts/` | Setup, deploy and health-check scripts |
@@ -206,7 +206,10 @@ The scan maps each top-level type to the folder of its file. It skips comments a
 | `src/app/` | `(chat)/page.tsx` (the chat page), `live/` (the live plan view) and `api/` (proxy routes to the backend) |
 | `src/components/` | No files directly in this folder. The panels and helpers are grouped in the folders below |
 | `src/components/shared/` | Helpers used across panels: the API client, the polling hook and loop, and the vision presentation |
-| `src/components/chatPage/` | The chat page's sidebar, toggles, status, log, help and session panels, and the attachment and project-folder controls |
+| `src/components/chatPage/` | The sessions list, fleet switches, machines and activity, help and log panels, and the attachment and project-folder controls |
+| `src/components/chat/` | The chat in the middle of the page, mounted once and moved between layouts, and its start screen |
+| `src/components/shells/` | The three page layouts (Workbench, Focus, Inbox), chosen under Config, Appearance; they only place the parts listed in `src/components/parts/` |
+| `src/components/ui/` | Shared controls: icons, buttons, drawers, popovers, badges and notices; the page's colours are in `src/app/(chat)/tokens.css` |
 | `src/components/toolRenderers/` | How each tool call looks in the chat |
 | `src/components/plan/` | The plans: the plan card, the plans panel and dialog, notifications, steps, action buttons, run log and the plan model |
 | `src/components/live/` | The live view: pipeline, machines, planning feed and log |
@@ -454,7 +457,7 @@ Related parts:
 - **Why not let the model report progress?** It was tried. A small model wrote the files, never called the completion tool, and drifted into unrelated work. The completion decision moved into code.
 - **Tool arguments are parsed leniently.** Models send list arguments as strings and whole arrays as JSON text. `propose_plan` takes raw `JsonElement`s and normalizes them. A raw `JsonElement` parameter needs a `[Description]`, or Ollama rejects the schema (`true` is not an object). Optional parameters need `= null`, or they are marked required.
 - **Diagrams** are validated by a child Node process (Mermaid plus a jsdom shim). The web app exposes it at `/api/validate-diagram`. The backend fails open if the web app is unreachable. `DiagramSanitizer` quotes labels with parentheses, the commonest error of small models. The ordinary chat Markdown renderer uses Streamdown's Mermaid fence renderer with Mermaid's strict security level. The read-only `validate_diagram` tool exposes the same parser and sanitizer outside plan creation.
-- **Morning plan notice.** `PlansPanel` polls the persisted plan summaries. It shows an in-app notice for done or blocked plans updated in the last 36 hours. Dismissals are stored in browser `localStorage`, keyed by plan, status and update time. Closing the app does not lose an unread result, and an intentional retry can notify again.
+- **Morning plan notice.** The chat page polls the persisted plan summaries. It shows an in-app notice for done or blocked plans updated in the last 36 hours. Dismissals are stored in browser `localStorage`, keyed by plan, status and update time. Closing the app does not lose an unread result, and an intentional retry can notify again.
 - **Evidence labels.** When a step is done, its own check passed. The plan card labels that evidence. It shows a second-opinion label only when an independent review also agrees. The plan label reflects its weakest completed step.
 
 ## Durable context

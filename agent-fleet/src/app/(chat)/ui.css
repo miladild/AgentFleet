@@ -1,0 +1,88 @@
+/*
+  The classes of the shared controls (components/ui). They sit in the components layer, so a Tailwind utility on the
+  same element still wins and a part can adjust a control without a new class here.
+*/
+
+@layer components {
+  .ui-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 8px;
+    border: 1px solid var(--ui-line);
+    background: var(--ui-surface);
+    color: var(--ui-text);
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background-color 0.15s, border-color 0.15s;
+  }
+  .ui-btn:hover { background: var(--ui-surface-2); border-color: var(--ui-line-strong); }
+  .ui-btn:disabled { cursor: not-allowed; opacity: 0.5; }
+  .ui-btn-ghost { border-color: transparent; background: transparent; }
+  .ui-btn-ghost:hover { background: var(--ui-surface-3); }
+  .ui-btn-primary { background: var(--ui-ink); border-color: var(--ui-ink); color: var(--ui-on-ink); }
+  .ui-btn-primary:hover { background: var(--ui-ink); border-color: var(--ui-ink); opacity: 0.86; }
+  .ui-btn-danger { color: var(--ui-red); border-color: var(--ui-red-line); background: var(--ui-red-bg); }
+  .ui-btn-sm { height: 28px; padding: 0 9px; font-size: 12.5px; border-radius: 7px; }
+  .ui-btn-icon { width: 32px; padding: 0; position: relative; }
+  .ui-btn-icon.ui-btn-sm { width: 28px; }
+  .ui-btn-wide { width: 100%; }
+  .ui-link { border: 0; background: none; padding: 2px 0; color: var(--ui-link); font-size: 12.5px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+  .ui-badge { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; font-size: 11px; font-weight: 600; line-height: 1; background: var(--ui-amber-bg); color: var(--ui-amber); border: 1px solid var(--ui-amber-line); }
+  .ui-badge-neutral { background: var(--ui-surface-3); color: var(--ui-text); border-color: var(--ui-line-strong); }
+  .ui-pill { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 11px; font-size: 12px; font-weight: 500; white-space: nowrap; border: 1px solid var(--ui-line); background: var(--ui-surface-2); color: var(--ui-muted); }
+  .ui-pill-amber { color: var(--ui-amber); background: var(--ui-amber-bg); border-color: var(--ui-amber-line); }
+  .ui-pill-green { color: var(--ui-green); background: var(--ui-green-bg); border-color: var(--ui-green-line); }
+  .ui-pill-red { color: var(--ui-red); background: var(--ui-red-bg); border-color: var(--ui-red-line); }
+  .ui-pill-blue { color: var(--ui-blue); background: var(--ui-blue-bg); border-color: var(--ui-blue-line); }
+
+  .ui-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--ui-dot-off); }
+  .ui-dot-ready { background: var(--ui-dot-ready); }
+  .ui-dot-busy { background: var(--ui-dot-busy); }
+  .ui-dot-waiting { background: var(--ui-amber); }
+  .ui-dot-down { background: var(--ui-dot-down); }
+
+  .ui-seg { display: inline-flex; align-items: center; padding: 2px; gap: 2px; border-radius: 9px; background: var(--ui-surface-2); border: 1px solid var(--ui-line); }
+  .ui-seg button { height: 26px; border: 0; background: transparent; border-radius: 7px; padding: 0 9px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 12.5px; color: var(--ui-muted); white-space: nowrap; cursor: pointer; }
+  .ui-seg button:hover { color: var(--ui-text); }
+  .ui-seg button[aria-pressed="true"] { background: var(--ui-surface); color: var(--ui-text); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), inset 0 0 0 1px var(--ui-line); }
+  .ui-seg button:disabled { cursor: not-allowed; opacity: 0.5; }
+  .ui-seg-icons button { width: 28px; padding: 0; }
+  .ui-seg-column { display: grid; grid-template-columns: 1fr; }
+  .ui-seg-column button { justify-content: flex-start; height: 30px; }
+
+  .ui-input { height: 32px; width: 100%; border: 1px solid var(--ui-line-strong); border-radius: 8px; background: var(--ui-surface); color: var(--ui-text); padding: 0 10px; font-size: 13px; }
+  .ui-input::placeholder { color: var(--ui-muted); }
+  .ui-heading { font-size: 12.5px; font-weight: 600; color: var(--ui-muted); margin: 0; display: flex; align-items: center; gap: 8px; }
+
+  .ui-scrim { position: fixed; inset: 0; background: var(--ui-scrim); animation: ui-fade 0.15s ease-out; }
+  .ui-sheet { position: fixed; top: 0; bottom: 0; display: flex; flex-direction: column; width: min(800px, 100%); background: var(--ui-surface); color: var(--ui-text); box-shadow: var(--ui-shadow); outline: none; }
+  .ui-sheet-right { right: 0; border-left: 1px solid var(--ui-line); animation: ui-from-right 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .ui-sheet-left { left: 0; border-right: 1px solid var(--ui-line); animation: ui-from-left 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .ui-sheet-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px 12px 18px; border-bottom: 1px solid var(--ui-line); flex: none; }
+  .ui-sheet-head h2 { margin: 0; font-size: 15px; font-weight: 600; white-space: nowrap; }
+  .ui-sheet-body { flex: 1; min-height: 0; overflow: auto; padding: 18px; }
+  .ui-pop { position: fixed; z-index: 1301; overflow: auto; background: var(--ui-surface); color: var(--ui-text); border: 1px solid var(--ui-line); border-radius: 12px; box-shadow: var(--ui-shadow); padding: 6px; width: max-content; min-width: 220px; max-width: min(400px, calc(100vw - 16px)); animation: ui-fade 0.12s ease-out; }
+  .ui-toasts { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 6000; display: flex; flex-direction: column; gap: 8px; max-width: calc(100% - 24px); }
+  .ui-toast { display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-radius: 10px; font-size: 13px; background: var(--ui-ink); color: var(--ui-on-ink); box-shadow: var(--ui-shadow); }
+  .ui-toast button { background: none; border: 0; color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+  html[data-theme] :focus-visible { outline-color: var(--ui-focus); }
+}
+
+.ui-btn:focus-visible, .ui-seg button:focus-visible, .ui-link:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+
+@keyframes ui-fade { from { opacity: 0; } }
+@keyframes ui-from-right { from { transform: translateX(24px); opacity: 0; } }
+@keyframes ui-from-left { from { transform: translateX(-24px); opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-scrim, .ui-sheet, .ui-pop { animation: none; }
+}

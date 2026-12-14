@@ -60,7 +60,11 @@ export function ProjectFolderBar() {
             }}
             onKeyDown={(e) => {
               if (e.key === "Enter") save();
-              if (e.key === "Escape") setEditing(false);
+              if (e.key === "Escape") {
+                // Only the edit ends here: a drawer the folder sits in stays open.
+                e.preventDefault();
+                setEditing(false);
+              }
             }}
             placeholder="C:\projects\my-app  (optional: then you can just say 'run the tests')"
             className="flex-1 text-sm px-3 py-1.5 rounded-md bg-neutral-900 border border-neutral-800 text-neutral-200 font-mono placeholder:font-sans placeholder:text-neutral-600"

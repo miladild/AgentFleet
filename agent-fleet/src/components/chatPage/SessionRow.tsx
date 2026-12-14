@@ -1,4 +1,3 @@
-import type { MouseEvent } from "react";
 import type { SessionSummary } from "@/wire/session";
 import { planLinkLabel, relativeTime, type PlanLink } from "./sessionModel";
 
@@ -33,7 +32,7 @@ export function SessionRow({
   active: boolean;
   livePlan: PlanLink | undefined;
   onOpen: () => void;
-  onDelete: (event: MouseEvent) => void;
+  onDelete: () => void;
 }) {
   return (
     <div
@@ -50,7 +49,11 @@ export function SessionRow({
         <span className="text-xs text-neutral-500">{relativeTime(session.updatedAtUtc)}</span>
         <button
           type="button"
-          onClick={onDelete}
+          onClick={(event) => {
+            // The row behind the button opens the session; deleting must not.
+            event.stopPropagation();
+            onDelete();
+          }}
           className="opacity-0 group-hover:opacity-100 text-neutral-500 hover:text-red-400 transition-opacity"
           title="Delete session"
         >

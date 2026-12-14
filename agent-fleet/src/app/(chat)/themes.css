@@ -1,7 +1,7 @@
 /*
-  The chat page's light theme. The page is written with Tailwind's colour utilities, which read their colours from
-  --color-* custom properties, so the light theme re-points those properties instead of restyling every component:
-  the dark theme (the default, no data-theme="light") keeps Tailwind's own values untouched.
+  The chat page's light and dark greys and its light status colours. Parts of the page are written with Tailwind's colour utilities, which read their colours from
+  --color-* custom properties, so both themes re-point those properties instead of restyling every component. New
+  styling uses the --ui- tokens (tokens.css) instead.
 
   The rule of the mapping: a shade that is a dark surface in the dark theme becomes a light surface, and a light text
   shade becomes a dark one, so each class keeps its role (950 is the page, 900 a panel, 300 body text, 500 muted
@@ -11,23 +11,45 @@
   This file is loaded by the chat page's layout only; the live view has a layout and themes of its own.
 */
 
+/* The same greys for the dark theme, so a part that still uses Tailwind's neutral classes matches the tokens. */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --color-neutral-50: #f7f8f9;
+  --color-neutral-100: #eef0f2;
+  --color-neutral-200: #e6e8eb;
+  --color-neutral-300: #c6ccd3;
+  --color-neutral-400: #a1a9b3;
+  --color-neutral-500: #868e99;
+  --color-neutral-600: #4a525c;
+  --color-neutral-700: #3a4049;
+  --color-neutral-800: #2a2f36;
+  --color-neutral-900: #1b1f24;
+  --color-neutral-950: #101215;
+}
+
+/* The faint shade is a border grey in the ramp above; as text it needs to stay readable. */
+html[data-theme="dark"] .text-neutral-600 {
+  color: #7c848e;
+}
+
+html[data-theme="dark"] .placeholder\:text-neutral-600::placeholder {
+  color: #7c848e;
+}
+
 html[data-theme="light"] {
   color-scheme: light;
 
-  --background: #ffffff;
-  --foreground: #171717;
-
-  /* Greys: page white, panels a step darker, borders and text from there. */
-  --color-neutral-50: #0a0a0a;
-  --color-neutral-100: #171717;
-  --color-neutral-200: #262626;
-  --color-neutral-300: #404040;
-  --color-neutral-400: #525252;
-  --color-neutral-500: #636363;
-  --color-neutral-600: #b8b8b8;
-  --color-neutral-700: #d4d4d4;
-  --color-neutral-800: #e5e5e5;
-  --color-neutral-900: #f5f5f5;
+  /* Greys: the panel surface white, the page and side panels a step darker, borders and text from there. */
+  --color-neutral-50: #0a0b0d;
+  --color-neutral-100: #14171b;
+  --color-neutral-200: #262a30;
+  --color-neutral-300: #3a4049;
+  --color-neutral-400: #535b66;
+  --color-neutral-500: #626a75;
+  --color-neutral-600: #b4bac2;
+  --color-neutral-700: #c2c8cf;
+  --color-neutral-800: #d8dce1;
+  --color-neutral-900: #f3f4f6;
   --color-neutral-950: #ffffff;
 
   /* Status colours: text shades darkened, the pale 900/950 tints and the 700 borders lightened. */

@@ -1,0 +1,5 @@
+/* The machines, the recent activity and the fleet-wide switches. */
+
+.fleet-machines, .fleet-activity { display: flex; flex-direction: column; gap: 6px; }
+.fleet-machine { border: 1px solid var(--ui-line); border-radius: 8px; background: var(--ui-surface); padding: 8px 10px; font-size: 13px; }
+.fleet-activity-list { display: flex; flex-direction: column; gap: 4px; max-height: 16rem; overflow-y: auto; }

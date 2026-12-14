@@ -165,7 +165,7 @@ Under each answer are a thumbs up and a thumbs down. They are kept with the mach
 
 ## Step 4: try plan mode
 
-1. Switch **Plan mode** on (top right). You can plan with one machine, but an approved plan only runs once a worker has a workspace (see below).
+1. Switch **Plan mode** on (in the web UI, at the message box or in the status line, depending on the layout). You can plan with one machine, but an approved plan only runs once a worker has a workspace (see below).
 2. Ask for a change, for example:
 
    > In C:\path\to\your\project, add input validation to the signup form.

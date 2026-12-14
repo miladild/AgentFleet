@@ -1,0 +1,5 @@
+/* The sessions list. */
+
+.fleet-sessions { display: flex; flex-direction: column; gap: 8px; min-height: 160px; }
+.fleet-sessions > .ui-input { flex: none; }
+.fleet-sessions-scroll { display: flex; flex-direction: column; gap: 4px; flex: 1; min-height: 0; overflow-y: auto; }

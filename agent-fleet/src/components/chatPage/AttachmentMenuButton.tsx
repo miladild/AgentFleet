@@ -5,6 +5,7 @@ import type { ButtonHTMLAttributes, PointerEvent as ReactPointerEvent } from "re
 import { useCopilotChatConfiguration, type ToolsMenuItem } from "@copilotkit/react-core/v2";
 import { flattenMenuItems, type FlatMenuItem } from "./attachmentMenuItems";
 import { AttachmentMenuPanel } from "./AttachmentMenuPanel";
+import { ChatOutlet } from "../chat/outlets";
 import { useAttachmentMenuEffects } from "./useAttachmentMenuEffects";
 
 type AttachmentMenuButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -50,38 +51,41 @@ export function AttachmentMenuButton({
   }
 
   return (
-    <div ref={containerRef} style={{ position: "relative" }}>
-      <button
-        {...buttonProps}
-        ref={triggerRef}
-        type="button"
-        disabled={inactive}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={open ? menuId : undefined}
-        data-testid="copilot-add-menu-button"
-        className={className}
-        onClick={toggleMenu}
-        style={{
-          display: "inline-flex",
-          alignItems: "center",
-          justifyContent: "center",
-          width: 36,
-          height: 36,
-          marginLeft: 4,
-          borderRadius: "9999px",
-          color: "inherit",
-          cursor: inactive ? "not-allowed" : "pointer",
-          opacity: inactive ? 0.5 : 1,
-          ...buttonProps.style,
-        }}
-      >
-        <span aria-hidden="true" style={{ fontSize: 24, lineHeight: 1, fontWeight: 300 }}>
-          +
-        </span>
-      </button>
+    <div className="fleet-composer-tools">
+      <div ref={containerRef} style={{ position: "relative" }}>
+        <button
+          {...buttonProps}
+          ref={triggerRef}
+          type="button"
+          disabled={inactive}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-controls={open ? menuId : undefined}
+          data-testid="copilot-add-menu-button"
+          className={className}
+          onClick={toggleMenu}
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+            width: 36,
+            height: 36,
+            marginLeft: 4,
+            borderRadius: "9999px",
+            color: "inherit",
+            cursor: inactive ? "not-allowed" : "pointer",
+            opacity: inactive ? 0.5 : 1,
+            ...buttonProps.style,
+          }}
+        >
+          <span aria-hidden="true" style={{ fontSize: 24, lineHeight: 1, fontWeight: 300 }}>
+            +
+          </span>
+        </button>
 
-      {open && <AttachmentMenuPanel menuId={menuId} menuRef={menuRef} items={menuItems} onRun={runMenuItem} />}
+        {open && <AttachmentMenuPanel menuId={menuId} menuRef={menuRef} items={menuItems} onRun={runMenuItem} />}
+      </div>
+      <ChatOutlet name="composer-tools" />
     </div>
   );
 }

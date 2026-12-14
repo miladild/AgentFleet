@@ -1,5 +1,10 @@
+"use client";
+
 import { Fragment, useEffect, useState } from "react";
+import { openPanel, usePanel } from "../panels/panelStore";
 import { getResponse } from "../shared/apiClient";
+import { Button } from "../ui/Button";
+import { Sheet, SheetBody } from "../ui/Sheet";
 
 // Small hand-rolled renderer for the usage guide's markdown subset (headings,
 // bullet lists, blockquotes, paragraphs, **bold**, `code`) - avoids pulling in
@@ -72,9 +77,27 @@ function renderMarkdown(markdown: string) {
   });
 }
 
-/** The "?" button and the panel it opens with the usage guide; the guide is fetched the first time the panel opens. */
-export function HelpPanel() {
-  const [open, setOpen] = useState(false);
+/** Opens the usage guide. */
+export function HelpButton({ className, iconOnly }: { className?: string; iconOnly?: boolean }) {
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      icon="help"
+      iconOnly={iconOnly}
+      className={className}
+      aria-label={iconOnly ? "Help" : undefined}
+      title="How to use Agent Fleet"
+      onClick={() => openPanel("help")}
+    >
+      {!iconOnly && "Help"}
+    </Button>
+  );
+}
+
+/** The panel with the usage guide; the guide is fetched the first time the panel opens. */
+export function HelpSheet() {
+  const { open, zIndex, close } = usePanel("help");
   const [guide, setGuide] = useState<string | null>(null);
 
   useEffect(() => {
@@ -87,40 +110,8 @@ export function HelpPanel() {
   }, [open, guide]);
 
   return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        title="How to use Agent Fleet"
-        className="absolute top-4 left-4 rounded-full w-9 h-9 flex items-center justify-center text-sm font-medium bg-neutral-800 text-neutral-300 border border-neutral-700 hover:bg-neutral-700 transition-colors"
-      >
-        ?
-      </button>
-
-      {open && (
-        <div
-          className="fixed inset-y-0 left-0 right-[420px] z-50 flex items-center justify-center bg-black/60 p-6"
-          onClick={() => setOpen(false)}
-        >
-          <div
-            className="bg-neutral-900 text-neutral-100 rounded-lg max-w-xl w-full max-h-[80vh] overflow-y-auto p-8 usage-guide"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              className="float-right text-neutral-400 hover:text-neutral-100"
-            >
-              Close
-            </button>
-            {guide === null ? (
-              <p>Loading...</p>
-            ) : (
-              renderMarkdown(guide)
-            )}
-          </div>
-        </div>
-      )}
-    </>
+    <Sheet open={open} onClose={close} zIndex={zIndex} width="640px" title="How to use Agent Fleet">
+      <SheetBody className="usage-guide">{guide === null ? <p>Loading...</p> : renderMarkdown(guide)}</SheetBody>
+    </Sheet>
   );
 }

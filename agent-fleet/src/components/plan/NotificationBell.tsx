@@ -1,57 +1,48 @@
-import type { Dispatch, RefObject, SetStateAction } from "react";
-import { planEvidenceClass, planEvidenceLabel } from "./planEvidence";
-import { notificationBadge } from "./planNotifications";
-import type { PlanNotification } from "./plansPanelModel";
-import { planProgressText } from "@/components/shared/textFormat";
+"use client";
 
-/** The bell in the Plans row: a count of new plan results and parked steps, and the list of them to open or dismiss. */
-export function PlanNotificationBell({
-  bellRef,
-  bellOpen,
-  setBellOpen,
-  notifications,
-  dismissNotifications,
-  dismissNotification,
-  setSelected,
-  setOpen,
-}: {
-  bellRef: RefObject<HTMLDivElement | null>;
-  bellOpen: boolean;
-  setBellOpen: Dispatch<SetStateAction<boolean>>;
-  notifications: PlanNotification[];
-  dismissNotifications: (dismissed: PlanNotification[]) => void;
-  dismissNotification: (notice: PlanNotification) => void;
-  setSelected: Dispatch<SetStateAction<string | null>>;
-  setOpen: Dispatch<SetStateAction<boolean>>;
-}) {
+import { useRef, useState } from "react";
+import { openPanel } from "../panels/panelStore";
+import { planProgressText } from "../shared/textFormat";
+import { Badge } from "../ui/Badge";
+import { Button } from "../ui/Button";
+import { Popover } from "../ui/Popover";
+import { planEvidenceClass, planEvidenceLabel } from "./planEvidence";
+import { dismissNotifications, usePlanInbox } from "./planInboxStore";
+import { notificationBadge } from "./planNotifications";
+
+/** The bell: a count of new plan results and parked steps, and the list of them to open or dismiss. */
+export function NotificationBell({ className }: { className?: string }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLButtonElement>(null);
+  const { notifications } = usePlanInbox();
   const badge = notificationBadge(notifications.length);
 
   return (
-    <div ref={bellRef} className="relative">
-      <button
-        type="button"
-        onClick={() => setBellOpen((current) => !current)}
+    <>
+      <Button
+        ref={ref}
+        variant="ghost"
+        iconOnly
+        icon="bell"
+        className={className}
+        onClick={() => setOpen((current) => !current)}
         aria-label={badge ? `Notifications, ${notifications.length} new` : "Notifications"}
-        aria-expanded={bellOpen}
+        aria-haspopup="dialog"
+        aria-expanded={open}
         title="Plan results and parked steps you have not looked at yet"
-        className="relative rounded-full w-9 h-9 flex items-center justify-center bg-neutral-800 text-neutral-300 border border-neutral-700 hover:bg-neutral-700 transition-colors"
       >
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
-          <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
-        </svg>
         {badge && (
-          <span className="absolute -top-1 -right-1 min-w-4 rounded-full bg-amber-500 text-neutral-950 text-[10px] font-semibold leading-4 px-1 text-center">
+          <Badge aria-hidden="true" className="absolute -top-1 -right-1">
             {badge}
-          </span>
+          </Badge>
         )}
-      </button>
+      </Button>
 
-      {bellOpen && (
+      <Popover open={open} onClose={() => setOpen(false)} anchorRef={ref}>
         <aside
           aria-live="polite"
           aria-label="Recent plan results"
-          className="absolute top-full left-0 mt-2 z-[1301] w-[min(26rem,calc(100vw-2rem))] max-h-[70vh] overflow-y-auto rounded-lg border border-neutral-700 bg-neutral-900 p-3 shadow-xl space-y-2"
+          className="w-[min(24rem,calc(100vw-2rem))] p-2 space-y-2"
         >
           <div className="flex items-center justify-between px-1">
             <p className="text-xs font-semibold uppercase tracking-wide text-neutral-400">Notifications</p>
@@ -88,7 +79,7 @@ export function PlanNotificationBell({
             <button
               type="button"
               aria-label="Dismiss plan notification"
-              onClick={() => dismissNotification(notice)}
+              onClick={() => dismissNotifications([notice])}
               className="shrink-0 text-neutral-400 hover:text-neutral-100"
             >
               ×
@@ -97,10 +88,9 @@ export function PlanNotificationBell({
           <button
             type="button"
             onClick={() => {
-              dismissNotification(notice);
-              setBellOpen(false);
-              setSelected(notice.id);
-              setOpen(true);
+              dismissNotifications([notice]);
+              setOpen(false);
+              openPanel("plans", { planId: notice.id });
             }}
             className="mt-3 rounded-md bg-neutral-800 px-3 py-1.5 text-xs text-neutral-200 hover:bg-neutral-700"
           >
@@ -109,7 +99,7 @@ export function PlanNotificationBell({
         </div>
       ))}
         </aside>
-      )}
-    </div>
+      </Popover>
+    </>
   );
 }

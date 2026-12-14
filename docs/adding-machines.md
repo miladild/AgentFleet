@@ -325,7 +325,7 @@ Pass `-Node <name>` when the fleet has more than one vision machine. The script 
 
 ### Hub mode
 
-The **Hub mode** switch in the web UI (top right) decides how freely the hub's strongest model is used.
+The **Hub mode** switch in the web UI decides how freely the hub's strongest model is used.
 
 - **Conservative** keeps it for complex work and leaves your GPU free for other things.
 - **Aggressive** lets it take ordinary requests too. This suits the night, when you are not using the machine.

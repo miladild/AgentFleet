@@ -2,6 +2,7 @@
 
 import { LIVE_THEMES, type LiveThemeId } from "../live/liveTheme";
 import { useLiveTheme } from "../live/useLiveTheme";
+import { LayoutSettings } from "./LayoutSettings";
 import { THEME_CHOICES, type ThemeChoice } from "../theme/themeModel";
 import { useThemeChoice } from "../theme/useTheme";
 
@@ -10,11 +11,12 @@ const CHAT_THEME_LABELS: Record<ThemeChoice, string> = { light: "Light", dark: "
 /** The bar widths of a live look's preview, one per accent colour. */
 const BAR_WIDTHS = ["70%", "50%", "85%"] as const;
 
-/** Appearance tab: the light, dark or system theme of the chat page, and the look of the live runner view. */
+/** Appearance tab: the theme and layout of the chat page, and the look of the live runner view. */
 export function AppearanceSettings() {
   return (
     <div className="flex flex-col gap-8">
       <ChatThemeSection />
+      <LayoutSettings />
       <LiveThemeSection />
     </div>
   );
