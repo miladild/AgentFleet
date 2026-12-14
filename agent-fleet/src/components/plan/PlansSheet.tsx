@@ -1,11 +1,9 @@
-"use client";
-
-import type { PlanSummary } from "@/wire/plan";
 import { openPanel, usePanel } from "../panels/panelStore";
 import { getResponse } from "../shared/apiClient";
 import { usePolling } from "../shared/usePolling";
 import { Button } from "../ui/Button";
 import { Sheet, SheetBody } from "../ui/Sheet";
+import type { PlanSummary } from "@/wire/plan";
 import { PlanCard } from "./PlanCard";
 import { receivePlans, usePlanInbox } from "./planInboxStore";
 import { PlansList } from "./PlansList";
@@ -40,7 +38,14 @@ export function PlansSheet() {
       }
     >
       <SheetBody>
-        {planId ? <PlanCard planId={planId} /> : <PlansList plans={plans} onSelect={(id) => openPanel("plans", { planId: id })} />}
+        {planId ? (
+          <PlanCard planId={planId} />
+        ) : (
+          <>
+            <p className="plans-lead">Every plan the agent has proposed: what was planned, what got done, and where it stopped.</p>
+            <PlansList plans={plans} onSelect={(id) => openPanel("plans", { planId: id })} />
+          </>
+        )}
       </SheetBody>
     </Sheet>
   );
