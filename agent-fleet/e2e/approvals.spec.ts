@@ -41,6 +41,23 @@ test("a waiting chat tool call is also shown on the live page", async ({ page })
   await expect(page.getByRole("region", { name: "Approval requests" }).getByText("npm test", { exact: true })).toBeVisible();
 });
 
+for (const layout of ["workbench", "focus", "inbox"]) {
+  test(`a waiting chat tool call is shown in the ${layout} layout`, async ({ page }) => {
+    await page.addInitScript(
+      ([key, value]) => {
+        if (!localStorage.getItem(key)) localStorage.setItem(key, value);
+      },
+      ["agent-fleet.layout.v1", layout],
+    );
+    await routeJson(page, "**/api/approvals", [waitingApproval]);
+
+    await page.goto("/");
+
+    await expect(page.locator("html")).toHaveAttribute("data-layout", layout);
+    await expect(page.getByRole("region", { name: "Approval requests" }).getByText("npm test", { exact: true })).toBeVisible();
+  });
+}
+
 test("an approval that was answered elsewhere leaves the card hidden without an error", async ({ page }) => {
   // Still listed on purpose: the page must not bring back a card the user has answered because a 404 came back.
   await routeJson(page, "**/api/approvals", [waitingApproval]);
@@ -93,9 +110,9 @@ test("turning chat approvals on does not hide unsaved machine edits", async ({ p
   await page.getByRole("combobox", { name: "Caveman response style" }).first().selectOption("lite");
 
   await page.getByRole("button", { name: "Tools", exact: true }).click();
-  await expect(page.getByText("Unsaved machine changes: see the Machines tab.")).toBeVisible();
+  await expect(page.getByText("Unsaved changes: see the Machines or Run limits tab.")).toBeVisible();
   await page.getByRole("radio", { name: /All changes/ }).check();
   await expect(page.getByText("Saved. Ask before every tool that is not read-only or fleet bookkeeping, including connected tools.")).toBeVisible();
 
-  await expect(page.getByText("Unsaved machine changes: see the Machines tab.")).toBeVisible();
+  await expect(page.getByText("Unsaved changes: see the Machines or Run limits tab.")).toBeVisible();
 });

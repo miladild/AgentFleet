@@ -1,1 +1,223 @@
 /* The cards of tool calls and the approval requests. */
+
+/* Tool cards: one line to fold or open, then the output. */
+.tool-card {
+  margin: 6px 0;
+  border: 1px solid var(--ui-line);
+  border-radius: 10px;
+  background: var(--ui-surface);
+  overflow: hidden;
+  font-size: 13px;
+  color: var(--ui-text);
+}
+.tool-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 10px;
+  cursor: pointer;
+  list-style: none;
+}
+.tool-card-head::-webkit-details-marker {
+  display: none;
+}
+.tool-card-head:hover {
+  background: var(--ui-surface-2);
+}
+.tool-card-label {
+  flex: none;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.tool-card-detail {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ui-muted);
+  font-family: var(--ui-mono);
+  font-size: 12px;
+}
+/* The first block under the header is separated from it by a rule. */
+.tool-card > summary + * {
+  border-top: 1px solid var(--ui-line);
+}
+
+.tool-code {
+  margin: 0;
+  padding: 8px 10px;
+  max-height: 280px;
+  overflow: auto;
+  background: var(--ui-surface-2);
+  color: var(--ui-text);
+  font-family: var(--ui-mono);
+  font-size: 12.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.tool-out {
+  padding: 6px 10px;
+  max-height: 200px;
+  overflow: auto;
+  font-family: var(--ui-mono);
+  font-size: 12.5px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.tool-out-plain {
+  color: var(--ui-muted);
+}
+.tool-out-ok {
+  color: var(--ui-green);
+}
+.tool-out-bad {
+  color: var(--ui-red);
+}
+.tool-out-warn {
+  color: var(--ui-amber);
+}
+
+/* A whole block in the failure colour (the output code of a failed call). */
+.tool-failed .tool-code {
+  color: var(--ui-red);
+}
+
+.tool-list {
+  margin: 0;
+  padding: 6px 10px;
+  list-style: none;
+  font-family: var(--ui-mono);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ui-text);
+}
+.tool-list-steps {
+  list-style: decimal;
+  padding-left: 28px;
+  font-family: inherit;
+  color: var(--ui-muted);
+}
+.tool-list-dir {
+  color: var(--ui-blue);
+}
+
+.tool-diff {
+  font-family: var(--ui-mono);
+  font-size: 12px;
+}
+.tool-diff pre {
+  margin: 0;
+  padding: 6px 10px;
+  max-height: 192px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.tool-diff-del {
+  background: var(--ui-diff-del);
+  color: var(--ui-red);
+}
+.tool-diff-add {
+  background: var(--ui-diff-add);
+  color: var(--ui-green);
+}
+
+/* The "what it was asked" fold inside a fallback card. */
+.tool-asked {
+  padding: 4px 10px;
+  font-size: 12px;
+  color: var(--ui-muted);
+}
+.tool-asked summary {
+  cursor: pointer;
+}
+
+/* Approval requests. */
+.approval-float {
+  position: fixed;
+  inset-inline: 1rem;
+  top: 1rem;
+  z-index: 6100;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+/* From a wide screen the box sits under the header, so the header's buttons stay clickable. */
+@media (min-width: 640px) {
+  .approval-float {
+    top: 4rem;
+    left: auto;
+    width: 24rem;
+  }
+}
+.approval-inline {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 8px 0;
+}
+.approval-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--ui-amber-line);
+  border-radius: 12px;
+  background: var(--ui-amber-bg);
+  box-shadow: var(--ui-shadow);
+  color: var(--ui-text);
+}
+.approval-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+}
+.approval-tool {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--ui-mono);
+  color: var(--ui-muted);
+}
+.approval-timer {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-amber);
+}
+.approval-text {
+  margin: 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.approval-args {
+  margin: 0;
+  max-height: 120px;
+  overflow: auto;
+  padding: 8px 10px;
+  border: 1px solid var(--ui-line);
+  border-radius: 8px;
+  background: var(--ui-surface);
+  font-family: var(--ui-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.approval-error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ui-red);
+}
+.approval-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

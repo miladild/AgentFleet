@@ -1,6 +1,6 @@
 import { useRenderTool } from "@copilotkit/react-core/v2";
 import { z } from "zod";
-import { CodeBlock, ToolFrame } from "./ToolFrame";
+import { CodeBlock, ToolFrame, ToolOutput } from "./ToolFrame";
 import { resultText } from "./toolResultText";
 
 const prefixLines = (text: string, prefix: string) =>
@@ -22,17 +22,9 @@ export function useEditFileRenderer() {
       }),
       render: ({ parameters, status, result }) => {
         const diff = (
-          <div className="text-xs font-mono">
-            {parameters?.oldText && (
-              <pre className="px-3 py-2 bg-red-950/30 text-red-300 whitespace-pre-wrap break-words max-h-48 overflow-y-auto">
-                {prefixLines(parameters.oldText, "- ")}
-              </pre>
-            )}
-            {parameters?.newText && (
-              <pre className="px-3 py-2 bg-emerald-950/30 text-emerald-300 whitespace-pre-wrap break-words max-h-48 overflow-y-auto">
-                {prefixLines(parameters.newText, "+ ")}
-              </pre>
-            )}
+          <div className="tool-diff">
+            {parameters?.oldText && <pre className="tool-diff-del">{prefixLines(parameters.oldText, "- ")}</pre>}
+            {parameters?.newText && <pre className="tool-diff-add">{prefixLines(parameters.newText, "+ ")}</pre>}
           </div>
         );
         if (status !== "complete") {
@@ -47,9 +39,7 @@ export function useEditFileRenderer() {
         return (
           <ToolFrame label={failed ? "Edit failed" : "Edited file"} detail={parameters?.path ?? ""}>
             {diff}
-            <div className={`px-3 py-1.5 border-t border-neutral-800 text-xs ${failed ? "text-red-400" : "text-emerald-400"}`}>
-              {text}
-            </div>
+            <ToolOutput text={text} tone={failed ? "bad" : "ok"} />
           </ToolFrame>
         );
       },

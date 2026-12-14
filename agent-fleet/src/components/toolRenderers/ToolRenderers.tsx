@@ -39,12 +39,12 @@ export function ToolRenderers() {
         return (
           <ToolFrame label={failed ? `${name} reported a problem` : `Used ${name}`} detail={detail}>
             {argsText && (
-              <details className="px-3 pt-1.5 text-xs text-neutral-500">
-                <summary className="cursor-pointer">what it was asked</summary>
+              <details className="tool-asked">
+                <summary>what it was asked</summary>
                 <CodeBlock text={argsText} />
               </details>
             )}
-            <div className={failed ? "text-red-300" : ""}>
+            <div className={failed ? "tool-failed" : undefined}>
               <CodeBlock text={text.length > 6000 ? `${text.slice(0, 6000)}\n\n[... ${text.length - 6000} more characters]` : text} />
             </div>
           </ToolFrame>

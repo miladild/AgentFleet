@@ -1,7 +1,7 @@
 import { useRenderTool } from "@copilotkit/react-core/v2";
 import { z } from "zod";
 import { PlanCard } from "../plan/PlanCard";
-import { ToolFrame } from "./ToolFrame";
+import { ToolFrame, ToolOutput } from "./ToolFrame";
 
 const PLAN_MARKER = /\[plan:([0-9a-f]{32})\]/;
 
@@ -21,7 +21,7 @@ export function usePlanToolRenderers() {
           return (
             <ToolFrame label="Drafting a plan" detail={parameters?.title ?? ""}>
               {titles.length > 0 && (
-                <ol className="px-3 py-2 list-decimal pl-7 text-xs text-neutral-400 space-y-0.5">
+                <ol className="tool-list tool-list-steps">
                   {titles.map((t, i) => (
                     <li key={i}>{t}</li>
                   ))}
@@ -36,7 +36,7 @@ export function usePlanToolRenderers() {
           // The plan was not saved (for example a diagram with a syntax error the model was told to fix).
           return (
             <ToolFrame label="Plan not saved yet" detail={parameters?.title ?? ""}>
-              <div className="px-3 py-2 text-xs text-amber-400 whitespace-pre-wrap">{text}</div>
+              <ToolOutput text={text} tone="warn" />
             </ToolFrame>
           );
         }
@@ -52,9 +52,7 @@ export function usePlanToolRenderers() {
       parameters: z.object({ tool: z.string().optional() }),
       render: ({ parameters }) => (
         <ToolFrame label="Blocked while planning" detail={parameters?.tool ?? ""}>
-          <div className="px-3 py-1.5 text-xs text-amber-400">
-            Nothing was changed. Plan mode only allows reading until you approve a plan.
-          </div>
+          <ToolOutput tone="warn" text="Nothing was changed. Plan mode only allows reading until you approve a plan." />
         </ToolFrame>
       ),
     },
@@ -83,9 +81,7 @@ export function usePlanToolRenderers() {
         const ok = /verified and marked done|marked done/.test(text) && !text.startsWith("Error");
         return (
           <ToolFrame label={ok ? `Step ${step} done` : `Step ${step} not done`} detail={ok ? "verified" : "verification failed"}>
-            <div className={`px-3 py-1.5 text-xs whitespace-pre-wrap max-h-48 overflow-y-auto ${ok ? "text-emerald-400" : "text-red-400"}`}>
-              {text.replace(PLAN_MARKER, "").trim()}
-            </div>
+            <ToolOutput text={text.replace(PLAN_MARKER, "").trim()} tone={ok ? "ok" : "bad"} />
           </ToolFrame>
         );
       },
@@ -102,7 +98,7 @@ export function usePlanToolRenderers() {
           label={status === "complete" ? `Stopped at step ${parameters?.stepId ?? ""}` : "Stopping the plan"}
           detail="plan blocked"
         >
-          {parameters?.reason && <div className="px-3 py-1.5 text-xs text-red-400 whitespace-pre-wrap">{parameters.reason}</div>}
+          {parameters?.reason && <ToolOutput text={parameters.reason} tone="bad" />}
         </ToolFrame>
       ),
     },

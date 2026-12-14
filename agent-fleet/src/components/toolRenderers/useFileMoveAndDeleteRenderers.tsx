@@ -1,6 +1,6 @@
 import { useRenderTool } from "@copilotkit/react-core/v2";
 import { z } from "zod";
-import { ToolFrame } from "./ToolFrame";
+import { ToolFrame, ToolOutput } from "./ToolFrame";
 
 /** Registers the chat cards for move_file and delete_file. A failure shows the error text instead of the success label. */
 export function useFileMoveAndDeleteRenderers() {
@@ -15,7 +15,7 @@ export function useFileMoveAndDeleteRenderers() {
         const failed = text.startsWith("Error:");
         return (
           <ToolFrame label={failed ? "Could not move" : "Moved"} detail={detail}>
-            {failed && <div className="px-3 py-1.5 text-xs text-red-400">{text}</div>}
+            {failed && <ToolOutput text={text} tone="bad" />}
           </ToolFrame>
         );
       },
@@ -33,7 +33,7 @@ export function useFileMoveAndDeleteRenderers() {
         const failed = text.startsWith("Error:");
         return (
           <ToolFrame label={failed ? "Did not delete" : "Deleted"} detail={parameters?.path ?? ""}>
-            {failed && <div className="px-3 py-1.5 text-xs text-amber-300">{text}</div>}
+            {failed && <ToolOutput text={text} tone="warn" />}
           </ToolFrame>
         );
       },
