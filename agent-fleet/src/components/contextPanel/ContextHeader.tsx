@@ -1,3 +1,5 @@
+import { Button, ButtonLink } from "../ui/Button";
+
 /** The header of the Context panel: the chat or plan being viewed, a back link when viewing a plan, the JSON export when one is available, and a close button. */
 export function ContextHeader({
   viewing,
@@ -13,25 +15,25 @@ export function ContextHeader({
   onClose: () => void;
 }) {
   return (
-    <div className="flex items-center justify-between">
-      <div>
-        <h2 className="text-sm font-medium text-neutral-300">{viewing ? "Context of a plan" : "Context"}</h2>
-        <p className="text-[11px] font-mono text-neutral-600">{threadId}</p>
+    <div className="ctx-head">
+      <div className="min-w-0">
+        <h2 className="ctx-title">{viewing ? "Context of a plan" : "Context"}</h2>
+        <p className="ctx-id">{threadId}</p>
         {viewing && (
-          <button type="button" onClick={onBack} className="text-[11px] text-sky-400 hover:underline">
+          <button type="button" onClick={onBack} className="ui-link">
             Back to this chat
           </button>
         )}
       </div>
-      <div className="flex items-center gap-4">
+      <div className="ctx-actions">
         {exportable && (
-          <a href={`/api/contexts/${threadId}/export`} target="_blank" rel="noreferrer" className="text-xs text-sky-400 hover:underline">
+          <ButtonLink href={`/api/contexts/${threadId}/export`} target="_blank" rel="noreferrer" size="sm" variant="ghost">
             Export JSON
-          </a>
+          </ButtonLink>
         )}
-        <button type="button" onClick={onClose} className="text-neutral-400 hover:text-neutral-100">
+        <Button size="sm" variant="ghost" onClick={onClose}>
           Close
-        </button>
+        </Button>
       </div>
     </div>
   );

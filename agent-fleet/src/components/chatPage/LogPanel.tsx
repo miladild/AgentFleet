@@ -44,17 +44,15 @@ export function LogsSheet() {
       title="Backend log"
       headerExtra={tail?.file && <span className="truncate font-mono text-xs text-ui-muted">{tail.file}</span>}
     >
-      <SheetBody className="flex flex-col">
-        <pre
-          ref={preRef}
-          className="text-xs font-mono whitespace-pre-wrap overflow-y-auto flex-1 bg-ui-surface-2 rounded-lg p-3 border border-ui-line"
-        >
+      <SheetBody className="log-body">
+        <pre ref={preRef} className="log-tail">
           {tail === null
             ? "Loading..."
             : tail.lines.length === 0
               ? "No log entries yet."
               : tail.lines.join("\n")}
         </pre>
+        <p className="log-note">The last 150 lines, refreshed every 3 seconds while this is open.</p>
       </SheetBody>
     </Sheet>
   );

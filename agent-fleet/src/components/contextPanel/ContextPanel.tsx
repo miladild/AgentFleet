@@ -55,11 +55,11 @@ export function ContextSheet() {
 
   return (
     <Sheet open={open} onClose={close} zIndex={zIndex} label="Context of this chat">
-      <SheetBody className="space-y-5">
+      <SheetBody className="ctx-body-stack">
         <ContextHeader viewing={viewing !== null} threadId={threadId} exportable={data !== null} onBack={showChat} onClose={close} />
 
         {missing && (
-          <p className="text-sm text-neutral-500">
+          <p className="panel-empty">
             Nothing is recorded for this chat yet. Send a message, and everything that happens from then on (which machine
             answered, tool calls, decisions, plans) is kept here.
           </p>

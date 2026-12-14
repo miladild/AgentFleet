@@ -1,7 +1,9 @@
 import type { ContextEvent } from "@/wire/context";
 /** Collapses whitespace and cuts a value to a limit with an ellipsis, so one-line previews stay short. */
 export const short = (text: unknown, limit = 140) => {
-  const value = String(text ?? "").replace(/\s+/g, " ").trim();
+  // Objects (such as tool arguments) read as JSON rather than "[object Object]".
+  const raw = typeof text === "object" && text !== null ? JSON.stringify(text) : String(text ?? "");
+  const value = raw.replace(/\s+/g, " ").trim();
   return value.length > limit ? `${value.slice(0, limit)}...` : value;
 };
 
@@ -39,9 +41,8 @@ export function describe(e: ContextEvent): string {
 
 /** Text colour classes for the event kinds the timeline highlights; other kinds use the default colour. */
 export const KIND_STYLE: Record<string, string> = {
-  decision: "text-amber-300",
-  "artifact-diverged": "text-red-400",
-  error: "text-red-400",
-  verification: "text-emerald-300",
-  route: "text-sky-300",
+  decision: "text-ui-amber",
+  "artifact-diverged": "text-ui-red",
+  error: "text-ui-red",
+  verification: "text-ui-green",
 };

@@ -111,7 +111,7 @@ export function HelpSheet() {
 
   return (
     <Sheet open={open} onClose={close} zIndex={zIndex} width="640px" title="How to use Agent Fleet">
-      <SheetBody className="usage-guide">{guide === null ? <p>Loading...</p> : renderMarkdown(guide)}</SheetBody>
+      <SheetBody className="usage-guide help-guide">{guide === null ? <p>Loading...</p> : renderMarkdown(guide)}</SheetBody>
     </Sheet>
   );
 }
