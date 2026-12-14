@@ -52,3 +52,5 @@ agent-fleet/test-results/
 
 # ---- Benchmark results (written by bench\Invoke-Bench.ps1) ----
 bench/results/
+
+__pycache__/
