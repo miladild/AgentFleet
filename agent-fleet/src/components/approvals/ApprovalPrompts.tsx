@@ -8,14 +8,15 @@ import { ApprovalCard } from "./ApprovalCard";
 import { publishApprovals } from "./approvalStore";
 import { REQUEST_TIMEOUT_MS, useApprovalList, type Shown } from "./useApprovalList";
 import { sendJson } from "../shared/apiClient";
+import { useModalOpen } from "../ui/useLayer";
 
 /**
  * The chat tool calls that wait for the user's answer. It is mounted in every page, so a request that arrives while the
  * user is on the other page is still seen.
  *
  * A request for the open chat is shown at the end of its conversation, where the user is reading, while that end is on
- * screen. Every other request, and one for a chat whose end is scrolled away or hidden in a closed drawer, is shown in a
- * fixed box on top of the page. So a request is always on screen somewhere. The list is read every two seconds while the
+ * screen and no sheet, drawer or menu covers the chat. Every other request, and one for a chat whose end is scrolled
+ * away or covered, is shown in a fixed box on top of the page. So a request is always on screen and answerable. The list is read every two seconds while the
  * tab is visible.
  */
 export function ApprovalPrompts() {
@@ -24,6 +25,8 @@ export function ApprovalPrompts() {
   const activeChatId = useSessions().activeSessionId;
   const tail = useChatOutlet("thread-tail");
   const tailShown = useShownOnScreen(tail);
+  // A sheet or drawer lies over the chat behind a scrim: a card left at the chat's end could not be clicked.
+  const chatCovered = useModalOpen();
 
   useEffect(() => {
     publishApprovals(items);
@@ -53,7 +56,7 @@ export function ApprovalPrompts() {
     await load();
   }
 
-  const inChat = (item: Shown) => tailShown && activeChatId !== null && item.contextId === activeChatId;
+  const inChat = (item: Shown) => tailShown && !chatCovered && activeChatId !== null && item.contextId === activeChatId;
   const inline = items.filter(inChat);
   const floating = items.filter((item) => !inChat(item));
 

@@ -85,8 +85,14 @@ test("thumbs on an answer are sent to the chat's record", async ({ page }) => {
     });
   });
   await openLayout(page, "workbench");
-  await page.getByPlaceholder("Type a message...").fill("hello");
-  await page.keyboard.press("Enter");
+  const message = page.getByPlaceholder("Type a message...");
+  await message.fill("hello");
+  // Enter is pressed again until the chat has taken the message (the box empties): right after the page loads the
+  // chat may not be connected yet, and then the message stays in the box.
+  await expect(async () => {
+    await message.press("Enter");
+    await expect(message).toHaveValue("", { timeout: 1000 });
+  }).toPass();
   await expect(page.getByText("Done.")).toBeVisible();
 
   const sent = page.waitForRequest((request) => request.url().includes("/api/contexts/") && request.url().endsWith("/feedback"));

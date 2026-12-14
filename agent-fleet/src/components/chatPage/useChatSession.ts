@@ -15,6 +15,11 @@ export function useChatSession(agent: ChatAgent, isReady: boolean) {
   const [pendingIds, setPendingIds] = useState<string[]>([]);
   const pendingRef = useRef<Set<string>>(new Set());
   const skipNextAutosaveRef = useRef(false);
+  // The toast's Undo runs long after the render it was made in; it reads the chat as it is now from here.
+  const latestRef = useRef({ activeSessionId, openSession: (_id: string) => {} });
+  useEffect(() => {
+    latestRef.current = { activeSessionId, openSession };
+  });
 
   useEffect(() => {
     getResponse("/api/sessions")
@@ -79,19 +84,23 @@ export function useChatSession(agent: ChatAgent, isReady: boolean) {
     const title = sessions.find((s) => s.id === id)?.title ?? "Untitled";
     pendingRef.current.add(id);
     setPendingIds((ids) => [...ids, id]);
-    if (id === activeSessionId) startNewChat();
+    const wasOpen = id === activeSessionId;
+    if (wasOpen) startNewChat();
 
     showToast(deletedMessage(title), {
       duration: UNDO_WINDOW_MS,
-      action: { label: "Undo", run: () => undoDelete(id) },
+      action: { label: "Undo", run: () => undoDelete(id, wasOpen) },
       onExpire: () => sendDelete(id, title),
     });
   }
 
-  function undoDelete(id: string) {
+  /** Brings the session back, and opens it again if the delete closed it and nothing else was started since. */
+  function undoDelete(id: string, wasOpen: boolean) {
     if (!pendingRef.current.has(id)) return;
     pendingRef.current.delete(id);
     setPendingIds((ids) => ids.filter((x) => x !== id));
+    const latest = latestRef.current;
+    if (wasOpen && latest.activeSessionId === null && agent.messages.length === 0) latest.openSession(id);
   }
 
   function sendDelete(id: string, title: string) {

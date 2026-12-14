@@ -1,9 +1,20 @@
 "use client";
 
 import { useEffect, useRef, type RefObject } from "react";
+import { createStore, useStore } from "../shared/store";
 
 // The open overlays, newest last. Only the newest one answers Escape and holds Tab.
 const layers: symbol[] = [];
+// How many of them are modal (they hold Tab and lie over the page behind a scrim).
+const modalCount = createStore(0);
+
+/**
+ * Whether a modal sheet, drawer or menu is open. The page behind one is covered, so something that must stay
+ * answerable (an approval request) moves out from under it while this is true.
+ */
+export function useModalOpen(): boolean {
+  return useStore(modalCount) > 0;
+}
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
@@ -28,6 +39,7 @@ export function useLayer(boxRef: RefObject<HTMLElement | null>, { open, onClose,
     if (!open) return;
     const id = Symbol();
     layers.push(id);
+    if (trap) modalCount.set((count) => count + 1);
     const before = document.activeElement as HTMLElement | null;
     const box = boxRef.current;
     if (box && !box.contains(document.activeElement)) (box.querySelector<HTMLElement>("[data-autofocus]") ?? box).focus({ preventScroll: true });
@@ -60,6 +72,7 @@ export function useLayer(boxRef: RefObject<HTMLElement | null>, { open, onClose,
     return () => {
       document.removeEventListener("keydown", onKeyDown);
       layers.splice(layers.indexOf(id), 1);
+      if (trap) modalCount.set((count) => count - 1);
       // Return focus only if closing left it nowhere (or inside the box): a click elsewhere keeps its own focus.
       const active = document.activeElement;
       if (before?.isConnected && (!active || active === document.body || box?.contains(active))) before.focus({ preventScroll: true });

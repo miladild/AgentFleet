@@ -116,3 +116,31 @@ test("turning chat approvals on does not hide unsaved machine edits", async ({ p
 
   await expect(page.getByText("Unsaved changes: see the Machines or Run limits tab.")).toBeVisible();
 });
+
+test("a request for the open chat moves out from under a sheet, so it can still be answered", async ({ page }) => {
+  const now = new Date().toISOString();
+  await routeJson(page, "**/api/plans", []);
+  await routeJson(page, "**/api/contexts/*", {}, 404);
+  await routeJson(page, "**/api/approvals", [{ ...waitingApproval, contextId: "s-1" }]);
+  await routeJson(page, "**/api/sessions", [{ id: "s-1", title: "Run the tests", createdAtUtc: now, updatedAtUtc: now, messageCount: 2 }]);
+  await routeJson(page, "**/api/sessions/s-1", {
+    id: "s-1",
+    title: "Run the tests",
+    updatedAtUtc: now,
+    messages: [{ id: "m-1", role: "user", content: "run the tests" }, { id: "m-2", role: "assistant", content: "Running them now." }],
+  });
+  await page.addInitScript(() => localStorage.setItem("fleet-active-session", "s-1"));
+  await page.goto("/");
+  await expect(page.getByText("Running them now.")).toBeVisible();
+
+  // At the end of its conversation while nothing covers the chat.
+  await expect(page.getByRole("group", { name: "Waiting in this chat" }).getByRole("button", { name: "Approve", exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Config", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Fleet configuration" })).toBeVisible();
+  const prompts = page.getByRole("region", { name: "Approval requests" });
+  const approved = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith(`/api/approvals/${approvalId}/approve`));
+  // A real click: it fails if the scrim of the sheet lies over the button.
+  await prompts.getByRole("button", { name: "Approve", exact: true }).click();
+  await approved;
+});
