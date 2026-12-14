@@ -197,12 +197,20 @@ Each arm keeps the machines busy for about three hours. Run only one arm at a ti
 
 You should see: a summary of the run, and the throwaway backend stopped at the end.
 
+To run every step on the candidate alone, including a model on the hub's machine, add `-SingleNode`. The copy then keeps only that node, marked fallback, with the candidate model, so no step uses another model. `-SingleNode` implies `-AllowHub`, and the run is never limited to workers.
+
+```powershell
+.\scripts\Test-CandidateModel.ps1 -Node hub -Model llama3.2:3b -SingleNode -WhatIf
+```
+
+The live-plan check and the port checks still apply. Without `-SingleNode` the hub's machine is refused unless you pass `-AllowHub`.
+
 ### What the command does
 
 1. It copies your configuration to a temporary folder with that worker's model replaced.
 2. It starts a throwaway backend on port 8010 (`-Port` picks another) with that copy and an empty plans folder.
 3. It waits up to three minutes for `/health`.
-4. It runs the benchmark tasks with `-WorkerOnly`, with the hub's model kept out of the run, no second opinion (`-Review off`) and no automatic retries (`-AutoRetries 0`).
+4. It runs the benchmark tasks with `-WorkerOnly`, with the hub's model kept out of the run, no second opinion (`-Review off`) and no automatic retries (`-AutoRetries 0`). With `-SingleNode` it does not use `-WorkerOnly`, and the copy holds only the candidate's node.
 5. It stops the throwaway backend and deletes the temporary copy. It does this also when the run fails or is interrupted.
 
 Details:

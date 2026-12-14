@@ -99,7 +99,7 @@ try {
 
     # Script surface: parameters, mandatory inputs and defaults, and the bench parameters the candidate relies on.
     $wrapperParams = Get-ParameterNames $wrapperAst
-    $documented = 'Node', 'Model', 'Config', 'Tasks', 'Repeat', 'TimeoutMinutes', 'NoProgressMinutes', 'Port', 'OutDir', 'AllowHub', 'Force', 'WhatIf'
+    $documented = 'Node', 'Model', 'Config', 'Tasks', 'Repeat', 'TimeoutMinutes', 'NoProgressMinutes', 'Port', 'OutDir', 'AllowHub', 'SingleNode', 'Force', 'WhatIf'
     Assert-Check (@($documented | Where-Object { $wrapperParams -notcontains $_ }).Count -eq 0) 'the candidate script has every documented parameter'
     $mandatory = @($wrapperAst.ParamBlock.Parameters | Where-Object { $_.Attributes.Extent.Text -match 'Mandatory' } | ForEach-Object { $_.Name.VariablePath.UserPath })
     Assert-Check (($mandatory -join ',') -eq 'Node,Model') '-Node and -Model are mandatory'
@@ -331,7 +331,44 @@ try {
     $touchedTop.triageModel = 'other-triage:1b'
     Assert-Check (-not (Test-CandidateOnlyChangesModel $config $touchedTop 'worker1' 'worker-model-a:7b')) 'copy: a change to a top-level setting is caught'
 
-    # The candidate script itself, dry run and refusals only, as child processes.
+    # -SingleNode: the one-node copy holds only the target, marked fallback, with the candidate model. Other settings stay.
+    $single = New-SingleNodeConfig $config 'worker1' 'model-c:1b'
+    Assert-Check (@($single.nodes).Count -eq 1 -and $single.nodes[0].name -eq 'worker1') 'single: only the target node is kept'
+    Assert-Check ($single.nodes[0].model -eq 'model-c:1b' -and $single.nodes[0].fallback -eq $true) 'single: the kept node takes the model and the fallback mark'
+    Assert-Check (Test-SingleNodeCopy $config $single 'worker1' 'model-c:1b') 'single: the copy differs from the original only by the dropped nodes, the mark and the model'
+    Assert-Check (-not (Test-SingleNodeCopy $config $single 'worker1' 'other-model:1b')) 'single: a copy with another model is caught'
+    $singleHub = New-SingleNodeConfig $config 'hub' 'model-h:9b'
+    Assert-Check ($singleHub.nodes[0].name -eq 'hub' -and $singleHub.nodes[0].fallback -eq $true -and (Test-SingleNodeCopy $config $singleHub 'hub' 'model-h:9b')) 'single: the hub is kept as the only, fallback node'
+    $singleTop = New-SingleNodeConfig $config 'worker1' 'model-c:1b'
+    $singleTop.triageModel = 'other-triage:1b'
+    Assert-Check (-not (Test-SingleNodeCopy $config $singleTop 'worker1' 'model-c:1b')) 'single: a change to a top-level setting is caught'
+    $singleUrl = New-SingleNodeConfig $config 'worker1' 'model-c:1b'
+    $singleUrl.nodes[0].url = 'http://192.0.2.99:11434/v1'
+    Assert-Check (-not (Test-SingleNodeCopy $config $singleUrl 'worker1' 'model-c:1b')) 'single: a change to the kept node other than its model is caught'
+    $singleTwo = $single | ConvertTo-Json -Depth 12 | ConvertFrom-Json
+    $singleTwo.nodes = @($singleTwo.nodes[0], [pscustomobject]@{ name = 'worker2'; url = 'http://192.0.2.22:11434/v1'; model = 'worker-model-b:3b' })
+    Assert-Check (-not (Test-SingleNodeCopy $config $singleTwo 'worker1' 'model-c:1b')) 'single: a copy that still holds another node is caught'
+    $planConfig = ConvertFrom-Json -InputObject ($configText -replace '"tools"', '"plan": { "testWriterNode": "hub" }, "tools"')
+    $planSingle = New-SingleNodeConfig $planConfig 'worker1' 'model-c:1b'
+    Assert-Check ($planSingle.plan.testWriterNode -eq 'worker1') 'single: a plan writer that named another node is pointed at the kept node'
+    Assert-Check (Test-SingleNodeCopy $planConfig $planSingle 'worker1' 'model-c:1b') 'single: the pointed plan writer is the one accepted difference'
+    Assert-Check (-not (Test-SingleNodeCopy $planConfig $single 'worker1' 'model-c:1b')) 'single: a copy that keeps the old plan writer is caught'
+    $autoConfig = ConvertFrom-Json -InputObject ($configText -replace '"tools"', '"plan": { "testWriterNode": "auto" }, "tools"')
+    Assert-Check ((New-SingleNodeConfig $autoConfig 'worker1' 'model-c:1b').plan.testWriterNode -eq 'auto') 'single: the word auto as plan writer is kept'
+    Assert-Check (((Get-SingleNodeWriter 'step' 'worker1') -eq 'step') -and ((Get-SingleNodeWriter 'worker1' 'worker1') -eq 'worker1') -and ((Get-SingleNodeWriter 'hub' 'worker1') -eq 'worker1')) `
+        'single: the writer rule keeps auto, step and the kept node, and points any other node at the kept node'
+    # The refusals: -SingleNode accepts the hub and a configuration with no fallback mark; a live plan or a busy port still refuses.
+    Assert-Check ($null -eq (Get-CandidateRefusal -Nodes $noFallback.nodes -NodeName 'worker1' -Port 8010 -LivePorts $live -ReservedPorts $reserved -PortInUse $false -AllowHub $true -SingleNode $true)) `
+        'single: a configuration with no fallback mark is accepted'
+    Assert-Check ($null -ne (Get-CandidateRefusal -Nodes $noFallback.nodes -NodeName 'worker1' -Port 8010 -LivePorts $live -ReservedPorts $reserved -PortInUse $false -AllowHub $false -SingleNode $false)) `
+        'single: without -SingleNode a configuration with no fallback mark is still refused'
+    Assert-Check ($null -ne (Get-CandidateRefusal -Nodes $config.nodes -NodeName 'worker1' -Port 8010 -LivePorts $live -ReservedPorts $reserved -PortInUse $true -AllowHub $true -SingleNode $true)) `
+        'single: a port something already listens on is still refused'
+    Assert-Check ($null -ne (Get-LiveProblem 'http://localhost:8000' ([pscustomobject]@{ Answered = $true; Readable = $true; Active = 1; Detail = '' }))) `
+        'single: a running or approved plan on the live backend still counts as busy'
+    Assert-Check ($wrapperText -match '\$workerOnly = -not \$SingleNode' -and $wrapperText -match 'Get-LiveProblem \$url \$activity') `
+        'single: the run is never limited to workers, and the live plan check is still made'
+
     $outDir = Join-Path $scratch 'out-not-created'
     $freePort = Get-FreeTestPort
     $tempBefore = @(Get-ChildItem -LiteralPath ([IO.Path]::GetTempPath()) -Directory -Filter 'agent-fleet-candidate-*' -ErrorAction SilentlyContinue).Count
@@ -353,6 +390,30 @@ try {
     $hubDry = Invoke-CandidateScript @('-Node', 'hub', '-Model', 'candidate-model:2b', '-Config', $configPath, '-OutDir', $outDir, '-Port', "$freePort", '-WhatIf', '-AllowHub')
     Assert-Check ($hubDry.ExitCode -eq 0 -and $hubDry.Text -match "is the hub's machine \(-AllowHub\)") 'with -AllowHub the hub is accepted and the run is said to use it'
     Assert-Check ($hubDry.Text -notmatch 'WorkerOnly' -and $hubDry.Text -notmatch 'kept out') 'with -AllowHub the run is not limited to workers'
+
+    # -SingleNode dry runs: the hub and a configuration with no fallback mark are accepted, the run is not limited to workers.
+    $singleDry = Invoke-CandidateScript @('-Node', 'worker1', '-Model', 'candidate-model:2b', '-Config', $configPath, '-OutDir', $outDir, '-Port', "$freePort", '-SingleNode', '-WhatIf')
+    Assert-Check ($singleDry.ExitCode -eq 0 -and $singleDry.Text -match 'only worker1 stays in the copy' -and $singleDry.Text -match 'Dry run complete') `
+        'single dry run: exits 0 and says that only the one node stays in the copy'
+    Assert-Check ($singleDry.Text -notmatch 'WorkerOnly' -and $singleDry.Text -notmatch 'kept out' -and $singleDry.Text -notmatch 'NoHubModel') `
+        'single dry run: the run is not limited to workers and no hub model is kept out'
+    Assert-Check (-not (Test-Path -LiteralPath $outDir)) 'single dry run creates no output folder'
+    $singleHubDry = Invoke-CandidateScript @('-Node', 'hub', '-Model', 'candidate-model:2b', '-Config', $configPath, '-OutDir', $outDir, '-Port', "$freePort", '-SingleNode', '-WhatIf')
+    Assert-Check ($singleHubDry.ExitCode -eq 0 -and $singleHubDry.Text -match 'is the hub''s machine \(-SingleNode\)' -and $singleHubDry.Text -notmatch 'Refused') `
+        'single dry run: the hub is accepted without -AllowHub and is said to run on -SingleNode'
+    Assert-Check ($singleHubDry.Text -notmatch 'WorkerOnly' -and $singleHubDry.Text -notmatch 'kept out') 'single dry run on the hub: no worker-only limit is printed'
+    $singleNoFallback = Invoke-CandidateScript @('-Node', 'worker1', '-Model', 'candidate-model:2b', '-Config', $noFallbackPath, '-OutDir', $outDir, '-Port', "$freePort", '-SingleNode', '-WhatIf')
+    Assert-Check ($singleNoFallback.ExitCode -eq 0 -and $singleNoFallback.Text -notmatch 'marks no node as fallback') `
+        'single dry run: a configuration with no fallback mark is accepted'
+    $planPath = Join-Path $scratch 'plan-writer.config.json'
+    [IO.File]::WriteAllText($planPath, ($configText -replace '"tools"', '"plan": { "testWriterNode": "hub" }, "tools"'), $utf8)
+    $singlePlanDry = Invoke-CandidateScript @('-Node', 'worker1', '-Model', 'candidate-model:2b', '-Config', $planPath, '-OutDir', $outDir, '-Port', "$freePort", '-SingleNode', '-WhatIf')
+    Assert-Check ($singlePlanDry.ExitCode -eq 0 -and $singlePlanDry.Text -match 'plan\.testWriterNode is pointed at worker1') `
+        'single dry run: a plan writer that named another node is said to point at the kept node'
+    $singleBusy = Invoke-CandidateScript @('-Node', 'worker1', '-Model', 'candidate-model:2b', '-Config', $configPath, '-OutDir', $outDir, '-Port', '8000', '-SingleNode', '-WhatIf')
+    Assert-Check ($singleBusy.ExitCode -eq 2 -and $singleBusy.Text -match 'port of a live backend') 'single dry run: the live backend port is still refused'
+    $singleCopyHash = (Get-FileHash -LiteralPath $configPath -Algorithm SHA256).Hash
+    Assert-Check ($singleCopyHash -eq $configHashBefore) 'single dry runs leave the configuration byte-identical'
 
     $cases = @(
         @{ Name = 'an unknown node'; Arguments = @('-Node', 'nobody'); Expect = "There is no node named 'nobody'" },

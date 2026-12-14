@@ -48,6 +48,13 @@
     Allows the candidate on the hub's own machine. The run then uses the hub's model, which loads the hub's graphics
     memory, and the tasks are no longer limited to workers.
 
+.PARAMETER SingleNode
+    Runs every benchmark step on the candidate's machine alone. The temporary configuration then holds only that node,
+    marked fallback, with the candidate model, so no step can reach another model, the hub's included. The hub's machine
+    is allowed (this implies -AllowHub), and the run is never limited to workers, so -WorkerOnly and -NoHubModel are not
+    used. A plan writer (plan.testWriterNode) that named another node is pointed at this one. The plan-activity check
+    still applies.
+
 .PARAMETER Force
     Runs even while the live backend has a plan running or approved. The candidate then shares that machine with the plan.
 
@@ -56,6 +63,9 @@
 
 .EXAMPLE
     .\scripts\Test-CandidateModel.ps1 -Node worker1 -Model llama3.2:3b -WhatIf
+
+.EXAMPLE
+    .\scripts\Test-CandidateModel.ps1 -Node hub -Model llama3.2:3b -SingleNode -WhatIf
 #>
 [CmdletBinding()]
 param(
@@ -69,6 +79,7 @@ param(
     [ValidateRange(1, 65535)][int]$Port = 8010,
     [string]$OutDir,
     [switch]$AllowHub,
+    [switch]$SingleNode,
     [switch]$Force,
     [Alias('DryRun')][switch]$WhatIf
 )
@@ -197,7 +208,7 @@ function Test-PortListening([int]$Port) {
 
 # The reason this candidate must not run, or nothing. The checks come in the order a user can act on them.
 function Get-CandidateRefusal {
-    param($Nodes, [string]$NodeName, [int]$Port, [int[]]$LivePorts, [int[]]$ReservedPorts, [bool]$PortInUse, [bool]$AllowHub, [hashtable]$LocalMachine = @{})
+    param($Nodes, [string]$NodeName, [int]$Port, [int[]]$LivePorts, [int[]]$ReservedPorts, [bool]$PortInUse, [bool]$AllowHub, [bool]$SingleNode = $false, [hashtable]$LocalMachine = @{})
     $named = @($Nodes | Where-Object { $_.name -ceq $NodeName })
     if ($named.Count -eq 0) { return "There is no node named '$NodeName' in the configuration." }
     if ($named.Count -gt 1) { return "More than one node is named '$NodeName' in the configuration." }
@@ -207,7 +218,8 @@ function Get-CandidateRefusal {
     $isHub = Test-CandidateIsHub $Nodes $NodeName $LocalMachine
     if ($isHub -and -not $AllowHub) { return "'$NodeName' is the hub's machine. Pass -AllowHub to try a model there anyway; the hub's graphics memory is then loaded." }
     $markedFallback = @($Nodes | Where-Object { -not (Test-IsTrue $_.vision) -and (Test-IsTrue $_.fallback) })
-    if (-not $markedFallback.Count -and -not ($isHub -and $AllowHub)) {
+    # -SingleNode puts the candidate in the copy as the fallback, so the configuration's own mark does not matter.
+    if (-not $SingleNode -and -not $markedFallback.Count -and -not ($isHub -and $AllowHub)) {
         return 'The configuration marks no node as fallback, so the hub''s model cannot be kept out of the run. Mark the hub node with "fallback": true.'
     }
     if ($LivePorts -contains $Port) { return "Port $Port is the port of a live backend." }
@@ -228,6 +240,55 @@ function Test-CandidateOnlyChangesModel($Original, $Candidate, [string]$NodeName
     $restored = $Candidate | ConvertTo-Json -Depth 12 | ConvertFrom-Json
     foreach ($node in @($restored.nodes | Where-Object { $_.name -ceq $NodeName })) { $node.model = $OldModel }
     return (($Original | ConvertTo-Json -Depth 12) -ceq ($restored | ConvertTo-Json -Depth 12))
+}
+
+# The plan writer a one-node copy keeps: "auto" and "step" stay as they are, a node named as the writer stays as it is, and
+# any other node name is pointed at the one node the copy keeps (the backend refuses a writer it does not have).
+function Get-SingleNodeWriter($Writer, [string]$NodeName) {
+    $text = "$Writer".Trim()
+    if (-not $text -or $text -iin 'auto', 'step' -or $text -ceq $NodeName) { return $Writer }
+    return $NodeName
+}
+
+# The copy for -SingleNode: only the target node is kept, marked fallback, with the candidate model. The backend needs
+# exactly one fallback node and a plan writer it knows, so the copy is made to pass that validation.
+function New-SingleNodeConfig($Config, [string]$NodeName, [string]$Model) {
+    $copy = $Config | ConvertTo-Json -Depth 12 | ConvertFrom-Json
+    $target = @($copy.nodes | Where-Object { $_.name -ceq $NodeName })
+    if ($target.Count -ne 1) { throw "Expected exactly one node named '$NodeName'." }
+    $target[0].model = $Model
+    $target[0] | Add-Member -NotePropertyName fallback -NotePropertyValue $true -Force
+    $copy.nodes = @($target[0])
+    if ($copy.plan -and "$($copy.plan.testWriterNode)".Trim()) {
+        $copy.plan.testWriterNode = Get-SingleNodeWriter $copy.plan.testWriterNode $NodeName
+    }
+    return $copy
+}
+
+# The settings other than the named top-level sections, as text in their original order, so two configurations can be compared.
+function Get-OtherSettingsText($Value, [string[]]$Skip) {
+    return (@($Value.PSObject.Properties | Where-Object { $_.Name -cnotin $Skip } |
+        ForEach-Object { "$($_.Name)=" + (ConvertTo-Json -InputObject $_.Value -Depth 12 -Compress) }) -join "`n")
+}
+
+# The counterpart of Test-CandidateOnlyChangesModel for -SingleNode: true when the one-node copy differs from the original
+# only in the dropped nodes, the target's fallback mark and model, and a plan writer that named another node. Everything
+# else (other top-level settings, the target's other fields, the other plan settings) must match the original.
+function Test-SingleNodeCopy($Original, $Candidate, [string]$NodeName, [string]$Model) {
+    $originalNodes = @($Original.nodes | Where-Object { $_.name -ceq $NodeName })
+    $candidateNodes = @($Candidate.nodes)
+    if ($originalNodes.Count -ne 1 -or $candidateNodes.Count -ne 1) { return $false }
+    $expected = $originalNodes[0] | ConvertTo-Json -Depth 12 | ConvertFrom-Json
+    $expected.model = $Model
+    $expected | Add-Member -NotePropertyName fallback -NotePropertyValue $true -Force
+    if ((ConvertTo-Json -InputObject $candidateNodes[0] -Depth 12 -Compress) -cne (ConvertTo-Json -InputObject $expected -Depth 12 -Compress)) { return $false }
+    if ((Get-OtherSettingsText $Original @('nodes', 'plan')) -cne (Get-OtherSettingsText $Candidate @('nodes', 'plan'))) { return $false }
+    $originalPlan = $Original.plan
+    $candidatePlan = $Candidate.plan
+    if (-not $originalPlan) { return [bool](-not $candidatePlan) }
+    if (-not $candidatePlan) { return $false }
+    if ("$($candidatePlan.testWriterNode)" -cne "$(Get-SingleNodeWriter $originalPlan.testWriterNode $NodeName)") { return $false }
+    return ((Get-OtherSettingsText $originalPlan @('testWriterNode')) -ceq (Get-OtherSettingsText $candidatePlan @('testWriterNode')))
 }
 
 # Counts the plans that are running or approved in the text /api/plans answers with. Anything that is not a JSON list of
@@ -309,9 +370,11 @@ $OutDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPat
 
 $installRoot = Resolve-InstallRoot $null
 $liveUrls = Get-LiveBackendUrls $installRoot
+# -SingleNode implies -AllowHub: the only node may be the hub's machine.
+$allowHubHere = [bool]($AllowHub -or $SingleNode)
 $refusal = Get-CandidateRefusal -Nodes $original.nodes -NodeName $Node -Port $Port -LivePorts (Get-LivePorts $liveUrls) `
     -ReservedPorts (Get-CandidateReservedPorts $original.nodes (Get-RecordedWebUrl $installRoot) $reservedPorts) `
-    -PortInUse (Test-PortListening $Port) -AllowHub:$AllowHub
+    -PortInUse (Test-PortListening $Port) -AllowHub:$allowHubHere -SingleNode:$SingleNode
 if ($refusal) { Stop-Refused $refusal }
 if (Test-Path -LiteralPath (Join-Path $OutDir 'results.jsonl')) {
     Stop-Refused "$OutDir already holds results. Choose another -OutDir, so two candidates never share a results file."
@@ -320,26 +383,39 @@ if (Test-Path -LiteralPath (Join-Path $OutDir 'results.jsonl')) {
 $namedNode = @($original.nodes | Where-Object { $_.name -ceq $Node })[0]
 $oldModel = "$($namedNode.model)"
 $isHubRun = Test-CandidateIsHub $original.nodes $Node
-$workerOnly = -not ($AllowHub -and $isHubRun)
-$candidate = New-CandidateConfig $original $Node $Model
-if (-not (Test-CandidateOnlyChangesModel $original $candidate $Node $oldModel)) {
-    Stop-Refused 'The copy of the configuration would change more than the model. Nothing was started.'
+# -SingleNode never limits the run to workers: the only node is the one the run uses, so no hub model is kept out.
+$workerOnly = -not $SingleNode -and -not ($AllowHub -and $isHubRun)
+if ($SingleNode) {
+    $candidate = New-SingleNodeConfig $original $Node $Model
+    $copyIsOk = Test-SingleNodeCopy $original $candidate $Node $Model
+    $copyProblem = 'The one-node copy of the configuration would change more than the dropped nodes, the fallback mark and the model. Nothing was started.'
 }
+else {
+    $candidate = New-CandidateConfig $original $Node $Model
+    $copyIsOk = Test-CandidateOnlyChangesModel $original $candidate $Node $oldModel
+    $copyProblem = 'The copy of the configuration would change more than the model. Nothing was started.'
+}
+if (-not $copyIsOk) { Stop-Refused $copyProblem }
 
 $mode = if ($WhatIf) { 'dry run: nothing is started, contacted or written' } else { 'live run' }
 Write-Step "Candidate model on $Node ($mode)"
 Write-Ok "Configuration read from $source"
-if ($isHubRun) { Write-Warn "$Node is the hub's machine (-AllowHub): the run uses the hub's model and is not limited to workers." }
+if ($SingleNode -and $isHubRun) { Write-Warn "$Node is the hub's machine (-SingleNode): every step runs on this node's model, and the hub's model is not used." }
+elseif ($isHubRun) { Write-Warn "$Node is the hub's machine (-AllowHub): the run uses the hub's model and is not limited to workers." }
 else { Write-Ok "$Node is a text worker on the Ollama API, not the hub's machine." }
 $sharedNodes = @(Get-SharedOllamaNodes $original.nodes $Node)
 if ($sharedNodes.Count) { Write-Warn "$Node answers on the same Ollama address as $($sharedNodes -join ', '). Loading the candidate there can unload their model while the run goes on." }
 Write-Ok "Port $Port is free and is not a live backend's, the web UI's or Ollama's port."
-Write-Info ("Configuration change (node and model only): {0}: model '{1}' -> '{2}'" -f $Node, $oldModel, $Model)
+if ($SingleNode) {
+    Write-Info ("Configuration change (-SingleNode): only {0} stays in the copy, marked fallback, model '{1}' -> '{2}'; the other nodes are left out." -f $Node, $oldModel, $Model)
+    if ("$($candidate.plan.testWriterNode)" -cne "$($original.plan.testWriterNode)") { Write-Info "plan.testWriterNode is pointed at $Node in the copy, because it named another node." }
+}
+else { Write-Info ("Configuration change (node and model only): {0}: model '{1}' -> '{2}'" -f $Node, $oldModel, $Model) }
 Write-Info "The model must already be pulled on $Node. This command does not pull it."
 Write-Info "Results go to $OutDir"
 Write-Info ("Each task has a {0} min timeout; the no-progress stop is {1}." -f $TimeoutMinutes, $(if ($NoProgressMinutes -gt 0) { "$NoProgressMinutes min" } else { 'off' }))
 
-$hubNote = if ($workerOnly) { ', with the hub''s model kept out' } else { '' }
+$hubNote = if ($SingleNode) { ', with only this node in the configuration' } elseif ($workerOnly) { ', with the hub''s model kept out' } else { '' }
 $workerNote = if ($workerOnly) { ', WorkerOnly' } else { '' }
 $taskNote = if ($PSBoundParameters.ContainsKey('Tasks')) { "the tasks $($Tasks -join ', ')" } else { 'the default tasks' }
 if ($WhatIf) {

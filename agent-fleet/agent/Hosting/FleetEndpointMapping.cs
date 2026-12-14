@@ -31,6 +31,7 @@ internal static class FleetEndpointMapping
     public static void MapFleetLabAndSetupEndpoints(this WebApplication app, LabEndpointServices lab, SetupEndpointServices setup)
     {
         LabEndpoints.Map(app, lab.FitProbes, lab.WeeklyFitProbe, lab.PlanStore, lab.BenchResults);
+        ModelLabEndpoints.Map(app, lab.ModelLab);
         SetupEndpoints.Map(app, setup);
     }
 

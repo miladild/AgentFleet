@@ -27,6 +27,10 @@ internal static class FleetServiceRegistration
         ConfigEndpoints.AddModelListClient(builder.Services);
         builder.Services.AddHttpClient(WebTools.HttpClientName, client =>
             client.Timeout = TimeSpan.FromSeconds(20));
+        // The model lab calls the Ollama API of the configured machines; redirects are off so a request cannot move to another host.
+        builder.Services.AddHttpClient(ModelLabOllama.HttpClientName, client =>
+                client.Timeout = Timeout.InfiniteTimeSpan)
+            .ConfigurePrimaryHttpMessageHandler(() => MachineConnector.Shared.CreateHandler(allowAutoRedirect: false));
         // The diagram checker starts a Node process on first use, so allow it some time.
         builder.Services.AddHttpClient(FrontendDiagramValidator.HttpClientName, client =>
             client.Timeout = TimeSpan.FromSeconds(30));

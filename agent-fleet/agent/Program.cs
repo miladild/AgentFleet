@@ -252,9 +252,11 @@ var setupService = new FleetSetupService(fleetConfigStore,
 
 // Benchmark batches imported by hand (see BenchResults.cs). They sit in the same lab folder as the fit history.
 BenchResultStore benchResults = new(fitProbeService.LabDirectory);
+// The model lab's settings variants: their records sit in the same lab folder.
+ModelLabService modelLab = new(fleetOptions, new ModelLabStore(Path.Combine(fitProbeService.LabDirectory, "model-lab-variants.json")), httpClientFactory);
 
 app.MapFleetLabAndSetupEndpoints(
-    new LabEndpointServices(fitProbeService, weeklyFitProbe, planStore, benchResults),
+    new LabEndpointServices(fitProbeService, weeklyFitProbe, planStore, benchResults, modelLab),
     new SetupEndpointServices(setupService, modelPulls, toolRegistry, healthMonitor, fleetOptions));
 app.MapFleetOllamaAndSandboxEndpoints(ollamaUpdates,
     new SandboxEndpointServices(fleetConfigStore, sandbox, sandboxLogger, builder.Configuration));

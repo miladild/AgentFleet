@@ -1,8 +1,9 @@
 namespace AgentFleet;
 
-/// <summary>What the lab endpoints read: the fit probes, the weekly fit measurement, the plans and the imported benchmark batches.</summary>
+/// <summary>What the lab endpoints read: the fit probes, the weekly fit measurement, the plans, the imported benchmark batches and the model lab.</summary>
 internal sealed record LabEndpointServices(
     FitProbeService FitProbes,
     WeeklyFitProbeService WeeklyFitProbe,
     FleetPlanStore PlanStore,
-    BenchResultStore BenchResults);
+    BenchResultStore BenchResults,
+    ModelLabService ModelLab);
