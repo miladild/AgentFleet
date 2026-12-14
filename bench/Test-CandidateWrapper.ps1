@@ -345,6 +345,20 @@ try {
     Assert-Check (-not (Test-SingleNodeCopy $config $single 'worker1' 'other-model:1b')) 'single: a copy with another model is caught'
     $singleHub = New-SingleNodeConfig $config 'hub' 'model-h:9b'
     Assert-Check ($singleHub.nodes[0].name -eq 'hub' -and $singleHub.nodes[0].fallback -eq $true -and (Test-SingleNodeCopy $config $singleHub 'hub' 'model-h:9b')) 'single: the hub is kept as the only, fallback node'
+    $withSpaces = $config | ConvertTo-Json -Depth 12 | ConvertFrom-Json
+    foreach ($item in @($withSpaces.nodes | Where-Object { $_.name -ne 'hub' })) {
+        $item | Add-Member -NotePropertyName workspace -NotePropertyValue ([pscustomobject]@{ host = "$($item.name).example.test" }) -Force
+    }
+    $borrowed = New-SingleNodeConfig $withSpaces 'hub' 'model-h:9b'
+    Assert-Check (@($borrowed.nodes).Count -eq 2 -and $borrowed.nodes[0].name -eq 'hub' -and [bool]$borrowed.nodes[1].workspace) `
+        'single: the hub borrows one other node for its workspace'
+    Assert-Check (@($borrowed.nodes | Where-Object { $_.model -cne 'model-h:9b' -or $_.url -cne $borrowed.nodes[0].url }).Count -eq 0) `
+        'single: the borrowed node can reach only the candidate model on the target'
+    Assert-Check ($borrowed.nodes[1].fallback -eq $false -and (Test-SingleNodeCopy $withSpaces $borrowed 'hub' 'model-h:9b')) 'single: the borrowed node is not the fallback'
+    $otherModel = $borrowed | ConvertTo-Json -Depth 12 | ConvertFrom-Json
+    $otherModel.nodes[1].model = 'other-model:1b'
+    Assert-Check (-not (Test-SingleNodeCopy $withSpaces $otherModel 'hub' 'model-h:9b')) 'single: a borrowed node with another model is caught'
+    Assert-Check (@((New-SingleNodeConfig $withSpaces 'worker1' 'model-c:1b').nodes).Count -eq 1) 'single: a worker with its own workspace borrows none'
     $singleTop = New-SingleNodeConfig $config 'worker1' 'model-c:1b'
     $singleTop.triageModel = 'other-triage:1b'
     Assert-Check (-not (Test-SingleNodeCopy $config $singleTop 'worker1' 'model-c:1b')) 'single: a change to a top-level setting is caught'

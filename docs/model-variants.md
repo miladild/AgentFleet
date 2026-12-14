@@ -65,7 +65,7 @@ A comparison runs the candidate script and the benchmark tasks from a Fleet sour
 
 1. Choose the machine. Choose the baseline (the original model) and the candidate (the variant, or another model). Both must already be installed on that machine. The lab does not download them. Each step runs in the sandbox your configuration names, so when that is Docker on this PC, Docker must be running, or the runs end as blocked.
 2. Choose the tasks and the number of runs for each task. The page marks one run as weak evidence and suggests three.
-3. Start. The baseline runs first, then the candidate. Each runs on that machine alone, using the script's `-SingleNode` mode. Every step uses that model, so no other model answers part of the run, including on the hub's machine.
+3. Start. The baseline runs first, then the candidate. Each runs on that model alone, using the script's `-SingleNode` mode. Every step uses that model, so no other model answers part of the run, including on the hub's machine. Files and checks run in a worker workspace: the machine's own, or, when it has none (the hub never has one), another worker's. At least one worker needs a workspace.
 4. Read the table. For each task it shows, for both sides: whether the hidden tests passed, the plan status, attempts, minutes and the failure class. Totals are at the foot. Hidden tests are tests the models never see.
 
 Rules:

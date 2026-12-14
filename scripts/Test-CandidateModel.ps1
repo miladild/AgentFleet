@@ -58,8 +58,10 @@
     memory, and the tasks are no longer limited to workers.
 
 .PARAMETER SingleNode
-    Runs every benchmark step on the candidate's machine alone. The temporary configuration then holds only that node,
-    marked fallback, with the candidate model, so no step can reach another model, the hub's included. The hub's machine
+    Runs every benchmark step on the candidate's model alone. The temporary configuration holds that node, marked
+    fallback, with the candidate model. A node with no worker workspace of its own (the hub never has one) needs another
+    node's workspace for files and checks: one is kept, with its model settings and address replaced by the candidate's,
+    so no step can reach another model, the hub's included. The hub's machine
     is allowed (this implies -AllowHub), and the run is never limited to workers, so -WorkerOnly and -NoHubModel are not
     used. A plan writer (plan.testWriterNode) that named another node is pointed at this one. The plan-activity check
     still applies.
@@ -277,15 +279,44 @@ function Get-SingleNodeWriter($Writer, [string]$NodeName) {
     return $NodeName
 }
 
-# The copy for -SingleNode: only the target node is kept, marked fallback, with the candidate model. The backend needs
-# exactly one fallback node and a plan writer it knows, so the copy is made to pass that validation.
+# The node whose worker workspace a -SingleNode run borrows for files and checks, or nothing when the target has its own
+# or none exists. The hub never has a workspace, so without one a step on the hub's machine could not run at all.
+function Get-WorkspaceLender($Nodes, [string]$NodeName) {
+    $target = @($Nodes | Where-Object { $_.name -ceq $NodeName })[0]
+    if ($target.workspace -and $NodeName -ine 'hub') { return $null }
+    foreach ($tier in 'standard', 'heavy', 'light') {
+        $found = @($Nodes | Where-Object {
+                $own = "$($_.tier)".Trim(); if (-not $own) { $own = 'standard' }
+                $_.name -cne $NodeName -and $_.name -ine 'hub' -and -not (Test-IsTrue $_.vision) -and $_.workspace -and $own -ieq $tier })
+        if ($found.Count) { return $found[0] }
+    }
+    return $null
+}
+
+# The nodes of the -SingleNode copy: the target with the candidate model, marked fallback, and, when it needs one, a second
+# entry that carries another node's name, tier and workspace but the target's address and model settings.
+function Get-SingleNodeList($Nodes, [string]$NodeName, [string]$Model) {
+    $found = @($Nodes | Where-Object { $_.name -ceq $NodeName })
+    if ($found.Count -ne 1) { throw "Expected exactly one node named '$NodeName'." }
+    $target = $found[0] | ConvertTo-Json -Depth 12 | ConvertFrom-Json
+    $target.model = $Model
+    $target | Add-Member -NotePropertyName fallback -NotePropertyValue $true -Force
+    $lender = Get-WorkspaceLender $Nodes $NodeName
+    if (-not $lender) { return @($target) }
+    $checks = $target | ConvertTo-Json -Depth 12 | ConvertFrom-Json
+    $checks.name = $lender.name
+    $checks | Add-Member -NotePropertyName tier -NotePropertyValue $lender.tier -Force
+    $checks | Add-Member -NotePropertyName workspace -NotePropertyValue $lender.workspace -Force
+    $checks.fallback = $false
+    $checks.PSObject.Properties.Remove('ollamaUpdate')
+    return @($target, $checks)
+}
+
+# The copy for -SingleNode (see Get-SingleNodeList). The backend needs exactly one fallback node and a plan writer it
+# knows, so the copy is made to pass that validation.
 function New-SingleNodeConfig($Config, [string]$NodeName, [string]$Model) {
     $copy = $Config | ConvertTo-Json -Depth 12 | ConvertFrom-Json
-    $target = @($copy.nodes | Where-Object { $_.name -ceq $NodeName })
-    if ($target.Count -ne 1) { throw "Expected exactly one node named '$NodeName'." }
-    $target[0].model = $Model
-    $target[0] | Add-Member -NotePropertyName fallback -NotePropertyValue $true -Force
-    $copy.nodes = @($target[0])
+    $copy.nodes = @(Get-SingleNodeList $Config.nodes $NodeName $Model)
     if ($copy.plan -and "$($copy.plan.testWriterNode)".Trim()) {
         $copy.plan.testWriterNode = Get-SingleNodeWriter $copy.plan.testWriterNode $NodeName
     }
@@ -302,13 +333,13 @@ function Get-OtherSettingsText($Value, [string[]]$Skip) {
 # only in the dropped nodes, the target's fallback mark and model, and a plan writer that named another node. Everything
 # else (other top-level settings, the target's other fields, the other plan settings) must match the original.
 function Test-SingleNodeCopy($Original, $Candidate, [string]$NodeName, [string]$Model) {
-    $originalNodes = @($Original.nodes | Where-Object { $_.name -ceq $NodeName })
+    if (@($Original.nodes | Where-Object { $_.name -ceq $NodeName }).Count -ne 1) { return $false }
+    $expected = @(Get-SingleNodeList $Original.nodes $NodeName $Model)
     $candidateNodes = @($Candidate.nodes)
-    if ($originalNodes.Count -ne 1 -or $candidateNodes.Count -ne 1) { return $false }
-    $expected = $originalNodes[0] | ConvertTo-Json -Depth 12 | ConvertFrom-Json
-    $expected.model = $Model
-    $expected | Add-Member -NotePropertyName fallback -NotePropertyValue $true -Force
-    if ((ConvertTo-Json -InputObject $candidateNodes[0] -Depth 12 -Compress) -cne (ConvertTo-Json -InputObject $expected -Depth 12 -Compress)) { return $false }
+    if ($candidateNodes.Count -ne $expected.Count) { return $false }
+    for ($i = 0; $i -lt $expected.Count; $i++) {
+        if ((ConvertTo-Json -InputObject $candidateNodes[$i] -Depth 12 -Compress) -cne (ConvertTo-Json -InputObject $expected[$i] -Depth 12 -Compress)) { return $false }
+    }
     if ((Get-OtherSettingsText $Original @('nodes', 'plan')) -cne (Get-OtherSettingsText $Candidate @('nodes', 'plan'))) { return $false }
     $originalPlan = $Original.plan
     $candidatePlan = $Candidate.plan
@@ -436,7 +467,13 @@ $sharedNodes = @(Get-SharedOllamaNodes $original.nodes $Node)
 if ($sharedNodes.Count) { Write-Warn "$Node answers on the same Ollama address as $($sharedNodes -join ', '). Loading the candidate there can unload their model while the run goes on." }
 Write-Ok "Port $Port is free and is not a live backend's, the web UI's or Ollama's port."
 if ($SingleNode) {
-    Write-Info ("Configuration change (-SingleNode): only {0} stays in the copy, marked fallback, model '{1}' -> '{2}'; the other nodes are left out." -f $Node, $oldModel, $Model)
+    Write-Info ("Configuration change (-SingleNode): only {0} stays in the copy, marked fallback, model '{1}' -> '{2}'; the other nodes' models are left out." -f $Node, $oldModel, $Model)
+    $lender = Get-WorkspaceLender $original.nodes $Node
+    if ($lender) { Write-Info "Files and checks run in the workspace of $($lender.name); its entry in the copy uses the candidate model at $Node's address." }
+    elseif ($isHubRun) {
+        $noWorkspace = 'No node has a worker workspace, so a step would have nowhere to run its checks. Set up a workspace on a worker first.'
+        if ($WhatIf) { Write-Warn $noWorkspace } else { Stop-Refused $noWorkspace }
+    }
     if ("$($candidate.plan.testWriterNode)" -cne "$($original.plan.testWriterNode)") { Write-Info "plan.testWriterNode is pointed at $Node in the copy, because it named another node." }
 }
 else { Write-Info ("Configuration change (node and model only): {0}: model '{1}' -> '{2}'" -f $Node, $oldModel, $Model) }

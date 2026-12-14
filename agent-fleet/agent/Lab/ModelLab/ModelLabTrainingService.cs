@@ -342,7 +342,7 @@ internal sealed partial class ModelLabTrainingService
     {
         try
         {
-            string path = ModelLabTrainingPaths.Join(runDir, "runner.pid");
+            string path = ModelLabTrainingPaths.Join(runDir, PidFile);
             return _files.FileExists(distro, path) ? ParsePid(_files.ReadAllText(distro, path)) : null;
         }
         catch (IOException)
