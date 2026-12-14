@@ -1,7 +1,7 @@
 # Model lab: change a model and compare it
 
 > **At a glance**
-> - **What this page is for:** change an installed model's settings, compare the changed model with the original on the same benchmark tasks, and (being built) fine-tune a small model on this PC.
+> - **What this page is for:** change an installed model's settings, compare the changed model with the original on the same benchmark tasks, and fine-tune a small model on this PC.
 > - **Who needs it:** anyone who wants to test a model change before a machine uses it.
 > - **Time:** a variant takes a minute to make. One comparison takes about 20 to 60 minutes per model.
 > - **You need first:** a machine that runs Ollama with the model installed, and no plan running. For fine-tuning, also WSL with Ubuntu and an NVIDIA GPU, see [Fine-tuning](#fine-tuning).
@@ -12,13 +12,12 @@ Open the model lab from the Fleet web page. Its address ends in `/model-lab`. Fo
 
 1. **Variants.** Make a new Ollama model from an installed one, with different settings. The new name starts with `lab-`.
 2. **Compare.** Run the original and the variant on the same benchmark tasks, on the same machine, and read the results side by side.
-3. **Fine-tune (being built).** Train a small adapter on a small open-weight model with your own chat examples, and load the result into Ollama.
+3. **Datasets.** Collect chat examples to train on.
+4. **Training.** Train a small adapter on a small open-weight model with your own chat examples, and load the result into Ollama.
 
 Nothing here changes your fleet configuration. A machine never switches to a variant on its own. Using a variant in a plan is your decision.
 
 Terms such as machine, plan and step are in the [glossary](glossary.md). A **variant** is a model with changed settings. **Ollama** is the program that runs models on each machine.
-
-**Status:** the Variants and Compare sections are in the page. Datasets and training are being built: the page does not save datasets or start training yet. The sections below describe what is in place and what is being built.
 
 ## Variants
 
@@ -60,7 +59,7 @@ Rules:
 
 ### Set the source folder
 
-A comparison runs the candidate script and the benchmark tasks from a Fleet source checkout. This is the folder that holds `scripts/Test-CandidateModel.ps1` and `bench/tasks`. Set it once on the Compare section. The page checks that the folder holds the script, and checks it again on each start.
+A comparison runs the candidate script and the benchmark tasks from a Fleet source checkout. This is the folder that holds `scripts/Test-CandidateModel.ps1` and `bench/tasks`. Set it once on the Compare section. The folder must be a full path on a drive of this computer: network shares, mapped drives and relative paths are refused. The page checks that the folder holds the script, and checks it again on each start.
 
 ### Run a comparison
 
@@ -72,8 +71,8 @@ A comparison runs the candidate script and the benchmark tasks from a Fleet sour
 Rules:
 
 - One lab job runs at a time. A second start is refused until the first ends.
-- A comparison is refused while a plan is running or approved. The page says so.
-- Stop ends only the process the comparison started.
+- A comparison is refused while a plan is running or approved. The page says so. A plan that starts during a comparison ends the comparison.
+- Stop ends only the processes the comparison started, including its temporary benchmark backend on port 8010.
 - If the backend restarts during a comparison, the comparison shows as interrupted, not as running.
 - Finished sides are also imported into the benchmark results on the Models tab of **Config**.
 
@@ -83,34 +82,47 @@ One run of one task is weak evidence. A model can pass or fail a task by chance,
 
 The comparison reports counts. It does not rank models, and it says nothing about tasks you did not run.
 
-## Datasets (being built)
-
-The page does not save datasets yet. The format and rules below are the ones the page is being built to enforce.
+## Datasets
 
 - A dataset is a JSONL file: one example per line, in the form `{"messages":[{"role":"system|user|assistant|tool","content":"..."}]}`. Each example needs at least one user turn and one assistant turn.
 - Examples come from a file you upload (up to 20 MB) or from saved chats you pick. Nothing from a chat is used unless you pick that chat.
 - You preview every example, remove any you do not want, and save the dataset under a name.
-- A line that looks like a key, a token or a private key is flagged and left out by default.
+- A line that looks like a key, a token or a private key is flagged and left out by default. The check can miss things, so read the preview.
 - The page warns when a dataset has fewer than 50 examples.
-- Plan records keep no prompts or replies. "From runs" therefore means the saved chats that the plans ran in.
+- Plan records keep no prompts or replies. To train on plan work, pick the saved chats that the plans ran in.
 
 ## Fine-tuning
 
-The page is being built to do the following. The training controls are not on the page yet.
+Training adds a small set of weights (a LoRA adapter) to a small open-weight model, merges them, exports a GGUF file (the format Ollama loads) and adds the result to this PC's Ollama. It starts from the Hugging Face weights, because a model inside Ollama cannot be fine-tuned.
 
-- Train a LoRA adapter (a small set of added weights) on a small base model, merge it, export a GGUF file (the format Ollama loads), and register the result as a variant.
-- Compare a trained variant with the same base model exported the same way with no training. That is the fair baseline, not the original download.
-- Training starts from the Hugging Face weights, because a model inside Ollama cannot be fine-tuned.
-- Training needs the whole graphics card. The lab will unload this PC's Ollama models before a run, refuse to start while a plan runs, and allow one lab job at a time, with a stop.
+### Set it up once
+
+Run the setup script below, and set the source folder on the Compare section. The Training section says what is missing when the computer is not ready.
+
+### Start a job
+
+1. Open the Training section. Choose a base model and a saved dataset, and type a name.
+2. Leave the untrained baseline on. It exports the base model the same way, so you have a fair model to compare against.
+3. Optional: change the epochs, the maximum steps, the learning rate or the longest example in tokens.
+4. Start. The page shows the stage, the step and the loss. You can stop the job.
+
+You should see `lab-<name>`, and `lab-<name>-base` for the baseline, in Ollama. A finished job offers to open the Compare section with both picked.
+
+Rules:
+
+- Only one lab job runs at a time, and none while a plan is running or approved.
+- A job is refused when the drive that holds WSL, or the lab folder's drive, has less than 20 GB free.
+- Training needs the whole graphics card, so models that this PC's Ollama has loaded are unloaded first.
+- Deleting a job removes the models it made and its files.
 - With 16 GB of graphics memory, training is limited to about 9B-parameter models with 4-bit LoRA. The larger models that plans use get settings variants only.
-- Exported models often lose tool calling, and plan runs need it. The lab takes the chat template from a matching stock Ollama model, and refuses to compare a variant that does not report tool support.
+- Exported models can lose tool calling, which plan runs need. The lab takes the chat template from a matching stock Ollama model, and shows whether Ollama reports tool support. A model without it cannot be compared.
 - Not included: full fine-tuning, reinforcement learning, and vision or audio models.
 
-Already in the code: the contract for putting an exported GGUF file into Ollama as a lab variant (`IModelLabRegistrar`). The training job that calls it is being built.
+The WSL distribution and the Ollama address are settings: see `FLEET_MODELLAB_WSL_DISTRO` and `FLEET_MODELLAB_OLLAMA` in [environment variables](environment-variables.md).
 
-### What exists now: setup script and runner
+### The setup script
 
-The setup script and the training runner are in `scripts/model-lab/`. You can run them by hand now. The training controls on the page come later.
+The setup script and the training runner are in `scripts/model-lab/`.
 
 **Requirements**
 

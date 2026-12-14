@@ -225,7 +225,7 @@ function Get-MedianMinutesPerRound([object[]]$Results) {
 }
 
 function Invoke-Run([string]$Id, [int]$Number) {
-    $task = Get-Content -LiteralPath (Join-Path $tasksRoot "$Id\task.json") -Raw | ConvertFrom-Json
+    $task = Get-Content -LiteralPath (Join-Path $tasksRoot "$Id\task.json") -Raw -Encoding UTF8 | ConvertFrom-Json
     $project = Join-Path $scratchRoot "$Id-$Number\project"
     New-Item -ItemType Directory -Path $project -Force | Out-Null
     Copy-Item (Join-Path $tasksRoot "$Id\project\*") $project -Recurse -Force
@@ -252,7 +252,7 @@ function Invoke-Run([string]$Id, [int]$Number) {
             $steps = @($task.steps | ForEach-Object { $copy = $_ | ConvertTo-Json -Depth 6 | ConvertFrom-Json; $copy.tier = $Tier; $copy })
         }
         $body = @{ title = "bench $Id #$Number"; goal = $task.goal; workingDirectory = $project; steps = $steps; source = 'bench' } | ConvertTo-Json -Depth 8
-        $created = Invoke-RestMethod -Uri "$BaseUrl/api/plans" -Method Post -ContentType 'application/json' -Body $body -TimeoutSec 30
+        $created = Invoke-RestMethod -Uri "$BaseUrl/api/plans" -Method Post -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($body)) -TimeoutSec 30
         $result.planId = $created.id
         $approval = @{ review = $Review }
         if ($WorkerOnly) { $approval.recoveryScope = 'worker-only' }

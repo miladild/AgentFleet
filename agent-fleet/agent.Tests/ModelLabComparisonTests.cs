@@ -209,6 +209,21 @@ public sealed class ModelLabComparisonTests : IDisposable
     }
 
     [Fact]
+    public async Task A_lab_model_without_tool_support_is_not_compared()
+    {
+        new ModelLabStore(Path.Combine(_labDir, "variants.json")).Add(new ModelLabVariant(
+            "1", "lab-tuned", Alpha, Baseline, "trained", [], null, DateTimeOffset.UtcNow, ToolsSupported: false));
+        Rig rig = Build(new FakeLabLauncher());
+
+        ModelLabException refused = await Assert.ThrowsAsync<ModelLabException>(
+            () => rig.Service.StartAsync(Request(candidate: "lab-tuned:latest"), CancellationToken.None));
+
+        Assert.Equal(ModelLabFailure.Invalid, refused.Failure);
+        Assert.Contains("tool support", refused.Message, StringComparison.Ordinal);
+        Assert.Empty(rig.Launcher.Started);
+    }
+
+    [Fact]
     public async Task A_missing_source_folder_is_refused_with_what_to_set()
     {
         Rig rig = Build(new FakeLabLauncher(), saveSource: false);

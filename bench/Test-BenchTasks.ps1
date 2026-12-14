@@ -55,7 +55,7 @@ function Get-TestFirstProblems([string]$Id, $Task, [string]$Dir) {
     $baseId = $Id.Substring(0, $Id.Length - 3)
     $baseDir = Join-Path $tasksRoot $baseId
     $base = $null
-    try { $base = Get-Content -LiteralPath (Join-Path $baseDir 'task.json') -Raw | ConvertFrom-Json } catch { }
+    try { $base = Get-Content -LiteralPath (Join-Path $baseDir 'task.json') -Raw -Encoding UTF8 | ConvertFrom-Json } catch { }
     if (-not $base) { return @("there is no base task '$baseId' to copy") }
     foreach ($folder in 'project', 'hidden', 'solution') {
         $mine = Get-TreeDigest (Join-Path $Dir $folder)
@@ -126,7 +126,7 @@ try {
         $dir = Join-Path $tasksRoot $id
         $problems = @()
         $task = $null
-        try { $task = Get-Content -LiteralPath (Join-Path $dir 'task.json') -Raw | ConvertFrom-Json } catch { $problems += "task.json does not parse: $($_.Exception.Message)" }
+        try { $task = Get-Content -LiteralPath (Join-Path $dir 'task.json') -Raw -Encoding UTF8 | ConvertFrom-Json } catch { $problems += "task.json does not parse: $($_.Exception.Message)" }
         if ($task) {
             if ($task.id -ne $id) { $problems += "task.json id '$($task.id)' is not the folder name" }
             if (-not $task.goal) { $problems += 'no goal' }
@@ -163,7 +163,7 @@ try {
             if ($BaseUrl -and $task) {
                 $body = @{ title = "check $id"; goal = $task.goal; workingDirectory = $a; steps = $task.steps; dryRun = $true } | ConvertTo-Json -Depth 8
                 try {
-                    $answer = Invoke-RestMethod -Uri "$BaseUrl/api/plans" -Method Post -ContentType 'application/json' -Body $body
+                    $answer = Invoke-RestMethod -Uri "$BaseUrl/api/plans" -Method Post -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($body))
                     foreach ($p in @($answer.problems)) { if ($p) { $problems += "the fleet would refuse the plan: $p" } }
                 }
                 catch { $problems += "the fleet refused the plan: $($_.ErrorDetails.Message)" }

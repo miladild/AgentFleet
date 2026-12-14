@@ -153,6 +153,15 @@ internal sealed partial class ModelLabComparisonService
 
         // A backend a restart left behind must be stopped before its port is used again.
         await Recovery.WaitAsync(ct);
+
+        // A plan run needs tool calls, so a lab model that reports none would only measure that it cannot use them.
+        ModelLabVariant? untooled = _lab.Variants().FirstOrDefault(variant =>
+            !variant.ToolsSupported && variant.Node == node && (Untagged(baseline) == variant.Name || Untagged(candidate) == variant.Name));
+        if (untooled is not null)
+        {
+            throw new ModelLabException(ModelLabFailure.Invalid, $"{untooled.Name} does not report tool support, which plan runs need. It cannot be compared.");
+        }
+
         LabJobLease lease = _gate.TryAcquire(JobKind)
             ?? throw new ModelLabException(ModelLabFailure.Conflict, "Another model lab job is running. Wait for it to finish or stop it.");
         try
@@ -408,6 +417,8 @@ internal sealed partial class ModelLabComparisonService
         using var body = new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(envelope));
         return await _bench.ImportAsync(body, DateTimeOffset.UtcNow, ct);
     }
+
+    private static string Untagged(string model) => model.EndsWith(":latest", StringComparison.Ordinal) ? model[..^":latest".Length] : model;
 
     /// <summary>
     /// The start info for one side: the shell, the script and its arguments as a list. Nothing is joined into a command string.
