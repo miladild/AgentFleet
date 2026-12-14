@@ -40,7 +40,10 @@ $ErrorActionPreference = 'Stop'
 $tasksRoot = Join-Path $PSScriptRoot 'tasks'
 if (-not $OutDir) { $OutDir = Join-Path $PSScriptRoot ('results\' + (Get-Date -Format 'yyyyMMdd-HHmmss')) }
 New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
-$scratchRoot = Join-Path ([IO.Path]::GetTempPath()) ('agent-fleet-bench-runs\' + (Split-Path $OutDir -Leaf))
+# A folder of its own for every batch: two batches whose output folders share a name must not work in the same project,
+# or a model would start from the files another run left behind.
+$scratchName = (Split-Path $OutDir -Leaf) + '-' + [Guid]::NewGuid().ToString('N').Substring(0, 8)
+$scratchRoot = Join-Path ([IO.Path]::GetTempPath()) ('agent-fleet-bench-runs\' + $scratchName)
 
 function Get-TaskIds {
     $all = Get-ChildItem -LiteralPath $tasksRoot -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'task.json') } | ForEach-Object Name
@@ -235,9 +238,9 @@ function Invoke-Run([string]$Id, [int]$Number) {
     $savedPreference = $ErrorActionPreference
     try {
         $ErrorActionPreference = 'Continue'
-        git -c core.autocrlf=false init -q 2>$null
-        git -c core.autocrlf=false -c core.safecrlf=false -c user.name=bench -c user.email=bench@example.invalid add -A 2>$null
-        git -c core.autocrlf=false -c core.safecrlf=false -c user.name=bench -c user.email=bench@example.invalid commit -q -m 'start' 2>$null
+        git -c core.autocrlf=false init -q 2>$null | Out-Null
+        git -c core.autocrlf=false -c core.safecrlf=false -c user.name=bench -c user.email=bench@example.invalid add -A 2>$null | Out-Null
+        git -c core.autocrlf=false -c core.safecrlf=false -c user.name=bench -c user.email=bench@example.invalid commit -q -m 'start' 2>$null | Out-Null
     }
     finally { $ErrorActionPreference = $savedPreference; Pop-Location }
 
