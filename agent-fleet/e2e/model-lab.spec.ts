@@ -123,7 +123,8 @@ test("the model lab opens from the workbench, makes a variant and deletes it", a
 test("a failed variant list says why and can be tried again", async ({ page }) => {
   await mockModelLab(page, { variantsError: "Ollama is not answering on worker-a." });
   await page.goto("/model-lab");
-  await expect(page.locator(".ml-notice-error")).toContainText("Could not load the variants. Ollama is not answering on worker-a.");
+  // The other sections stay mounted and may show their own errors, so the check is limited to the open one.
+  await expect(page.locator("#ml-section-variants .ml-notice-error")).toContainText("Could not load the variants. Ollama is not answering on worker-a.");
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
 });
 

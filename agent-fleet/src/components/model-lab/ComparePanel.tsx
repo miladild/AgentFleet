@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ModelLabComparison, ModelLabMachine, ModelLabSourceSettings, ModelLabVariant } from "@/wire/modelLab";
 import { Button } from "../ui/Button";
+import { useChainedPolling } from "../shared/usePolling";
 import { Pill } from "../ui/Badge";
 import {
   EVIDENCE_NOTE,
@@ -17,8 +18,10 @@ import {
   progressText,
   sideTotals,
   startProblem,
+  warmupText,
   type ComparisonRow,
 } from "./compareModel";
+import { elapsedText } from "./modelLabModel";
 import {
   listComparisons,
   listMachines,
@@ -42,7 +45,7 @@ const POLL_MS = 2000;
  * form is remounted when the folder changes, so its lists are read again from the new checkout. A preset picks the
  * baseline and candidate to start with; the user can still change both.
  */
-export function ComparePanel({ preset = null }: { preset?: ComparePreset | null }) {
+export function ComparePanel({ preset = null, busyReason = null }: { preset?: ComparePreset | null; busyReason?: string | null }) {
   const source = useLoad<ModelLabSourceSettings, null>(null, () => readSource());
   const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
@@ -81,7 +84,7 @@ export function ComparePanel({ preset = null }: { preset?: ComparePreset | null 
           Change folder
         </Button>
       </p>
-      <CompareWork key={sourceDir} preset={preset} />
+      <CompareWork key={sourceDir} preset={preset} busyReason={busyReason} />
     </div>
   );
 }
@@ -153,11 +156,11 @@ function SourceFolder({
 }
 
 /** The form, the progress and the results. Reads its lists once per source folder. */
-function CompareWork({ preset }: { preset: ComparePreset | null }) {
+function CompareWork({ preset, busyReason }: { preset: ComparePreset | null; busyReason: string | null }) {
   const machines = useLoad<ModelLabMachine[], null>(null, () => listMachines());
   const variants = useLoad<ModelLabVariant[], null>(null, () => listVariants());
   const tasks = useLoad<string[], null>(null, () => listTasks());
-  const recent = useLoad<ModelLabComparison[], null>(null, () => listComparisons());
+  const recent = useLoad<ModelLabComparison[], null>(null, () => listComparisons(), { keepData: true });
 
   const [pickedNode, setPickedNode] = useState("");
   const machineList = machines.load.status === "ready" ? machines.load.data : [];
@@ -186,24 +189,31 @@ function CompareWork({ preset }: { preset: ComparePreset | null }) {
   const running = isRunning(current);
   const runningId = running && current ? current.id : null;
 
-  // While a comparison runs, its progress is read again on a timer; the list is read again when it ends.
+  // A preset from another tab (a finished training run) picks the two models even when this tab is already open.
   useEffect(() => {
-    if (runningId === null) return;
-    let active = true;
-    const timer = setInterval(async () => {
+    if (!preset) return;
+    setPickedBaseline(preset.baseline);
+    setPickedCandidate(preset.candidate);
+  }, [preset]);
+
+  // While a comparison runs, its progress is read again on a timer and the list is read again when it ends.
+  useChainedPolling(
+    async (isCurrent) => {
+      if (runningId === null) return;
       const result = await readComparison(runningId);
-      if (!active || !result.ok) return;
+      if (!isCurrent()) return;
+      if (!result.ok) return POLL_MS;
       setShown(result.data);
-      if (result.data.status !== "running") recent.retry();
-    }, POLL_MS);
-    return () => {
-      active = false;
-      clearInterval(timer);
-    };
-  }, [runningId]);
+      if (result.data.status === "running") return POLL_MS;
+      recent.retry();
+    },
+    [runningId],
+    { pauseWhenHidden: true },
+  );
 
   const problem = startProblem({
     sourceSet: true,
+    busyReason,
     running,
     node,
     baseline,
@@ -428,6 +438,7 @@ function ComparisonView({
           </Button>
         </div>
       )}
+      {isRunning(comparison) && <RunningDetails comparison={comparison} />}
       {stopError && (
         <p className="ml-notice ml-notice-error" role="alert">
           {stopError}
@@ -525,6 +536,25 @@ function ComparisonView({
           These are counts for this comparison only. Three runs of each task give a better picture than one, and a single
           comparison does not rank the models.
         </p>
+      )}
+    </div>
+  );
+}
+
+/** The details of a running comparison: its elapsed time, the task now, the warm-up of each side and the script's latest lines. Each is hidden while it is missing. */
+function RunningDetails({ comparison }: { comparison: ModelLabComparison }) {
+  const elapsed = elapsedText(comparison.elapsedSeconds);
+  const warmup = warmupText({ baseline: comparison.baselineResult?.warmupSeconds, candidate: comparison.candidateResult?.warmupSeconds });
+  const tail = comparison.outputTail ?? [];
+  const now = [elapsed && `Elapsed ${elapsed}`, comparison.currentTask && `Current task: ${comparison.currentTask}`].filter(Boolean);
+  return (
+    <div className="ml-running-details">
+      {now.length > 0 && <p className="ml-note">{now.join(". ")}</p>}
+      {warmup && <p className="ml-note">{warmup}</p>}
+      {tail.length > 0 && (
+        <pre className="ml-output" aria-label="The latest lines the script wrote">
+          {tail.join("\n")}
+        </pre>
       )}
     </div>
   );

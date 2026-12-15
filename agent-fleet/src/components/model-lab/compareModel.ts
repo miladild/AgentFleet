@@ -1,4 +1,5 @@
 import type { ModelLabComparison, ModelLabSide, ModelLabVariant } from "@/wire/modelLab";
+import { elapsedText } from "./modelLabModel";
 
 /*
   The comparison's rules that do not need the screen: the table rows per task, the totals, the progress line, the
@@ -89,6 +90,19 @@ export function progressText(comparison: ModelLabComparison): string | null {
   return `Running the ${label}: ${comparison.completedRuns} of ${comparison.runsPerSide} runs done.`;
 }
 
+/**
+ * The warm-up time of each side as one line, such as "Warm-up: baseline 12 s, candidate 8 s". A side without a number is
+ * left out; null when neither side has one.
+ */
+export function warmupText(warmup: { baseline?: number | null; candidate?: number | null } | null | undefined): string | null {
+  if (!warmup) return null;
+  const parts = [
+    ["baseline", elapsedText(warmup.baseline)],
+    ["candidate", elapsedText(warmup.candidate)],
+  ].flatMap(([side, text]) => (text === null ? [] : [`${side} ${text}`]));
+  return parts.length === 0 ? null : `Warm-up: ${parts.join(", ")}`;
+}
+
 /** The name a model has on the machine with the tag Ollama adds when there is none. */
 function withTag(name: string): string {
   return name.includes(":") ? name : `${name}:latest`;
@@ -108,6 +122,8 @@ export function baseOfVariant(variants: ModelLabVariant[], node: string, model: 
 /** The first problem with a comparison request, in plain words, or null when it can start. */
 export function startProblem(input: {
   sourceSet: boolean;
+  /** The reason the lab is busy with another job, or null when it is free. */
+  busyReason?: string | null;
   running: boolean;
   node: string;
   baseline: string;
@@ -116,6 +132,7 @@ export function startProblem(input: {
   repeat: number;
 }): string | null {
   if (!input.sourceSet) return "Set the Fleet source folder first.";
+  if (input.busyReason) return input.busyReason;
   if (input.running) return "A comparison is already running. Wait for it or stop it.";
   if (input.node === "") return "Pick a machine.";
   if (input.baseline === "" || input.candidate === "") return "Pick a baseline and a candidate.";

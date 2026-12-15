@@ -194,3 +194,11 @@ export function comparePreset(job: Pick<ModelLabTrainingJob, "status" | "models"
 export function modelKindText(kind: "baseline" | "trained"): string {
   return kind === "baseline" ? "Untrained base" : "Trained";
 }
+
+/** The versions a job reports as one line, such as "torch 2.4, peft 0.12", or null when none are reported. */
+export function versionsText(versions: ModelLabTrainingJob["versions"]): string | null {
+  if (!versions) return null;
+  if (typeof versions === "string") return versions.trim() === "" ? null : versions;
+  const entries = Object.entries(versions);
+  return entries.length === 0 ? null : entries.map(([name, version]) => `${name} ${version}`).join(", ");
+}

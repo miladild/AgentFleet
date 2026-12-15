@@ -9,6 +9,7 @@ import {
   progressFraction,
   stepText,
   trainingProblems,
+  versionsText,
 } from "./trainingModel.ts";
 
 const bases = [
@@ -116,4 +117,13 @@ test("a finished job with both models can be compared with its base, and nothing
   assert.deepEqual(comparePreset(job), { baseline: "lab-qwen-base", candidate: "lab-qwen-tuned" });
   assert.equal(comparePreset({ ...job, status: "failed" }), null);
   assert.equal(comparePreset({ ...job, models: [job.models[1]] }), null);
+});
+
+test("versions read as one line, and nothing shows when none are reported", () => {
+  assert.equal(versionsText({ torch: "2.4", peft: "0.12" }), "torch 2.4, peft 0.12");
+  assert.equal(versionsText("torch 2.4"), "torch 2.4");
+  assert.equal(versionsText(" "), null);
+  assert.equal(versionsText({}), null);
+  assert.equal(versionsText(null), null);
+  assert.equal(versionsText(undefined), null);
 });

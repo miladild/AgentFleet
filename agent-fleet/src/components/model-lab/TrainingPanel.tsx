@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import type { ModelLabDataset, ModelLabTrainingBases, ModelLabTrainingJob } from "@/wire/modelLab";
 import { Button } from "../ui/Button";
+import { useChainedPolling } from "../shared/usePolling";
 import type { ComparePreset } from "./compareModel";
 import { TrainingJobs } from "./TrainingJobs";
 import {
@@ -15,10 +16,10 @@ import {
   type TrainingField,
   type TrainingForm,
 } from "./trainingModel";
-import { listDatasets, listTrainingBases, listTrainingJobs, startTraining, type LabResult } from "./modelLabApi";
-import { useLoad } from "./useLoad";
+import { listDatasets, listTrainingBases, listTrainingJobs, readTrainingJob, startTraining } from "./modelLabApi";
+import { useLoad, type Load } from "./useLoad";
 
-/** How often the job list is read again while a job runs. */
+/** How often the running job is read again. */
 const POLL_MS = 3000;
 
 /** The value of the base model choice that means "type the id instead". */
@@ -26,28 +27,38 @@ const OTHER_BASE = "__other__";
 
 /**
  * The Training section: the form that starts a job, then the jobs with their progress, models and actions. While a job
- * runs the list is read again on a timer.
+ * runs, that one job is read again by id on a timer; the whole list is read again when the job ends, when a job starts,
+ * and when the person asks. A reload keeps the list on screen until the new answer comes.
  */
-export function TrainingPanel({ onCompare }: { onCompare: (preset: ComparePreset) => void }) {
+export function TrainingPanel({ onCompare, busyReason = null }: { onCompare: (preset: ComparePreset) => void; busyReason?: string | null }) {
   const bases = useLoad<ModelLabTrainingBases, null>(null, () => listTrainingBases());
   const datasets = useLoad<ModelLabDataset[], null>(null, () => listDatasets());
-  const [jobs, setJobs] = useState<LabResult<ModelLabTrainingJob[]> | null>(null);
+  const jobs = useLoad<ModelLabTrainingJob[], null>(null, () => listTrainingJobs(), { keepData: true });
+  // The newest read of the running job, merged over the list by id.
+  const [live, setLive] = useState<ModelLabTrainingJob | null>(null);
 
-  const refreshJobs = useCallback(async () => {
-    setJobs(await listTrainingJobs());
-  }, []);
+  const shown: Load<ModelLabTrainingJob[]> =
+    jobs.load.status === "ready" && live !== null
+      ? { status: "ready", data: jobs.load.data.map((job) => (job.id === live.id ? live : job)) }
+      : jobs.load;
+  const runningId = shown.status === "ready" ? (shown.data.find(isJobRunning)?.id ?? null) : null;
 
-  useEffect(() => {
-    void refreshJobs();
-  }, [refreshJobs]);
-
-  const jobList = jobs?.ok ? jobs.data : [];
-  const anyRunning = jobList.some(isJobRunning);
-  useEffect(() => {
-    if (!anyRunning) return;
-    const timer = setInterval(() => void refreshJobs(), POLL_MS);
-    return () => clearInterval(timer);
-  }, [anyRunning, refreshJobs]);
+  useChainedPolling(
+    async () => {
+      if (runningId === null) return;
+      const result = await readTrainingJob(runningId);
+      // An older backend has no single-job route: fall back to reading the list while the job runs.
+      if (!result.ok) {
+        jobs.retry();
+        return POLL_MS;
+      }
+      setLive(result.data);
+      if (isJobRunning(result.data)) return POLL_MS;
+      jobs.retry();
+    },
+    [runningId],
+    { pauseWhenHidden: true },
+  );
 
   const baseData = bases.load.status === "ready" ? bases.load.data : null;
   const datasetList = datasets.load.status === "ready" ? datasets.load.data : null;
@@ -103,7 +114,8 @@ export function TrainingPanel({ onCompare }: { onCompare: (preset: ComparePreset
             bases={baseData.bases}
             datasets={datasetList}
             ready={baseData.environment.ready}
-            onStarted={() => void refreshJobs()}
+            busyReason={busyReason}
+            onStarted={jobs.retry}
           />
         )}
       </section>
@@ -112,12 +124,7 @@ export function TrainingPanel({ onCompare }: { onCompare: (preset: ComparePreset
         <h2 id="ml-jobs-title" className="ml-h2">
           Training runs
         </h2>
-        <TrainingJobs
-          jobs={jobs}
-          onRetry={() => void refreshJobs()}
-          onChanged={() => void refreshJobs()}
-          onCompare={onCompare}
-        />
+        <TrainingJobs load={shown} onRetry={jobs.retry} onChanged={jobs.retry} onCompare={onCompare} />
       </section>
     </div>
   );
@@ -128,11 +135,13 @@ function NewTrainingForm({
   bases,
   datasets,
   ready,
+  busyReason,
   onStarted,
 }: {
   bases: ModelLabTrainingBases["bases"];
   datasets: ModelLabDataset[];
   ready: boolean;
+  busyReason: string | null;
   onStarted: () => void;
 }) {
   const [form, setForm] = useState<TrainingForm>(() => defaultForm(bases, datasets));
@@ -143,21 +152,23 @@ function NewTrainingForm({
 
   const problems = trainingProblems(form, bases, datasets);
   const request = buildTrainingRequest(form, bases, datasets);
-  const canStart = ready && request !== null && !starting;
+  const canStart = ready && busyReason === null && request !== null && !starting;
   const picked = bases.find((base) => base.id === form.baseId);
   // The advanced settings open by themselves when one of them holds a value that cannot be sent.
   const advancedProblem = ["epochs", "maxSteps", "learningRate", "maxSeqLength"].some((field) => problems[field as TrainingField] !== undefined);
 
   /** Hint for why Start is off, in the order the user can act on it. */
-  const hint = !ready
-    ? "Training is not set up yet."
-    : datasets.length === 0
-      ? "Make a dataset first."
-      : problems.name && touched.name === undefined
-        ? "Enter a name to start."
-        : request === null
-          ? "Fix the marked fields first."
-          : null;
+  const hint =
+    busyReason ??
+    (!ready
+      ? "Training is not set up yet."
+      : datasets.length === 0
+        ? "Make a dataset first."
+        : problems.name && touched.name === undefined
+          ? "Enter a name to start."
+          : request === null
+            ? "Fix the marked fields first."
+            : null);
 
   const change = (patch: Partial<TrainingForm>, field?: TrainingField) => {
     setForm((current) => ({ ...current, ...patch }));

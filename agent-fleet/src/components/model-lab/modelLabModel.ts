@@ -1,4 +1,4 @@
-import type { ModelLabBase, ModelLabSettingView, ModelLabVariantRequest } from "@/wire/modelLab";
+import type { ModelLabBase, ModelLabSettingView, ModelLabStatus, ModelLabVariantRequest } from "@/wire/modelLab";
 
 /*
   The model lab's rules that do not need the screen: which settings the user changed, what each one is worth in
@@ -170,4 +170,20 @@ export function describeParameters(parameters: Record<string, unknown>): string[
 /** The label and tone for whether a model can use tools. */
 export function toolsBadge(supported: boolean): { text: string; tone: "green" | "plain" } {
   return supported ? { text: "Tools supported", tone: "green" } : { text: "No tools", tone: "plain" };
+}
+
+/** A duration in seconds as the page shows it: "45 s", "2 min 5 s" or "1 h 3 min". Null when there is no number. */
+export function elapsedText(seconds: number | null | undefined): string | null {
+  if (seconds === null || seconds === undefined || !Number.isFinite(seconds) || seconds < 0) return null;
+  const whole = Math.floor(seconds);
+  if (whole < 60) return `${whole} s`;
+  const minutes = Math.floor(whole / 60);
+  if (minutes < 60) return `${minutes} min ${whole % 60} s`;
+  return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+}
+
+/** The reason the lab is busy, or null when it is free (or the status is not known, as on an older backend). */
+export function labBusyReason(status: ModelLabStatus | null): string | null {
+  if (status === null || !status.busy) return null;
+  return status.reason !== null && status.reason.trim() !== "" ? status.reason : "The lab is busy with another job.";
 }

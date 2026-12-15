@@ -12,6 +12,8 @@ import {
   rowState,
   toolsBadge,
   variantNameProblem,
+  elapsedText,
+  labBusyReason,
 } from "./modelLabModel.ts";
 
 const settings = [
@@ -104,4 +106,23 @@ test("stored parameters are listed as name and value, and tools support has its 
   assert.deepEqual(describeParameters({ temperature: 0.2, stop: ["</s>", "User:"] }), ["temperature 0.2", "stop </s>, User:"]);
   assert.equal(toolsBadge(true).text, "Tools supported");
   assert.equal(toolsBadge(false).text, "No tools");
+});
+
+test("elapsed time reads as seconds, minutes or hours, and is missing without a number", () => {
+  assert.equal(elapsedText(0), "0 s");
+  assert.equal(elapsedText(45.9), "45 s");
+  assert.equal(elapsedText(125), "2 min 5 s");
+  assert.equal(elapsedText(3780), "1 h 3 min");
+  assert.equal(elapsedText(null), null);
+  assert.equal(elapsedText(undefined), null);
+  assert.equal(elapsedText(-1), null);
+  assert.equal(elapsedText(Number.NaN), null);
+});
+
+test("the busy reason shows only while the lab is busy, with a fallback when the reason is blank", () => {
+  assert.equal(labBusyReason(null), null);
+  assert.equal(labBusyReason({ busy: false, reason: null }), null);
+  assert.equal(labBusyReason({ busy: true, reason: "A comparison is running." }), "A comparison is running.");
+  assert.equal(labBusyReason({ busy: true, reason: "  " }), "The lab is busy with another job.");
+  assert.equal(labBusyReason({ busy: true, reason: null }), "The lab is busy with another job.");
 });

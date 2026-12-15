@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
+import { registerTsResolver } from "../shared/tsResolver.mjs";
+
+// compareModel.ts imports ./modelLabModel without an extension, so the resolver is registered before the import.
+registerTsResolver();
+const {
   baseOfVariant,
   bothSidesDone,
   comparisonRows,
@@ -10,7 +14,8 @@ import {
   sameModel,
   sideTotals,
   startProblem,
-} from "./compareModel.ts";
+  warmupText,
+} = await import("./compareModel.ts");
 
 const task = (name, runs, passedHidden, extra = {}) => ({
   task: name,
@@ -89,4 +94,19 @@ test("a comparison has both sides done only when both have results", () => {
   const base = { baselineResult: side("a", []), candidateResult: null };
   assert.equal(bothSidesDone(base), false);
   assert.equal(bothSidesDone({ baselineResult: side("a", []), candidateResult: side("b", []) }), true);
+});
+
+test("startProblem gives the busy reason before any other problem, and lets a free lab start", () => {
+  const base = { sourceSet: true, running: false, node: "worker-a", baseline: "a", candidate: "b", tasks: ["lru-cache"], repeat: 1 };
+  assert.equal(startProblem({ ...base, busyReason: "A plan is running." }), "A plan is running.");
+  assert.equal(startProblem({ ...base, busyReason: null }), null);
+  assert.equal(startProblem({ ...base, sourceSet: false, busyReason: "A plan is running." }), "Set the Fleet source folder first.");
+});
+
+test("warm-up text names each side that has a number and is null when neither does", () => {
+  assert.equal(warmupText({ baseline: 12, candidate: 8 }), "Warm-up: baseline 12 s, candidate 8 s");
+  assert.equal(warmupText({ baseline: 75, candidate: null }), "Warm-up: baseline 1 min 15 s");
+  assert.equal(warmupText({ baseline: null, candidate: null }), null);
+  assert.equal(warmupText(null), null);
+  assert.equal(warmupText(undefined), null);
 });

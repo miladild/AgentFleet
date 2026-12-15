@@ -67,6 +67,8 @@ export type ModelLabSide = {
   totals: { runs: number; passedHidden: number; minutes: number };
   imported: number;
   duplicates: number;
+  /** Seconds spent unloading the machine's models and loading this side's model; not in the task minutes. */
+  warmupSeconds?: number | null;
 };
 
 /** The states a comparison can be in. */
@@ -90,6 +92,9 @@ export type ModelLabComparison = {
   baselineResult: ModelLabSide | null;
   candidateResult: ModelLabSide | null;
   outputTail: string[];
+  /** Progress fields the backend may add. Each one is optional: a missing or null one is not shown. */
+  elapsedSeconds?: number | null;
+  currentTask?: string | null;
 };
 
 /** The body of a request to start a comparison. */
@@ -166,6 +171,11 @@ export type ModelLabTrainingJob = {
   createdUtc: string;
   finishedUtc: string | null;
   models: ModelLabTrainingModel[];
+  /** Fields the backend may add. Each one is optional: a missing or null one is not shown. */
+  elapsedSeconds?: number | null;
+  failureTail?: string[] | null;
+  logPath?: string | null;
+  versions?: Record<string, string> | string | null;
 };
 
 /** The body of a request to start a training job. */
@@ -180,3 +190,6 @@ export type ModelLabTrainingRequest = {
   maxSeqLength: number;
   includeBaseline: boolean;
 };
+
+/** Whether the lab is busy with a long job (a comparison, a training run or a plan), and the plain reason when it is. */
+export type ModelLabStatus = { busy: boolean; reason: string | null };

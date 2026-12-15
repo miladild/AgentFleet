@@ -5,8 +5,9 @@ import type { ModelLabTrainingJob } from "@/wire/modelLab";
 import { Button } from "../ui/Button";
 import { Pill } from "../ui/Badge";
 import type { ComparePreset } from "./compareModel";
-import { toolsBadge } from "./modelLabModel";
-import { deleteTraining, stopTraining, type LabResult } from "./modelLabApi";
+import { elapsedText, toolsBadge } from "./modelLabModel";
+import { deleteTraining, stopTraining } from "./modelLabApi";
+import type { Load } from "./useLoad";
 import {
   comparePreset,
   isJobRunning,
@@ -17,36 +18,37 @@ import {
   statusText,
   statusTone,
   stepText,
+  versionsText,
 } from "./trainingModel";
 
 /** The training jobs, newest first: a loading, failed or empty state, or one card per job. */
 export function TrainingJobs({
-  jobs,
+  load,
   onRetry,
   onChanged,
   onCompare,
 }: {
-  jobs: LabResult<ModelLabTrainingJob[]> | null;
+  load: Load<ModelLabTrainingJob[]>;
   onRetry: () => void;
   onChanged: () => void;
   onCompare: (preset: ComparePreset) => void;
 }) {
-  if (jobs === null) return <p className="ml-note">Loading training runs...</p>;
-  if (!jobs.ok) {
+  if (load.status === "loading") return <p className="ml-note">Loading training runs...</p>;
+  if (load.status === "error") {
     return (
       <div className="ml-notice ml-notice-error" role="alert">
-        <p>Could not load the training runs. {jobs.message}</p>
+        <p>Could not load the training runs. {load.message}</p>
         <Button size="sm" onClick={onRetry}>
           Try again
         </Button>
       </div>
     );
   }
-  if (jobs.data.length === 0) return <p className="ml-note">No training runs yet. Start one on the left.</p>;
+  if (load.data.length === 0) return <p className="ml-note">No training runs yet. Start one on the left.</p>;
 
   return (
     <ul className="ml-variant-list" aria-label="Training runs">
-      {jobs.data.map((job) => (
+      {load.data.map((job) => (
         <JobCard key={job.id} job={job} onChanged={onChanged} onCompare={onCompare} />
       ))}
     </ul>
@@ -72,6 +74,8 @@ function JobCard({
   const running = isJobRunning(job);
   const fraction = progressFraction(job);
   const preset = comparePreset(job);
+  const elapsed = elapsedText(job.elapsedSeconds);
+  const versions = versionsText(job.versions);
 
   const stop = async () => {
     setStopping(true);
@@ -108,6 +112,7 @@ function JobCard({
         From {job.baseModel}
         {job.createdUtc && ` · ${new Date(job.createdUtc).toLocaleDateString()}`}
       </p>
+      {versions && <p className="ml-note">Versions: {versions}</p>}
 
       {running && (
         <div className="ml-train-progress">
@@ -120,7 +125,10 @@ function JobCard({
           ) : (
             <progress max={1} value={fraction} aria-label={`Progress of ${job.name}`} />
           )}
-          <p className="ml-note">{lossText(job.loss)}</p>
+          <p className="ml-note">
+            {lossText(job.loss)}
+            {elapsed && `. Elapsed ${elapsed}`}
+          </p>
           <div className="ml-actions">
             <Button size="sm" onClick={stop} disabled={stopping}>
               {stopping ? "Stopping..." : "Stop"}
@@ -139,6 +147,12 @@ function JobCard({
           {job.error ?? "The training failed."}
         </p>
       )}
+      {job.status === "failed" && job.failureTail && job.failureTail.length > 0 && (
+        <pre className="ml-output" aria-label={`The last lines of ${job.name}`}>
+          {job.failureTail.join("\n")}
+        </pre>
+      )}
+      {job.status === "failed" && job.logPath && <p className="ml-note">Log: {job.logPath}</p>}
       {job.status === "interrupted" && <p className="ml-note">The backend restarted before this run finished. Delete it or start it again.</p>}
       {job.status === "stopped" && <p className="ml-note">Stopped on request. The models made so far are kept.</p>}
 

@@ -10,6 +10,7 @@ import type {
   ModelLabDataset,
   ModelLabMachine,
   ModelLabSourceSettings,
+  ModelLabStatus,
   ModelLabVariant,
   ModelLabTrainingBases,
   ModelLabTrainingJob,
@@ -157,6 +158,11 @@ export async function listTrainingJobs(): Promise<LabResult<ModelLabTrainingJob[
   return result.ok ? { ok: true, data: result.data.jobs } : result;
 }
 
+/** One training job, read by id: the cheap way to follow a running job without reading the whole list. */
+export function readTrainingJob(id: string): Promise<LabResult<ModelLabTrainingJob>> {
+  return call<ModelLabTrainingJob>(`/training/${encodeURIComponent(id)}`, "GET");
+}
+
 /** Asks a running training job to stop. */
 export function stopTraining(id: string): Promise<LabResult<ModelLabTrainingJob>> {
   return call<ModelLabTrainingJob>(`/training/${encodeURIComponent(id)}/stop`, "POST");
@@ -165,4 +171,9 @@ export function stopTraining(id: string): Promise<LabResult<ModelLabTrainingJob>
 /** Deletes a training job and the models it made, from the machine and from the lab's records. */
 export function deleteTraining(id: string): Promise<LabResult<void>> {
   return call<void>(`/training/${encodeURIComponent(id)}`, "DELETE");
+}
+
+/** Whether the lab is busy with a long job, and why. An older backend without this route answers with a failure. */
+export function readLabStatus(): Promise<LabResult<ModelLabStatus>> {
+  return call<ModelLabStatus>("/status", "GET");
 }
