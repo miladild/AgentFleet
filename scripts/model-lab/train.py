@@ -16,9 +16,12 @@ so the parsing and validation code runs on any Python 3.10 or newer.
 
 import argparse
 import datetime
+import hashlib
 import importlib.metadata
 import json
 import os
+import re
+import shutil
 import signal
 import sys
 import tempfile
@@ -31,6 +34,10 @@ QUANTIZATIONS = ("q4_k_m", "q5_k_m", "q8_0", "f16")
 DEFAULT_FLEET_HOME = os.path.join(os.path.expanduser("~"), "fleet-modellab")
 # The llama.cpp tag setup.sh built, written into the fleet home by setup.sh.
 LLAMA_REF_FILE = "llama-cpp-version.txt"
+# Untrained baselines are cached under the fleet home, one folder per key (see baseline_cache_key).
+BASELINE_CACHE_DIR = "baselines"
+CACHED_MODEL_FILE = "model.gguf"
+CACHE_META_FILE = "meta.json"
 MAX_ERROR_CHARS = 400
 EXIT_CODES = {"done": 0, "stopped": 3, "failed": 1}
 
@@ -181,6 +188,7 @@ class StatusWriter:
             "error": None,
             "ggufPath": None,
             "versions": None,
+            "baselineCached": False,
         }
         self.write()
 
@@ -316,6 +324,106 @@ def _find_gguf(gguf_dir, quantization):
     return None
 
 
+# ------------------------------------------------------- baseline cache
+
+# An untrained baseline is the same GGUF every time for the same base model, quantization and llama.cpp tag. Each one is kept in
+# <fleet home>/baselines/<folder>/ as model.gguf plus meta.json. meta.json is written last, so an entry without it is never used.
+
+def baseline_cache_key(base_model, quantization, llama_ref):
+    """The parts that decide which untrained GGUF a baseline is, or None when no llama.cpp tag is recorded.
+
+    Without the tag an entry could not tell a pin change from the same build, so nothing is cached.
+    """
+    if not llama_ref:
+        return None
+    return {"baseModel": base_model, "quantization": quantization, "llamaCpp": llama_ref}
+
+
+def baseline_cache_folder(key):
+    """The folder name of a key: base id, quantization and llama.cpp tag, with characters a folder name cannot hold replaced."""
+    return "-".join(_safe_folder_part(key[name]) for name in ("baseModel", "quantization", "llamaCpp"))
+
+
+def _safe_folder_part(text):
+    return re.sub(r"[^A-Za-z0-9._-]", "_", text.replace("/", "--"))
+
+
+def read_baseline_cache(entry_dir, key):
+    """The cached GGUF path when meta.json matches key and the file is as big as meta says, else None."""
+    meta = _read_json(os.path.join(entry_dir, CACHE_META_FILE))
+    if not isinstance(meta, dict) or any(meta.get(name) != value for name, value in key.items()):
+        return None
+    model_path = os.path.join(entry_dir, CACHED_MODEL_FILE)
+    try:
+        size = os.path.getsize(model_path)
+    except OSError:
+        return None
+    return model_path if meta.get("size") == size else None
+
+
+def store_baseline(entry_dir, key, exported_path):
+    """Copies an exported baseline GGUF into its cache entry, removes the export and returns the cached path.
+
+    The old meta.json goes first and the new one is written last, so a half-written entry is never trusted.
+    """
+    os.makedirs(entry_dir, exist_ok=True)
+    meta_path = os.path.join(entry_dir, CACHE_META_FILE)
+    if os.path.exists(meta_path):
+        os.remove(meta_path)
+    model_path = os.path.join(entry_dir, CACHED_MODEL_FILE)
+    _copy_file(exported_path, model_path)
+    meta = dict(key)
+    meta["size"] = os.path.getsize(model_path)
+    meta["sha256"] = _sha256_of(model_path)
+    meta["createdUtc"] = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    _write_json(meta_path, meta)
+    os.remove(exported_path)
+    return model_path
+
+
+def _cache_baseline(entry_dir, key, exported_path, log):
+    """Caches the exported baseline. A cache failure is logged and the export is used as it is: the job does not need the cache."""
+    try:
+        cached = store_baseline(entry_dir, key, exported_path)
+    except OSError as exc:
+        log.line(f"baseline cache not used: {exc}")
+        return exported_path
+    log.line(f"baseline cached: {cached}")
+    return cached
+
+
+def _copy_file(source, target):
+    temp_path = target + ".tmp"
+    shutil.copyfile(source, temp_path)
+    os.replace(temp_path, target)
+
+
+def _write_json(path, document):
+    temp_path = path + ".tmp"
+    with open(temp_path, "w", encoding="utf-8") as handle:
+        json.dump(document, handle, indent=2)
+        handle.write("\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(temp_path, path)
+
+
+def _read_json(path):
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            return json.load(handle)
+    except (OSError, ValueError):
+        return None
+
+
+def _sha256_of(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def run_job(job, status, log, records):
     """Load, optionally train, save the adapter, export GGUF. Returns the GGUF path."""
     # Work from inside the fleet home so llama.cpp (looked up relative to the
@@ -324,6 +432,23 @@ def run_job(job, status, log, records):
     os.makedirs(fleet_home, exist_ok=True)
     os.environ.setdefault("HF_HOME", os.path.join(fleet_home, "hf"))
     os.chdir(fleet_home)
+
+    # Only an untrained baseline is cached: a trained model is never the same file twice.
+    cache_key = None
+    cache_dir = None
+    if not job["train"]:
+        cache_key = baseline_cache_key(job["baseModel"], job["quantization"], _recorded_llama_ref(fleet_home))
+        if cache_key is None:
+            log.line("baseline cache not used: no llama.cpp tag is recorded")
+        else:
+            cache_dir = os.path.join(fleet_home, BASELINE_CACHE_DIR, baseline_cache_folder(cache_key))
+            cached = read_baseline_cache(cache_dir, cache_key)
+            if cached is not None:
+                # The hit skips loading the model, which needs the GPU and the whole download.
+                log.line(f"baseline cache hit: {cached}")
+                status.update(baselineCached=True)
+                return cached
+            log.line("baseline cache miss")
 
     from unsloth import FastLanguageModel, is_bfloat16_supported
 
@@ -367,6 +492,8 @@ def run_job(job, status, log, records):
     gguf_path = _find_gguf(gguf_dir, job["quantization"])
     if gguf_path is None:
         raise RuntimeError("export finished but no .gguf file was found")
+    if cache_dir is not None:
+        gguf_path = _cache_baseline(cache_dir, cache_key, gguf_path, log)
     return gguf_path
 
 

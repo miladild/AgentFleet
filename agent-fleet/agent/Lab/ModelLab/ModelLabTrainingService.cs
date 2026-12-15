@@ -283,7 +283,7 @@ internal sealed partial class ModelLabTrainingService
         return new ModelLabTrainingJobView(
             job.Id, job.Name, job.BaseModel, job.StockModel, job.DatasetId, job.Status, job.Stage, job.Step, job.TotalSteps,
             job.Loss, job.Error, job.CreatedUtc, job.FinishedUtc, job.Models,
-            job.FailureTail, job.LogPath, ElapsedSecondsOf(job), job.Versions);
+            job.FailureTail, job.LogPath, ElapsedSecondsOf(job), job.Versions, job.BaselineCached);
     }
 
     // The time a job has run: up to now while it runs, its total once it has ended. Never negative.
@@ -438,6 +438,9 @@ internal sealed partial class ModelLabTrainingService
         /// <summary>The versions the runner reported in status.json, when it has reported them.</summary>
         public volatile ModelLabTrainingVersions? Versions;
 
+        /// <summary>True when the run's baseline GGUF was served from the runner's cache.</summary>
+        public volatile bool BaselineCached;
+
         /// <summary>Resets the progress for a run that is about to start in the given folder.</summary>
         public void Begin(string runDir)
         {
@@ -447,6 +450,7 @@ internal sealed partial class ModelLabTrainingService
             Loss = null;
             Error = null;
             GgufPath = null;
+            BaselineCached = false;
         }
     }
 }

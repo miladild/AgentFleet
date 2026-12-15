@@ -99,6 +99,8 @@ internal sealed record ModelLabTrainingJob
     public ModelLabTrainingVersions? Versions { get; init; }
     /// <summary>Whether an untrained baseline runs first.</summary>
     public bool IncludeBaseline { get; init; }
+    /// <summary>True when the baseline GGUF came from the runner's baseline cache instead of a new export.</summary>
+    public bool BaselineCached { get; init; }
     /// <summary>The training epochs.</summary>
     public int Epochs { get; init; }
     /// <summary>The most training steps, or 0 for the epochs.</summary>
@@ -138,7 +140,8 @@ internal sealed record ModelLabTrainingJobView(
     IReadOnlyList<string> FailureTail,
     string? LogPath,
     int ElapsedSeconds,
-    ModelLabTrainingVersions? Versions);
+    ModelLabTrainingVersions? Versions,
+    bool BaselineCached);
 
 /// <summary>One listed base as the API answers it.</summary>
 internal sealed record ModelLabTrainingBaseView(string Id, string StockModel, string Note);

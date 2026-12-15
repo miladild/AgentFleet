@@ -22,7 +22,7 @@ internal sealed partial class ModelLabTrainingService
     /// <summary>
     /// The outcome of one run: done with the model it registered, failed with a message and the output tail, or stopped.
     /// </summary>
-    private sealed record RunResult(string Outcome, string? Error, ModelLabTrainingModel? Model, IReadOnlyList<string>? FailureTail = null)
+    private sealed record RunResult(string Outcome, string? Error, ModelLabTrainingModel? Model, IReadOnlyList<string>? FailureTail = null, bool BaselineCached = false)
     {
         public bool Succeeded => Outcome == ModelLabTrainingStatus.Done;
 
@@ -54,6 +54,11 @@ internal sealed partial class ModelLabTrainingService
                 if (result.Model is not null)
                 {
                     current = current with { Models = [.. current.Models, result.Model] };
+                }
+
+                if (result.BaselineCached)
+                {
+                    current = current with { BaselineCached = true };
                 }
 
                 if (!result.Succeeded)
@@ -136,7 +141,7 @@ internal sealed partial class ModelLabTrainingService
         ModelLabTrainedModel registered = await _registrar.RegisterAsync(
             train ? "trained" : "baseline", name, ModelLabTrainingPaths.UncOf(job.Distro, ggufPath), job.StockModel, CancellationToken.None);
 
-        return new RunResult(ModelLabTrainingStatus.Done, null, new ModelLabTrainingModel(kind, registered.Name, registered.ToolsSupported));
+        return new RunResult(ModelLabTrainingStatus.Done, null, new ModelLabTrainingModel(kind, registered.Name, registered.ToolsSupported), null, live.BaselineCached);
     }
 
     /// <summary>The folder inside WSL where a run of the job keeps its files: its job file, status, pid and train.log.</summary>
@@ -201,6 +206,7 @@ internal sealed partial class ModelLabTrainingService
             live.Loss = DoubleOf(root, "loss") ?? live.Loss;
             live.Error = StringOf(root, "error");
             live.GgufPath = StringOf(root, "ggufPath") ?? live.GgufPath;
+            live.BaselineCached = BoolOf(root, "baselineCached") ?? live.BaselineCached;
             live.Versions = VersionsOf(root) ?? live.Versions;
         }
         catch (Exception exception) when (exception is IOException or JsonException or UnauthorizedAccessException)
@@ -245,6 +251,9 @@ internal sealed partial class ModelLabTrainingService
         string? llamaCpp = StringOf(versions, "llamaCpp");
         return unsloth is null && torch is null && llamaCpp is null ? null : new ModelLabTrainingVersions(unsloth, torch, llamaCpp);
     }
+
+    private static bool? BoolOf(JsonElement element, string name) =>
+        element.TryGetProperty(name, out JsonElement value) && (value.ValueKind is JsonValueKind.True or JsonValueKind.False) ? value.GetBoolean() : null;
 
     private static string? StringOf(JsonElement element, string name) =>
         element.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;

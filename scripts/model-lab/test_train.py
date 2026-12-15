@@ -10,6 +10,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -306,6 +307,129 @@ class FindGgufTests(unittest.TestCase):
     def test_returns_nothing_when_no_model_was_written(self):
         with tempfile.TemporaryDirectory() as root:
             self.assertIsNone(train._find_gguf(os.path.join(root, "gguf"), "q8_0"))
+
+
+KEY = {"baseModel": "unsloth/Qwen3-0.6B", "quantization": "q4_k_m", "llamaCpp": "b13258"}
+
+
+class BaselineCacheKeyTests(unittest.TestCase):
+    def test_the_key_holds_the_base_quantization_and_llama_tag(self):
+        self.assertEqual(train.baseline_cache_key("unsloth/Qwen3-0.6B", "q4_k_m", "b13258"), KEY)
+
+    def test_no_recorded_llama_tag_means_no_key(self):
+        self.assertIsNone(train.baseline_cache_key("unsloth/Qwen3-0.6B", "q4_k_m", None))
+        self.assertIsNone(train.baseline_cache_key("unsloth/Qwen3-0.6B", "q4_k_m", ""))
+
+    def test_folder_names_the_base_quantization_and_tag_and_holds_no_slash(self):
+        folder = train.baseline_cache_folder(KEY)
+        self.assertEqual(folder, "unsloth--Qwen3-0.6B-q4_k_m-b13258")
+        self.assertNotIn("/", folder)
+
+    def test_a_new_llama_tag_or_quantization_is_a_new_folder(self):
+        other_tag = dict(KEY, llamaCpp="b13300")
+        other_quant = dict(KEY, quantization="q8_0")
+        self.assertNotEqual(train.baseline_cache_folder(KEY), train.baseline_cache_folder(other_tag))
+        self.assertNotEqual(train.baseline_cache_folder(KEY), train.baseline_cache_folder(other_quant))
+
+
+class BaselineCacheTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = tmp.name
+        self.entry = os.path.join(self.root, "baselines", train.baseline_cache_folder(KEY))
+        self.export = os.path.join(self.root, "export.gguf")
+        _write_text(self.export, "gguf bytes")
+
+    def _store(self):
+        return train.store_baseline(self.entry, KEY, self.export)
+
+    def _meta(self):
+        with open(os.path.join(self.entry, train.CACHE_META_FILE), encoding="utf-8") as handle:
+            return json.load(handle)
+
+    def test_a_stored_baseline_is_a_hit_with_its_size_and_hash_recorded(self):
+        cached = self._store()
+        self.assertEqual(train.read_baseline_cache(self.entry, KEY), cached)
+        meta = self._meta()
+        self.assertEqual(meta["size"], len(b"gguf bytes"))
+        self.assertEqual(len(meta["sha256"]), 64)
+        self.assertEqual(meta["baseModel"], KEY["baseModel"])
+
+    def test_storing_moves_the_export_into_the_entry_and_leaves_no_temporary_files(self):
+        self._store()
+        self.assertFalse(os.path.exists(self.export))
+        self.assertEqual(sorted(os.listdir(self.entry)), [train.CACHE_META_FILE, train.CACHED_MODEL_FILE])
+
+    def test_a_missing_entry_is_a_miss(self):
+        self.assertIsNone(train.read_baseline_cache(self.entry, KEY))
+
+    def test_a_changed_llama_tag_in_the_meta_is_a_miss(self):
+        self._store()
+        meta = self._meta()
+        meta["llamaCpp"] = "b13300"
+        _write_text(os.path.join(self.entry, train.CACHE_META_FILE), json.dumps(meta))
+        self.assertIsNone(train.read_baseline_cache(self.entry, KEY))
+
+    def test_a_size_that_differs_from_meta_is_a_miss(self):
+        self._store()
+        _write_text(os.path.join(self.entry, train.CACHED_MODEL_FILE), "short")
+        self.assertIsNone(train.read_baseline_cache(self.entry, KEY))
+
+    def test_a_half_written_entry_without_meta_is_ignored(self):
+        _write_text(os.path.join(self.entry, train.CACHED_MODEL_FILE), "gguf bytes")
+        self.assertIsNone(train.read_baseline_cache(self.entry, KEY))
+
+    def test_a_meta_file_that_is_not_json_is_a_miss(self):
+        self._store()
+        _write_text(os.path.join(self.entry, train.CACHE_META_FILE), "{half")
+        self.assertIsNone(train.read_baseline_cache(self.entry, KEY))
+
+    def test_restoring_over_an_entry_drops_its_old_meta_first(self):
+        self._store()
+        _write_text(self.export, "new bytes!")
+        train.store_baseline(self.entry, KEY, self.export)
+        self.assertEqual(self._meta()["size"], len(b"new bytes!"))
+        self.assertIsNotNone(train.read_baseline_cache(self.entry, KEY))
+
+    def test_a_cache_failure_keeps_the_export_for_the_job(self):
+        log = mock.Mock()
+        with mock.patch.object(train, "store_baseline", side_effect=OSError("disk full")):
+            self.assertEqual(train._cache_baseline(self.entry, KEY, self.export, log), self.export)
+        self.assertIn("disk full", log.line.call_args[0][0])
+
+
+class BaselineCacheHitRunTests(unittest.TestCase):
+    """run_job on a cached baseline returns the cached path before any model library is imported."""
+
+    def test_a_hit_skips_loading_and_reports_the_cached_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fleet_home = os.path.join(tmp, "fleet")
+            job_dir = os.path.join(tmp, "jobs", "baseline")
+            _write_text(os.path.join(fleet_home, train.LLAMA_REF_FILE), "b13258\n")
+            entry = os.path.join(fleet_home, train.BASELINE_CACHE_DIR, train.baseline_cache_folder(KEY))
+            export = os.path.join(tmp, "export.gguf")
+            _write_text(export, "gguf bytes")
+            cached = train.store_baseline(entry, KEY, export)
+
+            job = {"jobDir": job_dir, "baseModel": KEY["baseModel"], "quantization": "q4_k_m", "train": False}
+            status = train.StatusWriter(job_dir)
+            log = train.Log(job_dir)
+            cwd = os.getcwd()
+            # A None entry in sys.modules makes importing unsloth raise, so a hit that loads the model fails the test.
+            try:
+                with mock.patch.dict(os.environ, {"FLEET_MODELLAB_HOME": fleet_home}), \
+                        mock.patch.dict(sys.modules, {"unsloth": None}):
+                    result = train.run_job(job, status, log, [])
+            finally:
+                # run_job works from the fleet home; leave it so the temporary folder can be removed on Windows.
+                os.chdir(cwd)
+
+            self.assertEqual(result, cached)
+            with open(os.path.join(job_dir, "status.json"), encoding="utf-8") as handle:
+                self.assertTrue(json.load(handle)["baselineCached"])
+            with open(os.path.join(job_dir, "train.log"), encoding="utf-8") as handle:
+                self.assertIn("baseline cache hit", handle.read())
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

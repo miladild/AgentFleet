@@ -9,6 +9,8 @@ public sealed class ModelLabTrainingTests : IDisposable
     private const string GgufName = "model-q4_k_m.gguf";
     private const string Ps = "GET /api/ps";
     private const string Generate = "/api/generate";
+    private const string CachedBaselineDir = "/home/tester/fleet-modellab/baselines/unsloth--Qwen3-0.6B-q4_k_m-b13258";
+    private const string CachedGguf = CachedBaselineDir + "/model.gguf";
 
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "model-lab-train-" + Guid.NewGuid().ToString("N"));
     private readonly string _source;
@@ -62,6 +64,23 @@ public sealed class ModelLabTrainingTests : IDisposable
             wsl.WriteStatus(runDir, "failed", error: "out of memory");
             process.Finish(1);
         }
+    };
+
+    /// <summary>A runner whose baseline comes from the cache, as the runner reports it, and whose trained run exports as usual.</summary>
+    private static Func<FakeLabWsl, Action<ProcessStartInfo, FakeLabProcess>> BaselineServedFromCache => wsl => (info, process) =>
+    {
+        string runDir = FakeLabWsl.RunDirOf(info);
+        if (runDir.EndsWith("/baseline", StringComparison.Ordinal))
+        {
+            wsl.WriteAllText(string.Empty, runDir + "/status.json",
+                JsonSerializer.Serialize(new { stage = "done", ggufPath = CachedGguf, baselineCached = true }, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+        }
+        else
+        {
+            wsl.WriteStatus(runDir, "done", ggufPath: runDir + "/gguf/" + GgufName);
+        }
+
+        process.Finish(0);
     };
 
     /// <summary>A clock the test moves by hand, so elapsed times and the environment cache need no sleep.</summary>
@@ -595,6 +614,51 @@ public sealed class ModelLabTrainingTests : IDisposable
         Assert.Contains("not set up", refused.Message, StringComparison.Ordinal);
         Assert.Empty(rig.Launcher.Started);
         Assert.Equal(2, PrintenvCount(rig));
+    }
+
+    [Fact]
+    public async Task A_baseline_served_from_the_cache_is_baseline_cached_and_registers_the_cached_file()
+    {
+        Rig rig = Build(BaselineServedFromCache);
+
+        ModelLabTrainingJobView started = await rig.Service.StartAsync(Request(), CancellationToken.None);
+        ModelLabTrainingJobView done = await WaitForEndAsync(rig.Service, started.Id);
+
+        Assert.Equal(ModelLabTrainingStatus.Done, done.Status);
+        Assert.True(done.BaselineCached);
+        Assert.Equal(ModelLabTrainingPaths.UncOf("Ubuntu", CachedGguf), rig.Registrar.Registered[0].GgufPath);
+        Assert.Equal(new[] { "baseline", "trained" }, done.Models.Select(model => model.Kind).ToArray());
+        Assert.Contains("\"baselineCached\":true", JsonSerializer.Serialize(done, new JsonSerializerOptions(JsonSerializerDefaults.Web)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_baseline_exported_as_usual_is_not_baseline_cached()
+    {
+        Rig rig = Build();
+
+        ModelLabTrainingJobView started = await rig.Service.StartAsync(Request(), CancellationToken.None);
+        ModelLabTrainingJobView done = await WaitForEndAsync(rig.Service, started.Id);
+
+        Assert.Equal(ModelLabTrainingStatus.Done, done.Status);
+        Assert.False(done.BaselineCached);
+    }
+
+    [Fact]
+    public async Task Deleting_a_job_leaves_the_cached_baseline_it_used()
+    {
+        Rig rig = Build(BaselineServedFromCache);
+        rig.Wsl.WriteAllText(string.Empty, CachedGguf, "gguf");
+        rig.Wsl.WriteAllText(string.Empty, CachedBaselineDir + "/meta.json", "{}");
+        ModelLabTrainingJobView started = await rig.Service.StartAsync(Request(), CancellationToken.None);
+        ModelLabTrainingJobView done = await WaitForEndAsync(rig.Service, started.Id);
+
+        await rig.Service.DeleteAsync(done.Id, CancellationToken.None);
+
+        // Only the cache entry is left: the job's own folder is gone, and the cache sits beside the jobs, not inside one.
+        Assert.Equal(
+            new[] { CachedBaselineDir + "/meta.json", CachedGguf },
+            rig.Wsl.Files.Keys.OrderBy(key => key, StringComparer.Ordinal).ToArray());
+        Assert.Equal(new[] { "lab-tiny-tune-base", "lab-tiny-tune" }, rig.Registrar.Removed.ToArray());
     }
 
     private static int PrintenvCount(Rig rig) => rig.Wsl.Commands.Count(command => command[0] == "printenv");
