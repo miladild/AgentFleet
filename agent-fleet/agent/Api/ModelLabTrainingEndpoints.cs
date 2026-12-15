@@ -10,8 +10,9 @@ internal static class ModelLabTrainingEndpoints
     {
         var group = app.MapGroup("/api/model-lab");
 
-        group.MapGet("/training/bases", (CancellationToken ct) =>
-            ModelLabEndpoints.Guard(async () => Results.Json(await training.BasesAsync(ct))));
+        // ?refresh=true asks WSL again now instead of using the environment check kept for 60 seconds.
+        group.MapGet("/training/bases", (bool? refresh, CancellationToken ct) =>
+            ModelLabEndpoints.Guard(async () => Results.Json(await training.BasesAsync(ct, refresh == true))));
 
         group.MapPost("/training", (ModelLabTrainingRequest request, CancellationToken ct) =>
             ModelLabEndpoints.Guard(async () => Results.Json(await training.StartAsync(request, ct), statusCode: StatusCodes.Status202Accepted)));

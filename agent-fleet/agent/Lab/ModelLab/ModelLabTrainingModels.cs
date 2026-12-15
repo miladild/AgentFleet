@@ -54,6 +54,9 @@ internal sealed record ModelLabTrainingRequest(
 /// <summary>A model a training job registered in Ollama: its kind (baseline or trained), name and tools support.</summary>
 internal sealed record ModelLabTrainingModel(string Kind, string Name, bool ToolsSupported);
 
+/// <summary>The versions a runner reported: unsloth, torch and llama.cpp. A version that could not be found is null.</summary>
+internal sealed record ModelLabTrainingVersions(string? Unsloth, string? Torch, string? LlamaCpp);
+
 /// <summary>
 /// A training job as the lab keeps it, including the WSL paths it runs from. The API answers with the view below, which
 /// has no paths.
@@ -88,6 +91,12 @@ internal sealed record ModelLabTrainingJob
     public DateTimeOffset? FinishedUtc { get; init; }
     /// <summary>The models registered by the job.</summary>
     public IReadOnlyList<ModelLabTrainingModel> Models { get; init; } = [];
+    /// <summary>The last lines of the runner's output when a run failed, oldest first. Empty otherwise.</summary>
+    public IReadOnlyList<string> FailureTail { get; init; } = [];
+    /// <summary>The train.log of the run in progress or of the run that failed, as a WSL path, or null before the first run.</summary>
+    public string? LogPath { get; init; }
+    /// <summary>The versions the runner reported, or null until a run reports them.</summary>
+    public ModelLabTrainingVersions? Versions { get; init; }
     /// <summary>Whether an untrained baseline runs first.</summary>
     public bool IncludeBaseline { get; init; }
     /// <summary>The training epochs.</summary>
@@ -125,7 +134,11 @@ internal sealed record ModelLabTrainingJobView(
     string? Error,
     DateTimeOffset CreatedUtc,
     DateTimeOffset? FinishedUtc,
-    IReadOnlyList<ModelLabTrainingModel> Models);
+    IReadOnlyList<ModelLabTrainingModel> Models,
+    IReadOnlyList<string> FailureTail,
+    string? LogPath,
+    int ElapsedSeconds,
+    ModelLabTrainingVersions? Versions);
 
 /// <summary>One listed base as the API answers it.</summary>
 internal sealed record ModelLabTrainingBaseView(string Id, string StockModel, string Note);

@@ -71,6 +71,25 @@ public sealed class ModelLabTrainingEndpointTests : IDisposable
     }
 
     [Fact]
+    public async Task The_bases_keep_the_environment_check_until_refresh_asks_wsl_again()
+    {
+        (IHost host, FakeLabWsl wsl) = await StartAsync();
+        using (host)
+        {
+            HttpClient client = host.GetTestClient();
+            using JsonDocument first = JsonDocument.Parse(await client.GetStringAsync("/api/model-lab/training/bases"));
+            Assert.False(first.RootElement.GetProperty("environment").GetProperty("ready").GetBoolean());
+
+            wsl.PythonReady = true;
+            using JsonDocument kept = JsonDocument.Parse(await client.GetStringAsync("/api/model-lab/training/bases"));
+            Assert.False(kept.RootElement.GetProperty("environment").GetProperty("ready").GetBoolean());
+
+            using JsonDocument refreshed = JsonDocument.Parse(await client.GetStringAsync("/api/model-lab/training/bases?refresh=true"));
+            Assert.True(refreshed.RootElement.GetProperty("environment").GetProperty("ready").GetBoolean());
+        }
+    }
+
+    [Fact]
     public async Task Bad_requests_answer_400_and_unknown_jobs_answer_404_with_an_error_body()
     {
         (IHost host, _) = await StartAsync();

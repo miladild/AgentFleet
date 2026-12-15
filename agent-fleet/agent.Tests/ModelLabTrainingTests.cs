@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net;
+using System.Text.Json;
 
 namespace AgentFleet.Tests;
 
@@ -63,7 +64,19 @@ public sealed class ModelLabTrainingTests : IDisposable
         }
     };
 
-    private Rig Build(Func<FakeLabWsl, Action<ProcessStartInfo, FakeLabProcess>>? runner = null, Func<bool>? planBusy = null, ModelLabTrainingStore? store = null)
+    /// <summary>A clock the test moves by hand, so elapsed times and the environment cache need no sleep.</summary>
+    private sealed class TestClock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = new(2026, 12, 15, 9, 0, 0, TimeSpan.Zero);
+
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    private Rig Build(
+        Func<FakeLabWsl, Action<ProcessStartInfo, FakeLabProcess>>? runner = null,
+        Func<bool>? planBusy = null,
+        ModelLabTrainingStore? store = null,
+        TimeProvider? clock = null)
     {
         var wsl = new FakeLabWsl();
         var launcher = new FakeLabLauncher { OnStart = (runner ?? Finishing(_ => true))(wsl) };
@@ -82,7 +95,8 @@ public sealed class ModelLabTrainingTests : IDisposable
             store,
             planBusy ?? (() => false),
             ModelLabTrainingPaths.DefaultDistro,
-            pollInterval: TimeSpan.FromMilliseconds(5));
+            pollInterval: TimeSpan.FromMilliseconds(5),
+            clock: clock ?? TimeProvider.System);
         return new Rig { Service = service, Wsl = wsl, Launcher = launcher, Gate = gate, Registrar = registrar, Ollama = ollama };
     }
 
@@ -449,4 +463,139 @@ public sealed class ModelLabTrainingTests : IDisposable
             info.ArgumentList.ToArray());
         Assert.False(info.UseShellExecute);
     }
+
+    [Fact]
+    public async Task A_failed_run_keeps_the_last_20_output_lines_and_the_log_path_of_the_run()
+    {
+        Rig rig = Build(wsl => (info, process) =>
+        {
+            for (int line = 1; line <= 30; line++)
+            {
+                process.Output.Add($"line {line}");
+            }
+
+            wsl.WriteStatus(FakeLabWsl.RunDirOf(info), "failed");
+            process.Finish(1);
+        });
+
+        ModelLabTrainingJobView started = await rig.Service.StartAsync(Request(includeBaseline: false), CancellationToken.None);
+        ModelLabTrainingJobView done = await WaitForEndAsync(rig.Service, started.Id);
+
+        Assert.Equal(ModelLabTrainingStatus.Failed, done.Status);
+        Assert.Equal(Enumerable.Range(11, 20).Select(line => $"line {line}").ToArray(), done.FailureTail);
+        Assert.NotNull(done.LogPath);
+        Assert.EndsWith("/trained/train.log", done.LogPath, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_done_job_has_no_failure_tail_and_names_the_log_of_its_last_run()
+    {
+        Rig rig = Build();
+
+        ModelLabTrainingJobView started = await rig.Service.StartAsync(Request(), CancellationToken.None);
+        ModelLabTrainingJobView done = await WaitForEndAsync(rig.Service, started.Id);
+
+        Assert.Equal(ModelLabTrainingStatus.Done, done.Status);
+        Assert.Empty(done.FailureTail);
+        Assert.EndsWith("/trained/train.log", done.LogPath, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_running_job_counts_elapsed_seconds_from_its_start_and_a_finished_job_keeps_its_total()
+    {
+        var clock = new TestClock();
+        Rig rig = Build(wsl => (info, process) => wsl.WriteStatus(FakeLabWsl.RunDirOf(info), "training", step: 3, totalSteps: 10), clock: clock);
+
+        ModelLabTrainingJobView started = await rig.Service.StartAsync(Request(includeBaseline: false), CancellationToken.None);
+        await WaitForStageAsync(rig.Service, started.Id, "training");
+
+        clock.Now = clock.Now.AddSeconds(42);
+        ModelLabTrainingJobView running = rig.Service.Get(started.Id);
+        Assert.Equal(42, running.ElapsedSeconds);
+        Assert.EndsWith("/trained/train.log", running.LogPath, StringComparison.Ordinal);
+
+        await rig.Service.StopAsync(started.Id, CancellationToken.None);
+        ModelLabTrainingJobView stopped = await WaitForEndAsync(rig.Service, started.Id);
+        clock.Now = clock.Now.AddSeconds(100);
+
+        Assert.Equal(42, stopped.ElapsedSeconds);
+        Assert.Equal(42, rig.Service.Get(started.Id).ElapsedSeconds);
+    }
+
+    [Fact]
+    public async Task The_versions_the_runner_reports_reach_the_job_and_the_job_json_uses_the_contract_names()
+    {
+        Rig rig = Build(wsl => (info, process) =>
+        {
+            string runDir = FakeLabWsl.RunDirOf(info);
+            wsl.WriteAllText(string.Empty, runDir + "/status.json",
+                """{"stage":"done","ggufPath":"/x/model.gguf","versions":{"unsloth":"2026.1.1","torch":"2.9.0","llamaCpp":"b13258"}}""");
+            process.Finish(0);
+        });
+
+        ModelLabTrainingJobView started = await rig.Service.StartAsync(Request(includeBaseline: false), CancellationToken.None);
+        ModelLabTrainingJobView done = await WaitForEndAsync(rig.Service, started.Id);
+
+        Assert.Equal(new ModelLabTrainingVersions("2026.1.1", "2.9.0", "b13258"), done.Versions);
+        string json = JsonSerializer.Serialize(done, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.Contains("\"failureTail\":[]", json, StringComparison.Ordinal);
+        Assert.Contains("\"logPath\":", json, StringComparison.Ordinal);
+        Assert.Contains("\"elapsedSeconds\":", json, StringComparison.Ordinal);
+        Assert.Contains("\"llamaCpp\":\"b13258\"", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_restart_keeps_the_log_path_that_was_saved_for_a_job_it_marks_interrupted()
+    {
+        string jobDir = "/home/tester/fleet-modellab/jobs/abc";
+        var store = new ModelLabTrainingStore(Path.Combine(_folder, "lab", "training.json"));
+        store.Save(Stored(jobDir) with { LogPath = jobDir + "/trained/train.log" });
+        Rig rig = Build(store: store);
+
+        await rig.Service.Recovery;
+
+        ModelLabTrainingJobView view = rig.Service.Get("abc");
+        Assert.Equal(ModelLabTrainingStatus.Interrupted, view.Status);
+        Assert.Equal(jobDir + "/trained/train.log", view.LogPath);
+        Assert.Empty(view.FailureTail);
+    }
+
+    [Fact]
+    public async Task The_environment_check_is_kept_for_60_seconds_and_refresh_asks_wsl_again()
+    {
+        var clock = new TestClock();
+        Rig rig = Build(clock: clock);
+
+        Assert.True((await rig.Service.BasesAsync(CancellationToken.None)).Environment.Ready);
+        Assert.Equal(1, PrintenvCount(rig));
+
+        clock.Now = clock.Now.AddSeconds(59);
+        await rig.Service.BasesAsync(CancellationToken.None);
+        Assert.Equal(1, PrintenvCount(rig));
+
+        clock.Now = clock.Now.AddSeconds(2);
+        await rig.Service.BasesAsync(CancellationToken.None);
+        Assert.Equal(2, PrintenvCount(rig));
+
+        await rig.Service.BasesAsync(CancellationToken.None, refresh: true);
+        Assert.Equal(3, PrintenvCount(rig));
+    }
+
+    [Fact]
+    public async Task A_start_checks_the_environment_again_even_when_the_kept_answer_is_ready()
+    {
+        var clock = new TestClock();
+        Rig rig = Build(clock: clock);
+        Assert.True((await rig.Service.BasesAsync(CancellationToken.None)).Environment.Ready);
+
+        rig.Wsl.PythonReady = false;
+        ModelLabException refused = await FailureOfAsync(() => rig.Service.StartAsync(Request(), CancellationToken.None));
+
+        Assert.Equal(ModelLabFailure.Conflict, refused.Failure);
+        Assert.Contains("not set up", refused.Message, StringComparison.Ordinal);
+        Assert.Empty(rig.Launcher.Started);
+        Assert.Equal(2, PrintenvCount(rig));
+    }
+
+    private static int PrintenvCount(Rig rig) => rig.Wsl.Commands.Count(command => command[0] == "printenv");
 }

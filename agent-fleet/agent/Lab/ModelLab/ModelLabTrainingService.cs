@@ -23,9 +23,14 @@ internal sealed partial class ModelLabTrainingService
     /// <summary>The least free space, in bytes, that each drive (the distro's and the lab folder's) must have before a job starts: 20 GB.</summary>
     public const long MinimumFreeBytes = 20L * 1024 * 1024 * 1024;
 
+    /// <summary>How long a WSL environment check is kept before WSL is asked again.</summary>
+    internal static readonly TimeSpan EnvironmentCacheTime = TimeSpan.FromSeconds(60);
+
     private static readonly TimeSpan DefaultPollInterval = TimeSpan.FromSeconds(2);
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
+    private readonly TimeProvider _clock;
+    private CachedEnvironment? _environment;
     private readonly ModelLabSource _source;
     private readonly LabJobGate _gate;
     private readonly ILabProcessLauncher _launcher;
@@ -55,6 +60,7 @@ internal sealed partial class ModelLabTrainingService
     /// <param name="planBusy">True while a plan runs or is approved.</param>
     /// <param name="distro">The WSL distro that holds the environment.</param>
     /// <param name="pollInterval">How often status.json is read. Tests shorten it.</param>
+    /// <param name="clock">The clock for job times and the environment cache. Tests replace it; the system clock by default.</param>
     public ModelLabTrainingService(
         ModelLabSource source,
         LabJobGate gate,
@@ -68,13 +74,15 @@ internal sealed partial class ModelLabTrainingService
         ModelLabTrainingStore store,
         Func<bool> planBusy,
         string distro,
-        TimeSpan? pollInterval = null)
+        TimeSpan? pollInterval = null,
+        TimeProvider? clock = null)
     {
         if (!ModelLabTrainingPaths.IsValidDistro(distro))
         {
             throw new ArgumentException("The WSL distro name is not valid.", nameof(distro));
         }
 
+        _clock = clock ?? TimeProvider.System;
         _source = source;
         _gate = gate;
         _launcher = launcher;
@@ -90,7 +98,7 @@ internal sealed partial class ModelLabTrainingService
         _pollInterval = pollInterval ?? DefaultPollInterval;
 
         // Nothing from before this start can still be running in this process, so a record that says running is a lost one.
-        var now = DateTimeOffset.UtcNow;
+        var now = _clock.GetUtcNow();
         var interrupted = new List<ModelLabTrainingJob>();
         foreach (ModelLabTrainingJob stale in _store.List().Where(job => job.Status == ModelLabTrainingStatus.Running))
         {
@@ -110,10 +118,13 @@ internal sealed partial class ModelLabTrainingService
     /// <summary>Completes when the runners of the interrupted jobs have been checked and ended where they still run.</summary>
     public Task Recovery { get; }
 
-    /// <summary>The listed bases and whether this PC can train at all.</summary>
-    public async Task<ModelLabTrainingBasesView> BasesAsync(CancellationToken ct)
+    /// <summary>
+    /// The listed bases and whether this PC can train at all. The environment check is kept for 60 seconds; refresh asks
+    /// WSL again now (the page's Check again).
+    /// </summary>
+    public async Task<ModelLabTrainingBasesView> BasesAsync(CancellationToken ct, bool refresh = false)
     {
-        ModelLabWslEnvironment environment = await CheckEnvironmentAsync(ct);
+        ModelLabWslEnvironment environment = await CheckEnvironmentAsync(ct, refresh);
         return new ModelLabTrainingBasesView(
             [.. ModelLabTrainingBases.All.Select(entry => new ModelLabTrainingBaseView(entry.Id, entry.StockModel, entry.Note))],
             new ModelLabEnvironmentView(environment.Ready, environment.Problem));
@@ -147,7 +158,8 @@ internal sealed partial class ModelLabTrainingService
             throw new ModelLabException(ModelLabFailure.Conflict, $"A training job named {valid.Name} already exists. Delete it first.");
         }
 
-        ModelLabWslEnvironment environment = await CheckEnvironmentAsync(ct);
+        // A start always checks WSL again: a job must not start on an answer that is up to 60 seconds old.
+        ModelLabWslEnvironment environment = await CheckEnvironmentAsync(ct, refresh: true);
         if (!environment.Ready || environment.Home is null)
         {
             throw new ModelLabException(ModelLabFailure.Conflict, environment.Problem ?? "The training environment is not ready.");
@@ -177,7 +189,7 @@ internal sealed partial class ModelLabTrainingService
                 Status = ModelLabTrainingStatus.Running,
                 Stage = "starting",
                 TotalSteps = valid.MaxSteps,
-                CreatedUtc = DateTimeOffset.UtcNow,
+                CreatedUtc = _clock.GetUtcNow(),
                 IncludeBaseline = valid.IncludeBaseline,
                 Epochs = valid.Epochs,
                 MaxSteps = valid.MaxSteps,
@@ -261,16 +273,44 @@ internal sealed partial class ModelLabTrainingService
     {
         if (_live.TryGetValue(job.Id, out LiveTraining? live))
         {
-            job = job with { Stage = live.Stage, Step = live.Step, TotalSteps = live.TotalSteps, Loss = live.Loss, Error = live.Error ?? job.Error };
+            job = job with
+            {
+                Stage = live.Stage, Step = live.Step, TotalSteps = live.TotalSteps, Loss = live.Loss,
+                Error = live.Error ?? job.Error, Versions = live.Versions ?? job.Versions,
+            };
         }
 
         return new ModelLabTrainingJobView(
             job.Id, job.Name, job.BaseModel, job.StockModel, job.DatasetId, job.Status, job.Stage, job.Step, job.TotalSteps,
-            job.Loss, job.Error, job.CreatedUtc, job.FinishedUtc, job.Models);
+            job.Loss, job.Error, job.CreatedUtc, job.FinishedUtc, job.Models,
+            job.FailureTail, job.LogPath, ElapsedSecondsOf(job), job.Versions);
     }
 
-    /// <summary>Whether training can run: WSL answers, and the environment's Python is in place. Never throws.</summary>
-    internal async Task<ModelLabWslEnvironment> CheckEnvironmentAsync(CancellationToken ct)
+    // The time a job has run: up to now while it runs, its total once it has ended. Never negative.
+    private int ElapsedSecondsOf(ModelLabTrainingJob job)
+    {
+        DateTimeOffset end = job.FinishedUtc ?? _clock.GetUtcNow();
+        return Math.Max(0, (int)(end - job.CreatedUtc).TotalSeconds);
+    }
+
+    /// <summary>
+    /// Whether training can run: WSL answers, and the environment's Python is in place. Never throws. The answer is kept for
+    /// <see cref="EnvironmentCacheTime"/>; refresh asks WSL now and keeps the new answer.
+    /// </summary>
+    internal async Task<ModelLabWslEnvironment> CheckEnvironmentAsync(CancellationToken ct, bool refresh = false)
+    {
+        CachedEnvironment? cached = _environment;
+        if (!refresh && cached is not null && _clock.GetUtcNow() - cached.CheckedUtc < EnvironmentCacheTime)
+        {
+            return cached.Environment;
+        }
+
+        ModelLabWslEnvironment environment = await ProbeEnvironmentAsync(ct);
+        _environment = new CachedEnvironment(environment, _clock.GetUtcNow());
+        return environment;
+    }
+
+    private async Task<ModelLabWslEnvironment> ProbeEnvironmentAsync(CancellationToken ct)
     {
         LabWslResult home;
         try
@@ -362,6 +402,9 @@ internal sealed partial class ModelLabTrainingService
             : null;
     }
 
+    /// <summary>The last environment check and when it was made.</summary>
+    private sealed record CachedEnvironment(ModelLabWslEnvironment Environment, DateTimeOffset CheckedUtc);
+
     /// <summary>The state of a running job, shared between the run loop and the endpoints.</summary>
     private sealed class LiveTraining
     {
@@ -391,6 +434,9 @@ internal sealed partial class ModelLabTrainingService
 
         /// <summary>The last training loss, when known.</summary>
         public double? Loss;
+
+        /// <summary>The versions the runner reported in status.json, when it has reported them.</summary>
+        public volatile ModelLabTrainingVersions? Versions;
 
         /// <summary>Resets the progress for a run that is about to start in the given folder.</summary>
         public void Begin(string runDir)

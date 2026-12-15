@@ -176,6 +176,27 @@ class DatasetTests(unittest.TestCase):
             train.validate_dataset(_abs("modellab-test", "does-not-exist.jsonl"))
 
 
+class RunnerVersionsTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+
+    def test_reports_the_three_keys_even_when_nothing_is_recorded(self):
+        versions = train.runner_versions(self._tmp.name)
+        self.assertEqual(sorted(versions), ["llamaCpp", "torch", "unsloth"])
+        self.assertIsNone(versions["llamaCpp"])
+
+    def test_llama_cpp_is_the_tag_setup_recorded(self):
+        _write_text(os.path.join(self._tmp.name, train.LLAMA_REF_FILE), "b13258\n")
+        self.assertEqual(train.runner_versions(self._tmp.name)["llamaCpp"], "b13258")
+
+    def test_a_blank_record_is_no_version(self):
+        _write_text(os.path.join(self._tmp.name, train.LLAMA_REF_FILE), "  \n")
+        self.assertIsNone(train.runner_versions(self._tmp.name)["llamaCpp"])
+
+    def test_a_package_that_is_not_installed_is_none(self):
+        self.assertIsNone(train._package_version("no-such-package-for-model-lab-tests"))
+
 class StatusWriterTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -190,11 +211,12 @@ class StatusWriterTests(unittest.TestCase):
         train.StatusWriter(self.job_dir, total_steps=10)
         document = self._read()
         for key in ("stage", "step", "totalSteps", "loss", "message", "error",
-                    "ggufPath", "updatedUtc"):
+                    "ggufPath", "versions", "updatedUtc"):
             self.assertIn(key, document)
         self.assertEqual(document["stage"], "starting")
         self.assertEqual(document["totalSteps"], 10)
         self.assertIsNone(document["error"])
+        self.assertIsNone(document["versions"])
 
     def test_update_merges_fields_and_keeps_earlier_ones(self):
         writer = train.StatusWriter(self.job_dir)

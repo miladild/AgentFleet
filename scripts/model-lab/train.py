@@ -16,6 +16,7 @@ so the parsing and validation code runs on any Python 3.10 or newer.
 
 import argparse
 import datetime
+import importlib.metadata
 import json
 import os
 import signal
@@ -28,6 +29,8 @@ STAGES = ("starting", "loading", "training", "saving", "exporting",
 ROLES = ("system", "user", "assistant", "tool")
 QUANTIZATIONS = ("q4_k_m", "q5_k_m", "q8_0", "f16")
 DEFAULT_FLEET_HOME = os.path.join(os.path.expanduser("~"), "fleet-modellab")
+# The llama.cpp tag setup.sh built, written into the fleet home by setup.sh.
+LLAMA_REF_FILE = "llama-cpp-version.txt"
 MAX_ERROR_CHARS = 400
 EXIT_CODES = {"done": 0, "stopped": 3, "failed": 1}
 
@@ -177,6 +180,7 @@ class StatusWriter:
             "message": "",
             "error": None,
             "ggufPath": None,
+            "versions": None,
         }
         self.write()
 
@@ -206,6 +210,31 @@ class StatusWriter:
             if os.path.exists(temp_path):
                 os.remove(temp_path)
             raise
+
+
+def runner_versions(fleet_home):
+    """The versions this run uses, for status.json. Nothing heavy is imported: unsloth and torch are read from their
+    installed metadata, and llama.cpp from the tag setup.sh recorded. A version that cannot be found is None."""
+    return {
+        "unsloth": _package_version("unsloth"),
+        "torch": _package_version("torch"),
+        "llamaCpp": _recorded_llama_ref(fleet_home),
+    }
+
+
+def _package_version(name):
+    try:
+        return importlib.metadata.version(name)
+    except importlib.metadata.PackageNotFoundError:
+        return None
+
+
+def _recorded_llama_ref(fleet_home):
+    try:
+        with open(os.path.join(fleet_home, LLAMA_REF_FILE), encoding="utf-8") as handle:
+            return handle.read().strip() or None
+    except OSError:
+        return None
 
 
 class Log:
@@ -425,6 +454,8 @@ def run(job_path):
     _install_signal_handlers()
 
     status = StatusWriter(job_dir, total_steps=job["maxSteps"])
+    status.update(versions=runner_versions(
+        os.environ.get("FLEET_MODELLAB_HOME", DEFAULT_FLEET_HOME)))
     try:
         records = validate_dataset(job["datasetPath"]) if job["train"] else []
         log.line(f"job start: base {job['baseModel']}, train {job['train']}, "

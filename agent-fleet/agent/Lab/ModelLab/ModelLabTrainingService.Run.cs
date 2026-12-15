@@ -11,16 +11,22 @@ internal sealed partial class ModelLabTrainingService
     private const string JobFile = "job.json";
     private const string PythonRelativePath = "venv/bin/python";
     private const string ReadyStage = "done";
+    private const string TrainLogFile = "train.log";
+
+    // The last lines of the runner's output kept on a failed job, enough to see why the runner ended.
+    private const int FailureTailLines = 20;
 
     // The stages of the runner that the job API shows. The runner's failed and stopped states are not stages of the job.
     private static readonly string[] ShownStages = ["starting", "loading", "training", "saving", "exporting", "done"];
 
-    /// <summary>The outcome of one run: done with the model it registered, failed with a message, or stopped.</summary>
-    private sealed record RunResult(string Outcome, string? Error, ModelLabTrainingModel? Model)
+    /// <summary>
+    /// The outcome of one run: done with the model it registered, failed with a message and the output tail, or stopped.
+    /// </summary>
+    private sealed record RunResult(string Outcome, string? Error, ModelLabTrainingModel? Model, IReadOnlyList<string>? FailureTail = null)
     {
         public bool Succeeded => Outcome == ModelLabTrainingStatus.Done;
 
-        public static RunResult Failed(string message) => new(ModelLabTrainingStatus.Failed, message, null);
+        public static RunResult Failed(string message, IReadOnlyList<string> tail) => new(ModelLabTrainingStatus.Failed, message, null, tail);
 
         public static RunResult Stopped { get; } = new(ModelLabTrainingStatus.Stopped, null, null);
     }
@@ -34,11 +40,16 @@ internal sealed partial class ModelLabTrainingService
         ModelLabTrainingJob current = job;
         string status = ModelLabTrainingStatus.Done;
         string? error = null;
+        IReadOnlyList<string> failureTail = [];
         try
         {
             string[] kinds = job.IncludeBaseline ? new[] { BaselineKind, TrainedKind } : new[] { TrainedKind };
             foreach (string kind in kinds)
             {
+                // The log path is saved before the run starts, so a job a restart finds running still says where its log is.
+                current = current with { LogPath = ModelLabTrainingPaths.Join(RunDirOf(current, kind), TrainLogFile) };
+                _store.Save(current);
+
                 RunResult result = await RunOneAsync(current, kind, live);
                 if (result.Model is not null)
                 {
@@ -49,6 +60,7 @@ internal sealed partial class ModelLabTrainingService
                 {
                     status = result.Outcome;
                     error = result.Error;
+                    failureTail = result.FailureTail ?? [];
                     break;
                 }
             }
@@ -68,7 +80,9 @@ internal sealed partial class ModelLabTrainingService
             TotalSteps = live.TotalSteps,
             Loss = live.Loss,
             Error = error ?? live.Error,
-            FinishedUtc = DateTimeOffset.UtcNow,
+            FailureTail = failureTail,
+            Versions = live.Versions ?? current.Versions,
+            FinishedUtc = _clock.GetUtcNow(),
         };
         _live.TryRemove(job.Id, out _);
         lease.Dispose();
@@ -83,7 +97,7 @@ internal sealed partial class ModelLabTrainingService
         }
 
         bool train = kind == TrainedKind;
-        string runDir = ModelLabTrainingPaths.Join(job.JobDir, kind);
+        string runDir = RunDirOf(job, kind);
         string jobFile = ModelLabTrainingPaths.Join(runDir, JobFile);
         _files.CreateDirectory(job.Distro, runDir);
         _files.WriteAllText(job.Distro, jobFile, JsonSerializer.Serialize(RunnerJob(job, runDir, train), JsonOptions));
@@ -113,7 +127,8 @@ internal sealed partial class ModelLabTrainingService
         string? ggufPath = live.GgufPath;
         if (code != 0 || live.Stage != ReadyStage || string.IsNullOrEmpty(ggufPath))
         {
-            return RunResult.Failed(live.Error ?? $"The runner ended with exit code {code} before it made a GGUF file.");
+            IReadOnlyList<string> tail = process.RecentOutput().TakeLast(FailureTailLines).ToArray();
+            return RunResult.Failed(live.Error ?? $"The runner ended with exit code {code} before it made a GGUF file.", tail);
         }
 
         live.Stage = "registering";
@@ -123,6 +138,9 @@ internal sealed partial class ModelLabTrainingService
 
         return new RunResult(ModelLabTrainingStatus.Done, null, new ModelLabTrainingModel(kind, registered.Name, registered.ToolsSupported));
     }
+
+    /// <summary>The folder inside WSL where a run of the job keeps its files: its job file, status, pid and train.log.</summary>
+    private static string RunDirOf(ModelLabTrainingJob job, string kind) => ModelLabTrainingPaths.Join(job.JobDir, kind);
 
     /// <summary>The start info of one runner: wsl.exe in the distro's home, running the Python of the environment on the script.</summary>
     internal ProcessStartInfo BuildRunnerStartInfo(ModelLabTrainingJob job, string jobFile)
@@ -183,6 +201,7 @@ internal sealed partial class ModelLabTrainingService
             live.Loss = DoubleOf(root, "loss") ?? live.Loss;
             live.Error = StringOf(root, "error");
             live.GgufPath = StringOf(root, "ggufPath") ?? live.GgufPath;
+            live.Versions = VersionsOf(root) ?? live.Versions;
         }
         catch (Exception exception) when (exception is IOException or JsonException or UnauthorizedAccessException)
         {
@@ -215,6 +234,16 @@ internal sealed partial class ModelLabTrainingService
         {
             // Nothing else depends on this check; a runner that is still alive shows up in its own log.
         }
+    }
+
+    // The "versions" object the runner writes: unsloth, torch and llamaCpp. Null when it is missing or names no version.
+    private static ModelLabTrainingVersions? VersionsOf(JsonElement root)
+    {
+        if (!root.TryGetProperty("versions", out JsonElement versions) || versions.ValueKind != JsonValueKind.Object) return null;
+        string? unsloth = StringOf(versions, "unsloth");
+        string? torch = StringOf(versions, "torch");
+        string? llamaCpp = StringOf(versions, "llamaCpp");
+        return unsloth is null && torch is null && llamaCpp is null ? null : new ModelLabTrainingVersions(unsloth, torch, llamaCpp);
     }
 
     private static string? StringOf(JsonElement element, string name) =>
