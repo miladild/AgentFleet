@@ -144,7 +144,7 @@ All of it goes into a folder named `fleet-modellab` in your Ubuntu home folder. 
 
 - `uv`, a Python package manager, installed into your user space.
 - A Python virtual environment, Python 3.12 by default, with torch built for CUDA and cmake.
-- The `unsloth` package. The script copies its package folder first, so the build writes nothing into your checkout. Only the Apache-2.0 package is copied. The Studio and command-line folders are left out.
+- The `unsloth` package. The script copies its package folder first, so the build writes nothing into your checkout. Only the `unsloth` package folder (Apache-2.0) is copied; its dependencies are installed from their own packages. The Studio and command-line folders are left out.
 - llama.cpp, built for the CPU. Its tools do the GGUF conversion and quantizing.
 - An import check at the end.
 
@@ -154,6 +154,7 @@ Running the script again skips what is already in place.
 
 - The `unsloth` library is Apache-2.0. The lab's runner imports only this library, and writes its own code against its public interface.
 - Unsloth Studio and its command-line tool are AGPL-3.0. The lab does not use them, and the repository holds no code from them.
+- The `unsloth` library depends on `unsloth_zoo`, which is installed with it. Its package says LGPL-3.0-or-later, but its source files carry a mix of LGPL-3.0 and AGPL-3.0 headers. The lab installs it into its own environment and does not copy or ship any of its code. If you distribute that environment, or run a modified copy as a service for other people, read its licences first.
 - Fleet itself is MIT.
 
 Next: [Configuration](configuration.md), [Troubleshooting](troubleshooting.md)

@@ -175,7 +175,9 @@ export type ModelLabTrainingJob = {
   elapsedSeconds?: number | null;
   failureTail?: string[] | null;
   logPath?: string | null;
-  versions?: Record<string, string> | string | null;
+  versions?: Record<string, string | null> | string | null;
+  /** True when the untrained baseline came from the cache instead of being built again. */
+  baselineCached?: boolean | null;
 };
 
 /** The body of a request to start a training job. */

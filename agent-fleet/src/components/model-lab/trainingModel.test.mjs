@@ -122,6 +122,8 @@ test("a finished job with both models can be compared with its base, and nothing
 test("versions read as one line, and nothing shows when none are reported", () => {
   assert.equal(versionsText({ torch: "2.4", peft: "0.12" }), "torch 2.4, peft 0.12");
   assert.equal(versionsText("torch 2.4"), "torch 2.4");
+  assert.equal(versionsText({ unsloth: "2026.12.6", torch: null, llamaCpp: "b13258" }), "unsloth 2026.12.6, llamaCpp b13258");
+  assert.equal(versionsText({ unsloth: null, torch: null }), null);
   assert.equal(versionsText(" "), null);
   assert.equal(versionsText({}), null);
   assert.equal(versionsText(null), null);

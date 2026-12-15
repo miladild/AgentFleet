@@ -113,6 +113,7 @@ function JobCard({
         {job.createdUtc && ` · ${new Date(job.createdUtc).toLocaleDateString()}`}
       </p>
       {versions && <p className="ml-note">Versions: {versions}</p>}
+      {job.baselineCached && <p className="ml-note">The untrained baseline came from the cache.</p>}
 
       {running && (
         <div className="ml-train-progress">

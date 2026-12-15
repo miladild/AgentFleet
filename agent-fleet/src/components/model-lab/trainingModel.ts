@@ -199,6 +199,7 @@ export function modelKindText(kind: "baseline" | "trained"): string {
 export function versionsText(versions: ModelLabTrainingJob["versions"]): string | null {
   if (!versions) return null;
   if (typeof versions === "string") return versions.trim() === "" ? null : versions;
-  const entries = Object.entries(versions);
+  // A version the runner could not find is null: it is left out.
+  const entries = Object.entries(versions).filter((entry): entry is [string, string] => typeof entry[1] === "string" && entry[1] !== "");
   return entries.length === 0 ? null : entries.map(([name, version]) => `${name} ${version}`).join(", ");
 }
