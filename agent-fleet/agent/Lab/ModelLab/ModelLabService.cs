@@ -39,6 +39,21 @@ internal sealed class ModelLabService
     public Task<IReadOnlyList<string>> ModelsAsync(string? node, CancellationToken ct) =>
         _ollama.TagsAsync(TextNode(node).OllamaRoot, ct);
 
+    /// <summary>
+    /// Unloads every model the machine has loaded, then loads the given model with one short request, so a timed run starts
+    /// with it ready. Models stay installed; only memory is freed.
+    /// </summary>
+    public async Task WarmUpAsync(string? node, string model, CancellationToken ct)
+    {
+        Uri root = TextNode(node).OllamaRoot;
+        foreach (string loaded in await _ollama.LoadedAsync(root, ct))
+        {
+            await _ollama.UnloadAsync(root, loaded, ct);
+        }
+
+        await _ollama.WarmAsync(root, model, ct);
+    }
+
     /// <summary>An installed model's system prompt, parameters and capabilities, with the settings table.</summary>
     public async Task<ModelLabBase> BaseAsync(string? node, string? model, CancellationToken ct)
     {

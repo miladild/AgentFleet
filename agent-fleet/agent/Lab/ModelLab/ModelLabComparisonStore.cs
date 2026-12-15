@@ -23,6 +23,8 @@ internal sealed class ModelLabComparisonStore
 
     private readonly string _path;
     private readonly object _gate = new();
+    // The records as last read from or written to the file. Null until the first read; a failed write clears it so the next read starts over from the file.
+    private List<ModelLabComparison>? _cache;
 
     /// <summary>Opens the store at a file path. The file and its folder are created on the first save.</summary>
     public ModelLabComparisonStore(string path)
@@ -35,7 +37,7 @@ internal sealed class ModelLabComparisonStore
     {
         lock (_gate)
         {
-            return [.. Read().OrderByDescending(comparison => comparison.StartedUtc)];
+            return [.. Cached().OrderByDescending(comparison => comparison.StartedUtc)];
         }
     }
 
@@ -44,7 +46,7 @@ internal sealed class ModelLabComparisonStore
     {
         lock (_gate)
         {
-            return Read().FirstOrDefault(comparison => string.Equals(comparison.Id, id, StringComparison.Ordinal));
+            return Cached().FirstOrDefault(comparison => string.Equals(comparison.Id, id, StringComparison.Ordinal));
         }
     }
 
@@ -53,7 +55,7 @@ internal sealed class ModelLabComparisonStore
     {
         lock (_gate)
         {
-            List<ModelLabComparison> all = Read();
+            List<ModelLabComparison> all = [.. Cached()];
             all.RemoveAll(existing => string.Equals(existing.Id, comparison.Id, StringComparison.Ordinal));
             all.Add(comparison);
             if (all.Count > Keep)
@@ -61,9 +63,21 @@ internal sealed class ModelLabComparisonStore
                 all = [.. all.OrderByDescending(existing => existing.StartedUtc).Take(Keep)];
             }
 
-            AtomicFile.WriteAllText(_path, JsonSerializer.Serialize(new ModelLabComparisonFile { Comparisons = all }, Options), new AtomicWrite(Flush: true, Retries: 2));
+            try
+            {
+                AtomicFile.WriteAllText(_path, JsonSerializer.Serialize(new ModelLabComparisonFile { Comparisons = all }, Options), new AtomicWrite(Flush: true, Retries: 2));
+                _cache = all;
+            }
+            catch
+            {
+                _cache = null;
+                throw;
+            }
         }
     }
+
+    // The file is read and parsed only when the cache is empty; every write replaces the cache with what it wrote.
+    private List<ModelLabComparison> Cached() => _cache ??= Read();
 
     private List<ModelLabComparison> Read()
     {

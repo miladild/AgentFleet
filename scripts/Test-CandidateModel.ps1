@@ -54,6 +54,10 @@
     is deleted at the end. When it is given, the configuration copies are deleted at the end and the rest stays, so a caller
     can keep the logs with its own results.
 
+.PARAMETER BinDir
+    A folder that already holds the backend published by an earlier run (see bench\Start-BenchBackend.ps1 -BinDir). The
+    backend starts from it without publishing again, and its stop recognises it there. Without it the backend is published.
+
 .PARAMETER AllowHub
     Allows the candidate on the hub's own machine. The run then uses the hub's model, which loads the hub's graphics
     memory, and the tasks are no longer limited to workers.
@@ -92,6 +96,7 @@ param(
     [string]$OutDir,
     [string]$LiveUrl,
     [string]$WorkRoot,
+    [string]$BinDir,
     [switch]$AllowHub,
     [switch]$SingleNode,
     [switch]$Force,
@@ -427,6 +432,7 @@ try { $original = Read-FleetConfig $source } catch { Stop-Refused "The configura
 if (-not $OutDir) { $OutDir = Join-Path $script:RepoRoot ('bench\results\' + (Get-CandidateOutDirName $Node $Model (Get-Date -Format 'yyyyMMdd-HHmmss'))) }
 $OutDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutDir)
 if ($WorkRoot) { $WorkRoot = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($WorkRoot) }
+if ($BinDir) { $BinDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($BinDir) }
 
 $installRoot = Resolve-InstallRoot $null
 $liveUrls = Add-LiveUrl (Get-LiveBackendUrls $installRoot) $LiveUrl
@@ -489,6 +495,7 @@ if ($WhatIf) {
     Write-Info "Would ask the live backend at $($liveUrls -join ', ') for its plans, and refuse while any is running or approved."
     Write-Info 'Would copy the configuration to a temporary folder with that one change; the original is not written.'
     Write-Info "Would start the throwaway backend on port $Port with that copy$hubNote."
+    if ($BinDir) { Write-Info "Would reuse the backend published in $BinDir instead of publishing it again." }
     Write-Info "Would wait up to 180 s for http://localhost:$Port/health."
     Write-Info "Would run $taskNote against http://localhost:$Port, with Repeat $Repeat, Review off, AutoRetries 0, TimeoutMinutes $TimeoutMinutes and NoProgressMinutes $NoProgressMinutes$workerNote."
     Write-Info 'Would stop the throwaway backend and delete the temporary copy.'
@@ -527,6 +534,7 @@ try {
 
     $startArgs = @{ Port = $Port; Config = $candidatePath; WorkRoot = $workRoot; HealthTimeoutSeconds = 180 }
     if ($workerOnly) { $startArgs['NoHubModel'] = $true }
+    if ($BinDir) { $startArgs['BinDir'] = $BinDir }
     Write-Step "Starting the throwaway backend on port $Port"
     & $startScript @startArgs
 
@@ -542,7 +550,9 @@ finally {
     $backendPid = 0
     if (Test-Path -LiteralPath $pidFile) {
         $null = [int]::TryParse((Get-Content -LiteralPath $pidFile -TotalCount 1), [ref]$backendPid)
-        try { & $startScript -Stop -Port $Port -WorkRoot $workRoot }
+        $stopArgs = @{ Stop = $true; Port = $Port; WorkRoot = $workRoot }
+        if ($BinDir) { $stopArgs['BinDir'] = $BinDir }
+        try { & $startScript @stopArgs }
         catch {
             Write-Bad "Could not stop the throwaway backend: $($_.Exception.Message). Stop it with bench\Start-BenchBackend.ps1 -Stop -Port $Port."
             $exitCode = 1

@@ -104,6 +104,18 @@ public sealed class ModelLabComparisonEndpointTests : IDisposable
     }
 
     [Fact]
+    public async Task The_status_answers_busy_and_reason_in_camel_case_and_is_idle_when_nothing_runs()
+    {
+        using IHost host = await StartAsync();
+        HttpClient client = host.GetTestClient();
+
+        using JsonDocument status = JsonDocument.Parse(await client.GetStringAsync("/api/model-lab/status"));
+
+        Assert.False(status.RootElement.GetProperty("busy").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, status.RootElement.GetProperty("reason").ValueKind);
+    }
+
+    [Fact]
     public async Task A_comparison_is_accepted_with_202_and_a_running_plan_answers_409()
     {
         using IHost host = await StartAsync();

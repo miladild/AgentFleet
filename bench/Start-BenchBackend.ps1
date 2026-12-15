@@ -26,6 +26,11 @@
     Where the published backend, the copied configuration, the plans and the logs live. With -Stop, the copied configuration in
     this folder is deleted as well, once the backend is stopped.
 
+.PARAMETER BinDir
+    A folder that already holds the backend published by an earlier start (AgentFleet.dll). When it is given, the source is not
+    published again: the backend starts from this folder, and the stop recognises it there. Without it the source is published
+    into the work folder's bin folder, as before. A comparison publishes once and passes the folder to its second side.
+
 .PARAMETER HealthTimeoutSeconds
     How long to wait for /health before giving up. Default 90.
 
@@ -40,6 +45,7 @@ param(
     [string]$Config,
     [string]$InstallRoot,
     [string]$WorkRoot = (Join-Path ([IO.Path]::GetTempPath()) 'agent-fleet-bench'),
+    [string]$BinDir,
     [ValidateRange(10, 900)][int]$HealthTimeoutSeconds = 90,
     [switch]$NoHubModel,
     [string[]]$Setting,
@@ -55,8 +61,10 @@ $pidFile = Join-Path $WorkRoot 'backend.pid'
 # Refused before anything is stopped or published: a bad setting must not touch the backend that is running.
 $settings = ConvertTo-BenchSettings $Setting
 
-# The program file of the backend this work folder starts. A process is only ever stopped when it is that backend.
-$backendDll = [IO.Path]::GetFullPath((Join-Path (Join-Path $WorkRoot 'bin') 'AgentFleet.dll'))
+# The published backend this start runs: the work folder's bin folder, or the one a caller reuses with -BinDir.
+$bin = if ($BinDir) { $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($BinDir) } else { Join-Path $WorkRoot 'bin' }
+# The program file of that backend. A process is only ever stopped when it is that backend.
+$backendDll = [IO.Path]::GetFullPath((Join-Path $bin 'AgentFleet.dll'))
 
 # The executable and the command line of a process, or $null when the process is gone or cannot be read.
 function Get-ProcessIdentity([int]$Id) {
@@ -147,10 +155,15 @@ if ($NoHubModel) {
 Write-FleetConfig $configCopy $fleetConfig
 Write-Ok "Configuration copied from $source"
 
-Write-Step 'Publishing the current source'
-$bin = Join-Path $WorkRoot 'bin'
-dotnet publish (Join-Path $script:RepoRoot 'agent-fleet\agent') -c Release -o $bin -nologo -v q
-if ($LASTEXITCODE) { throw 'dotnet publish failed' }
+if ($BinDir) {
+    if (-not (Test-Path -LiteralPath $backendDll)) { throw "No published backend in $bin. Publish it first, or leave -BinDir out." }
+    Write-Ok "Using the backend already published in $bin"
+}
+else {
+    Write-Step 'Publishing the current source'
+    dotnet publish (Join-Path $script:RepoRoot 'agent-fleet\agent') -c Release -o $bin -nologo -v q
+    if ($LASTEXITCODE) { throw 'dotnet publish failed' }
+}
 
 $plans = Join-Path $WorkRoot 'plans'
 $env:FLEET_CONFIG_PATH = $configCopy

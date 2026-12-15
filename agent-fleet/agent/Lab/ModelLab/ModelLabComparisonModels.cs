@@ -43,12 +43,17 @@ internal sealed record ModelLabTaskResult(string Task, int Runs, int PassedHidde
 internal sealed record ModelLabSideTotals(int Runs, int PassedHidden, double Minutes, int NotImported = 0);
 
 /// <summary>One side of a comparison: its model, each task's results, the totals, and what the import stored.</summary>
+/// WarmupSeconds is the time spent unloading the machine's models and loading the model under test. It is not in the task minutes.
 internal sealed record ModelLabSide(
     string Model,
     IReadOnlyList<ModelLabTaskResult> Tasks,
     ModelLabSideTotals Totals,
     int Imported,
-    int Duplicates);
+    int Duplicates,
+    double WarmupSeconds = 0);
+
+/// <summary>Whether the model lab is busy with a long job or a plan now, and the plain reason when it is.</summary>
+internal sealed record ModelLabBusyStatus(bool Busy, string? Reason);
 
 /// <summary>
 /// A comparison: the baseline and the candidate run on the same tasks, one after the other. This record is what the lab keeps
@@ -71,7 +76,9 @@ internal sealed record ModelLabComparison(
     int RunsPerSide,
     ModelLabSide? BaselineResult,
     ModelLabSide? CandidateResult,
-    IReadOnlyList<string> OutputTail);
+    IReadOnlyList<string> OutputTail,
+    int ElapsedSeconds = 0,
+    string? CurrentTask = null);
 
 /// <summary>A side that failed. Carries the script's last output lines for the page.</summary>
 internal sealed class ModelLabJobException(string message, IReadOnlyList<string> output) : Exception(message)

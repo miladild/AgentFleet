@@ -29,6 +29,9 @@ internal sealed class ModelLabOllama(IHttpClientFactory clients)
 
     private static readonly TimeSpan QuickLimit = TimeSpan.FromSeconds(30);
 
+    // Loading a large model into memory can take minutes on a slow disk.
+    private static readonly TimeSpan LoadLimit = TimeSpan.FromMinutes(10);
+
     // Creating a variant reads and rewrites the model's weights, which can take minutes on a slow disk.
     private static readonly TimeSpan CreateLimit = TimeSpan.FromMinutes(10);
 
@@ -78,6 +81,21 @@ internal sealed class ModelLabOllama(IHttpClientFactory clients)
         const string action = "unload the model";
         var body = new Dictionary<string, object?> { ["model"] = model, ["keep_alive"] = 0 };
         (HttpStatusCode status, string text) = await SendAsync(HttpMethod.Post, root, GeneratePath, body, QuickLimit, action, ct);
+        Require(status, text, action);
+    }
+
+    /// <summary>Sends one short request so the model is loaded and ready. The reply is not used; the load time is what the caller measures.</summary>
+    public async Task WarmAsync(Uri root, string model, CancellationToken ct)
+    {
+        const string action = "warm up the model";
+        var body = new Dictionary<string, object?>
+        {
+            ["model"] = model,
+            ["prompt"] = "Reply with OK.",
+            ["stream"] = false,
+            ["options"] = new Dictionary<string, object?> { ["num_predict"] = 1 },
+        };
+        (HttpStatusCode status, string text) = await SendAsync(HttpMethod.Post, root, GeneratePath, body, LoadLimit, action, ct);
         Require(status, text, action);
     }
 

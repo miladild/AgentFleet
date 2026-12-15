@@ -29,8 +29,10 @@ internal sealed partial class ModelLabComparisonService
     private const string ConfigCopyFile = "fleet.config.json";
     private const string CandidateConfigFile = "candidate-fleet.config.json";
     private const int TailLines = 20;
+    private const int LiveTailLines = 10;
     private const int StopLimitSeconds = 60;
     private const string PlanStarted = "A plan was approved or started while this comparison ran, so the side was stopped. Run the comparison again when the fleet is idle.";
+    private const string PlanBusy = "A plan is running or approved. A comparison waits until it has ended.";
 
     private static readonly string[] Sides = ["baseline", "candidate"];
     private static readonly TimeSpan DefaultPollInterval = TimeSpan.FromSeconds(2);
@@ -112,6 +114,17 @@ internal sealed partial class ModelLabComparisonService
     /// <summary>The comparisons, newest first, with the progress of any that is running.</summary>
     public IReadOnlyList<ModelLabComparison> List() => [.. _store.List().Select(Merge)];
 
+    /// <summary>
+    /// Whether a lab job or a plan holds the machines now. The reason is the text a refused start gets, in the same order:
+    /// the lab job gate first, then the plan check.
+    /// </summary>
+    public ModelLabBusyStatus Status()
+    {
+        if (_gate.Running() is not null) return new ModelLabBusyStatus(true, _gate.Refusal());
+        if (_planBusy()) return new ModelLabBusyStatus(true, PlanBusy);
+        return new ModelLabBusyStatus(false, null);
+    }
+
     /// <summary>One comparison, or a not-found failure.</summary>
     public ModelLabComparison Get(string id)
     {
@@ -169,7 +182,7 @@ internal sealed partial class ModelLabComparisonService
         {
             if (_planBusy())
             {
-                throw new ModelLabException(ModelLabFailure.Conflict, "A plan is running or approved. A comparison waits until it has ended.");
+                throw new ModelLabException(ModelLabFailure.Conflict, PlanBusy);
             }
 
             var comparison = new ModelLabComparison(
@@ -226,7 +239,14 @@ internal sealed partial class ModelLabComparisonService
     private ModelLabComparison Merge(ModelLabComparison comparison)
     {
         if (!_live.TryGetValue(comparison.Id, out LiveComparison? live)) return comparison;
-        return comparison with { Side = live.Side, CompletedRuns = live.Completed };
+        return comparison with
+        {
+            Side = live.Side,
+            CompletedRuns = live.Completed,
+            ElapsedSeconds = live.SideClock is { } clock && live.Side is not null ? (int)clock.Elapsed.TotalSeconds : 0,
+            CurrentTask = live.CurrentTask,
+            OutputTail = live.Process?.RecentOutput().TakeLast(LiveTailLines).ToArray() ?? [],
+        };
     }
 
     /// <summary>Runs both sides, then saves the outcome. It never throws: a failure is recorded on the comparison.</summary>
@@ -273,11 +293,20 @@ internal sealed partial class ModelLabComparisonService
         Directory.CreateDirectory(outDir);
         string resultsPath = Path.Combine(outDir, ResultsFile);
         string workRoot = WorkRootOf(comparison.Id, side);
-        ProcessStartInfo startInfo = BuildStartInfo(sourceDir, comparison.Node, model, comparison.Tasks, comparison.Repeat, outDir,
-            workRoot, _configPath, _liveUrl?.Invoke(), BenchPort);
+        // The first side publishes the backend into its own work folder; the second side reuses that publish, so both sides run one build.
+        string? binDir = side == Sides[0] ? null : BinDirOf(comparison.Id);
 
         live.Side = side;
         live.Completed = 0;
+        live.CurrentTask = null;
+        live.SideClock = Stopwatch.StartNew();
+        // Before the side's tasks: the machine's loaded models are unloaded and the model under test is loaded. Not task time.
+        var warmup = Stopwatch.StartNew();
+        await _lab.WarmUpAsync(comparison.Node, model, live.Cancel.Token);
+        double warmupSeconds = Math.Round(warmup.Elapsed.TotalSeconds, 1);
+
+        ProcessStartInfo startInfo = BuildStartInfo(sourceDir, comparison.Node, model, comparison.Tasks, comparison.Repeat, outDir,
+            workRoot, _configPath, _liveUrl?.Invoke(), BenchPort, binDir);
         ILabProcess process = _launcher.Start(startInfo);
         live.Process = process;
         try
@@ -287,6 +316,7 @@ internal sealed partial class ModelLabComparisonService
                 StopIfPlanBusy(live);
                 live.Cancel.Token.ThrowIfCancellationRequested();
                 live.Completed = CountLines(resultsPath);
+                live.CurrentTask = TaskAt(comparison, live.Completed);
                 await Task.WhenAny(process.Exited, Task.Delay(_pollInterval, live.Cancel.Token));
             }
 
@@ -310,7 +340,7 @@ internal sealed partial class ModelLabComparisonService
             }
 
             BenchImportResult imported = await ImportAsync(comparison, side, model, text, outDir, live.Cancel.Token);
-            return ModelLabComparisonResults.Summarize(model, comparison.Tasks, rows, imported);
+            return ModelLabComparisonResults.Summarize(model, comparison.Tasks, rows, imported) with { WarmupSeconds = warmupSeconds };
         }
         finally
         {
@@ -319,7 +349,7 @@ internal sealed partial class ModelLabComparisonService
             if (live.Cancel.IsCancellationRequested)
             {
                 process.KillTree();
-                if (!await TryStopBackendAsync(sourceDir, workRoot))
+                if (!await TryStopBackendAsync(sourceDir, workRoot, binDir))
                 {
                     live.Failure ??= $"The throwaway backend could not be stopped. Stop it with bench\\Start-BenchBackend.ps1 -Stop -Port {BenchPort}.";
                 }
@@ -339,11 +369,18 @@ internal sealed partial class ModelLabComparisonService
 
     private string WorkRootOf(string comparisonId, string side) => Path.Combine(_runsRoot, comparisonId, "work-" + side);
 
-    private async Task<bool> TryStopBackendAsync(string sourceDir, string workRoot)
+    // The published backend the first side made. Every later side of the comparison runs from it.
+    private string BinDirOf(string comparisonId) => Path.Combine(WorkRootOf(comparisonId, Sides[0]), "bin");
+
+    // The task the run is on, from the completed rows: each task runs its repeats in a row, so the rows so far say which one.
+    private static string? TaskAt(ModelLabComparison comparison, int completed) =>
+        completed < comparison.Tasks.Count * comparison.Repeat ? comparison.Tasks[completed / comparison.Repeat] : null;
+
+    private async Task<bool> TryStopBackendAsync(string sourceDir, string workRoot, string? binDir = null)
     {
         try
         {
-            return await StopBenchBackendAsync(sourceDir, workRoot, CancellationToken.None);
+            return await StopBenchBackendAsync(sourceDir, workRoot, binDir, CancellationToken.None);
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
@@ -353,9 +390,9 @@ internal sealed partial class ModelLabComparisonService
 
     // Runs the benchmark backend script with -Stop on the comparison port and the given work folder, then deletes the
     // configuration copies the backend and the script left in that folder. True when the stop script exited cleanly.
-    private async Task<bool> StopBenchBackendAsync(string sourceDir, string workRoot, CancellationToken ct)
+    private async Task<bool> StopBenchBackendAsync(string sourceDir, string workRoot, string? binDir, CancellationToken ct)
     {
-        ILabProcess process = _launcher.Start(BuildStopStartInfo(sourceDir, workRoot));
+        ILabProcess process = _launcher.Start(BuildStopStartInfo(sourceDir, workRoot, binDir));
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(TimeSpan.FromSeconds(StopLimitSeconds));
         using CancellationTokenRegistration end = limit.Token.Register(process.KillTree);
@@ -397,7 +434,8 @@ internal sealed partial class ModelLabComparisonService
                     try
                     {
                         if (!File.Exists(Path.Combine(workRoot, BackendPidFile))) continue;
-                        _ = await TryStopBackendAsync(sourceDir, workRoot);
+                        // A candidate side ran from the shared publish, so its backend is recognised by that folder.
+                        _ = await TryStopBackendAsync(sourceDir, workRoot, side == Sides[0] ? null : BinDirOf(comparison.Id));
                     }
                     catch (Exception exception) when (exception is not OperationCanceledException)
                     {
@@ -467,7 +505,7 @@ internal sealed partial class ModelLabComparisonService
     /// process runs, and the throwaway backend's port and work folder, so a stop can find them afterwards.
     /// </summary>
     internal ProcessStartInfo BuildStartInfo(string sourceDir, string node, string model, IReadOnlyList<string> tasks, int repeat, string outDir,
-        string? workRoot = null, string? configPath = null, string? liveUrl = null, int port = BenchPort)
+        string? workRoot = null, string? configPath = null, string? liveUrl = null, int port = BenchPort, string? binDir = null)
     {
         var startInfo = new ProcessStartInfo(_shell) { WorkingDirectory = sourceDir };
         List<string> arguments =
@@ -486,6 +524,8 @@ internal sealed partial class ModelLabComparisonService
         if (configPath is not null) arguments.AddRange(["-Config", configPath]);
         if (liveUrl is not null) arguments.AddRange(["-LiveUrl", liveUrl]);
         if (workRoot is not null) arguments.AddRange(["-WorkRoot", workRoot]);
+        // Without a binDir the script publishes the backend itself; with one it reuses that publish.
+        if (binDir is not null) arguments.AddRange(["-BinDir", binDir]);
         foreach (string argument in arguments)
         {
             startInfo.ArgumentList.Add(argument);
@@ -494,11 +534,14 @@ internal sealed partial class ModelLabComparisonService
         return startInfo;
     }
 
-    /// <summary>The start info that stops the throwaway backend of one work folder on the comparison port.</summary>
-    internal ProcessStartInfo BuildStopStartInfo(string sourceDir, string workRoot)
+    /// <summary>
+    /// The start info that stops the throwaway backend of one work folder on the comparison port. A binDir names the published
+    /// backend the stop must recognise when it is not the one in the work folder (see BinDirOf).
+    /// </summary>
+    internal ProcessStartInfo BuildStopStartInfo(string sourceDir, string workRoot, string? binDir = null)
     {
         var startInfo = new ProcessStartInfo(_shell) { WorkingDirectory = sourceDir };
-        string[] arguments =
+        List<string> arguments =
         [
             "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
             "-File", Path.Combine(sourceDir, "bench", "Start-BenchBackend.ps1"),
@@ -506,6 +549,7 @@ internal sealed partial class ModelLabComparisonService
             "-Port", BenchPort.ToString(CultureInfo.InvariantCulture),
             "-WorkRoot", workRoot,
         ];
+        if (binDir is not null) arguments.AddRange(["-BinDir", binDir]);
         foreach (string argument in arguments)
         {
             startInfo.ArgumentList.Add(argument);
@@ -555,5 +599,9 @@ internal sealed partial class ModelLabComparisonService
         public volatile string? Failure;
         public volatile int Completed;
         public volatile ILabProcess? Process;
+        /// <summary>The task the side is on, or null while its warm-up runs or when no task is left.</summary>
+        public volatile string? CurrentTask;
+        /// <summary>Started when the side starts, so the elapsed time counts from the side's start.</summary>
+        public volatile Stopwatch? SideClock;
     }
 }

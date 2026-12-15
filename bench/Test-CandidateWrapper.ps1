@@ -100,7 +100,7 @@ try {
 
     # Script surface: parameters, mandatory inputs and defaults, and the bench parameters the candidate relies on.
     $wrapperParams = Get-ParameterNames $wrapperAst
-    $documented = 'Node', 'Model', 'Config', 'Tasks', 'Repeat', 'TimeoutMinutes', 'NoProgressMinutes', 'Port', 'OutDir', 'LiveUrl', 'WorkRoot', 'AllowHub', 'SingleNode', 'Force', 'WhatIf'
+    $documented = 'Node', 'Model', 'Config', 'Tasks', 'Repeat', 'TimeoutMinutes', 'NoProgressMinutes', 'Port', 'OutDir', 'LiveUrl', 'WorkRoot', 'BinDir', 'AllowHub', 'SingleNode', 'Force', 'WhatIf'
     Assert-Check (@($documented | Where-Object { $wrapperParams -notcontains $_ }).Count -eq 0) 'the candidate script has every documented parameter'
     $mandatory = @($wrapperAst.ParamBlock.Parameters | Where-Object { $_.Attributes.Extent.Text -match 'Mandatory' } | ForEach-Object { $_.Name.VariablePath.UserPath })
     Assert-Check (($mandatory -join ',') -eq 'Node,Model') '-Node and -Model are mandatory'
@@ -110,8 +110,10 @@ try {
     Assert-Check ((Get-Parameter $wrapperAst 'NoProgressMinutes').DefaultValue.Extent.Text -eq '15') 'the default no-progress stop is 15 minutes'
 
     $startParams = Get-ParameterNames $startAst
-    Assert-Check ((@('Port', 'Config', 'WorkRoot', 'NoHubModel', 'HealthTimeoutSeconds', 'Stop') | Where-Object { $startParams -notcontains $_ }).Count -eq 0) `
+    Assert-Check ((@('Port', 'Config', 'WorkRoot', 'BinDir', 'NoHubModel', 'HealthTimeoutSeconds', 'Stop') | Where-Object { $startParams -notcontains $_ }).Count -eq 0) `
         'Start-BenchBackend.ps1 keeps the parameters the candidate script passes'
+    $startText = Get-Content -LiteralPath $startScript -Raw
+    Assert-Check ($startText -match '(?s)if \(\$BinDir\)\s*\{.*?\}\s*else\s*\{\s*Write-Step ''Publishing') 'Start-BenchBackend.ps1 publishes only when no -BinDir is given'
     Assert-Check ((Get-Parameter $startAst 'HealthTimeoutSeconds').DefaultValue.Extent.Text -eq '90') 'Start-BenchBackend.ps1 still waits 90 s by default'
     $benchParams = Get-ParameterNames $benchAst
     Assert-Check ((@('BaseUrl', 'OutDir', 'Repeat', 'Review', 'AutoRetries', 'WorkerOnly', 'Tasks', 'TimeoutMinutes', 'NoProgressMinutes') | Where-Object { $benchParams -notcontains $_ }).Count -eq 0) `

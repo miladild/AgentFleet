@@ -17,6 +17,9 @@ internal static class ModelLabComparisonEndpoints
 
         group.MapGet("/tasks", () => ModelLabEndpoints.Guard(() => Results.Json(new { tasks = source.TaskIds() })));
 
+        // Whether a lab job or a plan holds the machines now, with the reason a refused start would give.
+        group.MapGet("/status", () => ModelLabEndpoints.Guard(() => Results.Json(comparisons.Status())));
+
         group.MapPost("/comparisons", (ModelLabComparisonRequest request, CancellationToken ct) =>
             ModelLabEndpoints.Guard(async () => Results.Json(await comparisons.StartAsync(request, ct), statusCode: StatusCodes.Status202Accepted)));
 

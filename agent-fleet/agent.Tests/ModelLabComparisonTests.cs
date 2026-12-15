@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net;
+using System.Net.Http;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 
@@ -47,6 +48,7 @@ public sealed class ModelLabComparisonTests : IDisposable
         public required LabJobGate Gate { get; init; }
         public required ModelLabSource Source { get; init; }
         public required BenchResultStore Bench { get; init; }
+        public required ModelLabFakeOllama Ollama { get; init; }
     }
 
     private static FleetNodeConfig Text(string name, string url) => new(name, url, Baseline, "test machine");
@@ -76,7 +78,7 @@ public sealed class ModelLabComparisonTests : IDisposable
             pollInterval: poll ?? TimeSpan.FromMilliseconds(20),
             configPath: configPath,
             liveUrl: liveUrl);
-        return new Rig { Service = service, Launcher = launcher, Gate = gateInstance, Source = source, Bench = bench };
+        return new Rig { Service = service, Launcher = launcher, Gate = gateInstance, Source = source, Bench = bench, Ollama = ollama };
     }
 
     private static ModelLabComparisonRequest Request(string[]? tasks = null, int? repeat = 1, string baseline = Baseline, string candidate = Candidate) =>
@@ -656,4 +658,189 @@ public sealed class ModelLabComparisonTests : IDisposable
         Assert.Equal(Path.GetFullPath(_source), saved.SourceDir);
         Assert.Equal(new[] { "csv-parse", "lru-cache", "merge-intervals" }, source.TaskIds());
     }
+
+    [Fact]
+    public async Task Each_side_unloads_the_loaded_models_and_warms_up_its_model_before_its_script_starts()
+    {
+        Rig? rig = null;
+        var generatesAtStart = new List<int>();
+        var launcher = new FakeLabLauncher
+        {
+            OnStart = (info, process) =>
+            {
+                if (info.ArgumentList.Contains("-Stop")) return;
+                generatesAtStart.Add(rig!.Ollama.CallsTo(HttpMethod.Post, "/api/generate").Count);
+                WriteResults(info, Row("lru-cache", pass: true), Row("merge-intervals", pass: true));
+                process.Finish(0);
+            },
+        };
+        rig = Build(launcher);
+        rig.Ollama.Replies["GET /api/ps"] = (HttpStatusCode.OK, """{"models":[{"name":"old-model:latest"}]}""");
+
+        ModelLabComparison started = await rig.Service.StartAsync(Request(), CancellationToken.None);
+        ModelLabComparison done = await WaitFor(rig.Service, started.Id, comparison => comparison.Status == ModelLabComparisonStatus.Done);
+
+        // Per side: one unload of the loaded model, then one warm-up of the model under test. Both come before the side's script.
+        Assert.Equal(new[] { 2, 4 }, generatesAtStart);
+        List<ModelLabFakeOllama.Call> generates = rig.Ollama.CallsTo(HttpMethod.Post, "/api/generate");
+        List<ModelLabFakeOllama.Call> unloads = generates.Where(call => call.Body.Contains("\"keep_alive\":0", StringComparison.Ordinal)).ToList();
+        Assert.Equal(2, unloads.Count);
+        Assert.All(unloads, call => Assert.Contains("old-model:latest", call.Body, StringComparison.Ordinal));
+        List<ModelLabFakeOllama.Call> warmUps = generates.Where(call => !call.Body.Contains("keep_alive", StringComparison.Ordinal)).ToList();
+        Assert.Contains(Baseline, warmUps[0].Body, StringComparison.Ordinal);
+        Assert.Contains(Candidate, warmUps[1].Body, StringComparison.Ordinal);
+        // The warm-up time is recorded per side and is not in the task minutes (two rows of 2.5 minutes each).
+        Assert.True(done.BaselineResult!.WarmupSeconds >= 0);
+        Assert.True(done.CandidateResult!.WarmupSeconds >= 0);
+        Assert.Equal(5.0, done.BaselineResult.Totals.Minutes);
+    }
+
+    [Fact]
+    public async Task A_running_side_reports_its_elapsed_time_current_task_and_last_ten_output_lines()
+    {
+        var launcher = new FakeLabLauncher
+        {
+            OnStart = (info, process) =>
+            {
+                if (info.ArgumentList.Contains("-Stop")) return;
+                for (int line = 1; line <= 12; line++) process.Output.Add($"line {line}");
+                WriteResults(info, Row("lru-cache", pass: true));
+            },
+        };
+        Rig rig = Build(launcher);
+        ModelLabComparison started = await rig.Service.StartAsync(Request(), CancellationToken.None);
+
+        ModelLabComparison running = await WaitFor(rig.Service, started.Id, comparison => comparison.CompletedRuns == 1);
+
+        Assert.Equal("baseline", running.Side);
+        Assert.Equal("merge-intervals", running.CurrentTask);
+        Assert.True(running.ElapsedSeconds >= 0);
+        Assert.Equal(Enumerable.Range(3, 10).Select(line => $"line {line}").ToArray(), running.OutputTail.ToArray());
+        rig.Service.Stop(started.Id);
+        await WaitFor(rig.Service, started.Id, comparison => comparison.Status != ModelLabComparisonStatus.Running);
+    }
+
+    [Fact]
+    public async Task The_second_side_reuses_the_backend_the_first_side_published()
+    {
+        var launcher = new FakeLabLauncher
+        {
+            OnStart = (info, process) =>
+            {
+                if (info.ArgumentList.Contains("-Stop")) return;
+                WriteResults(info, Row("lru-cache", pass: true), Row("merge-intervals", pass: true));
+                process.Finish(0);
+            },
+        };
+        Rig rig = Build(launcher);
+        ModelLabComparison started = await rig.Service.StartAsync(Request(), CancellationToken.None);
+        await WaitFor(rig.Service, started.Id, comparison => comparison.Status == ModelLabComparisonStatus.Done);
+
+        string publish = Path.Combine(_labDir, "model-lab-runs", started.Id, "work-baseline", "bin");
+        Assert.DoesNotContain("-BinDir", launcher.Started[0].ArgumentList);
+        Assert.Equal(publish, ArgumentAfter(launcher.Started[1], "-BinDir"));
+    }
+
+    [Fact]
+    public async Task A_stop_of_the_second_side_names_the_shared_publish_so_its_backend_is_recognised()
+    {
+        var launcher = new FakeLabLauncher
+        {
+            OnStart = (info, process) =>
+            {
+                if (info.ArgumentList.Contains("-Stop") || ArgumentAfter(info, "-Model") != Baseline) return;
+                WriteResults(info, Row("lru-cache", pass: true), Row("merge-intervals", pass: true));
+                process.Finish(0);
+            },
+        };
+        Rig rig = Build(launcher);
+        ModelLabComparison started = await rig.Service.StartAsync(Request(), CancellationToken.None);
+        await WaitFor(rig.Service, started.Id, _ => launcher.Processes.Count == 2);
+
+        rig.Service.Stop(started.Id);
+        await WaitFor(rig.Service, started.Id, comparison => comparison.Status == ModelLabComparisonStatus.Cancelled);
+
+        string publish = Path.Combine(_labDir, "model-lab-runs", started.Id, "work-baseline", "bin");
+        ProcessStartInfo stop = Assert.Single(launcher.Started, info => info.ArgumentList.Contains("-Stop"));
+        Assert.Equal(publish, ArgumentAfter(stop, "-BinDir"));
+    }
+
+    [Fact]
+    public void The_start_and_stop_info_pass_a_shared_publish_only_when_one_is_given()
+    {
+        Rig rig = Build(new FakeLabLauncher());
+        string outDir = Path.Combine(_labDir, "out");
+        string workRoot = Path.Combine(_labDir, "work-candidate");
+        string publish = Path.Combine(_labDir, "work-baseline", "bin");
+
+        ProcessStartInfo plain = rig.Service.BuildStartInfo(_source, Alpha, Baseline, ["lru-cache"], 1, outDir);
+        ProcessStartInfo shared = rig.Service.BuildStartInfo(_source, Alpha, Candidate, ["lru-cache"], 1, outDir, workRoot, binDir: publish);
+        ProcessStartInfo plainStop = rig.Service.BuildStopStartInfo(_source, workRoot);
+        ProcessStartInfo sharedStop = rig.Service.BuildStopStartInfo(_source, workRoot, publish);
+
+        Assert.DoesNotContain("-BinDir", plain.ArgumentList);
+        Assert.Equal(publish, ArgumentAfter(shared, "-BinDir"));
+        Assert.DoesNotContain("-BinDir", plainStop.ArgumentList);
+        Assert.Equal(publish, ArgumentAfter(sharedStop, "-BinDir"));
+    }
+
+    [Fact]
+    public void The_status_is_idle_when_no_lab_job_or_plan_runs()
+    {
+        Rig rig = Build(new FakeLabLauncher());
+
+        ModelLabBusyStatus status = rig.Service.Status();
+
+        Assert.False(status.Busy);
+        Assert.Null(status.Reason);
+    }
+
+    [Fact]
+    public async Task The_status_names_a_running_comparison_with_the_same_words_as_a_refused_start()
+    {
+        var launcher = new FakeLabLauncher();
+        Rig rig = Build(launcher);
+        ModelLabComparison started = await rig.Service.StartAsync(Request(), CancellationToken.None);
+
+        ModelLabBusyStatus status = rig.Service.Status();
+
+        Assert.True(status.Busy);
+        Assert.Equal(rig.Gate.Refusal(), status.Reason);
+        Assert.StartsWith("A model comparison is running", status.Reason, StringComparison.Ordinal);
+        rig.Service.Stop(started.Id);
+        await WaitFor(rig.Service, started.Id, comparison => comparison.Status == ModelLabComparisonStatus.Cancelled);
+    }
+
+    [Fact]
+    public async Task The_status_of_a_running_plan_has_the_same_words_as_a_refused_start()
+    {
+        Rig rig = Build(new FakeLabLauncher(), planBusy: () => true);
+
+        ModelLabException refused = await Assert.ThrowsAsync<ModelLabException>(() => rig.Service.StartAsync(Request(), CancellationToken.None));
+        ModelLabBusyStatus status = rig.Service.Status();
+
+        Assert.True(status.Busy);
+        Assert.Equal(refused.Message, status.Reason);
+    }
+
+    [Fact]
+    public void The_store_answers_from_memory_after_one_read_and_replaces_the_cache_on_each_write()
+    {
+        string path = Path.Combine(_labDir, "model-lab-comparisons.json");
+        var store = new ModelLabComparisonStore(path);
+        store.Save(Stored("aaa111", DateTimeOffset.UtcNow.AddMinutes(-2)));
+        Assert.Single(store.List());
+
+        // The file changes behind the store's back: the next reads still come from memory, not from the file.
+        File.WriteAllText(path, "{ not json");
+        Assert.Equal("aaa111", store.Find("aaa111")!.Id);
+
+        // A write replaces the cache with what it wrote, and a new store reads the file as it stands.
+        store.Save(Stored("bbb222", DateTimeOffset.UtcNow));
+        Assert.Equal(new[] { "bbb222", "aaa111" }, store.List().Select(comparison => comparison.Id).ToArray());
+        Assert.Equal(2, new ModelLabComparisonStore(path).List().Count);
+    }
+
+    private static ModelLabComparison Stored(string id, DateTimeOffset started) =>
+        new(id, Alpha, Baseline, Candidate, ["lru-cache"], 1, ModelLabComparisonStatus.Done, started, started, null, null, 1, 1, null, null, []);
 }
