@@ -62,6 +62,12 @@ internal sealed class FakeLabWsl : ILabWsl, ILabWslFiles
             return Task.FromResult(new LabWslResult(PythonReady ? 0 : 1, string.Empty));
         }
 
+        // Nothing is a symbolic link unless a test says so, as in a home folder from before versioned environments.
+        if (arguments[0] == "readlink")
+        {
+            return Task.FromResult(new LabWslResult(1, string.Empty));
+        }
+
         return Task.FromResult(new LabWslResult(0, string.Empty));
     }
 

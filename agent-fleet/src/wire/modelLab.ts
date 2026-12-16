@@ -140,8 +140,22 @@ export type DatasetCreateRequest = DatasetPreviewRequest & {
 /** A base model the training runner can start from: its id, the stock model it stands for, and a note for the user. */
 export type ModelLabTrainingBase = { id: string; stockModel: string; note: string };
 
-/** Whether the training runner can run on this computer, and the plain reason when it cannot. */
-export type ModelLabTrainingEnvironment = { ready: boolean; problem: string | null };
+/** The pinned versions a training environment is built from (the trainer's runtime.json). */
+export type ModelLabTrainingRuntimePins = { unsloth: string; unslothZoo: string; llamaCppTag: string };
+
+/** The training environment's state: missing, installing, ready or broken, its versions and the previous version kept for rollback. */
+export type ModelLabTrainingRuntime = {
+  state: "missing" | "installing" | "ready" | "broken";
+  unslothVersion: string | null;
+  unslothZooVersion: string | null;
+  llamaCppTag: string | null;
+  previousVersion: string | null;
+  /** The versions a new environment would be built from, from the trainer's runtime.json; null when that file cannot be read. */
+  defaults?: ModelLabTrainingRuntimePins | null;
+};
+
+/** Whether the training runner can run on this computer, the plain reason when it cannot, and the environment's state (absent or null when WSL did not answer). */
+export type ModelLabTrainingEnvironment = { ready: boolean; problem: string | null; runtime?: ModelLabTrainingRuntime | null };
 
 /** The base models and the environment check, as the training tab reads them. */
 export type ModelLabTrainingBases = { bases: ModelLabTrainingBase[]; environment: ModelLabTrainingEnvironment };

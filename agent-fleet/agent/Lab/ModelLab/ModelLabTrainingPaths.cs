@@ -11,9 +11,6 @@ internal static class ModelLabTrainingPaths
     /// <summary>The folder under the WSL home that holds the environment, the job folders and the models.</summary>
     public const string HomeFolder = "fleet-modellab";
 
-    /// <summary>The training runner, relative to the source folder. It is the script that runs inside WSL.</summary>
-    public const string ScriptRelativePath = "scripts/model-lab/train.py";
-
     /// <summary>The Windows program that runs Linux commands.</summary>
     public const string WslExecutable = "wsl.exe";
 

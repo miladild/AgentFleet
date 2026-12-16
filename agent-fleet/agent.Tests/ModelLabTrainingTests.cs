@@ -661,5 +661,53 @@ public sealed class ModelLabTrainingTests : IDisposable
         Assert.Equal(new[] { "lab-tiny-tune-base", "lab-tiny-tune" }, rig.Registrar.Removed.ToArray());
     }
 
+    [Fact]
+    public async Task The_bases_name_the_current_environment_and_the_default_pins_of_the_trainer()
+    {
+        Rig rig = Build();
+        File.WriteAllText(Path.Combine(_source, "scripts", "model-lab", "runtime.json"), """{"unsloth":"2026.12.9","unsloth_zoo":"2026.12.7","llama_cpp_tag":"b13258"}""");
+        rig.Wsl.Answer = CurrentLinkTo("2026.12.9");
+        rig.Wsl.Files["/home/tester/fleet-modellab/envs/2026.12.9/runtime.json"] = """{"unsloth":"2026.12.9","unsloth_zoo":"2026.12.6","llama_cpp_tag":"b13171"}""";
+
+        ModelLabTrainingBasesView bases = await rig.Service.BasesAsync(CancellationToken.None);
+
+        Assert.True(bases.Environment.Ready);
+        Assert.NotNull(bases.Environment.Runtime);
+        Assert.Equal(ModelLabRuntimeStates.Ready, bases.Environment.Runtime.State);
+        Assert.Equal("2026.12.9", bases.Environment.Runtime.UnslothVersion);
+        Assert.Equal("2026.12.6", bases.Environment.Runtime.UnslothZooVersion);
+        Assert.Equal(new ModelLabRuntimePins("2026.12.9", "2026.12.7", "b13258"), bases.Environment.Runtime.Defaults);
+    }
+
+    [Fact]
+    public async Task A_job_runs_the_python_of_the_current_environment()
+    {
+        Rig rig = Build();
+        rig.Wsl.Answer = CurrentLinkTo("2026.12.9");
+
+        ModelLabTrainingJobView started = await rig.Service.StartAsync(Request(includeBaseline: false), CancellationToken.None);
+        await WaitForEndAsync(rig.Service, started.Id);
+
+        Assert.Contains("/home/tester/fleet-modellab/envs/current/bin/python", rig.Launcher.Started[0].ArgumentList);
+        Assert.DoesNotContain("/home/tester/fleet-modellab/venv/bin/python", rig.Launcher.Started[0].ArgumentList);
+    }
+
+    [Fact]
+    public async Task A_start_is_refused_when_neither_the_app_folder_nor_the_source_checkout_holds_the_trainer()
+    {
+        Rig rig = Build();
+        File.Delete(Path.Combine(_source, "scripts", "model-lab", "train.py"));
+
+        ModelLabException failure = await FailureOfAsync(() => rig.Service.StartAsync(Request(), CancellationToken.None));
+
+        Assert.Equal(ModelLabFailure.Invalid, failure.Failure);
+        Assert.Contains("not in this build", failure.Message, StringComparison.Ordinal);
+        Assert.Empty(rig.Launcher.Started);
+    }
+
+    // A WSL answer for the environment's current link: it points at the given version, and nothing else is a link.
+    private static Func<IReadOnlyList<string>, LabWslResult?> CurrentLinkTo(string version) => arguments =>
+        arguments[0] == "readlink" && arguments[1] == "/home/tester/fleet-modellab/envs/current" ? new LabWslResult(0, version + "\n") : null;
+
     private static int PrintenvCount(Rig rig) => rig.Wsl.Commands.Count(command => command[0] == "printenv");
 }

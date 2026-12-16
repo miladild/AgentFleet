@@ -119,6 +119,8 @@ internal sealed record ModelLabTrainingJob
     public required string DatasetWslPath { get; init; }
     /// <summary>The training script as a WSL path.</summary>
     public required string ScriptWslPath { get; init; }
+    /// <summary>The Python the runner uses, as a WSL path. Null for a job saved before versioned environments: its runner uses the legacy venv.</summary>
+    public string? PythonWslPath { get; init; }
 }
 
 /// <summary>A training job as the API answers it.</summary>
@@ -146,14 +148,14 @@ internal sealed record ModelLabTrainingJobView(
 /// <summary>One listed base as the API answers it.</summary>
 internal sealed record ModelLabTrainingBaseView(string Id, string StockModel, string Note);
 
-/// <summary>Whether training can run on this PC, and the reason when it cannot.</summary>
-internal sealed record ModelLabEnvironmentView(bool Ready, string? Problem);
+/// <summary>Whether training can run on this PC, the reason when it cannot, and the training environment's state (null when WSL did not answer).</summary>
+internal sealed record ModelLabEnvironmentView(bool Ready, string? Problem, ModelLabRuntimeView? Runtime = null);
 
 /// <summary>The listed bases and the environment check, as the API answers them.</summary>
 internal sealed record ModelLabTrainingBasesView(IReadOnlyList<ModelLabTrainingBaseView> Bases, ModelLabEnvironmentView Environment);
 
-/// <summary>The environment check with the WSL home folder, kept inside the service.</summary>
-internal sealed record ModelLabWslEnvironment(bool Ready, string? Problem, string? Home);
+/// <summary>The environment check with the WSL home folder and the probed environment, kept inside the service.</summary>
+internal sealed record ModelLabWslEnvironment(bool Ready, string? Problem, string? Home, ModelLabRuntimeStatus? Runtime = null);
 
 /// <summary>The file the training jobs are kept in.</summary>
 internal sealed class ModelLabTrainingFile

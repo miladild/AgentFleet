@@ -41,6 +41,7 @@ internal sealed partial class ModelLabTrainingService
     private readonly ModelLabOllama _ollama;
     private readonly Uri _localOllama;
     private readonly ModelLabTrainingStore _store;
+    private readonly ModelLabRuntimeProbe _runtime;
     private readonly Func<bool> _planBusy;
     private readonly string _distro;
     private readonly TimeSpan _pollInterval;
@@ -93,6 +94,7 @@ internal sealed partial class ModelLabTrainingService
         _ollama = ollama;
         _localOllama = localOllama;
         _store = store;
+        _runtime = new ModelLabRuntimeProbe(wsl, files);
         _planBusy = planBusy;
         _distro = distro;
         _pollInterval = pollInterval ?? DefaultPollInterval;
@@ -125,9 +127,11 @@ internal sealed partial class ModelLabTrainingService
     public async Task<ModelLabTrainingBasesView> BasesAsync(CancellationToken ct, bool refresh = false)
     {
         ModelLabWslEnvironment environment = await CheckEnvironmentAsync(ct, refresh);
+        ModelLabRuntimePins? defaults = ModelLabRuntimeManifest.ReadFolder(TrainerFolder());
+        ModelLabRuntimeView? runtime = environment.Runtime is null ? null : ModelLabRuntimeView.Of(environment.Runtime, defaults);
         return new ModelLabTrainingBasesView(
             [.. ModelLabTrainingBases.All.Select(entry => new ModelLabTrainingBaseView(entry.Id, entry.StockModel, entry.Note))],
-            new ModelLabEnvironmentView(environment.Ready, environment.Problem));
+            new ModelLabEnvironmentView(environment.Ready, environment.Problem, runtime));
     }
 
     /// <summary>Every training job, newest first.</summary>
@@ -144,14 +148,7 @@ internal sealed partial class ModelLabTrainingService
     public async Task<ModelLabTrainingJobView> StartAsync(ModelLabTrainingRequest request, CancellationToken ct)
     {
         ValidTraining valid = Validate(request, _datasets);
-        string sourceDir = _source.RequireSourceDir();
-        string scriptPath = Path.Combine(sourceDir, ModelLabTrainingPaths.ScriptRelativePath.Replace('/', Path.DirectorySeparatorChar));
-        if (!File.Exists(scriptPath))
-        {
-            throw new ModelLabException(ModelLabFailure.Invalid, $"The source folder does not hold {ModelLabTrainingPaths.ScriptRelativePath}.");
-        }
-
-        string scriptWsl = ModelLabTrainingPaths.WslPathOf(scriptPath);
+        string scriptWsl = ModelLabTrainingPaths.WslPathOf(TrainerScriptPath());
 
         if (_store.List().Any(job => string.Equals(job.Name, valid.Name, StringComparison.Ordinal)))
         {
@@ -200,6 +197,7 @@ internal sealed partial class ModelLabTrainingService
                 JobDir = ModelLabTrainingPaths.Join(environment.Home, ModelLabTrainingPaths.HomeFolder, "jobs", id),
                 DatasetWslPath = valid.DatasetWslPath,
                 ScriptWslPath = scriptWsl,
+                PythonWslPath = environment.Runtime?.PythonWslPath,
             };
             _store.Save(job);
             var live = new LiveTraining();
@@ -328,11 +326,24 @@ internal sealed partial class ModelLabTrainingService
             return new ModelLabWslEnvironment(false, $"WSL distro {_distro} did not answer. Check that WSL is installed and the distro name is right.", null);
         }
 
-        string python = ModelLabTrainingPaths.Join(homeDir, ModelLabTrainingPaths.HomeFolder, "venv", "bin", "python");
-        LabWslResult check = await _wsl.RunAsync(_distro, ["test", "-x", python], ct);
-        return check.ExitCode == 0
-            ? new ModelLabWslEnvironment(true, null, homeDir)
-            : new ModelLabWslEnvironment(false, "The training environment is not set up in WSL yet. Run the model lab setup first.", homeDir);
+        ModelLabRuntimeStatus runtime = await _runtime.ProbeAsync(_distro, homeDir, ct);
+        return runtime.State switch
+        {
+            ModelLabRuntimeStates.Ready => new ModelLabWslEnvironment(true, null, homeDir, runtime),
+            ModelLabRuntimeStates.Installing => new ModelLabWslEnvironment(false, "The training environment is being updated. Training can start when the update has finished.", homeDir, runtime),
+            ModelLabRuntimeStates.Broken => new ModelLabWslEnvironment(false, "The training environment in WSL is broken: its Python cannot run. Run the model lab setup again.", homeDir, runtime),
+            _ => new ModelLabWslEnvironment(false, "The training environment is not set up in WSL yet. Run the model lab setup first.", homeDir, runtime),
+        };
+    }
+
+    // The folder the trainer scripts come from: the copy this build ships, else the saved source checkout (a dev run). Null when neither has them.
+    private string? TrainerFolder() => ModelLabTrainerFiles.Resolve(AppContext.BaseDirectory, _source.Read().SourceDir);
+
+    private string TrainerScriptPath()
+    {
+        string folder = TrainerFolder()
+            ?? throw new ModelLabException(ModelLabFailure.Invalid, "The training script is not in this build, and the saved source folder does not hold it. Choose the Fleet source checkout.");
+        return Path.Combine(folder, ModelLabTrainerFiles.TrainerFile);
     }
 
     // Training writes the base, the datasets and the GGUF files to the distro's drive and the lab folder's drive. A drive below the
