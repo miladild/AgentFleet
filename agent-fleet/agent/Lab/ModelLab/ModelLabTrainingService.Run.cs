@@ -171,7 +171,7 @@ internal sealed partial class ModelLabTrainingService
         [
             "-d", job.Distro,
             "--cd", ModelLabTrainingPaths.Join(job.Home, ModelLabTrainingPaths.HomeFolder),
-            "--",
+            "--exec",
             job.PythonWslPath ?? ModelLabTrainingPaths.Join(job.Home, ModelLabTrainingPaths.HomeFolder, PythonRelativePath),
             job.ScriptWslPath,
             "--job", jobFile,

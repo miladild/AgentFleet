@@ -40,7 +40,7 @@ internal interface ILabWslFiles
     void DeleteDirectory(string distro, string linuxPath);
 }
 
-/// <summary>Runs wsl.exe with an argument list and captures its output.</summary>
+/// <summary>Runs wsl.exe with an argument list and captures its output. Commands go through --exec: after a bare -- wsl.exe hands them to a shell, which expands $ in the arguments.</summary>
 internal sealed class SystemLabWsl : ILabWsl
 {
     private static readonly TimeSpan Limit = TimeSpan.FromMinutes(2);
@@ -57,7 +57,7 @@ internal sealed class SystemLabWsl : ILabWsl
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
-        foreach (string argument in new[] { "-d", distro, "--" }.Concat(arguments))
+        foreach (string argument in new[] { "-d", distro, "--exec" }.Concat(arguments))
         {
             startInfo.ArgumentList.Add(argument);
         }
@@ -151,7 +151,7 @@ internal sealed class SystemLabWslFiles : ILabWslFiles
         if (!IsInsideLabHome(linuxPath)) throw new IOException($"Refusing to delete {linuxPath}: it is not inside the model lab folder.");
 
         var startInfo = new ProcessStartInfo(ModelLabTrainingPaths.WslExecutable) { UseShellExecute = false, CreateNoWindow = true };
-        foreach (string argument in new[] { "-d", distro, "--", "rm", "-rf", "--", linuxPath })
+        foreach (string argument in new[] { "-d", distro, "--exec", "rm", "-rf", "--", linuxPath })
         {
             startInfo.ArgumentList.Add(argument);
         }

@@ -509,7 +509,7 @@ public sealed class ModelLabTrainingTests : IDisposable
 
         Assert.Equal("wsl.exe", info.FileName);
         Assert.Equal(
-            new[] { "-d", "Ubuntu", "--cd", "/home/u/fleet-modellab", "--", "/home/u/fleet-modellab/venv/bin/python", "/mnt/f/train.py", "--job", "/home/u/fleet-modellab/jobs/abc/trained/job.json" },
+            new[] { "-d", "Ubuntu", "--cd", "/home/u/fleet-modellab", "--exec", "/home/u/fleet-modellab/venv/bin/python", "/mnt/f/train.py", "--job", "/home/u/fleet-modellab/jobs/abc/trained/job.json" },
             info.ArgumentList.ToArray());
         Assert.False(info.UseShellExecute);
     }

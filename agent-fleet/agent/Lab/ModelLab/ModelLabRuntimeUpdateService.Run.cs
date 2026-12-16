@@ -279,7 +279,7 @@ internal sealed partial class ModelLabRuntimeUpdateService
         [
             "-d", job.Distro,
             "--cd", LabHome(job.Home),
-            "--",
+            "--exec",
             "bash", "-c", SetupWrapper, pidPath,
             setupWsl,
             "--env", envDir,
@@ -299,7 +299,7 @@ internal sealed partial class ModelLabRuntimeUpdateService
     private static ProcessStartInfo RunnerStartInfo(RuntimeUpdateJob job, string python, string runnerWsl, string jobFile)
     {
         var startInfo = new ProcessStartInfo(ModelLabTrainingPaths.WslExecutable);
-        string[] arguments = ["-d", job.Distro, "--cd", LabHome(job.Home), "--", python, runnerWsl, "--job", jobFile];
+        string[] arguments = ["-d", job.Distro, "--cd", LabHome(job.Home), "--exec", python, runnerWsl, "--job", jobFile];
         foreach (string argument in arguments)
         {
             startInfo.ArgumentList.Add(argument);
