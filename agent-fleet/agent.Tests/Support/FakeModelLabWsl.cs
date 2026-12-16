@@ -148,13 +148,32 @@ internal sealed class FakeModelLabRegistrar : IModelLabRegistrar
     /// <summary>True makes registration fail.</summary>
     public bool Refuse { get; set; }
 
+    /// <summary>True makes a registration wait until it is cancelled, as a slow upload would.</summary>
+    public bool Block { get; set; }
+
+    /// <summary>Runs while a registration is in progress, before it answers. A test uses it to ask for a stop at that point.</summary>
+    public Func<Task>? WhileRegistering { get; set; }
+
     /// <inheritdoc />
-    public Task<ModelLabTrainedModel> RegisterAsync(string kind, string name, string ggufPath, string stockModel, CancellationToken ct)
+    public async Task<ModelLabTrainedModel> RegisterAsync(string kind, string name, string ggufPath, string stockModel, CancellationToken ct)
     {
         Registered.Add((name, stockModel, ggufPath));
-        return Refuse
-            ? throw new ModelLabException(ModelLabFailure.Upstream, "The model could not be registered in Ollama.")
-            : Task.FromResult(new ModelLabTrainedModel(kind, name, ToolsSupported: true));
+        if (WhileRegistering is not null)
+        {
+            await WhileRegistering();
+        }
+
+        if (Block)
+        {
+            await Task.Delay(Timeout.Infinite, ct);
+        }
+
+        if (Refuse)
+        {
+            throw new ModelLabException(ModelLabFailure.Upstream, "The model could not be registered in Ollama.");
+        }
+
+        return new ModelLabTrainedModel(kind, name, ToolsSupported: true);
     }
 
     /// <inheritdoc />

@@ -29,11 +29,20 @@ internal static class ModelLabDatasetParser
         var examples = new List<DatasetMessage[]>();
         var errors = new List<DatasetLineError>();
         int lineNumber = 0;
-        foreach (string raw in jsonl.Split('\n'))
+        // The lines are cut out one at a time, so a 20 MB input is not copied into an array of lines first.
+        int start = 0;
+        while (start <= jsonl.Length)
         {
+            int end = jsonl.IndexOf('\n', start);
+            if (end < 0)
+            {
+                end = jsonl.Length;
+            }
+
             lineNumber++;
-            string line = raw.TrimEnd('\r');
-            if (line.Trim().Length == 0)
+            string line = jsonl[start..end].TrimEnd('\r');
+            start = end + 1;
+            if (string.IsNullOrWhiteSpace(line))
             {
                 continue;
             }

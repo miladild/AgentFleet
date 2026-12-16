@@ -13,6 +13,8 @@ internal sealed class ModelLabTrainingStore
 
     private readonly string _path;
     private readonly object _gate = new();
+    // The jobs as last read from or written to the file. Null until the first read; a failed write clears it so the next read starts over from the file.
+    private List<ModelLabTrainingJob>? _cache;
 
     /// <summary>Opens the store at a file path. The file and its folder are created on the first save.</summary>
     public ModelLabTrainingStore(string path)
@@ -25,7 +27,7 @@ internal sealed class ModelLabTrainingStore
     {
         lock (_gate)
         {
-            return [.. Read().OrderByDescending(job => job.CreatedUtc)];
+            return [.. Cached().OrderByDescending(job => job.CreatedUtc)];
         }
     }
 
@@ -34,7 +36,7 @@ internal sealed class ModelLabTrainingStore
     {
         lock (_gate)
         {
-            return Read().FirstOrDefault(job => string.Equals(job.Id, id, StringComparison.Ordinal));
+            return Cached().FirstOrDefault(job => string.Equals(job.Id, id, StringComparison.Ordinal));
         }
     }
 
@@ -43,7 +45,7 @@ internal sealed class ModelLabTrainingStore
     {
         lock (_gate)
         {
-            List<ModelLabTrainingJob> all = Read();
+            List<ModelLabTrainingJob> all = [.. Cached()];
             all.RemoveAll(existing => string.Equals(existing.Id, job.Id, StringComparison.Ordinal));
             all.Add(job);
             Write(all);
@@ -55,12 +57,15 @@ internal sealed class ModelLabTrainingStore
     {
         lock (_gate)
         {
-            List<ModelLabTrainingJob> all = Read();
+            List<ModelLabTrainingJob> all = [.. Cached()];
             if (all.RemoveAll(job => string.Equals(job.Id, id, StringComparison.Ordinal)) == 0) return false;
             Write(all);
             return true;
         }
     }
+
+    // The file is read and parsed only when the cache is empty; every write replaces the cache with what it wrote.
+    private List<ModelLabTrainingJob> Cached() => _cache ??= Read();
 
     private List<ModelLabTrainingJob> Read()
     {
@@ -69,6 +74,17 @@ internal sealed class ModelLabTrainingStore
         return file?.Jobs ?? [];
     }
 
-    private void Write(List<ModelLabTrainingJob> jobs) =>
-        AtomicFile.WriteAllText(_path, JsonSerializer.Serialize(new ModelLabTrainingFile { Jobs = jobs }, Options), new AtomicWrite(Flush: true, Retries: 2));
+    private void Write(List<ModelLabTrainingJob> jobs)
+    {
+        try
+        {
+            AtomicFile.WriteAllText(_path, JsonSerializer.Serialize(new ModelLabTrainingFile { Jobs = jobs }, Options), new AtomicWrite(Flush: true, Retries: 2));
+            _cache = jobs;
+        }
+        catch
+        {
+            _cache = null;
+            throw;
+        }
+    }
 }

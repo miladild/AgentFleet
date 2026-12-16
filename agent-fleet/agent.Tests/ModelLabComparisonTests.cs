@@ -73,7 +73,7 @@ public sealed class ModelLabComparisonTests : IDisposable
             lab, source, gateInstance, launcher, bench,
             new ModelLabComparisonStore(Path.Combine(_labDir, "model-lab-comparisons.json")),
             Path.Combine(_labDir, "model-lab-runs"),
-            planBusy ?? (() => false),
+            new ModelLabPlanBusy(planBusy ?? (() => false), TimeProvider.System),
             shell: "pwsh",
             pollInterval: poll ?? TimeSpan.FromMilliseconds(20),
             configPath: configPath,
@@ -821,6 +821,18 @@ public sealed class ModelLabComparisonTests : IDisposable
 
         Assert.True(status.Busy);
         Assert.Equal(refused.Message, status.Reason);
+    }
+
+    [Fact]
+    public async Task A_start_asks_the_plans_again_even_when_a_poll_has_kept_a_not_busy_answer()
+    {
+        bool busy = false;
+        Rig rig = Build(new FakeLabLauncher(), planBusy: () => busy);
+        Assert.False(rig.Service.Status().Busy);
+
+        busy = true;
+
+        await Assert.ThrowsAsync<ModelLabException>(() => rig.Service.StartAsync(Request(), CancellationToken.None));
     }
 
     [Fact]

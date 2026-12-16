@@ -271,12 +271,14 @@ var modelLabSource = new ModelLabSource(Path.Combine(fitProbeService.LabDirector
 var modelLabDatasets = new ModelLabDatasetService(
     new ModelLabDatasetStore(Path.Combine(fitProbeService.LabDirectory, "model-lab-datasets.json"), Path.Combine(fitProbeService.LabDirectory, "model-lab-datasets")),
     contextStore.GetSessionRecord);
+// The lab's polls read the plan check through a one-second cache; a start asks the plans again. Plan execution does not use it.
+var modelLabPlanBusy = new ModelLabPlanBusy(planStore.AnyActive, TimeProvider.System);
 // The script checks this backend's own configuration and its own loopback address, so it never checks another live backend.
 var modelLabComparisons = new ModelLabComparisonService(
     modelLab, modelLabSource, labJobs, new SystemLabProcessLauncher(), benchResults,
     new ModelLabComparisonStore(Path.Combine(fitProbeService.LabDirectory, "model-lab-comparisons.json")),
     Path.Combine(fitProbeService.LabDirectory, "model-lab-runs"),
-    planStore.AnyActive,
+    modelLabPlanBusy,
     configPath: fleetConfigStore.ConfigPath,
     liveUrl: () => ModelLabComparisonService.LoopbackUrl(
         app.Services.GetRequiredService<Microsoft.AspNetCore.Hosting.Server.IServer>()

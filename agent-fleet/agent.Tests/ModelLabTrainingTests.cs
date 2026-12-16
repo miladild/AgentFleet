@@ -316,6 +316,37 @@ public sealed class ModelLabTrainingTests : IDisposable
     }
 
     [Fact]
+    public async Task A_stop_while_the_gguf_registers_cancels_the_registration_and_the_job_says_stopped()
+    {
+        Rig rig = Build();
+        rig.Registrar.Block = true;
+        ModelLabTrainingJobView started = await rig.Service.StartAsync(Request(includeBaseline: false), CancellationToken.None);
+        await WaitForStageAsync(rig.Service, started.Id, "registering");
+
+        await rig.Service.StopAsync(started.Id, CancellationToken.None);
+        ModelLabTrainingJobView done = await WaitForEndAsync(rig.Service, started.Id);
+
+        Assert.Equal(ModelLabTrainingStatus.Stopped, done.Status);
+        Assert.Single(rig.Registrar.Registered);
+        Assert.Empty(rig.Registrar.Removed);
+        Assert.Empty(done.Models);
+    }
+
+    [Fact]
+    public async Task A_stop_that_lands_as_the_registration_finishes_removes_the_model_and_the_job_says_stopped()
+    {
+        Rig rig = Build();
+        rig.Registrar.WhileRegistering = () => rig.Service.StopAsync(rig.Service.List().Single().Id, CancellationToken.None);
+        ModelLabTrainingJobView started = await rig.Service.StartAsync(Request(includeBaseline: false), CancellationToken.None);
+
+        ModelLabTrainingJobView done = await WaitForEndAsync(rig.Service, started.Id);
+
+        Assert.Equal(ModelLabTrainingStatus.Stopped, done.Status);
+        Assert.Equal(new[] { "lab-tiny-tune" }, rig.Registrar.Removed);
+        Assert.Empty(done.Models);
+    }
+
+    [Fact]
     public async Task A_second_start_is_refused_while_the_gate_is_held_or_a_plan_is_busy()
     {
         Rig rig = Build();

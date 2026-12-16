@@ -138,8 +138,24 @@ internal sealed partial class ModelLabTrainingService
 
         live.Stage = "registering";
         string name = train ? $"lab-{job.Name}" : $"lab-{job.Name}-base";
-        ModelLabTrainedModel registered = await _registrar.RegisterAsync(
-            train ? "trained" : "baseline", name, ModelLabTrainingPaths.UncOf(job.Distro, ggufPath), job.StockModel, CancellationToken.None);
+        ModelLabTrainedModel registered;
+        try
+        {
+            registered = await _registrar.RegisterAsync(
+                train ? "trained" : "baseline", name, ModelLabTrainingPaths.UncOf(job.Distro, ggufPath), job.StockModel, live.Cancellation.Token);
+        }
+        catch (OperationCanceledException) when (live.StopRequested)
+        {
+            // The registrar removed whatever it had made before it stopped, so a stopped job leaves no model behind.
+            return RunResult.Stopped;
+        }
+
+        if (live.StopRequested)
+        {
+            // Stop came as the registration finished: the model is removed again, so the stopped job leaves no model behind.
+            await _registrar.DeleteAsync(registered.Name, CancellationToken.None);
+            return RunResult.Stopped;
+        }
 
         return new RunResult(ModelLabTrainingStatus.Done, null, new ModelLabTrainingModel(kind, registered.Name, registered.ToolsSupported), null, live.BaselineCached);
     }

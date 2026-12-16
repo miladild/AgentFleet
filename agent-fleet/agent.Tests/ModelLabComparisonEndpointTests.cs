@@ -48,7 +48,7 @@ public sealed class ModelLabComparisonEndpointTests : IDisposable
         var source = new ModelLabSource(Path.Combine(lab, "settings.json"));
         var comparisons = new ModelLabComparisonService(
             lab_service, source, new LabJobGate(), new FakeLabLauncher(), new BenchResultStore(lab),
-            new ModelLabComparisonStore(Path.Combine(lab, "comparisons.json")), Path.Combine(lab, "runs"), () => planBusy, shell: "pwsh");
+            new ModelLabComparisonStore(Path.Combine(lab, "comparisons.json")), Path.Combine(lab, "runs"), new ModelLabPlanBusy(() => planBusy, TimeProvider.System), shell: "pwsh");
 
         return await new HostBuilder()
             .ConfigureWebHost(web => web

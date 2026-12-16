@@ -184,6 +184,46 @@ public sealed class ModelLabRegistrarTests : IDisposable
         Assert.Empty(ollama.CallsTo(HttpMethod.Post, "/api/create"));
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(1024 * 1024 - 1)]
+    [InlineData(1024 * 1024)]
+    [InlineData(1024 * 1024 + 1)]
+    [InlineData(3 * 1024 * 1024 + 7)]
+    public async Task A_file_of_any_size_is_hashed_and_uploaded_byte_for_byte_under_its_own_digest(int size)
+    {
+        byte[] bytes = new byte[size];
+        Random.Shared.NextBytes(bytes);
+        string path = Path.Combine(_folder, $"sized-{size}.gguf");
+        File.WriteAllBytes(path, bytes);
+        string digest = "sha256:" + Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+        ModelLabFakeOllama ollama = Ready();
+        ollama.Replies["HEAD /api/blobs/" + digest] = (HttpStatusCode.NotFound, string.Empty);
+        ollama.Replies["POST /api/blobs/" + digest] = (HttpStatusCode.Created, string.Empty);
+
+        await Registrar(ollama).RegisterAsync("baseline", "test", path, Stock, CancellationToken.None);
+
+        ModelLabFakeOllama.Call upload = Assert.Single(ollama.CallsTo(HttpMethod.Post, "/api/blobs/" + digest));
+        Assert.Equal(bytes, upload.Raw);
+        Assert.Equal(digest, CreateBody(ollama).GetProperty("files").GetProperty(Path.GetFileName(path)).GetString());
+    }
+
+    [Fact]
+    public async Task A_stop_during_the_create_removes_the_model_it_may_have_made_and_records_nothing()
+    {
+        ModelLabFakeOllama ollama = Ready();
+        ollama.CreateDelay = TimeSpan.FromMinutes(10);
+        ModelLabRegistrar registrar = Registrar(ollama);
+        using var stop = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => registrar.RegisterAsync("baseline", "test", _modelPath, Stock, stop.Token));
+
+        Assert.Single(ollama.CallsTo(HttpMethod.Post, "/api/create"));
+        Assert.Single(ollama.CallsTo(HttpMethod.Delete, "/api/delete"));
+        Assert.Empty(Store().List());
+    }
+
     [Fact]
     public async Task An_unknown_kind_is_invalid_and_nothing_is_sent()
     {

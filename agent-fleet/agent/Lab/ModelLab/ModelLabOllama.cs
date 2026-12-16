@@ -21,6 +21,9 @@ internal sealed class ModelLabOllama(IHttpClientFactory clients)
     /// <summary>The name of the HTTP client for these calls. It never follows a redirect, so a request cannot move to another host.</summary>
     public const string HttpClientName = "model-lab";
 
+    /// <summary>The size of each read and each upload write when a model file is hashed or sent: 1 MB, so a large file moves in few calls.</summary>
+    internal const int FileBufferBytes = 1024 * 1024;
+
     private const string ShowPath = "api/show";
     private const string CreatePath = "api/create";
     private const string DeletePath = "api/delete";
@@ -151,8 +154,8 @@ internal sealed class ModelLabOllama(IHttpClientFactory clients)
     public async Task UploadBlobAsync(Uri root, string digest, string path, CancellationToken ct)
     {
         const string action = "receive the model file";
-        using FileStream file = File.OpenRead(path);
-        using var content = new StreamContent(file);
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, FileBufferBytes, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        using var content = new StreamContent(file, FileBufferBytes);
         content.Headers.ContentLength = file.Length;
         (HttpStatusCode status, string text) = await SendAsync(HttpMethod.Post, root, BlobPath(digest), content, UploadLimit, action, ct);
         Require(status, text, action);

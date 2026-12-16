@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -92,31 +93,29 @@ internal sealed class ModelLabRegistrar : IModelLabRegistrar
             }
 
             Dictionary<string, object> parameters = TypedParameters(stock.Parameters);
-            await _ollama.CreateFromFilesAsync(root, CreateBody(variantName, Path.GetFileName(filePath), digest, stock, parameters), ct);
-
-            var variant = new ModelLabVariant(
-                Guid.NewGuid().ToString("N"),
-                variantName,
-                hub.Name,
-                baseName,
-                kind,
-                ToElements(parameters),
-                stock.System,
-                DateTimeOffset.UtcNow,
-                await ToolsSupportedAsync(root, variantName, ct));
+            await CreateModelAsync(root, variantName, CreateBody(variantName, Path.GetFileName(filePath), digest, stock, parameters), ct);
 
             try
             {
+                var variant = new ModelLabVariant(
+                    Guid.NewGuid().ToString("N"),
+                    variantName,
+                    hub.Name,
+                    baseName,
+                    kind,
+                    ToElements(parameters),
+                    stock.System,
+                    DateTimeOffset.UtcNow,
+                    await ToolsSupportedAsync(root, variantName, ct));
                 _store.Add(variant);
+                return variant;
             }
             catch
             {
-                // The record could not be saved, so the model it stands for must not stay on the machine without one.
+                // The model is made but not recorded (the record failed, or a stop came first), so it must not stay on the machine without one.
                 await RemoveQuietlyAsync(root, variantName);
                 throw;
             }
-
-            return variant;
         }
         finally
         {
@@ -184,10 +183,40 @@ internal sealed class ModelLabRegistrar : IModelLabRegistrar
         return Path.GetFullPath(value);
     }
 
+    // The file is read in large sequential chunks through one pooled buffer; small reads over a slow share would wait on each one.
     private static async Task<string> HashAsync(string path, CancellationToken ct)
     {
-        using FileStream file = File.OpenRead(path);
-        return Convert.ToHexString(await SHA256.HashDataAsync(file, ct)).ToLowerInvariant();
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, ModelLabOllama.FileBufferBytes, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(ModelLabOllama.FileBufferBytes);
+        try
+        {
+            int read;
+            while ((read = await file.ReadAsync(buffer.AsMemory(0, ModelLabOllama.FileBufferBytes), ct)) > 0)
+            {
+                hash.AppendData(buffer, 0, read);
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+
+        return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
+    }
+
+    // A create cancelled by a stop may already have reached Ollama, so the model it names is removed when the create is cancelled.
+    private async Task CreateModelAsync(Uri root, string name, IReadOnlyDictionary<string, object?> body, CancellationToken ct)
+    {
+        try
+        {
+            await _ollama.CreateFromFilesAsync(root, body, ct);
+        }
+        catch (OperationCanceledException)
+        {
+            await RemoveQuietlyAsync(root, name);
+            throw;
+        }
     }
 
     // The request sends only the fields the stock model's show answer has. A renderer or parser model has both, and they are

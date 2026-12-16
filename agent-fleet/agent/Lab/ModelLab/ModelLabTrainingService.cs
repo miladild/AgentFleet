@@ -225,6 +225,7 @@ internal sealed partial class ModelLabTrainingService
         }
 
         live.StopRequested = true;
+        live.Cancellation.Cancel();
         string? pid = live.RunDir is null ? null : ReadRunnerPid(job.Distro, live.RunDir);
         if (pid is not null)
         {
@@ -421,6 +422,12 @@ internal sealed partial class ModelLabTrainingService
     {
         /// <summary>True once Stop was asked for.</summary>
         public volatile bool StopRequested;
+
+        /// <summary>
+        /// Cancelled by Stop. It reaches the steps that run with no runner process, the registration of the GGUF in Ollama.
+        /// A source with no timer holds nothing that needs releasing, so it is not disposed.
+        /// </summary>
+        public CancellationTokenSource Cancellation { get; } = new();
 
         /// <summary>The runner's wsl.exe process while a run is in progress.</summary>
         public volatile ILabProcess? Process;

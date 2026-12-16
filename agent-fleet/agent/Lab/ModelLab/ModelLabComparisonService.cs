@@ -44,7 +44,7 @@ internal sealed partial class ModelLabComparisonService
     private readonly BenchResultStore _bench;
     private readonly ModelLabComparisonStore _store;
     private readonly string _runsRoot;
-    private readonly Func<bool> _planBusy;
+    private readonly ModelLabPlanBusy _planBusy;
     private readonly string _shell;
     private readonly TimeSpan _pollInterval;
     private readonly string? _configPath;
@@ -59,7 +59,7 @@ internal sealed partial class ModelLabComparisonService
     /// <param name="bench">The bench result store the finished sides are imported into.</param>
     /// <param name="store">The record of comparisons.</param>
     /// <param name="runsRoot">The folder under which each comparison keeps its results, one folder per side.</param>
-    /// <param name="planBusy">True while a plan runs or is approved.</param>
+    /// <param name="planBusy">Whether a plan runs or is approved: polls read it through its one-second cache, a start asks again.</param>
     /// <param name="shell">The PowerShell executable the script runs under.</param>
     /// <param name="pollInterval">How often the progress is read from the results file. Tests shorten it.</param>
     /// <param name="configPath">The backend's own fleet.config.json, passed to the script as -Config.</param>
@@ -72,7 +72,7 @@ internal sealed partial class ModelLabComparisonService
         BenchResultStore bench,
         ModelLabComparisonStore store,
         string runsRoot,
-        Func<bool> planBusy,
+        ModelLabPlanBusy planBusy,
         string? shell = null,
         TimeSpan? pollInterval = null,
         string? configPath = null,
@@ -121,7 +121,7 @@ internal sealed partial class ModelLabComparisonService
     public ModelLabBusyStatus Status()
     {
         if (_gate.Running() is not null) return new ModelLabBusyStatus(true, _gate.Refusal());
-        if (_planBusy()) return new ModelLabBusyStatus(true, PlanBusy);
+        if (_planBusy.Cached()) return new ModelLabBusyStatus(true, PlanBusy);
         return new ModelLabBusyStatus(false, null);
     }
 
@@ -180,7 +180,7 @@ internal sealed partial class ModelLabComparisonService
             ?? throw new ModelLabException(ModelLabFailure.Conflict, _gate.Refusal());
         try
         {
-            if (_planBusy())
+            if (_planBusy.Fresh())
             {
                 throw new ModelLabException(ModelLabFailure.Conflict, PlanBusy);
             }
@@ -315,7 +315,7 @@ internal sealed partial class ModelLabComparisonService
             {
                 StopIfPlanBusy(live);
                 live.Cancel.Token.ThrowIfCancellationRequested();
-                live.Completed = CountLines(resultsPath);
+                live.Completed = CountLines(resultsPath, live.Completed);
                 live.CurrentTask = TaskAt(comparison, live.Completed);
                 await Task.WhenAny(process.Exited, Task.Delay(_pollInterval, live.Cancel.Token));
             }
@@ -362,7 +362,7 @@ internal sealed partial class ModelLabComparisonService
     // A plan that starts or is approved while a side runs ends the side: the fleet's machines are not to be shared with a benchmark.
     private void StopIfPlanBusy(LiveComparison live)
     {
-        if (live.Cancel.IsCancellationRequested || !_planBusy()) return;
+        if (live.Cancel.IsCancellationRequested || !_planBusy.Cached()) return;
         live.Failure = PlanStarted;
         live.Cancel.Cancel();
     }
@@ -575,17 +575,28 @@ internal sealed partial class ModelLabComparisonService
         return null;
     }
 
-    private static int CountLines(string path)
+    /// <summary>
+    /// Counts the lines with text in the results file while the script is still writing it. The file is opened for shared
+    /// reading, so the script's writes are not blocked; a read that fails keeps the last count rather than showing zero.
+    /// </summary>
+    internal static int CountLines(string path, int lastCount)
     {
         if (!File.Exists(path)) return 0;
         try
         {
-            return File.ReadLines(path).Count(line => line.Trim().Length > 0);
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            int count = 0;
+            while (reader.ReadLine() is { } line)
+            {
+                if (!string.IsNullOrWhiteSpace(line)) count++;
+            }
+
+            return count;
         }
         catch (IOException)
         {
-            // The script is still writing the file; the next poll counts again.
-            return 0;
+            return lastCount;
         }
     }
 
