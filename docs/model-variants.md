@@ -113,6 +113,8 @@ Rules:
 - Only one lab job runs at a time, and none while a plan is running or approved.
 - A job is refused when the drive that holds WSL, or the lab folder's drive, has less than 20 GB free.
 - Training needs the whole graphics card, so models that this PC's Ollama has loaded are unloaded first.
+- Training learns from the assistant turns only; system and user turns are not trained on. If the chat template has no usable markers, the job trains on the full text instead and the status says so. An example longer than the token limit is left out rather than cut, and the status counts the examples left out.
+- The 4-bit training kernels are Unsloth's own; the bitsandbytes package is not needed.
 - Deleting a job removes the models it made and its files.
 - With 16 GB of graphics memory, training is limited to about 9B-parameter models with 4-bit LoRA. The larger models that plans use get settings variants only.
 - Exported models can lose tool calling, which plan runs need. The lab takes the chat template from a matching stock Ollama model, and shows whether Ollama reports tool support. A model without it cannot be compared.
@@ -134,9 +136,17 @@ The setup script and the training runner are in `scripts/model-lab/`.
 
 **Run it**
 
-From the Fleet source checkout, inside WSL, give the script the folder of an Unsloth source checkout. That folder must contain `pyproject.toml` and an `unsloth` folder.
+From the Fleet source checkout, inside WSL, run the script. It installs the pinned `unsloth` and `unsloth_zoo` packages from PyPI, at the versions in `scripts/model-lab/runtime.json`.
+
+    bash scripts/model-lab/setup.sh
+
+To install from an Unsloth source checkout instead, give its folder. That folder must contain `pyproject.toml` and an `unsloth` folder.
 
     bash scripts/model-lab/setup.sh /path/to/unsloth
+
+To install the Python environment into another folder, for example for an update, give `--env` an absolute path. The default is `venv` in the lab folder.
+
+    bash scripts/model-lab/setup.sh --env ~/fleet-modellab/envs/2026.12.9
 
 **What it installs**
 
@@ -144,8 +154,8 @@ All of it goes into a folder named `fleet-modellab` in your Ubuntu home folder. 
 
 - `uv`, a Python package manager, installed into your user space.
 - A Python virtual environment, Python 3.12 by default, with torch built for CUDA and cmake.
-- The `unsloth` package. The script copies its package folder first, so the build writes nothing into your checkout. Only the `unsloth` package folder (Apache-2.0) is copied; its dependencies are installed from their own packages. The Studio and command-line folders are left out.
-- llama.cpp, built for the CPU. Its tools do the GGUF conversion and quantizing.
+- The `unsloth` and `unsloth_zoo` packages at the pinned versions, with only the Hugging Face and GGUF extras. From a source checkout, the script copies the package folder first, so the build writes nothing into the checkout; the Studio and command-line folders are left out.
+- llama.cpp, built for the CPU at the pinned tag. Its tools do the GGUF conversion and quantizing. The runner points unsloth at this build and never downloads a converter; the script checks that the build has every file the runner needs.
 - An import check at the end.
 
 Running the script again skips what is already in place.

@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""Unit tests for the pure parts of train.py: job parsing, dataset checks and status writing.
+"""Unit tests for the pure parts of train.py: job parsing, dataset checks, status writing, the unsloth environment,
+the llama.cpp build check, the baseline cache, scratch folders and the answer masking.
 
 Run: python scripts/model-lab/test_train.py
-These tests do not import torch, unsloth, trl or datasets.
+These tests do not import torch, unsloth, trl or datasets: the masking tests put small fake modules in their place.
 """
 
 import json
 import os
+import subprocess
 import sys
 import tempfile
+import types
 import unittest
 from unittest import mock
 
@@ -182,9 +185,9 @@ class RunnerVersionsTests(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
 
-    def test_reports_the_three_keys_even_when_nothing_is_recorded(self):
+    def test_reports_the_four_keys_even_when_nothing_is_recorded(self):
         versions = train.runner_versions(self._tmp.name)
-        self.assertEqual(sorted(versions), ["llamaCpp", "torch", "unsloth"])
+        self.assertEqual(sorted(versions), ["llamaCpp", "torch", "unsloth", "unslothZoo"])
         self.assertIsNone(versions["llamaCpp"])
 
     def test_llama_cpp_is_the_tag_setup_recorded(self):
@@ -197,6 +200,408 @@ class RunnerVersionsTests(unittest.TestCase):
 
     def test_a_package_that_is_not_installed_is_none(self):
         self.assertIsNone(train._package_version("no-such-package-for-model-lab-tests"))
+
+
+class LlamaTagTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.home = self._tmp.name
+        self.checkout = os.path.join(self.home, train.LLAMA_DIR_NAME)
+        os.makedirs(self.checkout)
+
+    def test_the_checkout_tag_is_used_when_no_file_was_recorded(self):
+        completed = subprocess.CompletedProcess(args=[], returncode=0, stdout="b13258\n", stderr="")
+        with mock.patch.object(train.subprocess, "run", return_value=completed) as run:
+            self.assertEqual(train._recorded_llama_ref(self.home), "b13258")
+        self.assertEqual(run.call_args[0][0][:4], ["git", "-C", self.checkout, "describe"])
+
+    def test_a_checkout_on_no_tag_gives_no_version(self):
+        completed = subprocess.CompletedProcess(args=[], returncode=128, stdout="", stderr="no tag")
+        with mock.patch.object(train.subprocess, "run", return_value=completed):
+            self.assertIsNone(train.llama_tag_from_checkout(self.checkout))
+
+    def test_a_missing_checkout_or_git_gives_no_version(self):
+        self.assertIsNone(train.llama_tag_from_checkout(os.path.join(self.home, "absent")))
+        with mock.patch.object(train.subprocess, "run", side_effect=OSError("no git")):
+            self.assertIsNone(train.llama_tag_from_checkout(self.checkout))
+
+    def test_the_recorded_file_wins_over_the_checkout(self):
+        _write_text(os.path.join(self.home, train.LLAMA_REF_FILE), "b13258\n")
+        with mock.patch.object(train, "llama_tag_from_checkout") as from_checkout:
+            self.assertEqual(train._recorded_llama_ref(self.home), "b13258")
+        from_checkout.assert_not_called()
+
+
+class UnslothEnvironmentTests(unittest.TestCase):
+    def test_the_pinned_build_is_authoritative_and_downloads_are_off(self):
+        env = train.unsloth_environment(os.path.join("home", "fleet"), os.path.join("home", "fleet", "scratch", "j"))
+        build = os.path.join("home", "fleet", "llama.cpp")
+        self.assertEqual(env["UNSLOTH_LLAMA_CPP_PATH"], build)
+        self.assertEqual(env["UNSLOTH_LLAMA_CPP_SCRIPTS_DIR"], build)
+        self.assertEqual(env["UNSLOTH_LLAMA_CPP_OFFLINE"], "1")
+        self.assertEqual(env["UNSLOTH_AUTO_INSTALL"], "0")
+        self.assertEqual(env["UNSLOTH_BNB_SHIM"], "1")
+        self.assertEqual(env["UNSLOTH_DEFAULT_PACKING"], "0")
+
+    def test_generated_caches_stay_in_the_job_scratch_folder(self):
+        scratch = os.path.join("home", "fleet", "scratch", "job-x")
+        env = train.unsloth_environment(os.path.join("home", "fleet"), scratch)
+        self.assertEqual(os.path.dirname(env["UNSLOTH_COMPILE_LOCATION"]), scratch)
+
+    def test_applying_sets_the_variables_and_drops_a_converter_tag(self):
+        with mock.patch.dict(os.environ, {"UNSLOTH_LLAMA_CPP_CONVERTER_TAG": "b9999"}):
+            train.apply_unsloth_environment(os.path.join("home", "fleet"), os.path.join("scratch", "j"))
+            self.assertNotIn("UNSLOTH_LLAMA_CPP_CONVERTER_TAG", os.environ)
+            self.assertEqual(os.environ["UNSLOTH_AUTO_INSTALL"], "0")
+            self.assertEqual(os.environ["UNSLOTH_LLAMA_CPP_OFFLINE"], "1")
+
+
+class LlamaBuildTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.home = self._tmp.name
+        self.build = train.llama_dir(self.home)
+        os.makedirs(self.build)
+
+    def _complete_build(self):
+        quantizer = os.path.join(self.build, train.LLAMA_QUANTIZER)
+        _write_text(quantizer, "binary")
+        os.chmod(quantizer, 0o755)
+        _write_text(os.path.join(self.build, train.LLAMA_CONVERTER), "print('convert')")
+        for name in train.LLAMA_CONVERTER_DIRS:
+            os.makedirs(os.path.join(self.build, name))
+
+    def test_an_empty_folder_names_every_missing_part(self):
+        missing = train.missing_llama_parts(self.build)
+        self.assertEqual(sorted(missing), ["conversion/", "convert_hf_to_gguf.py", "gguf-py/", "llama-quantize"])
+
+    def test_a_complete_build_has_nothing_missing(self):
+        self._complete_build()
+        self.assertEqual(train.missing_llama_parts(self.build), [])
+        train.check_llama_build(self.home)
+
+    def test_a_missing_part_stops_the_run_with_a_clear_message(self):
+        with self.assertRaisesRegex(RuntimeError, "setup.sh"):
+            train.check_llama_build(self.home)
+
+
+class JobScratchTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.home = self._tmp.name
+        self.previous = os.getcwd()
+        self.addCleanup(os.chdir, self.previous)
+
+    def test_the_scratch_folder_is_the_working_folder_and_is_removed_after_success(self):
+        with train.job_scratch(self.home) as scratch:
+            self.assertTrue(os.path.isdir(scratch))
+            self.assertEqual(os.path.realpath(os.getcwd()), os.path.realpath(scratch))
+            self.assertEqual(os.path.dirname(scratch), os.path.join(self.home, train.SCRATCH_DIR))
+            self.assertTrue(os.path.isdir(os.path.join(scratch, train.COMPILE_CACHE_DIR)))
+            _write_text(os.path.join(scratch, train.COMPILE_CACHE_DIR, "x.py"), "")
+        self.assertFalse(os.path.exists(scratch))
+        self.assertEqual(os.path.realpath(os.getcwd()), os.path.realpath(self.previous))
+
+    def test_the_scratch_folder_is_removed_after_a_failure_and_the_error_passes_through(self):
+        with self.assertRaisesRegex(RuntimeError, "boom"):
+            with train.job_scratch(self.home) as scratch:
+                _write_text(os.path.join(scratch, "_unsloth_temporary_saved_buffers", "a.pt"), "")
+                raise RuntimeError("boom")
+        self.assertFalse(os.path.exists(scratch))
+        self.assertEqual(os.path.realpath(os.getcwd()), os.path.realpath(self.previous))
+
+    def test_other_runs_scratch_folders_are_left_alone(self):
+        other = os.path.join(self.home, train.SCRATCH_DIR, "job-other")
+        os.makedirs(other)
+        with train.job_scratch(self.home):
+            pass
+        self.assertTrue(os.path.isdir(other))
+
+
+class RunJobBuildCheckTests(unittest.TestCase):
+    def test_a_missing_pinned_build_fails_before_unsloth_is_imported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job_dir = os.path.join(tmp, "job")
+            job = {"jobDir": job_dir, "baseModel": "unsloth/Qwen3-0.6B", "quantization": "q4_k_m", "train": True}
+            status = train.StatusWriter(job_dir)
+            log = train.Log(job_dir)
+            with mock.patch.dict(os.environ, {"FLEET_MODELLAB_HOME": os.path.join(tmp, "fleet")}), \
+                    mock.patch.dict(sys.modules, {"unsloth": None}):
+                with self.assertRaisesRegex(RuntimeError, "setup.sh"):
+                    train.run_job(job, status, log, [])
+            self.assertFalse(os.path.exists(os.path.join(tmp, "fleet", train.SCRATCH_DIR)))
+
+
+class FindGgufTests(unittest.TestCase):
+    def test_looks_in_the_sibling_folder_unsloth_writes_to(self):
+        with tempfile.TemporaryDirectory() as root:
+            gguf_dir = os.path.join(root, "gguf")
+            os.makedirs(gguf_dir)
+            os.makedirs(gguf_dir + "_gguf")
+            expected = os.path.join(gguf_dir + "_gguf", "Model.Q8_0.gguf")
+            open(expected, "w").close()
+            self.assertEqual(train._find_gguf(gguf_dir, "q8_0"), os.path.abspath(expected))
+
+    def test_returns_nothing_when_no_model_was_written(self):
+        with tempfile.TemporaryDirectory() as root:
+            self.assertIsNone(train._find_gguf(os.path.join(root, "gguf"), "q8_0"))
+
+
+KEY = {"baseModel": "unsloth/Qwen3-0.6B", "quantization": "q4_k_m", "llamaCpp": "b13258",
+       "unsloth": "2026.12.9", "unslothZoo": "2026.12.7"}
+KEY_ARGS = ("unsloth/Qwen3-0.6B", "q4_k_m", "b13258", "2026.12.9", "2026.12.7")
+
+
+class BaselineCacheKeyTests(unittest.TestCase):
+    def test_the_key_holds_the_base_quantization_tag_and_both_versions(self):
+        self.assertEqual(train.baseline_cache_key(*KEY_ARGS), KEY)
+
+    def test_an_unknown_part_means_no_key(self):
+        self.assertIsNone(train.baseline_cache_key(KEY_ARGS[0], KEY_ARGS[1], None, KEY_ARGS[3], KEY_ARGS[4]))
+        self.assertIsNone(train.baseline_cache_key(KEY_ARGS[0], KEY_ARGS[1], "b13258", "", KEY_ARGS[4]))
+        self.assertIsNone(train.baseline_cache_key(KEY_ARGS[0], KEY_ARGS[1], "b13258", KEY_ARGS[3], None))
+
+    def test_folder_names_every_part_and_holds_no_slash(self):
+        folder = train.baseline_cache_folder(KEY)
+        self.assertEqual(folder, "unsloth--Qwen3-0.6B-q4_k_m-b13258-2026.12.9-2026.12.7")
+        self.assertNotIn("/", folder)
+
+    def test_a_new_tag_quantization_or_version_is_a_new_folder(self):
+        base = train.baseline_cache_folder(KEY)
+        self.assertNotEqual(base, train.baseline_cache_folder(dict(KEY, llamaCpp="b13300")))
+        self.assertNotEqual(base, train.baseline_cache_folder(dict(KEY, quantization="q8_0")))
+        self.assertNotEqual(base, train.baseline_cache_folder(dict(KEY, unsloth="2026.12.10")))
+        self.assertNotEqual(base, train.baseline_cache_folder(dict(KEY, unslothZoo="2026.12.8")))
+
+
+class BaselineCacheTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = tmp.name
+        self.entry = os.path.join(self.root, "baselines", train.baseline_cache_folder(KEY))
+        self.export = os.path.join(self.root, "export.gguf")
+        _write_text(self.export, "gguf bytes")
+
+    def _store(self):
+        return train.store_baseline(self.entry, KEY, self.export)
+
+    def _meta(self):
+        with open(os.path.join(self.entry, train.CACHE_META_FILE), encoding="utf-8") as handle:
+            return json.load(handle)
+
+    def test_a_stored_baseline_is_a_hit_with_its_size_and_hash_recorded(self):
+        cached = self._store()
+        self.assertEqual(train.read_baseline_cache(self.entry, KEY), cached)
+        meta = self._meta()
+        self.assertEqual(meta["size"], len(b"gguf bytes"))
+        self.assertEqual(len(meta["sha256"]), 64)
+        self.assertEqual(meta["baseModel"], KEY["baseModel"])
+        self.assertEqual(meta["unsloth"], KEY["unsloth"])
+
+    def test_storing_moves_the_export_into_the_entry_and_leaves_no_temporary_files(self):
+        self._store()
+        self.assertFalse(os.path.exists(self.export))
+        self.assertEqual(sorted(os.listdir(self.entry)), [train.CACHE_META_FILE, train.CACHED_MODEL_FILE])
+
+    def test_a_missing_entry_is_a_miss(self):
+        self.assertIsNone(train.read_baseline_cache(self.entry, KEY))
+
+    def test_a_changed_llama_tag_in_the_meta_is_a_miss(self):
+        self._store()
+        meta = self._meta()
+        meta["llamaCpp"] = "b13300"
+        _write_text(os.path.join(self.entry, train.CACHE_META_FILE), json.dumps(meta))
+        self.assertIsNone(train.read_baseline_cache(self.entry, KEY))
+
+    def test_a_changed_unsloth_version_in_the_meta_is_a_miss(self):
+        self._store()
+        meta = self._meta()
+        meta["unsloth"] = "2026.12.10"
+        _write_text(os.path.join(self.entry, train.CACHE_META_FILE), json.dumps(meta))
+        self.assertIsNone(train.read_baseline_cache(self.entry, KEY))
+
+    def test_a_size_that_differs_from_meta_is_a_miss(self):
+        self._store()
+        _write_text(os.path.join(self.entry, train.CACHED_MODEL_FILE), "short")
+        self.assertIsNone(train.read_baseline_cache(self.entry, KEY))
+
+    def test_a_half_written_entry_without_meta_is_ignored(self):
+        _write_text(os.path.join(self.entry, train.CACHED_MODEL_FILE), "gguf bytes")
+        self.assertIsNone(train.read_baseline_cache(self.entry, KEY))
+
+    def test_a_meta_file_that_is_not_json_is_a_miss(self):
+        self._store()
+        _write_text(os.path.join(self.entry, train.CACHE_META_FILE), "{half")
+        self.assertIsNone(train.read_baseline_cache(self.entry, KEY))
+
+    def test_restoring_over_an_entry_drops_its_old_meta_first(self):
+        self._store()
+        _write_text(self.export, "new bytes!")
+        train.store_baseline(self.entry, KEY, self.export)
+        self.assertEqual(self._meta()["size"], len(b"new bytes!"))
+        self.assertIsNotNone(train.read_baseline_cache(self.entry, KEY))
+
+    def test_a_cache_failure_keeps_the_export_for_the_job(self):
+        log = mock.Mock()
+        with mock.patch.object(train, "store_baseline", side_effect=OSError("disk full")):
+            self.assertEqual(train._cache_baseline(self.entry, KEY, self.export, log), self.export)
+        self.assertIn("disk full", log.line.call_args[0][0])
+
+
+class BaselineCacheHitRunTests(unittest.TestCase):
+    """run_job on a cached baseline returns the cached path before any model library is imported."""
+
+    def test_a_hit_skips_loading_and_reports_the_cached_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fleet_home = os.path.join(tmp, "fleet")
+            job_dir = os.path.join(tmp, "jobs", "baseline")
+            _write_text(os.path.join(fleet_home, train.LLAMA_REF_FILE), "b13258\n")
+            entry = os.path.join(fleet_home, train.BASELINE_CACHE_DIR, train.baseline_cache_folder(KEY))
+            export = os.path.join(tmp, "export.gguf")
+            _write_text(export, "gguf bytes")
+            cached = train.store_baseline(entry, KEY, export)
+
+            versions = {"unsloth": KEY["unsloth"], "unsloth_zoo": KEY["unslothZoo"]}
+            job = {"jobDir": job_dir, "baseModel": KEY["baseModel"], "quantization": "q4_k_m", "train": False}
+            status = train.StatusWriter(job_dir)
+            log = train.Log(job_dir)
+            # A None entry in sys.modules makes importing unsloth raise, so a hit that loads the model fails the test.
+            with mock.patch.dict(os.environ, {"FLEET_MODELLAB_HOME": fleet_home}), \
+                    mock.patch.dict(sys.modules, {"unsloth": None}), \
+                    mock.patch.object(train, "_package_version", side_effect=versions.get):
+                result = train.run_job(job, status, log, [])
+
+            self.assertEqual(result, cached)
+            with open(os.path.join(job_dir, "status.json"), encoding="utf-8") as handle:
+                self.assertTrue(json.load(handle)["baselineCached"])
+            with open(os.path.join(job_dir, "train.log"), encoding="utf-8") as handle:
+                self.assertIn("baseline cache hit", handle.read())
+
+    def test_an_unknown_unsloth_version_means_the_cache_is_not_used(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fleet_home = os.path.join(tmp, "fleet")
+            job_dir = os.path.join(tmp, "jobs", "baseline")
+            _write_text(os.path.join(fleet_home, train.LLAMA_REF_FILE), "b13258\n")
+            job = {"jobDir": job_dir, "baseModel": KEY["baseModel"], "quantization": "q4_k_m", "train": False}
+            status = train.StatusWriter(job_dir)
+            log = train.Log(job_dir)
+            with mock.patch.dict(os.environ, {"FLEET_MODELLAB_HOME": fleet_home}), \
+                    mock.patch.object(train, "_package_version", return_value=None), \
+                    mock.patch.object(train, "check_llama_build", side_effect=RuntimeError("stop here")):
+                with self.assertRaisesRegex(RuntimeError, "stop here"):
+                    train.run_job(job, status, log, [])
+            with open(os.path.join(job_dir, "train.log"), encoding="utf-8") as handle:
+                self.assertIn("baseline cache not used", handle.read())
+
+
+class FourBitBackendTests(unittest.TestCase):
+    def test_the_stand_in_is_named_when_it_is_active(self):
+        self.assertEqual(train.four_bit_backend(True, None), train.SHIM_BACKEND)
+        self.assertEqual(train.four_bit_backend(True, object()), train.SHIM_BACKEND)
+
+    def test_bitsandbytes_is_named_when_it_is_loaded_without_the_stand_in(self):
+        self.assertEqual(train.four_bit_backend(False, object()), "bitsandbytes")
+
+    def test_none_is_named_when_neither_is_loaded(self):
+        self.assertEqual(train.four_bit_backend(False, None), "none")
+
+    def test_dtype_names_drop_the_torch_prefix(self):
+        self.assertEqual(train.dtype_name("torch.bfloat16"), "bfloat16")
+        self.assertIsNone(train.dtype_name(None))
+
+
+class RowLengthTests(unittest.TestCase):
+    def test_rows_over_the_limit_are_left_out_whole(self):
+        kept, dropped = train.split_rows_by_length(["a", "b", "c"], [5, 9, 7], 7)
+        self.assertEqual(kept, ["a", "c"])
+        self.assertEqual(dropped, 1)
+
+    def test_a_row_exactly_at_the_limit_is_kept(self):
+        kept, dropped = train.split_rows_by_length(["a"], [64], 64)
+        self.assertEqual((kept, dropped), (["a"], 0))
+
+    def test_trainable_tokens_are_the_labels_that_are_not_ignored(self):
+        self.assertEqual(train.count_trainable([[-100, 4, 5], [-100, -100], [7]]), 3)
+        self.assertEqual(train.count_trainable([]), 0)
+
+
+class FakeDataset:
+    """The small part of a datasets.Dataset that the masking step uses."""
+
+    def __init__(self, rows):
+        self.rows = rows
+
+    def __len__(self):
+        return len(self.rows)
+
+    def __getitem__(self, key):
+        return [row[key] for row in self.rows]
+
+    def filter(self, function):
+        return FakeDataset([row for row in self.rows if function(row)])
+
+
+class FakeTrainer:
+    def __init__(self, rows):
+        self.train_dataset = FakeDataset(rows)
+
+
+def _fake_modules(parts_error=None):
+    """Stand-ins for unsloth.chat_templates and unsloth_zoo.dataset_utils: the masker keeps each row's 'answer' labels."""
+    chat_templates = types.ModuleType("unsloth.chat_templates")
+    dataset_utils = types.ModuleType("unsloth_zoo.dataset_utils")
+
+    def train_on_responses_only(trainer, instruction_part, response_part, tokenizer):
+        trainer.train_dataset = FakeDataset([{"labels": row["answer"]} for row in trainer.train_dataset.rows])
+
+    def get_chat_template_parts(tokenizer):
+        if parts_error is not None:
+            raise parts_error
+        return "<|im_start|>user\n", "<|im_start|>assistant\n"
+
+    chat_templates.train_on_responses_only = train_on_responses_only
+    dataset_utils.get_chat_template_parts = get_chat_template_parts
+    return {"unsloth.chat_templates": chat_templates, "unsloth_zoo.dataset_utils": dataset_utils}
+
+
+class MaskToResponsesTests(unittest.TestCase):
+    def setUp(self):
+        self.log = mock.Mock()
+        self.rows = [
+            {"text": "a", "answer": [1, 2]},
+            {"text": "b", "answer": [train.IGNORE_LABEL, train.IGNORE_LABEL]},
+        ]
+
+    def test_the_answers_are_trained_and_rows_without_one_are_left_out(self):
+        trainer = FakeTrainer(self.rows)
+        with mock.patch.dict(sys.modules, _fake_modules()):
+            fields = train._mask_to_responses(trainer, object(), self.log)
+        self.assertEqual(fields["lossMasking"], "responses-only")
+        self.assertIsNone(fields["lossWarning"])
+        self.assertEqual(fields["trainableTokens"], 2)
+        self.assertEqual(fields["rowsDropped"], 1)
+        self.assertEqual(len(trainer.train_dataset), 1)
+
+    def test_missing_markers_fall_back_to_full_text_with_the_reason(self):
+        trainer = FakeTrainer(self.rows)
+        with mock.patch.dict(sys.modules, _fake_modules(parts_error=ValueError("no chat template"))):
+            fields = train._mask_to_responses(trainer, object(), self.log)
+        self.assertEqual(fields["lossMasking"], "full-text")
+        self.assertIn("no chat template", fields["lossWarning"])
+        self.assertIsNone(fields["trainableTokens"])
+        self.assertEqual(len(trainer.train_dataset), 2)
+        self.assertIn("WARNING", self.log.line.call_args[0][0])
+
+    def test_a_dataset_with_no_trainable_tokens_fails_clearly(self):
+        trainer = FakeTrainer([{"text": "b", "answer": [train.IGNORE_LABEL]}])
+        with mock.patch.dict(sys.modules, _fake_modules()):
+            with self.assertRaisesRegex(train.JobError, "no trainable tokens"):
+                train._mask_to_responses(trainer, object(), self.log)
+
 
 class StatusWriterTests(unittest.TestCase):
     def setUp(self):
@@ -212,12 +617,14 @@ class StatusWriterTests(unittest.TestCase):
         train.StatusWriter(self.job_dir, total_steps=10)
         document = self._read()
         for key in ("stage", "step", "totalSteps", "loss", "message", "error",
-                    "ggufPath", "versions", "updatedUtc"):
+                    "ggufPath", "versions", "updatedUtc", "quantBackend", "dtype",
+                    "lossMasking", "lossWarning", "trainableTokens", "rowsDropped"):
             self.assertIn(key, document)
         self.assertEqual(document["stage"], "starting")
         self.assertEqual(document["totalSteps"], 10)
         self.assertIsNone(document["error"])
         self.assertIsNone(document["versions"])
+        self.assertEqual(document["rowsDropped"], 0)
 
     def test_update_merges_fields_and_keeps_earlier_ones(self):
         writer = train.StatusWriter(self.job_dir)
@@ -292,144 +699,6 @@ class RunFailureTests(unittest.TestCase):
             self.assertEqual(document["stage"], "failed")
             self.assertIn("baseModel", document["error"])
 
-
-
-class FindGgufTests(unittest.TestCase):
-    def test_looks_in_the_sibling_folder_unsloth_writes_to(self):
-        with tempfile.TemporaryDirectory() as root:
-            gguf_dir = os.path.join(root, "gguf")
-            os.makedirs(gguf_dir)
-            os.makedirs(gguf_dir + "_gguf")
-            expected = os.path.join(gguf_dir + "_gguf", "Model.Q8_0.gguf")
-            open(expected, "w").close()
-            self.assertEqual(train._find_gguf(gguf_dir, "q8_0"), os.path.abspath(expected))
-
-    def test_returns_nothing_when_no_model_was_written(self):
-        with tempfile.TemporaryDirectory() as root:
-            self.assertIsNone(train._find_gguf(os.path.join(root, "gguf"), "q8_0"))
-
-
-KEY = {"baseModel": "unsloth/Qwen3-0.6B", "quantization": "q4_k_m", "llamaCpp": "b13258"}
-
-
-class BaselineCacheKeyTests(unittest.TestCase):
-    def test_the_key_holds_the_base_quantization_and_llama_tag(self):
-        self.assertEqual(train.baseline_cache_key("unsloth/Qwen3-0.6B", "q4_k_m", "b13258"), KEY)
-
-    def test_no_recorded_llama_tag_means_no_key(self):
-        self.assertIsNone(train.baseline_cache_key("unsloth/Qwen3-0.6B", "q4_k_m", None))
-        self.assertIsNone(train.baseline_cache_key("unsloth/Qwen3-0.6B", "q4_k_m", ""))
-
-    def test_folder_names_the_base_quantization_and_tag_and_holds_no_slash(self):
-        folder = train.baseline_cache_folder(KEY)
-        self.assertEqual(folder, "unsloth--Qwen3-0.6B-q4_k_m-b13258")
-        self.assertNotIn("/", folder)
-
-    def test_a_new_llama_tag_or_quantization_is_a_new_folder(self):
-        other_tag = dict(KEY, llamaCpp="b13300")
-        other_quant = dict(KEY, quantization="q8_0")
-        self.assertNotEqual(train.baseline_cache_folder(KEY), train.baseline_cache_folder(other_tag))
-        self.assertNotEqual(train.baseline_cache_folder(KEY), train.baseline_cache_folder(other_quant))
-
-
-class BaselineCacheTests(unittest.TestCase):
-    def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = tmp.name
-        self.entry = os.path.join(self.root, "baselines", train.baseline_cache_folder(KEY))
-        self.export = os.path.join(self.root, "export.gguf")
-        _write_text(self.export, "gguf bytes")
-
-    def _store(self):
-        return train.store_baseline(self.entry, KEY, self.export)
-
-    def _meta(self):
-        with open(os.path.join(self.entry, train.CACHE_META_FILE), encoding="utf-8") as handle:
-            return json.load(handle)
-
-    def test_a_stored_baseline_is_a_hit_with_its_size_and_hash_recorded(self):
-        cached = self._store()
-        self.assertEqual(train.read_baseline_cache(self.entry, KEY), cached)
-        meta = self._meta()
-        self.assertEqual(meta["size"], len(b"gguf bytes"))
-        self.assertEqual(len(meta["sha256"]), 64)
-        self.assertEqual(meta["baseModel"], KEY["baseModel"])
-
-    def test_storing_moves_the_export_into_the_entry_and_leaves_no_temporary_files(self):
-        self._store()
-        self.assertFalse(os.path.exists(self.export))
-        self.assertEqual(sorted(os.listdir(self.entry)), [train.CACHE_META_FILE, train.CACHED_MODEL_FILE])
-
-    def test_a_missing_entry_is_a_miss(self):
-        self.assertIsNone(train.read_baseline_cache(self.entry, KEY))
-
-    def test_a_changed_llama_tag_in_the_meta_is_a_miss(self):
-        self._store()
-        meta = self._meta()
-        meta["llamaCpp"] = "b13300"
-        _write_text(os.path.join(self.entry, train.CACHE_META_FILE), json.dumps(meta))
-        self.assertIsNone(train.read_baseline_cache(self.entry, KEY))
-
-    def test_a_size_that_differs_from_meta_is_a_miss(self):
-        self._store()
-        _write_text(os.path.join(self.entry, train.CACHED_MODEL_FILE), "short")
-        self.assertIsNone(train.read_baseline_cache(self.entry, KEY))
-
-    def test_a_half_written_entry_without_meta_is_ignored(self):
-        _write_text(os.path.join(self.entry, train.CACHED_MODEL_FILE), "gguf bytes")
-        self.assertIsNone(train.read_baseline_cache(self.entry, KEY))
-
-    def test_a_meta_file_that_is_not_json_is_a_miss(self):
-        self._store()
-        _write_text(os.path.join(self.entry, train.CACHE_META_FILE), "{half")
-        self.assertIsNone(train.read_baseline_cache(self.entry, KEY))
-
-    def test_restoring_over_an_entry_drops_its_old_meta_first(self):
-        self._store()
-        _write_text(self.export, "new bytes!")
-        train.store_baseline(self.entry, KEY, self.export)
-        self.assertEqual(self._meta()["size"], len(b"new bytes!"))
-        self.assertIsNotNone(train.read_baseline_cache(self.entry, KEY))
-
-    def test_a_cache_failure_keeps_the_export_for_the_job(self):
-        log = mock.Mock()
-        with mock.patch.object(train, "store_baseline", side_effect=OSError("disk full")):
-            self.assertEqual(train._cache_baseline(self.entry, KEY, self.export, log), self.export)
-        self.assertIn("disk full", log.line.call_args[0][0])
-
-
-class BaselineCacheHitRunTests(unittest.TestCase):
-    """run_job on a cached baseline returns the cached path before any model library is imported."""
-
-    def test_a_hit_skips_loading_and_reports_the_cached_path(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            fleet_home = os.path.join(tmp, "fleet")
-            job_dir = os.path.join(tmp, "jobs", "baseline")
-            _write_text(os.path.join(fleet_home, train.LLAMA_REF_FILE), "b13258\n")
-            entry = os.path.join(fleet_home, train.BASELINE_CACHE_DIR, train.baseline_cache_folder(KEY))
-            export = os.path.join(tmp, "export.gguf")
-            _write_text(export, "gguf bytes")
-            cached = train.store_baseline(entry, KEY, export)
-
-            job = {"jobDir": job_dir, "baseModel": KEY["baseModel"], "quantization": "q4_k_m", "train": False}
-            status = train.StatusWriter(job_dir)
-            log = train.Log(job_dir)
-            cwd = os.getcwd()
-            # A None entry in sys.modules makes importing unsloth raise, so a hit that loads the model fails the test.
-            try:
-                with mock.patch.dict(os.environ, {"FLEET_MODELLAB_HOME": fleet_home}), \
-                        mock.patch.dict(sys.modules, {"unsloth": None}):
-                    result = train.run_job(job, status, log, [])
-            finally:
-                # run_job works from the fleet home; leave it so the temporary folder can be removed on Windows.
-                os.chdir(cwd)
-
-            self.assertEqual(result, cached)
-            with open(os.path.join(job_dir, "status.json"), encoding="utf-8") as handle:
-                self.assertTrue(json.load(handle)["baselineCached"])
-            with open(os.path.join(job_dir, "train.log"), encoding="utf-8") as handle:
-                self.assertIn("baseline cache hit", handle.read())
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

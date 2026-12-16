@@ -12,9 +12,14 @@ to <jobDir>/train.log, and the process id to <jobDir>/runner.pid.
 
 Heavy libraries (torch, unsloth, trl, datasets) are imported inside functions,
 so the parsing and validation code runs on any Python 3.10 or newer.
+
+Before unsloth is imported, the runner points it at the llama.cpp build that
+setup.sh made in the fleet home, turns off its downloads and installs, picks the
+4-bit backend, and gives the job its own scratch folder (see unsloth_environment).
 """
 
 import argparse
+import contextlib
 import datetime
 import hashlib
 import importlib.metadata
@@ -23,6 +28,7 @@ import os
 import re
 import shutil
 import signal
+import subprocess
 import sys
 import tempfile
 import traceback
@@ -32,12 +38,28 @@ STAGES = ("starting", "loading", "training", "saving", "exporting",
 ROLES = ("system", "user", "assistant", "tool")
 QUANTIZATIONS = ("q4_k_m", "q5_k_m", "q8_0", "f16")
 DEFAULT_FLEET_HOME = os.path.join(os.path.expanduser("~"), "fleet-modellab")
-# The llama.cpp tag setup.sh built, written into the fleet home by setup.sh.
+# The llama.cpp checkout setup.sh builds and unsloth is pointed at.
+LLAMA_DIR_NAME = "llama.cpp"
+# The tag setup.sh built, written beside the checkout. Older environments lack it: the checkout's exact tag is used then.
 LLAMA_REF_FILE = "llama-cpp-version.txt"
+# Parts of the llama.cpp build that GGUF export needs (see missing_llama_parts).
+LLAMA_QUANTIZER = "llama-quantize"
+LLAMA_CONVERTER = "convert_hf_to_gguf.py"
+LLAMA_CONVERTER_DIRS = ("conversion", "gguf-py")
 # Untrained baselines are cached under the fleet home, one folder per key (see baseline_cache_key).
 BASELINE_CACHE_DIR = "baselines"
+CACHE_KEY_FOLDER_PARTS = ("baseModel", "quantization", "llamaCpp", "unsloth", "unslothZoo")
 CACHED_MODEL_FILE = "model.gguf"
 CACHE_META_FILE = "meta.json"
+# Each run works in its own folder under the fleet home; it is removed when the run ends.
+SCRATCH_DIR = "scratch"
+SAVED_BUFFERS_DIR = "_unsloth_temporary_saved_buffers"
+COMPILE_CACHE_DIR = "unsloth_compiled_cache"
+# The 4-bit backend is chosen, not left to unsloth: its own NF4 stand-in (1 = always use it).
+SHIM_BACKEND = "unsloth-nf4-shim"
+BNB_SHIM_SETTING = "1"
+# Labels with this value carry no loss (the value the masking step writes).
+IGNORE_LABEL = -100
 MAX_ERROR_CHARS = 400
 EXIT_CODES = {"done": 0, "stopped": 3, "failed": 1}
 
@@ -189,6 +211,14 @@ class StatusWriter:
             "ggufPath": None,
             "versions": None,
             "baselineCached": False,
+            # What ran: the 4-bit kernels (None for an untrained baseline), the model dtype once loaded,
+            # and how the loss was set up (responses-only, or full-text with the reason in lossWarning).
+            "quantBackend": None,
+            "dtype": None,
+            "lossMasking": None,
+            "lossWarning": None,
+            "trainableTokens": None,
+            "rowsDropped": 0,
         }
         self.write()
 
@@ -220,11 +250,16 @@ class StatusWriter:
             raise
 
 
+def fleet_home_path():
+    return os.environ.get("FLEET_MODELLAB_HOME", DEFAULT_FLEET_HOME)
+
+
 def runner_versions(fleet_home):
-    """The versions this run uses, for status.json. Nothing heavy is imported: unsloth and torch are read from their
-    installed metadata, and llama.cpp from the tag setup.sh recorded. A version that cannot be found is None."""
+    """The versions this run uses, for status.json. Nothing heavy is imported: unsloth, unsloth_zoo and torch are read
+    from their installed metadata, and llama.cpp from the tag setup.sh recorded. A version that cannot be found is None."""
     return {
         "unsloth": _package_version("unsloth"),
+        "unslothZoo": _package_version("unsloth_zoo"),
         "torch": _package_version("torch"),
         "llamaCpp": _recorded_llama_ref(fleet_home),
     }
@@ -237,12 +272,32 @@ def _package_version(name):
         return None
 
 
+def llama_dir(fleet_home):
+    return os.path.join(fleet_home, LLAMA_DIR_NAME)
+
+
 def _recorded_llama_ref(fleet_home):
+    """The llama.cpp tag setup.sh recorded, else the exact tag of the checkout. Nothing is guessed: no exact tag, no answer."""
     try:
         with open(os.path.join(fleet_home, LLAMA_REF_FILE), encoding="utf-8") as handle:
-            return handle.read().strip() or None
+            recorded = handle.read().strip()
     except OSError:
+        recorded = ""
+    return recorded or llama_tag_from_checkout(llama_dir(fleet_home))
+
+
+def llama_tag_from_checkout(checkout):
+    """The exact tag the llama.cpp checkout is on, or None when it is on no tag or is not a git checkout."""
+    if not os.path.isdir(checkout):
         return None
+    try:
+        result = subprocess.run(["git", "-C", checkout, "describe", "--tags", "--exact-match"],
+                                capture_output=True, text=True, timeout=30, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if result.returncode != 0:
+        return None
+    return result.stdout.strip() or None
 
 
 class Log:
@@ -282,66 +337,112 @@ def is_out_of_memory(exc):
     return "out of memory" in lowered or "cuda error: out of memory" in lowered
 
 
-# ---------------------------------------------------------------- run pieces
+# ------------------------------------------------------- unsloth environment
 
-def _install_signal_handlers():
-    def handler(signum, _frame):
-        raise Stopped(f"signal {signum}")
-
-    signal.signal(signal.SIGTERM, handler)
-    signal.signal(signal.SIGINT, handler)
-
-
-def _kwargs_for(cls, **wanted):
-    """Keep only the keyword arguments the installed library's class accepts."""
-    import dataclasses
-    names = {field.name for field in dataclasses.fields(cls)}
-    return {key: value for key, value in wanted.items() if key in names}
-
-
-def _render_texts(records, tokenizer):
-    texts = []
-    for messages in records:
-        texts.append(tokenizer.apply_chat_template(
-            messages, tokenize=False, add_generation_prompt=False))
-    return texts
+def unsloth_environment(fleet_home, scratch_dir):
+    """The environment unsloth reads at import: every llama.cpp file comes from the pinned build in the fleet home,
+    nothing is downloaded or installed at run time, the 4-bit kernels are chosen here, and the generated caches go to
+    the job's scratch folder."""
+    build = llama_dir(fleet_home)
+    return {
+        "UNSLOTH_LLAMA_CPP_PATH": build,
+        "UNSLOTH_LLAMA_CPP_SCRIPTS_DIR": build,
+        "UNSLOTH_LLAMA_CPP_OFFLINE": "1",
+        "UNSLOTH_AUTO_INSTALL": "0",
+        "UNSLOTH_BNB_SHIM": BNB_SHIM_SETTING,
+        # Default packing would join several examples into one row, which breaks the per-example answer masking.
+        "UNSLOTH_DEFAULT_PACKING": "0",
+        "UNSLOTH_COMPILE_LOCATION": os.path.join(scratch_dir, COMPILE_CACHE_DIR),
+    }
 
 
-def _find_gguf(gguf_dir, quantization):
-    """Return the absolute path of the exported GGUF for this quantization.
+# A converter tag would be taken over the pinned folder by unsloth's own rules: removed, so the pin is the only source.
+UNSLOTH_VARIABLES_TO_UNSET = ("UNSLOTH_LLAMA_CPP_CONVERTER_TAG",)
 
-    Unsloth writes the GGUF files to "<dir>_gguf" beside the folder it is given,
-    so that folder is searched first.
-    """
-    for folder in (gguf_dir + "_gguf", gguf_dir):
-        if not os.path.isdir(folder):
-            continue
-        names = sorted(name for name in os.listdir(folder) if name.lower().endswith(".gguf"))
-        matching = [name for name in names if quantization.lower() in name.lower()]
-        # A vision projector is not the model.
-        for name in matching or [name for name in names if "mmproj" not in name.lower()]:
-            return os.path.abspath(os.path.join(folder, name))
-    return None
+
+def apply_unsloth_environment(fleet_home, scratch_dir):
+    """Sets the unsloth environment. Must run before unsloth or unsloth_zoo is imported."""
+    for name in UNSLOTH_VARIABLES_TO_UNSET:
+        os.environ.pop(name, None)
+    os.environ.update(unsloth_environment(fleet_home, scratch_dir))
+
+
+def missing_llama_parts(build_dir):
+    """The parts of the pinned llama.cpp build that GGUF export needs and that are not there."""
+    missing = []
+    quantizer = os.path.join(build_dir, LLAMA_QUANTIZER)
+    if not (os.path.isfile(quantizer) and os.access(quantizer, os.X_OK)):
+        missing.append(LLAMA_QUANTIZER)
+    if not os.path.isfile(os.path.join(build_dir, LLAMA_CONVERTER)):
+        missing.append(LLAMA_CONVERTER)
+    missing.extend(name + "/" for name in LLAMA_CONVERTER_DIRS
+                   if not os.path.isdir(os.path.join(build_dir, name)))
+    return missing
+
+
+def check_llama_build(fleet_home):
+    """Refuses to run when the pinned build is incomplete. unsloth would otherwise download a build of its own."""
+    build = llama_dir(fleet_home)
+    missing = missing_llama_parts(build)
+    if missing:
+        raise RuntimeError(f"the pinned llama.cpp build in {build} is missing {', '.join(missing)}; "
+                           "run scripts/model-lab/setup.sh to build it (the runner never downloads one)")
+
+
+@contextlib.contextmanager
+def job_scratch(fleet_home):
+    """A private folder for one run: the working folder while it runs, removed afterwards on success and on failure."""
+    root = os.path.join(fleet_home, SCRATCH_DIR)
+    os.makedirs(root, exist_ok=True)
+    path = tempfile.mkdtemp(prefix="job-", dir=root)
+    # unsloth's generated modules go here (UNSLOTH_COMPILE_LOCATION); created now, so it exists before the import.
+    os.makedirs(os.path.join(path, COMPILE_CACHE_DIR), exist_ok=True)
+    previous = os.getcwd()
+    try:
+        os.chdir(path)
+        yield path
+    finally:
+        os.chdir(previous)
+        shutil.rmtree(path, ignore_errors=True)
+
+
+def four_bit_backend(shim_active, bitsandbytes_module):
+    """The 4-bit kernels that ran: unsloth's stand-in when it is active, else bitsandbytes when it is loaded, else none."""
+    if shim_active:
+        return SHIM_BACKEND
+    if bitsandbytes_module is not None:
+        return "bitsandbytes"
+    return "none"
+
+
+def dtype_name(dtype):
+    """'bfloat16' for torch.bfloat16; None when the model reports no dtype."""
+    if dtype is None:
+        return None
+    return str(dtype).replace("torch.", "", 1)
 
 
 # ------------------------------------------------------- baseline cache
 
-# An untrained baseline is the same GGUF every time for the same base model, quantization and llama.cpp tag. Each one is kept in
-# <fleet home>/baselines/<folder>/ as model.gguf plus meta.json. meta.json is written last, so an entry without it is never used.
+# An untrained baseline is the same GGUF every time for the same base model, quantization, llama.cpp tag and unsloth
+# versions. Each one is kept in <fleet home>/baselines/<folder>/ as model.gguf plus meta.json. meta.json is written last,
+# so an entry without it is never used.
 
-def baseline_cache_key(base_model, quantization, llama_ref):
-    """The parts that decide which untrained GGUF a baseline is, or None when no llama.cpp tag is recorded.
+def baseline_cache_key(base_model, quantization, llama_ref, unsloth_version, zoo_version):
+    """The parts that decide which untrained GGUF a baseline is, or None when any part is unknown.
 
-    Without the tag an entry could not tell a pin change from the same build, so nothing is cached.
+    The unsloth and unsloth_zoo versions are in the key, so an update invalidates the cache.
     """
-    if not llama_ref:
+    key = {"baseModel": base_model, "quantization": quantization, "llamaCpp": llama_ref,
+           "unsloth": unsloth_version, "unslothZoo": zoo_version}
+    if not all(key.values()):
         return None
-    return {"baseModel": base_model, "quantization": quantization, "llamaCpp": llama_ref}
+    return key
 
 
 def baseline_cache_folder(key):
-    """The folder name of a key: base id, quantization and llama.cpp tag, with characters a folder name cannot hold replaced."""
-    return "-".join(_safe_folder_part(key[name]) for name in ("baseModel", "quantization", "llamaCpp"))
+    """The folder name of a key: each part, with characters a folder name cannot hold replaced."""
+    return "-".join(_safe_folder_part(key[name]) for name in CACHE_KEY_FOLDER_PARTS)
 
 
 def _safe_folder_part(text):
@@ -424,22 +525,76 @@ def _sha256_of(path):
     return digest.hexdigest()
 
 
+# ---------------------------------------------------------------- run pieces
+
+def _install_signal_handlers():
+    def handler(signum, _frame):
+        raise Stopped(f"signal {signum}")
+
+    signal.signal(signal.SIGTERM, handler)
+    signal.signal(signal.SIGINT, handler)
+
+
+def _kwargs_for(cls, **wanted):
+    """Keep only the keyword arguments the installed library's class accepts."""
+    import dataclasses
+    names = {field.name for field in dataclasses.fields(cls)}
+    return {key: value for key, value in wanted.items() if key in names}
+
+
+def _render_texts(records, tokenizer):
+    texts = []
+    for messages in records:
+        texts.append(tokenizer.apply_chat_template(
+            messages, tokenize=False, add_generation_prompt=False))
+    return texts
+
+
+def _find_gguf(gguf_dir, quantization):
+    """Return the absolute path of the exported GGUF for this quantization.
+
+    Unsloth writes the GGUF files to "<dir>_gguf" beside the folder it is given,
+    so that folder is searched first.
+    """
+    for folder in (gguf_dir + "_gguf", gguf_dir):
+        if not os.path.isdir(folder):
+            continue
+        names = sorted(name for name in os.listdir(folder) if name.lower().endswith(".gguf"))
+        matching = [name for name in names if quantization.lower() in name.lower()]
+        # A vision projector is not the model.
+        for name in matching or [name for name in names if "mmproj" not in name.lower()]:
+            return os.path.abspath(os.path.join(folder, name))
+    return None
+
+
+def split_rows_by_length(texts, lengths, max_length):
+    """Keeps the texts whose token count fits max_length. Returns (kept texts, number left out).
+
+    A longer example would be cut by the trainer, and a cut answer teaches a truncated reply, so it is left out whole.
+    """
+    kept = [text for text, length in zip(texts, lengths) if length <= max_length]
+    return kept, len(texts) - len(kept)
+
+
+def count_trainable(label_rows):
+    """The tokens that carry loss: every label that is not the ignore index."""
+    return sum(1 for labels in label_rows for label in labels if label != IGNORE_LABEL)
+
+
 def run_job(job, status, log, records):
     """Load, optionally train, save the adapter, export GGUF. Returns the GGUF path."""
-    # Work from inside the fleet home so llama.cpp (looked up relative to the
-    # current directory) and any scratch output never land in a source checkout.
-    fleet_home = os.environ.get("FLEET_MODELLAB_HOME", DEFAULT_FLEET_HOME)
+    fleet_home = fleet_home_path()
     os.makedirs(fleet_home, exist_ok=True)
     os.environ.setdefault("HF_HOME", os.path.join(fleet_home, "hf"))
-    os.chdir(fleet_home)
 
     # Only an untrained baseline is cached: a trained model is never the same file twice.
     cache_key = None
     cache_dir = None
     if not job["train"]:
-        cache_key = baseline_cache_key(job["baseModel"], job["quantization"], _recorded_llama_ref(fleet_home))
+        cache_key = baseline_cache_key(job["baseModel"], job["quantization"], _recorded_llama_ref(fleet_home),
+                                       _package_version("unsloth"), _package_version("unsloth_zoo"))
         if cache_key is None:
-            log.line("baseline cache not used: no llama.cpp tag is recorded")
+            log.line("baseline cache not used: the llama.cpp tag or the unsloth or unsloth_zoo version is unknown")
         else:
             cache_dir = os.path.join(fleet_home, BASELINE_CACHE_DIR, baseline_cache_folder(cache_key))
             cached = read_baseline_cache(cache_dir, cache_key)
@@ -450,48 +605,56 @@ def run_job(job, status, log, records):
                 return cached
             log.line("baseline cache miss")
 
-    from unsloth import FastLanguageModel, is_bfloat16_supported
+    check_llama_build(fleet_home)
+    with job_scratch(fleet_home) as scratch:
+        apply_unsloth_environment(fleet_home, scratch)
 
-    status.update(stage="loading", message=f"loading {job['baseModel']}")
-    log.line(f"loading base model {job['baseModel']}")
-    model, tokenizer = FastLanguageModel.from_pretrained(
-        model_name=job["baseModel"],
-        max_seq_length=job["maxSeqLength"],
-        # Training runs in 4-bit to fit the card. An untrained export must stay unquantised:
-        # the GGUF converter cannot read 4-bit weights.
-        load_in_4bit=job["train"],
-        dtype=None,
-    )
+        from unsloth import FastLanguageModel, is_bfloat16_supported
+        from unsloth.bnb_shim import is_active as shim_is_active
 
-    if job["train"]:
-        model = FastLanguageModel.get_peft_model(
-            model,
-            r=job["loraR"],
-            lora_alpha=job["loraAlpha"],
-            use_gradient_checkpointing="unsloth",
-            random_state=job["seed"],
+        status.update(stage="loading", message=f"loading {job['baseModel']}")
+        log.line(f"loading base model {job['baseModel']}")
+        model, tokenizer = FastLanguageModel.from_pretrained(
+            model_name=job["baseModel"],
             max_seq_length=job["maxSeqLength"],
+            # Training runs in 4-bit to fit the card. An untrained export must stay unquantised:
+            # the GGUF converter cannot read 4-bit weights.
+            load_in_4bit=job["train"],
+            dtype=None,
         )
-        texts = _render_texts(records, tokenizer)
-        _train(job, status, log, model, tokenizer, texts, is_bfloat16_supported)
+        status.update(dtype=dtype_name(getattr(model, "dtype", None)))
 
-        status.update(stage="saving", message="saving LoRA adapter")
-        adapter_dir = os.path.join(job["jobDir"], "lora")
-        model.save_pretrained(adapter_dir)
-        tokenizer.save_pretrained(adapter_dir)
-        log.line(f"adapter saved to {adapter_dir}")
-    else:
-        log.line("train is false: exporting the untrained base model (baseline)")
+        if job["train"]:
+            status.update(quantBackend=four_bit_backend(shim_is_active(), sys.modules.get("bitsandbytes")))
+            model = FastLanguageModel.get_peft_model(
+                model,
+                r=job["loraR"],
+                lora_alpha=job["loraAlpha"],
+                use_gradient_checkpointing="unsloth",
+                random_state=job["seed"],
+                max_seq_length=job["maxSeqLength"],
+            )
+            texts = _render_texts(records, tokenizer)
+            _train(job, status, log, model, tokenizer, texts, is_bfloat16_supported)
 
-    gguf_dir = os.path.join(job["jobDir"], "gguf")
-    os.makedirs(gguf_dir, exist_ok=True)
-    status.update(stage="exporting", message=f"exporting GGUF {job['quantization']}")
-    log.line(f"exporting GGUF {job['quantization']} to {gguf_dir}")
-    model.save_pretrained_gguf(gguf_dir, tokenizer, quantization_method=job["quantization"])
+            status.update(stage="saving", message="saving LoRA adapter")
+            adapter_dir = os.path.join(job["jobDir"], "lora")
+            model.save_pretrained(adapter_dir)
+            tokenizer.save_pretrained(adapter_dir)
+            log.line(f"adapter saved to {adapter_dir}")
+        else:
+            log.line("train is false: exporting the untrained base model (baseline)")
 
-    gguf_path = _find_gguf(gguf_dir, job["quantization"])
-    if gguf_path is None:
-        raise RuntimeError("export finished but no .gguf file was found")
+        gguf_dir = os.path.join(job["jobDir"], "gguf")
+        os.makedirs(gguf_dir, exist_ok=True)
+        status.update(stage="exporting", message=f"exporting GGUF {job['quantization']}")
+        log.line(f"exporting GGUF {job['quantization']} to {gguf_dir}")
+        model.save_pretrained_gguf(gguf_dir, tokenizer, quantization_method=job["quantization"],
+                                   temporary_location=os.path.join(scratch, SAVED_BUFFERS_DIR))
+
+        gguf_path = _find_gguf(gguf_dir, job["quantization"])
+        if gguf_path is None:
+            raise RuntimeError("export finished but no .gguf file was found")
     if cache_dir is not None:
         gguf_path = _cache_baseline(cache_dir, cache_key, gguf_path, log)
     return gguf_path
@@ -503,6 +666,14 @@ def _train(job, status, log, model, tokenizer, texts, is_bfloat16_supported):
     from datasets import Dataset
     from transformers import TrainerCallback
     from trl import SFTConfig, SFTTrainer
+
+    lengths = [len(tokenizer(text, add_special_tokens=False)["input_ids"]) for text in texts]
+    texts, too_long = split_rows_by_length(texts, lengths, job["maxSeqLength"])
+    if not texts:
+        raise JobError(f"every example is longer than maxSeqLength ({job['maxSeqLength']} tokens); "
+                       "raise maxSeqLength or shorten the examples")
+    if too_long:
+        log.line(f"{too_long} examples longer than {job['maxSeqLength']} tokens are left out")
 
     use_bf16 = is_bfloat16_supported()
     output_dir = os.path.join(job["jobDir"], "trainer-output")
@@ -517,6 +688,7 @@ def _train(job, status, log, model, tokenizer, texts, is_bfloat16_supported):
         max_seq_length=job["maxSeqLength"],
         max_length=job["maxSeqLength"],
         dataset_text_field="text",
+        packing=False,
         logging_steps=1,
         seed=job["seed"],
         bf16=use_bf16,
@@ -556,7 +728,44 @@ def _train(job, status, log, model, tokenizer, texts, is_bfloat16_supported):
     else:
         trainer_kwargs["tokenizer"] = tokenizer
     trainer = SFTTrainer(**trainer_kwargs)
+
+    masking = _mask_to_responses(trainer, tokenizer, log)
+    masking["rowsDropped"] += too_long
+    status.update(**masking)
     trainer.train()
+
+
+def _mask_to_responses(trainer, tokenizer, log):
+    """Trains on the assistant turns only. Returns the status fields that say what was done.
+
+    unsloth's train_on_responses_only masks every token outside an assistant turn, system and user turns and tool
+    results included. When the chat template gives no markers, or the masking fails, the whole text is trained on
+    instead and the reason is recorded. A run with no trainable tokens left cannot learn anything, so it fails.
+    """
+    try:
+        from unsloth.chat_templates import train_on_responses_only
+        from unsloth_zoo.dataset_utils import get_chat_template_parts
+        instruction_part, response_part = get_chat_template_parts(tokenizer)
+        train_on_responses_only(trainer, instruction_part=instruction_part,
+                                response_part=response_part, tokenizer=tokenizer)
+    except Exception as exc:  # no markers in the template, or a masker that cannot handle this tokenizer
+        warning = "training on the full text, not the answers only: " + " ".join(str(exc).split())
+        warning = warning[:MAX_ERROR_CHARS]
+        log.line("WARNING " + warning)
+        return {"lossMasking": "full-text", "lossWarning": warning, "trainableTokens": None, "rowsDropped": 0}
+
+    dataset = trainer.train_dataset
+    # A row whose answer was all masked (for example, no assistant turn) adds nothing to the loss; it is left out.
+    trainer.train_dataset = dataset.filter(lambda row: any(label != IGNORE_LABEL for label in row["labels"]))
+    kept = len(trainer.train_dataset)
+    if kept == 0:
+        raise JobError("masking to the assistant turns left no trainable tokens; "
+                       "check the dataset and the chat template")
+    trainable = count_trainable(trainer.train_dataset["labels"])
+    log.line(f"training on the assistant turns only: markers {instruction_part!r} and {response_part!r}, "
+             f"{trainable} trainable tokens in {kept} rows")
+    return {"lossMasking": "responses-only", "lossWarning": None, "trainableTokens": trainable,
+            "rowsDropped": len(dataset) - kept}
 
 
 def run(job_path):
@@ -581,8 +790,7 @@ def run(job_path):
     _install_signal_handlers()
 
     status = StatusWriter(job_dir, total_steps=job["maxSteps"])
-    status.update(versions=runner_versions(
-        os.environ.get("FLEET_MODELLAB_HOME", DEFAULT_FLEET_HOME)))
+    status.update(versions=runner_versions(fleet_home_path()))
     try:
         records = validate_dataset(job["datasetPath"]) if job["train"] else []
         log.line(f"job start: base {job['baseModel']}, train {job['train']}, "
