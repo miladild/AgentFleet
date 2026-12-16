@@ -209,3 +209,30 @@ export type ModelLabTrainingRequest = {
 
 /** Whether the lab is busy with a long job (a comparison, a training run or a plan), and the plain reason when it is. */
 export type ModelLabStatus = { busy: boolean; reason: string | null };
+
+/** The versions a training environment reports; a version that is not known is null. */
+export type ModelLabRuntimeVersions = { unslothVersion: string | null; unslothZooVersion: string | null };
+
+/** The newest releases on PyPI: unsloth, and the unsloth_zoo release it runs with. */
+export type ModelLabRuntimeReleases = { unsloth: string; unslothZoo: string };
+
+/** A check for updates: what is installed, the newest releases, and whether an update would change anything. */
+export type ModelLabRuntimeCheck = { installed: ModelLabRuntimeVersions; available: ModelLabRuntimeReleases; updateAvailable: boolean };
+
+/** The steps of an environment update, in order. */
+export type ModelLabRuntimeUpdateStage = "installing" | "testing" | "switching" | "done";
+
+/** An environment update: its versions, where it is, how long it has run, and how it ended (its error and the last output lines). */
+export type ModelLabRuntimeUpdate = {
+  id: string;
+  status: ModelLabTrainingStatus;
+  stage: ModelLabRuntimeUpdateStage;
+  unslothVersion: string;
+  unslothZooVersion: string;
+  llamaCppTag: string;
+  createdUtc: string;
+  finishedUtc: string | null;
+  elapsedSeconds: number;
+  error: string | null;
+  failureTail: string[];
+};

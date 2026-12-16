@@ -142,10 +142,39 @@ internal sealed class SystemLabWslFiles : ILabWslFiles
     /// <inheritdoc />
     public void CreateDirectory(string distro, string linuxPath) => Directory.CreateDirectory(ModelLabTrainingPaths.UncOf(distro, linuxPath));
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Deletes with rm inside the distro: a recursive delete through the network share fails on symbolic links, and a Python
+    /// environment is full of them. rm removes a link without touching what it points to.
+    /// </summary>
     public void DeleteDirectory(string distro, string linuxPath)
     {
-        string path = ModelLabTrainingPaths.UncOf(distro, linuxPath);
-        if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
+        if (!IsInsideLabHome(linuxPath)) throw new IOException($"Refusing to delete {linuxPath}: it is not inside the model lab folder.");
+
+        var startInfo = new ProcessStartInfo(ModelLabTrainingPaths.WslExecutable) { UseShellExecute = false, CreateNoWindow = true };
+        foreach (string argument in new[] { "-d", distro, "--", "rm", "-rf", "--", linuxPath })
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+
+        try
+        {
+            using Process process = Process.Start(startInfo) ?? throw new IOException("wsl.exe did not start.");
+            process.WaitForExit();
+            if (process.ExitCode != 0) throw new IOException($"WSL could not delete {linuxPath} (exit code {process.ExitCode}).");
+        }
+        catch (Win32Exception exception)
+        {
+            throw new IOException("wsl.exe could not be started.", exception);
+        }
+    }
+
+    /// <summary>True for an absolute path strictly below a fleet-modellab folder, with no . or .. parts.</summary>
+    internal static bool IsInsideLabHome(string linuxPath)
+    {
+        if (!linuxPath.StartsWith('/')) return false;
+        string[] parts = linuxPath.Trim('/').Split('/');
+        if (parts.Any(part => part is "" or "." or "..")) return false;
+        int home = Array.IndexOf(parts, ModelLabTrainingPaths.HomeFolder);
+        return home >= 0 && home < parts.Length - 1;
     }
 }

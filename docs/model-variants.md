@@ -160,6 +160,25 @@ All of it goes into a folder named `fleet-modellab` in your Ubuntu home folder. 
 
 Running the script again skips what is already in place.
 
+### Update the training engine
+
+The Training section starts with a **Training engine** card. It says which `unsloth` and `unsloth_zoo` versions are in use.
+
+1. **Check for updates** asks PyPI for the newest `unsloth` release and the `unsloth_zoo` release it needs. It asks only when you click, never in the background.
+2. **Update to** builds a new environment in `envs/<version>` in WSL, with the setup script and the versions you were offered. It then runs a small test: Qwen3-0.6B, three steps on eight chat examples, trained on the answers only, exported as a GGUF file. Only when the test passes is the new environment made the one in use. The update takes several minutes and several gigabytes of disk.
+3. **Roll back to** makes the earlier environment the one in use again. The one you leave becomes the earlier one.
+
+The environment keeps at most two folders: the one in use and the earlier one. llama.cpp keeps its pinned tag; an update does not move it.
+
+Rules:
+
+- An update is refused while a plan runs or is approved, while another lab job runs, or while another update runs. A training job waits for an update the same way.
+- Stop ends the update and removes the new environment. Once the switch to the new environment has begun, the update cannot be stopped.
+- A failed or stopped update leaves the environment in use alone. The card shows the last lines of the setup or test output.
+- If the backend restarts during an update, the update shows as interrupted and its new environment is removed. The environment in use is not changed.
+- The first update from the venv that the setup script made keeps that venv as the earlier environment, so a rollback returns to it. Its versions are not recorded, so the card calls it `venv`.
+- The new environment's folder is named after its `unsloth` version.
+
 ### Licences
 
 - The `unsloth` library is Apache-2.0. The lab's runner imports only this library, and writes its own code against its public interface.

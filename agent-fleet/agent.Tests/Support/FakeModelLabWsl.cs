@@ -18,6 +18,9 @@ internal sealed class FakeLabWsl : ILabWsl, ILabWslFiles
     /// <summary>Every command as its argument list, in order.</summary>
     public List<string[]> Commands { get; } = [];
 
+    /// <summary>The Linux folders deleted, in order.</summary>
+    public List<string> DeletedDirectories { get; } = [];
+
     /// <summary>False makes the test -x check fail, as when the environment is not set up.</summary>
     public bool PythonReady { get; set; } = true;
 
@@ -109,6 +112,7 @@ internal sealed class FakeLabWsl : ILabWsl, ILabWslFiles
     {
         lock (_gate)
         {
+            DeletedDirectories.Add(linuxPath);
             foreach (string key in Files.Keys.Where(key => key.StartsWith(linuxPath + "/", StringComparison.Ordinal)).ToList())
             {
                 Files.Remove(key);

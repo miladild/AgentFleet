@@ -78,6 +78,19 @@ internal sealed class ModelLabOllama(IHttpClientFactory clients)
         return ModelNames(document.RootElement);
     }
 
+    /// <summary>
+    /// Unloads every model a machine has loaded, so a job can use the whole GPU. A failed list is an error: the caller cannot
+    /// tell what is still loaded.
+    /// </summary>
+    public async Task UnloadLoadedAsync(Uri root, CancellationToken ct)
+    {
+        IReadOnlyList<string> loaded = await LoadedAsync(root, ct);
+        foreach (string model in loaded)
+        {
+            await UnloadAsync(root, model, ct);
+        }
+    }
+
     /// <summary>Unloads a model from memory by asking Ollama to keep it for zero seconds. The model stays installed.</summary>
     public async Task UnloadAsync(Uri root, string model, CancellationToken ct)
     {

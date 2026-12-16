@@ -5,6 +5,7 @@ import type { ModelLabDataset, ModelLabTrainingBases, ModelLabTrainingJob } from
 import { Button } from "../ui/Button";
 import { useChainedPolling } from "../shared/usePolling";
 import type { ComparePreset } from "./compareModel";
+import { TrainingEngine } from "./TrainingEngine";
 import { TrainingJobs } from "./TrainingJobs";
 import {
   JOB_NAME_LIMIT,
@@ -65,6 +66,12 @@ export function TrainingPanel({ onCompare, busyReason = null }: { onCompare: (pr
 
   return (
     <div className="ml-panel">
+      <TrainingEngine
+        runtime={baseData ? (baseData.environment.runtime ?? null) : undefined}
+        busyReason={busyReason}
+        onChanged={bases.retry}
+      />
+
       <section className="ml-make" aria-labelledby="ml-train-title">
         <h2 id="ml-train-title" className="ml-h2">
           Train a model

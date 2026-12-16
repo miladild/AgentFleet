@@ -102,6 +102,7 @@ internal sealed class LabJobGate
     {
         ModelLabComparisonService.JobKind => "A model comparison",
         ModelLabTrainingService.JobKind => "A model lab training job",
+        ModelLabRuntimeUpdateService.JobKind => "A training environment update",
         FitMeasurement => "A context-fit measurement",
         OllamaUpdate => "An Ollama update",
         _ => "Another long job",

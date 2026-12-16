@@ -120,6 +120,9 @@ internal sealed class ModelLabRuntimeProbe
     /// <summary>The single environment folder from before versioned environments.</summary>
     public const string LegacyFolder = "venv";
 
+    /// <summary>The target a link to the legacy venv holds: the venv folder beside the envs folder.</summary>
+    public const string LegacyLinkTarget = "../" + LegacyFolder;
+
     /// <summary>The file an environment folder keeps: the pins it was built from, in the manifest's format.</summary>
     public const string RecordFile = "runtime.json";
 
@@ -162,7 +165,8 @@ internal sealed class ModelLabRuntimeProbe
             return new ModelLabRuntimeStatus(ModelLabRuntimeStates.Broken, null, null, null, previousVersion, null);
         }
 
-        string? version = ModelLabRuntimeManifest.IsVersionName(currentName) ? currentName : null;
+        // The legacy venv is linked too; its folder name is not a version, so its versions stay unknown.
+        string? version = currentName != LegacyFolder && ModelLabRuntimeManifest.IsVersionName(currentName) ? currentName : null;
         ModelLabRuntimePins? pins = version is null ? null : ReadRecord(distro, ModelLabTrainingPaths.Join(envs, version, RecordFile));
         return new ModelLabRuntimeStatus(
             ModelLabRuntimeStates.Ready,
@@ -173,14 +177,29 @@ internal sealed class ModelLabRuntimeProbe
             python);
     }
 
-    // The name a symbolic link points to. Null when the path is not a link.
-    private async Task<string?> LinkNameAsync(string distro, string path, CancellationToken ct)
+    /// <summary>
+    /// The target a symbolic link holds, as written in the link (a version such as 2026.12.9, or ../venv for the legacy venv).
+    /// Null when the path is not a link.
+    /// </summary>
+    public async Task<string?> ReadLinkAsync(string distro, string path, CancellationToken ct)
     {
         LabWslResult result = await _wsl.RunAsync(distro, ["readlink", path], ct);
-        return result.ExitCode == 0 ? result.Output.Trim() : null;
+        string target = result.Output.Trim();
+        return result.ExitCode == 0 && target.Length > 0 ? target : null;
     }
 
-    private async Task<bool> IsExecutableAsync(string distro, string path, CancellationToken ct)
+    /// <summary>
+    /// The name a link target stands for: the legacy venv for its link target, and otherwise the target as written, so only a
+    /// version name is taken as a version. Null for no target.
+    /// </summary>
+    public static string? NameOfTarget(string? target) => target == LegacyLinkTarget ? LegacyFolder : target;
+
+    // The name a link stands for. Null when the path is not a link.
+    private async Task<string?> LinkNameAsync(string distro, string path, CancellationToken ct) =>
+        NameOfTarget(await ReadLinkAsync(distro, path, ct));
+
+    /// <summary>True when the path is an executable file inside the distro (a Python that can run).</summary>
+    public async Task<bool> IsExecutableAsync(string distro, string path, CancellationToken ct)
     {
         LabWslResult result = await _wsl.RunAsync(distro, ["test", "-x", path], ct);
         return result.ExitCode == 0;

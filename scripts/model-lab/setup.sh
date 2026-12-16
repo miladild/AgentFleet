@@ -2,7 +2,7 @@
 # Builds the model lab environment inside WSL (Ubuntu 22.04) in user space.
 # No sudo, no apt, no pip bootstrap: uv comes from its standalone installer.
 #
-# Usage: setup.sh [--env <dir>] [<unsloth-source-dir>]
+# Usage: setup.sh [--env <dir>] [--unsloth <version>] [--unsloth-zoo <version>] [--llama-ref <tag>] [<unsloth-source-dir>]
 #
 #   No source folder: unsloth and unsloth_zoo are installed from PyPI at the versions in
 #   runtime.json beside this script (keys: unsloth, unsloth_zoo, llama_cpp_tag). Without that file,
@@ -12,17 +12,22 @@
 #   are not copied. unsloth_zoo is still installed from PyPI at the pinned version.
 #   --env <dir>: the Python environment goes into <dir> (an absolute path) instead of
 #   <fleet home>/venv, for example <fleet home>/envs/<version> when an update installs a new one.
+#   --unsloth, --unsloth-zoo and --llama-ref give the versions to install in place of the ones in
+#   runtime.json (the update of the training environment passes them). Each one is checked before use.
 #
 # Re-running the script skips what is already in place. llama.cpp is built at the pinned tag and
 # checked for the files the runner needs; the tag is written to llama-cpp-version.txt.
 set -euo pipefail
 
 usage() {
-    echo "Usage: $0 [--env <dir>] [<unsloth-source-dir>]" >&2
+    echo "Usage: $0 [--env <dir>] [--unsloth <version>] [--unsloth-zoo <version>] [--llama-ref <tag>] [<unsloth-source-dir>]" >&2
 }
 
 ENV_DIR=""
 SRC_IN=""
+OPT_UNSLOTH=""
+OPT_ZOO=""
+OPT_LLAMA=""
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --env)
@@ -32,6 +37,25 @@ while [ "$#" -gt 0 ]; do
                 exit 2
             fi
             ENV_DIR="$2"
+            shift 2
+            ;;
+        --unsloth|--unsloth-zoo|--llama-ref)
+            if [ "$#" -lt 2 ]; then
+                echo "$1 needs a value" >&2
+                usage
+                exit 2
+            fi
+            case "$2" in
+                ""|*[!A-Za-z0-9._+-]*)
+                    echo "$1 has unexpected characters: '$2'" >&2
+                    exit 2
+                    ;;
+            esac
+            case "$1" in
+                --unsloth) OPT_UNSLOTH="$2" ;;
+                --unsloth-zoo) OPT_ZOO="$2" ;;
+                --llama-ref) OPT_LLAMA="$2" ;;
+            esac
             shift 2
             ;;
         -h|--help)
@@ -177,9 +201,9 @@ export PATH="$VENV/bin:$UV_BIN_DIR:$PATH"
 
 # The pinned versions, read once the environment's Python exists.
 RUNTIME_VALUES="$(read_runtime)"
-UNSLOTH_VERSION="$(printf '%s\n' "$RUNTIME_VALUES" | sed -n 1p)"
-ZOO_VERSION="$(printf '%s\n' "$RUNTIME_VALUES" | sed -n 2p)"
-LLAMA_REF="${MODELLAB_LLAMA_REF:-$(printf '%s\n' "$RUNTIME_VALUES" | sed -n 3p)}"
+UNSLOTH_VERSION="${OPT_UNSLOTH:-$(printf '%s\n' "$RUNTIME_VALUES" | sed -n 1p)}"
+ZOO_VERSION="${OPT_ZOO:-$(printf '%s\n' "$RUNTIME_VALUES" | sed -n 2p)}"
+LLAMA_REF="${OPT_LLAMA:-${MODELLAB_LLAMA_REF:-$(printf '%s\n' "$RUNTIME_VALUES" | sed -n 3p)}}"
 for value in "$UNSLOTH_VERSION" "$ZOO_VERSION" "$LLAMA_REF"; do
     case "$value" in
         ""|*[!A-Za-z0-9._+-]*)

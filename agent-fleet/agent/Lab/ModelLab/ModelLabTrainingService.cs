@@ -134,6 +134,9 @@ internal sealed partial class ModelLabTrainingService
             new ModelLabEnvironmentView(environment.Ready, environment.Problem, runtime));
     }
 
+    /// <summary>Forgets the last WSL environment check, so the next read asks WSL again. Called when the environment changes.</summary>
+    internal void ForgetEnvironment() => _environment = null;
+
     /// <summary>Every training job, newest first.</summary>
     public IReadOnlyList<ModelLabTrainingJobView> List() => [.. _store.List().Select(View)];
 
@@ -356,7 +359,8 @@ internal sealed partial class ModelLabTrainingService
         RequireDrive(space.LabDriveFreeBytes, "the drive that holds the lab folder");
     }
 
-    private static void RequireDrive(long? freeBytes, string which)
+    /// <summary>Refuses when a drive has less than the least free space a job needs, or when its free space cannot be read.</summary>
+    internal static void RequireDrive(long? freeBytes, string which)
     {
         if (freeBytes is null)
         {
@@ -369,15 +373,8 @@ internal sealed partial class ModelLabTrainingService
         }
     }
 
-    private async Task UnloadLocalModelsAsync(CancellationToken ct)
-    {
-        // A failed list is refused: training needs the whole GPU, and the lab cannot tell what is still loaded.
-        IReadOnlyList<string> loaded = await _ollama.LoadedAsync(_localOllama, ct);
-        foreach (string model in loaded)
-        {
-            await _ollama.UnloadAsync(_localOllama, model, ct);
-        }
-    }
+    // A failed list is refused: training needs the whole GPU, and the lab cannot tell what is still loaded.
+    private Task UnloadLocalModelsAsync(CancellationToken ct) => _ollama.UnloadLoadedAsync(_localOllama, ct);
 
     private async Task TerminateAsync(string distro, string pid, CancellationToken ct)
     {

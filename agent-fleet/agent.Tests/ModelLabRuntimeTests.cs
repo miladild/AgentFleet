@@ -187,6 +187,22 @@ public sealed class ModelLabRuntimeTests : IDisposable
         Assert.Equal(Envs + "/current/bin/python", status.PythonWslPath);
     }
 
+    [Fact]
+    public async Task A_previous_link_to_the_legacy_venv_names_it_venv_and_the_current_versions_stay_unknown()
+    {
+        var wsl = LinksTo(("current", "../venv"), ("previous", "2026.12.9"));
+
+        ModelLabRuntimeStatus status = await Probe(wsl);
+
+        Assert.Equal(ModelLabRuntimeStates.Ready, status.State);
+        Assert.Null(status.UnslothVersion);
+        Assert.Equal("2026.12.9", status.PreviousVersion);
+        Assert.Equal(Envs + "/current/bin/python", status.PythonWslPath);
+
+        ModelLabRuntimeStatus afterFirstUpdate = await Probe(LinksTo(("current", "2026.12.10"), ("previous", "../venv")));
+        Assert.Equal("venv", afterFirstUpdate.PreviousVersion);
+    }
+
     private static Task<ModelLabRuntimeStatus> Probe(FakeLabWsl wsl) =>
         new ModelLabRuntimeProbe(wsl, wsl).ProbeAsync("Ubuntu", FakeLabWsl.Home, CancellationToken.None);
 

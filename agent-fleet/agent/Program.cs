@@ -234,7 +234,7 @@ modelPulls.Finished += _ => healthMonitor.Forget();
 // measurements and Ollama updates are watched by it. A plan does not start while training holds the hub's GPU or Ollama is
 // being updated; comparisons and fit measurements give way to a plan by themselves.
 var labJobs = app.Services.GetRequiredService<LabJobGate>();
-planStore.StartRefusal = () => labJobs.Running(ModelLabTrainingService.JobKind, LabJobGate.OllamaUpdate) is { } busy
+planStore.StartRefusal = () => labJobs.Running(ModelLabTrainingService.JobKind, ModelLabRuntimeUpdateService.JobKind, LabJobGate.OllamaUpdate) is { } busy
     ? $"{busy} is running and uses a machine plans need. Wait until it has finished before starting a plan."
     : null;
 
@@ -247,7 +247,7 @@ var ollamaUpdates = new OllamaUpdateService(
         new WindowsOllamaHost(),
         new SshRemoteShellFactory(),
         planStore.AnyActive,
-        () => labJobs.Running(ModelLabComparisonService.JobKind, ModelLabTrainingService.JobKind, LabJobGate.FitMeasurement)),
+        () => labJobs.Running(ModelLabComparisonService.JobKind, ModelLabTrainingService.JobKind, ModelLabRuntimeUpdateService.JobKind, LabJobGate.FitMeasurement)),
     loggerFactory.CreateLogger("AgentFleet.OllamaUpdate"));
 labJobs.Watch(LabJobGate.OllamaUpdate, () => ollamaUpdates.IsUpdating);
 ollamaUpdates.Finished += _ => healthMonitor.Forget();
@@ -285,17 +285,31 @@ var modelLabComparisons = new ModelLabComparisonService(
             .Features.Get<Microsoft.AspNetCore.Hosting.Server.Features.IServerAddressesFeature>()?.Addresses ?? Array.Empty<string>()));
 
 // Training runs Unsloth in WSL (see scripts/model-lab/train.py) and registers each GGUF in this PC's Ollama. It shares the job gate.
+var modelLabOllama = new ModelLabOllama(httpClientFactory);
+var modelLabOllamaUri = new Uri(builder.Configuration["FLEET_MODELLAB_OLLAMA"] ?? "http://127.0.0.1:11434/");
+var modelLabDistro = builder.Configuration["FLEET_MODELLAB_WSL_DISTRO"] ?? ModelLabTrainingPaths.DefaultDistro;
 var modelLabTraining = new ModelLabTrainingService(
     modelLabSource, labJobs, new SystemLabProcessLauncher(),
     app.Services.GetRequiredService<ILabWsl>(), app.Services.GetRequiredService<ILabWslFiles>(),
     app.Services.GetRequiredService<IModelLabRegistrar>(), modelLabDatasets,
-    new ModelLabOllama(httpClientFactory), new Uri(builder.Configuration["FLEET_MODELLAB_OLLAMA"] ?? "http://127.0.0.1:11434/"),
+    modelLabOllama, modelLabOllamaUri,
     new ModelLabTrainingStore(Path.Combine(fitProbeService.LabDirectory, "model-lab-training.json")),
     planStore.AnyActive,
-    builder.Configuration["FLEET_MODELLAB_WSL_DISTRO"] ?? ModelLabTrainingPaths.DefaultDistro);
+    modelLabDistro);
+// The training environment's update: a new environment is built and tested beside the one in use, then made the one in use.
+// It shares the job gate with training, so neither runs while the other does; a finished switch tells the training page to ask again.
+var modelLabRuntime = new ModelLabRuntimeUpdateService(
+    modelLabSource, labJobs, new SystemLabProcessLauncher(),
+    app.Services.GetRequiredService<ILabWsl>(), app.Services.GetRequiredService<ILabWslFiles>(),
+    modelLabOllama, modelLabOllamaUri,
+    new ModelLabRuntimeUpdateStore(Path.Combine(fitProbeService.LabDirectory, "model-lab-runtime-update.json")),
+    new PyPiReleases(httpClientFactory.CreateClient()),
+    planStore.AnyActive,
+    modelLabDistro,
+    modelLabTraining.ForgetEnvironment);
 
 app.MapFleetLabAndSetupEndpoints(
-    new LabEndpointServices(fitProbeService, weeklyFitProbe, planStore, benchResults, modelLab, modelLabComparisons, modelLabSource, modelLabDatasets, modelLabTraining),
+    new LabEndpointServices(fitProbeService, weeklyFitProbe, planStore, benchResults, modelLab, modelLabComparisons, modelLabSource, modelLabDatasets, modelLabTraining, modelLabRuntime),
     new SetupEndpointServices(setupService, modelPulls, toolRegistry, healthMonitor, fleetOptions));
 app.MapFleetOllamaAndSandboxEndpoints(ollamaUpdates,
     new SandboxEndpointServices(fleetConfigStore, sandbox, sandboxLogger, builder.Configuration));

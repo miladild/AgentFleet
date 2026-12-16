@@ -12,6 +12,9 @@ import type {
   ModelLabSourceSettings,
   ModelLabStatus,
   ModelLabVariant,
+  ModelLabRuntimeCheck,
+  ModelLabRuntimeReleases,
+  ModelLabRuntimeUpdate,
   ModelLabTrainingBases,
   ModelLabTrainingJob,
   ModelLabTrainingRequest,
@@ -171,6 +174,35 @@ export function stopTraining(id: string): Promise<LabResult<ModelLabTrainingJob>
 /** Deletes a training job and the models it made, from the machine and from the lab's records. */
 export function deleteTraining(id: string): Promise<LabResult<void>> {
   return call<void>(`/training/${encodeURIComponent(id)}`, "DELETE");
+}
+
+/** Asks PyPI for the newest releases and reads what is installed. Only the person's check asks; nothing polls this. */
+export function checkRuntime(): Promise<LabResult<ModelLabRuntimeCheck>> {
+  return call<ModelLabRuntimeCheck>("/training/runtime/check", "POST");
+}
+
+/** The latest environment update, or null when none has been made. */
+export async function readRuntimeUpdate(): Promise<LabResult<ModelLabRuntimeUpdate | null>> {
+  const result = await call<{ update: ModelLabRuntimeUpdate | null }>("/training/runtime/update", "GET");
+  return result.ok ? { ok: true, data: result.data.update } : result;
+}
+
+/** Starts an update to the given releases. The backend answers with the update as it starts, or refuses with a reason. */
+export function startRuntimeUpdate(releases: ModelLabRuntimeReleases): Promise<LabResult<ModelLabRuntimeUpdate>> {
+  return call<ModelLabRuntimeUpdate>("/training/runtime/update", "POST", {
+    unslothVersion: releases.unsloth,
+    unslothZooVersion: releases.unslothZoo,
+  });
+}
+
+/** Asks the running update to stop. Refused once it is switching to the new environment. */
+export function stopRuntimeUpdate(): Promise<LabResult<ModelLabRuntimeUpdate>> {
+  return call<ModelLabRuntimeUpdate>("/training/runtime/update/stop", "POST");
+}
+
+/** Makes the earlier environment the current one again. Answers with the version now in use. */
+export function rollbackRuntime(): Promise<LabResult<{ version: string }>> {
+  return call<{ version: string }>("/training/runtime/rollback", "POST");
 }
 
 /** Whether the lab is busy with a long job, and why. An older backend without this route answers with a failure. */

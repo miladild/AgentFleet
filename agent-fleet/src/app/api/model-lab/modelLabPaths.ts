@@ -3,8 +3,10 @@
  * there, so the browser cannot use the proxy to reach the rest of the backend.
  */
 const ID = "[0-9a-f]{32}";
-const GET = new RegExp(`^(machines|models|base|variants|settings|tasks|status|comparisons|comparisons/${ID}|datasets|training|training/bases|training/${ID})$`);
-const POST = new RegExp(`^(variants|comparisons|comparisons/${ID}/stop|datasets|datasets/preview|training|training/${ID}/stop)$`);
+const GET = new RegExp(`^(machines|models|base|variants|settings|tasks|status|comparisons|comparisons/${ID}|datasets|training|training/bases|training/${ID}|training/runtime/update)$`);
+const POST = new RegExp(
+  `^(variants|comparisons|comparisons/${ID}/stop|datasets|datasets/preview|training|training/${ID}/stop|training/runtime/check|training/runtime/update|training/runtime/update/stop|training/runtime/rollback)$`,
+);
 const PUT = /^settings$/;
 const DELETE = new RegExp(`^(variants|datasets|training)/${ID}$`);
 

@@ -10,4 +10,5 @@ internal sealed record LabEndpointServices(
     ModelLabComparisonService ModelLabComparisons,
     ModelLabSource ModelLabSource,
     ModelLabDatasetService ModelLabDatasets,
-    ModelLabTrainingService ModelLabTraining);
+    ModelLabTrainingService ModelLabTraining,
+    ModelLabRuntimeUpdateService ModelLabRuntime);
