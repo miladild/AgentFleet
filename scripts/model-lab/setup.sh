@@ -107,7 +107,6 @@ LLAMA_DIR="$FLEET_HOME/llama.cpp"
 JOBS_DIR="$FLEET_HOME/jobs"
 HF_DIR="$FLEET_HOME/hf"
 SRC_COPY="$FLEET_HOME/unsloth-src"
-CONSTRAINTS="$VENV/constraints.txt"
 SRC_STAMP="$VENV/unsloth-src.sha256"
 LLAMA_VERSION_FILE="$FLEET_HOME/llama-cpp-version.txt"
 UV_BIN_DIR="$HOME/.local/bin"
@@ -218,14 +217,9 @@ log "pins: unsloth $UNSLOTH_VERSION, unsloth_zoo $ZOO_VERSION, llama.cpp $LLAMA_
 log "installing cmake into venv"
 "$UV" pip install --python "$VENV_PY" cmake
 
-# 4. torch with CUDA. Pinned versions are recorded so later installs keep them.
-if ! "$VENV_PY" -c "import torch, sys; sys.exit(0 if torch.version.cuda else 1)" >/dev/null 2>&1; then
-    log "installing torch with CUDA (backend $TORCH_BACKEND)"
-    "$UV" pip install --python "$VENV_PY" --torch-backend "$TORCH_BACKEND" torch torchvision
-fi
-"$UV" pip freeze --python "$VENV_PY" | grep -E '^(torch|torchvision)==' > "$CONSTRAINTS" || true
-
-# 5. unsloth and unsloth_zoo. Only the extras the runner uses (huggingface and gguf) are installed.
+# 4. unsloth, unsloth_zoo and torch (the CUDA build, through --torch-backend) in one resolve: each unsloth
+#    release accepts only a range of torch versions, so torch is not chosen before unsloth is known.
+#    Only the extras the runner uses (huggingface and gguf) are installed.
 if [ -n "$SRC_IN" ]; then
     # From a copy of the package folder (non-editable). Skipped while the source hash is unchanged and
     # unsloth and unsloth_zoo are installed.
@@ -249,9 +243,9 @@ if [ -n "$SRC_IN" ]; then
         log "installing unsloth (huggingface and gguf extras) from the copy, unsloth_zoo $ZOO_VERSION"
         "$UV" pip install --python "$VENV_PY" \
             --torch-backend "$TORCH_BACKEND" \
-            --constraint "$CONSTRAINTS" \
             "unsloth[huggingface,gguf] @ file://$SRC_COPY" \
-            "unsloth_zoo==$ZOO_VERSION"
+            "unsloth_zoo==$ZOO_VERSION" \
+            torch torchvision
         printf '%s\n' "$SRC_HASH" > "$SRC_STAMP"
     fi
 else
@@ -262,9 +256,9 @@ else
         log "installing unsloth $UNSLOTH_VERSION and unsloth_zoo $ZOO_VERSION from PyPI"
         "$UV" pip install --python "$VENV_PY" \
             --torch-backend "$TORCH_BACKEND" \
-            --constraint "$CONSTRAINTS" \
             "unsloth[huggingface,gguf]==$UNSLOTH_VERSION" \
-            "unsloth_zoo==$ZOO_VERSION"
+            "unsloth_zoo==$ZOO_VERSION" \
+            torch torchvision
     fi
 fi
 
