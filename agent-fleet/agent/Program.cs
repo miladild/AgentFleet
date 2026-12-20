@@ -218,6 +218,16 @@ app.StartFleetPlanRunner(planRunner);
 app.SweepStaleCommandTemp();
 
 app.MapFleetStatusEndpoints(new StatusEndpointServices(healthMonitor, fleetOptions, modeService, planModeService, activityLog));
+// The machines view: each Ollama server's installed models, and its graphics card and memory, read on this computer or over the
+// machine's SSH workspace with fixed commands (see MachineInventory).
+app.MapFleetMachineEndpoints(new MachineInventory(new MachineInventorySeams(
+    () => fleetOptions.Nodes,
+    httpClientFactory,
+    ConfigEndpoints.ModelListClientName,
+    new SshWorkspaceShellFactory(),
+    MachineInventory.ReadThisComputerWithProbeAsync,
+    OllamaAddress.IsThisMachine,
+    TimeProvider.System)));
 var toolSurface = new ConfigEndpoints.ToolSurface(toolRegistry, toolDescriptions, builtInTools, sandbox);
 app.MapFleetConfigEndpoints(new ConfigEndpoints.Dependencies(
     new FleetConfigSource(fleetConfigStore, fleetOptions, defaultContextLength, planSettings), toolSurface, router, loggerFactory));

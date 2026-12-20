@@ -9,11 +9,15 @@ import { createStore, useStore } from "../shared/store";
   opened, so one opened from another, such as a plan's context from the plans list, lies on top.
 */
 
-export type PanelKind = "config" | "plans" | "context" | "help" | "logs";
+export type PanelKind = "config" | "plans" | "context" | "help" | "logs" | "machines";
 
 export type PanelArgs = {
   /** The plan the plans panel shows in full; without one it shows the list. */
   planId?: string | null;
+  /** The config entry whose machine the machines panel brings into view. */
+  machine?: string | null;
+  /** The model the machines panel marks on that machine. */
+  model?: string | null;
 };
 
 type OpenPanel = { kind: PanelKind } & PanelArgs;
@@ -38,6 +42,8 @@ export function usePanel(kind: PanelKind) {
   return {
     open: index >= 0,
     planId: panels[index]?.planId ?? null,
+    machine: panels[index]?.machine ?? null,
+    model: panels[index]?.model ?? null,
     zIndex: 50 + Math.max(index, 0) * 2,
     setOpen,
     close,

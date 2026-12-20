@@ -21,6 +21,7 @@ export { MachinesList } from "../chatPage/MachinesList";
 export { MachinesButton } from "../chatPage/MachinesButton";
 export { RecentActivity } from "../chatPage/RecentActivity";
 export { HubModeToggle, PlanModeToggle } from "../chatPage/FleetToggles";
+export { MachinesModelsButton, openMachines } from "../machines/MachinesSheet";
 
 export { PlansButton } from "../plan/PlansButton";
 export { NotificationBell } from "../plan/NotificationBell";

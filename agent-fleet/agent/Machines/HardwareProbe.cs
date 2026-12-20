@@ -25,6 +25,7 @@ internal static class HardwareProbe
 {
     private static readonly SemaphoreSlim Gate = new(1, 1);
     private static (string? Name, double Gb)? _gpu;
+    private static IReadOnlyList<GpuCard>? _nvidiaCards;
 
     /// <summary>Reads this computer's memory, graphics card, models folder and free disk space.</summary>
     public static async Task<HardwareInfo> ReadAsync(CancellationToken cancellationToken)
@@ -113,7 +114,35 @@ internal static class HardwareProbe
         }
     }
 
+    /// <summary>Every NVIDIA card on this computer, as nvidia-smi lists them; empty when there is none. Read once.</summary>
+    public static async Task<IReadOnlyList<GpuCard>> CardsAsync(CancellationToken cancellationToken)
+    {
+        if (_nvidiaCards is { } cached)
+        {
+            return cached;
+        }
+
+        await Gate.WaitAsync(cancellationToken);
+        try
+        {
+            return _nvidiaCards ??= await NvidiaCardsAsync(cancellationToken);
+        }
+        finally
+        {
+            Gate.Release();
+        }
+    }
+
     private static async Task<(string? Name, double Gb)?> NvidiaAsync(CancellationToken cancellationToken)
+    {
+        IReadOnlyList<GpuCard> cards = _nvidiaCards ??= await NvidiaCardsAsync(cancellationToken);
+
+        // One line per card; a model can use the biggest one.
+        GpuCard? best = cards.OrderByDescending(card => card.VramGb).FirstOrDefault();
+        return best is null ? null : (best.Name, best.VramGb);
+    }
+
+    private static async Task<IReadOnlyList<GpuCard>> NvidiaCardsAsync(CancellationToken cancellationToken)
     {
         string? smi = QuickProcess.FindOnPath("nvidia-smi");
         if (smi is null && OperatingSystem.IsWindows())
@@ -124,32 +153,12 @@ internal static class HardwareProbe
 
         if (smi is null)
         {
-            return null;
+            return [];
         }
 
         QuickProcess.Result? result = await QuickProcess.RunAsync(
             smi, ["--query-gpu=name,memory.total", "--format=csv,noheader,nounits"], TimeSpan.FromSeconds(5), cancellationToken);
-        if (result is not { ExitCode: 0 })
-        {
-            return null;
-        }
-
-        // One line per card; a model can use the biggest one.
-        (string Name, double Gb)? best = null;
-        foreach (string line in result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
-        {
-            string[] parts = line.Split(',');
-            if (parts.Length == 2 && double.TryParse(parts[1].Trim(), System.Globalization.CultureInfo.InvariantCulture, out double mib))
-            {
-                double gb = Math.Round(mib / 1024, 1);
-                if (best is null || gb > best.Value.Gb)
-                {
-                    best = (parts[0].Trim(), gb);
-                }
-            }
-        }
-
-        return best;
+        return result is { ExitCode: 0 } ? MachineHardwareText.NvidiaCards(result.Output) : [];
     }
 
     // Other graphics cards on Windows: the display driver's registry entries hold the real memory size

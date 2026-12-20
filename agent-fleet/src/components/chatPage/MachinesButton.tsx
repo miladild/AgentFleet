@@ -6,6 +6,7 @@ import { openConfig } from "../setup/setupApi";
 import { Button } from "../ui/Button";
 import { Popover } from "../ui/Popover";
 import { useFleetStatus } from "./fleetStatusStore";
+import { openMachines } from "../machines/MachinesSheet";
 import { fleetDotClass, MachinesList } from "./MachinesList";
 import { RecentActivity } from "./RecentActivity";
 
@@ -36,18 +37,30 @@ export function MachinesButton({ className }: { className?: string }) {
       </Button>
       <Popover open={open} onClose={() => setOpen(false)} anchorRef={ref}>
         <div role="dialog" aria-label="Machines and recent activity" className="fleet-popover">
-          <MachinesList />
+          <MachinesList onOpenModels={() => setOpen(false)} />
           <RecentActivity />
-          <Button
-            size="sm"
-            icon="server"
-            onClick={() => {
-              setOpen(false);
-              openConfig("machines");
-            }}
-          >
-            Machine settings
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              icon="chip"
+              onClick={() => {
+                setOpen(false);
+                openMachines();
+              }}
+            >
+              Compare machines
+            </Button>
+            <Button
+              size="sm"
+              icon="server"
+              onClick={() => {
+                setOpen(false);
+                openConfig("machines");
+              }}
+            >
+              Machine settings
+            </Button>
+          </div>
         </div>
       </Popover>
     </>

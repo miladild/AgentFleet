@@ -4,6 +4,7 @@ import { HelpSheet } from "../chatPage/HelpPanel";
 import { LogsSheet } from "../chatPage/LogPanel";
 import { ConfigSheet } from "../config/ConfigPanel";
 import { ContextSheet } from "../contextPanel/ContextPanel";
+import { MachinesSheet } from "../machines/MachinesSheet";
 import { PlansSheet } from "../plan/PlansSheet";
 
 /**
@@ -18,6 +19,7 @@ export function PanelHost() {
       <ContextSheet />
       <HelpSheet />
       <LogsSheet />
+      <MachinesSheet />
     </>
   );
 }

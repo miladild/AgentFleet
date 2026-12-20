@@ -3,6 +3,7 @@
 import type { FleetStatus } from "@/wire/live";
 import { formatTime } from "../shared/textFormat";
 import { statusTone, TURNED_OFF_HINT, type StatusTone } from "../shared/visionPresentation";
+import { openMachines } from "../machines/MachinesSheet";
 import { cx } from "../ui/cx";
 import { useFleetStatus } from "./fleetStatusStore";
 
@@ -21,8 +22,11 @@ function stateText(node: Node, tone: StatusTone): string {
   return node.reachable ? "Reachable, but model not listed" : "Not reachable";
 }
 
-/** Every machine with its model, whether it answers, and why not when it does not. */
-export function MachinesList({ className }: { className?: string }) {
+/**
+ * Every machine with its model, whether it answers, and why not when it does not. A model name opens the machines panel with
+ * that machine and model in view; `onOpenModels` lets a popover close itself first.
+ */
+export function MachinesList({ className, onOpenModels }: { className?: string; onOpenModels?: () => void }) {
   const status = useFleetStatus();
   if (!status) return null;
   return (
@@ -34,7 +38,18 @@ export function MachinesList({ className }: { className?: string }) {
           <div key={node.name} className="fleet-machine">
             <span className={fleetDotClass(tone)} aria-hidden="true" />
             <span className="fleet-machine-name" title={node.name}>{node.name}</span>
-            <span className="fleet-machine-model" title={node.model}>{node.model}</span>
+            <button
+              type="button"
+              className="fleet-machine-model"
+              title={`${node.model}: show every machine's graphics card, memory and models`}
+              aria-label={`${node.model} on ${node.name}: show machines, graphics cards and models`}
+              onClick={() => {
+                onOpenModels?.();
+                openMachines(node.name, node.model);
+              }}
+            >
+              {node.model}
+            </button>
             <p
               className={cx(
                 "fleet-machine-state",

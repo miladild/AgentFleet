@@ -1,0 +1,192 @@
+/*
+  The machines panel: an overview of every machine on one scale, a key, and a card per machine with its models drawn against
+  its memory. Colours come from the --ui-* tokens, so light and dark both work; the fit colours are the status colours and
+  always come with an icon and words. The part of a model past the VRAM line is hatched as well as coloured, for readers who
+  cannot tell the colours apart and for forced colours.
+*/
+
+.mx-body { padding: 0; container-type: inline-size; }
+.mx-content { display: flex; flex-direction: column; gap: 16px; padding: 18px; }
+.mx-checked { font-size: 12px; color: var(--ui-muted); white-space: nowrap; margin-left: auto; }
+.mx-muted { font-weight: 400; color: var(--ui-muted); }
+.mx-mono { font-family: var(--ui-mono); font-size: 12px; }
+
+.mx-banner { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 12px; border-radius: 8px; font-size: 13px; color: var(--ui-amber); background: var(--ui-amber-bg); border: 1px solid var(--ui-amber-line); }
+.mx-problem { margin: 0; padding: 10px 12px; border-radius: 8px; font-size: 13px; color: var(--ui-muted); background: var(--ui-surface-2); border: 1px dashed var(--ui-line-strong); }
+
+/* The fill colours, one place: VRAM is the blue of the page, RAM a softer step of it; fits and the rest are status colours. */
+.mx-content {
+  --mx-vram: var(--ui-blue);
+  --mx-ram: color-mix(in oklab, var(--ui-blue) 38%, var(--ui-surface-3));
+  --mx-track: var(--ui-surface-3);
+  --mx-ok: var(--ui-dot-ready);
+  --mx-warn: var(--ui-amber);
+  --mx-bad: var(--ui-dot-down);
+  --mx-none: var(--ui-dot-off);
+}
+
+/* ---- Overview: one tile per machine, all on the same scale ---- */
+.mx-overview { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.mx-tile {
+  display: flex; flex-direction: column; gap: 7px; width: 100%; height: 100%; padding: 11px 12px; text-align: left;
+  border: 1px solid var(--ui-line); border-radius: 10px; background: var(--ui-surface-2); color: var(--ui-text);
+  font: inherit; cursor: pointer; transition: border-color 0.15s, background-color 0.15s, transform 0.15s;
+}
+.mx-tile:hover { border-color: var(--ui-line-strong); background: var(--ui-surface-3); }
+.mx-tile:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+.mx-tile-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.mx-tile-name { font-weight: 600; font-size: 14px; text-transform: capitalize; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mx-tile-more { font-size: 11px; color: var(--ui-muted); border: 1px solid var(--ui-line); border-radius: 8px; padding: 0 5px; }
+.mx-tile-gpu { font-size: 12px; color: var(--ui-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mx-tile-nums { display: flex; gap: 10px; flex-wrap: wrap; font-size: 11.5px; color: var(--ui-muted); }
+.mx-tile-nums b { color: var(--ui-text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.mx-tile-state { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--ui-muted); }
+.mx-tile-warn { color: var(--ui-amber); }
+
+/* The capacity bar of a tile: VRAM then RAM, with a 2px gap between the fills, on the scale shared by all tiles. */
+.mx-cap { display: flex; gap: 2px; height: 8px; border-radius: 4px; background: var(--mx-track); overflow: hidden; }
+.mx-cap-vram { background: var(--mx-vram); border-radius: 4px 0 0 4px; min-width: 3px; }
+.mx-cap-ram { background: var(--mx-ram); border-radius: 0 4px 4px 0; }
+.mx-cap-unknown { background: repeating-linear-gradient(135deg, var(--mx-track) 0 5px, var(--ui-surface-2) 5px 10px); }
+
+/* ---- Key ---- */
+.mx-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 12px; border: 1px solid var(--ui-line); border-radius: 10px; font-size: 12px; color: var(--ui-muted); }
+.mx-legend-item { display: inline-flex; align-items: center; gap: 6px; }
+.mx-legend-note { flex-basis: 100%; font-size: 11.5px; }
+.mx-swatch { display: inline-block; width: 14px; height: 8px; border-radius: 3px; }
+.mx-swatch-vram { background: var(--mx-vram); }
+.mx-swatch-ram { background: var(--mx-ram); }
+
+/* The fit in words, with its icon in the status colour; the words stay in a text colour. */
+.mx-fit { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; white-space: nowrap; color: var(--ui-text); }
+.mx-fit svg { color: var(--mx-none); }
+.mx-fit-fits svg { color: var(--mx-ok); }
+.mx-fit-tight svg, .mx-fit-spills svg { color: var(--mx-warn); }
+.mx-fit-too-big svg { color: var(--mx-bad); }
+
+/* ---- Machine cards ---- */
+.mx-cards { display: flex; flex-direction: column; gap: 14px; }
+.mx-card {
+  display: flex; flex-direction: column; gap: 12px; padding: 14px 16px 12px; border: 1px solid var(--ui-line); border-radius: 12px;
+  background: var(--ui-surface); scroll-margin: 16px;
+}
+html[data-theme="light"] .mx-card { box-shadow: 0 1px 2px rgb(20 23 27 / 0.05); }
+.mx-card[data-focused] { border-color: var(--ui-blue-line); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ui-blue) 18%, transparent); }
+.mx-card-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.mx-card-title { margin: 0; font-size: 16px; font-weight: 650; text-transform: capitalize; outline: none; }
+.mx-card-title:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 3px; border-radius: 3px; }
+.mx-also { font-size: 12px; color: var(--ui-muted); }
+.mx-reach { margin-left: auto; font-size: 12px; color: var(--ui-muted); }
+.mx-reach-ready { color: var(--ui-green); }
+.mx-reach-down { color: var(--ui-red); }
+
+/* The hardware strip: the graphics card, then VRAM, RAM and where it was read, as figures. */
+.mx-hw { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 16px; padding: 10px 12px; border-radius: 10px; background: var(--ui-surface-2); }
+.mx-gpu { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; font-weight: 500; min-width: 0; }
+.mx-gpu span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mx-gpu svg { color: var(--ui-muted); }
+.mx-stats { display: flex; gap: 18px; margin: 0; }
+.mx-stat { display: flex; flex-direction: column; gap: 1px; }
+.mx-stat dt { font-size: 11px; color: var(--ui-muted); display: flex; align-items: center; gap: 5px; }
+.mx-stat dd { margin: 0; font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.mx-stat-vram dt::before, .mx-stat-ram dt::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: var(--mx-vram); }
+.mx-stat-ram dt::before { background: var(--mx-ram); }
+.mx-stat-source { font-size: 12.5px !important; font-weight: 500 !important; color: var(--ui-muted); }
+.mx-hw-note { grid-column: 1 / -1; margin: 0; font-size: 12px; color: var(--ui-muted); }
+.mx-hw-missing { display: flex; align-items: flex-start; gap: 10px; color: var(--ui-muted); border: 1px dashed var(--ui-line-strong); background: transparent; }
+.mx-hw-missing svg { margin-top: 2px; }
+.mx-hw-failed { border-color: var(--ui-amber-line); }
+.mx-hw-failed svg { color: var(--ui-amber); }
+.mx-hw-unknown-title { margin: 0; font-size: 13px; font-weight: 600; color: var(--ui-text); }
+.mx-hw-checking { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+
+/* Configured but not installed. */
+.mx-missing { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.mx-missing-row {
+  display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px; border-radius: 8px; font-size: 13px;
+  color: var(--ui-text); background: var(--ui-red-bg); border: 1px dashed var(--ui-red-line); outline: none; scroll-margin: 80px;
+}
+.mx-missing-row svg { color: var(--ui-red); margin-top: 2px; }
+.mx-missing-off { background: var(--ui-surface-2); border-color: var(--ui-line-strong); }
+.mx-missing-off svg { color: var(--ui-muted); }
+.mx-missing-row:focus-visible, .mx-missing-row[data-focused] { box-shadow: 0 0 0 2px var(--ui-focus); }
+
+/* ---- Models ---- */
+.mx-models-head { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.mx-models-head .ui-heading { gap: 10px; }
+/* The scale above the bars sits where the bars do: the bar column of the rows below. */
+.mx-scale { position: relative; height: 16px; margin-right: var(--mx-fit-col); font-size: 10.5px; color: var(--ui-muted); }
+.mx-scale span { position: absolute; top: 0; transform: translateX(-100%); padding-right: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mx-scale-vram { border-right: 1px solid var(--ui-line-strong); }
+.mx-scale-ram { border-right: 1px solid var(--ui-line); }
+/* A line near the start gets its words after it, so they do not run off the left edge. */
+.mx-scale span.mx-scale-after { transform: none; padding: 0 0 0 4px; border-right: 0; border-left: 1px solid var(--ui-line-strong); }
+.mx-models-wrap { --mx-fit-col: 140px; display: flex; flex-direction: column; gap: 6px; }
+.mx-models { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+
+.mx-model {
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; padding: 8px 10px; border-radius: 8px;
+  outline: none; scroll-margin: 80px; transition: background-color 0.15s;
+}
+.mx-model:hover { background: var(--ui-surface-2); }
+.mx-model-used { background: color-mix(in oklab, var(--ui-blue-bg) 70%, transparent); }
+.mx-model-used::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 2px; background: var(--ui-blue); }
+.mx-model[data-focused], .mx-model:focus-visible { box-shadow: 0 0 0 2px var(--ui-focus); }
+.mx-model[data-focused] { animation: mx-flash 1.6s ease-out 1; }
+.mx-model-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; min-width: 0; }
+/* Real names can be long (a hub path and a quantization tag): they wrap rather than hide their end, where the tag is. */
+.mx-model-name { font-family: var(--ui-mono); font-size: 12.5px; font-weight: 500; min-width: 0; overflow-wrap: anywhere; }
+.mx-uses { display: inline-flex; align-items: center; gap: 4px; flex: none; height: 19px; padding: 0 7px; border-radius: 10px; font-size: 11px; font-weight: 600; color: var(--ui-blue); background: var(--ui-blue-bg); border: 1px solid var(--ui-blue-line); }
+.mx-model-size { margin-left: auto; flex: none; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.mx-model-body { display: grid; grid-template-columns: minmax(0, 1fr) var(--mx-fit-col); align-items: center; gap: 10px; }
+.mx-model-body .mx-fit { padding-left: 2px; }
+.mx-model-meta { font-size: 11.5px; color: var(--ui-muted); }
+
+/* One model's bar: the VRAM and RAM zones as tinted bands, the model drawn over them (4px rounded ends, 2px gap at the VRAM
+   line), the VRAM line itself, and a notched end when the model runs past VRAM plus RAM. */
+.mx-bar { position: relative; height: 12px; border-radius: 4px; background: var(--mx-track); overflow: hidden; }
+.mx-zone { position: absolute; top: 0; bottom: 0; left: 0; }
+.mx-zone-vram { background: color-mix(in oklab, var(--mx-vram) 14%, var(--mx-track)); }
+.mx-zone-ram { background: color-mix(in oklab, var(--mx-vram) 6%, var(--mx-track)); }
+.mx-fill { position: absolute; top: 2px; bottom: 2px; left: 0; border-radius: 4px; background: var(--mx-none); }
+.mx-fill-ram { margin-left: 2px; border-radius: 0 4px 4px 0; }
+.mx-fill-vram:has(+ .mx-fill-ram) { border-radius: 4px 0 0 4px; }
+.mx-bar-fits .mx-fill { background: var(--mx-ok); }
+.mx-bar-tight .mx-fill { background: var(--mx-warn); }
+.mx-bar-spills .mx-fill-vram { background: var(--mx-ok); }
+.mx-bar-spills .mx-fill-ram, .mx-bar-tight .mx-fill-ram { background: repeating-linear-gradient(135deg, var(--mx-warn) 0 4px, color-mix(in oklab, var(--mx-warn) 45%, transparent) 4px 7px); }
+.mx-bar-too-big .mx-fill-vram { background: var(--mx-bad); }
+.mx-bar-too-big .mx-fill-ram { background: repeating-linear-gradient(135deg, var(--mx-bad) 0 4px, color-mix(in oklab, var(--mx-bad) 45%, transparent) 4px 7px); }
+.mx-bar-unknown .mx-fill { background: var(--mx-none); }
+.mx-line { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--ui-text); opacity: 0.55; }
+.mx-overflow { position: absolute; top: 0; bottom: 0; right: 0; width: 8px; background: repeating-linear-gradient(90deg, var(--mx-track) 0 2px, transparent 2px 4px); }
+
+/* ---- Loading ---- */
+.mx-card-skeleton { gap: 10px; }
+.mx-skeleton { display: block; height: 12px; width: 40%; border-radius: 6px; background: linear-gradient(90deg, var(--ui-surface-2), var(--ui-surface-3), var(--ui-surface-2)); background-size: 200% 100%; animation: mx-shimmer 1.4s linear infinite; }
+.mx-skeleton-wide { width: 65%; height: 14px; }
+.mx-skeleton-bar { width: 100%; height: 10px; }
+
+@keyframes mx-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@keyframes mx-flash { from { background-color: color-mix(in oklab, var(--ui-focus) 22%, transparent); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .mx-skeleton, .mx-model[data-focused] { animation: none; }
+  .mx-tile { transition: none; }
+}
+
+@media (forced-colors: active) {
+  .mx-fill, .mx-cap-vram, .mx-cap-ram, .mx-swatch { background: CanvasText !important; forced-color-adjust: none; }
+  .mx-line { background: Highlight; opacity: 1; }
+}
+
+/* ---- Narrow: the figures go under the card's name, the fit words under the bar ---- */
+@container (max-width: 560px) {
+  .mx-content { padding: 14px; }
+  .mx-overview { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .mx-hw { grid-template-columns: minmax(0, 1fr); }
+  .mx-stats { gap: 14px; }
+  .mx-models-wrap { --mx-fit-col: 0px; }
+  .mx-model-body { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .mx-reach { margin-left: 0; flex-basis: 100%; }
+}

@@ -149,6 +149,8 @@ Use the chat page. Type a message in the box at the bottom right and send it.
 
 *The chat page with four machines. On the left: the **Project folder** box, recent sessions, and under **Nodes** each machine with its model and a status dot (green is ready, grey is turned off). The message box is at the bottom right.*
 
+Click a machine's model name (or **Compare machines** under the list) to compare the machines. Each one shows its graphics card, VRAM and RAM, whether Ollama answers, and every model installed on it with its size. A bar draws each model against that machine's memory, so you can see at once whether it **fits in VRAM**, is **tight**, **spills into RAM** (slower) or is **too big**. The models the fleet uses are marked, and a configured model that the machine does not have is flagged. Config entries that share one Ollama server, such as a vision entry beside a text one, show as one machine. The hub's hardware is read locally. Another machine's is read over its [worker workspace](configuration.md#worker-workspace) SSH account with a few fixed commands (`nvidia-smi` and a memory query). A machine without a workspace shows its hardware as unknown. **Refresh** reads it all again; otherwise hardware readings are kept for 30 minutes.
+
 Try these three messages in order:
 
 1. `What does the % operator do in Python?` You should see a quick answer, with no tools used.

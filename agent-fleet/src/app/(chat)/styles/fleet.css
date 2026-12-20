@@ -27,7 +27,10 @@
   font-size: 13px;
 }
 .fleet-machine-name { font-weight: 600; text-transform: capitalize; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fleet-machine-model { font-family: var(--ui-mono); font-size: 12px; color: var(--ui-muted); text-align: right; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fleet-machine-model { border: 0; background: none; padding: 1px 2px; border-radius: 4px; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; text-decoration-color: var(--ui-line-strong); font-family: var(--ui-mono); font-size: 12px; color: var(--ui-muted); text-align: right; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The model name opens the machines panel with this machine and model in view. */
+.fleet-machine-model:hover { color: var(--ui-link); text-decoration-color: currentColor; }
+.fleet-machine-model:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 1px; }
 .fleet-machine-state { grid-column: 2 / 4; font-size: 12px; color: var(--ui-muted); }
 .fleet-machine-state-ready { color: var(--ui-green); }
 .fleet-machine-state-down { color: var(--ui-red); }

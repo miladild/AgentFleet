@@ -28,6 +28,7 @@ There is no authentication. See [security.md](security.md).
 |---|---|
 | `GET /health` | Overall status and each node, with a `diagnosis` for a node that is down. 503 if the fallback node is down. |
 | `GET /api/fleet-status` | Nodes with recent activity. |
+| `GET /api/machines?refresh=` | One entry per Ollama server: the config entries that use it, whether it answers, its installed models (size, parameters, quantization, which entries use each) and configured models it lacks, and its graphics cards, VRAM and RAM (read locally for the hub, over the worker workspace SSH account for others, unknown without one; cached 30 minutes, `refresh=true` reads again). Names no address, account or key. |
 | `GET /api/logs/tail?lines=` | End of today's log. |
 
 ## Configuration

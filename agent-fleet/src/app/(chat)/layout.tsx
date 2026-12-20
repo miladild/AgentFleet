@@ -14,6 +14,7 @@ import "./styles/home.css";
 import "./styles/sessions.css";
 import "./styles/inbox-lists.css";
 import "./styles/fleet.css";
+import "./styles/machines.css";
 import "./styles/plan.css";
 import "./styles/tools.css";
 import "./styles/panels.css";

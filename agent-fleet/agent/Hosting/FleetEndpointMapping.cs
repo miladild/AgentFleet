@@ -11,6 +11,10 @@ internal static class FleetEndpointMapping
     public static void MapFleetStatusEndpoints(this WebApplication app, StatusEndpointServices services) =>
         StatusEndpoints.Map(app, services);
 
+    /// <summary>Maps the machines view: every machine with its graphics card, memory and installed models.</summary>
+    public static void MapFleetMachineEndpoints(this WebApplication app, MachineInventory inventory) =>
+        MachineEndpoints.Map(app, inventory);
+
     /// <summary>Maps the configuration endpoints.</summary>
     public static void MapFleetConfigEndpoints(this WebApplication app, ConfigEndpoints.Dependencies dependencies) =>
         ConfigEndpoints.Map(app, dependencies);
