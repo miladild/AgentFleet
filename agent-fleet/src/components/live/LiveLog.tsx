@@ -1,4 +1,4 @@
-import { useLayoutEffect,useMemo,useRef } from "react";
+import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import type { PlanStep } from "@/wire/plan";
 import { type LogLine,type StepActivity } from "./useLiveFeed";
 import { hhmmss } from "./liveHelpers";
@@ -32,6 +32,29 @@ export function HoverCard({ step, anchor, log, activity }: { step: PlanStep; anc
     </div>
   );
 }
+
+type LogRowProps = { line: LogLine; fresh: boolean; color: string };
+
+/** Whether two log rows draw the same thing. The log is rebuilt as new objects on each read, so it compares values. */
+function sameRow(a: LogRowProps, b: LogRowProps): boolean {
+  return a.fresh === b.fresh && a.color === b.color && a.line.key === b.line.key && a.line.at === b.line.at &&
+    a.line.tone === b.line.tone && a.line.node === b.line.node && a.line.step === b.line.step && a.line.text === b.line.text;
+}
+
+/**
+ * One line of the log. Memoized on its own values: when a read adds lines, only the new ones are drawn, not the
+ * hundreds already on screen (each of which also formats its time).
+ */
+const LogRow = memo(function LogRow({ line, fresh, color }: LogRowProps) {
+  return (
+    <div className={`line ${line.tone}${fresh ? " fresh" : ""}`} title={line.text}>
+      <span className="t">{hhmmss(line.at)}</span>
+      <span className="n" style={{ color }}>{line.node ?? "fleet"}</span>
+      <span className="s">{line.step === null ? "" : `#${line.step}`}</span>
+      <span className="x">{line.text}</span>
+    </div>
+  );
+}, sameRow);
 
 /** The journal-style log panel: lines filtered by step or by errors, auto-scrolling until the reader scrolls up, with new lines animated in. */
 export function LogPane({
@@ -118,12 +141,7 @@ export function LogPane({
           }}
         >
           {shown.map((line) => (
-            <div key={line.key} className={`line ${line.tone}${fresh.has(line.key) ? " fresh" : ""}`} title={line.text}>
-              <span className="t">{hhmmss(line.at)}</span>
-              <span className="n" style={{ color: colorOf(line.node) }}>{line.node ?? "fleet"}</span>
-              <span className="s">{line.step === null ? "" : `#${line.step}`}</span>
-              <span className="x">{line.text}</span>
-            </div>
+            <LogRow key={line.key} line={line} fresh={fresh.has(line.key)} color={colorOf(line.node)} />
           ))}
           <div>
             <span className="prompt">❯ </span>

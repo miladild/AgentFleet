@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { openPanel, usePanel } from "../panels/panelStore";
 import { getResponse } from "../shared/apiClient";
 import { Button } from "../ui/Button";
@@ -109,9 +109,12 @@ export function HelpSheet() {
     }
   }, [open, guide]);
 
+  // Parsed once per guide, not on every redraw (any panel opening or closing redraws every panel).
+  const rendered = useMemo(() => (guide === null ? null : renderMarkdown(guide)), [guide]);
+
   return (
     <Sheet open={open} onClose={close} zIndex={zIndex} width="640px" title="How to use Agent Fleet">
-      <SheetBody className="usage-guide help-guide">{guide === null ? <p>Loading...</p> : renderMarkdown(guide)}</SheetBody>
+      <SheetBody className="usage-guide help-guide">{rendered ?? <p>Loading...</p>}</SheetBody>
     </Sheet>
   );
 }

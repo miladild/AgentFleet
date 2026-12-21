@@ -12,22 +12,49 @@ type PollTimers = {
  * Runs `task` every `intervalMs` until the returned stop function is called. With `immediate`, the first run
  * happens at once, before the timer starts. Each tick starts the task without waiting for an earlier run to
  * finish, as the existing polls did.
+ *
+ * Given a `doc`, the timer stops while that document is hidden (a background tab asks the server for nothing), and
+ * when it is shown again the task runs at once and the timer starts over, so what is drawn is fresh again. A loop
+ * started in a hidden tab waits until the tab is shown.
  */
 export function startPolling(
   task: PollTask,
   intervalMs: number,
   immediate: boolean,
   timers: PollTimers = { setInterval: (handler, ms) => setInterval(handler, ms), clearInterval: (timer) => clearInterval(timer) },
+  doc?: VisibilityTarget,
 ): () => void {
   let current = true;
+  let timer: IntervalHandle | undefined;
   const run = () => {
     void task(() => current);
   };
-  if (immediate) run();
-  const timer = timers.setInterval(run, intervalMs);
+  const startTimer = () => {
+    if (timer === undefined) timer = timers.setInterval(run, intervalMs);
+  };
+  const stopTimer = () => {
+    if (timer === undefined) return;
+    timers.clearInterval(timer);
+    timer = undefined;
+  };
+  const onVisibility = () => {
+    if (doc?.hidden) {
+      stopTimer();
+    } else if (timer === undefined) {
+      run();
+      startTimer();
+    }
+  };
+
+  if (!doc?.hidden) {
+    if (immediate) run();
+    startTimer();
+  }
+  doc?.addEventListener("visibilitychange", onVisibility);
   return () => {
     current = false;
-    timers.clearInterval(timer);
+    stopTimer();
+    doc?.removeEventListener("visibilitychange", onVisibility);
   };
 }
 
@@ -59,7 +86,7 @@ export type ChainedPollingOptions = {
 
 /**
  * Runs `tick` once at once, then again after the delay it returns, until the returned stop function is called. A tick
- * that returns nothing stops the loop. Each tick reports whether the loop is still running through `isCurrent`, so a
+ * that returns nothing ends the loop for good: a finished plan is not read again each time the tab is shown. Each tick reports whether the loop is still running through `isCurrent`, so a
  * late answer can be dropped. Ticks should handle their own errors: an error that escapes one ends the loop's
  * scheduling for that run.
  */
@@ -74,6 +101,9 @@ export function startChainedPolling(
   const doc = opts.pauseWhenHidden ? (opts.doc ?? document) : undefined;
   const guardInFlight = opts.guardInFlight ?? true;
   let stopped = false;
+  // Set once a tick has returned nothing: the loop is over, and showing the tab does not start it again. A wake event
+  // does, since it says something was done that can change what the loop reads (a finished plan run again).
+  let ended = false;
   let inFlight = false;
   let timer: ChainTimer | undefined;
 
@@ -89,11 +119,12 @@ export function startChainedPolling(
   const run = async (): Promise<void> => {
     timers.clearTimeout(timer);
     timer = undefined;
-    if (stopped || isHidden() || (guardInFlight && inFlight)) return;
+    if (stopped || ended || isHidden() || (guardInFlight && inFlight)) return;
     inFlight = true;
     let next: number | void = undefined;
     try {
       next = await tick(() => !stopped);
+      if (next === undefined) ended = true;
     } finally {
       inFlight = false;
       schedule(next);
@@ -104,7 +135,10 @@ export function startChainedPolling(
     if (isHidden()) timers.clearTimeout(timer);
     else void run();
   };
-  const onWake = () => void run();
+  const onWake = () => {
+    ended = false;
+    void run();
+  };
   doc?.addEventListener("visibilitychange", onVisibility);
   opts.wakeOn?.target.addEventListener(opts.wakeOn.type, onWake);
   void run();

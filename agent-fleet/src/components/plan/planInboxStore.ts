@@ -2,6 +2,7 @@
 
 import type { PlanSummary } from "@/wire/plan";
 import { getJson } from "../shared/apiClient";
+import { shareEqual } from "../shared/shareEqual";
 import { createStore, useStore } from "../shared/store";
 import { usePolling } from "../shared/usePolling";
 import { mergeNotifications, rememberDismissed } from "./planNotifications";
@@ -27,7 +28,8 @@ export function receivePlans(plans: PlanSummary[]) {
     notificationKey: `${plan.id}:parked:${step.stepId}:${step.parkedAtUtc ?? "unknown"}`,
   })));
   const recent = [...results, ...parked].filter((plan) => !seen.has(plan.notificationKey));
-  store.set((current) => ({ plans, notifications: mergeNotifications(current.notifications, recent) }));
+  // A list that has not changed since the last read keeps the one held, so the plan lists and badges are not redrawn.
+  store.set((current) => shareEqual(current, { plans, notifications: mergeNotifications(current.notifications, recent) }));
 }
 
 /** Drops notices and remembers them in this browser, so they do not come back. */

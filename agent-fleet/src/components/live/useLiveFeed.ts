@@ -6,6 +6,7 @@ import { MAX_EVENTS, buildLog, buildStepActivity, mergeEvents, nextAfter, type L
 import { PLAN_ACTED_EVENT, PLAN_GONE, planPollDelay, readFailure, retryDelay, serverOffset, withHeldRunLog } from "./liveFeedPolicy";
 import { getResponse } from "../shared/apiClient";
 import { startChainedPolling } from "../shared/pollingLoop";
+import { shareEqual } from "../shared/shareEqual";
 
 export { RUNG_NAME } from "./liveFeedModel";
 export type { LivePlan, LogLine, StepActivity } from "./liveFeedModel";
@@ -62,8 +63,10 @@ export function useLiveFeed(planId: string) {
         setConnected(true);
         const unchanged = data.runLogUnchanged === true && seen !== "";
         seen = typeof data.runLog === "string" ? data.runLog : "";
-        setPlan((previous) => withHeldRunLog(previous, data.plan as LivePlan, unchanged));
-        setNodes(data.nodes ?? []);
+        // Whatever did not change since the last answer keeps the value held, so a run that is waiting on a long model
+        // call is not redrawn every two seconds, and a change in one step leaves the log and the other steps alone.
+        setPlan((previous) => shareEqual(previous, withHeldRunLog(previous, data.plan as LivePlan, unchanged)));
+        setNodes((previous) => shareEqual(previous, (data.nodes ?? []) as LiveNode[]));
         const fresh: LiveEvent[] = data.events ?? [];
         after = nextAfter(Math.max(after, Number(data.nextAfter) || 0), fresh);
         if (fresh.length > 0) setEvents((current) => mergeEvents(current, fresh, MAX_EVENTS));

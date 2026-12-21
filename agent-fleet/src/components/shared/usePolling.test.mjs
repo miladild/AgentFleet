@@ -7,7 +7,8 @@ import { registerTsResolver } from "./tsResolver.mjs";
 // usePolling.ts imports ./pollingLoop without an extension.
 registerTsResolver();
 
-const dom = new JSDOM("<!doctype html><html><body></body></html>");
+// pretendToBeVisual makes the document visible, as a tab in front is; without it jsdom reports a hidden document.
+const dom = new JSDOM("<!doctype html><html><body></body></html>", { pretendToBeVisual: true });
 globalThis.window = dom.window;
 globalThis.document = dom.window.document;
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -66,6 +67,46 @@ test("changing the restart key stops the old timer, drops the old run and starts
     assert.equal(calls.at(-1)[0], "thread-2");
   } finally {
     await act(() => root.unmount());
+    clock.restore();
+  }
+});
+
+test("a hidden tab stops the timer, showing it runs the task at once, and opting out keeps polling", async () => {
+  const clock = fakeIntervals();
+  const root = createRoot(document.createElement("div"));
+  let hidden = false;
+  // An own property over jsdom's getter, removed again at the end.
+  Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+  const setHidden = (value) => {
+    hidden = value;
+    document.dispatchEvent(new dom.window.Event("visibilitychange"));
+  };
+  try {
+    const calls = [];
+    await act(() => root.render(React.createElement(Probe, { task: () => calls.push("run"), enabled: true, restartKey: "a" })));
+    assert.equal(calls.length, 1);
+    assert.equal(clock.timers.size, 1);
+    setHidden(true);
+    assert.equal(clock.timers.size, 0);
+    setHidden(false);
+    assert.equal(calls.length, 2);
+    assert.equal(clock.timers.size, 1);
+    await act(() => root.unmount());
+
+    const always = createRoot(document.createElement("div"));
+    const kept = [];
+    function Always() {
+      usePolling(() => kept.push("run"), 5000, { pauseWhenHidden: false });
+      return null;
+    }
+    await act(() => always.render(React.createElement(Always)));
+    setHidden(true);
+    assert.equal(clock.timers.size, 1, "a poll that opted out keeps its timer in a hidden tab");
+    clock.fire();
+    assert.equal(kept.length, 2);
+    await act(() => always.unmount());
+  } finally {
+    delete document.hidden;
     clock.restore();
   }
 });

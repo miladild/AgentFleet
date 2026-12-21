@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { getResponse } from "../shared/apiClient";
+import { shareEqual } from "../shared/shareEqual";
 import { usePolling } from "../shared/usePolling";
 import type { PlanLink } from "./sessionModel";
 
@@ -13,7 +14,8 @@ export function useLivePlans(): Record<string, PlanLink> {
         if (!isCurrent()) return;
         const byContext: Record<string, PlanLink> = {};
         for (const row of rows) byContext[row.contextId] ??= { planId: row.planId, title: row.title, status: row.status };
-        setLivePlans(byContext);
+        // An unchanged list keeps the one held, so the saved-chats list is not redrawn every 20 seconds.
+        setLivePlans((current) => shareEqual(current, byContext));
       })
       .catch(() => {}),
   20_000);

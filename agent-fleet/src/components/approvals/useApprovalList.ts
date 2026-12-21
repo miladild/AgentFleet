@@ -5,6 +5,7 @@ import type { PendingApproval } from "@/wire/approval";
 import { sortApprovals } from "./approvalPresentation";
 import { getJson } from "../shared/apiClient";
 import { isRecord } from "../shared/guards.ts";
+import { shareEqual } from "../shared/shareEqual";
 import { useChainedPolling } from "../shared/usePolling";
 
 const POLL_MS = 2000;
@@ -46,12 +47,15 @@ export function useApprovalList() {
       for (const id of answered.current) {
         if (!listed.has(id)) answered.current.delete(id);
       }
-      setNow(received);
-      setItems(sortApprovals(
+      const shown = sortApprovals(
         pending
           .filter((item) => !answered.current.has(item.id))
           .map((item) => ({ ...item, dueAtMs: received + item.secondsLeft * 1000 })),
-      ));
+      );
+      // With nothing waiting (the usual case) the clock and the list stay as they are, so the prompts, which every
+      // page mounts, are not redrawn on each poll. The clock only drives the countdowns.
+      if (shown.length > 0) setNow(received);
+      setItems((current) => shareEqual(current, shown));
     } catch {
       // Keep the cards as they are; the next poll tries again.
     }

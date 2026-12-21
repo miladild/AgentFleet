@@ -109,6 +109,14 @@ test("the server offset is server time minus the browser time the answer arrived
   assert.equal(serverOffset("2026-10-04T23:59:58Z", now, 0), -2000);
 });
 
+test("a new offset within the network's jitter keeps the held one, a larger change replaces it", () => {
+  const now = Date.parse("2026-10-05T00:00:00Z");
+  assert.equal(serverOffset("2026-10-05T00:00:03.100Z", now, 3000), 3000);
+  assert.equal(serverOffset("2026-10-05T00:00:02.900Z", now, 3000), 3000);
+  assert.equal(serverOffset("2026-10-05T00:00:04Z", now, 3000), 4000);
+  assert.equal(serverOffset("2026-10-05T00:00:00.100Z", now, 0), 0);
+});
+
 test("an answer without a readable server time keeps the held offset", () => {
   assert.equal(serverOffset(undefined, 0, 1234), 1234);
   assert.equal(serverOffset("not a time", 0, -50), -50);
