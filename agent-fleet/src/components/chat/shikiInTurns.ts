@@ -7,4 +7,7 @@ import { createHighlighter as createShared } from "shiki/bundle/full";
 import { inTurns } from "./inTurns";
 
 export * from "shiki/bundle/full";
+// The plain package also offers the engines, which the bundle leaves out.
+export * from "shiki/engine/javascript";
+export * from "shiki/engine/oniguruma";
 export const createHighlighter = inTurns(createShared);
