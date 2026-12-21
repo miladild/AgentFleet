@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { ModelLabRuntimeCheck, ModelLabRuntimeUpdate, ModelLabTrainingRuntime } from "@/wire/modelLab";
 import { Button } from "../ui/Button";
 import { Pill } from "../ui/Badge";
+import { shareEqual } from "../shared/shareEqual";
 import { useChainedPolling } from "../shared/usePolling";
 import { elapsedText } from "./modelLabModel";
 import { checkRuntime, readRuntimeUpdate, rollbackRuntime, startRuntimeUpdate, stopRuntimeUpdate } from "./modelLabApi";
@@ -61,7 +62,7 @@ export function TrainingEngine({
       if (!running) return;
       const result = await readRuntimeUpdate();
       if (!result.ok) return POLL_MS;
-      setUpdate(result.data);
+      setUpdate((held) => shareEqual(held, result.data));
       if (isUpdateRunning(result.data)) return POLL_MS;
       if (result.data?.status === "done") onChanged();
     },

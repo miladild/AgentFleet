@@ -1,4 +1,4 @@
-import { useEffect,useState } from "react";
+import { memo,useEffect,useState } from "react";
 import type { LiveNode } from "@/wire/live";
 import { type LivePlan } from "./useLiveFeed";
 import { statusTone } from "../shared/visionPresentation";
@@ -49,7 +49,7 @@ function stageStatus(stage: Stage) {
 }
 
 /** The top bar of the live view: the step stages, the plan title and status, progress, the clock, machine states and a stop button while the plan runs. */
-export function TopBar({
+export const TopBar = memo(function TopBar({
   plan,
   stages,
   nodes,
@@ -117,4 +117,4 @@ export function TopBar({
       <LiveThemeSwitch />
     </div>
   );
-}
+});

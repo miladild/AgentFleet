@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { ModelLabDataset, ModelLabTrainingBases, ModelLabTrainingJob } from "@/wire/modelLab";
 import { Button } from "../ui/Button";
+import { shareEqual } from "../shared/shareEqual";
 import { useChainedPolling } from "../shared/usePolling";
 import type { ComparePreset } from "./compareModel";
 import { TrainingEngine } from "./TrainingEngine";
@@ -53,7 +54,7 @@ export function TrainingPanel({ onCompare, busyReason = null }: { onCompare: (pr
         jobs.retry();
         return POLL_MS;
       }
-      setLive(result.data);
+      setLive((held) => shareEqual(held, result.data));
       if (isJobRunning(result.data)) return POLL_MS;
       jobs.retry();
     },

@@ -3,7 +3,7 @@ import type { PlanStep } from "@/wire/plan";
 import { GLYPH, TierMeter } from "./liveHelpers";
 import { NODE_H, NODE_W, type Placed } from "./pipelineLayout";
 import { RUNG_NAME, type StepActivity } from "./useLiveFeed";
-import { isActivationKey, isSkippedStep, retryLabel, showsRouteChips, stepFooter } from "./pipelineStepModel";
+import { isActivationKey, isSkippedStep, retryLabel, sameStepCard, showsRouteChips, stepFooter } from "./pipelineStepModel";
 import type { StepFlash } from "./useStepTransitions";
 import type { Why } from "./why";
 
@@ -24,7 +24,10 @@ function showsTries(step: PlanStep, activity: StepActivity | undefined): boolean
   return step.attempts > 1 || (activity?.rung ?? 1) > 1 || (activity?.round ?? 1) > 1 || (activity?.retries ?? 0) > 0 || (failedOrParked && step.attempts > 0);
 }
 
-/** One step card in the pipeline graph, with its number, tier, status, routed model and footer. It is memoised so a card redraws only when its own data changes. */
+/**
+ * One step card in the pipeline graph, with its number, tier, status, routed model and footer. It is memoised on the
+ * values it draws (see sameStepCard), so a card redraws only when its own data changes.
+ */
 export const PipelineStepNode = memo(function PipelineStepNode({
   placed,
   siblings,
@@ -110,4 +113,4 @@ export const PipelineStepNode = memo(function PipelineStepNode({
       {flash === "burst" && <span className="burst" />}
     </div>
   );
-});
+}, sameStepCard);

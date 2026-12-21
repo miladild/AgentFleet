@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Machines } from "./LiveMachines";
 import { Inspector } from "./LiveInspector";
 import type { useMachineColors } from "./liveHelpers";
@@ -8,7 +9,7 @@ import type { Why } from "./why";
 type Step = LivePlan["steps"][number];
 
 /** The collapsible side of a run: the machines, and the plan or the selected step. */
-export function LiveRunRail({
+export const LiveRunRail = memo(function LiveRunRail({
   railOpen,
   onToggle,
   plan,
@@ -79,4 +80,4 @@ export function LiveRunRail({
       </div>
     </details>
   );
-}
+});

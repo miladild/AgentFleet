@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ModelLabComparison, ModelLabMachine, ModelLabSourceSettings, ModelLabVariant } from "@/wire/modelLab";
 import { Button } from "../ui/Button";
+import { shareEqual } from "../shared/shareEqual";
 import { useChainedPolling } from "../shared/usePolling";
 import { Pill } from "../ui/Badge";
 import {
@@ -203,7 +204,7 @@ function CompareWork({ preset, busyReason }: { preset: ComparePreset | null; bus
       const result = await readComparison(runningId);
       if (!isCurrent()) return;
       if (!result.ok) return POLL_MS;
-      setShown(result.data);
+      setShown((held) => shareEqual(held, result.data));
       if (result.data.status === "running") return POLL_MS;
       recent.retry();
     },
