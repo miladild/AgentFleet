@@ -9,6 +9,8 @@ const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
   typescript: { ignoreBuildErrors: false },
   serverExternalPackages: ["@copilotkit/runtime"],
+  // Code blocks are coloured one per task, so a long chat does not block the page while it opens.
+  turbopack: { resolveAlias: { shiki: "./src/components/chat/shikiInTurns.ts" } },
   ...(standalone
     ? {
         output: "standalone" as const,
