@@ -303,8 +303,9 @@ else {
                 & $nssm install $FrontendName $node $serverJs | Out-Null
                 & $nssm set $FrontendName AppEnvironmentExtra "PORT=$FrontendPort" "HOSTNAME=$listen" "COPILOTKIT_TELEMETRY_DISABLED=true" "AGENT_URL=http://localhost:$BackendPort" | Out-Null
             } else {
-                # One argument string, the quoted path to Next's bin script first (nssm takes the parameters as one string).
-                & $nssm install $FrontendName $node ('"' + $nextBin + '" start -H ' + $listen + ' -p ' + $FrontendPort) | Out-Null
+                # One argument for nssm, with the path to Next's bin script quoted. Windows PowerShell drops embedded quotes unless they are escaped.
+                $q = if ($PSVersionTable.PSVersion -ge [version]'7.3' -and "$PSNativeCommandArgumentPassing" -ne 'Legacy') { '"' } else { '\"' }
+                & $nssm install $FrontendName $node ($q + $nextBin + $q + ' start -H ' + $listen + ' -p ' + $FrontendPort) | Out-Null
                 & $nssm set $FrontendName AppEnvironmentExtra "PORT=$FrontendPort" "FLEET_WEB_HOST=$listen" "COPILOTKIT_TELEMETRY_DISABLED=true" | Out-Null
             }
             & $nssm set $FrontendName AppDirectory $web | Out-Null
