@@ -255,6 +255,72 @@ public sealed class NodeRecoveryTests : IDisposable
     }
 
     [Fact]
+    public async Task Without_a_preferred_address_the_first_in_order_is_the_one_left_out_when_the_others_are_asked()
+    {
+        var asked = new List<string>();
+        Rig rig = NewRig(new FakeNetwork { Addresses = [First, Second, Third] }, Recording(asked, NoConnection));
+        await rig.CheckAsync();
+        asked.Clear();
+
+        _clock.Advance(TimeSpan.FromSeconds(10));
+        await rig.CheckAsync();
+
+        // The failed check went to the first address in order, so only the others are asked again.
+        Assert.Equal([Second.ToString(), Third.ToString()], asked);
+    }
+
+    [Fact]
+    public async Task With_a_preferred_address_only_the_preferred_one_is_left_out_when_the_others_are_asked()
+    {
+        var asked = new List<string>();
+        var connector = new MachineConnector();
+        connector.Prefer("worker.example.test", 11434, First);
+        Rig rig = NewRig(new FakeNetwork { Addresses = [First, Second, Third] }, Recording(asked, NoConnection), connector);
+        await rig.CheckAsync();
+        asked.Clear();
+
+        _clock.Advance(TimeSpan.FromSeconds(10));
+        await rig.CheckAsync();
+
+        Assert.Equal([Second.ToString(), Third.ToString()], asked);
+    }
+
+    [Fact]
+    public async Task A_machine_with_one_address_asks_no_other_address_between_diagnoses()
+    {
+        var asked = new List<string>();
+        Rig rig = NewRig(new FakeNetwork { Addresses = [First] }, Recording(asked, NoConnection));
+        await rig.CheckAsync();
+        asked.Clear();
+
+        _clock.Advance(TimeSpan.FromSeconds(10));
+        NodeDiagnosis? diagnosis = await rig.CheckAsync();
+
+        Assert.Empty(asked);
+        Assert.Equal(NodeCause.HostUnreachable, diagnosis?.Cause);
+    }
+
+    [Fact]
+    public async Task Without_a_preferred_address_a_second_address_that_comes_up_is_used_at_the_next_check()
+    {
+        var connector = new MachineConnector();
+        bool secondWorks = false;
+        HttpResponseMessage Reply(HttpRequestMessage request) =>
+            secondWorks && (request.RequestUri!.Host == Second.ToString() ||
+                Second.Equals(connector.Preferred("worker.example.test", 11434)))
+                ? HealthyNodeHandler.Reply(request)
+                : NoConnection(request);
+        Rig rig = NewRig(new FakeNetwork { Addresses = [First, Second] }, Reply, connector);
+        Assert.NotNull(await rig.CheckAsync());
+
+        secondWorks = true;
+        _clock.Advance(TimeSpan.FromSeconds(10));
+
+        Assert.Null(await rig.CheckAsync());
+        Assert.Equal(Second, connector.Preferred("worker.example.test", 11434));
+    }
+
+    [Fact]
     public async Task Other_addresses_are_not_asked_when_the_server_answered_with_a_failure()
     {
         var asked = new List<string>();
