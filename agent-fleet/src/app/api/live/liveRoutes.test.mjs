@@ -84,3 +84,18 @@ test("a command result with a negative exit code is not shown as a success", () 
   assert.equal(toTurnLine(result("Exit code: 2 --- stdout --- failed"), null).ok, false);
   assert.equal(toTurnLine(result("Exit code: 0 --- stdout --- ok"), null).ok, true);
 });
+
+test("the sessions route asks the backend once when the plan list names each plan's conversation, or says it has none", async () => {
+  const sessions = await import("./sessions/route.ts");
+  const row = { id: "a", title: "A", status: "done", stepsDone: 1, stepsTotal: 2, updatedUtc: "2026-10-05T00:00:00Z" };
+  const asked = [];
+  backendAnswers([
+    [/./, (path) => {
+      asked.push(path);
+      return Response.json([{ ...row, contextId: CONTEXT }, { ...row, id: "b", contextId: null }]);
+    }],
+  ]);
+  const res = await sessions.GET();
+  assert.deepEqual(asked, ["/api/plans?limit=25"]);
+  assert.deepEqual(await res.json(), [{ contextId: CONTEXT, planId: "a", title: "A", status: "done", stepsDone: 1, stepsTotal: 2 }]);
+});
