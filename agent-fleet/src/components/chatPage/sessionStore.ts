@@ -16,9 +16,9 @@ export function useSessionsSource() {
   const { agent, isReady } = useAgent({ updates: [UseAgentUpdate.OnMessagesChanged] });
   const chat = useChatSession(agent, isReady);
   const livePlans = useLivePlans();
-  const { sessions, activeSessionId } = chat;
+  const { sessions, activeSessionId, openingId } = chat;
 
   useEffect(() => {
     sessionsStore.set({ ...chat, livePlans });
-  }, [sessions, activeSessionId, livePlans, isReady]);
+  }, [sessions, activeSessionId, openingId, livePlans, isReady]);
 }

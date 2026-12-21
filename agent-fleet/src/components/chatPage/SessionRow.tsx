@@ -21,12 +21,15 @@ function SessionLiveLink({ plan }: { plan: PlanLink }) {
 export function SessionRow({
   session,
   active,
+  opening,
   livePlan,
   onOpen,
   onDelete,
 }: {
   session: SessionSummary;
   active: boolean;
+  /** Clicked and still on its way to the screen. */
+  opening?: boolean;
   livePlan: PlanLink | undefined;
   onOpen: () => void;
   onDelete: () => void;
@@ -38,6 +41,7 @@ export function SessionRow({
         className="sess-open"
         onClick={onOpen}
         aria-current={active ? "true" : undefined}
+        aria-busy={opening || undefined}
         title={session.title}
       >
         <span className="sess-title">{session.title}</span>

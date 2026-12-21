@@ -6,6 +6,8 @@ type ResumeOptions = {
   agent: ChatAgent;
   isReady: boolean;
   skipNextAutosaveRef: { current: boolean };
+  /** A chat the user clicked while the page was starting; it wins over the remembered one. */
+  openingRef: { current: string | null };
   setActiveSessionId: (id: string) => void;
 };
 
@@ -13,7 +15,7 @@ type ResumeOptions = {
  * Initial load: resumes whichever session was active last (if any, if it still exists, and if it was used in the last
  * twelve hours), so a page reload doesn't silently drop you into a blank chat.
  */
-export function useResumeLastSession({ agent, isReady, skipNextAutosaveRef, setActiveSessionId }: ResumeOptions) {
+export function useResumeLastSession({ agent, isReady, skipNextAutosaveRef, openingRef, setActiveSessionId }: ResumeOptions) {
   const hydratedRef = useRef(false);
 
   useEffect(() => {
@@ -21,7 +23,7 @@ export function useResumeLastSession({ agent, isReady, skipNextAutosaveRef, setA
     hydratedRef.current = true;
 
     const lastId = localStorage.getItem(ACTIVE_SESSION_KEY);
-    if (!lastId) return;
+    if (!lastId || openingRef.current) return;
 
     getResponse(`/api/sessions/${lastId}`)
       .then((res) => (res.ok ? res.json() : null))

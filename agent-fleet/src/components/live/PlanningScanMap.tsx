@@ -1,4 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useDashMarch } from "./useDashMarch";
+import { useReducedMotion } from "./liveHelpers";
 import { CX, CY, H, RINGS, SLOTS, W, type Target, type TargetKind } from "./planningTargets";
 
 const KIND_GLYPH: Record<TargetKind, string> = { file: "▤", folder: "▸", search: "⌕", web: "◍", blocked: "⛔", decision: "◆", tool: "⚙" };
@@ -32,6 +34,8 @@ export const ScanMap = memo(function ScanMap({
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+  const reducedMotion = useReducedMotion();
+  useDashMarch(box, ".ray.hot", !reducedMotion && targets.some((target) => target.lastId === latest));
   const scale = Math.max(0.35, Math.min(1.1, (size.width - 8) / W, (size.height - 8) / H));
 
   return (

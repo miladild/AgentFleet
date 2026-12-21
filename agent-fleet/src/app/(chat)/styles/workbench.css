@@ -46,3 +46,20 @@
   .wb-fleet-label { display: none; }
   .wb-bar { padding: 0 8px; gap: 4px; }
 }
+
+/* What shows before the scripts have loaded: the frame of the page, so a click or reload is answered at once. */
+.boot { position: fixed; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); background: var(--ui-surface); }
+.boot-rail, .boot-side { display: none; background: var(--ui-surface-2); }
+.boot-rail { border-right: 1px solid var(--ui-line); }
+.boot-side { border-left: 1px solid var(--ui-line); }
+.boot-center { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
+.boot-bar { height: 52px; border-bottom: 1px solid var(--ui-line); }
+.boot-composer { align-self: center; width: min(760px, calc(100% - 32px)); height: 96px; margin-bottom: 24px; border: 1px solid var(--ui-line); border-radius: 16px; background: var(--ui-surface-2); }
+@media (min-width: 761px) {
+  html[data-layout="workbench"] .boot { grid-template-columns: 264px minmax(0, 1fr); }
+  html[data-layout="workbench"] .boot-rail { display: block; }
+}
+@media (min-width: 1181px) {
+  html[data-layout="workbench"] .boot { grid-template-columns: 264px minmax(0, 1fr) 300px; }
+  html[data-layout="workbench"] .boot-side { display: block; }
+}

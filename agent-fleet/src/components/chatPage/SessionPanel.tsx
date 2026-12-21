@@ -12,7 +12,7 @@ import { cx } from "../ui/cx";
  */
 export function SessionsList({ className, onNavigate }: { className?: string; onNavigate?: () => void }) {
   const [search, setSearch] = useState("");
-  const { sessions, activeSessionId, livePlans, openSession, deleteSession } = useSessions();
+  const { sessions, activeSessionId, openingId, livePlans, openSession, deleteSession } = useSessions();
   const filtered = filterSessions(sessions, search);
 
   return (
@@ -36,7 +36,8 @@ export function SessionsList({ className, onNavigate }: { className?: string; on
               <SessionRow
                 key={session.id}
                 session={session}
-                active={session.id === activeSessionId}
+                active={session.id === (openingId ?? activeSessionId)}
+                opening={session.id === openingId}
                 livePlan={livePlans[session.id]}
                 onOpen={() => {
                   openSession(session.id);

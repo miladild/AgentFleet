@@ -1,9 +1,10 @@
-import { memo, useMemo } from "react";
+import { memo, useMemo, useRef } from "react";
 import type { PlanStep } from "@/wire/plan";
 import { waitingOn } from "@/components/plan/planModel";
 import { NO_SIBLINGS } from "./liveHelpers";
 import { type Edge, type Stage, drawnDependencies, layout } from "./pipelineLayout";
 import { PipelinePacket } from "./PipelinePacket";
+import { useDashMarch } from "./useDashMarch";
 import { PipelineStepNode } from "./PipelineStepNode";
 import { edgeKind, parallelSiblings } from "./pipelineStepModel";
 import type { StepActivity } from "./useLiveFeed";
@@ -13,9 +14,11 @@ import type { Why } from "./why";
 
 function PipelineEdges({ edges, width, height, reducedMotion }: { edges: Edge[]; width: number; height: number; reducedMotion: boolean }) {
   const hotEdges = edges.filter((edge) => edgeKind(edge) === "hot");
+  const svg = useRef<SVGSVGElement>(null);
+  useDashMarch(svg, ".live-edge.hot", !reducedMotion && hotEdges.length > 0);
   return (
     <>
-      <svg width={width} height={height} aria-hidden="true">
+      <svg ref={svg} width={width} height={height} aria-hidden="true">
         {edges.map((edge, index) => {
           const kind = edgeKind(edge);
           return (
