@@ -165,6 +165,12 @@ internal sealed partial class FleetPlanStore : IDisposable, IWorkerRunStore, IFr
         {
             string path = PathFor(id);
 
+            // The copy this store saved or listed last is used while the file still has the time and size it had then.
+            if (TryReadCached(path) is { } cached)
+            {
+                return PlanGraph.Normalize(cached);
+            }
+
             // A plan saved before steps could depend on each other has none written down: it reads as the chain it was.
             return File.Exists(path)
                 ? JsonSerializer.Deserialize<PlanRecord>(File.ReadAllText(path), SerializerOptions) is { } stored ? PlanGraph.Normalize(stored) : null

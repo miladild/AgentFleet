@@ -47,6 +47,16 @@ internal sealed partial class FleetPlanStore
         }
     }
 
+    // The plan last read or saved for this path, when the file still has the write time and size it had then; otherwise null.
+    private PlanRecord? TryReadCached(string path)
+    {
+        var info = new FileInfo(path);
+        return info.Exists && _readCache.TryGetValue(path, out var cached) &&
+            cached.WrittenUtc == info.LastWriteTimeUtc && cached.Length == info.Length
+            ? cached.Plan
+            : null;
+    }
+
     private void Save(PlanRecord plan)
     {
         string path = PathFor(plan.Id);
@@ -55,6 +65,20 @@ internal sealed partial class FleetPlanStore
         // The plan file is what a restart resumes from, so it must never be half written. It is flushed to the disk before the swap,
         // and a virus scanner holding the file for a moment is waited out rather than stopping a plan in the night.
         AtomicFile.WriteAllBytes(path, json, new AtomicWrite(Flush: true, Retries: 4));
+
+        // The next change to this plan starts from what was just written, so it need not read and parse the file again.
+        lock (_lock)
+        {
+            var written = new FileInfo(path);
+            if (written.Exists && written.Length == json.Length)
+            {
+                _readCache[path] = (written.LastWriteTimeUtc, written.Length, plan);
+            }
+            else
+            {
+                _readCache.Remove(path);
+            }
+        }
 
         WriteReadableCopies(plan);
     }
