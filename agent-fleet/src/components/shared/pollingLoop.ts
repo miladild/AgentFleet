@@ -101,7 +101,8 @@ export function startChainedPolling(
   const doc = opts.pauseWhenHidden ? (opts.doc ?? document) : undefined;
   const guardInFlight = opts.guardInFlight ?? true;
   let stopped = false;
-  // Set once a tick has returned nothing: the loop is over, and neither showing the tab nor a wake event starts it again.
+  // Set once a tick has returned nothing: the loop is over, and showing the tab does not start it again. A wake event
+  // does, since it says something was done that can change what the loop reads (a finished plan run again).
   let ended = false;
   let inFlight = false;
   let timer: ChainTimer | undefined;
@@ -134,7 +135,10 @@ export function startChainedPolling(
     if (isHidden()) timers.clearTimeout(timer);
     else void run();
   };
-  const onWake = () => void run();
+  const onWake = () => {
+    ended = false;
+    void run();
+  };
   doc?.addEventListener("visibilitychange", onVisibility);
   opts.wakeOn?.target.addEventListener(opts.wakeOn.type, onWake);
   void run();

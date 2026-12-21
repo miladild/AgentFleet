@@ -143,22 +143,27 @@ test("a tick that returns nothing stops the chain", async () => {
   assert.equal(runs, 1);
 });
 
-test("a chain that has ended is not started again by showing the tab or by a wake event", async () => {
+test("a chain that has ended is not started again by showing the tab, but a wake event starts it again", async () => {
   const doc = fakeDocument();
   const clock = fakeTimeouts();
   const wake = new EventTarget();
   let runs = 0;
   startChainedPolling(async () => {
     runs++;
+    return runs === 2 ? 1000 : undefined;
   }, { pauseWhenHidden: true, doc, timers: clock, wakeOn: { target: wake, type: "acted" } });
   await flush();
   assert.equal(runs, 1);
   doc.setHidden(true);
   doc.setHidden(false);
-  wake.dispatchEvent(new Event("acted"));
   await flush();
   assert.equal(runs, 1);
   assert.equal(clock.timers.size, 0);
+  // Something was done that can change what the loop reads (a finished plan run again): it reads, and keeps going.
+  wake.dispatchEvent(new Event("acted"));
+  await flush();
+  assert.equal(runs, 2);
+  assert.equal(clock.timers.size, 1);
 });
 
 test("the in-flight guard skips a visibility-triggered run while an earlier tick is still waiting", async () => {
