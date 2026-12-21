@@ -2,6 +2,7 @@ import { demoPayload } from "./demo";
 import type { RecordEvent } from "@/wire/context";
 import { backend, nodesOf } from "../liveRecord";
 import { toLive } from "../liveEventText";
+import { canAnswerUnchanged, markOf } from "../liveMark";
 import type { LiveEvent } from "@/wire/live";
 import type { Plan } from "@/wire/plan";
 import { backendRequest } from "../../backend";
@@ -64,18 +65,23 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         const detail = event.detail ?? "";
         return { ...event, detail: detail.length > 1500 ? `${detail.slice(0, 1499)}…` : detail };
       });
-  return Response.json(
-    {
-      plan: { ...plan, events: runEvents },
-      runLog,
-      runLogUnchanged,
-      events,
-      nodes,
-      nextAfter,
-      // A full page of the record means more is waiting: the page reads the next one at once.
-      more: contextEvents.length >= RECORD_PAGE,
-      serverTime: new Date().toISOString(),
-    },
-    { headers: { "cache-control": "no-store" } },
-  );
+  // The answer without its server time, so the same state always gives the same mark.
+  const answer = {
+    plan: { ...plan, events: runEvents },
+    runLog,
+    runLogUnchanged,
+    events,
+    nodes,
+    nextAfter,
+    // A full page of the record means more is waiting: the page reads the next one at once.
+    more: contextEvents.length >= RECORD_PAGE,
+  };
+  const mark = markOf(JSON.stringify(answer));
+  const serverTime = new Date().toISOString();
+  const headers = { "cache-control": "no-store" };
+  // The page holds this answer already: nothing new, so only the mark and the time are sent.
+  if (canAnswerUnchanged({ etag: search.get("etag") ?? "", mark, newEvents: events.length, more: answer.more })) {
+    return Response.json({ unchanged: true, mark, serverTime }, { headers });
+  }
+  return Response.json({ ...answer, mark, serverTime }, { headers });
 }

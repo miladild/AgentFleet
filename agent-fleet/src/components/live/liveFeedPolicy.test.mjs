@@ -8,6 +8,8 @@ import {
   SLOW_MS,
   WAITING_MS,
   followNext,
+  isUnchangedAnswer,
+  markFrom,
   planPollDelay,
   planningCursor,
   readFailure,
@@ -138,4 +140,17 @@ test("an answer without a readable server time keeps the held offset", () => {
   assert.equal(serverOffset(undefined, 0, 1234), 1234);
   assert.equal(serverOffset("not a time", 0, -50), -50);
   assert.equal(serverOffset(12345, 0, 7), 7);
+});
+test("the mark of a full answer is held; an answer without one holds nothing", () => {
+  assert.equal(markFrom({ mark: "abc" }), "abc");
+  assert.equal(markFrom({ plan: {} }), "");
+  assert.equal(markFrom(null), "");
+});
+
+test("only the mark-only answer to the mark that was sent keeps the state held", () => {
+  assert.equal(isUnchangedAnswer({ unchanged: true, mark: "abc", serverTime: "t" }, "abc"), true);
+  assert.equal(isUnchangedAnswer({ unchanged: true, mark: "abc" }, ""), false);
+  assert.equal(isUnchangedAnswer({ unchanged: true, mark: "other" }, "abc"), false);
+  assert.equal(isUnchangedAnswer({ plan: {}, mark: "abc" }, "abc"), false);
+  assert.equal(isUnchangedAnswer(null, "abc"), false);
 });

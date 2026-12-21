@@ -123,3 +123,22 @@ export function planningCursor(
   }
   return { after: advance(state.after), turnStart: state.turnStart, reset: false, reread: false, keep: fresh };
 }
+
+/**
+ * The mark a full answer carries, to send back as `etag` on the next read. An answer without one (the demo's) gives
+ * "", so nothing is sent and every read of it is a full one.
+ */
+export function markFrom(data: unknown): string {
+  const mark = typeof data === "object" && data !== null ? (data as { mark?: unknown }).mark : undefined;
+  return typeof mark === "string" ? mark : "";
+}
+
+/**
+ * True when an answer is the mark-only answer to the mark that was sent: the page keeps the state it holds. Nothing is
+ * taken as unchanged without a sent mark, so a page that dropped its state (or never had one) always gets a full answer.
+ */
+export function isUnchangedAnswer(data: unknown, sentMark: string): boolean {
+  if (typeof data !== "object" || data === null) return false;
+  const body = data as { unchanged?: unknown; mark?: unknown };
+  return sentMark !== "" && body.unchanged === true && body.mark === sentMark;
+}

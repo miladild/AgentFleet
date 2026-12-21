@@ -99,3 +99,43 @@ test("the sessions route asks the backend once when the plan list names each pla
   assert.deepEqual(asked, ["/api/plans?limit=25"]);
   assert.deepEqual(await res.json(), [{ contextId: CONTEXT, planId: "a", title: "A", status: "done", stepsDone: 1, stepsTotal: 2 }]);
 });
+
+test("the live route sends a mark with each full answer and only the mark when the page holds that answer", async () => {
+  const live = await import("./[id]/route.ts");
+  const id = "0123456789abcdef0123456789abcdef";
+  let plan = { id, title: "t", status: "running", contextId: null, workingDirectory: null, events: [] };
+  let nodes = [{ name: "m1", up: true }];
+  backendAnswers([
+    [new RegExp(`^/api/plans/${id}`), () => Response.json(plan)],
+    [/^\/api\/fleet-status/, () => Response.json({ nodes })],
+  ]);
+  const read = (etag) => live.GET(new Request(`http://web/api/live/${id}?after=0${etag ? `&etag=${etag}` : ""}`), { params: Promise.resolve({ id }) });
+
+  const first = await (await read("")).json();
+  assert.match(first.mark, /^[0-9a-f]{16}$/);
+  assert.equal(first.plan.id, id);
+  assert.ok(first.serverTime);
+
+  const same = await (await read(first.mark)).json();
+  assert.deepEqual(Object.keys(same).sort(), ["mark", "serverTime", "unchanged"]);
+  assert.equal(same.unchanged, true);
+  assert.equal(same.mark, first.mark);
+
+  const stale = await (await read("0000000000000000")).json();
+  assert.equal(stale.unchanged, undefined);
+  assert.equal(stale.mark, first.mark);
+
+  nodes = [{ name: "m1", up: false }];
+  const changed = await (await read(first.mark)).json();
+  assert.equal(changed.unchanged, undefined);
+  assert.notEqual(changed.mark, first.mark);
+  assert.deepEqual(changed.nodes, nodes);
+});
+
+test("the demo answer carries no mark, so the page never sends one back for it", async () => {
+  const live = await import("./[id]/route.ts");
+  const res = await live.GET(new Request("http://web/api/live/demo?after=0&etag=abc"), { params: Promise.resolve({ id: "demo" }) });
+  const body = await res.json();
+  assert.equal(body.mark, undefined);
+  assert.equal(body.unchanged, undefined);
+});
