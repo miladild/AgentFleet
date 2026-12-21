@@ -3,7 +3,17 @@
 import { useEffect, useMemo, useState } from "react";
 import type { LiveEvent, LiveNode } from "@/wire/live";
 import { MAX_EVENTS, buildLog, buildStepActivity, mergeEvents, nextAfter, type LivePlan } from "./liveFeedModel";
-import { PLAN_ACTED_EVENT, PLAN_GONE, planPollDelay, readFailure, retryDelay, serverOffset, withHeldRunLog } from "./liveFeedPolicy";
+import {
+  PLAN_ACTED_EVENT,
+  PLAN_GONE,
+  isUnchangedAnswer,
+  markFrom,
+  planPollDelay,
+  readFailure,
+  retryDelay,
+  serverOffset,
+  withHeldRunLog,
+} from "./liveFeedPolicy";
 import { getResponse } from "../shared/apiClient";
 import { startChainedPolling } from "../shared/pollingLoop";
 import { shareEqual } from "../shared/shareEqual";
@@ -31,6 +41,10 @@ export function useLiveFeed(planId: string) {
     let quiet = 0;
     // The mark of the run log held, sent so the server can leave it out while it has not changed.
     let seen = "";
+    // The mark of the answer held, and the plan status it carried: sent back so an unchanged answer is only a mark.
+    // Both are dropped with the state they describe (a plan that is gone), so nothing stale is ever matched.
+    let mark = "";
+    let status = "";
     setPlan(null);
     setEvents([]);
     setNodes([]);
@@ -42,7 +56,8 @@ export function useLiveFeed(planId: string) {
     // never again once the plan is gone.
     const poll = async (isCurrent: () => boolean): Promise<number | undefined> => {
       try {
-        const query = `after=${after}${seen ? `&seen=${encodeURIComponent(seen)}` : ""}`;
+        const sentMark = mark;
+        const query = `after=${after}${seen ? `&seen=${encodeURIComponent(seen)}` : ""}${sentMark ? `&etag=${encodeURIComponent(sentMark)}` : ""}`;
         const res = await getResponse(`/api/live/${planId}?${query}`, { cache: "no-store" });
         const data = await res.json().catch(() => null);
         if (!isCurrent()) return undefined;
@@ -53,6 +68,8 @@ export function useLiveFeed(planId: string) {
           if (failure.gone) {
             // The plan is gone (or the id was never one): drop what is drawn and stop asking.
             seen = "";
+            mark = "";
+            status = "";
             setPlan(null);
             setEvents([]);
             return undefined;
@@ -63,6 +80,13 @@ export function useLiveFeed(planId: string) {
         setServerOffsetMs((held) => serverOffset(data.serverTime, Date.now(), held));
         setError(null);
         setConnected(true);
+        if (isUnchangedAnswer(data, sentMark)) {
+          // Nothing changed since the held answer: it stays as it is, and the poll waits as it would for that plan.
+          quiet += 1;
+          return planPollDelay(status, false, quiet);
+        }
+        mark = markFrom(data);
+        status = typeof data.plan?.status === "string" ? data.plan.status : "";
         const unchanged = data.runLogUnchanged === true && seen !== "";
         seen = typeof data.runLog === "string" ? data.runLog : "";
         // Whatever did not change since the last answer keeps the value held, so a run that is waiting on a long model
