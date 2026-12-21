@@ -28,6 +28,16 @@ internal sealed class NodeRecovery
     /// <summary>How long a diagnosis is kept while the machine keeps failing the same way, before the cause is looked into again.</summary>
     internal TimeSpan RediagnoseAfter { get; set; } = TimeSpan.FromSeconds(45);
 
+    // When each machine's other addresses were last asked between two diagnoses.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTimeOffset> _askedOtherAddresses = new(StringComparer.Ordinal);
+
+    // The failures that another address of the machine can cure: no connection, or no answer in time, on the check or on a real
+    // request ("slow" and "request_failed" are the rests given after one). Any other failure came from a server that answered.
+    private static readonly string[] ConnectionFailures = ["unreachable", "timeout", "request_failed", "slow"];
+
+    /// <summary>The shortest time between two rounds of asking a machine's other addresses between two diagnoses.</summary>
+    internal TimeSpan AskOtherAddressesEvery { get; set; } = TimeSpan.FromSeconds(15);
+
     /// <summary>Creates the recovery step from the monitor it records into and the ways it has of looking at the network.</summary>
     public NodeRecovery(FleetHealthMonitor monitor, IHttpClientFactory clients, INetworkChecks network, MachineConnector connector,
         ILogger<NodeRecovery> logger, TimeProvider? time = null)
@@ -47,6 +57,7 @@ internal sealed class NodeRecovery
         {
             _monitor.ClearDiagnosis(node.Name);
             _diagnosedFailure.TryRemove(node.Name, out _);
+            _askedOtherAddresses.TryRemove(node.Name, out _);
             return;
         }
 
@@ -83,16 +94,19 @@ internal sealed class NodeRecovery
     {
         _monitor.ClearDiagnosis(node.Name);
         _diagnosedFailure.TryRemove(node.Name, out _);
+        _askedOtherAddresses.TryRemove(node.Name, out _);
         _logger.LogInformation("Fleet node {NodeName} was reached again over another of its addresses.", node.Name);
     }
 
     private async Task<bool> ReachOverAnyOtherAddressAsync(FleetNodeDefinition node, NodeHealthSnapshot snapshot, CancellationToken cancellationToken)
     {
-        if (snapshot.Failure is "model_missing" or "unauthorized" || !_severalAddresses.ContainsKey(node.Name))
+        if (!ConnectionFailures.Contains(snapshot.Failure) || !_severalAddresses.ContainsKey(node.Name) ||
+            (_askedOtherAddresses.TryGetValue(node.Name, out DateTimeOffset asked) && _time.GetUtcNow() - asked < AskOtherAddressesEvery))
         {
             return false;
         }
 
+        _askedOtherAddresses[node.Name] = _time.GetUtcNow();
         string host = node.OllamaRoot.DnsSafeHost;
         IPAddress[] resolved = await _network.ResolveAsync(host, cancellationToken);
         if (resolved.Length < 2)
@@ -100,7 +114,10 @@ internal sealed class NodeRecovery
             return false;
         }
 
-        return await ReachOverAnotherAddressAsync(node, _connector.Order(host, node.OllamaRoot.Port, resolved), cancellationToken);
+        // The preferred address is the one the failed check went to.
+        IPAddress? preferred = _connector.Preferred(host, node.OllamaRoot.Port);
+        IPAddress[] others = [.. _connector.Order(host, node.OllamaRoot.Port, resolved).Where(address => !address.Equals(preferred))];
+        return await ReachOverAnotherAddressAsync(node, others, cancellationToken);
     }
 
     private sealed record Finding(string Cause, string Detail, string Attempt);

@@ -160,18 +160,8 @@ internal sealed partial class FleetPlanStore : IDisposable, IWorkerRunStore, IFr
 
         lock (_lock)
         {
-            string path = PathFor(id);
-
-            // The copy this store saved or listed last is used while the file still has the time and size it had then.
-            if (TryReadCached(path) is { } cached)
-            {
-                return PlanGraph.Normalize(cached);
-            }
-
             // A plan saved before steps could depend on each other has none written down: it reads as the chain it was.
-            return File.Exists(path)
-                ? JsonSerializer.Deserialize<PlanRecord>(File.ReadAllText(path), SerializerOptions) is { } stored ? PlanGraph.Normalize(stored) : null
-                : null;
+            return Read(PathFor(id)) is { } stored ? PlanGraph.Normalize(stored) : null;
         }
     }
 
@@ -182,14 +172,16 @@ internal sealed partial class FleetPlanStore : IDisposable, IWorkerRunStore, IFr
     /// </summary>
     public IReadOnlyList<PlanRecord> ListRecords(DateTimeOffset? changedSinceUtc = null)
     {
+        (string Path, CachedPlan Plan)[] listed;
         lock (_lock)
         {
-            return [.. StoredPlans()
+            listed = [.. StoredPlans()
                 .Where(stored => changedSinceUtc is null || stored.Plan.Summary.UpdatedUtc >= changedSinceUtc)
-                .OrderByDescending(stored => stored.Plan.Summary.UpdatedUtc)
-                .Select(stored => RecordOf(stored.Path, stored.Plan))
-                .OfType<PlanRecord>()];
+                .OrderByDescending(stored => stored.Plan.Summary.UpdatedUtc)];
         }
+
+        // The records no longer in memory are read after the lock is let go, so a long history does not hold up a running plan.
+        return [.. listed.Select(stored => RecordOf(stored.Path, stored.Plan)).OfType<PlanRecord>()];
     }
 
     /// <summary>

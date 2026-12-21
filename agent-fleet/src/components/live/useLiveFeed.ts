@@ -27,6 +27,8 @@ export function useLiveFeed(planId: string) {
   useEffect(() => {
     let after = 0;
     let failures = 0;
+    // Answers in a row that brought nothing new.
+    let quiet = 0;
     // The mark of the run log held, sent so the server can leave it out while it has not changed.
     let seen = "";
     setPlan(null);
@@ -70,7 +72,8 @@ export function useLiveFeed(planId: string) {
         const fresh: LiveEvent[] = data.events ?? [];
         after = nextAfter(Math.max(after, Number(data.nextAfter) || 0), fresh);
         if (fresh.length > 0) setEvents((current) => mergeEvents(current, fresh, MAX_EVENTS));
-        return planPollDelay(data.plan.status, data.more === true);
+        quiet = unchanged && fresh.length === 0 ? quiet + 1 : 0;
+        return planPollDelay(data.plan.status, data.more === true, quiet);
       } catch {
         if (!isCurrent()) return undefined;
         setConnected(false);

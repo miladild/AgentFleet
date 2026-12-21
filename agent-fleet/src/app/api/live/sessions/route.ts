@@ -9,7 +9,7 @@ type Summary = { id: string; title: string; status: string; stepsDone: number; s
  */
 export async function GET() {
   try {
-    const res = await backendRequest("/api/plans", { cache: "no-store" });
+    const res = await backendRequest("/api/plans?limit=25", { cache: "no-store" });
     if (!res.ok) return Response.json([], { status: 200 });
     const plans = ((await res.json()) as Summary[]).slice(0, 25);
     const withContext = await Promise.all(

@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   CATCH_UP_MS,
   FAST_MS,
+  FINAL_MAX_MS,
   MAX_RETRY_MS,
   SLOW_MS,
   WAITING_MS,
@@ -27,6 +28,22 @@ test("a running plan is read every two seconds, one waiting for a person less of
   assert.equal(planPollDelay("awaiting-approval", false), WAITING_MS);
   assert.equal(planPollDelay("done", false), SLOW_MS);
   assert.equal(planPollDelay("rejected", false), SLOW_MS);
+});
+
+test("a finished plan with nothing new is read less and less often, up to a minute", () => {
+  assert.equal(planPollDelay("done", false, 1), SLOW_MS);
+  assert.equal(planPollDelay("done", false, 2), SLOW_MS * 2);
+  assert.equal(planPollDelay("rejected", false, 20), FINAL_MAX_MS);
+  assert.equal(planPollDelay("running", false, 20), FAST_MS);
+  assert.equal(planPollDelay("blocked", false, 20), WAITING_MS);
+});
+
+test("the run log mark reads the times as the backend writes them", () => {
+  const events = [
+    { atUtc: "2026-01-02T03:04:05+00:00", kind: "a" },
+    { atUtc: "2026-01-02T03:04:06.1234567+00:00", kind: "b" },
+  ];
+  assert.equal(runLogMark(events), "2|2026-01-02T03:04:05+00:00|2026-01-02T03:04:06.1234567+00:00|b");
 });
 
 test("a full page of the record is followed by the next one at once, whatever the plan's status", () => {

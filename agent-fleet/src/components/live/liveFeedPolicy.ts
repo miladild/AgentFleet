@@ -11,6 +11,8 @@ export const FAST_MS = 2000;
 export const WAITING_MS = 8000;
 /** Once a plan cannot change any more. */
 export const SLOW_MS = 15000;
+/** The longest wait while a finished plan keeps answering with nothing new. */
+export const FINAL_MAX_MS = 60000;
 /** A short pause between pages while a long record is caught up. */
 export const CATCH_UP_MS = 200;
 /** The longest wait between retries while the server does not answer. */
@@ -22,12 +24,17 @@ export const PLAN_ACTED_EVENT = "live-plan-acted";
 /** The text shown when the plan the page follows is gone. */
 export const PLAN_GONE = "This plan no longer exists.";
 
-/** How long to wait before reading a plan again, by its status; at once (nearly) while the record has more pages. */
-export function planPollDelay(status: string, more: boolean): number {
+/**
+ * How long to wait before reading a plan again, by its status; at once (nearly) while the record has more pages. A done
+ * or rejected plan keeps its status, so after `quietReads` answers in a row with nothing new the wait grows, up to a
+ * minute. It does not stop: late entries and the machines' state still arrive.
+ */
+export function planPollDelay(status: string, more: boolean, quietReads = 0): number {
   if (more) return CATCH_UP_MS;
   if (status === "running" || status === "approved") return FAST_MS;
   if (status === "awaiting-approval" || status === "blocked") return WAITING_MS;
-  return SLOW_MS;
+  if (status !== "done" && status !== "rejected") return SLOW_MS;
+  return Math.min(FINAL_MAX_MS, SLOW_MS * 2 ** Math.max(0, quietReads - 1));
 }
 
 /** The wait before the next try after `failures` failed reads in a row: two seconds, doubling, at most thirty. */

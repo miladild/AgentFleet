@@ -22,6 +22,14 @@ internal sealed partial class FleetPlanStore
     // outside the app) is read again. Guarded by the store's lock, like every caller of TryRead.
     private readonly Dictionary<string, CachedPlan> _readCache = new(PathComparison.Comparer);
 
+    // The old finished plans last read one at a time, the newest last. The pages showing such a plan ask for it every few
+    // seconds, and parsing its file each time would be done under the lock. Guarded by the store's lock.
+    private readonly List<(string Path, DateTime WrittenUtc, long Length, PlanRecord Record)> _recentOld = [];
+    private const int RecentOldPlans = 2;
+
+    /// <summary>Called with the path when a list of records is about to read an old plan from its file, so a test can look on.</summary>
+    internal Action<string>? ReadingOldPlan { get; set; }
+
     // An unfinished plan is read by the runner and the approval screens; a recently finished one by the model checks.
     private static bool KeepsRecord(PlanRecord plan) =>
         !PlanStatus.IsFinal(plan.Status) || plan.UpdatedUtc >= DateTimeOffset.UtcNow - FinishedPlanMemory;
@@ -79,17 +87,66 @@ internal sealed partial class FleetPlanStore
     private CachedPlan Remember(string path, DateTime written, long length, PlanRecord plan) =>
         _readCache[path] = new CachedPlan(written, length, Summarize(plan), KeepsRecord(plan) ? plan : null);
 
-    // The record of a listed plan: the one in memory, or read from its file again for this call without being kept.
+    // The record of a listed plan: the one in memory, or read from its file again for this call without being kept. Called
+    // without the store's lock, so the file is opened in a way that leaves a save free to replace it.
     private PlanRecord? RecordOf(string path, CachedPlan plan)
     {
+        if (plan.Record is not null)
+        {
+            return plan.Record;
+        }
+
+        ReadingOldPlan?.Invoke(path);
         try
         {
-            return plan.Record ?? Parse(path);
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            return JsonSerializer.Deserialize<PlanRecord>(file, SerializerOptions);
         }
-        catch (Exception exception) when (exception is JsonException or IOException)
+        catch (Exception exception) when (exception is JsonException or IOException or UnauthorizedAccessException)
         {
             return null;
         }
+    }
+
+    // One plan by its file: from memory while the file has the write time and size it had then, otherwise parsed.
+    private PlanRecord? Read(string path)
+    {
+        if (TryReadCached(path) is { } cached)
+        {
+            return cached;
+        }
+
+        var info = new FileInfo(path);
+        if (!info.Exists)
+        {
+            return null;
+        }
+
+        (DateTime written, long length) = (info.LastWriteTimeUtc, info.Length);
+        int held = _recentOld.FindIndex(entry => entry.Path == path);
+        if (held >= 0)
+        {
+            var entry = _recentOld[held];
+            _recentOld.RemoveAt(held);
+            if (entry.WrittenUtc == written && entry.Length == length)
+            {
+                _recentOld.Add(entry);
+                return entry.Record;
+            }
+        }
+
+        PlanRecord? plan = Parse(path);
+        if (plan is not null && !KeepsRecord(plan))
+        {
+            if (_recentOld.Count == RecentOldPlans)
+            {
+                _recentOld.RemoveAt(0);
+            }
+
+            _recentOld.Add((path, written, length, plan));
+        }
+
+        return plan;
     }
 
     // The plan last read or saved for this path, when it is still in memory and the file has the write time and size it had

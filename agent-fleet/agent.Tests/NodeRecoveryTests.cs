@@ -221,6 +221,75 @@ public sealed class NodeRecoveryTests : IDisposable
         Assert.True(third.LastAttemptUtc > first.LastAttemptUtc);
     }
 
+    private static readonly IPAddress Third = IPAddress.Parse("192.0.2.12");
+
+    // The addresses asked for themselves, which is what the look over the other addresses does.
+    private static Func<HttpRequestMessage, HttpResponseMessage> Recording(List<string> asked, Func<HttpRequestMessage, HttpResponseMessage> reply) =>
+        request =>
+        {
+            if (IPAddress.TryParse(request.RequestUri!.Host, out _)) asked.Add(request.RequestUri.Host);
+            return reply(request);
+        };
+
+    [Fact]
+    public async Task Other_addresses_are_asked_between_diagnoses_at_most_every_fifteen_seconds_and_not_the_preferred_one()
+    {
+        var asked = new List<string>();
+        var connector = new MachineConnector();
+        connector.Prefer("worker.example.test", 11434, Second);
+        Rig rig = NewRig(new FakeNetwork { Addresses = [First, Second, Third] }, Recording(asked, NoConnection), connector);
+        await rig.CheckAsync();
+        asked.Clear();
+
+        _clock.Advance(TimeSpan.FromSeconds(10));
+        await rig.CheckAsync();
+        Assert.Equal([First.ToString(), Third.ToString()], asked);
+
+        _clock.Advance(TimeSpan.FromSeconds(10));
+        await rig.CheckAsync();
+        Assert.Equal(2, asked.Count);
+
+        _clock.Advance(TimeSpan.FromSeconds(10));
+        await rig.CheckAsync();
+        Assert.Equal(4, asked.Count);
+    }
+
+    [Fact]
+    public async Task Other_addresses_are_not_asked_when_the_server_answered_with_a_failure()
+    {
+        var asked = new List<string>();
+        Rig rig = NewRig(new FakeNetwork { Addresses = [First, Second] },
+            Recording(asked, request => request.RequestUri!.Host == "worker.example.test"
+                ? new HttpResponseMessage(HttpStatusCode.InternalServerError)
+                : NoConnection(request)));
+        await rig.CheckAsync();
+        asked.Clear();
+
+        _clock.Advance(TimeSpan.FromSeconds(10));
+        await rig.CheckAsync();
+
+        Assert.Empty(asked);
+    }
+
+    [Fact]
+    public async Task An_address_that_starts_working_between_diagnoses_is_used_at_the_next_check()
+    {
+        var connector = new MachineConnector();
+        bool secondWorks = false;
+        HttpResponseMessage Reply(HttpRequestMessage request) =>
+            secondWorks && (request.RequestUri!.Host == Second.ToString() ||
+                Second.Equals(connector.Preferred("worker.example.test", 11434)))
+                ? HealthyNodeHandler.Reply(request)
+                : NoConnection(request);
+        Rig rig = NewRig(new FakeNetwork { Addresses = [First, Second] }, Reply, connector);
+        Assert.NotNull(await rig.CheckAsync());
+
+        secondWorks = true;
+        _clock.Advance(TimeSpan.FromSeconds(10));
+
+        Assert.Null(await rig.CheckAsync());
+    }
+
     [Fact]
     public async Task A_machine_that_comes_back_and_fails_again_is_diagnosed_afresh()
     {

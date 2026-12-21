@@ -34,6 +34,9 @@ internal sealed class MachineConnector
         return [.. resolved.OrderBy(address => address.Equals(preferred) ? 0 : Rank(address))];
     }
 
+    /// <summary>The address set to be tried first for the machine's host and port, or null when none was.</summary>
+    public IPAddress? Preferred(string host, int port) => _preferred.GetValueOrDefault((host, port));
+
     /// <summary>Tries this address first from now on for the machine's host and port.</summary>
     public void Prefer(string host, int port, IPAddress address) => _preferred[(host, port)] = address;
 
