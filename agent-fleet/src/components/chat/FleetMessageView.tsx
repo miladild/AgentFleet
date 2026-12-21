@@ -1,11 +1,10 @@
 "use client";
 
-import type { ComponentProps } from "react";
+import { useMemo, type ComponentProps } from "react";
 import { CopilotChatMessageView, useAgent } from "@copilotkit/react-core/v2";
 import { sendJson } from "../shared/apiClient";
+import { createFeedbackSlot } from "./feedbackSlot";
 import { ChatOutlet } from "./outlets";
-
-type ChatMessageLike = { id: string; content?: unknown };
 
 /**
  * The conversation, with thumbs up and down wired to the fleet: each is kept in the conversation's durable record
@@ -13,23 +12,19 @@ type ChatMessageLike = { id: string; content?: unknown };
  */
 export function FleetMessageView(props: ComponentProps<typeof CopilotChatMessageView>) {
   const { agent } = useAgent({ updates: [] });
-
-  function feedback(rating: "up" | "down", message: ChatMessageLike) {
-    const threadId = agent?.threadId;
-    if (!threadId) return;
-    const excerpt = typeof message.content === "string" ? message.content.slice(0, 300) : "";
-    void sendJson(`/api/contexts/${threadId}/feedback`, "POST", { rating, messageId: message.id, excerpt }).catch(() => {});
-  }
+  // One object for the life of the chat: a new one on each streamed token would redraw every earlier reply.
+  const assistantMessage = useMemo(
+    () =>
+      createFeedbackSlot(
+        () => agent?.threadId,
+        (threadId, body) => void sendJson(`/api/contexts/${threadId}/feedback`, "POST", body).catch(() => {}),
+      ),
+    [agent],
+  );
 
   return (
     <>
-      <CopilotChatMessageView
-        {...props}
-        assistantMessage={{
-          onThumbsUp: (message) => feedback("up", message),
-          onThumbsDown: (message) => feedback("down", message),
-        }}
-      />
+      <CopilotChatMessageView {...props} assistantMessage={assistantMessage} />
       <ChatOutlet name="thread-tail" />
     </>
   );

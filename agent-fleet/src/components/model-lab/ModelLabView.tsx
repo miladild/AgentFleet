@@ -5,6 +5,7 @@ import type { ModelLabStatus } from "@/wire/modelLab";
 import { ButtonLink } from "../ui/Button";
 import { cx } from "../ui/cx";
 import { ThemeSwitch } from "../theme/ThemeSwitch";
+import { shareEqual } from "../shared/shareEqual";
 import { useChainedPolling } from "../shared/usePolling";
 import { ComparePanel } from "./ComparePanel";
 import type { ComparePreset } from "./compareModel";
@@ -40,7 +41,8 @@ export function ModelLabView() {
   useChainedPolling(
     async () => {
       const result = await readLabStatus();
-      setStatus(result.ok ? result.data : null);
+      // An answer equal to the one held keeps it, so the page and its four sections are not redrawn every five seconds.
+      setStatus((held) => shareEqual(held, result.ok ? result.data : null));
       return STATUS_POLL_MS;
     },
     [],
