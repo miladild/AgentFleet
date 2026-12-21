@@ -81,7 +81,7 @@ $exe = Join-Path $backendTarget 'AgentFleet.exe'
 $bind = if ($ListenOnLan) { '0.0.0.0' } else { 'localhost' }
 $urls = "http://${bind}:$BackendPort"
 # A release download (backend\ and web\server.js next to scripts\) is already built: it runs where it was
-# unpacked, and its web UI is Next.js's standalone server instead of `npm start` in a source checkout.
+# unpacked, and its web UI is Next.js's standalone server instead of `next start` in a source checkout.
 $bundle = Test-Path (Join-Path $script:RepoRoot 'web\server.js')
 if ($bundle) {
     $InstallRoot = $script:RepoRoot
@@ -232,8 +232,11 @@ if ($BackendPort -ne 8000 -and -not $SkipFrontend -and -not $bundle) {
 }
 
 # --- register -----------------------------------------------------------------------------------
-$npm = if (Test-Command npm.cmd) { (Get-Command npm.cmd).Source } else { 'npm' }
 $node = if (Test-Command node) { (Get-Command node).Source } else { 'node' }
+# A source checkout runs Next.js directly: `node <next bin> start -H <host> -p <port>`, which is what scripts\serve.mjs
+# starts underneath `npm start`. Going through npm and serve.mjs left two extra processes (about 120 MB). The full path
+# to Next's bin script keeps Stop-WebUiProcesses (web folder + `next start`) able to find the process.
+$nextBin = Join-Path $web 'node_modules\next\dist\bin\next'
 $serverJs = Join-Path $web 'server.js'
 $frontendLog = Join-Path $InstallRoot 'frontend.log'
 if (-not $DryRun -and -not (Test-Path $InstallRoot)) { $null = New-Item -ItemType Directory -Path $InstallRoot }
@@ -259,7 +262,7 @@ if ($Mode -eq 'Task') {
     $frontendCommand = if ($bundle) {
         "Set-Location -LiteralPath '$web'; `$env:PORT='$FrontendPort'; `$env:HOSTNAME='$webHost'; `$env:COPILOTKIT_TELEMETRY_DISABLED='true'; `$env:AGENT_URL='http://localhost:$BackendPort'; & '$node' '$serverJs' *> '$frontendLog'"
     } else {
-        "Set-Location -LiteralPath '$web'; `$env:PORT='$FrontendPort'; `$env:FLEET_WEB_HOST='$webHost'; `$env:COPILOTKIT_TELEMETRY_DISABLED='true'; & '$npm' start *> '$frontendLog'"
+        "Set-Location -LiteralPath '$web'; `$env:PORT='$FrontendPort'; `$env:FLEET_WEB_HOST='$webHost'; `$env:COPILOTKIT_TELEMETRY_DISABLED='true'; & '$node' '$nextBin' start -H $webHost -p $FrontendPort *> '$frontendLog'"
     }
     $jobs = @(, @($BackendName, $backendCommand))
     if (-not $SkipFrontend) { $jobs += , @($FrontendName, $frontendCommand) }
@@ -300,7 +303,8 @@ else {
                 & $nssm install $FrontendName $node $serverJs | Out-Null
                 & $nssm set $FrontendName AppEnvironmentExtra "PORT=$FrontendPort" "HOSTNAME=$listen" "COPILOTKIT_TELEMETRY_DISABLED=true" "AGENT_URL=http://localhost:$BackendPort" | Out-Null
             } else {
-                & $nssm install $FrontendName $npm start | Out-Null
+                # One argument string, the quoted path to Next's bin script first (nssm takes the parameters as one string).
+                & $nssm install $FrontendName $node ('"' + $nextBin + '" start -H ' + $listen + ' -p ' + $FrontendPort) | Out-Null
                 & $nssm set $FrontendName AppEnvironmentExtra "PORT=$FrontendPort" "FLEET_WEB_HOST=$listen" "COPILOTKIT_TELEMETRY_DISABLED=true" | Out-Null
             }
             & $nssm set $FrontendName AppDirectory $web | Out-Null

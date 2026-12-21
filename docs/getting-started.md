@@ -258,7 +258,7 @@ On Windows, run:
 .\scripts\Install-Autostart.ps1
 ```
 
-This builds the web UI and publishes the backend to the configured install root. Set `AGENT_FLEET_INSTALL_ROOT` or pass `-InstallRoot C:\fleet-test\install`. It registers two scheduled tasks. They start when you log in, start again every five minutes if they are not running, and run as you. It needs no administrator rights.
+This builds the web UI and publishes the backend to the configured install root. Set `AGENT_FLEET_INSTALL_ROOT` or pass `-InstallRoot C:\fleet-test\install`. The web UI starts Next.js directly (`next start` on `127.0.0.1`, or on all interfaces with `-WebOnLan`), not through `npm start`. It registers two scheduled tasks. They start when you log in, start again every five minutes if they are not running, and run as you. It needs no administrator rights.
 
 - `.\scripts\Deploy-Fleet.ps1` updates the running copy after you change the code.
 - `.\scripts\Install-Autostart.ps1 -Uninstall` removes it.
