@@ -37,6 +37,20 @@ internal static class OllamaNodeClient
     public static int ConfiguredDefault(string? environmentValue) =>
         int.TryParse(environmentValue, out int value) && value is >= 2048 and <= 1_048_576 ? value : DefaultContextLength;
 
+    // A Magnitude server's model list, read with the node's own connection settings and key, to find the id a request must name.
+    private static async Task<IReadOnlyList<MagnitudeModels.Entry>> ReadMagnitudeModelsAsync(OllamaNodeConnection connection, Uri endpoint,
+        CancellationToken cancellationToken)
+    {
+        using var http = new HttpClient(connection.Handler ?? MachineConnector.Shared.CreateHandler(), disposeHandler: connection.Handler is null)
+        {
+            Timeout = TimeSpan.FromSeconds(10),
+        };
+        using var request = NodeApi.WithMagnitudeKey(new HttpRequestMessage(HttpMethod.Get, new Uri(endpoint.AbsoluteUri.TrimEnd('/') + "/models")), connection.Api);
+        using HttpResponseMessage response = await http.SendAsync(request, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        return MagnitudeModels.Parse(await response.Content.ReadFromJsonAsync<MagnitudeModels.ModelsReply>(cancellationToken));
+    }
+
     // Servers that ignore the key still need one. A Magnitude server reached over the network asks for its own key (see NodeApi).
     private static string ApiKey(string? api) =>
         NodeApi.IsMagnitude(api) && NodeApi.MagnitudeKey() is { } key ? key : "ollama";
@@ -59,7 +73,10 @@ internal static class OllamaNodeClient
                     NetworkTimeout = connection.NetworkTimeout,
                     Transport = new HttpClientPipelineTransport(new HttpClient(connection.Handler ?? MachineConnector.Shared.CreateHandler()) { Timeout = Timeout.InfiniteTimeSpan })
                 });
-            raw = client.GetChatClient(connection.Model).AsIChatClient();
+            raw = NodeApi.IsMagnitude(connection.Api)
+                ? new MagnitudeModelClient(connection.Model, model => client.GetChatClient(model).AsIChatClient(),
+                    token => ReadMagnitudeModelsAsync(connection, endpoint, token))
+                : client.GetChatClient(connection.Model).AsIChatClient();
             if (NodeApi.IsMagnitude(connection.Api) && NodeThinking.Normalize(connection.Thinking) == NodeThinking.Off)
             {
                 raw = new MagnitudeReasoning(raw);
