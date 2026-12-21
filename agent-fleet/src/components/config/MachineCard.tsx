@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { FitProbe } from "../models/FitProbe";
+import { EngineField } from "./EngineField";
 import type { FeedbackCount, FleetConfigNode } from "@/wire/config";
 import type { NodeStatus } from "@/wire/live";
 import { EditToggle, FallbackToggle, FeedbackBadge, MachineNameFields, MachineStatusDot, RemoveMachineButton } from "./MachineCardControls";
@@ -54,6 +55,7 @@ export function MachineCard({
         <EditToggle open={open} onToggle={() => setOpen((v) => !v)} />
         <RemoveMachineButton node={node} canRemove={canRemove} onRemove={onRemove} />
       </div>
+      <EngineField node={node} onChange={onChange} />
       <MachineStatusNote status={status} model={node.model} url={node.url} api={node.api} />
       <FitProbe
         node={node}
