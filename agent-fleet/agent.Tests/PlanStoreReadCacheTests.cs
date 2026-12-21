@@ -106,4 +106,55 @@ public sealed class PlanStoreReadCacheTests : IDisposable
 
         Assert.Equal("edited by hand!", _store.Get(plan.Id)!.Title);
     }
+
+    // Rewrites a saved plan's file as one that is finished and was last changed this many days ago.
+    private void Finish(PlanRecord plan, int daysAgo)
+    {
+        var options = new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase };
+        PlanRecord finished = plan with { Status = PlanStatus.Done, UpdatedUtc = DateTimeOffset.UtcNow.AddDays(-daysAgo), ContextId = "c-" + plan.Title };
+        string path = Path.Combine(_directory, plan.Id + ".json");
+        File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(finished, options));
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(1));
+    }
+
+    [Fact]
+    public void An_old_finished_plan_is_listed_but_its_record_is_not_kept()
+    {
+        Finish(NewPlan("old"), daysAgo: 40);
+
+        PlanSummary summary = Assert.Single(_store.List());
+        PlanRecord once = Assert.Single(_store.ListRecords());
+        PlanRecord twice = Assert.Single(_store.ListRecords());
+
+        Assert.Equal(("old", PlanStatus.Done, 1), (summary.Title, summary.Status, summary.StepsTotal));
+        Assert.Equal("old", once.Title);
+        Assert.NotSame(once, twice);
+        Assert.Equal("old", _store.Get(once.Id)!.Title);
+        Assert.True(_store.UsesContext("c-old"));
+        Assert.Null(_store.FindActive());
+    }
+
+    [Fact]
+    public void A_recently_finished_plan_and_an_old_unfinished_one_stay_in_memory()
+    {
+        Finish(NewPlan("recent"), daysAgo: 1);
+        PlanRecord waiting = NewPlan("waiting");
+
+        var first = _store.ListRecords().ToDictionary(plan => plan.Title);
+        var second = _store.ListRecords().ToDictionary(plan => plan.Title);
+
+        Assert.Same(first["recent"], second["recent"]);
+        Assert.Same(first["waiting"], second["waiting"]);
+        Assert.Equal(waiting.Id, _store.FindActive()!.Id);
+    }
+
+    [Fact]
+    public void A_list_of_records_for_a_window_leaves_out_plans_not_changed_in_it()
+    {
+        Finish(NewPlan("old"), daysAgo: 40);
+        Finish(NewPlan("recent"), daysAgo: 1);
+
+        Assert.Equal("recent", Assert.Single(_store.ListRecords(DateTimeOffset.UtcNow.AddDays(-14))).Title);
+        Assert.Equal(2, _store.ListRecords().Count);
+    }
 }

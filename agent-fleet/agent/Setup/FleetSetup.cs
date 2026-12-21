@@ -80,7 +80,7 @@ internal sealed partial class FleetSetupService(
     /// <summary>The checks about model quality: this week against last week, stale measurements, and the weekly fit probe.</summary>
     private async Task<List<SetupCheck>> ModelChecksAsync(DateTimeOffset nowUtc, CancellationToken cancellationToken)
     {
-        IReadOnlyList<PlanRecord> plans = modelSources.PlanStore?.ListRecords() ?? [];
+        IReadOnlyList<PlanRecord> plans = modelSources.PlanStore?.ListRecords(nowUtc.AddDays(-14)) ?? [];
         ModelScorecardsResult currentResults = ModelScorecards.Build(plans, nowUtc.AddDays(-7), nowUtc);
         ModelScorecardsResult previousResults = ModelScorecards.Build(plans, nowUtc.AddDays(-14), nowUtc.AddDays(-7));
         IReadOnlyList<ModelRegression> regressions = ModelResults.FindRegressions(currentResults, previousResults);

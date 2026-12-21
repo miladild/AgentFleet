@@ -19,7 +19,7 @@ internal static class LabEndpoints
                 return Results.BadRequest(new { error = "days must be between 1 and 90." });
             }
 
-            return Results.Json(ModelScorecards.Build(planStore.ListRecords(), sinceUtc));
+            return Results.Json(ModelScorecards.Build(planStore.ListRecords(sinceUtc), sinceUtc));
         });
 
         MapResultRoutes(app, benchResults);
