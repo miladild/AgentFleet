@@ -1,12 +1,13 @@
-import { useCallback, useState } from "react";
+import { useCallback, useState, type Dispatch, type SetStateAction } from "react";
 import { getJson } from "../shared/apiClient";
+import { shareEqual } from "../shared/shareEqual";
 import { usePolling } from "../shared/usePolling";
 import type { Delivery, Inspection } from "@/wire/context";
 
 type ContextRecordOptions = {
   threadId: string | null | undefined;
   open: boolean;
-  setData: (data: Inspection | null) => void;
+  setData: Dispatch<SetStateAction<Inspection | null>>;
 };
 
 /**
@@ -30,9 +31,10 @@ export function useContextRecord({ threadId, open, setData }: ContextRecordOptio
     if (res.status < 200 || res.status > 299) return;
     setMissing(false);
     if (!res.ok) return;
-    setData(res.data);
+    // An answer equal to the one held keeps it, so an open panel is not redrawn every five seconds for nothing.
+    setData((held) => shareEqual(held, res.data));
     const list = await getJson<Delivery[]>(`/api/contexts/${threadId}/deliveries?limit=8`);
-    if (list.ok) setDeliveries(list.data);
+    if (list.ok) setDeliveries((held) => shareEqual(held, list.data));
   }, [threadId, setData]);
 
   // The timer restarts when the thread changes, and runs the load at once, as it did before it moved to the hook.
