@@ -328,6 +328,40 @@ public sealed class WorkerTransferTests
     }
 
     [Fact]
+    public void Every_skipped_link_and_folder_is_reported_as_blocked_even_when_its_name_is_filtered_or_it_is_not_a_conflict()
+    {
+        var tree = new Dictionary<string, WorkerRemoteFiles.RemoteListingEntry[]>
+        {
+            [ProjectRoot] = [LinkTo("node_modules"), LinkTo("shortcut"), Folder("src")],
+            [ProjectRoot + "/src"] = [File("b.ts", 4)],
+        };
+        var blocked = new List<string>();
+        var conflicts = new List<string>();
+
+        string[] found = WorkerRemoteFiles.WalkRemoteFiles(remoteRoot: ProjectRoot, directory: ProjectRoot,
+            list: directory => CanonicalListing(directory, tree), sizes: null, linkConflicts: conflicts, blocked: blocked).ToArray();
+
+        Assert.Equal([ProjectRoot + "/src/b.ts"], found);
+        Assert.Equal(["node_modules", "shortcut"], blocked.Order());
+        Assert.Equal(["shortcut"], conflicts);
+    }
+
+    [Fact]
+    public void A_child_folder_resolving_elsewhere_is_reported_as_blocked()
+    {
+        var tree = ProjectTree();
+        var blocked = new List<string>();
+        Func<string, IEnumerable<WorkerRemoteFiles.RemoteListingEntry>> list = directory => directory == ProjectRoot + "/src"
+            ? tree[directory].Select(entry => entry with { FullName = "/elsewhere/src/" + entry.Name })
+            : CanonicalListing(directory, tree);
+
+        WorkerRemoteFiles.WalkRemoteFiles(remoteRoot: ProjectRoot, directory: ProjectRoot, list: list, sizes: null,
+            linkConflicts: null, blocked: blocked).ToArray();
+
+        Assert.Equal(["src"], blocked);
+    }
+
+    [Fact]
     public void A_listed_file_that_cannot_be_placed_under_the_project_stops_the_walk_instead_of_being_skipped()
     {
         Assert.Throws<IOException>(() => WorkerPathRules.RequireRelative(ProjectRoot, LinkTarget + "/plans/p/m/project/a.ts"));

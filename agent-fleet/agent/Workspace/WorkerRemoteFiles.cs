@@ -187,8 +187,8 @@ internal sealed class WorkerRemoteFiles(WorkerConnection connection, string plat
     /// Lists the allowed files below a folder on the worker, skipping links and skipped folders. <paramref name="sizes"/>, when
     /// given, receives each listed file's size as the listing reports it, so a caller need not ask the server about each file again.
     /// </summary>
-    public IEnumerable<string> EnumerateRemoteFiles(string directory, IDictionary<string, long>? sizes = null) =>
-        WalkRemoteFiles(state.RemoteRoot, directory, ListServer, sizes, linkConflicts: null, NamesComparison);
+    public IEnumerable<string> EnumerateRemoteFiles(string directory, IDictionary<string, long>? sizes = null, ICollection<string>? blockedFolders = null) =>
+        WalkRemoteFiles(state.RemoteRoot, directory, ListServer, sizes, linkConflicts: null, NamesComparison, blocked: blockedFolders);
 
     /// <summary>Like <see cref="EnumerateRemoteFiles"/>, but reports each allowed link in <paramref name="linkConflicts"/> instead of skipping it silently.</summary>
     public IEnumerable<string> EnumerateRemoteFilesForRecovery(string directory, ICollection<string> linkConflicts) =>
@@ -212,6 +212,18 @@ internal sealed class WorkerRemoteFiles(WorkerConnection connection, string plat
     /// <summary>One entry of a folder listing as the SFTP library reports it. FullName is the server's canonical path, which is the link target through a link.</summary>
     internal readonly record struct RemoteListingEntry(string Name, string FullName, bool IsDirectory, bool IsSymbolicLink, long Length);
 
+    /// <summary>
+    /// Records a link, or a folder that resolves elsewhere, that the walk skips. <paramref name="blocked"/> gets its relative path whatever its
+    /// name, so a caller can keep what lies under it; <paramref name="linkConflicts"/> gets it only when a file may be listed under that name.
+    /// </summary>
+    private static void ReportSkipped(string remoteRoot, string path, ICollection<string>? linkConflicts, ICollection<string>? blocked)
+    {
+        if (linkConflicts is null && blocked is null) return;
+        string relative = RequireRelative(remoteRoot, path);
+        blocked?.Add(relative);
+        if (linkConflicts is not null && AllowedRelative(relative)) linkConflicts.Add(relative);
+    }
+
     private IEnumerable<RemoteListingEntry> ListServer(string directory) =>
         Sftp.ListDirectory(directory).Select(item => new RemoteListingEntry(item.Name, item.FullName, item.IsDirectory, item.IsSymbolicLink, item.Length));
 
@@ -231,17 +243,13 @@ internal sealed class WorkerRemoteFiles(WorkerConnection connection, string plat
     /// </summary>
     internal static IEnumerable<string> WalkRemoteFiles(string remoteRoot, string directory, Func<string, IEnumerable<RemoteListingEntry>> list,
         IDictionary<string, long>? sizes, ICollection<string>? linkConflicts, StringComparison comparison = StringComparison.Ordinal,
-        string? expectedResolved = null)
+        string? expectedResolved = null, ICollection<string>? blocked = null)
     {
         RemoteListingEntry[] listing = list(directory).Where(item => item.Name is not ("." or "..")).ToArray();
         string? resolved = CanonicalFolder(listing);
         if (expectedResolved is not null && resolved is not null && !string.Equals(resolved.TrimEnd('/'), expectedResolved.TrimEnd('/'), comparison))
         {
-            if (linkConflicts is not null)
-            {
-                string relative = RequireRelative(remoteRoot, directory);
-                if (AllowedRelative(relative)) linkConflicts.Add(relative);
-            }
+            ReportSkipped(remoteRoot, directory, linkConflicts, blocked);
             yield break;
         }
 
@@ -250,11 +258,7 @@ internal sealed class WorkerRemoteFiles(WorkerConnection connection, string plat
             string path = ChildPath(directory, entry.Name);
             if (entry.IsSymbolicLink)
             {
-                if (linkConflicts is not null)
-                {
-                    string relative = RequireRelative(remoteRoot, path);
-                    if (AllowedRelative(relative)) linkConflicts.Add(relative);
-                }
+                ReportSkipped(remoteRoot, path, linkConflicts, blocked);
                 continue;
             }
 
@@ -263,7 +267,8 @@ internal sealed class WorkerRemoteFiles(WorkerConnection connection, string plat
                 if (!SkippedDirectories.Contains(entry.Name))
                 {
                     string? childExpected = resolved is null ? null : resolved.TrimEnd('/') + "/" + entry.Name;
-                    foreach (string nested in WalkRemoteFiles(remoteRoot, path, list, sizes, linkConflicts, comparison, childExpected)) yield return nested;
+                    foreach (string nested in WalkRemoteFiles(remoteRoot, path, list, sizes, linkConflicts, comparison, childExpected, blocked))
+                        yield return nested;
                 }
             }
             else if (AllowedRelative(RequireRelative(remoteRoot, path)))
