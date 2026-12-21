@@ -64,10 +64,20 @@ internal sealed class FleetRouterBuilder(
             fallback,
             contextJournal);
 
-    // The triage classifier runs on the fallback node's machine, with its own small model.
+    // The triage classifier runs on the fallback node's machine, with its own small model. On a Magnitude machine it goes to the
+    // Ollama beside it: Magnitude holds one model at a time, so a triage question would unload the working model (tens of seconds
+    // to load it back), and the small models triage uses are not ones Magnitude runs.
     private IChatClient BuildTriageClient(FleetConfig config, FleetNodeDefinition fallbackNode) =>
         new ResilientChatClient(
-            FleetTelemetry.Instrument(OllamaNodeClient.Create(new OllamaNodeConnection(fallbackNode.OpenAiEndpoint, config.TriageModel, fallbackNode.Api, OllamaNodeClient.TriageContextLength,
-                fleetOptions.NetworkTimeout, NodeName: fallbackNode.Name), nodeClients.LoggerFactory.CreateLogger("AgentFleet.Triage")), nodeClients.LoggerFactory),
+            FleetTelemetry.Instrument(OllamaNodeClient.Create(TriageConnection(config, fallbackNode, fleetOptions.NetworkTimeout),
+                nodeClients.LoggerFactory.CreateLogger("AgentFleet.Triage")), nodeClients.LoggerFactory),
             new FleetNodeContext(fallbackNode, dependencies.HealthMonitor, nodeClients.LoggerFactory.CreateLogger("AgentFleet.Triage")));
+
+    /// <summary>Where the triage classifier is asked: the fallback machine's own server, or the Ollama beside a Magnitude server.</summary>
+    internal static OllamaNodeConnection TriageConnection(FleetConfig config, FleetNodeDefinition fallbackNode, TimeSpan networkTimeout) =>
+        fallbackNode.IsMagnitude
+            ? new OllamaNodeConnection(NodeApi.OllamaBeside(fallbackNode.OpenAiEndpoint), config.TriageModel, null, OllamaNodeClient.TriageContextLength,
+                networkTimeout, NodeName: fallbackNode.Name)
+            : new OllamaNodeConnection(fallbackNode.OpenAiEndpoint, config.TriageModel, fallbackNode.Api, OllamaNodeClient.TriageContextLength,
+                networkTimeout, NodeName: fallbackNode.Name);
 }

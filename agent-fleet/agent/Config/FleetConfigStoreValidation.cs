@@ -63,7 +63,18 @@ internal sealed partial class FleetConfigStore
             throw new InvalidOperationException($"Node '{node.Name}' has an invalid URL: '{node.Url}'.");
         }
 
-        if (!string.Equals(uri.AbsolutePath.TrimEnd('/'), "/v1", StringComparison.OrdinalIgnoreCase) ||
+        if (NodeApi.IsMagnitude(node.Api))
+        {
+            if (!NodeApi.IsMagnitudeAddress(uri) || !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.UserInfo))
+            {
+                throw new InvalidOperationException(
+                    $"Node '{node.Name}' has the URL '{node.Url}', which must be the Magnitude server's address with /inference/v1 at the end, for example http://192.0.2.20:10100/inference/v1.");
+            }
+
+            return;
+        }
+
+        if (!string.Equals(uri.AbsolutePath.TrimEnd('/'), NodeApi.OpenAiPath, StringComparison.OrdinalIgnoreCase) ||
             !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.UserInfo))
         {
             throw new InvalidOperationException(
@@ -89,9 +100,9 @@ internal sealed partial class FleetConfigStore
                 $"Node '{node.Name}' has attemptMinutes {attemptMinutes}: use {PlanLimitRanges.AttemptMinutes.Min} to {PlanLimitRanges.AttemptMinutes.Max} minutes, or leave it out for the fleet-wide limit.");
         }
 
-        if (node.Api is not (null or "ollama" or "openai"))
+        if (node.Api is not null && !NodeApi.All.Contains(node.Api))
         {
-            throw new InvalidOperationException($"Node '{node.Name}' has api '{node.Api}': it must be ollama (the default) or openai.");
+            throw new InvalidOperationException($"Node '{node.Name}' has api '{node.Api}': it must be ollama (the default), openai or magnitude.");
         }
     }
 

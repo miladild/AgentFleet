@@ -5,17 +5,27 @@ namespace AgentFleet;
 /// </summary>
 internal sealed partial class FleetHealthMonitor
 {
+    // Magnitude thinks unless told not to, and 32 tokens of thinking would end with no answer: it is told to answer directly.
     private static HttpRequestMessage OpenAiProbeRequest(FleetNodeDefinition node) =>
-        new(HttpMethod.Post, new Uri(node.OpenAiEndpoint.ToString().TrimEnd('/') + "/chat/completions"))
+        NodeApi.WithMagnitudeKey(new(HttpMethod.Post, new Uri(node.OpenAiEndpoint.ToString().TrimEnd('/') + "/chat/completions"))
         {
-            Content = JsonContent.Create(new
-            {
-                model = node.Model,
-                messages = new[] { new { role = "user", content = "Reply only OK." } },
-                max_tokens = 32,
-                stream = false
-            })
-        };
+            Content = node.IsMagnitude
+                ? JsonContent.Create(new
+                {
+                    model = node.Model,
+                    messages = new[] { new { role = "user", content = "Reply only OK." } },
+                    max_tokens = 32,
+                    stream = false,
+                    reasoning_effort = NodeApi.MagnitudeReasoningOff
+                })
+                : JsonContent.Create(new
+                {
+                    model = node.Model,
+                    messages = new[] { new { role = "user", content = "Reply only OK." } },
+                    max_tokens = 32,
+                    stream = false
+                })
+        }, node.Api);
 
     private static HttpRequestMessage NativeProbeRequest(FleetNodeDefinition node, int window) =>
         new(HttpMethod.Post, new Uri(node.OllamaRoot, "api/chat"))

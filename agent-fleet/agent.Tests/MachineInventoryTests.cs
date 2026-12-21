@@ -374,6 +374,34 @@ public sealed class MachineInventoryTests
     }
 
     [Fact]
+    public async Task A_magnitude_server_lists_its_models_by_name_and_an_entry_using_its_id_is_marked()
+    {
+        var paths = new List<string>();
+        FleetNodeDefinition node = new("fast", new Uri("http://worker-a.example.test:10100/inference/v1"), "local:cyber:1b", "test",
+            FleetTiers.Standard, false, false, Api: "magnitude");
+        MachineInventory inventory = Inventory([node], request =>
+        {
+            lock (paths)
+            {
+                paths.Add(request.RequestUri!.AbsolutePath);
+            }
+
+            return Task.FromResult(ReplyHandler.Response(
+                "{\"data\":[{\"id\":\"local:cyber:1b\",\"name\":\"qwen4-cyber:35b\"},{\"id\":\"local:other:2c\",\"name\":\"qwen4:35b\"}]}"));
+        });
+
+        MachineView machine = Assert.Single((await inventory.ReadAsync(false, CancellationToken.None)).Machines);
+
+        Assert.Equal("magnitude", machine.Api);
+        Assert.True(machine.Reachable);
+        Assert.Equal(["/inference/v1/models"], paths.Where(path => !path.Contains("/api/", StringComparison.Ordinal)));
+        Assert.DoesNotContain("/api/tags", paths);
+        InstalledModelView used = Assert.Single(machine.Models!, model => model.Name == "qwen4-cyber:35b");
+        Assert.Equal(["fast"], used.UsedBy);
+        Assert.Empty(machine.Missing);
+    }
+
+    [Fact]
     public async Task The_answer_carries_no_address_user_key_or_host_key()
     {
         var shells = new FakeShells { Fail = true };

@@ -78,13 +78,21 @@ internal static partial class ConfigEndpoints
         services.AddHttpClient(ModelListClientName, client => client.Timeout = Timeout.InfiniteTimeSpan)
             .ConfigurePrimaryHttpMessageHandler(() => MachineConnector.Shared.CreateHandler(allowAutoRedirect: false));
 
-    /// <summary>The models a machine's Ollama lists at its tags address, sorted by name; a 502 when it cannot be read.</summary>
+    /// <summary>
+    /// The models a machine's Ollama lists at its tags address, sorted by name; a 502 when it cannot be read. For a Magnitude
+    /// address (/inference/v1) it is Magnitude's own model list, by the names a node can use, with no sizes.
+    /// </summary>
     internal static async Task<IResult> InstalledModelsResultAsync(Uri endpoint, IHttpClientFactory httpClientFactory, CancellationToken cancellationToken)
     {
         Uri tagsEndpoint = OllamaAddress.Endpoint(OllamaAddress.RootOf(endpoint), OllamaAddress.TagsPath);
 
         using CancellationTokenSource timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutSource.CancelAfter(TimeSpan.FromSeconds(5));
+
+        if (NodeApi.IsMagnitudeAddress(endpoint))
+        {
+            return await MagnitudeModelsResultAsync(endpoint, httpClientFactory.CreateClient(ModelListClientName), timeoutSource.Token);
+        }
 
         try
         {
@@ -107,6 +115,37 @@ internal static partial class ConfigEndpoints
         catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or OperationCanceledException)
         {
             return BadGateway($"Could not reach {tagsEndpoint}: {exception.Message}");
+        }
+    }
+
+    private static async Task<IResult> MagnitudeModelsResultAsync(Uri endpoint, HttpClient client, CancellationToken cancellationToken)
+    {
+        Uri modelsEndpoint = new(endpoint.GetLeftPart(UriPartial.Authority) + NodeApi.MagnitudePath + "/models");
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, modelsEndpoint);
+            if (NodeApi.MagnitudeKey() is { } key)
+            {
+                request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", key);
+            }
+
+            using HttpResponseMessage response = await client.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                return BadGateway($"HTTP {(int)response.StatusCode} from {modelsEndpoint}");
+            }
+
+            IReadOnlyList<MagnitudeModels.Entry> entries = MagnitudeModels.Parse(await response.Content.ReadFromJsonAsync<MagnitudeModels.ModelsReply>(cancellationToken));
+            return Results.Json(new
+            {
+                models = entries
+                    .Select(entry => new { name = entry.Name, sizeBytes = 0L })
+                    .OrderBy(model => model.name, StringComparer.Ordinal)
+            });
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or OperationCanceledException || MagnitudeModels.IsReadFailure(exception))
+        {
+            return BadGateway($"Could not read the model list at {modelsEndpoint}: {exception.Message}");
         }
     }
 

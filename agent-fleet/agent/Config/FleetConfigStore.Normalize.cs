@@ -75,7 +75,7 @@ internal sealed partial class FleetConfigStore
 
     private static FleetNodeConfig NormalizeNodeFields(FleetNodeConfig node) => node with
     {
-        Url = NormalizeUrl(node.Url),
+        Url = NormalizeUrl(node.Url, node.Api?.Trim().ToLowerInvariant()),
         Api = string.IsNullOrWhiteSpace(node.Api) ? null : node.Api.Trim().ToLowerInvariant(),
         Caveman = AgentStylePrompt.Normalize(node.Caveman),
         Ponytail = AgentStylePrompt.Normalize(node.Ponytail),
@@ -133,19 +133,35 @@ internal sealed partial class FleetConfigStore
     };
 
     /// <summary>
-    /// Adds the /v1 suffix to a plain http or https address that has no path, so the address Ollama prints works.
-    /// Doing it here means a node added by hand, from the Config panel or by a script cannot stop the backend
+    /// Adds the API path to a plain http or https address that has no path, so the address Ollama or Magnitude prints works:
+    /// /v1, or /inference/v1 for a Magnitude node. A Magnitude node written with /v1 gets /inference/v1, where Magnitude
+    /// serves it. Doing it here means a node added by hand, from the Config panel or by a script cannot stop the backend
     /// from starting over a missing suffix.
     /// </summary>
     /// <param name="url">The address as written.</param>
-    /// <returns>The address with /v1 added when it was a bare host address; otherwise the trimmed address unchanged.</returns>
-    internal static string NormalizeUrl(string url)
+    /// <param name="api">The node's api setting, already trimmed and lowercased; null for Ollama.</param>
+    /// <returns>The address with the API path added when it was a bare host address; otherwise the trimmed address unchanged.</returns>
+    internal static string NormalizeUrl(string url, string? api = null)
     {
         string trimmed = (url ?? string.Empty).Trim();
-        return Uri.TryCreate(trimmed, UriKind.Absolute, out Uri? uri) &&
-               uri.Scheme is "http" or "https" &&
-               uri.AbsolutePath is "" or "/"
-            ? trimmed.TrimEnd('/') + "/v1"
-            : trimmed;
+        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out Uri? uri) || uri.Scheme is not ("http" or "https"))
+        {
+            return trimmed;
+        }
+
+        string path = uri.AbsolutePath.TrimEnd('/');
+        if (path.Length == 0 && string.IsNullOrEmpty(uri.Query) && string.IsNullOrEmpty(uri.Fragment))
+        {
+            return trimmed.TrimEnd('/') + NodeApi.PathFor(api);
+        }
+
+        string bare = trimmed.TrimEnd('/');
+        if (NodeApi.IsMagnitude(api) && string.Equals(path, NodeApi.OpenAiPath, StringComparison.OrdinalIgnoreCase) &&
+            bare.EndsWith(NodeApi.OpenAiPath, StringComparison.OrdinalIgnoreCase))
+        {
+            return bare[..^NodeApi.OpenAiPath.Length] + NodeApi.MagnitudePath;
+        }
+
+        return trimmed;
     }
 }

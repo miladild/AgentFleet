@@ -54,7 +54,7 @@ export function MachineCard({
         <EditToggle open={open} onToggle={() => setOpen((v) => !v)} />
         <RemoveMachineButton node={node} canRemove={canRemove} onRemove={onRemove} />
       </div>
-      <MachineStatusNote status={status} model={node.model} url={node.url} />
+      <MachineStatusNote status={status} model={node.model} url={node.url} api={node.api} />
       <FitProbe
         node={node}
         version={version}

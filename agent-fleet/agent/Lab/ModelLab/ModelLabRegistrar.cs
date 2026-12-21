@@ -169,7 +169,7 @@ internal sealed class ModelLabRegistrar : IModelLabRegistrar
 
     // Same rule as the text machines the lab lists: an Ollama node that is not a vision machine.
     private static bool IsTextOllama(FleetNodeDefinition node) =>
-        !node.Vision && !string.Equals(node.Api, "openai", StringComparison.OrdinalIgnoreCase);
+        !node.Vision && node.IsOllama;
 
     private static string ValidGgufPath(string? path)
     {

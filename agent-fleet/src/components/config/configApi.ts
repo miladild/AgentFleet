@@ -1,6 +1,7 @@
 import { BACKEND_UNREACHABLE } from "@/components/shared/messages";
 import type { FetchedModel } from "@/wire/config";
 import { getResponse } from "../shared/apiClient";
+import { addressForApi } from "../shared/nodeApi";
 import { BYTES_PER_GIB, BYTES_PER_MIB } from "@/components/shared/textFormat";
 
 export function formatSize(bytes: number): string {
@@ -10,19 +11,8 @@ export function formatSize(bytes: number): string {
 }
 
 /** Accept an address, host:port or URL and normalize it to the model API base URL. */
-export function normalizeNodeAddress(raw: string): string {
-  let value = raw.trim();
-  if (!value) return "";
-  if (!/^https?:\/\//i.test(value)) value = `http://${value}`;
-  try {
-    const url = new URL(value);
-    if (!url.port && url.protocol === "http:") url.port = "11434";
-    const path = url.pathname.replace(/\/+$/, "");
-    url.pathname = path.endsWith("/v1") ? path : `${path}/v1`;
-    return url.toString().replace(/\/$/, "");
-  } catch {
-    return value;
-  }
+export function normalizeNodeAddress(raw: string, api?: string | null): string {
+  return addressForApi(raw, api);
 }
 
 export async function fetchModels(url: string): Promise<{ models: FetchedModel[] } | { error: string }> {

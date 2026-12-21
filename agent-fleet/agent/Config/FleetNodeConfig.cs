@@ -51,6 +51,8 @@ internal static class FleetTiers
 /// <param name="Api">
 /// "ollama" (default): Ollama's native API, which is what lets the fleet set the context size. "openai": any
 /// OpenAI-compatible server (LM Studio, vLLM, llama.cpp), which gets requests the way it expects and sets its own size.
+/// "magnitude": a Magnitude server (URL ending in /inference/v1), which runs the GGUF models Ollama has downloaded,
+/// loads a model on the first request for it, and sets its own context size; thinking off is sent as reasoning effort none.
 /// </param>
 /// <param name="Caveman">Optional concise-response preset: off, lite, full, or ultra.</param>
 /// <param name="Ponytail">Optional minimal-coding preset: off, lite, full, or ultra.</param>

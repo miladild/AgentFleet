@@ -37,6 +37,10 @@ internal static class OllamaNodeClient
     public static int ConfiguredDefault(string? environmentValue) =>
         int.TryParse(environmentValue, out int value) && value is >= 2048 and <= 1_048_576 ? value : DefaultContextLength;
 
+    // Servers that ignore the key still need one. A Magnitude server reached over the network asks for its own key (see NodeApi).
+    private static string ApiKey(string? api) =>
+        NodeApi.IsMagnitude(api) && NodeApi.MagnitudeKey() is { } key ? key : "ollama";
+
     /// <summary>
     /// Creates the chat client for a node. Telemetry tags are added only when telemetry is on. Every client is wrapped in the
     /// tool-call rescue, which repairs a tool call the model wrote as plain text.
@@ -45,17 +49,21 @@ internal static class OllamaNodeClient
     {
         Uri endpoint = connection.OpenAiEndpoint;
         IChatClient raw;
-        if (string.Equals(connection.Api, "openai", StringComparison.OrdinalIgnoreCase))
+        if (NodeApi.SpeaksOpenAi(connection.Api))
         {
             var client = new OpenAIClient(
-                new ApiKeyCredential("ollama"), // Servers that ignore the key still need one.
+                new ApiKeyCredential(ApiKey(connection.Api)),
                 new OpenAIClientOptions
                 {
                     Endpoint = endpoint,
                     NetworkTimeout = connection.NetworkTimeout,
-                    Transport = new HttpClientPipelineTransport(new HttpClient(MachineConnector.Shared.CreateHandler()) { Timeout = Timeout.InfiniteTimeSpan })
+                    Transport = new HttpClientPipelineTransport(new HttpClient(connection.Handler ?? MachineConnector.Shared.CreateHandler()) { Timeout = Timeout.InfiniteTimeSpan })
                 });
             raw = client.GetChatClient(connection.Model).AsIChatClient();
+            if (NodeApi.IsMagnitude(connection.Api) && NodeThinking.Normalize(connection.Thinking) == NodeThinking.Off)
+            {
+                raw = new MagnitudeReasoning(raw);
+            }
         }
         else
         {

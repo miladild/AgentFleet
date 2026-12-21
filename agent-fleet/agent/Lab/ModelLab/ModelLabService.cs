@@ -213,9 +213,9 @@ internal sealed class ModelLabService
         return machine;
     }
 
-    // Vision machines and OpenAI-compatible servers are not part of the lab.
+    // Vision machines, OpenAI-compatible servers and Magnitude are not part of the lab.
     private static bool IsTextOllama(FleetNodeDefinition node) =>
-        !node.Vision && !string.Equals(node.Api, "openai", StringComparison.OrdinalIgnoreCase);
+        !node.Vision && node.IsOllama;
 
     /// <summary>Checks a model name the lab accepts, and returns it trimmed. Refused with a bad-request failure otherwise.</summary>
     internal static string ValidBaseName(string? model)

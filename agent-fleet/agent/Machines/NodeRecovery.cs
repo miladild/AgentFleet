@@ -123,9 +123,7 @@ internal sealed class NodeRecovery
 
     private async Task<bool> AnswersAtAsync(FleetNodeDefinition node, IPAddress address, CancellationToken cancellationToken)
     {
-        Uri list = string.Equals(node.Api, "openai", StringComparison.OrdinalIgnoreCase)
-            ? new Uri(node.OpenAiEndpoint.ToString().TrimEnd('/') + "/models")
-            : node.TagsEndpoint;
+        Uri list = node.SpeaksOpenAi ? node.ModelsEndpoint : node.TagsEndpoint;
         string host = address.AddressFamily == AddressFamily.InterNetworkV6 ? $"[{address}]" : address.ToString();
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(_wait);

@@ -1,4 +1,5 @@
 import { DownloadButton } from "../setup/setupApi";
+import { ollamaAddressOf } from "../shared/nodeApi";
 import { fetchModels } from "./configApi";
 import { ModelChips } from "./ModelChips";
 import type { FetchedModel, FleetConfigData, FleetConfigNode } from "@/wire/config";
@@ -30,7 +31,7 @@ export function RoutingSettings({ draft, setDraft, fallback, triageModels, setTr
             <button
               type="button"
               onClick={async () => {
-                const result = await fetchModels(fallback.url);
+                const result = await fetchModels(ollamaAddressOf(fallback.url, fallback.api));
                 setTriageModels("error" in result ? [] : result.models);
               }}
               className="shrink-0 text-xs px-3 py-1.5 rounded-md bg-neutral-700 text-neutral-100 hover:bg-neutral-600"
@@ -47,7 +48,7 @@ export function RoutingSettings({ draft, setDraft, fallback, triageModels, setTr
         <p className="text-[11px] text-neutral-600 mt-2">A 1B to 3B model is plenty, for example llama3.2:3b or qwen2.5:1.5b.</p>
         {fallback && draft.triageModel.trim() && (
           <div className="mt-2">
-            <DownloadButton compact url={fallback.url} model={draft.triageModel.trim()} label={`Download ${draft.triageModel.trim()} onto ${fallback.name}`} />
+            <DownloadButton compact url={ollamaAddressOf(fallback.url, fallback.api)} model={draft.triageModel.trim()} label={`Download ${draft.triageModel.trim()} onto ${fallback.name}`} />
           </div>
         )}
       </div>

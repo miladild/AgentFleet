@@ -165,6 +165,7 @@ The sections keep their names so that links from other pages still work.
 | `FLEET_NETWORK_TIMEOUT_SECONDS` | 900 | Wait for one model reply, 10 to 900 | `600` |
 | `FLEET_HEALTH_PROBE_TIMEOUT_SECONDS` | 3 | Health probe timeout, 1 to 30 | `5` |
 | `FLEET_HEALTH_CACHE_SECONDS` | 10 | How often machines are probed, 1 to 300 | `30` |
+| `FLEET_MAGNITUDE_API_KEY` | none | Key for a Magnitude server reached over the network (not needed on its own computer) | a long random key |
 | `SHELL_EXECUTION_TIMEOUT_SECONDS` | 120 | How long one `run_command` may run, 1 to 600 | `300` |
 | `FLEET_PLAN_STEP_TOOL_ROUNDS` | 25 | Fallback for `limits.toolCallsPerRound` | `40` |
 | `FLEET_PLAN_STEP_MINUTES` | 240 | Fallback for `limits.stepMinutes` | `120` |
@@ -246,7 +247,7 @@ At least one text node (not vision) is required.
 | `tier` | `standard` | `heavy`, `standard` or `light`. Ignored for a vision node. | `"heavy"` |
 | `vision` | `false` | The machine reads images. It is used only when a message contains one. It is never the fallback. | `true` |
 | `fallback` | `false` | Exactly one node has this. If no node has it, the first heavy text node is the fallback. | `true` |
-| `api` | `ollama` | `ollama` is Ollama's native API. It lets the fleet set the context size. `openai` is for any OpenAI-compatible server (LM Studio, vLLM, llama.cpp). That server chooses its own context size. | `"openai"` |
+| `api` | `ollama` | `ollama` is Ollama's native API. It lets the fleet set the context size. `openai` is for any OpenAI-compatible server (LM Studio, vLLM, llama.cpp). That server chooses its own context size. `magnitude` is for a [Magnitude](https://github.com/magnitudedev/magnitude) server: its `url` ends in `/inference/v1` (port 10100 by default), it runs the GGUF models Ollama has downloaded (the `model` can be the Ollama name), loads a model on the first request for it and sets its own context size. Thinking `off` is sent as reasoning effort `none`. On a Magnitude fallback machine the routing model and downloads use the Ollama beside it on port 11434. | `"magnitude"` |
 
 **Model behaviour**
 

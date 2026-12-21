@@ -46,7 +46,10 @@ internal sealed partial class FleetHealthMonitor
         CancellationToken cancellationToken)
     {
         (HttpClient client, FleetNodeDefinition node, bool forceInferenceProbe) = target;
-        using HttpResponseMessage response = await client.GetAsync(node.TagsEndpoint, probeToken);
+        // Magnitude has no Ollama tags call: its model list is the OpenAI-compatible one, which also answers 404 while it starts.
+        using HttpRequestMessage listRequest = NodeApi.WithMagnitudeKey(
+            new HttpRequestMessage(HttpMethod.Get, node.IsMagnitude ? node.ModelsEndpoint : node.TagsEndpoint), node.Api);
+        using HttpResponseMessage response = await client.SendAsync(listRequest, probeToken);
         if (!response.IsSuccessStatusCode)
         {
             _inference.TryRemove(node.Name, out _);
@@ -54,8 +57,18 @@ internal sealed partial class FleetHealthMonitor
             return Unavailable(node, refused ? "unauthorized" : "http_error", reachable: true);
         }
 
-        OllamaTagsResponse? tags = await response.Content.ReadFromJsonAsync<OllamaTagsResponse>(cancellationToken: probeToken);
-        progress.ModelListed = ListsModel(tags, node);
+        if (node.IsMagnitude)
+        {
+            IReadOnlyList<MagnitudeModels.Entry> listed = MagnitudeModels.Parse(
+                await response.Content.ReadFromJsonAsync<MagnitudeModels.ModelsReply>(cancellationToken: probeToken));
+            progress.ModelListed = listed.Any(entry => MagnitudeModels.Matches(entry, node.Model));
+        }
+        else
+        {
+            OllamaTagsResponse? tags = await response.Content.ReadFromJsonAsync<OllamaTagsResponse>(cancellationToken: probeToken);
+            progress.ModelListed = ListsModel(tags, node);
+        }
+
         if (!progress.ModelListed)
         {
             _inference.TryRemove(node.Name, out _);
@@ -168,8 +181,7 @@ internal sealed partial class FleetHealthMonitor
         bool hasFinishReason = hasChoice && choices[0].TryGetProperty("finish_reason", out JsonElement finishReason) &&
             finishReason.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(finishReason.GetString());
         bool hasMessage = hasChoice && choices[0].TryGetProperty("message", out JsonElement message) &&
-            (message.TryGetProperty("content", out JsonElement content) && content.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(content.GetString()) ||
-             message.TryGetProperty("reasoning", out JsonElement reasoning) && reasoning.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(reasoning.GetString()));
+            (HasText(message, "content") || HasText(message, "reasoning") || HasText(message, "reasoning_content"));
         // Ollama's native API ends its answer with "done": true; an OpenAI-compatible server answers with choices.
         bool nativeAnswer = completion is not null && completion.RootElement.TryGetProperty("done", out JsonElement done) &&
             done.ValueKind == JsonValueKind.True;
@@ -177,6 +189,9 @@ internal sealed partial class FleetHealthMonitor
 
         return answered;
     }
+
+    private static bool HasText(JsonElement message, string property) =>
+        message.TryGetProperty(property, out JsonElement value) && value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(value.GetString());
 
     private bool IsBeingMeasured(FleetNodeDefinition node, bool forceInferenceProbe) =>
         !forceInferenceProbe && _measuringMachines?.IsMeasuring(node.OllamaRoot) == true;
@@ -207,7 +222,15 @@ internal sealed partial class FleetHealthMonitor
             return null;
         }
 
-        if (string.Equals(node.Api, "openai", StringComparison.OrdinalIgnoreCase))
+        // Magnitude runs one model at a time and loads it on the first request for it: a routine question would load a model of
+        // tens of gigabytes just to ask, and push out whatever was working. Its model list already said it has the model; a real
+        // request or a forced probe says whether it answers.
+        if (node.IsMagnitude && !force)
+        {
+            return null;
+        }
+
+        if (node.SpeaksOpenAi)
         {
             return OpenAiProbeRequest(node);
         }

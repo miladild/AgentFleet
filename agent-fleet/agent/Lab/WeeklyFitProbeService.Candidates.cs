@@ -11,7 +11,7 @@ internal sealed partial class WeeklyFitProbeService
     private static bool IsWorker(FleetNodeDefinition node) =>
         !node.Vision && !node.Fallback &&
         !string.Equals(node.Name, "hub", StringComparison.OrdinalIgnoreCase) &&
-        !string.Equals(node.Api, "openai", StringComparison.OrdinalIgnoreCase) &&
+        node.IsOllama &&
         OllamaAddress.TryGetRoot(node.OpenAiEndpoint.AbsoluteUri, out Uri root) &&
         !OllamaAddress.IsThisMachine(root);
 

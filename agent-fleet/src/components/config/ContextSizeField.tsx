@@ -1,4 +1,5 @@
 import { formatFitSize } from "../models/fitPresentation";
+import { isOllamaApi } from "../shared/nodeApi";
 import type { FleetConfigNode } from "@/wire/config";
 import { CONTEXT_SIZES } from "./machineCardModel";
 
@@ -14,6 +15,15 @@ export function ContextSizeField({
   onChange: (node: FleetConfigNode) => void;
   onMeasure: () => void;
 }) {
+  // Magnitude and OpenAI-compatible servers set their own context size, so there is nothing here to choose.
+  if (!isOllamaApi(node.api)) {
+    return (
+      <p className="text-[11px] text-neutral-600">
+        Context size: set on the server itself (for Magnitude, with its <span className="font-mono">models context</span> command).
+      </p>
+    );
+  }
+
   return (
     <div>
       <label className="block text-[10px] uppercase tracking-wide text-neutral-500 mb-0.5">Most context (tokens)</label>
@@ -30,7 +40,7 @@ export function ContextSizeField({
             </option>
           ))}
         </select>
-        {!node.vision && node.api?.toLowerCase() !== "openai" && (
+        {!node.vision && (
           <button type="button" onClick={onMeasure} className="shrink-0 text-[11px] text-sky-300 hover:underline">
             Measure context fit
           </button>

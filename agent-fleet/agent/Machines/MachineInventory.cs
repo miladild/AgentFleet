@@ -47,7 +47,7 @@ internal sealed record MachineInventoryView(DateTimeOffset CheckedAtUtc, IReadOn
 /// <param name="Id">The name of its first config entry, used to find it.</param>
 /// <param name="Nodes">The config entries that use this server, in config order.</param>
 /// <param name="ThisComputer">The server runs on the computer the backend runs on.</param>
-/// <param name="Api">"ollama", or "openai" for an OpenAI-compatible server that lists no Ollama models.</param>
+/// <param name="Api">"ollama"; "openai" for an OpenAI-compatible server that lists no Ollama models; "magnitude" for a Magnitude server, whose list has names but no sizes.</param>
 /// <param name="TurnedOff">Every entry that uses it is turned off by its setting, so it was not contacted.</param>
 /// <param name="Reachable">The model list was read; false when the server did not answer; null when it was not asked.</param>
 /// <param name="ModelsProblem">Why there is no model list, in words.</param>
@@ -128,7 +128,8 @@ internal sealed class MachineInventory(MachineInventorySeams seams, MachineInven
         Uri root = first.OllamaRoot;
         bool turnedOff = nodes.All(node => node.IsTurnedOff);
         bool thisComputer = seams.IsThisMachine(root);
-        string api = nodes.Any(node => string.Equals(node.Api, OpenAiApi, StringComparison.OrdinalIgnoreCase)) ? OpenAiApi : "ollama";
+        string api = nodes.Any(node => node.IsMagnitude) ? NodeApi.Magnitude
+            : nodes.Any(node => string.Equals(node.Api, OpenAiApi, StringComparison.OrdinalIgnoreCase)) ? OpenAiApi : NodeApi.Ollama;
 
         Task<HardwareView> hardware = turnedOff
             ? Task.FromResult(HardwareView.Of(MachineHardware.Unknown("Turned off by its setting, so it is not contacted.")))
@@ -136,9 +137,12 @@ internal sealed class MachineInventory(MachineInventorySeams seams, MachineInven
 
         (bool? reachable, string? problem, IReadOnlyList<TagsModel>? listed) = turnedOff
             ? (null, "Turned off by its setting, so it is not contacted.", null)
-            : api == OpenAiApi
-                ? (null, "This server is reached through the OpenAI-compatible API, which does not list installed models with their sizes.", null)
-                : await TagsAsync(root, cancellationToken);
+            : api switch
+            {
+                OpenAiApi => (null, "This server is reached through the OpenAI-compatible API, which does not list installed models with their sizes.", null),
+                NodeApi.Magnitude => await MagnitudeListAsync(nodes.First(node => node.IsMagnitude), cancellationToken),
+                _ => await TagsAsync(root, cancellationToken)
+            };
 
         IReadOnlyList<InstalledModelView>? models = listed?
             .Where(model => !string.IsNullOrWhiteSpace(model.Name))
@@ -148,14 +152,15 @@ internal sealed class MachineInventory(MachineInventorySeams seams, MachineInven
                 Blank(model.Details?.ParameterSize),
                 Blank(model.Details?.QuantizationLevel),
                 Blank(model.Details?.Family),
-                [.. nodes.Where(node => SameModel(node.Model, model.Name!)).Select(node => node.Name)]))
+                [.. nodes.Where(node => Uses(node, model)).Select(node => node.Name)]))
             .OrderByDescending(model => model.SizeBytes)
             .ThenBy(model => model.Name, StringComparer.Ordinal)
             .ToList();
 
-        IReadOnlyList<MissingModelView> missing = models is null
+        IReadOnlyList<MissingModelView> missing = listed is null
             ? []
-            : [.. nodes.Where(node => !models.Any(model => SameModel(node.Model, model.Name))).Select(node => new MissingModelView(node.Name, node.Model))];
+            : [.. nodes.Where(node => !listed.Any(model => !string.IsNullOrWhiteSpace(model.Name) && Uses(node, model)))
+                .Select(node => new MissingModelView(node.Name, node.Model))];
 
         return new MachineView(
             first.Name,
@@ -168,6 +173,36 @@ internal sealed class MachineInventory(MachineInventorySeams seams, MachineInven
             models,
             missing,
             await hardware);
+    }
+
+    // A Magnitude server's model list, in the shape of Ollama's: its names (the Ollama name when the model came from Ollama), with
+    // no sizes, since Magnitude does not give them. The address is never put in the reason.
+    private async Task<(bool? Reachable, string? Problem, IReadOnlyList<TagsModel>? Models)> MagnitudeListAsync(
+        FleetNodeDefinition node, CancellationToken cancellationToken)
+    {
+        using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(_limits.TagsTimeout);
+        try
+        {
+            HttpClient client = seams.Clients.CreateClient(seams.ClientName);
+            using HttpRequestMessage request = NodeApi.WithMagnitudeKey(new HttpRequestMessage(HttpMethod.Get, node.ModelsEndpoint), node.Api);
+            using HttpResponseMessage response = await client.SendAsync(request, limit.Token);
+            if (!response.IsSuccessStatusCode)
+            {
+                return (false, $"Magnitude answered with HTTP {(int)response.StatusCode} when asked for its models (it answers 404 while it starts).", null);
+            }
+
+            IReadOnlyList<MagnitudeModels.Entry> entries = MagnitudeModels.Parse(await response.Content.ReadFromJsonAsync<MagnitudeModels.ModelsReply>(limit.Token));
+            return (true, null, [.. entries.Select(entry => new TagsModel(entry.Name, 0, null, entry.Id))]);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return (false, $"Magnitude did not answer within {_limits.TagsTimeout.TotalSeconds:0.#} seconds.", null);
+        }
+        catch (Exception exception) when (MagnitudeModels.IsReadFailure(exception))
+        {
+            return (false, exception is HttpRequestException ? "Magnitude could not be reached." : "Magnitude's model list could not be read.", null);
+        }
     }
 
     // One machine's model list. The address is never put in the reason, so the answer names no host.
@@ -318,6 +353,9 @@ internal sealed class MachineInventory(MachineInventorySeams seams, MachineInven
     private static string ServerKey(Uri root) => $"{root.Scheme}://{root.Host.ToLowerInvariant()}:{root.Port}";
 
     // Ollama lists "name:tag" even for a model named without a tag; a missing tag means "latest" (as in FleetHealthMonitor).
+    private static bool Uses(FleetNodeDefinition node, TagsModel model) =>
+        SameModel(node.Model, model.Name!) || model.Alias is not null && SameModel(node.Model, model.Alias);
+
     private static bool SameModel(string configured, string installed) =>
         string.Equals(WithTag(configured.Trim()), WithTag(installed.Trim()), StringComparison.OrdinalIgnoreCase);
 
@@ -329,10 +367,12 @@ internal sealed class MachineInventory(MachineInventorySeams seams, MachineInven
 
     private sealed record TagsAnswer([property: JsonPropertyName("models")] IReadOnlyList<TagsModel>? Models);
 
+    // Alias: a second name a config entry may use for the model (Magnitude's own id beside the Ollama name). Never read from JSON.
     private sealed record TagsModel(
         [property: JsonPropertyName("name")] string? Name,
         [property: JsonPropertyName("size")] long Size,
-        [property: JsonPropertyName("details")] TagsDetails? Details);
+        [property: JsonPropertyName("details")] TagsDetails? Details,
+        [property: JsonIgnore] string? Alias = null);
 
     private sealed record TagsDetails(
         [property: JsonPropertyName("family")] string? Family,

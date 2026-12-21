@@ -25,7 +25,8 @@ type FitJobProgress = {
  */
 export function fitUnavailableReason(node: Pick<FitNode, "vision" | "api">): string | null {
   if (node.vision) return "Context fit is not available for a vision machine.";
-  if (node.api?.toLowerCase() === "openai") return "Context fit is not available for this machine's API.";
+  const api = node.api?.trim().toLowerCase();
+  if (api === "openai" || api === "magnitude") return "Context fit is not available for this machine's API.";
   return null;
 }
 

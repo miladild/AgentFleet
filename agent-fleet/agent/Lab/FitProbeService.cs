@@ -112,7 +112,7 @@ internal sealed partial class FitProbeService
     // Why a machine cannot be measured right now, or null when nothing refuses it.
     private FitProbeStartResult? RefusalBeforeStart(FleetNodeDefinition node, bool confirmHub)
     {
-        if (string.Equals(node.Api, "openai", StringComparison.OrdinalIgnoreCase))
+        if (node.SpeaksOpenAi)
         {
             return Refused("This machine uses a compatible API, so context fit cannot be measured here.");
         }

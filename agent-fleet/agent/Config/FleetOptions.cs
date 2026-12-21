@@ -30,6 +30,18 @@ internal sealed record FleetNodeDefinition(
 
     /// <summary>The machine's model list address, used by the health probe.</summary>
     public Uri TagsEndpoint => OllamaAddress.Endpoint(OllamaRoot, OllamaAddress.TagsPath);
+
+    /// <summary>The OpenAI-compatible model list, /v1/models (or /inference/v1/models on Magnitude).</summary>
+    public Uri ModelsEndpoint => new(OpenAiEndpoint.ToString().TrimEnd('/') + "/models");
+
+    /// <summary>True for a Magnitude server (see NodeApi).</summary>
+    public bool IsMagnitude => NodeApi.IsMagnitude(Api);
+
+    /// <summary>True for Ollama's native API: the only kind whose context size, loaded models and fit the fleet manages.</summary>
+    public bool IsOllama => NodeApi.IsOllama(Api);
+
+    /// <summary>True when the node is reached through the OpenAI-compatible chat API (an OpenAI-compatible server or Magnitude).</summary>
+    public bool SpeaksOpenAi => NodeApi.SpeaksOpenAi(Api);
 }
 
 /// <summary>
@@ -138,30 +150,32 @@ internal sealed class FleetOptions
             NodeVisionMode.Normalize(config.VisionMode));
     }
 
-    // The node's endpoint rebuilt as the bare /v1 root, so the routes built from it never carry a stray query or fragment.
+    // The node's endpoint rebuilt as the bare API root (/v1, or /inference/v1 for Magnitude), so the routes built from it never
+    // carry a stray query or fragment.
     private static Uri NormalizedEndpoint(FleetNodeConfig config)
     {
-        if (!Uri.TryCreate(config.Url, UriKind.Absolute, out Uri? endpoint) || !IsPlainV1Endpoint(endpoint))
+        string path = NodeApi.PathFor(config.Api);
+        if (!Uri.TryCreate(config.Url, UriKind.Absolute, out Uri? endpoint) || !IsPlainApiEndpoint(endpoint, path))
         {
             throw new InvalidOperationException(
-                $"Node '{config.Name}' has an invalid Ollama endpoint '{config.Url}' - must be an absolute HTTP(S) URL ending in /v1.");
+                $"Node '{config.Name}' has an invalid endpoint '{config.Url}' - must be an absolute HTTP(S) URL ending in {path}.");
         }
 
         return new UriBuilder(endpoint)
         {
-            Path = "/v1",
+            Path = path,
             Query = string.Empty,
             Fragment = string.Empty
         }.Uri;
     }
 
-    private static bool IsPlainV1Endpoint(Uri endpoint) =>
+    private static bool IsPlainApiEndpoint(Uri endpoint, string path) =>
         endpoint.Scheme is "http" or "https" &&
         !string.IsNullOrWhiteSpace(endpoint.Host) &&
         string.IsNullOrEmpty(endpoint.UserInfo) &&
         string.IsNullOrEmpty(endpoint.Query) &&
         string.IsNullOrEmpty(endpoint.Fragment) &&
-        string.Equals(endpoint.AbsolutePath.TrimEnd('/'), "/v1", StringComparison.OrdinalIgnoreCase);
+        string.Equals(endpoint.AbsolutePath.TrimEnd('/'), path, StringComparison.OrdinalIgnoreCase);
 
     private static TimeSpan ReadDuration(
         IConfiguration configuration,
