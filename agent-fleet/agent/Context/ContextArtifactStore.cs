@@ -93,41 +93,55 @@ internal sealed class ContextArtifactStore
     }
 
     /// <summary>Lists the recorded versions of a chat's files, newest first, each checked against the disk as it is read.</summary>
-    public IReadOnlyList<FleetArtifact> ListArtifacts(string contextId, int limit = 100) => _database.Read(connection => connection.Query("""
+    public IReadOnlyList<FleetArtifact> ListArtifacts(string contextId, int limit = 100) => [.. ReadRows(contextId, limit).Select(CheckOnDisk)];
+
+    // The newest recorded rows of a chat, not yet compared with the disk.
+    private List<ArtifactRow> ReadRows(string contextId, int limit) => _database.Read(connection => connection.Query("""
         SELECT id, context_id, task_id, producing_event_id, path, media_type, sha256, length, version, created_utc, metadata_json
         FROM artifacts WHERE context_id=@context ORDER BY created_utc DESC LIMIT @limit;
-        """, ReadArtifact, ("@context", contextId), ("@limit", Math.Clamp(limit, 1, 500))));
+        """, ReadRow, ("@context", contextId), ("@limit", Math.Clamp(limit, 1, 500))));
 
-    // Each row is checked against the disk as it is read: whether the file exists now and whether it still
-    // matches the hash recorded for it.
-    private static FleetArtifact ReadArtifact(SqliteDataReader reader)
+    private static ArtifactRow ReadRow(SqliteDataReader reader) => new(
+        reader.GetString(0), reader.GetString(1), reader.IsDBNull(2) ? null : reader.GetString(2),
+        reader.IsDBNull(3) ? null : reader.GetInt64(3), reader.GetString(4), reader.GetString(5),
+        reader.IsDBNull(6) ? null : reader.GetString(6), reader.IsDBNull(7) ? null : reader.GetInt64(7), reader.GetInt32(8),
+        reader.GetString(9), reader.IsDBNull(10) ? null : reader.GetString(10));
+
+    // Says whether the row's file exists now and whether it still matches the hash recorded for it.
+    private static FleetArtifact CheckOnDisk(ArtifactRow row)
     {
-        string path = reader.GetString(4);
-        string? recordedHash = reader.IsDBNull(6) ? null : reader.GetString(6);
-        bool exists = File.Exists(path);
-        string? currentHash = exists ? HashFile(path) : null;
+        bool exists = File.Exists(row.Path);
+        string? currentHash = exists ? HashFile(row.Path) : null;
         JsonElement? metadata = null;
-        if (!reader.IsDBNull(10))
+        if (row.MetadataJson is not null)
         {
-            using JsonDocument document = JsonDocument.Parse(reader.GetString(10));
+            using JsonDocument document = JsonDocument.Parse(row.MetadataJson);
             metadata = document.RootElement.Clone();
         }
 
         return new FleetArtifact(
-            reader.GetString(0), reader.GetString(1), reader.IsDBNull(2) ? null : reader.GetString(2),
-            reader.IsDBNull(3) ? null : reader.GetInt64(3), path, reader.GetString(5), recordedHash,
-            reader.IsDBNull(7) ? null : reader.GetInt64(7), reader.GetInt32(8), ParseTime(reader.GetString(9)),
-            exists, Matches(exists, recordedHash, currentHash), metadata);
+            row.Id, row.ContextId, row.TaskId, row.ProducingEventId, row.Path, row.MediaType, row.Sha256, row.Length, row.Version,
+            ParseTime(row.CreatedUtc), exists, Matches(exists, row.Sha256, currentHash), metadata);
     }
 
-    /// <summary>The newest recorded version of each file, checked against the disk. Older versions are history, not drift.</summary>
-    public IReadOnlyList<FleetArtifact> LatestArtifacts(string contextId, int limit = 500)
+    /// <summary>
+    /// The newest recorded version of each file, checked against the disk. Older versions are history, not drift, so they are
+    /// dropped before the disk is looked at. <paramref name="limit"/> counts recorded versions; <paramref name="maxFiles"/>
+    /// keeps only the first files in path order, and the others are not checked.
+    /// </summary>
+    public IReadOnlyList<FleetArtifact> LatestArtifacts(string contextId, int limit = 500, int maxFiles = int.MaxValue)
     {
-        return [.. ListArtifacts(contextId, limit)
-            .GroupBy(artifact => artifact.Path, PathComparison.Comparer)
-            .Select(group => group.OrderByDescending(artifact => artifact.Version).First())
-            .OrderBy(artifact => artifact.Path, StringComparer.OrdinalIgnoreCase)];
+        return [.. ReadRows(contextId, limit)
+            .GroupBy(row => row.Path, PathComparison.Comparer)
+            .Select(group => group.MaxBy(row => row.Version)!)
+            .OrderBy(row => row.Path, StringComparer.OrdinalIgnoreCase)
+            .Take(maxFiles)
+            .Select(CheckOnDisk)];
     }
+
+    // One row of the artifacts table as stored.
+    private sealed record ArtifactRow(string Id, string ContextId, string? TaskId, long? ProducingEventId, string Path, string MediaType,
+        string? Sha256, long? Length, int Version, string CreatedUtc, string? MetadataJson);
 
     /// <summary>Checks the newest version of each recorded file, optionally only for one task, and reports whether each still matches the disk.</summary>
     public IReadOnlyList<ArtifactVerification> VerifyArtifacts(string contextId, string? taskId = null)

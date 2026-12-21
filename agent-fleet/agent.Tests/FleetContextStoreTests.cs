@@ -51,6 +51,27 @@ public sealed class FleetContextStoreTests : ContextTestBase
     }
 
     [Fact]
+    public void The_latest_files_are_the_newest_version_of_each_in_path_order_and_can_be_cut_to_the_first_few()
+    {
+        string id = NewContextId();
+        string second = Path.Combine(Root, "b.txt");
+        string first = Path.Combine(Root, "a.txt");
+        foreach (string file in new[] { second, first })
+        {
+            File.WriteAllText(file, "one");
+            Store.RecordArtifact(id, "t1", file);
+            File.WriteAllText(file, "two, longer");
+            Store.RecordArtifact(id, "t2", file);
+        }
+
+        IReadOnlyList<FleetArtifact> latest = Store.LatestArtifacts(id);
+        Assert.Equal([first, second], latest.Select(artifact => artifact.Path));
+        Assert.All(latest, artifact => Assert.Equal((2, true), (artifact.Version, artifact.MatchesRecordedHash)));
+        Assert.Equal(first, Assert.Single(Store.LatestArtifacts(id, maxFiles: 1)).Path);
+        Assert.Equal(4, Store.ListArtifacts(id).Count);
+    }
+
+    [Fact]
     public void A_file_rewritten_with_the_same_length_a_moment_later_is_still_noticed()
     {
         string id = NewContextId();

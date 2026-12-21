@@ -139,7 +139,8 @@ internal sealed class FleetContextStore : AgentSessionStore
     public IReadOnlyList<FleetArtifact> ListArtifacts(string contextId, int limit = 100) => _artifacts.ListArtifacts(contextId, limit);
 
     /// <summary>The newest recorded version of each file, checked against the disk. Older versions are history, not drift.</summary>
-    public IReadOnlyList<FleetArtifact> LatestArtifacts(string contextId, int limit = 500) => _artifacts.LatestArtifacts(contextId, limit);
+    public IReadOnlyList<FleetArtifact> LatestArtifacts(string contextId, int limit = 500, int maxFiles = int.MaxValue) =>
+        _artifacts.LatestArtifacts(contextId, limit, maxFiles);
 
     /// <summary>Checks the newest version of each recorded file, optionally only for one task, and reports whether each still matches the disk.</summary>
     public IReadOnlyList<ArtifactVerification> VerifyArtifacts(string contextId, string? taskId = null) => _artifacts.VerifyArtifacts(contextId, taskId);
