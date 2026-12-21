@@ -149,6 +149,37 @@ public sealed class PlanStoreReadCacheTests : IDisposable
     }
 
     [Fact]
+    public void The_last_two_old_plans_read_one_at_a_time_are_kept_until_their_file_changes()
+    {
+        PlanRecord a = NewPlan("a"), b = NewPlan("b"), c = NewPlan("c");
+        foreach (PlanRecord plan in new[] { a, b, c }) Finish(plan, daysAgo: 40);
+
+        PlanRecord first = _store.Get(a.Id)!;
+        Assert.Same(first, _store.Get(a.Id));
+
+        _store.Get(b.Id);
+        _store.Get(c.Id);
+        PlanRecord again = _store.Get(a.Id)!;
+        Assert.NotSame(first, again);
+
+        string path = Path.Combine(_directory, a.Id + ".json");
+        File.WriteAllText(path, File.ReadAllText(path).Replace("\"a\"", "\"edited\"", StringComparison.Ordinal));
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(2));
+        Assert.Equal("edited", _store.Get(a.Id)!.Title);
+    }
+
+    [Fact]
+    public void Old_records_are_read_for_a_list_without_holding_up_other_readers()
+    {
+        Finish(NewPlan("old"), daysAgo: 40);
+        bool othersGotIn = false;
+        _store.ReadingOldPlan = _ => othersGotIn = Task.Run(() => _store.List()).Wait(TimeSpan.FromSeconds(10));
+
+        Assert.Equal("old", Assert.Single(_store.ListRecords()).Title);
+        Assert.True(othersGotIn);
+    }
+
+    [Fact]
     public void A_list_of_records_for_a_window_leaves_out_plans_not_changed_in_it()
     {
         Finish(NewPlan("old"), daysAgo: 40);
