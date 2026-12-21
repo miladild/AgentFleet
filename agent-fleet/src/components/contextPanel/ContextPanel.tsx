@@ -12,6 +12,8 @@ import { useContextActions } from "./useContextActions";
 import { useContextRecord } from "./useContextRecord";
 import { useOpenContextEvent } from "./useOpenContextEvent";
 
+const NO_AGENT_UPDATES: [] = [];
+
 /** Opens the durable record of the current chat. */
 export function ContextButton({ className, variant = "ghost" }: { className?: string; variant?: ButtonVariant }) {
   return (
@@ -31,8 +33,10 @@ export function ContextButton({ className, variant = "ghost" }: { className?: st
 /** The durable record of the current chat: what is pinned, what the next agent would receive, what each
  * agent actually received, the files earlier work produced (and whether they still match), and the timeline. */
 export function ContextSheet() {
-  const { agent } = useAgent();
   const { open, zIndex, setOpen } = usePanel("context");
+  // Closed, the panel only needs the chat's thread id when it opens, which redraws it anyway; so it follows the chat's
+  // updates only while open, rather than being redrawn on each streamed token of every reply.
+  const { agent } = useAgent({ updates: open ? undefined : NO_AGENT_UPDATES });
   const [data, setData] = useState<Inspection | null>(null);
   // Set when a plan opens its own context from the Plans panel; null shows the chat's own record.
   const [viewing, setViewing] = useState<string | null>(null);

@@ -10,12 +10,16 @@ import { approvalBody, approvedNote, type ApprovalChoices } from "./planApproval
 import { usePlanActions } from "./usePlanActions";
 import { usePlan } from "./usePlan";
 
+const NO_AGENT_UPDATES: [] = [];
+
 /** A plan as the user sees it: goal, assumptions, diagram, and steps with live status, plus
  * the approve and reject buttons that unlock the agent's write tools. The approve and reject bar sticks to the
  * bottom of the scrolling chat or plans sheet, so it stays in reach on a long plan. */
 export function PlanCard({ planId }: { planId: string }) {
   const { plan, error, refresh } = usePlan(planId);
-  const { agent } = useAgent();
+  // The agent is only used when Approve is clicked, so the card does not subscribe to its updates: otherwise every
+  // plan card in the conversation would be redrawn on each streamed token of a reply.
+  const { agent } = useAgent({ updates: NO_AGENT_UPDATES });
   const { busy, actionError, approve, stop, reject } = usePlanActions(planId, refresh);
   const [exportToProject, setExportToProject] = useState(false);
   const [recoveryChoice, setRecoveryChoice] = useState<string | null>(null);
