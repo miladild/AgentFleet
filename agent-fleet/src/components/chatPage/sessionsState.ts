@@ -13,6 +13,8 @@ import type { PlanLink } from "./sessionModel";
 export type Sessions = {
   sessions: SessionSummary[];
   activeSessionId: string | null;
+  /** The chat that was clicked and is still being opened. */
+  openingId: string | null;
   /** The plan of each conversation that carried one, by conversation id. */
   livePlans: Record<string, PlanLink>;
   startNewChat: () => void;
@@ -23,6 +25,7 @@ export type Sessions = {
 export const sessionsStore = createStore<Sessions>({
   sessions: [],
   activeSessionId: null,
+  openingId: null,
   livePlans: {},
   startNewChat: () => {},
   openSession: () => {},
