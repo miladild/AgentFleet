@@ -5,6 +5,13 @@
     <UserSecretsId>agent-fleet-a1b2c3d4-e5f6-4a1b-9c2d-3e4f5a6b7c8d</UserSecretsId>
   </PropertyGroup>
 
+  <!-- The backend waits on model servers most of the time and serves one user. Server GC keeps a heap and two threads per
+       processor core for throughput it does not need; workstation GC idles with about a third less private memory and far
+       fewer threads. -->
+  <PropertyGroup>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+  </PropertyGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="AgentFleet.Tests" />
   </ItemGroup>
