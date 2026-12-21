@@ -25,8 +25,20 @@ const SHELLS: Record<LayoutChoice, ComponentType> = {
  */
 export default function AgentFleetPage() {
   const layout = useLayout();
-  // The server cannot know the stored layout, so it draws none rather than the wrong one.
-  if (layout === null) return <main className="h-screen" aria-busy="true" />;
+  // The server cannot know the stored layout, so it draws a placeholder; the stylesheet shapes it by the layout
+  // that the head script has already put on <html>, which shows something while the scripts load.
+  if (layout === null) {
+    return (
+      <main className="boot" aria-busy="true" aria-label="Loading">
+        <div className="boot-rail" />
+        <div className="boot-center">
+          <div className="boot-bar" />
+          <div className="boot-composer" />
+        </div>
+        <div className="boot-side" />
+      </main>
+    );
+  }
   const Shell = SHELLS[layout];
   return (
     <>
