@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { usePanel } from "../panels/panelStore";
 import type { FetchedModel, FleetConfigData } from "@/wire/config";
 import type { Tab } from "./configTypes";
@@ -21,7 +21,9 @@ export function useFleetConfig() {
   const feedback = useFleetFeedback(open);
   const { saving, save, reloadConfig, contextSaved, setNode } = useFleetEdits({ draft, setDraft, setSaved, setMessage, loadStatus });
 
-  const dirty = draft !== null && snapshot(draft) !== saved;
+  // The draft is turned into text only when it changes, not on every redraw (a status update, a panel opening).
+  const draftSnapshot = useMemo(() => (draft === null ? null : snapshot(draft)), [draft]);
+  const dirty = draftSnapshot !== null && draftSnapshot !== saved;
   const fallback = draft?.nodes.find((node) => node.fallback);
 
   return {

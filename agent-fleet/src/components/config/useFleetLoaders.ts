@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from "react";
+import { refreshFleetStatus, useFleetStatus } from "../chatPage/fleetStatusStore";
 import { getResponse } from "../shared/apiClient";
-import { usePolling } from "../shared/usePolling";
 import type { FeedbackCount, FleetConfigData } from "@/wire/config";
 import type { NodeStatus } from "@/wire/live";
 import type { Tab } from "./configTypes";
@@ -49,18 +49,21 @@ export function useFleetDraftLoad({
   }, [open, draft]);
 }
 
-/** The machines' live status, polled every five seconds while the panel is open. */
+const NO_STATUSES: NodeStatus[] = [];
+
+/**
+ * The machines' live status. The page already reads it every few seconds for the header and the machines list, so the
+ * panel shows that same poll rather than asking the server again on a timer of its own; opening the panel reads it at
+ * once, and `loadStatus` reads it again on request (after a save).
+ */
 export function useFleetStatuses(open: boolean) {
-  const [statuses, setStatuses] = useState<NodeStatus[]>([]);
+  const statuses = useFleetStatus()?.nodes ?? NO_STATUSES;
 
-  const loadStatus = useCallback(() => {
-    getResponse("/api/fleet-status", { cache: "no-store" })
-      .then((res) => res.json())
-      .then((data: { nodes?: NodeStatus[] }) => setStatuses(data.nodes ?? []))
-      .catch(() => {});
-  }, []);
+  useEffect(() => {
+    if (open) void refreshFleetStatus();
+  }, [open]);
 
-  usePolling(loadStatus, 5000, { enabled: open });
+  const loadStatus = useCallback(() => void refreshFleetStatus(), []);
   return { statuses, loadStatus };
 }
 
