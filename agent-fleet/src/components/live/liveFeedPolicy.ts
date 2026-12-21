@@ -49,11 +49,19 @@ export function readFailure(status: number, body: unknown, fallback: string): { 
  * How far the server's clock is ahead of the browser's, in ms, from the serverTime of an answer and the browser time
  * it arrived at; the held value when the answer carries no readable time. Timers drawn against server timestamps add
  * it to Date.now(), so a browser whose clock is off does not shift them.
+ *
+ * A reading within OFFSET_JITTER_MS of the held one is only the network's delay varying, so the held value is kept:
+ * the timers read whole seconds, and an offset that moved a few ms on every answer would redraw the whole view each time.
  */
 export function serverOffset(serverTime: unknown, browserNow: number, held: number): number {
   const at = typeof serverTime === "string" ? Date.parse(serverTime) : Number.NaN;
-  return Number.isFinite(at) ? at - browserNow : held;
+  if (!Number.isFinite(at)) return held;
+  const offset = at - browserNow;
+  return Math.abs(offset - held) < OFFSET_JITTER_MS ? held : offset;
 }
+
+/** How far a new clock offset must differ from the held one before it replaces it. */
+export const OFFSET_JITTER_MS = 250;
 
 /** True when two answers of the current-target route name the same thing to show. */
 export function sameTarget(a: LiveCurrent, b: LiveCurrent): boolean {

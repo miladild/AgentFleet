@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { LiveEvent, LiveNode } from "@/wire/live";
 import { getResponse } from "../shared/apiClient";
 import { startChainedPolling } from "../shared/pollingLoop";
+import { shareEqual } from "../shared/shareEqual";
 import { mergeEvents } from "./liveFeedModel";
 import { CATCH_UP_MS, FAST_MS, SLOW_MS, planningCursor, readFailure, retryDelay, serverOffset } from "./liveFeedPolicy";
 import type { Turn } from "./liveTypes";
@@ -51,7 +52,8 @@ export function usePlanningFeed(contextId: string) {
         state = { after: next.after, turnStart: next.turnStart };
         // A new turn starts a new picture.
         if (next.reset) setEvents([]);
-        setFeed({ context: data.context, turn, nodes: data.nodes ?? [] });
+        // An answer that matches the one held keeps it, so the planning view is not redrawn on every read.
+        setFeed((previous) => shareEqual(previous, { context: data.context, turn, nodes: data.nodes ?? [] }));
         if (next.keep.length > 0) setEvents((current) => mergeEvents(current, next.keep, MAX_EVENTS));
         if (next.reread || data.more) return CATCH_UP_MS;
         return turn && !turn.ended && !turn.planId ? FAST_MS : SLOW_MS;
