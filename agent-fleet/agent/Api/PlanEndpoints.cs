@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace AgentFleet;
 
 /// <summary>Plans: reading them, approving, steering a run and taking a plan written outside the fleet.</summary>
@@ -20,10 +22,42 @@ internal static partial class PlanEndpoints
     private static void MapReadRoutes(WebApplication app, FleetPlanStore planStore)
     {
         var group = app.MapGroup("/api/plans");
-        group.MapGet("", () => Results.Json(planStore.List()));
+        // Newest first; a limit keeps only that many.
+        group.MapGet("", (int? limit) => Results.Json(limit is > 0 ? planStore.List().Take(limit.Value) : planStore.List()));
 
-        group.MapGet("/{id}", (string id) =>
-            planStore.Get(id) is { } plan ? Results.Json(plan) : Results.NotFound());
+        group.MapGet("/{id}", (string id, string? seen, HttpResponse response) =>
+            planStore.Get(id) is { } plan ? Results.Json(WithoutSeenRunLog(plan, seen, response)) : Results.NotFound());
+    }
+
+    /// <summary>The response header that says the run log was left out because the caller already holds it.</summary>
+    internal const string RunLogUnchangedHeader = "x-run-log-unchanged";
+
+    // A caller that says which run log it holds is not sent it again while it has not changed.
+    private static PlanRecord WithoutSeenRunLog(PlanRecord plan, string? seen, HttpResponse response)
+    {
+        if (seen is null || seen != RunLogMark(plan.Events))
+        {
+            return plan;
+        }
+
+        response.Headers[RunLogUnchangedHeader] = "1";
+        return plan with { Events = null };
+    }
+
+    /// <summary>
+    /// The same mark the web page makes of a run log it has read: it changes when an entry is added or the oldest are trimmed
+    /// off. The times are written as they are in the plan's answer.
+    /// </summary>
+    internal static string RunLogMark(IReadOnlyList<PlanRunEvent>? events)
+    {
+        if (events is not { Count: > 0 })
+        {
+            return "0|||";
+        }
+
+        static string Written(DateTimeOffset at) => JsonSerializer.SerializeToElement(at).GetString()!;
+        PlanRunEvent last = events[^1];
+        return $"{events.Count}|{Written(events[0].AtUtc)}|{Written(last.AtUtc)}|{last.Kind}";
     }
 
     // Choosing which configured worker runs a step.
