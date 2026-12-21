@@ -7,7 +7,8 @@ const now = new Date().toISOString();
 type Call = { method: string; path: string; body?: { title: string; messages: { content?: unknown }[] } };
 
 /** A small sessions backend: three saved chats, and every call to it recorded. */
-async function openWithSessions(page: Page) {
+/** `beforeLoad` adds routes that answer ahead of this backend. */
+async function openWithSessions(page: Page, beforeLoad: () => Promise<unknown> = async () => {}) {
   const calls: Call[] = [];
   const saved = new Map<string, { id: string; title: string; messages: unknown[] }>();
   for (let i = 0; i < 3; i++) saved.set(`s-${i}`, { id: `s-${i}`, title: `Session ${i}`, messages: [{ id: `m-${i}`, role: "user", content: `question ${i}` }] });
@@ -33,6 +34,7 @@ async function openWithSessions(page: Page) {
     return json(route, { id, title: body.title, createdAtUtc: now, updatedAtUtc: now, messageCount: body.messages.length });
   });
 
+  await beforeLoad();
   await page.goto("/");
   await expect(page.getByTestId("copilot-add-menu-button")).toBeVisible();
   return { calls, rows: page.locator(".sess-row") };
@@ -120,5 +122,57 @@ test("an answer that arrived just before another chat was opened is still saved"
   }).toBe(true);
   // The early save is for the chat being left: the chat now open stays the one that was picked.
   await page.waitForTimeout(1200);
+  await expect(page.locator(".sess-row.current")).toHaveText(/Session 1/);
+});
+
+/** Holds the answer for one saved chat back until it is released, then hands it to the backend above. */
+async function holdChat(page: Page, id: string, onAsked: () => void = () => {}) {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route(`**/api/sessions/${id}`, async (route) => {
+    if (route.request().method() === "GET") {
+      onAsked();
+      await released;
+    }
+    await route.fallback();
+  });
+  return release;
+}
+
+test("a chat deleted while it is opening does not arrive, and Undo opens it", async ({ page }) => {
+  const { calls, rows } = await openWithSessions(page);
+  await openChat(page, "Session 0", "question 0");
+  const release = await holdChat(page, "s-1");
+
+  await page.getByRole("button", { name: "Session 1" }).click();
+  await deleteRow(page, "Session 1");
+  const answered = page.waitForResponse("**/api/sessions/s-1");
+  release();
+  await answered;
+  await page.waitForTimeout(1200);
+  await expect(page.getByText("question 1", { exact: true })).toBeHidden();
+  await expect(rows).toHaveCount(2);
+  expect(calls.filter((call) => call.method === "PUT" && call.path === "/api/sessions/s-1")).toEqual([]);
+
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByText("question 1", { exact: true })).toBeVisible();
+});
+
+test("a chat picked while the last one is still being resumed stays on screen", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("fleet-active-session", "s-0"));
+  let asked = false;
+  let release = () => {};
+  await openWithSessions(page, async () => {
+    release = await holdChat(page, "s-0", () => (asked = true));
+  });
+  await expect.poll(() => asked).toBe(true);
+
+  await openChat(page, "Session 1", "question 1");
+  const answered = page.waitForResponse("**/api/sessions/s-0");
+  release();
+  await answered;
+  await page.waitForTimeout(500);
+  await expect(page.getByText("question 1", { exact: true })).toBeVisible();
+  await expect(page.getByText("question 0", { exact: true })).toBeHidden();
   await expect(page.locator(".sess-row.current")).toHaveText(/Session 1/);
 });

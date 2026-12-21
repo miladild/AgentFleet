@@ -4,6 +4,7 @@ import { getResponse, sendJson } from "../shared/apiClient";
 import { showToast } from "../ui/toast";
 import type { SessionSummary } from "@/wire/session";
 import { ACTIVE_SESSION_KEY, UNDO_WINDOW_MS, deletedMessage, withoutPending, type ChatAgent } from "./sessionModel";
+import { createChatSelection } from "./chatSelection";
 import { useResumeLastSession } from "./useResumeLastSession";
 import { useSessionAutosave } from "./useSessionAutosave";
 
@@ -18,7 +19,7 @@ export function useChatSession(agent: ChatAgent, isReady: boolean) {
   const skipNextAutosaveRef = useRef(false);
   // The chat that was clicked and is not on screen yet: the list marks it at once, before the slow part of opening it.
   const [openingId, setOpeningId] = useState<string | null>(null);
-  const openingRef = useRef<string | null>(null);
+  const [selection] = useState(createChatSelection);
   // The toast's Undo runs long after the render it was made in; it reads the chat as it is now from here.
   const latestRef = useRef({ activeSessionId, startNewChat: () => {}, openSession: (_id: string) => {}, deleteSession: (_id: string) => {} });
   useEffect(() => {
@@ -50,23 +51,23 @@ export function useChatSession(agent: ChatAgent, isReady: boolean) {
     return () => window.removeEventListener("pagehide", flushDeletes);
   }, []);
 
-  useResumeLastSession({ agent, isReady, skipNextAutosaveRef, openingRef, setActiveSessionId });
+  useResumeLastSession({ agent, isReady, skipNextAutosaveRef, selection, setActiveSessionId });
   useSessionAutosave({ agent, isReady, activeSessionId, setActiveSessionId, setSessions, skipNextAutosaveRef });
 
-  function setOpening(id: string | null) {
-    openingRef.current = id;
+  function pick(id: string | null) {
+    selection.pick(id);
     setOpeningId(id);
   }
 
   // A chat clicked before the chat was ready opens as soon as it is.
   useEffect(() => {
-    if (isReady && openingRef.current) latestRef.current.openSession(openingRef.current);
+    if (isReady && selection.opening) latestRef.current.openSession(selection.opening);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isReady]);
 
   function startNewChat() {
     if (!isReady) return;
-    setOpening(null);
+    pick(null);
     skipNextAutosaveRef.current = true;
     agent.setMessages([]);
     agent.threadId = crypto.randomUUID();
@@ -76,10 +77,10 @@ export function useChatSession(agent: ChatAgent, isReady: boolean) {
 
   function openSession(id: string) {
     if (id === activeSessionId) {
-      setOpening(null);
+      pick(null);
       return;
     }
-    setOpening(id);
+    pick(id);
     if (!isReady) return;
     getResponse(`/api/sessions/${id}`)
       .then((res) => (res.ok ? res.json() : null))
@@ -87,8 +88,8 @@ export function useChatSession(agent: ChatAgent, isReady: boolean) {
       .then(async (data: { id: string; messages: unknown[] } | null) => {
         await afterPaint();
         // Another chat was clicked, or a new one started, while this one was on its way.
-        if (openingRef.current !== id) return;
-        setOpening(null);
+        if (!selection.settle(id)) return;
+        setOpeningId(null);
         if (!data) return;
         skipNextAutosaveRef.current = true;
         // The saved messages arrive as untyped JSON, and the agent's setter takes the agent's own message shape, which
@@ -99,7 +100,7 @@ export function useChatSession(agent: ChatAgent, isReady: boolean) {
         localStorage.setItem(ACTIVE_SESSION_KEY, data.id);
       })
       .catch(() => {
-        if (openingRef.current === id) setOpening(null);
+        if (selection.settle(id)) setOpeningId(null);
       });
   }
 
@@ -112,7 +113,10 @@ export function useChatSession(agent: ChatAgent, isReady: boolean) {
     const title = sessions.find((s) => s.id === id)?.title ?? "Untitled";
     pendingRef.current.add(id);
     setPendingIds((ids) => [...ids, id]);
-    const wasOpen = id === activeSessionId;
+    // A chat still on its way counts as open: its open is given up, or it would arrive deleted and be saved again.
+    const wasOpening = selection.remove(id);
+    if (wasOpening) setOpeningId(null);
+    const wasOpen = wasOpening || id === activeSessionId;
     if (wasOpen) startNewChat();
 
     showToast(deletedMessage(title), {
@@ -126,6 +130,7 @@ export function useChatSession(agent: ChatAgent, isReady: boolean) {
   function undoDelete(id: string, wasOpen: boolean) {
     if (!pendingRef.current.has(id)) return;
     pendingRef.current.delete(id);
+    selection.restore(id);
     setPendingIds((ids) => ids.filter((x) => x !== id));
     const latest = latestRef.current;
     if (wasOpen && latest.activeSessionId === null && agent.messages.length === 0) latest.openSession(id);
@@ -140,6 +145,7 @@ export function useChatSession(agent: ChatAgent, isReady: boolean) {
       })
       .catch(() => {
         // The session was never removed from the list, so it is shown again; the message says why.
+        selection.restore(id);
         showToast(`Could not delete "${title}". It is still in the list.`);
       })
       .finally(() => {
