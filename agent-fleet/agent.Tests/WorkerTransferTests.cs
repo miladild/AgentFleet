@@ -264,6 +264,70 @@ public sealed class WorkerTransferTests
     }
 
     [Fact]
+    public void A_child_folder_whose_listing_resolves_elsewhere_is_skipped_like_a_link_and_reported_for_recovery()
+    {
+        // A junction the server did not flag: src's entries name /elsewhere/src as their folder, not the place its parent says.
+        var tree = ProjectTree();
+        Func<string, IEnumerable<WorkerRemoteFiles.RemoteListingEntry>> list = directory => directory == ProjectRoot + "/src"
+            ? tree[directory].Select(entry => entry with { FullName = "/elsewhere/src/" + entry.Name })
+            : CanonicalListing(directory, tree);
+
+        string[] skipped = WorkerRemoteFiles.WalkRemoteFiles(remoteRoot: ProjectRoot, directory: ProjectRoot, list: list,
+            sizes: null, linkConflicts: null).ToArray();
+        var conflicts = new List<string>();
+        string[] recovered = WorkerRemoteFiles.WalkRemoteFiles(remoteRoot: ProjectRoot, directory: ProjectRoot, list: list,
+            sizes: null, linkConflicts: conflicts).ToArray();
+
+        Assert.Equal([ProjectRoot + "/a.ts"], skipped);
+        Assert.Equal([ProjectRoot + "/a.ts"], recovered);
+        Assert.Equal(["src"], conflicts);
+    }
+
+    [Fact]
+    public void A_case_only_difference_in_a_windows_folder_is_not_a_link_but_is_one_for_a_case_sensitive_compare()
+    {
+        const string root = "/C:/Fleet/project";
+        var tree = new Dictionary<string, WorkerRemoteFiles.RemoteListingEntry[]>
+        {
+            [root] = [Folder("src"), File("a.ts")],
+            [root + "/src"] = [File("b.ts", 4)],
+        };
+        Func<string, IEnumerable<WorkerRemoteFiles.RemoteListingEntry>> list = directory => directory == root + "/src"
+            ? tree[directory].Select(entry => entry with { FullName = "/C:/fleet/PROJECT/src/" + entry.Name })
+            : tree[directory].Select(entry => entry with { FullName = directory + "/" + entry.Name });
+
+        var conflicts = new List<string>();
+        string[] found = WorkerRemoteFiles.WalkRemoteFiles(remoteRoot: root, directory: root, list: list, sizes: null,
+            linkConflicts: conflicts, comparison: StringComparison.OrdinalIgnoreCase).ToArray();
+        Assert.Equal([root + "/a.ts", root + "/src/b.ts"], found.Order());
+        Assert.Empty(conflicts);
+
+        var caseSensitiveConflicts = new List<string>();
+        string[] caseSensitive = WorkerRemoteFiles.WalkRemoteFiles(remoteRoot: root, directory: root, list: list, sizes: null,
+            linkConflicts: caseSensitiveConflicts, comparison: StringComparison.Ordinal).ToArray();
+        Assert.Equal([root + "/a.ts"], caseSensitive);
+        Assert.Equal(["src"], caseSensitiveConflicts);
+    }
+
+    [Fact]
+    public void A_root_with_only_folders_derives_its_canonical_folder_from_them_and_an_empty_child_needs_nothing()
+    {
+        var tree = new Dictionary<string, WorkerRemoteFiles.RemoteListingEntry[]>
+        {
+            [ProjectRoot] = [Folder("src"), Folder("empty")],
+            [ProjectRoot + "/src"] = [File("b.ts", 4)],
+            [ProjectRoot + "/empty"] = [],
+        };
+        var conflicts = new List<string>();
+
+        string[] found = WorkerRemoteFiles.WalkRemoteFiles(remoteRoot: ProjectRoot, directory: ProjectRoot,
+            list: directory => CanonicalListing(directory, tree), sizes: null, linkConflicts: conflicts).ToArray();
+
+        Assert.Equal([ProjectRoot + "/src/b.ts"], found);
+        Assert.Empty(conflicts);
+    }
+
+    [Fact]
     public void A_listed_file_that_cannot_be_placed_under_the_project_stops_the_walk_instead_of_being_skipped()
     {
         Assert.Throws<IOException>(() => WorkerPathRules.RequireRelative(ProjectRoot, LinkTarget + "/plans/p/m/project/a.ts"));
