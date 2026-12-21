@@ -114,9 +114,11 @@ internal sealed class NodeRecovery
             return false;
         }
 
-        // The preferred address is the one the failed check went to.
-        IPAddress? preferred = _connector.Preferred(host, node.OllamaRoot.Port);
-        IPAddress[] others = [.. _connector.Order(host, node.OllamaRoot.Port, resolved).Where(address => !address.Equals(preferred))];
+        // Left out: the preferred address, or with no preference the one every check tries first, which the next check covers anyway.
+        // Every other address is still asked.
+        IReadOnlyList<IPAddress> order = _connector.Order(host, node.OllamaRoot.Port, resolved);
+        IPAddress tried = _connector.Preferred(host, node.OllamaRoot.Port) ?? order[0];
+        IPAddress[] others = [.. order.Where(address => !address.Equals(tried))];
         return await ReachOverAnotherAddressAsync(node, others, cancellationToken);
     }
 
