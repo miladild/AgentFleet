@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import type { PlanStep } from "@/wire/plan";
 import { waitingOn } from "@/components/plan/planModel";
 import { NO_SIBLINGS } from "./liveHelpers";
@@ -46,7 +46,7 @@ function graphScale(size: { width: number; height: number }, graph: { width: num
 }
 
 /** Draws the plan's steps as a graph of stages and edges, scaled to fit the pane and stacked vertically when the pane is narrow. */
-export function Pipeline({
+export const Pipeline = memo(function Pipeline({
   steps,
   stages,
   activity,
@@ -102,4 +102,4 @@ export function Pipeline({
       </div>
     </div>
   );
-}
+});

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { edgeKind, isActivationKey, parallelSiblings, retryLabel, showsRouteChips, statusChangeText, stepFooter } from "./pipelineStepModel.ts";
+import { edgeKind, isActivationKey, parallelSiblings, retryLabel, sameStepCard, showsRouteChips, statusChangeText, stepFooter } from "./pipelineStepModel.ts";
 
 test("a step card is activated by Enter and by Space, like a button, and not by other keys", () => {
   assert.equal(isActivationKey("Enter"), true);
@@ -77,4 +77,22 @@ test("a step the run started over says so rather than looking like a first-time 
   assert.equal(stepFooter(step({ status: "done", attempts: 2 }), { retries: 2 }, [], undefined), "passed on attempt 2 after it was retried ×2");
   assert.equal(stepFooter(step({ status: "done", attempts: 1 }), { retries: 0 }, [], undefined), "passed its check");
   assert.equal(retryLabel(1), "retried");
+});
+test("a step card is not redrawn for props that were rebuilt with the same values, and is for any change", () => {
+  const onSelect = () => {};
+  const props = () => ({
+    placed: { step: step({ status: "running" }), x: 18, y: 18, stage: 0 },
+    siblings: [2],
+    waiting: [],
+    activity: { node: "a", lastAction: "reading", toolCalls: 1 },
+    failure: undefined,
+    selected: false,
+    onSelect,
+  });
+  assert.equal(sameStepCard(props(), props()), true);
+  assert.equal(sameStepCard(props(), { ...props(), activity: { node: "a", lastAction: "editing", toolCalls: 2 } }), false);
+  assert.equal(sameStepCard(props(), { ...props(), placed: { ...props().placed, x: 320 } }), false);
+  assert.equal(sameStepCard(props(), { ...props(), selected: true }), false);
+  assert.equal(sameStepCard(props(), { ...props(), failure: { short: "check failed", hint: "retry" } }), false);
+  assert.equal(sameStepCard(props(), { ...props(), onSelect: () => {} }), false);
 });

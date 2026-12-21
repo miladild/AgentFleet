@@ -2,6 +2,17 @@ import type { PlanStep } from "@/wire/plan";
 import type { Edge, Stage } from "./pipelineLayout";
 import type { StepActivity } from "./liveFeedModel";
 import type { Why } from "./why";
+import { shareEqual } from "../shared/shareEqual.ts";
+
+/**
+ * Whether two sets of a step card's props draw the same card. A new read of the run rebuilds the placed steps, the
+ * activity and the failures as new objects even for steps nothing happened to, so those are compared by value; the
+ * functions, colour, selection and flash are compared as they are.
+ */
+export function sameStepCard<T extends object>(before: T, after: T): boolean {
+  const keys = Object.keys(after) as (keyof T)[];
+  return keys.length === Object.keys(before).length && keys.every((key) => shareEqual(before[key], after[key]) === before[key]);
+}
 
 /** Whether the user skipped the step by hand: it counts as done with nothing checked, and its note says so. */
 export function isSkippedStep(step: PlanStep): boolean {

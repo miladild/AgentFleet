@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { stagesOf } from "./pipelineLayout";
 import { stepFailures, type Why } from "./why";
 import type { useLiveFeed, LivePlan } from "./useLiveFeed";
@@ -28,15 +28,16 @@ export function useRunSelection() {
   const [selected, setSelected] = useState<number | null>(null);
   const [filter, setFilter] = useState<number | "errors" | null>(null);
 
-  function inspect(id: number) {
+  // The same functions for the life of the page, so the memoized parts of the run view that take them are not redrawn.
+  const inspect = useCallback((id: number) => {
     setSelected(id);
     setFilter(id);
-  }
+  }, []);
 
-  function select(id: number) {
+  const select = useCallback((id: number) => {
     setSelected((current) => (current === id ? null : id));
     setFilter((current) => (current === id ? null : id));
-  }
+  }, []);
 
   return { selected, setSelected, filter, setFilter, inspect, select };
 }

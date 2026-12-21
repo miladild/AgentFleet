@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useLiveFeed } from "./useLiveFeed";
 import { withRunAttempts } from "./why";
 import { useMachineColors, useReducedMotion } from "./liveHelpers";
@@ -29,6 +29,12 @@ export function LiveRun({ planId, following = false }: { planId: string; followi
   const hidden = useDocumentHidden();
   const newer = useNewer(plan, following);
   const { steps, stages, failures, busyNodes } = useRunView(plan, activity);
+  // Stable, so that pointing at a step redraws only its hover card and not the whole run.
+  const onHover = useCallback(
+    (id: number | null, element: HTMLElement | null) => setHover(id === null || !element ? null : { id, rect: element.getBoundingClientRect() }),
+    [],
+  );
+  const clearSelection = useCallback(() => setSelected(null), [setSelected]);
 
   if (!plan) return <LiveEmpty error={error} />;
 
@@ -58,7 +64,7 @@ export function LiveRun({ planId, following = false }: { planId: string; followi
           reducedMotion={reducedMotion}
           onInspect={inspect}
           onSelect={select}
-          onHover={(id, element) => setHover(id === null || !element ? null : { id, rect: element.getBoundingClientRect() })}
+          onHover={onHover}
         />
         <LiveRunRail
           railOpen={railOpen}
@@ -72,7 +78,7 @@ export function LiveRun({ planId, following = false }: { planId: string; followi
           failures={failures}
           selectedStep={selectedStep}
           busyNodes={busyNodes}
-          onClearSelection={() => setSelected(null)}
+          onClearSelection={clearSelection}
         />
       </div>
       <LogPane log={log} steps={steps} filter={filter} setFilter={setFilter} colorOf={colorOf} live={live} />

@@ -57,7 +57,7 @@ const LogRow = memo(function LogRow({ line, fresh, color }: LogRowProps) {
 }, sameRow);
 
 /** The journal-style log panel: lines filtered by step or by errors, auto-scrolling until the reader scrolls up, with new lines animated in. */
-export function LogPane({
+export const LogPane = memo(function LogPane({
   log,
   steps,
   filter,
@@ -151,4 +151,4 @@ export function LogPane({
       </div>
     </details>
   );
-}
+});
