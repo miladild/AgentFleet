@@ -245,8 +245,11 @@ internal sealed class WorkerRemoteFiles(WorkerConnection connection, string plat
         IDictionary<string, long>? sizes, ICollection<string>? linkConflicts, StringComparison comparison = StringComparison.Ordinal,
         string? expectedResolved = null, ICollection<string>? blocked = null)
     {
-        RemoteListingEntry[] listing = list(directory).Where(item => item.Name is not ("." or "..")).ToArray();
-        string? resolved = CanonicalFolder(listing);
+        RemoteListingEntry[] all = list(directory).ToArray();
+        RemoteListingEntry[] listing = all.Where(item => item.Name is not ("." or "..")).ToArray();
+        // An empty folder has only the "." entry to say where the listing came from.
+        string? resolved = CanonicalFolder(listing) ??
+            CanonicalFolder(all.Where(item => item.Name == "." && item.FullName.EndsWith("/.", StringComparison.Ordinal)).ToArray());
         if (expectedResolved is not null && resolved is not null && !string.Equals(resolved.TrimEnd('/'), expectedResolved.TrimEnd('/'), comparison))
         {
             ReportSkipped(remoteRoot, directory, linkConflicts, blocked);

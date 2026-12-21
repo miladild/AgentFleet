@@ -362,6 +362,21 @@ public sealed class WorkerTransferTests
     }
 
     [Fact]
+    public void An_empty_folder_resolving_elsewhere_is_reported_as_blocked()
+    {
+        var tree = ProjectTree();
+        var blocked = new List<string>();
+        Func<string, IEnumerable<WorkerRemoteFiles.RemoteListingEntry>> list = directory => directory == ProjectRoot + "/src"
+            ? [new WorkerRemoteFiles.RemoteListingEntry(".", "/elsewhere/empty/.", IsDirectory: true, IsSymbolicLink: false, Length: 0)]
+            : CanonicalListing(directory, tree);
+
+        WorkerRemoteFiles.WalkRemoteFiles(remoteRoot: ProjectRoot, directory: ProjectRoot, list: list, sizes: null,
+            linkConflicts: null, blocked: blocked).ToArray();
+
+        Assert.Equal(["src"], blocked);
+    }
+
+    [Fact]
     public void A_listed_file_that_cannot_be_placed_under_the_project_stops_the_walk_instead_of_being_skipped()
     {
         Assert.Throws<IOException>(() => WorkerPathRules.RequireRelative(ProjectRoot, LinkTarget + "/plans/p/m/project/a.ts"));
