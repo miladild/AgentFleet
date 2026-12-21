@@ -59,13 +59,79 @@ internal sealed partial class FleetPlanStore
         WriteReadableCopies(plan);
     }
 
+    // The plan page of each plan as last written, and when. Guarded by _copiesLock.
+    private readonly Dictionary<string, (string Page, bool HasReport, DateTime AtUtc)> _copiesWritten = new(StringComparer.Ordinal);
+
+    // Plans whose newest run-log events are not in the copies yet, each with the timer that writes them. Guarded by _copiesLock.
+    private readonly Dictionary<string, (PlanRecord Plan, Timer Timer)> _copiesPending = new(StringComparer.Ordinal);
+
+    private readonly object _copiesLock = new();
+
+    /// <summary>
+    /// How long the readable copies of a plan may lag behind a change that only adds run-log events. Such a change happens many
+    /// times a minute during a run, and writing the whole report each time cost more than saving the plan itself. Any other change
+    /// (status, steps, title) writes the copies at once, and a copy that is waiting is always written when this time is up.
+    /// </summary>
+    internal TimeSpan ReadableCopyInterval { get; set; } = TimeSpan.FromSeconds(3);
+
     // A readable copy next to the data, so a run left going overnight can be read with any text
     // viewer. Best effort: the JSON is the record, this is for people.
     private void WriteReadableCopies(PlanRecord plan)
     {
+        lock (_copiesLock)
+        {
+            // The plan page does not show the run log, so when it reads the same as the last one written, only events were added.
+            string page = PlanDocuments.ToMarkdown(plan);
+            if (_copiesWritten.TryGetValue(plan.Id, out var last) && last.Page == page && (last.HasReport || plan.Events is not { Count: > 0 }))
+            {
+                DateTime due = last.AtUtc + ReadableCopyInterval;
+                if (DateTime.UtcNow < due)
+                {
+                    ScheduleCopies(plan, due - DateTime.UtcNow);
+                    return;
+                }
+            }
+
+            WriteCopiesNow(plan, page);
+        }
+    }
+
+    // Keeps the newest plan for the timer; the first change in a quiet period starts it, later ones only replace the plan.
+    private void ScheduleCopies(PlanRecord plan, TimeSpan delay)
+    {
+        if (_copiesPending.TryGetValue(plan.Id, out var pending))
+        {
+            _copiesPending[plan.Id] = (plan, pending.Timer);
+            return;
+        }
+
+        string id = plan.Id;
+        _copiesPending[id] = (plan, new Timer(_ => FlushCopies(id), null, delay, Timeout.InfiniteTimeSpan));
+    }
+
+    private void FlushCopies(string id)
+    {
+        lock (_copiesLock)
+        {
+            if (_copiesPending.Remove(id, out var pending))
+            {
+                pending.Timer.Dispose();
+                WriteCopiesNow(pending.Plan, PlanDocuments.ToMarkdown(pending.Plan));
+            }
+        }
+    }
+
+    private void WriteCopiesNow(PlanRecord plan, string page)
+    {
+        if (_copiesPending.Remove(plan.Id, out var pending))
+        {
+            pending.Timer.Dispose();
+        }
+
+        _copiesWritten[plan.Id] = (page, plan.Events is { Count: > 0 }, DateTime.UtcNow);
         try
         {
-            File.WriteAllText(Path.Combine(_directory, plan.Id + ".md"), PlanDocuments.ToMarkdown(plan));
+            File.WriteAllText(Path.Combine(_directory, plan.Id + ".md"), page);
             if (plan.Events is { Count: > 0 })
             {
                 File.WriteAllText(Path.Combine(_directory, plan.Id + ".report.md"), PlanDocuments.ToReportMarkdown(plan));
@@ -73,6 +139,21 @@ internal sealed partial class FleetPlanStore
         }
         catch (IOException)
         {
+        }
+    }
+
+    /// <summary>Writes any readable copy that is still waiting, so the files are complete when the host stops.</summary>
+    public void Dispose()
+    {
+        string[] waiting;
+        lock (_copiesLock)
+        {
+            waiting = [.. _copiesPending.Keys];
+        }
+
+        foreach (string id in waiting)
+        {
+            FlushCopies(id);
         }
     }
 
