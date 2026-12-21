@@ -49,9 +49,10 @@ internal sealed class WorkerRemoteFiles(WorkerConnection connection, string plat
     /// The SFTP library resolves a path on the server before it describes it, and the server's resolve follows links: asking for
     /// the attributes of a link to an existing folder describes the folder, so a link was never seen as one. A part is therefore
     /// also taken to be a link when the server resolves it to anything other than its parent's resolved path plus its own name.
-    /// That is refused at and below the fleet's own folder on the worker (<c>&lt;root&gt;/agentfleet</c>), which only the fleet and
-    /// the commands it runs write to; a link above it (a home folder that is a link, say) is the machine owner's choice and is
-    /// allowed, as before. Checked on a Linux and a Windows worker: real folders resolve to exactly the path asked for.
+    /// That is refused below the fleet's own folder on the worker (<c>&lt;root&gt;/agentfleet</c>), which only the fleet and the
+    /// commands it runs write to. The fleet folder itself may be a link to another folder (a machine owner may point it at another
+    /// disk), but it must resolve to a folder, not a file. A link above it (a home folder that is a link, say) is the machine
+    /// owner's choice and is allowed, as before. Checked on a Linux and a Windows worker: real folders resolve to exactly the path asked for.
     /// </para>
     /// </summary>
     public void EnsureNoLinkComponents(string path)
@@ -68,19 +69,21 @@ internal sealed class WorkerRemoteFiles(WorkerConnection connection, string plat
     /// <summary>What the server says about one path: the path it resolves to, and whether that is a link or a folder.</summary>
     internal readonly record struct RemoteEntry(string ResolvedPath, bool IsSymbolicLink, bool IsDirectory);
 
-    /// <summary>The platform (for how names compare) and the fleet's folder on the worker, at and below which no part may be a link.</summary>
+    /// <summary>
+    /// The platform (for how names compare) and the fleet's folder on the worker. No part below the fleet's folder may be a link;
+    /// the fleet's folder itself may be one, but must be a folder.
+    /// </summary>
     internal readonly record struct LinkRules(string Platform, string FleetFolder)
     {
         /// <summary>How paths compare: without case on Windows, as its file system does.</summary>
         public StringComparison Comparison => string.Equals(Platform, "windows", StringComparison.OrdinalIgnoreCase)
             ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
-        /// <summary>True for the fleet's folder and anything below it.</summary>
-        public bool Guards(string path)
-        {
-            string folder = FleetFolder.TrimEnd('/');
-            return string.Equals(path.TrimEnd('/'), folder, Comparison) || path.StartsWith(folder + "/", Comparison);
-        }
+        /// <summary>True for the fleet's folder itself.</summary>
+        public bool IsFleetFolder(string path) => string.Equals(path.TrimEnd('/'), FleetFolder.TrimEnd('/'), Comparison);
+
+        /// <summary>True for anything below the fleet's folder; the folder itself is not below it.</summary>
+        public bool IsBelowFleetFolder(string path) => path.StartsWith(FleetFolder.TrimEnd('/') + "/", Comparison);
     }
 
     /// <summary>
@@ -105,7 +108,8 @@ internal sealed class WorkerRemoteFiles(WorkerConnection connection, string plat
             string expected = parentResolved is null ? current : parentResolved.TrimEnd('/') + "/" + current[(current.LastIndexOf('/') + 1)..];
             bool link = entry.IsSymbolicLink || !string.Equals(entry.ResolvedPath.TrimEnd('/'), expected.TrimEnd('/'), rules.Comparison);
             bool last = i == parts.Count - 1;
-            if ((link && rules.Guards(current)) || (!last && !entry.IsDirectory))
+            // The fleet's folder may be a link (its target then carries on the walk), but it must be a folder.
+            if ((link && rules.IsBelowFleetFolder(current)) || (!last && !entry.IsDirectory) || (rules.IsFleetFolder(current) && !entry.IsDirectory))
                 throw new UnauthorizedAccessException("Worker tool path passes through a symbolic link or non-directory and was refused.");
 
             parentResolved = entry.ResolvedPath;

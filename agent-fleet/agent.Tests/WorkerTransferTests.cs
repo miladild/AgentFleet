@@ -117,6 +117,78 @@ public sealed class WorkerTransferTests
             WorkerRemoteFiles.RefuseLinks(Parts(Fleet + "/plans/p/m/project/src/lib/x.ts"), server, checkedFolders, Linux));
     }
 
+    // The fleet's folder is a link to Target: the server resolves every part below it under Target, one name at a time.
+    private const string LinkTarget = "/mnt/disk/agentfleet";
+
+    private static Func<string, Entry?> LinkedFleet(Dictionary<string, Entry> overrides, List<string>? asked = null) =>
+        path =>
+        {
+            asked?.Add(path);
+            if (overrides.TryGetValue(path, out Entry entry)) return entry;
+            if (path == Fleet) return new Entry(LinkTarget, false, IsDirectory: true);
+            string resolved = path.StartsWith(Fleet + "/", StringComparison.Ordinal) ? LinkTarget + path[Fleet.Length..] : path;
+            return new Entry(resolved, false, IsDirectory: !path.EndsWith(".ts", StringComparison.Ordinal));
+        };
+
+    [Fact]
+    public void A_linked_fleet_folder_is_allowed_and_the_parts_below_resolve_under_its_target()
+    {
+        WorkerRemoteFiles.RefuseLinks(Parts(Fleet + "/plans/p/m/project/src/a.ts"), LinkedFleet([]), null, Linux);
+    }
+
+    [Fact]
+    public void A_linked_fleet_folder_remembered_in_the_folder_cache_still_guards_links_below_it()
+    {
+        var checkedFolders = new Dictionary<string, string>(StringComparer.Ordinal);
+        var overrides = new Dictionary<string, Entry>();
+        var asked = new List<string>();
+        Func<string, Entry?> server = LinkedFleet(overrides, asked);
+
+        WorkerRemoteFiles.RefuseLinks(Parts(Fleet + "/plans/p/m/project/src/a.ts"), server, checkedFolders, Linux);
+        Assert.Equal(LinkTarget, checkedFolders[Fleet]);
+        asked.Clear();
+        WorkerRemoteFiles.RefuseLinks(Parts(Fleet + "/plans/p/m/project/src/b.ts"), server, checkedFolders, Linux);
+        Assert.Equal([Fleet + "/plans/p/m/project/src/b.ts"], asked);
+
+        overrides[Fleet + "/plans/p/m/project/src/lib"] = new Entry("/etc", false, IsDirectory: true);
+        Assert.Throws<UnauthorizedAccessException>(() =>
+            WorkerRemoteFiles.RefuseLinks(Parts(Fleet + "/plans/p/m/project/src/lib/x.ts"), server, checkedFolders, Linux));
+    }
+
+    [Fact]
+    public void A_link_inside_a_linked_fleet_folder_is_still_refused()
+    {
+        var overrides = new Dictionary<string, Entry> { [Fleet + "/plans/p/m/project/src"] = new Entry("/etc", false, IsDirectory: true) };
+
+        var refused = Assert.Throws<UnauthorizedAccessException>(() =>
+            WorkerRemoteFiles.RefuseLinks(Parts(Fleet + "/plans/p/m/project/src/passwd"), LinkedFleet(overrides), null, Linux));
+        Assert.Contains("symbolic link", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_link_flagged_deeper_below_a_linked_fleet_folder_is_still_refused()
+    {
+        // The target matches the expected resolved path, so only the link flag gives the link away.
+        var overrides = new Dictionary<string, Entry>
+        {
+            [Fleet + "/plans/p/m/project/src/deep"] = new Entry(LinkTarget + "/plans/p/m/project/src/deep", true, IsDirectory: true),
+        };
+
+        Assert.Throws<UnauthorizedAccessException>(() =>
+            WorkerRemoteFiles.RefuseLinks(Parts(Fleet + "/plans/p/m/project/src/deep/a.ts"), LinkedFleet(overrides), null, Linux));
+    }
+
+    [Fact]
+    public void A_fleet_folder_linked_to_a_file_is_refused()
+    {
+        var overrides = new Dictionary<string, Entry> { [Fleet] = new Entry("/mnt/disk/notes.txt", false, IsDirectory: false) };
+
+        Assert.Throws<UnauthorizedAccessException>(() =>
+            WorkerRemoteFiles.RefuseLinks(Parts(Fleet + "/plans/p/m/project/src/a.ts"), LinkedFleet(overrides), null, Linux));
+        Assert.Throws<UnauthorizedAccessException>(() =>
+            WorkerRemoteFiles.RefuseLinks(Parts(Fleet), LinkedFleet(overrides), null, Linux));
+    }
+
     [Fact]
     public void A_refresh_right_after_a_sync_skips_files_the_worker_already_holds()
     {
