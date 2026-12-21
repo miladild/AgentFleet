@@ -41,4 +41,18 @@ public sealed class WorkerWorkspaceFrozenSyncTests
 
         Assert.Equal(["src/Other.cs"], candidates);
     }
+
+    [Fact]
+    public void A_staged_file_under_a_link_or_a_folder_resolving_elsewhere_is_not_a_deletion()
+    {
+        string[] staged = ["src/a.ts", "lib/b.ts", "LIB/c.ts", "libs/d.ts", "src/lib/e.ts", "lib"];
+
+        string[] windows = WorkerHubSync.DeletionCandidates(staged, new HashSet<string>(StringComparer.OrdinalIgnoreCase), [], "windows",
+            _ => true, ["lib"], StringComparison.OrdinalIgnoreCase).ToArray();
+        Assert.Equal(["src/a.ts", "libs/d.ts", "src/lib/e.ts"], windows);
+
+        string[] linux = WorkerHubSync.DeletionCandidates(staged, new HashSet<string>(StringComparer.Ordinal), [], "linux",
+            _ => true, ["lib"], StringComparison.Ordinal).ToArray();
+        Assert.Equal(["src/a.ts", "LIB/c.ts", "libs/d.ts", "src/lib/e.ts"], linux);
+    }
 }

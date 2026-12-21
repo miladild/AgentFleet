@@ -23,9 +23,22 @@ internal sealed class WorkerHubSync(WorkerSessionSetup setup, WorkerConnection c
         [.. relatives.Where(relative => AllowedRelative(relative) && !IsFrozenFile(relative, frozen, platform))];
 
     /// <summary>The staged files a sync may propagate as deleted: gone from the worker, named by the step, and not a frozen test file.</summary>
+    /// <remarks>
+    /// A file under a link, or under a folder that resolves elsewhere on the worker (<paramref name="blockedFolders"/>), is never a deletion: the
+    /// worker did not show it, so it is kept on the hub.
+    /// </remarks>
     internal static IReadOnlyList<string> DeletionCandidates(IEnumerable<string> staged, IReadOnlySet<string> remaining,
-        IReadOnlyList<PlanFrozenTestFile> frozen, string platform, Func<string, bool> namedByStep) =>
-        [.. staged.Where(path => !remaining.Contains(path) && !IsFrozenFile(path, frozen, platform) && namedByStep(path))];
+        IReadOnlyList<PlanFrozenTestFile> frozen, string platform, Func<string, bool> namedByStep,
+        IEnumerable<string>? blockedFolders = null, StringComparison comparison = StringComparison.Ordinal)
+    {
+        string[] blocked = [.. blockedFolders ?? []];
+        return [.. staged.Where(path => !remaining.Contains(path) && !IsFrozenFile(path, frozen, platform) && namedByStep(path)
+            && BlockingFolder(path, blocked, comparison) is null)];
+    }
+
+    /// <summary>The blocked folder that a path equals or lies under, or null when none does.</summary>
+    internal static string? BlockingFolder(string path, IEnumerable<string> blockedFolders, StringComparison comparison) =>
+        blockedFolders.FirstOrDefault(folder => string.Equals(path, folder, comparison) || path.StartsWith(folder + "/", comparison));
 
     /// <summary>Copies the worker's changes back to the hub; when any file conflicts with a hub-side edit, nothing from the sync is applied.</summary>
     public async Task SyncToHubAsync(CancellationToken cancellationToken)
@@ -34,14 +47,15 @@ internal sealed class WorkerHubSync(WorkerSessionSetup setup, WorkerConnection c
             throw new IOException($"Worker workspace on {Machine} disappeared; no files were synced to the hub.");
 
         var sizes = new Dictionary<string, long>(StringComparer.Ordinal);
-        var remoteFiles = files.EnumerateRemoteFiles(state.RemoteRoot, sizes).ToArray();
-        var remaining = new HashSet<string>(remoteFiles.Select(file => RelativeRemote(state.RemoteRoot, file)), StringComparer.OrdinalIgnoreCase);
+        var blockedFolders = new List<string>();
+        var remoteFiles = files.EnumerateRemoteFiles(state.RemoteRoot, sizes, blockedFolders).ToArray();
+        var remaining = new HashSet<string>(remoteFiles.Select(file => RequireRelative(state.RemoteRoot, file)), StringComparer.OrdinalIgnoreCase);
         var pendingWrites = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
         var remoteHashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var pendingDeletes = new List<string>();
         var conflicts = new List<string>();
         CompareWorkerFilesWithHub(sizes, pendingWrites, remoteHashes, conflicts, cancellationToken);
-        CollectWorkerDeletions(remaining, pendingDeletes, conflicts);
+        CollectWorkerDeletions(remaining, pendingDeletes, conflicts, blockedFolders);
 
         if (conflicts.Count > 0)
         {
@@ -57,7 +71,7 @@ internal sealed class WorkerHubSync(WorkerSessionSetup setup, WorkerConnection c
     private void CompareWorkerFilesWithHub(Dictionary<string, long> listed, Dictionary<string, byte[]> pendingWrites,
         Dictionary<string, string> remoteHashes, List<string> conflicts, CancellationToken cancellationToken)
     {
-        var sizes = listed.ToDictionary(file => RelativeRemote(state.RemoteRoot, file.Key), file => file.Value, StringComparer.Ordinal);
+        var sizes = listed.ToDictionary(file => RequireRelative(state.RemoteRoot, file.Key), file => file.Value, StringComparer.Ordinal);
         // A frozen test file is never carried to the hub, so the hub copy stays the accepted one (no write, no conflict).
         foreach (string relative in FilesToCompareOnSync(sizes.Keys, _frozenFiles, Platform))
         {
@@ -112,9 +126,18 @@ internal sealed class WorkerHubSync(WorkerSessionSetup setup, WorkerConnection c
 
     // Propagate intentional workspace deletions, but only for files this manager staged and only inside
     // the original project. If SFTP could not enumerate the workspace, the guard above prevents deletion.
-    private void CollectWorkerDeletions(HashSet<string> remaining, List<string> pendingDeletes, List<string> conflicts)
+    private void CollectWorkerDeletions(HashSet<string> remaining, List<string> pendingDeletes, List<string> conflicts, List<string> blockedFolders)
     {
-        foreach (string relative in DeletionCandidates(state.StagedFiles, remaining, _frozenFiles, Platform, MayDeleteOnHub))
+        StringComparison comparison = string.Equals(Platform, "windows", StringComparison.OrdinalIgnoreCase)
+            ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        foreach (string staged in state.StagedFiles)
+        {
+            if (remaining.Contains(staged) || BlockingFolder(staged, blockedFolders, comparison) is not { } link) continue;
+            logger.LogWarning("Kept hub file {Path} on sync: the worker path under {Link} is a link or resolves elsewhere, so the worker's copy of it was not read.",
+                staged, link);
+        }
+
+        foreach (string relative in DeletionCandidates(state.StagedFiles, remaining, _frozenFiles, Platform, MayDeleteOnHub, blockedFolders, comparison))
         {
             string local = files.SafeHubPath(relative);
             string? baseline = state.BaselineHashes.GetValueOrDefault(relative);

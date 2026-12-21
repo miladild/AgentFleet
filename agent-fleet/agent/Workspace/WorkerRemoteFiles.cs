@@ -49,9 +49,10 @@ internal sealed class WorkerRemoteFiles(WorkerConnection connection, string plat
     /// The SFTP library resolves a path on the server before it describes it, and the server's resolve follows links: asking for
     /// the attributes of a link to an existing folder describes the folder, so a link was never seen as one. A part is therefore
     /// also taken to be a link when the server resolves it to anything other than its parent's resolved path plus its own name.
-    /// That is refused at and below the fleet's own folder on the worker (<c>&lt;root&gt;/agentfleet</c>), which only the fleet and
-    /// the commands it runs write to; a link above it (a home folder that is a link, say) is the machine owner's choice and is
-    /// allowed, as before. Checked on a Linux and a Windows worker: real folders resolve to exactly the path asked for.
+    /// That is refused below the fleet's own folder on the worker (<c>&lt;root&gt;/agentfleet</c>), which only the fleet and the
+    /// commands it runs write to. The fleet folder itself may be a link to another folder (a machine owner may point it at another
+    /// disk), but it must resolve to a folder, not a file. A link above it (a home folder that is a link, say) is the machine
+    /// owner's choice and is allowed, as before. Checked on a Linux and a Windows worker: real folders resolve to exactly the path asked for.
     /// </para>
     /// </summary>
     public void EnsureNoLinkComponents(string path)
@@ -68,19 +69,21 @@ internal sealed class WorkerRemoteFiles(WorkerConnection connection, string plat
     /// <summary>What the server says about one path: the path it resolves to, and whether that is a link or a folder.</summary>
     internal readonly record struct RemoteEntry(string ResolvedPath, bool IsSymbolicLink, bool IsDirectory);
 
-    /// <summary>The platform (for how names compare) and the fleet's folder on the worker, at and below which no part may be a link.</summary>
+    /// <summary>
+    /// The platform (for how names compare) and the fleet's folder on the worker. No part below the fleet's folder may be a link;
+    /// the fleet's folder itself may be one, but must be a folder.
+    /// </summary>
     internal readonly record struct LinkRules(string Platform, string FleetFolder)
     {
         /// <summary>How paths compare: without case on Windows, as its file system does.</summary>
         public StringComparison Comparison => string.Equals(Platform, "windows", StringComparison.OrdinalIgnoreCase)
             ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
-        /// <summary>True for the fleet's folder and anything below it.</summary>
-        public bool Guards(string path)
-        {
-            string folder = FleetFolder.TrimEnd('/');
-            return string.Equals(path.TrimEnd('/'), folder, Comparison) || path.StartsWith(folder + "/", Comparison);
-        }
+        /// <summary>True for the fleet's folder itself.</summary>
+        public bool IsFleetFolder(string path) => string.Equals(path.TrimEnd('/'), FleetFolder.TrimEnd('/'), Comparison);
+
+        /// <summary>True for anything below the fleet's folder; the folder itself is not below it.</summary>
+        public bool IsBelowFleetFolder(string path) => path.StartsWith(FleetFolder.TrimEnd('/') + "/", Comparison);
     }
 
     /// <summary>
@@ -105,7 +108,8 @@ internal sealed class WorkerRemoteFiles(WorkerConnection connection, string plat
             string expected = parentResolved is null ? current : parentResolved.TrimEnd('/') + "/" + current[(current.LastIndexOf('/') + 1)..];
             bool link = entry.IsSymbolicLink || !string.Equals(entry.ResolvedPath.TrimEnd('/'), expected.TrimEnd('/'), rules.Comparison);
             bool last = i == parts.Count - 1;
-            if ((link && rules.Guards(current)) || (!last && !entry.IsDirectory))
+            // The fleet's folder may be a link (its target then carries on the walk), but it must be a folder.
+            if ((link && rules.IsBelowFleetFolder(current)) || (!last && !entry.IsDirectory) || (rules.IsFleetFolder(current) && !entry.IsDirectory))
                 throw new UnauthorizedAccessException("Worker tool path passes through a symbolic link or non-directory and was refused.");
 
             parentResolved = entry.ResolvedPath;
@@ -183,44 +187,97 @@ internal sealed class WorkerRemoteFiles(WorkerConnection connection, string plat
     /// Lists the allowed files below a folder on the worker, skipping links and skipped folders. <paramref name="sizes"/>, when
     /// given, receives each listed file's size as the listing reports it, so a caller need not ask the server about each file again.
     /// </summary>
-    public IEnumerable<string> EnumerateRemoteFiles(string directory, IDictionary<string, long>? sizes = null)
-    {
-        foreach (var entry in Sftp.ListDirectory(directory).Where(item => item.Name is not ("." or "..")))
-        {
-            if (entry.IsSymbolicLink) continue;
-            if (entry.IsDirectory)
-            {
-                if (!SkippedDirectories.Contains(entry.Name))
-                    foreach (string nested in EnumerateRemoteFiles(entry.FullName, sizes)) yield return nested;
-            }
-            else if (AllowedRelative(RelativeRemote(state.RemoteRoot, entry.FullName)))
-            {
-                if (sizes is not null) sizes[entry.FullName] = entry.Length;
-                yield return entry.FullName;
-            }
-        }
-    }
+    public IEnumerable<string> EnumerateRemoteFiles(string directory, IDictionary<string, long>? sizes = null, ICollection<string>? blockedFolders = null) =>
+        WalkRemoteFiles(state.RemoteRoot, directory, ListServer, sizes, linkConflicts: null, NamesComparison, blocked: blockedFolders);
 
     /// <summary>Like <see cref="EnumerateRemoteFiles"/>, but reports each allowed link in <paramref name="linkConflicts"/> instead of skipping it silently.</summary>
-    public IEnumerable<string> EnumerateRemoteFilesForRecovery(string directory, ICollection<string> linkConflicts)
+    public IEnumerable<string> EnumerateRemoteFilesForRecovery(string directory, ICollection<string> linkConflicts) =>
+        WalkRemoteFiles(state.RemoteRoot, directory, ListServer, sizes: null, linkConflicts, NamesComparison);
+
+    /// <summary>How names compare on this worker: without case on Windows, as its file system does.</summary>
+    private StringComparison NamesComparison => string.Equals(platform, "windows", StringComparison.OrdinalIgnoreCase)
+        ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+    /// <summary>The canonical folder a listing came from: the parent of its entries' full names, or null when no entry says.</summary>
+    internal static string? CanonicalFolder(IReadOnlyList<RemoteListingEntry> listing)
     {
-        foreach (var entry in Sftp.ListDirectory(directory).Where(item => item.Name is not ("." or "..")))
+        foreach (RemoteListingEntry entry in listing)
         {
+            int index = entry.FullName.LastIndexOf('/');
+            if (index > 0) return entry.FullName[..index];
+        }
+        return null;
+    }
+
+    /// <summary>One entry of a folder listing as the SFTP library reports it. FullName is the server's canonical path, which is the link target through a link.</summary>
+    internal readonly record struct RemoteListingEntry(string Name, string FullName, bool IsDirectory, bool IsSymbolicLink, long Length);
+
+    /// <summary>
+    /// Records a link, or a folder that resolves elsewhere, that the walk skips. <paramref name="blocked"/> gets its relative path whatever its
+    /// name, so a caller can keep what lies under it; <paramref name="linkConflicts"/> gets it only when a file may be listed under that name.
+    /// </summary>
+    private static void ReportSkipped(string remoteRoot, string path, ICollection<string>? linkConflicts, ICollection<string>? blocked)
+    {
+        if (linkConflicts is null && blocked is null) return;
+        string relative = RequireRelative(remoteRoot, path);
+        blocked?.Add(relative);
+        if (linkConflicts is not null && AllowedRelative(relative)) linkConflicts.Add(relative);
+    }
+
+    private IEnumerable<RemoteListingEntry> ListServer(string directory) =>
+        Sftp.ListDirectory(directory).Select(item => new RemoteListingEntry(item.Name, item.FullName, item.IsDirectory, item.IsSymbolicLink, item.Length));
+
+    /// <summary>
+    /// Walks the allowed files below <paramref name="directory"/>, skipping skipped folders. Every path is built from the folder asked for and
+    /// the entry's name, never from the server's canonical full name (which, under a linked folder, is the link target and lies outside the
+    /// asked path). A listed file that cannot be placed under <paramref name="remoteRoot"/> throws instead of being skipped. <paramref name="sizes"/>
+    /// receives each file's size keyed by its built path; <paramref name="linkConflicts"/>, when given, receives each allowed link's relative path
+    /// instead of skipping it silently.
+    /// <para>
+    /// The server flags a symbolic link, but a junction may come back unflagged with its listing canonicalised to the target. So each listing's
+    /// canonical folder is taken from its entries' full names (their parent), and a child folder must resolve to its parent's canonical folder
+    /// plus its name (compared without case on Windows). One that does not is treated like a link: its contents are skipped and, when
+    /// <paramref name="linkConflicts"/> is given, it is reported. <paramref name="expectedResolved"/> is null for the root, whose canonical folder
+    /// is whatever the server says. No extra server calls are made for this.
+    /// </para>
+    /// </summary>
+    internal static IEnumerable<string> WalkRemoteFiles(string remoteRoot, string directory, Func<string, IEnumerable<RemoteListingEntry>> list,
+        IDictionary<string, long>? sizes, ICollection<string>? linkConflicts, StringComparison comparison = StringComparison.Ordinal,
+        string? expectedResolved = null, ICollection<string>? blocked = null)
+    {
+        RemoteListingEntry[] all = list(directory).ToArray();
+        RemoteListingEntry[] listing = all.Where(item => item.Name is not ("." or "..")).ToArray();
+        // An empty folder has only the "." entry to say where the listing came from.
+        string? resolved = CanonicalFolder(listing) ??
+            CanonicalFolder(all.Where(item => item.Name == "." && item.FullName.EndsWith("/.", StringComparison.Ordinal)).ToArray());
+        if (expectedResolved is not null && resolved is not null && !string.Equals(resolved.TrimEnd('/'), expectedResolved.TrimEnd('/'), comparison))
+        {
+            ReportSkipped(remoteRoot, directory, linkConflicts, blocked);
+            yield break;
+        }
+
+        foreach (RemoteListingEntry entry in listing)
+        {
+            string path = ChildPath(directory, entry.Name);
             if (entry.IsSymbolicLink)
             {
-                string relative = RelativeRemote(state.RemoteRoot, entry.FullName);
-                if (AllowedRelative(relative)) linkConflicts.Add(relative);
+                ReportSkipped(remoteRoot, path, linkConflicts, blocked);
                 continue;
             }
 
             if (entry.IsDirectory)
             {
                 if (!SkippedDirectories.Contains(entry.Name))
-                    foreach (string nested in EnumerateRemoteFilesForRecovery(entry.FullName, linkConflicts)) yield return nested;
+                {
+                    string? childExpected = resolved is null ? null : resolved.TrimEnd('/') + "/" + entry.Name;
+                    foreach (string nested in WalkRemoteFiles(remoteRoot, path, list, sizes, linkConflicts, comparison, childExpected, blocked))
+                        yield return nested;
+                }
             }
-            else if (AllowedRelative(RelativeRemote(state.RemoteRoot, entry.FullName)))
+            else if (AllowedRelative(RequireRelative(remoteRoot, path)))
             {
-                yield return entry.FullName;
+                if (sizes is not null) sizes[path] = entry.Length;
+                yield return path;
             }
         }
     }
@@ -280,7 +337,7 @@ internal sealed class WorkerRemoteFiles(WorkerConnection connection, string plat
         var attributes = Sftp.GetAttributes(path);
         if (attributes.IsDirectory && !attributes.IsSymbolicLink)
         {
-            foreach (var entry in Sftp.ListDirectory(path).Where(item => item.Name is not ("." or ".."))) DeleteTree(entry.FullName);
+            foreach (var entry in Sftp.ListDirectory(path).Where(item => item.Name is not ("." or ".."))) DeleteTree(ChildPath(path, entry.Name));
             Sftp.DeleteDirectory(path);
         }
         else Sftp.DeleteFile(path);
