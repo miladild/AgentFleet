@@ -78,7 +78,7 @@ internal sealed partial class FleetPlanStore : IDisposable, IWorkerRunStore, IFr
         lock (_lock)
         {
             return StoredPlans()
-                .Any(plan => plan.ContextId == contextId && plan.Status != PlanStatus.Rejected);
+                .Any(stored => stored.Plan.Summary.ContextId == contextId && stored.Plan.Summary.Status != PlanStatus.Rejected);
         }
     }
 
@@ -88,6 +88,7 @@ internal sealed partial class FleetPlanStore : IDisposable, IWorkerRunStore, IFr
         lock (_lock)
         {
             return StoredPlans()
+                .Select(stored => stored.Plan.Summary)
                 .Where(plan => plan.ContextId is not null &&
                     plan.Status is PlanStatus.AwaitingApproval or PlanStatus.Approved or PlanStatus.Running or PlanStatus.Blocked)
                 .Select(plan => plan.ContextId!)
@@ -174,13 +175,20 @@ internal sealed partial class FleetPlanStore : IDisposable, IWorkerRunStore, IFr
         }
     }
 
-    /// <summary>All stored plans, newest first by last update.</summary>
-    public IReadOnlyList<PlanRecord> ListRecords()
+    /// <summary>
+    /// The stored plans in full, newest first by last update. With a time, only the plans changed at or after it: an older
+    /// finished plan is not in memory and is read from its file for the call, so a caller that looks back over a window
+    /// says where the window starts.
+    /// </summary>
+    public IReadOnlyList<PlanRecord> ListRecords(DateTimeOffset? changedSinceUtc = null)
     {
         lock (_lock)
         {
             return [.. StoredPlans()
-                .OrderByDescending(plan => plan.UpdatedUtc)];
+                .Where(stored => changedSinceUtc is null || stored.Plan.Summary.UpdatedUtc >= changedSinceUtc)
+                .OrderByDescending(stored => stored.Plan.Summary.UpdatedUtc)
+                .Select(stored => RecordOf(stored.Path, stored.Plan))
+                .OfType<PlanRecord>()];
         }
     }
 
@@ -192,26 +200,28 @@ internal sealed partial class FleetPlanStore : IDisposable, IWorkerRunStore, IFr
         lock (_lock)
         {
             return [.. StoredPlans()
-                .OrderByDescending(plan => plan.UpdatedUtc)
-                .Select(plan => new PlanSummary(
-                    plan.Id,
-                    plan.Title,
-                    plan.Status,
-                    plan.Steps.Count(step => step.IsDone),
-                    plan.Steps.Count,
-                    plan.UpdatedUtc,
-                    plan.ContextId,
-                    plan.Steps.Count(step => step.Status == StepStatus.Parked),
-                    [.. plan.Steps.Where(step => step.Status == StepStatus.Parked)
-                        .Select(step =>
-                        {
-                            PlanRunEvent? parked = (plan.Events ?? []).LastOrDefault(runEvent =>
-                                runEvent.Kind == RunEventKind.StepParked && runEvent.StepId == step.Id);
-                            return new ParkedStepSummary(step.Id, step.Title, parked?.AtUtc, parked?.FailureSignature);
-                        })],
-                    plan.Evidence))];
+                .Select(stored => stored.Plan.Summary)
+                .OrderByDescending(plan => plan.UpdatedUtc)];
         }
     }
+
+    private static PlanSummary Summarize(PlanRecord plan) => new(
+        plan.Id,
+        plan.Title,
+        plan.Status,
+        plan.Steps.Count(step => step.IsDone),
+        plan.Steps.Count,
+        plan.UpdatedUtc,
+        plan.ContextId,
+        plan.Steps.Count(step => step.Status == StepStatus.Parked),
+        [.. plan.Steps.Where(step => step.Status == StepStatus.Parked)
+            .Select(step =>
+            {
+                PlanRunEvent? parked = (plan.Events ?? []).LastOrDefault(runEvent =>
+                    runEvent.Kind == RunEventKind.StepParked && runEvent.StepId == step.Id);
+                return new ParkedStepSummary(step.Id, step.Title, parked?.AtUtc, parked?.FailureSignature);
+            })],
+        plan.Evidence);
 
     /// <summary>True when a plan is running or approved: the long jobs that share the machines with plans wait for it.</summary>
     public bool AnyActive() => List().Any(plan => plan.Status is PlanStatus.Running or PlanStatus.Approved);
@@ -223,10 +233,12 @@ internal sealed partial class FleetPlanStore : IDisposable, IWorkerRunStore, IFr
     {
         lock (_lock)
         {
+            // An unfinished plan's record is always in memory.
             return StoredPlans()
-                .Where(plan => plan.Status is PlanStatus.AwaitingApproval or PlanStatus.Approved or PlanStatus.Running or PlanStatus.Blocked)
-                .OrderByDescending(plan => plan.UpdatedUtc)
-                .FirstOrDefault();
+                .Select(stored => stored.Plan)
+                .Where(plan => plan.Summary.Status is PlanStatus.AwaitingApproval or PlanStatus.Approved or PlanStatus.Running or PlanStatus.Blocked)
+                .OrderByDescending(plan => plan.Summary.UpdatedUtc)
+                .FirstOrDefault()?.Record;
         }
     }
 

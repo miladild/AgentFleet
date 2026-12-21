@@ -5,22 +5,44 @@ namespace AgentFleet;
 /// <summary>Reads and writes a plan's JSON record, and the readable copies kept beside it.</summary>
 internal sealed partial class FleetPlanStore
 {
-    // Each plan file last read, by path, with the write time and size it had. The plan list is asked for every few seconds by the
-    // web page and by the long jobs, and plans are never deleted, so reading and parsing every file each time grew with the
-    // history, under the lock the running plan's writes wait on. A file whose time or size changed (a save, or an edit made outside
-    // the app) is read again. Guarded by the store's lock, like every caller of TryRead.
-    private readonly Dictionary<string, (DateTime WrittenUtc, long Length, PlanRecord Plan)> _readCache = new(PathComparison.Comparer);
+    /// <summary>
+    /// How long after its last change the whole record of a done or rejected plan stays in memory. It covers the two weeks the
+    /// model checks compare, so they read no file again; an older finished plan is kept as its list summary only.
+    /// </summary>
+    internal static readonly TimeSpan FinishedPlanMemory = TimeSpan.FromDays(15);
+
+    // What was last read from a plan file: the write time and size it had, the summary the list shows, and the record itself
+    // while it is worth keeping (see KeepsRecord).
+    private sealed record CachedPlan(DateTime WrittenUtc, long Length, PlanSummary Summary, PlanRecord? Record);
+
+    // Each plan file last read, by path. The plan list is asked for every few seconds by the web page and by the long jobs, and
+    // plans are never deleted, so reading and parsing every file each time grew with the history, under the lock the running
+    // plan's writes wait on. Keeping every parsed record instead grew the memory with the history (about half a megabyte for a
+    // long run), so an old finished plan leaves only its summary. A file whose time or size changed (a save, or an edit made
+    // outside the app) is read again. Guarded by the store's lock, like every caller of TryRead.
+    private readonly Dictionary<string, CachedPlan> _readCache = new(PathComparison.Comparer);
+
+    // An unfinished plan is read by the runner and the approval screens; a recently finished one by the model checks.
+    private static bool KeepsRecord(PlanRecord plan) =>
+        !PlanStatus.IsFinal(plan.Status) || plan.UpdatedUtc >= DateTimeOffset.UtcNow - FinishedPlanMemory;
 
     // Every stored plan that can be read. The folder is listed as file records, which carry each file's time and size from the
     // listing itself: asking for them file by file cost a call each, so a list of hundreds of plans held the lock for milliseconds.
-    private IEnumerable<PlanRecord> StoredPlans() =>
-        new DirectoryInfo(_directory).EnumerateFiles("*.json").Select(info => TryRead(info.FullName, info)).OfType<PlanRecord>();
+    private IEnumerable<(string Path, CachedPlan Plan)> StoredPlans()
+    {
+        foreach (FileInfo info in new DirectoryInfo(_directory).EnumerateFiles("*.json"))
+        {
+            if (TryRead(info.FullName, info) is { } plan)
+            {
+                yield return (info.FullName, plan);
+            }
+        }
+    }
 
-    private PlanRecord? TryRead(string path, FileInfo? listed = null)
+    private CachedPlan? TryRead(string path, FileInfo info)
     {
         try
         {
-            FileInfo info = listed ?? new FileInfo(path);
             if (!info.Exists)
             {
                 _readCache.Remove(path);
@@ -28,22 +50,21 @@ internal sealed partial class FleetPlanStore
             }
 
             (DateTime written, long length) = (info.LastWriteTimeUtc, info.Length);
-            if (_readCache.TryGetValue(path, out var cached) && cached.WrittenUtc == written && cached.Length == length)
+            if (_readCache.TryGetValue(path, out CachedPlan? cached) && cached.WrittenUtc == written && cached.Length == length)
             {
-                return cached.Plan;
+                // A plan that has since grown old lets go of its record.
+                return cached.Record is null || KeepsRecord(cached.Record)
+                    ? cached
+                    : _readCache[path] = cached with { Record = null };
             }
 
-            PlanRecord? plan = JsonSerializer.Deserialize<PlanRecord>(File.ReadAllText(path), SerializerOptions);
-            if (plan is null)
+            if (Parse(path) is { } plan)
             {
-                _readCache.Remove(path);
-            }
-            else
-            {
-                _readCache[path] = (written, length, plan);
+                return Remember(path, written, length, plan);
             }
 
-            return plan;
+            _readCache.Remove(path);
+            return null;
         }
         catch (Exception exception) when (exception is JsonException or IOException)
         {
@@ -52,13 +73,33 @@ internal sealed partial class FleetPlanStore
         }
     }
 
-    // The plan last read or saved for this path, when the file still has the write time and size it had then; otherwise null.
+    private static PlanRecord? Parse(string path) =>
+        JsonSerializer.Deserialize<PlanRecord>(File.ReadAllText(path), SerializerOptions);
+
+    private CachedPlan Remember(string path, DateTime written, long length, PlanRecord plan) =>
+        _readCache[path] = new CachedPlan(written, length, Summarize(plan), KeepsRecord(plan) ? plan : null);
+
+    // The record of a listed plan: the one in memory, or read from its file again for this call without being kept.
+    private PlanRecord? RecordOf(string path, CachedPlan plan)
+    {
+        try
+        {
+            return plan.Record ?? Parse(path);
+        }
+        catch (Exception exception) when (exception is JsonException or IOException)
+        {
+            return null;
+        }
+    }
+
+    // The plan last read or saved for this path, when it is still in memory and the file has the write time and size it had
+    // then; otherwise null.
     private PlanRecord? TryReadCached(string path)
     {
         var info = new FileInfo(path);
-        return info.Exists && _readCache.TryGetValue(path, out var cached) &&
+        return info.Exists && _readCache.TryGetValue(path, out CachedPlan? cached) &&
             cached.WrittenUtc == info.LastWriteTimeUtc && cached.Length == info.Length
-            ? cached.Plan
+            ? cached.Record
             : null;
     }
 
@@ -77,7 +118,7 @@ internal sealed partial class FleetPlanStore
             var written = new FileInfo(path);
             if (written.Exists && written.Length == json.Length)
             {
-                _readCache[path] = (written.LastWriteTimeUtc, written.Length, plan);
+                Remember(path, written.LastWriteTimeUtc, written.Length, plan);
             }
             else
             {
