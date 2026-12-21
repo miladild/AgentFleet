@@ -40,7 +40,7 @@ internal sealed partial class WorkerWorkspaceSession : IWorkerWorkspaceSession, 
         CommandTimeout = setup.CommandTimeout;
         _state = new WorkerStagedState(JoinRemote(_config.Root.TrimEnd('/'), "agentfleet", "plans", "workspace", SafePart(Machine), SafePart("plan")));
         _connection = new WorkerConnection(Machine, _config, CommandTimeout);
-        _files = new WorkerRemoteFiles(_connection, _config.Platform, _hubRoot, _state, fileAccess);
+        _files = new WorkerRemoteFiles(_connection, _config.Platform, _hubRoot, _state, fileAccess, JoinRemote(_config.Root.TrimEnd('/'), "agentfleet"));
         _staging = new WorkerStaging(setup, _connection, _files, _state, logger, _frozenFiles);
         _hubSync = new WorkerHubSync(setup, _connection, _files, _state, logger, scope, onSynced);
         _recovery = new WorkerRecovery(setup, _connection, _files, _staging, _state);
@@ -139,12 +139,17 @@ internal sealed partial class WorkerWorkspaceSession : IWorkerWorkspaceSession, 
     }
 
     /// <summary>Uploads every hub file up to the size limit to the worker and records it as the new baseline; larger files are skipped.</summary>
-    public async Task RefreshFromHubAsync(CancellationToken cancellationToken)
+    public Task RefreshFromHubAsync(CancellationToken cancellationToken) => RefreshAsync(changedOnly: false, cancellationToken);
+
+    /// <summary>Uploads only the hub files that differ from what the sync just before found on the worker (see <see cref="WorkerHubSync.RefreshFromHub"/>).</summary>
+    public Task RefreshChangedFromHubAsync(CancellationToken cancellationToken) => RefreshAsync(changedOnly: true, cancellationToken);
+
+    private async Task RefreshAsync(bool changedOnly, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken);
         try
         {
-            _hubSync.RefreshFromHub(cancellationToken);
+            _hubSync.RefreshFromHub(changedOnly, cancellationToken);
         }
         finally
         {

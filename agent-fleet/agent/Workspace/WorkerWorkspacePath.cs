@@ -5,7 +5,7 @@ namespace AgentFleet;
 /// <summary>
 /// Path rules for the worker tools: which folders to check for links, and how a path given to a tool becomes one relative to the project.
 /// </summary>
-internal static class WorkerWorkspacePath
+internal static partial class WorkerWorkspacePath
 {
     /// <summary>
     /// Lists the path from the root down to the given path, one step at a time, so each folder on the way can be checked for links. A Windows drive root is not checked; the list starts below it.
@@ -19,7 +19,7 @@ internal static class WorkerWorkspacePath
         string current = "/";
         int start = 0;
         if (string.Equals(platform, "windows", StringComparison.OrdinalIgnoreCase) &&
-            parts.Length > 0 && Regex.IsMatch(parts[0], "^[A-Za-z]:$", RegexOptions.CultureInvariant))
+            parts.Length > 0 && DriveName().IsMatch(parts[0]))
         {
             // Windows SFTP exposes drive roots as pseudo-directories such as /C:/. Stat the
             // real path components below that root; some servers list /C: but reject stat(/C:).
@@ -60,7 +60,7 @@ internal static class WorkerWorkspacePath
             }
         }
 
-        if (Regex.IsMatch(normalized, "^[A-Za-z]:/") || normalized.StartsWith("/", StringComparison.Ordinal))
+        if (DriveRooted().IsMatch(normalized) || normalized.StartsWith("/", StringComparison.Ordinal))
             throw new WorkerPathRefusedException("Absolute paths outside the staged project are not available to worker tools.");
 
         var parts = new List<string>();
@@ -81,10 +81,23 @@ internal static class WorkerWorkspacePath
     private static string NormalizePath(string path)
     {
         string normalized = path.Trim().Replace('\\', '/').TrimEnd('/');
-        return Regex.IsMatch(normalized, "^/[A-Za-z]:($|/)", RegexOptions.CultureInvariant)
+        return SlashDrive().IsMatch(normalized)
             ? normalized[1..]
             : normalized;
     }
 
-    private static bool IsDriveRoot(string path) => Regex.IsMatch(path, "^[A-Za-z]:($|/)", RegexOptions.CultureInvariant);
+    private static bool IsDriveRoot(string path) => DriveRoot().IsMatch(path);
+
+    // Built once when the program is compiled: these run for every path a worker tool is given.
+    [GeneratedRegex("^[A-Za-z]:$", RegexOptions.CultureInvariant)]
+    private static partial Regex DriveName();
+
+    [GeneratedRegex("^[A-Za-z]:/")]
+    private static partial Regex DriveRooted();
+
+    [GeneratedRegex("^/[A-Za-z]:($|/)", RegexOptions.CultureInvariant)]
+    private static partial Regex SlashDrive();
+
+    [GeneratedRegex("^[A-Za-z]:($|/)", RegexOptions.CultureInvariant)]
+    private static partial Regex DriveRoot();
 }

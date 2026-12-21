@@ -75,6 +75,8 @@ internal sealed class WorkerStaging(WorkerSessionSetup setup, WorkerConnection c
 
     private void UploadStageFiles(string[] sourceFiles, CancellationToken cancellationToken)
     {
+        // Nothing runs on the worker while the files are copied, so each folder is checked for links once, not once per file.
+        using IDisposable folders = files.RememberCheckedFolders();
         foreach (string source in sourceFiles)
         {
             cancellationToken.ThrowIfCancellationRequested();

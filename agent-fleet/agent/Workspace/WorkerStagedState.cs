@@ -16,4 +16,11 @@ internal sealed class WorkerStagedState(string remoteRoot)
 
     /// <summary>The hash of each staged file as of the last stage or sync.</summary>
     public Dictionary<string, string> BaselineHashes { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// True from a sync that finished until the next refresh starts: the baseline hashes are then what the sync found on the worker.
+    /// A refresh asked for only the changed files (by a caller that ran nothing on the worker after the sync) then uploads only the
+    /// hub files whose hash differs. False at every other time (a new session, a failed sync), so those refreshes upload everything.
+    /// </summary>
+    public bool BaselineIsWorkerCopy { get; set; }
 }

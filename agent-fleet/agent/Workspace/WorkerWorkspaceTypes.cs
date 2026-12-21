@@ -43,6 +43,12 @@ internal interface IWorkerWorkspaceSession : IDisposable
     /// <summary>Uploads the hub project's files to the worker and records them as the new baseline.</summary>
     Task RefreshFromHubAsync(CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Like <see cref="RefreshFromHubAsync"/>, for a caller that has just synced and ran nothing on the worker since: only the hub
+    /// files that differ from what the sync found on the worker are uploaded. A session that cannot tell uploads everything.
+    /// </summary>
+    Task RefreshChangedFromHubAsync(CancellationToken cancellationToken) => RefreshFromHubAsync(cancellationToken);
+
     /// <summary>Reopens the connection to the worker after it dropped.</summary>
     Task ReconnectAsync(CancellationToken cancellationToken);
 

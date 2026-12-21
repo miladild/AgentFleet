@@ -9,7 +9,7 @@ namespace AgentFleet;
 /// A test supplies an in-memory file layer in place of the SFTP connection.
 /// </summary>
 internal sealed class WorkerRemoteFiles(WorkerConnection connection, string platform, string hubRoot, WorkerStagedState state,
-    IWorkerWorkspaceFileAccess? fileAccess)
+    IWorkerWorkspaceFileAccess? fileAccess, string fleetFolder)
 {
     /// <summary>
     /// How long to wait before each new attempt to open a hub file for upload. Measured: a file that existed before and after was
@@ -43,7 +43,17 @@ internal sealed class WorkerRemoteFiles(WorkerConnection connection, string plat
         catch (WorkerPathRefusedException) { return string.Empty; }
     }
 
-    /// <summary>Refuses a remote path that is not absolute or passes through a symbolic link or a file.</summary>
+    /// <summary>
+    /// Refuses a remote path that is not absolute or passes through a symbolic link or a file.
+    /// <para>
+    /// The SFTP library resolves a path on the server before it describes it, and the server's resolve follows links: asking for
+    /// the attributes of a link to an existing folder describes the folder, so a link was never seen as one. A part is therefore
+    /// also taken to be a link when the server resolves it to anything other than its parent's resolved path plus its own name.
+    /// That is refused at and below the fleet's own folder on the worker (<c>&lt;root&gt;/agentfleet</c>), which only the fleet and
+    /// the commands it runs write to; a link above it (a home folder that is a link, say) is the machine owner's choice and is
+    /// allowed, as before. Checked on a Linux and a Windows worker: real folders resolve to exactly the path asked for.
+    /// </para>
+    /// </summary>
     public void EnsureNoLinkComponents(string path)
     {
         if (!path.StartsWith("/", StringComparison.Ordinal))
@@ -52,15 +62,89 @@ internal sealed class WorkerRemoteFiles(WorkerConnection connection, string plat
         // File-access fakes represent a trusted in-memory workspace and have no link metadata.
         if (fileAccess is not null) return;
 
-        string[] paths = WorkerWorkspacePath.PathsForLinkCheck(path, platform);
-        for (int i = 0; i < paths.Length; i++)
+        RefuseLinks(WorkerWorkspacePath.PathsForLinkCheck(path, platform), Describe, _checkedFolders, new LinkRules(platform, fleetFolder));
+    }
+
+    /// <summary>What the server says about one path: the path it resolves to, and whether that is a link or a folder.</summary>
+    internal readonly record struct RemoteEntry(string ResolvedPath, bool IsSymbolicLink, bool IsDirectory);
+
+    /// <summary>The platform (for how names compare) and the fleet's folder on the worker, at and below which no part may be a link.</summary>
+    internal readonly record struct LinkRules(string Platform, string FleetFolder)
+    {
+        /// <summary>How paths compare: without case on Windows, as its file system does.</summary>
+        public StringComparison Comparison => string.Equals(Platform, "windows", StringComparison.OrdinalIgnoreCase)
+            ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+        /// <summary>True for the fleet's folder and anything below it.</summary>
+        public bool Guards(string path)
         {
-            string current = paths[i];
-            if (!Sftp.Exists(current)) continue;
-            var attributes = Sftp.GetAttributes(current);
-            if (attributes.IsSymbolicLink || (i < paths.Length - 1 && !attributes.IsDirectory))
-                throw new UnauthorizedAccessException("Worker tool path passes through a symbolic link or non-directory and was refused.");
+            string folder = FleetFolder.TrimEnd('/');
+            return string.Equals(path.TrimEnd('/'), folder, Comparison) || path.StartsWith(folder + "/", Comparison);
         }
+    }
+
+    /// <summary>
+    /// Walks the parts of a path from the top (see <see cref="EnsureNoLinkComponents"/>). <paramref name="describe"/> returns
+    /// null for a part that does not exist, which ends the walk: nothing below it exists either. <paramref name="checkedFolders"/>,
+    /// when given, maps each folder already found to be a real folder to its resolved path; those are not asked about again.
+    /// </summary>
+    internal static void RefuseLinks(IReadOnlyList<string> parts, Func<string, RemoteEntry?> describe, Dictionary<string, string>? checkedFolders,
+        LinkRules rules)
+    {
+        string? parentResolved = null;
+        for (int i = 0; i < parts.Count; i++)
+        {
+            string current = parts[i];
+            if (checkedFolders is not null && checkedFolders.TryGetValue(current, out string? known))
+            {
+                parentResolved = known;
+                continue;
+            }
+
+            if (describe(current) is not { } entry) return;
+            string expected = parentResolved is null ? current : parentResolved.TrimEnd('/') + "/" + current[(current.LastIndexOf('/') + 1)..];
+            bool link = entry.IsSymbolicLink || !string.Equals(entry.ResolvedPath.TrimEnd('/'), expected.TrimEnd('/'), rules.Comparison);
+            bool last = i == parts.Count - 1;
+            if ((link && rules.Guards(current)) || (!last && !entry.IsDirectory))
+                throw new UnauthorizedAccessException("Worker tool path passes through a symbolic link or non-directory and was refused.");
+
+            parentResolved = entry.ResolvedPath;
+            if (entry.IsDirectory) checkedFolders?.TryAdd(current, entry.ResolvedPath);
+        }
+    }
+
+    private RemoteEntry? Describe(string path)
+    {
+        try
+        {
+            Renci.SshNet.Sftp.ISftpFile file = Sftp.Get(path);
+            return new RemoteEntry(file.FullName, file.IsSymbolicLink, file.IsDirectory);
+        }
+        catch (Renci.SshNet.Common.SftpPathNotFoundException)
+        {
+            return null;
+        }
+    }
+
+    // Folders already found to be real folders, kept only while a bulk copy runs (see RememberCheckedFolders); null otherwise.
+    private Dictionary<string, string>? _checkedFolders;
+
+    /// <summary>
+    /// While the returned scope is open, a folder found to be a real folder is not checked again. Used by the bulk copies (staging
+    /// and refreshing from the hub), where nothing else runs on the worker, so a folder cannot become a link part way through;
+    /// before, every folder of every file's path was checked again for each file. A tool call outside such a scope checks every part.
+    /// </summary>
+    public IDisposable RememberCheckedFolders()
+    {
+        Dictionary<string, string>? outer = _checkedFolders;
+        _checkedFolders ??= new Dictionary<string, string>(
+            string.Equals(platform, "windows", StringComparison.OrdinalIgnoreCase) ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        return new FolderScope(this, outer);
+    }
+
+    private sealed class FolderScope(WorkerRemoteFiles owner, Dictionary<string, string>? outer) : IDisposable
+    {
+        public void Dispose() => owner._checkedFolders = outer;
     }
 
     /// <summary>The full hub path of a project-relative path; one that leaves the project is refused.</summary>
@@ -139,7 +223,7 @@ internal sealed class WorkerRemoteFiles(WorkerConnection connection, string plat
     {
         if (string.IsNullOrWhiteSpace(path) || path == "/") return;
         EnsureNoLinkComponents(path);
-        if (Sftp.Exists(path)) return;
+        if (_checkedFolders?.ContainsKey(path) == true || Sftp.Exists(path)) return;
         string parent = Parent(path);
         if (parent != path && !Sftp.Exists(parent)) CreateDirectoryTree(parent);
         if (!Sftp.Exists(path)) Sftp.CreateDirectory(path);

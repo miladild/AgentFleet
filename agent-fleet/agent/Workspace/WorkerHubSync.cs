@@ -142,26 +142,55 @@ internal sealed class WorkerHubSync(WorkerSessionSetup setup, WorkerConnection c
         foreach (string relative in remaining.Where(AllowedRelative)) state.StagedFiles.Add(relative);
         state.BaselineHashes.Clear();
         foreach ((string relative, string hash) in remoteHashes) state.BaselineHashes[relative] = hash;
+        state.BaselineIsWorkerCopy = true;
         onSynced?.Invoke(new Dictionary<string, string>(remoteHashes, StringComparer.OrdinalIgnoreCase));
     }
 
-    /// <summary>Uploads every hub file up to the size limit to the worker and records it as the new baseline; larger files are skipped.</summary>
-    public void RefreshFromHub(CancellationToken cancellationToken)
+    /// <summary>
+    /// Gives the worker the hub's files up to the size limit and records them as the new baseline; larger files are skipped. With
+    /// <paramref name="changedOnly"/>, asked for by a caller that synced just before and ran nothing on the worker since, the worker
+    /// already holds every file whose hash that sync recorded, so only the hub files that differ (an earlier step's work put back, a
+    /// hub-side edit, a frozen test file) are uploaded. Before, every project file was uploaded after every attempt, each with all
+    /// its folders checked over SFTP. Any other refresh, or one whose sync did not finish, uploads every file.
+    /// </summary>
+    /// <returns>How many files were uploaded.</returns>
+    public int RefreshFromHub(bool changedOnly, CancellationToken cancellationToken)
     {
+        // Read and cleared first, so a refresh that fails part way and is tried again after a reconnect uploads everything.
+        bool baselineIsWorkerCopy = changedOnly && state.BaselineIsWorkerCopy;
+        state.BaselineIsWorkerCopy = false;
+        int uploaded = 0;
+        using IDisposable folders = files.RememberCheckedFolders();
         foreach (string source in files.EnumerateStageFiles(setup.HubRoot))
         {
             cancellationToken.ThrowIfCancellationRequested();
             FileInfo info = new(source);
             if (info.Length > 20 * 1024 * 1024) continue;
             string relative = Path.GetRelativePath(setup.HubRoot, source).Replace('\\', '/');
-            string destination = JoinRemote(state.RemoteRoot, relative);
-            files.EnsureNoLinkComponents(destination);
-            files.CreateDirectoryTree(Parent(destination));
-            files.UploadHubFile(source, destination);
+            string hash = HashFile(source);
+            if (NeedsUpload(baselineIsWorkerCopy, state.BaselineHashes, relative, hash))
+            {
+                string destination = JoinRemote(state.RemoteRoot, relative);
+                files.EnsureNoLinkComponents(destination);
+                files.CreateDirectoryTree(Parent(destination));
+                files.UploadHubFile(source, destination);
+                uploaded++;
+            }
+
             state.StagedFiles.Add(relative);
-            state.BaselineHashes[relative] = HashFile(source);
+            state.BaselineHashes[relative] = hash;
         }
+
+        logger.LogInformation("Refreshed worker {Machine} from the hub ({Uploaded} files uploaded).", Machine, uploaded);
+        return uploaded;
     }
+
+    /// <summary>
+    /// Whether a refresh uploads a hub file: always, unless the baseline is known to be the worker's copy (right after a sync) and
+    /// it holds this exact hash for the file.
+    /// </summary>
+    internal static bool NeedsUpload(bool baselineIsWorkerCopy, IReadOnlyDictionary<string, string> baseline, string relative, string hubHash) =>
+        !baselineIsWorkerCopy || !baseline.TryGetValue(relative, out string? onWorker) || onWorker != hubHash;
 
     // A file the worker deleted may go from the hub when the step names it, or when it was created on the hub after the plan
     // started: it is a leftover of this run (a scratch script the worker wrote and removed), not something the project had before.

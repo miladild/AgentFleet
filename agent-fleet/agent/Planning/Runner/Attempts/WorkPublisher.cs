@@ -103,8 +103,9 @@ internal sealed class WorkPublisher
             return result;
         }
 
+        // The sync just before read every worker file, and only hub-side restores ran since, so only the files that differ go up.
         await _machines.RefreshFromHubWithReconnectAsync(new StepAttempt(request.Plan, request.Step, request.Attempt, request.Step.Tier), request.Worker,
-            CancellationToken.None, cancellationToken);
+            CancellationToken.None, cancellationToken, changedOnly: true);
         return result with { Workspace = request.Worker };
     }
 

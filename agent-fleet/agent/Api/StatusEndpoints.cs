@@ -139,15 +139,47 @@ internal static class StatusEndpoints
             // Explicit FileShare.ReadWrite: Serilog's own file sink has this file open
             // for writing the whole time, so a plain File.OpenRead here would throw.
             using var stream = new FileStream(latestLogFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            using var reader = new StreamReader(stream);
-            var allLines = new List<string>();
-            string? line;
-            while ((line = reader.ReadLine()) is not null)
+            return Results.Json(new { file = Path.GetFileName(latestLogFile), lines = TailLines(stream, count) });
+        });
+    }
+
+    /// <summary>
+    /// The last <paramref name="count"/> lines of a UTF-8 text stream. Reads back from the end in blocks until it holds more line
+    /// breaks than lines asked for, so a day's log that has grown large is not read whole for every refresh of the panel.
+    /// </summary>
+    internal static IReadOnlyList<string> TailLines(Stream stream, int count)
+    {
+        const int Block = 64 * 1024;
+        long start = stream.Length;
+        int breaks = 0;
+        var buffer = new byte[Block];
+        while (start > 0 && breaks <= count)
+        {
+            int size = (int)Math.Min(Block, start);
+            start -= size;
+            stream.Position = start;
+            stream.ReadExactly(buffer, 0, size);
+            breaks += buffer.AsSpan(0, size).Count((byte)'\n');
+        }
+
+        stream.Position = start;
+        using var reader = new StreamReader(stream, System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: start == 0, leaveOpen: true);
+        var lines = new List<string>();
+        string? line;
+        bool first = true;
+        while ((line = reader.ReadLine()) is not null)
+        {
+            // The first line read from part way into the file is the end of a line that started before the block.
+            if (first && start > 0)
             {
-                allLines.Add(line);
+                first = false;
+                continue;
             }
 
-            return Results.Json(new { file = Path.GetFileName(latestLogFile), lines = allLines.TakeLast(count) });
-        });
+            first = false;
+            lines.Add(line);
+        }
+
+        return lines.Count > count ? lines[^count..] : lines;
     }
 }

@@ -41,10 +41,14 @@ internal sealed partial class MachineAssignment
         RunWithReconnectsAsync(worker, worker.SyncToHubAsync,
             new ReconnectCall("syncing changes to the hub", operationToken, pauseToken, new ReconnectLog(attempt.Plan, attempt.Step, attempt.Number, attempt.Tier)));
 
-    /// <summary>Refreshes the worker's files from the hub for a step attempt, reconnecting and retrying when the connection drops.</summary>
+    /// <summary>
+    /// Refreshes the worker's files from the hub for a step attempt, reconnecting and retrying when the connection drops. With
+    /// <paramref name="changedOnly"/> (a caller that synced just before and ran nothing on the worker since), only the hub files
+    /// that differ from the worker's are uploaded.
+    /// </summary>
     internal Task RefreshFromHubWithReconnectAsync(StepAttempt attempt, IWorkerWorkspaceSession worker,
-        CancellationToken operationToken, CancellationToken pauseToken) =>
-        RunWithReconnectsAsync(worker, worker.RefreshFromHubAsync,
+        CancellationToken operationToken, CancellationToken pauseToken, bool changedOnly = false) =>
+        RunWithReconnectsAsync(worker, changedOnly ? worker.RefreshChangedFromHubAsync : worker.RefreshFromHubAsync,
             new ReconnectCall("refreshing from the hub", operationToken, pauseToken, new ReconnectLog(attempt.Plan, attempt.Step, attempt.Number, attempt.Tier)));
 
     private Task RunWithReconnectsAsync(IWorkerWorkspaceSession worker, Func<CancellationToken, Task> operation, ReconnectCall call) =>
