@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { ChatFill, useChatOutlet } from "../chat/outlets";
-import { useSessions } from "../chatPage/sessionStore";
+// The store alone, not its source: this is mounted on the live view too, which does not load the chat library.
+import { useSessions } from "../chatPage/sessionsState";
 import { sortApprovals } from "./approvalPresentation";
 import { ApprovalCard } from "./ApprovalCard";
 import { publishApprovals } from "./approvalStore";
