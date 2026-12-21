@@ -77,9 +77,7 @@ internal sealed partial class FleetPlanStore : IDisposable, IWorkerRunStore, IFr
     {
         lock (_lock)
         {
-            return Directory.EnumerateFiles(_directory, "*.json")
-                .Select(path => TryRead(path))
-                .OfType<PlanRecord>()
+            return StoredPlans()
                 .Any(plan => plan.ContextId == contextId && plan.Status != PlanStatus.Rejected);
         }
     }
@@ -89,9 +87,7 @@ internal sealed partial class FleetPlanStore : IDisposable, IWorkerRunStore, IFr
     {
         lock (_lock)
         {
-            return Directory.EnumerateFiles(_directory, "*.json")
-                .Select(path => TryRead(path))
-                .OfType<PlanRecord>()
+            return StoredPlans()
                 .Where(plan => plan.ContextId is not null &&
                     plan.Status is PlanStatus.AwaitingApproval or PlanStatus.Approved or PlanStatus.Running or PlanStatus.Blocked)
                 .Select(plan => plan.ContextId!)
@@ -183,9 +179,7 @@ internal sealed partial class FleetPlanStore : IDisposable, IWorkerRunStore, IFr
     {
         lock (_lock)
         {
-            return [.. Directory.EnumerateFiles(_directory, "*.json")
-                .Select(path => TryRead(path))
-                .OfType<PlanRecord>()
+            return [.. StoredPlans()
                 .OrderByDescending(plan => plan.UpdatedUtc)];
         }
     }
@@ -197,9 +191,7 @@ internal sealed partial class FleetPlanStore : IDisposable, IWorkerRunStore, IFr
     {
         lock (_lock)
         {
-            return [.. Directory.EnumerateFiles(_directory, "*.json")
-                .Select(path => TryRead(path))
-                .OfType<PlanRecord>()
+            return [.. StoredPlans()
                 .OrderByDescending(plan => plan.UpdatedUtc)
                 .Select(plan => new PlanSummary(
                     plan.Id,
@@ -231,9 +223,7 @@ internal sealed partial class FleetPlanStore : IDisposable, IWorkerRunStore, IFr
     {
         lock (_lock)
         {
-            return Directory.EnumerateFiles(_directory, "*.json")
-                .Select(path => TryRead(path))
-                .OfType<PlanRecord>()
+            return StoredPlans()
                 .Where(plan => plan.Status is PlanStatus.AwaitingApproval or PlanStatus.Approved or PlanStatus.Running or PlanStatus.Blocked)
                 .OrderByDescending(plan => plan.UpdatedUtc)
                 .FirstOrDefault();

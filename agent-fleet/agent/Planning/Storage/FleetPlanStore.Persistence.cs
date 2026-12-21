@@ -11,11 +11,16 @@ internal sealed partial class FleetPlanStore
     // the app) is read again. Guarded by the store's lock, like every caller of TryRead.
     private readonly Dictionary<string, (DateTime WrittenUtc, long Length, PlanRecord Plan)> _readCache = new(PathComparison.Comparer);
 
-    private PlanRecord? TryRead(string path)
+    // Every stored plan that can be read. The folder is listed as file records, which carry each file's time and size from the
+    // listing itself: asking for them file by file cost a call each, so a list of hundreds of plans held the lock for milliseconds.
+    private IEnumerable<PlanRecord> StoredPlans() =>
+        new DirectoryInfo(_directory).EnumerateFiles("*.json").Select(info => TryRead(info.FullName, info)).OfType<PlanRecord>();
+
+    private PlanRecord? TryRead(string path, FileInfo? listed = null)
     {
         try
         {
-            var info = new FileInfo(path);
+            FileInfo info = listed ?? new FileInfo(path);
             if (!info.Exists)
             {
                 _readCache.Remove(path);
