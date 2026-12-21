@@ -35,7 +35,7 @@ internal sealed class WorkerHubSync(WorkerSessionSetup setup, WorkerConnection c
 
         var sizes = new Dictionary<string, long>(StringComparer.Ordinal);
         var remoteFiles = files.EnumerateRemoteFiles(state.RemoteRoot, sizes).ToArray();
-        var remaining = new HashSet<string>(remoteFiles.Select(file => RelativeRemote(state.RemoteRoot, file)), StringComparer.OrdinalIgnoreCase);
+        var remaining = new HashSet<string>(remoteFiles.Select(file => RequireRelative(state.RemoteRoot, file)), StringComparer.OrdinalIgnoreCase);
         var pendingWrites = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
         var remoteHashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var pendingDeletes = new List<string>();
@@ -57,7 +57,7 @@ internal sealed class WorkerHubSync(WorkerSessionSetup setup, WorkerConnection c
     private void CompareWorkerFilesWithHub(Dictionary<string, long> listed, Dictionary<string, byte[]> pendingWrites,
         Dictionary<string, string> remoteHashes, List<string> conflicts, CancellationToken cancellationToken)
     {
-        var sizes = listed.ToDictionary(file => RelativeRemote(state.RemoteRoot, file.Key), file => file.Value, StringComparer.Ordinal);
+        var sizes = listed.ToDictionary(file => RequireRelative(state.RemoteRoot, file.Key), file => file.Value, StringComparer.Ordinal);
         // A frozen test file is never carried to the hub, so the hub copy stays the accepted one (no write, no conflict).
         foreach (string relative in FilesToCompareOnSync(sizes.Keys, _frozenFiles, Platform))
         {

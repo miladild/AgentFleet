@@ -61,6 +61,24 @@ internal static class WorkerPathRules
     /// <summary>The part of a remote path below a root, or empty when it is not below it.</summary>
     internal static string RelativeRemote(string root, string path) => path.StartsWith(root.TrimEnd('/') + "/", StringComparison.Ordinal) ? path[(root.TrimEnd('/').Length + 1)..] : string.Empty;
 
+    /// <summary>
+    /// The part of a listed file's path below a root. Throws when it is empty: a file the walk found but cannot place under the root
+    /// must stop a sync, not be treated as absent (which would look like a deletion).
+    /// </summary>
+    internal static string RequireRelative(string root, string path)
+    {
+        string relative = RelativeRemote(root, path);
+        if (relative.Length == 0)
+            throw new IOException("Worker listed a file outside the project folder; the sync stops rather than treat it as absent.");
+        return relative;
+    }
+
+    /// <summary>
+    /// The path of an entry in a folder the caller asked for. Built from the asked path and the entry's name: the server's canonical
+    /// full name is the link target when the folder is reached through a link, so it is never used to build a path.
+    /// </summary>
+    internal static string ChildPath(string directory, string name) => directory.TrimEnd('/') + "/" + name;
+
     /// <summary>Replaces every character that is not safe in a folder name.</summary>
     internal static string SafePart(string value) => Regex.Replace(value, "[^A-Za-z0-9_-]", "_");
 

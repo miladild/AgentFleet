@@ -159,7 +159,7 @@ internal sealed class WorkerFileStorage(WorkerFileStorageSetup setup) : IFileToo
             return
             [
                 .. setup.Connection.Sftp!.ListDirectory(directory).Where(item => item.Name is not ("." or ".."))
-                    .Select(item => new FileToolEntry(item.Name, item.FullName, item.IsDirectory, item.IsSymbolicLink)),
+                    .Select(item => new FileToolEntry(item.Name, WorkerPathRules.ChildPath(directory, item.Name), item.IsDirectory, item.IsSymbolicLink)),
             ];
         }
         catch (Exception exception) when (exception is IOException or SftpException)

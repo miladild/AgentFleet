@@ -206,4 +206,71 @@ public sealed class WorkerTransferTests
 
         Assert.True(WorkerHubSync.NeedsUpload(baselineIsWorkerCopy: false, baseline, "src/a.ts", "h1"));
     }
+
+    private const string ProjectRoot = Fleet + "/plans/p/m/project";
+
+    // The server answers a listing with canonical full names: under a linked fleet folder they start with the link's target, not the asked path.
+    private static IEnumerable<WorkerRemoteFiles.RemoteListingEntry> CanonicalListing(string directory,
+        IReadOnlyDictionary<string, WorkerRemoteFiles.RemoteListingEntry[]> tree)
+    {
+        if (!tree.TryGetValue(directory, out var entries)) throw new InvalidOperationException("Not in the scripted tree: " + directory);
+        string canonicalFolder = LinkTarget + directory[Fleet.Length..];
+        return entries.Select(entry => entry with { FullName = canonicalFolder + "/" + entry.Name });
+    }
+
+    private static WorkerRemoteFiles.RemoteListingEntry File(string name, long length = 1) => new(name, name, false, false, length);
+    private static WorkerRemoteFiles.RemoteListingEntry Folder(string name) => new(name, name, true, false, 0);
+    private static WorkerRemoteFiles.RemoteListingEntry LinkTo(string name) => new(name, name, false, true, 0);
+
+    private static Dictionary<string, WorkerRemoteFiles.RemoteListingEntry[]> ProjectTree(params WorkerRemoteFiles.RemoteListingEntry[] extraAtRoot) => new()
+    {
+        [ProjectRoot] = [Folder("src"), File("a.ts", 5), .. extraAtRoot],
+        [ProjectRoot + "/src"] = [Folder("lib"), File("b.ts", 7)],
+        [ProjectRoot + "/src/lib"] = [File("c.ts", 3)],
+    };
+
+    [Fact]
+    public void A_listing_under_a_linked_fleet_folder_finds_files_at_the_asked_path_nested_too()
+    {
+        var tree = ProjectTree();
+        var sizes = new Dictionary<string, long>(StringComparer.Ordinal);
+        var asked = new List<string>();
+
+        string[] found = WorkerRemoteFiles.WalkRemoteFiles(ProjectRoot, ProjectRoot,
+            directory => { asked.Add(directory); return CanonicalListing(directory, tree); }, sizes, linkConflicts: null).ToArray();
+
+        Assert.Equal(new[] { ProjectRoot + "/a.ts", ProjectRoot + "/src/b.ts", ProjectRoot + "/src/lib/c.ts" }, found.Order());
+        Assert.Equal(new[] { ProjectRoot, ProjectRoot + "/src", ProjectRoot + "/src/lib" }, asked.Order());
+        Assert.Equal(5, sizes[ProjectRoot + "/a.ts"]);
+        Assert.Equal(7, sizes[ProjectRoot + "/src/b.ts"]);
+        Assert.Equal(3, sizes[ProjectRoot + "/src/lib/c.ts"]);
+        Assert.All(found, path => Assert.NotEmpty(WorkerPathRules.RelativeRemote(ProjectRoot, path)));
+    }
+
+    [Fact]
+    public void A_listed_link_under_a_linked_fleet_folder_is_reported_for_recovery_and_skipped_otherwise()
+    {
+        var tree = ProjectTree([LinkTo("shortcut")]);
+        var conflicts = new List<string>();
+
+        string[] skipped = WorkerRemoteFiles.WalkRemoteFiles(ProjectRoot, ProjectRoot, directory => CanonicalListing(directory, tree),
+            sizes: null, linkConflicts: null).ToArray();
+        string[] recovered = WorkerRemoteFiles.WalkRemoteFiles(ProjectRoot, ProjectRoot, directory => CanonicalListing(directory, tree),
+            sizes: null, conflicts).ToArray();
+
+        Assert.DoesNotContain(ProjectRoot + "/shortcut", skipped);
+        Assert.Equal(skipped.Order(), recovered.Order());
+        Assert.Equal(["shortcut"], conflicts);
+    }
+
+    [Fact]
+    public void A_listed_file_that_cannot_be_placed_under_the_project_stops_the_walk_instead_of_being_skipped()
+    {
+        Assert.Throws<IOException>(() => WorkerPathRules.RequireRelative(ProjectRoot, LinkTarget + "/plans/p/m/project/a.ts"));
+
+        // A folder asked for outside the project: its files cannot be placed under the project root, so the walk throws.
+        var outside = new Dictionary<string, WorkerRemoteFiles.RemoteListingEntry[]> { ["/elsewhere"] = [File("x.ts")] };
+        Assert.Throws<IOException>(() => WorkerRemoteFiles.WalkRemoteFiles(ProjectRoot, "/elsewhere",
+            directory => outside[directory], sizes: null, linkConflicts: null).ToArray());
+    }
 }
