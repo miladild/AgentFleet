@@ -31,6 +31,21 @@ public sealed class PlanReadableCopyTests : IDisposable
     private string Report(PlanRecord plan) => File.ReadAllText(Path.Combine(_directory, plan.Id + ".report.md"));
 
     [Fact]
+    public void A_report_that_cannot_be_written_does_not_throw_from_the_waiting_copy()
+    {
+        PlanRecord plan = NewPlan();
+        _store.AddEvent(plan.Id, Note("first-marker"));
+        _store.AddEvent(plan.Id, Note("second-marker"));
+        string report = Path.Combine(_directory, plan.Id + ".report.md");
+        File.Delete(report);
+        Directory.CreateDirectory(report); // writing to a folder is refused with UnauthorizedAccessException
+
+        _store.Dispose();
+
+        Assert.True(Directory.Exists(report));
+    }
+
+    [Fact]
     public void A_burst_of_events_writes_the_report_once_and_the_rest_wait()
     {
         PlanRecord plan = NewPlan();

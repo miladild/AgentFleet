@@ -22,6 +22,9 @@ internal sealed class NodeRecovery
     // the 3-second waits add up, and a machine that is off answers the same every time.
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string?> _diagnosedFailure = new(StringComparer.Ordinal);
 
+    // Machines whose name led to more than one address when last looked at.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> _severalAddresses = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>How long a diagnosis is kept while the machine keeps failing the same way, before the cause is looked into again.</summary>
     internal TimeSpan RediagnoseAfter { get; set; } = TimeSpan.FromSeconds(45);
 
@@ -51,14 +54,18 @@ internal sealed class NodeRecovery
             _diagnosedFailure.TryGetValue(node.Name, out string? failure) && failure == snapshot.Failure &&
             _time.GetUtcNow() - current.LastAttemptUtc < RediagnoseAfter)
         {
+            // Finding the cause again can wait; switching to an address that works cannot.
+            if (await ReachOverAnyOtherAddressAsync(node, snapshot, cancellationToken))
+            {
+                Recovered(node);
+            }
+
             return;
         }
 
         if (await FindCauseAsync(node, snapshot, cancellationToken) is not { } found)
         {
-            _monitor.ClearDiagnosis(node.Name);
-            _diagnosedFailure.TryRemove(node.Name, out _);
-            _logger.LogInformation("Fleet node {NodeName} was reached again over another of its addresses.", node.Name);
+            Recovered(node);
             return;
         }
 
@@ -70,6 +77,30 @@ internal sealed class NodeRecovery
         {
             _logger.LogWarning("Fleet node {NodeName} is down ({Cause}). {Detail}", node.Name, found.Cause, found.Detail);
         }
+    }
+
+    private void Recovered(FleetNodeDefinition node)
+    {
+        _monitor.ClearDiagnosis(node.Name);
+        _diagnosedFailure.TryRemove(node.Name, out _);
+        _logger.LogInformation("Fleet node {NodeName} was reached again over another of its addresses.", node.Name);
+    }
+
+    private async Task<bool> ReachOverAnyOtherAddressAsync(FleetNodeDefinition node, NodeHealthSnapshot snapshot, CancellationToken cancellationToken)
+    {
+        if (snapshot.Failure is "model_missing" or "unauthorized" || !_severalAddresses.ContainsKey(node.Name))
+        {
+            return false;
+        }
+
+        string host = node.OllamaRoot.DnsSafeHost;
+        IPAddress[] resolved = await _network.ResolveAsync(host, cancellationToken);
+        if (resolved.Length < 2)
+        {
+            return false;
+        }
+
+        return await ReachOverAnotherAddressAsync(node, _connector.Order(host, node.OllamaRoot.Port, resolved), cancellationToken);
     }
 
     private sealed record Finding(string Cause, string Detail, string Attempt);
@@ -109,6 +140,7 @@ internal sealed class NodeRecovery
         string attempt = $"Checked {host} and port {port} again.";
         if (addresses.Count > 1)
         {
+            _severalAddresses[node.Name] = true;
             if (await ReachOverAnotherAddressAsync(node, addresses, cancellationToken))
             {
                 return null;

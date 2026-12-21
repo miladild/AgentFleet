@@ -72,7 +72,10 @@ internal sealed class MagnitudeModelClient : IChatClient
         serviceType == typeof(MagnitudeModelClient) ? this : (_resolved ?? _clientFor(_model)).GetService(serviceType, serviceKey);
 
     /// <inheritdoc/>
-    public void Dispose() => _resolving.Dispose();
+    public void Dispose()
+    {
+        // Nothing to release: a request still running on a retired client may yet need the lock, and it holds no handle.
+    }
 
     /// <summary>The id requests are sent under: Magnitude's id for the configured model, or the configured name when none is found.</summary>
     internal static string ModelIdFor(string model, IReadOnlyList<MagnitudeModels.Entry> entries) =>

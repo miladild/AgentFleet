@@ -16,9 +16,9 @@ export function useChatSession(agent: ChatAgent, isReady: boolean) {
   const pendingRef = useRef<Set<string>>(new Set());
   const skipNextAutosaveRef = useRef(false);
   // The toast's Undo runs long after the render it was made in; it reads the chat as it is now from here.
-  const latestRef = useRef({ activeSessionId, openSession: (_id: string) => {} });
+  const latestRef = useRef({ activeSessionId, startNewChat: () => {}, openSession: (_id: string) => {}, deleteSession: (_id: string) => {} });
   useEffect(() => {
-    latestRef.current = { activeSessionId, openSession };
+    latestRef.current = { activeSessionId, startNewChat, openSession, deleteSession };
   });
 
   useEffect(() => {
@@ -120,6 +120,14 @@ export function useChatSession(agent: ChatAgent, isReady: boolean) {
       });
   }
 
+  // The same three functions for the life of the page, each calling the newest one, so whoever keeps them never acts
+  // on an earlier chat.
+  const [actions] = useState(() => ({
+    startNewChat: () => latestRef.current.startNewChat(),
+    openSession: (id: string) => latestRef.current.openSession(id),
+    deleteSession: (id: string) => latestRef.current.deleteSession(id),
+  }));
+
   const visibleSessions = useMemo(() => withoutPending(sessions, pendingIds), [sessions, pendingIds]);
-  return { sessions: visibleSessions, activeSessionId, startNewChat, openSession, deleteSession };
+  return { sessions: visibleSessions, activeSessionId, ...actions };
 }

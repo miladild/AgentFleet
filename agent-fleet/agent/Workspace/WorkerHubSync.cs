@@ -65,6 +65,8 @@ internal sealed class WorkerHubSync(WorkerSessionSetup setup, WorkerConnection c
             RefuseOversizedWorkerFile(relative, sizes[relative]);
             string local = files.SafeHubPath(relative);
             byte[] bytes = DownloadWorkerFile(relative);
+            // The file may have grown since the folder was listed.
+            RefuseOversizedWorkerFile(relative, bytes.LongLength);
             string remoteHash = HashBytes(bytes);
             remoteHashes[relative] = remoteHash;
 

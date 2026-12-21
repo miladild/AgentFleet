@@ -166,7 +166,8 @@ internal sealed partial class FleetPlanStore
                 File.WriteAllText(Path.Combine(_directory, plan.Id + ".report.md"), PlanDocuments.ToReportMarkdown(plan));
             }
         }
-        catch (IOException)
+        // This also runs on a timer thread, where an exception nothing catches ends the process.
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
         }
     }
