@@ -11,14 +11,23 @@ type PollingOptions = {
    * with `immediate`, the task runs at once. Defaults to none, so the timer is not restarted by it.
    */
   restartKey?: string | null;
+  /**
+   * Stops the timer while the tab is hidden, and runs the task at once when it is shown again. Defaults to true: nothing
+   * a poll draws can be seen in a background tab, so asking the server for it there only costs the server and the battery.
+   */
+  pauseWhenHidden?: boolean;
 };
 
 /**
  * Calls `task` every `intervalMs` while `enabled`, and stops when disabled or unmounted. The task is read through a
  * ref, so a new function on each render does not restart the timer; the timer restarts only when `enabled`,
- * `immediate`, `intervalMs` or `restartKey` change. Data and error state stay with the caller.
+ * `immediate`, `intervalMs`, `restartKey` or `pauseWhenHidden` change. Data and error state stay with the caller.
  */
-export function usePolling(task: PollTask, intervalMs: number, { enabled = true, immediate = true, restartKey = null }: PollingOptions = {}): void {
+export function usePolling(
+  task: PollTask,
+  intervalMs: number,
+  { enabled = true, immediate = true, restartKey = null, pauseWhenHidden = true }: PollingOptions = {},
+): void {
   const taskRef = useRef(task);
   useEffect(() => {
     taskRef.current = task;
@@ -26,8 +35,8 @@ export function usePolling(task: PollTask, intervalMs: number, { enabled = true,
 
   useEffect(() => {
     if (!enabled) return;
-    return startPolling((isCurrent) => taskRef.current(isCurrent), intervalMs, immediate);
-  }, [enabled, immediate, intervalMs, restartKey]);
+    return startPolling((isCurrent) => taskRef.current(isCurrent), intervalMs, immediate, undefined, pauseWhenHidden ? document : undefined);
+  }, [enabled, immediate, intervalMs, restartKey, pauseWhenHidden]);
 }
 
 /**
