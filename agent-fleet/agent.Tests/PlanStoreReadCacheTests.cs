@@ -74,4 +74,36 @@ public sealed class PlanStoreReadCacheTests : IDisposable
 
         Assert.Equal(kept.Id, Assert.Single(_store.List()).Id);
     }
+
+    [Fact]
+    public void A_plan_just_saved_is_read_back_without_parsing_and_equals_what_the_file_holds()
+    {
+        PlanRecord plan = NewPlan("saved");
+        PlanRecord updated = _store.Update(plan.Id, current => current with { Title = "saved again" })!;
+
+        PlanRecord? once = _store.Get(plan.Id);
+        PlanRecord? twice = _store.Get(plan.Id);
+        PlanRecord fromFile = System.Text.Json.JsonSerializer.Deserialize<PlanRecord>(
+            File.ReadAllText(Path.Combine(_directory, plan.Id + ".json")),
+            new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase })!;
+
+        Assert.Same(once, twice);
+        Assert.Equal(updated.Title, once!.Title);
+        Assert.Equal(fromFile.Title, once.Title);
+        Assert.Equal(fromFile.Steps.Count, once.Steps.Count);
+        Assert.Equal(fromFile.UpdatedUtc, once.UpdatedUtc);
+    }
+
+    [Fact]
+    public void A_file_edited_by_hand_after_a_save_is_seen_by_get()
+    {
+        PlanRecord plan = NewPlan("by the app");
+        _store.Update(plan.Id, current => current with { Goal = "goal" });
+
+        string path = Path.Combine(_directory, plan.Id + ".json");
+        File.WriteAllText(path, File.ReadAllText(path).Replace("by the app", "edited by hand!", StringComparison.Ordinal));
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(1));
+
+        Assert.Equal("edited by hand!", _store.Get(plan.Id)!.Title);
+    }
 }

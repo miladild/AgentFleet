@@ -25,7 +25,7 @@ internal sealed record PlanDraft(
 /// overwrites them. Ids are 32 hex characters and validated on every access, which closes
 /// off path traversal.
 /// </summary>
-internal sealed partial class FleetPlanStore : IWorkerRunStore, IFrozenTestRunStore, IStepRoundRunStore, IStepRetryStore
+internal sealed partial class FleetPlanStore : IDisposable, IWorkerRunStore, IFrozenTestRunStore, IStepRoundRunStore, IStepRetryStore
 {
     /// <summary>The most steps one plan may have.</summary>
     public const int MaxSteps = 20;
@@ -77,9 +77,7 @@ internal sealed partial class FleetPlanStore : IWorkerRunStore, IFrozenTestRunSt
     {
         lock (_lock)
         {
-            return Directory.EnumerateFiles(_directory, "*.json")
-                .Select(path => TryRead(path))
-                .OfType<PlanRecord>()
+            return StoredPlans()
                 .Any(plan => plan.ContextId == contextId && plan.Status != PlanStatus.Rejected);
         }
     }
@@ -89,9 +87,7 @@ internal sealed partial class FleetPlanStore : IWorkerRunStore, IFrozenTestRunSt
     {
         lock (_lock)
         {
-            return Directory.EnumerateFiles(_directory, "*.json")
-                .Select(path => TryRead(path))
-                .OfType<PlanRecord>()
+            return StoredPlans()
                 .Where(plan => plan.ContextId is not null &&
                     plan.Status is PlanStatus.AwaitingApproval or PlanStatus.Approved or PlanStatus.Running or PlanStatus.Blocked)
                 .Select(plan => plan.ContextId!)
@@ -165,6 +161,12 @@ internal sealed partial class FleetPlanStore : IWorkerRunStore, IFrozenTestRunSt
         {
             string path = PathFor(id);
 
+            // The copy this store saved or listed last is used while the file still has the time and size it had then.
+            if (TryReadCached(path) is { } cached)
+            {
+                return PlanGraph.Normalize(cached);
+            }
+
             // A plan saved before steps could depend on each other has none written down: it reads as the chain it was.
             return File.Exists(path)
                 ? JsonSerializer.Deserialize<PlanRecord>(File.ReadAllText(path), SerializerOptions) is { } stored ? PlanGraph.Normalize(stored) : null
@@ -177,9 +179,7 @@ internal sealed partial class FleetPlanStore : IWorkerRunStore, IFrozenTestRunSt
     {
         lock (_lock)
         {
-            return [.. Directory.EnumerateFiles(_directory, "*.json")
-                .Select(path => TryRead(path))
-                .OfType<PlanRecord>()
+            return [.. StoredPlans()
                 .OrderByDescending(plan => plan.UpdatedUtc)];
         }
     }
@@ -191,9 +191,7 @@ internal sealed partial class FleetPlanStore : IWorkerRunStore, IFrozenTestRunSt
     {
         lock (_lock)
         {
-            return [.. Directory.EnumerateFiles(_directory, "*.json")
-                .Select(path => TryRead(path))
-                .OfType<PlanRecord>()
+            return [.. StoredPlans()
                 .OrderByDescending(plan => plan.UpdatedUtc)
                 .Select(plan => new PlanSummary(
                     plan.Id,
@@ -225,9 +223,7 @@ internal sealed partial class FleetPlanStore : IWorkerRunStore, IFrozenTestRunSt
     {
         lock (_lock)
         {
-            return Directory.EnumerateFiles(_directory, "*.json")
-                .Select(path => TryRead(path))
-                .OfType<PlanRecord>()
+            return StoredPlans()
                 .Where(plan => plan.Status is PlanStatus.AwaitingApproval or PlanStatus.Approved or PlanStatus.Running or PlanStatus.Blocked)
                 .OrderByDescending(plan => plan.UpdatedUtc)
                 .FirstOrDefault();

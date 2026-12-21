@@ -21,8 +21,13 @@ public sealed class NodeRecoveryTests : IDisposable
         public IPAddress[] Addresses { get; set; } = [First];
         public Dictionary<int, ConnectOutcome> Ports { get; } = [];
         public bool Pings { get; set; }
+        public int Lookups { get; private set; }
 
-        public Task<IPAddress[]> ResolveAsync(string host, CancellationToken cancellationToken) => Task.FromResult(Addresses);
+        public Task<IPAddress[]> ResolveAsync(string host, CancellationToken cancellationToken)
+        {
+            Lookups++;
+            return Task.FromResult(Addresses);
+        }
 
         public Task<ConnectOutcome> ConnectAsync(IPAddress address, int port, CancellationToken cancellationToken) =>
             Task.FromResult(Ports.GetValueOrDefault(port, ConnectOutcome.NoAnswer));
@@ -193,5 +198,43 @@ public sealed class NodeRecoveryTests : IDisposable
         Assert.Null(diagnosis);
         Assert.True(rig.Monitor.TryGetCachedNode("worker", out NodeHealthSnapshot? snapshot));
         Assert.True(snapshot.Ready);
+    }
+
+    [Fact]
+    public async Task A_machine_failing_the_same_way_is_not_looked_into_again_until_the_wait_is_over()
+    {
+        var network = new FakeNetwork();
+        Rig rig = NewRig(network, NoConnection);
+
+        NodeDiagnosis? first = await rig.CheckAsync();
+        _clock.Advance(TimeSpan.FromSeconds(10));
+        NodeDiagnosis? second = await rig.CheckAsync();
+
+        Assert.Equal(1, network.Lookups);
+        Assert.Equal(first, second);
+
+        _clock.Advance(TimeSpan.FromSeconds(40));
+        NodeDiagnosis? third = await rig.CheckAsync();
+
+        Assert.Equal(2, network.Lookups);
+        Assert.Equal(first!.SinceUtc, third!.SinceUtc);
+        Assert.True(third.LastAttemptUtc > first.LastAttemptUtc);
+    }
+
+    [Fact]
+    public async Task A_machine_that_comes_back_and_fails_again_is_diagnosed_afresh()
+    {
+        var network = new FakeNetwork();
+        bool up = false;
+        Rig rig = NewRig(network, request => up ? HealthyNodeHandler.Reply(request) : NoConnection(request));
+
+        await rig.CheckAsync();
+        up = true;
+        Assert.Null(await rig.CheckAsync());
+        up = false;
+        network.Addresses = [];
+        NodeDiagnosis? again = await rig.CheckAsync();
+
+        Assert.Equal(NodeCause.NameNotResolved, again?.Cause);
     }
 }

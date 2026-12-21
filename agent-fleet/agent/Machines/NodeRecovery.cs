@@ -17,6 +17,14 @@ internal sealed class NodeRecovery
     private readonly TimeProvider _time;
     private readonly TimeSpan _wait = TimeSpan.FromSeconds(3);
 
+    // What the check said the last time each machine was diagnosed. While it says the same, the cause is not worked out again at
+    // every 10-second check: looking up the name, asking each address and probing the port keeps the network busy for as long as
+    // the 3-second waits add up, and a machine that is off answers the same every time.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string?> _diagnosedFailure = new(StringComparer.Ordinal);
+
+    /// <summary>How long a diagnosis is kept while the machine keeps failing the same way, before the cause is looked into again.</summary>
+    internal TimeSpan RediagnoseAfter { get; set; } = TimeSpan.FromSeconds(45);
+
     /// <summary>Creates the recovery step from the monitor it records into and the ways it has of looking at the network.</summary>
     public NodeRecovery(FleetHealthMonitor monitor, IHttpClientFactory clients, INetworkChecks network, MachineConnector connector,
         ILogger<NodeRecovery> logger, TimeProvider? time = null)
@@ -35,16 +43,26 @@ internal sealed class NodeRecovery
         if (snapshot.Ready || snapshot.TurnedOff)
         {
             _monitor.ClearDiagnosis(node.Name);
+            _diagnosedFailure.TryRemove(node.Name, out _);
+            return;
+        }
+
+        if (_monitor.TryGetDiagnosis(node.Name, out NodeDiagnosis? current) &&
+            _diagnosedFailure.TryGetValue(node.Name, out string? failure) && failure == snapshot.Failure &&
+            _time.GetUtcNow() - current.LastAttemptUtc < RediagnoseAfter)
+        {
             return;
         }
 
         if (await FindCauseAsync(node, snapshot, cancellationToken) is not { } found)
         {
             _monitor.ClearDiagnosis(node.Name);
+            _diagnosedFailure.TryRemove(node.Name, out _);
             _logger.LogInformation("Fleet node {NodeName} was reached again over another of its addresses.", node.Name);
             return;
         }
 
+        _diagnosedFailure[node.Name] = snapshot.Failure;
         DateTimeOffset now = _time.GetUtcNow();
         bool known = _monitor.TryGetDiagnosis(node.Name, out NodeDiagnosis? previous);
         _monitor.SetDiagnosis(node.Name, new NodeDiagnosis(found.Cause, found.Detail, known ? previous!.SinceUtc : now, now, found.Attempt));
