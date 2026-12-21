@@ -135,7 +135,7 @@ internal static class ContextAssembler
         IReadOnlyList<FleetContextEvent> pinned = store.EventsOfKinds(
             request.ContextId, [FleetContextEventKind.Decision], MaxPinned, pinnedOnly: true);
         FleetHandoffRecord? handoff = store.LatestHandoff(request.ContextId, request.TaskId);
-        IReadOnlyList<FleetArtifact> artifacts = [.. store.LatestArtifacts(request.ContextId, 200).Take(MaxArtifacts)];
+        IReadOnlyList<FleetArtifact> artifacts = store.LatestArtifacts(request.ContextId, 200, MaxArtifacts);
         FleetContextSummaryRecord? summary = store.LatestSummary(request.ContextId);
         // A step is told about ITS OWN failed checks, not the ones earlier steps already got past.
         IReadOnlyList<FleetContextEvent> recent = [.. store.EventsOfKinds(request.ContextId, RecentKinds, 60)

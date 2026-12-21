@@ -179,8 +179,11 @@ internal sealed class WorkerRemoteFiles(WorkerConnection connection, string plat
         }
     }
 
-    /// <summary>Lists the allowed files below a folder on the worker, skipping links and skipped folders.</summary>
-    public IEnumerable<string> EnumerateRemoteFiles(string directory)
+    /// <summary>
+    /// Lists the allowed files below a folder on the worker, skipping links and skipped folders. <paramref name="sizes"/>, when
+    /// given, receives each listed file's size as the listing reports it, so a caller need not ask the server about each file again.
+    /// </summary>
+    public IEnumerable<string> EnumerateRemoteFiles(string directory, IDictionary<string, long>? sizes = null)
     {
         foreach (var entry in Sftp.ListDirectory(directory).Where(item => item.Name is not ("." or "..")))
         {
@@ -188,9 +191,13 @@ internal sealed class WorkerRemoteFiles(WorkerConnection connection, string plat
             if (entry.IsDirectory)
             {
                 if (!SkippedDirectories.Contains(entry.Name))
-                    foreach (string nested in EnumerateRemoteFiles(entry.FullName)) yield return nested;
+                    foreach (string nested in EnumerateRemoteFiles(entry.FullName, sizes)) yield return nested;
             }
-            else if (AllowedRelative(RelativeRemote(state.RemoteRoot, entry.FullName))) yield return entry.FullName;
+            else if (AllowedRelative(RelativeRemote(state.RemoteRoot, entry.FullName)))
+            {
+                if (sizes is not null) sizes[entry.FullName] = entry.Length;
+                yield return entry.FullName;
+            }
         }
     }
 

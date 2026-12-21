@@ -33,13 +33,14 @@ internal sealed class WorkerHubSync(WorkerSessionSetup setup, WorkerConnection c
         if (!connection.Sftp!.Exists(state.RemoteRoot))
             throw new IOException($"Worker workspace on {Machine} disappeared; no files were synced to the hub.");
 
-        var remoteFiles = files.EnumerateRemoteFiles(state.RemoteRoot).ToArray();
+        var sizes = new Dictionary<string, long>(StringComparer.Ordinal);
+        var remoteFiles = files.EnumerateRemoteFiles(state.RemoteRoot, sizes).ToArray();
         var remaining = new HashSet<string>(remoteFiles.Select(file => RelativeRemote(state.RemoteRoot, file)), StringComparer.OrdinalIgnoreCase);
         var pendingWrites = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
         var remoteHashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var pendingDeletes = new List<string>();
         var conflicts = new List<string>();
-        CompareWorkerFilesWithHub(remoteFiles, pendingWrites, remoteHashes, conflicts, cancellationToken);
+        CompareWorkerFilesWithHub(sizes, pendingWrites, remoteHashes, conflicts, cancellationToken);
         CollectWorkerDeletions(remaining, pendingDeletes, conflicts);
 
         if (conflicts.Count > 0)
@@ -53,14 +54,15 @@ internal sealed class WorkerHubSync(WorkerSessionSetup setup, WorkerConnection c
     }
 
     // Decides, for each worker file, whether it is a hub write or a conflict. Nothing is written here.
-    private void CompareWorkerFilesWithHub(string[] remoteFiles, Dictionary<string, byte[]> pendingWrites,
+    private void CompareWorkerFilesWithHub(Dictionary<string, long> listed, Dictionary<string, byte[]> pendingWrites,
         Dictionary<string, string> remoteHashes, List<string> conflicts, CancellationToken cancellationToken)
     {
+        var sizes = listed.ToDictionary(file => RelativeRemote(state.RemoteRoot, file.Key), file => file.Value, StringComparer.Ordinal);
         // A frozen test file is never carried to the hub, so the hub copy stays the accepted one (no write, no conflict).
-        foreach (string relative in FilesToCompareOnSync(remoteFiles.Select(file => RelativeRemote(state.RemoteRoot, file)), _frozenFiles, Platform))
+        foreach (string relative in FilesToCompareOnSync(sizes.Keys, _frozenFiles, Platform))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            RefuseOversizedWorkerFile(relative);
+            RefuseOversizedWorkerFile(relative, sizes[relative]);
             string local = files.SafeHubPath(relative);
             byte[] bytes = DownloadWorkerFile(relative);
             string remoteHash = HashBytes(bytes);
@@ -86,9 +88,10 @@ internal sealed class WorkerHubSync(WorkerSessionSetup setup, WorkerConnection c
         }
     }
 
-    private void RefuseOversizedWorkerFile(string relative)
+    /// <summary>Refuses a worker output over the size limit, by the size the folder listing reported for it.</summary>
+    internal static void RefuseOversizedWorkerFile(string relative, long size)
     {
-        if (connection.Sftp!.GetAttributes(JoinRemote(state.RemoteRoot, relative)).Size > 20 * 1024 * 1024)
+        if (size > 20 * 1024 * 1024)
             throw new IOException($"Worker sync refused an output larger than 20 MiB: {relative}.");
     }
 
