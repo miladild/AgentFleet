@@ -46,9 +46,10 @@ internal sealed partial class FleetHealthMonitor
         CancellationToken cancellationToken)
     {
         (HttpClient client, FleetNodeDefinition node, bool forceInferenceProbe) = target;
-        // Magnitude has no Ollama tags call: its model list is the OpenAI-compatible one, which also answers 404 while it starts.
+        // Magnitude and Junie Local have no Ollama tags call: their model list is the OpenAI-compatible one (which Magnitude also
+        // answers with 404 while it starts), and it answers at once even while Junie Local has no model loaded.
         using HttpRequestMessage listRequest = NodeApi.WithKey(
-            new HttpRequestMessage(HttpMethod.Get, node.IsMagnitude ? node.ModelsEndpoint : node.TagsEndpoint), node.Api);
+            new HttpRequestMessage(HttpMethod.Get, node.HoldsOneModel ? node.ModelsEndpoint : node.TagsEndpoint), node.Api);
         using HttpResponseMessage response = await client.SendAsync(listRequest, probeToken);
         if (!response.IsSuccessStatusCode)
         {
@@ -57,11 +58,12 @@ internal sealed partial class FleetHealthMonitor
             return Unavailable(node, refused ? "unauthorized" : "http_error", reachable: true);
         }
 
-        if (node.IsMagnitude)
+        if (node.HoldsOneModel)
         {
             IReadOnlyList<EngineModels.Entry> listed = EngineModels.Parse(
                 await response.Content.ReadFromJsonAsync<EngineModels.ModelsReply>(cancellationToken: probeToken));
             progress.ModelListed = listed.Any(entry => EngineModels.Matches(entry, node.Model));
+            progress.ModelId = EngineModels.IdFor(node.Model, listed);
         }
         else
         {
@@ -90,11 +92,12 @@ internal sealed partial class FleetHealthMonitor
         }
     }
 
-    // How far a probe got, so that a failure is recorded as the step it happened in.
+    // How far a probe got, so that a failure is recorded as the step it happened in, and the id a one-model server lists the model under.
     private sealed class ProbeProgress
     {
         public bool InferenceStarted { get; set; }
         public bool ModelListed { get; set; }
+        public string? ModelId { get; set; }
     }
 
     // The inference question, unless a recent answer or a measurement already says what it would: then the machine's known state is used.
@@ -110,7 +113,7 @@ internal sealed partial class FleetHealthMonitor
 
         using var inferenceCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         inferenceCancellation.CancelAfter(InferenceProbeTimeout);
-        using HttpRequestMessage? request = await InferenceProbeRequestAsync(client, node, forceInferenceProbe, inferenceCancellation.Token);
+        using HttpRequestMessage? request = await InferenceProbeRequestAsync(client, node, forceInferenceProbe, inferenceCancellation.Token, progress.ModelId);
         if (IsBeingMeasured(node, forceInferenceProbe))
         {
             return SnapshotWhileMeasured(node);
@@ -213,8 +216,13 @@ internal sealed partial class FleetHealthMonitor
     /// the vision model and the coding model on one worker took turns). A forced probe, which a plan asks for after an
     /// outage, always goes through.
     /// </summary>
+    /// <param name="client">The client the machine is asked through.</param>
+    /// <param name="node">The machine.</param>
+    /// <param name="force">Whether a plan asked for the question.</param>
+    /// <param name="cancellationToken">Cancels the question.</param>
+    /// <param name="modelId">The id a Magnitude or Junie Local server lists the node's model under, which its question names the model by; null to use the node's own name.</param>
     internal static async Task<HttpRequestMessage?> InferenceProbeRequestAsync(
-        HttpClient client, FleetNodeDefinition node, bool force, CancellationToken cancellationToken)
+        HttpClient client, FleetNodeDefinition node, bool force, CancellationToken cancellationToken, string? modelId = null)
     {
         // A vision machine set to ondemand is asked only for its model list: an image loads the model, and a routine question would keep it loaded.
         if (node.Vision && node.VisionMode == NodeVisionMode.OnDemand && !force)
@@ -222,17 +230,17 @@ internal sealed partial class FleetHealthMonitor
             return null;
         }
 
-        // Magnitude runs one model at a time and loads it on the first request for it: a routine question would load a model of
-        // tens of gigabytes just to ask, and push out whatever was working. Its model list already said it has the model; a real
-        // request or a forced probe says whether it answers.
-        if (node.IsMagnitude && !force)
+        // Magnitude and Junie Local run one model at a time and load it on the first request for it: a routine question would load a
+        // model of many gigabytes just to ask, and push out whatever was working. Their model list already said they have the model;
+        // a real request or a forced probe says whether it answers.
+        if (node.HoldsOneModel && !force)
         {
             return null;
         }
 
         if (node.SpeaksOpenAi)
         {
-            return OpenAiProbeRequest(node);
+            return OpenAiProbeRequest(node, modelId);
         }
 
         (int? loadedWindow, bool thisModelLoaded, bool otherModelLoaded) = await LoadedAsync(client, node, cancellationToken);

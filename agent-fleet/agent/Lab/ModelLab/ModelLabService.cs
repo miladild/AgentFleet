@@ -213,7 +213,7 @@ internal sealed class ModelLabService
         return machine;
     }
 
-    // Vision machines, OpenAI-compatible servers and Magnitude are not part of the lab.
+    // Vision machines, OpenAI-compatible servers, Magnitude and Junie Local are not part of the lab.
     private static bool IsTextOllama(FleetNodeDefinition node) =>
         !node.Vision && node.IsOllama;
 

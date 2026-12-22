@@ -2,7 +2,7 @@ using Microsoft.Extensions.AI;
 
 namespace AgentFleet.Tests;
 
-/// <summary>A Magnitude node's requests go out under Magnitude's own id for the model, which is the only name it loads by.</summary>
+/// <summary>A Magnitude or Junie Local node's requests go out under the server's own id for the model, which is the only name it loads by.</summary>
 public sealed class EngineModelClientTests
 {
     private static readonly EngineModels.Entry[] Listed =
@@ -39,7 +39,7 @@ public sealed class EngineModelClientTests
     [InlineData("local:qwen4-35b-a3b-q4_k_m:7a4c", "local:qwen4-35b-a3b-q4_k_m:7a4c")]
     [InlineData("not-on-the-server:7b", "not-on-the-server:7b")]
     public void The_configured_name_is_turned_into_magnitudes_id(string configured, string sent) =>
-        Assert.Equal(sent, EngineModelClient.ModelIdFor(configured, Listed));
+        Assert.Equal(sent, EngineModels.IdFor(configured, Listed));
 
     [Fact]
     public async Task Requests_name_the_id_and_the_list_is_read_once()

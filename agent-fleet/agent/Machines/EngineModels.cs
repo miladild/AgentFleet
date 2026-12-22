@@ -38,6 +38,16 @@ internal static class EngineModels
                string.Equals(Tag(entry.Name), wanted, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// The id a request to the server names the model by: the id of the entry the node's model setting matches, or the setting itself
+    /// when no entry does (the server then says what is wrong with the name). Magnitude loads a model that is not loaded yet only by
+    /// its own id, and Junie Local takes only the exact spelling of its own.
+    /// </summary>
+    /// <param name="model">The model the node names.</param>
+    /// <param name="entries">The server's model list.</param>
+    public static string IdFor(string model, IReadOnlyList<Entry> entries) =>
+        entries.FirstOrDefault(entry => Matches(entry, model))?.Id ?? model;
+
     // Ollama treats "name" and "name:latest" as the same model.
     private static string Tag(string name)
     {

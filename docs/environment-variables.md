@@ -45,6 +45,8 @@ A development run (`npm run dev`) sets the contexts, sessions and plans folders 
 | `FLEET_HEALTH_PROBE_TIMEOUT_SECONDS` | 3 | Health probe timeout, 1 to 30. | `5` |
 | `FLEET_HEALTH_CACHE_SECONDS` | 10 | How long a machine's health result is reused before it is checked again, 1 to 300. | `30` |
 | `FLEET_MAGNITUDE_API_KEY` | none | The key a Magnitude server with network access asks for (its `network.apiKey`). Sent to machines whose `api` is `magnitude`. Not needed when Magnitude runs on the backend's own computer. Kept here so it is never written into the config file. | a long random key |
+| `FLEET_JUNIE_API_KEY` | none | The key Junie Local's gateway asks for. Sent to machines whose `api` is `junie`, at any address. Not needed for an address on the backend's own computer (127.0.0.1, ::1 or localhost) at the port the settings file names for the gateway (19239 when it names none), while that file can be read: the key is taken from it for that address and port only and never written anywhere. Kept here so it is never written into the config file. | a long random key |
+| `FLEET_JUNIE_SETTINGS` | `.local/share/junie-local/server-config.json` in the backend user's profile | Where Junie Local's own settings file is, when it is not in its usual place. Only its `api_key` and `port` fields are read. | `D:\tools\junie\server-config.json` |
 | `SHELL_EXECUTION_TIMEOUT_SECONDS` | 120 | How long one `run_command` may run, 1 to 600. A bad value stops start-up. | `300` |
 
 Note on `FLEET_NETWORK_TIMEOUT_SECONDS`:

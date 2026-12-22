@@ -402,6 +402,50 @@ public sealed class MachineInventoryTests
     }
 
     [Fact]
+    public async Task A_junie_server_lists_its_model_by_its_id_and_an_entry_spelled_in_other_case_is_marked_as_used()
+    {
+        var paths = new List<string>();
+        FleetNodeDefinition node = new("fast", new Uri("http://worker-a.example.test:19239/v1"), "qwen4-35b-a3b-ud-q3_k_xl", "test",
+            FleetTiers.Standard, false, false, Api: "junie");
+        MachineInventory inventory = Inventory([node], request =>
+        {
+            lock (paths)
+            {
+                paths.Add(request.RequestUri!.AbsolutePath);
+            }
+
+            return Task.FromResult(ReplyHandler.Response("{\"object\":\"list\",\"data\":[{\"id\":\"Qwen4-35B-A3B-UD-Q3_K_XL\",\"object\":\"model\"}]}"));
+        });
+
+        MachineView machine = Assert.Single((await inventory.ReadAsync(false, CancellationToken.None)).Machines);
+
+        Assert.Equal("junie", machine.Api);
+        Assert.True(machine.Reachable);
+        Assert.Equal(["/v1/models"], paths.Where(path => !path.Contains("/api/", StringComparison.Ordinal)));
+        Assert.DoesNotContain("/api/tags", paths);
+        InstalledModelView used = Assert.Single(machine.Models!);
+        Assert.Equal("Qwen4-35B-A3B-UD-Q3_K_XL", used.Name);
+        Assert.Equal(["fast"], used.UsedBy);
+        Assert.Empty(machine.Missing);
+    }
+
+    [Theory]
+    [InlineData("junie", "FLEET_JUNIE_API_KEY")]
+    [InlineData("magnitude", "FLEET_MAGNITUDE_API_KEY")]
+    public async Task A_server_that_refuses_the_key_is_reported_with_the_setting_that_holds_it(string api, string setting)
+    {
+        string path = api == "junie" ? "/v1" : "/inference/v1";
+        FleetNodeDefinition node = new("fast", new Uri($"http://worker-a.example.test:19239{path}"), "m", "test", FleetTiers.Standard, false, false, Api: api);
+        MachineInventory inventory = Inventory([node], _ => Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.Unauthorized)));
+
+        MachineView machine = Assert.Single((await inventory.ReadAsync(false, CancellationToken.None)).Machines);
+
+        Assert.False(machine.Reachable);
+        Assert.Contains(setting, machine.ModelsProblem, StringComparison.Ordinal);
+        Assert.DoesNotContain("worker-a.example.test", machine.ModelsProblem, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task The_answer_carries_no_address_user_key_or_host_key()
     {
         var shells = new FakeShells { Fail = true };

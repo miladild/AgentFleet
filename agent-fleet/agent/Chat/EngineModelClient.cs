@@ -3,11 +3,12 @@ using Microsoft.Extensions.AI;
 namespace AgentFleet;
 
 /// <summary>
-/// Sends a Magnitude node's requests under the id Magnitude gives the model. Magnitude answers a request that names a model by
-/// another app's name (the Ollama tag a node is set up with) only while that model is loaded; with nothing loaded it refuses the
-/// name with "model not found" and loads only by its own id ("local:..."). Found on the hub: the first request after an idle
-/// unload failed. The id comes from the server's model list, matched by name or id as the health check does, and is kept until a
-/// request fails, so a model pulled again (a new id) is found again. When the list cannot be read, the configured name is sent.
+/// Sends a Magnitude or Junie Local node's requests under the id the server gives the model. Magnitude answers a request that names
+/// a model by another app's name (the Ollama tag a node is set up with) only while that model is loaded; with nothing loaded it
+/// refuses the name with "model not found" and loads only by its own id ("local:..."). Found on the hub: the first request after an
+/// idle unload failed. Junie Local names its model by an id alone and takes only that exact spelling. The id comes from the
+/// server's model list, matched by name or id as the health check does (in any case), and is kept until a request fails, so a
+/// model pulled again (a new id) is found again. When the list cannot be read, the configured name is sent.
 /// </summary>
 internal sealed class EngineModelClient : IChatClient
 {
@@ -77,10 +78,6 @@ internal sealed class EngineModelClient : IChatClient
         // Nothing to release: a request still running on a retired client may yet need the lock, and it holds no handle.
     }
 
-    /// <summary>The id requests are sent under: Magnitude's id for the configured model, or the configured name when none is found.</summary>
-    internal static string ModelIdFor(string model, IReadOnlyList<EngineModels.Entry> entries) =>
-        entries.FirstOrDefault(entry => EngineModels.Matches(entry, model))?.Id ?? model;
-
     private async Task<IChatClient> ClientAsync(CancellationToken cancellationToken)
     {
         if (Volatile.Read(ref _resolved) is { } known) return known;
@@ -91,7 +88,7 @@ internal sealed class EngineModelClient : IChatClient
             string id;
             try
             {
-                id = ModelIdFor(_model, await _readModels(cancellationToken));
+                id = EngineModels.IdFor(_model, await _readModels(cancellationToken));
             }
             catch (Exception exception) when (EngineModels.IsReadFailure(exception) || exception is TaskCanceledException && !cancellationToken.IsCancellationRequested)
             {

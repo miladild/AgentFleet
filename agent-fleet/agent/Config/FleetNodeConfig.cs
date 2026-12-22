@@ -53,6 +53,9 @@ internal static class FleetTiers
 /// OpenAI-compatible server (LM Studio, vLLM, llama.cpp), which gets requests the way it expects and sets its own size.
 /// "magnitude": a Magnitude server (URL ending in /inference/v1), which runs the GGUF models Ollama has downloaded,
 /// loads a model on the first request for it, and sets its own context size; thinking off is sent as reasoning effort none.
+/// "junie": a Junie Local server (URL ending in /v1, port 19239 by default), which asks for a key (FLEET_JUNIE_API_KEY, or
+/// read from its own settings for an address on this computer), serves one model that is named by its exact id and loaded
+/// on the first request, and sets its own context size; thinking off is sent as reasoning effort none.
 /// </param>
 /// <param name="Caveman">Optional concise-response preset: off, lite, full, or ultra.</param>
 /// <param name="Ponytail">Optional minimal-coding preset: off, lite, full, or ultra.</param>

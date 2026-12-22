@@ -19,8 +19,9 @@ internal sealed record OllamaNodeConnection(
     string? NodeName = null);
 
 /// <summary>
-/// Builds the chat client for a node. A node that says "openai" is reached through the OpenAI-compatible API; any other node
-/// is reached through Ollama's native API, with the error-body, no-truncation and context-size layers in front of it.
+/// Builds the chat client for a node. A node whose api is "openai", "magnitude" or "junie" is reached through the OpenAI-compatible
+/// API; any other node is reached through Ollama's native API, with the error-body, no-truncation and context-size layers in front
+/// of it.
 /// </summary>
 internal static class OllamaNodeClient
 {
@@ -37,7 +38,7 @@ internal static class OllamaNodeClient
     public static int ConfiguredDefault(string? environmentValue) =>
         int.TryParse(environmentValue, out int value) && value is >= 2048 and <= 1_048_576 ? value : DefaultContextLength;
 
-    // A Magnitude server's model list, read with the node's own connection settings and key, to find the id a request must name.
+    // A Magnitude or Junie Local server's model list, read with the node's own connection settings and key, to find the id a request must name.
     private static async Task<IReadOnlyList<EngineModels.Entry>> ReadEngineModelsAsync(OllamaNodeConnection connection, Uri endpoint,
         CancellationToken cancellationToken)
     {
@@ -51,9 +52,9 @@ internal static class OllamaNodeClient
         return EngineModels.Parse(await response.Content.ReadFromJsonAsync<EngineModels.ModelsReply>(cancellationToken));
     }
 
-    // Servers that ignore the key still need one. A Magnitude server reached over the network asks for its own key (see NodeApi).
-    private static string ApiKey(string? api) =>
-        NodeApi.IsMagnitude(api) && NodeApi.MagnitudeKey() is { } key ? key : "ollama";
+    // The OpenAI client wants a key even when the server ignores it. A server that asks for its own (Magnitude, Junie Local) gets the
+    // real one from NodeKeyHandler, read when each request is sent, so no copy of it is kept here.
+    private const string PlaceholderKey = "ollama";
 
     /// <summary>
     /// Creates the chat client for a node. Telemetry tags are added only when telemetry is on. Every client is wrapped in the
@@ -65,19 +66,26 @@ internal static class OllamaNodeClient
         IChatClient raw;
         if (NodeApi.SpeaksOpenAi(connection.Api))
         {
+            HttpMessageHandler handler = connection.Handler ?? MachineConnector.Shared.CreateHandler();
+            if (NodeApi.TakesKey(connection.Api))
+            {
+                handler = new NodeKeyHandler(connection.Api, handler);
+            }
+
             var client = new OpenAIClient(
-                new ApiKeyCredential(ApiKey(connection.Api)),
+                new ApiKeyCredential(PlaceholderKey),
                 new OpenAIClientOptions
                 {
                     Endpoint = endpoint,
                     NetworkTimeout = connection.NetworkTimeout,
-                    Transport = new HttpClientPipelineTransport(new HttpClient(connection.Handler ?? MachineConnector.Shared.CreateHandler()) { Timeout = Timeout.InfiniteTimeSpan })
+                    Transport = new HttpClientPipelineTransport(new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan })
                 });
-            raw = NodeApi.IsMagnitude(connection.Api)
+            bool holdsOneModel = NodeApi.HoldsOneModel(connection.Api);
+            raw = holdsOneModel
                 ? new EngineModelClient(connection.Model, model => client.GetChatClient(model).AsIChatClient(),
                     token => ReadEngineModelsAsync(connection, endpoint, token))
                 : client.GetChatClient(connection.Model).AsIChatClient();
-            if (NodeApi.IsMagnitude(connection.Api) && NodeThinking.Normalize(connection.Thinking) == NodeThinking.Off)
+            if (holdsOneModel && NodeThinking.Normalize(connection.Thinking) == NodeThinking.Off)
             {
                 raw = new ReasoningOffChatClient(raw);
             }

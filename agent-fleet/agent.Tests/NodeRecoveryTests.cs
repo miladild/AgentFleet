@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace AgentFleet.Tests;
 
 /// <summary>What the background health check works out about a machine that is down, and what it does to reach it again.</summary>
+[Collection(JunieEnvironment.Collection)]
 public sealed class NodeRecoveryTests : IDisposable
 {
     private static readonly IPAddress First = IPAddress.Parse("192.0.2.10");
@@ -47,7 +48,8 @@ public sealed class NodeRecoveryTests : IDisposable
         }
     }
 
-    private Rig NewRig(INetworkChecks network, Func<HttpRequestMessage, HttpResponseMessage> reply, MachineConnector? connector = null)
+    private Rig NewRig(INetworkChecks network, Func<HttpRequestMessage, HttpResponseMessage> reply, MachineConnector? connector = null,
+        string workerUrl = "http://worker.example.test:11434/v1", string? workerApi = null)
     {
         IConfiguration configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["FLEET_CONFIG_PATH"] = Path.Combine(_directory, "fleet.config.json") })
@@ -58,7 +60,7 @@ public sealed class NodeRecoveryTests : IDisposable
             Nodes =
             [
                 new FleetNodeConfig("hub", "http://127.0.0.1:11434/v1", "m", "", "heavy", Fallback: true),
-                new FleetNodeConfig("worker", "http://worker.example.test:11434/v1", "m", "", "standard")
+                new FleetNodeConfig("worker", workerUrl, "m", "", "standard", Api: workerApi)
             ]
         });
         FleetOptions options = FleetOptions.Load(configuration, store);
@@ -139,6 +141,50 @@ public sealed class NodeRecoveryTests : IDisposable
         NodeDiagnosis? diagnosis = await rig.CheckAsync();
 
         Assert.Equal(NodeCause.Authentication, diagnosis?.Cause);
+    }
+
+    [Fact]
+    public async Task A_junie_server_that_refuses_its_key_is_told_how_to_be_given_one()
+    {
+        using var environment = new JunieEnvironment();
+        Rig rig = NewRig(new FakeNetwork(), _ => new HttpResponseMessage(HttpStatusCode.Unauthorized),
+            workerUrl: "http://worker.example.test:19239/v1", workerApi: "junie");
+
+        NodeDiagnosis? diagnosis = await rig.CheckAsync();
+
+        Assert.Equal(NodeCause.Authentication, diagnosis?.Cause);
+        Assert.Contains("FLEET_JUNIE_API_KEY", diagnosis!.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("which the fleet does not send", diagnosis.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_key_goes_with_the_request_when_another_address_of_a_junie_machine_is_asked()
+    {
+        using var environment = new JunieEnvironment();
+        environment.UseKey("test-key");
+        var connector = new MachineConnector();
+        var network = new FakeNetwork { Addresses = [First, Second] };
+        // The name leads to the first address, which does not answer. The second one answers a request that carries the key.
+        HttpResponseMessage Reply(HttpRequestMessage request)
+        {
+            bool secondPreferred = connector.Order("worker.example.test", 19239, [First, Second])[0].Equals(Second);
+            if (request.RequestUri!.Host != Second.ToString() && !secondPreferred)
+            {
+                return NoConnection(request);
+            }
+
+            return request.Headers.Authorization?.ToString() == "Bearer test-key"
+                ? TestDoubles.JsonReply("{\"data\":[{\"id\":\"m\"}]}")
+                : new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        }
+
+        Rig rig = NewRig(network, Reply, connector, "http://worker.example.test:19239/v1", "junie");
+
+        NodeDiagnosis? diagnosis = await rig.CheckAsync();
+
+        Assert.Null(diagnosis);
+        Assert.True(rig.Monitor.TryGetCachedNode("worker", out NodeHealthSnapshot? snapshot));
+        Assert.True(snapshot.Ready);
     }
 
     [Fact]

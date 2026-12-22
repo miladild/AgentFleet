@@ -45,7 +45,8 @@ internal static partial class ConfigEndpoints
     private static void MapModelListRoute(WebApplication app, FleetOptions fleetOptions)
     {
         var group = app.MapGroup("/api/fleet-config/models");
-        group.MapGet("", async (string url, IHttpClientFactory httpClientFactory, CancellationToken cancellationToken) =>
+        // "api" is the engine of the machine being checked, for the one kind a URL cannot tell apart: Junie Local serves /v1 like Ollama.
+        group.MapGet("", async (string url, string? api, IHttpClientFactory httpClientFactory, CancellationToken cancellationToken) =>
         {
             if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? endpoint) || endpoint.Scheme is not ("http" or "https"))
             {
@@ -65,7 +66,7 @@ internal static partial class ConfigEndpoints
                 return Results.BadRequest(new { error = NodeVisionMode.TurnedOffRefusal });
             }
 
-            return await InstalledModelsResultAsync(endpoint, httpClientFactory, cancellationToken);
+            return await InstalledModelsResultAsync(endpoint, httpClientFactory, cancellationToken, api);
         });
     }
 
@@ -80,18 +81,26 @@ internal static partial class ConfigEndpoints
 
     /// <summary>
     /// The models a machine's Ollama lists at its tags address, sorted by name; a 502 when it cannot be read. For a Magnitude
-    /// address (/inference/v1) it is Magnitude's own model list, by the names a node can use, with no sizes.
+    /// address (/inference/v1), or a machine whose api is "magnitude" or "junie", it is that server's own model list, by the names
+    /// a node can use, with no sizes.
     /// </summary>
-    internal static async Task<IResult> InstalledModelsResultAsync(Uri endpoint, IHttpClientFactory httpClientFactory, CancellationToken cancellationToken)
+    /// <param name="endpoint">The machine's address.</param>
+    /// <param name="httpClientFactory">Makes the client the list is read with.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <param name="api">The machine's api setting, when the caller knows it; the address alone cannot tell Junie Local from Ollama.</param>
+    internal static async Task<IResult> InstalledModelsResultAsync(Uri endpoint, IHttpClientFactory httpClientFactory, CancellationToken cancellationToken, string? api = null)
     {
         Uri tagsEndpoint = OllamaAddress.Endpoint(OllamaAddress.RootOf(endpoint), OllamaAddress.TagsPath);
 
         using CancellationTokenSource timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutSource.CancelAfter(TimeSpan.FromSeconds(5));
 
-        if (NodeApi.IsMagnitudeAddress(endpoint))
+        string? engine = NodeApi.IsJunie(api) ? NodeApi.Junie
+            : NodeApi.IsMagnitude(api) || NodeApi.IsMagnitudeAddress(endpoint) ? NodeApi.Magnitude
+            : null;
+        if (engine is not null)
         {
-            return await MagnitudeModelsResultAsync(endpoint, httpClientFactory.CreateClient(ModelListClientName), timeoutSource.Token);
+            return await EngineModelsResultAsync(endpoint, engine, httpClientFactory.CreateClient(ModelListClientName), timeoutSource.Token);
         }
 
         try
@@ -118,21 +127,20 @@ internal static partial class ConfigEndpoints
         }
     }
 
-    private static async Task<IResult> MagnitudeModelsResultAsync(Uri endpoint, HttpClient client, CancellationToken cancellationToken)
+    // A Magnitude or Junie Local server's model list at the address its kind serves it under, with the key its kind takes. The reply
+    // names the models only: the key is never in it.
+    private static async Task<IResult> EngineModelsResultAsync(Uri endpoint, string engine, HttpClient client, CancellationToken cancellationToken)
     {
-        Uri modelsEndpoint = new(endpoint.GetLeftPart(UriPartial.Authority) + NodeApi.MagnitudePath + "/models");
+        Uri modelsEndpoint = new(endpoint.GetLeftPart(UriPartial.Authority) + NodeApi.PathFor(engine) + "/models");
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, modelsEndpoint);
-            if (NodeApi.MagnitudeKey() is { } key)
-            {
-                request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", key);
-            }
-
+            using HttpRequestMessage request = NodeApi.WithKey(new HttpRequestMessage(HttpMethod.Get, modelsEndpoint), engine);
             using HttpResponseMessage response = await client.SendAsync(request, cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
-                return BadGateway($"HTTP {(int)response.StatusCode} from {modelsEndpoint}");
+                return BadGateway(response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden
+                    ? $"HTTP {(int)response.StatusCode} from {modelsEndpoint}: {NodeApi.LabelOf(engine)} asks for a key. {NodeApi.KeyAdvice(engine)}"
+                    : $"HTTP {(int)response.StatusCode} from {modelsEndpoint}");
             }
 
             IReadOnlyList<EngineModels.Entry> entries = EngineModels.Parse(await response.Content.ReadFromJsonAsync<EngineModels.ModelsReply>(cancellationToken));

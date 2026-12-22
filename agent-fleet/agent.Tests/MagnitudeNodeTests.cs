@@ -136,17 +136,21 @@ public sealed class MagnitudeNodeTests : IDisposable
         Assert.Equal("model_missing", snapshot.Failure);
     }
 
-    [Fact]
-    public async Task A_forced_probe_asks_with_thinking_off()
+    // With nothing loaded Magnitude loads a model only by its own id, so the question names the model by the id the server lists,
+    // however the node's setting spells it.
+    [Theory]
+    [InlineData(Cyber)]
+    [InlineData(CyberId)]
+    public async Task A_forced_probe_asks_with_thinking_off_and_by_the_id_the_server_lists(string configured)
     {
-        (FleetHealthMonitor monitor, RecordingOllama server) = Monitor(Cyber, ModelList);
+        (FleetHealthMonitor monitor, RecordingOllama server) = Monitor(configured, ModelList);
 
         Assert.True((await monitor.GetNodeAsync("fast", forceProbe: true, forceInferenceProbe: true)).Ready);
 
         RecordingOllama.Request question = Assert.Single(server.Requests, request => request.Path == "/inference/v1/chat/completions");
         JsonElement body = JsonDocument.Parse(question.Body).RootElement;
         Assert.Equal("none", body.GetProperty("reasoning_effort").GetString());
-        Assert.Equal(Cyber, body.GetProperty("model").GetString());
+        Assert.Equal(CyberId, body.GetProperty("model").GetString());
     }
 
     [Fact]

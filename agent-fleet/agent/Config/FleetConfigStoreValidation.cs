@@ -102,7 +102,7 @@ internal sealed partial class FleetConfigStore
 
         if (node.Api is not null && !NodeApi.All.Contains(node.Api))
         {
-            throw new InvalidOperationException($"Node '{node.Name}' has api '{node.Api}': it must be ollama (the default), openai or magnitude.");
+            throw new InvalidOperationException($"Node '{node.Name}' has api '{node.Api}': it must be ollama (the default), openai, magnitude or junie.");
         }
     }
 

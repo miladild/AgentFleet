@@ -136,8 +136,9 @@ internal sealed class NodeRecovery
 
         if (snapshot.Failure == "unauthorized")
         {
-            return new Finding(NodeCause.Authentication,
-                "The model server refused the request (HTTP 401 or 403). It asks for credentials, which the fleet does not send.", AskedAgain);
+            return new Finding(NodeCause.Authentication, NodeApi.TakesKey(node.Api)
+                ? $"{NodeApi.LabelOf(node.Api)} refused the request (HTTP 401 or 403): the fleet has no key for it, or the key it sent is wrong. {NodeApi.KeyAdvice(node.Api)}"
+                : "The model server refused the request (HTTP 401 or 403). It asks for credentials, which the fleet does not send.", AskedAgain);
         }
 
         return await FindNetworkCauseAsync(node, snapshot, cancellationToken);
@@ -199,7 +200,10 @@ internal sealed class NodeRecovery
         try
         {
             using HttpClient client = _clients.CreateClient(FleetHealthMonitor.HttpClientName);
-            using HttpResponseMessage response = await client.GetAsync(new UriBuilder(list) { Host = host }.Uri, limit.Token);
+            // A server that asks for a key (Magnitude, Junie Local) refuses a bare list request, which would read as "not answering at
+            // this address". A key read from Junie Local's own settings goes only to a loopback address (see NodeApi.KeyFor).
+            using HttpRequestMessage request = NodeApi.WithKey(new HttpRequestMessage(HttpMethod.Get, new UriBuilder(list) { Host = host }.Uri), node.Api);
+            using HttpResponseMessage response = await client.SendAsync(request, limit.Token);
             return response.IsSuccessStatusCode;
         }
         catch (HttpRequestException)

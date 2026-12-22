@@ -34,7 +34,7 @@ Open **Config > Setup**. It suggests three models that fit your memory and marks
 
 ### 7. Can I use a program other than Ollama, such as LM Studio?
 
-Yes, for chat. Set the machine's `api` to `openai` for any OpenAI-compatible server, or to `magnitude` for a Magnitude server (Engine in the machine's settings). That server chooses its own context size, and the measurement lab skips it. See [Nodes](configuration.md#nodes) and [Measure what fits](model-lab.md).
+Yes, for chat. Set the machine's `api` to `openai` for any OpenAI-compatible server, to `magnitude` for a Magnitude server, or to `junie` for Junie Local (Engine in the machine's settings). That server chooses its own context size, and the measurement lab skips it. See [Nodes](configuration.md#nodes) and [Measure what fits](model-lab.md).
 
 ### 8. How many machines do I need?
 

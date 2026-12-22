@@ -1,8 +1,11 @@
+using System.Net;
+using System.Net.Http.Headers;
+
 namespace AgentFleet;
 
 /// <summary>
 /// The kinds of server a machine entry can point at, and what each one allows. Ollama's native API is the default and the only
-/// one the fleet can manage (context size, loaded models, fit measurements, the model lab). The other two are reached through
+/// one the fleet can manage (context size, loaded models, fit measurements, the model lab). The others are reached through
 /// the OpenAI-compatible chat API, which sets its own context size.
 /// </summary>
 internal static class NodeApi
@@ -19,14 +22,20 @@ internal static class NodeApi
     /// </summary>
     public const string Magnitude = "magnitude";
 
+    /// <summary>
+    /// A Junie Local server: OpenAI-compatible chat at /v1 behind a key, one model that is named by its exact id, loaded on the
+    /// first request for it and unloaded again after it has been idle, and thinking that is off unless a request turns it on.
+    /// </summary>
+    public const string Junie = "junie";
+
     /// <summary>The path a Magnitude server serves its OpenAI-compatible API under.</summary>
     public const string MagnitudePath = "/inference/v1";
 
-    /// <summary>The path an Ollama or other OpenAI-compatible server serves its API under.</summary>
+    /// <summary>The path an Ollama, Junie Local or other OpenAI-compatible server serves its API under.</summary>
     public const string OpenAiPath = "/v1";
 
     /// <summary>Every value a node's api setting may have.</summary>
-    public static readonly IReadOnlyList<string> All = [Ollama, OpenAi, Magnitude];
+    public static readonly IReadOnlyList<string> All = [Ollama, OpenAi, Magnitude, Junie];
 
     /// <summary>True for Ollama's native API, which is also what a node with no api setting uses.</summary>
     public static bool IsOllama(string? api) => string.IsNullOrWhiteSpace(api) || Is(api, Ollama);
@@ -34,7 +43,17 @@ internal static class NodeApi
     /// <summary>True for a Magnitude server.</summary>
     public static bool IsMagnitude(string? api) => Is(api, Magnitude);
 
-    /// <summary>True when the node is reached through the OpenAI-compatible chat API: an OpenAI-compatible server or Magnitude.</summary>
+    /// <summary>True for a Junie Local server.</summary>
+    public static bool IsJunie(string? api) => Is(api, Junie);
+
+    /// <summary>
+    /// True for a server that runs one model at a time, loads it on the first request for it and gives its memory back when it has
+    /// been idle: Magnitude and Junie Local. Asking such a server a routine question would load a model of many gigabytes just to
+    /// ask, so a health check reads its model list instead, and its small helper models and downloads stay with the Ollama beside it.
+    /// </summary>
+    public static bool HoldsOneModel(string? api) => IsMagnitude(api) || IsJunie(api);
+
+    /// <summary>True when the node is reached through the OpenAI-compatible chat API: an OpenAI-compatible server, Magnitude or Junie Local.</summary>
     public static bool SpeaksOpenAi(string? api) => !IsOllama(api);
 
     /// <summary>The API path a node of this kind is served under: /inference/v1 for Magnitude, /v1 otherwise.</summary>
@@ -44,39 +63,84 @@ internal static class NodeApi
     public static bool IsMagnitudeAddress(Uri address) =>
         string.Equals(address.AbsolutePath.TrimEnd('/'), MagnitudePath, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>The reasoning effort that tells Magnitude to answer without thinking first.</summary>
+    /// <summary>The engine's name as it is written in messages to the owner.</summary>
+    public static string LabelOf(string? api) =>
+        IsMagnitude(api) ? "Magnitude" : IsJunie(api) ? "Junie Local" : IsOllama(api) ? "Ollama" : "The OpenAI-compatible server";
+
+    /// <summary>The reasoning effort that tells a server to answer without thinking first.</summary>
     public const string ReasoningOff = "none";
 
     /// <summary>The environment setting that holds the key a Magnitude server with network access asks for.</summary>
     public const string MagnitudeKeyVariable = "FLEET_MAGNITUDE_API_KEY";
 
-    /// <summary>
-    /// The Magnitude key from the environment, or null when none is set. It is kept in an environment setting so it is never
-    /// written into the config file; a Magnitude server reached on its own computer needs none.
-    /// </summary>
-    public static string? MagnitudeKey() =>
-        Environment.GetEnvironmentVariable(MagnitudeKeyVariable) is { Length: > 0 } key ? key.Trim() : null;
+    /// <summary>The environment setting that holds the key Junie Local's gateway asks for.</summary>
+    public const string JunieKeyVariable = "FLEET_JUNIE_API_KEY";
 
-    /// <summary>Adds the Magnitude key to a request for a node of this kind, when the node is Magnitude and a key is set.</summary>
+    /// <summary>The environment setting that names Junie Local's own settings file, for when it is not in its usual place.</summary>
+    public const string JunieSettingsVariable = "FLEET_JUNIE_SETTINGS";
+
+    /// <summary>True for a server that asks for a key: a Magnitude server with network access, and Junie Local, which always does.</summary>
+    public static bool TakesKey(string? api) => HoldsOneModel(api);
+
+    /// <summary>What the owner can do when a server of this kind refuses the key, as a sentence for a message. No key, address or setting value is in it.</summary>
+    public static string KeyAdvice(string? api) =>
+        IsJunie(api)
+            ? $"Set {JunieKeyVariable} for the fleet's backend, or give the machine the address on this computer (127.0.0.1 or localhost) and port in Junie Local's own settings, from which the fleet reads the key."
+            : $"Set {MagnitudeKeyVariable} for the fleet's backend.";
+
+    /// <summary>
+    /// The key to send to a server of this kind at this address, or null when there is none. It is kept in an environment setting
+    /// so it is never written into the config file. Junie Local on this computer also has it in its own settings file, which is
+    /// read when no setting is made, so nothing needs copying; a key found there goes only to this computer's own address
+    /// (127.0.0.1, ::1 or localhost) on the port that file says the gateway listens on, never to another host or another port.
+    /// A Magnitude server on its own computer needs none.
+    /// </summary>
+    /// <param name="api">The node's api setting.</param>
+    /// <param name="address">The address the request goes to.</param>
+    public static string? KeyFor(string? api, Uri? address)
+    {
+        if (IsMagnitude(api))
+        {
+            return FromEnvironment(MagnitudeKeyVariable);
+        }
+
+        if (!IsJunie(api))
+        {
+            return null;
+        }
+
+        return FromEnvironment(JunieKeyVariable) ?? (address is not null && IsThisComputer(address.Host) ? JunieSettings.KeyForPort(address.Port) : null);
+    }
+
+    /// <summary>Adds the key to a request for a node of this kind, when its kind takes one and one is set.</summary>
     public static HttpRequestMessage WithKey(HttpRequestMessage request, string? api)
     {
-        if (IsMagnitude(api) && MagnitudeKey() is { } key)
+        if (KeyFor(api, request.RequestUri) is { } key)
         {
-            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", key);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
         }
 
         return request;
     }
 
-    /// <summary>Ollama's default port, where the Ollama beside a Magnitude server listens.</summary>
+    /// <summary>Ollama's default port, where the Ollama beside a Magnitude or Junie Local server listens.</summary>
     public const int OllamaPort = 11434;
 
     /// <summary>
-    /// The Ollama /v1 address on the same computer as a Magnitude server. Magnitude runs the models Ollama downloaded and only one
-    /// at a time, so small helper models (the triage classifier) and downloads go to that Ollama instead.
+    /// The Ollama /v1 address on the same computer as a Magnitude or Junie Local server. Both run one model at a time, so small
+    /// helper models (the triage classifier) and downloads go to that Ollama instead.
     /// </summary>
     public static Uri OllamaBeside(Uri endpoint) =>
         new UriBuilder(endpoint.Scheme, endpoint.Host, OllamaPort, OpenAiPath).Uri;
+
+    private static string? FromEnvironment(string variable) =>
+        Environment.GetEnvironmentVariable(variable)?.Trim() is { Length: > 0 } key ? key : null;
+
+    // Uri.Host keeps the brackets of an IPv6 address; "localhost" is the only name that always means this computer.
+    private static bool IsThisComputer(string? host) =>
+        !string.IsNullOrWhiteSpace(host) &&
+        (string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase) ||
+         (IPAddress.TryParse(host.Trim('[', ']'), out IPAddress? address) && IPAddress.IsLoopback(address)));
 
     private static bool Is(string? api, string expected) =>
         string.Equals(api?.Trim(), expected, StringComparison.OrdinalIgnoreCase);
