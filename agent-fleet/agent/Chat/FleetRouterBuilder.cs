@@ -68,10 +68,22 @@ internal sealed class FleetRouterBuilder(
     // goes to the Ollama beside it: both hold one model at a time, so a triage question would unload the working model (tens of
     // seconds to load it back), and the small models triage uses are not ones they run.
     private IChatClient BuildTriageClient(FleetConfig config, FleetNodeDefinition fallbackNode) =>
+        TriageClient(TriageConnection(config, fallbackNode, fleetOptions.NetworkTimeout), fallbackNode, dependencies.HealthMonitor, nodeClients.LoggerFactory);
+
+    /// <summary>
+    /// The triage classifier's client on the fallback machine. Its answers tell the health monitor about the machine only when the
+    /// question goes to the machine's own server: on a hub that holds one model it goes to the Ollama beside it, and an answer from
+    /// there (or an empty one) is not news about the engine the hub's model runs on.
+    /// </summary>
+    /// <param name="connection">Where the question is asked (see TriageConnection).</param>
+    /// <param name="fallbackNode">The fallback machine.</param>
+    /// <param name="health">The health monitor that tracks the machines.</param>
+    /// <param name="loggers">Makes the client's log.</param>
+    internal static IChatClient TriageClient(OllamaNodeConnection connection, FleetNodeDefinition fallbackNode, FleetHealthMonitor health, ILoggerFactory loggers) =>
         new ResilientChatClient(
-            FleetTelemetry.Instrument(OllamaNodeClient.Create(TriageConnection(config, fallbackNode, fleetOptions.NetworkTimeout),
-                nodeClients.LoggerFactory.CreateLogger("AgentFleet.Triage")), nodeClients.LoggerFactory),
-            new FleetNodeContext(fallbackNode, dependencies.HealthMonitor, nodeClients.LoggerFactory.CreateLogger("AgentFleet.Triage")));
+            FleetTelemetry.Instrument(OllamaNodeClient.Create(connection, loggers.CreateLogger("AgentFleet.Triage")), loggers),
+            new FleetNodeContext(fallbackNode, health, loggers.CreateLogger("AgentFleet.Triage")),
+            reportsHealth: !fallbackNode.HoldsOneModel);
 
     /// <summary>Where the triage classifier is asked: the fallback machine's own server, or the Ollama beside a Magnitude or Junie Local server.</summary>
     internal static OllamaNodeConnection TriageConnection(FleetConfig config, FleetNodeDefinition fallbackNode, TimeSpan networkTimeout) =>

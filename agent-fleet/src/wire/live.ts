@@ -18,6 +18,25 @@ export type LiveEvent = {
 /** Why a machine is down, as the background health check worked it out. */
 export type NodeDiagnosis = { cause: string; detail: string; sinceUtc: string; lastAttemptUtc: string; lastAttempt: string };
 
+/**
+ * What a Junie Local machine's engine last said about its model (Api/StatusEndpoints.cs): the phase word and numbers only, never text
+ * from the engine. "unknown" when its status does not say whether the model is loaded. The graphics memory is given only while the
+ * model is loaded.
+ */
+export type EngineView = {
+  activity: "unknown" | "unloaded" | "loading" | "idle" | "busy";
+  /** How many requests the model is working on, and how many wait behind them; null when the status does not say. */
+  running?: number | null;
+  waiting?: number | null;
+  /** Free and total graphics memory in MiB, while the model is loaded. */
+  gpuFreeMiB?: number | null;
+  gpuTotalMiB?: number | null;
+  /** The context size the model is served with, in tokens. */
+  contextLimit?: number | null;
+  /** When the engine's status was read. */
+  readAtUtc?: string;
+};
+
 /** One machine of the fleet, as the fleet status reports it: whether it is up and what it can do. */
 export type LiveNode = {
   name: string;
@@ -30,6 +49,8 @@ export type LiveNode = {
   reason?: string | null;
   /** Why the background check found the machine down, and what it last tried; null while it is up. */
   diagnosis?: NodeDiagnosis | null;
+  /** What the machine's engine last said about its model; null for a machine that has no such state (any engine but Junie Local, or a status that could not be read). */
+  engine?: EngineView | null;
   /** True when the fleet can start this machine's engine on its own computer (only Junie Local, installed beside its settings). */
   canStartEngine?: boolean;
   vision?: boolean;
@@ -45,7 +66,7 @@ export type FleetMode = "conservative" | "aggressive";
 export type FleetStatus = {
   mode: FleetMode;
   planMode: boolean;
-  nodes: Pick<LiveNode, "name" | "model" | "ready" | "reachable" | "listsModels" | "answers" | "reason" | "diagnosis" | "canStartEngine">[];
+  nodes: Pick<LiveNode, "name" | "model" | "ready" | "reachable" | "listsModels" | "answers" | "reason" | "diagnosis" | "engine" | "canStartEngine">[];
   recentActivity: { timestampUtc: string; node: string; reason: string }[];
 };
 

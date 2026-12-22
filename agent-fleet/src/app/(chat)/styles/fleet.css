@@ -34,6 +34,8 @@
 .fleet-machine-state { grid-column: 2 / 4; font-size: 12px; color: var(--ui-muted); }
 .fleet-machine-state-ready { color: var(--ui-green); }
 .fleet-machine-state-down { color: var(--ui-red); }
+/* What a Junie Local machine's engine says about its model: loaded, loading or answering, with its graphics memory and context size. */
+.fleet-machine-engine { grid-column: 2 / 4; margin: 0; font-size: 12px; line-height: 1.45; color: var(--ui-muted); overflow-wrap: anywhere; }
 /* Why the health check found the machine down: the cause in words, and the last thing it tried. */
 .fleet-machine-diagnosis { grid-column: 2 / 4; margin: 0; font-size: 12px; line-height: 1.45; color: var(--ui-muted); overflow-wrap: anywhere; }
 /* The start button of a machine's engine, with what it is doing or how the last start went. */

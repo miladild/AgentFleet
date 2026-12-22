@@ -70,6 +70,20 @@ public sealed class RoutedModelTimingsTests : ContextTestBase
     }
 
     [Fact]
+    public async Task An_ollama_rounds_log_line_does_not_change_and_says_nothing_about_a_cache()
+    {
+        var activity = new StepToolActivity();
+        using IDisposable scope = Scope(NewContextId());
+
+        await foreach (ChatResponseUpdate _ in NewRouter().GetStreamingResponseAsync(Question, StepOptions(activity, withTools: false)))
+        {
+        }
+
+        Assert.Equal("1 model call: prompt 1200 tokens in 3.0 s (400.0 tokens/s), answer 20 tokens in 0.8 s (25.0 tokens/s), model load 1.0 s, total 5.0 s.",
+            activity.DescribeModelCalls());
+    }
+
+    [Fact]
     public async Task A_last_line_that_carries_both_words_and_totals_is_still_counted_when_the_tool_rescue_holds_text_back()
     {
         var activity = new StepToolActivity();

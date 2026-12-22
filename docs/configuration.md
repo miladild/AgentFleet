@@ -456,6 +456,17 @@ What a request can and cannot do:
 - The answers and the log never hold the key, a file path or an address. The version is shown as a number such as `0.4.6`.
 - The routes, `GET` and `POST /api/machines/{name}/engine`, are listed in [http-api.md](http-api.md#health-and-status).
 
+##### Junie Local settings that suit the fleet
+
+The fleet reads Junie Local's own settings only for its key and its gateway port, and never changes them. These are recommendations for you to set in Junie Local itself, where it has such a setting. The fleet has no setting for any of them.
+
+- **Answer one request at a time.** If Junie Local lets you set how many requests it answers at once (parallel slots), keep it at one: the fleet's waits and timings are worked out for a machine that answers one request at a time. A request that arrives while another runs waits in the engine's queue, and the machines list says how many wait.
+- **Keep its prefix cache on.** The calls of one step start with the same prompt, and an engine that keeps what it has already read does not read it again on the next call. The `model timings` line of a round says how many of its prompt tokens came from the engine's cache (see [Reading a plan run](reading-a-plan-run.md)). If a long run of calls never reports any, the cache may be off, or the start of the prompt keeps changing, which the `prefix:` part of the same line shows.
+- **Choose a context limit the graphics card holds.** The fleet does not cap the size of a request to this engine, so the limit set in Junie Local is the only one. Pick a size the card holds with the model loaded, and watch the graphics memory free in the machines list while a plan runs.
+- **Allow long requests.** A step can wait for the model to load and then for a long answer. Where Junie Local has its own limits on how long a request and a session may last, set them to at least 900 seconds for a request and at least 1800 seconds for a session. The fleet itself waits up to 900 seconds for an answer (`FLEET_NETWORK_TIMEOUT_SECONDS`), and a shorter limit in Junie Local would cut off a request the fleet still waits for. Leave the time after which it unloads an idle model at its default.
+- **Keep the routing model small.** The routing question goes to the Ollama beside Junie Local (see `api` above), which shares the graphics card with it. A small routing model leaves the room to the model Junie Local holds.
+- **Start the gateway before you run plans.** A step that finds its machine down waits and asks the machine again, until the run's deadline. Press **Start Junie Local** (see above), or start it yourself, and check that the machines list shows the machine as ready before you approve the plan, so that no step has to wait for it.
+
 #### `tools`
 
 Switch a tool off with:

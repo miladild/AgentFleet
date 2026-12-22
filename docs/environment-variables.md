@@ -114,7 +114,7 @@ An unknown `FLEET_HARNESS_` name is ignored. So are the names of switches that w
 What you should see in the log:
 
 - Every run's log starts with a `harness-options` line. It names the values the run used.
-- Each round of a plan step on an Ollama machine logs a `model-timings` line. It has the prompt tokens, the time Ollama took to read them, the answer tokens and the time to write them.
+- Each round of a plan step on an Ollama machine logs a `model-timings` line. It has the prompt tokens, the time Ollama took to read them, the answer tokens and the time to write them. A round on a Junie Local machine logs one too, with the token counts the engine reports, how many of the prompt tokens came from its cache, and the times the fleet measured (the wait for the first word, which includes a model load and a queue, and the whole call). See [architecture.md](architecture.md).
 
 Notes on the switches:
 

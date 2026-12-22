@@ -15,20 +15,21 @@ internal sealed class StepToolActivity
     /// <summary>Whether any tool call so far was an edit to a file.</summary>
     public bool EditToolCalled { get; private set; }
 
-    /// <summary>How many model calls the round made, and the sum of what Ollama reported for them (see OllamaTimings).</summary>
+    /// <summary>How many model calls the round made, and the sum of what the model server reported for them (see OllamaTimings and EngineCallTimingChatClient).</summary>
     public int ModelCalls { get; private set; }
 
     private readonly object _gate = new();
     private OllamaCallTiming _total;
 
-    /// <summary>Adds one model call's timings, as Ollama reported them, to the round's totals.</summary>
+    /// <summary>Adds one model call's timings, as the model server reported them (or as the fleet measured them), to the round's totals.</summary>
     public void RecordModelCall(OllamaCallTiming timing)
     {
         lock (_gate)
         {
             ModelCalls++;
             _total = new OllamaCallTiming(_total.PromptTokens + timing.PromptTokens, _total.PromptEvalSeconds + timing.PromptEvalSeconds,
-                _total.EvalTokens + timing.EvalTokens, _total.EvalSeconds + timing.EvalSeconds, _total.LoadSeconds + timing.LoadSeconds, _total.TotalSeconds + timing.TotalSeconds);
+                _total.EvalTokens + timing.EvalTokens, _total.EvalSeconds + timing.EvalSeconds, _total.LoadSeconds + timing.LoadSeconds, _total.TotalSeconds + timing.TotalSeconds,
+                _total.CachedPromptTokens + timing.CachedPromptTokens);
         }
     }
 
@@ -43,7 +44,11 @@ internal sealed class StepToolActivity
         }
     }
 
-    /// <summary>One sentence for the run log: the calls, the prompt tokens and the time to read them, the answer tokens and the time to write them, then a clause on how alike the starts of the prompts were. Null when no call reported timings.</summary>
+    /// <summary>
+    /// One sentence for the run log: the calls, the prompt tokens (and how many of them the engine took from its cache, when it said so)
+    /// and the time to read them, the answer tokens and the time to write them, then a clause on how alike the starts of the prompts were.
+    /// Null when no call reported timings.
+    /// </summary>
     public string? DescribeModelCalls()
     {
         lock (_gate)
@@ -55,7 +60,8 @@ internal sealed class StepToolActivity
 
             static string Rate(long tokens, double seconds) => seconds > 0 ? $"{tokens / seconds:0.0} tokens/s" : "no time reported";
             System.Globalization.CultureInfo c = System.Globalization.CultureInfo.InvariantCulture;
-            return string.Create(c, $"{ModelCalls} model call{(ModelCalls == 1 ? string.Empty : "s")}: prompt {_total.PromptTokens} tokens in {_total.PromptEvalSeconds:0.0} s ({Rate(_total.PromptTokens, _total.PromptEvalSeconds)}), " +
+            string cached = _total.CachedPromptTokens > 0 ? string.Create(c, $", {_total.CachedPromptTokens} of them from the engine's cache,") : string.Empty;
+            return string.Create(c, $"{ModelCalls} model call{(ModelCalls == 1 ? string.Empty : "s")}: prompt {_total.PromptTokens} tokens{cached} in {_total.PromptEvalSeconds:0.0} s ({Rate(_total.PromptTokens, _total.PromptEvalSeconds)}), " +
                 $"answer {_total.EvalTokens} tokens in {_total.EvalSeconds:0.0} s ({Rate(_total.EvalTokens, _total.EvalSeconds)}), model load {_total.LoadSeconds:0.0} s, total {_total.TotalSeconds:0.0} s.") + _prefixes.Describe();
         }
     }

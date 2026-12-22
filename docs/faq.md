@@ -98,6 +98,6 @@ Open **Config > Setup**. It checks this computer, the machines, the tools and th
 
 ### 21. Why does the first answer after a pause take longer on Junie Local?
 
-Junie Local unloads its model by itself after 10 idle minutes, and loads it again on the next request, which takes tens of seconds on a 16 GB card. The fleet loads the model when a plan that uses the machine starts, and a request that arrives while the model is loading is waited for (up to three minutes) instead of failing. See [Configuration](configuration.md#nodes).
+Junie Local unloads its model by itself after 10 idle minutes, and loads it again on the next request, which takes tens of seconds on a 16 GB card. The fleet loads the model when a plan that uses the machine starts, and a request that arrives while the model is loading is waited for (up to three minutes) instead of failing. The machines list says whether the model is loaded, loading or answering, so you can tell a wait from a fault. See [Configuration](configuration.md#nodes) and [Junie Local settings that suit the fleet](configuration.md#junie-local-settings-that-suit-the-fleet).
 
 Next: [Concepts in 5 minutes](concepts.md) for the main ideas, or [Documentation index](README.md) for every page.

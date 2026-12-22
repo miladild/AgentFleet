@@ -109,6 +109,12 @@ internal static class OllamaNodeClient
             {
                 raw = new ReasoningOffChatClient(raw);
             }
+
+            // Junie Local reports token counts only. This client adds the times and the cache hits to the log line of a plan round.
+            if (NodeApi.IsJunie(connection.Api))
+            {
+                raw = new EngineCallTimingChatClient(raw);
+            }
         }
         else
         {

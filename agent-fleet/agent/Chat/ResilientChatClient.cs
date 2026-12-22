@@ -21,6 +21,7 @@ internal sealed class ResilientChatClient : FailoverChatClient
     private readonly FleetHealthMonitor _healthMonitor;
     private readonly FleetFallback? _fallback;
     private readonly FleetContextJournal? _journal;
+    private readonly bool _reportsHealth;
     private readonly ILogger _logger;
     private readonly ConditionalWeakTable<RoutingContext, RequestState> _requests = [];
 
@@ -64,11 +65,21 @@ internal sealed class ResilientChatClient : FailoverChatClient
     /// Creates the client for one machine. Attempts go to the machine while its health check says it is ready, and to the fallback
     /// otherwise or after a failure. The journal, when given, records each failover.
     /// </summary>
+    /// <param name="innerClient">The machine's own client.</param>
+    /// <param name="nodeContext">The machine, its health monitor and its log.</param>
+    /// <param name="fallback">The hub's client a failed attempt goes to; null for none.</param>
+    /// <param name="journal">Records each failover; null for none.</param>
+    /// <param name="reportsHealth">
+    /// Whether an answer from this client tells the health monitor about the machine: an answer marks it answered, an empty stream marks
+    /// it failed. False for a client that does not speak to the machine's own engine, such as the routing question on a hub that holds
+    /// one model, which goes to the Ollama beside it: what that answers says nothing about the engine the hub's model runs on.
+    /// </param>
     public ResilientChatClient(
         IChatClient innerClient,
         FleetNodeContext nodeContext,
         FleetFallback? fallback = null,
-        FleetContextJournal? journal = null)
+        FleetContextJournal? journal = null,
+        bool reportsHealth = true)
     {
         _innerClient = innerClient;
         _node = nodeContext.Node;
@@ -76,6 +87,7 @@ internal sealed class ResilientChatClient : FailoverChatClient
         _logger = nodeContext.Logger;
         _fallback = fallback;
         _journal = journal;
+        _reportsHealth = reportsHealth;
         // The machine, then at most the fallback.
         MaximumAttemptsPerRequest = 2;
     }
@@ -100,7 +112,7 @@ internal sealed class ResilientChatClient : FailoverChatClient
         return Noted(state, failure.Message, "failover");
     }
 
-    /// <summary>Records the outcome of an attempt: a failure is kept for the next choice, and an answer marks the machine healthy, or failed when a stream came back empty.</summary>
+    /// <summary>Records the outcome of an attempt: a failure is kept for the next choice, and an answer marks the machine healthy, or failed when a stream came back empty (unless this client does not report health).</summary>
     protected override ValueTask OnRoutingUpdateAsync(RoutingContext context, FailoverChatClientAttempt attempt, bool isFinal,
         CancellationToken cancellationToken)
     {
@@ -110,7 +122,7 @@ internal sealed class ResilientChatClient : FailoverChatClient
             state.Failure = failure;
             state.FailedClient = attempt.Client;
         }
-        else if (attempt.ResponseCompleted && attempt.Client is Attempt { Node: { } answered })
+        else if (_reportsHealth && attempt.ResponseCompleted && attempt.Client is Attempt { Node: { } answered })
         {
             if (state.Streaming && attempt.TimeToFirstUpdate is null)
             {

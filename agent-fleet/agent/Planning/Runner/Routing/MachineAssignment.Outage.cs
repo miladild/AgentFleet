@@ -107,9 +107,22 @@ internal sealed partial class MachineAssignment
         _logger.LogWarning("Plan {PlanId} step {StepId}: infrastructure failure on {Machine}; waiting {Delay} without spending an attempt.",
             failed.Attempt.Plan.Id, failed.Attempt.Step.Id, failedNode, delay);
         _store.AddEvent(failed.Attempt.Plan.Id,
-            RunEvents.ForStep(failed.Attempt.Step.Id, failed.Attempt.Number, failed.Attempt.Tier, RunEventKind.Waiting, $"Infra failure on {failedNode}: {RunText.Summarize(failure ?? "unknown failure")}. Waiting {Duration(delay)} (wait {waitNumber}) before probing and retrying; this does not count as an attempt.")
+            RunEvents.ForStep(failed.Attempt.Step.Id, failed.Attempt.Number, failed.Attempt.Tier, RunEventKind.Waiting, $"Infra failure on {failedNode}: {RunText.Summarize(failure ?? "unknown failure")}. Waiting {Duration(delay)} (wait {waitNumber}) before probing and retrying; this does not count as an attempt.{EngineNote(failed.FailedModel)}")
                 with { Node = failed.FailedModel, ModelNode = failed.FailedModel, WorkspaceNode = failed.Workspace });
     }
+
+    // What the machine's engine last said about its model, when that explains the wait: Junie Local is loading its model, or is answering
+    // other requests. Empty for any other machine and for a model that is loaded and idle. Numbers only, never text from the engine.
+    private string EngineNote(string? machine) =>
+        machine is not null && _services.Health is { } health && health.TryGetEngineState(machine, out EngineState? state)
+            ? state.Activity switch
+            {
+                EngineActivity.Loading => " Junie Local says it is loading its model.",
+                EngineActivity.Busy when state.Running is { } running => $" Junie Local is answering another request ({running} running, {state.Waiting ?? 0} waiting).",
+                EngineActivity.Busy => " Junie Local is answering another request.",
+                _ => string.Empty
+            }
+            : string.Empty;
 
     private void RecordInferenceProbePassed(FailedAttempt failed, NodeHealthSnapshot? early, TimeSpan delay) =>
         _store.AddEvent(failed.Attempt.Plan.Id, RunEvents.ForStep(failed.Attempt.Step.Id, failed.Attempt.Number, failed.Attempt.Tier, RunEventKind.InferenceProbePassed, early is null

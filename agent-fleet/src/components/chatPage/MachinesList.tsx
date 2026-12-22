@@ -5,6 +5,7 @@ import { formatTime } from "../shared/textFormat";
 import { statusTone, TURNED_OFF_HINT, type StatusTone } from "../shared/visionPresentation";
 import { openMachines } from "../machines/MachinesSheet";
 import { cx } from "../ui/cx";
+import { engineText } from "./engineText";
 import { useFleetStatus } from "./fleetStatusStore";
 import { StartEngineButton } from "./StartEngineButton";
 
@@ -35,6 +36,8 @@ export function MachinesList({ className, onOpenModels }: { className?: string; 
       <h2 className="ui-heading">Machines</h2>
       {status.nodes.map((node) => {
         const tone = statusTone(node);
+        // What a Junie Local machine's engine says about its model; nothing for another engine, or for a machine turned off by its setting.
+        const engine = tone === "off" ? null : engineText(node.engine);
         return (
           <div key={node.name} className="fleet-machine">
             <span className={fleetDotClass(tone)} aria-hidden="true" />
@@ -61,6 +64,7 @@ export function MachinesList({ className, onOpenModels }: { className?: string; 
             >
               {stateText(node, tone)}
             </p>
+            {engine && <p className="fleet-machine-engine">{engine}</p>}
             {/* Only a machine that is down carries a diagnosis: the cause in words, and what the health check last tried. */}
             {node.diagnosis && (
               <p className="fleet-machine-diagnosis">

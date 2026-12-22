@@ -16,6 +16,22 @@ internal static class StatusEndpoints
     private static NodeDiagnosis? DiagnosisOf(FleetHealthMonitor healthMonitor, NodeHealthSnapshot node) =>
         !node.Ready && !node.TurnedOff && healthMonitor.TryGetDiagnosis(node.Name, out NodeDiagnosis? diagnosis) ? diagnosis : null;
 
+    // What a Junie Local machine's engine last said about its model, for the machines list. Null for any other machine, and for one whose
+    // status was not read in the last minute. Only the fixed phase word and numbers are given: nothing the engine wrote as text.
+    private static object? EngineView(FleetHealthMonitor healthMonitor, string nodeName) =>
+        healthMonitor.TryGetEngineState(nodeName, out EngineState? state)
+            ? new
+            {
+                activity = state.Activity.ToString().ToLowerInvariant(),
+                running = state.Running,
+                waiting = state.Waiting,
+                gpuFreeMiB = state.GpuFreeMiB,
+                gpuTotalMiB = state.GpuTotalMiB,
+                contextLimit = state.ContextLimit,
+                readAtUtc = state.ReadAtUtc
+            }
+            : null;
+
     private static void MapHealth(WebApplication app, FleetHealthMonitor healthMonitor, FleetOptions fleetOptions)
     {
         var group = app.MapGroup("/health");
@@ -40,6 +56,7 @@ internal static class StatusEndpoints
                         checkedAtUtc = node.CheckedAtUtc,
                         reason = node.Failure,
                         diagnosis = DiagnosisOf(healthMonitor, node),
+                        engine = EngineView(healthMonitor, node.Name),
                         mode = fleetOptions.GetNode(node.Name) is { Vision: true } vision ? vision.VisionMode : null
                     })
                 },
@@ -104,6 +121,7 @@ internal static class StatusEndpoints
                     answers = node.Answers,
                     reason = node.Failure,
                     diagnosis = DiagnosisOf(healthMonitor, node),
+                    engine = EngineView(healthMonitor, node.Name),
                     // The machine's engine is one the fleet can start on this computer, when the owner asks (see MachineEngineEndpoints).
                     canStartEngine = engines.Describe(fleetOptions.GetNode(node.Name)).CanStart,
                     vision = fleetOptions.GetNode(node.Name).Vision,

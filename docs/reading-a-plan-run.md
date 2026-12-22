@@ -99,7 +99,7 @@ Here is each line from the top. The times are an example.
 
 | Line | What it means |
 |---|---|
-| `model timings` | How long the model took: tokens read and written, and tokens per second. Use it to see whether a machine is slow. |
+| `model timings` | How long the model took: tokens read and written, and tokens per second. Use it to see whether a machine is slow. On a Junie Local machine it also says how many prompt tokens came from the engine's cache, and its read time is the wait for the first word, which includes a model load and a queue. |
 | `workspace synced … before verification` | Fleet copied the worker's changed files to the hub checkout before it ran the check. |
 | `final validation started` | Fleet runs the approved whole-project check, here `npm run typecheck && npm test`. |
 | `workspace synced … after verification` | The checked changes are now in the hub checkout. |
