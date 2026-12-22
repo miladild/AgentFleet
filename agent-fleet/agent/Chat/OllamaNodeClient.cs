@@ -38,17 +38,17 @@ internal static class OllamaNodeClient
         int.TryParse(environmentValue, out int value) && value is >= 2048 and <= 1_048_576 ? value : DefaultContextLength;
 
     // A Magnitude server's model list, read with the node's own connection settings and key, to find the id a request must name.
-    private static async Task<IReadOnlyList<MagnitudeModels.Entry>> ReadMagnitudeModelsAsync(OllamaNodeConnection connection, Uri endpoint,
+    private static async Task<IReadOnlyList<EngineModels.Entry>> ReadEngineModelsAsync(OllamaNodeConnection connection, Uri endpoint,
         CancellationToken cancellationToken)
     {
         using var http = new HttpClient(connection.Handler ?? MachineConnector.Shared.CreateHandler(), disposeHandler: connection.Handler is null)
         {
             Timeout = TimeSpan.FromSeconds(10),
         };
-        using var request = NodeApi.WithMagnitudeKey(new HttpRequestMessage(HttpMethod.Get, new Uri(endpoint.AbsoluteUri.TrimEnd('/') + "/models")), connection.Api);
+        using var request = NodeApi.WithKey(new HttpRequestMessage(HttpMethod.Get, new Uri(endpoint.AbsoluteUri.TrimEnd('/') + "/models")), connection.Api);
         using HttpResponseMessage response = await http.SendAsync(request, cancellationToken);
         response.EnsureSuccessStatusCode();
-        return MagnitudeModels.Parse(await response.Content.ReadFromJsonAsync<MagnitudeModels.ModelsReply>(cancellationToken));
+        return EngineModels.Parse(await response.Content.ReadFromJsonAsync<EngineModels.ModelsReply>(cancellationToken));
     }
 
     // Servers that ignore the key still need one. A Magnitude server reached over the network asks for its own key (see NodeApi).
@@ -74,12 +74,12 @@ internal static class OllamaNodeClient
                     Transport = new HttpClientPipelineTransport(new HttpClient(connection.Handler ?? MachineConnector.Shared.CreateHandler()) { Timeout = Timeout.InfiniteTimeSpan })
                 });
             raw = NodeApi.IsMagnitude(connection.Api)
-                ? new MagnitudeModelClient(connection.Model, model => client.GetChatClient(model).AsIChatClient(),
-                    token => ReadMagnitudeModelsAsync(connection, endpoint, token))
+                ? new EngineModelClient(connection.Model, model => client.GetChatClient(model).AsIChatClient(),
+                    token => ReadEngineModelsAsync(connection, endpoint, token))
                 : client.GetChatClient(connection.Model).AsIChatClient();
             if (NodeApi.IsMagnitude(connection.Api) && NodeThinking.Normalize(connection.Thinking) == NodeThinking.Off)
             {
-                raw = new MagnitudeReasoning(raw);
+                raw = new ReasoningOffChatClient(raw);
             }
         }
         else

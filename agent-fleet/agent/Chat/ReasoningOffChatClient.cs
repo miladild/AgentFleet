@@ -10,10 +10,10 @@ namespace AgentFleet;
 /// ("reasoning_effort" high) and takes "none" to answer directly; Ollama's native API gets the same through its think flag.
 /// Measured on the hub: without it a short question spent all of its tokens on thinking and returned no answer.
 /// </summary>
-internal sealed class MagnitudeReasoning(IChatClient inner) : DelegatingChatClient(inner)
+internal sealed class ReasoningOffChatClient(IChatClient inner) : DelegatingChatClient(inner)
 {
     /// <summary>The reasoning effort that turns thinking off.</summary>
-    public const string Off = NodeApi.MagnitudeReasoningOff;
+    public const string Off = NodeApi.ReasoningOff;
 
     /// <inheritdoc/>
     public override Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>

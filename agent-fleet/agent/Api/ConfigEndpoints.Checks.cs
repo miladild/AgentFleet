@@ -135,7 +135,7 @@ internal static partial class ConfigEndpoints
                 return BadGateway($"HTTP {(int)response.StatusCode} from {modelsEndpoint}");
             }
 
-            IReadOnlyList<MagnitudeModels.Entry> entries = MagnitudeModels.Parse(await response.Content.ReadFromJsonAsync<MagnitudeModels.ModelsReply>(cancellationToken));
+            IReadOnlyList<EngineModels.Entry> entries = EngineModels.Parse(await response.Content.ReadFromJsonAsync<EngineModels.ModelsReply>(cancellationToken));
             return Results.Json(new
             {
                 models = entries
@@ -143,7 +143,7 @@ internal static partial class ConfigEndpoints
                     .OrderBy(model => model.name, StringComparer.Ordinal)
             });
         }
-        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or OperationCanceledException || MagnitudeModels.IsReadFailure(exception))
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or OperationCanceledException || EngineModels.IsReadFailure(exception))
         {
             return BadGateway($"Could not read the model list at {modelsEndpoint}: {exception.Message}");
         }

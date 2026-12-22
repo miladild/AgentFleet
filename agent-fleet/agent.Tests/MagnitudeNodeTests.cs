@@ -194,7 +194,7 @@ public sealed class MagnitudeNodeTests : IDisposable
     {
         var chosen = new ChatOptions { Reasoning = new ReasoningOptions { Effort = ReasoningEffort.High } };
 
-        ChatOptions sent = MagnitudeReasoning.WithThinkingOff(chosen);
+        ChatOptions sent = ReasoningOffChatClient.WithThinkingOff(chosen);
 
         Assert.Same(chosen.Reasoning?.GetType(), sent.Reasoning?.GetType());
         Assert.Null(sent.RawRepresentationFactory);
@@ -244,12 +244,12 @@ public sealed class MagnitudeNodeTests : IDisposable
     [Fact]
     public void A_model_matches_by_id_or_by_name_and_a_bare_name_means_latest()
     {
-        var entry = new MagnitudeModels.Entry(CyberId, Cyber, 32768);
+        var entry = new EngineModels.Entry(CyberId, Cyber, 32768);
 
-        Assert.True(MagnitudeModels.Matches(entry, Cyber));
-        Assert.True(MagnitudeModels.Matches(entry, CyberId));
-        Assert.True(MagnitudeModels.Matches(new MagnitudeModels.Entry("x", "plain:latest", null), "plain"));
-        Assert.False(MagnitudeModels.Matches(entry, "qwen4:35b-a3b-q4_K_M"));
+        Assert.True(EngineModels.Matches(entry, Cyber));
+        Assert.True(EngineModels.Matches(entry, CyberId));
+        Assert.True(EngineModels.Matches(new EngineModels.Entry("x", "plain:latest", null), "plain"));
+        Assert.False(EngineModels.Matches(entry, "qwen4:35b-a3b-q4_K_M"));
     }
 
     // Answers 404 to everything, as Magnitude does while it starts.

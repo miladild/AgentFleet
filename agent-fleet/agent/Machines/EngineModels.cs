@@ -8,7 +8,7 @@ namespace AgentFleet;
 /// found in another app's folder, the name that app gives it (an Ollama tag such as "qwen4:35b-a3b-q4_K_M"). A request may name a
 /// model either way, so a node's model setting matches an entry by either. The list gives no file sizes.
 /// </summary>
-internal static class MagnitudeModels
+internal static class EngineModels
 {
     /// <summary>One model the server can run.</summary>
     /// <param name="Id">Magnitude's id for the model.</param>

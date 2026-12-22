@@ -47,7 +47,7 @@ internal sealed partial class FleetHealthMonitor
     {
         (HttpClient client, FleetNodeDefinition node, bool forceInferenceProbe) = target;
         // Magnitude has no Ollama tags call: its model list is the OpenAI-compatible one, which also answers 404 while it starts.
-        using HttpRequestMessage listRequest = NodeApi.WithMagnitudeKey(
+        using HttpRequestMessage listRequest = NodeApi.WithKey(
             new HttpRequestMessage(HttpMethod.Get, node.IsMagnitude ? node.ModelsEndpoint : node.TagsEndpoint), node.Api);
         using HttpResponseMessage response = await client.SendAsync(listRequest, probeToken);
         if (!response.IsSuccessStatusCode)
@@ -59,9 +59,9 @@ internal sealed partial class FleetHealthMonitor
 
         if (node.IsMagnitude)
         {
-            IReadOnlyList<MagnitudeModels.Entry> listed = MagnitudeModels.Parse(
-                await response.Content.ReadFromJsonAsync<MagnitudeModels.ModelsReply>(cancellationToken: probeToken));
-            progress.ModelListed = listed.Any(entry => MagnitudeModels.Matches(entry, node.Model));
+            IReadOnlyList<EngineModels.Entry> listed = EngineModels.Parse(
+                await response.Content.ReadFromJsonAsync<EngineModels.ModelsReply>(cancellationToken: probeToken));
+            progress.ModelListed = listed.Any(entry => EngineModels.Matches(entry, node.Model));
         }
         else
         {

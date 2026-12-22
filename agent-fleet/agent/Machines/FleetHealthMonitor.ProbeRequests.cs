@@ -7,7 +7,7 @@ internal sealed partial class FleetHealthMonitor
 {
     // Magnitude thinks unless told not to, and 32 tokens of thinking would end with no answer: it is told to answer directly.
     private static HttpRequestMessage OpenAiProbeRequest(FleetNodeDefinition node) =>
-        NodeApi.WithMagnitudeKey(new(HttpMethod.Post, new Uri(node.OpenAiEndpoint.ToString().TrimEnd('/') + "/chat/completions"))
+        NodeApi.WithKey(new(HttpMethod.Post, new Uri(node.OpenAiEndpoint.ToString().TrimEnd('/') + "/chat/completions"))
         {
             Content = node.IsMagnitude
                 ? JsonContent.Create(new
@@ -16,7 +16,7 @@ internal sealed partial class FleetHealthMonitor
                     messages = new[] { new { role = "user", content = "Reply only OK." } },
                     max_tokens = 32,
                     stream = false,
-                    reasoning_effort = NodeApi.MagnitudeReasoningOff
+                    reasoning_effort = NodeApi.ReasoningOff
                 })
                 : JsonContent.Create(new
                 {

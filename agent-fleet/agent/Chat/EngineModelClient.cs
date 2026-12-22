@@ -9,11 +9,11 @@ namespace AgentFleet;
 /// unload failed. The id comes from the server's model list, matched by name or id as the health check does, and is kept until a
 /// request fails, so a model pulled again (a new id) is found again. When the list cannot be read, the configured name is sent.
 /// </summary>
-internal sealed class MagnitudeModelClient : IChatClient
+internal sealed class EngineModelClient : IChatClient
 {
     private readonly string _model;
     private readonly Func<string, IChatClient> _clientFor;
-    private readonly Func<CancellationToken, Task<IReadOnlyList<MagnitudeModels.Entry>>> _readModels;
+    private readonly Func<CancellationToken, Task<IReadOnlyList<EngineModels.Entry>>> _readModels;
     private readonly SemaphoreSlim _resolving = new(1, 1);
     private IChatClient? _resolved;
 
@@ -21,8 +21,8 @@ internal sealed class MagnitudeModelClient : IChatClient
     /// <param name="model">The model the node names.</param>
     /// <param name="clientFor">Makes the plain chat client for one model id.</param>
     /// <param name="readModels">Reads the server's model list.</param>
-    public MagnitudeModelClient(string model, Func<string, IChatClient> clientFor,
-        Func<CancellationToken, Task<IReadOnlyList<MagnitudeModels.Entry>>> readModels)
+    public EngineModelClient(string model, Func<string, IChatClient> clientFor,
+        Func<CancellationToken, Task<IReadOnlyList<EngineModels.Entry>>> readModels)
     {
         _model = model;
         _clientFor = clientFor;
@@ -69,7 +69,7 @@ internal sealed class MagnitudeModelClient : IChatClient
 
     /// <inheritdoc/>
     public object? GetService(Type serviceType, object? serviceKey = null) =>
-        serviceType == typeof(MagnitudeModelClient) ? this : (_resolved ?? _clientFor(_model)).GetService(serviceType, serviceKey);
+        serviceType == typeof(EngineModelClient) ? this : (_resolved ?? _clientFor(_model)).GetService(serviceType, serviceKey);
 
     /// <inheritdoc/>
     public void Dispose()
@@ -78,8 +78,8 @@ internal sealed class MagnitudeModelClient : IChatClient
     }
 
     /// <summary>The id requests are sent under: Magnitude's id for the configured model, or the configured name when none is found.</summary>
-    internal static string ModelIdFor(string model, IReadOnlyList<MagnitudeModels.Entry> entries) =>
-        entries.FirstOrDefault(entry => MagnitudeModels.Matches(entry, model))?.Id ?? model;
+    internal static string ModelIdFor(string model, IReadOnlyList<EngineModels.Entry> entries) =>
+        entries.FirstOrDefault(entry => EngineModels.Matches(entry, model))?.Id ?? model;
 
     private async Task<IChatClient> ClientAsync(CancellationToken cancellationToken)
     {
@@ -93,7 +93,7 @@ internal sealed class MagnitudeModelClient : IChatClient
             {
                 id = ModelIdFor(_model, await _readModels(cancellationToken));
             }
-            catch (Exception exception) when (MagnitudeModels.IsReadFailure(exception) || exception is TaskCanceledException && !cancellationToken.IsCancellationRequested)
+            catch (Exception exception) when (EngineModels.IsReadFailure(exception) || exception is TaskCanceledException && !cancellationToken.IsCancellationRequested)
             {
                 // The server will say what is wrong with the name; the list is read again on the next request.
                 return _clientFor(_model);

@@ -3,9 +3,9 @@ using Microsoft.Extensions.AI;
 namespace AgentFleet.Tests;
 
 /// <summary>A Magnitude node's requests go out under Magnitude's own id for the model, which is the only name it loads by.</summary>
-public sealed class MagnitudeModelClientTests
+public sealed class EngineModelClientTests
 {
-    private static readonly MagnitudeModels.Entry[] Listed =
+    private static readonly EngineModels.Entry[] Listed =
     [
         new("local:qwen4-35b-a3b-cyber-q4_k_m:1ba5", "qwen4-cyber:35b-a3b-q4_K_M", 32768),
         new("local:qwen4-35b-a3b-q4_k_m:7a4c", "qwen4:35b-a3b-q4_K_M", 32768),
@@ -39,14 +39,14 @@ public sealed class MagnitudeModelClientTests
     [InlineData("local:qwen4-35b-a3b-q4_k_m:7a4c", "local:qwen4-35b-a3b-q4_k_m:7a4c")]
     [InlineData("not-on-the-server:7b", "not-on-the-server:7b")]
     public void The_configured_name_is_turned_into_magnitudes_id(string configured, string sent) =>
-        Assert.Equal(sent, MagnitudeModelClient.ModelIdFor(configured, Listed));
+        Assert.Equal(sent, EngineModelClient.ModelIdFor(configured, Listed));
 
     [Fact]
     public async Task Requests_name_the_id_and_the_list_is_read_once()
     {
         int reads = 0;
-        using var client = new MagnitudeModelClient("qwen4:35b-a3b-q4_K_M", model => new Recording(model),
-            _ => { reads++; return Task.FromResult<IReadOnlyList<MagnitudeModels.Entry>>(Listed); });
+        using var client = new EngineModelClient("qwen4:35b-a3b-q4_K_M", model => new Recording(model),
+            _ => { reads++; return Task.FromResult<IReadOnlyList<EngineModels.Entry>>(Listed); });
 
         ChatResponse first = await client.GetResponseAsync([new ChatMessage(ChatRole.User, "hi")]);
         string streamed = string.Concat(await client.GetStreamingResponseAsync([new ChatMessage(ChatRole.User, "hi")]).Select(update => update.Text).ToListAsync());
@@ -61,8 +61,8 @@ public sealed class MagnitudeModelClientTests
     {
         int reads = 0;
         bool failing = true;
-        using var client = new MagnitudeModelClient("qwen4:35b-a3b-q4_K_M", model => new Recording(model, () => failing),
-            _ => { reads++; return Task.FromResult<IReadOnlyList<MagnitudeModels.Entry>>(Listed); });
+        using var client = new EngineModelClient("qwen4:35b-a3b-q4_K_M", model => new Recording(model, () => failing),
+            _ => { reads++; return Task.FromResult<IReadOnlyList<EngineModels.Entry>>(Listed); });
 
         await Assert.ThrowsAsync<InvalidOperationException>(async () =>
         {
@@ -80,7 +80,7 @@ public sealed class MagnitudeModelClientTests
     public async Task When_the_list_cannot_be_read_the_configured_name_is_sent_and_the_list_is_tried_again()
     {
         int reads = 0;
-        using var client = new MagnitudeModelClient("qwen4:35b-a3b-q4_K_M", model => new Recording(model),
+        using var client = new EngineModelClient("qwen4:35b-a3b-q4_K_M", model => new Recording(model),
             _ => { reads++; throw new HttpRequestException("refused"); });
 
         ChatResponse response = await client.GetResponseAsync([new ChatMessage(ChatRole.User, "hi")]);

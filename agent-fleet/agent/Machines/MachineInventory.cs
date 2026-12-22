@@ -185,21 +185,21 @@ internal sealed class MachineInventory(MachineInventorySeams seams, MachineInven
         try
         {
             HttpClient client = seams.Clients.CreateClient(seams.ClientName);
-            using HttpRequestMessage request = NodeApi.WithMagnitudeKey(new HttpRequestMessage(HttpMethod.Get, node.ModelsEndpoint), node.Api);
+            using HttpRequestMessage request = NodeApi.WithKey(new HttpRequestMessage(HttpMethod.Get, node.ModelsEndpoint), node.Api);
             using HttpResponseMessage response = await client.SendAsync(request, limit.Token);
             if (!response.IsSuccessStatusCode)
             {
                 return (false, $"Magnitude answered with HTTP {(int)response.StatusCode} when asked for its models (it answers 404 while it starts).", null);
             }
 
-            IReadOnlyList<MagnitudeModels.Entry> entries = MagnitudeModels.Parse(await response.Content.ReadFromJsonAsync<MagnitudeModels.ModelsReply>(limit.Token));
+            IReadOnlyList<EngineModels.Entry> entries = EngineModels.Parse(await response.Content.ReadFromJsonAsync<EngineModels.ModelsReply>(limit.Token));
             return (true, null, [.. entries.Select(entry => new TagsModel(entry.Name, 0, null, entry.Id))]);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             return (false, $"Magnitude did not answer within {_limits.TagsTimeout.TotalSeconds:0.#} seconds.", null);
         }
-        catch (Exception exception) when (MagnitudeModels.IsReadFailure(exception))
+        catch (Exception exception) when (EngineModels.IsReadFailure(exception))
         {
             return (false, exception is HttpRequestException ? "Magnitude could not be reached." : "Magnitude's model list could not be read.", null);
         }

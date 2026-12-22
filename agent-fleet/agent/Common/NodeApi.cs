@@ -45,7 +45,7 @@ internal static class NodeApi
         string.Equals(address.AbsolutePath.TrimEnd('/'), MagnitudePath, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The reasoning effort that tells Magnitude to answer without thinking first.</summary>
-    public const string MagnitudeReasoningOff = "none";
+    public const string ReasoningOff = "none";
 
     /// <summary>The environment setting that holds the key a Magnitude server with network access asks for.</summary>
     public const string MagnitudeKeyVariable = "FLEET_MAGNITUDE_API_KEY";
@@ -58,7 +58,7 @@ internal static class NodeApi
         Environment.GetEnvironmentVariable(MagnitudeKeyVariable) is { Length: > 0 } key ? key.Trim() : null;
 
     /// <summary>Adds the Magnitude key to a request for a node of this kind, when the node is Magnitude and a key is set.</summary>
-    public static HttpRequestMessage WithMagnitudeKey(HttpRequestMessage request, string? api)
+    public static HttpRequestMessage WithKey(HttpRequestMessage request, string? api)
     {
         if (IsMagnitude(api) && MagnitudeKey() is { } key)
         {
