@@ -52,6 +52,7 @@ internal sealed partial class ContextSizeChatClient(IChatClient inner, HttpClien
     private readonly string model = settings.Model;
     private readonly int maximum = settings.Maximum;
     private readonly bool thinkingOff = settings.ThinkingOff;
+    private readonly bool processorOnly = settings.ProcessorOnly;
     private readonly string? nodeName = settings.NodeName;
     private readonly IContextWindowFitter _fitter = settings.Fitter ?? ClassicContextWindowFitter.Instance;
     private SentRequest? _lastSent; // Guarded by _gate.

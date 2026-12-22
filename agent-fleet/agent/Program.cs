@@ -83,7 +83,7 @@ var readOnlyTools = new SwappableNameSet(PlanGate.BuiltInReadOnlyTools);
 // also have no fallback: no text node can see images, so surface a clear error instead.
 var routerBuilder = new FleetRouterBuilder(fleetOptions,
     new FleetRouterDependencies(healthMonitor, modeService, planModeService, planStore, readOnlyTools, activityLog),
-    contextJournal, new FleetNodeClientDefaults(contextFitter, defaultContextLength, loggerFactory), testFirstMode);
+    contextJournal, new FleetNodeClientDefaults(contextFitter, defaultContextLength, loggerFactory, GraphicsCardGuard.Shared), testFirstMode);
 
 var router = new ReloadableRouter(routerBuilder.Build, fleetConfigStore.Current);
 SwappableChatClient fleetClient = router.Client;
@@ -284,7 +284,7 @@ var modelRegressionNotifier = webhookNotifier is null
 // The weekly fit measurement of the workers is a hosted service (see WeeklyFitProbeService); the endpoints and setup share its instance.
 var weeklyFitProbe = app.Services.GetRequiredService<WeeklyFitProbeService>();
 var setupService = new FleetSetupService(fleetConfigStore,
-    new FleetSetupProbes(fleetOptions, healthMonitor, httpClientFactory), sandbox,
+    new FleetSetupProbes(fleetOptions, healthMonitor, httpClientFactory, OllamaModelFiles.DefaultFolder), sandbox,
     new FleetSetupModelSources(planStore, fitProbeService, modelRegressionNotifier, weeklyFitProbe));
 
 // Benchmark batches imported by hand (see BenchResults.cs). They sit in the same lab folder as the fit history.

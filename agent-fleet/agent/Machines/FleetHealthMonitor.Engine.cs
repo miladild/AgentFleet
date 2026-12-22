@@ -125,6 +125,11 @@ internal sealed partial class FleetHealthMonitor
     private async Task<HttpResponseMessage> SendQuestionAsync(HttpClient client, FleetNodeDefinition node, HttpRequestMessage first,
         string? modelId, CancellationToken cancellationToken)
     {
+        if (await TurnedAwayByCardAsync(node, first, cancellationToken) is { } turnedAway)
+        {
+            return turnedAway;
+        }
+
         HttpResponseMessage response = await client.SendAsync(first, cancellationToken);
         while (node.IsJunie && response.StatusCode is HttpStatusCode.ServiceUnavailable or HttpStatusCode.TooManyRequests)
         {
@@ -133,12 +138,44 @@ internal sealed partial class FleetHealthMonitor
             response.Dispose();
             await PauseAsync(pause, cancellationToken);
 
-            // A request is sent once: the question is built again for each ask.
+            // A request is sent once: the question is built again for each ask. The card is looked at again before each one, since the
+            // wait can be long and an Ollama model may have come onto it meanwhile.
             using HttpRequestMessage again = OpenAiProbeRequest(node, modelId);
+            if (await TurnedAwayByCardAsync(node, again, cancellationToken) is { } stopped)
+            {
+                return stopped;
+            }
+
             response = await client.SendAsync(again, cancellationToken);
         }
 
         return response;
+    }
+
+    // The question makes a one-model engine load its model, and that must not happen while an Ollama model on the same computer holds
+    // the graphics card. This clears the card (see GraphicsCardGuard) and answers null when the question may go; when a model will not
+    // leave it answers with a 409 of its own, so the question is recorded as failed (inference_http_409) and nothing is sent.
+    private async Task<HttpResponseMessage?> TurnedAwayByCardAsync(FleetNodeDefinition node, HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        if (!node.HoldsOneModel || _cardGuard is not { } cardGuard)
+        {
+            return null;
+        }
+
+        CardVerdict verdict = await cardGuard.EnsureClearAsync(GraphicsCardGuard.OllamaRootBeside(node.OpenAiEndpoint), cancellationToken);
+        if (verdict.Unloaded.Count > 0)
+        {
+            _logger.LogWarning("Unloaded {Models} from the Ollama beside {Node} so that the engine has the graphics card to itself.",
+                string.Join(", ", verdict.Unloaded), node.Name);
+        }
+
+        if (verdict.Clear)
+        {
+            return null;
+        }
+
+        _logger.LogError("Not asking {Node} its health question: {Reason}", node.Name, verdict.Reason);
+        return new HttpResponseMessage(HttpStatusCode.Conflict) { RequestMessage = request };
     }
 
     // Drops every machine's state and what its model was last seen doing, so the next reading of each is a first one.

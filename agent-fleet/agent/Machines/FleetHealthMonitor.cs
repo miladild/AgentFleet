@@ -52,6 +52,7 @@ internal sealed partial class FleetHealthMonitor
     private readonly MeasuringMachines? _measuringMachines;
     private readonly TimeProvider _time;
     private readonly ILogger _logger;
+    private readonly GraphicsCardGuard? _cardGuard;
     private readonly ConcurrentDictionary<string, NodeHealthSnapshot> _snapshots = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, (DateTimeOffset AtUtc, bool Answers, string? Failure)> _inference = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _probeLocks = new(StringComparer.Ordinal);
@@ -61,16 +62,18 @@ internal sealed partial class FleetHealthMonitor
 
     /// <summary>
     /// Creates the monitor from the fleet settings, the HTTP client factory and, when present, the measurement tracker, a clock (the
-    /// system clock by default) and a logger (which then says when a Junie Local machine's model is loaded or unloaded).
+    /// system clock by default), a logger (which then says when a Junie Local machine's model is loaded or unloaded) and the graphics-card
+    /// guard (when present, the question that makes a one-model engine load its model is not asked while an Ollama model holds the card).
     /// </summary>
     public FleetHealthMonitor(FleetOptions options, IHttpClientFactory httpClientFactory, MeasuringMachines? measuringMachines = null, TimeProvider? time = null,
-        ILogger<FleetHealthMonitor>? logger = null)
+        ILogger<FleetHealthMonitor>? logger = null, GraphicsCardGuard? cardGuard = null)
     {
         _options = options;
         _httpClientFactory = httpClientFactory;
         _measuringMachines = measuringMachines;
         _time = time ?? TimeProvider.System;
         _logger = (ILogger?)logger ?? NullLogger.Instance;
+        _cardGuard = cardGuard;
     }
 
     /// <summary>The health of one machine. A fresh cached result is returned when there is one; otherwise the machine is probed, one probe at a time per machine.</summary>

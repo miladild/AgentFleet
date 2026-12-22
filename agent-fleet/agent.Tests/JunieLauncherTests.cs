@@ -83,7 +83,7 @@ public sealed class JunieLauncherTests : IDisposable
     // One start as a test sets it up: the engine control with its fakes, the clock the pauses move, and the pauses it asked for.
     private sealed class Rig
     {
-        public Rig(Gateway gateway, StartProgram program)
+        public Rig(Gateway gateway, StartProgram program, GraphicsCardGuard? cardGuard = null)
         {
             Gateway = gateway;
             Program = program;
@@ -100,7 +100,8 @@ public sealed class JunieLauncherTests : IDisposable
                     Clock.Advance(delay);
                     return Task.CompletedTask;
                 },
-                Clock));
+                Clock,
+                cardGuard));
         }
 
         public Gateway Gateway { get; }
@@ -153,7 +154,8 @@ public sealed class JunieLauncherTests : IDisposable
         Current("0.4.6\n");
     }
 
-    private Rig NewRig(Gateway? gateway = null, StartProgram? program = null) => new(gateway ?? new Gateway { RefusalsBeforeUp = 1 }, program ?? new StartProgram());
+    private Rig NewRig(Gateway? gateway = null, StartProgram? program = null, GraphicsCardGuard? cardGuard = null) =>
+        new(gateway ?? new Gateway { RefusalsBeforeUp = 1 }, program ?? new StartProgram(), cardGuard);
 
     // ---- finding the program ----
 
@@ -350,6 +352,83 @@ public sealed class JunieLauncherTests : IDisposable
         Assert.Equal(["control", "start"], arguments);
         Assert.Equal(_install.Combine("versions", "0.4.6"), folder);
         Assert.Equal(TimeSpan.FromSeconds(60), timeout);
+    }
+
+    [Fact]
+    public async Task A_start_is_refused_while_an_ollama_model_holds_the_graphics_card_and_runs_nothing()
+    {
+        InstalledAndSet();
+        var ollama = new FakeCardOllama { WillUnload = false };
+        ollama.Loaded.Add(("stuck-model:latest", 6 * FakeCardOllama.Gigabyte));
+        Rig rig = NewRig(cardGuard: ollama.Guard());
+
+        EngineStartResult result = await rig.Control.StartAsync(Node(), CancellationToken.None);
+
+        Assert.Equal(EngineStartResult.Refused, result.Outcome);
+        Assert.StartsWith("Did not start Junie Local for machine \"hub\": Ollama still holds graphics memory", result.Message, StringComparison.Ordinal);
+        Assert.Contains("stuck-model:latest", result.Message, StringComparison.Ordinal);
+        Assert.Empty(rig.Program.Runs);
+    }
+
+    [Fact]
+    public async Task A_refused_start_does_not_use_up_the_five_minutes_so_it_can_be_tried_again_once_the_card_is_free()
+    {
+        InstalledAndSet();
+        var ollama = new FakeCardOllama { WillUnload = false };
+        ollama.Loaded.Add(("stuck-model:latest", 6 * FakeCardOllama.Gigabyte));
+        // Nothing listens for the first question of each of the two starts.
+        Rig rig = NewRig(new Gateway { RefusalsBeforeUp = 2 }, cardGuard: ollama.Guard());
+
+        EngineStartResult refused = await rig.Control.StartAsync(Node(), CancellationToken.None);
+        ollama.Loaded.Clear();
+        EngineStartResult started = await rig.Control.StartAsync(Node(), CancellationToken.None);
+
+        Assert.Equal(EngineStartResult.Refused, refused.Outcome);
+        Assert.Equal(EngineStartResult.Started, started.Outcome);
+        Assert.Single(rig.Program.Runs);
+    }
+
+    [Fact]
+    public async Task A_start_first_unloads_the_ollama_models_from_the_card_and_then_runs_the_program()
+    {
+        InstalledAndSet();
+        var ollama = new FakeCardOllama();
+        ollama.Loaded.Add(("small-router:latest", 3 * FakeCardOllama.Gigabyte));
+        Rig rig = NewRig(cardGuard: ollama.Guard());
+
+        EngineStartResult result = await rig.Control.StartAsync(Node(), CancellationToken.None);
+
+        Assert.Equal(EngineStartResult.Started, result.Outcome);
+        Assert.Equal(["small-router:latest keep_alive 0"], ollama.Unloads);
+        Assert.Single(rig.Program.Runs);
+    }
+
+    [Fact]
+    public async Task A_start_without_an_ollama_running_beside_it_goes_ahead()
+    {
+        InstalledAndSet();
+        var ollama = new FakeCardOllama { Unreachable = true };
+        Rig rig = NewRig(cardGuard: ollama.Guard());
+
+        EngineStartResult result = await rig.Control.StartAsync(Node(), CancellationToken.None);
+
+        Assert.Equal(EngineStartResult.Started, result.Outcome);
+        Assert.Single(rig.Program.Runs);
+    }
+
+    [Fact]
+    public async Task A_gateway_that_already_answers_is_not_started_and_the_ollama_beside_it_is_not_asked()
+    {
+        InstalledAndSet();
+        var ollama = new FakeCardOllama { WillUnload = false };
+        ollama.Loaded.Add(("stuck-model:latest", 6 * FakeCardOllama.Gigabyte));
+        Rig rig = NewRig(new Gateway(), cardGuard: ollama.Guard());
+
+        EngineStartResult result = await rig.Control.StartAsync(Node(), CancellationToken.None);
+
+        Assert.Equal(EngineStartResult.Refused, result.Outcome);
+        Assert.Contains("already answers", result.Message, StringComparison.Ordinal);
+        Assert.Equal(0, ollama.Reads);
     }
 
     [Fact]

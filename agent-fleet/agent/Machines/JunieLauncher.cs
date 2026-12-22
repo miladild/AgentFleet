@@ -165,6 +165,16 @@ internal sealed class JunieLauncher(EngineControlSeams seams)
                 return Refused($"Did not start {who}: it already answers.");
             }
 
+            // Its engine begins loading the model as soon as it starts: not while an Ollama model holds the card.
+            if (seams.CardGuard is { } cardGuard)
+            {
+                CardVerdict verdict = await cardGuard.EnsureClearAsync(GraphicsCardGuard.OllamaRootBeside(node.OpenAiEndpoint), cancellationToken);
+                if (!verdict.Clear)
+                {
+                    return Refused($"Did not start {who}: {verdict.Reason}");
+                }
+            }
+
             return await RunAndWaitAsync(node, program, who, cancellationToken);
         }
         finally

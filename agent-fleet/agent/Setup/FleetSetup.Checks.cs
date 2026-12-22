@@ -24,14 +24,30 @@ internal sealed partial class FleetSetupService
                 "Free up space on that drive, or move Ollama's models elsewhere by setting OLLAMA_MODELS to a folder on a bigger drive and restarting Ollama.")
             : null;
 
-    private static SetupCheck OllamaCheck(bool up, string? version, bool anyLocal, string osFamily)
+    /// <summary>
+    /// The check for Ollama on this computer. A machine on this computer that runs on Ollama needs it running (a failure when it is not);
+    /// a machine that runs on Junie Local or Magnitude does not: Ollama then only holds the small routing model, on the processor.
+    /// </summary>
+    /// <param name="up">Whether Ollama answers on this computer.</param>
+    /// <param name="version">Its version when it answers.</param>
+    /// <param name="anyLocal">Whether a machine on this computer runs on Ollama.</param>
+    /// <param name="engineHere">Whether a machine on this computer runs on Junie Local or Magnitude.</param>
+    /// <param name="osFamily">The computer's operating system family.</param>
+    internal static SetupCheck OllamaCheck(bool up, string? version, bool anyLocal, bool engineHere, string osFamily)
     {
         if (up)
         {
             return new SetupCheck("ollama", "machines", SetupCheckStatus.Ok, $"Ollama {version} is running on this computer".Replace("  ", " "),
-                "It runs the models. The fleet talks to it on port 11434.");
+                !anyLocal && engineHere
+                    ? "It holds the small routing model, which runs on the processor alone. Before the fleet asks Junie Local or Magnitude for anything, " +
+                      "it unloads whatever Ollama holds on the graphics card. The fleet talks to Ollama on port 11434."
+                    : "It runs the models. The fleet talks to it on port 11434.");
         }
 
+        string notNeeded = engineHere
+            ? "Not needed to serve a model here: this computer's machines run on Junie Local or Magnitude. Ollama is optional, and only holds the small routing model, " +
+              "which runs on the processor so that the graphics card stays with the engine."
+            : "Not needed here: your machines are other computers.";
         string status = anyLocal ? SetupCheckStatus.Fail : SetupCheckStatus.Info;
         if (OllamaInstalled())
         {
@@ -42,7 +58,7 @@ internal sealed partial class FleetSetupService
                 _ => "Start its service: sudo systemctl start ollama (or run ollama serve in a terminal)."
             };
             return new SetupCheck("ollama", "machines", status, "Ollama is installed but not running",
-                anyLocal ? "This computer serves a model, so Ollama has to be running here." : "Not needed here: your machines are other computers.",
+                anyLocal ? "This computer serves a model, so Ollama has to be running here." : notNeeded,
                 how, osFamily == "linux" ? "sudo systemctl start ollama" : null,
                 OllamaApp() is not null ? new SetupAction("start-ollama", "Start Ollama") : null);
         }
@@ -54,7 +70,7 @@ internal sealed partial class FleetSetupService
             _ => "Install it with the command below (from ollama.com), then press Check again."
         };
         return new SetupCheck("ollama", "machines", status, "Ollama is not installed on this computer",
-            anyLocal ? "Ollama runs the models, and this computer is set to serve one." : "Not needed here: your machines are other computers.",
+            anyLocal ? "Ollama runs the models, and this computer is set to serve one." : notNeeded,
             install,
             osFamily switch
             {
@@ -160,33 +176,134 @@ internal sealed partial class FleetSetupService
             $@".\scripts\Setup-Worker.ps1 -AllowFrom {hubAddress} -KeepAwake");
     }
 
-    private async Task<SetupCheck?> TriageCheckAsync(FleetConfig config, CancellationToken cancellationToken)
+    /// <summary>
+    /// Finds out what the routing model's check needs (the server that holds the model, the models it lists, and the files the model
+    /// lacks on this computer) and makes the check. Null when there is only one machine to route between, or nothing to say.
+    /// </summary>
+    /// <param name="config">The saved configuration.</param>
+    /// <param name="cancellationToken">Cancels the reads.</param>
+    internal async Task<SetupCheck?> TriageCheckAsync(FleetConfig config, CancellationToken cancellationToken)
     {
         if (config.Nodes.Count(node => !node.Vision) < 2 || probes.Fleet.Nodes.FirstOrDefault(node => node.Fallback) is not { } fallback)
         {
             return null;
         }
 
-        IReadOnlyList<string>? installed = await InstalledModelsAsync(fallback.OpenAiEndpoint.AbsoluteUri, cancellationToken);
+        // On a Magnitude or Junie Local machine the routing model is on the Ollama beside it, not on the machine's own server.
+        Uri server = fallback.HoldsOneModel ? NodeApi.OllamaBeside(fallback.OpenAiEndpoint) : fallback.OpenAiEndpoint;
+        IReadOnlyList<string>? installed = await InstalledModelsAsync(server.AbsoluteUri, cancellationToken);
+
+        // Ollama lists a model from its manifest alone, so a model whose weights file is gone still looks installed. The files can be
+        // looked at only on this computer.
+        IReadOnlyList<MissingModelFile>? missing = installed is not null && IsLocal(server) && probes.OllamaModelsFolder?.Invoke() is { } folder
+            ? OllamaModelFiles.MissingFiles(folder, config.TriageModel)
+            : null;
+        return TriageCheck(config.TriageModel, fallback, server, installed, missing);
+    }
+
+    /// <summary>
+    /// The routing-model check, from what was found out about the Ollama that serves the model: the models it lists (null when it did
+    /// not answer) and the files of the model it lacks (null when that cannot be told, as for another computer's Ollama). Null when
+    /// there is nothing to say: the fallback machine's own check says it is unreachable.
+    /// </summary>
+    /// <param name="triageModel">The routing model's name.</param>
+    /// <param name="fallback">The fallback machine, which the routing question is asked on.</param>
+    /// <param name="server">The Ollama server that holds the routing model.</param>
+    /// <param name="installed">The model names that server lists, or null when it did not answer.</param>
+    /// <param name="missing">The files of the routing model that are not on disk, or null when that cannot be told.</param>
+    internal static SetupCheck? TriageCheck(string triageModel, FleetNodeDefinition fallback, Uri server, IReadOnlyList<string>? installed,
+        IReadOnlyList<MissingModelFile>? missing)
+    {
+        string engine = NodeApi.LabelOf(fallback.Api);
         if (installed is null)
         {
-            return null; // The fallback machine's own check already says it is unreachable.
+            // Beside a one-model engine, no Ollama is a fine state: every message goes to the fallback machine, and the engine has the
+            // graphics card to itself.
+            return fallback.HoldsOneModel
+                ? new SetupCheck("triage", "machines", SetupCheckStatus.Info, $"Routing model is not in use: Ollama is not running beside {engine}",
+                    $"Every message in a chat goes to {fallback.Name}, which is the right place for it while {engine} holds the graphics card. Plan runs never use the routing model.",
+                    "Optional: with Ollama running, a small model can pick the machine for each message. The fleet asks it to run on the processor alone, " +
+                    $"and unloads whatever Ollama holds on the graphics card before {engine} loads its model.")
+                : null;
         }
 
-        string wanted = Tagged(config.TriageModel);
+        string where = fallback.HoldsOneModel ? $"on the Ollama beside {engine}" : $"on {fallback.Name}";
+        string wanted = Tagged(triageModel);
         if (installed.Any(model => Tagged(model) == wanted))
         {
-            return new SetupCheck("triage", "machines", SetupCheckStatus.Ok, $"Routing model {config.TriageModel} is ready",
-                $"It picks a machine for each message, on {fallback.Name}.");
+            if (missing is { Count: > 0 })
+            {
+                bool weights = missing.Any(file => file.IsWeights);
+                return new SetupCheck("triage", "machines", SetupCheckStatus.Fail, $"Routing model {triageModel} is listed but its files are incomplete",
+                    $"Ollama lists it, but {(weights ? "its weights file is" : $"{missing.Count} of its files are")} not on disk, so it cannot load. " +
+                    $"Until it is downloaded again, every message goes to {fallback.Name}.",
+                    "Download it again: only what is missing is fetched.",
+                    $"ollama pull {triageModel}",
+                    new SetupAction("pull", $"Download {triageModel} again", server.AbsoluteUri, triageModel));
+            }
+
+            return new SetupCheck("triage", "machines", SetupCheckStatus.Ok, $"Routing model {triageModel} is ready",
+                fallback.HoldsOneModel
+                    ? $"It picks a machine for each message, {where}. It runs on the processor alone, so it does not take the graphics card from {engine}."
+                    : $"It picks a machine for each message, {where}.");
         }
 
-        double? size = ModelAdvisor.DownloadGb(config.TriageModel);
-        return new SetupCheck("triage", "machines", SetupCheckStatus.Fail, $"Routing model {config.TriageModel} is not downloaded",
-            $"With more than one machine, a small model on {fallback.Name} picks which one answers each message. Until it is there, everything goes to {fallback.Name}" +
+        double? size = ModelAdvisor.DownloadGb(triageModel);
+        return new SetupCheck("triage", "machines", SetupCheckStatus.Fail, $"Routing model {triageModel} is not downloaded",
+            $"With more than one machine, a small model {where} picks which one answers each message. Until it is there, everything goes to {fallback.Name}" +
             (size is { } gb ? $". It is about {gb:0.#} GB." : "."),
             "Download it, or pick another small model under Routing.",
-            $"ollama pull {config.TriageModel}",
-            new SetupAction("pull", $"Download {config.TriageModel}", fallback.OpenAiEndpoint.AbsoluteUri, config.TriageModel));
+            $"ollama pull {triageModel}",
+            new SetupAction("pull", $"Download {triageModel}", server.AbsoluteUri, triageModel));
+    }
+
+    /// <summary>
+    /// For each Ollama beside a Magnitude or Junie Local machine: a warning when it holds a model in graphics memory, which the engine
+    /// needs to itself. Nothing is unloaded here; the guard does that before the engine is asked for anything.
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the reads.</param>
+    internal async Task<List<SetupCheck>> CardChecksAsync(CancellationToken cancellationToken)
+    {
+        var checks = new List<SetupCheck>();
+        IEnumerable<IGrouping<string, FleetNodeDefinition>> beside = probes.Fleet.Nodes
+            .Where(node => node.HoldsOneModel && !node.IsTurnedOff)
+            .GroupBy(node => OllamaAddress.RootOf(NodeApi.OllamaBeside(node.OpenAiEndpoint)).AbsoluteUri, StringComparer.OrdinalIgnoreCase);
+        foreach (IGrouping<string, FleetNodeDefinition> group in beside)
+        {
+            HttpClient client = probes.HttpClients.CreateClient(FleetHealthMonitor.HttpClientName);
+            IReadOnlyList<OllamaApi.LoadedModel>? loaded = await OllamaApi.LoadedAsync(client, new Uri(group.Key), TimeSpan.FromSeconds(3), cancellationToken);
+            if (CardCheck(group.First(), loaded) is { } check)
+            {
+                checks.Add(check);
+            }
+        }
+
+        return checks;
+    }
+
+    /// <summary>
+    /// The warning for an Ollama that holds graphics memory beside a machine that runs on Magnitude or Junie Local, from what the
+    /// Ollama says it has loaded (null when it did not answer). Null when no model holds the card.
+    /// </summary>
+    /// <param name="node">The machine whose engine needs the graphics card to itself.</param>
+    /// <param name="loaded">The models the Ollama beside it has loaded, with the graphics memory each holds.</param>
+    internal static SetupCheck? CardCheck(FleetNodeDefinition node, IReadOnlyList<OllamaApi.LoadedModel>? loaded)
+    {
+        OllamaApi.LoadedModel[] holders = [.. loaded?.Where(model => model.Vram > 0) ?? []];
+        if (holders.Length == 0)
+        {
+            return null;
+        }
+
+        string engine = NodeApi.LabelOf(node.Api);
+        string where = IsLocal(node.OpenAiEndpoint) ? "this computer" : node.OpenAiEndpoint.Host;
+        string names = string.Join(", ", holders.Select(model => $"{model.Name} ({model.VramMiB} MiB)"));
+        return new SetupCheck($"card:{node.Name}", "machines", SetupCheckStatus.Warn, $"{node.Name}: an Ollama model holds the graphics card beside {engine}",
+            $"{names} {(holders.Length == 1 ? "is" : "are")} loaded in Ollama on {where}, in graphics memory. {engine} needs the card to itself: both on one card " +
+            $"can freeze or restart the computer. The fleet unloads {(holders.Length == 1 ? "it" : "them")} before it asks {engine} for anything, and refuses the request if " +
+            $"{(holders.Length == 1 ? "it" : "they")} will not leave.",
+            $"Unload {(holders.Length == 1 ? "it" : "them")} now (ollama stop with the model's name), or stop Ollama.",
+            $"ollama stop {holders[0].Name}");
     }
 
     private async Task<SetupCheck?> SandboxCheckAsync(CancellationToken cancellationToken)

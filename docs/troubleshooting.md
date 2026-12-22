@@ -489,6 +489,13 @@ For how plans run, see [planning.md](planning.md). The diagram [step-repair-flow
 - **Fix:** apply the fix for the reason in the table.
 - **You should see:** a green dot.
 
+### A Junie Local or Magnitude machine is turned away because Ollama holds the graphics card
+
+- **Symptom:** a request to a machine that runs on Junie Local or Magnitude fails with HTTP 409, a plan step waits and asks that machine again (as it does for a machine that is down), the machine's health says `inference_http_409`, or **Start Junie Local** answers "Did not start ... Ollama still holds graphics memory".
+- **Cause:** a model in the Ollama on the same computer holds graphics memory and did not leave when the fleet asked it to unload. The engine needs the card to itself, and both on one card can freeze or restart the computer, so the fleet sends nothing to the engine and starts nothing.
+- **Fix:** the message names the model. Unload it with `ollama stop` and its name, or stop Ollama, and try again: the next request looks again by itself. If a program keeps loading the model, stop that program or point it at another computer.
+- **You should see:** the next request goes through, and the Setup tab shows no warning for the machine. [One engine on the graphics card](configuration.md#one-engine-on-the-graphics-card) says what the fleet checks and when.
+
 ### A machine is red at night and green in the morning
 
 - **Symptom:** a worker is red at night and green in the morning.

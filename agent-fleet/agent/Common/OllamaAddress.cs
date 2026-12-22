@@ -9,6 +9,12 @@ internal static class OllamaAddress
     /// <summary>The path of Ollama's model list call, relative to the API root.</summary>
     public const string TagsPath = "api/tags";
 
+    /// <summary>The path of Ollama's call that lists the models it has loaded, with the memory each holds, relative to the API root.</summary>
+    public const string LoadedPath = "api/ps";
+
+    /// <summary>The path of Ollama's generate call (with keep_alive 0 it unloads a model), relative to the API root.</summary>
+    public const string GeneratePath = "api/generate";
+
     /// <summary>"http://host:11434/v1", "http://host:11434" or "host" become the machine's API root.</summary>
     public static bool TryGetRoot(string? address, out Uri root)
     {

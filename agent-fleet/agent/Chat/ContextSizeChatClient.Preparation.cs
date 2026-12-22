@@ -14,6 +14,14 @@ internal sealed partial class ContextSizeChatClient
     {
         ChatOptions sized = CopyOptionsForSizing(options);
         sized.AdditionalProperties ??= [];
+
+        // num_gpu is the number of the model's layers Ollama puts on the graphics card: 0 keeps the whole model on the processor. Set on
+        // every request of a model that runs beside an engine needing the card to itself, whatever the caller asked for.
+        if (processorOnly)
+        {
+            sized.AdditionalProperties["num_gpu"] = 0;
+        }
+
         if (sized.AdditionalProperties.ContainsKey("num_ctx"))
         {
             return new Sized(sized, 0, 0, Chosen: false, messages);

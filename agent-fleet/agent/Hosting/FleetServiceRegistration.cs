@@ -49,6 +49,8 @@ internal static class FleetServiceRegistration
         builder.Services.AddSingleton<ILabWsl, SystemLabWsl>();
         builder.Services.AddSingleton<ILabWslFiles, SystemLabWslFiles>();
         builder.Services.AddSingleton<MeasuringMachines>();
+        // One guard for the backend keeps an Ollama model and a one-model engine off the same graphics card (see GraphicsCardGuard).
+        builder.Services.AddSingleton(GraphicsCardGuard.Shared);
         builder.Services.AddSingleton<FleetHealthMonitor>();
         builder.Services.AddSingleton(services => new NodeRecovery(
             services.GetRequiredService<FleetHealthMonitor>(),

@@ -44,7 +44,9 @@ internal static class FailureExceptions
                     return true;
                 case OllamaSharp.Models.Exceptions.OllamaException:
                 case HttpRequestException or System.Net.Sockets.SocketException or IOException or TimeoutException:
-                case System.ClientModel.ClientResultException { Status: 0 or 408 or 429 or >= 500 }:
+                // 409 is the fleet's own refusal to send a request to an engine while an Ollama model holds the graphics card it needs
+                // (GraphicsCardGuardHandler): the machine cannot take the request now and takes it once the card is free, so it is waited for.
+                case System.ClientModel.ClientResultException { Status: 0 or 408 or 409 or 429 or >= 500 }:
                     return true;
                 case AggregateException aggregate when aggregate.InnerExceptions.Any(inner => IsInfrastructure(inner)):
                     return true;

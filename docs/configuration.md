@@ -464,8 +464,21 @@ The fleet reads Junie Local's own settings only for its key and its gateway port
 - **Keep its prefix cache on.** The calls of one step start with the same prompt, and an engine that keeps what it has already read does not read it again on the next call. The `model timings` line of a round says how many of its prompt tokens came from the engine's cache (see [Reading a plan run](reading-a-plan-run.md)). If a long run of calls never reports any, the cache may be off, or the start of the prompt keeps changing, which the `prefix:` part of the same line shows.
 - **Choose a context limit the graphics card holds.** The fleet does not cap the size of a request to this engine, so the limit set in Junie Local is the only one. Pick a size the card holds with the model loaded, and watch the graphics memory free in the machines list while a plan runs.
 - **Allow long requests.** A step can wait for the model to load and then for a long answer. Where Junie Local has its own limits on how long a request and a session may last, set them to at least 900 seconds for a request and at least 1800 seconds for a session. The fleet itself waits up to 900 seconds for an answer (`FLEET_NETWORK_TIMEOUT_SECONDS`), and a shorter limit in Junie Local would cut off a request the fleet still waits for. Leave the time after which it unloads an idle model at its default.
-- **Keep the routing model small.** The routing question goes to the Ollama beside Junie Local (see `api` above), which shares the graphics card with it. A small routing model leaves the room to the model Junie Local holds.
+- **Keep the routing model small.** The routing question goes to the Ollama beside Junie Local (see `api` above). Junie Local needs the graphics card to itself, so the fleet asks that Ollama to run the routing model on the processor alone (see [One engine on the graphics card](#one-engine-on-the-graphics-card)). A small model keeps that answer quick; a large one makes every chat message wait for the processor.
 - **Start the gateway before you run plans.** A step that finds its machine down waits and asks the machine again, until the run's deadline. Press **Start Junie Local** (see above), or start it yourself, and check that the machines list shows the machine as ready before you approve the plan, so that no step has to wait for it.
+
+##### One engine on the graphics card
+
+Junie Local and Magnitude size themselves to the graphics memory that is free when they load their model, and Ollama does the same for its own models. Neither sees what the other takes afterwards, so two of them on one card can fill it, slow to a crawl, or freeze and restart the computer. The fleet keeps Ollama off the card whenever a Junie Local or Magnitude machine on the same computer is about to be used:
+
+- Before a chat request goes to the engine, before the question that loads its model at the start of a plan run, and before **Start Junie Local** runs the program, the fleet asks the Ollama beside it (port 11434) which models it has loaded. Every model that holds graphics memory is unloaded (`keep_alive` 0, the call the engine turn-off below uses), and the fleet looks again for up to fifteen seconds. A clear answer is trusted for three seconds, so a run of requests does not ask each time.
+- If a model will not leave, nothing is sent to the engine and nothing is started. The request, the check or the button answers with the reason: which model, how much graphics memory it holds, and how to unload it (`ollama stop` with its name) or stop Ollama. A refused request fails with an HTTP 409 error whose message is that reason, and a refused check shows as `inference_http_409` in the machine's health (see [troubleshooting](troubleshooting.md#a-junie-local-or-magnitude-machine-is-turned-away-because-ollama-holds-the-graphics-card)).
+- An Ollama that is not running holds nothing, and the engine goes ahead. A model that runs on the processor alone is left as it is. For an engine on another computer, an Ollama that cannot be read from here does not hold the engine back.
+- The routing question beside such an engine is asked with no graphics layers (`num_gpu` 0), so the routing model runs on the processor. After each answer the fleet reads what Ollama holds. If the routing model is on the card after all, it is unloaded, and the routing question is not asked again until the fleet configuration is applied again or the backend restarts: chat messages then go to the hub, as they do when Ollama is not running. Plan runs never use the routing model.
+- The Setup tab warns when an Ollama model holds graphics memory beside such an engine. It also tells a routing model that Ollama lists but whose weights file is not on disk from one that is there: Ollama lists a model from its manifest alone, so a download that was cut short still looks installed, and the model then fails to load. The files are looked at only for an Ollama on this computer, in the folder `OLLAMA_MODELS` names (else `.ollama/models` in your user folder).
+- Ollama does not need to run beside Junie Local or Magnitude. Without it, every chat message goes to the hub, and the Setup tab says so as information, not as a failure.
+
+You should see: in the backend log, a line such as "Unloaded small-router:latest from the Ollama on the same computer so that the engine has the graphics card to itself", or the refusal with its reason. The fleet cannot stop another program from loading an Ollama model while the engine already holds the card (for example by hand, or from Ollama's app starting at login); it clears the card at the engine's next request. Other programs that use the card, such as an image tool or a training job, are not watched.
 
 #### `tools`
 
@@ -765,7 +778,8 @@ any more:
   name) counts as one computer.
 - A Magnitude or Junie Local machine also uses the Ollama beside it (port 11434), for the routing model and downloads. That Ollama
   keeps running. Only the models that no machine names on it any more are unloaded from it, and never the routing model
-  (`triageModel`).
+  (`triageModel`). Whatever it holds in graphics memory is unloaded before the engine is asked for anything, as
+  [One engine on the graphics card](#one-engine-on-the-graphics-card) describes.
 - A machine turned off by its setting (`visionMode` `off`) uses nothing.
 
 How each engine is turned off. Always through the engine's own controls, never by ending its process, so it keeps running and

@@ -9,6 +9,9 @@ namespace AgentFleet;
 /// <summary>
 /// Everything needed to reach one Ollama node and talk to its model. The test handler, the context fitter and the retry policy are
 /// optional; without a retry policy a Junie Local node gets its own (see OllamaNodeClient.RetryPolicyFor) and every other node the SDK's.
+/// The card guard keeps an Ollama model off the graphics card a one-model engine is about to use: for such an engine it clears the
+/// Ollama beside it before each chat request; for a model with ProcessorOnly (on Ollama's own API) it checks after each answer that
+/// the model did stay off the card.
 /// </summary>
 internal sealed record OllamaNodeConnection(
     Uri OpenAiEndpoint,
@@ -20,7 +23,9 @@ internal sealed record OllamaNodeConnection(
     HttpMessageHandler? Handler = null,
     IContextWindowFitter? Fitter = null,
     string? NodeName = null,
-    ClientRetryPolicy? RetryPolicy = null);
+    ClientRetryPolicy? RetryPolicy = null,
+    GraphicsCardGuard? CardGuard = null,
+    bool ProcessorOnly = false);
 
 /// <summary>
 /// Builds the chat client for a node. A node whose api is "openai", "magnitude" or "junie" is reached through the OpenAI-compatible
@@ -85,6 +90,13 @@ internal static class OllamaNodeClient
                 handler = new NodeKeyHandler(connection.Api, handler);
             }
 
+            // A one-model engine and an Ollama model must not hold the graphics card together: before the chat request that makes the
+            // engine load its model, the guard unloads what the Ollama beside it holds, or the request is turned away with the reason.
+            if (NodeApi.HoldsOneModel(connection.Api) && connection.CardGuard is { } cardGuard)
+            {
+                handler = new GraphicsCardGuardHandler(cardGuard, handler, logger);
+            }
+
             var options = new OpenAIClientOptions
             {
                 Endpoint = endpoint,
@@ -125,13 +137,20 @@ internal static class OllamaNodeClient
                 Timeout = connection.NetworkTimeout
             };
             var settings = new ContextSizeSettings(connection.Model, connection.ContextLength,
-                ThinkingOff: NodeThinking.Normalize(connection.Thinking) == NodeThinking.Off, Fitter: connection.Fitter, NodeName: connection.NodeName);
+                ThinkingOff: NodeThinking.Normalize(connection.Thinking) == NodeThinking.Off, Fitter: connection.Fitter, NodeName: connection.NodeName,
+                ProcessorOnly: connection.ProcessorOnly);
             raw = new ContextSizeChatClient(new OllamaApiClient(http, connection.Model), http, logger, settings);
         }
 
         // Only with telemetry on: the Ollama client already tags its own spans, and off must leave the graph unchanged.
         if (FleetTelemetry.Enabled && raw is not ContextSizeChatClient)
             raw = new NodeTelemetryChatClient(raw, connection.NodeName, connection.Model);
+
+        // A model asked to stay on the processor beside an engine that needs the card: after each answer, check that it did.
+        if (connection.ProcessorOnly && !NodeApi.SpeaksOpenAi(connection.Api) && connection.CardGuard is { } processorGuard)
+        {
+            raw = new ProcessorOnlyChatClient(raw, connection.Model, processorGuard, OllamaAddress.RootOf(endpoint), logger);
+        }
 
         // Works around an Ollama bug (ollama/ollama#18530, #18563) where its qwen3-coder tool-call parser can
         // silently fail to structure a tool call, leaking it as plain <function=...> text instead. No-op otherwise.

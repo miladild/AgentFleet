@@ -57,6 +57,7 @@ internal sealed record EngineStartInfo(bool CanStart, string? Version)
 /// and waits for it up to the given time; null when it could not be started. Not set: no program can be started.</param>
 /// <param name="Pause">Waits between two questions to an engine that was just started. Not set: a real wait.</param>
 /// <param name="Time">The clock the five minutes between two starts are counted on. Not set: the system clock.</param>
+/// <param name="CardGuard">Clears the Ollama models off the graphics card before an engine is started. Not set: nothing is cleared.</param>
 internal sealed record EngineControlSeams(
     Func<HttpClient> Client,
     Func<string, IReadOnlyList<string>, TimeSpan, CancellationToken, Task<QuickProcess.Result?>> RunProgram,
@@ -65,13 +66,15 @@ internal sealed record EngineControlSeams(
     TimeSpan ProgramTimeout,
     Func<string, IReadOnlyList<string>, string, TimeSpan, CancellationToken, Task<QuickProcess.Result?>>? StartProgram = null,
     Func<TimeSpan, CancellationToken, Task>? Pause = null,
-    TimeProvider? Time = null)
+    TimeProvider? Time = null,
+    GraphicsCardGuard? CardGuard = null)
 {
     /// <summary>The seams the backend uses: real HTTP through the given client, real programs, ten and twenty seconds.</summary>
     public static EngineControlSeams Real(Func<HttpClient> client) =>
         new(client, (program, arguments, timeout, cancellationToken) => QuickProcess.RunAsync(program, arguments, timeout, cancellationToken),
             EngineControl.FindMagnitudeProgram, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(20),
-            JunieLauncher.RunProgramAsync, (delay, cancellationToken) => Task.Delay(delay, cancellationToken), TimeProvider.System);
+            JunieLauncher.RunProgramAsync, (delay, cancellationToken) => Task.Delay(delay, cancellationToken), TimeProvider.System,
+            GraphicsCardGuard.Shared);
 }
 
 /// <summary>
