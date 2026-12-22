@@ -252,7 +252,7 @@ At least one text node (not vision) is required.
 | `tier` | `standard` | `heavy`, `standard` or `light`. Ignored for a vision node. | `"heavy"` |
 | `vision` | `false` | The machine reads images. It is used only when a message contains one. It is never the fallback. | `true` |
 | `fallback` | `false` | Exactly one node has this. If no node has it, the first heavy text node is the fallback. | `true` |
-| `api` | `ollama` | `ollama` is Ollama's native API. It lets the fleet set the context size. `openai` is for any OpenAI-compatible server (LM Studio, vLLM, llama.cpp). That server chooses its own context size. `magnitude` is for a [Magnitude](https://github.com/magnitudedev/magnitude) server: its `url` ends in `/inference/v1` (port 10100 by default), it runs the GGUF models Ollama has downloaded (the `model` can be the Ollama name), loads a model on the first request for it and sets its own context size. Thinking `off` is sent as reasoning effort `none`. On a Magnitude fallback machine the routing model and downloads use the Ollama beside it on port 11434. `junie` is for a Junie Local server (the model server of the Junie coding agent): its `url` ends in `/v1` (port 19239 by default), it serves one model, named by its exact id, which it loads on the first request for it and unloads after it has been idle, and it sets its own context size. It asks for a key on every request, which the fleet takes from `FLEET_JUNIE_API_KEY` or, for an address on the backend's own computer at the port Junie Local's own settings name for its gateway, from those settings. Thinking `off` is sent as reasoning effort `none`. It answers one request at a time. A request that arrives while it is loading its model is waited for (up to three minutes) instead of failing, and the fleet loads the model when a plan that uses the machine starts. On a Junie Local fallback machine the routing model and downloads also use the Ollama beside it on port 11434. After a save that switches a machine to another engine, the engines it no longer uses are turned off: see [`engines`](#engines). | `"magnitude"` |
+| `api` | `ollama` | `ollama` is Ollama's native API. It lets the fleet set the context size. `openai` is for any OpenAI-compatible server (LM Studio, vLLM, llama.cpp). That server chooses its own context size. `magnitude` is for a [Magnitude](https://github.com/magnitudedev/magnitude) server: its `url` ends in `/inference/v1` (port 10100 by default), it runs the GGUF models Ollama has downloaded (the `model` can be the Ollama name), loads a model on the first request for it and sets its own context size. Thinking `off` is sent as reasoning effort `none`. On a Magnitude fallback machine the routing model and downloads use the Ollama beside it on port 11434. `junie` is for a Junie Local server (the model server of the Junie coding agent): its `url` ends in `/v1` (port 19239 by default), it serves one model, named by its exact id, which it loads on the first request for it and unloads after it has been idle, and it sets its own context size. It asks for a key on every request, which the fleet takes from `FLEET_JUNIE_API_KEY` or, for an address on the backend's own computer at the port Junie Local's own settings name for its gateway, from those settings. Thinking `off` is sent as reasoning effort `none`. It answers one request at a time. A request that arrives while it is loading its model is waited for (up to three minutes) instead of failing, and the fleet loads the model when a plan that uses the machine starts. On a Junie Local fallback machine the routing model and downloads also use the Ollama beside it on port 11434. After a save that switches a machine to another engine, the engines it no longer uses are turned off: see [`engines`](#engines). When its gateway stops, the machines list can start it again on this computer, from a button: see [Starting Junie Local](#starting-junie-local). | `"magnitude"` |
 
 **Model behaviour**
 
@@ -428,6 +428,33 @@ More about these steps:
 - To read the host key fingerprint to pin, run `ssh-keyscan` and `ssh-keygen -lf -` against the machine. Do this on a network you trust.
 
 The block is kept when the Config panel saves the machines. A hand edit applies at start-up.
+
+##### Starting Junie Local
+
+Junie Local's gateway can stop, for example after a restart of the computer. The machines list then shows the machine as down, with "nothing listens on port ...". For a machine that runs Junie Local on the backend's own computer, a **Start Junie Local** button shows under that line. The fleet never starts the gateway by itself: only a press of the button does.
+
+The button shows when all of these are true:
+
+- The machine's `api` is `junie`.
+- Its address is on the backend's own computer (`127.0.0.1` or `localhost`).
+- Its port is the one Junie Local's own settings name for its gateway (19239 when they name none).
+- Junie Local's program is installed next to its settings file (see `FLEET_JUNIE_SETTINGS`), and its install is finished.
+- The health check found nothing listening at the machine's address.
+
+What a press does:
+
+1. It checks the first four again. It runs nothing when one of them is false, when the gateway already answers, when another start is under way, or when a start was run in the last five minutes.
+2. It runs `junie-local control start`. The program is the one in the folder of the installed version: the version the `current` file next to the settings file names, or the highest finished version when there is no `current` file. A `current` file that names anything else, or a version whose install is not finished, gives no start.
+3. The arguments are the fixed words `control` and `start`. No shell and no window are used, the fleet's own engine keys are left out of the program's environment, and the program gets one minute to finish. Nothing it prints is read.
+4. It asks the gateway for its model list every two seconds, for up to ninety seconds. The gateway stays up when its model unloads and answers this at once, so a list means the start worked.
+
+You should see: one sentence under the machine. It says the gateway started, or that nothing was run and why, or that the program ran and the gateway did not come up (with the program's exit code). The machine turns ready on the next status read.
+
+What a request can and cannot do:
+
+- A request names a machine of the saved config and nothing else. Its body and query are ignored, so it cannot choose a program, an argument, a folder or an address.
+- The answers and the log never hold the key, a file path or an address. The version is shown as a number such as `0.4.6`.
+- The routes, `GET` and `POST /api/machines/{name}/engine`, are listed in [http-api.md](http-api.md#health-and-status).
 
 #### `tools`
 

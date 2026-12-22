@@ -6,6 +6,7 @@ import { statusTone, TURNED_OFF_HINT, type StatusTone } from "../shared/visionPr
 import { openMachines } from "../machines/MachinesSheet";
 import { cx } from "../ui/cx";
 import { useFleetStatus } from "./fleetStatusStore";
+import { StartEngineButton } from "./StartEngineButton";
 
 type Node = FleetStatus["nodes"][number];
 
@@ -66,6 +67,8 @@ export function MachinesList({ className, onOpenModels }: { className?: string; 
                 {node.diagnosis.detail} Last try {formatTime(node.diagnosis.lastAttemptUtc)}: {node.diagnosis.lastAttempt}
               </p>
             )}
+            {/* The one engine the fleet can start (Junie Local on this computer): a button while nothing listens, only when pressed. */}
+            {node.canStartEngine && <StartEngineButton node={node} />}
           </div>
         );
       })}

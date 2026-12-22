@@ -217,9 +217,13 @@ planStore.Approved += planRunner.Enqueue;
 app.StartFleetPlanRunner(planRunner);
 app.SweepStaleCommandTemp();
 
-app.MapFleetStatusEndpoints(new StatusEndpointServices(healthMonitor, fleetOptions, modeService, planModeService, activityLog));
+// The engines' own controls. A save that switches a machine to another engine turns the engines it no longer uses off through
+// them (see EngineTurnOff), and the machines list can start Junie Local when nothing listens. The fleet starts no engine by itself.
+var engineControl = new EngineControl(EngineControlSeams.Real(() => httpClientFactory.CreateClient(ConfigEndpoints.ModelListClientName)));
+app.MapFleetStatusEndpoints(new StatusEndpointServices(healthMonitor, fleetOptions, modeService, planModeService, activityLog, engineControl));
 // The machines view: each Ollama server's installed models, and its graphics card and memory, read on this computer or over the
-// machine's SSH workspace with fixed commands (see MachineInventory).
+// machine's SSH workspace with fixed commands (see MachineInventory). Its start route runs Junie Local's own program on the owner's
+// click, from the install folder next to Junie Local's settings and with fixed arguments (see MachineEngineEndpoints).
 app.MapFleetMachineEndpoints(new MachineInventory(new MachineInventorySeams(
     () => fleetOptions.Nodes,
     httpClientFactory,
@@ -227,12 +231,13 @@ app.MapFleetMachineEndpoints(new MachineInventory(new MachineInventorySeams(
     new SshWorkspaceShellFactory(),
     MachineInventory.ReadThisComputerWithProbeAsync,
     OllamaAddress.IsThisMachine,
-    TimeProvider.System)));
+    TimeProvider.System)),
+    new MachineEngineServices(engineControl, fleetOptions, healthMonitor, loggerFactory.CreateLogger("AgentFleet.Engines")));
 var toolSurface = new ConfigEndpoints.ToolSurface(toolRegistry, toolDescriptions, builtInTools, sandbox);
 // After a save that switches a machine to another engine, the engines it no longer uses are turned off through their own
 // controls, unless a plan or a long lab job runs or the fleet has a request open to that engine (see EngineTurnOff).
 var engineTurnOff = new EngineTurnOff(
-    new EngineControl(EngineControlSeams.Real(() => httpClientFactory.CreateClient(ConfigEndpoints.ModelListClientName))),
+    engineControl,
     new EngineTurnOffSeams(
         () => fleetConfigStore.Current.EngineSettings.TurnOffUnused,
         () => planStore.AnyActive()

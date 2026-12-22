@@ -84,6 +84,7 @@ internal static class StatusEndpoints
         FleetModeService modeService = services.ModeService;
         FleetPlanModeService planModeService = services.PlanModeService;
         FleetActivityLog activityLog = services.ActivityLog;
+        EngineControl engines = services.Engines;
 
         group.MapGet("", async (CancellationToken cancellationToken) =>
         {
@@ -103,6 +104,8 @@ internal static class StatusEndpoints
                     answers = node.Answers,
                     reason = node.Failure,
                     diagnosis = DiagnosisOf(healthMonitor, node),
+                    // The machine's engine is one the fleet can start on this computer, when the owner asks (see MachineEngineEndpoints).
+                    canStartEngine = engines.Describe(fleetOptions.GetNode(node.Name)).CanStart,
                     vision = fleetOptions.GetNode(node.Name).Vision,
                     mode = fleetOptions.GetNode(node.Name) is { Vision: true } visionNode ? visionNode.VisionMode : null,
                     workspace = fleetOptions.GetNode(node.Name).Workspace is not null && !fleetOptions.GetNode(node.Name).Fallback

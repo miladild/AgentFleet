@@ -23,23 +23,55 @@ internal sealed record EngineTurnOffItem(string Engine, string Outcome, string M
     public const string Failed = "failed";
 }
 
+/// <summary>What starting one engine did, in words for the owner. No key, program path or address is in it.</summary>
+/// <param name="Outcome">One of the outcome words below.</param>
+/// <param name="Message">One sentence: what was done, or why nothing was.</param>
+internal sealed record EngineStartResult(string Outcome, string Message)
+{
+    /// <summary>The engine was started and answers.</summary>
+    public const string Started = "started";
+
+    /// <summary>Nothing was run: the fleet may not start this engine now, or there was nothing to start.</summary>
+    public const string Refused = "refused";
+
+    /// <summary>Starting it was tried and did not work.</summary>
+    public const string Failed = "failed";
+}
+
+/// <summary>Whether the fleet can start a machine's engine, read from files only.</summary>
+/// <param name="CanStart">True when the fleet is able to start it: it is Junie Local at an address on this computer, at the port its own settings name, and its program is installed.</param>
+/// <param name="Version">The installed version a start would run, such as 0.4.6; null when CanStart is false. Never a path.</param>
+internal sealed record EngineStartInfo(bool CanStart, string? Version)
+{
+    /// <summary>The answer for an engine the fleet cannot start.</summary>
+    public static EngineStartInfo None { get; } = new(false, null);
+}
+
 /// <summary>What the engine control reaches the engines through, faked in tests.</summary>
 /// <param name="Client">Makes the HTTP client the engines' APIs are called with: one that never follows a redirect.</param>
 /// <param name="RunProgram">Runs a program with fixed arguments (no shell) and waits for it; null when it could not be started.</param>
 /// <param name="FindMagnitude">The full path of Magnitude's command-line program on this computer, or null when it is not installed.</param>
 /// <param name="CallTimeout">How long one API call may take.</param>
 /// <param name="ProgramTimeout">How long one run of an engine's own program may take before it is stopped.</param>
+/// <param name="StartProgram">Runs an engine's start program with fixed arguments in a folder (no shell, no window, no output kept)
+/// and waits for it up to the given time; null when it could not be started. Not set: no program can be started.</param>
+/// <param name="Pause">Waits between two questions to an engine that was just started. Not set: a real wait.</param>
+/// <param name="Time">The clock the five minutes between two starts are counted on. Not set: the system clock.</param>
 internal sealed record EngineControlSeams(
     Func<HttpClient> Client,
     Func<string, IReadOnlyList<string>, TimeSpan, CancellationToken, Task<QuickProcess.Result?>> RunProgram,
     Func<string?> FindMagnitude,
     TimeSpan CallTimeout,
-    TimeSpan ProgramTimeout)
+    TimeSpan ProgramTimeout,
+    Func<string, IReadOnlyList<string>, string, TimeSpan, CancellationToken, Task<QuickProcess.Result?>>? StartProgram = null,
+    Func<TimeSpan, CancellationToken, Task>? Pause = null,
+    TimeProvider? Time = null)
 {
     /// <summary>The seams the backend uses: real HTTP through the given client, real programs, ten and twenty seconds.</summary>
     public static EngineControlSeams Real(Func<HttpClient> client) =>
         new(client, (program, arguments, timeout, cancellationToken) => QuickProcess.RunAsync(program, arguments, timeout, cancellationToken),
-            EngineControl.FindMagnitudeProgram, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(20));
+            EngineControl.FindMagnitudeProgram, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(20),
+            JunieLauncher.RunProgramAsync, (delay, cancellationToken) => Task.Delay(delay, cancellationToken), TimeProvider.System);
 }
 
 /// <summary>
@@ -56,11 +88,14 @@ internal sealed record EngineControlSeams(
 /// folder or on PATH by its exact name). On another computer it is left as it is.</item>
 /// <item>Any other OpenAI-compatible server is left as it is: there is no common way to turn one off.</item>
 /// </list>
-/// Starting an engine and reading its state would sit beside TurnOffAsync with the same seams.
+/// It also starts the one engine that stops when nothing listens: Junie Local's gateway, on this computer only and only when the
+/// owner asks (see JunieLauncher). The fleet never starts an engine by itself.
 /// </summary>
 internal sealed class EngineControl(EngineControlSeams seams)
 {
     private static readonly string[] MagnitudeStop = ["models", "stop", "--json"];
+
+    private readonly JunieLauncher _junie = new(seams);
 
     /// <summary>Turns the engine off and says what happened. Never throws for an engine that fails; only cancellation ends it early.</summary>
     public Task<EngineTurnOffItem> TurnOffAsync(EngineTarget target, CancellationToken cancellationToken) => target.Api switch
@@ -72,8 +107,30 @@ internal sealed class EngineControl(EngineControlSeams seams)
             $"Did not turn off the OpenAI-compatible server {target.Where}: the fleet has no way to turn it off."))
     };
 
+    /// <summary>
+    /// Starts the machine's engine when the fleet can (only Junie Local, see JunieLauncher) and says what happened. Never throws for
+    /// an engine that fails to start; only cancellation ends it early. Nothing in the request chooses what runs.
+    /// </summary>
+    /// <param name="node">The machine, as configured.</param>
+    /// <param name="cancellationToken">Cancels the start.</param>
+    public Task<EngineStartResult> StartAsync(FleetNodeDefinition node, CancellationToken cancellationToken) =>
+        node.IsJunie
+            ? _junie.StartAsync(node, cancellationToken)
+            : Task.FromResult(new EngineStartResult(EngineStartResult.Refused,
+                $"Did not start {LabelOf(node.Api)} for machine \"{node.Name}\": the fleet has no way to start it."));
+
+    /// <summary>Whether the fleet can start the machine's engine, read from files only: nothing is run and the engine is not asked.</summary>
+    /// <param name="node">The machine, as configured.</param>
+    public EngineStartInfo Describe(FleetNodeDefinition node) => node.IsJunie ? _junie.Describe(node) : EngineStartInfo.None;
+
+    /// <summary>True when the machine's engine answers at its address now, so there is nothing to start. Only Junie Local is asked.</summary>
+    /// <param name="node">The machine, as configured.</param>
+    /// <param name="cancellationToken">Cancels the question.</param>
+    public Task<bool> AnswersAsync(FleetNodeDefinition node, CancellationToken cancellationToken) =>
+        node.IsJunie ? _junie.AnswersAsync(node, cancellationToken) : Task.FromResult(false);
+
     /// <summary>The engine's name as it is written in a message.</summary>
-    public static string LabelOf(string api) => api == NodeApi.OpenAi ? "the OpenAI-compatible server" : NodeApi.LabelOf(api);
+    public static string LabelOf(string? api) => api == NodeApi.OpenAi ? "the OpenAI-compatible server" : NodeApi.LabelOf(api);
 
     /// <summary>
     /// Magnitude's command-line program on this computer: in the folder its installer puts it in, else on PATH, matched by its exact

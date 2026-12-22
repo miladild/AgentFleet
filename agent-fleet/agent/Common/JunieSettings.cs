@@ -31,6 +31,13 @@ internal static class JunieSettings
     /// <param name="port">The port the request goes to.</param>
     public static string? KeyForPort(int port) => Read() is { Key: { } key } reading && reading.Port == port ? key : null;
 
+    /// <summary>
+    /// The port the settings file says the gateway listens on (the usual one when it names none), or null when the file is missing,
+    /// cannot be read or names a port that is not valid. The fleet starts the gateway only for a machine at this port, so that it
+    /// never starts a program for a server that is not the gateway the settings belong to.
+    /// </summary>
+    public static int? GatewayPort() => Read() is { Port: > 0 } reading ? reading.Port : null;
+
     private static Reading? Read()
     {
         string path = PathToFile();
@@ -58,7 +65,7 @@ internal static class JunieSettings
 
     /// <summary>
     /// The key and the port in the file. No port in it means the gateway's usual one; a port that is not a whole number from 1 to
-    /// 65535 leaves the key unused, since it is then not known where the gateway is.
+    /// 65535 leaves the key unused, since it is then not known where the gateway is. A file with no key still gives its port.
     /// </summary>
     private static (string? Key, int Port) ReadSettings(string path)
     {
@@ -71,19 +78,21 @@ internal static class JunieSettings
         // not parse, and the fleet would send the gateway no key without saying why.
         using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
         JsonElement root = document.RootElement;
-        if (root.ValueKind != JsonValueKind.Object ||
-            !root.TryGetProperty("api_key", out JsonElement value) ||
-            value.ValueKind != JsonValueKind.String ||
-            value.GetString()?.Trim() is not { Length: > 0 } key)
+        if (root.ValueKind != JsonValueKind.Object)
         {
             return (null, 0);
         }
 
-        if (!root.TryGetProperty("port", out JsonElement port))
+        int port = DefaultPort;
+        if (root.TryGetProperty("port", out JsonElement named))
         {
-            return (key, DefaultPort);
+            port = named.ValueKind == JsonValueKind.Number && named.TryGetInt32(out int number) && number is >= 1 and <= 65535 ? number : 0;
         }
 
-        return port.ValueKind == JsonValueKind.Number && port.TryGetInt32(out int number) && number is >= 1 and <= 65535 ? (key, number) : (null, 0);
+        string? key = root.TryGetProperty("api_key", out JsonElement value) && value.ValueKind == JsonValueKind.String &&
+                      value.GetString()?.Trim() is { Length: > 0 } text
+            ? text
+            : null;
+        return port == 0 ? (null, 0) : (key, port);
     }
 }

@@ -472,7 +472,7 @@ For how plans run, see [planning.md](planning.md). The diagram [step-repair-flow
   | `name_not_resolved` | The machine's name leads to no address | Check the name, or enter the address |
   | `host_unreachable` | Neither a ping nor a connection is answered | Switch the machine on, wake it, or check its address |
   | `port_blocked` | The machine is on, but the model port is silent | Its firewall most likely allows another address for this computer. Update the rule, and give this computer a fixed address |
-  | `port_closed` | Nothing listens on the model port | Start Ollama and set `OLLAMA_HOST=0.0.0.0` there |
+  | `port_closed` | Nothing listens on the model port | Start Ollama and set `OLLAMA_HOST=0.0.0.0` there. For Junie Local on this computer, press **Start Junie Local** under the machine (see [Starting Junie Local](configuration.md#starting-junie-local)) |
   | `server_not_answering` | The port is open, but the check fails | The server is busy or stuck. Restart Ollama there |
   | `model_missing` | The model is not installed | Download it (below) |
   | `authentication` | The server asks for credentials | The fleet sends none: point it at a server that needs none |

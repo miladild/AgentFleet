@@ -30,6 +30,8 @@ export type LiveNode = {
   reason?: string | null;
   /** Why the background check found the machine down, and what it last tried; null while it is up. */
   diagnosis?: NodeDiagnosis | null;
+  /** True when the fleet can start this machine's engine on its own computer (only Junie Local, installed beside its settings). */
+  canStartEngine?: boolean;
   vision?: boolean;
   workspace?: boolean;
 };
@@ -43,7 +45,7 @@ export type FleetMode = "conservative" | "aggressive";
 export type FleetStatus = {
   mode: FleetMode;
   planMode: boolean;
-  nodes: Pick<LiveNode, "name" | "model" | "ready" | "reachable" | "listsModels" | "answers" | "reason" | "diagnosis">[];
+  nodes: Pick<LiveNode, "name" | "model" | "ready" | "reachable" | "listsModels" | "answers" | "reason" | "diagnosis" | "canStartEngine">[];
   recentActivity: { timestampUtc: string; node: string; reason: string }[];
 };
 

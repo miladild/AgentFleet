@@ -6,4 +6,5 @@ internal sealed record StatusEndpointServices(
     FleetOptions Options,
     FleetModeService ModeService,
     FleetPlanModeService PlanModeService,
-    FleetActivityLog ActivityLog);
+    FleetActivityLog ActivityLog,
+    EngineControl Engines);

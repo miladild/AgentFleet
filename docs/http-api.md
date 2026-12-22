@@ -27,8 +27,10 @@ There is no authentication. See [security.md](security.md).
 | Path | What |
 |---|---|
 | `GET /health` | Overall status and each node, with a `diagnosis` for a node that is down. 503 if the fallback node is down. |
-| `GET /api/fleet-status` | Nodes with recent activity. |
+| `GET /api/fleet-status` | Nodes with recent activity. A node also says `canStartEngine`: true when the fleet can start its engine on this computer, which only a press of a button does (see [Starting Junie Local](configuration.md#starting-junie-local)). |
 | `GET /api/machines?refresh=` | One entry per Ollama server: the config entries that use it, whether it answers, its installed models (size, parameters, quantization, which entries use each) and configured models it lacks, and its graphics cards, VRAM and RAM (read locally for the hub, over the worker workspace SSH account for others, unknown without one; cached 30 minutes, `refresh=true` reads again). Names no address, account or key. |
+| `GET /api/machines/{name}/engine` | Whether the fleet can start this machine's engine now, as `{ "canStart", "version" }`. `version` is a number such as `0.4.6`, never a path. 404 for a name that is not a configured machine. |
+| `POST /api/machines/{name}/engine` | Starts Junie Local on this computer for the named machine. Only a press of the button sends it: the fleet never starts the gateway by itself. The body and the query are ignored, so nothing in the request chooses what runs. It answers when the gateway lists its model, or after about ninety seconds. 200 `{ "started": true, "message" }`; 409 `{ "error" }` when the fleet may not start it (nothing was run, and the sentence says why); 502 `{ "error" }` when the program ran and the gateway did not come up; 404 for a name that is not a configured machine. The sentences hold no key, path or address. See [Starting Junie Local](configuration.md#starting-junie-local). |
 | `GET /api/logs/tail?lines=` | End of today's log. |
 
 ## Configuration

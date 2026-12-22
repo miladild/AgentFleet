@@ -36,6 +36,10 @@
 .fleet-machine-state-down { color: var(--ui-red); }
 /* Why the health check found the machine down: the cause in words, and the last thing it tried. */
 .fleet-machine-diagnosis { grid-column: 2 / 4; margin: 0; font-size: 12px; line-height: 1.45; color: var(--ui-muted); overflow-wrap: anywhere; }
+/* The start button of a machine's engine, with what it is doing or how the last start went. */
+.fleet-machine-start { grid-column: 2 / 4; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 2px; }
+.fleet-machine-note { margin: 0; min-width: 0; font-size: 12px; line-height: 1.45; color: var(--ui-muted); overflow-wrap: anywhere; }
+.fleet-machine-note-error { color: var(--ui-red); }
 
 /* Recent activity: which machine took a message, why, and when. */
 .fleet-activity-list { display: flex; flex-direction: column; gap: 4px; max-height: 16rem; overflow-y: auto; }
