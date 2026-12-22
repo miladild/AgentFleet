@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { machineDotClass, machineDotTitle, statusNoteText } from "./machineCardModel.ts";
+import { canDownloadModel, machineDotClass, machineDotTitle, statusNoteText } from "./machineCardModel.ts";
 
 const HINT = "Could not reach it.";
 const status = (overrides) => ({ name: "worker", ready: false, reachable: false, listsModels: false, ...overrides });
@@ -35,4 +35,28 @@ test("a listed model that did not answer gives the reason", () => {
 
 test("an unreachable machine gets the general hint", () => {
   assert.equal(statusNoteText(status({}), "model-x", HINT), HINT);
+});
+
+test("a machine that refused the request is told which key it needs, not that its model is missing", () => {
+  const refused = status({ reachable: true, reason: "unauthorized" });
+  assert.equal(machineDotTitle(refused, "warn"), "reachable, but it refused the request (a key is needed)");
+  assert.match(statusNoteText(refused, "model-x", HINT, "junie"), /refused the request.*FLEET_JUNIE_API_KEY/);
+  assert.match(statusNoteText(refused, "model-x", HINT, "magnitude"), /refused the request.*FLEET_MAGNITUDE_API_KEY/);
+  assert.doesNotMatch(statusNoteText(refused, "model-x", HINT, "junie"), /downloaded/);
+});
+
+test("a Junie Local model that is not there is picked from its list, not downloaded", () => {
+  const missing = status({ reachable: true });
+  assert.match(statusNoteText(missing, "model-x", HINT, "junie"), /Junie Local does not serve model-x/);
+  assert.match(statusNoteText(missing, "model-x", HINT, "magnitude"), /not downloaded there yet/);
+});
+
+test("a missing model can be downloaded onto every engine but Junie Local, and not while the request is refused", () => {
+  const missing = status({ reachable: true });
+  assert.equal(canDownloadModel(missing, null), true);
+  assert.equal(canDownloadModel(missing, "magnitude"), true);
+  assert.equal(canDownloadModel(missing, "junie"), false);
+  assert.equal(canDownloadModel(status({ reachable: true, reason: "unauthorized" }), null), false);
+  assert.equal(canDownloadModel(status({ reachable: true, listsModels: true }), null), false);
+  assert.equal(canDownloadModel(status({}), null), false);
 });

@@ -40,7 +40,7 @@ export function MachineCard({
   onContextSaved: (nodeName: string, contextLength: number, version: string) => void;
   onReload: () => void;
 }) {
-  const modelCheck = useModelCheck(node.url);
+  const modelCheck = useModelCheck(node.url, node.api);
   const [open, setOpen] = useState(false);
   const [fitOpen, setFitOpen] = useState(false);
   const [fitMeasureSignal, setFitMeasureSignal] = useState(0);

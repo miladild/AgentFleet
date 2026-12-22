@@ -1,5 +1,5 @@
 import type { FleetConfigNode } from "@/wire/config";
-import { apiOf } from "../shared/nodeApi";
+import { exampleAddress } from "../shared/nodeApi";
 import { normalizeNodeAddress } from "./configApi";
 import { ContextSizeField } from "./ContextSizeField";
 import { MachineAttemptField, type AttemptLimitInfo } from "./MachineAttemptField";
@@ -17,7 +17,7 @@ function AddressField({ node, onChange, modelCheck }: { node: FleetConfigNode; o
           value={node.url}
           onChange={(e) => onChange({ ...node, url: e.target.value })}
           onBlur={() => onChange({ ...node, url: normalizeNodeAddress(node.url, node.api) })}
-          placeholder={apiOf(node.api) === "magnitude" ? "http://host:10100/inference/v1" : "http://host:11434/v1"}
+          placeholder={exampleAddress(node.api)}
           className="flex-1 text-xs px-2 py-1 rounded bg-neutral-900 border border-neutral-700 text-neutral-300 font-mono"
         />
         <button

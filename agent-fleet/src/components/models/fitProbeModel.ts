@@ -1,5 +1,6 @@
 import type { FitJob } from "@/wire/models";
 import type { FitLatestResult, FitSizeResult } from "@/wire/models";
+import { isOllamaApi } from "../shared/nodeApi.ts";
 
 /** The context lengths, in tokens, that a fit measurement tries in order from smallest to largest. */
 export const CONTEXTS = [12288, 16384, 24576, 32768];
@@ -21,12 +22,11 @@ type FitJobProgress = {
 
 /**
  * Why context fit cannot run on a machine, or null when it can.
- * Vision machines and machines on the OpenAI API are not measured.
+ * Vision machines and machines that are not on Ollama's own API (OpenAI-compatible servers, Magnitude, Junie Local) are not measured.
  */
 export function fitUnavailableReason(node: Pick<FitNode, "vision" | "api">): string | null {
   if (node.vision) return "Context fit is not available for a vision machine.";
-  const api = node.api?.trim().toLowerCase();
-  if (api === "openai" || api === "magnitude") return "Context fit is not available for this machine's API.";
+  if (!isOllamaApi(node.api)) return "Context fit is not available for this machine's API.";
   return null;
 }
 

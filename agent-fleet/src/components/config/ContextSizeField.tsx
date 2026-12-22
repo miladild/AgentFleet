@@ -1,5 +1,5 @@
 import { formatFitSize } from "../models/fitPresentation";
-import { isOllamaApi } from "../shared/nodeApi";
+import { apiOf, isOllamaApi } from "../shared/nodeApi";
 import type { FleetConfigNode } from "@/wire/config";
 import { CONTEXT_SIZES } from "./machineCardModel";
 
@@ -15,11 +15,18 @@ export function ContextSizeField({
   onChange: (node: FleetConfigNode) => void;
   onMeasure: () => void;
 }) {
-  // Magnitude and OpenAI-compatible servers set their own context size, so there is nothing here to choose.
+  // Magnitude, Junie Local and OpenAI-compatible servers set their own context size, so there is nothing here to choose.
   if (!isOllamaApi(node.api)) {
+    const engine = apiOf(node.api);
     return (
       <p className="text-[11px] text-neutral-600">
-        Context size: set on the server itself (for Magnitude, with its <span className="font-mono">models context</span> command).
+        Context size: set on the server itself
+        {engine === "magnitude" && (
+          <>
+            {" "}(for Magnitude, with its <span className="font-mono">models context</span> command)
+          </>
+        )}
+        {engine === "junie" && " (for Junie Local, in its server settings)"}.
       </p>
     );
   }

@@ -44,7 +44,7 @@ export type Machine = {
   id: string;
   nodes: MachineNode[];
   thisComputer: boolean;
-  api: "ollama" | "openai" | "magnitude";
+  api: "ollama" | "openai" | "magnitude" | "junie";
   turnedOff: boolean;
   /** Null when it was not asked (turned off, or an OpenAI-compatible server). */
   reachable: boolean | null;
