@@ -23,6 +23,13 @@ internal enum ScratchTeardown
     /// git repository: git marks its object files read-only, which a plain recursive delete refuses on Windows.
     /// </summary>
     ClearReadOnly,
+
+    /// <summary>
+    /// Closes the pooled SQLite connections to every database file in the folder, then deletes the folder like
+    /// <see cref="Strict"/>. For folders that hold a context database: a pooled connection keeps its file open after the
+    /// store is no longer used, and Windows refuses to delete a folder that holds an open file.
+    /// </summary>
+    ReleaseDatabases,
 }
 
 /// <summary>
@@ -75,6 +82,10 @@ internal sealed class ScratchFolder : IDisposable
                 break;
             case ScratchTeardown.ClearReadOnly:
                 ScratchPaths.DeleteTree(Path);
+                break;
+            case ScratchTeardown.ReleaseDatabases:
+                ContextDatabasePool.Release(Path);
+                Directory.Delete(Path, recursive: true);
                 break;
             case ScratchTeardown.TolerantOrDenied:
                 try { Directory.Delete(Path, recursive: true); }

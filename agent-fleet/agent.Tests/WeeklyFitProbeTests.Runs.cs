@@ -30,15 +30,11 @@ public sealed partial class WeeklyFitProbeTests : IDisposable
         UseNodes(HubNode, WorkerA, WorkerB);
         _api.Unresponsive.Add("192.0.2.10");
         FitProbeService fit = Fit();
-        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        fit.Finished += _ => finished.TrySetResult();
 
         await Weekly(fit, Clock(SundayAt(2, 30))).TickAsync(CancellationToken.None);
 
+        // The measurement runs on in the background after the tick; Dispose waits for it before the folder is removed.
         Assert.Equal("worker-b", Assert.Single(fit.List()).Node);
-        // The measurement runs on in the background after the tick, and it removes its marker file just before it raises
-        // Finished. Waiting for that event keeps the folder cleanup in Dispose from racing with it.
-        await finished.Task.WaitAsync(TimeSpan.FromSeconds(5));
     }
 
     [Fact]

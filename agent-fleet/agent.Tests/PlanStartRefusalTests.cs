@@ -13,13 +13,20 @@ namespace AgentFleet.Tests;
 // restarts Ollama). Every way of starting a plan is refused with the reason, and nothing about the plan changes.
 public sealed class PlanStartRefusalTests : PlanTestBase, IDisposable
 {
-    // The host's config and context record live apart from the plans: the context database may still be open at teardown.
-    private readonly ScratchFolder _host = new("fleet-plan-start-", ScratchTeardown.Tolerant);
+    // The host's config and context record live apart from the plans. The context store keeps its database open through the
+    // connection pool, so the folder's teardown closes those connections first.
+    private readonly ScratchFolder _host = new("fleet-plan-start-", ScratchTeardown.ReleaseDatabases);
 
     public new void Dispose()
     {
-        _host.Dispose();
-        base.Dispose();
+        try
+        {
+            _host.Dispose();
+        }
+        finally
+        {
+            base.Dispose();
+        }
     }
 
     private const string Reason = "A model lab training job is running and uses a machine plans need. Wait until it has finished before starting a plan.";

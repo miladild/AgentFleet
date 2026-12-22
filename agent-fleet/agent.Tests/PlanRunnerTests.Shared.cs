@@ -29,7 +29,8 @@ public abstract partial class PlanRunnerTestBase
 
     internal (PlanRecord Plan, FleetOptions Options, FleetHealthMonitor Health, string Project) EditCheckPlan(string? kind = null)
     {
-        string project = ScratchPaths.Unique("fleet-edit-check-");
+        // The test's own project folder, inside the plans folder that is removed when the test ends.
+        string project = ProjectDirectory;
         Directory.CreateDirectory(Path.Combine(project, "src"));
         File.WriteAllText(Path.Combine(project, "src", "shop.ts"), EditCheckStart);
         var worker = new FleetNodeConfig("worker-a", "http://worker.example.test/v1", "m", "worker", "standard",

@@ -69,11 +69,23 @@ public sealed partial class WeeklyFitProbeTests : IDisposable
     private void Configure(bool enabled = true, string day = "sunday", int startHour = 2, int hours = 4) =>
         _configStore.Save(_configStore.Current with { WeeklyProbe = new FleetWeeklyProbeConfig(enabled, day, startHour, hours) });
 
-    private FitProbeService Fit(LabJobGate? longJobs = null) => new(new FitProbeDependencies(_options, _plans, _configStore, TestHttpClientFactory.Shared(_api), longJobs), _configuration,
-        NullLogger<FitProbeService>.Instance, _measuringMachines);
+    private FitProbeService Fit(LabJobGate? longJobs = null)
+    {
+        var fit = new FitProbeService(new FitProbeDependencies(_options, _plans, _configStore, TestHttpClientFactory.Shared(_api), longJobs), _configuration,
+            NullLogger<FitProbeService>.Instance, _measuringMachines);
+        var watch = new MeasurementWatch(fit);
+        watch.Listen();
+        _watches.Add(watch);
+        return fit;
+    }
 
-    private WeeklyFitProbeService Weekly(FitProbeService fit, TimeProvider clock, IWeeklyFitNoticeSender? sender = null) =>
-        new(fit, new FitProbeDependencies(_options, _plans, _configStore, TestHttpClientFactory.Shared(_api)), clock, sender, NullLogger.Instance);
+    private WeeklyFitProbeService Weekly(FitProbeService fit, TimeProvider clock, IWeeklyFitNoticeSender? sender = null)
+    {
+        var weekly = new WeeklyFitProbeService(fit, new FitProbeDependencies(_options, _plans, _configStore, TestHttpClientFactory.Shared(_api)), clock, sender, NullLogger.Instance);
+        // The weekly service listens to the measurements from its construction on, so the watch goes behind it again.
+        _watches.Single(watch => watch.Fit == fit).Listen();
+        return weekly;
+    }
 
     // A clock at the real time, with the window set to open at this hour on this weekday for twelve hours. The probe stamps
     // its history with the real time, so a clock started from it keeps the history's age in step, and each week after is

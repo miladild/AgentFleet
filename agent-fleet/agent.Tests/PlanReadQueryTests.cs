@@ -9,13 +9,20 @@ namespace AgentFleet.Tests;
 // The plan routes' optional query values: a run log the caller already holds is not sent again, and the list can be cut short.
 public sealed class PlanReadQueryTests : PlanTestBase, IDisposable
 {
-    // The host's config and context record live apart from the plans: the context database may still be open at teardown.
-    private readonly ScratchFolder _host = new("fleet-plan-read-", ScratchTeardown.Tolerant);
+    // The host's config and context record live apart from the plans. The context store keeps its database open through the
+    // connection pool, so the folder's teardown closes those connections first.
+    private readonly ScratchFolder _host = new("fleet-plan-read-", ScratchTeardown.ReleaseDatabases);
 
     public new void Dispose()
     {
-        _host.Dispose();
-        base.Dispose();
+        try
+        {
+            _host.Dispose();
+        }
+        finally
+        {
+            base.Dispose();
+        }
     }
 
     private async Task<WebApplication> StartAsync()
