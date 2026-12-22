@@ -172,12 +172,22 @@ public abstract partial class PlanRunnerTestBase
         return Store.Approve(plan.Id, recoveryScope: scope, autoRetries: 0, review: PlanSecondOpinion.Off)!;
     }
 
+    /// <summary>
+    /// What the HTTP client raises when its time limit passes while the model is still writing: the call is cut off and gives no reply.
+    /// A test that needs a round to time out has its model call throw this, after any edit the call makes, so the round ends by itself.
+    /// The test then waits for no timer, and the speed of the machine cannot decide whether the edit or the timeout comes first (an
+    /// attempt's own time limit starts before the runner has prepared the attempt, so a short one can run out before the model is called).
+    /// </summary>
+    /// <returns>The exception a model call that got no reply in time ends with.</returns>
+    internal static TaskCanceledException ModelCallCutOff() =>
+        new("The request was canceled due to the configured HttpClient.Timeout of 900 seconds elapsing.");
+
     internal PlanRunner RepairRunner(FakeStepAgent agent, Func<string, string> verify, FleetOptions? options = null,
         FleetHealthMonitor? health = null, int roundsPerRung = RepairLadder.DefaultRoundsPerRung,
-        Func<DateTimeOffset>? utcNow = null, TimeSpan? stepClock = null, TimeSpan? attemptTimeout = null, IPlanNotifier? notifier = null,
+        Func<DateTimeOffset>? utcNow = null, TimeSpan? stepClock = null, IPlanNotifier? notifier = null,
         Func<int, TimeSpan>? transientDelay = null, Func<TimeSpan, CancellationToken, Task>? delayAsync = null,
         FleetModeService? modeService = null, HarnessOptions? harness = null) =>
-        new PlanRunnerBuilder(Store).WithAgent(agent).WithTools(RepairTools(verify)).WithAttemptTimeout(attemptTimeout)
+        new PlanRunnerBuilder(Store).WithAgent(agent).WithTools(RepairTools(verify))
             .WithFleetOptions(options).WithHealthMonitor(health)
             .WithTransientDelay(transientDelay ?? (_ => TimeSpan.Zero)).WithDelayAsync(delayAsync ?? ((_, _) => Task.CompletedTask))
             .WithUtcNow(utcNow).WithRoundsPerRung(roundsPerRung).WithStepClock(stepClock).WithNotifier(notifier)

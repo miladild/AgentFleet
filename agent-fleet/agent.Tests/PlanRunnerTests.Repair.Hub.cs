@@ -286,25 +286,28 @@ public sealed partial class PlanRunnerTestsRepair : PlanRunnerTestBase
         (FleetOptions options, FleetHealthMonitor health) = HubFleet();
         PlanRecord plan = RepairPlan("worker-a", PlanRecoveryScope.AllowHubRescue);
         FakeStepAgent agent = null!;
-        agent = new FakeStepAgent(async (_, _, ct) =>
+        agent = new FakeStepAgent((_, _, _) =>
         {
             if (agent.Calls[^1].Machine == "worker-a")
             {
+                // The worker edits the file and its call is then cut off with no reply, as when its model is too slow. The call ends
+                // by itself right after the edit, so the test waits for no time limit and the speed of the machine cannot decide
+                // whether the edit or the timeout comes first.
                 File.WriteAllText(SourceFile, "partial");
-                await Task.Delay(Timeout.Infinite, ct);
+                throw ModelCallCutOff();
             }
-            else if (agent.Calls[^1].Machine == "hub")
+
+            if (agent.Calls[^1].Machine == "hub")
             {
                 File.WriteAllText(SourceFile, "fixed");
             }
 
-            return "Worked on it.";
+            return Task.FromResult("Worked on it.");
         });
 
         await RepairRunner(agent, _ => File.ReadAllText(SourceFile).Contains("fixed", StringComparison.Ordinal)
             ? Pass("check")
-            : FailWith("widget::renders"), options, health, attemptTimeout: TimeSpan.FromMilliseconds(300))
-            .RunPlanAsync(plan.Id, default);
+            : FailWith("widget::renders"), options, health).RunPlanAsync(plan.Id, default);
 
         PlanRecord after = Store.Get(plan.Id)!;
         Assert.Equal(PlanStatus.Done, after.Status);
@@ -320,27 +323,22 @@ public sealed partial class PlanRunnerTestsRepair : PlanRunnerTestBase
         (FleetOptions options, FleetHealthMonitor health) = HubFleet();
         PlanRecord plan = RepairPlan("worker-a", PlanRecoveryScope.WorkerOnly);
         int calls = 0;
-        FakeStepAgent agent = null!;
-        agent = new FakeStepAgent(async (_, _, ct) =>
+        var agent = new FakeStepAgent((_, _, _) =>
         {
-            int callNumber = ++calls;
-            if (callNumber == 1)
+            if (++calls == 1)
             {
+                // The first call edits the file and is then cut off with no reply (see the test above).
                 File.WriteAllText(SourceFile, "partial");
-                await Task.Delay(Timeout.Infinite, ct);
-            }
-            else
-            {
-                File.WriteAllText(SourceFile, "fixed");
+                throw ModelCallCutOff();
             }
 
-            return "Worked on it.";
+            File.WriteAllText(SourceFile, "fixed");
+            return Task.FromResult("Worked on it.");
         });
 
         await RepairRunner(agent, _ => File.ReadAllText(SourceFile).Contains("fixed", StringComparison.Ordinal)
             ? Pass("check")
-            : FailWith("widget::renders"), options, health, attemptTimeout: TimeSpan.FromMilliseconds(300))
-            .RunPlanAsync(plan.Id, default);
+            : FailWith("widget::renders"), options, health).RunPlanAsync(plan.Id, default);
 
         PlanRecord after = Store.Get(plan.Id)!;
         Assert.Equal(PlanStatus.Done, after.Status);
@@ -358,8 +356,7 @@ public sealed partial class PlanRunnerTestsRepair : PlanRunnerTestBase
         {
             if (++calls == 1)
             {
-                // What an HttpClient raises when its timeout passes while the model is still writing.
-                throw new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout of 900 seconds elapsing.");
+                throw ModelCallCutOff();
             }
 
             File.WriteAllText(SourceFile, "fixed");

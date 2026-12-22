@@ -23,18 +23,19 @@ public sealed partial class PlanRunnerTestsStall : PlanRunnerTestBase
 
         public void TrackActivity(StepToolActivity activity) => owner.Activity = activity;
 
-        public async Task<StepAgentReply> SendAsync(string message, string tier, string? machine, CancellationToken cancellationToken)
+        public Task<StepAgentReply> SendAsync(string message, string tier, string? machine, CancellationToken cancellationToken)
         {
             if (owner.NextSend() > 1)
             {
                 HasHistory = true;
-                return new StepAgentReply("Done.", 1, true);
+                return Task.FromResult(new StepAgentReply("Done.", 1, true));
             }
 
             owner.Activity!.Record("write_file");
             owner.Activity.Record("read_file");
-            await Task.Delay(Timeout.Infinite, cancellationToken);
-            return new StepAgentReply(string.Empty, 0, false);
+            // The call is then cut off with no reply. It ends by itself, so the test does not wait for a time limit that could run out
+            // before the two calls above are made.
+            return Task.FromException<StepAgentReply>(ModelCallCutOff());
         }
     }
 
@@ -43,7 +44,7 @@ public sealed partial class PlanRunnerTestsStall : PlanRunnerTestBase
     {
         PlanRecord plan = ApprovedPlan(Step("build it"));
 
-        await Runner(new TimingOutAgent(), Pass, timeout: TimeSpan.FromMilliseconds(300)).RunPlanAsync(plan.Id, default);
+        await Runner(new TimingOutAgent(), Pass).RunPlanAsync(plan.Id, default);
 
         PlanRunEvent round = Store.Get(plan.Id)!.Events!
             .First(runEvent => runEvent.Kind == RunEventKind.RoundClassified);
