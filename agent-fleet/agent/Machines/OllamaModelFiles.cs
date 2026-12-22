@@ -27,6 +27,11 @@ internal static partial class OllamaModelFiles
     private const string DefaultNamespace = "library";
     private const string DefaultTag = "latest";
 
+    // The manifest folder of the older Ollama layout, and the newer one, which names the default registry by its other address.
+    private const string ManifestFolder = "manifests";
+    private const string NewerManifestFolder = "manifests-v2";
+    private const string NewerDefaultHost = "ollama.com";
+
     // The setting that moves Ollama's model folder.
     private const string FolderSetting = "OLLAMA_MODELS";
 
@@ -51,17 +56,37 @@ internal static partial class OllamaModelFiles
 
     /// <summary>
     /// The files of a model that its manifest names and the folder does not hold: empty when the model is whole. Null when nothing can
-    /// be said: the name is not one that maps to a manifest, there is no manifest, or the manifest cannot be read.
+    /// be said: the name is not one that maps to a manifest, there is no manifest, or no manifest can be read. Ollama keeps manifests in
+    /// two folders, the older one and a newer one that models made by a recent Ollama are in, and a model may be in both; the model
+    /// counts as whole when any manifest of it finds every file there, so a stale copy of a manifest never reports a working model as
+    /// broken, and the files of the newer manifest are named when every manifest finds one missing.
     /// </summary>
     /// <param name="folder">Ollama's model folder.</param>
     /// <param name="model">The model's name as Ollama is asked for it, such as "name", "name:tag" or "namespace/name:tag".</param>
     public static IReadOnlyList<MissingModelFile>? MissingFiles(string folder, string model)
     {
-        if (ManifestPath(folder, model) is not { } manifest || !File.Exists(manifest))
+        IReadOnlyList<MissingModelFile>? incomplete = null;
+        foreach (string manifest in ManifestPaths(folder, model))
         {
-            return null;
+            if (!File.Exists(manifest) || MissingFromManifest(folder, manifest) is not { } missing)
+            {
+                continue;
+            }
+
+            if (missing.Count == 0)
+            {
+                return missing;
+            }
+
+            incomplete ??= missing;
         }
 
+        return incomplete;
+    }
+
+    // The files one manifest names that the folder does not hold; null when the manifest cannot be trusted or read.
+    private static IReadOnlyList<MissingModelFile>? MissingFromManifest(string folder, string manifest)
+    {
         try
         {
             if (new FileInfo(manifest).Length > LargestManifest)
@@ -115,12 +140,40 @@ internal static partial class OllamaModelFiles
     private static string BlobPath(string folder, string digest) => Path.Combine(folder, "blobs", digest.Replace(':', '-'));
 
     /// <summary>
-    /// Where the manifest of a model is under Ollama's model folder: manifests, then the host, the namespace, the name and the tag.
-    /// A part the name leaves out is Ollama's default. Null for a name that is empty or has a part that could leave the folder.
+    /// Where the manifest of a model is under Ollama's model folder in the older layout: manifests, then the host, the namespace, the
+    /// name and the tag. A part the name leaves out is Ollama's default. Null for a name that is empty or has a part that could leave
+    /// the folder.
     /// </summary>
     /// <param name="folder">Ollama's model folder.</param>
     /// <param name="model">The model's name.</param>
-    internal static string? ManifestPath(string folder, string model)
+    internal static string? ManifestPath(string folder, string model) =>
+        NameParts(model) is { } parts ? Path.Combine([folder, ManifestFolder, .. parts]) : null;
+
+    /// <summary>
+    /// Where the manifests of a model may be, the newer folder first and then the older one: the same host, namespace, name and tag,
+    /// with the default registry named by its other address in the newer folder. Empty for a name that is empty or has a part that
+    /// could leave the folder.
+    /// </summary>
+    /// <param name="folder">Ollama's model folder.</param>
+    /// <param name="model">The model's name.</param>
+    internal static IReadOnlyList<string> ManifestPaths(string folder, string model)
+    {
+        if (NameParts(model) is not { } parts)
+        {
+            return [];
+        }
+
+        string newerHost = string.Equals(parts[0], DefaultHost, StringComparison.Ordinal) ? NewerDefaultHost : parts[0];
+        return
+        [
+            Path.Combine([folder, NewerManifestFolder, newerHost, .. parts[1..]]),
+            Path.Combine([folder, ManifestFolder, .. parts])
+        ];
+    }
+
+    // The host, namespace, name and tag of a model name, with Ollama's defaults for what it leaves out; null when a part is not safe
+    // to use as a folder or file name.
+    private static string[]? NameParts(string model)
     {
         string text = model.Trim();
         string tag = DefaultTag;
@@ -141,7 +194,7 @@ internal static partial class OllamaModelFiles
         };
 
         string[] segments = [host, space, name, tag];
-        return segments.All(IsSafeSegment) ? Path.Combine([folder, "manifests", .. segments]) : null;
+        return segments.All(IsSafeSegment) ? segments : null;
     }
 
     // One part of a name, as a folder or file name: not empty, no dots-only, no separators, no drive or stream colon, no control characters.
