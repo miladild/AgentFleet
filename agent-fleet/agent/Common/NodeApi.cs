@@ -123,6 +123,17 @@ internal static class NodeApi
         return request;
     }
 
+    /// <summary>
+    /// Takes the engine key settings out of the environment a command is started with. A command a model runs inherits the backend's
+    /// environment, and the keys the fleet uses to reach its own engines are not for it.
+    /// </summary>
+    /// <param name="environment">The start information's environment, a copy of the backend's own.</param>
+    public static void RemoveKeys(IDictionary<string, string?> environment)
+    {
+        environment.Remove(MagnitudeKeyVariable);
+        environment.Remove(JunieKeyVariable);
+    }
+
     /// <summary>Ollama's default port, where the Ollama beside a Magnitude or Junie Local server listens.</summary>
     public const int OllamaPort = 11434;
 
@@ -136,8 +147,12 @@ internal static class NodeApi
     private static string? FromEnvironment(string variable) =>
         Environment.GetEnvironmentVariable(variable)?.Trim() is { Length: > 0 } key ? key : null;
 
-    // Uri.Host keeps the brackets of an IPv6 address; "localhost" is the only name that always means this computer.
-    private static bool IsThisComputer(string? host) =>
+    /// <summary>
+    /// True for a host that always means this computer: "localhost" or a loopback address. Uri.Host keeps the brackets of an IPv6
+    /// address, so they are taken off first.
+    /// </summary>
+    /// <param name="host">The host part of an address.</param>
+    internal static bool IsThisComputer(string? host) =>
         !string.IsNullOrWhiteSpace(host) &&
         (string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase) ||
          (IPAddress.TryParse(host.Trim('[', ']'), out IPAddress? address) && IPAddress.IsLoopback(address)));

@@ -167,6 +167,7 @@ internal static partial class CustomToolRunner
         }
 
         CommandTempFolders.Apply(startInfo, tempFolder);
+        NodeApi.RemoveKeys(startInfo.Environment);
 
         var process = new Process { StartInfo = startInfo };
         OutputBuffers output = OutputBuffers.Attach(process);

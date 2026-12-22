@@ -66,7 +66,7 @@ internal static partial class ConfigEndpoints
                 return Results.BadRequest(new { error = NodeVisionMode.TurnedOffRefusal });
             }
 
-            return await InstalledModelsResultAsync(endpoint, httpClientFactory, cancellationToken, api);
+            return await InstalledModelsResultAsync(endpoint, httpClientFactory, cancellationToken, api, fleetOptions.Nodes);
         });
     }
 
@@ -88,7 +88,10 @@ internal static partial class ConfigEndpoints
     /// <param name="httpClientFactory">Makes the client the list is read with.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <param name="api">The machine's api setting, when the caller knows it; the address alone cannot tell Junie Local from Ollama.</param>
-    internal static async Task<IResult> InstalledModelsResultAsync(Uri endpoint, IHttpClientFactory httpClientFactory, CancellationToken cancellationToken, string? api = null)
+    /// <param name="savedNodes">The machines in the config. A key an environment setting holds is sent only to this computer or to a
+    /// machine of the same engine listed here at that host and port; with none given, only to this computer.</param>
+    internal static async Task<IResult> InstalledModelsResultAsync(Uri endpoint, IHttpClientFactory httpClientFactory, CancellationToken cancellationToken,
+        string? api = null, IReadOnlyList<FleetNodeDefinition>? savedNodes = null)
     {
         Uri tagsEndpoint = OllamaAddress.Endpoint(OllamaAddress.RootOf(endpoint), OllamaAddress.TagsPath);
 
@@ -100,7 +103,7 @@ internal static partial class ConfigEndpoints
             : null;
         if (engine is not null)
         {
-            return await EngineModelsResultAsync(endpoint, engine, httpClientFactory.CreateClient(ModelListClientName), timeoutSource.Token);
+            return await EngineModelsResultAsync(endpoint, engine, httpClientFactory.CreateClient(ModelListClientName), savedNodes, timeoutSource.Token);
         }
 
         try
@@ -128,18 +131,26 @@ internal static partial class ConfigEndpoints
     }
 
     // A Magnitude or Junie Local server's model list at the address its kind serves it under, with the key its kind takes. The reply
-    // names the models only: the key is never in it.
-    private static async Task<IResult> EngineModelsResultAsync(Uri endpoint, string engine, HttpClient client, CancellationToken cancellationToken)
+    // names the models only: the key is never in it. This route answers for any address a caller names, so the key goes only where
+    // the fleet already sends it (see MayCarryKey) and never to an address nobody saved.
+    private static async Task<IResult> EngineModelsResultAsync(Uri endpoint, string engine, HttpClient client,
+        IReadOnlyList<FleetNodeDefinition>? savedNodes, CancellationToken cancellationToken)
     {
         Uri modelsEndpoint = new(endpoint.GetLeftPart(UriPartial.Authority) + NodeApi.PathFor(engine) + "/models");
+        bool withKey = MayCarryKey(endpoint, engine, savedNodes);
         try
         {
-            using HttpRequestMessage request = NodeApi.WithKey(new HttpRequestMessage(HttpMethod.Get, modelsEndpoint), engine);
+            using HttpRequestMessage request = new(HttpMethod.Get, modelsEndpoint);
+            if (withKey)
+            {
+                NodeApi.WithKey(request, engine);
+            }
+
             using HttpResponseMessage response = await client.SendAsync(request, cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
                 return BadGateway(response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden
-                    ? $"HTTP {(int)response.StatusCode} from {modelsEndpoint}: {NodeApi.LabelOf(engine)} asks for a key. {NodeApi.KeyAdvice(engine)}"
+                    ? $"HTTP {(int)response.StatusCode} from {modelsEndpoint}: {NodeApi.LabelOf(engine)} asks for a key. {(withKey ? NodeApi.KeyAdvice(engine) : KeyOnlyToSavedMachines)}"
                     : $"HTTP {(int)response.StatusCode} from {modelsEndpoint}");
             }
 
@@ -156,6 +167,19 @@ internal static partial class ConfigEndpoints
             return BadGateway($"Could not read the model list at {modelsEndpoint}: {exception.Message}");
         }
     }
+
+    // What the owner is told when a server asked for a key that this check did not send, because the address is not one the fleet
+    // already uses for that engine.
+    private const string KeyOnlyToSavedMachines =
+        "The fleet sends its key only to this computer or to a machine already saved with this address: save the machine, then check again.";
+
+    // The key an environment setting holds goes to this computer, or to a machine of the same engine that the config already names
+    // at that host and port. This route takes any address a caller types, so it never hands the key to one nobody saved.
+    private static bool MayCarryKey(Uri endpoint, string engine, IReadOnlyList<FleetNodeDefinition>? savedNodes) =>
+        NodeApi.IsThisComputer(endpoint.Host) ||
+        (savedNodes ?? []).Any(node => (engine == NodeApi.Junie ? node.IsJunie : node.IsMagnitude) &&
+            string.Equals(node.OpenAiEndpoint.IdnHost, endpoint.IdnHost, StringComparison.OrdinalIgnoreCase) &&
+            node.OpenAiEndpoint.Port == endpoint.Port);
 
     private static IResult BadGateway(string error) =>
         Results.Json(new { error }, statusCode: StatusCodes.Status502BadGateway);

@@ -49,8 +49,10 @@ internal static class JunieSettings
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or ArgumentException or NotSupportedException)
         {
-            // Not kept: the next request tries the file again, so a file that was only busy is read when it is free.
-            return null;
+            // Not kept: the next request tries the file again, so a file that was only busy is read when it is free. Meanwhile the
+            // last good reading of this same file stands, so a file that is open for writing at that moment does not leave one
+            // request without its key.
+            return _last is { } last && last.Path == path ? last : null;
         }
     }
 
@@ -65,7 +67,9 @@ internal static class JunieSettings
             return (null, 0);
         }
 
-        using JsonDocument document = JsonDocument.Parse(File.ReadAllBytes(path));
+        // Read as text, not as bytes: a file saved with a byte-order mark (which some editors and PowerShell add) would otherwise
+        // not parse, and the fleet would send the gateway no key without saying why.
+        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
         JsonElement root = document.RootElement;
         if (root.ValueKind != JsonValueKind.Object ||
             !root.TryGetProperty("api_key", out JsonElement value) ||

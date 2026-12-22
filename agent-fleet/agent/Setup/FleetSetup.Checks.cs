@@ -85,6 +85,12 @@ internal sealed partial class FleetSetupService
             return RestingAfterFailureCheck(node, snapshot, where);
         }
 
+        // A server that answers but refuses the key is neither missing a model nor not answering: say what to do about the key.
+        if (snapshot.Failure == "unauthorized")
+        {
+            return RefusedKeyCheck(node, where);
+        }
+
         if (snapshot.Failure == "model_missing")
         {
             return ModelMissingCheck(node, where);
@@ -106,8 +112,25 @@ internal sealed partial class FleetSetupService
                 : $"A request to {node.Model} on {where} failed, so the fleet uses the fallback machine for a minute.",
             "A smaller model, or a smaller contextLength for this machine, keeps it in graphics memory. The backend log says what happened.");
 
+    private static SetupCheck RefusedKeyCheck(FleetNodeDefinition node, string where)
+    {
+        string engine = NodeApi.LabelOf(node.Api);
+        return new SetupCheck($"node:{node.Name}", "machines", SetupCheckStatus.Fail, $"{node.Name}: {engine} on {where} refused the key",
+            $"{engine} answers on {where}, but it asks for a key and the fleet has none it accepts.",
+            node.HoldsOneModel ? NodeApi.KeyAdvice(node.Api) : "The fleet cannot send a key to this kind of server: give it an address that asks for none.");
+    }
+
     private static SetupCheck ModelMissingCheck(FleetNodeDefinition node, string where)
     {
+        // A server that holds one model has no download to offer: the model is whatever it lists.
+        if (node.HoldsOneModel)
+        {
+            string engine = NodeApi.LabelOf(node.Api);
+            return new SetupCheck($"node:{node.Name}", "machines", SetupCheckStatus.Fail, $"{node.Name}: {engine} does not list {node.Model}",
+                $"{engine} answers on {where}, but the model this machine is set to is not one it serves.",
+                "Pick the model it serves under Machines: the list there is read from the engine.");
+        }
+
         double? size = ModelAdvisor.DownloadGb(node.Model);
         return new SetupCheck($"node:{node.Name}", "machines", SetupCheckStatus.Fail, $"{node.Name}: {node.Model} is not downloaded yet",
             $"Ollama answers on {where}, but this model is not there yet{(size is { } gb ? $" (about {gb:0.#} GB)" : string.Empty)}.",
@@ -117,9 +140,13 @@ internal sealed partial class FleetSetupService
     }
 
     private static SetupCheck LocalNotAnsweringCheck(FleetNodeDefinition node, bool localOllamaUp) =>
-        new($"node:{node.Name}", "machines", SetupCheckStatus.Fail, $"{node.Name}: Ollama on this computer is not answering",
-            localOllamaUp ? $"Ollama runs, but not at {node.OpenAiEndpoint}." : "See the Ollama item above.",
-            localOllamaUp ? "Check the address under Machines: it is normally http://127.0.0.1:11434/v1." : null);
+        node.HoldsOneModel
+            ? new($"node:{node.Name}", "machines", SetupCheckStatus.Fail, $"{node.Name}: {NodeApi.LabelOf(node.Api)} on this computer is not answering",
+                $"Nothing answered at {node.OpenAiEndpoint}.",
+                $"Start {NodeApi.LabelOf(node.Api)}, or check the address under Machines: it must be the one {NodeApi.LabelOf(node.Api)} listens on.")
+            : new($"node:{node.Name}", "machines", SetupCheckStatus.Fail, $"{node.Name}: Ollama on this computer is not answering",
+                localOllamaUp ? $"Ollama runs, but not at {node.OpenAiEndpoint}." : "See the Ollama item above.",
+                localOllamaUp ? "Check the address under Machines: it is normally http://127.0.0.1:11434/v1." : null);
 
     private static SetupCheck UnreachableCheck(FleetNodeDefinition node, NodeHealthSnapshot snapshot, HubInfo hub, string where)
     {

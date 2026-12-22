@@ -109,6 +109,14 @@ public sealed class JunieNodeTests : IDisposable
         return new FleetHealthMonitor(FleetOptions.Load(ConfigurationFile(), store), TestHttpClientFactory.Shared(gateway));
     }
 
+    // The machines of a saved config: the hub and one machine at this address with this engine.
+    private IReadOnlyList<FleetNodeDefinition> SavedNodes(string address, string? api)
+    {
+        FleetConfigStore store = ConfigStore();
+        store.Save(store.Current with { Nodes = [Hub, new("fast", address, Model, "worker", "standard", Api: api)] });
+        return FleetOptions.Load(ConfigurationFile(), store).Nodes;
+    }
+
     private static IChatClient Client(Gateway gateway, string model = Model, string api = "junie", string thinking = NodeThinking.Off,
         string address = Address) =>
         OllamaNodeClient.Create(new OllamaNodeConnection(new Uri(address), model, api, 32768, TimeSpan.FromSeconds(30), thinking, gateway), NullLogger.Instance);
@@ -381,6 +389,64 @@ public sealed class JunieNodeTests : IDisposable
         Assert.Null(NodeApi.KeyFor("junie", At("127.0.0.1")));
     }
 
+    [Theory]
+    [InlineData("utf-8")]
+    [InlineData("utf-16")]
+    public void A_settings_file_saved_with_a_byte_order_mark_still_gives_its_key(string encoding)
+    {
+        System.Text.Encoding written = System.Text.Encoding.GetEncoding(encoding);
+        string path = Path.Combine(_directory, "bom-config.json");
+        File.WriteAllBytes(path, [.. written.GetPreamble(), .. written.GetBytes("{\"port\":19239,\"api_key\":\"from-the-file\"}")]);
+        _environment.UseSettingsFile(path);
+
+        Assert.Equal("from-the-file", NodeApi.KeyFor("junie", At("127.0.0.1")));
+    }
+
+    [Fact]
+    public void A_settings_file_that_is_busy_for_a_moment_keeps_the_key_read_from_it_before()
+    {
+        string path = WriteSettings("{\"port\":19239,\"api_key\":\"first\"}");
+        File.SetLastWriteTimeUtc(path, new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        Assert.Equal("first", NodeApi.KeyFor("junie", At("127.0.0.1")));
+
+        // The file has changed and its writer still has it open, so it cannot be read just now.
+        File.SetLastWriteTimeUtc(path, new DateTime(2026, 1, 1, 0, 1, 0, DateTimeKind.Utc));
+        using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.Equal("first", NodeApi.KeyFor("junie", At("127.0.0.1")));
+        }
+
+        // Free again: the change is read.
+        File.WriteAllText(path, "{\"port\":19239,\"api_key\":\"second\"}");
+        File.SetLastWriteTimeUtc(path, new DateTime(2026, 1, 1, 0, 2, 0, DateTimeKind.Utc));
+        Assert.Equal("second", NodeApi.KeyFor("junie", At("127.0.0.1")));
+    }
+
+    [Fact]
+    public void A_settings_file_that_cannot_be_read_and_was_never_read_gives_no_key()
+    {
+        string path = WriteSettings("{\"port\":19239,\"api_key\":\"first\"}");
+        using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.Null(NodeApi.KeyFor("junie", At("127.0.0.1")));
+        }
+
+        Assert.Equal("first", NodeApi.KeyFor("junie", At("127.0.0.1")));
+    }
+
+    [Fact]
+    public void A_command_a_model_runs_is_not_given_the_engine_key_settings()
+    {
+        _environment.UseKey(Key);
+        _environment.UseMagnitudeKey("magnitudes-key");
+
+        System.Diagnostics.ProcessStartInfo start = HubShellTools.CreateStartInfo(new HubShellCommand("dotnet", null, ["--version"], null));
+
+        Assert.False(start.Environment.ContainsKey(NodeApi.JunieKeyVariable));
+        Assert.False(start.Environment.ContainsKey(NodeApi.MagnitudeKeyVariable));
+        Assert.Contains(start.Environment, pair => pair.Key.Equals("PATH", StringComparison.OrdinalIgnoreCase));
+    }
+
     [Fact]
     public void Magnitude_keeps_its_own_setting_and_never_reads_junies_file()
     {
@@ -484,7 +550,8 @@ public sealed class JunieNodeTests : IDisposable
         _environment.UseKey(Key);
         var gateway = new Gateway { RequiredKey = Key };
 
-        IResult result = await ConfigEndpoints.InstalledModelsResultAsync(new Uri(Address), TestHttpClientFactory.Shared(gateway), CancellationToken.None, "junie");
+        IResult result = await ConfigEndpoints.InstalledModelsResultAsync(new Uri(Address), TestHttpClientFactory.Shared(gateway), CancellationToken.None,
+            "junie", SavedNodes(Address, "junie"));
 
         string json = JsonSerializer.Serialize(Assert.IsAssignableFrom<IValueHttpResult>(result).Value);
         Assert.Contains(Model, json, StringComparison.Ordinal);
@@ -508,11 +575,78 @@ public sealed class JunieNodeTests : IDisposable
     {
         var gateway = new Gateway { RequiredKey = Key };
 
-        IResult result = await ConfigEndpoints.InstalledModelsResultAsync(new Uri(Address), TestHttpClientFactory.Shared(gateway), CancellationToken.None, "junie");
+        IResult result = await ConfigEndpoints.InstalledModelsResultAsync(new Uri(Address), TestHttpClientFactory.Shared(gateway), CancellationToken.None,
+            "junie", SavedNodes(Address, "junie"));
 
         Assert.Equal(StatusCodes.Status502BadGateway, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);
         string json = JsonSerializer.Serialize(Assert.IsAssignableFrom<IValueHttpResult>(result).Value);
         Assert.Contains("FLEET_JUNIE_API_KEY", json, StringComparison.Ordinal);
         Assert.DoesNotContain(Key, json, StringComparison.Ordinal);
+    }
+
+    // The route takes any address a caller types, so the key an environment setting holds goes only where the fleet already uses it.
+
+    [Fact]
+    public async Task The_config_panel_does_not_send_the_key_setting_to_an_address_no_saved_machine_uses()
+    {
+        _environment.UseKey(Key);
+        var gateway = new Gateway { RequiredKey = Key };
+
+        IResult result = await ConfigEndpoints.InstalledModelsResultAsync(new Uri(Address), TestHttpClientFactory.Shared(gateway), CancellationToken.None, "junie");
+
+        Assert.Equal([null], gateway.Seen.Select(seen => seen.Authorization));
+        Assert.Equal(StatusCodes.Status502BadGateway, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);
+        string json = JsonSerializer.Serialize(Assert.IsAssignableFrom<IValueHttpResult>(result).Value);
+        Assert.Contains("save the machine", json, StringComparison.Ordinal);
+        Assert.DoesNotContain(Key, json, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("http://worker-a.example.test:19240", "junie")]
+    [InlineData("http://worker-b.example.test:19239", "junie")]
+    [InlineData("http://worker-a.example.test:19239", null)]
+    [InlineData("http://worker-a.example.test:19239", "magnitude")]
+    public async Task A_saved_machine_of_another_port_host_or_kind_does_not_unlock_the_key_setting(string savedAddress, string? savedApi)
+    {
+        _environment.UseKey(Key);
+        var gateway = new Gateway { RequiredKey = Key };
+
+        await ConfigEndpoints.InstalledModelsResultAsync(new Uri(Address), TestHttpClientFactory.Shared(gateway), CancellationToken.None,
+            "junie", SavedNodes(savedAddress, savedApi));
+
+        Assert.Equal([null], gateway.Seen.Select(seen => seen.Authorization));
+    }
+
+    [Theory]
+    [InlineData("http://127.0.0.1:19239/v1")]
+    [InlineData("http://localhost:19239/v1")]
+    [InlineData("http://[::1]:19239/v1")]
+    [InlineData("http://127.0.0.1:20500/v1")]
+    public async Task The_config_panel_sends_the_key_setting_to_this_computer(string address)
+    {
+        _environment.UseKey(Key);
+        var gateway = new Gateway { RequiredKey = Key };
+
+        IResult result = await ConfigEndpoints.InstalledModelsResultAsync(new Uri(address), TestHttpClientFactory.Shared(gateway), CancellationToken.None, "junie");
+
+        Assert.Equal([$"Bearer {Key}"], gateway.Seen.Select(seen => seen.Authorization));
+        Assert.Contains(Model, JsonSerializer.Serialize(Assert.IsAssignableFrom<IValueHttpResult>(result).Value), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_config_panel_does_not_send_magnitudes_key_setting_to_an_address_no_saved_machine_uses()
+    {
+        _environment.UseMagnitudeKey("magnitudes-key");
+        var server = new Gateway { RequiredKey = "magnitudes-key" };
+        server.Replies["/inference/v1/models"] = ModelList;
+        const string magnitudeAddress = "http://worker-a.example.test:10100/inference/v1";
+
+        IResult unsaved = await ConfigEndpoints.InstalledModelsResultAsync(new Uri(magnitudeAddress), TestHttpClientFactory.Shared(server), CancellationToken.None);
+        IResult saved = await ConfigEndpoints.InstalledModelsResultAsync(new Uri(magnitudeAddress), TestHttpClientFactory.Shared(server), CancellationToken.None,
+            null, SavedNodes(magnitudeAddress, "magnitude"));
+
+        Assert.Equal([null, "Bearer magnitudes-key"], server.Seen.Select(seen => seen.Authorization));
+        Assert.Equal(StatusCodes.Status502BadGateway, Assert.IsAssignableFrom<IStatusCodeHttpResult>(unsaved).StatusCode);
+        Assert.Contains(Model, JsonSerializer.Serialize(Assert.IsAssignableFrom<IValueHttpResult>(saved).Value), StringComparison.Ordinal);
     }
 }

@@ -154,7 +154,12 @@ internal static class HubShellTools
         return EndedEarlyResult(run.Stdout, run.Stderr);
     }
 
-    private static ProcessStartInfo CreateStartInfo(HubShellCommand command)
+    /// <summary>
+    /// How a command the model runs on the hub is started: no shell, no window, output read as UTF-8, its own temp folder when it has
+    /// one, and without the engine key settings the backend holds in its environment.
+    /// </summary>
+    /// <param name="command">The command to start.</param>
+    internal static ProcessStartInfo CreateStartInfo(HubShellCommand command)
     {
         var startInfo = new ProcessStartInfo
         {
@@ -186,6 +191,7 @@ internal static class HubShellTools
             CommandTempFolders.Apply(startInfo, command.TempFolder);
         }
 
+        NodeApi.RemoveKeys(startInfo.Environment);
         return startInfo;
     }
 

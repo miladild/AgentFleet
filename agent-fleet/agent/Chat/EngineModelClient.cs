@@ -96,8 +96,10 @@ internal sealed class EngineModelClient : IChatClient
                 return _clientFor(_model);
             }
 
-            Volatile.Write(ref _resolved, _clientFor(id));
-            return _resolved;
+            // Returned from a local: a failing request may call Forget between the write and a second read of the field.
+            IChatClient resolved = _clientFor(id);
+            Volatile.Write(ref _resolved, resolved);
+            return resolved;
         }
         finally
         {
