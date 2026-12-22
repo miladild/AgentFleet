@@ -3,6 +3,7 @@ import { usePanel } from "../panels/panelStore";
 import type { FetchedModel, FleetConfigData } from "@/wire/config";
 import type { Tab } from "./configTypes";
 import { snapshot, type FleetMessage } from "./fleetConfigModel";
+import { useEngineTurnOff } from "./useEngineTurnOff";
 import { useFleetEdits } from "./useFleetEdits";
 import { useFleetDraftLoad, useFleetFeedback, useFleetOpenEvent, useFleetStatuses } from "./useFleetLoaders";
 
@@ -19,7 +20,8 @@ export function useFleetConfig() {
   useFleetDraftLoad({ open, draft, setDraft, setSaved, setMessage });
   const { statuses, loadStatus } = useFleetStatuses(open);
   const feedback = useFleetFeedback(open);
-  const { saving, save, reloadConfig, contextSaved, setNode } = useFleetEdits({ draft, setDraft, setSaved, setMessage, loadStatus });
+  const { turnOffLines, followTurnOff } = useEngineTurnOff();
+  const { saving, save, reloadConfig, contextSaved, setNode } = useFleetEdits({ draft, setDraft, setSaved, setMessage, loadStatus, followTurnOff });
 
   // The draft is turned into text only when it changes, not on every redraw (a status update, a panel opening).
   const draftSnapshot = useMemo(() => (draft === null ? null : snapshot(draft)), [draft]);
@@ -29,6 +31,7 @@ export function useFleetConfig() {
   return {
     open, setOpen, tab, setTab, draft, setDraft, saving, message, setMessage, statuses, feedback,
     triageModels, setTriageModels, save, reloadConfig, contextSaved, dirty, fallback, setNode,
+    turnOffLines,
   };
 }
 

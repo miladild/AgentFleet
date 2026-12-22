@@ -133,6 +133,7 @@ The sections keep their names so that links from other pages still work.
   - [`chatApprovals`](#chatapprovals)
   - [`notifyUrl`](#notifyurl)
   - [`weeklyProbe`](#weeklyprobe)
+  - [`engines`](#engines)
 - [Environment variables](environment-variables.md): [Fit measurement settings](environment-variables.md#fit-measurement-settings)
 - [Windows tray configuration](#windows-tray-configuration)
 - [Ports](#ports)
@@ -161,6 +162,7 @@ The sections keep their names so that links from other pages still work.
 | `sandbox.timeoutSeconds` | 20 | How long a snippet may run, 1 to 120 | `"timeoutSeconds": 30` |
 | `notifyUrl` | off | Private address that gets a message when a plan needs you | `"notifyUrl": "http://192.0.2.10:8080/fleet"` |
 | `weeklyProbe.enabled` | `false` | Measure context fit once a week | `"enabled": true` |
+| `engines.turnOffUnused` | `true` | After switching a machine to another engine, turn off the engines it no longer uses | `"turnOffUnused": false` |
 | `FLEET_CONFIG_PATH` | next to the program | The config file | `D:\fleet\fleet.config.json` |
 | `FLEET_NETWORK_TIMEOUT_SECONDS` | 900 | Wait for one model reply, 10 to 900 | `600` |
 | `FLEET_HEALTH_PROBE_TIMEOUT_SECONDS` | 3 | Health probe timeout, 1 to 30 | `5` |
@@ -201,6 +203,7 @@ The file is JSON. This is its shape:
   "limits": { ... },
   "chatApprovals": { "mode": "risky", "enabled": true, "timeoutSeconds": 240 },
   "weeklyProbe": { "enabled": false, "dayOfWeek": "sunday", "startHour": 2, "hours": 4 },
+  "engines": { "turnOffUnused": true },
   "notifyUrl": "http://192.0.2.10:8080/fleet"
 }
 ```
@@ -249,7 +252,7 @@ At least one text node (not vision) is required.
 | `tier` | `standard` | `heavy`, `standard` or `light`. Ignored for a vision node. | `"heavy"` |
 | `vision` | `false` | The machine reads images. It is used only when a message contains one. It is never the fallback. | `true` |
 | `fallback` | `false` | Exactly one node has this. If no node has it, the first heavy text node is the fallback. | `true` |
-| `api` | `ollama` | `ollama` is Ollama's native API. It lets the fleet set the context size. `openai` is for any OpenAI-compatible server (LM Studio, vLLM, llama.cpp). That server chooses its own context size. `magnitude` is for a [Magnitude](https://github.com/magnitudedev/magnitude) server: its `url` ends in `/inference/v1` (port 10100 by default), it runs the GGUF models Ollama has downloaded (the `model` can be the Ollama name), loads a model on the first request for it and sets its own context size. Thinking `off` is sent as reasoning effort `none`. On a Magnitude fallback machine the routing model and downloads use the Ollama beside it on port 11434. `junie` is for a Junie Local server (the model server of the Junie coding agent): its `url` ends in `/v1` (port 19239 by default), it serves one model, named by its exact id, which it loads on the first request for it and unloads after it has been idle, and it sets its own context size. It asks for a key on every request, which the fleet takes from `FLEET_JUNIE_API_KEY` or, for an address on the backend's own computer at the port Junie Local's own settings name for its gateway, from those settings. Thinking `off` is sent as reasoning effort `none`. It answers one request at a time. On a Junie Local fallback machine the routing model and downloads also use the Ollama beside it on port 11434. | `"magnitude"` |
+| `api` | `ollama` | `ollama` is Ollama's native API. It lets the fleet set the context size. `openai` is for any OpenAI-compatible server (LM Studio, vLLM, llama.cpp). That server chooses its own context size. `magnitude` is for a [Magnitude](https://github.com/magnitudedev/magnitude) server: its `url` ends in `/inference/v1` (port 10100 by default), it runs the GGUF models Ollama has downloaded (the `model` can be the Ollama name), loads a model on the first request for it and sets its own context size. Thinking `off` is sent as reasoning effort `none`. On a Magnitude fallback machine the routing model and downloads use the Ollama beside it on port 11434. `junie` is for a Junie Local server (the model server of the Junie coding agent): its `url` ends in `/v1` (port 19239 by default), it serves one model, named by its exact id, which it loads on the first request for it and unloads after it has been idle, and it sets its own context size. It asks for a key on every request, which the fleet takes from `FLEET_JUNIE_API_KEY` or, for an address on the backend's own computer at the port Junie Local's own settings name for its gateway, from those settings. Thinking `off` is sent as reasoning effort `none`. It answers one request at a time. On a Junie Local fallback machine the routing model and downloads also use the Ollama beside it on port 11434. After a save that switches a machine to another engine, the engines it no longer uses are turned off: see [`engines`](#engines). | `"magnitude"` |
 
 **Model behaviour**
 
@@ -697,6 +700,60 @@ State and status:
 - `GET /api/lab/weekly` shows the settings, the next window, the last complete run, and each worker's last measurement and any open regression. See the [HTTP interface](http-api.md).
 - The block is read and saved through `GET` and `PUT /api/fleet-config`, like the other blocks.
 - The Setup tab of the Config panel has the switch, the day, the start hour, the window length and this status.
+
+#### `engines`
+
+What the fleet does with the engines its machines run on (Ollama, Magnitude, Junie Local). On one computer these share the
+graphics card, and an engine keeps its model in memory for a while after its last request: Ollama for its keep-alive (5 minutes
+by default), Junie Local for 10 minutes, Magnitude for an hour. So after you switch a machine to another engine, the old one can
+hold the memory the new one needs, and the new engine's first request fails, crawls or pushes something else out.
+
+| Field | Default | Meaning | Example |
+|---|---|---|---|
+| `turnOffUnused` | `true` | After a save that switches a machine to another engine, turn off the engines that machine no longer uses. `false` leaves every engine as it is. | `false` |
+
+```json
+"engines": { "turnOffUnused": false }
+```
+
+When it happens. Only after a save from the Config panel that changed a machine's `api` or its `url`. Not when the backend starts,
+and not after a save that changes neither (a new model, a context size, a tier). It runs after the save has been applied, in the
+background: the save never waits for an engine and never fails because of one.
+
+What is turned off. On each computer a switched machine pointed at, before or after the save, every engine that no machine uses
+any more:
+
+- An engine is one server: a computer and a port. Every address of the backend's own computer (`127.0.0.1`, `localhost`, its
+  name) counts as one computer.
+- A Magnitude or Junie Local machine also uses the Ollama beside it (port 11434), for the routing model and downloads. That Ollama
+  keeps running. Only the models that no machine names on it any more are unloaded from it, and never the routing model
+  (`triageModel`).
+- A machine turned off by its setting (`visionMode` `off`) uses nothing.
+
+How each engine is turned off. Always through the engine's own controls, never by ending its process, so it keeps running and
+loads a model again on its next request. Nothing needs starting again by hand.
+
+| Engine | How | On another computer |
+|---|---|---|
+| Ollama | Each model to unload that it lists as loaded (`/api/ps`) is asked for with `keep_alive` 0. A model that is not loaded is not asked for, since that would load it. | The same, through its API. |
+| Junie Local | Its gateway's own unload request (`POST /v1/unload`), with its key (see `FLEET_JUNIE_API_KEY`). It refuses while it answers a request; that is reported and the engine is left on. | The same, through its API. |
+| Magnitude | Its command-line program, run as `magnitude models stop --json`: fixed arguments, no shell, the program found in its install folder or on `PATH` by its exact name. Its inference API has no unload request. | Left on: its control API answers on its own computer only. It gives its memory back after it has been idle. |
+| OpenAI-compatible server | Left on: there is no common way to turn one off. | Left on. |
+
+When nothing is turned off. Every engine is left as it is while a plan is running or approved, or while a long lab job runs (a
+model comparison or training, a context-fit measurement, an Ollama update). An engine is also left on while the fleet has a model
+request open to it. Requests that other programs send to the engine are not seen by the fleet; Junie Local refuses an unload
+while it answers any request, the others are not asked.
+
+You should see, after such a save: under the save message in the Config panel, "Turning off the engines this switch left
+unused...", then one line per engine, such as "Turned off Junie Local on this computer: its model is unloaded, and it loads it
+again on its next request.", "Unloaded 1 model from Ollama on this computer: qwen3:14b." or "Could not turn off Junie Local on
+machine "gpu-box": it could not be reached.". A machine on another computer is named by its machine name, never by its address.
+Each line is also written to the backend's log. `GET /api/fleet-config/engine-turn-off` answers with the latest report (see the
+[HTTP interface](http-api.md)).
+
+The setting is read at each such save. Like the rest of the file, a hand edit to it applies after the backend restarts. A save from
+the Config panel keeps it. It is not shown in the panel.
 
 ### Environment variables
 

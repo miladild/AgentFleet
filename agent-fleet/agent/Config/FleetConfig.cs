@@ -33,7 +33,8 @@ internal sealed record FleetConfig(
     FleetChatApprovalConfig? ChatApprovals = null,
     FleetWeeklyProbeConfig? WeeklyProbe = null,
     FleetPlanConfig? Plan = null,
-    FleetLimitsConfig? Limits = null)
+    FleetLimitsConfig? Limits = null,
+    FleetEnginesConfig? Engines = null)
 {
     /// <summary>The largest number of days a chat history may be kept before it is deleted.</summary>
     public const int MaxHistoryDays = 3650;
@@ -50,6 +51,10 @@ internal sealed record FleetConfig(
     /// <summary>What applies when the file has no weeklyProbe block: the weekly measurement is off.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public FleetWeeklyProbeConfig WeeklyProbeSettings => WeeklyProbe ?? new FleetWeeklyProbeConfig();
+
+    /// <summary>What applies when the file has no engines block: engines a switch leaves unused are turned off.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public FleetEnginesConfig EngineSettings => Engines ?? new FleetEnginesConfig();
 
     /// <summary>Tools made from commands in the Config panel (see CustomTools.cs).</summary>
     [System.Text.Json.Serialization.JsonIgnore]

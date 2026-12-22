@@ -36,6 +36,8 @@ Open **Config > Setup**. It suggests three models that fit your memory and marks
 
 Yes, for chat. Set the machine's `api` to `openai` for any OpenAI-compatible server, to `magnitude` for a Magnitude server, or to `junie` for Junie Local (Engine in the machine's settings). That server chooses its own context size, and the measurement lab skips it. See [Nodes](configuration.md#nodes) and [Measure what fits](model-lab.md).
 
+When you switch a machine from one engine to another and save, the fleet turns off the engines that machine no longer uses, so the new one has the graphics memory to itself: it unloads the old model from Ollama or Junie Local, or stops Magnitude's model on this computer. The engines keep running and load a model again on their next request. The Config panel lists what was done. To keep the old engine loaded, set `"engines": { "turnOffUnused": false }`. See [`engines`](configuration.md#engines).
+
 ### 8. How many machines do I need?
 
 One is enough for chat. An approved plan also needs at least one worker with a worker workspace. There is no set upper limit. See [Adding machines](adding-machines.md).

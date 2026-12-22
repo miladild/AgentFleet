@@ -11,6 +11,45 @@ internal static partial class ConfigEndpoints
     {
         MapSaveConfigRoute(app, dependencies);
         MapNodeContextRoute(app, dependencies.Source.Store, dependencies.Router);
+        MapEngineTurnOffRoute(app, dependencies.Engines);
+    }
+
+    // What the turn-off of unused engines after the latest machine switch did; the Config panel reads it until it is done.
+    private static void MapEngineTurnOffRoute(WebApplication app, EngineTurnOff? engines) =>
+        app.MapGroup("/api/fleet-config/engine-turn-off").MapGet("", () => Results.Json(new { report = EngineTurnOffPayload(engines?.Latest) }));
+
+    /// <summary>A turn-off report as the API sends it, or null when there is none.</summary>
+    internal static object? EngineTurnOffPayload(EngineTurnOffReport? report) =>
+        report is null
+            ? null
+            : new
+            {
+                id = report.Id,
+                state = report.State,
+                items = report.Items.Select(item => new { engine = item.Engine, outcome = item.Outcome, message = item.Message })
+            };
+
+    /// <summary>
+    /// Starts turning off the engines a save left unused, after the save was applied. Never fails the save: a failure to start is
+    /// logged and the save's answer then has no report.
+    /// </summary>
+    internal static EngineTurnOffReport? StartEngineTurnOff(EngineTurnOff? engines, IReadOnlyList<FleetNodeDefinition> before,
+        IReadOnlyList<FleetNodeDefinition> after, string? triageModel, ILogger logger)
+    {
+        if (engines is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return engines.Start(before, after, triageModel);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            logger.LogWarning(exception, "The engines the machine switch left unused could not be turned off.");
+            return null;
+        }
     }
 
     // Saves the whole config from the Config panel and applies it: tools and MCP servers first, then machines and the triage model.
@@ -41,14 +80,21 @@ internal static partial class ConfigEndpoints
             // Everything here applies now: tools and MCP servers through the tool registry, machines and the
             // triage model by building a new router and swapping it in.
             await surface.Registry.ReloadAsync(cancellationToken);
+            // The machines in use until now, read before the new router replaces them.
+            IReadOnlyList<FleetNodeDefinition> before = dependencies.Source.Options.Nodes;
             bool machinesChanged = dependencies.Router.ApplyIfMachinesChanged(saved);
+            EngineTurnOffReport? engineTurnOff = null;
 
             if (machinesChanged)
             {
                 LogMachineReload(dependencies.LoggerFactory, saved);
+                // After a switch to another engine, the engines the machine no longer uses give back its graphics memory. It runs
+                // in the background; the answer only says it started.
+                engineTurnOff = StartEngineTurnOff(dependencies.Engines, before, dependencies.Source.Options.Nodes, saved.TriageModel,
+                    dependencies.LoggerFactory.CreateLogger("AgentFleet.Engines"));
             }
 
-            return Results.Json(SavedConfigPayload(saved, version, machinesChanged, dependencies.Source, surface));
+            return Results.Json(SavedConfigPayload(saved, version, new SaveOutcome(machinesChanged, engineTurnOff), dependencies.Source, surface));
         }
         catch (InvalidOperationException exception)
         {
@@ -90,9 +136,13 @@ internal static partial class ConfigEndpoints
         loggerFactory.CreateLogger("AgentFleet.Router").LogInformation(
             "Machines reloaded from the config: {Nodes}.", string.Join(", ", saved.Nodes.Select(node => $"{node.Name} ({node.Model})")));
 
+    // What applying a save did: whether the machines went live at once, and the turn-off of unused engines it started.
+    private sealed record SaveOutcome(bool MachinesChanged, EngineTurnOffReport? EngineTurnOff);
+
     // The response to a save: the config as it was saved, with whether the machines went live at once.
-    private static object SavedConfigPayload(FleetConfig saved, string version, bool machinesChanged, FleetConfigSource source, ToolSurface surface)
+    private static object SavedConfigPayload(FleetConfig saved, string version, SaveOutcome outcome, FleetConfigSource source, ToolSurface surface)
     {
+        bool machinesChanged = outcome.MachinesChanged;
         FleetToolRegistry toolRegistry = surface.Registry;
         const bool restartRequired = false;
         LimitsPayload limits = LimitsPayloadOf(saved, source.Environment);
@@ -116,6 +166,7 @@ internal static partial class ConfigEndpoints
             limitRanges = limits.Ranges,
             customStatus = toolRegistry.CustomStatuses,
             restartRequired,
+            engineTurnOff = EngineTurnOffPayload(outcome.EngineTurnOff),
             message = machinesChanged
                 ? "Saved and applied. The machines are live now; their status updates within a few seconds."
                 : "Saved and applied."

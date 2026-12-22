@@ -109,6 +109,7 @@ internal static class OllamaNodeClient
 
         // Works around an Ollama bug (ollama/ollama#18530, #18563) where its qwen3-coder tool-call parser can
         // silently fail to structure a tool call, leaking it as plain <function=...> text instead. No-op otherwise.
-        return new ToolCallRescueChatClient(raw, logger);
+        // Each request is counted while it is open, so the engine is not turned off under it after a switch (see EngineTurnOff).
+        return new EngineRequestCountingChatClient(new ToolCallRescueChatClient(raw, logger), EngineRequests.Shared, endpoint);
     }
 }

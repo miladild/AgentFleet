@@ -114,7 +114,7 @@ The folders are listed from the lowest layer to the highest. A folder may use ty
 | `Common/` | Small helpers with no fleet knowledge | `AtomicFile`, `IpAddressPolicy`, `PlanMarker`, `TextClip`, `ProcessTools` |
 | `Config/` | The saved configuration and its settings types | `FleetConfigStore`, `FleetConfig`, `PlanLimits`, `WebFetchHosts` |
 | `Diagnostics/` | The activity log and telemetry | `FleetActivityLog`, `FleetTelemetry` |
-| `Machines/` | Ollama access, machine health, model pulls and Ollama updates | `FleetHealthMonitor`, `OllamaApi`, `ModelPullService` |
+| `Machines/` | Ollama access, machine health, model pulls, Ollama updates, and turning off the engines a switch left unused | `FleetHealthMonitor`, `OllamaApi`, `ModelPullService`, `EngineTurnOff` |
 | `Context/` | The durable record and what is handed to a model from it | `FleetContextStore`, `ContextAssembler`, `ContextRetention` |
 | `Workspace/` | A step's project copy on a worker, and the file tools shared by the hub and the workers | `FileTools`, `IFileToolStorage`, `WorkerFileStorage`, `FileGlob`, `WorkerWorkspaceManager` |
 | `Tools/` | Tools a model can call, MCP servers and the code sandbox | `BuiltInTools`, `HubFileStorage`, `HubShellTools`, `CommandTempFolders`, `DockerSandboxExecutor`, `McpToolProvider` |
@@ -312,6 +312,15 @@ The framework's harness offers no equivalent for any of these. The project's sec
 | Nodes, triage model, tools, MCP servers, sandbox, history | When saved from the Config panel or the API: the tool registry reloads and `ReloadableRouter` swaps in a new router. A hand edit of the file applies at start-up |
 | Mode and plan mode | Per request |
 | Run limits (`limits` block) | When a plan run starts |
+| Turning off unused engines (`engines` block) | At a save that switches a machine to another engine or address |
+
+Turning off the engines a switch left unused (see [`engines`](configuration.md#engines)):
+
+- The save route (`ConfigEndpoints.Save.cs`) reads the machines in use before it swaps the router in, and hands them with the saved ones to `EngineTurnOff` (in `Machines/`). The save answers at once with a `running` report; the work goes on in the background.
+- `EngineSwitch` decides, as a pure function of the machines before and after, which engines no machine uses any more: one server per computer and port, the Ollama beside a Magnitude or Junie Local machine always kept, and from an Ollama only the models no machine names there any more, never the routing model.
+- `EngineControl` turns one engine off through the engine's own controls, behind an HTTP seam and a program seam that the tests fake: Ollama's `keep_alive` 0, Junie Local's unload request, Magnitude's own `models stop` command on this computer only. Starting an engine or reading its state would be further methods beside `TurnOffAsync` on the same seams.
+- `EngineTurnOff` skips every engine while a plan or a long lab job runs, and an engine the fleet has a request open to. `EngineRequests` (in `Common/`) counts those requests; every node client from `OllamaNodeClient` is wrapped in `EngineRequestCountingChatClient`, which counts a streamed answer until its stream ends.
+- Each outcome is logged, and the latest report is kept for `GET /api/fleet-config/engine-turn-off`, which the Config panel polls until it is done.
 
 Context-fit measurement:
 

@@ -129,3 +129,15 @@ export type FeedbackCount = { node: string; up: number; down: number };
 
 /** A model name and its size, as a machine reports them in its model list. */
 export type FetchedModel = { name: string; sizeBytes: number };
+
+/** What turning off one engine did: gave its memory back, had nothing loaded, was left on on purpose, or could not be turned off. */
+export type EngineTurnOffOutcome = "turnedOff" | "nothing" | "skipped" | "failed";
+
+/** One engine a machine switch left unused, with what was done about it in one sentence. */
+export type EngineTurnOffItem = { engine: string; outcome: EngineTurnOffOutcome; message: string };
+
+/**
+ * The turn-off of unused engines that a save which switched a machine to another engine started. A save answers with it while it
+ * is still running; GET /api/fleet-config/engine-turn-off answers `{ report }` with the latest one, done or not.
+ */
+export type EngineTurnOffReport = { id: number; state: "running" | "done"; items: EngineTurnOffItem[] };

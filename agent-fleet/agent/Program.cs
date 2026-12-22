@@ -229,8 +229,20 @@ app.MapFleetMachineEndpoints(new MachineInventory(new MachineInventorySeams(
     OllamaAddress.IsThisMachine,
     TimeProvider.System)));
 var toolSurface = new ConfigEndpoints.ToolSurface(toolRegistry, toolDescriptions, builtInTools, sandbox);
+// After a save that switches a machine to another engine, the engines it no longer uses are turned off through their own
+// controls, unless a plan or a long lab job runs or the fleet has a request open to that engine (see EngineTurnOff).
+var engineTurnOff = new EngineTurnOff(
+    new EngineControl(EngineControlSeams.Real(() => httpClientFactory.CreateClient(ConfigEndpoints.ModelListClientName))),
+    new EngineTurnOffSeams(
+        () => fleetConfigStore.Current.EngineSettings.TurnOffUnused,
+        () => planStore.AnyActive()
+            ? "a plan is running or waiting to run"
+            : app.Services.GetRequiredService<LabJobGate>().Running() is { } job ? $"{char.ToLowerInvariant(job[0])}{job[1..]} is running" : null,
+        EngineRequests.Shared.IsServing,
+        OllamaAddress.IsThisMachine),
+    loggerFactory.CreateLogger("AgentFleet.Engines"));
 app.MapFleetConfigEndpoints(new ConfigEndpoints.Dependencies(
-    new FleetConfigSource(fleetConfigStore, fleetOptions, defaultContextLength, planSettings), toolSurface, router, loggerFactory));
+    new FleetConfigSource(fleetConfigStore, fleetOptions, defaultContextLength, planSettings), toolSurface, router, loggerFactory, engineTurnOff));
 app.MapFleetPlanEndpoints(new PlanEndpointServices(planStore, planRunner, fleetOptions,
     new PlanSubmitServices(planStore, planTools.Proposer, fleetConfigStore, contextStore, contextJournal)));
 app.MapFleetChatEndpoints(new ChatEndpointServices(chatApprovals, contextStore, planStore, fleetConfigStore, toolSurface));

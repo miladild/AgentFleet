@@ -11,10 +11,12 @@ type EditInputs = {
   setSaved: Dispatch<SetStateAction<string>>;
   setMessage: Dispatch<SetStateAction<FleetMessage | null>>;
   loadStatus: () => void;
+  /** Called with the save's report of the engines its machine switch turns off (null or missing when it turns none off). */
+  followTurnOff: (report: unknown) => void;
 };
 
 /** Saving, reloading and the single-machine edits of the draft. Each one replaces the draft and its message. */
-export function useFleetEdits({ draft, setDraft, setSaved, setMessage, loadStatus }: EditInputs) {
+export function useFleetEdits({ draft, setDraft, setSaved, setMessage, loadStatus, followTurnOff }: EditInputs) {
   const [saving, setSaving] = useState(false);
 
   async function save(next: FleetConfigData): Promise<boolean> {
@@ -31,6 +33,7 @@ export function useFleetEdits({ draft, setDraft, setSaved, setMessage, loadStatu
       setDraft(merged);
       setSaved(snapshot(merged));
       setMessage({ text: data.message ?? "Saved.", error: false });
+      followTurnOff(data.engineTurnOff);
       setTimeout(loadStatus, 1500);
       announceFleetChanged();
       return true;

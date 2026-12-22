@@ -9,8 +9,12 @@ internal static partial class ConfigEndpoints
     internal sealed record ToolSurface(FleetToolRegistry Registry, IReadOnlyDictionary<string, string> Descriptions,
         (string Name, AITool Tool)[] BuiltInTools, SandboxHolder Sandbox);
 
-    /// <summary>What the configuration endpoints are built from, handed in once by the host.</summary>
-    internal sealed record Dependencies(FleetConfigSource Source, ToolSurface Tools, ReloadableRouter Router, ILoggerFactory LoggerFactory);
+    /// <summary>
+    /// What the configuration endpoints are built from, handed in once by the host. Engines turns off the engines a machine switch
+    /// left unused; without it a save turns nothing off.
+    /// </summary>
+    internal sealed record Dependencies(FleetConfigSource Source, ToolSurface Tools, ReloadableRouter Router, ILoggerFactory LoggerFactory,
+        EngineTurnOff? Engines = null);
 
     /// <summary>Maps the configuration routes: the reads, the checks made before saving, and the save routes.</summary>
     public static void Map(WebApplication app, Dependencies dependencies)
