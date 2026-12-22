@@ -21,6 +21,9 @@ public sealed class ModelLabRegistrarTests : IDisposable
     private static readonly string BlobHead = "HEAD /api/blobs/" + Digest;
     private static readonly string BlobPost = "POST /api/blobs/" + Digest;
 
+    // The longest the stop test waits for the create to reach the fake machine, and then for the register to end after the stop, before it fails instead of hanging.
+    private static readonly TimeSpan Bound = TimeSpan.FromSeconds(30);
+
     private const string FullShow = """{"template":"{{ .Prompt }}","renderer":"qwen3-coder","parser":"qwen3-coder","system":"You are a coder.","parameters":"temperature 0.7\nnum_ctx 4096\nstop \"<|im_end|>\"\nstop \"<|endoftext|>\"","capabilities":["completion","tools"]}""";
 
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "model-lab-registrar-tests-" + Guid.NewGuid().ToString("N"));
@@ -215,9 +218,14 @@ public sealed class ModelLabRegistrarTests : IDisposable
         ModelLabFakeOllama ollama = Ready();
         ollama.CreateDelay = TimeSpan.FromMinutes(10);
         ModelLabRegistrar registrar = Registrar(ollama);
-        using var stop = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+        using var stop = new CancellationTokenSource();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => registrar.RegisterAsync("baseline", "test", _modelPath, Stock, stop.Token));
+        // The stop comes once the create is in flight, however long the calls before it take on a busy machine.
+        Task<ModelLabVariant> register = registrar.RegisterAsync("baseline", "test", _modelPath, Stock, stop.Token);
+        await Task.WhenAny(ollama.CreateHeld.Task, register).WaitAsync(Bound);
+        stop.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => register.WaitAsync(Bound));
 
         Assert.Single(ollama.CallsTo(HttpMethod.Post, "/api/create"));
         Assert.Single(ollama.CallsTo(HttpMethod.Delete, "/api/delete"));
