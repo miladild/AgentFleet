@@ -228,6 +228,8 @@ internal sealed partial class PlanRunner
             return;
         }
 
+        // A Junie Local model that unloaded itself while idle is loaded again now, as the run starts, so the first step does not wait for it.
+        EngineWarmup.Start(_services, recovered, _logger, runCancellation.Token);
         _lifecycle.BeginRun(planId, recovered);
 
         // The plan is a graph, not a queue: the next step is the first one whose dependencies are done. A step that gets

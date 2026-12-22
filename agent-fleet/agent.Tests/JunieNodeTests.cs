@@ -200,7 +200,8 @@ public sealed class JunieNodeTests : IDisposable
         NodeHealthSnapshot snapshot = await Monitor(model, gateway).GetNodeAsync("fast", forceProbe: true);
 
         Assert.True(snapshot.Ready);
-        Assert.Equal(["/v1/models"], gateway.Paths);
+        // The model list and the status are read; no question that would load the model is asked.
+        Assert.Equal(["/v1/models", "/v1/status"], gateway.Paths);
     }
 
     [Fact]

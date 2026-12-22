@@ -6,7 +6,10 @@ using OpenAI;
 
 namespace AgentFleet;
 
-/// <summary>Everything needed to reach one Ollama node and talk to its model. The test handler and the context fitter are optional.</summary>
+/// <summary>
+/// Everything needed to reach one Ollama node and talk to its model. The test handler, the context fitter and the retry policy are
+/// optional; without a retry policy a Junie Local node gets its own (see OllamaNodeClient.RetryPolicyFor) and every other node the SDK's.
+/// </summary>
 internal sealed record OllamaNodeConnection(
     Uri OpenAiEndpoint,
     string Model,
@@ -16,7 +19,8 @@ internal sealed record OllamaNodeConnection(
     string Thinking = NodeThinking.Off,
     HttpMessageHandler? Handler = null,
     IContextWindowFitter? Fitter = null,
-    string? NodeName = null);
+    string? NodeName = null,
+    ClientRetryPolicy? RetryPolicy = null);
 
 /// <summary>
 /// Builds the chat client for a node. A node whose api is "openai", "magnitude" or "junie" is reached through the OpenAI-compatible
@@ -52,6 +56,15 @@ internal static class OllamaNodeClient
         return EngineModels.Parse(await response.Content.ReadFromJsonAsync<EngineModels.ModelsReply>(cancellationToken));
     }
 
+    /// <summary>
+    /// The retry rules of a node's kind: a Junie Local server's, which wait for its model to load instead of giving up after a few
+    /// seconds; null for every other kind, which keeps the SDK's own.
+    /// </summary>
+    /// <param name="api">The node's api setting.</param>
+    /// <param name="logger">Where the policy logs each new try.</param>
+    internal static ClientRetryPolicy? RetryPolicyFor(string? api, ILogger logger) =>
+        NodeApi.IsJunie(api) ? new JunieRetryPolicy(logger) : null;
+
     // The OpenAI client wants a key even when the server ignores it. A server that asks for its own (Magnitude, Junie Local) gets the
     // real one from NodeKeyHandler, read when each request is sent, so no copy of it is kept here.
     private const string PlaceholderKey = "ollama";
@@ -72,14 +85,21 @@ internal static class OllamaNodeClient
                 handler = new NodeKeyHandler(connection.Api, handler);
             }
 
-            var client = new OpenAIClient(
-                new ApiKeyCredential(PlaceholderKey),
-                new OpenAIClientOptions
-                {
-                    Endpoint = endpoint,
-                    NetworkTimeout = connection.NetworkTimeout,
-                    Transport = new HttpClientPipelineTransport(new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan })
-                });
+            var options = new OpenAIClientOptions
+            {
+                Endpoint = endpoint,
+                NetworkTimeout = connection.NetworkTimeout,
+                Transport = new HttpClientPipelineTransport(new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan })
+            };
+
+            // Only a Junie Local node gets its own retry rules; every other server keeps the SDK's default.
+            ClientRetryPolicy? retryPolicy = connection.RetryPolicy ?? RetryPolicyFor(connection.Api, logger);
+            if (retryPolicy is not null)
+            {
+                options.RetryPolicy = retryPolicy;
+            }
+
+            var client = new OpenAIClient(new ApiKeyCredential(PlaceholderKey), options);
             bool holdsOneModel = NodeApi.HoldsOneModel(connection.Api);
             raw = holdsOneModel
                 ? new EngineModelClient(connection.Model, model => client.GetChatClient(model).AsIChatClient(),

@@ -1,7 +1,7 @@
 # Frequently asked questions
 
 > **At a glance**
-> - **What this page is for:** short answers to the 20 questions people ask most, each with a link to the page that explains more.
+> - **What this page is for:** short answers to the 21 questions people ask most, each with a link to the page that explains more.
 > - **Who needs it:** anyone who is deciding whether to try Fleet, or who has a quick question.
 > - **Time:** read one answer in under a minute.
 > - **You need first:** nothing. Words such as [hub](glossary.md#hub), [worker](glossary.md#worker) and [park](glossary.md#park) are in the [glossary](glossary.md).
@@ -93,5 +93,9 @@ The web UI's **Logs** button shows the backend log live. Log files are in the ba
 ### 20. Something does not work. Where do I start?
 
 Open **Config > Setup**. It checks this computer, the machines, the tools and the network, and gives a fix for each problem. Then see [Troubleshooting](troubleshooting.md).
+
+### 21. Why does the first answer after a pause take longer on Junie Local?
+
+Junie Local unloads its model by itself after 10 idle minutes, and loads it again on the next request, which takes tens of seconds on a 16 GB card. The fleet loads the model when a plan that uses the machine starts, and a request that arrives while the model is loading is waited for (up to three minutes) instead of failing. See [Configuration](configuration.md#nodes).
 
 Next: [Concepts in 5 minutes](concepts.md) for the main ideas, or [Documentation index](README.md) for every page.

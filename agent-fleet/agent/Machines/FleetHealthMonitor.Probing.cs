@@ -64,6 +64,13 @@ internal sealed partial class FleetHealthMonitor
                 await response.Content.ReadFromJsonAsync<EngineModels.ModelsReply>(cancellationToken: probeToken));
             progress.ModelListed = listed.Any(entry => EngineModels.Matches(entry, node.Model));
             progress.ModelId = EngineModels.IdFor(node.Model, listed);
+
+            // Junie Local also says whether its model is loaded, loading or busy. It is read for what it tells and does not change the result
+            // of the check. A forced check reads it where it decides whether to ask the question (ProbeInferenceAsync), so not twice.
+            if (node.IsJunie && !forceInferenceProbe && EngineStatusIsDue(node.Name))
+            {
+                await ReadEngineStateAsync(client, node, cancellationToken);
+            }
         }
         else
         {
@@ -111,6 +118,14 @@ internal sealed partial class FleetHealthMonitor
             return measuredOrRecent;
         }
 
+        // Junie Local holds a question behind the request it is running, so asking a gateway that is busy would wait for that request,
+        // could outlast the question's limit and would report a machine that is working as down. Its status, read just now (the
+        // stored one may be some seconds old), says whether it is busy: then it is answering, which is what the question would show.
+        if (forceInferenceProbe && node.IsJunie && await ReadEngineStateAsync(client, node, cancellationToken) is { Activity: EngineActivity.Busy })
+        {
+            return TakenToAnswer(node, _time.GetUtcNow());
+        }
+
         using var inferenceCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         inferenceCancellation.CancelAfter(InferenceProbeTimeout);
         using HttpRequestMessage? request = await InferenceProbeRequestAsync(client, node, forceInferenceProbe, inferenceCancellation.Token, progress.ModelId);
@@ -123,19 +138,25 @@ internal sealed partial class FleetHealthMonitor
         {
             // Loading this model just to ask is not worth it (another model is working on this machine, or this is the hub's model: see
             // InferenceProbeRequestAsync): the node is taken to answer until a real request or a forced probe says it does not.
-            _inference[node.Name] = (now, true, null);
-            return new NodeHealthSnapshot(node.Name, node.Model, true, true, true, now, null);
+            return TakenToAnswer(node, now);
         }
 
         progress.InferenceStarted = true;
-        return await SendInferenceAsync(client, node, request, inferenceCancellation.Token);
+        return await SendInferenceAsync(client, node, request, progress.ModelId, inferenceCancellation.Token);
+    }
+
+    // The record a question that was answered leaves, for a machine that is taken to answer without being asked.
+    private NodeHealthSnapshot TakenToAnswer(FleetNodeDefinition node, DateTimeOffset at)
+    {
+        _inference[node.Name] = (at, true, null);
+        return new NodeHealthSnapshot(node.Name, node.Model, true, true, true, at, null);
     }
 
     // Sends the inference question and records whether the machine answered it, or how it failed.
     private async Task<NodeHealthSnapshot> SendInferenceAsync(
-        HttpClient client, FleetNodeDefinition node, HttpRequestMessage request, CancellationToken cancellationToken)
+        HttpClient client, FleetNodeDefinition node, HttpRequestMessage request, string? modelId, CancellationToken cancellationToken)
     {
-        using HttpResponseMessage inferenceResponse = await client.SendAsync(request, cancellationToken);
+        using HttpResponseMessage inferenceResponse = await SendQuestionAsync(client, node, request, modelId, cancellationToken);
         if (!inferenceResponse.IsSuccessStatusCode)
         {
             string failure = $"inference_http_{(int)inferenceResponse.StatusCode}";

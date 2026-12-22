@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace AgentFleet;
 
@@ -50,6 +51,7 @@ internal sealed partial class FleetHealthMonitor
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly MeasuringMachines? _measuringMachines;
     private readonly TimeProvider _time;
+    private readonly ILogger _logger;
     private readonly ConcurrentDictionary<string, NodeHealthSnapshot> _snapshots = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, (DateTimeOffset AtUtc, bool Answers, string? Failure)> _inference = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _probeLocks = new(StringComparer.Ordinal);
@@ -57,13 +59,18 @@ internal sealed partial class FleetHealthMonitor
 
     private readonly ConcurrentDictionary<string, NodeDiagnosis> _diagnoses = new(StringComparer.Ordinal);
 
-    /// <summary>Creates the monitor from the fleet settings, the HTTP client factory and, when present, the measurement tracker and a clock (the system clock by default).</summary>
-    public FleetHealthMonitor(FleetOptions options, IHttpClientFactory httpClientFactory, MeasuringMachines? measuringMachines = null, TimeProvider? time = null)
+    /// <summary>
+    /// Creates the monitor from the fleet settings, the HTTP client factory and, when present, the measurement tracker, a clock (the
+    /// system clock by default) and a logger (which then says when a Junie Local machine's model is loaded or unloaded).
+    /// </summary>
+    public FleetHealthMonitor(FleetOptions options, IHttpClientFactory httpClientFactory, MeasuringMachines? measuringMachines = null, TimeProvider? time = null,
+        ILogger<FleetHealthMonitor>? logger = null)
     {
         _options = options;
         _httpClientFactory = httpClientFactory;
         _measuringMachines = measuringMachines;
         _time = time ?? TimeProvider.System;
+        _logger = (ILogger?)logger ?? NullLogger.Instance;
     }
 
     /// <summary>The health of one machine. A fresh cached result is returned when there is one; otherwise the machine is probed, one probe at a time per machine.</summary>
@@ -196,6 +203,7 @@ internal sealed partial class FleetHealthMonitor
         _inference.Clear();
         _coolingDown.Clear();
         _diagnoses.Clear();
+        ForgetEngineStates();
     }
 
     /// <summary>Why the background health check last found a machine down. False when it has nothing against it.</summary>

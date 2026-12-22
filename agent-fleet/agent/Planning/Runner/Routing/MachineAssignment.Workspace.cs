@@ -34,12 +34,20 @@ internal sealed partial class MachineAssignment
 
     // A tier with no worker workspace at all (the hub never has one) borrows the nearest tier that has one. A tier
     // whose workers exist but are not ready is still refused, so the step waits for its own machine as before.
-    private IEnumerable<(string Tier, FleetNodeDefinition Node)> WorkspaceOrder(string tier)
+    private IEnumerable<(string Tier, FleetNodeDefinition Node)> WorkspaceOrder(string tier) => WorkspaceOrder(_services.Fleet!.Nodes, tier);
+
+    /// <summary>
+    /// The workers a step of the tier may stage its workspace on, in the order they are tried: the tier's own workers (a fallback
+    /// first, then by name), or, for a tier that has none, those of the nearest tiers.
+    /// </summary>
+    /// <param name="nodes">The fleet's machines.</param>
+    /// <param name="tier">The step's tier.</param>
+    internal static IEnumerable<(string Tier, FleetNodeDefinition Node)> WorkspaceOrder(IReadOnlyList<FleetNodeDefinition> nodes, string tier)
     {
-        string[] tiers = WorkerWorkspaceManager.HasOwnWorkspaceWorker(_services.Fleet!.Nodes, tier) ? [tier] : [tier, .. NearestTiersFirst(tier)];
+        string[] tiers = WorkerWorkspaceManager.HasOwnWorkspaceWorker(nodes, tier) ? [tier] : [tier, .. NearestTiersFirst(tier)];
         foreach (string candidateTier in tiers)
         {
-            foreach (FleetNodeDefinition candidate in WorkspaceCandidates(candidateTier))
+            foreach (FleetNodeDefinition candidate in WorkspaceCandidates(nodes, candidateTier))
             {
                 yield return (candidateTier, candidate);
             }
@@ -51,8 +59,10 @@ internal sealed partial class MachineAssignment
             ? $"Selected {machine}: its worker workspace is configured and ready; task tier remains {tier}."
             : $"Selected {machine}: no {tier} worker has a configured workspace, so the nearest tier ({candidateTier}) is used; task tier remains {tier}.";
 
-    private FleetNodeDefinition[] WorkspaceCandidates(string tier) =>
-        [.. _services.Fleet!.Nodes
+    private FleetNodeDefinition[] WorkspaceCandidates(string tier) => WorkspaceCandidates(_services.Fleet!.Nodes, tier);
+
+    private static FleetNodeDefinition[] WorkspaceCandidates(IReadOnlyList<FleetNodeDefinition> nodes, string tier) =>
+        [.. nodes
             .Where(node => WorkerWorkspaceManager.IsWorkspaceWorker(node, tier))
             .OrderByDescending(node => node.Fallback)
             .ThenBy(node => node.Name, StringComparer.OrdinalIgnoreCase)];
