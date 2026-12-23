@@ -76,6 +76,9 @@ internal static class FleetTiers
 /// the fleet-wide limit (limits.attemptMinutes, then FLEET_PLAN_ATTEMPT_MINUTES, then 30). A slow machine can be given more time
 /// without giving every machine more.
 /// </param>
+/// <param name="EngineInstall">
+/// Optional: whether the fleet may install and remove inference engines on this machine. Missing means it may not. Set only in the file.
+/// </param>
 internal sealed record FleetNodeConfig(
     string Name,
     string Url,
@@ -92,7 +95,8 @@ internal sealed record FleetNodeConfig(
     string? Thinking = null,
     string? VisionMode = null,
     FleetOllamaUpdateConfig? OllamaUpdate = null,
-    int? AttemptMinutes = null);
+    int? AttemptMinutes = null,
+    FleetEngineInstallConfig? EngineInstall = null);
 
 /// <summary>SSH workspace for approved plan work. Configure only a dedicated, non-admin worker account.</summary>
 internal sealed record FleetWorkerWorkspaceConfig(

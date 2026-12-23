@@ -39,6 +39,9 @@ internal static class FleetServiceRegistration
             client.Timeout = TimeSpan.FromSeconds(20));
         builder.Services.AddHttpClient(OllamaUpdateService.DownloadClientName, client =>
             client.Timeout = Timeout.InfiniteTimeSpan);
+        // Engine installs download only the pinned release files, after a confirmed click (see EngineInstallService).
+        builder.Services.AddHttpClient(EngineDownloader.ClientName, client =>
+            client.Timeout = Timeout.InfiniteTimeSpan);
     }
 
     /// <summary>The long-lived singletons and hosted services of the runtime.</summary>

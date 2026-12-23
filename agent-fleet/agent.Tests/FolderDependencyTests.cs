@@ -16,7 +16,7 @@ public sealed class FolderDependencyTests
     // The folders, lowest first. Each may depend on those before it.
     private static readonly string[] Layers =
     [
-        "Common", "Config", "Diagnostics", "Machines", "Context", "Workspace", "Tools", "Planning", "Chat",
+        "Common", "Config", "Diagnostics", "Machines", "Context", "Workspace", "Engines", "Tools", "Planning", "Chat",
         "Lab", "Setup", "Api", "Hosting", RootFolder,
     ];
 

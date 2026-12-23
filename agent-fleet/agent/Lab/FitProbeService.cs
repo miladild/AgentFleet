@@ -65,10 +65,10 @@ internal sealed partial class FitProbeService
     }
 
     /// <summary>
-    /// A model lab job or an Ollama update that runs now, named so it can start a sentence, or null. A measurement next to
-    /// either would load models on a machine that is already busy and measure the wrong thing.
+    /// A model lab job, an Ollama update or an engine install that runs now, named so it can start a sentence, or null. A
+    /// measurement next to one of them would load models on a machine that is already busy and measure the wrong thing.
     /// </summary>
-    internal string? OtherLongJob() => _longJobs?.Running(ModelLabComparisonService.JobKind, ModelLabTrainingService.JobKind, LabJobGate.OllamaUpdate);
+    internal string? OtherLongJob() => _longJobs?.Running(ModelLabComparisonService.JobKind, ModelLabTrainingService.JobKind, LabJobGate.OllamaUpdate, LabJobGate.EngineInstall);
 
     /// <summary>Raised when a measurement job reaches its final state.</summary>
     public event Action<FitProbeJobSnapshot>? Finished;

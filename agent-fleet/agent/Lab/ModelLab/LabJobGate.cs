@@ -3,7 +3,7 @@ namespace AgentFleet;
 /// <summary>
 /// The one place that knows which long job uses the machines now. Model lab jobs (a comparison, a training run) take the
 /// gate for their whole run and give it back when it ends, however it ends; only one of them runs at a time. The other long
-/// jobs keep their own state and are watched here: a context-fit measurement and an Ollama update. A lab job gets no lease
+/// jobs keep their own state and are watched here: a context-fit measurement, an Ollama update and an engine install. A lab job gets no lease
 /// while another lab job holds the gate or a watched job runs, so the caller answers 409. The watched jobs, and the plan
 /// approval, ask <see cref="Running"/> which of the jobs they must not overlap is running, and refuse in their own words.
 /// </summary>
@@ -14,6 +14,9 @@ internal sealed class LabJobGate
 
     /// <summary>The kind an Ollama update is watched under.</summary>
     public const string OllamaUpdate = "ollama-update";
+
+    /// <summary>The kind an engine install or uninstall is watched under.</summary>
+    public const string EngineInstall = "engine-install";
 
     private readonly object _gate = new();
     private readonly List<(string Kind, Func<bool> IsRunning)> _watched = [];
@@ -105,6 +108,7 @@ internal sealed class LabJobGate
         ModelLabRuntimeUpdateService.JobKind => "A training environment update",
         FitMeasurement => "A context-fit measurement",
         OllamaUpdate => "An Ollama update",
+        EngineInstall => "An engine install or uninstall",
         _ => "Another long job",
     };
 }
