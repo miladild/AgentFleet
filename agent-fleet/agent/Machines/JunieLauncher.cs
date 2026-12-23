@@ -165,14 +165,12 @@ internal sealed class JunieLauncher(EngineControlSeams seams)
                 return Refused($"Did not start {who}: it already answers.");
             }
 
-            // Its engine begins loading the model as soon as it starts: not while an Ollama model holds the card.
-            if (seams.CardGuard is { } cardGuard)
+            // Its engine begins loading the model as soon as it starts: not while another model holds the card. The lease is
+            // held until the gateway answers, so that no other server is asked to load one meanwhile.
+            using CardLease? lease = seams.CardGuard is { } cardGuard ? await cardGuard.ForEngineAsync(node.OpenAiEndpoint, cancellationToken) : null;
+            if (lease is { Verdict: { Clear: false } verdict })
             {
-                CardVerdict verdict = await cardGuard.EnsureClearAsync(GraphicsCardGuard.OllamaRootBeside(node.OpenAiEndpoint), cancellationToken);
-                if (!verdict.Clear)
-                {
-                    return Refused($"Did not start {who}: {verdict.Reason}");
-                }
+                return Refused($"Did not start {who}: {verdict.Reason}");
             }
 
             return await RunAndWaitAsync(node, program, who, cancellationToken);

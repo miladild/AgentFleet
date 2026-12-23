@@ -5,9 +5,9 @@ using System.Text.Json;
 namespace AgentFleet.Tests;
 
 /// <summary>
-/// A stand-in for one computer that runs a Strata server and an Ollama on the same graphics card. Each loads its model when it is asked a
-/// question and gives it back when it is asked to; <see cref="BothOnCard"/> says whether the two were ever loaded together, which is what
-/// the graphics-card guard must prevent. Strata is on any port but Ollama's own.
+/// A stand-in for one computer that runs a Strata server, a Junie Local gateway, a Magnitude and an Ollama on the same graphics card. Each
+/// loads its model when it is asked a question and gives it back when it is asked to; <see cref="BothOnCard"/> says whether two were ever
+/// loaded together, which is what the graphics-card guard must prevent. Strata is on any port that none of the others has.
 /// </summary>
 internal sealed class FakeCardComputer : HttpMessageHandler
 {
@@ -19,6 +19,15 @@ internal sealed class FakeCardComputer : HttpMessageHandler
 
     /// <summary>The Ollama's address, as a machine has it in the config.</summary>
     public const string OllamaMachine = "http://worker-a.example.test:11434/v1";
+
+    /// <summary>Junie Local's address, as a machine has it in the config.</summary>
+    public const string JunieAddress = "http://worker-a.example.test:19239/v1";
+
+    /// <summary>Magnitude's address, as a machine has it in the config.</summary>
+    public const string MagnitudeAddress = "http://worker-a.example.test:10100/inference/v1";
+
+    private const int JuniePort = 19239;
+    private const int MagnitudePort = 10100;
 
     /// <summary>The id Strata lists its one model under.</summary>
     public const string Model = "strata-model-a";
@@ -37,7 +46,28 @@ internal sealed class FakeCardComputer : HttpMessageHandler
     /// <summary>Whether the Ollama's model is loaded, in graphics memory.</summary>
     public bool OllamaLoaded { get; set; }
 
-    /// <summary>True once both were loaded at the same time.</summary>
+    /// <summary>Whether Junie Local's model is loaded.</summary>
+    public bool JunieLoaded { get; set; }
+
+    /// <summary>Whether Magnitude's model is loaded.</summary>
+    public bool MagnitudeLoaded { get; set; }
+
+    /// <summary>How many unload requests Junie Local turns away as busy before it accepts one.</summary>
+    public int JunieBusyUnloads { get; set; }
+
+    /// <summary>Junie Local's answer to an unload request in place of its own; null for its own.</summary>
+    public Func<HttpResponseMessage>? JunieUnloadReply { get; set; }
+
+    /// <summary>The documents Junie Local's status answers with, one per read; then, and when there is none, it has no status.</summary>
+    public Queue<string> JunieStatus { get; } = new();
+
+    /// <summary>The error a connection to Junie Local fails with; null when it runs.</summary>
+    public SocketError? JunieDown { get; set; }
+
+    /// <summary>The error a connection to Magnitude fails with; null when it runs.</summary>
+    public SocketError? MagnitudeDown { get; set; }
+
+    /// <summary>True once two were loaded at the same time.</summary>
     public bool BothOnCard { get; private set; }
 
     /// <summary>How many unload requests Strata turns away as busy before it accepts one.</summary>
@@ -61,6 +91,9 @@ internal sealed class FakeCardComputer : HttpMessageHandler
     /// <summary>Runs before the Ollama answers a question, with the question already on its way.</summary>
     public Func<Task>? DuringOllamaChat { get; set; }
 
+    /// <summary>Runs before a one-model engine answers a question, with the question already on its way and its port given.</summary>
+    public Func<int, Task>? DuringEngineChat { get; set; }
+
     /// <summary>Every request in order, as "port path".</summary>
     public List<string> Seen { get; } = [];
 
@@ -81,7 +114,7 @@ internal sealed class FakeCardComputer : HttpMessageHandler
     }
 
     /// <summary>A guard that asks this computer, with waits that take no time, and knows the given machines.</summary>
-    /// <param name="machines">The machines of the fleet; none: the guard knows of no Strata.</param>
+    /// <param name="machines">The machines of the fleet; none: the guard knows of no engine.</param>
     public GraphicsCardGuard Guard(params FleetNodeDefinition[] machines)
     {
         var guard = new GraphicsCardGuard(() => new HttpClient(this, disposeHandler: false), pause: (_, _) => Task.CompletedTask);
@@ -93,6 +126,14 @@ internal sealed class FakeCardComputer : HttpMessageHandler
     /// <param name="address">Its address.</param>
     public static FleetNodeDefinition Strata(string address = StrataAddress) =>
         new("fast", new Uri(address), Model, "worker", FleetTiers.Standard, false, false, Api: NodeApi.Strata);
+
+    /// <summary>The Junie Local machine of the config, on the same computer.</summary>
+    /// <param name="address">Its address.</param>
+    public static FleetNodeDefinition Junie(string address = JunieAddress) => Strata(address) with { Name = "junie", Api = NodeApi.Junie };
+
+    /// <summary>The Magnitude machine of the config, on the same computer.</summary>
+    /// <param name="address">Its address.</param>
+    public static FleetNodeDefinition Magnitude(string address = MagnitudeAddress) => Strata(address) with { Name = "magnitude", Api = NodeApi.Magnitude };
 
     /// <summary>The Ollama machine of the config, on the same computer.</summary>
     /// <param name="address">Its address.</param>
@@ -115,10 +156,21 @@ internal sealed class FakeCardComputer : HttpMessageHandler
             await during();
         }
 
+        if (address.AbsolutePath.EndsWith("/chat/completions", StringComparison.Ordinal) && DuringEngineChat is { } duringEngine)
+        {
+            await duringEngine(address.Port);
+        }
+
         lock (_gate)
         {
-            HttpResponseMessage reply = ollama ? AskOllama(address.AbsolutePath, body) : AskStrata(request, address.AbsolutePath, body);
-            BothOnCard |= StrataLoaded && OllamaLoaded;
+            HttpResponseMessage reply = address.Port switch
+            {
+                NodeApi.OllamaPort => AskOllama(address.AbsolutePath, body),
+                JuniePort => AskJunie(address.AbsolutePath),
+                MagnitudePort => AskMagnitude(address.AbsolutePath),
+                _ => AskStrata(request, address.AbsolutePath, body)
+            };
+            BothOnCard |= new[] { StrataLoaded, OllamaLoaded, JunieLoaded, MagnitudeLoaded }.Count(loaded => loaded) > 1;
             return reply;
         }
     }
@@ -144,13 +196,53 @@ internal sealed class FakeCardComputer : HttpMessageHandler
         }
     }
 
-    private HttpResponseMessage AskStrata(HttpRequestMessage request, string path, string body)
+    private HttpResponseMessage AskJunie(string path)
     {
-        if (StrataDown is { } error)
+        ThrowWhenDown(JunieDown);
+        switch (path)
         {
-            throw new HttpRequestException("No connection could be made.", new SocketException((int)error));
+            case "/v1/models":
+                return TestDoubles.JsonReply($"{{\"object\":\"list\",\"data\":[{{\"id\":\"{Model}\"}}]}}");
+            case "/v1/status":
+                return JunieStatus.TryDequeue(out string? status) ? TestDoubles.JsonReply(status) : TestDoubles.JsonReply("{}", HttpStatusCode.NotFound);
+            case "/v1/unload" when JunieUnloadReply is { } reply:
+                return reply();
+            case "/v1/unload" when JunieBusyUnloads > 0:
+                JunieBusyUnloads--;
+                return TestDoubles.JsonReply("{\"detail\":\"Inference requests are still in progress\"}", HttpStatusCode.Conflict);
+            case "/v1/unload":
+                string word = JunieLoaded ? "success" : "no_model_loaded";
+                JunieLoaded = false;
+                return TestDoubles.JsonReply($"{{\"status\":\"{word}\"}}");
+            default:
+                JunieLoaded = true;
+                return TestDoubles.JsonReply(Completion);
+        }
+    }
+
+    private HttpResponseMessage AskMagnitude(string path)
+    {
+        ThrowWhenDown(MagnitudeDown);
+        if (path.EndsWith("/models", StringComparison.Ordinal))
+        {
+            return TestDoubles.JsonReply("{\"object\":\"list\",\"data\":[]}");
         }
 
+        MagnitudeLoaded = true;
+        return TestDoubles.JsonReply(Completion);
+    }
+
+    private static void ThrowWhenDown(SocketError? error)
+    {
+        if (error is { } down)
+        {
+            throw new HttpRequestException("No connection could be made.", new SocketException((int)down));
+        }
+    }
+
+    private HttpResponseMessage AskStrata(HttpRequestMessage request, string path, string body)
+    {
+        ThrowWhenDown(StrataDown);
         switch (path)
         {
             case "/v1/models":

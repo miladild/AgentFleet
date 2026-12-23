@@ -370,6 +370,22 @@ public sealed class JunieLauncherTests : IDisposable
         Assert.Empty(rig.Program.Runs);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_start_has_the_strata_beside_it_unload_first_and_is_refused_when_that_stays_busy(bool busy)
+    {
+        InstalledAndSet();
+        var computer = new FakeCardComputer { StrataLoaded = true, BusyUnloads = busy ? int.MaxValue : 0 };
+        Rig rig = NewRig(cardGuard: computer.Guard(Node(), FakeCardComputer.Strata("http://127.0.0.1:8080/v1")));
+
+        EngineStartResult result = await rig.Control.StartAsync(Node(), CancellationToken.None);
+
+        Assert.Equal(busy ? EngineStartResult.Refused : EngineStartResult.Started, result.Outcome);
+        Assert.Equal(busy, computer.StrataLoaded);
+        Assert.Equal(busy ? 0 : 1, rig.Program.Runs.Count);
+    }
+
     [Fact]
     public async Task A_refused_start_does_not_use_up_the_five_minutes_so_it_can_be_tried_again_once_the_card_is_free()
     {
