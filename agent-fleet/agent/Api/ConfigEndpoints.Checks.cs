@@ -45,7 +45,7 @@ internal static partial class ConfigEndpoints
     private static void MapModelListRoute(WebApplication app, FleetOptions fleetOptions)
     {
         var group = app.MapGroup("/api/fleet-config/models");
-        // "api" is the engine of the machine being checked, for the one kind a URL cannot tell apart: Junie Local serves /v1 like Ollama.
+        // "api" is the engine of the machine being checked, for the kinds a URL cannot tell apart: Junie Local and Strata serve /v1 like Ollama.
         group.MapGet("", async (string url, string? api, IHttpClientFactory httpClientFactory, CancellationToken cancellationToken) =>
         {
             if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? endpoint) || endpoint.Scheme is not ("http" or "https"))
@@ -81,13 +81,13 @@ internal static partial class ConfigEndpoints
 
     /// <summary>
     /// The models a machine's Ollama lists at its tags address, sorted by name; a 502 when it cannot be read. For a Magnitude
-    /// address (/inference/v1), or a machine whose api is "magnitude" or "junie", it is that server's own model list, by the names
+    /// address (/inference/v1), or a machine whose api is "magnitude", "junie" or "strata", it is that server's own model list, by the names
     /// a node can use, with no sizes.
     /// </summary>
     /// <param name="endpoint">The machine's address.</param>
     /// <param name="httpClientFactory">Makes the client the list is read with.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
-    /// <param name="api">The machine's api setting, when the caller knows it; the address alone cannot tell Junie Local from Ollama.</param>
+    /// <param name="api">The machine's api setting, when the caller knows it; the address alone cannot tell Junie Local or Strata from Ollama.</param>
     /// <param name="savedNodes">The machines in the config. A key an environment setting holds is sent only to this computer or to a
     /// machine of the same engine listed here at that host and port; with none given, only to this computer.</param>
     internal static async Task<IResult> InstalledModelsResultAsync(Uri endpoint, IHttpClientFactory httpClientFactory, CancellationToken cancellationToken,
@@ -98,8 +98,8 @@ internal static partial class ConfigEndpoints
         using CancellationTokenSource timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutSource.CancelAfter(TimeSpan.FromSeconds(5));
 
-        string? engine = NodeApi.IsJunie(api) ? NodeApi.Junie
-            : NodeApi.IsMagnitude(api) || NodeApi.IsMagnitudeAddress(endpoint) ? NodeApi.Magnitude
+        string? engine = NodeApi.HoldsOneModel(api) ? NodeApi.KindOf(api)
+            : NodeApi.IsMagnitudeAddress(endpoint) ? NodeApi.Magnitude
             : null;
         if (engine is not null)
         {
@@ -130,7 +130,7 @@ internal static partial class ConfigEndpoints
         }
     }
 
-    // A Magnitude or Junie Local server's model list at the address its kind serves it under, with the key its kind takes. The reply
+    // A one-model server's model list at the address its kind serves it under, with the key its kind takes. The reply
     // names the models only: the key is never in it. This route answers for any address a caller names, so the key goes only where
     // the fleet already sends it (see MayCarryKey) and never to an address nobody saved.
     private static async Task<IResult> EngineModelsResultAsync(Uri endpoint, string engine, HttpClient client,
@@ -177,7 +177,7 @@ internal static partial class ConfigEndpoints
     // at that host and port. This route takes any address a caller types, so it never hands the key to one nobody saved.
     private static bool MayCarryKey(Uri endpoint, string engine, IReadOnlyList<FleetNodeDefinition>? savedNodes) =>
         NodeApi.IsThisComputer(endpoint.Host) ||
-        (savedNodes ?? []).Any(node => (engine == NodeApi.Junie ? node.IsJunie : node.IsMagnitude) &&
+        (savedNodes ?? []).Any(node => NodeApi.KindOf(node.Api) == engine &&
             string.Equals(node.OpenAiEndpoint.IdnHost, endpoint.IdnHost, StringComparison.OrdinalIgnoreCase) &&
             node.OpenAiEndpoint.Port == endpoint.Port);
 

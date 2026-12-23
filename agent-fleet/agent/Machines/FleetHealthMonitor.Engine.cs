@@ -5,14 +5,14 @@ using System.Net;
 namespace AgentFleet;
 
 /// <summary>
-/// What a Junie Local machine says about its model (unloaded, loading, loaded, busy), read from its status beside its model list,
+/// What a Junie Local or Strata machine says about its model (unloaded, loading, loaded, busy), read from its status beside its model list,
 /// and the warm-up that loads an unloaded model before work needs it. The status never changes a machine's health snapshot: it is
 /// extra knowledge, and a machine whose status cannot be read is checked exactly as it was without it.
 /// </summary>
 internal sealed partial class FleetHealthMonitor
 {
     /// <summary>
-    /// The least time between two routine reads of a Junie Local machine's status (the read each health check makes beside the
+    /// The least time between two routine reads of a Junie Local or Strata machine's status (the read each health check makes beside the
     /// model list). A check that comes sooner than this after the last read goes on with that state. Zero reads at every check, which
     /// is as often as the checks run (FLEET_HEALTH_CACHE_SECONDS, 10 seconds by default). A read that a decision rests on (the forced
     /// question, a warm-up) is always made at that moment, whatever this says.
@@ -22,7 +22,7 @@ internal sealed partial class FleetHealthMonitor
     /// <summary>How long a state that was read is given by <see cref="TryGetEngineState"/>; an older one counts as not known.</summary>
     internal static readonly TimeSpan EngineStateLifetime = TimeSpan.FromSeconds(60);
 
-    // The pause before the forced question is asked again of a Junie Local machine that turned it away (503 or 429), when the answer
+    // The pause before the forced question is asked again of a Junie Local or Strata machine that turned it away (503 or 429), when the answer
     // names none, and the least and most it may name. Short, because the question's own limit (InferenceProbeTimeout) bounds the whole wait.
     private static readonly TimeSpan QuestionPause = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan ShortestQuestionPause = TimeSpan.FromSeconds(1);
@@ -34,7 +34,7 @@ internal sealed partial class FleetHealthMonitor
     private Func<TimeSpan, CancellationToken, Task>? _pause;
 
     /// <summary>
-    /// Waits between two asks of the forced question to a Junie Local machine that turned the first away. A test replaces it, so that
+    /// Waits between two asks of the forced question to a Junie Local or Strata machine that turned the first away. A test replaces it, so that
     /// no test waits for real; by default it waits on the monitor's clock.
     /// </summary>
     internal Func<TimeSpan, CancellationToken, Task> PauseAsync
@@ -44,8 +44,8 @@ internal sealed partial class FleetHealthMonitor
     }
 
     /// <summary>
-    /// What a Junie Local machine's model was doing when its status was last read. False when the machine has no state: it is not a
-    /// Junie Local machine, its status has not been read or cannot be, or the last read is older than a minute.
+    /// What a Junie Local or Strata machine's model was doing when its status was last read. False when the machine has no state: it is not a
+    /// Junie Local or Strata machine, its status has not been read or cannot be, or the last read is older than a minute.
     /// </summary>
     /// <param name="nodeName">The machine's name.</param>
     /// <param name="state">The state when there is one.</param>
@@ -65,8 +65,13 @@ internal sealed partial class FleetHealthMonitor
         return false;
     }
 
+    /// <summary>The name of the engine a machine runs on, for a message.</summary>
+    /// <param name="nodeName">The machine's name.</param>
+    public string EngineNameOf(string nodeName) =>
+        _options.TryGetNode(nodeName, out FleetNodeDefinition? node) ? NodeApi.LabelOf(node.Api) : "The engine";
+
     /// <summary>
-    /// Reads a Junie Local machine's status now and keeps what it says. Null when it cannot be read; the machine then has no state.
+    /// Reads a Junie Local or Strata machine's status now and keeps what it says. Null when it cannot be read; the machine then has no state.
     /// The read is limited to the health probe timeout and never throws except when the caller cancels, so a check that makes it
     /// goes on whatever the status does. It does not touch the machine's health snapshot.
     /// </summary>
@@ -92,7 +97,7 @@ internal sealed partial class FleetHealthMonitor
     }
 
     /// <summary>
-    /// Loads a Junie Local machine's model ahead of work that will need it. When the machine's status, read now, says no model is
+    /// Loads a Junie Local or Strata machine's model ahead of work that will need it. When the machine's status, read now, says no model is
     /// loaded (or does not say), the machine is asked its forced health question, which makes the server load the model, and the
     /// answer is ignored. Nothing happens for another engine, a machine turned off, a model that is loaded, loading or busy, or a
     /// status that cannot be read. The wait for the model never makes the machine look down: the question has the long
@@ -102,7 +107,7 @@ internal sealed partial class FleetHealthMonitor
     /// <param name="cancellationToken">Cancels the warm-up.</param>
     public async Task WarmAsync(string nodeName, CancellationToken cancellationToken = default)
     {
-        if (!_options.TryGetNode(nodeName, out FleetNodeDefinition? node) || !node.IsJunie || node.IsTurnedOff)
+        if (!_options.TryGetNode(nodeName, out FleetNodeDefinition? node) || !node.ReportsActivity || node.IsTurnedOff)
         {
             return;
         }
@@ -113,25 +118,20 @@ internal sealed partial class FleetHealthMonitor
             return;
         }
 
-        _logger.LogInformation("Junie Local on {Node}: loading the model ahead of the work that needs it.", node.Name);
+        _logger.LogInformation("{Engine} on {Node}: loading the model ahead of the work that needs it.", EngineNameOf(node.Name), node.Name);
         _ = await GetNodeAsync(node.Name, cancellationToken, forceProbe: true, forceInferenceProbe: true);
     }
 
-    // Sends the forced question. Junie Local turns a request away at once with 503 (or 429) while it loads its model or applies a
-    // setting, and answers one that comes when it is ready; so for it the question is asked again after a short pause until it gets
+    // Sends the forced question. Junie Local and Strata turn a request away at once with 503 (or 429) while the model loads or a setting is
+    // applied, and answer one that comes when they are ready; so for them the question is asked again after a short pause until it gets
     // any other answer, or until the question's own limit (the token) runs out, which the caller records as inference_timeout. A
     // machine that is only loading is not reported as failed. Every other engine's answer is taken as it comes. Nothing of an
     // answer is kept or logged here but its status.
     private async Task<HttpResponseMessage> SendQuestionAsync(HttpClient client, FleetNodeDefinition node, HttpRequestMessage first,
         string? modelId, CancellationToken cancellationToken)
     {
-        if (await TurnedAwayByCardAsync(node, first, cancellationToken) is { } turnedAway)
-        {
-            return turnedAway;
-        }
-
-        HttpResponseMessage response = await client.SendAsync(first, cancellationToken);
-        while (node.IsJunie && response.StatusCode is HttpStatusCode.ServiceUnavailable or HttpStatusCode.TooManyRequests)
+        HttpResponseMessage response = await SendWithCardAsync(client, node, first, cancellationToken);
+        while (node.ReportsActivity && response.StatusCode is HttpStatusCode.ServiceUnavailable or HttpStatusCode.TooManyRequests)
         {
             string? header = response.Headers.TryGetValues("Retry-After", out IEnumerable<string>? values) ? values.FirstOrDefault() : null;
             TimeSpan pause = RetryAfter.Delay(header, _time.GetUtcNow(), QuestionPause, ShortestQuestionPause, LongestQuestionPause);
@@ -141,28 +141,24 @@ internal sealed partial class FleetHealthMonitor
             // A request is sent once: the question is built again for each ask. The card is looked at again before each one, since the
             // wait can be long and an Ollama model may have come onto it meanwhile.
             using HttpRequestMessage again = OpenAiProbeRequest(node, modelId);
-            if (await TurnedAwayByCardAsync(node, again, cancellationToken) is { } stopped)
-            {
-                return stopped;
-            }
-
-            response = await client.SendAsync(again, cancellationToken);
+            response = await SendWithCardAsync(client, node, again, cancellationToken);
         }
 
         return response;
     }
 
     // The question makes a one-model engine load its model, and that must not happen while an Ollama model on the same computer holds
-    // the graphics card. This clears the card (see GraphicsCardGuard) and answers null when the question may go; when a model will not
+    // the graphics card. This clears the card (see GraphicsCardGuard) and sends the question; when a model will not
     // leave it answers with a 409 of its own, so the question is recorded as failed (inference_http_409) and nothing is sent.
-    private async Task<HttpResponseMessage?> TurnedAwayByCardAsync(FleetNodeDefinition node, HttpRequestMessage request, CancellationToken cancellationToken)
+    private async Task<HttpResponseMessage> SendWithCardAsync(HttpClient client, FleetNodeDefinition node, HttpRequestMessage request, CancellationToken cancellationToken)
     {
         if (!node.HoldsOneModel || _cardGuard is not { } cardGuard)
         {
-            return null;
+            return await client.SendAsync(request, cancellationToken);
         }
 
-        CardVerdict verdict = await cardGuard.EnsureClearAsync(GraphicsCardGuard.OllamaRootBeside(node.OpenAiEndpoint), cancellationToken);
+        using CardLease lease = await cardGuard.ForEngineAsync(node.OpenAiEndpoint, cancellationToken);
+        CardVerdict verdict = lease.Verdict;
         if (verdict.Unloaded.Count > 0)
         {
             _logger.LogWarning("Unloaded {Models} from the Ollama beside {Node} so that the engine has the graphics card to itself.",
@@ -171,7 +167,7 @@ internal sealed partial class FleetHealthMonitor
 
         if (verdict.Clear)
         {
-            return null;
+            return await client.SendAsync(request, cancellationToken);
         }
 
         _logger.LogError("Not asking {Node} its health question: {Reason}", node.Name, verdict.Reason);
@@ -234,7 +230,7 @@ internal sealed partial class FleetHealthMonitor
 
         if (changedTo is not null)
         {
-            _logger.LogInformation("Junie Local on {Node}: model {Phase}", nodeName, changedTo);
+            _logger.LogInformation("{Engine} on {Node}: model {Phase}", EngineNameOf(nodeName), nodeName, changedTo);
         }
     }
 

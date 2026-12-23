@@ -48,7 +48,7 @@ internal sealed record MachineInventoryView(DateTimeOffset CheckedAtUtc, IReadOn
 /// <param name="Id">The name of its first config entry, used to find it.</param>
 /// <param name="Nodes">The config entries that use this server, in config order.</param>
 /// <param name="ThisComputer">The server runs on the computer the backend runs on.</param>
-/// <param name="Api">"ollama"; "openai" for an OpenAI-compatible server that lists no Ollama models; "magnitude" for a Magnitude server and "junie" for a Junie Local server, whose lists have names but no sizes.</param>
+/// <param name="Api">"ollama"; "openai" for an OpenAI-compatible server that lists no Ollama models; "magnitude", "junie" and "strata" for those servers, whose lists have names but no sizes.</param>
 /// <param name="TurnedOff">Every entry that uses it is turned off by its setting, so it was not contacted.</param>
 /// <param name="Reachable">The model list was read; false when the server did not answer; null when it was not asked.</param>
 /// <param name="ModelsProblem">Why there is no model list, in words.</param>
@@ -129,8 +129,7 @@ internal sealed class MachineInventory(MachineInventorySeams seams, MachineInven
         Uri root = first.OllamaRoot;
         bool turnedOff = nodes.All(node => node.IsTurnedOff);
         bool thisComputer = seams.IsThisMachine(root);
-        string api = nodes.Any(node => node.IsMagnitude) ? NodeApi.Magnitude
-            : nodes.Any(node => node.IsJunie) ? NodeApi.Junie
+        string api = nodes.FirstOrDefault(node => node.HoldsOneModel) is { } engine ? NodeApi.KindOf(engine.Api)
             : nodes.Any(node => string.Equals(node.Api, OpenAiApi, StringComparison.OrdinalIgnoreCase)) ? OpenAiApi : NodeApi.Ollama;
 
         Task<HardwareView> hardware = turnedOff
@@ -142,7 +141,7 @@ internal sealed class MachineInventory(MachineInventorySeams seams, MachineInven
             : api switch
             {
                 OpenAiApi => (null, "This server is reached through the OpenAI-compatible API, which does not list installed models with their sizes.", null),
-                NodeApi.Magnitude or NodeApi.Junie => await EngineListAsync(nodes.First(node => node.HoldsOneModel), cancellationToken),
+                NodeApi.Magnitude or NodeApi.Junie or NodeApi.Strata => await EngineListAsync(nodes.First(node => node.HoldsOneModel), cancellationToken),
                 _ => await TagsAsync(root, cancellationToken)
             };
 
@@ -177,8 +176,8 @@ internal sealed class MachineInventory(MachineInventorySeams seams, MachineInven
             await hardware);
     }
 
-    // A Magnitude or Junie Local server's model list, in the shape of Ollama's: its names (the Ollama name when the model came from
-    // Ollama), with no sizes, since neither gives them. The address and the key are never put in the reason.
+    // A one-model server's model list, in the shape of Ollama's: its names (the Ollama name when the model came from
+    // Ollama), with no sizes, since none gives them. The address and the key are never put in the reason.
     private async Task<(bool? Reachable, string? Problem, IReadOnlyList<TagsModel>? Models)> EngineListAsync(
         FleetNodeDefinition node, CancellationToken cancellationToken)
     {

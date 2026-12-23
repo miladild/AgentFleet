@@ -62,7 +62,7 @@ internal sealed partial class FleetHealthMonitor
 
     /// <summary>
     /// Creates the monitor from the fleet settings, the HTTP client factory and, when present, the measurement tracker, a clock (the
-    /// system clock by default), a logger (which then says when a Junie Local machine's model is loaded or unloaded) and the graphics-card
+    /// system clock by default), a logger (which then says when a Junie Local or Strata machine's model is loaded or unloaded) and the graphics-card
     /// guard (when present, the question that makes a one-model engine load its model is not asked while an Ollama model holds the card).
     /// </summary>
     public FleetHealthMonitor(FleetOptions options, IHttpClientFactory httpClientFactory, MeasuringMachines? measuringMachines = null, TimeProvider? time = null,

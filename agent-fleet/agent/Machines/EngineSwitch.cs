@@ -6,7 +6,7 @@ namespace AgentFleet;
 /// One engine a switch left unused, to be turned off: which kind it is, where its API is, whether it runs on this computer, how
 /// the owner knows the machine, and (for Ollama) the models no machine names there any more.
 /// </summary>
-/// <param name="Api">The engine's kind, a NodeApi value: ollama, openai, magnitude or junie.</param>
+/// <param name="Api">The engine's kind, a NodeApi value: one of NodeApi.All.</param>
 /// <param name="Root">The engine's API root (scheme, host and port).</param>
 /// <param name="ThisComputer">The engine runs on the computer the backend runs on.</param>
 /// <param name="Where">Where it is, as it is written in a message: "on this computer" or "on machine "name"".</param>
@@ -16,7 +16,7 @@ internal sealed record EngineTarget(string Api, Uri Root, bool ThisComputer, str
 /// <summary>
 /// Decides, from the machines before and after a save, which engines the save left unused. Only a save that changed a machine's
 /// engine (its api) or its address counts as a switch; then, on every computer such a machine pointed at before or after, an
-/// engine that no machine uses any more is a target. An engine is one server: a computer and a port. A Magnitude or Junie Local
+/// engine that no machine uses any more is a target. An engine is one server: a computer and a port. A Magnitude, Junie Local or Strata
 /// machine also uses the Ollama beside it (port 11434: the routing model and downloads), so that Ollama is never a whole target;
 /// from an Ollama only the models no machine on it names any more are unloaded, and never the routing model. A machine turned off
 /// by its setting uses nothing.
@@ -77,8 +77,7 @@ internal static class EngineSwitch
             }
             else if (!used.Servers.Contains(server))
             {
-                string api = node.IsMagnitude ? NodeApi.Magnitude : node.IsJunie ? NodeApi.Junie : NodeApi.OpenAi;
-                targets.Add(new EngineTarget(api, root, computer == ThisComputerKey, WhereOf(computer, node), []));
+                targets.Add(new EngineTarget(NodeApi.KindOf(node.Api), root, computer == ThisComputerKey, WhereOf(computer, node), []));
             }
         }
 
@@ -95,12 +94,9 @@ internal static class EngineSwitch
         IReadOnlyList<FleetNodeDefinition> before, IReadOnlyList<FleetNodeDefinition> after) =>
         from now in after
         let old = before.FirstOrDefault(candidate => string.Equals(candidate.Name, now.Name, StringComparison.Ordinal))
-        where old is not null && (KindOf(old) != KindOf(now) || Uri.Compare(old.OpenAiEndpoint, now.OpenAiEndpoint,
+        where old is not null && (NodeApi.KindOf(old.Api) != NodeApi.KindOf(now.Api) || Uri.Compare(old.OpenAiEndpoint, now.OpenAiEndpoint,
             UriComponents.SchemeAndServer | UriComponents.Path, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) != 0)
         select (old, now);
-
-    private static string KindOf(FleetNodeDefinition node) =>
-        node.IsOllama ? NodeApi.Ollama : node.IsMagnitude ? NodeApi.Magnitude : node.IsJunie ? NodeApi.Junie : NodeApi.OpenAi;
 
     // The computer an address is on: every address of this computer (127.0.0.1, localhost, its name, its network addresses) is one.
     private static string ComputerOf(Uri address, Func<Uri, bool> isThisComputer) =>
@@ -114,7 +110,7 @@ internal static class EngineSwitch
 
     private static string WithTag(string name) => name.Contains(':', StringComparison.Ordinal) ? name : $"{name}:latest";
 
-    // What the machines as saved use: every server any of them points at (with the Ollama beside a Magnitude or Junie Local
+    // What the machines as saved use: every server any of them points at (with the Ollama beside a Magnitude, Junie Local or Strata
     // server), and the model names each server is asked for.
     private sealed class Usage
     {

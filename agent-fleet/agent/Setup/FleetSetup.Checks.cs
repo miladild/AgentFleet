@@ -26,12 +26,12 @@ internal sealed partial class FleetSetupService
 
     /// <summary>
     /// The check for Ollama on this computer. A machine on this computer that runs on Ollama needs it running (a failure when it is not);
-    /// a machine that runs on Junie Local or Magnitude does not: Ollama then only holds the small routing model, on the processor.
+    /// a machine that runs on Strata, Junie Local or Magnitude does not: Ollama then only holds the small routing model, on the processor.
     /// </summary>
     /// <param name="up">Whether Ollama answers on this computer.</param>
     /// <param name="version">Its version when it answers.</param>
     /// <param name="anyLocal">Whether a machine on this computer runs on Ollama.</param>
-    /// <param name="engineHere">Whether a machine on this computer runs on Junie Local or Magnitude.</param>
+    /// <param name="engineHere">Whether a machine on this computer runs on Strata, Junie Local or Magnitude.</param>
     /// <param name="osFamily">The computer's operating system family.</param>
     internal static SetupCheck OllamaCheck(bool up, string? version, bool anyLocal, bool engineHere, string osFamily)
     {
@@ -39,13 +39,13 @@ internal sealed partial class FleetSetupService
         {
             return new SetupCheck("ollama", "machines", SetupCheckStatus.Ok, $"Ollama {version} is running on this computer".Replace("  ", " "),
                 !anyLocal && engineHere
-                    ? "It holds the small routing model, which runs on the processor alone. Before the fleet asks Junie Local or Magnitude for anything, " +
+                    ? "It holds the small routing model, which runs on the processor alone. Before the fleet asks Strata, Junie Local or Magnitude for anything, " +
                       "it unloads whatever Ollama holds on the graphics card. The fleet talks to Ollama on port 11434."
                     : "It runs the models. The fleet talks to it on port 11434.");
         }
 
         string notNeeded = engineHere
-            ? "Not needed to serve a model here: this computer's machines run on Junie Local or Magnitude. Ollama is optional, and only holds the small routing model, " +
+            ? "Not needed to serve a model here: this computer's machines run on Strata, Junie Local or Magnitude. Ollama is optional, and only holds the small routing model, " +
               "which runs on the processor so that the graphics card stays with the engine."
             : "Not needed here: your machines are other computers.";
         string status = anyLocal ? SetupCheckStatus.Fail : SetupCheckStatus.Info;
@@ -166,6 +166,11 @@ internal sealed partial class FleetSetupService
 
     private static SetupCheck UnreachableCheck(FleetNodeDefinition node, NodeHealthSnapshot snapshot, HubInfo hub, string where)
     {
+        if (!node.IsOllama)
+        {
+            return UnreachableEngineCheck(node, snapshot, where);
+        }
+
         string hubAddress = hub.Addresses.FirstOrDefault() ?? "<this computer's address>";
         return new SetupCheck($"node:{node.Name}", "machines", SetupCheckStatus.Fail, $"{node.Name}: cannot reach {where}",
             $"Nothing answered at {node.OpenAiEndpoint.Host}:{node.OpenAiEndpoint.Port} ({snapshot.Failure}). The computer may be off or asleep, " +
@@ -174,6 +179,17 @@ internal sealed partial class FleetSetupService
             "It makes Ollama listen on the network and lets only this computer through the firewall. The command below is for a Windows machine " +
             $"(PowerShell as administrator); on Linux: sudo bash scripts/setup-worker.sh --allow-from {hubAddress}. Machines, Add a machine, has the details.",
             $@".\scripts\Setup-Worker.ps1 -AllowFrom {hubAddress} -KeepAwake");
+    }
+
+    // Another computer that runs a server other than Ollama: nothing of Ollama's setup helps there.
+    private static SetupCheck UnreachableEngineCheck(FleetNodeDefinition node, NodeHealthSnapshot snapshot, string where)
+    {
+        string engine = NodeApi.LabelOf(node.Api);
+        return new SetupCheck($"node:{node.Name}", "machines", SetupCheckStatus.Fail, $"{node.Name}: cannot reach {engine} on {where}",
+            $"Nothing answered at {node.OpenAiEndpoint.Host}:{node.OpenAiEndpoint.Port} ({snapshot.Failure}). The computer may be off or asleep, " +
+            $"{engine} may not be running or may listen on that computer only, or its firewall may not let this computer in.",
+            $"On {where}: start {engine}, let it listen on the network, and allow port {node.OpenAiEndpoint.Port} from this computer in the firewall." +
+            (node.IsStrata ? $" Strata then asks for a key. {NodeApi.KeyAdvice(node.Api)}" : string.Empty));
     }
 
     /// <summary>
@@ -189,7 +205,7 @@ internal sealed partial class FleetSetupService
             return null;
         }
 
-        // On a Magnitude or Junie Local machine the routing model is on the Ollama beside it, not on the machine's own server.
+        // On a Magnitude, Junie Local or Strata machine the routing model is on the Ollama beside it, not on the machine's own server.
         Uri server = fallback.HoldsOneModel ? NodeApi.OllamaBeside(fallback.OpenAiEndpoint) : fallback.OpenAiEndpoint;
         IReadOnlyList<string>? installed = await InstalledModelsAsync(server.AbsoluteUri, cancellationToken);
 
@@ -258,7 +274,7 @@ internal sealed partial class FleetSetupService
     }
 
     /// <summary>
-    /// For each Ollama beside a Magnitude or Junie Local machine: a warning when it holds a model in graphics memory, which the engine
+    /// For each Ollama beside a Magnitude, Junie Local or Strata machine: a warning when it holds a model in graphics memory, which the engine
     /// needs to itself. Nothing is unloaded here; the guard does that before the engine is asked for anything.
     /// </summary>
     /// <param name="cancellationToken">Cancels the reads.</param>
@@ -282,7 +298,7 @@ internal sealed partial class FleetSetupService
     }
 
     /// <summary>
-    /// The warning for an Ollama that holds graphics memory beside a machine that runs on Magnitude or Junie Local, from what the
+    /// The warning for an Ollama that holds graphics memory beside a machine that runs on Strata, Magnitude or Junie Local, from what the
     /// Ollama says it has loaded (null when it did not answer). Null when no model holds the card.
     /// </summary>
     /// <param name="node">The machine whose engine needs the graphics card to itself.</param>

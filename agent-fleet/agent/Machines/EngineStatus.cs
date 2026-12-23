@@ -22,7 +22,7 @@ internal enum EngineActivity
 }
 
 /// <summary>
-/// What a Junie Local server says about its model at one moment. Only booleans, numbers and the fixed phase words of its status are
+/// What a Junie Local or Strata server says about its model at one moment. Only booleans, numbers and the fixed phase words of its status are
 /// used: nothing the server writes as free text (a detail line, an error, a name or a path) is read into it, kept or logged.
 /// </summary>
 /// <param name="Activity">Whether the model is unloaded, loading, loaded and idle, or loaded and busy.</param>
@@ -42,7 +42,7 @@ internal sealed record EngineState(
     DateTimeOffset ReadAtUtc);
 
 /// <summary>
-/// Reads a Junie Local server's status, which it serves next to its model list. The server answers it in a few milliseconds, also
+/// Reads the status of a Junie Local or Strata server, which it serves next to its model list. The server answers it in a few milliseconds, also
 /// while it loads its model or generates, so the fleet can tell whether the model is loaded, loading or busy without asking a
 /// question. Every request goes out through <see cref="NodeApi.WithKey"/>, as every other request to that server does.
 /// </summary>
@@ -55,13 +55,55 @@ internal static class EngineStatus
     /// <param name="node">The machine.</param>
     public static Uri AddressOf(FleetNodeDefinition node) => new(node.OpenAiEndpoint.ToString().TrimEnd('/') + "/status");
 
+    /// <summary>The state a status document of this kind of server describes; null when it is not a JSON object.</summary>
+    /// <param name="root">The status document.</param>
+    /// <param name="api">The machine's api setting.</param>
+    /// <param name="now">The time to record as the moment of the read.</param>
+    public static EngineState? Parse(JsonElement root, string? api, DateTimeOffset now) =>
+        NodeApi.IsStrata(api) ? ParseStrata(root, now) : ParseJunie(root, now);
+
     /// <summary>
-    /// The state a status document describes. Null when the document is not a JSON object; a status without a readable
+    /// The state a Strata status describes: "loaded", the requests running and waiting together ("activity.in_flight"), how many it answers
+    /// at once ("concurrency.serving"), the graphics card ("machine.gpu") and the context size. A field that is missing is left out. A model
+    /// that is not loaded while a request is in flight is being loaded for it.
+    /// </summary>
+    /// <param name="root">The status document.</param>
+    /// <param name="now">The time to record as the moment of the read.</param>
+    private static EngineState? ParseStrata(JsonElement root, DateTimeOffset now)
+    {
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        int? inFlight = Count(Member(root, "activity"), "in_flight");
+        int serving = Math.Max(1, Count(Member(root, "concurrency"), "serving") ?? 1);
+        EngineActivity activity = Member(root, "loaded").ValueKind switch
+        {
+            JsonValueKind.True => inFlight > 0 ? EngineActivity.Busy : EngineActivity.Idle,
+            JsonValueKind.False => inFlight > 0 ? EngineActivity.Loading : EngineActivity.Unloaded,
+            _ => EngineActivity.Unknown
+        };
+
+        JsonElement gpu = Member(Member(root, "machine"), "gpu");
+        int? total = activity is EngineActivity.Idle or EngineActivity.Busy ? Count(gpu, "total_mib") : null;
+        return new EngineState(
+            activity,
+            inFlight is { } running ? Math.Min(running, serving) : null,
+            inFlight is { } all ? Math.Max(0, all - serving) : null,
+            total is { } size && Count(gpu, "used_mib") is { } used ? Math.Max(0, size - used) : null,
+            total,
+            Count(root, "cache_max_tokens"),
+            now);
+    }
+
+    /// <summary>
+    /// The state a Junie Local status describes. Null when the document is not a JSON object; a status without a readable
     /// model.loaded gives <see cref="EngineActivity.Unknown"/>. A number that is negative or not a number is left out.
     /// </summary>
     /// <param name="root">The status document.</param>
     /// <param name="now">The time to record as the moment of the read.</param>
-    public static EngineState? Parse(JsonElement root, DateTimeOffset now)
+    private static EngineState? ParseJunie(JsonElement root, DateTimeOffset now)
     {
         if (root.ValueKind != JsonValueKind.Object)
         {
@@ -113,7 +155,7 @@ internal static class EngineStatus
             }
 
             using JsonDocument? status = await response.Content.ReadFromJsonAsync<JsonDocument>(cancellationToken: cancellationToken);
-            return status is null ? null : Parse(status.RootElement, now);
+            return status is null ? null : Parse(status.RootElement, node.Api, now);
         }
         catch (Exception exception) when (EngineModels.IsReadFailure(exception) || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {

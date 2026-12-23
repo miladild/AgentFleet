@@ -4,7 +4,7 @@ using System.Runtime.CompilerServices;
 namespace AgentFleet;
 
 /// <summary>
-/// When a request to a Junie Local server is sent again. The server loads its model on the first request after it has unloaded it,
+/// When a request to a Junie Local or Strata server is sent again. The server loads its model on the first request after it has unloaded it,
 /// which takes tens of seconds, and turns every other request that arrives meanwhile away at once with 503 (also while it unloads
 /// or applies a setting). The SDK's own policy gives up after about three tries, a few seconds, so a request that met the load
 /// failed. This policy waits for it instead:
@@ -33,6 +33,7 @@ internal sealed class JunieRetryPolicy : ClientRetryPolicy
     private const int MostTries = 200;
 
     private readonly ILogger _logger;
+    private readonly string _engine;
     private readonly Func<TimeSpan, CancellationToken, Task> _wait;
     private readonly TimeProvider _time;
     private readonly ConditionalWeakTable<PipelineMessage, Attempt> _attempts = new();
@@ -41,10 +42,12 @@ internal sealed class JunieRetryPolicy : ClientRetryPolicy
     /// <param name="logger">Where each new try is logged, with the answer's status and the wait.</param>
     /// <param name="wait">Waits the given time before a new try; Task.Delay when null.</param>
     /// <param name="time">The clock the budget is counted on; the system clock when null.</param>
-    public JunieRetryPolicy(ILogger logger, Func<TimeSpan, CancellationToken, Task>? wait = null, TimeProvider? time = null)
+    /// <param name="engine">The engine's name in the log.</param>
+    public JunieRetryPolicy(ILogger logger, Func<TimeSpan, CancellationToken, Task>? wait = null, TimeProvider? time = null, string engine = "Junie Local")
         : base(MostTries)
     {
         _logger = logger;
+        _engine = engine;
         _time = time ?? TimeProvider.System;
         _wait = wait ?? ((delay, cancellationToken) => Task.Delay(delay, _time, cancellationToken));
     }
@@ -79,11 +82,11 @@ internal sealed class JunieRetryPolicy : ClientRetryPolicy
 
         if (attempt.Status is { } status)
         {
-            _logger.LogInformation("Junie Local answered {Status}; the request is sent again in {DelaySeconds} s.", status, attempt.Delay.TotalSeconds);
+            _logger.LogInformation("{Engine} answered {Status}; the request is sent again in {DelaySeconds} s.", _engine, status, attempt.Delay.TotalSeconds);
         }
         else
         {
-            _logger.LogInformation("The connection to Junie Local failed; the request is sent again in {DelaySeconds} s.", attempt.Delay.TotalSeconds);
+            _logger.LogInformation("The connection to {Engine} failed; the request is sent again in {DelaySeconds} s.", _engine, attempt.Delay.TotalSeconds);
         }
 
         return attempt.Delay;

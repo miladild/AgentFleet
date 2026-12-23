@@ -62,6 +62,15 @@ internal static class NodeApi
     /// </summary>
     public static bool HoldsOneModel(string? api) => IsMagnitude(api) || IsJunie(api) || IsStrata(api);
 
+    /// <summary>
+    /// True for a server that says at /v1/status whether its model is loaded and whether it is busy, and that turns a request away with
+    /// 503 or 429 while it cannot take one: Junie Local and Strata.
+    /// </summary>
+    public static bool ReportsActivity(string? api) => IsJunie(api) || IsStrata(api);
+
+    /// <summary>The kind an api setting means, as one of <see cref="All"/>; a value that is none of them is an OpenAI-compatible server.</summary>
+    public static string KindOf(string? api) => IsOllama(api) ? Ollama : All.FirstOrDefault(kind => Is(api, kind)) ?? OpenAi;
+
     /// <summary>True when the node is reached through the OpenAI-compatible chat API: an OpenAI-compatible server, Magnitude, Junie Local or Strata.</summary>
     public static bool SpeaksOpenAi(string? api) => !IsOllama(api);
 
@@ -152,15 +161,16 @@ internal static class NodeApi
         environment.Remove(StrataKeyVariable);
     }
 
-    /// <summary>Ollama's default port, where the Ollama beside a Magnitude or Junie Local server listens.</summary>
+    /// <summary>Ollama's default port, where the Ollama beside a Magnitude, Junie Local or Strata server listens.</summary>
     public const int OllamaPort = 11434;
 
     /// <summary>
-    /// The Ollama /v1 address on the same computer as a Magnitude or Junie Local server. Both run one model at a time, so small
-    /// helper models (the triage classifier) and downloads go to that Ollama instead.
+    /// The Ollama /v1 address on the same computer as a Magnitude, Junie Local or Strata server. Each runs one model at a time, so small
+    /// helper models (the triage classifier) and downloads go to that Ollama instead. Ollama serves plain http, also beside an engine
+    /// that is reached over https.
     /// </summary>
     public static Uri OllamaBeside(Uri endpoint) =>
-        new UriBuilder(endpoint.Scheme, endpoint.Host, OllamaPort, OpenAiPath).Uri;
+        new UriBuilder(Uri.UriSchemeHttp, endpoint.Host, OllamaPort, OpenAiPath).Uri;
 
     private static string? FromEnvironment(string variable) =>
         Environment.GetEnvironmentVariable(variable)?.Trim() is { Length: > 0 } key ? key : null;

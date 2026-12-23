@@ -89,6 +89,8 @@ internal sealed record EngineControlSeams(
 /// <item>Magnitude: its inference API has no unload request, and its control API answers on its own computer only, so on this
 /// computer its command-line program is run as "magnitude models stop --json" (fixed arguments, the program found in its install
 /// folder or on PATH by its exact name). On another computer it is left as it is.</item>
+/// <item>Strata: its own unload request (POST /v1/unload, with its key when there is one), on this computer or another. It refuses while
+/// a request is running, which is reported as busy.</item>
 /// <item>Any other OpenAI-compatible server is left as it is: there is no common way to turn one off.</item>
 /// </list>
 /// It also starts the one engine that stops when nothing listens: Junie Local's gateway, on this computer only and only when the
@@ -106,6 +108,7 @@ internal sealed class EngineControl(EngineControlSeams seams)
         NodeApi.Ollama => UnloadOllamaAsync(target, cancellationToken),
         NodeApi.Junie => UnloadJunieAsync(target, cancellationToken),
         NodeApi.Magnitude => StopMagnitudeAsync(target, cancellationToken),
+        NodeApi.Strata => UnloadStrataAsync(target, cancellationToken),
         _ => Task.FromResult(new EngineTurnOffItem(target.Api, EngineTurnOffItem.Skipped,
             $"Did not turn off the OpenAI-compatible server {target.Where}: the fleet has no way to turn it off."))
     };
@@ -273,6 +276,26 @@ internal sealed class EngineControl(EngineControlSeams seams)
         {
             return new(NodeApi.Junie, EngineTurnOffItem.Failed, $"Could not turn off Junie Local {where}: {exception.Message}");
         }
+    }
+
+    private async Task<EngineTurnOffItem> UnloadStrataAsync(EngineTarget target, CancellationToken cancellationToken)
+    {
+        string where = target.Where;
+        StrataUnload answer = await StrataControl.UnloadAsync(seams.Client(), target.Root, seams.CallTimeout, cancellationToken);
+        return answer.Outcome switch
+        {
+            StrataUnloadOutcome.Unloaded =>
+                new(NodeApi.Strata, EngineTurnOffItem.TurnedOff, $"Turned off Strata {where}: its model is unloaded, and it loads it again on its next request."),
+            StrataUnloadOutcome.NothingLoaded => new(NodeApi.Strata, EngineTurnOffItem.Nothing, $"Strata {where} had no model loaded."),
+            StrataUnloadOutcome.NotRunning => new(NodeApi.Strata, EngineTurnOffItem.Nothing, $"Strata {where} is not running."),
+            StrataUnloadOutcome.Busy => new(NodeApi.Strata, EngineTurnOffItem.Skipped, $"Did not turn off Strata {where}: it is answering a request right now."),
+            StrataUnloadOutcome.RefusedKey => Failed($"it refused the key (HTTP {answer.Status}). {NodeApi.KeyAdvice(NodeApi.Strata)}"),
+            StrataUnloadOutcome.NoAnswer => Failed($"it could not be reached, or did not answer within {seams.CallTimeout.TotalSeconds:0.#} seconds."),
+            StrataUnloadOutcome.Error => Failed($"it answered with HTTP {answer.Status}."),
+            _ => Failed("it did not confirm that its model is unloaded.")
+        };
+
+        EngineTurnOffItem Failed(string why) => new(NodeApi.Strata, EngineTurnOffItem.Failed, $"Could not turn off Strata {where}: {why}");
     }
 
     private async Task<EngineTurnOffItem> StopMagnitudeAsync(EngineTarget target, CancellationToken cancellationToken)

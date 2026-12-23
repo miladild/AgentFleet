@@ -21,6 +21,7 @@ internal sealed class FleetRouterBuilder(
     {
         IReadOnlyList<FleetNodeDefinition> nodes = fleetOptions.ReplaceNodes(config);
         dependencies.HealthMonitor.Forget();
+        nodeClients.CardGuard?.UseMachines(nodes);
         FleetNodeDefinition fallbackNode = nodes.Single(node => node.Fallback);
 
         IChatClient fallbackClient = BuildNodeClient(fallbackNode, fallback: null);
@@ -59,14 +60,14 @@ internal sealed class FleetRouterBuilder(
                     node.Thinking,
                     Fitter: nodeClients.ContextFitter,
                     NodeName: node.Name,
-                    CardGuard: node.HoldsOneModel ? nodeClients.CardGuard : null),
+                    CardGuard: nodeClients.CardGuard),
                 nodeClients.LoggerFactory.CreateLogger($"AgentFleet.Node.{node.Name}")), nodeClients.LoggerFactory),
             new FleetNodeContext(node, dependencies.HealthMonitor, nodeClients.LoggerFactory.CreateLogger($"AgentFleet.Node.{node.Name}")),
             fallback,
             contextJournal);
 
-    // The triage classifier runs on the fallback node's machine, with its own small model. On a Magnitude or Junie Local machine it
-    // goes to the Ollama beside it: both hold one model at a time, so a triage question would unload the working model (tens of
+    // The triage classifier runs on the fallback node's machine, with its own small model. On a Magnitude, Junie Local or Strata
+    // machine it goes to the Ollama beside it: each holds one model at a time, so a triage question would unload the working model (tens of
     // seconds to load it back), and the small models triage uses are not ones they run. That Ollama must not take the graphics card
     // the engine needs to itself, so the question is asked on the processor alone (see TriageConnection).
     private IChatClient BuildTriageClient(FleetConfig config, FleetNodeDefinition fallbackNode) =>
@@ -89,19 +90,19 @@ internal sealed class FleetRouterBuilder(
             reportsHealth: !fallbackNode.HoldsOneModel);
 
     /// <summary>
-    /// Where the triage classifier is asked: the fallback machine's own server, or the Ollama beside a Magnitude or Junie Local server.
+    /// Where the triage classifier is asked: the fallback machine's own server, or the Ollama beside a Magnitude, Junie Local or Strata server.
     /// Beside such an engine the question is asked on the processor alone (no graphics layers), and the card guard, when given, checks
     /// after each answer that the routing model stayed off the card: the engine needs the card to itself.
     /// </summary>
     /// <param name="config">The saved configuration, which names the routing model.</param>
     /// <param name="fallbackNode">The fallback machine.</param>
     /// <param name="networkTimeout">How long a question may take.</param>
-    /// <param name="cardGuard">The guard that checks the card; none: no check.</param>
+    /// <param name="cardGuard">The guard that checks the card, also for a fallback Ollama with a Strata server on its computer; none: no check.</param>
     internal static OllamaNodeConnection TriageConnection(FleetConfig config, FleetNodeDefinition fallbackNode, TimeSpan networkTimeout,
         GraphicsCardGuard? cardGuard = null) =>
         fallbackNode.HoldsOneModel
             ? new OllamaNodeConnection(NodeApi.OllamaBeside(fallbackNode.OpenAiEndpoint), config.TriageModel, null, OllamaNodeClient.TriageContextLength,
                 networkTimeout, NodeName: fallbackNode.Name, CardGuard: cardGuard, ProcessorOnly: true)
             : new OllamaNodeConnection(fallbackNode.OpenAiEndpoint, config.TriageModel, fallbackNode.Api, OllamaNodeClient.TriageContextLength,
-                networkTimeout, NodeName: fallbackNode.Name);
+                networkTimeout, NodeName: fallbackNode.Name, CardGuard: cardGuard);
 }
