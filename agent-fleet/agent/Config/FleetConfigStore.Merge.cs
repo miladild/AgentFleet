@@ -27,7 +27,19 @@ internal sealed partial class FleetConfigStore
             node.Thinking ?? previous?.Thinking,
             NodeVisionMode.Resolve(node.Vision, node.VisionMode, previous?.VisionMode),
             node.ClearOllamaUpdate ? null : node.OllamaUpdate ?? previous?.OllamaUpdate,
-            node.AttemptMinutes);
+            node.AttemptMinutes,
+            KeptEngineInstall(node, previous));
+
+    // The permission to install engines is given in the file, for one computer. A save cannot add it, and a save that points the
+    // machine or its SSH workspace somewhere else drops it, so it never moves to a computer it was not given for.
+    private static FleetEngineInstallConfig? KeptEngineInstall(FleetConfigNodeUpdate node, FleetNodeConfig? previous)
+    {
+        bool sameComputer = previous is not null &&
+            OllamaAddress.TryGetRoot(node.Url, out Uri now) && OllamaAddress.TryGetRoot(previous.Url, out Uri before) &&
+            string.Equals(now.Host, before.Host, StringComparison.OrdinalIgnoreCase) &&
+            (node.ClearWorkspace ? null : node.Workspace ?? previous.Workspace) == previous.Workspace;
+        return sameComputer ? previous!.EngineInstall : null;
+    }
 
     /// <summary>
     /// Builds the tool table from the on and off switches the panel sends. The web_fetch entry is kept whole, because

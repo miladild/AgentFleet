@@ -294,6 +294,7 @@ More about `visionMode`:
 
 | Field | Default | Meaning |
 |---|---|---|
+| `engineInstall` | none | `{ "enabled": true }` lets the fleet install and remove inference engines on this machine. Set it in the file; the web UI cannot. See [Installing inference engines](engines.md). |
 | `ollamaUpdate` | none | How the Setup tab may update Ollama on this machine. See [Updating Ollama](#updating-ollama). Without it the Setup tab shows the manual steps. |
 | `workspace` | none | Where approved plan steps run their file tools and checks on this machine, over SSH. See [Worker workspace](#worker-workspace). Not allowed on the hub or a vision node. |
 

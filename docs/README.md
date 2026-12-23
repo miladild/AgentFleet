@@ -20,6 +20,7 @@ This page is a map. Find what you want to do, then open the page next to it. The
 
 - [troubleshooting.md](troubleshooting.md): fix a red machine, a failed chat or a blocked plan.
 - [configuration.md](configuration.md), [environment-variables.md](environment-variables.md), [tools-and-mcp.md](tools-and-mcp.md): change settings and tools.
+- [engines.md](engines.md): let the fleet install Strata, Magnitude or Ollama on a machine.
 - [privacy.md](privacy.md): what is stored where, and what leaves the machine.
 - [update-backup-uninstall.md](update-backup-uninstall.md): update, back up, restore and remove.
 - [plan-runs-reference.md](plan-runs-reference.md), [tests-first.md](tests-first.md), [plan-files.md](plan-files.md), [context.md](context.md), [model-lab.md](model-lab.md): the exact rules.

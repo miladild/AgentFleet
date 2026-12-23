@@ -117,6 +117,7 @@ The folders are listed from the lowest layer to the highest. A folder may use ty
 | `Machines/` | Ollama access, machine health, model pulls, Ollama updates, and turning off the engines a switch left unused | `FleetHealthMonitor`, `OllamaApi`, `ModelPullService`, `EngineTurnOff` |
 | `Context/` | The durable record and what is handed to a model from it | `FleetContextStore`, `ContextAssembler`, `ContextRetention` |
 | `Workspace/` | A step's project copy on a worker, and the file tools shared by the hub and the workers | `FileTools`, `IFileToolStorage`, `WorkerFileStorage`, `FileGlob`, `WorkerWorkspaceManager` |
+| `Engines/` | Finding, installing and removing inference engines: the pinned files, the fixed scripts and the job | `EngineCatalogue`, `EngineScripts`, `EngineInstallService` |
 | `Tools/` | Tools a model can call, MCP servers and the code sandbox | `BuiltInTools`, `HubFileStorage`, `HubShellTools`, `CommandTempFolders`, `DockerSandboxExecutor`, `McpToolProvider` |
 | `Planning/` | Plan mode: the model, storage, tools, checks, repair and the runner | See the next two sections |
 | `Chat/` | Routing, the chat client wrappers, context fitting and the tool-call harness | `FleetRoutingChatClient`, `FleetHarness`, `ContextSizeChatClient`, `ToolLoopGuard` |

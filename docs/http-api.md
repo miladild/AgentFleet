@@ -160,6 +160,18 @@ The rules behind these paths are in [model-variants.md](model-variants.md). A fa
 | `GET`, `PUT /api/setup/sandbox` | The sandbox settings. A PUT applies them at once. |
 | `POST /api/setup/sandbox/key`, `/test`, `/install-key`, `/prepare` | Make the fleet's SSH key. Test a sandbox setting. Add the key to a machine with its password (used once, never stored). Download the container images. |
 
+## Engines
+
+Finding, installing and removing inference engines. See [Installing inference engines](engines.md). The POST calls are answered only when they come from the backend's own computer (`403` otherwise). Errors are `{ error }`: `400` for a bad body or an unknown name, `403` when installs are off for the machine or the confirmation is not valid, `409` when the action is not possible now.
+
+| Path | What |
+|---|---|
+| `GET /api/engines` | `{ machines: [{ name, os, installsEnabled, engines }] }`. Each engine has `id`, `label`, `state` (`installed`, `absent`, `unknown`), `version`, `fit` (`fits`, `warning`, `blocked`, `unknown`), `reason`, `canInstall`, `canUninstall` and `manualSteps`. A look at the machines is kept for 30 seconds. |
+| `POST /api/engines/confirm` `{machine, engine, action}` | `action` is `install` or `uninstall`. Answers `{ token, expiresAtUtc }`. The token works once, for two minutes. |
+| `POST /api/engines/jobs` `{machine, engine, action, token}` | Starts the action in the background. `202` with `{ id }`. |
+| `GET /api/engines/jobs` | `{ jobs: [{ id, machine, engine, action, state, stage, doneBytes, totalBytes, message }] }`. `state` is `running`, `done`, `failed` or `cancelled`. An ended job is listed for 15 minutes. |
+| `POST /api/engines/jobs/{id}/cancel` | Asks the job to stop. `202`. |
+
 ## Tools
 
 | Path | What |

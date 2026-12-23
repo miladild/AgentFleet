@@ -258,10 +258,10 @@ app.MapFleetChatEndpoints(new ChatEndpointServices(chatApprovals, contextStore, 
 ModelPullService modelPulls = app.Services.GetRequiredService<ModelPullService>();
 modelPulls.Finished += _ => healthMonitor.Forget();
 // The long jobs that share the machines see each other through one gate (see LabJobGate): model lab jobs hold it, fit
-// measurements and Ollama updates are watched by it. A plan does not start while training holds the hub's GPU or Ollama is
-// being updated; comparisons and fit measurements give way to a plan by themselves.
+// measurements and Ollama updates are watched by it. A plan does not start while training holds the hub's GPU, Ollama is
+// being updated or an engine is being installed; comparisons and fit measurements give way to a plan by themselves.
 var labJobs = app.Services.GetRequiredService<LabJobGate>();
-planStore.StartRefusal = () => labJobs.Running(ModelLabTrainingService.JobKind, ModelLabRuntimeUpdateService.JobKind, LabJobGate.OllamaUpdate) is { } busy
+planStore.StartRefusal = () => labJobs.Running(ModelLabTrainingService.JobKind, ModelLabRuntimeUpdateService.JobKind, LabJobGate.OllamaUpdate, LabJobGate.EngineInstall) is { } busy
     ? $"{busy} is running and uses a machine plans need. Wait until it has finished before starting a plan."
     : null;
 
@@ -274,10 +274,25 @@ var ollamaUpdates = new OllamaUpdateService(
         new WindowsOllamaHost(),
         new SshRemoteShellFactory(),
         planStore.AnyActive,
-        () => labJobs.Running(ModelLabComparisonService.JobKind, ModelLabTrainingService.JobKind, ModelLabRuntimeUpdateService.JobKind, LabJobGate.FitMeasurement)),
+        () => labJobs.Running(ModelLabComparisonService.JobKind, ModelLabTrainingService.JobKind, ModelLabRuntimeUpdateService.JobKind, LabJobGate.FitMeasurement, LabJobGate.EngineInstall)),
     loggerFactory.CreateLogger("AgentFleet.OllamaUpdate"));
 labJobs.Watch(LabJobGate.OllamaUpdate, () => ollamaUpdates.IsUpdating);
 ollamaUpdates.Finished += _ => healthMonitor.Forget();
+
+// Installing and removing inference engines: off unless a machine's config allows it, and only after a confirmed click on this
+// computer (see EngineInstallService and docs/engines.md).
+var engineInstalls = new EngineInstallService(
+    () => fleetConfigStore.Current,
+    new EngineInstallSeams(
+        new EngineShellFactory(),
+        new EngineDownloader(httpClientFactory).DownloadAsync,
+        new HttpOllamaVersionProbe(httpClientFactory),
+        name => healthMonitor.TryGetCachedNode(name, out NodeHealthSnapshot? health) && health.Reachable,
+        planStore.AnyActive,
+        () => labJobs.Running(ModelLabComparisonService.JobKind, ModelLabTrainingService.JobKind, ModelLabRuntimeUpdateService.JobKind, LabJobGate.FitMeasurement, LabJobGate.OllamaUpdate)),
+    loggerFactory.CreateLogger("AgentFleet.EngineInstall"));
+labJobs.Watch(LabJobGate.EngineInstall, () => engineInstalls.IsWorking);
+engineInstalls.Finished += healthMonitor.Forget;
 var modelRegressionNotifier = webhookNotifier is null
     ? null
     : new ModelRegressionNotifier(webhookNotifier, fitProbeService.LabDirectory, loggerFactory.CreateLogger("AgentFleet.ModelResults"));
@@ -340,6 +355,7 @@ app.MapFleetLabAndSetupEndpoints(
     new SetupEndpointServices(setupService, modelPulls, toolRegistry, healthMonitor, fleetOptions));
 app.MapFleetOllamaAndSandboxEndpoints(ollamaUpdates,
     new SandboxEndpointServices(fleetConfigStore, sandbox, sandboxLogger, builder.Configuration));
+EngineInstallEndpoints.Map(app, engineInstalls, loggerFactory.CreateLogger("AgentFleet.EngineInstall"));
 app.MapFleetAgentEndpoint(instrumentedFleetAgent);
 
 await app.RunAsync();
