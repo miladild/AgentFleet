@@ -8,11 +8,8 @@ import { SetupThisComputer } from "./SetupThisComputer";
 import { SetupArea, SetupHeader } from "./SetupAreas";
 import { AREAS, tagged, type NodeLite } from "./setupModel";
 import { useSetupLocalMachine, useSetupReport } from "./useSetupReport";
-
-/** Whether this page was opened from another computer rather than from this one. */
-function isViewedRemotely(): boolean {
-  return typeof window !== "undefined" && !["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
-}
+import { isViewedRemotely } from "./viewedRemotely";
+import { EnginesPanel } from "../engines/EnginesPanel";
 
 /**
  * The Setup tab: what this computer can run, and a checklist of everything the fleet needs, each with the
@@ -88,6 +85,8 @@ export function SetupSettings({
       </p>
 
       <OllamaVersions />
+
+      <EnginesPanel viewedRemotely={viewedRemotely} />
 
       <WeeklyProbeSettings settings={weeklyProbe} onSaved={onWeeklySaved} />
     </div>
