@@ -59,7 +59,7 @@ public sealed class JunieEngineTests : IDisposable
     private static EngineState? Parse(string json)
     {
         using JsonDocument document = JsonDocument.Parse(json);
-        return EngineStatus.Parse(document.RootElement, Now);
+        return EngineStatus.Parse(document.RootElement, NodeApi.Junie, Now);
     }
 
     // ---- what a status says ----

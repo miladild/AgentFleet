@@ -46,7 +46,7 @@ internal sealed partial class FleetHealthMonitor
         CancellationToken cancellationToken)
     {
         (HttpClient client, FleetNodeDefinition node, bool forceInferenceProbe) = target;
-        // Magnitude and Junie Local have no Ollama tags call: their model list is the OpenAI-compatible one (which Magnitude also
+        // Magnitude, Junie Local and Strata have no Ollama tags call: their model list is the OpenAI-compatible one (which Magnitude also
         // answers with 404 while it starts), and it answers at once even while Junie Local has no model loaded.
         using HttpRequestMessage listRequest = NodeApi.WithKey(
             new HttpRequestMessage(HttpMethod.Get, node.HoldsOneModel ? node.ModelsEndpoint : node.TagsEndpoint), node.Api);
@@ -62,12 +62,14 @@ internal sealed partial class FleetHealthMonitor
         {
             IReadOnlyList<EngineModels.Entry> listed = EngineModels.Parse(
                 await response.Content.ReadFromJsonAsync<EngineModels.ModelsReply>(cancellationToken: probeToken));
-            progress.ModelListed = listed.Any(entry => EngineModels.Matches(entry, node.Model));
+
+            // Strata lists nothing while its engine has stopped by itself; it starts it again on the next request, so that is not a missing model.
+            progress.ModelListed = listed.Any(entry => EngineModels.Matches(entry, node.Model)) || (node.IsStrata && listed.Count == 0);
             progress.ModelId = EngineModels.IdFor(node.Model, listed);
 
-            // Junie Local also says whether its model is loaded, loading or busy. It is read for what it tells and does not change the result
+            // Junie Local and Strata also say whether its model is loaded, loading or busy. It is read for what it tells and does not change the result
             // of the check. A forced check reads it where it decides whether to ask the question (ProbeInferenceAsync), so not twice.
-            if (node.IsJunie && !forceInferenceProbe && EngineStatusIsDue(node.Name))
+            if (node.ReportsActivity && !forceInferenceProbe && EngineStatusIsDue(node.Name))
             {
                 await ReadEngineStateAsync(client, node, cancellationToken);
             }
@@ -118,10 +120,16 @@ internal sealed partial class FleetHealthMonitor
             return measuredOrRecent;
         }
 
-        // Junie Local holds a question behind the request it is running, so asking a gateway that is busy would wait for that request,
+        // An Ollama on the same computer as a Strata server: a routine question would have Strata unload its model just to ask.
+        if (!forceInferenceProbe && !node.HoldsOneModel && _cardGuard?.HasEngineBeside(node.OpenAiEndpoint) == true)
+        {
+            return TakenToAnswer(node, now);
+        }
+
+        // Such an engine holds a question behind the request it is running, so asking a gateway that is busy would wait for that request,
         // could outlast the question's limit and would report a machine that is working as down. Its status, read just now (the
         // stored one may be some seconds old), says whether it is busy: then it is answering, which is what the question would show.
-        if (forceInferenceProbe && node.IsJunie && await ReadEngineStateAsync(client, node, cancellationToken) is { Activity: EngineActivity.Busy })
+        if (forceInferenceProbe && node.ReportsActivity && await ReadEngineStateAsync(client, node, cancellationToken) is { Activity: EngineActivity.Busy })
         {
             return TakenToAnswer(node, _time.GetUtcNow());
         }
@@ -241,7 +249,7 @@ internal sealed partial class FleetHealthMonitor
     /// <param name="node">The machine.</param>
     /// <param name="force">Whether a plan asked for the question.</param>
     /// <param name="cancellationToken">Cancels the question.</param>
-    /// <param name="modelId">The id a Magnitude or Junie Local server lists the node's model under, which its question names the model by; null to use the node's own name.</param>
+    /// <param name="modelId">The id a one-model server lists the node's model under, which its question names the model by; null to use the node's own name.</param>
     internal static async Task<HttpRequestMessage?> InferenceProbeRequestAsync(
         HttpClient client, FleetNodeDefinition node, bool force, CancellationToken cancellationToken, string? modelId = null)
     {
@@ -251,7 +259,7 @@ internal sealed partial class FleetHealthMonitor
             return null;
         }
 
-        // Magnitude and Junie Local run one model at a time and load it on the first request for it: a routine question would load a
+        // Magnitude, Junie Local and Strata run one model at a time and load it on the first request for it: a routine question would load a
         // model of many gigabytes just to ask, and push out whatever was working. Their model list already said they have the model;
         // a real request or a forced probe says whether it answers.
         if (node.HoldsOneModel && !force)

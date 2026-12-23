@@ -46,6 +46,9 @@ internal sealed record FleetNodeDefinition(
     /// <summary>True for a server that runs one model at a time and loads it on the first request: Magnitude, Junie Local and Strata.</summary>
     public bool HoldsOneModel => NodeApi.HoldsOneModel(Api);
 
+    /// <summary>True for a server that says whether its model is loaded and whether it is busy: Junie Local and Strata.</summary>
+    public bool ReportsActivity => NodeApi.ReportsActivity(Api);
+
     /// <summary>True for Ollama's native API: the only kind whose context size, loaded models and fit the fleet manages.</summary>
     public bool IsOllama => NodeApi.IsOllama(Api);
 

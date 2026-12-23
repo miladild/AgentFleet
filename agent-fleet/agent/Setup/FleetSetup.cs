@@ -28,7 +28,7 @@ internal sealed partial class FleetSetupService(
         Task<SetupCheck?> sandboxCheck = SandboxCheckAsync(cancellationToken);
 
         (bool up, string? version) = await localOllama;
-        // A machine on Junie Local or Magnitude on this computer does not need Ollama running: it only holds the routing model there.
+        // A machine on Strata, Junie Local or Magnitude on this computer does not need Ollama running: it only holds the routing model there.
         bool anyLocal = probes.Fleet.Nodes.Any(node => IsLocal(node.OpenAiEndpoint) && !node.HoldsOneModel);
         bool engineHere = probes.Fleet.Nodes.Any(node => IsLocal(node.OpenAiEndpoint) && node.HoldsOneModel);
         var checks = new List<SetupCheck> { OllamaCheck(up, version, anyLocal, engineHere, hub.OsFamily) };

@@ -23,14 +23,16 @@ internal static class FleetServiceRegistration
     {
         builder.Services.AddHttpClient(FleetHealthMonitor.HttpClientName, client =>
                 client.Timeout = Timeout.InfiniteTimeSpan)
-            .ConfigurePrimaryHttpMessageHandler(() => MachineConnector.Shared.CreateHandler());
+            .ConfigurePrimaryHttpMessageHandler(() => MachineConnector.Shared.CreateHandler())
+            .AddHttpMessageHandler(OllamaCardGuard);
         ConfigEndpoints.AddModelListClient(builder.Services);
         builder.Services.AddHttpClient(WebTools.HttpClientName, client =>
             client.Timeout = TimeSpan.FromSeconds(20));
         // The model lab calls the Ollama API of the configured machines; redirects are off so a request cannot move to another host.
         builder.Services.AddHttpClient(ModelLabOllama.HttpClientName, client =>
                 client.Timeout = Timeout.InfiniteTimeSpan)
-            .ConfigurePrimaryHttpMessageHandler(() => MachineConnector.Shared.CreateHandler(allowAutoRedirect: false));
+            .ConfigurePrimaryHttpMessageHandler(() => MachineConnector.Shared.CreateHandler(allowAutoRedirect: false))
+            .AddHttpMessageHandler(OllamaCardGuard);
         // The diagram checker starts a Node process on first use, so allow it some time.
         builder.Services.AddHttpClient(FrontendDiagramValidator.HttpClientName, client =>
             client.Timeout = TimeSpan.FromSeconds(30));
@@ -40,6 +42,10 @@ internal static class FleetServiceRegistration
         builder.Services.AddHttpClient(OllamaUpdateService.DownloadClientName, client =>
             client.Timeout = Timeout.InfiniteTimeSpan);
     }
+
+    // Health questions, fit measurements and the model lab load Ollama models too: a Strata server on the same computer unloads first.
+    private static OllamaCardGuardHandler OllamaCardGuard(IServiceProvider services) =>
+        new(services.GetRequiredService<GraphicsCardGuard>(), services.GetRequiredService<ILoggerFactory>().CreateLogger("AgentFleet.GraphicsCard"));
 
     /// <summary>The long-lived singletons and hosted services of the runtime.</summary>
     public static void AddFleetRuntimeServices(this WebApplicationBuilder builder, FleetConfigStore fleetConfigStore)

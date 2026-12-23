@@ -1,10 +1,10 @@
 namespace AgentFleet;
 
 /// <summary>
-/// Loads the model of each Junie Local machine a plan is about to use, when the plan's run starts. Such a server unloads its model
-/// after ten idle minutes and loads it again on the next request, which takes tens of seconds on a 16 GB card; loading it while the
+/// Loads the model of each Junie Local or Strata machine a plan is about to use, when the plan's run starts. Such a server can unload its model
+/// when it has been idle and loads it again on the next request, which takes tens of seconds on a 16 GB card; loading it while the
 /// run sets up means the first step does not wait for it. It is only a head start: it never delays the run and never fails it, and a
-/// machine that is not Junie Local, is turned off, or already has its model loaded, loading or busy is left alone.
+/// machine that runs on another engine, is turned off, or already has its model loaded, loading or busy is left alone.
 /// </summary>
 internal static class EngineWarmup
 {
@@ -47,7 +47,7 @@ internal static class EngineWarmup
     }
 
     /// <summary>
-    /// The Junie Local machines, not turned off, that the plan's steps still to run will use: for each such step the machine that runs
+    /// The Junie Local and Strata machines, not turned off, that the plan's steps still to run will use: for each such step the machine that runs
     /// its model, which is the one it is pinned to, else the hub in aggressive mode, else the first worker of its tier whose
     /// workspace it uses (see <see cref="MachineAssignment.ModelMachineFor"/>). The hub is not one of them in conservative mode,
     /// which keeps it free for the owner's own use of its graphics card.
@@ -74,7 +74,7 @@ internal static class EngineWarmup
             }
         }
 
-        return [.. nodes.Where(node => node.IsJunie && !node.IsTurnedOff && targets.Contains(node.Name)).Select(node => node.Name)];
+        return [.. nodes.Where(node => node.ReportsActivity && !node.IsTurnedOff && targets.Contains(node.Name)).Select(node => node.Name)];
     }
 
     // A step the run will still work on: one that has not started, is running (a run that was cut short) or failed last time.

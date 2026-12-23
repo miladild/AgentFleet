@@ -111,15 +111,15 @@ internal sealed partial class MachineAssignment
                 with { Node = failed.FailedModel, ModelNode = failed.FailedModel, WorkspaceNode = failed.Workspace });
     }
 
-    // What the machine's engine last said about its model, when that explains the wait: Junie Local is loading its model, or is answering
+    // What the machine's engine last said about its model, when that explains the wait: the engine is loading its model, or is answering
     // other requests. Empty for any other machine and for a model that is loaded and idle. Numbers only, never text from the engine.
     private string EngineNote(string? machine) =>
         machine is not null && _services.Health is { } health && health.TryGetEngineState(machine, out EngineState? state)
             ? state.Activity switch
             {
-                EngineActivity.Loading => " Junie Local says it is loading its model.",
-                EngineActivity.Busy when state.Running is { } running => $" Junie Local is answering another request ({running} running, {state.Waiting ?? 0} waiting).",
-                EngineActivity.Busy => " Junie Local is answering another request.",
+                EngineActivity.Loading => $" {health.EngineNameOf(machine)} says it is loading its model.",
+                EngineActivity.Busy when state.Running is { } running => $" {health.EngineNameOf(machine)} is answering another request ({running} running, {state.Waiting ?? 0} waiting).",
+                EngineActivity.Busy => $" {health.EngineNameOf(machine)} is answering another request.",
                 _ => string.Empty
             }
             : string.Empty;

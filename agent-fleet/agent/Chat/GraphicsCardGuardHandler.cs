@@ -4,7 +4,7 @@ using System.Net.Http.Json;
 namespace AgentFleet;
 
 /// <summary>
-/// Runs the graphics-card guard before a chat request goes to a one-model engine (Junie Local, Magnitude), the request that makes
+/// Runs the graphics-card guard before a chat request goes to a one-model engine (Junie Local, Magnitude, Strata), the request that makes
 /// the engine load its model. If an Ollama model on the same computer cannot be cleared off the card, the request is not sent: the
 /// handler answers it with 409 and the reason, in the form the OpenAI client reads as an error message. Every other request passes.
 /// </summary>
@@ -19,7 +19,8 @@ internal sealed class GraphicsCardGuardHandler(GraphicsCardGuard guard, HttpMess
         if (request.Method == HttpMethod.Post && request.RequestUri is { } address &&
             address.AbsolutePath.EndsWith("/chat/completions", StringComparison.OrdinalIgnoreCase))
         {
-            CardVerdict verdict = await guard.EnsureClearAsync(GraphicsCardGuard.OllamaRootBeside(address), cancellationToken);
+            using CardLease lease = await guard.ForEngineAsync(address, cancellationToken);
+            CardVerdict verdict = lease.Verdict;
             if (verdict.Unloaded.Count > 0)
             {
                 logger.LogWarning("Unloaded {Models} from the Ollama on the same computer so that the engine has the graphics card to itself.",
@@ -35,6 +36,9 @@ internal sealed class GraphicsCardGuardHandler(GraphicsCardGuard guard, HttpMess
                     Content = JsonContent.Create(new { error = new { message = verdict.Reason, type = "graphics_card_busy" } })
                 };
             }
+
+            // The lease is held until the answer starts, so that no Ollama model is loaded while the engine takes the request.
+            return await base.SendAsync(request, cancellationToken);
         }
 
         return await base.SendAsync(request, cancellationToken);

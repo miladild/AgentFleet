@@ -8,9 +8,9 @@ namespace AgentFleet;
 
 /// <summary>
 /// Everything needed to reach one Ollama node and talk to its model. The test handler, the context fitter and the retry policy are
-/// optional; without a retry policy a Junie Local node gets its own (see OllamaNodeClient.RetryPolicyFor) and every other node the SDK's.
+/// optional; without a retry policy a Junie Local or Strata node gets its own (see OllamaNodeClient.RetryPolicyFor) and every other node the SDK's.
 /// The card guard keeps an Ollama model off the graphics card a one-model engine is about to use: for such an engine it clears the
-/// Ollama beside it before each chat request; for a model with ProcessorOnly (on Ollama's own API) it checks after each answer that
+/// Ollama beside it before each chat request; for an Ollama beside a Strata server it has Strata unload first; for a model with ProcessorOnly (on Ollama's own API) it checks after each answer that
 /// the model did stay off the card.
 /// </summary>
 internal sealed record OllamaNodeConnection(
@@ -28,7 +28,7 @@ internal sealed record OllamaNodeConnection(
     bool ProcessorOnly = false);
 
 /// <summary>
-/// Builds the chat client for a node. A node whose api is "openai", "magnitude" or "junie" is reached through the OpenAI-compatible
+/// Builds the chat client for a node. A node whose api is "openai", "magnitude", "junie" or "strata" is reached through the OpenAI-compatible
 /// API; any other node is reached through Ollama's native API, with the error-body, no-truncation and context-size layers in front
 /// of it.
 /// </summary>
@@ -62,13 +62,13 @@ internal static class OllamaNodeClient
     }
 
     /// <summary>
-    /// The retry rules of a node's kind: a Junie Local server's, which wait for its model to load instead of giving up after a few
+    /// The retry rules of a node's kind: those of Junie Local and Strata wait for the model to load instead of giving up after a few
     /// seconds; null for every other kind, which keeps the SDK's own.
     /// </summary>
     /// <param name="api">The node's api setting.</param>
     /// <param name="logger">Where the policy logs each new try.</param>
     internal static ClientRetryPolicy? RetryPolicyFor(string? api, ILogger logger) =>
-        NodeApi.IsJunie(api) ? new JunieRetryPolicy(logger) : null;
+        NodeApi.ReportsActivity(api) ? new JunieRetryPolicy(logger, engine: NodeApi.LabelOf(api)) : null;
 
     // The OpenAI client wants a key even when the server ignores it. A server that asks for its own (Magnitude, Junie Local) gets the
     // real one from NodeKeyHandler, read when each request is sent, so no copy of it is kept here.
@@ -96,6 +96,11 @@ internal static class OllamaNodeClient
             {
                 handler = new GraphicsCardGuardHandler(cardGuard, handler, logger);
             }
+            else if (connection.CardGuard is { } ollamaGuard)
+            {
+                // The server may be an Ollama reached through its OpenAI-compatible API; the handler lets everything else pass.
+                handler = new OllamaCardGuardHandler(ollamaGuard, logger, handler);
+            }
 
             var options = new OpenAIClientOptions
             {
@@ -104,7 +109,7 @@ internal static class OllamaNodeClient
                 Transport = new HttpClientPipelineTransport(new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan })
             };
 
-            // Only a Junie Local node gets its own retry rules; every other server keeps the SDK's default.
+            // Only a Junie Local or Strata node gets its own retry rules; every other server keeps the SDK's default.
             ClientRetryPolicy? retryPolicy = connection.RetryPolicy ?? RetryPolicyFor(connection.Api, logger);
             if (retryPolicy is not null)
             {
@@ -119,7 +124,7 @@ internal static class OllamaNodeClient
                 : client.GetChatClient(connection.Model).AsIChatClient();
             if (holdsOneModel && NodeThinking.Normalize(connection.Thinking) == NodeThinking.Off)
             {
-                raw = new ReasoningOffChatClient(raw);
+                raw = new ReasoningOffChatClient(raw, templateSwitch: NodeApi.IsStrata(connection.Api));
             }
 
             // Junie Local reports token counts only. This client adds the times and the cache hits to the log line of a plan round.
@@ -131,7 +136,16 @@ internal static class OllamaNodeClient
         else
         {
             var root = new UriBuilder(endpoint.Scheme, endpoint.Host, endpoint.IsDefaultPort ? -1 : endpoint.Port, "/").Uri;
-            var http = new HttpClient(new OllamaErrorBodyHandler(new OllamaNoTruncationHandler(connection.Handler ?? MachineConnector.Shared.CreateHandler()), logger, connection.Model))
+            HttpMessageHandler handler = connection.Handler ?? MachineConnector.Shared.CreateHandler();
+
+            // Before this Ollama loads a model, a Strata server on the same computer gives the graphics card back. A model kept on the
+            // processor does not need the card.
+            if (connection.CardGuard is { } cardGuard && !connection.ProcessorOnly)
+            {
+                handler = new OllamaCardGuardHandler(cardGuard, logger, handler);
+            }
+
+            var http = new HttpClient(new OllamaErrorBodyHandler(new OllamaNoTruncationHandler(handler), logger, connection.Model))
             {
                 BaseAddress = root,
                 Timeout = connection.NetworkTimeout

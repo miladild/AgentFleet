@@ -110,7 +110,8 @@ public sealed class ProcessorOnlyRoutingTests : IDisposable
         Assert.True(beside.ProcessorOnly);
         Assert.Same(guard, beside.CardGuard);
         Assert.False(own.ProcessorOnly);
-        Assert.Null(own.CardGuard);
+        // It carries the guard too, which acts only when a Strata server is on the same computer (see StrataCardGuardTests).
+        Assert.Same(guard, own.CardGuard);
     }
 
     [Fact]

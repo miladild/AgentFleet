@@ -16,7 +16,7 @@ internal static class StatusEndpoints
     private static NodeDiagnosis? DiagnosisOf(FleetHealthMonitor healthMonitor, NodeHealthSnapshot node) =>
         !node.Ready && !node.TurnedOff && healthMonitor.TryGetDiagnosis(node.Name, out NodeDiagnosis? diagnosis) ? diagnosis : null;
 
-    // What a Junie Local machine's engine last said about its model, for the machines list. Null for any other machine, and for one whose
+    // What a Junie Local or Strata machine's engine last said about its model, for the machines list. Null for any other machine, and for one whose
     // status was not read in the last minute. Only the fixed phase word and numbers are given: nothing the engine wrote as text.
     private static object? EngineView(FleetHealthMonitor healthMonitor, string nodeName) =>
         healthMonitor.TryGetEngineState(nodeName, out EngineState? state)
