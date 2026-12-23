@@ -28,6 +28,12 @@ internal static class NodeApi
     /// </summary>
     public const string Junie = "junie";
 
+    /// <summary>
+    /// A Strata server: OpenAI-compatible chat at /v1, one model that is loaded on the first request for it and can be unloaded
+    /// over its own API, and a key when it is reachable from the network.
+    /// </summary>
+    public const string Strata = "strata";
+
     /// <summary>The path a Magnitude server serves its OpenAI-compatible API under.</summary>
     public const string MagnitudePath = "/inference/v1";
 
@@ -35,7 +41,7 @@ internal static class NodeApi
     public const string OpenAiPath = "/v1";
 
     /// <summary>Every value a node's api setting may have.</summary>
-    public static readonly IReadOnlyList<string> All = [Ollama, OpenAi, Magnitude, Junie];
+    public static readonly IReadOnlyList<string> All = [Ollama, OpenAi, Magnitude, Junie, Strata];
 
     /// <summary>True for Ollama's native API, which is also what a node with no api setting uses.</summary>
     public static bool IsOllama(string? api) => string.IsNullOrWhiteSpace(api) || Is(api, Ollama);
@@ -46,14 +52,17 @@ internal static class NodeApi
     /// <summary>True for a Junie Local server.</summary>
     public static bool IsJunie(string? api) => Is(api, Junie);
 
+    /// <summary>True for a Strata server.</summary>
+    public static bool IsStrata(string? api) => Is(api, Strata);
+
     /// <summary>
     /// True for a server that runs one model at a time, loads it on the first request for it and gives its memory back when it has
-    /// been idle: Magnitude and Junie Local. Asking such a server a routine question would load a model of many gigabytes just to
+    /// been idle: Magnitude, Junie Local and Strata. Asking such a server a routine question would load a model of many gigabytes just to
     /// ask, so a health check reads its model list instead, and its small helper models and downloads stay with the Ollama beside it.
     /// </summary>
-    public static bool HoldsOneModel(string? api) => IsMagnitude(api) || IsJunie(api);
+    public static bool HoldsOneModel(string? api) => IsMagnitude(api) || IsJunie(api) || IsStrata(api);
 
-    /// <summary>True when the node is reached through the OpenAI-compatible chat API: an OpenAI-compatible server, Magnitude or Junie Local.</summary>
+    /// <summary>True when the node is reached through the OpenAI-compatible chat API: an OpenAI-compatible server, Magnitude, Junie Local or Strata.</summary>
     public static bool SpeaksOpenAi(string? api) => !IsOllama(api);
 
     /// <summary>The API path a node of this kind is served under: /inference/v1 for Magnitude, /v1 otherwise.</summary>
@@ -65,7 +74,7 @@ internal static class NodeApi
 
     /// <summary>The engine's name as it is written in messages to the owner.</summary>
     public static string LabelOf(string? api) =>
-        IsMagnitude(api) ? "Magnitude" : IsJunie(api) ? "Junie Local" : IsOllama(api) ? "Ollama" : "The OpenAI-compatible server";
+        IsMagnitude(api) ? "Magnitude" : IsJunie(api) ? "Junie Local" : IsStrata(api) ? "Strata" : IsOllama(api) ? "Ollama" : "The OpenAI-compatible server";
 
     /// <summary>The reasoning effort that tells a server to answer without thinking first.</summary>
     public const string ReasoningOff = "none";
@@ -79,14 +88,17 @@ internal static class NodeApi
     /// <summary>The environment setting that names Junie Local's own settings file, for when it is not in its usual place.</summary>
     public const string JunieSettingsVariable = "FLEET_JUNIE_SETTINGS";
 
-    /// <summary>True for a server that asks for a key: a Magnitude server with network access, and Junie Local, which always does.</summary>
+    /// <summary>The environment setting that holds the key a Strata server with network access asks for.</summary>
+    public const string StrataKeyVariable = "FLEET_STRATA_API_KEY";
+
+    /// <summary>True for a server that asks for a key: Magnitude and Strata with network access, and Junie Local, which always does.</summary>
     public static bool TakesKey(string? api) => HoldsOneModel(api);
 
     /// <summary>What the owner can do when a server of this kind refuses the key, as a sentence for a message. No key, address or setting value is in it.</summary>
     public static string KeyAdvice(string? api) =>
         IsJunie(api)
             ? $"Set {JunieKeyVariable} for the fleet's backend, or give the machine the address on this computer (127.0.0.1 or localhost) and port in Junie Local's own settings, from which the fleet reads the key."
-            : $"Set {MagnitudeKeyVariable} for the fleet's backend.";
+            : $"Set {(IsStrata(api) ? StrataKeyVariable : MagnitudeKeyVariable)} for the fleet's backend.";
 
     /// <summary>
     /// The key to send to a server of this kind at this address, or null when there is none. It is kept in an environment setting
@@ -102,6 +114,11 @@ internal static class NodeApi
         if (IsMagnitude(api))
         {
             return FromEnvironment(MagnitudeKeyVariable);
+        }
+
+        if (IsStrata(api))
+        {
+            return FromEnvironment(StrataKeyVariable);
         }
 
         if (!IsJunie(api))
@@ -132,6 +149,7 @@ internal static class NodeApi
     {
         environment.Remove(MagnitudeKeyVariable);
         environment.Remove(JunieKeyVariable);
+        environment.Remove(StrataKeyVariable);
     }
 
     /// <summary>Ollama's default port, where the Ollama beside a Magnitude or Junie Local server listens.</summary>

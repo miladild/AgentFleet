@@ -56,6 +56,9 @@ internal static class FleetTiers
 /// "junie": a Junie Local server (URL ending in /v1, port 19239 by default), which asks for a key (FLEET_JUNIE_API_KEY, or
 /// read from its own settings for an address on this computer), serves one model that is named by its exact id and loaded
 /// on the first request, and sets its own context size; thinking off is sent as reasoning effort none.
+/// "strata": a Strata server (URL ending in /v1, port 8080 by default), which serves one model that it loads on the first
+/// request, unloads over its own API, and asks for a key (FLEET_STRATA_API_KEY) when it is open to the network. Its context
+/// size is set where it is started, so contextLength should say the same figure.
 /// </param>
 /// <param name="Caveman">Optional concise-response preset: off, lite, full, or ultra.</param>
 /// <param name="Ponytail">Optional minimal-coding preset: off, lite, full, or ultra.</param>

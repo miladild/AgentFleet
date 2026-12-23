@@ -168,6 +168,7 @@ The sections keep their names so that links from other pages still work.
 | `FLEET_HEALTH_PROBE_TIMEOUT_SECONDS` | 3 | Health probe timeout, 1 to 30 | `5` |
 | `FLEET_HEALTH_CACHE_SECONDS` | 10 | How often machines are probed, 1 to 300 | `30` |
 | `FLEET_MAGNITUDE_API_KEY` | none | Key for a Magnitude server reached over the network (not needed on its own computer) | a long random key |
+| `FLEET_STRATA_API_KEY` | none | Key for a Strata server reached over the network (not needed on its own computer) | a long random key |
 | `FLEET_JUNIE_API_KEY` | none | Key for Junie Local, sent at any address to the machines whose `api` is `junie` (the Config panel's model list check sends it only to this computer or to an address a saved machine uses). Needed when Junie Local is not on the backend's own computer, or not on the port named in its settings (there the key is read from those settings) | a long random key |
 | `FLEET_JUNIE_SETTINGS` | Junie Local's usual place in the user's profile | Where Junie Local's own settings file is, when it is somewhere else | `D:\tools\junie\server-config.json` |
 | `SHELL_EXECUTION_TIMEOUT_SECONDS` | 120 | How long one `run_command` may run, 1 to 600 | `300` |

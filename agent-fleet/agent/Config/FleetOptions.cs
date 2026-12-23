@@ -40,13 +40,16 @@ internal sealed record FleetNodeDefinition(
     /// <summary>True for a Junie Local server (see NodeApi).</summary>
     public bool IsJunie => NodeApi.IsJunie(Api);
 
-    /// <summary>True for a server that runs one model at a time and loads it on the first request: Magnitude and Junie Local.</summary>
+    /// <summary>True for a Strata server (see NodeApi).</summary>
+    public bool IsStrata => NodeApi.IsStrata(Api);
+
+    /// <summary>True for a server that runs one model at a time and loads it on the first request: Magnitude, Junie Local and Strata.</summary>
     public bool HoldsOneModel => NodeApi.HoldsOneModel(Api);
 
     /// <summary>True for Ollama's native API: the only kind whose context size, loaded models and fit the fleet manages.</summary>
     public bool IsOllama => NodeApi.IsOllama(Api);
 
-    /// <summary>True when the node is reached through the OpenAI-compatible chat API (an OpenAI-compatible server, Magnitude or Junie Local).</summary>
+    /// <summary>True when the node is reached through the OpenAI-compatible chat API (an OpenAI-compatible server, Magnitude, Junie Local or Strata).</summary>
     public bool SpeaksOpenAi => NodeApi.SpeaksOpenAi(Api);
 }
 
