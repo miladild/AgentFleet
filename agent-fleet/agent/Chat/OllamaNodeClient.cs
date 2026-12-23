@@ -90,8 +90,8 @@ internal static class OllamaNodeClient
                 handler = new NodeKeyHandler(connection.Api, handler);
             }
 
-            // A one-model engine and an Ollama model must not hold the graphics card together: before the chat request that makes the
-            // engine load its model, the guard unloads what the Ollama beside it holds, or the request is turned away with the reason.
+            // Two models of different servers must not hold the graphics card together: before the chat request that makes a one-model
+            // engine load its model, the guard unloads what the other servers beside it hold, or the request is turned away with the reason.
             if (NodeApi.HoldsOneModel(connection.Api) && connection.CardGuard is { } cardGuard)
             {
                 handler = new GraphicsCardGuardHandler(cardGuard, handler, logger);

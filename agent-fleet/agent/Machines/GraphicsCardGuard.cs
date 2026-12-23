@@ -5,8 +5,8 @@ using System.Text.Json;
 namespace AgentFleet;
 
 /// <summary>What the graphics-card guard found beside a one-model engine.</summary>
-/// <param name="Clear">True when no Ollama model holds graphics memory, so the engine may load its own model.</param>
-/// <param name="Unloaded">The Ollama models the guard unloaded to make it so (empty when there was nothing to do).</param>
+/// <param name="Clear">True when no other model holds graphics memory, so the model that is asked for may be loaded.</param>
+/// <param name="Unloaded">What the guard unloaded to make it so: an Ollama model by its name, an engine's as "the model of Strata" (empty when there was nothing to do).</param>
 /// <param name="Reason">When the card is not clear: why, in words for the owner. No address is in it.</param>
 internal sealed record CardVerdict(bool Clear, IReadOnlyList<string> Unloaded, string? Reason)
 {
@@ -15,7 +15,7 @@ internal sealed record CardVerdict(bool Clear, IReadOnlyList<string> Unloaded, s
 }
 
 /// <summary>
-/// The answer of the graphics-card guard, held while the request it allowed is on its way: until it is disposed, a request to the other
+/// The answer of the graphics-card guard, held while the request it allowed is on its way: until it is disposed, a request to another
 /// server on that computer is not let through. A refusal holds nothing.
 /// </summary>
 /// <param name="verdict">Whether the request may go.</param>
@@ -32,18 +32,19 @@ internal sealed class CardLease(CardVerdict verdict, Action? end = null) : IDisp
 }
 
 /// <summary>
-/// Keeps an Ollama model and a one-model engine (Junie Local, Magnitude, Strata) from holding the same graphics card at the same time.
-/// Neither server sees the memory the other takes after it has sized itself, so one making room for the other cannot be relied on;
+/// Keeps an Ollama model and a one-model engine (Junie Local, Magnitude, Strata), or two such engines, from holding the same graphics card
+/// at the same time. Neither server sees the memory the other takes after it has sized itself, so one making room for the other cannot be relied on;
 /// two models too big for the card together can slow it to a crawl or freeze and restart the computer. Before the engine is asked to
 /// load its model, the guard reads what the Ollama beside it holds (api/ps), unloads every model that has graphics memory (keep_alive 0,
 /// the same call the engine turn-off makes) and reads again. If something still holds the card after the wait, the answer is no, with
 /// the reason, and the engine is not asked. A model that runs on the processor alone holds no graphics memory and is left alone, and
 /// an Ollama that is not running has nothing to clear. A clear answer is kept for a few seconds so a run of calls stays cheap.
 /// Beside a Strata server it also works the other way round (<see cref="ForOllamaAsync"/>): before the fleet has an Ollama on that computer
-/// load a model, Strata is asked to unload its own, and the request is refused when it cannot. The guard knows such a server only from the
-/// machines it was given (<see cref="UseMachines"/>); without any it never contacts one.
+/// load a model, Strata is asked to unload its own, and the request is refused when it cannot. In the same way every other one-model engine
+/// on the computer is asked to unload before one of them is asked to load. The guard knows the engines only from the machines it was given
+/// (<see cref="UseMachines"/>); without any it never contacts one.
 /// </summary>
-internal sealed class GraphicsCardGuard
+internal sealed partial class GraphicsCardGuard
 {
     /// <summary>How long a clear answer is trusted before the Ollama beside the engine is read again.</summary>
     internal static readonly TimeSpan VerdictLifetime = TimeSpan.FromSeconds(3);
@@ -52,9 +53,6 @@ internal sealed class GraphicsCardGuard
     private static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan PollEvery = TimeSpan.FromMilliseconds(500);
     private const int PollsToWait = 30;
-
-    // Strata ends its engine process before it answers an unload, which takes longer than a read.
-    private static readonly TimeSpan StrataTimeout = TimeSpan.FromSeconds(30);
 
     // One client for the whole backend, as the machine connector's handlers are meant to be used: no redirect is followed.
     private static readonly HttpClient SharedClient = new(MachineConnector.Shared.CreateHandler(allowAutoRedirect: false))
@@ -68,22 +66,26 @@ internal sealed class GraphicsCardGuard
     private readonly ConcurrentDictionary<string, RootState> _entries = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, ComputerState> _computers = new(StringComparer.OrdinalIgnoreCase);
 
-    // Every Strata server a machine has pointed at. One that no machine uses any more stays until it has said it holds nothing.
-    private readonly ConcurrentDictionary<Uri, bool> _strataRoots = new();
     private volatile IReadOnlyList<FleetNodeDefinition> _machines = [];
 
-    /// <summary>The guard the backend uses: real HTTP, the system clock and real waits.</summary>
-    public static GraphicsCardGuard Shared { get; } = new(() => SharedClient);
+    /// <summary>The guard the backend uses: real HTTP, the system clock, real waits and Magnitude's real program.</summary>
+    public static GraphicsCardGuard Shared { get; } =
+        new(() => SharedClient, stopMagnitude: MagnitudeControl.StopHereAsync, isServing: EngineRequests.Shared.IsServing);
 
     /// <summary>Creates a guard. A test passes its own client and a pause that does not wait.</summary>
-    /// <param name="client">Makes the client the Ollama is asked through.</param>
+    /// <param name="client">Makes the client the servers are asked through.</param>
     /// <param name="time">The clock a clear answer is kept on. Not set: the system clock.</param>
     /// <param name="pause">Waits between two reads while a model unloads. Not set: a real wait.</param>
-    public GraphicsCardGuard(Func<HttpClient> client, TimeProvider? time = null, Func<TimeSpan, CancellationToken, Task>? pause = null)
+    /// <param name="stopMagnitude">Stops the model of the Magnitude on this computer. Not set: it cannot be asked, so it is never taken as unloaded.</param>
+    /// <param name="isServing">True while the fleet has a request open to the engine at an address. Not set: never.</param>
+    public GraphicsCardGuard(Func<HttpClient> client, TimeProvider? time = null, Func<TimeSpan, CancellationToken, Task>? pause = null,
+        Func<CancellationToken, Task<EngineUnload>>? stopMagnitude = null, Func<Uri, bool>? isServing = null)
     {
         _client = client;
         _time = time ?? TimeProvider.System;
         _pause = pause ?? ((delay, cancellationToken) => Task.Delay(delay, cancellationToken));
+        _stopMagnitude = stopMagnitude;
+        _isServing = isServing ?? (_ => false);
     }
 
     /// <summary>The root address of the Ollama beside an engine at this address (the same computer, Ollama's own port).</summary>
@@ -91,34 +93,35 @@ internal sealed class GraphicsCardGuard
     public static Uri OllamaRootBeside(Uri engineAddress) => OllamaAddress.RootOf(NodeApi.OllamaBeside(engineAddress));
 
     /// <summary>
-    /// Tells the guard which machines the fleet uses now. Called at startup and after every save. A Strata server that a save took out of
+    /// Tells the guard which machines the fleet uses now. Called at startup and after every save. An engine that a save took out of
     /// use may still hold the card, so it is remembered until it has given it back.
     /// </summary>
     /// <param name="machines">The machines of the configuration.</param>
     public void UseMachines(IReadOnlyList<FleetNodeDefinition> machines)
     {
         _machines = machines;
-        foreach (FleetNodeDefinition machine in machines.Where(machine => machine.IsStrata))
+        foreach (FleetNodeDefinition machine in machines.Where(machine => machine.HoldsOneModel))
         {
-            _strataRoots.TryAdd(OllamaAddress.RootOf(machine.OpenAiEndpoint), true);
+            _engines[OllamaAddress.RootOf(machine.OpenAiEndpoint)] = new KnownEngine(machine);
         }
     }
 
     /// <summary>True when a Strata server the fleet uses, or used, is on the same computer as this address.</summary>
     /// <param name="address">An address of another server, such as an Ollama.</param>
-    public bool HasEngineBeside(Uri address) => StrataBeside(address).Count > 0;
+    public bool HasEngineBeside(Uri address) => StrataBeside(address).Any();
 
     /// <summary>
-    /// Clears the card for a request to a one-model engine: no Ollama on its computer may hold graphics memory, neither the one on
-    /// Ollama's own port nor any other that a machine uses. Dispose the lease when the answer has started.
+    /// Clears the card for a request to a one-model engine. Every other one-model engine on its computer is asked to unload, and is waited
+    /// for a short while when it is busy. No Ollama there may hold graphics memory either, neither the one on Ollama's own port nor any
+    /// other that a machine uses. Requests to one engine run side by side. Dispose the lease when the answer has started.
     /// </summary>
     /// <param name="engineAddress">An address of the engine, such as its chat endpoint.</param>
     /// <param name="cancellationToken">Cancels the check.</param>
     public Task<CardLease> ForEngineAsync(Uri engineAddress, CancellationToken cancellationToken)
     {
         ComputerState computer = StateOf(engineAddress);
-        return LeaseAsync(computer, computer.Engine, computer.Ollama, "the fleet is waiting for an answer from Ollama on the same computer",
-            () => ClearOllamasAsync(engineAddress, computer, cancellationToken), cancellationToken);
+        return LeaseAsync(computer, computer.Engine(engineAddress.Port, LabelAt(engineAddress)),
+            () => ClearForEngineAsync(engineAddress, computer, cancellationToken), cancellationToken);
     }
 
     /// <summary>
@@ -129,20 +132,19 @@ internal sealed class GraphicsCardGuard
     /// <param name="cancellationToken">Cancels the check.</param>
     public Task<CardLease> ForOllamaAsync(Uri ollamaAddress, CancellationToken cancellationToken)
     {
-        IReadOnlyList<Uri> engines = StrataBeside(ollamaAddress);
-        if (engines.Count == 0)
+        if (!HasEngineBeside(ollamaAddress))
         {
             return Task.FromResult(new CardLease(CardVerdict.Free));
         }
 
         ComputerState computer = StateOf(ollamaAddress);
-        return LeaseAsync(computer, computer.Ollama, computer.Engine, "the fleet is waiting for an answer from Strata on the same computer",
-            () => UnloadStrataAsync(engines, cancellationToken), cancellationToken);
+        return LeaseAsync(computer, computer.Ollama,
+            () => UnloadEnginesAsync(StrataBeside(ollamaAddress), "Ollama", cancellationToken), cancellationToken);
     }
 
-    // Takes the card for one side: not while a request of the other side is on its way, and only when the check says it is clear. What is
+    // Takes the card for one server: not while a request to another one is on its way, and only when the check says it is clear. What is
     // only busy is asked again for as long as a model may take to unload.
-    private async Task<CardLease> LeaseAsync(ComputerState computer, OpenRequests own, OpenRequests other, string otherInUse,
+    private async Task<CardLease> LeaseAsync(ComputerState computer, OpenRequests own,
         Func<Task<(CardVerdict Verdict, bool Busy)>> check, CancellationToken cancellationToken)
     {
         for (int poll = 0; ; poll++)
@@ -152,8 +154,9 @@ internal sealed class GraphicsCardGuard
             await computer.Gate.WaitAsync(cancellationToken);
             try
             {
-                (verdict, busy) = other.Any
-                    ? (new CardVerdict(false, [], $"The graphics card is in use: {otherInUse}. Try again when it has finished."), true)
+                (verdict, busy) = computer.InUseBeside(own) is { } other
+                    ? (new CardVerdict(false, [], $"The graphics card is in use: the fleet is waiting for an answer from {other.Server} on the same computer. " +
+                                                  "Try again when it has finished."), true)
                     : await check();
                 if (verdict.Clear)
                 {
@@ -175,7 +178,7 @@ internal sealed class GraphicsCardGuard
         }
     }
 
-    private async Task<(CardVerdict Verdict, bool Busy)> ClearOllamasAsync(Uri engineAddress, ComputerState computer, CancellationToken cancellationToken)
+    private async Task<CardVerdict> ClearOllamasAsync(Uri engineAddress, ComputerState computer, CancellationToken cancellationToken)
     {
         string name = ComputerOf(engineAddress);
         HashSet<Uri> used = [.. _machines.Where(machine => machine.IsOllama && ComputerOf(machine.OllamaRoot) == name).Select(machine => machine.OllamaRoot)];
@@ -187,61 +190,11 @@ internal sealed class GraphicsCardGuard
             unloaded.AddRange(verdict.Unloaded);
             if (!verdict.Clear)
             {
-                return (verdict with { Unloaded = unloaded }, false);
+                return verdict with { Unloaded = unloaded };
             }
         }
 
-        return (new CardVerdict(true, unloaded, null), false);
-    }
-
-    private async Task<(CardVerdict Verdict, bool Busy)> UnloadStrataAsync(IReadOnlyList<Uri> engines, CancellationToken cancellationToken)
-    {
-        var unloaded = new List<string>();
-        foreach (Uri root in engines)
-        {
-            StrataUnload answer = await StrataControl.UnloadAsync(_client(), root, StrataTimeout, cancellationToken);
-            if (!answer.CardIsFree)
-            {
-                return (new CardVerdict(false, unloaded, StrataHoldsCard(answer)), answer.Outcome == StrataUnloadOutcome.Busy);
-            }
-
-            if (answer.Outcome == StrataUnloadOutcome.Unloaded)
-            {
-                unloaded.Add(NodeApi.LabelOf(NodeApi.Strata));
-            }
-
-            if (!_machines.Any(machine => machine.IsStrata && OllamaAddress.RootOf(machine.OpenAiEndpoint) == root))
-            {
-                _strataRoots.TryRemove(root, out _);
-            }
-        }
-
-        return (new CardVerdict(true, unloaded, null), false);
-    }
-
-    private static string StrataHoldsCard(StrataUnload answer)
-    {
-        string why = answer.Outcome switch
-        {
-            StrataUnloadOutcome.Busy => "it is answering a request",
-            StrataUnloadOutcome.RefusedKey => $"it refused the key (HTTP {answer.Status}). {NodeApi.KeyAdvice(NodeApi.Strata).TrimEnd('.')}",
-            StrataUnloadOutcome.NoAnswer => "it did not answer",
-            StrataUnloadOutcome.Error => $"it answered with HTTP {answer.Status}",
-            _ => "it did not confirm that its model is unloaded"
-        };
-        return $"Strata on the same computer could not be asked off the graphics card: {why}. Ollama was left alone, because two models on one " +
-               "graphics card can freeze or restart the computer. Try again later, or stop Strata.";
-    }
-
-    private IReadOnlyList<Uri> StrataBeside(Uri address)
-    {
-        if (_strataRoots.IsEmpty)
-        {
-            return [];
-        }
-
-        string name = ComputerOf(address);
-        return [.. _strataRoots.Keys.Where(root => ComputerOf(root) == name)];
+        return new CardVerdict(true, unloaded, null);
     }
 
     private ComputerState StateOf(Uri address) => _computers.GetOrAdd(ComputerOf(address), _ => new ComputerState());
@@ -396,15 +349,24 @@ internal sealed class GraphicsCardGuard
     {
         public SemaphoreSlim Gate { get; } = new(1, 1);
 
-        public OpenRequests Engine { get; } = new();
+        public OpenRequests Ollama { get; } = new("Ollama");
 
-        public OpenRequests Ollama { get; } = new();
+        // A port serves one engine at a time, but a save can put another one there while requests to the first are still open.
+        private readonly ConcurrentDictionary<(int Port, string Server), OpenRequests> _engines = new();
+
+        public OpenRequests Engine(int port, string server) => _engines.GetOrAdd((port, server), _ => new OpenRequests(server));
+
+        // Another server on this computer that has not answered the fleet yet, or null.
+        public OpenRequests? InUseBeside(OpenRequests own) =>
+            _engines.Values.Append(Ollama).FirstOrDefault(requests => requests != own && requests.Any);
     }
 
-    // The requests of one side that were let through and have not been answered yet.
-    private sealed class OpenRequests
+    // The requests to one server that were let through and have not been answered yet.
+    private sealed class OpenRequests(string server)
     {
         private int _open;
+
+        public string Server => server;
 
         public bool Any => Volatile.Read(ref _open) > 0;
 

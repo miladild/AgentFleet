@@ -37,7 +37,7 @@ internal sealed class OllamaCardGuardHandler(GraphicsCardGuard guard, ILogger lo
         using CardLease lease = await guard.ForOllamaAsync(address, cancellationToken);
         if (lease.Verdict.Unloaded.Count > 0)
         {
-            logger.LogWarning("Unloaded the model of {Engines} so that the Ollama on the same computer has the graphics card to itself.",
+            logger.LogWarning("Unloaded {Models} so that the Ollama on the same computer has the graphics card to itself.",
                 string.Join(", ", lease.Verdict.Unloaded));
         }
 

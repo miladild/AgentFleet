@@ -295,5 +295,5 @@ public sealed class EngineControlTests : IDisposable
     [InlineData("not json", null)]
     [InlineData("", null)]
     public void Only_a_plain_snake_case_error_code_is_taken_from_Magnitudes_output(string text, string? expected) =>
-        Assert.Equal(expected, EngineControl.MagnitudeErrorCode(text));
+        Assert.Equal(expected, MagnitudeControl.ErrorCode(text));
 }

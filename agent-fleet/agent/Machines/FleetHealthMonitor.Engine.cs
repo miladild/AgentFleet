@@ -139,7 +139,7 @@ internal sealed partial class FleetHealthMonitor
             await PauseAsync(pause, cancellationToken);
 
             // A request is sent once: the question is built again for each ask. The card is looked at again before each one, since the
-            // wait can be long and an Ollama model may have come onto it meanwhile.
+            // wait can be long and another model may have come onto it meanwhile.
             using HttpRequestMessage again = OpenAiProbeRequest(node, modelId);
             response = await SendWithCardAsync(client, node, again, cancellationToken);
         }
@@ -147,7 +147,7 @@ internal sealed partial class FleetHealthMonitor
         return response;
     }
 
-    // The question makes a one-model engine load its model, and that must not happen while an Ollama model on the same computer holds
+    // The question makes a one-model engine load its model, and that must not happen while another model on the same computer holds
     // the graphics card. This clears the card (see GraphicsCardGuard) and sends the question; when a model will not
     // leave it answers with a 409 of its own, so the question is recorded as failed (inference_http_409) and nothing is sent.
     private async Task<HttpResponseMessage> SendWithCardAsync(HttpClient client, FleetNodeDefinition node, HttpRequestMessage request, CancellationToken cancellationToken)
@@ -161,7 +161,7 @@ internal sealed partial class FleetHealthMonitor
         CardVerdict verdict = lease.Verdict;
         if (verdict.Unloaded.Count > 0)
         {
-            _logger.LogWarning("Unloaded {Models} from the Ollama beside {Node} so that the engine has the graphics card to itself.",
+            _logger.LogWarning("Unloaded {Models} on the computer of {Node} so that the engine has the graphics card to itself.",
                 string.Join(", ", verdict.Unloaded), node.Name);
         }
 

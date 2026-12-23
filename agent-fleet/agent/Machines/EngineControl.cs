@@ -57,7 +57,7 @@ internal sealed record EngineStartInfo(bool CanStart, string? Version)
 /// and waits for it up to the given time; null when it could not be started. Not set: no program can be started.</param>
 /// <param name="Pause">Waits between two questions to an engine that was just started. Not set: a real wait.</param>
 /// <param name="Time">The clock the five minutes between two starts are counted on. Not set: the system clock.</param>
-/// <param name="CardGuard">Clears the Ollama models off the graphics card before an engine is started. Not set: nothing is cleared.</param>
+/// <param name="CardGuard">Clears every other model off the graphics card before an engine is started. Not set: nothing is cleared.</param>
 internal sealed record EngineControlSeams(
     Func<HttpClient> Client,
     Func<string, IReadOnlyList<string>, TimeSpan, CancellationToken, Task<QuickProcess.Result?>> RunProgram,
@@ -72,7 +72,7 @@ internal sealed record EngineControlSeams(
     /// <summary>The seams the backend uses: real HTTP through the given client, real programs, ten and twenty seconds.</summary>
     public static EngineControlSeams Real(Func<HttpClient> client) =>
         new(client, (program, arguments, timeout, cancellationToken) => QuickProcess.RunAsync(program, arguments, timeout, cancellationToken),
-            EngineControl.FindMagnitudeProgram, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(20),
+            MagnitudeControl.FindProgram, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(20),
             JunieLauncher.RunProgramAsync, (delay, cancellationToken) => Task.Delay(delay, cancellationToken), TimeProvider.System,
             GraphicsCardGuard.Shared);
 }
@@ -98,17 +98,14 @@ internal sealed record EngineControlSeams(
 /// </summary>
 internal sealed class EngineControl(EngineControlSeams seams)
 {
-    private static readonly string[] MagnitudeStop = ["models", "stop", "--json"];
-
     private readonly JunieLauncher _junie = new(seams);
 
     /// <summary>Turns the engine off and says what happened. Never throws for an engine that fails; only cancellation ends it early.</summary>
     public Task<EngineTurnOffItem> TurnOffAsync(EngineTarget target, CancellationToken cancellationToken) => target.Api switch
     {
         NodeApi.Ollama => UnloadOllamaAsync(target, cancellationToken),
-        NodeApi.Junie => UnloadJunieAsync(target, cancellationToken),
+        NodeApi.Junie or NodeApi.Strata => UnloadOverHttpAsync(target, cancellationToken),
         NodeApi.Magnitude => StopMagnitudeAsync(target, cancellationToken),
-        NodeApi.Strata => UnloadStrataAsync(target, cancellationToken),
         _ => Task.FromResult(new EngineTurnOffItem(target.Api, EngineTurnOffItem.Skipped,
             $"Did not turn off the OpenAI-compatible server {target.Where}: the fleet has no way to turn it off."))
     };
@@ -137,38 +134,6 @@ internal sealed class EngineControl(EngineControlSeams seams)
 
     /// <summary>The engine's name as it is written in a message.</summary>
     public static string LabelOf(string? api) => api == NodeApi.OpenAi ? "the OpenAI-compatible server" : NodeApi.LabelOf(api);
-
-    /// <summary>
-    /// Magnitude's command-line program on this computer: in the folder its installer puts it in, else on PATH, matched by its exact
-    /// file name only (magnitude.exe on Windows, magnitude elsewhere). Null when it is not found.
-    /// </summary>
-    public static string? FindMagnitudeProgram()
-    {
-        string name = OperatingSystem.IsWindows() ? "magnitude.exe" : "magnitude";
-        IEnumerable<string> folders = OperatingSystem.IsWindows()
-            ? [Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Magnitude CLI")]
-            : [Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".magnitude", "bin")];
-        folders = folders.Concat((Environment.GetEnvironmentVariable("PATH") ?? string.Empty)
-            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(folder => folder.Trim('"')));
-        foreach (string folder in folders)
-        {
-            try
-            {
-                string path = Path.Combine(folder, name);
-                if (Path.IsPathFullyQualified(path) && File.Exists(path))
-                {
-                    return path;
-                }
-            }
-            catch (ArgumentException)
-            {
-                // A malformed PATH entry.
-            }
-        }
-
-        return null;
-    }
 
     private async Task<EngineTurnOffItem> UnloadOllamaAsync(EngineTarget target, CancellationToken cancellationToken)
     {
@@ -252,140 +217,28 @@ internal sealed class EngineControl(EngineControlSeams seams)
         }
     }
 
-    private async Task<EngineTurnOffItem> UnloadJunieAsync(EngineTarget target, CancellationToken cancellationToken)
-    {
-        string where = target.Where;
-        try
-        {
-            using HttpRequestMessage request = NodeApi.WithKey(new HttpRequestMessage(HttpMethod.Post, new Uri(target.Root, "v1/unload")), NodeApi.Junie);
-            (HttpStatusCode status, string body) = await SendAsync(request, cancellationToken);
-            return status switch
-            {
-                _ when IsSuccess(status) && StatusWord(body) == "no_model_loaded" =>
-                    new(NodeApi.Junie, EngineTurnOffItem.Nothing, $"Junie Local {where} had no model loaded."),
-                _ when IsSuccess(status) =>
-                    new(NodeApi.Junie, EngineTurnOffItem.TurnedOff, $"Turned off Junie Local {where}: its model is unloaded, and it loads it again on its next request."),
-                HttpStatusCode.Conflict =>
-                    new(NodeApi.Junie, EngineTurnOffItem.Skipped, $"Did not turn off Junie Local {where}: it is answering a request right now."),
-                HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden =>
-                    new(NodeApi.Junie, EngineTurnOffItem.Failed, $"Could not turn off Junie Local {where}: it refused the key (HTTP {(int)status}). {NodeApi.KeyAdvice(NodeApi.Junie)}"),
-                _ => new(NodeApi.Junie, EngineTurnOffItem.Failed, $"Could not turn off Junie Local {where}: it answered with HTTP {(int)status}.")
-            };
-        }
-        catch (EngineCallException exception)
-        {
-            return new(NodeApi.Junie, EngineTurnOffItem.Failed, $"Could not turn off Junie Local {where}: {exception.Message}");
-        }
-    }
+    private async Task<EngineTurnOffItem> UnloadOverHttpAsync(EngineTarget target, CancellationToken cancellationToken) =>
+        Report(target, await EngineUnloadRequest.SendAsync(seams.Client(), target.Api, target.Root, seams.CallTimeout, cancellationToken), "unloaded");
 
-    private async Task<EngineTurnOffItem> UnloadStrataAsync(EngineTarget target, CancellationToken cancellationToken)
+    private async Task<EngineTurnOffItem> StopMagnitudeAsync(EngineTarget target, CancellationToken cancellationToken) =>
+        target.ThisComputer
+            ? Report(target, await MagnitudeControl.StopAsync(seams.FindMagnitude, seams.RunProgram, seams.ProgramTimeout, cancellationToken), "stopped")
+            : new(NodeApi.Magnitude, EngineTurnOffItem.Skipped,
+                $"Did not turn off Magnitude {target.Where}: the fleet can stop its model only on this computer. It gives its memory back by itself after it has been idle.");
+
+    // What a one-model engine answered, as a sentence for the owner.
+    private static EngineTurnOffItem Report(EngineTarget target, EngineUnload answer, string done)
     {
-        string where = target.Where;
-        StrataUnload answer = await StrataControl.UnloadAsync(seams.Client(), target.Root, seams.CallTimeout, cancellationToken);
+        string engine = $"{LabelOf(target.Api)} {target.Where}";
         return answer.Outcome switch
         {
-            StrataUnloadOutcome.Unloaded =>
-                new(NodeApi.Strata, EngineTurnOffItem.TurnedOff, $"Turned off Strata {where}: its model is unloaded, and it loads it again on its next request."),
-            StrataUnloadOutcome.NothingLoaded => new(NodeApi.Strata, EngineTurnOffItem.Nothing, $"Strata {where} had no model loaded."),
-            StrataUnloadOutcome.NotRunning => new(NodeApi.Strata, EngineTurnOffItem.Nothing, $"Strata {where} is not running."),
-            StrataUnloadOutcome.Busy => new(NodeApi.Strata, EngineTurnOffItem.Skipped, $"Did not turn off Strata {where}: it is answering a request right now."),
-            StrataUnloadOutcome.RefusedKey => Failed($"it refused the key (HTTP {answer.Status}). {NodeApi.KeyAdvice(NodeApi.Strata)}"),
-            StrataUnloadOutcome.NoAnswer => Failed($"it could not be reached, or did not answer within {seams.CallTimeout.TotalSeconds:0.#} seconds."),
-            StrataUnloadOutcome.Error => Failed($"it answered with HTTP {answer.Status}."),
-            _ => Failed("it did not confirm that its model is unloaded.")
+            EngineUnloadOutcome.Unloaded =>
+                new(target.Api, EngineTurnOffItem.TurnedOff, $"Turned off {engine}: its model is {done}, and it loads it again on its next request."),
+            EngineUnloadOutcome.NothingLoaded => new(target.Api, EngineTurnOffItem.Nothing, $"{engine} had no model loaded."),
+            EngineUnloadOutcome.NotRunning => new(target.Api, EngineTurnOffItem.Nothing, $"{engine} is not running."),
+            EngineUnloadOutcome.Busy => new(target.Api, EngineTurnOffItem.Skipped, $"Did not turn off {engine}: it is answering a request right now."),
+            _ => new(target.Api, EngineTurnOffItem.Failed, $"Could not turn off {engine}: {answer.Why}.")
         };
-
-        EngineTurnOffItem Failed(string why) => new(NodeApi.Strata, EngineTurnOffItem.Failed, $"Could not turn off Strata {where}: {why}");
-    }
-
-    private async Task<EngineTurnOffItem> StopMagnitudeAsync(EngineTarget target, CancellationToken cancellationToken)
-    {
-        string where = target.Where;
-        if (!target.ThisComputer)
-        {
-            return new(NodeApi.Magnitude, EngineTurnOffItem.Skipped,
-                $"Did not turn off Magnitude {where}: the fleet can stop its model only on this computer. It gives its memory back by itself after it has been idle.");
-        }
-
-        if (seams.FindMagnitude() is not { } program)
-        {
-            return new(NodeApi.Magnitude, EngineTurnOffItem.Failed,
-                $"Could not turn off Magnitude {where}: its command-line program was not found. It gives its memory back by itself after it has been idle.");
-        }
-
-        QuickProcess.Result? result = await seams.RunProgram(program, MagnitudeStop, seams.ProgramTimeout, cancellationToken);
-        if (result is null)
-        {
-            return new(NodeApi.Magnitude, EngineTurnOffItem.Failed, $"Could not turn off Magnitude {where}: its command-line program could not be started.");
-        }
-
-        if (result.TimedOut)
-        {
-            return new(NodeApi.Magnitude, EngineTurnOffItem.Failed,
-                $"Could not turn off Magnitude {where}: its command-line program did not finish within {seams.ProgramTimeout.TotalSeconds:0} seconds.");
-        }
-
-        if (result.ExitCode == 0)
-        {
-            return new(NodeApi.Magnitude, EngineTurnOffItem.TurnedOff, $"Turned off Magnitude {where}: its model is stopped, and it loads it again on its next request.");
-        }
-
-        // Only the error's stable code is shown: its message is Magnitude's own text, which the fleet does not control.
-        string? code = MagnitudeErrorCode(result.Error) ?? MagnitudeErrorCode(result.Output);
-        return code is not null && NothingLoaded(code)
-            ? new(NodeApi.Magnitude, EngineTurnOffItem.Nothing, $"Magnitude {where} had no model loaded.")
-            : new(NodeApi.Magnitude, EngineTurnOffItem.Failed, code is null
-                ? $"Could not turn off Magnitude {where}: its command-line program ended with exit code {result.ExitCode}."
-                : $"Could not turn off Magnitude {where}: it answered {code}.");
-    }
-
-    /// <summary>
-    /// The code of the error Magnitude's program printed, or null. With --json an error is one document,
-    /// {"error": {"message": "...", "code": "..."}}, whose code is a stable snake_case word; anything else gives null.
-    /// </summary>
-    internal static string? MagnitudeErrorCode(string text)
-    {
-        int start = text.IndexOf('{', StringComparison.Ordinal);
-        if (start < 0)
-        {
-            return null;
-        }
-
-        try
-        {
-            using JsonDocument document = JsonDocument.Parse(text[start..]);
-            return document.RootElement.ValueKind == JsonValueKind.Object &&
-                   document.RootElement.TryGetProperty("error", out JsonElement error) && error.ValueKind == JsonValueKind.Object &&
-                   error.TryGetProperty("code", out JsonElement code) && code.ValueKind == JsonValueKind.String &&
-                   code.GetString() is { Length: > 0 and <= 64 } word && word.All(letter => letter is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '_')
-                ? word
-                : null;
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
-
-    // The codes that mean there was no model to stop. Their exact spelling is Magnitude's; these are the plain readings of it.
-    private static bool NothingLoaded(string code) =>
-        code.Contains("no_active", StringComparison.Ordinal) || code.Contains("not_loaded", StringComparison.Ordinal) ||
-        code.Contains("no_model", StringComparison.Ordinal) || code.Contains("not_running", StringComparison.Ordinal);
-
-    private static string? StatusWord(string body)
-    {
-        try
-        {
-            using JsonDocument document = JsonDocument.Parse(body);
-            return document.RootElement.ValueKind == JsonValueKind.Object &&
-                   document.RootElement.TryGetProperty("status", out JsonElement status) && status.ValueKind == JsonValueKind.String
-                ? status.GetString()
-                : null;
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
     }
 
     // One call with the time limit. Its failure is told in words with no address in them.

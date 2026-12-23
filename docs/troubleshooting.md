@@ -503,6 +503,13 @@ For how plans run, see [planning.md](planning.md). The diagram [step-repair-flow
 - **Fix:** for a busy Strata, wait: a plan step asks again by itself. For a refused key, set `FLEET_STRATA_API_KEY` for the backend and restart it. When Strata does not answer, start it again or stop it: a Strata that is not running does not stand in the way.
 - **You should see:** the next request goes through, and the backend log says "Unloaded the model of Strata so that the Ollama on the same computer has the graphics card to itself". Two machines that take turns on one card load their model again at each turn, so use one engine per computer where you can.
 
+### A machine is turned away because another engine on the same computer holds the graphics card
+
+- **Symptom:** a request to a machine that runs on Junie Local, Magnitude or Strata fails with HTTP 409, its health says `inference_http_409`, or **Start Junie Local** answers "Did not start ...". The message names another engine, such as "Junie Local on the same computer could not be asked off the graphics card", or says that the fleet is waiting for an answer from it.
+- **Cause:** two engines are set up on one computer, or one was until you changed the configuration. Before one loads its model the fleet asks the other to unload, and that one did not confirm that it did. The message says why: it is answering a request, it is loading its model, it refused the key, it did not answer, or it is a Magnitude on another computer, which the fleet cannot stop from here. Two models on one card can freeze or restart the computer, so the fleet sends nothing.
+- **Fix:** for a busy engine, wait: a plan step asks again by itself. For a refused key, make the setting the message names and restart the backend. Otherwise stop the engine the message names: one that is not running does not stand in the way.
+- **You should see:** the next request goes through, and the backend log says "Unloaded the model of Junie Local on the same computer so that the engine has the graphics card to itself". Two engines that take turns load their model again at each turn, so use one engine per computer where you can.
+
 ### A machine is red at night and green in the morning
 
 - **Symptom:** a worker is red at night and green in the morning.

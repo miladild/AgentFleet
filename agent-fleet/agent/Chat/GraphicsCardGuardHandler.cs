@@ -5,7 +5,7 @@ namespace AgentFleet;
 
 /// <summary>
 /// Runs the graphics-card guard before a chat request goes to a one-model engine (Junie Local, Magnitude, Strata), the request that makes
-/// the engine load its model. If an Ollama model on the same computer cannot be cleared off the card, the request is not sent: the
+/// the engine load its model. If another model on the same computer cannot be cleared off the card, the request is not sent: the
 /// handler answers it with 409 and the reason, in the form the OpenAI client reads as an error message. Every other request passes.
 /// </summary>
 /// <param name="guard">The guard that clears the card.</param>
@@ -23,7 +23,7 @@ internal sealed class GraphicsCardGuardHandler(GraphicsCardGuard guard, HttpMess
             CardVerdict verdict = lease.Verdict;
             if (verdict.Unloaded.Count > 0)
             {
-                logger.LogWarning("Unloaded {Models} from the Ollama on the same computer so that the engine has the graphics card to itself.",
+                logger.LogWarning("Unloaded {Models} on the same computer so that the engine has the graphics card to itself.",
                     string.Join(", ", verdict.Unloaded));
             }
 
@@ -37,7 +37,7 @@ internal sealed class GraphicsCardGuardHandler(GraphicsCardGuard guard, HttpMess
                 };
             }
 
-            // The lease is held until the answer starts, so that no Ollama model is loaded while the engine takes the request.
+            // The lease is held until the answer starts, so that no other server loads a model while the engine takes the request.
             return await base.SendAsync(request, cancellationToken);
         }
 
