@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  contextLengthError,
   draftLimitErrors,
   fallbackPlaceholder,
   inEffectText,
@@ -78,6 +79,15 @@ test("the draft's errors cover fleet limits and each machine's attempt time", ()
   const badNode = draft({ nodes: [{ ...draft().nodes[0], attemptMinutes: 0 }] });
   assert.match(draftLimitErrors(badNode)[0], /^Time per round on worker must be .* or leave it empty for the fleet-wide value\.$/);
   assert.deepEqual(draftLimitErrors(draft({ limitRanges: undefined })), []);
+});
+
+test("a machine's context size is checked against what the backend accepts", () => {
+  assert.equal(contextLengthError(null), null);
+  assert.equal(contextLengthError(2048), null);
+  assert.equal(contextLengthError(1048576), null);
+  assert.equal(contextLengthError(2047), "Context size must be a whole number from 2048 to 1048576 tokens, or leave it empty for no set size.");
+  const bad = draft({ nodes: [{ ...draft().nodes[0], contextLength: 100 }], limitRanges: undefined });
+  assert.match(draftLimitErrors(bad)[0], /^Context size on worker must be/);
 });
 
 test("setting and clearing a limit changes only that key", () => {

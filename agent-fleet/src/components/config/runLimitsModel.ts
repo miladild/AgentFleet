@@ -62,11 +62,26 @@ export function machineAttemptPlaceholder(fleetWide: PlanLimitInEffect | undefin
 /** The label used in a machine's attempt-time message. */
 export const MACHINE_ATTEMPT_LABEL = "Time per round";
 
-/** Every limit and machine attempt time in the draft that is out of range, as messages; empty when the draft can be saved. */
+/** The label of the field for the context size a machine's server was started with. */
+export const CONTEXT_LENGTH_LABEL = "Context size";
+
+/** The context sizes the backend accepts for a machine (see Config/FleetConfigStoreValidation.cs). */
+export const CONTEXT_LENGTH_RANGE = { min: 2048, max: 1048576, unit: "tokens" };
+
+/** The message for a context size the backend would refuse; null when it is fine or empty. */
+export function contextLengthError(value: number | null | undefined, label = CONTEXT_LENGTH_LABEL): string | null {
+  return limitError(value, CONTEXT_LENGTH_RANGE, label, "no set size");
+}
+
+/** Every limit, machine context size and machine attempt time in the draft that is out of range, as messages; empty when the draft can be saved. */
 export function draftLimitErrors(draft: FleetConfigData): string[] {
-  const ranges = draft.limitRanges;
-  if (!ranges) return [];
   const errors: string[] = [];
+  for (const node of draft.nodes) {
+    const message = contextLengthError(node.contextLength, `${CONTEXT_LENGTH_LABEL} on ${node.name}`);
+    if (message) errors.push(message);
+  }
+  const ranges = draft.limitRanges;
+  if (!ranges) return errors;
   for (const field of RUN_LIMIT_FIELDS) {
     const message = limitError(draft.limits?.[field.name], ranges[field.name], field.label, "the environment or default value");
     if (message) errors.push(message);

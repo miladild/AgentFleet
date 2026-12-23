@@ -19,6 +19,7 @@ test("a vision machine or an OpenAI-style API has no context fit", () => {
   assert.equal(fitUnavailableReason({ vision: true, api: null }), "Context fit is not available for a vision machine.");
   assert.equal(fitUnavailableReason({ vision: false, api: "OpenAI" }), "Context fit is not available for this machine's API.");
   assert.equal(fitUnavailableReason({ vision: false, api: "magnitude" }), "Context fit is not available for this machine's API.");
+  assert.equal(fitUnavailableReason({ vision: false, api: "strata" }), "Context fit is not available for this machine's API.");
   assert.equal(fitUnavailableReason({ vision: false, api: "junie" }), "Context fit is not available for this machine's API.");
   assert.equal(fitUnavailableReason({ vision: false, api: "ollama" }), null);
 });

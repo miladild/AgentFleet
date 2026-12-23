@@ -80,7 +80,7 @@ export function MachineSettings({
       <AddressField node={node} onChange={onChange} modelCheck={modelCheck} />
       {modelCheck.models && <ModelChips models={modelCheck.models} current={node.model} onPick={(model) => onChange({ ...node, model })} />}
       <ModelAndNoteFields node={node} onChange={onChange} />
-      <ContextSizeField node={node} defaultContextLength={defaultContextLength} onChange={onChange} onMeasure={onMeasure} />
+      <ContextSizeField node={node} index={index} defaultContextLength={defaultContextLength} onChange={onChange} onMeasure={onMeasure} />
       <MachineAttemptField node={node} index={index} attemptLimit={attemptLimit} onChange={onChange} />
       <MachineStyleSettings node={node} onChange={onChange} />
       <MachineWorkspace node={node} onChange={onChange} />

@@ -1,5 +1,5 @@
 import type { NodeStatus } from "@/wire/live";
-import { apiOf, keyAdvice } from "../shared/nodeApi.ts";
+import { engineLabel, keyAdvice, servesOwnModel } from "../shared/nodeApi.ts";
 import type { StatusTone } from "../shared/visionPresentation";
 
 /** The context sizes offered in a machine's settings, in tokens. */
@@ -33,8 +33,8 @@ export function machineDotTitle(status: NodeStatus | undefined, tone: StatusTone
 
 /**
  * The warning under a machine whose last check was a warning or a failure. The engine matters for two of them: a machine that
- * refused the request needs a key (which one depends on the engine), and Junie Local's model is not one to download through
- * Ollama, so a missing one is picked from what the machine lists instead.
+ * refused the request needs a key (which one depends on the engine), and the model of Junie Local or Strata is not one to
+ * download through Ollama, so a missing one is picked from what the machine lists instead.
  */
 export function statusNoteText(status: NodeStatus, model: string, unreachableHint: string, api?: string | null): string {
   if (status.reachable && status.reason === UNAUTHORIZED_REASON) {
@@ -44,14 +44,14 @@ export function statusNoteText(status: NodeStatus, model: string, unreachableHin
     return `The model is listed, but it did not answer a small test request${status.reason ? ` (${status.reason})` : ""}. Fleet will check again in a few minutes.`;
   }
   if (status.reachable) {
-    return apiOf(api) === "junie"
-      ? `Reachable, but Junie Local does not serve ${model}. Pick the model it lists: under Edit, Check and list models.`
+    return servesOwnModel(api)
+      ? `Reachable, but ${engineLabel(api)} does not serve ${model}. Pick the model it lists: under Edit, Check and list models.`
       : `Reachable, but ${model} is not downloaded there yet. Download it, or pick an installed model under Edit.`;
   }
   return unreachableHint;
 }
 
-/** True when a machine's model can be downloaded onto it through Ollama to fix a missing model: not for Junie Local, which serves its own. */
+/** True when a machine's model can be downloaded onto it through Ollama to fix a missing model: not for Junie Local or Strata, which serve their own. */
 export function canDownloadModel(status: NodeStatus, api?: string | null): boolean {
-  return status.reachable && !status.listsModels && status.reason !== UNAUTHORIZED_REASON && apiOf(api) !== "junie";
+  return status.reachable && !status.listsModels && status.reason !== UNAUTHORIZED_REASON && !servesOwnModel(api);
 }

@@ -1,20 +1,44 @@
 import { formatFitSize } from "../models/fitPresentation";
 import { apiOf, isOllamaApi } from "../shared/nodeApi";
 import type { FleetConfigNode } from "@/wire/config";
+import { LimitNumberField } from "./LimitNumberField";
 import { CONTEXT_SIZES } from "./machineCardModel";
+import { CONTEXT_LENGTH_LABEL, CONTEXT_LENGTH_RANGE, contextLengthError, rangeHint } from "./runLimitsModel";
+
+/** The context size a Strata server was started with. The fleet cannot set or read it, so the owner enters the same figure here. */
+function ServerContextField({ node, index, onChange }: { node: FleetConfigNode; index: number; onChange: (node: FleetConfigNode) => void }) {
+  return (
+    <LimitNumberField
+      id={`machine-${index}-context-length`}
+      label={CONTEXT_LENGTH_LABEL}
+      unit={CONTEXT_LENGTH_RANGE.unit}
+      value={node.contextLength}
+      placeholder="Not set"
+      hints={[
+        `Enter the context size Strata was started with, so that plan prompts are sized for it. This does not change the server. Allowed: ${rangeHint(CONTEXT_LENGTH_RANGE)}.`,
+      ]}
+      error={contextLengthError(node.contextLength)}
+      onChange={(contextLength) => onChange({ ...node, contextLength })}
+    />
+  );
+}
 
 /** The context size a machine's requests may use: a default, a fixed size, and a link to measure what fits. */
 export function ContextSizeField({
   node,
+  index,
   defaultContextLength,
   onChange,
   onMeasure,
 }: {
   node: FleetConfigNode;
+  index: number;
   defaultContextLength: number;
   onChange: (node: FleetConfigNode) => void;
   onMeasure: () => void;
 }) {
+  if (apiOf(node.api) === "strata") return <ServerContextField node={node} index={index} onChange={onChange} />;
+
   // Magnitude, Junie Local and OpenAI-compatible servers set their own context size, so there is nothing here to choose.
   if (!isOllamaApi(node.api)) {
     const engine = apiOf(node.api);

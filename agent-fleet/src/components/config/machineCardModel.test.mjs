@@ -42,20 +42,23 @@ test("a machine that refused the request is told which key it needs, not that it
   assert.equal(machineDotTitle(refused, "warn"), "reachable, but it refused the request (a key is needed)");
   assert.match(statusNoteText(refused, "model-x", HINT, "junie"), /refused the request.*FLEET_JUNIE_API_KEY/);
   assert.match(statusNoteText(refused, "model-x", HINT, "magnitude"), /refused the request.*FLEET_MAGNITUDE_API_KEY/);
+  assert.match(statusNoteText(refused, "model-x", HINT, "strata"), /refused the request.*FLEET_STRATA_API_KEY/);
   assert.doesNotMatch(statusNoteText(refused, "model-x", HINT, "junie"), /downloaded/);
 });
 
-test("a Junie Local model that is not there is picked from its list, not downloaded", () => {
+test("a Junie Local or Strata model that is not there is picked from its list, not downloaded", () => {
   const missing = status({ reachable: true });
   assert.match(statusNoteText(missing, "model-x", HINT, "junie"), /Junie Local does not serve model-x/);
+  assert.match(statusNoteText(missing, "model-x", HINT, "strata"), /Strata does not serve model-x/);
   assert.match(statusNoteText(missing, "model-x", HINT, "magnitude"), /not downloaded there yet/);
 });
 
-test("a missing model can be downloaded onto every engine but Junie Local, and not while the request is refused", () => {
+test("a missing model can be downloaded onto every engine but Junie Local and Strata, and not while the request is refused", () => {
   const missing = status({ reachable: true });
   assert.equal(canDownloadModel(missing, null), true);
   assert.equal(canDownloadModel(missing, "magnitude"), true);
   assert.equal(canDownloadModel(missing, "junie"), false);
+  assert.equal(canDownloadModel(missing, "strata"), false);
   assert.equal(canDownloadModel(status({ reachable: true, reason: "unauthorized" }), null), false);
   assert.equal(canDownloadModel(status({ reachable: true, listsModels: true }), null), false);
   assert.equal(canDownloadModel(status({}), null), false);
