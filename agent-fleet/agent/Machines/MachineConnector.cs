@@ -40,6 +40,42 @@ internal sealed class MachineConnector
     /// <summary>Tries this address first from now on for the machine's host and port.</summary>
     public void Prefer(string host, int port, IPAddress address) => _preferred[(host, port)] = address;
 
+    /// <summary>
+    /// The first of the machine's addresses that accepts a connection, tried in the order above, or null when none does. For an SSH
+    /// client, which takes only the first address of a name: that can be an IPv6 one that never answers, and the sign-in would then
+    /// wait for its whole time limit and fail. The host key is pinned, so signing in to an address instead of the name is safe.
+    /// </summary>
+    public async Task<IPAddress?> FirstAnsweringAddressAsync(string host, int port, CancellationToken cancellationToken)
+    {
+        IPAddress[] resolved;
+        try
+        {
+            resolved = IPAddress.TryParse(host, out IPAddress? literal) ? [literal] : await _resolve(host, cancellationToken);
+        }
+        catch (SocketException)
+        {
+            return null;
+        }
+
+        foreach (IPAddress address in Order(host, port, resolved))
+        {
+            using var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
+            using var attempt = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            attempt.CancelAfter(PerAddressWait);
+            try
+            {
+                await socket.ConnectAsync(new IPEndPoint(address, port), attempt.Token);
+                return address;
+            }
+            catch (Exception exception) when (exception is SocketException || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+            {
+                // Try the next address.
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>A handler for an HTTP client that connects in the order above. Connections are renewed, so a changed address is picked up.</summary>
     public SocketsHttpHandler CreateHandler(bool allowAutoRedirect = true) => new()
     {

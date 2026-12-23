@@ -36,6 +36,30 @@ public sealed class MachineConnectorTests
     }
 
     [Fact]
+    public async Task The_SSH_sign_in_goes_to_an_address_that_accepts_and_gives_up_when_none_does()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        int open = ((IPEndPoint)listener.LocalEndpoint).Port;
+
+        Assert.Equal(IPAddress.Loopback, await new MachineConnector().FirstAnsweringAddressAsync("127.0.0.1", open, CancellationToken.None));
+
+        listener.Stop();
+        Assert.Null(await new MachineConnector().FirstAnsweringAddressAsync("127.0.0.1", open, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task An_ssh_sign_in_gets_the_next_address_when_the_first_one_does_not_accept()
+    {
+        using var listener = new TcpListener(IPAddress.IPv6Loopback, 0);
+        listener.Start();
+        int open = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var connector = new MachineConnector((_, _) => Task.FromResult<IPAddress[]>([IPAddress.Loopback, IPAddress.IPv6Loopback]));
+
+        Assert.Equal(IPAddress.IPv6Loopback, await connector.FirstAnsweringAddressAsync("worker.example.test", open, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task A_request_reaches_the_machine_when_the_first_resolved_address_drops_every_request()
     {
         (TcpListener v4, TcpListener v6, int port) = ListenOnBothLoopbacks();

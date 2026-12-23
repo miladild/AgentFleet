@@ -86,9 +86,6 @@ internal sealed class SshWorkspaceShellFactory : IWorkspaceShellFactory
 {
     private static readonly TimeSpan ConnectLimit = TimeSpan.FromSeconds(10);
 
-    // How long one address may take to accept before the next is tried (as in MachineConnector).
-    private static readonly TimeSpan PerAddressWait = TimeSpan.FromSeconds(2);
-
     /// <summary>Signs in, or throws <see cref="WorkspaceShellException"/> with a reason that names no address, account or key.</summary>
     public async Task<IRemoteShell> OpenAsync(FleetWorkerWorkspaceConfig workspace, CancellationToken cancellationToken)
     {
@@ -113,7 +110,7 @@ internal sealed class SshWorkspaceShellFactory : IWorkspaceShellFactory
         try
         {
             // The host key is pinned, so connecting to the address that answers instead of the name is safe.
-            IPAddress address = await FirstAnsweringAddressAsync(workspace.Host.Trim(), workspace.Port, cancellationToken)
+            IPAddress address = await MachineConnector.Shared.FirstAnsweringAddressAsync(workspace.Host.Trim(), workspace.Port, cancellationToken)
                 ?? throw new WorkspaceShellException("Could not connect over SSH: no address of the machine accepted a connection.");
             client = new SshClient(address.ToString(), workspace.Port, workspace.User.Trim(), new PrivateKeyFile(keyPath));
             client.ConnectionInfo.Timeout = ConnectLimit;
@@ -133,42 +130,6 @@ internal sealed class SshWorkspaceShellFactory : IWorkspaceShellFactory
                 _ => "Could not connect over SSH."
             });
         }
-    }
-
-    /// <summary>
-    /// The first of the machine's addresses that accepts a connection, tried in the order the fleet's HTTP connections use
-    /// (IPv4 before IPv6, link-local last): a name can resolve to an IPv6 address first that never answers (seen on a home
-    /// network), which would leave the sign-in waiting for its whole time limit.
-    /// </summary>
-    internal static async Task<IPAddress?> FirstAnsweringAddressAsync(string host, int port, CancellationToken cancellationToken)
-    {
-        IPAddress[] resolved;
-        try
-        {
-            resolved = IPAddress.TryParse(host, out IPAddress? literal) ? [literal] : await Dns.GetHostAddressesAsync(host, cancellationToken);
-        }
-        catch (SocketException)
-        {
-            return null;
-        }
-
-        foreach (IPAddress address in MachineConnector.Shared.Order(host, port, resolved))
-        {
-            using var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
-            using var attempt = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            attempt.CancelAfter(PerAddressWait);
-            try
-            {
-                await socket.ConnectAsync(new IPEndPoint(address, port), attempt.Token);
-                return address;
-            }
-            catch (Exception exception) when (exception is SocketException || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
-            {
-                // Try the next address.
-            }
-        }
-
-        return null;
     }
 
     private sealed class Shell(SshClient client) : IRemoteShell

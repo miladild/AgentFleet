@@ -167,7 +167,10 @@ internal sealed class SshRemoteShellFactory : IRemoteShellFactory
         SshClient? client = null;
         try
         {
-            client = new SshClient(config.Host!.Trim(), config.Port, config.User!.Trim(), new PrivateKeyFile(keyPath));
+            // When no address answers, the name is kept, so the sign-in fails with its own reason.
+            string name = config.Host!.Trim();
+            string host = (await MachineConnector.Shared.FirstAnsweringAddressAsync(name, config.Port, cancellationToken))?.ToString() ?? name;
+            client = new SshClient(host, config.Port, config.User!.Trim(), new PrivateKeyFile(keyPath));
             client.ConnectionInfo.Timeout = TimeSpan.FromSeconds(15);
             client.KeepAliveInterval = TimeSpan.FromSeconds(30);
             SshHostKey.Guard(client, config.HostKey, null);

@@ -38,8 +38,11 @@ internal sealed class WorkerConnection(string machine, FleetWorkerWorkspaceConfi
         if (!Path.IsPathRooted(keyPath)) keyPath = Path.GetFullPath(keyPath);
         if (!File.Exists(keyPath)) throw new FileNotFoundException($"The SSH key configured for worker '{machine}' was not found.", keyPath);
 
-        Sftp = new SftpClient(config.Host, config.Port, config.User, new PrivateKeyFile(keyPath));
-        Ssh = new SshClient(config.Host, config.Port, config.User, new PrivateKeyFile(keyPath));
+        // When no address answers, the name is kept, so the sign-in fails with its own reason.
+        string host = MachineConnector.Shared.FirstAnsweringAddressAsync(config.Host.Trim(), config.Port, CancellationToken.None)
+            .GetAwaiter().GetResult()?.ToString() ?? config.Host;
+        Sftp = new SftpClient(host, config.Port, config.User, new PrivateKeyFile(keyPath));
+        Ssh = new SshClient(host, config.Port, config.User, new PrivateKeyFile(keyPath));
         Sftp.OperationTimeout = TimeSpan.FromMinutes(2);
         Sftp.KeepAliveInterval = TimeSpan.FromSeconds(30);
         Ssh.KeepAliveInterval = TimeSpan.FromSeconds(30);

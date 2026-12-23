@@ -65,19 +65,6 @@ public sealed class MachineHardwareTextTests
     }
 
     [Fact]
-    public async Task The_SSH_sign_in_goes_to_an_address_that_accepts_and_gives_up_when_none_does()
-    {
-        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
-        listener.Start();
-        int open = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
-
-        Assert.Equal(System.Net.IPAddress.Loopback, await SshWorkspaceShellFactory.FirstAnsweringAddressAsync("127.0.0.1", open, CancellationToken.None));
-
-        listener.Stop();
-        Assert.Null(await SshWorkspaceShellFactory.FirstAnsweringAddressAsync("127.0.0.1", open, CancellationToken.None));
-    }
-
-    [Fact]
     public void The_memory_a_model_can_use_at_full_speed_adds_every_card_together()
     {
         var hardware = MachineHardware.Known("ssh", "linux", [new GpuCard("A", 8), new GpuCard("B", 6)], 32, DateTimeOffset.UnixEpoch);
