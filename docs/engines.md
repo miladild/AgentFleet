@@ -71,7 +71,7 @@ An uninstall removes only what the record names. It is refused when there is no 
 - **No system changes.** No firewall, antivirus, UAC, update, service or logon setting is touched, nothing runs as administrator, and the installer opens no port.
 - **Logged.** Every confirmation, refusal, start, stage, cancellation and end is in the backend's log.
 
-**A limit to know:** the web UI passes requests on from its own server, so the backend sees each of them as coming from this computer. If you open the web UI to your network (`FLEET_WEB_HOST`), the loopback check alone does not tell another computer's click from yours. Keep the web UI on this computer when a machine allows installs.
+**When the web UI is open to your network** (`FLEET_WEB_HOST`), it refuses to confirm, start or stop an install, because its server passes requests on and the backend could not tell another computer's click from yours. Put another proxy in front of the web UI and neither can tell, so do not allow installs on a fleet that is reached that way.
 
 ## Not tested on real machines
 
