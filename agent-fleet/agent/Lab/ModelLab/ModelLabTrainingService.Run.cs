@@ -7,7 +7,6 @@ namespace AgentFleet;
 internal sealed partial class ModelLabTrainingService
 {
     private const string StatusFile = "status.json";
-    private const string PidFile = "runner.pid";
     private const string JobFile = "job.json";
     private const string PythonRelativePath = "venv/bin/python";
     private const string ReadyStage = "done";
@@ -15,9 +14,6 @@ internal sealed partial class ModelLabTrainingService
 
     // The last lines of the runner's output kept on a failed job, enough to see why the runner ended.
     private const int FailureTailLines = 20;
-
-    // How often a runner that was told to end is looked at before it is ended for good: half a minute with the usual pause.
-    private const int RunnerEndPolls = 15;
 
     // Learning always steps after this many examples, however many are learned from at once.
     private const int ExamplesForEachStep = 8;
@@ -96,6 +92,7 @@ internal sealed partial class ModelLabTrainingService
             Error = error ?? live.Error,
             FailureTail = failureTail,
             FinishedUtc = _clock.GetUtcNow(),
+            RunnerMayRun = false,
         };
         _live.TryRemove(job.Id, out _);
         card.Dispose();
@@ -133,12 +130,13 @@ internal sealed partial class ModelLabTrainingService
 
         int code = await process.Exited;
         ReadStatus(job.Distro, runDir, live);
-        live.Process = null;
         if (live.StopRequested || code != 0)
         {
             // What ended is wsl.exe. The runner inside may still hold the graphics card, which is given back when this job ends.
-            await EndRunnerAsync(job.Distro, runDir, terminate: !live.StopRequested);
+            await _runners.EndAsync(job.Distro, runDir, terminate: !live.StopRequested);
         }
+
+        live.Process = null;
 
         if (live.StopRequested)
         {
@@ -263,26 +261,39 @@ internal sealed partial class ModelLabTrainingService
     }
 
     /// <summary>
-    /// Ends the runners of interrupted jobs that still run train.py, and keeps what each had reported last. Errors are ignored: the
-    /// record already says interrupted.
+    /// Ends the runners of interrupted jobs that still run train.py, and keeps what each had reported last. The record of a job says that
+    /// its runner may run until it has been seen to have ended, so a restart in the middle of this begins it again.
     /// </summary>
     private async Task RecoverRunnersAsync(IReadOnlyList<ModelLabTrainingJob> jobs)
     {
+        foreach (ModelLabTrainingJob job in jobs)
+        {
+            // Read before the runner is told to end: after that its file says stopped instead of where it was.
+            Try(() => KeepLastProgress(job));
+            foreach (string kind in new[] { BaselineKind, TrainedKind })
+            {
+                await _runners.EndAsync(job.Distro, RunDirOf(job, kind), terminate: true);
+            }
+
+            Try(() =>
+            {
+                if (_store.Find(job.Id) is { } stored)
+                {
+                    _store.Save(stored with { RunnerMayRun = false });
+                }
+            });
+        }
+    }
+
+    // A record that cannot be written must not keep the runners that are left from being ended.
+    private static void Try(Action keep)
+    {
         try
         {
-            foreach (ModelLabTrainingJob job in jobs)
-            {
-                // Read before the runner is told to end: after that its file says stopped instead of where it was.
-                KeepLastProgress(job);
-                foreach (string kind in new[] { BaselineKind, TrainedKind })
-                {
-                    await EndRunnerAsync(job.Distro, RunDirOf(job, kind), terminate: true);
-                }
-            }
+            keep();
         }
-        catch (Exception)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            // Nothing else depends on this check; a runner that is still alive shows up in its own log.
         }
     }
 
@@ -306,45 +317,6 @@ internal sealed partial class ModelLabTrainingService
         _store.Save(WithProgress(stored, last));
     }
 
-    /// <summary>
-    /// Waits until the runner of a run has ended, for as long as it takes to clear up after itself; one that is still there then is
-    /// ended for good. Only a process that runs train.py is touched.
-    /// </summary>
-    /// <param name="distro">The WSL distro the runner is in.</param>
-    /// <param name="runDir">The run's folder, which holds the runner's process id.</param>
-    /// <param name="terminate">True to tell the runner to end first; false when it has been told already.</param>
-    private async Task EndRunnerAsync(string distro, string runDir, bool terminate)
-    {
-        string? pid = ReadRunnerPid(distro, runDir);
-        if (pid is null)
-        {
-            // A runner that was cut off right after its start may not have written its process id yet.
-            await Task.Delay(_pollInterval);
-            pid = ReadRunnerPid(distro, runDir);
-        }
-
-        if (pid is null || !await IsRunnerAsync(distro, pid))
-        {
-            return;
-        }
-
-        if (terminate)
-        {
-            await TerminateAsync(distro, pid, CancellationToken.None);
-        }
-
-        for (int poll = 0; poll < RunnerEndPolls; poll++)
-        {
-            await Task.Delay(_pollInterval);
-            if (!await IsRunnerAsync(distro, pid))
-            {
-                return;
-            }
-        }
-
-        await SignalAsync(distro, "-KILL", pid, CancellationToken.None);
-    }
-
     // The job broke off while its runner was at work: without the runner's end the card would be given back too early.
     private async Task EndLeftRunnerAsync(ModelLabTrainingJob job, LiveTraining live)
     {
@@ -356,7 +328,7 @@ internal sealed partial class ModelLabTrainingService
         try
         {
             process.KillTree();
-            await EndRunnerAsync(job.Distro, runDir, terminate: true);
+            await _runners.EndAsync(job.Distro, runDir, terminate: true);
         }
         catch (Exception)
         {
@@ -364,20 +336,6 @@ internal sealed partial class ModelLabTrainingService
         }
 
         live.Process = null;
-    }
-
-    // False also when WSL cannot say: there is nothing left to wait for then.
-    private async Task<bool> IsRunnerAsync(string distro, string pid)
-    {
-        try
-        {
-            LabWslResult command = await _wsl.RunAsync(distro, ["cat", $"/proc/{pid}/cmdline"], CancellationToken.None);
-            return command.ExitCode == 0 && command.Output.Contains("train.py", StringComparison.Ordinal);
-        }
-        catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
-        {
-            return false;
-        }
     }
 
     // The "lossHistory" list the runner writes. Null when it is missing; an entry without a step or a loss is left out.

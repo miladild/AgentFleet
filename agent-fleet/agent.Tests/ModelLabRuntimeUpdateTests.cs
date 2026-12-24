@@ -45,6 +45,7 @@ public sealed class ModelLabRuntimeUpdateTests : IDisposable
         public required LabJobGate Gate { get; init; }
         public required ModelLabRuntimeUpdateStore Store { get; init; }
         public required List<bool> Changes { get; init; }
+        public required List<string> CardEvents { get; init; }
     }
 
     private Rig Build(
@@ -58,23 +59,31 @@ public sealed class ModelLabRuntimeUpdateTests : IDisposable
         wsl ??= new FakeLabWsl();
         var launcher = new FakeLabLauncher { OnStart = onStart ?? Passing(wsl) };
         var gate = new LabJobGate();
-        var ollama = new ModelLabFakeOllama();
-        ollama.Replies["GET /api/ps"] = (HttpStatusCode.OK, """{"models":[]}""");
+        var cardEvents = new List<string>();
         var source = new ModelLabSource(Path.Combine(_folder, "lab", "settings.json"));
         source.Save(_source);
         store ??= new ModelLabRuntimeUpdateStore(Path.Combine(_folder, "lab", "runtime-update.json"));
         var changes = new List<bool>();
         var service = new ModelLabRuntimeUpdateService(
             source, gate, launcher, wsl, wsl,
-            new ModelLabOllama(TestHttpClientFactory.Shared(ollama)),
-            new Uri("http://127.0.0.1:11434/"),
-            _ => Task.FromResult(new CardLease(card ?? CardVerdict.Free)),
+            _ =>
+            {
+                cardEvents.Add("taken");
+                return Task.FromResult(new CardLease(card ?? CardVerdict.Free, () => cardEvents.Add("given back")));
+            },
+            () =>
+            {
+                cardEvents.Add("blocked");
+                return new CardLease(CardVerdict.Free, () => cardEvents.Add("given back"));
+            },
             store,
             new PyPiReleases(new HttpClient(pypi ?? new FakePyPi())),
             planBusy ?? (() => false),
             ModelLabTrainingPaths.DefaultDistro,
-            () => changes.Add(true));
-        return new Rig { Service = service, Wsl = wsl, Launcher = launcher, Gate = gate, Store = store, Changes = changes };
+            () => changes.Add(true),
+            cardPatience: TimeSpan.FromMilliseconds(50),
+            pause: TimeSpan.FromMilliseconds(5));
+        return new Rig { Service = service, Wsl = wsl, Launcher = launcher, Gate = gate, Store = store, Changes = changes, CardEvents = cardEvents };
     }
 
     // The links in use: the current and previous targets as readlink answers them, and stat reports a GGUF of 2 KB.
@@ -549,5 +558,66 @@ public sealed class ModelLabRuntimeUpdateTests : IDisposable
             "readlink" when arguments[1] == Previous => new LabWslResult(0, previous + "\n"),
             _ => null,
         };
+    }
+
+    [Fact]
+    public async Task Stop_during_the_test_run_keeps_the_card_until_the_runner_inside_WSL_has_ended()
+    {
+        FakeLabWsl wsl = WithLinks(current: "2026.12.9", previous: null);
+        Func<IReadOnlyList<string>, LabWslResult?> links = wsl.Answer!;
+        bool ended = false;
+        int looks = 0;
+        wsl.Answer = arguments =>
+        {
+            if (arguments[0] != "cat") return links(arguments);
+            Interlocked.Increment(ref looks);
+            return new LabWslResult(Volatile.Read(ref ended) ? 1 : 0, "python\0/mnt/c/train.py\0");
+        };
+        Rig rig = Build(wsl, onStart: (info, process) =>
+        {
+            if (IsSetup(info))
+            {
+                process.Finish(0);
+                return;
+            }
+
+            string[] arguments = [.. info.ArgumentList];
+            string jobFile = arguments[^1];
+            wsl.WriteAllText(string.Empty, jobFile[..jobFile.LastIndexOf('/')] + "/runner.pid", "4242\n");
+        });
+
+        await rig.Service.StartAsync(new RuntimeUpdateRequest("2026.12.10", "2026.12.8"), CancellationToken.None);
+        await WaitForStartsAsync(rig.Launcher, 2);
+        await rig.Service.StopAsync(CancellationToken.None);
+        Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref looks) > 2, TimeSpan.FromSeconds(10)));
+        Assert.Equal(["taken"], rig.CardEvents);
+
+        Volatile.Write(ref ended, true);
+        Assert.Equal(ModelLabTrainingStatus.Stopped, (await WaitForEndAsync(rig.Service)).Status);
+        Assert.Equal(["taken", "given back"], rig.CardEvents);
+    }
+
+    [Fact]
+    public async Task A_restart_during_the_test_run_ends_its_runner_before_anything_else_gets_the_card()
+    {
+        RuntimeUpdateJob lost = InterruptedCandidate("2026.12.10") with { RunnerMayRun = true };
+        var store = new ModelLabRuntimeUpdateStore(Path.Combine(_folder, "lab", "runtime-update.json"));
+        store.Save(lost);
+        FakeLabWsl wsl = WithLinks(current: "2026.12.9", previous: null);
+        wsl.WriteAllText(string.Empty, lost.JobDir + "/runner.pid", "4242\n");
+        Func<IReadOnlyList<string>, LabWslResult?> links = wsl.Answer!;
+        bool ended = false;
+        wsl.Answer = arguments =>
+        {
+            ended |= arguments[0] == "kill";
+            return arguments[0] == "cat" ? new LabWslResult(ended ? 1 : 0, "python\0/mnt/c/train.py\0") : links(arguments);
+        };
+
+        Rig rig = Build(wsl, store: store);
+        await rig.Service.Recovery;
+
+        Assert.Equal(["blocked", "given back"], rig.CardEvents);
+        Assert.Contains(wsl.Commands, command => command.SequenceEqual(["kill", "-TERM", "4242"]));
+        Assert.False(store.Latest!.RunnerMayRun);
     }
 }

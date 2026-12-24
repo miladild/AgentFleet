@@ -58,6 +58,7 @@ internal sealed partial class ModelLabTrainingService
     private readonly Func<CancellationToken, Task<ModelLabHardwareView>>? _hardware;
     private readonly ModelLabTrainingStore _store;
     private readonly ModelLabRuntimeProbe _runtime;
+    private readonly ModelLabRunnerEnd _runners;
     private readonly Func<bool> _planBusy;
     private readonly string _distro;
     private readonly TimeSpan _pollInterval;
@@ -120,19 +121,26 @@ internal sealed partial class ModelLabTrainingService
         _planBusy = planBusy;
         _distro = distro;
         _pollInterval = pollInterval ?? DefaultPollInterval;
+        _runners = new ModelLabRunnerEnd(wsl, files, _pollInterval);
 
         // Nothing from before this start can still be running in this process, so a record that says running is a lost one.
         var now = _clock.GetUtcNow();
         var interrupted = new List<ModelLabTrainingJob>();
-        foreach (ModelLabTrainingJob stale in _store.List().Where(job => job.Status == ModelLabTrainingStatus.Running))
+        foreach (ModelLabTrainingJob stale in _store.List().Where(job => job.Status == ModelLabTrainingStatus.Running || job.RunnerMayRun))
         {
-            ModelLabTrainingJob marked = stale with
+            ModelLabTrainingJob marked = stale;
+            if (stale.Status == ModelLabTrainingStatus.Running)
             {
-                Status = ModelLabTrainingStatus.Interrupted,
-                FinishedUtc = now,
-                Error = "The backend restarted before this job finished.",
-            };
-            _store.Save(marked);
+                marked = stale with
+                {
+                    Status = ModelLabTrainingStatus.Interrupted,
+                    FinishedUtc = now,
+                    Error = "The backend restarted before this job finished.",
+                    RunnerMayRun = true,
+                };
+                _store.Save(marked);
+            }
+
             interrupted.Add(marked);
         }
 
@@ -236,6 +244,7 @@ internal sealed partial class ModelLabTrainingService
                 DatasetWslPath = valid.DatasetWslPath,
                 ScriptWslPath = scriptWsl,
                 PythonWslPath = environment.Runtime?.PythonWslPath,
+                RunnerMayRun = true,
             };
             _store.Save(job);
             var live = new LiveTraining();
@@ -265,10 +274,9 @@ internal sealed partial class ModelLabTrainingService
 
         live.StopRequested = true;
         live.Cancellation.Cancel();
-        string? pid = live.RunDir is null ? null : ReadRunnerPid(job.Distro, live.RunDir);
-        if (pid is not null)
+        if (live.RunDir is { } runDir)
         {
-            await TerminateAsync(job.Distro, pid, ct);
+            await _runners.TellAsync(job.Distro, runDir, ct);
         }
 
         live.Process?.KillTree();
@@ -285,6 +293,16 @@ internal sealed partial class ModelLabTrainingService
         if (_live.ContainsKey(id))
         {
             throw new ModelLabException(ModelLabFailure.Conflict, "Stop the job before deleting it.");
+        }
+
+        if (job.RunnerMayRun)
+        {
+            throw new ModelLabException(ModelLabFailure.Conflict, "The lab is still making sure that this job has ended. Try again in a minute.");
+        }
+
+        if (_gate.HeldBy == LabJobGate.Question)
+        {
+            throw new ModelLabException(ModelLabFailure.Conflict, "A question is being answered. Delete the job when the answers are there.");
         }
 
         foreach (ModelLabTrainingModel model in job.Models)
@@ -411,43 +429,6 @@ internal sealed partial class ModelLabTrainingService
 
     // A failed list is refused: training needs the whole GPU, and the lab cannot tell what is still loaded.
     private Task UnloadLocalModelsAsync(CancellationToken ct) => _ollama.UnloadLoadedAsync(_localOllama, ct);
-
-    private Task TerminateAsync(string distro, string pid, CancellationToken ct) => SignalAsync(distro, "-TERM", pid, ct);
-
-    private async Task SignalAsync(string distro, string signal, string pid, CancellationToken ct)
-    {
-        try
-        {
-            await _wsl.RunAsync(distro, ["kill", signal, pid], ct);
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            // The process is ended below either way; the status of the job says what happened.
-        }
-    }
-
-    private string? ReadRunnerPid(string distro, string runDir)
-    {
-        try
-        {
-            string path = ModelLabTrainingPaths.Join(runDir, PidFile);
-            return _files.FileExists(distro, path) ? ParsePid(_files.ReadAllText(distro, path)) : null;
-        }
-        catch (IOException)
-        {
-            return null;
-        }
-    }
-
-    /// <summary>The pid in a runner.pid file, or null when the text is not a process id above 1.</summary>
-    internal static string? ParsePid(string text)
-    {
-        string value = text.Trim();
-        return value.Length > 0 && value.All(char.IsAsciiDigit) && int.TryParse(value, System.Globalization.NumberStyles.None,
-            System.Globalization.CultureInfo.InvariantCulture, out int pid) && pid > 1
-            ? value
-            : null;
-    }
 
     /// <summary>The last environment check and when it was made.</summary>
     private sealed record CachedEnvironment(ModelLabWslEnvironment Environment, DateTimeOffset CheckedUtc);

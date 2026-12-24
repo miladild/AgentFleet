@@ -52,6 +52,7 @@ internal sealed partial class ModelLabRuntimeUpdateService
             Error = outcome.Error,
             FailureTail = outcome.Tail,
             FinishedUtc = _clock.GetUtcNow(),
+            RunnerMayRun = false,
         };
         lock (_lock)
         {
@@ -134,23 +135,30 @@ internal sealed partial class ModelLabRuntimeUpdateService
         try
         {
             // The test needs the graphics card to itself, as a training job does: every engine gives its model back first.
-            using CardLease card = await _takeCard(CancellationToken.None);
+            using CardLease card = await TakeCardAsync(live);
+            if (live.StopRequested) return RunOutcome.Stopped();
             if (!card.Verdict.Clear)
             {
                 return RunOutcome.Failed($"The new environment could not be tested. {card.Verdict.Reason}", []);
             }
 
-            await _ollama.UnloadLoadedAsync(_localOllama, CancellationToken.None);
-
+            live.Job = live.Job with { RunnerMayRun = true };
+            _store.Save(live.Job);
             ILabProcess process = _launcher.Start(RunnerStartInfo(job, python, runnerWsl, jobFile));
             live.Process = process;
-            live.PidPath = Join(job.JobDir, PidFile);
+            live.PidPath = Join(job.JobDir, ModelLabRunnerEnd.PidFile);
             if (live.StopRequested)
             {
                 process.KillTree();
             }
 
             int code = await process.Exited;
+            if (live.StopRequested || code != 0)
+            {
+                // What ended is wsl.exe. The runner inside may still hold the graphics card, which is given back at the end of this block.
+                await _runners.EndAsync(job.Distro, job.JobDir, terminate: !live.StopRequested);
+            }
+
             live.Process = null;
             live.PidPath = null;
             if (live.StopRequested) return RunOutcome.Stopped();
@@ -164,6 +172,23 @@ internal sealed partial class ModelLabRuntimeUpdateService
         {
             // The test's files (the dataset, the job file, the status and the output) are not needed once it has ended.
             RemoveJobFolder(job);
+        }
+    }
+
+    // An engine that is in the middle of an answer is waited for: giving up would throw away an environment that took long to build.
+    private async Task<CardLease> TakeCardAsync(LiveUpdate live)
+    {
+        long started = _clock.GetTimestamp();
+        while (true)
+        {
+            CardLease card = await _takeCard(CancellationToken.None);
+            if (card.Verdict.Clear || live.StopRequested || _clock.GetElapsedTime(started) >= _cardPatience)
+            {
+                return card;
+            }
+
+            card.Dispose();
+            await Task.Delay(_pause);
         }
     }
 

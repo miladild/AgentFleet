@@ -5,8 +5,8 @@ using System.Text.Json;
 namespace AgentFleet;
 
 /// <summary>
-/// Runs the graphics-card guard before a request that makes an Ollama load a model, when a Strata server the fleet uses is on the same
-/// computer: Strata is asked to unload first. If it cannot, or while a model lab job has the card, the request is not sent and is answered
+/// Runs the graphics-card guard before a request that makes an Ollama load a model, when a one-model engine the fleet uses (Strata, Junie
+/// Local, Magnitude) is on the same computer: it is asked to unload first. If it cannot, or while a model lab job has the card, the request is not sent and is answered
 /// with 409 and the reason, in Ollama's own error form. A request that unloads a model, or that keeps the model on the processor, does not need the card and passes, and so
 /// does every other request.
 /// </summary>

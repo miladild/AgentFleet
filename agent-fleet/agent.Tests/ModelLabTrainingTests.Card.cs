@@ -234,4 +234,87 @@ public sealed partial class ModelLabTrainingTests
         await rig.Service.Recovery;
         Assert.True(await CardIsFreeAsync(rig));
     }
+
+    [Fact]
+    public async Task A_second_restart_while_a_runner_is_being_ended_ends_it_again()
+    {
+        const string jobDir = "/home/tester/fleet-modellab/jobs/abc";
+        var store = new ModelLabTrainingStore(Path.Combine(_folder, "lab", "training.json"));
+        store.Save(Stored(jobDir) with { Status = ModelLabTrainingStatus.Interrupted, RunnerMayRun = true });
+        var wsl = new FakeLabWsl();
+        wsl.Files[jobDir + "/trained/runner.pid"] = "4242\n";
+        wsl.Answer = RunsUntilKilled();
+
+        Rig rig = Build(store: store, files: wsl);
+        await rig.Service.Recovery;
+
+        Assert.Contains(wsl.Commands, command => command[0] == "kill");
+        Assert.False(store.Find("abc")!.RunnerMayRun);
+        Assert.True(await CardIsFreeAsync(rig));
+    }
+
+    [Fact]
+    public async Task The_card_is_kept_while_WSL_does_not_say_whether_the_runner_has_ended()
+    {
+        const string jobDir = "/home/tester/fleet-modellab/jobs/abc";
+        var store = new ModelLabTrainingStore(Path.Combine(_folder, "lab", "training.json"));
+        store.Save(Stored(jobDir));
+        var wsl = new FakeLabWsl();
+        wsl.Files[jobDir + "/trained/runner.pid"] = "4242\n";
+        int looks = 0;
+        GraphicsCardGuard? guard = null;
+        var heldAtLook = new List<bool>();
+        wsl.Answer = arguments =>
+        {
+            if (arguments[0] != "cat") return null;
+            if (Volatile.Read(ref guard) is { } known) heldAtLook.Add(known.LabJobOn(LocalOllama) is not null);
+            // Ended by the time limit twice, then still there, then gone.
+            return ++looks switch
+            {
+                1 or 2 => new LabWslResult(-1, string.Empty),
+                3 => new LabWslResult(0, "python\0/mnt/c/train.py\0"),
+                _ => new LabWslResult(1, string.Empty),
+            };
+        };
+
+        Rig rig = Build(store: store, files: wsl);
+        Volatile.Write(ref guard, rig.Guard);
+        await rig.Service.Recovery;
+
+        Assert.Equal(4, looks);
+        Assert.DoesNotContain(false, heldAtLook);
+        Assert.Contains(wsl.Commands, command => command.SequenceEqual(["kill", "-TERM", "4242"]));
+        Assert.True(await CardIsFreeAsync(rig));
+    }
+
+    [Fact]
+    public async Task A_runner_that_ignores_the_request_to_end_is_killed_and_waited_for()
+    {
+        var wsl = new FakeLabWsl();
+        wsl.Files["/run/runner.pid"] = "4242\n";
+        bool killed = false;
+        int looksAfterKill = 0;
+        wsl.Answer = arguments =>
+        {
+            killed |= arguments[0] == "kill" && arguments[1] == "-KILL";
+            if (arguments[0] != "cat") return null;
+            return killed && ++looksAfterKill > 2 ? new LabWslResult(1, string.Empty) : new LabWslResult(0, "python\0train.py\0");
+        };
+
+        await new ModelLabRunnerEnd(wsl, wsl, TimeSpan.FromMilliseconds(1)).EndAsync("Ubuntu", "/run", terminate: true);
+
+        Assert.Equal(new[] { "-TERM", "-KILL" }, wsl.Commands.Where(command => command[0] == "kill").Select(command => command[1]));
+        Assert.Equal(3, looksAfterKill);
+    }
+
+    // A runner that is there until it is told to end.
+    private static Func<IReadOnlyList<string>, LabWslResult?> RunsUntilKilled()
+    {
+        bool ended = false;
+        return arguments =>
+        {
+            ended |= arguments[0] == "kill";
+            return arguments[0] == "cat" ? new LabWslResult(ended ? 1 : 0, "python\0/mnt/c/train.py\0") : null;
+        };
+    }
 }

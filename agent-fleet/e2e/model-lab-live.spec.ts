@@ -153,7 +153,7 @@ test("a failed training run shows its log path, the end of its output and its ve
   await page.getByRole("button", { name: "Results", exact: true }).click();
 
   await expect(page.getByText("The message was: The trainer stopped with exit code 1.", { exact: false })).toBeVisible();
-  await page.getByText("Technical details").click();
+  await page.getByText("Technical details", { exact: true }).click();
   await expect(page.getByLabel("The last lines of the output")).toContainText("CUDA out of memory");
   await expect(page.getByText("Log: C:/lab/logs/my-run.log")).toBeVisible();
   await expect(page.getByText("Versions: torch 2.4, peft 0.12")).toBeVisible();
@@ -167,7 +167,7 @@ test("a training run without the new fields shows none of them, and a running on
   await page.getByRole("button", { name: "Results", exact: true }).click();
 
   await expect(page.getByText("Time so far: 4 min 10 s", { exact: false })).toBeVisible();
-  await expect(page.getByText("Technical details")).toHaveCount(0);
+  await expect(page.getByText("Technical details", { exact: true })).toHaveCount(0);
 });
 
 test("a busy lab shows a banner on every tab and holds both Start buttons with the reason", async ({ page }) => {

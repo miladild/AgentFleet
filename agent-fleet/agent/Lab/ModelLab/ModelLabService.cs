@@ -160,7 +160,9 @@ internal sealed class ModelLabService
             {
                 throw new ModelLabException(
                     ModelLabFailure.Conflict,
-                    $"{variant.Node} is no longer a text machine in the saved settings, so its model cannot be deleted from here.");
+                    variant.Kind == SettingsKind
+                        ? $"{variant.Node} is no longer a text machine in the saved settings, so its model cannot be deleted from here."
+                        : $"Another engine serves {variant.Node} now. Delete the run that made this model, under Results: its models go with it.");
             }
 
             await _ollama.DeleteAsync(node.OllamaRoot, variant.Name, ct);

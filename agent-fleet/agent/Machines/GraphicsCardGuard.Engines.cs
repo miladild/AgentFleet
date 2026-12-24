@@ -142,8 +142,6 @@ internal sealed partial class GraphicsCardGuard
         }
     }
 
-    private IEnumerable<KnownEngine> StrataBeside(Uri address) => EnginesBeside(address).Where(engine => engine.Machine.IsStrata);
-
     // The other engines on the computer of this address that may hold the card. A computer and a port are one server, whichever of the
     // computer's names the address has; when a save put another engine there, the one in use now counts.
     private IReadOnlyList<KnownEngine> EnginesBeside(Uri address)

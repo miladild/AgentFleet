@@ -345,14 +345,14 @@ var modelLabTraining = new ModelLabTrainingService(
 var modelLabAsks = new ModelLabAskService(
     modelLabTrainingStore, labJobs, planStore.AnyActive,
     ct => modelLabCardGuard.ForLabJobAsync(modelLabOllamaUri, "the model lab is asking its models a question", ct, asksOllama: true),
-    modelLabOllama, new ModelLabChat(httpClientFactory), modelLabOllamaUri);
+    modelLabOllama, new ModelLabChat(httpClientFactory), app.Services.GetRequiredService<IModelLabRegistrar>().OllamaRoot);
 // The training environment's update: a new environment is built and tested beside the one in use, then made the one in use.
 // It shares the job gate with training, so neither runs while the other does; a finished switch tells the training page to ask again.
 var modelLabRuntime = new ModelLabRuntimeUpdateService(
     modelLabSource, labJobs, new SystemLabProcessLauncher(),
     app.Services.GetRequiredService<ILabWsl>(), app.Services.GetRequiredService<ILabWslFiles>(),
-    modelLabOllama, modelLabOllamaUri,
     ct => modelLabCardGuard.ForLabJobAsync(modelLabOllamaUri, "a new training environment is being tested on the same computer", ct),
+    () => modelLabCardGuard.BlockForLabJob(modelLabOllamaUri, "the model lab is making sure that the test of a training environment has ended"),
     new ModelLabRuntimeUpdateStore(Path.Combine(fitProbeService.LabDirectory, "model-lab-runtime-update.json")),
     new PyPiReleases(httpClientFactory.CreateClient()),
     planStore.AnyActive,

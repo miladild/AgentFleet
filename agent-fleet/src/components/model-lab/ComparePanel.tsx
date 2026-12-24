@@ -12,6 +12,7 @@ import {
   REPEAT_CHOICES,
   type ComparePreset,
   baseOfVariant,
+  sameModel,
   comparisonRows,
   failureText,
   isRunning,
@@ -167,12 +168,19 @@ function CompareWork({ preset, busyReason }: { preset: ComparePreset | null; bus
   const machineList = machines.load.status === "ready" ? machines.load.data : [];
   const node = machineList.some((machine) => machine.node === pickedNode) ? pickedNode : machineList[0]?.node ?? "";
 
+  // The models of a finished run are on one machine only, which may not be the first in the list or not be there at all.
+  const presetNode = preset && variants.load.status === "ready" ? variants.load.data.find((variant) => sameModel(variant.name, preset.candidate))?.node ?? null : null;
+  const presetOutOfReach = presetNode !== null && machines.load.status === "ready" && !machineList.some((machine) => machine.node === presetNode);
+  useEffect(() => {
+    if (presetNode !== null) setPickedNode(presetNode);
+  }, [presetNode]);
+
   const models = useLoad<string[], string>(node, (key) => (key ? listModels(key) : emptyList()));
   const modelList = models.load.status === "ready" ? models.load.data : [];
   const [pickedBaseline, setPickedBaseline] = useState(preset?.baseline ?? "");
   const [pickedCandidate, setPickedCandidate] = useState(preset?.candidate ?? "");
-  const baseline = modelList.includes(pickedBaseline) ? pickedBaseline : modelList[0] ?? "";
-  const candidate = modelList.includes(pickedCandidate) ? pickedCandidate : modelList[1] ?? modelList[0] ?? "";
+  const baseline = modelList.find((model) => sameModel(model, pickedBaseline)) ?? modelList[0] ?? "";
+  const candidate = modelList.find((model) => sameModel(model, pickedCandidate)) ?? modelList[1] ?? modelList[0] ?? "";
 
   const taskList = tasks.load.status === "ready" ? tasks.load.data : [];
   const [pickedTasks, setPickedTasks] = useState<string[] | null>(null);
@@ -277,7 +285,14 @@ function CompareWork({ preset, busyReason }: { preset: ComparePreset | null; bus
             </Button>
           </div>
         )}
-        {machines.load.status === "ready" && machineList.length === 0 && (
+        {presetOutOfReach && (
+          <p className="ml-notice ml-notice-warn" role="note">
+            The models of your run are in Ollama on {presetNode}, and another engine serves that machine now, so the benchmark cannot use them. To
+            compare them here, choose Ollama as the engine of {presetNode} first: chat page, Config, Machines. Asking both models a question works
+            without that.
+          </p>
+        )}
+        {machines.load.status === "ready" && machineList.length === 0 && !presetOutOfReach && (
           <p className="ml-note">No text machine is set up yet. Add one in Machine settings first.</p>
         )}
 
@@ -301,13 +316,13 @@ function CompareWork({ preset, busyReason }: { preset: ComparePreset | null; bus
             </div>
             <div className="ml-field">
               <label className="ml-label" htmlFor="ml-compare-baseline">
-                Baseline
+                Before (baseline)
               </label>
               <ModelSelect id="ml-compare-baseline" models={models.load} value={baseline} onChange={setPickedBaseline} onRetry={models.retry} />
             </div>
             <div className="ml-field">
               <label className="ml-label" htmlFor="ml-compare-candidate">
-                Candidate
+                After (candidate)
               </label>
               <ModelSelect id="ml-compare-candidate" models={models.load} value={candidate} onChange={chooseCandidate} onRetry={models.retry} />
               <p className="ml-setting-message">Picking a lab variant selects the model it was made from as the baseline.</p>

@@ -21,7 +21,6 @@ internal sealed partial class ModelLabRuntimeUpdateService
     private const string DatasetFile = "dataset.jsonl";
     private const string JobFile = "smoke.json";
     private const string StatusFile = "status.json";
-    private const string PidFile = "runner.pid";
     private const string SetupPidFile = "setup.pid";
     private const string RecordFile = ModelLabRuntimeProbe.RecordFile;
 
@@ -36,9 +35,10 @@ internal sealed partial class ModelLabRuntimeUpdateService
     private readonly ILabProcessLauncher _launcher;
     private readonly ILabWsl _wsl;
     private readonly ILabWslFiles _files;
-    private readonly ModelLabOllama _ollama;
-    private readonly Uri _localOllama;
     private readonly Func<CancellationToken, Task<CardLease>> _takeCard;
+    private readonly TimeSpan _cardPatience;
+    private readonly TimeSpan _pause;
+    private readonly ModelLabRunnerEnd _runners;
     private readonly ModelLabRuntimeUpdateStore _store;
     private readonly PyPiReleases _releases;
     private readonly Func<bool> _planBusy;
@@ -56,30 +56,32 @@ internal sealed partial class ModelLabRuntimeUpdateService
     /// <param name="launcher">Starts the wsl.exe process of the setup and of the test run.</param>
     /// <param name="wsl">Runs short commands inside the distro.</param>
     /// <param name="files">Reads and writes files inside the distro.</param>
-    /// <param name="ollama">The Ollama calls, used to unload this PC's models before the test run.</param>
-    /// <param name="localOllama">The API root of this PC's Ollama.</param>
     /// <param name="takeCard">Clears this computer's graphics card for the test run and holds it until the lease is disposed.</param>
+    /// <param name="blockCard">Keeps this computer's graphics card free of other models until the lease is disposed, while the runner of an earlier update is ended.</param>
     /// <param name="store">The record of the latest update.</param>
     /// <param name="releases">Looks up the newest releases on PyPI.</param>
     /// <param name="planBusy">True while a plan runs or is approved.</param>
     /// <param name="distro">The WSL distro that holds the environment.</param>
     /// <param name="environmentChanged">Called when the environment in use changes, so the training page asks WSL again.</param>
     /// <param name="clock">The clock for the update times. Tests replace it; the system clock by default.</param>
+    /// <param name="cardPatience">How long the test run waits for an engine that is at work. Ten minutes by default: the new environment took longer to build.</param>
+    /// <param name="pause">The time between two looks at a runner or at the card. Tests shorten it.</param>
     public ModelLabRuntimeUpdateService(
         ModelLabSource source,
         LabJobGate gate,
         ILabProcessLauncher launcher,
         ILabWsl wsl,
         ILabWslFiles files,
-        ModelLabOllama ollama,
-        Uri localOllama,
         Func<CancellationToken, Task<CardLease>> takeCard,
+        Func<CardLease> blockCard,
         ModelLabRuntimeUpdateStore store,
         PyPiReleases releases,
         Func<bool> planBusy,
         string distro,
         Action environmentChanged,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        TimeSpan? cardPatience = null,
+        TimeSpan? pause = null)
     {
         if (!ModelLabTrainingPaths.IsValidDistro(distro))
         {
@@ -91,9 +93,10 @@ internal sealed partial class ModelLabRuntimeUpdateService
         _launcher = launcher;
         _wsl = wsl;
         _files = files;
-        _ollama = ollama;
-        _localOllama = localOllama;
         _takeCard = takeCard;
+        _cardPatience = cardPatience ?? TimeSpan.FromMinutes(10);
+        _pause = pause ?? TimeSpan.FromSeconds(2);
+        _runners = new ModelLabRunnerEnd(wsl, files, _pause);
         _store = store;
         _releases = releases;
         _planBusy = planBusy;
@@ -105,16 +108,34 @@ internal sealed partial class ModelLabRuntimeUpdateService
 
         // Nothing from before this start can still be running here, so a record that says running is a lost update.
         RuntimeUpdateJob? last = store.Latest;
-        if (last is { Status: ModelLabTrainingStatus.Running })
+        if (last is { Status: ModelLabTrainingStatus.Running } or { RunnerMayRun: true })
         {
-            RuntimeUpdateJob interrupted = last with
+            RuntimeUpdateJob interrupted = last;
+            if (last.Status == ModelLabTrainingStatus.Running)
             {
-                Status = ModelLabTrainingStatus.Interrupted,
-                FinishedUtc = _clock.GetUtcNow(),
-                Error = "The backend restarted before the update finished. The training page shows the environment in use.",
-            };
-            store.Save(interrupted);
-            Recovery = Task.Run(() => RecoverAsync(interrupted));
+                interrupted = last with
+                {
+                    Status = ModelLabTrainingStatus.Interrupted,
+                    FinishedUtc = _clock.GetUtcNow(),
+                    Error = "The backend restarted before the update finished. The training page shows the environment in use.",
+                };
+                store.Save(interrupted);
+            }
+
+            // The test run of a lost update may still be learning, so nothing else gets the card until that has been looked at.
+            CardLease? card = interrupted.RunnerMayRun ? blockCard() : null;
+            Recovery = Task.Run(async () =>
+            {
+                using (card)
+                {
+                    if (interrupted.RunnerMayRun)
+                    {
+                        await _runners.EndAsync(interrupted.Distro, interrupted.JobDir, terminate: true);
+                    }
+                }
+
+                await RecoverAsync(interrupted);
+            });
         }
         else
         {
@@ -231,7 +252,7 @@ internal sealed partial class ModelLabRuntimeUpdateService
         }
 
         live.StopRequested = true;
-        string? pid = live.PidPath is null ? null : ReadPid(live.Job.Distro, live.PidPath);
+        string? pid = live.PidPath is null ? null : ModelLabRunnerEnd.ReadPid(_files, live.Job.Distro, live.PidPath);
         if (pid is not null)
         {
             await TerminateAsync(pid, ct);
@@ -299,6 +320,7 @@ internal sealed partial class ModelLabRuntimeUpdateService
             }
 
             _files.DeleteDirectory(job.Distro, job.JobDir);
+            _store.Save(job with { RunnerMayRun = false });
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -362,18 +384,6 @@ internal sealed partial class ModelLabRuntimeUpdateService
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             // The process is ended by the caller's kill as well; the record says what happened.
-        }
-    }
-
-    private string? ReadPid(string distro, string path)
-    {
-        try
-        {
-            return _files.FileExists(distro, path) ? ModelLabTrainingService.ParsePid(_files.ReadAllText(distro, path)) : null;
-        }
-        catch (IOException)
-        {
-            return null;
         }
     }
 

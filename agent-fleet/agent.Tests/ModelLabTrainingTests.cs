@@ -470,7 +470,12 @@ public sealed partial class ModelLabTrainingTests : IDisposable
         store.Save(Stored(jobDir));
         Rig rig = Build(store: store);
         rig.Wsl.Files[jobDir + "/trained/runner.pid"] = "4242\n";
-        rig.Wsl.Answer = arguments => arguments[0] == "cat" ? new LabWslResult(0, "/usr/bin/python3\0/mnt/c/train.py\0--job\0x") : null;
+        bool ended = false;
+        rig.Wsl.Answer = arguments =>
+        {
+            ended |= arguments[0] == "kill";
+            return arguments[0] == "cat" ? new LabWslResult(ended ? 1 : 0, "/usr/bin/python3\0/mnt/c/train.py\0--job\0x") : null;
+        };
 
         await rig.Service.Recovery;
 
@@ -506,9 +511,9 @@ public sealed partial class ModelLabTrainingTests : IDisposable
         Assert.False(ModelLabTrainingPaths.IsValidName("Upper"));
         Assert.True(ModelLabTrainingPaths.IsValidDistro("Ubuntu-22.04"));
         Assert.False(ModelLabTrainingPaths.IsValidDistro("Ubuntu; rm"));
-        Assert.Equal("123", ModelLabTrainingService.ParsePid("123\n"));
-        Assert.Null(ModelLabTrainingService.ParsePid("1"));
-        Assert.Null(ModelLabTrainingService.ParsePid("12; rm -rf"));
+        Assert.Equal("123", ModelLabRunnerEnd.ParsePid("123\n"));
+        Assert.Null(ModelLabRunnerEnd.ParsePid("1"));
+        Assert.Null(ModelLabRunnerEnd.ParsePid("12; rm -rf"));
     }
 
     [Fact]

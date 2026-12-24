@@ -126,9 +126,9 @@ internal sealed partial class GraphicsCardGuard
         }
     }
 
-    /// <summary>True when a Strata server the fleet uses, or used, is on the same computer as this address.</summary>
+    /// <summary>True when a one-model engine the fleet uses, or used, is on the same computer as this address.</summary>
     /// <param name="address">An address of another server, such as an Ollama.</param>
-    public bool HasEngineBeside(Uri address) => StrataBeside(address).Any();
+    public bool HasEngineBeside(Uri address) => EnginesBeside(address).Count > 0;
 
     /// <summary>
     /// Clears the card for a request to a one-model engine. Every other one-model engine on its computer is asked to unload, and is waited
@@ -145,7 +145,7 @@ internal sealed partial class GraphicsCardGuard
     }
 
     /// <summary>
-    /// Clears the card for a request that makes an Ollama load a model: every Strata server on its computer is asked to unload, and is waited
+    /// Clears the card for a request that makes an Ollama load a model: every one-model engine on its computer is asked to unload, and is waited
     /// for a short while when it is busy. Anything but a clear yes from it is a refusal. Dispose the lease when the answer has started.
     /// While a model lab job has the card, only the job's own requests are let through.
     /// </summary>
@@ -159,9 +159,7 @@ internal sealed partial class GraphicsCardGuard
             return Task.FromResult(free);
         }
 
-        // A lab job that asks Ollama has cleared every engine; one may have loaded its model for somebody else since.
-        IEnumerable<KnownEngine> engines = computer.LabJob is { IsOwnRequest: true } ? EnginesBeside(ollamaAddress) : StrataBeside(ollamaAddress);
-        return LeaseAsync(computer, computer.Ollama, () => UnloadEnginesAsync(engines, "Ollama", cancellationToken), cancellationToken);
+        return LeaseAsync(computer, computer.Ollama, () => UnloadEnginesAsync(EnginesBeside(ollamaAddress), "Ollama", cancellationToken), cancellationToken);
     }
 
     // Takes the card for one server: not while a request to another one is on its way, and only when the check says it is clear. What is
@@ -210,12 +208,12 @@ internal sealed partial class GraphicsCardGuard
         new(false, [], $"The graphics card is in use: the fleet is waiting for an answer from {other.Server} on the same computer. " +
                        "Try again when it has finished.");
 
-    private async Task<CardVerdict> ClearOllamasAsync(Uri engineAddress, ComputerState computer, CancellationToken cancellationToken, bool trustRecent = true)
+    private async Task<CardVerdict> ClearOllamasAsync(Uri engineAddress, ComputerState computer, CancellationToken cancellationToken, bool trustRecent = true, Uri? also = null)
     {
         string name = ComputerOf(engineAddress);
         HashSet<Uri> used = [.. _machines.Where(machine => machine.IsOllama && ComputerOf(machine.OllamaRoot) == name).Select(machine => machine.OllamaRoot)];
         var unloaded = new List<string>();
-        foreach (Uri root in used.Append(OllamaRootBeside(engineAddress)).DistinctBy(root => root.Port))
+        foreach (Uri root in used.Append(OllamaRootBeside(engineAddress)).Append(also ?? OllamaRootBeside(engineAddress)).DistinctBy(root => root.Port))
         {
             // Once the fleet has sent that Ollama a request of its own, a clear answer from before it proves nothing.
             CardVerdict verdict = await EnsureClearAsync(root, cancellationToken, trustRecent: trustRecent && !computer.Ollama.Ever, inUse: used.Contains(root));

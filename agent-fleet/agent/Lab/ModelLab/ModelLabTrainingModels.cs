@@ -170,6 +170,8 @@ internal sealed record ModelLabTrainingJob
     public required string ScriptWslPath { get; init; }
     /// <summary>The Python the runner uses, as a WSL path. Null for a job saved before versioned environments: its runner uses the legacy venv.</summary>
     public string? PythonWslPath { get; init; }
+    /// <summary>True from the start until the runner has been seen to have ended. A restart that finds it ends the runner first.</summary>
+    public bool RunnerMayRun { get; init; }
 }
 
 /// <summary>A training job as the API answers it.</summary>

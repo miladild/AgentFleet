@@ -208,9 +208,9 @@ test("a model that will not fit offers changes that make room", async ({ page })
   await recipe.getByRole("radio", { name: /Middle-9B/ }).check();
   await recipe.getByRole("button", { name: /the longest example/ }).click();
   await recipe.getByRole("slider", { name: "Longest example" }).fill("5");
-  await expect(make(page).getByText("This will probably not fit on the graphics card", { exact: false })).toBeVisible();
+  await expect(make(page).getByText("This will probably not fit", { exact: false })).toBeVisible();
   await make(page).getByRole("button", { name: /^Shorten the longest example/ }).click();
-  await expect(make(page).getByText("This will probably not fit on the graphics card", { exact: false })).toHaveCount(0);
+  await expect(make(page).getByText("This will probably not fit", { exact: false })).toHaveCount(0);
 });
 
 test("a model is made with the guided path, one question at a time", async ({ page }) => {

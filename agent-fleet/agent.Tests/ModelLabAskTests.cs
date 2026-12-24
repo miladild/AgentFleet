@@ -154,7 +154,7 @@ public sealed class ModelLabAskTests : IDisposable
         TestHttpClientFactory clients = TestHttpClientFactory.Shared(_ollama);
         var asks = new ModelLabAskService(
             _jobs, _gate, () => _planBusy, TakeCard, new ModelLabOllama(clients), new ModelLabChat(clients),
-            new Uri("http://127.0.0.1:1/"), answerLimit);
+            () => new Uri("http://127.0.0.1:1/"), answerLimit);
         return await new HostBuilder()
             .ConfigureWebHost(web => web
                 .UseTestServer()

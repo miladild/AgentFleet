@@ -20,7 +20,7 @@ internal sealed class ModelLabAskService
     private readonly Func<CancellationToken, Task<CardLease>> _takeCard;
     private readonly ModelLabOllama _ollama;
     private readonly ModelLabChat _chat;
-    private readonly Uri _localOllama;
+    private readonly Func<Uri> _ollamaRoot;
     private readonly TimeSpan _answerLimit;
     private readonly TimeProvider _clock;
     private readonly object _sync = new();
@@ -33,7 +33,7 @@ internal sealed class ModelLabAskService
     /// <param name="takeCard">Clears the graphics card for this PC's Ollama and holds it until the lease is disposed.</param>
     /// <param name="ollama">The Ollama calls that list and unload models.</param>
     /// <param name="chat">Puts the question to a model.</param>
-    /// <param name="localOllama">The API root of this PC's Ollama.</param>
+    /// <param name="ollamaRoot">The API root of the Ollama that the lab keeps its models in.</param>
     /// <param name="answerLimit">How long one model may take. Tests shorten it.</param>
     /// <param name="clock">The clock the answers are timed with. Tests replace it.</param>
     public ModelLabAskService(
@@ -43,7 +43,7 @@ internal sealed class ModelLabAskService
         Func<CancellationToken, Task<CardLease>> takeCard,
         ModelLabOllama ollama,
         ModelLabChat chat,
-        Uri localOllama,
+        Func<Uri> ollamaRoot,
         TimeSpan? answerLimit = null,
         TimeProvider? clock = null)
     {
@@ -53,7 +53,7 @@ internal sealed class ModelLabAskService
         _takeCard = takeCard;
         _ollama = ollama;
         _chat = chat;
-        _localOllama = localOllama;
+        _ollamaRoot = ollamaRoot;
         _answerLimit = answerLimit ?? DefaultAnswerLimit;
         _clock = clock ?? TimeProvider.System;
     }
@@ -139,7 +139,7 @@ internal sealed class ModelLabAskService
         long started = _clock.GetTimestamp();
         try
         {
-            string text = await _chat.AnswerAsync(_localOllama, model, question, limit.Token);
+            string text = await _chat.AnswerAsync(_ollamaRoot(), model, question, limit.Token);
             return new ModelLabAnswer(model, text, Math.Round(_clock.GetElapsedTime(started).TotalSeconds, 1));
         }
         catch (OperationCanceledException) when (limit.IsCancellationRequested)
@@ -157,7 +157,7 @@ internal sealed class ModelLabAskService
     {
         try
         {
-            await _ollama.UnloadAsync(_localOllama, model, CancellationToken.None);
+            await _ollama.UnloadAsync(_ollamaRoot(), model, CancellationToken.None);
         }
         catch (ModelLabException)
         {
@@ -170,7 +170,7 @@ internal sealed class ModelLabAskService
         IReadOnlyList<string> installed;
         try
         {
-            installed = await _ollama.TagsAsync(_localOllama, ct);
+            installed = await _ollama.TagsAsync(_ollamaRoot(), ct);
         }
         catch (ModelLabException)
         {

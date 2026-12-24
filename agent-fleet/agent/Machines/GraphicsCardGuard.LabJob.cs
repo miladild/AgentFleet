@@ -166,7 +166,7 @@ internal sealed partial class GraphicsCardGuard
         }
 
         // Requests the guard did not check may have loaded a model a moment ago, so no earlier answer of an Ollama is trusted.
-        CardVerdict ollamas = await ClearOllamasAsync(ollamaAddress, computer, cancellationToken, trustRecent: false);
+        CardVerdict ollamas = await ClearOllamasAsync(ollamaAddress, computer, cancellationToken, trustRecent: false, also: OllamaAddress.RootOf(ollamaAddress));
         return (ollamas with { Unloaded = [.. engines.Unloaded, .. ollamas.Unloaded] }, false);
     }
 

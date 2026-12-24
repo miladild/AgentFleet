@@ -48,6 +48,8 @@ internal sealed record RuntimeUpdateJob
     public required string Home { get; init; }
     /// <summary>The job folder inside WSL, where the test job's files and the setup pid are kept. Removed when the update ends.</summary>
     public required string JobDir { get; init; }
+    /// <summary>True from the start of the test run until its runner has been seen to have ended. A restart that finds it ends the runner first.</summary>
+    public bool RunnerMayRun { get; init; }
 }
 
 /// <summary>An update as the API answers it. It has no paths.</summary>
