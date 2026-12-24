@@ -159,9 +159,36 @@ public sealed partial class PlanSecondOpinionTests : PlanTestBase
     [InlineData("The code fails the example", "None")]
     [InlineData("", "None")]
     [InlineData(null, "None")]
-    public void The_verdict_is_read_from_the_first_line_that_starts_with_PASS_or_FAIL(string? input, string expectedKind)
+    [InlineData("RESULT: FAIL", "Fail")]
+    [InlineData("OK | saves | a.ts: save()\nRESULT: PASS", "Pass")]
+    [InlineData("- **OK** | saves | a.ts: save()\n**RESULT: PASS**", "Pass")]
+    [InlineData("OK | saves | a.ts: save()\nMISSING | shows an arrow | b.css: only turns the flash off\nRESULT: PASS", "Fail")]
+    [InlineData("OK | saves | a.ts: save()\nMISSING | ignores data/ | .gitignore: not shown, cannot confirm\nRESULT: FAIL", "Pass")]
+    [InlineData("OK | saves | a.ts: save()\nUNKNOWN | ignores data/ | .gitignore\nRESULT: PASS", "Pass")]
+    [InlineData("OK | saves | a.ts: save()\nOK | the reply was cut he", "None")]
+    [InlineData("UNKNOWN | saves | a.ts\nRESULT: PASS", "None")]
+    public void The_verdict_is_read_from_the_list_or_the_first_line_that_starts_with_PASS_or_FAIL(string? input, string expectedKind)
     {
         ReviewVerdict verdict = StepReview.Parse(input);
         Assert.Equal(expectedKind, verdict.Kind.ToString());
+    }
+
+    [Fact]
+    public void Only_the_missing_requirements_go_back_to_the_model()
+    {
+        ReviewVerdict verdict = StepReview.Parse("OK | saves | a.ts: save()\nMISSING | shows an arrow | b.css: none\nMISSING | fills open | c.ts: the close\nRESULT: FAIL");
+
+        Assert.Equal("1. shows an arrow | b.css: none\n2. fills open | c.ts: the close", verdict.Text);
+    }
+
+    [Fact]
+    public void The_reviewer_also_sees_the_unchanged_files_that_the_step_names()
+    {
+        foreach (string name in new[] { "a.ts", "b.ts", ".gitignore", ".env", "other.ts" }) File.WriteAllText(Path.Combine(ProjectDirectory, name), "text of " + name);
+        PlanRecord created = CreateOneStepPlan("a.ts", PlanRecoveryScope.AllowHubRescue);
+        PlanStep step = created.Steps[0] with { Files = ["b.ts", "a.ts", "gone.ts"], Detail = "Save it. Add `data/` to `.gitignore`. Keep `.env` as it is." };
+        PlanRecord plan = created with { WorkingDirectory = ProjectDirectory };
+
+        Assert.Equal(["a.ts", "b.ts", ".gitignore"], IndependentReviewers.ReadFilesToReview(plan, step, ["a.ts"]).Select(file => file.Path));
     }
 }

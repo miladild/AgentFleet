@@ -157,7 +157,7 @@ public sealed class PlaceholderTestsDetectorTests
     }
 
     [Theory]
-    [InlineData("assert.fail(\"unreachable\");")]
+    [InlineData("if (reached) assert.fail(\"unreachable\");")]
     [InlineData("Assert.Fail(\"unreachable\");")]
     [InlineData("self.fail(\"unreachable\")")]
     [InlineData("pytest.fail(\"unreachable\")")]
@@ -200,5 +200,27 @@ public sealed class PlaceholderTestsDetectorTests
         IReadOnlyList<string> found = PlaceholderTests.Find("tests/long.test.js", text);
 
         Assert.Equal("tests/long.test.js line 2: " + statement[..120], Assert.Single(found));
+    }
+
+    private const string RealTests = "test(\"a\", () => { assert.equal(add(1), 2); });\ntest(\"b\", () => { assert.equal(add(2), 3); });\ntest(\"c\", () => { assert.equal(add(3), 4); });\n";
+
+    [Theory]
+    [InlineData("test(\"shows {a} label\", async () => {\n  const dir = make();\n  try {\n    // Later: if (x) {\n    assert.fail(\"not yet\");\n  } finally {\n    rm(dir);\n  }\n});\n")]
+    [InlineData("it('label', function () {\n  render();\n\n\n  assert.fail('todo');\n});\n")]
+    public void One_test_that_always_fails_is_found_among_real_tests(string hopeless)
+    {
+        string found = Assert.Single(PlaceholderTests.Find("test/board.test.ts", RealTests + hopeless));
+
+        Assert.StartsWith("test/board.test.ts line 8: assert.fail(", found);
+    }
+
+    [Theory]
+    [InlineData("test(\"rejects\", async () => {\n  try {\n    await save();\n    assert.fail(\"should throw\");\n  } catch (error) {\n    assert.match(error.message, /bad/);\n  }\n});\n")]
+    [InlineData("test(\"waits\", () => {\n  if (tooLate()) assert.fail(\"too late\");\n  assert.ok(done());\n});\n")]
+    [InlineData("test(\"no call\", () => {\n  on(\"error\", () => assert.fail(\"no error\"));\n  run();\n});\n")]
+    [InlineData("test(\"says it\", () => {\n  assert.equal(text(), \"assert.fail(1)\"); // assert.fail()\n});\n")]
+    public void A_fail_that_may_not_be_reached_is_left_alone(string test)
+    {
+        Assert.Empty(PlaceholderTests.Find("test/board.test.ts", RealTests + test));
     }
 }

@@ -1,16 +1,18 @@
+using System.Text.RegularExpressions;
+
 namespace AgentFleet;
 
 /// <summary>
 /// Chooses the independent model that reviews a step's work, and reads the files that model is shown: a model that did not
 /// write the code.
 /// </summary>
-internal sealed class IndependentReviewers(PlanRunnerServices services)
+internal sealed partial class IndependentReviewers(PlanRunnerServices services)
 {
     private readonly PlanRunnerServices _services = services;
 
     /// <summary>
-    /// The files the step changed in any of its rounds (the ones it names first), as the hub holds them now. Where nothing is
-    /// known to have changed (git could not tell), the files the step names stand for them.
+    /// The files the step changed in any of its rounds (the ones it names first), then the unchanged files it names, as the hub
+    /// holds them now. A file that the step should have changed and did not is where a requirement goes missing.
     /// </summary>
     internal static List<(string Path, string Content)> ReadFilesToReview(PlanRecord plan, PlanStep step, IReadOnlyList<string> changedFiles)
     {
@@ -22,7 +24,7 @@ internal sealed class IndependentReviewers(PlanRunnerServices services)
 
         string root = Path.GetFullPath(plan.WorkingDirectory);
         int total = 0;
-        foreach (string relative in FilesToShow(plan, step, changedFiles))
+        foreach (string relative in FilesToShow(plan, step, changedFiles, root))
         {
             if (ReadReviewText(root, relative) is not { } content)
             {
@@ -42,7 +44,7 @@ internal sealed class IndependentReviewers(PlanRunnerServices services)
     }
 
     // The relative paths to show, the step's own files first, up to the review's file limit.
-    private static List<string> FilesToShow(PlanRecord plan, PlanStep step, IReadOnlyList<string> changedFiles)
+    private static List<string> FilesToShow(PlanRecord plan, PlanStep step, IReadOnlyList<string> changedFiles, string root)
     {
         var paths = new List<string>();
         void Add(string relative)
@@ -60,15 +62,21 @@ internal sealed class IndependentReviewers(PlanRunnerServices services)
             foreach (string file in StepFileRules.MeaningfulFiles(plan, step, runEvent.ChangedFiles ?? [])) Add(file);
         }
 
-        if (paths.Count == 0)
-        {
-            foreach (string named in step.Files.Where(file => !file.Contains('*', StringComparison.Ordinal) && !file.EndsWith('/'))) Add(named);
-        }
-
-        return [.. paths
-            .OrderByDescending(path => step.Files.Any(named => string.Equals(named.Replace('\\', '/').TrimStart('/'), path, StringComparison.OrdinalIgnoreCase)))
-            .Take(StepReview.MaxFiles)];
+        string[] changed = [.. paths.OrderByDescending(path =>
+            step.Files.Any(named => string.Equals(named.Replace('\\', '/').TrimStart('/'), path, StringComparison.OrdinalIgnoreCase)))];
+        IEnumerable<string> inText = NamedFile().Matches(step.Detail ?? string.Empty).Select(name => name.Value);
+        foreach (string named in step.Files.Concat(inText).Where(file => IsPlainFile(root, file))) Add(named);
+        return [.. changed.Concat(paths.Skip(changed.Length)).Take(StepReview.MaxFiles)];
     }
+
+    // Files with settings such as keys are not shown for being named.
+    private static bool IsPlainFile(string root, string file) =>
+        !file.Contains('*', StringComparison.Ordinal) && !Path.GetFileName(file).StartsWith(".env", StringComparison.OrdinalIgnoreCase) &&
+        File.Exists(Path.Combine(root, file.TrimStart('/', '\\')));
+
+    // A file name in the step's text, such as src/app.ts or .gitignore; the full stop that ends a sentence is not part of it.
+    [GeneratedRegex(@"(?<![\w./\\-])(?:[\w-]+[/\\]|\.[\w-]+[/\\])*[\w-]*\.[\w.-]*\w")]
+    private static partial Regex NamedFile();
 
     // The text of one file to show, cut to the per-file limit; null when the file is missing, linked, outside the project, unreadable or binary.
     private static string? ReadReviewText(string root, string relative)

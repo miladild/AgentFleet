@@ -34,8 +34,9 @@ The second opinion is an extra read of a finished step by a model that did not w
 
 1. The reviewer is the hub model when hub rescue is allowed and the hub did not do the work. Otherwise it is another machine.
 2. The reviewer can only read. It costs one extra model call per step.
-3. If the reviewer answers pass, the step is accepted.
-4. If the reviewer answers fail, its problems are sent back like a failing check. The step climbs the [repair ladder](#the-repair-ladder).
+3. The reviewer sees the files the step changed, and the unchanged files that the step names. It goes through the step's text and marks each requirement as met, with the line of code that does it, as missing, or as unknown.
+4. If nothing is missing, the step is accepted.
+5. If something is missing, only the missing requirements are sent back, like a failing check. The step climbs the [repair ladder](#the-repair-ladder).
 
 The review is skipped in three cases:
 
