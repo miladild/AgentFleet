@@ -111,11 +111,16 @@ A tests step is sent back for repair in these cases:
 | The tests pass | They must fail until the behaviour exists |
 | The step wrote no file, or no tests | Nothing to freeze |
 | Import failures, build errors or syntax errors | The tests did not run |
+| A JavaScript or TypeScript test uses a name its file neither imports nor declares (outcome `undeclared-name`) | It can never pass, and the implementation step cannot change it |
 | Unreadable results | The runner cannot count tests |
 | Implementation edits | A tests step must change only tests |
 | Unknown changes, including files too large for the change snapshot | The runner cannot prove only tests changed |
 
 A failing assertion whose message quotes an error (a parse error from a corrupt file, for example) is a failing test, not a build error. Only errors outside the failing tests' own detail lines, and files that did not load, are read as build or syntax errors.
+
+In JavaScript and TypeScript, a static import of a module that does not exist yet stops the whole test file, which counts as a build error or as no test run. The model is told to load such a module with `await import()` inside each test, so that each test runs and fails by itself.
+
+The undeclared-name rule reads the output of Node's test runner. It refuses the step only when the error comes from a test file the step changed and that file only ever calls the name or reads a member of it. A name the file may declare, a global of a browser or another runtime, an error thrown inside another module, and a file that loads code which may define globals are all accepted as before.
 
 Interrupted tests steps wait for review, because the original change snapshot is no longer available.
 

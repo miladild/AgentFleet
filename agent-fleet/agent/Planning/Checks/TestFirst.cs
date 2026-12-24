@@ -67,13 +67,13 @@ internal static partial class TestFirst
         if (changedFiles.FirstOrDefault(path => !TestPaths.IsTestPath(path)) is { } implementation)
             return Decision("non-test-changed", $"a non-test file changed: {implementation}; restore it and write only tests");
         if (PlanFailure.BuildBroken(text) || signature.Items.Any(PlanFailure.IsBuildErrorCode))
-            return Decision("build-error", "the check has a build or syntax error, not a failing behaviour test; fix the test setup or use report_blocker");
+            return Decision("build-error", "the check has a build or syntax error, not a failing behaviour test; fix the test setup or use report_blocker" + MissingModuleHint(changedFiles));
         if (CheckVacuity.NoTestsRan(text) || NoExecution().IsMatch(PlanFailure.WithoutTestFailureDetails(text)) ||TestTotal().IsMatch(text) && executed == 0 ||
             runners.Found && executed == 0 || runners.Problems.NoTestFiles)
-            return Decision("no-test-ran", "no test ran: if the tests cannot import the code under test, say so with report_blocker");
+            return Decision("no-test-ran", "no test ran: if the tests cannot import the code under test, say so with report_blocker" + MissingModuleHint(changedFiles));
         // A test file that failed to load beside the others is not a test that ran, so the step cannot be accepted on the others alone.
         if (runners.Problems.CollectionFailed)
-            return Decision("build-error", "a test file could not be loaded, so its tests did not run; fix the test setup or use report_blocker");
+            return Decision("build-error", "a test file could not be loaded, so its tests did not run; fix the test setup or use report_blocker" + MissingModuleHint(changedFiles));
         Match exit = ExitCode().Match(text);
         if (executed < 1 || !exit.Success || !int.TryParse(exit.Groups["code"].Value, out int code))
             return Decision("unreadable", "no test ran: if the tests cannot import the code under test, say so with report_blocker");

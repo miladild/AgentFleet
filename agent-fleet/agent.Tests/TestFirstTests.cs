@@ -220,4 +220,206 @@ public sealed class TestFirstTests
         Assert.Null(JsonSerializer.Deserialize<PlanStepInput>("{\"Title\":\"Old\",\"Detail\":\"Old\"}")!.Kind);
     }
 
+    private const string SearchTest = "test/search.test.ts";
+    private const string UndeclaredCall = """
+        import { test } from "node:test";
+        import assert from "node:assert/strict";
+        import { createApp } from "../src/server/app";
+
+        // searchSymbols is the pure match function.
+        test("searchSymbols: prefix match on symbol", () => {
+          const results = searchSymbols("AP", symbols());
+          assert.equal(results.length, 2, `searchSymbols found ${results.length}`);
+        });
+        """;
+
+    // One failing test as node's spec reporter prints it: the error with its first stack frame, then the runner's own frames.
+    private static string SpecFailure(string error, string frame) => $"""
+        Exit code: 1
+        --- stdout ---
+        ✖ searchSymbols: prefix match on symbol (0.6833ms)
+        ℹ tests 1
+        ℹ suites 0
+        ℹ pass 0
+        ℹ fail 1
+        ℹ cancelled 0
+        ℹ skipped 0
+        ℹ todo 0
+        ℹ duration_ms 76.5974
+
+        ✖ failing tests:
+
+        test at test\search.test.ts:1:478
+        ✖ searchSymbols: prefix match on symbol (0.6833ms)
+          {error}
+              at {frame}
+              at Test.runInAsyncScope (node:internal/test_runner/test:896:14)
+              at Test.run (node:internal/test_runner/test:1446:25)
+        """;
+
+    private const string UndefinedError = "ReferenceError [Error]: searchSymbols is not defined";
+    private const string TestFrame = @"TestContext.<anonymous> (C:\work\project\test\search.test.ts:7:19)";
+
+    private static TestFirstDecision DecideNames(string output, string testText)
+    {
+        TestFirstDecision decision = TestFirst.Evaluate(output, [SearchTest]);
+        Assert.Equal("accepted", decision.Outcome);
+        return TestFirst.RefuseUndeclaredNames(decision, output, [new TestFileText(SearchTest, testText)]);
+    }
+
+    [Theory]
+    [InlineData(UndefinedError, TestFrame)]
+    [InlineData("ReferenceError: searchSymbols is not defined", "file:///C:/work/project/test/search.test.ts:7:19")]
+    [InlineData("ReferenceError: searchSymbols is not defined", "async TestContext.<anonymous> (/home/worker/project/test/search.test.ts:7:19)")]
+    [InlineData("ReferenceError: searchSymbols is not defined", @"TestContext.<anonymous> (test\search.test.ts:7:19)")]
+    public void A_test_that_calls_a_name_it_never_imports_is_refused(string error, string frame)
+    {
+        TestFirstDecision decision = DecideNames(SpecFailure(error, frame), UndeclaredCall);
+
+        Assert.Equal("undeclared-name", decision.Outcome);
+        Assert.False(decision.Accepted);
+        Assert.Equal((1, 1), (decision.Executed, decision.Failing));
+        Assert.Contains("`searchSymbols` in test/search.test.ts", decision.Feedback);
+        Assert.Contains("const { searchSymbols } = await import(", decision.Feedback);
+    }
+
+    [Fact]
+    public void A_name_the_tap_reporter_says_is_undefined_is_refused_too()
+    {
+        const string output = """
+            Exit code: 1
+            TAP version 13
+            # Subtest: searchSymbols: prefix match on symbol
+            not ok 1 - searchSymbols: prefix match on symbol
+              ---
+              duration_ms: 0.4633
+              type: 'test'
+              location: 'C:\\work\\project\\test\\search.test.ts:6:1'
+              failureType: 'testCodeFailure'
+              error: 'searchSymbols is not defined'
+              code: 'ERR_TEST_FAILURE'
+              name: 'ReferenceError'
+              stack: |-
+                TestContext.<anonymous> (file:///C:/work/project/test/search.test.ts:7:19)
+                Test.runInAsyncScope (node:internal/test_runner/test:896:14)
+              ...
+            1..1
+            # tests 1
+            # pass 0
+            # fail 1
+            # skipped 0
+            """;
+
+        Assert.Equal("undeclared-name", DecideNames(output, UndeclaredCall).Outcome);
+    }
+
+    [Theory]
+    // The source module's own missing name.
+    [InlineData(UndefinedError, @"search (C:\work\project\src\server\search.ts:3:10)")]
+    // Code the test evaluates, in this process or in a browser page.
+    [InlineData(UndefinedError, @"eval (eval at <anonymous> (C:\work\project\test\search.test.ts:7:19), <anonymous>:3:1)")]
+    [InlineData(UndefinedError, "evalmachine.<anonymous>:1:1")]
+    [InlineData("Error: page.evaluate: ReferenceError: searchSymbols is not defined", TestFrame)]
+    // Another test file, and a file whose name only ends the same.
+    [InlineData(UndefinedError, @"TestContext.<anonymous> (C:\work\project\test\other.test.ts:7:19)")]
+    [InlineData(UndefinedError, @"TestContext.<anonymous> (C:\work\project\mytest\search.test.ts:7:19)")]
+    // Errors that say something else about the name.
+    [InlineData("TypeError: searchSymbols is not a function", TestFrame)]
+    [InlineData("ReferenceError: Cannot access 'searchSymbols' before initialization", TestFrame)]
+    public void An_error_that_is_not_the_test_files_own_missing_name_is_accepted(string error, string frame) =>
+        Assert.Equal("accepted", DecideNames(SpecFailure(error, frame), UndeclaredCall).Outcome);
+
+    [Theory]
+    [InlineData("import searchSymbols from '../src/search';")]
+    [InlineData("import { searchSymbols } from '../src/search';")]
+    [InlineData("import {\n  type Match,\n  find as searchSymbols,\n} from '../src/search';")]
+    [InlineData("import * as searchSymbols from '../src/search';")]
+    [InlineData("const { searchSymbols } = await import('../src/search.ts');")]
+    [InlineData("const { find: searchSymbols = null, other } = await import('../src/search.ts');")]
+    [InlineData("let limit, searchSymbols;\nbefore(async () => { ({ searchSymbols } = await import('../src/search.ts')); });")]
+    [InlineData("const [searchSymbols] = loaded;")]
+    [InlineData("const searchSymbols = (await import('../src/search.ts')).searchSymbols;")]
+    [InlineData("let searchSymbols: (query: string) => string[];")]
+    [InlineData("function searchSymbols(query: string) { return [query]; }")]
+    [InlineData("async function* searchSymbols(query: string) { yield query; }")]
+    [InlineData("declare function searchSymbols(query: string): string[];")]
+    [InlineData("class searchSymbols {}")]
+    [InlineData("const run = (searchSymbols) => searchSymbols('AP');")]
+    [InlineData("const run = searchSymbols => searchSymbols('AP');")]
+    [InlineData("function run(first: string, searchSymbols: Search) { return searchSymbols(first); }")]
+    [InlineData("function run(...searchSymbols) { return searchSymbols.length; }")]
+    [InlineData("try { run(); } catch (searchSymbols) { searchSymbols.message; }")]
+    // The code under test may define the name as a global once it exists.
+    [InlineData("globalThis.searchSymbols = undefined;")]
+    [InlineData("import '../src/web/board.js';")]
+    [InlineData("test('loads', async () => {\n  await import('../src/web/board.js');\n});")]
+    [InlineData("vm.runInThisContext(readFileSync('src/web/board.js', 'utf8'));")]
+    public void A_name_the_test_file_may_declare_is_accepted(string declaration) =>
+        Assert.Equal("accepted", DecideNames(SpecFailure(UndefinedError, TestFrame), declaration + "\n" + UndeclaredCall).Outcome);
+
+    [Theory]
+    [InlineData("document")]
+    [InlineData("localStorage")]
+    [InlineData("fetch")]
+    public void A_global_of_another_runtime_is_accepted(string name) =>
+        Assert.Equal("accepted", DecideNames(SpecFailure($"ReferenceError: {name} is not defined", TestFrame), $"test('reads', () => {{ {name}.open('a'); }});").Outcome);
+
+    [Fact]
+    public void A_test_file_whose_text_is_not_known_or_not_a_script_is_accepted()
+    {
+        string output = SpecFailure(UndefinedError, TestFrame);
+        TestFirstDecision decision = TestFirst.Evaluate(output, [SearchTest]);
+
+        Assert.Same(decision, TestFirst.RefuseUndeclaredNames(decision, output, []));
+        Assert.Same(decision, TestFirst.RefuseUndeclaredNames(decision, output, [new TestFileText("test/search.py", UndeclaredCall)]));
+    }
+
+    [Fact]
+    public void A_module_that_does_not_exist_yet_is_a_failing_test_when_it_is_loaded_inside_the_test()
+    {
+        string output = SpecFailure(
+            @"Error [ERR_MODULE_NOT_FOUND]: Cannot find module 'C:\work\project\src\server\search.ts' imported from C:\work\project\test\search.test.ts",
+            "finalizeResolution (node:internal/modules/esm/resolve:271:11)");
+
+        Assert.Equal("accepted", DecideNames(output, "const { searchSymbols } = await import('../src/server/search.ts');").Outcome);
+    }
+
+    private const string StaticImportOfMissingModule = """
+        Exit code: 1
+        --- stdout ---
+        node:internal/modules/esm/resolve:271
+            throw new ERR_MODULE_NOT_FOUND(
+                  ^
+
+        Error [ERR_MODULE_NOT_FOUND]: Cannot find module 'src\server\search' imported from test\search.test.ts
+            at finalizeResolution (node:internal/modules/esm/resolve:271:11) {
+          code: 'ERR_MODULE_NOT_FOUND',
+          url: 'src/server/search'
+        }
+
+        Node.js v24.16.0
+        ✖ test\search.test.ts (507.5231ms)
+        ℹ tests 1
+        ℹ suites 0
+        ℹ pass 0
+        ℹ fail 1
+        ℹ skipped 0
+        """;
+
+    [Theory]
+    [InlineData(StaticImportOfMissingModule, "test/search.test.ts", "build-error", true)]
+    [InlineData("Exit code: 1\nerror CS1002: ; expected\nBuild FAILED", "tests/LimitsTests.cs", "build-error", false)]
+    [InlineData("Exit code: 1\nError [ERR_MODULE_NOT_FOUND]: Cannot find module 'src/search.mjs'\n# tests 1\n# fail 1", "test/search.test.mjs", "no-test-ran", true)]
+    [InlineData("Exit code: 1\nModuleNotFoundError: missing", "tests/test_search.py", "no-test-ran", false)]
+    public void A_script_test_that_did_not_load_is_told_to_import_the_missing_module_inside_each_test(string output, string testFile, string outcome, bool told)
+    {
+        TestFirstDecision decision = TestFirst.Evaluate(output, [testFile]);
+
+        Assert.Equal(outcome, decision.Outcome);
+        Assert.Equal(told, decision.Feedback.Contains("load a module that does not exist yet with `await import()` inside each test"));
+    }
+
+    [Fact]
+    public void The_tests_step_prompt_says_how_to_load_a_module_that_does_not_exist_yet() =>
+        Assert.Contains("In JavaScript and TypeScript, load a module that does not exist yet with `await import()` inside each test", PlanTestsStepPrompt.Addendum);
 }

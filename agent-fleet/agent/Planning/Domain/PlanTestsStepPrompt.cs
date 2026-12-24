@@ -24,7 +24,8 @@ internal static class PlanTestsStepPrompt
         Write only tests. Do not create or change implementation files. The tests must fail now because the behaviour does not
         exist yet, and pass once it does. Each test checks one stated behaviour with a plain name. Cover the edge cases the task
         names. Run just those tests with the approved check. A real failing test is the required outcome; a build error or an
-        import error is not. If tests cannot import the code under test, say so with report_blocker.
+        import error is not. In JavaScript and TypeScript, load a module that does not exist yet with `await import()` inside each test:
+        a static import of it stops the whole file. If tests cannot import the code under test, say so with report_blocker.
         """;
 
     /// <summary>Adds the tests-step addendum, and the requirement list when there is one, after the brief.</summary>

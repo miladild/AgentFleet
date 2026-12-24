@@ -27,7 +27,7 @@ internal sealed partial class FrozenTestKeeper
     }
 
     /// <summary>
-    /// Decides whether a tests step is accepted: refuses placeholder tests and requirements that no test covers,
+    /// Decides whether a tests step is accepted: refuses placeholder tests, tests that use an undeclared name and requirements that no test covers,
     /// records a test-first run event, and returns the step's completion.
     /// </summary>
     internal StepCompletion DecideTestsStep(RepairRound round, StepCompletion check, IReadOnlyList<string>? changedFiles)
@@ -38,6 +38,7 @@ internal sealed partial class FrozenTestKeeper
         TestFirstDecision decision = TestFirst.Evaluate(check.Output, changedFiles);
         // A placeholder file is refused before the requirement check, so a refused step is never marked as covering a requirement.
         decision = RefusePlaceholderTests(plan, step, changedFiles, decision);
+        decision = RefuseUndeclaredNames(plan, step, check.Output, changedFiles, decision);
         IReadOnlyList<PlanRequirement>? covered = null;
         if (decision.Accepted && plan.Requirements is { Count: > 0 } requirements && IsLastTestsStep(plan, step))
         {
@@ -77,6 +78,18 @@ internal sealed partial class FrozenTestKeeper
         return placeholders.Count > 0
             ? new TestFirstDecision("placeholder", decision.Executed, decision.Failing, PlaceholderFeedback(placeholders))
             : decision;
+    }
+
+    // Only the files this step changed are judged: it cannot repair a test file that an earlier step wrote.
+    private static TestFirstDecision RefuseUndeclaredNames(PlanRecord plan, PlanStep step, string? output, IReadOnlyList<string>? changedFiles, TestFirstDecision decision)
+    {
+        if (!decision.Accepted || changedFiles is null)
+        {
+            return decision;
+        }
+
+        var changed = changedFiles.Select(path => path.Replace('\\', '/')).ToHashSet(PathComparison.Comparer);
+        return TestFirst.RefuseUndeclaredNames(decision, output, [.. TestFilesOf(plan, step, changedFiles).Where(file => changed.Contains(file.Path))]);
     }
 
     private static TestFirstDecision RefuseUncoveredRequirements(TestFirstDecision decision, IReadOnlyList<PlanRequirement> covered)

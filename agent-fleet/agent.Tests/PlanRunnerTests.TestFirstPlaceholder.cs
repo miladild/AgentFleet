@@ -61,4 +61,24 @@ public sealed partial class PlanRunnerTestsTestFirst : PlanRunnerTestBase
             Assert.Equal(["accepted"], AcceptedOutcomes(after));
         });
     }
+
+    [Fact]
+    public async Task Test_first_A_tests_step_that_uses_an_undeclared_name_is_refused_until_it_loads_it()
+    {
+        const string output = "Exit code: 1\n✖ rejects zero (1ms)\nℹ tests 1\nℹ fail 1\n\n✖ rejects zero (1ms)\n" +
+            "  ReferenceError: checkLimit is not defined\n      at TestContext.<anonymous> (test/limit.test.ts:1:40)\n";
+        const string undeclared = "test('rejects zero', () => assert.equal(checkLimit(0), false));\n";
+        const string loaded = "test('rejects zero', async () => {\n  const { checkLimit } = await import('../src/limit.ts');\n  assert.equal(checkLimit(0), false);\n});\n";
+        string project = NewGitProject();
+        await ScratchProject.RunAsync(project, async () =>
+        {
+            var setup = WorkerPlan(project, LimitTestsStep("test/limit.test.ts"));
+            var fake = WritesTestRounds(project, "test/limit.test.ts", undeclared, loaded);
+            await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(NothingToRecover),
+                setup.Options, setup.Health, () => output).RunPlanAsync(setup.Plan.Id, default);
+            PlanRecord after = Store.Get(setup.Plan.Id)!;
+            Assert.Equal(["undeclared-name", "accepted"], AcceptedOutcomes(after));
+            Assert.Contains("`checkLimit` in test/limit.test.ts", fake.Calls[1].Prompt);
+        });
+    }
 }
