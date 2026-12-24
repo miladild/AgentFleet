@@ -329,7 +329,7 @@ For how plans run, see [planning.md](planning.md). The diagram [step-repair-flow
 
 - **Symptom:** a step is parked with cause `no-change`.
 - **Cause:** the step names files to change, but nothing was changed and its check passes anyway, so the check cannot show that the work was done. If the step names test files, at least one of them must also have changed.
-- **Fix:** the step is retried automatically first, with a fresh repair ladder and budget. Once retries are spent you are notified. Retry the step again to give the model another go, or skip it if the work is already in place. If it happens often, the plan's check is too weak. It should fail until the work is done, for example a test the step adds.
+- **Fix:** the step is retried automatically first, with a fresh repair ladder, unless another pass would only repeat the last one. When it is parked you are notified. Retry the step again to give the model another go, or skip it if the work is already in place. If it happens often, the plan's check is too weak. It should fail until the work is done, for example a test the step adds.
 - **You should see:** the step passes with a real change in the files.
 
 ### A step is parked with cause review
