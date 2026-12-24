@@ -6,7 +6,7 @@ namespace AgentFleet;
 /// </summary>
 internal interface IEditCheck
 {
-    /// <summary>True once the model's round should end: every check passes, or the run stalled twice.</summary>
+    /// <summary>True once the model's round should end: every check passes and no listed file is left unchanged, or the run stalled.</summary>
     bool StopRequested { get; }
 
     /// <summary>Gives up the check for the rest of the attempt. The files are left as they are.</summary>

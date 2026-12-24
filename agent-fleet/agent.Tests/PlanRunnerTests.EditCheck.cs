@@ -56,6 +56,43 @@ public sealed partial class PlanRunnerTestsEditCheck : PlanRunnerTestBase
     }
 
     [Fact]
+    public async Task A_passing_edit_in_the_worker_waits_for_the_listed_files_that_are_left_but_not_for_a_frozen_test()
+    {
+        var setup = EditCheckPlan();
+        const string cart = "src/cart.ts";
+        const string frozen = "src/shop.test.ts";
+        File.WriteAllText(Path.Combine(setup.Project, cart), EditCheckStart);
+        File.WriteAllText(Path.Combine(setup.Project, frozen), "accepted");
+        Store.Update(setup.Plan.Id, plan => plan with { Steps = [plan.Steps[0] with { Files = ["src/shop.ts", cart, frozen] }] });
+        Store.AddFrozenTests(setup.Plan.Id, new PlanFrozenTestSet(1, EditCheckCommand, [new PlanFrozenTestFile(frozen, "0")]));
+        var layer = new InMemoryWorkerFiles { Remote = _ => string.Empty };
+        var workers = new EditCheckWorkers(layer, setup.Project,
+            new Dictionary<string, string> { ["src/shop.ts"] = EditCheckStart, [cart] = EditCheckStart });
+        var replies = new List<string>();
+        var stops = new List<bool>();
+        int round = 0;
+        var agent = new FakeStepAgent(async (_, _, cancellationToken) =>
+        {
+            if (round++ > 0) return "Done.";
+            foreach (string file in new[] { "src/shop.ts", cart })
+            {
+                replies.Add(await WorkspaceTools.EditFileAsync(file, "hours = 0;", "hours = 1;", null, cancellationToken));
+                stops.Add(EditCheckContext.Current!.StopRequested);
+            }
+
+            return "Done.";
+        });
+
+        await new PlanRunnerBuilder(Store).WithAgent(agent).WithTools(RepairTools(new EditCheckScript(EditCheckFailing(3), EditCheckPassing).Answer))
+            .WithoutDelays().WithFleetOptions(setup.Options).WithHealthMonitor(setup.Health).WithWorkers(workers).WithEditCheck(null).Build()
+            .RunPlanAsync(setup.Plan.Id, default).WaitAsync(EditCheckTimeLimit);
+
+        Assert.Equal([false, true], stops);
+        Assert.Contains($"were not changed: {cart}. ", replies[0], StringComparison.Ordinal);
+        Assert.Contains("All checks pass.", replies[1], StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_breaking_edit_in_the_worker_is_refused_and_the_file_is_unchanged_before_the_sync()
     {
         var setup = EditCheckPlan();

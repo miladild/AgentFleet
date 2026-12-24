@@ -90,19 +90,24 @@ internal sealed partial class PlanWorkSnapshots
         WorkSnapshot? after = await SnapshotWorkAsync(fresh, cancellationToken);
         if (after is null) return new WorkChange([], null);
 
+        return new WorkChange(ChangedFiles(fresh.WorkingDirectory, before, after), after);
+    }
+
+    /// <summary>The files that differ between two snapshots, and the ones deleted between them, as paths inside the project.</summary>
+    internal static IReadOnlyList<string> ChangedFiles(string? workingDirectory, WorkSnapshot before, WorkSnapshot after)
+    {
         StringComparer comparer = PathComparison.Comparer;
         string[] paths = [.. before.Files.Keys.Concat(after.Files.Keys).Distinct(comparer)];
-        string[] files = [.. paths
+        return [.. paths
             .Where(path =>
                 !before.Files.TryGetValue(path, out byte[]? previous) ||
                 !after.Files.TryGetValue(path, out byte[]? current) ||
                 !previous.AsSpan().SequenceEqual(current))
             .Concat(after.Deleted.Where(path => !before.Deleted.Contains(path)))
             .Distinct(comparer)
-            .Select(path => string.IsNullOrWhiteSpace(fresh.WorkingDirectory)
+            .Select(path => string.IsNullOrWhiteSpace(workingDirectory)
                 ? path
-                : Path.GetRelativePath(fresh.WorkingDirectory, path).Replace('\\', '/'))
+                : Path.GetRelativePath(workingDirectory, path).Replace('\\', '/'))
             .Order(StringComparer.OrdinalIgnoreCase)];
-        return new WorkChange(files, after);
     }
 }

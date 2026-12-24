@@ -289,6 +289,9 @@ Inside a round, the step's check also runs after each file edit that a worker mo
 
 - An edit that makes a project that loaded stop loading is undone at once. The file is exactly as it was, and the reply says what the problem was.
 - After three edits in a row that do not improve the result (`FLEET_PLAN_EDIT_CHECK_PATIENCE`), the files go back to the best state so far. The model must read them again before it edits them.
+- When the check passes and every file the step lists is changed, the round ends and the final check runs.
+- When the check passes but a listed file is still unchanged, the round goes on. The reply names the files that are left. The model edits them, or calls `report_blocker` with the name of a file that needs no change. Frozen tests, patterns and folders that exist are not waited for.
+- After a passing check, more than three edits in a row (the same patience setting) that reach no other listed file end the round.
 - The check that runs here is the step's own check, on the same worker.
 - It is not used for tests steps, because their tests may fail while they are written. It is not used for steps with no check. It is not used on the hub.
 - A check that cannot finish within `FLEET_PLAN_EDIT_CHECK_SECONDS`, or that does not run at all, switches this guard off for the rest of the round. The edits made stay as they are, and the attempt's event says so.

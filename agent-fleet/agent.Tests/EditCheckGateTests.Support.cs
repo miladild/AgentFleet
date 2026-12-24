@@ -31,6 +31,9 @@ public sealed partial class EditCheckGateTests : IDisposable
 
         public bool FailWrites { get; set; }
 
+        /// <summary>Paths that have no key, as a path through a link has none on a worker.</summary>
+        public HashSet<string> RefusedKeys { get; } = [];
+
         /// <summary>Per path, the outcome of each successive read: null succeeds, an exception is thrown.</summary>
         public Dictionary<string, Queue<Exception?>> ReadOutcomes { get; } = new(StringComparer.Ordinal);
 
@@ -53,7 +56,7 @@ public sealed partial class EditCheckGateTests : IDisposable
             return Task.CompletedTask;
         }
 
-        public string Canonical(string path) => path.Replace('\\', '/').TrimStart('.').TrimStart('/').ToLowerInvariant();
+        public string Canonical(string path) => RefusedKeys.Contains(path) ? throw new WorkerPathRefusedException(path) : path.Replace('\\', '/').TrimStart('.').TrimStart('/').ToLowerInvariant();
 
         public void Seed(string path, string text) => _store[Canonical(path)] = Encoding.UTF8.GetBytes(text);
 
@@ -86,9 +89,10 @@ public sealed partial class EditCheckGateTests : IDisposable
     }
 
     private static EditCheckGate NewGate(MemoryFiles files, Func<CancellationToken, Task<string>> check,
-        EditCheckSettings? settings = null, List<string>? log = null, TimeProvider? time = null) =>
+        EditCheckSettings? settings = null, List<string>? log = null, TimeProvider? time = null,
+        IReadOnlyList<string>? unchangedListed = null) =>
         new(files, check, output => RoundScore.Of(PlanFailure.FailureSignature(output), output), settings ?? new EditCheckSettings(),
-            line => log?.Add(line), time ?? new ManualClock());
+            line => log?.Add(line), time ?? new ManualClock()) { UnchangedListedFiles = unchangedListed ?? [] };
 
     /// <summary>One model edit as the file tools make it: the gate looks before, the file changes, the gate looks after.</summary>
     private static async Task<string> Write(EditCheckGate gate, MemoryFiles files, string path, string? content)

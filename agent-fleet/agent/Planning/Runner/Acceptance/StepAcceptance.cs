@@ -79,32 +79,32 @@ internal sealed partial class StepAcceptance
         PlanRecord plan = round.Plan;
         PlanStep step = round.Step;
         ModelAttemptResult model = round.Model;
+        // The edit check asks for the report_blocker inside the round already, so the first passing round is judged with it too.
         IReadOnlyList<string> untouched = result.Done
-            ? await UntouchedListedFilesAsync(plan, step, round.IsFinalValidation, cancellationToken)
+            ? NotNamedByBlocker(await UntouchedListedFilesAsync(plan, step, round.IsFinalValidation, cancellationToken), model.Blocker)
             : [];
 
         // A worker told this many times that keeps passing its check is not sent round the ladder again: the step is taken
         // and the files it left are named, so a file that needed no change does not cost the whole ladder.
-        if (untouched.Count > 0 && UntouchedSendBacksGiven(plan, step) >= _options.Harness.UntouchedSendBacks &&
-            NotNamedByBlocker(untouched, model.Blocker) is { Count: > 0 } leftAlone)
+        if (untouched.Count > 0 && UntouchedSendBacksGiven(plan, step) >= _options.Harness.UntouchedSendBacks)
         {
             _events.Record(round.At, UntouchedAcceptedKind,
-                $"The check passed again and these listed files are still unchanged after {_options.Harness.UntouchedSendBacks} send-backs: {string.Join(", ", leftAlone)}. The step is accepted with them named.");
-            return (result with { Restored = RunText.JoinNotes(result.Restored ?? string.Empty, $"Listed files left unchanged: {string.Join(", ", leftAlone)}.") }, false);
+                $"The check passed again and these listed files are still unchanged after {_options.Harness.UntouchedSendBacks} send-backs: {string.Join(", ", untouched)}. The step is accepted with them named.");
+            return (result with { Restored = RunText.JoinNotes(result.Restored ?? string.Empty, $"Listed files left unchanged: {string.Join(", ", untouched)}.") }, false);
         }
 
         if (untouched.Count > 0 && !_store.RoundWritten(plan.Id, step.Id, round.At.Attempt, UntouchedRoundKind))
         {
-            string note = UntouchedFilesMessage(untouched);
+            string note = UntouchedFileRules.Message(untouched);
             _events.Record(round.At, UntouchedRoundKind,
                 $"The check passed, but these listed files were not changed: {string.Join(", ", untouched)}. The worker gets one more round before the step is accepted.");
             return (new StepCompletion(false, note, note, result.Restored), false);
         }
 
-        if (untouched.Count > 0 && NotNamedByBlocker(untouched, model.Blocker) is { Count: > 0 } stillUntouched)
+        if (untouched.Count > 0)
         {
-            string note = StillUntouchedMessage(stillUntouched);
-            _events.Record(round.At, UntouchedSentBackKind, $"Still unchanged after the extra round: {string.Join(", ", stillUntouched)}. The step is sent back.");
+            string note = StillUntouchedMessage(untouched);
+            _events.Record(round.At, UntouchedSentBackKind, $"Still unchanged after the extra round: {string.Join(", ", untouched)}. The step is sent back.");
             return (new StepCompletion(false, note, note, result.Restored), true);
         }
 

@@ -81,6 +81,7 @@ Notes on the edit check:
 
 - An edit that stops a project that loaded from loading is undone, and the model is told why.
 - A run that stops improving goes back to its best state.
+- A passing check ends the round once every file the step lists is changed. Until then the reply names the files that are left. See [Check after each edit](plan-runs-reference.md#check-after-each-edit).
 - It is not used for tests steps, for a step with no check, or on the hub.
 - A check that takes longer than `FLEET_PLAN_EDIT_CHECK_SECONDS`, or fails to run, switches the check off for the rest of that round. The edits made stay as they are.
 
@@ -100,7 +101,7 @@ Each one is read once at start-up. Every part is on unless a setting turns it of
 | `FLEET_HARNESS_END_AFTER_READS` | 6 | 1 to 100 | At this many in a row, the round ends. The run log says `read-budget-ended`. | `8` |
 | `FLEET_HARNESS_MAX_CALLS_REPAIR` | 10 | 1 to 200 | A repair round also ends after this many tool calls. The first round of a step reads as it needs to. | `12` |
 | `FLEET_HARNESS_EDIT_LOOP_AFTER_RUNS` | 3 | `0`, or 2 to 20 | How many test runs in a row, with an edit before each, may fail on exactly the same named tests before the round ends. `0` switches it off. Any other number keeps 3. See the note below. | `4` |
-| `FLEET_HARNESS_UNTOUCHED_SEND_BACKS` | 2 | 1 to 50 | How many times a step whose check passes is sent back for files it lists but left unchanged, after its one extra round. After that the step is taken with those files named in its done note. The run log has an `untouched-files-accepted` line. | `3` |
+| `FLEET_HARNESS_UNTOUCHED_SEND_BACKS` | 2 | 1 to 50 | How many times a step whose check passes is sent back for files it lists but left unchanged, after its one extra round. A file named in a `report_blocker` of the same round is not counted, also in the first round. After that the step is taken with those files named in its done note. The run log has an `untouched-files-accepted` line. | `3` |
 | `FLEET_HARNESS_ENABLE_PREPARE_DEPENDENCIES` | `true` | true or false | Before the first model round of a plan on a worker, a Node project gets exactly its locked packages there with `npm ci`. See the note below. | `false` |
 | `FLEET_HARNESS_ENABLE_REVERT_NOTES` | `true` | true or false | When a round was undone, the next round's message says so. | `false` |
 | `FLEET_HARNESS_ENABLE_NEW_PRINT_CHECK` | `true` | true or false | A step is refused when it adds new print calls to a file that existed before, unless the step asks for logging or printing. | `false` |

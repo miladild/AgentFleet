@@ -18,9 +18,10 @@ internal sealed class EditCheckSetup
     /// <summary>
     /// The edit check runs the step's own check after each edit a worker model makes (see EditCheckGate). It needs a worker whose
     /// files it can read and write as bytes, and a step with a check that may run. The test-first tests step writes tests that are allowed to
-    /// fail while they are written, so it is never checked this way.
+    /// fail while they are written, so it is never checked this way. <paramref name="unchangedListedFiles"/> are the listed files the
+    /// step has yet to change: a passing check does not end the round before they are.
     /// </summary>
-    public EditCheckGate? Create(PlanRecord plan, PlanStep step, IWorkerWorkspaceSession worker)
+    public EditCheckGate? Create(PlanRecord plan, PlanStep step, IWorkerWorkspaceSession worker, IReadOnlyList<string> unchangedListedFiles)
     {
         if (!_options.EditCheck.Enabled || _options.IsTestFirstTestsStep(step) || string.IsNullOrWhiteSpace(step.Verify) ||
             PlanRunnerToolPolicy.CommandRefusal(step.Verify) is not null || worker is not IEditCheckFiles files)
@@ -32,7 +33,10 @@ internal sealed class EditCheckSetup
         return new EditCheckGate(files, cancellationToken => _commands.RunFrozenTestsAsync(plan, command, cancellationToken),
             output => RoundScore.Of(PlanFailure.FailureSignature(output), output),
             _options.EditCheck,
-            line => _logger.LogInformation("Plan {PlanId} step {StepId}: edit check: {Line}", plan.Id, step.Id, line));
+            line => _logger.LogInformation("Plan {PlanId} step {StepId}: edit check: {Line}", plan.Id, step.Id, line))
+        {
+            UnchangedListedFiles = unchangedListedFiles,
+        };
     }
 
     /// <summary>Finishes the gate and returns the summary for the attempt's event, or null when no gate was made.</summary>

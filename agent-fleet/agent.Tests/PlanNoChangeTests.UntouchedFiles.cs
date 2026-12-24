@@ -42,8 +42,8 @@ public sealed partial class PlanNoChangeTestsUntouched : PlanNoChangeTestBase
     {
         Assert.Equal(
             "The step lists .gitignore, which this step has not changed yet. Edit .gitignore now with edit_file or write_file to do what the step text asks for it; you do not need to read other files first.",
-            StepAcceptance.EditNow([".gitignore"]));
-        Assert.Contains("Edit each of them now", StepAcceptance.EditNow(["a.txt", "b.txt"]), StringComparison.Ordinal);
+            UntouchedFileRules.EditNow([".gitignore"]));
+        Assert.Contains("Edit each of them now", UntouchedFileRules.EditNow(["a.txt", "b.txt"]), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -199,6 +199,28 @@ public sealed partial class PlanNoChangeTestsUntouched : PlanNoChangeTestBase
         Assert.Equal(PlanStatus.Done, Store.Get(plan.Id)!.Status);
         Assert.Equal(2, agent.Calls.Count);
         Assert.Equal(1, UntouchedRounds(plan.Id));
+    }
+
+    [Fact]
+    public async Task A_report_blocker_that_names_the_untouched_file_in_the_first_round_needs_no_extra_round()
+    {
+        File.WriteAllText(Path.Combine(ProjectDirectory, "a.txt"), "old a");
+        File.WriteAllText(Path.Combine(ProjectDirectory, "b.txt"), "old b");
+        PlanRecord plan = OneStepPlan(StepListing("edit both", "a.txt", "b.txt"));
+        var agent = new FakeStepAgent((_, _, _) =>
+        {
+            File.WriteAllText(Path.Combine(ProjectDirectory, "a.txt"), "new a");
+            return Task.FromResult("Changed a.");
+        })
+        {
+            CallsOf = _ => Blocker("b.txt already does what the step asks.")
+        };
+
+        await RepairRunner(agent, _ => Pass("check")).RunPlanAsync(plan.Id, default);
+
+        Assert.Equal(PlanStatus.Done, Store.Get(plan.Id)!.Status);
+        Assert.Single(agent.Calls);
+        Assert.Equal(0, UntouchedRounds(plan.Id));
     }
 
     [Fact]

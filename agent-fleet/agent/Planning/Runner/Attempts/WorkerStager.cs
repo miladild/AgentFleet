@@ -25,10 +25,12 @@ internal sealed class WorkerStager
     private readonly StepStartingState _startingState;
     private readonly FrozenTestKeeper _frozenTests;
     private readonly EnvironmentRepairer _environment;
+    private readonly StepAcceptance _acceptance;
     private readonly EditCheckSetup _editChecks;
 
     /// <summary>Makes the stager of an attempt from the collaborators the attempts share.</summary>
-    public WorkerStager(PlanRunnerCore core, StepStartingState startingState, FrozenTestKeeper frozenTests, EnvironmentRepairer environment)
+    public WorkerStager(PlanRunnerCore core, StepStartingState startingState, FrozenTestKeeper frozenTests, EnvironmentRepairer environment,
+        StepAcceptance acceptance)
     {
         _store = core.Store;
         _snapshots = core.Tools.Snapshots;
@@ -36,6 +38,7 @@ internal sealed class WorkerStager
         _startingState = startingState;
         _frozenTests = frozenTests;
         _environment = environment;
+        _acceptance = acceptance;
         _editChecks = new EditCheckSetup(core.Tools.Commands, core.Logger, core.Options);
     }
 
@@ -88,7 +91,7 @@ internal sealed class WorkerStager
             await _environment.PrepareWorkerDependenciesAsync(plan,
                 StepEventScope.For(new StepAttempt(plan, step, attempt, tier), input.ModelMachine, machine, input.Conversation.Rung, input.Conversation.Round),
                 Worker, cancellationToken);
-            EditCheck = _editChecks.Create(plan, step, Worker);
+            EditCheck = _editChecks.Create(plan, step, Worker, _acceptance.UntouchedListedFilesAtStart(plan, step, Work));
         }
     }
 

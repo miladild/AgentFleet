@@ -78,7 +78,8 @@ internal sealed partial class ModelAttemptRunner
             _conversation = request.Round ?? new RoundContext(_agent.OpenSession(), RepairLadder.RequestedTierRung, 1);
             _continuing = _conversation.RepairMessage is not null;
             _prompt = new AttemptPrompt(_logger, _options);
-            _stage = new WorkerStager(core, collaborators.StartingState, collaborators.FrozenTests, collaborators.Environment);
+            _stage = new WorkerStager(core, collaborators.StartingState, collaborators.FrozenTests, collaborators.Environment,
+                collaborators.Acceptance);
             _router = new MachineRouter(core, collaborators.Machines, collaborators.Recovery);
             _toolWatch = new ToolWatch(_store, _options, collaborators.StuckLog);
             _publisher = new WorkPublisher(_store, core.Tools.Snapshots, _logger, _collaborators.Machines, _collaborators.Acceptance);

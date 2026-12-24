@@ -56,7 +56,13 @@ internal sealed partial class EditCheckGate : IEditCheck
         if (!settings.Enabled) Disable("switched off in the settings");
     }
 
-    /// <summary>True once the model's round should end: every check passes, or the run stalled twice.</summary>
+    /// <summary>
+    /// The files the step lists that it had not changed when the attempt began, as project-relative paths. A passing check does
+    /// not end the round while one of them is still unchanged. Empty when the step waits for no listed file.
+    /// </summary>
+    public IReadOnlyList<string> UnchangedListedFiles { private get; init; } = [];
+
+    /// <summary>True once the model's round should end: every check passes and no listed file is left unchanged, or the run stalled.</summary>
     public bool StopRequested => _stopRequested;
 
     /// <summary>Gives up the check for the rest of the attempt. The files are left as they are.</summary>
@@ -80,6 +86,7 @@ internal sealed partial class EditCheckGate : IEditCheck
             _baselineTaken = true;
             await TakeBaselineAsync(cancellationToken);
             if (_disabled) return;
+            WatchListedFiles();
         }
 
         try
@@ -216,16 +223,6 @@ internal sealed partial class EditCheckGate : IEditCheck
         var state = (_lastScore, _lastChecked);
         _lastChecked = false;
         return state;
-    }
-
-    // The check passes: this state becomes the best one, the run stops, and the model is told so.
-    private string KeepPassingEdit(string path, string toolReply, RoundScore score, long milliseconds)
-    {
-        _best = new BestState(score, Snapshot());
-        _notImproving = 0;
-        _stopRequested = true;
-        _log($"edit {path}: {milliseconds} ms, loads yes, {score.Failures} failing, best {Best(score)}, stop: all checks pass");
-        return $"{toolReply}\n{PassedLine}\n{SuffixLine(score, score, BestAction)}";
     }
 
     /// <summary>
