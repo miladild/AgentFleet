@@ -16,6 +16,8 @@ internal sealed class ModelLabDatasetService : IModelLabDatasets
     /// <summary>The longest dataset name, in characters.</summary>
     public const int MaxNameLength = 60;
 
+    private const int ReadBufferBytes = 64 * 1024;
+
     private readonly ModelLabDatasetStore _store;
     private readonly Func<string, SessionRecord?> _chats;
 
@@ -77,8 +79,37 @@ internal sealed class ModelLabDatasetService : IModelLabDatasets
     {
         if (!_store.Remove(id))
         {
-            throw new ModelLabException(ModelLabFailure.NotFound, "No dataset has that id.");
+            throw NoSuchDataset();
         }
+    }
+
+    /// <summary>
+    /// The approximate length of every example of a saved dataset in tokens. The file is read one line at a time, so a large one
+    /// is never in memory as a whole. Unknown ids are not found.
+    /// </summary>
+    public async Task<ModelLabDatasetLengths> LengthsAsync(string id, CancellationToken ct)
+    {
+        string path = _store.FilePathOf(id) ?? throw NoSuchDataset();
+        var lengths = new List<int>();
+        try
+        {
+            // The dataset can be deleted while it is read.
+            await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, ReadBufferBytes, useAsync: true);
+            using var reader = new StreamReader(file);
+            while (await reader.ReadLineAsync(ct) is { } line)
+            {
+                if (!string.IsNullOrWhiteSpace(line))
+                {
+                    lengths.Add(ModelLabDatasetParser.ApproximateTokens(line));
+                }
+            }
+        }
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+        {
+            throw NoSuchDataset();
+        }
+
+        return new ModelLabDatasetLengths(Approximate: true, lengths);
     }
 
     /// <summary>The absolute path of a saved dataset's JSONL file, or null when there is no such dataset.</summary>
@@ -86,6 +117,8 @@ internal sealed class ModelLabDatasetService : IModelLabDatasets
 
     /// <inheritdoc />
     public string? PathFor(string datasetId) => _store.FilePathOf(datasetId);
+
+    private static ModelLabException NoSuchDataset() => new(ModelLabFailure.NotFound, "No dataset has that id.");
 
     private Derived Derive(string? jsonl, List<string>? chatIds)
     {

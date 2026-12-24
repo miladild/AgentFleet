@@ -202,4 +202,50 @@ public sealed class ModelLabDatasetEndpointTests : IDisposable
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
+
+    [Fact]
+    public async Task The_lengths_count_four_characters_of_message_text_as_one_token_for_each_example_in_order()
+    {
+        using IHost host = await StartAsync();
+        HttpClient client = host.GetTestClient();
+        string jsonl = """
+            {"messages":[{"role":"user","content":"1234"},{"role":"assistant","content":"5678"}]}
+            {"messages":[{"role":"user","content":"\"é\"\n"},{"role":"assistant","content":"x"}]}
+            """;
+        HttpResponseMessage saved = await client.PostAsync("/api/model-lab/datasets", Json($$"""{"name":"Two","jsonl":{{Escaped(jsonl)}},"chatIds":[]}"""));
+        using JsonDocument dataset = JsonDocument.Parse(await saved.Content.ReadAsStringAsync());
+        string id = dataset.RootElement.GetProperty("id").GetString()!;
+
+        string body = await client.GetStringAsync($"/api/model-lab/datasets/{id}/lengths");
+
+        Assert.Equal("""{"approximate":true,"lengths":[2,2]}""", body);
+    }
+
+    [Theory]
+    [InlineData("0123456789abcdef0123456789abcdef")]
+    [InlineData("not-an-id")]
+    public async Task The_lengths_of_an_unknown_dataset_answer_404(string id)
+    {
+        using IHost host = await StartAsync();
+
+        HttpResponseMessage response = await host.GetTestClient().GetAsync($"/api/model-lab/datasets/{id}/lengths");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Contains("error", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task The_lengths_of_a_dataset_whose_file_is_gone_answer_404()
+    {
+        using IHost host = await StartAsync();
+        HttpClient client = host.GetTestClient();
+        HttpResponseMessage saved = await client.PostAsync("/api/model-lab/datasets", Json($$"""{"name":"Gone","jsonl":{{Escaped(Pair)}},"chatIds":[]}"""));
+        using JsonDocument dataset = JsonDocument.Parse(await saved.Content.ReadAsStringAsync());
+        string id = dataset.RootElement.GetProperty("id").GetString()!;
+        File.Delete(Path.Combine(_folder, "datasets", id + ".jsonl"));
+
+        HttpResponseMessage response = await client.GetAsync($"/api/model-lab/datasets/{id}/lengths");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
 }

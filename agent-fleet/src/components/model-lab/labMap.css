@@ -1,0 +1,199 @@
+/*
+  The memory map of the model lab. Three shelves with blocks sized by GB. It uses the shared tokens (--ui-*) and adds four
+  block colours that carry white text in both themes; every block also has a name and a number, so colour is never alone.
+*/
+
+.lm-map {
+  --lm-model: #3568cc;
+  --lm-learned: #b8387a;
+  --lm-working: #0f7a6d;
+  --lm-conversation: #7a5bd6;
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+  color: var(--ui-text);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.lm-map p { margin: 0; }
+.lm-muted { color: var(--ui-muted); font-size: 13px; }
+
+.lm-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.lm-head h2 { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.3; }
+
+/* Easier to hit with a finger than the shared size. */
+.lm-map .ui-seg { max-width: 100%; }
+.lm-map .ui-seg button { height: 34px; min-width: 44px; padding: 0 12px; font-size: 13px; }
+
+.lm-now { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+
+/* The verdict */
+.lm-verdict {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--ui-line);
+  border-radius: 10px;
+  background: var(--ui-surface-2);
+}
+.lm-verdict > svg { margin-top: 1px; }
+.lm-verdict-title { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+.lm-verdict-title b { font-weight: 600; font-size: 15px; }
+.lm-verdict-good { background: var(--ui-green-bg); border-color: var(--ui-green-line); }
+.lm-verdict-good > svg, .lm-verdict-good b { color: var(--ui-green); }
+.lm-verdict-warn { background: var(--ui-amber-bg); border-color: var(--ui-amber-line); }
+.lm-verdict-warn > svg, .lm-verdict-warn b { color: var(--ui-amber); }
+.lm-verdict-bad { background: var(--ui-red-bg); border-color: var(--ui-red-line); }
+.lm-verdict-bad > svg, .lm-verdict-bad b { color: var(--ui-red); }
+.lm-ways { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.lm-ways .ui-btn { height: auto; min-height: 34px; padding-block: 5px; white-space: normal; text-align: left; }
+
+.lm-warnings { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.lm-warnings li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; }
+.lm-warnings svg { margin-top: 3px; color: var(--ui-amber); }
+
+/* The shelves */
+.lm-shelves { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.lm-shelf {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--ui-line);
+  border-radius: 12px;
+  background: var(--ui-surface);
+}
+.lm-shelf-card { border: 2px solid var(--ui-line-strong); }
+.lm-shelf-ssd { background: transparent; border-style: dashed; border-color: var(--ui-line-strong); }
+.lm-shelf-over { border-color: var(--ui-red); }
+.lm-shelf-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.lm-shelf-head h3 { margin: 0; font-size: 16px; font-weight: 600; }
+.lm-shelf-head .ui-pill { align-self: center; }
+.lm-shelf-amount { margin-left: auto; font-variant-numeric: tabular-nums; }
+.lm-shelf-over .lm-shelf-amount { color: var(--ui-red); font-weight: 600; }
+
+/* The bar: the grey part is the room there is, the line is where the shelf ends, and what lies past it is struck through. */
+.lm-bar { min-width: 0; }
+.lm-bar-track { position: relative; display: flex; height: 34px; }
+.lm-bar-room { position: absolute; inset: 0 auto 0 0; border-radius: 5px 0 0 5px; background: var(--ui-surface-2); box-shadow: inset 0 0 0 1px var(--ui-line-strong); }
+.lm-piece {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  min-width: 3px;
+  overflow: hidden;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: inset -1px 0 var(--ui-surface);
+  transition: width 0.3s;
+}
+.lm-piece:nth-child(2) { border-radius: 5px 0 0 5px; }
+.lm-piece-open { z-index: 1; outline: 2px solid var(--ui-text); outline-offset: 1px; }
+.lm-bar-over {
+  position: absolute;
+  inset-block: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(135deg, var(--ui-red) 0 3px, transparent 3px 8px);
+}
+.lm-limit {
+  display: block;
+  box-sizing: border-box;
+  margin-top: -38px;
+  padding-top: 40px;
+  border-right: 2px solid var(--ui-text);
+  position: relative;
+  pointer-events: none;
+  text-align: right;
+  font-size: 12px;
+  line-height: 1.4;
+  transition: width 0.3s;
+}
+.lm-limit > span { padding-right: 6px; }
+
+/* The blocks */
+.lm-fill-model { background: var(--lm-model); }
+.lm-fill-learned { background: var(--lm-learned); }
+.lm-fill-working { background: var(--lm-working); }
+.lm-fill-conversation { background: var(--lm-conversation); }
+.lm-fill-spare { color: var(--ui-text); background: repeating-linear-gradient(135deg, var(--ui-line) 0 4px, var(--ui-surface) 4px 8px); }
+
+.lm-blocks { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.lm-block {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 6px 12px 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+}
+.lm-block:hover { filter: brightness(0.93); }
+.lm-block small { display: block; font-size: 12px; font-variant-numeric: tabular-nums; }
+.lm-block-number {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 600;
+}
+.lm-block.lm-fill-spare { background: transparent; border: 1px dashed var(--ui-muted); color: var(--ui-text); }
+.lm-block-open { box-shadow: 0 0 0 2px var(--ui-surface), 0 0 0 4px var(--ui-text); }
+.lm-block:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 5px; }
+.lm-in-use { margin-left: 6px; padding: 0 6px; border-radius: 8px; background: #fff; color: #14171b; font-weight: 600; }
+
+/* The explanation of the picked block */
+.lm-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--ui-line);
+  border-radius: 10px;
+  background: var(--ui-surface-2);
+}
+.lm-detail-head { display: flex; align-items: center; gap: 4px 10px; }
+.lm-detail-head h4 { margin: 0; font-size: 15px; font-weight: 600; }
+.lm-detail-head > span { white-space: nowrap; }
+.lm-detail-head .ui-btn { margin-left: auto; }
+.lm-settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 4px; }
+.lm-settings:empty { display: none; }
+@container (min-width: 720px) {
+  .lm-settings:has(> :nth-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+}
+.lm-setting { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; align-content: start; justify-items: start; }
+.lm-setting-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; width: 100%; }
+.lm-setting-head b { font-weight: 600; }
+.lm-setting-value { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+.lm-slider { width: 100%; height: 32px; margin: 0; accent-color: var(--ui-focus); cursor: pointer; }
+.lm-slider:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; border-radius: 6px; }
+.lm-effects { display: grid; gap: 4px; margin: 0; font-size: 13px; }
+.lm-effects > div { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; }
+.lm-effects dt { font-weight: 600; }
+.lm-effects dd { margin: 0; }
+
+.lm-sums summary { display: inline-block; min-height: 28px; color: var(--ui-muted); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.lm-sums summary:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+.lm-sums ul { display: grid; margin: 4px 0; padding: 0; list-style: none; font-size: 13px; }
+.lm-sums li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--ui-line); }
+.lm-sums li span:last-child { font-variant-numeric: tabular-nums; }
+
+@media (prefers-reduced-motion: reduce) {
+  .lm-map * { transition: none; }
+}
