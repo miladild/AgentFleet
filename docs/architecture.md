@@ -333,7 +333,7 @@ The framework's harness offers no equivalent for any of these. The project's sec
 
 ### Context policy
 
-`FLEET_CONTEXT_FIT` selects the context-window policy. The default is `maf-collapse`: the framework's truncation plus tool-result collapsing. `maf-truncate` (truncation only) and `classic` (the fleet's own rules) are kept for comparison runs. Context is cut exactly once, per machine, in the node client. The values are listed in [configuration.md](configuration.md#environment-variables).
+`FLEET_CONTEXT_FIT` selects the context-window policy. The default is `maf-collapse`: the framework's truncation plus tool-result collapsing. `maf-truncate` (truncation only) and `classic` (the fleet's own rules) are kept for comparison runs. Context is cut exactly once, per machine, in the node client. The background note at the end of a request is not counted as a turn: it stays last, and the newest tool call and its result stay whole before it. With `maf-collapse`, the sentence that replaces the older tool calls counts them per tool and names the five newest files of each. The values are listed in [configuration.md](configuration.md#environment-variables).
 
 ## Configuration as data
 

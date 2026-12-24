@@ -224,4 +224,70 @@ public sealed partial class MafContextWindowFitterTests
         int kept = KeptWholeTurns(fitted);
         Assert.Equal(1, kept);
     }
+
+    // Measured: a closing note after the conversation was kept as the newest turn, and the result the model had just asked for
+    // was dropped, so it read the same file again. That happens when the task
+    // leaves room for one turn only, as it does on a server that counts more tokens than the estimate (the scale).
+    [Theory]
+    [InlineData(true, 1.0)]
+    [InlineData(false, 1.0)]
+    [InlineData(true, 1.5)]
+    [InlineData(false, 1.5)]
+    public async Task The_newest_result_and_the_closing_note_both_stay(bool collapse, double scale)
+    {
+        const int budget = 20_480;
+        for (int rounds = 1; rounds <= 20; rounds++)
+        {
+            var fitter = new MafContextWindowFitter(collapse);
+            List<ChatMessage> conversation = LargeTaskWithReads(rounds);
+            IReadOnlyList<ChatMessage> input = ContextInjection.ApplyTail(conversation, "The last check failed.");
+
+            IReadOnlyList<ChatMessage> fitted = await fitter.FitAsync(input, null, budget, scale, CancellationToken.None);
+
+            Assert.Equal(0, fitter.FallbackCount);
+            Assert.Same(input[^1], fitted[^1]);
+            Assert.Single(fitted, ContextInjection.IsTail);
+            Assert.Equal(ContextWindowTestHelper.Signature(conversation[^1]), ContextWindowTestHelper.Signature(fitted[^2]));
+            Assert.Equal(ContextWindowTestHelper.Signature(conversation[^2]), ContextWindowTestHelper.Signature(fitted[^3]));
+            Assert.Equal(CallIds<FunctionCallContent>(fitted, call => call.CallId), CallIds<FunctionResultContent>(fitted, result => result.CallId));
+        }
+    }
+
+    // The note is counted with the pinned messages: a long one makes more old turns give way instead of going over the budget.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_long_closing_note_counts_against_the_budget(bool collapse)
+    {
+        var fitter = new MafContextWindowFitter(collapse);
+        List<ChatMessage> conversation = ContextWindowTestHelper.BuildConversation(30);
+        IReadOnlyList<ChatMessage> input = ContextInjection.ApplyTail(conversation, new string('n', 20_000));
+
+        IReadOnlyList<ChatMessage> fitted = await fitter.FitAsync(input, null, 20_000, 1.0, CancellationToken.None);
+
+        Assert.Equal(0, fitter.FallbackCount);
+        Assert.Same(input[^1], fitted[^1]);
+        Assert.Equal(ContextWindowTestHelper.Signature(conversation[^1]), ContextWindowTestHelper.Signature(fitted[^2]));
+        Assert.True(ContextSizeChatClient.EstimateTokens(fitted, null) <= 20_000);
+    }
+
+    // The newest check follow-up keeps its place before the note.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_closing_note_stays_after_the_newest_check_follow_up(bool collapse)
+    {
+        var fitter = new MafContextWindowFitter(collapse);
+        List<ChatMessage> conversation = ContextWindowTestHelper.BuildConversation(30);
+        var followUp = new ChatMessage(ChatRole.User, "Round 9: the check failed again. [plan:0123456789abcdef0123456789abcdef]");
+        conversation.Add(followUp);
+        IReadOnlyList<ChatMessage> input = ContextInjection.ApplyTail(conversation, "The last check failed.");
+
+        IReadOnlyList<ChatMessage> fitted = await fitter.FitAsync(input, null, 20_000, 1.0, CancellationToken.None);
+
+        Assert.Equal(0, fitter.FallbackCount);
+        Assert.NotSame(fitted, input);
+        Assert.Same(followUp, fitted[^2]);
+        Assert.Same(input[^1], fitted[^1]);
+    }
 }

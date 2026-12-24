@@ -310,6 +310,10 @@ internal static class ContextInjection
         return result;
     }
 
+    /// <summary>True for the note <see cref="ApplyTail"/> adds.</summary>
+    public static bool IsTail(Microsoft.Extensions.AI.ChatMessage message) =>
+        message.Role == Microsoft.Extensions.AI.ChatRole.User && message.Text.StartsWith(TailHeader, StringComparison.Ordinal);
+
     /// <summary>Returns the messages with the injected context inserted after the leading system messages; unchanged when there is no context.</summary>
     public static IReadOnlyList<Microsoft.Extensions.AI.ChatMessage> Apply(
         IReadOnlyList<Microsoft.Extensions.AI.ChatMessage> messages,

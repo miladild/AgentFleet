@@ -84,11 +84,11 @@ internal sealed class MafContextWindowFitter : IContextWindowFitter
     }
 
     /// <summary>
-    /// Work out what the shortening steps need: the pinned head, the messages that may be shortened, the two
-    /// compaction triggers and the answer room the result must leave.
+    /// Work out what the shortening steps need: the pinned head, the messages that may be shortened, the closing note, the
+    /// two compaction triggers and the answer room the result must leave.
     /// </summary>
     private static FitSetup PrepareFit(
-        IReadOnlyList<ChatMessage> messages,
+        IReadOnlyList<ChatMessage> request,
         ChatOptions? options,
         FitBudget budget,
         int full,
@@ -96,6 +96,11 @@ internal sealed class MafContextWindowFitter : IContextWindowFitter
     {
         int budgetTokens = budget.BudgetTokens;
         double scale = budget.Scale;
+
+        // The fleet's closing note is not a turn of the conversation. Counted as one, it was the newest turn that is kept whole,
+        // and the result the model had just asked for was left out.
+        List<ChatMessage> note = [.. request.TakeLast(1).Where(ContextInjection.IsTail)];
+        List<ChatMessage> messages = [.. request.SkipLast(note.Count)];
         int headCount = CountHeadMessages(messages);
         List<ChatMessage> head = [.. messages.Take(headCount)];
 
@@ -104,7 +109,7 @@ internal sealed class MafContextWindowFitter : IContextWindowFitter
         int latest = FindLatestCheckFollowUp(messages, headCount);
 
         IEnumerable<ChatMessage> body = messages.Skip(headCount).Where((_, i) => i + headCount != latest);
-        List<ChatMessage> pinned = latest < 0 ? head : [.. head, messages[latest]];
+        List<ChatMessage> pinned = latest < 0 ? [.. head, .. note] : [.. head, messages[latest], .. note];
 
         // Quantized target: compute once, used by both triggers.
         double quantum = budgetTokens * 0.25;
@@ -120,7 +125,7 @@ internal sealed class MafContextWindowFitter : IContextWindowFitter
         // acting on. Not sooner: with one file kept, a model reading two read them in turn until its reads were spent.
         int most = budgetTokens + ContextSizeChatClient.MaxAnswerTokens / 2;
 
-        return new FitSetup(messages, options, scale, headCount, head, body, latest, over, enough, most, cancellationToken);
+        return new FitSetup(messages, options, scale, headCount, head, body, latest, note, over, enough, most, cancellationToken);
     }
 
     /// <summary>
@@ -188,7 +193,7 @@ internal sealed class MafContextWindowFitter : IContextWindowFitter
         return result;
     }
 
-    /// <summary>Run one compaction pass over the shortenable messages and put the head and the newest check follow-up back.</summary>
+    /// <summary>Run one compaction pass over the shortenable messages and put the head, the newest check follow-up and the closing note back.</summary>
     private async Task<List<ChatMessage>> ShortenAsync(FitSetup setup, int preserved)
     {
         CompactionStrategy strategy = BuildStrategy(setup, preserved);
@@ -208,6 +213,7 @@ internal sealed class MafContextWindowFitter : IContextWindowFitter
             ReinsertLatestCheckFollowUp(shortened, setup);
         }
 
+        shortened.AddRange(setup.Note);
         return shortened;
     }
 
@@ -261,6 +267,7 @@ internal sealed class MafContextWindowFitter : IContextWindowFitter
         List<ChatMessage> Head,
         IEnumerable<ChatMessage> Body,
         int Latest,
+        List<ChatMessage> Note,
         CompactionTrigger Over,
         CompactionTrigger Enough,
         int Most,

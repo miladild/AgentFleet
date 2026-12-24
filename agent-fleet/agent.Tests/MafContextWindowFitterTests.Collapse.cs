@@ -165,4 +165,36 @@ public sealed partial class MafContextWindowFitterTests
         Assert.DoesNotContain("console.log", note);
         Assert.DoesNotContain("render", note);
     }
+
+    // A count alone did not tell the model which files it had read. The newest files are named, each once, and only up to a limit.
+    [Fact]
+    public void The_collapsed_note_names_the_newest_files_up_to_a_limit()
+    {
+        string reads = string.Join("; ", Enumerable.Range(1, 7).Append(7).Select(file => $"read_file({{\"path\":\"src/{file}.ts\"}}) -> text"));
+        ChatMessage[] collapsed =
+            [
+                new(ChatRole.Assistant, "[earlier tool call] " + reads),
+                new(ChatRole.Assistant, "[earlier tool call] edit_file({\"oldText\":\"x\",\"path\":\"src\\\\b.ts\"}) -> Edited"),
+                new(ChatRole.Assistant, "[earlier tool call] run_command({\"command\":\"npm test\"}) -> {\"path\":\"not-an-argument.ts\"}")
+            ];
+
+        string note = Assert.Single(CollapsedToolCalls.Merge(collapsed)).Text;
+
+        Assert.Equal(
+            ContextLimits.EarlierCallsSummary +
+            "read_file x8 on src/7.ts, src/6.ts, src/5.ts, src/4.ts, src/3.ts and 2 more; edit_file on src\\b.ts; run_command. " +
+            "Their details were left out to save room.",
+            note);
+    }
+
+    // A path that was cut with its arguments is not a file name, so only the call is counted.
+    [Fact]
+    public void The_collapsed_note_leaves_out_a_path_that_was_cut()
+    {
+        ChatMessage[] collapsed = [new(ChatRole.Assistant, "[earlier tool call] read_file({\"path\":\"src/very-lo...) -> text")];
+
+        string note = Assert.Single(CollapsedToolCalls.Merge(collapsed)).Text;
+
+        Assert.Equal(ContextLimits.EarlierCallsSummary + "read_file. Their details were left out to save room.", note);
+    }
 }

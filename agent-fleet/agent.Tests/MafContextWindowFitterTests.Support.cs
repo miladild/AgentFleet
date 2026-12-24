@@ -27,4 +27,27 @@ public sealed partial class MafContextWindowFitterTests
 
     private static int KeptWholeTurns(IReadOnlyList<ChatMessage> fitted) =>
         fitted.Count(message => message.Contents.OfType<FunctionResultContent>().Any(result => result.Result?.ToString()?.Length == 9_000));
+
+    // A task of about 15 000 tokens, then read_file calls whose results are about 1 500 tokens each.
+    private static List<ChatMessage> LargeTaskWithReads(int rounds)
+    {
+        List<ChatMessage> input = [new(ChatRole.System, "You are a coding agent."), new(ChatRole.User, TextOfTokens(15_000))];
+        for (int call = 0; call < rounds; call++)
+        {
+            input.Add(new ChatMessage(ChatRole.Assistant, [new FunctionCallContent($"r{call}", "read_file", new Dictionary<string, object?> { ["path"] = $"src/{call}.ts" })]));
+            input.Add(new ChatMessage(ChatRole.Tool, [new FunctionResultContent($"r{call}", TextOfTokens(1_500))]));
+        }
+
+        return input;
+    }
+
+    // Text that the fleet's own estimate counts as about this many tokens.
+    private static string TextOfTokens(int tokens)
+    {
+        int perThousandChars = ContextSizeChatClient.EstimateTokens([new ChatMessage(ChatRole.User, new string('t', 100_000))], null) / 100;
+        return new string('t', tokens * 1_000 / perThousandChars);
+    }
+
+    private static List<string> CallIds<T>(IReadOnlyList<ChatMessage> messages, Func<T, string> id) where T : AIContent =>
+        [.. messages.SelectMany(message => message.Contents.OfType<T>()).Select(id)];
 }

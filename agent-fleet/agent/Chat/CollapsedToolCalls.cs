@@ -15,6 +15,9 @@ internal static partial class CollapsedToolCalls
 {
     private const string EarlierToolCallPrefix = "[earlier tool call] ";
 
+    /// <summary>How many files the summary names for one tool.</summary>
+    private const int MaxNamedFiles = 5;
+
     /// <summary>
     /// Format a collapsed tool call group as a single line with minimal detail.
     /// Each tool call is paired with its result: "name(args) -> result".
@@ -50,7 +53,7 @@ internal static partial class CollapsedToolCalls
     /// <summary>
     /// Merge consecutive collapsed messages into one per run.
     /// A collapsed message is: role Assistant, one TextContent starting with EarlierToolCallPrefix.
-    /// Merges into one plain sentence that counts the calls by tool name (see <see cref="ContextLimits.EarlierCallsSummary"/>).
+    /// Merges into one plain sentence that counts the calls by tool name and names their newest files (see <see cref="ContextLimits.EarlierCallsSummary"/>).
     /// </summary>
     public static List<ChatMessage> Merge(IEnumerable<ChatMessage> messages)
     {
@@ -161,12 +164,13 @@ internal static partial class CollapsedToolCalls
         textContent.Text.StartsWith(EarlierToolCallPrefix, StringComparison.Ordinal);
 
     /// <summary>
-    /// Builds the one message a run of collapsed groups becomes: a plain sentence that counts the calls by tool name. It has no
-    /// call-like syntax and no bracketed header, so a model has nothing to continue as a reply of its own.
+    /// Builds the one message a run of collapsed groups becomes: a plain sentence that counts the calls by tool name and names
+    /// the newest files of each, so the model knows what it has read. It has no call-like syntax and no bracketed header, so a
+    /// model has nothing to continue as a reply of its own.
     /// </summary>
     private static ChatMessage CreateMergedMessage(List<ChatMessage> collapsed)
     {
-        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        var calls = new List<(string Name, string? File)>();
         foreach (var msg in collapsed)
         {
             string text = ((TextContent)msg.Contents[0]).Text;
@@ -179,17 +183,45 @@ internal static partial class CollapsedToolCalls
                 Match name = CallName().Match(segment);
                 if (name.Success)
                 {
-                    counts[name.Groups[1].Value] = counts.GetValueOrDefault(name.Groups[1].Value) + 1;
+                    calls.Add((name.Groups[1].Value, FileOf(segment)));
                 }
             }
         }
 
-        string list = counts.Count == 0
+        string list = calls.Count == 0
             ? "several tools"
-            : string.Join(", ", counts.Select(call => call.Value == 1 ? call.Key : $"{call.Key} x{call.Value}"));
+            : string.Join("; ", calls.GroupBy(call => call.Name, call => call.File).Select(tool => DescribeCalls(tool.Key, [.. tool])));
         return new ChatMessage(ChatRole.Assistant, $"{ContextLimits.EarlierCallsSummary}{list}. Their details were left out to save room.");
+    }
+
+    /// <summary>One tool's calls, such as "read_file x3 on b.ts, a.ts": the newest file first, each file once.</summary>
+    private static string DescribeCalls(string name, List<string?> filePerCall)
+    {
+        string calls = filePerCall.Count == 1 ? name : $"{name} x{filePerCall.Count}";
+        List<string> files = [.. filePerCall.OfType<string>().Reverse().Distinct(StringComparer.Ordinal)];
+        if (files.Count == 0)
+        {
+            return calls;
+        }
+
+        string more = files.Count > MaxNamedFiles ? $" and {files.Count - MaxNamedFiles} more" : "";
+        return $"{calls} on {string.Join(", ", files.Take(MaxNamedFiles))}{more}";
+    }
+
+    /// <summary>The path a formatted call was given, or null when it has none or its arguments were cut before the path ended.</summary>
+    private static string? FileOf(string call)
+    {
+        // Only the arguments are searched: a result can hold a path of its own.
+        string arguments = call.Split(") -> ", 2)[0];
+        Match path = PathArgument().Match(arguments);
+        return path.Success ? FlattenWhitespace(JsonSerializer.Deserialize<string>(path.Groups[1].Value)!) : null;
     }
 
     [GeneratedRegex(@"^([A-Za-z_][\w.-]*)\(")]
     private static partial Regex CallName();
+
+    [GeneratedRegex("""
+        "path":("(?:[^"\\]|\\.)*")
+        """)]
+    private static partial Regex PathArgument();
 }
