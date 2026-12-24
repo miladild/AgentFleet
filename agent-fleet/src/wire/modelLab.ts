@@ -138,7 +138,37 @@ export type DatasetCreateRequest = DatasetPreviewRequest & {
 };
 
 /** A base model the training runner can start from: its id, the stock model it stands for, and a note for the user. */
-export type ModelLabTrainingBase = { id: string; stockModel: string; note: string };
+export type ModelLabTrainingBase = {
+  id: string;
+  stockModel: string;
+  note: string;
+  /** What the estimates need to know about the model. Null for one the lab has no figures for. */
+  size?: ModelLabModelSize | null;
+};
+
+/** The figures of a base model behind the estimates. */
+export type ModelLabModelSize = {
+  /** Billions of weights. */
+  weightsB: number;
+  layers: number;
+  /** The width of one layer. */
+  width: number;
+  /** The summed widths of the parts of one layer that the learned part attaches to. */
+  loraWidths: number;
+  /** Bytes of conversation memory for one token of context. */
+  contextBytesPerToken: number;
+  /** Tokens learned from in one second: an assumption until a run was measured. */
+  tokensPerSecond: number;
+};
+
+/** What this computer has for the lab. A figure that could not be read is null. GB means 10^9 bytes. */
+export type ModelLabHardware = {
+  cardName: string | null;
+  cardGb: number | null;
+  ramGb: number | null;
+  /** The smaller of the free space on the training engine's drive and on the lab folder's drive. */
+  freeDiskGb: number | null;
+};
 
 /** The pinned versions a training environment is built from (the trainer's runtime.json). */
 export type ModelLabTrainingRuntimePins = { unsloth: string; unslothZoo: string; llamaCppTag: string };
@@ -158,7 +188,7 @@ export type ModelLabTrainingRuntime = {
 export type ModelLabTrainingEnvironment = { ready: boolean; problem: string | null; runtime?: ModelLabTrainingRuntime | null };
 
 /** The base models and the environment check, as the training tab reads them. */
-export type ModelLabTrainingBases = { bases: ModelLabTrainingBase[]; environment: ModelLabTrainingEnvironment };
+export type ModelLabTrainingBases = { bases: ModelLabTrainingBase[]; environment: ModelLabTrainingEnvironment; hardware?: ModelLabHardware | null };
 
 /** The states a training job can be in. */
 export type ModelLabTrainingStatus = "running" | "done" | "failed" | "stopped" | "interrupted";
@@ -192,7 +222,50 @@ export type ModelLabTrainingJob = {
   versions?: Record<string, string | null> | string | null;
   /** True when the untrained baseline came from the cache instead of being built again. */
   baselineCached?: boolean | null;
+  /** Which of the job's runs is active, or was the last one: the untouched copy, then the training. */
+  run?: ModelLabRunPosition | null;
+  /** The loss at each reported step, oldest first; at most 200 points. */
+  lossHistory?: ModelLabLossPoint[] | null;
+  /** Examples left out because they were too long or held no answer. */
+  rowsDropped?: number | null;
+  /** Set when the model learned from the full text instead of from the answers only. */
+  lossWarning?: string | null;
+  /** The settings the job was started with. */
+  settings?: ModelLabTrainingSettings | null;
+  /** What to change after a failure the lab recognises. */
+  suggestion?: ModelLabSuggestion | null;
 };
+
+export type ModelLabRunPosition = { kind: "baseline" | "trained"; number: number; count: number };
+export type ModelLabLossPoint = { step: number; loss: number };
+
+/** The compression of the finished model file. */
+export type ModelLabCompression = "q4_k_m" | "q5_k_m" | "q8_0";
+
+export type ModelLabTrainingSettings = {
+  epochs: number;
+  maxSteps: number;
+  learningRate: number;
+  maxSeqLength: number;
+  loraRank: number;
+  batchSize: number;
+  compression: ModelLabCompression;
+  includeBaseline: boolean;
+};
+
+/** A known failure: what went wrong in plain words, and the settings that would avoid it (empty when no setting does). */
+export type ModelLabSuggestion = { code: "out-of-memory" | "all-too-long" | "disk-full"; text: string; changes: Partial<ModelLabTrainingSettings> };
+
+/** One thing that must be in order before a job can start. `fix` says what to do when it is not. */
+export type ModelLabReadyCheck = { id: "engine" | "card" | "disk" | "plan" | "lab"; ok: boolean; text: string; fix: string | null };
+export type ModelLabReadiness = { ready: boolean; checks: ModelLabReadyCheck[] };
+
+/** The length of every example of a dataset in tokens. Approximate: four characters are counted as one token. */
+export type ModelLabDatasetLengths = { approximate: boolean; lengths: number[] };
+
+/** The answers of a finished job's two models to one question. An answer is null when the job has no such model. */
+export type ModelLabAskResult = { question: string; baseline: ModelLabAnswer | null; trained: ModelLabAnswer };
+export type ModelLabAnswer = { model: string; text: string; seconds: number };
 
 /** The body of a request to start a training job. */
 export type ModelLabTrainingRequest = {
@@ -205,6 +278,10 @@ export type ModelLabTrainingRequest = {
   learningRate: number;
   maxSeqLength: number;
   includeBaseline: boolean;
+  /** Not sent: 16, 2 and q4_k_m. */
+  loraRank?: number;
+  batchSize?: number;
+  compression?: ModelLabCompression;
 };
 
 /** Whether the lab is busy with a long job (a comparison, a training run or a plan), and the plain reason when it is. */

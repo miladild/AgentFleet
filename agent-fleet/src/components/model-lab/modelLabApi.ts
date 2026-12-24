@@ -1,6 +1,9 @@
 import { getJson, getResponse, sendJson } from "../shared/apiClient";
 import type { SessionSummary } from "@/wire/session";
 import type {
+  ModelLabAskResult,
+  ModelLabDatasetLengths,
+  ModelLabReadiness,
   DatasetCreateRequest,
   DatasetPreview,
   DatasetPreviewRequest,
@@ -174,6 +177,21 @@ export function stopTraining(id: string): Promise<LabResult<ModelLabTrainingJob>
 /** Deletes a training job and the models it made, from the machine and from the lab's records. */
 export function deleteTraining(id: string): Promise<LabResult<void>> {
   return call<void>(`/training/${encodeURIComponent(id)}`, "DELETE");
+}
+
+/** What must be in order before a job for this base model can start. Nothing is started or unloaded by asking. */
+export function readReadiness(baseModel: string, includeBaseline: boolean): Promise<LabResult<ModelLabReadiness>> {
+  return call<ModelLabReadiness>(`/training/ready?baseModel=${encodeURIComponent(baseModel)}&includeBaseline=${includeBaseline}`, "GET");
+}
+
+/** Asks a finished job's models one question, one model after the other. Takes a minute or more: each model is loaded for it. */
+export function askTrainingModels(id: string, question: string): Promise<LabResult<ModelLabAskResult>> {
+  return call<ModelLabAskResult>(`/training/${encodeURIComponent(id)}/ask`, "POST", { question });
+}
+
+/** The length of every example of a saved dataset. */
+export function readDatasetLengths(id: string): Promise<LabResult<ModelLabDatasetLengths>> {
+  return call<ModelLabDatasetLengths>(`/datasets/${encodeURIComponent(id)}/lengths`, "GET");
 }
 
 /** Asks PyPI for the newest releases and reads what is installed. Only the person's check asks; nothing polls this. */
