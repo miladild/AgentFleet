@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { themeInitScript } from "@/components/theme/themeModel";
 import "@/components/model-lab/modelLab.css";
+import "@/components/model-lab/labBench.css";
 import "../globals.css";
 import "../(chat)/tokens.css";
 import "../(chat)/themes.css";
@@ -9,7 +10,7 @@ import "../(chat)/ui.css";
 /** Browser title and description for the model lab. */
 export const metadata: Metadata = {
   title: "Model lab",
-  description: "Make variants of the models on your machines and see which settings reach plan runs.",
+  description: "Teach a model with your own examples, and see whether it got better.",
 };
 
 /**

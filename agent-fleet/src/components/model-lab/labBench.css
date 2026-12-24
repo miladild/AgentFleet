@@ -1,0 +1,254 @@
+/*
+  Making a model: the switch between the three views, the workbench with its recipe, change panel and start panel, and
+  the training engine's line. Colours come from the shared tokens (--ui-*), so both themes follow the page's switch.
+  Three columns from 1240px, two from 820px, one below, which fits a 390px phone.
+*/
+
+/* ---- The page around it ---- */
+
+.ml-main.lb-main { max-width: 1600px; }
+.lb-section { outline: none; }
+.lb-section-narrow { max-width: 1120px; }
+.lb-banner { margin-bottom: 12px; }
+.ml-tab.lb-tab { height: 44px; white-space: nowrap; }
+/* On a phone the tabs take two rows: one that is out of sight would not be found. */
+@media (max-width: 560px) { .lb-main .ml-tabs ul { flex-wrap: wrap; row-gap: 0; } }
+.lb-lead { color: var(--ui-muted); margin-bottom: 16px; max-width: 75ch; }
+.lb-back { margin-bottom: 16px; }
+
+/* ---- Small shared parts ---- */
+
+.lb-h1 { font-size: 19px; font-weight: 600; line-height: 1.25; }
+.lb-h2 { font-size: 16px; font-weight: 600; line-height: 1.3; }
+.lb-sm { font-size: 13px; }
+.lb-mu { color: var(--ui-muted); }
+.lb-good { color: var(--ui-green); }
+.lb-warn { color: var(--ui-amber); }
+.lb-bad { color: var(--ui-red); }
+.lb-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.lb-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.lb-self-start { justify-self: start; }
+
+.lb-card {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  padding: 18px;
+  border: 1px solid var(--ui-line);
+  border-radius: 12px;
+  background: var(--ui-surface);
+}
+
+.lb-tag {
+  display: inline-block;
+  padding: 1px 8px;
+  border: 1px solid var(--ui-line);
+  border-radius: 6px;
+  color: var(--ui-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.lb-tag-green { color: var(--ui-green); background: var(--ui-green-bg); border-color: var(--ui-green-line); }
+.lb-tag-amber { color: var(--ui-amber); background: var(--ui-amber-bg); border-color: var(--ui-amber-line); }
+.lb-tag-red { color: var(--ui-red); background: var(--ui-red-bg); border-color: var(--ui-red-line); }
+.lb-tag-blue { color: var(--ui-blue); background: var(--ui-blue-bg); border-color: var(--ui-blue-line); }
+
+.lb-note {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding: 12px 14px;
+  border: 1px solid var(--ui-line);
+  border-radius: 8px;
+  background: var(--ui-surface-2);
+}
+.lb-note-warn { background: var(--ui-amber-bg); border-color: var(--ui-amber-line); }
+.lb-note-bad { background: var(--ui-red-bg); border-color: var(--ui-red-line); }
+
+/* The shared button, tall enough for a finger. */
+.lb-btn { min-height: 40px; height: auto; padding-block: 6px; }
+.lb-btn-wrap { white-space: normal; text-align: left; justify-content: flex-start; }
+.lb-btn-link { padding-inline: 4px; color: var(--ui-link); text-decoration: underline; text-underline-offset: 3px; }
+.lb-input { height: 40px; font-size: 14px; }
+.lb-input[aria-invalid="true"] { border-color: var(--ui-red); }
+
+.lb-field { display: grid; gap: 4px; min-width: 0; align-content: start; }
+.lb-field > label { font-weight: 600; font-size: 13px; }
+.lb-fields { display: grid; gap: 12px; }
+
+/* ---- The making part ---- */
+
+.lb-make { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+.lb-ways { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.lb-ways-switch button { height: 38px; padding-inline: 16px; font-size: 14px; }
+
+.lb-engine { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+.lb-engine-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  justify-self: start;
+  min-height: 36px;
+  padding: 0 8px 0 2px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ui-muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+.lb-engine-line:hover { color: var(--ui-text); }
+.lb-chevron { transition: transform 0.15s; }
+.lb-chevron-open { transform: rotate(90deg); }
+.lb-engine-box { display: grid; gap: 12px; max-width: 760px; }
+.lb-engine-box[hidden] { display: none; }
+
+/* ---- The workbench ---- */
+
+.lb-bench { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+.lb-middle { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.lb-change { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); min-width: 0; align-content: start; }
+.lb-bench-start { min-width: 0; scroll-margin-top: 12px; }
+
+@media (min-width: 820px) {
+  .lb-bench { grid-template-columns: minmax(300px, 360px) minmax(0, 1fr); }
+  .lb-recipe, .lb-bench-start { grid-column: 1; }
+  .lb-recipe, .lb-bench > .lb-middle { grid-row: 1; }
+  .lb-bench-start, .lb-change { grid-row: 2; }
+  .lb-bench > .lb-middle, .lb-change { grid-column: 2; }
+}
+@media (min-width: 1240px) {
+  /* The second row takes what a tall map needs, so Start stays right under the recipe. */
+  .lb-bench { grid-template-columns: minmax(330px, 380px) minmax(0, 1fr) 320px; grid-template-rows: auto 1fr; }
+  .lb-bench > .lb-middle, .lb-change { grid-row: 1 / span 2; }
+  .lb-change { grid-column: 3; position: sticky; top: 16px; }
+}
+
+.lb-sentence { font-size: 18px; font-weight: 500; line-height: 1.8; }
+.lb-pick {
+  display: inline;
+  padding: 1px 7px;
+  border: 0;
+  border-bottom: 2px solid var(--ui-focus);
+  border-radius: 5px 5px 0 0;
+  background: var(--ui-blue-bg);
+  color: var(--ui-text);
+  font: inherit;
+  line-height: 1.35;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.lb-pick:hover { background: var(--ui-surface-3); }
+.lb-pick[aria-expanded="true"] { background: var(--ui-ink); border-color: var(--ui-ink); color: var(--ui-on-ink); }
+.lb-pick-bad { border-bottom-style: dashed; border-color: var(--ui-red); background: var(--ui-red-bg); }
+
+.lb-editor {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 14px;
+  border: 1px solid var(--ui-line-strong);
+  border-radius: 10px;
+  background: var(--ui-bg);
+}
+
+.lb-choices { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.lb-choices legend { margin-bottom: 8px; padding: 0; font-weight: 600; }
+.lb-choice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--ui-line);
+  border-radius: 10px;
+  background: var(--ui-surface);
+  cursor: pointer;
+}
+.lb-choice:hover { border-color: var(--ui-line-strong); }
+.lb-choice-on { border-color: var(--ui-focus); box-shadow: inset 0 0 0 1px var(--ui-focus); }
+.lb-choice input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--ui-focus); }
+.lb-choice:has(input:focus-visible) { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+.lb-choice-text { display: grid; gap: 2px; font-size: 13px; overflow-wrap: anywhere; }
+.lb-choice-text strong { font-size: 14px; font-weight: 600; }
+
+.lb-setting { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+.lb-hint { padding-left: 10px; border-left: 3px solid var(--ui-blue-line); }
+
+.lb-slider { display: flex; align-items: center; gap: 12px; }
+.lb-slider input { flex: 1; min-width: 0; height: 32px; margin: 0; accent-color: var(--ui-focus); }
+.lb-slider output { min-width: 86px; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+
+.lb-steps { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); width: 100%; }
+.lb-steps button { height: 38px; padding-inline: 4px; }
+.lb-steps button[aria-pressed="true"] { background: var(--ui-ink); color: var(--ui-on-ink); box-shadow: none; }
+
+.lb-exact summary { display: inline-flex; align-items: center; min-height: 28px; color: var(--ui-muted); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.lb-exact .lb-input { max-width: 180px; margin-top: 4px; }
+
+/* ---- What a change does ---- */
+
+.lb-sides { display: grid; gap: 8px; }
+.lb-side { padding-left: 10px; border-left: 3px solid var(--ui-line); }
+.lb-side-on { border-color: var(--ui-focus); }
+.lb-side dt { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.lb-side dd { font-size: 13.5px; }
+.lb-from-to { margin-top: 2px; overflow-wrap: anywhere; }
+
+.lb-effects > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 8px 0; border-bottom: 1px solid var(--ui-line); }
+.lb-effects > div:first-child { padding-top: 0; }
+.lb-effects dt { color: var(--ui-muted); }
+.lb-effects dd { font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.lb-effects .lb-was { grid-column: 1 / -1; font-size: 13px; font-weight: 400; text-align: left; }
+
+/* ---- Ready checks and Start ---- */
+
+.lb-checks { display: grid; gap: 0; transition: opacity 0.15s; }
+.lb-checks-old { opacity: 0.55; }
+.lb-checks li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; padding: 8px 0; }
+.lb-checks li + li { border-top: 1px solid var(--ui-line); }
+.lb-checks svg { margin-top: 2px; }
+.lb-check-ok svg { color: var(--ui-green); }
+.lb-check-bad svg { color: var(--ui-red); }
+.lb-fixes { display: grid; gap: 8px; width: 100%; }
+.lb-go { display: grid; gap: 6px; }
+.lb-btn-start { min-height: 46px; font-size: 15px; }
+
+/* On a phone the verdict stays in sight while the settings above it are changed. */
+.lb-bottom {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-inline: -16px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--ui-line);
+  background: var(--ui-surface);
+}
+@media (min-width: 820px) { .lb-bottom { display: none; } }
+
+/* ---- The memory map on its own ---- */
+
+.lb-map { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+.lb-bar { gap: 14px; }
+.lb-join { display: flex; gap: 8px; }
+.lb-join .lb-input { min-width: 0; }
+@media (min-width: 700px) {
+  .lb-bar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .lb-bar > .lb-fields { grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1100px) {
+  .lb-map { grid-template-columns: minmax(0, 1fr) 380px; }
+  .lb-map > .lb-bar { grid-column: 1 / -1; }
+}
+
+.lb-make :is(button, summary, input, select):focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+.lb-choice input:focus-visible { outline: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .lb-make *, .lb-make *::before, .lb-make *::after { animation: none !important; transition: none !important; }
+}

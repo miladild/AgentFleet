@@ -89,7 +89,10 @@ test("the model lab opens from the workbench, makes a variant and deletes it", a
   await page.goto("/");
   await page.getByRole("link", { name: "Model lab", exact: true }).click();
   await expect(page).toHaveURL(/\/model-lab$/);
+  // The tabs answer once the page's scripts have run; goto waits for that by itself, a followed link does not.
+  await page.waitForLoadState("load");
   await expect(page.getByRole("heading", { name: "Model lab", level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "Answer settings", exact: true }).click();
 
   await expect(page.getByRole("combobox", { name: "Machine" })).toHaveValue("worker-a");
   await expect(page.getByRole("combobox", { name: "Installed model" })).toHaveValue("qwen2.5:7b");
@@ -123,9 +126,10 @@ test("the model lab opens from the workbench, makes a variant and deletes it", a
 test("a failed variant list says why and can be tried again", async ({ page }) => {
   await mockModelLab(page, { variantsError: "Ollama is not answering on worker-a." });
   await page.goto("/model-lab");
+  await page.getByRole("button", { name: "Answer settings", exact: true }).click();
   // The other sections stay mounted and may show their own errors, so the check is limited to the open one.
-  await expect(page.locator("#ml-section-variants .ml-notice-error")).toContainText("Could not load the variants. Ollama is not answering on worker-a.");
-  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  await expect(page.locator("#ml-section-answers .ml-notice-error")).toContainText("Could not load the variants. Ollama is not answering on worker-a.");
+  await expect(page.locator("#ml-section-answers").getByRole("button", { name: "Try again" })).toBeVisible();
 });
 
 const shots = join(process.cwd(), "test-results", "model-lab");
@@ -137,6 +141,7 @@ for (const width of [1280, 390]) {
       await page.addInitScript((choice) => localStorage.setItem("agent-fleet.theme.v1", choice), theme);
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/model-lab");
+      await page.getByRole("button", { name: "Answer settings", exact: true }).click();
       await expect(page.getByRole("combobox", { name: "Installed model" })).toHaveValue("qwen2.5:7b");
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       await page.getByLabel("New value").first().fill("0.2");
@@ -153,6 +158,7 @@ test("the model lab page scrolls when it is taller than the window", async ({ pa
   await mockModelLab(page);
   await page.setViewportSize({ width: 390, height: 500 });
   await page.goto("/model-lab");
+  await page.getByRole("button", { name: "Answer settings", exact: true }).click();
   await expect(page.getByRole("combobox", { name: "Installed model" })).toHaveValue("qwen2.5:7b");
   await page.mouse.move(200, 300);
   await page.mouse.wheel(0, 2000);
