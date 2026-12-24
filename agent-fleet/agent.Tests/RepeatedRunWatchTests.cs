@@ -79,6 +79,8 @@ public sealed class RepeatedRunWatchTests : ContextTestBase
 
     [Theory]
     [InlineData("npm run build | tail -5 && npm test", "npm run build | tail -5 && npm run lint", "npm run build | tail -5; git status")]
+    [InlineData("git ls-files | grep limits | xargs node --test", "git ls-files | grep board | xargs node --test", "git ls-files | grep tax | xargs node --test")]
+    [InlineData("npm run build | tail -5\nnpm test", "npm run build | tail -5\nnpm run lint", "npm run build | tail -5\ngit status")]
     [InlineData("node a.js | node b.js", "node a.js | node c.js", "node a.js | node d.js")]
     [InlineData("node --test a.test.ts | tail -5", "node --test b.test.ts | tail -5", "node --test c.test.ts | tail -5")]
     public void Different_work_is_not_taken_for_a_different_filter(params string[] commands)

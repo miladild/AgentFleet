@@ -4,7 +4,7 @@ namespace AgentFleet;
 
 /// <summary>
 /// Finds JavaScript and TypeScript tests that read a script of the plan as text and only look for words in it. Such a test passes as
-/// soon as the words are there, whatever the code does. A file that also runs code it read (with eval, Function or node:vm) is left alone.
+/// soon as the words are there, whatever the code does. A file that also runs code it read (with eval, Function, node:vm or a process) is left alone.
 /// </summary>
 internal static partial class SourceTextTests
 {
@@ -14,11 +14,14 @@ internal static partial class SourceTextTests
     [GeneratedRegex(@"(?<comment>//[^\r\n]*|/\*[\s\S]*?\*/)|'(?:[^'\\\r\n]|\\.)*'|""(?:[^""\\\r\n]|\\.)*""|`(?:[^`\\]|\\[\s\S])*`")]
     private static partial Regex CommentOrString();
 
-    [GeneratedRegex(@"\b(?:eval|Function|runIn\w*|vm)\b")]
+    [GeneratedRegex(@"\b(?:eval|Function|runIn\w*|vm|child_process)\b")]
     private static partial Regex RunsText();
 
-    [GeneratedRegex(@"\b(?:const|let|var)\s+(?<name>[\w$]+)[^=;\r\n]*=\s*(?:await\s+)?(?:[\w$]+\.)*readFile(?:Sync)?\s*\((?<arguments>[^;]*)")]
+    [GeneratedRegex(@"\b(?:const|let|var)\s+(?<name>[\w$]+)[^=;\r\n]*=\s*(?:await\s+)?(?:[\w$]+\.)*readFile(?:Sync)?\s*\((?<arguments>" + ToStatementEnd + ")")]
     private static partial Regex ReadsFile();
+
+    // Up to the semicolon, or to the line break after a closing bracket or quote where the code has no semicolons.
+    private const string ToStatementEnd = @"(?:(?!(?<=[)""'`][ \t]*)\r?\n)[^;])*";
 
     [GeneratedRegex(@"^\s*(?<name>[\w$]+)\s*[,)]")]
     private static partial Regex FirstArgumentName();
@@ -38,7 +41,8 @@ internal static partial class SourceTextTests
             found.Groups["comment"].Success ? Regex.Replace(found.Value, @"[^\n]", " ") : found.Value);
         if (RunsText().IsMatch(code)) return [];
 
-        string[] scripts = [.. planFiles.Select(file => file.Replace('\\', '/')).Where(file => ScriptFile().IsMatch(file) && !TestPaths.IsTestPath(file))];
+        // A script outside any folder is not judged: a test may write and read a file of that name in a folder of its own.
+        string[] scripts = [.. planFiles.Select(file => file.Replace('\\', '/')).Where(file => file.Contains('/') && ScriptFile().IsMatch(file) && !TestPaths.IsTestPath(file))];
         var found = new List<string>();
         foreach (Match read in ReadsFile().Matches(code))
         {
@@ -60,7 +64,7 @@ internal static partial class SourceTextTests
         Match variable = FirstArgumentName().Match(source);
         if (variable.Success)
         {
-            Match? assigned = Regex.Matches(code[..read.Index], $@"\b(?:const|let|var)\s+{Regex.Escape(variable.Groups["name"].Value)}\b[^=;\r\n]*=(?<value>[^;]*)").LastOrDefault();
+            Match? assigned = Regex.Matches(code[..read.Index], $@"\b(?:const|let|var)\s+{Regex.Escape(variable.Groups["name"].Value)}\b[^=;\r\n]*=(?<value>{ToStatementEnd})").LastOrDefault();
             source = assigned?.Groups["value"].Value ?? string.Empty;
         }
 
@@ -77,7 +81,8 @@ internal static partial class SourceTextTests
         if (again.Success) rest = rest[..again.Index];
 
         int mentions = Regex.Count(rest, $@"(?<![\w$.]){name}(?![\w$])");
-        int searches = Regex.Count(rest, $@"(?<![\w$.]){name}\s*\.\s*(?:includes|match|indexOf|search)\s*\(|" +
+        // A search whose result is kept may cut out code to run it.
+        int searches = Regex.Count(rest, $@"(?<![\w$.]){name}\s*\.\s*includes\s*\(|(?<![\w$.]|=\s*){name}\s*\.\s*(?:match|indexOf|search)\s*\(|" +
             $@"\bassert\.(?:match|doesNotMatch)\s*\(\s*{name}\b|\.test\s*\(\s*{name}\s*\)|\bexpect\s*\(\s*{name}\s*\)\s*\.(?:not\s*\.\s*)?to(?:Match|Contain)\b");
         return mentions > 0 && searches == mentions;
     }

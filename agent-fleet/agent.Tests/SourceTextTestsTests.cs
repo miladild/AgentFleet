@@ -3,12 +3,13 @@ namespace AgentFleet.Tests;
 public sealed class SourceTextTestsTests
 {
     private static IReadOnlyList<string> Find(string text) =>
-        SourceTextTests.Find(new TestFileText("test/board.test.ts", text), ["src/web/board.js", "src/web/style.css", "test/board.test.ts"]);
+        SourceTextTests.Find(new TestFileText("test/board.test.ts", text), ["src/web/board.js", "src/web/style.css", "test/board.test.ts", "build.js"]);
 
     [Theory]
     [InlineData("const text = readFileSync('src/web/board.js', 'utf-8');\nassert.ok(text.includes('flash') && text.includes('setTimeout'));")]
     [InlineData("const path = join(process.cwd(), \"src/web/board.js\");\nconst text = readFileSync(path, \"utf-8\");\nassert.match(text, /flash/);")]
     [InlineData("const text: string = await fs.readFile(join(root, 'src', 'web', 'board.js'), 'utf8');\nassert.ok(/flash/.test(text));")]
+    [InlineData("const text = readFileSync('src/web/board.js', 'utf8')\nassert.ok(text.includes('flash'))\nassert.ok(text.includes('timer'))")]
     [InlineData("const text = await readFile(new URL('../src/web/board.js', import.meta.url), 'utf8');\nexpect(text).toContain('flash');")]
     public void A_test_that_only_looks_for_words_in_a_script_of_the_plan_is_found(string text) =>
         Assert.Equal($"test/board.test.ts line {(text.Contains("path =") ? 2 : 1)} reads src/web/board.js", Assert.Single(Find(text)));
@@ -36,6 +37,10 @@ public sealed class SourceTextTestsTests
     [Theory]
     [InlineData("const text = readFileSync('src/web/board.js', 'utf8');\nconst flash = runInNewContext(text.match(/function flash[^]*?\\n}/)[0]);")]
     [InlineData("const text = readFileSync('src/web/board.js', 'utf8');\nassert.ok(text.includes('flash'));\nload(text);")]
+    [InlineData("const text = readFileSync('src/web/board.js', 'utf8');\nconst fn = text.match(/function flash[^]*?\\n}/)[0];\nawait import('data:text/javascript,' + fn);")]
+    [InlineData("import { execFileSync } from 'node:child_process';\nconst text = readFileSync('src/web/board.js', 'utf8');\nassert.ok(text.includes('flash'));")]
+    [InlineData("const text = readFileSync('src/web/board.js', 'utf8')\nload(text);\nassert.ok(text.includes('flash'));")]
+    [InlineData("const text = readFileSync(join(folder, 'build.js'), 'utf8');\nassert.match(text, /port/);")]
     [InlineData("const text = readFileSync('src/web/other.js', 'utf8');\nassert.ok(text.includes('flash'));")]
     [InlineData("const text = readFileSync(join(folder, 'board.js'), 'utf8');\nassert.ok(text.includes('flash'));")]
     [InlineData("const saved = JSON.parse(readFileSync(file, 'utf8'));\nassert.deepEqual(saved, []);")]

@@ -60,7 +60,7 @@ internal static partial class TestFirst
     private static partial Regex NestedTemplate();
 
     // Code that handles a missing require by itself.
-    [GeneratedRegex(@"\btry\b[^}]*\brequire\b[^}]*\}\s*catch\b")]
+    [GeneratedRegex(@"\btry\b(?:(?!\b(?:catch|finally)\b)[\s\S])*?\brequire\b(?:(?!\bfinally\b)[\s\S])*?\}\s*catch\b")]
     private static partial Regex GuardedRequire();
 
     private static bool CallsMissingRequire(string text)

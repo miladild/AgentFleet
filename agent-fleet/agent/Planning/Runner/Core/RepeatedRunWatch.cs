@@ -35,9 +35,9 @@ internal sealed partial class RepeatedRunWatch
     [GeneratedRegex(@"\s+")]
     private static partial Regex Whitespace();
 
-    // The filter at the end of a command: "2>&1 | tail -50", "| Select-String -Pattern x | Select-Object -First 5". A separator after
-    // it means that another command follows, so nothing is cut.
-    [GeneratedRegex(@"(?: 2>&1)?(?: ?\| ?(?:tail|head|grep|findstr|Select-String|Select-Object|Out-String)\b[^;&]*)?$", RegexOptions.IgnoreCase)]
+    // The filter at the end of a command: "2>&1 | tail -50", "| Select-String -Pattern x | Select-Object -First 5". When anything
+    // but filters follows, nothing is cut: "| grep a | xargs node --test" is other work each time.
+    [GeneratedRegex(@"(?: 2>&1)?(?: ?\| ?(?:tail|head|grep|findstr|Select-String|Select-Object|Out-String)\b(?:""[^""]*""|'[^']*'|[^;&|""'])*)*$", RegexOptions.IgnoreCase)]
     private static partial Regex OutputFilter();
 
     private readonly object _gate = new();
@@ -73,7 +73,8 @@ internal sealed partial class RepeatedRunWatch
             string normalised = Whitespace().Replace(command.Trim(), " ");
             _repeats = string.Equals(normalised, _command, StringComparison.Ordinal) ? _repeats + 1 : 1;
             _command = normalised;
-            string unfiltered = OutputFilter().Replace(normalised, string.Empty, 1);
+            // A line break separates commands too, and the normalised text no longer shows it.
+            string unfiltered = command.Trim().Contains('\n') ? normalised : OutputFilter().Replace(normalised, string.Empty, 1);
             _unfilteredRuns = string.Equals(unfiltered, _unfiltered, StringComparison.Ordinal) ? _unfilteredRuns + 1 : 1;
             _unfiltered = unfiltered;
             if (_repeats >= StopAt)
