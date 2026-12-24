@@ -138,6 +138,14 @@ internal static class OllamaNodeClient
             {
                 raw = new EngineCallTimingChatClient(raw);
             }
+
+            // Strata refuses a conversation longer than its context instead of cutting it. Outside the timing, so that a round's log line
+            // describes what was sent.
+            if (NodeApi.IsStrata(connection.Api))
+            {
+                raw = new EngineContextFitChatClient(raw, connection.Fitter ?? ClassicContextWindowFitter.Instance, connection.ContextLength,
+                    connection.Model, logger);
+            }
         }
         else
         {
