@@ -27,7 +27,8 @@ internal sealed partial class FrozenTestKeeper
     }
 
     /// <summary>
-    /// Decides whether a tests step is accepted: refuses placeholder tests, tests that use an undeclared name and requirements that no test covers,
+    /// Decides whether a tests step is accepted: refuses placeholder tests, tests that use an undeclared name, tests that only read source text (once)
+    /// and requirements that no test covers,
     /// records a test-first run event, and returns the step's completion.
     /// </summary>
     internal StepCompletion DecideTestsStep(RepairRound round, StepCompletion check, IReadOnlyList<string>? changedFiles)
@@ -39,6 +40,7 @@ internal sealed partial class FrozenTestKeeper
         // A placeholder file is refused before the requirement check, so a refused step is never marked as covering a requirement.
         decision = RefusePlaceholderTests(plan, step, changedFiles, decision);
         decision = RefuseUndeclaredNames(plan, step, check.Output, changedFiles, decision);
+        decision = SendBackSourceTextTests(plan, step, changedFiles, decision);
         IReadOnlyList<PlanRequirement>? covered = null;
         if (decision.Accepted && plan.Requirements is { Count: > 0 } requirements && IsLastTestsStep(plan, step))
         {
@@ -81,6 +83,30 @@ internal sealed partial class FrozenTestKeeper
     }
 
     // Only the files this step changed are judged: it cannot repair a test file that an earlier step wrote.
+    private static IReadOnlyList<TestFileText> ChangedTests(PlanRecord plan, PlanStep step, IReadOnlyList<string> changedFiles)
+    {
+        var changed = changedFiles.Select(path => path.Replace('\\', '/')).ToHashSet(PathComparison.Comparer);
+        return [.. TestFilesOf(plan, step, changedFiles).Where(file => changed.Contains(file.Path))];
+    }
+
+    // Sent back once only: now and then the text of a file is all that can be tested.
+    private TestFirstDecision SendBackSourceTextTests(PlanRecord plan, PlanStep step, IReadOnlyList<string>? changedFiles, TestFirstDecision decision)
+    {
+        if (!decision.Accepted || changedFiles is null || _store.StepEventsSinceRetry(plan.Id, step.Id).Any(runEvent =>
+                runEvent.Kind == RunEventKind.TestFirst && runEvent.Detail?.Contains($"\"{SourceTextOutcome}\"", StringComparison.Ordinal) == true))
+        {
+            return decision;
+        }
+
+        string[] planFiles = [.. plan.Steps.SelectMany(candidate => candidate.Files)];
+        IReadOnlyList<string> found = [.. ChangedTests(plan, step, changedFiles).SelectMany(file => SourceTextTests.Find(file, planFiles))];
+        return found.Count > 0
+            ? decision with { Outcome = SourceTextOutcome, Feedback = SourceTextTests.Feedback(found) }
+            : decision;
+    }
+
+    private const string SourceTextOutcome = "source-text";
+
     private static TestFirstDecision RefuseUndeclaredNames(PlanRecord plan, PlanStep step, string? output, IReadOnlyList<string>? changedFiles, TestFirstDecision decision)
     {
         if (!decision.Accepted || changedFiles is null)
@@ -88,8 +114,7 @@ internal sealed partial class FrozenTestKeeper
             return decision;
         }
 
-        var changed = changedFiles.Select(path => path.Replace('\\', '/')).ToHashSet(PathComparison.Comparer);
-        IReadOnlyList<TestFileText> changedTests = [.. TestFilesOf(plan, step, changedFiles).Where(file => changed.Contains(file.Path))];
+        IReadOnlyList<TestFileText> changedTests = ChangedTests(plan, step, changedFiles);
         decision = TestFirst.RefuseUndeclaredNames(decision, output, changedTests);
         return TestRunnerKind.UsesNodeRunner(plan.WorkingDirectory, step.Verify)
             ? TestFirst.RefuseRequireInModules(decision, changedTests.Where(file =>

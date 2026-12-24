@@ -1,0 +1,90 @@
+using System.Text.RegularExpressions;
+
+namespace AgentFleet;
+
+/// <summary>
+/// Finds JavaScript and TypeScript tests that read a script of the plan as text and only look for words in it. Such a test passes as
+/// soon as the words are there, whatever the code does. A file that also runs code it read (with eval, Function or node:vm) is left alone.
+/// </summary>
+internal static partial class SourceTextTests
+{
+    [GeneratedRegex(@"(?i)\.[cm]?[jt]sx?$")]
+    private static partial Regex ScriptFile();
+
+    [GeneratedRegex(@"(?<comment>//[^\r\n]*|/\*[\s\S]*?\*/)|'(?:[^'\\\r\n]|\\.)*'|""(?:[^""\\\r\n]|\\.)*""|`(?:[^`\\]|\\[\s\S])*`")]
+    private static partial Regex CommentOrString();
+
+    [GeneratedRegex(@"\b(?:eval|Function|runIn\w*|vm)\b")]
+    private static partial Regex RunsText();
+
+    [GeneratedRegex(@"\b(?:const|let|var)\s+(?<name>[\w$]+)[^=;\r\n]*=\s*(?:await\s+)?(?:[\w$]+\.)*readFile(?:Sync)?\s*\((?<arguments>[^;]*)")]
+    private static partial Regex ReadsFile();
+
+    [GeneratedRegex(@"^\s*(?<name>[\w$]+)\s*[,)]")]
+    private static partial Regex FirstArgumentName();
+
+    [GeneratedRegex(@"[""'`](?<text>[^""'`\r\n]*)[""'`]")]
+    private static partial Regex Literal();
+
+    /// <summary>One line per place where a test file reads a script of the plan and only looks for words in it.</summary>
+    /// <param name="test">The test file.</param>
+    /// <param name="planFiles">The files that the plan's steps name, inside the project folder.</param>
+    internal static IReadOnlyList<string> Find(TestFileText test, IEnumerable<string> planFiles)
+    {
+        if (!ScriptFile().IsMatch(test.Path)) return [];
+
+        // Comments become blanks, so that positions and line numbers stay the same.
+        string code = CommentOrString().Replace(test.Text, found =>
+            found.Groups["comment"].Success ? Regex.Replace(found.Value, @"[^\n]", " ") : found.Value);
+        if (RunsText().IsMatch(code)) return [];
+
+        string[] scripts = [.. planFiles.Select(file => file.Replace('\\', '/')).Where(file => ScriptFile().IsMatch(file) && !TestPaths.IsTestPath(file))];
+        var found = new List<string>();
+        foreach (Match read in ReadsFile().Matches(code))
+        {
+            string path = PathOf(code, read);
+            if (scripts.FirstOrDefault(script => path.EndsWith("/" + script, StringComparison.OrdinalIgnoreCase)) is { } script &&
+                OnlyLooksForWords(code, read))
+            {
+                found.Add($"{test.Path} line {code.AsSpan(0, read.Index).Count('\n') + 1} reads {script}");
+            }
+        }
+
+        return found;
+    }
+
+    // The path's quoted parts joined by slashes, taken from the call, or from the variable that the call is given.
+    private static string PathOf(string code, Match read)
+    {
+        string source = read.Groups["arguments"].Value;
+        Match variable = FirstArgumentName().Match(source);
+        if (variable.Success)
+        {
+            Match? assigned = Regex.Matches(code[..read.Index], $@"\b(?:const|let|var)\s+{Regex.Escape(variable.Groups["name"].Value)}\b[^=;\r\n]*=(?<value>[^;]*)").LastOrDefault();
+            source = assigned?.Groups["value"].Value ?? string.Empty;
+        }
+
+        IEnumerable<string> parts = Literal().Matches(source).Select(literal => literal.Groups["text"].Value.Replace('\\', '/').Trim('/'));
+        return "/" + string.Join('/', parts.TakeWhile(part => !part.StartsWith("utf", StringComparison.OrdinalIgnoreCase)));
+    }
+
+    // Every mention of the text up to the next declaration of the name searches it. Anything else may use it for real.
+    private static bool OnlyLooksForWords(string code, Match read)
+    {
+        string name = Regex.Escape(read.Groups["name"].Value);
+        string rest = code[(read.Index + read.Length)..];
+        Match again = Regex.Match(rest, $@"\b(?:const|let|var)\s+{name}\b");
+        if (again.Success) rest = rest[..again.Index];
+
+        int mentions = Regex.Count(rest, $@"(?<![\w$.]){name}(?![\w$])");
+        int searches = Regex.Count(rest, $@"(?<![\w$.]){name}\s*\.\s*(?:includes|match|indexOf|search)\s*\(|" +
+            $@"\bassert\.(?:match|doesNotMatch)\s*\(\s*{name}\b|\.test\s*\(\s*{name}\s*\)|\bexpect\s*\(\s*{name}\s*\)\s*\.(?:not\s*\.\s*)?to(?:Match|Contain)\b");
+        return mentions > 0 && searches == mentions;
+    }
+
+    /// <summary>What the model is told about the tests found.</summary>
+    internal static string Feedback(IReadOnlyList<string> found) =>
+        "These tests only look for words in the source text, so they pass whatever the code does: " + string.Join("; ", found.Take(5)) + ". " +
+        "Run the code instead and check what it does: import the module and call it. For a script made for the browser, take the function " +
+        "from its text and run it with node:vm and simple stand-ins for the page.";
+}

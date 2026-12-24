@@ -82,6 +82,24 @@ public sealed partial class PlanRunnerTestsTestFirst : PlanRunnerTestBase
         });
     }
 
+    [Fact]
+    public async Task Test_first_Tests_that_only_search_the_source_text_are_sent_back_once()
+    {
+        const string output = "Exit code: 1\n✖ rejects zero (1ms)\nℹ tests 1\nℹ fail 1\n";
+        const string searches = "test('rejects zero', () => {\n  const text = readFileSync('src/limit.ts', 'utf8');\n  assert.ok(text.includes('zero'));\n});\n";
+        string project = NewGitProject();
+        await ScratchProject.RunAsync(project, async () =>
+        {
+            PlanStepInput tests = LimitTestsStep("test/limit.test.ts");
+            var setup = WorkerPlan(project, tests with { Files = ["test/limit.test.ts", "src/limit.ts"] });
+            var fake = WritesTestRounds(project, "test/limit.test.ts", searches, searches + "// again\n");
+            await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(NothingToRecover),
+                setup.Options, setup.Health, () => output).RunPlanAsync(setup.Plan.Id, default);
+            Assert.Equal(["source-text", "accepted"], AcceptedOutcomes(Store.Get(setup.Plan.Id)!));
+            Assert.Contains("test/limit.test.ts line 2 reads src/limit.ts", fake.Calls[1].Prompt);
+        });
+    }
+
     [Theory]
     [InlineData("node --test test/limit.test.ts", "test/limit.test.ts", true)]
     [InlineData("node --test", "test/limit.test.mts", true)]

@@ -112,6 +112,7 @@ A tests step is sent back for repair in these cases:
 | The step wrote no file, or no tests | Nothing to freeze |
 | Import failures, build errors or syntax errors | The tests did not run |
 | A JavaScript or TypeScript test uses a name its file neither imports nor declares (outcome `undeclared-name`) | It can never pass, and the implementation step cannot change it |
+| A JavaScript or TypeScript test only looks for words in the text of a script the plan names (outcome `source-text`) | It passes whatever the code does. The step is sent back once only, because now and then the text is all that can be tested |
 | Unreadable results | The runner cannot count tests |
 | Implementation edits | A tests step must change only tests |
 | Unknown changes, including files too large for the change snapshot | The runner cannot prove only tests changed |
