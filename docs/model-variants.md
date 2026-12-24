@@ -10,10 +10,13 @@ Open the model lab from the Fleet web page. Its address ends in `/model-lab`. Fo
 
 ## What the lab does
 
-1. **Variants.** Make a new Ollama model from an installed one, with different settings. The new name starts with `lab-`.
-2. **Compare.** Run the original and the variant on the same benchmark tasks, on the same machine, and read the results side by side.
-3. **Datasets.** Collect chat examples to train on.
-4. **Training.** Train a small adapter on a small open-weight model with your own chat examples, and load the result into Ollama.
+The page has five sections:
+
+1. **Make a model.** Teach a small open-weight model with your own chat examples, and load the result into Ollama. See [Fine-tuning](#fine-tuning).
+2. **Examples.** Collect the chat examples to learn from. See [Datasets](#datasets).
+3. **Results.** Follow a run, and ask the model before and after learning the same question. See [Follow a run](#follow-a-run).
+4. **Compare.** Run two models on the same benchmark tasks, on the same machine, and read the results side by side. See [Compare models](#compare-models).
+5. **Answer settings.** Make a new Ollama model from an installed one, with different settings. The new name starts with `lab-`. See [Variants](#variants).
 
 Nothing here changes your fleet configuration. A machine never switches to a variant on its own. Using a variant in a plan is your decision.
 
@@ -42,7 +45,7 @@ Limits checked on save:
 
 ### Make a variant
 
-1. Open the Variants section. Choose a machine and an installed model.
+1. Open the **Answer settings** section. Choose a machine and an installed model.
 2. Change the settings you need. Leave the rest as they are.
 3. Type a name. `lab-` is added when you leave it out. Save.
 
@@ -84,11 +87,13 @@ The comparison reports counts. It does not rank models, and it says nothing abou
 
 ## Datasets
 
+Datasets are made in the **Examples** section.
+
 - A dataset is a JSONL file: one example per line, in the form `{"messages":[{"role":"system|user|assistant|tool","content":"..."}]}`. Each example needs at least one user turn and one assistant turn.
 - Examples come from a file you upload (up to 20 MB) or from saved chats you pick. Nothing from a chat is used unless you pick that chat.
 - You preview every example, remove any you do not want, and save the dataset under a name.
 - A line that looks like a key, a token or a private key is flagged and left out by default. The check can miss things, so read the preview.
-- The page warns when a dataset has fewer than 50 examples.
+- The page warns when a dataset has fewer than 50 examples. 200 or more is better.
 - Plan records keep no prompts or replies. To train on plan work, pick the saved chats that the plans ran in.
 
 ## Fine-tuning
@@ -97,27 +102,122 @@ Training adds a small set of weights (a LoRA adapter) to a small open-weight mod
 
 ### Set it up once
 
-Run the setup script below, and set the source folder on the Compare section. The Training section says what is missing when the computer is not ready.
+Run the setup script below. The training script comes with the installed fleet. A run from source uses the copy in the source folder that you set on the Compare section.
 
-### Start a job
+The **Training engine** line in **Make a model** says whether the engine is ready. It opens by itself when something is wrong, and says what.
 
-1. Open the Training section. Choose a base model and a saved dataset, and type a name.
-2. Leave the untrained baseline on. It exports the base model the same way, so you have a fair model to compare against.
-3. Optional: change the epochs, the maximum steps, the learning rate or the longest example in tokens.
-4. Start. The page shows the stage, the step and the loss. You can stop the job.
+Ollama must be running on the hub, and must have the stock model that belongs to your starting model. The lab never starts Ollama and does not download that model. The finished model goes into the hub's own Ollama, also when another engine serves the hub.
 
-You should see `lab-<name>`, and `lab-<name>-base` for the baseline, in Ollama. A finished job offers to open the Compare section with both picked.
+| Starting model | Stock model in Ollama |
+|---|---|
+| `unsloth/Qwen3.5-4B` | `qwen3.5:4b` |
+| `unsloth/Qwen3.5-9B` | `qwen3.5:9b` |
+| `unsloth/Qwen3-8B` | `qwen3:8b` |
+| `unsloth/Qwen3-0.6B` (tiny, for trying it out) | `qwen3:0.6b` |
 
-Rules:
+You can also type the name of another model on Hugging Face, with the Ollama model of the same family. The lab has no figures for such a model, so it shows no estimates.
 
-- Only one lab job runs at a time, and none while a plan is running or approved.
-- A job is refused when the drive that holds WSL, or the lab folder's drive, has less than 20 GB free.
-- Training needs the whole graphics card, so models that this PC's Ollama has loaded are unloaded first.
-- Training learns from the assistant turns only; system and user turns are not trained on. If the chat template has no usable markers, the job trains on the full text instead and the status says so. An example longer than the token limit is left out rather than cut, and the status counts the examples left out.
+### Make a model
+
+Everything you choose is one **recipe**. The page keeps it in your browser. Three views show the same recipe, so a change in one shows in the others:
+
+- **Guided** asks five questions, one at a time: your goal, the starting model, your examples, how hard it learns, and a last check. This is the view of a first visit.
+- **Memory map** shows what lies on the graphics card, in normal memory and on the disk while the model learns. Pick a block to read what it is and to change its size. **When it answers** shows the same for the finished model. The context size there is only for trying out and changes nothing.
+- **Workbench** shows everything at once: the recipe as a sentence, the memory map, and what your last change did to memory, time and disk space. You can undo that change.
+
+To start:
+
+1. Open **Make a model**. Pick a goal, a starting model and your examples. A goal fills in a starting model, how hard it learns and a name. You can change all of them.
+2. Leave **Keep an untouched copy** on. It exports the starting model the same way, so you have a fair model to compare with.
+3. Type a name, or keep the suggested one. Use 1 to 40 lowercase letters, digits, dots, hyphens or underscores, starting with a letter or digit.
+4. Read the estimates and the list under **Ready to start?**, and put right what is not in order.
+5. Press **Start learning**. The page goes to **Results**.
+
+You should see, when the run has finished: `lab-<name>`, and `lab-<name>-base` for the untouched copy, in Ollama.
+
+Teaching changes how a model answers. It is a poor way to give a model facts, and the page says so when you pick that goal. Give a normal model the document together with your question instead.
+
+**The settings**
+
+| On the page | Also called | Values | Starts at |
+|---|---|---|---|
+| Times through the examples | epochs | 1 to 10 | 3 |
+| Fixed number of steps | maximum steps | 0 to 100000; 0 uses the times through the examples | 0 |
+| How far each step goes | learning rate | above 0, at most 0.01 | 0.0002 |
+| Longest example | maximum sequence length | 256 to 8192 tokens | 2048 |
+| Room for what it learns | LoRA rank | 8, 16, 32 or 64 | 16 |
+| Examples at once | batch size | 1 to 8 | 2 |
+| Size of the finished file | quantization | Small (`q4_k_m`), Medium (`q5_k_m`) or Large (`q8_0`) | Small |
+| Keep an untouched copy | baseline | yes or no | yes |
+
+**The estimates**
+
+The page works out the graphics memory, the time and the disk space for the recipe. These are rough estimates that no run has confirmed. The learning speeds behind the time are assumptions.
+
+- **Fits**, **Tight fit** and **Probably too big** compare the recipe with your graphics card. For a poor fit the page offers changes that make room. The verdict does not stop a start.
+- The untouched copy is not compressed while it is made, so it can need more memory than the learning. The page warns when it is larger than the card.
+- The page counts four characters as one token to tell which examples are too long. The run counts with the model's own tokenizer, so the real number can differ.
+
+**The ready checks**
+
+The page asks the backend for these checks, and a start makes them again. A start is refused when one fails.
+
+| Check | In order when |
+|---|---|
+| Training engine | WSL answers, the training environment works and the training script is there |
+| Name | No other training job has the name, and Ollama has no model with a name that the job will make |
+| Ollama | The hub's Ollama answers and has the stock model |
+| Graphics card | No other lab job has it, and no engine on this computer is known to be busy, loading or impossible to unload |
+| Disk | The drive that holds WSL and the lab folder's drive each have the free space the job needs, and never less than 20 GB |
+| Plan | No plan is running or approved |
+| Other long jobs | No other lab job, fit measurement, Ollama update or engine install is running |
+
+### Follow a run
+
+**Results** lists the runs, newest first. A run has one part, or two with an untouched copy: first the copy, then the teaching. You can close the page; the run goes on.
+
+- The stages show where the run is, from getting ready to adding the model to Ollama. While it learns, the page shows the step and, after a while, the learning time left.
+- The curve shows the loss: how far off the model's answers are. Lower is closer to your examples. A sentence under it says what the curve means. A very low loss can mean that the model repeats your examples word for word.
+- The page says how many examples were left out, because they were too long or held no answer.
+- **Stop** ends the run. What it learned is lost; your examples and settings stay.
+- **Make another like this** fills in a new recipe with the settings of an earlier run.
+
+When a run fails, the page says where it ended. For three failures it also says what to change:
+
+| Failure | What the page suggests |
+|---|---|
+| The graphics card ran out of memory | While making the untouched copy: leave the copy out. While teaching: halve the longest example, down to 512 tokens, then halve the examples at once, then choose a smaller model |
+| Every example was too long | Double the longest example, up to 8192 tokens, or shorten the examples |
+| A drive was full | Free some space, or choose a smaller model |
+
+**Use these settings** fills in a new recipe with the change. Nothing starts by itself. For any other failure, **Technical details** has the message, the last lines of the output, the versions and the path of the log.
+
+### See whether it helped
+
+A finished run can put one question to the untouched copy and to the trained model.
+
+1. Open the run in **Results** and type a question of up to 4,000 characters. Something like your examples, but not copied from them, says the most.
+2. Press **Ask both**. The models are loaded and asked one after the other. Each may take up to five minutes.
+3. Read the two answers. They have no names yet. Choose the better one, or **No difference**. Then the page says which was which.
+
+Both models get the same fixed options, so their answers can be compared. An answer is at most 1,024 tokens long. Without an untouched copy you get one answer. The page shows the last question of each run until the backend restarts. One question is a first impression, so ask a few.
+
+A question needs Ollama running with both models in it. It is refused while a plan is running or approved, or while another long job runs. No plan can start until it has been answered.
+
+**Set up the benchmark** opens the Compare section with both models picked. It needs an untouched copy, and a hub that runs Ollama: the Compare section lists only machines that do.
+
+### Rules
+
+- Only one lab job runs at a time, and none while a plan is running or approved. No plan can start while a training job runs.
+- A training job has the hub's graphics card to itself. Before it starts, Junie Local, Magnitude and Strata on this computer are asked to give their model back, and the models that this PC's Ollama has loaded are unloaded. The start is refused when an engine does not give the card back.
+- Until the job ends, a fleet request that would load a model on this computer's card is refused with `409` and the reason. A model that runs on the processor alone can still answer. The machine counts as in use, not as broken. The job starts no engine afterwards; each loads its model again on its next request. Programs outside the fleet are not held back.
+- Training learns from the assistant turns only; system and user turns are not trained on. If the chat template has no usable markers, the job trains on the full text instead and the page says so. An example longer than the limit is left out rather than cut.
+- If the backend restarts during a job, the job shows as interrupted, and what is left of its run is ended.
 - The 4-bit training kernels are Unsloth's own; the bitsandbytes package is not needed.
-- Deleting a job removes the models it made and its files.
+- An untouched copy is kept in WSL and used again for the same starting model, file size and engine versions.
+- Deleting a job removes the models it made and its files. The kept untouched copy in WSL stays.
 - With 16 GB of graphics memory, training is limited to about 9B-parameter models with 4-bit LoRA. The larger models that plans use get settings variants only.
-- Exported models can lose tool calling, which plan runs need. The lab takes the chat template from a matching stock Ollama model, and shows whether Ollama reports tool support. A model without it cannot be compared.
+- Exported models can lose tool calling, which plan runs need. The lab takes the chat template from the stock Ollama model, and shows when Ollama reports no tool support. A model without it can chat, but it cannot read files or work on plans.
 - Not included: full fine-tuning, reinforcement learning, and vision or audio models.
 
 The WSL distribution and the Ollama address are settings: see `FLEET_MODELLAB_WSL_DISTRO` and `FLEET_MODELLAB_OLLAMA` in [environment variables](environment-variables.md).
@@ -162,10 +262,10 @@ Running the script again skips what is already in place.
 
 ### Update the training engine
 
-The Training section starts with a **Training engine** card. It says which `unsloth` and `unsloth_zoo` versions are in use.
+The **Make a model** section has a **Training engine** line. Open it to see the engine's card. It says which `unsloth` and `unsloth_zoo` versions are in use.
 
 1. **Check for updates** asks PyPI for the newest `unsloth` release and the `unsloth_zoo` release it needs. It asks only when you click, never in the background.
-2. **Update to** builds a new environment in `envs/<version>` in WSL, with the setup script and the versions you were offered. It then runs a small test: Qwen3-0.6B, three steps on eight chat examples, trained on the answers only, exported as a GGUF file. Only when the test passes is the new environment made the one in use. The update takes several minutes and several gigabytes of disk.
+2. **Update to** builds a new environment in `envs/<version>` in WSL, with the setup script and the versions you were offered. It then runs a small test: Qwen3-0.6B, three steps on eight chat examples, trained on the answers only, exported as a GGUF file. The test has the graphics card to itself, as a training job does. Only when the test passes is the new environment made the one in use. The update takes several minutes and several gigabytes of disk.
 3. **Roll back to** makes the earlier environment the one in use again. The one you leave becomes the earlier one.
 
 The environment keeps at most two folders: the one in use and the earlier one. llama.cpp keeps its pinned tag; an update does not move it.

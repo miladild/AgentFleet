@@ -47,7 +47,7 @@ The settings `FLEET_CONFIG_PATH`, `FLEET_CONTEXTS_DIR`, `FLEET_PLANS_DIR`, `FLEE
 | Install record | `<install-root>\fleet-install.json` (Windows tray) | Install folder, ports, task names and version. | Until you uninstall. | `Install-FleetTray.ps1 -Uninstall` removes it. |
 | Temp folders for commands | `agentfleet-step-temp\` in the system temp folder of the hub | A fresh empty folder for each command that a plan step or a chat tool runs, used as `TEMP`, `TMP` and `TMPDIR`. | Removed when the command ends. Fleet also removes folders that were left behind for more than a day. | Delete the folder when Fleet is stopped. |
 
-The web UI also uses the browser's local storage on the computer where you open it. It holds the id of the last open chat, the project folder you chose, the theme, the page layout, the look of the live view, and the list of plan notices you dismissed. Clear it with your browser's "clear site data" for the web UI address. It holds no chat text.
+The web UI also uses the browser's local storage on the computer where you open it. It holds the id of the last open chat, the project folder you chose, the theme, the page layout, the look of the live view, the list of plan notices you dismissed, and the last recipe and view of the model lab. Clear it with your browser's "clear site data" for the web UI address. It holds no chat text.
 
 ## What Fleet stores on a worker
 
@@ -66,8 +66,8 @@ Fleet does not send the project history or remotes to a worker. A worker copy ha
 - **VS Code extension.** It keeps the plans it watches in VS Code's own extension state. It stores no chat text. The backend address is a VS Code setting.
 - **Sandbox key.** If you use **Config > Sandbox**, Fleet makes an SSH key at `~/.ssh/agent-fleet_rsa` for the account that runs the backend. Delete that file to remove it.
 - **Worker key.** You make the key for a worker workspace yourself. It stays where you put it, on the hub. See [adding-machines.md](adding-machines.md).
-- **Model lab training, in WSL on the hub.** The setup script and every training job use the folder `~/fleet-modellab` in your Ubuntu home. It holds the Python environment, the downloaded base models and one folder per job with its adapter and GGUF files. Deleting a job in the model lab page removes its job folder and its models. To remove all of it, run `rm -rf ~/fleet-modellab` in WSL. A trained model is made from your dataset and can repeat text from it.
-- **Model lab models in Ollama.** Variants and trained models are Ollama models whose names start with `lab-`. Variants sit on the machine you made them on. Trained models are added to the hub's Ollama. The model lab page deletes the ones it made. `ollama rm lab-<name>` removes one by hand.
+- **Model lab training, in WSL on the hub.** The setup script and every training job use the folder `~/fleet-modellab` in your Ubuntu home. It holds the Python environment, the downloaded base models and one folder per job with its adapter and GGUF files, and a `baselines` folder with untouched copies that later jobs use again. Deleting a job in the model lab page removes its job folder and its models, not those copies. To remove all of it, run `rm -rf ~/fleet-modellab` in WSL. A trained model is made from your dataset and can repeat text from it.
+- **Model lab models in Ollama.** Variants and trained models are Ollama models whose names start with `lab-`. Variants sit on the machine you made them on. Trained models are added to the hub's Ollama. A question you ask them in the model lab, and the answers, are kept in memory only, until the backend restarts. The model lab page deletes the ones it made. `ollama rm lab-<name>` removes one by hand.
 
 ## Connections that leave your network
 

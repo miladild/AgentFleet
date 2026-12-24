@@ -481,7 +481,7 @@ Junie Local and Magnitude size themselves to the graphics memory that is free wh
 - The Setup tab warns when an Ollama model holds graphics memory beside such an engine. It also tells a routing model that Ollama lists but whose weights file is not on disk from one that is there: Ollama lists a model from its manifest alone, so a download that was cut short still looks installed, and the model then fails to load. The files are looked at only for an Ollama on this computer, in the folder `OLLAMA_MODELS` names (else `.ollama/models` in your user folder). A recent Ollama keeps its model records in two folders there, `manifests` and the newer `manifests-v2`, and a model can be in both: it counts as whole when either record lists only files that are on disk, so an old stale record never reports a working model as broken.
 - Ollama does not need to run beside Junie Local or Magnitude. Without it, every chat message goes to the hub, and the Setup tab says so as information, not as a failure.
 
-You should see: in the backend log, a line such as "Unloaded small-router:latest on the same computer so that the engine has the graphics card to itself", or the refusal with its reason. The fleet cannot stop another program from loading an Ollama model while the engine already holds the card (for example by hand, or from Ollama's app starting at login); it clears the card at the engine's next request. Other programs that use the card, such as an image tool or a training job, are not watched.
+You should see: in the backend log, a line such as "Unloaded small-router:latest on the same computer so that the engine has the graphics card to itself", or the refusal with its reason. The fleet cannot stop another program from loading an Ollama model while the engine already holds the card (for example by hand, or from Ollama's app starting at login); it clears the card at the engine's next request. Other programs that use the card, such as an image tool or a training program of your own, are not watched. The model lab's own training job is: it has the card to itself until it ends (see [Fine-tuning](model-variants.md#fine-tuning)).
 
 #### `tools`
 
@@ -796,7 +796,7 @@ loads a model again on its next request. Nothing needs starting again by hand.
 | OpenAI-compatible server | Left on: there is no common way to turn one off. | Left on. |
 
 When nothing is turned off. Every engine is left as it is while a plan is running or approved, or while a long lab job runs (a
-model comparison or training, a context-fit measurement, an Ollama update). An engine is also left on while the fleet has a model
+model comparison or training, a question to a trained model, a context-fit measurement, an Ollama update). An engine is also left on while the fleet has a model
 request open to it. Requests that other programs send to the engine are not seen by the fleet; Junie Local refuses an unload
 while it answers any request, the others are not asked.
 

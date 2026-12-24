@@ -60,7 +60,7 @@ Only the phase word and numbers are passed on. Nothing the engine writes as text
 | Path | What |
 |---|---|
 | `GET /api/plans`, `/api/plans/{id}`, `/api/plans/{id}/markdown`, `/api/plans/{id}/report` | Plans, a readable copy, and the run report. |
-| `POST /api/plans/{id}/approve`, `/reject`, `/stop` | Act on a plan. Approve takes the options in the table below. Approve, and a retry or skip that resumes a blocked plan, answer `409` while a model lab training job or an Ollama update runs. |
+| `POST /api/plans/{id}/approve`, `/reject`, `/stop` | Act on a plan. Approve takes the options in the table below. Approve, and a retry or skip that resumes a blocked plan, answer `409` while a model lab training job, a question to a trained model, a training engine update, an Ollama update or an engine install runs. |
 | `POST /api/plans/{id}/retry?step=`, `/skip?step=&resume=` | Try one parked or stopped step again with a fresh repair ladder, or count it as done without its check. The rest of the plan is left alone. With `resume=true`, a blocked plan is approved again right after the skip. |
 | `POST /api/plans/{id}/machine` `{stepId, machine}` | Pin a ready, failed or parked step to another worker for its next attempt. The worker must have its own workspace and match the step's tier. An empty `machine` clears the pin. `404` for an unknown plan or step, `409` when the step cannot be moved now. |
 | `POST /api/plans` | Save a plan written elsewhere (the VS Code extension's tool uses it). See the notes below the table. |
@@ -142,9 +142,46 @@ The rules behind these paths are in [model-variants.md](model-variants.md). A fa
 | `GET /api/model-lab/comparisons`, `/api/model-lab/comparisons/{id}`, `POST /api/model-lab/comparisons/{id}/stop` | List the comparisons, read one, or stop one. |
 | `POST /api/model-lab/datasets/preview` | Read examples from `{ jsonl, chatIds }` without saving them. Answers the examples and the problems found. |
 | `POST /api/model-lab/datasets`, `GET /api/model-lab/datasets`, `DELETE /api/model-lab/datasets/{id}` | Save a dataset with `{ name, jsonl, chatIds, excluded, includeFlagged }` (`201`), list them, or delete one (`204`). A body may be up to 64 MB. |
-| `GET /api/model-lab/training/bases` | The base models that can be trained, and whether WSL is ready. |
-| `POST /api/model-lab/training` | Start a training job with `{ baseModel, stockModel, datasetId, name, epochs, maxSteps, learningRate, maxSeqLength, includeBaseline }`. `202` with the job. |
+| `GET /api/model-lab/datasets/{id}/lengths` | The length of every example in tokens, in the order of the file: `{ approximate, lengths }`. Four characters count as one token. |
+| `GET /api/model-lab/status` | Whether a long job or a plan keeps the lab busy now, and the reason. |
+| `GET /api/model-lab/training/bases?refresh=` | `bases`, `environment` and `hardware`, see below. The environment check is kept for 60 seconds; `refresh=true` asks WSL again. |
+| `POST /api/model-lab/training/ready` | Everything that stands in the way of a start, at once. Takes the body of a start and starts nothing. See below. |
+| `POST /api/model-lab/training` | Start a training job, see below. `202` with the job. |
 | `GET /api/model-lab/training`, `/api/model-lab/training/{id}`, `POST /api/model-lab/training/{id}/stop`, `DELETE /api/model-lab/training/{id}` | List the jobs, read one, stop one, or delete one with its models and files (`204`). |
+| `POST /api/model-lab/training/{id}/ask` | Put one question to the models of a finished job with `{ question }`, up to 4,000 characters. `202`; the answers come in the background. `409` when the job has no trained model, the lab or a plan is busy, or Ollama is not running or lacks a model. |
+| `GET /api/model-lab/training/{id}/ask` | The last question of the job as `{ ask }`, or `null` when there was none since the backend started. |
+| `POST /api/model-lab/training/runtime/check` | The installed training engine and the newest releases. |
+| `GET`, `POST /api/model-lab/training/runtime/update`, `POST /api/model-lab/training/runtime/update/stop` | Read the latest update of the training engine, start one with `{ unslothVersion, unslothZooVersion }` (`202`), or stop it. |
+| `POST /api/model-lab/training/runtime/rollback` | Use the earlier training engine again. Answers `{ version }`. |
+
+**Start and ready checks**
+
+- The body is `{ baseModel, stockModel, datasetId, name, epochs, maxSteps, learningRate, maxSeqLength, includeBaseline, loraRank, batchSize, compression }`. [Make a model](model-variants.md#make-a-model) has the accepted values.
+- `loraRank`, `batchSize` and `compression` may be left out. Then they are 16, 2 and `q4_k_m`. Without `includeBaseline` no untouched copy is made.
+- `stockModel` may be left out for a listed base model.
+- `ready` answers `{ ready, checks }`. Each check has `id` (`engine`, `name`, `ollama`, `card`, `disk`, `plan` or `lab`), `ok`, `text` and `fix`, which is `null` when the check is in order. A wrong setting answers `400`, as at the start.
+- A start makes the same checks again. The first one that fails refuses it, mostly with `409`. A name that is not allowed, a missing training script and too little disk space answer `400`. A start is also refused with `409` when an engine does not give the graphics card back.
+
+**Base models and hardware**
+
+- Each entry of `bases` has `id`, `stockModel`, `note` and `size`: `weightsB`, `layers`, `width`, `loraWidths`, `contextBytesPerToken` and `tokensPerSecond`. `tokensPerSecond` is an assumption, not a measurement.
+- `environment` has `ready`, `problem` and `runtime`.
+- `hardware` has `cardName`, `cardGb`, `ramGb` and `freeDiskGb`. A figure that could not be read is `null`. `freeDiskGb` is the smaller of the free space on the WSL drive and on the lab folder's drive.
+
+**A training job**
+
+- `status` is `running`, `done`, `failed`, `stopped` or `interrupted`. `stage` is `starting`, `loading`, `training`, `saving`, `exporting`, `registering` or `done`.
+- `run` is the part that is active, or was the last one: `{ kind, number, count }`, with `kind` `baseline` or `trained`.
+- `step`, `totalSteps` and `loss` give the progress. `lossHistory` is a list of `{ step, loss }`, oldest first, with at most 200 points.
+- `rowsDropped` counts the examples left out. `lossWarning` is set when the model learned from the full text instead of the answers only.
+- `settings` holds the settings the job was started with.
+- `suggestion` is given for a failure the lab knows: `{ code, text, changes }`. `code` is `out-of-memory`, `all-too-long` or `disk-full`. `changes` holds the settings to change and can be empty.
+- `models` lists the models added to Ollama, each with `kind`, `name` and `toolsSupported`.
+- `error`, `failureTail`, `logPath`, `versions`, `baselineCached` and `elapsedSeconds` say more about the run.
+
+**A question**
+
+`ask` is `{ question, status, baseline, trained, error }`. `status` is `running`, `done` or `failed`. An answer is `{ model, text, seconds }`. It is `null` until it is there, and stays `null` for a job without that model. Read it again until `status` is no longer `running`.
 
 ## Setup
 

@@ -6,7 +6,7 @@
 > - **Time:** your first measurement takes about 5 to 20 minutes.
 > - **You need first:** a running fleet with at least one worker that runs Ollama, and no plan running. See [adding-machines.md](adding-machines.md).
 
-See also: [Model lab: change a model and compare it](model-variants.md) for settings variants, model comparisons, datasets and fine-tuning.
+See also: [Model lab: change a model and compare it](model-variants.md) for teaching a model with your own examples, model comparisons and settings variants.
 
 ## What the model lab is for
 
@@ -33,7 +33,7 @@ Terms such as hub, worker, step, plan and parked are in the [glossary](glossary.
 
 ## How to run your first fit measurement
 
-1. Check that no plan is running or approved, and that no model comparison, training job or Ollama update is running. A measurement is refused while one is.
+1. Check that no plan is running or approved, and that no model comparison, training job, question to a trained model, Ollama update or engine install is running. A measurement is refused while one is.
 2. Open the web UI. Go to **Config**, then the **Machines** tab.
 3. Find the card of a worker. Press **Measure**. Vision machines and OpenAI-compatible machines have no **Measure** button.
 4. Wait. The machine loads its model at each size from 12K to 32K (sizes above the model's own limit are skipped). At each size it answers a short question. Then it unloads the model. One size may take up to five minutes. The whole measurement stops after 20 minutes.
@@ -94,7 +94,7 @@ You should see: the **Status** box under the switch shows the next window, the l
 How it behaves:
 
 - Only worker machines are measured. Never the hub, never the fallback, never a vision machine or an OpenAI-compatible machine.
-- A measurement starts only inside the window, one machine at a time. It also needs no plan running or approved, no other measurement, model comparison, training job or Ollama update running, and no model loaded on that machine.
+- A measurement starts only inside the window, one machine at a time. It also needs no plan running or approved, no other measurement, model comparison, training job, question to a trained model, Ollama update or engine install running, and no model loaded on that machine.
 - The fleet checks every ten minutes. A busy machine is tried again at the next check. No new measurement starts after the window closes. One already running is not stopped.
 - A machine is measured when its last measurement is more than six days old or it has none. Each weekly run measures every size again.
 - A run that was stopped or cut short is neither counted nor compared. A run is compared only with an earlier run that measured the same sizes.
@@ -160,7 +160,9 @@ To see what each machine has installed, run `scripts\Get-FleetModels.ps1` on the
 
 ### Long jobs that share the machines
 
-Fit measurements, model comparisons, training jobs and Ollama updates load or restart models, so none of them starts while another one runs: the start is refused with `409` and a reason that names the job that runs. A comparison or a measurement stops when a plan starts. Training does not, because it holds the GPU of the computer the fleet runs on, so approving, resuming or retrying a plan is refused with `409` while training or an Ollama update runs.
+Fit measurements, model comparisons, training jobs, questions to a trained model, Ollama updates and engine installs share the machines, so none of them starts while another one runs: the start is refused with `409` and a reason that names the job that runs. A comparison or a measurement stops when a plan starts. The others do not, so approving, resuming or retrying a plan is refused with `409` while one of them, or an update of the training engine, runs.
+
+A training job has the graphics card of the computer the fleet runs on to itself. Other engines there give their model back first, and fleet requests that would load a model on that card are refused until the job ends. A question to a trained model holds the card in the same way. See [Fine-tuning](model-variants.md#fine-tuning).
 
 ### What the candidate script does
 

@@ -510,6 +510,13 @@ For how plans run, see [planning.md](planning.md). The diagram [step-repair-flow
 - **Fix:** for a busy engine, wait: a plan step asks again by itself. For a refused key, make the setting the message names and restart the backend. Otherwise stop the engine the message names: one that is not running does not stand in the way.
 - **You should see:** the next request goes through, and the backend log says "Unloaded the model of Junie Local on the same computer so that the engine has the graphics card to itself". Two engines that take turns load their model again at each turn, so use one engine per computer where you can.
 
+### A machine is turned away because the model lab uses the graphics card
+
+- **Symptom:** a request to a machine on the hub's computer fails with HTTP 409, and the message begins "The graphics card is in use: a model is being taught on the same computer".
+- **Cause:** a model lab training job has the graphics card to itself until it ends. A question to a trained model and the test of a new training engine hold the card in the same way, with their own message.
+- **Fix:** wait until the job has ended, or stop it in the **Results** section of the model lab.
+- **You should see:** the next request goes through, and the engine loads its model again. [Fine-tuning](model-variants.md#fine-tuning) has the rules.
+
 ### A machine is red at night and green in the morning
 
 - **Symptom:** a worker is red at night and green in the morning.
