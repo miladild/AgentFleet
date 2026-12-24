@@ -5,14 +5,14 @@ using System.Text.Json.Nodes;
 namespace AgentFleet;
 
 /// <summary>
-/// Tells a Strata server which part of a prompt the next request will start with. The fleet ends a request with a note about the files
-/// and the latest checks (<see cref="ContextInjection.ApplyTail"/>) that the next request no longer has at that place. Strata keeps what
-/// it has read only up to the last message, so with such a note it read the whole conversation again on every request. The field
-/// "strata_prefix" makes it keep the messages before the note. What the model reads stays the same.
+/// Tells a Strata or Junie Local server which part of a prompt the next request will start with. The fleet ends a request with a note about the files
+/// and the latest checks (<see cref="ContextInjection.ApplyTail"/>) that the next request no longer has at that place. Such an
+/// engine keeps what it has read only up to the last message, so with such a note it read the whole conversation again on every request.
+/// The field "strata_prefix", which both understand, makes it keep the messages before the note. What the model reads stays the same.
 /// The messages are counted in the request as it is sent, because one message of the fleet can become several there.
 /// </summary>
 /// <param name="inner">The handler the request goes on to.</param>
-internal sealed class StrataPrefixHandler(HttpMessageHandler inner) : DelegatingHandler(inner)
+internal sealed class LastingPrefixHandler(HttpMessageHandler inner) : DelegatingHandler(inner)
 {
     /// <inheritdoc/>
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

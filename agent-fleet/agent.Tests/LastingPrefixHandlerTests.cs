@@ -4,8 +4,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace AgentFleet.Tests;
 
-/// <summary>Checks that a request to Strata says which messages the next request will start with, and that no other request is changed.</summary>
-public sealed class StrataPrefixHandlerTests
+/// <summary>Checks that a request to Strata or Junie Local says which messages the next request will start with, and that no other request is changed.</summary>
+public sealed class LastingPrefixHandlerTests
 {
     private static readonly string Note = ContextInjection.WrapTail("check 3 failed");
 
@@ -20,7 +20,7 @@ public sealed class StrataPrefixHandlerTests
     {
         string body = Body(("system", "rules"), ("user", "task"), ("tool", "result"), ("user", Note));
 
-        JsonNode marked = JsonNode.Parse(StrataPrefixHandler.WithPrefix(body)!)!;
+        JsonNode marked = JsonNode.Parse(LastingPrefixHandler.WithPrefix(body)!)!;
 
         Assert.Equal(3, (int)marked["strata_prefix"]!["messages"]!);
         marked.AsObject().Remove("strata_prefix");
@@ -32,23 +32,25 @@ public sealed class StrataPrefixHandlerTests
     {
         string body = Body(("user", "task"), ("user", new JsonArray(new JsonObject { ["type"] = "text", ["text"] = Note })));
 
-        Assert.Equal(1, (int)JsonNode.Parse(StrataPrefixHandler.WithPrefix(body)!)!["strata_prefix"]!["messages"]!);
+        Assert.Equal(1, (int)JsonNode.Parse(LastingPrefixHandler.WithPrefix(body)!)!["strata_prefix"]!["messages"]!);
     }
 
     [Fact]
     public void A_request_without_the_note_at_its_end_is_not_changed()
     {
-        Assert.Null(StrataPrefixHandler.WithPrefix(Body(("system", "rules"), ("user", "task"))));
-        Assert.Null(StrataPrefixHandler.WithPrefix(Body(("user", Note), ("assistant", "done"))));
-        Assert.Null(StrataPrefixHandler.WithPrefix(Body(("user", "task"), ("tool", Note))));
-        Assert.Null(StrataPrefixHandler.WithPrefix(Body(("user", Note))));
-        Assert.Null(StrataPrefixHandler.WithPrefix("not json " + ContextInjection.TailHeader));
+        Assert.Null(LastingPrefixHandler.WithPrefix(Body(("system", "rules"), ("user", "task"))));
+        Assert.Null(LastingPrefixHandler.WithPrefix(Body(("user", Note), ("assistant", "done"))));
+        Assert.Null(LastingPrefixHandler.WithPrefix(Body(("user", "task"), ("tool", Note))));
+        Assert.Null(LastingPrefixHandler.WithPrefix(Body(("user", Note))));
+        Assert.Null(LastingPrefixHandler.WithPrefix("not json " + ContextInjection.TailHeader));
     }
 
     [Theory]
     [InlineData(NodeApi.Strata, true)]
-    [InlineData(NodeApi.Junie, false)]
-    public async Task Only_a_Strata_server_gets_the_mark(string api, bool marked)
+    [InlineData(NodeApi.Junie, true)]
+    [InlineData(NodeApi.Magnitude, false)]
+    [InlineData(NodeApi.OpenAi, false)]
+    public async Task Only_a_server_that_keeps_a_marked_prefix_gets_the_mark(string api, bool marked)
     {
         var server = new Recorder();
         using IChatClient client = OllamaNodeClient.Create(

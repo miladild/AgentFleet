@@ -90,10 +90,10 @@ internal static class OllamaNodeClient
                 handler = new NodeKeyHandler(connection.Api, handler);
             }
 
-            // The fleet's closing note changes with every request; Strata is told to keep what comes before it.
-            if (NodeApi.IsStrata(connection.Api))
+            // The fleet's closing note changes with every request; an engine that can keep what comes before it is told to.
+            if (NodeApi.KeepsMarkedPrefix(connection.Api))
             {
-                handler = new StrataPrefixHandler(handler);
+                handler = new LastingPrefixHandler(handler);
             }
 
             // Two models of different servers must not hold the graphics card together: before the chat request that makes a one-model

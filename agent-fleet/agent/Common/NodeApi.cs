@@ -55,6 +55,9 @@ internal static class NodeApi
     /// <summary>True for a Strata server.</summary>
     public static bool IsStrata(string? api) => Is(api, Strata);
 
+    /// <summary>True for a server that keeps the part of a prompt that a request marks as lasting ("strata_prefix").</summary>
+    public static bool KeepsMarkedPrefix(string? api) => IsStrata(api) || IsJunie(api);
+
     /// <summary>
     /// True for a server that runs one model at a time, loads it on the first request for it and gives its memory back when it has
     /// been idle: Magnitude, Junie Local and Strata. Asking such a server a routine question would load a model of many gigabytes just to
