@@ -83,6 +83,40 @@ internal sealed class MachineConnector
         return null;
     }
 
+    /// <summary>
+    /// Whether any address of the machine accepts a connection on this port. All are tried at the same time, so a machine that drops
+    /// them costs one wait. A server that is only busy still accepts: the system does that for it.
+    /// </summary>
+    public async Task<bool> AcceptsConnectionAsync(string host, int port, CancellationToken cancellationToken)
+    {
+        IPAddress[] resolved;
+        try
+        {
+            resolved = await ResolveAsync(host, cancellationToken);
+        }
+        catch (SocketException)
+        {
+            return false;
+        }
+
+        bool[] accepted = await Task.WhenAll(resolved.Select(async address =>
+        {
+            using var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
+            using var attempt = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            attempt.CancelAfter(PerAddressWait);
+            try
+            {
+                await socket.ConnectAsync(new IPEndPoint(address, port), attempt.Token);
+                return true;
+            }
+            catch (Exception exception) when (exception is SocketException || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+            {
+                return false;
+            }
+        }));
+        return accepted.Contains(true);
+    }
+
     /// <summary>A handler for an HTTP client that connects in the order above. Connections are renewed, so a changed address is picked up.</summary>
     public SocketsHttpHandler CreateHandler(bool allowAutoRedirect = true) => new()
     {

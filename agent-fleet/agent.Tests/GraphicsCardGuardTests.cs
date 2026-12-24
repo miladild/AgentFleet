@@ -173,6 +173,22 @@ public sealed class GraphicsCardGuardTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_ollama_that_a_machine_uses_shuts_the_engine_out_only_when_it_accepts_a_connection_and_stays_silent(bool accepts)
+    {
+        var ollama = new FakeCardOllama { TimesOut = true };
+        var guard = new GraphicsCardGuard(() => new HttpClient(ollama, disposeHandler: false), pause: (_, _) => Task.CompletedTask,
+            accepts: (_, _) => Task.FromResult(accepts));
+
+        CardVerdict verdict = await guard.EnsureClearAsync(new Uri("http://worker-a.example.test:11434/"), CancellationToken.None, inUse: true);
+        CardVerdict here = await guard.EnsureClearAsync(Ollama, CancellationToken.None, inUse: true);
+
+        Assert.Equal(!accepts, verdict.Clear);
+        Assert.False(here.Clear);
+    }
+
+    [Theory]
     [InlineData(false, 0)]
     [InlineData(true, 1)]
     public async Task An_ollama_on_this_computer_is_asked_only_when_something_listens_on_its_port(bool listening, int reads)

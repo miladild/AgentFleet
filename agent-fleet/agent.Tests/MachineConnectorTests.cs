@@ -59,6 +59,20 @@ public sealed class MachineConnectorTests
         Assert.Equal(IPAddress.IPv6Loopback, await connector.FirstAnsweringAddressAsync("worker.example.test", open, CancellationToken.None));
     }
 
+    [Fact]
+    public async Task A_machine_accepts_a_connection_when_any_of_its_addresses_does()
+    {
+        using var listener = new TcpListener(IPAddress.IPv6Loopback, 0);
+        listener.Start();
+        int open = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var connector = new MachineConnector((_, _) => Task.FromResult<IPAddress[]>([IPAddress.Loopback, IPAddress.IPv6Loopback]));
+
+        Assert.True(await connector.AcceptsConnectionAsync("worker.example.test", open, CancellationToken.None));
+
+        listener.Stop();
+        Assert.False(await connector.AcceptsConnectionAsync("worker.example.test", open, CancellationToken.None));
+    }
+
     [Theory]
     [InlineData(9, true)]
     [InlineData(11, false)]

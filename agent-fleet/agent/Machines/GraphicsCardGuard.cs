@@ -65,6 +65,7 @@ internal sealed partial class GraphicsCardGuard
     private readonly TimeProvider _time;
     private readonly Func<TimeSpan, CancellationToken, Task> _pause;
     private readonly Func<int, bool> _isListening;
+    private readonly Func<Uri, CancellationToken, Task<bool>> _accepts;
     private readonly ConcurrentDictionary<string, RootState> _entries = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, ComputerState> _computers = new(StringComparer.OrdinalIgnoreCase);
 
@@ -73,7 +74,8 @@ internal sealed partial class GraphicsCardGuard
     /// <summary>The guard the backend uses: real HTTP, the system clock, real waits and Magnitude's real program.</summary>
     public static GraphicsCardGuard Shared { get; } =
         new(() => SharedClient, stopMagnitude: MagnitudeControl.StopHereAsync, isServing: EngineRequests.Shared.IsServing,
-            isListening: IsListeningHere);
+            isListening: IsListeningHere,
+            accepts: (root, cancellationToken) => MachineConnector.Shared.AcceptsConnectionAsync(root.IdnHost, root.Port, cancellationToken));
 
     /// <summary>Creates a guard. A test passes its own client and a pause that does not wait.</summary>
     /// <param name="client">Makes the client the servers are asked through.</param>
@@ -82,9 +84,10 @@ internal sealed partial class GraphicsCardGuard
     /// <param name="stopMagnitude">Stops the model of the Magnitude on this computer. Not set: it cannot be asked, so it is never taken as unloaded.</param>
     /// <param name="isServing">True while the fleet has a request open to the engine at an address. Not set: never.</param>
     /// <param name="isListening">Whether a program on this computer listens on a port. Not set: taken as yes, so the server is asked.</param>
+    /// <param name="accepts">Whether another computer accepts a connection at an address. Not set: taken as yes, so the server is asked.</param>
     public GraphicsCardGuard(Func<HttpClient> client, TimeProvider? time = null, Func<TimeSpan, CancellationToken, Task>? pause = null,
         Func<CancellationToken, Task<EngineUnload>>? stopMagnitude = null, Func<Uri, bool>? isServing = null,
-        Func<int, bool>? isListening = null)
+        Func<int, bool>? isListening = null, Func<Uri, CancellationToken, Task<bool>>? accepts = null)
     {
         _client = client;
         _time = time ?? TimeProvider.System;
@@ -92,6 +95,7 @@ internal sealed partial class GraphicsCardGuard
         _stopMagnitude = stopMagnitude;
         _isServing = isServing ?? (_ => false);
         _isListening = isListening ?? (_ => true);
+        _accepts = accepts ?? ((_, _) => Task.FromResult(true));
     }
 
     /// <summary>The root address of the Ollama beside an engine at this address (the same computer, Ollama's own port).</summary>
@@ -217,7 +221,7 @@ internal sealed partial class GraphicsCardGuard
     /// <param name="cancellationToken">Cancels the check.</param>
     /// <param name="trustRecent">True (the usual) to accept a clear answer from the last few seconds; false to read the Ollama again,
     /// as a check made after a model was asked a question must (that question may be what put it on the card).</param>
-    /// <param name="inUse">True when a machine of the fleet runs on this Ollama: one on another computer that cannot be read is then a no.</param>
+    /// <param name="inUse">True when a machine of the fleet runs on this Ollama: one on another computer that accepts a connection and cannot be read is then a no.</param>
     public async Task<CardVerdict> EnsureClearAsync(Uri ollamaRoot, CancellationToken cancellationToken, bool trustRecent = true, bool inUse = false)
     {
         RootState entry = _entries.GetOrAdd(ollamaRoot.GetLeftPart(UriPartial.Authority), _ => new RootState());
@@ -279,6 +283,13 @@ internal sealed partial class GraphicsCardGuard
 
     private async Task<CardVerdict> CheckAsync(Uri root, bool inUse, CancellationToken cancellationToken)
     {
+        if (inUse && !OllamaAddress.IsThisMachine(root) && !await _accepts(root, cancellationToken))
+        {
+            // A machine is set up for it, but it is not running: a firewall that drops the call makes that look like an Ollama that is slow
+            // to answer, and the engine beside it would be shut out for good. One that runs accepts the connection however busy it is.
+            return CardVerdict.Free;
+        }
+
         CardReading read = await ReadAsync(root, cancellationToken);
         if (read.State is CardReadOutcome.Unreadable or CardReadOutcome.NoAnswer)
         {
