@@ -36,11 +36,27 @@ const DONE: Job = job({
   ],
 });
 
+const SETTINGS = { epochs: 3, maxSteps: 0, learningRate: 0.0002, maxSeqLength: 2048, loraRank: 16, batchSize: 2, compression: "q4_k_m", includeBaseline: true };
+
+/** A running job with everything a run can report. */
+const RICH: Job = job({
+  name: "support-tone", step: 90, elapsedSeconds: 1500, loss: 0.82, run: { kind: "trained", number: 2, count: 2 }, rowsDropped: 3, settings: SETTINGS,
+  lossHistory: Array.from({ length: 90 }, (_, index) => ({ step: index + 1, loss: 0.7 + 1.9 * Math.exp(-index / 22) + 0.08 * Math.sin(index) })),
+});
+
+/** A job that ran out of graphics memory, with the change that helps. */
+const FAILED: Job = job({
+  id: "3".repeat(32), name: "big-run", status: "failed", step: 0, loss: null, error: "CUDA out of memory.", createdUtc: "2026-12-12T10:00:00Z", finishedUtc: "2026-12-12T10:10:00Z",
+  run: { kind: "trained", number: 2, count: 2 }, settings: SETTINGS, failureTail: ["loading the model", "CUDA out of memory."],
+  suggestion: { code: "out-of-memory", text: "The examples took more memory than the card has. Shorter examples need less.", changes: { maxSeqLength: 1024, batchSize: 1 } },
+});
+
 /** Answers the training routes and the compare routes it hands over to. Stops and deletes change the job list. */
 async function mockTraining(page: Page, options: { jobs?: Job[] } = {}) {
   const jobs: Job[] = options.jobs ?? [];
   const stops: string[] = [];
   const deletes: string[] = [];
+  let ask: Record<string, unknown> | null = null;
 
   await page.route("**/api/model-lab/**", async (route: Route) => {
     const request = route.request();
@@ -59,6 +75,15 @@ async function mockTraining(page: Page, options: { jobs?: Job[] } = {}) {
       const index = jobs.findIndex((entry) => entry.id === action[1]);
       if (index >= 0) jobs[index] = { ...jobs[index], status: "stopped", finishedUtc: "2026-12-14T09:05:00Z" };
       return json(route, jobs[index]);
+    }
+    if (path === `training/${DONE_ID}/ask`) {
+      if (method === "GET") return json(route, { ask });
+      ask = {
+        jobId: DONE_ID, status: "done", error: null, question: (request.postDataJSON() as { question: string }).question,
+        baseline: { model: "qwen2.5-base", text: "Please contact support for refund information.", seconds: 4 },
+        trained: { model: "lab-helpful", text: "Hi! You get your money back within 5 days. Anything else?", seconds: 5 },
+      };
+      return json(route, ask, 202);
     }
     if (action && method === "DELETE") {
       deletes.push(action[1]);
@@ -86,19 +111,21 @@ test("a running job shows its progress, and can be stopped and deleted", async (
   await page.goto("/model-lab");
   await page.getByRole("button", { name: "Results", exact: true }).click();
 
-  const run = page.locator("li.ml-variant").filter({ hasText: "my-run" });
-  await expect(run.getByRole("status")).toHaveText("Training, Step 40 of 200");
-  await expect(run).toContainText("Loss 1.234");
-  await expect(run.getByLabel("Progress of my-run")).toBeVisible();
+  const run = page.locator("li.lr-card").filter({ hasText: "my-run" });
+  await expect(run).toContainText("Step 40 of 200");
+  await expect(run).toContainText("loss, lower is closer): 1.23");
+  await expect(run.getByRole("progressbar", { name: "Steps of learning done" })).toBeVisible();
 
   await run.getByRole("button", { name: "Stop", exact: true }).click();
-  await expect(run).toContainText("Stopped on request.");
+  expect(lab.stops).toEqual([]);
+  await run.getByRole("button", { name: "Stop", exact: true }).click();
+  await expect(run).toContainText("You stopped this run");
   expect(lab.stops).toEqual([RUN_ID]);
 
-  await run.getByRole("button", { name: "Delete my-run" }).click();
-  await expect(run).toContainText("Delete my-run? The models it made are removed from the machine.");
   await run.getByRole("button", { name: "Delete", exact: true }).click();
-  await expect(page.getByText("No training runs yet.")).toBeVisible();
+  await expect(run).toContainText("Delete my-run from this list?");
+  await run.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByText("No runs yet.")).toBeVisible();
   expect(lab.deletes).toEqual([RUN_ID]);
 });
 
@@ -107,26 +134,59 @@ test("a finished run opens the Compare section with its base and its trained mod
   await page.goto("/model-lab");
   await page.getByRole("button", { name: "Results", exact: true }).click();
 
-  const done = page.locator("li.ml-variant").filter({ hasText: "helpful-run" });
-  await expect(done).toContainText("Tools supported");
-  await expect(done).toContainText("No tools");
-  await done.getByRole("button", { name: "Compare with the baseline" }).click();
+  const done = page.locator("li.lr-card").filter({ hasText: "helpful-run" });
+  await expect(done).toContainText("It cannot use tools.");
+  await done.getByRole("button", { name: "Set up the benchmark" }).click();
 
   await expect(page.getByRole("heading", { name: "Compare two models" })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Baseline" })).toHaveValue("qwen2.5-base");
   await expect(page.getByRole("combobox", { name: "Candidate" })).toHaveValue("lab-helpful");
 });
 
+test("both models answer one question without names, and the choice shows which was which", async ({ page }) => {
+  await mockTraining(page, { jobs: [DONE] });
+  await page.goto("/model-lab");
+  await page.getByRole("button", { name: "Results", exact: true }).click();
+  await page.getByLabel("Your question").fill("How do I get a refund?");
+  await page.getByRole("button", { name: "Ask both" }).click();
+  await expect(page.getByRole("region", { name: "Answer A" })).toBeVisible();
+  await expect(page.getByText("lab-helpful, answered", { exact: false })).toHaveCount(0);
+
+  const first = await page.getByRole("region", { name: "Answer A" }).innerText();
+  await page.getByRole("button", { name: "Answer A", exact: true }).click();
+  await expect(page.getByText(first.includes("money back") ? "You chose your model" : "You chose the untouched copy", { exact: false })).toBeVisible();
+});
+
+test("a failed run says what to change, and fills in the next recipe with it", async ({ page }) => {
+  await mockTraining(page, { jobs: [FAILED] });
+  await page.goto("/model-lab");
+  await page.getByRole("button", { name: "Results", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "The graphics card ran out of memory" })).toBeVisible();
+  await page.getByRole("button", { name: "Use these settings" }).click();
+
+  const making = page.locator("#ml-section-make");
+  await making.getByRole("button", { name: "Workbench", exact: true }).click();
+  await expect(making.getByRole("button", { name: /^1,024 tokens/ })).toBeVisible();
+  await expect(making.getByRole("button", { name: /^big-run-2/ })).toBeVisible();
+});
+
 for (const width of [1280, 390]) {
   for (const theme of ["dark", "light"] as const) {
     test(`the results at ${width}px in ${theme} theme`, async ({ page }) => {
-      await mockTraining(page, { jobs: [DONE, job({})] });
+      await mockTraining(page, { jobs: [RICH, FAILED, DONE] });
       await page.addInitScript((choice) => localStorage.setItem("agent-fleet.theme.v1", choice), theme);
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/model-lab");
       await page.getByRole("button", { name: "Results", exact: true }).click();
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-      await expect(page.getByRole("button", { name: "Compare with the baseline" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Runs and results" })).toBeVisible();
+      for (const name of ["big-run", "helpful-run"]) {
+        const head = page.getByRole("button", { name: new RegExp(`^${name}`) });
+        if ((await head.getAttribute("aria-expanded")) === "false") await head.click();
+      }
+      await page.getByLabel("Your question").fill("How do I get a refund?");
+      const height = await page.locator(".ml-page").evaluate((element) => element.scrollHeight);
+      await page.setViewportSize({ width, height: Math.max(900, height) });
 
       const shots = join(process.cwd(), "test-results", "model-lab");
       mkdirSync(shots, { recursive: true });

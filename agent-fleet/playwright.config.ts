@@ -11,6 +11,8 @@ export default defineConfig({
   use: {
     baseURL: `http://127.0.0.1:${port}`,
     browserName: "chromium",
+    // A browser that is installed already, such as "chrome", in place of the one Playwright downloads.
+    channel: process.env.E2E_CHANNEL,
     headless: true,
     trace: "retain-on-failure",
   },

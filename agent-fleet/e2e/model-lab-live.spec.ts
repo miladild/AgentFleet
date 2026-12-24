@@ -152,8 +152,9 @@ test("a failed training run shows its log path, the end of its output and its ve
   await page.goto("/model-lab");
   await page.getByRole("button", { name: "Results", exact: true }).click();
 
-  await expect(page.getByRole("alert").filter({ hasText: "exit code 1" })).toBeVisible();
-  await expect(page.getByLabel("The last lines of my-run")).toContainText("CUDA out of memory");
+  await expect(page.getByText("The message was: The trainer stopped with exit code 1.", { exact: false })).toBeVisible();
+  await page.getByText("Technical details").click();
+  await expect(page.getByLabel("The last lines of the output")).toContainText("CUDA out of memory");
   await expect(page.getByText("Log: C:/lab/logs/my-run.log")).toBeVisible();
   await expect(page.getByText("Versions: torch 2.4, peft 0.12")).toBeVisible();
 });
@@ -165,10 +166,8 @@ test("a training run without the new fields shows none of them, and a running on
   await page.goto("/model-lab");
   await page.getByRole("button", { name: "Results", exact: true }).click();
 
-  await expect(page.getByText("Elapsed 4 min 10 s")).toBeVisible();
-  await expect(page.getByText("Versions:", { exact: false })).toHaveCount(0);
-  await expect(page.getByText("Log:", { exact: false })).toHaveCount(0);
-  await expect(page.getByLabel("The last lines of my-run")).toHaveCount(0);
+  await expect(page.getByText("Time so far: 4 min 10 s", { exact: false })).toBeVisible();
+  await expect(page.getByText("Technical details")).toHaveCount(0);
 });
 
 test("a busy lab shows a banner on every tab and holds both Start buttons with the reason", async ({ page }) => {
@@ -241,5 +240,5 @@ test("a running training job is read by its own id, and the list is read again w
   // The third single read finishes the job; only then is the whole list read again.
   await expect.poll(() => counters.trainingOneReads, { timeout: 15000 }).toBeGreaterThanOrEqual(3);
   await expect.poll(() => counters.trainingList, { timeout: 15000 }).toBe(listWhileRunning + 1);
-  await expect(page.locator("li.ml-variant").filter({ hasText: "my-run" })).toContainText("finished");
+  await expect(page.locator("li.lr-card").filter({ hasText: "my-run" })).toContainText("finished");
 });

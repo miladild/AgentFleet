@@ -130,8 +130,8 @@ test("a model is made from the workbench: recipe, checks, start, and on to the r
   await expect(startButton(page)).toBeDisabled();
 
   await recipe.getByRole("button", { name: /the goal/ }).click();
-  await recipe.getByRole("radio", { name: /Do one small job well/ }).check();
-  await expect(recipe.getByRole("button", { name: /do one small job well \(the goal\)/ })).toBeVisible();
+  await recipe.getByRole("radio", { name: /Get good at one small job/ }).check();
+  await expect(recipe.getByRole("button", { name: /get good at one small job \(the goal\)/ })).toBeVisible();
 
   await recipe.getByRole("button", { name: /times through the examples/ }).click();
   const slider = recipe.getByRole("slider", { name: "Times through the examples" });
@@ -211,6 +211,27 @@ test("a model that will not fit offers changes that make room", async ({ page })
   await expect(make(page).getByText("This will probably not fit on the graphics card", { exact: false })).toBeVisible();
   await make(page).getByRole("button", { name: /^Shorten the longest example/ }).click();
   await expect(make(page).getByText("This will probably not fit on the graphics card", { exact: false })).toHaveCount(0);
+});
+
+test("a model is made with the guided path, one question at a time", async ({ page }) => {
+  const lab = await mockLab(page);
+  await page.goto("/model-lab");
+  const next = make(page).getByRole("button", { name: "Next", exact: true });
+  await expect(next).toBeDisabled();
+  await make(page).getByRole("radio", { name: /Get good at one small job/ }).check();
+  await next.click();
+  await expect(make(page).getByRole("radio", { name: /Small 4B/ })).toBeChecked();
+  await next.click();
+  await expect(make(page).getByRole("radio", { name: /Support replies/ })).toBeChecked();
+  await next.click();
+  await make(page).getByRole("radio", { name: /Gentle/ }).check();
+  await next.click();
+  await expect(make(page).getByLabel("Name of your model")).toHaveValue("one-job");
+  await startButton(page).click();
+  await expect(page.getByRole("heading", { name: "Runs and results" })).toBeVisible();
+  await expect(page.locator("#ml-section-results")).toContainText("Step 4 of 45");
+  expect(lab.starts).toHaveLength(1);
+  expect(lab.starts[0]).toMatchObject({ name: "one-job", baseModel: "owner/Small-4B", epochs: 2, loraRank: 8, compression: "q4_k_m" });
 });
 
 test("a failed check holds Start back with its fix, and can be asked again", async ({ page }) => {
@@ -298,7 +319,16 @@ for (const width of [1440, 390]) {
       await make(page).getByRole("button", { name: "Settings for experts" }).click();
       await shoot("experts");
       await make(page).getByRole("button", { name: "Memory map", exact: true }).click();
+      await make(page).getByRole("button", { name: /Working space|working/i }).first().click();
       await shoot("map");
+      await make(page).getByRole("button", { name: "When it answers" }).click();
+      await shoot("map-answers");
+
+      await make(page).getByRole("button", { name: "Guided", exact: true }).click();
+      for (const step of ["goal", "model", "examples", "hard", "check"]) {
+        await shoot(`guided-${step}`);
+        if (step !== "check") await make(page).getByRole("button", { name: "Next", exact: true }).click();
+      }
     });
   }
 }

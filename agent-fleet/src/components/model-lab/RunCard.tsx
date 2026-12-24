@@ -392,7 +392,7 @@ function UseIt({ name, toolsSupported }: { name: string; toolsSupported: boolean
           {copied === "yes" ? "The name is copied." : copied === "by-hand" ? "The name is selected. Press Ctrl+C to copy it." : ""}
         </span>
       </div>
-      <p>To work with it, open the chat page, choose Config and then Machines, open this computer, put the name in its Model field and save.</p>
+      <p>To work with it, open the chat page, choose Config and then Machines, open this computer, pick Ollama as its engine, put the name in its Model field and save.</p>
       {!toolsSupported && (
         <p className="lr-note lr-note-warn">It cannot use tools. It can chat, but it cannot read files or work on plans.</p>
       )}
