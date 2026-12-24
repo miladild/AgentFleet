@@ -1,4 +1,4 @@
-import type { ModelLabCompression } from "@/wire/modelLab";
+import type { ModelLabCompression, ModelLabHardware, ModelLabModelSize, ModelLabRunPosition, ModelLabTrainingStage } from "@/wire/modelLab";
 
 /*
   The recipe: everything a person decides before a model is taught. The guided path, the memory map and the workbench are
@@ -35,11 +35,22 @@ export type LabWay = "guided" | "map" | "workbench";
 /** How sure it is that the job fits the card. */
 export type FitVerdict = "fits" | "tight" | "too-big" | "unknown";
 
-/** One part of what the graphics card holds while the model learns. */
-export type MemoryPart = { id: "model" | "learned" | "working" | "spare"; label: string; gb: number; setting: RecipeSetting | "base" | null };
+/** Where a part lives. */
+export type MemoryPlace = "card" | "ram" | "ssd";
+
+/** One part of what the computer holds while the model learns, or while a finished model answers. */
+export type MemoryPart = {
+  id: "model" | "learned" | "working" | "spare" | "parked" | "conversation" | "download" | "file";
+  place: MemoryPlace;
+  label: string;
+  gb: number;
+  /** What changes its size; null when nothing in the recipe does. */
+  setting: RecipeSetting | "base" | null;
+};
 
 export type Estimate = {
   parts: MemoryPart[];
+  /** What the parts on the card come to. */
   totalGb: number;
   cardGb: number | null;
   verdict: FitVerdict;
@@ -48,11 +59,26 @@ export type Estimate = {
   freeDiskGb: number | null;
   /** Examples longer than the longest allowed one; null until the lengths are known. */
   leftOut: number | null;
+  /** Things to know before starting that the verdict does not say, such as an untouched copy that is larger than the card. */
+  warnings: string[];
 };
 
-/** What every view gets. `change` replaces the given fields; `estimate` is null while a choice it needs is missing. */
+/** The stage and the run of the job that is going, for the views that show it. */
+export type ActiveRun = { stage: ModelLabTrainingStage; run: ModelLabRunPosition | null };
+
+/**
+ * What every view gets. `change` replaces the given fields. `estimate` is null while a choice it needs is missing, and also for a typed
+ * base without figures: a view then says that it cannot tell, and shows everything else.
+ */
 export type RecipeViewProps = {
   recipe: Recipe;
   change: (patch: Partial<Recipe>) => void;
   estimate: Estimate | null;
+};
+
+/** What the memory map gets on top. */
+export type MemoryMapProps = RecipeViewProps & {
+  size: ModelLabModelSize | null;
+  hardware: ModelLabHardware | null;
+  active: ActiveRun | null;
 };

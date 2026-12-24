@@ -161,7 +161,7 @@ export type ModelLabModelSize = {
   tokensPerSecond: number;
 };
 
-/** What this computer has for the lab. A figure that could not be read is null. GB means 10^9 bytes. */
+/** What this computer has for the lab. A figure that could not be read is null, never 0. The card and the memory are their stated sizes (16 for a 16 GB card). */
 export type ModelLabHardware = {
   cardName: string | null;
   cardGb: number | null;
@@ -257,14 +257,23 @@ export type ModelLabTrainingSettings = {
 export type ModelLabSuggestion = { code: "out-of-memory" | "all-too-long" | "disk-full"; text: string; changes: Partial<ModelLabTrainingSettings> };
 
 /** One thing that must be in order before a job can start. `fix` says what to do when it is not. */
-export type ModelLabReadyCheck = { id: "engine" | "card" | "disk" | "plan" | "lab"; ok: boolean; text: string; fix: string | null };
+export type ModelLabReadyCheck = { id: "engine" | "name" | "ollama" | "card" | "disk" | "plan" | "lab"; ok: boolean; text: string; fix: string | null };
 export type ModelLabReadiness = { ready: boolean; checks: ModelLabReadyCheck[] };
 
 /** The length of every example of a dataset in tokens. Approximate: four characters are counted as one token. */
 export type ModelLabDatasetLengths = { approximate: boolean; lengths: number[] };
 
-/** The answers of a finished job's two models to one question. An answer is null when the job has no such model. */
-export type ModelLabAskResult = { question: string; baseline: ModelLabAnswer | null; trained: ModelLabAnswer };
+/**
+ * One question put to a finished job's two models, one after the other. It runs in the background and is read again until it is
+ * no longer running. An answer is null until it is there, and stays null for a job without that model.
+ */
+export type ModelLabAsk = {
+  question: string;
+  status: "running" | "done" | "failed";
+  baseline: ModelLabAnswer | null;
+  trained: ModelLabAnswer | null;
+  error: string | null;
+};
 export type ModelLabAnswer = { model: string; text: string; seconds: number };
 
 /** The body of a request to start a training job. */

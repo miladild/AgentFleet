@@ -1,7 +1,7 @@
 import { getJson, getResponse, sendJson } from "../shared/apiClient";
 import type { SessionSummary } from "@/wire/session";
 import type {
-  ModelLabAskResult,
+  ModelLabAsk,
   ModelLabDatasetLengths,
   ModelLabReadiness,
   DatasetCreateRequest,
@@ -179,14 +179,20 @@ export function deleteTraining(id: string): Promise<LabResult<void>> {
   return call<void>(`/training/${encodeURIComponent(id)}`, "DELETE");
 }
 
-/** What must be in order before a job for this base model can start. Nothing is started or unloaded by asking. */
-export function readReadiness(baseModel: string, includeBaseline: boolean): Promise<LabResult<ModelLabReadiness>> {
-  return call<ModelLabReadiness>(`/training/ready?baseModel=${encodeURIComponent(baseModel)}&includeBaseline=${includeBaseline}`, "GET");
+/** What must be in order before this job can start: the same checks the start makes. Nothing is started or unloaded by asking. */
+export function readReadiness(request: ModelLabTrainingRequest): Promise<LabResult<ModelLabReadiness>> {
+  return call<ModelLabReadiness>("/training/ready", "POST", request);
 }
 
-/** Asks a finished job's models one question, one model after the other. Takes a minute or more: each model is loaded for it. */
-export function askTrainingModels(id: string, question: string): Promise<LabResult<ModelLabAskResult>> {
-  return call<ModelLabAskResult>(`/training/${encodeURIComponent(id)}/ask`, "POST", { question });
+/** Starts asking a finished job's models one question. Takes a minute or more: each model is loaded for it. */
+export function askTrainingModels(id: string, question: string): Promise<LabResult<ModelLabAsk>> {
+  return call<ModelLabAsk>(`/training/${encodeURIComponent(id)}/ask`, "POST", { question });
+}
+
+/** The last question put to a job's models with the answers so far, or null when none was asked since the backend started. */
+export async function readTrainingAsk(id: string): Promise<LabResult<ModelLabAsk | null>> {
+  const result = await call<{ ask: ModelLabAsk | null }>(`/training/${encodeURIComponent(id)}/ask`, "GET");
+  return result.ok ? { ok: true, data: result.data.ask } : result;
 }
 
 /** The length of every example of a saved dataset. */
