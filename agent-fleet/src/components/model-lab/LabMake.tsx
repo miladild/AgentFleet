@@ -18,12 +18,11 @@ import {
   parseWay,
   plainNumber,
   recordChange,
-  roomFixes,
   shortModelName,
   type LastChange,
 } from "./labMakeModel";
 import { MemoryMap } from "./MemoryMap";
-import { listDatasets, listTrainingBases, readDatasetLengths } from "./modelLabApi";
+import { listDatasets, listTrainingBases, listTrainingJobs, readDatasetLengths } from "./modelLabApi";
 import type { ActiveRun, LabWay, Recipe } from "./recipe";
 import { emptyRecipe, freeName, recipeProblems, restoreRecipe, toRequest } from "./recipeModel";
 import { StartPanel } from "./StartPanel";
@@ -60,6 +59,8 @@ export function LabMake({
 }) {
   const bases = useLoad<ModelLabTrainingBases, null>(null, () => listTrainingBases(), { keepData: true });
   const datasets = useLoad<ModelLabDataset[], null>(null, () => listDatasets(), { keepData: true });
+  const jobs = useLoad<ModelLabTrainingJob[], null>(null, () => listTrainingJobs(), { keepData: true });
+  const takenNames = useMemo(() => (jobs.load.status === "ready" ? jobs.load.data.map((job) => job.name) : []), [jobs.load]);
   const baseData = bases.load.status === "ready" ? bases.load.data : null;
   const datasetList = datasets.load.status === "ready" ? datasets.load.data : null;
 
@@ -84,13 +85,17 @@ export function LabMake({
     if (recipe !== null) store(RECIPE_STORAGE_KEY, JSON.stringify(recipe));
   }, [recipe]);
 
-  // Coming back to this section reads the datasets again: some may have been made or deleted meanwhile.
+  // Coming back to this section reads the datasets and the jobs again: some may have been made or deleted meanwhile.
   const wasOpen = useRef(open);
   const reloadDatasets = datasets.retry;
+  const reloadJobs = jobs.retry;
   useEffect(() => {
-    if (open && !wasOpen.current) reloadDatasets();
+    if (open && !wasOpen.current) {
+      reloadDatasets();
+      reloadJobs();
+    }
     wasOpen.current = open;
-  }, [open, reloadDatasets]);
+  }, [open, reloadDatasets, reloadJobs]);
 
   // The newest recipe, so that `change` stays the same function and two changes in a row build on each other.
   const newest = useRef(recipe);
@@ -136,7 +141,7 @@ export function LabMake({
 
   const started = (job: ModelLabTrainingJob) => {
     // The name is taken now, so the next recipe gets one that is free.
-    setRecipe((held) => (held === null ? held : { ...held, name: freeName(held.name, [held.name, job.name]) }));
+    setRecipe((held) => (held === null ? held : { ...held, name: freeName(held.name, [...takenNames, job.name]) }));
     setLast(null);
     onStarted(job);
   };
@@ -174,16 +179,13 @@ export function LabMake({
   };
   const start = (
     <StartPanel
-      recipe={recipe}
       request={toRequest(recipe, baseData.bases, datasetList)}
       problems={problems}
       estimate={estimate}
-      room={roomFixes(recipe, baseData.bases, estimateOf)}
       environment={baseData.environment}
       busyReason={busyReason}
       learning={active !== null}
       open={open}
-      onFix={change}
       onStarted={started}
       onShowRun={onShowRun}
     />
@@ -206,6 +208,7 @@ export function LabMake({
           lengths={lengthsOf(recipe.datasetId)}
           onOpenDatasets={onOpenDatasets}
           start={start}
+          takenNames={takenNames}
         />
       )}
       {way === "map" && (
@@ -223,6 +226,7 @@ export function LabMake({
           bases={baseData.bases}
           datasets={datasetList}
           problems={problems}
+          takenNames={takenNames}
           estimateOf={estimateOf}
           last={last}
           previous={previous}

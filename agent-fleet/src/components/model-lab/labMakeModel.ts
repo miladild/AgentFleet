@@ -5,12 +5,14 @@ import type {
   ModelLabTrainingBase,
   ModelLabTrainingEnvironment,
 } from "@/wire/modelLab";
-import type { Estimate, LabWay, Recipe, RecipeGoal, RecipeSetting } from "./recipe";
-import { COMPRESSIONS, RANGES, SETTINGS } from "./recipeSettings";
+import { gbText, minutesText } from "./figures.ts";
+import { GOAL_WORDS } from "./goalWords.ts";
+import type { Estimate, LabWay, Recipe, RecipeSetting } from "./recipe";
+import { COMPRESSIONS, RANGES, SETTINGS } from "./recipeSettings.ts";
 
 /*
   The rules of the making part that do not need the screen: the words for a goal and a value, what the last change was and
-  what it did to the estimate, which changes would make room on the card, and why Start is off.
+  what it did to the estimate, and why Start is off.
 */
 
 /** The keys the recipe and the chosen view are kept under in this browser. */
@@ -39,15 +41,6 @@ export function parseSavedRecipe(stored: string | null): unknown {
     return null;
   }
 }
-
-/** The goals: how the recipe's sentence says one, and the line under it in the list of choices. */
-export const GOALS: readonly { id: RecipeGoal; phrase: string; name: string; about: string }[] = [
-  { id: "tone", phrase: "answer the way we do", name: "Answer the way we do", about: "The same tone and length as your own replies." },
-  { id: "format", phrase: "write in a fixed format", name: "Write in a fixed format", about: "For example, reports that always have the same parts." },
-  { id: "task", phrase: "do one small job well", name: "Do one small job well", about: "For example, writing commit messages or sorting tickets." },
-  { id: "try", phrase: "try things out", name: "Just try it out", about: "A short run to see how it all works." },
-  { id: "facts", phrase: "know our facts", name: "Know our documents and facts", about: "Teaching is a poor way to do this. Pick it to see why." },
-];
 
 /** Why teaching does not store facts, and what to do instead. */
 export const FACTS_NOTE =
@@ -195,7 +188,7 @@ export function changeSubject(keys: readonly (keyof Recipe)[]): RecipePick | nul
 function choiceValue(choice: RecipeChoice, recipe: Recipe, datasets: ModelLabDataset[]): string {
   switch (choice) {
     case "goal":
-      return GOALS.find((goal) => goal.id === recipe.goal)?.name.toLowerCase() ?? "no goal";
+      return recipe.goal ? GOAL_WORDS[recipe.goal].name.toLowerCase() : "no goal";
     case "base":
       return shortModelName(recipe.baseId);
     case "dataset":
@@ -231,19 +224,6 @@ export function direction(setting: RecipeSetting, before: Recipe, now: Recipe): 
 }
 
 /* ---- Figures ---- */
-
-/** Gigabytes as the page writes them: "10.2 GB", "110 GB", "380 MB". */
-export function gbText(gb: number): string {
-  if (gb >= 100) return `${Math.round(gb)} GB`;
-  if (gb >= 0.95) return `${gb.toFixed(1)} GB`;
-  return `${Math.round(gb * 100) * 10} MB`;
-}
-
-/** Minutes as the page writes them: "about 40 min", "about 2.5 hours". */
-export function minutesText(minutes: number): string {
-  if (minutes < 1.5) return "about 1 min";
-  return minutes < 90 ? `about ${Math.round(minutes)} min` : `about ${(minutes / 60).toFixed(1)} hours`;
-}
 
 /** One line of the change panel: a figure now, and how it differs from before the last change. */
 export type Effect = { id: "memory" | "time" | "disk" | "file" | "leftOut"; label: string; value: string; note: string | null; better: boolean | null };
@@ -281,36 +261,6 @@ export function fitText(estimate: Estimate | null): { short: string; tone: "gree
     default:
       return { short: "Cannot tell if it fits", tone: "plain", long: `It needs ${need} of graphics memory. The size of your card could not be read.` };
   }
-}
-
-/** A change that brings the estimate down to where it fits. */
-export type RoomFix = { label: string; patch: Partial<Recipe>; totalGb: number };
-
-/** Changes that would make room on the card, at most three. Only ones the estimate says really help are offered. */
-export function roomFixes(recipe: Recipe, bases: ModelLabTrainingBase[], estimateOf: (recipe: Recipe) => Estimate | null): RoomFix[] {
-  const now = estimateOf(recipe);
-  if (now === null || (now.verdict !== "tight" && now.verdict !== "too-big")) return [];
-  const fixes: RoomFix[] = [];
-  const tryPatch = (label: string, patch: Partial<Recipe>): boolean => {
-    const next = estimateOf({ ...recipe, ...patch });
-    const helps = next !== null && (next.verdict === "fits" || (now.verdict === "too-big" && next.verdict === "tight"));
-    if (helps) fixes.push({ label, patch, totalGb: next.totalGb });
-    return helps;
-  };
-  for (const length of [...LENGTH_STOPS].reverse()) {
-    if (length >= 512 && length < recipe.maxSeqLength && tryPatch(`Shorten the longest example to ${plainNumber(length)} tokens`, { maxSeqLength: length })) break;
-  }
-  if (recipe.batchSize > 1) tryPatch("Look at one example at a time", { batchSize: 1 });
-  if (recipe.loraRank > 16) tryPatch("Use the normal room for what it learns", { loraRank: 16 });
-  if (fixes.length === 0) {
-    tryPatch("Use smaller settings for all of these", { maxSeqLength: Math.min(recipe.maxSeqLength, 1024), batchSize: 1, loraRank: Math.min(recipe.loraRank, 16) });
-  }
-  const weights = bases.find((base) => base.id === recipe.baseId)?.size?.weightsB ?? Infinity;
-  const smaller = bases
-    .filter((base) => base.size && base.size.weightsB < weights && (recipe.stockModel === null))
-    .sort((first, second) => (second.size?.weightsB ?? 0) - (first.size?.weightsB ?? 0));
-  for (const base of smaller) if (tryPatch(`Use the smaller ${shortModelName(base.id)}`, { baseId: base.id })) break;
-  return fixes.slice(0, 3);
 }
 
 /* ---- Examples ---- */

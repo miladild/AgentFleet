@@ -68,7 +68,6 @@
 
 /* The shared button, tall enough for a finger. */
 .lb-btn { min-height: 40px; height: auto; padding-block: 6px; }
-.lb-btn-wrap { white-space: normal; text-align: left; justify-content: flex-start; }
 .lb-btn-link { padding-inline: 4px; color: var(--ui-link); text-decoration: underline; text-underline-offset: 3px; }
 .lb-input { height: 40px; font-size: 14px; }
 .lb-input[aria-invalid="true"] { border-color: var(--ui-red); }
@@ -211,7 +210,6 @@
 .lb-checks svg { margin-top: 2px; }
 .lb-check-ok svg { color: var(--ui-green); }
 .lb-check-bad svg { color: var(--ui-red); }
-.lb-fixes { display: grid; gap: 8px; width: 100%; }
 .lb-go { display: grid; gap: 6px; }
 .lb-btn-start { min-height: 46px; font-size: 15px; }
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { baseMeaning, baseName, countLeftOut, estimateWords, gbText, lengthGroups, limitForAll, minutesText, numberText, parseNumber, roomIdeas } from "./guidedModel.ts";
+import { baseMeaning, baseName, countLeftOut, estimateWords, lengthGroups, limitForAll, numberText, parseNumber, roomIdeas } from "./guidedModel.ts";
 import { emptyRecipe } from "./recipeModel.ts";
 
 const bases = [
@@ -56,22 +56,20 @@ test("the estimate is put in words, with what is not known left out", () => {
     tone: "good",
     verdict: "Fits",
     memory: "about 7.1 GB of 16 GB graphics memory",
-    time: "about 35 min",
-    disk: "about 24 GB of disk space, 410 GB is free",
+    time: "about 35 minutes",
+    disk: "about 24.2 GB of disk space, 410 GB is free",
     diskShort: false,
   });
   const unknown = estimateWords(estimate({ verdict: "unknown", cardGb: null, freeDiskGb: null }));
   assert.equal(unknown.verdict, "Cannot tell whether it fits");
   assert.equal(unknown.memory, "about 7.1 GB of graphics memory");
-  assert.equal(unknown.disk, "about 24 GB of disk space");
+  assert.equal(unknown.disk, "about 24.2 GB of disk space");
   assert.equal(estimateWords(estimate({ freeDiskGb: 24.1 })).diskShort, true);
   assert.equal(estimateWords(estimate({ verdict: "tight" })).tone, "warn");
   assert.equal(estimateWords(estimate({ verdict: "too-big" })).tone, "bad");
 });
 
 test("figures read as a person would say them", () => {
-  assert.deepEqual([0.4, 1.5, 89, 90, 150].map(minutesText), ["about 1 min", "about 2 min", "about 89 min", "about 1.5 hours", "about 2.5 hours"]);
-  assert.deepEqual([0.3, 16, 19.94, 53.4, 1200].map(gbText), ["0.3 GB", "16 GB", "19.9 GB", "53 GB", "1,200 GB"]);
   assert.equal(baseName("maker/Some-Model3.5-4B"), "Some Model3.5 4B");
 });
 

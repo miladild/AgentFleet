@@ -104,7 +104,7 @@ public sealed partial class ModelLabTrainingTests
     public async Task The_disk_check_asks_for_what_the_model_needs(string baseModel, string compression, bool includeBaseline, int gigabytes)
     {
         Rig rig = Build();
-        ModelLabTrainingRequest request = Request(baseModel: baseModel, stock: "qwen3:0.6b", includeBaseline: includeBaseline) with { Compression = compression };
+        ModelLabTrainingRequest request = Request(baseModel: baseModel, stock: ModelLabTrainingBases.All.FirstOrDefault(entry => entry.Id == baseModel)?.StockModel ?? "qwen3:0.6b", includeBaseline: includeBaseline) with { Compression = compression };
 
         rig.Wsl.Disk = new LabDiskSpace(gigabytes * Gb, 900 * Gb);
         Assert.True((await CheckAsync(rig, "disk", request)).Ok);

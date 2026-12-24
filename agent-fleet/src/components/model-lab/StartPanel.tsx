@@ -5,9 +5,10 @@ import type { ModelLabReadiness, ModelLabTrainingEnvironment, ModelLabTrainingJo
 import { Button } from "../ui/Button";
 import { cx } from "../ui/cx";
 import { Icon } from "../ui/icons";
-import { FACTS_NOTE, fitText, gbText, minutesText, problemList, startBlock, type ReadyState, type RoomFix } from "./labMakeModel";
+import { gbText, minutesText } from "./figures";
+import { fitText, problemList, startBlock, type ReadyState } from "./labMakeModel";
 import { readReadiness, startTraining } from "./modelLabApi";
-import type { Estimate, Recipe } from "./recipe";
+import type { Estimate } from "./recipe";
 
 /** How long the recipe must stay the same before the checks are asked, so that a dragged slider asks once. */
 const SETTLE_MS = 600;
@@ -15,37 +16,30 @@ const SETTLE_MS = 600;
 const PATIENCE_MS = 20_000;
 
 /**
- * The last step in every view: does it fit, is everything in order, and Start. The checks are the ones the server makes at
+ * The last step in every view: does it fit, is everything in order, and Start. What to do about a poor fit is said in the view itself. The checks are the ones the server makes at
  * the start. When it cannot answer them (an older backend), nothing is said about them and the start itself decides.
  */
 export function StartPanel({
-  recipe,
   request,
   problems,
   estimate,
-  room,
   environment,
   busyReason,
   learning,
   open,
-  onFix,
   onStarted,
   onShowRun,
 }: {
-  recipe: Recipe;
   /** The request for the recipe, or null while something in it is missing or wrong. */
   request: ModelLabTrainingRequest | null;
   problems: Partial<Record<string, string>>;
   estimate: Estimate | null;
-  /** Changes that would make room on the graphics card. */
-  room: RoomFix[];
   environment: ModelLabTrainingEnvironment;
   busyReason: string | null;
   /** Whether a job is running now. */
   learning: boolean;
   /** Whether the person can see this part of the page; nothing is asked while they cannot. */
   open: boolean;
-  onFix: (patch: Partial<Recipe>) => void;
   onStarted: (job: ModelLabTrainingJob) => void;
   onShowRun: () => void;
 }) {
@@ -74,7 +68,6 @@ export function StartPanel({
 
   const readiness = ready.status === "known" ? ready.readiness : ready.status === "checking" ? ready.last : null;
   const missing = problemList(problems);
-  const fit = fitText(estimate);
 
   return (
     <section className="lb-card lb-start" aria-labelledby={`${ids}-title`}>
@@ -94,32 +87,6 @@ export function StartPanel({
       ) : (
         <>
           <FitLine estimate={estimate} />
-          {(estimate?.verdict === "tight" || estimate?.verdict === "too-big") && (
-            <div className={cx("lb-note", estimate.verdict === "too-big" ? "lb-note-bad" : "lb-note-warn")}>
-              <p>{fit.long}</p>
-              {room.length > 0 ? (
-                <>
-                  <p>One of these makes room:</p>
-                  <div className="lb-fixes">
-                    {room.map((fix) => (
-                      <Button key={fix.label} onClick={() => onFix(fix.patch)} className="lb-btn lb-btn-wrap">
-                        {fix.label} <span className="lb-mu">({gbText(fix.totalGb)})</span>
-                      </Button>
-                    ))}
-                  </div>
-                </>
-              ) : (
-                <p>Pick a smaller model.</p>
-              )}
-            </div>
-          )}
-          {estimate?.warnings.map((warning) => (
-            <p key={warning} className="lb-note lb-note-warn">
-              {warning}
-            </p>
-          ))}
-          {recipe.goal === "facts" && <p className="lb-note lb-note-warn">{FACTS_NOTE}</p>}
-
           {missing.length > 0 && (
             <ul className="lb-checks" aria-label="To finish in the recipe">
               {missing.map((text) => (
@@ -157,7 +124,7 @@ export function StartPanel({
           {refused}
         </p>
       )}
-      <p className="lb-sm lb-mu">Learning uses the whole graphics card of this computer until it is done or stopped. Other models here wait or are slow meanwhile.</p>
+      <p className="lb-sm lb-mu">Learning uses the whole graphics card of this computer until it is done or stopped. No other model on it can answer meanwhile.</p>
     </section>
   );
 }

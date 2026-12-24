@@ -1,40 +1,10 @@
 import type { ModelLabTrainingBase } from "@/wire/modelLab";
+import { gbText, minutesText } from "./figures.ts";
 import type { Estimate, Recipe, RecipeGoal } from "./recipe";
 import { type Strength, TINY_BELOW_B, weightsOf } from "./recipeModel.ts";
 import { RANGES } from "./recipeSettings.ts";
 
 /* The words and small sums of the guided view that do not need the screen. */
-
-export const GOAL_WORDS: Record<RecipeGoal, { name: string; about: string; meaning: string }> = {
-  tone: {
-    name: "Answer the way we do",
-    about: "The same tone, length and layout as your own replies.",
-    meaning: "Teaching is good at this. Around 200 good replies are usually enough to notice it.",
-  },
-  format: {
-    name: "Always answer in the same form",
-    about: "For example a fixed list, a table or a short report.",
-    meaning: "Teaching is good at this. Every example should have exactly the form you want back.",
-  },
-  task: {
-    name: "Get good at one small job",
-    about: "For example writing commit messages or sorting tickets.",
-    meaning: "This works well when the job is narrow, and the examples show the hard cases too.",
-  },
-  try: {
-    name: "Just try it out",
-    about: "The smallest model and a short run, with nothing to lose.",
-    meaning: "It is done soonest. The answers will not be good: this is for seeing how it all works.",
-  },
-  facts: {
-    name: "Know our documents and facts",
-    about: "Teaching is a poor way to do this. Pick it to see why, and what works better.",
-    meaning: "",
-  },
-};
-
-/** The order in which the goals are offered: the one that needs a second thought comes last. */
-export const GOAL_ORDER: readonly RecipeGoal[] = ["tone", "format", "task", "try", "facts"];
 
 export const STRENGTH_WORDS: Record<Strength, { name: string; about: string; cost: string }> = {
   gentle: { name: "Gentle", about: "Twice through your examples, in small steps. The model stays close to what it was.", cost: "Shortest, and lightest on memory." },
@@ -59,17 +29,6 @@ export function baseMeaning(base: ModelLabTrainingBase): string {
   if (weights < 6) return "Quick to teach and quick to answer. A good first choice, and light on memory.";
   if (weights < 9) return "Understands more, takes longer to teach, and needs clearly more memory.";
   return "The most capable kind here. Slowest to teach, and it needs the most memory.";
-}
-
-/** "about 35 min" or "about 2.5 hours". */
-export function minutesText(minutes: number): string {
-  if (minutes < 1.5) return "about 1 min";
-  return minutes < 90 ? `about ${Math.round(minutes)} min` : `about ${(minutes / 60).toFixed(1)} hours`;
-}
-
-/** "7.1 GB", or "53 GB" once the decimals stop mattering. */
-export function gbText(gb: number): string {
-  return `${gb >= 20 ? Math.round(gb).toLocaleString("en-US") : Number(gb.toFixed(1))} GB`;
 }
 
 export type EstimateWords = { tone: "good" | "warn" | "bad" | "plain"; verdict: string; memory: string; time: string; disk: string; diskShort: boolean };

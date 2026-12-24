@@ -1,13 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { activity, contextText, gbText, learningVerdict, minutesText, nearestStep, partSettings, shelfAmount, shelves, speedText } from "./memoryMapModel.ts";
+import { activity, contextText, learningVerdict, nearestStep, partSettings, shelfAmount, shelves, speedText } from "./memoryMapModel.ts";
 
 const hardware = { cardName: "Card", cardGb: 16, ramGb: 64, freeDiskGb: 400 };
 const part = (id, place, gb, setting = null) => ({ id, place, label: id, gb, setting });
 
 test("sizes and times read as a person says them", () => {
-  assert.deepEqual([0, 0.04, 0.39, 16, 10.24, 412.4].map(gbText), ["0 GB", "40 MB", "0.4 GB", "16 GB", "10.2 GB", "412 GB"]);
-  assert.deepEqual([0.4, 34.6, 120, 135].map(minutesText), ["about 1 minute", "about 35 minutes", "about 2 hours", "about 2.3 hours"]);
   assert.equal(contextText(8192), "8,192 tokens, about 12 pages");
   assert.equal(speedText(40), "about 30 words a second, faster than you can read");
   assert.equal(speedText(1), "about 0.8 words a second, too slow for a chat");

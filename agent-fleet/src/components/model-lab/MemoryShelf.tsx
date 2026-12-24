@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from "react";
 import { cx, Pill } from "../ui";
-import { blockColour, gbText, partKey, shelfAmount, type Shelf } from "./memoryMapModel";
+import { gbText } from "./figures";
+import { blockColour, partKey, shelfAmount, type Shelf } from "./memoryMapModel";
 import type { MemoryPart } from "./recipe";
 
 /**

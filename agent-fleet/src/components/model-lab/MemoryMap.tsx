@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { ModelLabModelSize } from "@/wire/modelLab";
 import { Button, cx, Icon, Pill, SegmentedControl, type IconName } from "../ui";
+import { gbText, minutesText } from "./figures";
 import { answering, CARD_SPEED, RAM_SPEED, SPARE_GB, waysToFit } from "./estimateModel";
 import { MapSetting, StepSlider } from "./MapSetting";
 import {
@@ -11,9 +12,7 @@ import {
   CONTEXT_START,
   CONTEXT_STEPS,
   contextText,
-  gbText,
   learningVerdict,
-  minutesText,
   PART_ABOUT,
   partSettings,
   shelves,

@@ -8,7 +8,6 @@ import { SegmentedControl } from "../ui/SegmentedControl";
 import { ChangePanel } from "./ChangePanel";
 import {
   FACTS_NOTE,
-  GOALS,
   LENGTH_STOPS,
   PACES,
   RANK_STEPS,
@@ -17,10 +16,8 @@ import {
   changedKeys,
   fieldNumber,
   fitText,
-  gbText,
   lengthStop,
   lengthsText,
-  minutesText,
   plainNumber,
   readNumber,
   settingValue,
@@ -29,6 +26,8 @@ import {
   type RecipePick,
   type Step,
 } from "./labMakeModel";
+import { gbText, minutesText } from "./figures";
+import { GOAL_ORDER, GOAL_WORDS } from "./goalWords";
 import { MemoryMap } from "./MemoryMap";
 import type { Estimate, MemoryMapProps, Recipe, RecipeSetting } from "./recipe";
 import { applyGoal } from "./recipeModel";
@@ -40,6 +39,8 @@ type WorkbenchProps = MemoryMapProps & {
   bases: ModelLabTrainingBase[];
   datasets: ModelLabDataset[];
   problems: Problems;
+  /** The names of the models made before, so that a suggested name is a free one. */
+  takenNames: readonly string[];
   /** The estimate a recipe would have, to show what each model on the list would take. */
   estimateOf: (recipe: Recipe) => Estimate | null;
   last: LastChange | null;
@@ -112,6 +113,7 @@ function RecipeCard({
   bases,
   datasets,
   problems,
+  takenNames,
   estimateOf,
   onOpenDatasets,
   onPick,
@@ -121,7 +123,7 @@ function RecipeCard({
   const opener = useRef<HTMLButtonElement | null>(null);
 
   const dataset = datasets.find((entry) => entry.id === recipe.datasetId);
-  const goal = GOALS.find((entry) => entry.id === recipe.goal);
+  const goal = recipe.goal ? GOAL_WORDS[recipe.goal] : undefined;
   const pace = settingValue("learningRate", recipe);
   const recommended = changedKeys({ ...recipe, ...RECOMMENDED }, recipe).length === 0;
 
@@ -162,7 +164,7 @@ function RecipeCard({
 
   const editors: Record<EditorId, () => ReactNode> = {
     base: () => <BaseChoices recipe={recipe} change={change} bases={bases} problems={problems} estimateOf={estimateOf} />,
-    goal: () => <GoalChoices recipe={recipe} change={change} bases={bases} />,
+    goal: () => <GoalChoices recipe={recipe} change={change} bases={bases} takenNames={takenNames} />,
     dataset: () => (
       <DatasetChoices recipe={recipe} change={change} datasets={datasets} lengths={lengthsText(estimate, recipe, dataset)} onOpenDatasets={onOpenDatasets} />
     ),
@@ -272,15 +274,15 @@ function Choice({ group, checked, onChoose, title, children }: { group: string; 
   );
 }
 
-function GoalChoices({ recipe, change, bases }: Pick<WorkbenchProps, "recipe" | "change" | "bases">) {
+function GoalChoices({ recipe, change, bases, takenNames }: Pick<WorkbenchProps, "recipe" | "change" | "bases" | "takenNames">) {
   const group = useId();
   return (
     <>
       <fieldset className="lb-choices">
         <legend>What should it get better at?</legend>
-        {GOALS.map((goal) => (
-          <Choice key={goal.id} group={group} checked={recipe.goal === goal.id} onChoose={() => change(applyGoal(recipe, goal.id, bases))} title={goal.name}>
-            <span className="lb-mu">{goal.about}</span>
+        {GOAL_ORDER.map((goal) => (
+          <Choice key={goal} group={group} checked={recipe.goal === goal} onChoose={() => change(applyGoal(recipe, goal, bases, takenNames))} title={GOAL_WORDS[goal].name}>
+            <span className="lb-mu">{GOAL_WORDS[goal].about}</span>
           </Choice>
         ))}
       </fieldset>

@@ -6,7 +6,8 @@ import type {
   ModelLabTrainingStage,
 } from "@/wire/modelLab";
 import type { Recipe, RecipeSetting } from "./recipe";
-import { COMPRESSIONS, NAME_LIMIT, SETTINGS } from "./recipeSettings";
+import { freeName } from "./recipeModel.ts";
+import { COMPRESSIONS, SETTINGS } from "./recipeSettings.ts";
 
 /*
   The rules of the run view that do not need the screen: where a job is, how long is left, what the loss says, which
@@ -178,19 +179,6 @@ export function settingChanges(settings: ModelLabTrainingSettings | null | undef
     before: settings ? settingValue(setting, settings) : null,
     after: settingValue(setting, changes),
   }));
-}
-
-/** The name with the next free number: "my-tone" gives "my-tone-2". Always a name the server accepts. */
-export function freeName(name: string, taken: readonly string[]): string {
-  const used = new Set(taken.map((entry) => entry.toLowerCase()));
-  const clean = name.toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^[^a-z0-9]+/, "") || "model";
-  const numbered = /^(.+)-(\d{1,2})$/.exec(clean);
-  const stem = numbered ? numbered[1] : clean;
-  for (let number = numbered ? Number(numbered[2]) + 1 : 2; ; number++) {
-    const ending = `-${number}`;
-    const candidate = stem.slice(0, NAME_LIMIT - ending.length) + ending;
-    if (!used.has(candidate)) return candidate;
-  }
 }
 
 /**

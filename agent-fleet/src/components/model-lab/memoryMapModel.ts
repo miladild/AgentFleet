@@ -1,5 +1,6 @@
 import type { ModelLabHardware } from "@/wire/modelLab";
 import type { AnsweringPicture } from "./estimateModel.ts";
+import { gbText, minutesText } from "./figures.ts";
 import type { ActiveRun, Estimate, MemoryPart, MemoryPlace, RecipeSetting } from "./recipe";
 
 /* The words and the measures of the memory map that do not need the screen. */
@@ -44,20 +45,6 @@ export function partSettings(part: MemoryPart, mode: MapMode): RecipeSetting[] {
   if (part.id === "working" || part.id === "parked") return ["maxSeqLength", "batchSize"];
   if (part.id === "file" && mode === "learn") return ["compression", "includeBaseline"];
   return [part.setting];
-}
-
-/** A size in GB, in MB below a tenth of a GB. */
-export function gbText(gb: number): string {
-  if (gb <= 0) return "0 GB";
-  if (gb < 0.095) return `${Math.max(10, Math.round(gb * 100) * 10)} MB`;
-  const text = gb >= 100 ? Math.round(gb).toString() : gb.toFixed(1).replace(/\.0$/, "");
-  return `${text} GB`;
-}
-
-export function minutesText(minutes: number): string {
-  if (minutes < 1.5) return "about 1 minute";
-  if (minutes < 90) return `about ${Math.round(minutes)} minutes`;
-  return `about ${(minutes / 60).toFixed(1).replace(/\.0$/, "")} hours`;
 }
 
 export type Shelf = {

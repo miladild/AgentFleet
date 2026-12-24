@@ -8,7 +8,6 @@ const {
   addReading,
   endedWhere,
   failureTitle,
-  freeName,
   leftOutText,
   lossMeaning,
   lossPoints,
@@ -122,17 +121,6 @@ test("a suggestion shows before and after, and only after for a job without sett
   ]);
   assert.equal(settingChanges(null, { batchSize: 1 })[0].before, null);
   assert.deepEqual(settingChanges(SETTINGS, {}), []);
-});
-
-test("a free name counts on, skips taken ones, and has a shape the server accepts", () => {
-  assert.equal(freeName("my-tone", ["my-tone"]), "my-tone-2");
-  assert.equal(freeName("my-tone", ["my-tone", "My-Tone-2"]), "my-tone-3");
-  assert.equal(freeName("my-tone-2", ["my-tone-2"]), "my-tone-3");
-  for (const name of ["x".repeat(60), "Old Name With Spaces", "_odd", "???"]) {
-    assert.match(freeName(name, [name]), NAME_SHAPE);
-  }
-  const long = "x".repeat(40);
-  assert.notEqual(freeName(long, [long]), long);
 });
 
 test("another run gets the base, examples, settings, changes and a free name", () => {

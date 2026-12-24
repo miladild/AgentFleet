@@ -4,9 +4,11 @@ import { Pill } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { cx } from "../ui/cx";
 import { Icon, type IconName } from "../ui/icons";
+import { minutesText } from "./figures";
+import { GOAL_ORDER, GOAL_WORDS } from "./goalWords";
 import type { GuidedPathProps } from "./GuidedPath";
 import { ExactSettings } from "./GuidedSettings";
-import { baseMeaning, baseName, countLeftOut, GOAL_ORDER, GOAL_WORDS, lengthGroups, limitForAll, minutesText, roomIdeas, STRENGTH_WORDS, type LengthGroup } from "./guidedModel";
+import { baseMeaning, baseName, countLeftOut, lengthGroups, limitForAll, roomIdeas, STRENGTH_WORDS, type LengthGroup } from "./guidedModel";
 import { applyGoal, baseForGoal, freeName, STRENGTHS, strengthOf, type Strength } from "./recipeModel";
 import { COMPRESSIONS, SETTINGS } from "./recipeSettings";
 
@@ -354,7 +356,7 @@ export function CheckStep(props: StepProps) {
       )}
       <MakeRoom {...props} />
       <Note icon="chip" title={`This computer is busy${estimate ? ` for ${minutesText(estimate.minutes)}` : ""} once you start.`}>
-        Learning takes the whole graphics card, so other models here pause until it is done.
+        Learning takes the whole graphics card, so no other model on this computer can answer until it is done.
       </Note>
       <div>{start}</div>
     </>
