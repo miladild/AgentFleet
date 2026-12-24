@@ -59,6 +59,27 @@ public sealed class MachineConnectorTests
         Assert.Equal(IPAddress.IPv6Loopback, await connector.FirstAnsweringAddressAsync("worker.example.test", open, CancellationToken.None));
     }
 
+    [Theory]
+    [InlineData(9, true)]
+    [InlineData(11, false)]
+    public async Task A_name_that_cannot_be_looked_up_for_a_moment_keeps_its_last_addresses_for_ten_minutes(int minutesLater, bool answers)
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        int open = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var clock = new ManualClock();
+        bool lookupWorks = true;
+        var connector = new MachineConnector(
+            (_, _) => lookupWorks ? Task.FromResult<IPAddress[]>([IPAddress.Loopback]) : throw new SocketException((int)SocketError.NoData), clock);
+        Assert.NotNull(await connector.FirstAnsweringAddressAsync("worker.example.test", open, CancellationToken.None));
+
+        lookupWorks = false;
+        clock.Advance(TimeSpan.FromMinutes(minutesLater));
+
+        Assert.Equal(answers, await connector.FirstAnsweringAddressAsync("worker.example.test", open, CancellationToken.None) is not null);
+        Assert.Null(await connector.FirstAnsweringAddressAsync("other.example.test", open, CancellationToken.None));
+    }
+
     [Fact]
     public async Task A_request_reaches_the_machine_when_the_first_resolved_address_drops_every_request()
     {

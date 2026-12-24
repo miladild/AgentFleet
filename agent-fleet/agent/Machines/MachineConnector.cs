@@ -8,20 +8,27 @@ namespace AgentFleet;
 /// Opens the connections to the fleet's machines. A machine's name can resolve to several addresses, and the framework takes
 /// the first one that accepts, which is often IPv6: one that accepts and then drops every request leaves the machine looking
 /// down although its IPv4 address works (seen on a home network). So the addresses are tried in this order: one found to work
-/// by the health check, IPv4, IPv6, and link-local IPv6 last.
+/// by the health check, IPv4, IPv6, and link-local IPv6 last. A lookup of a local name fails now and then although the machine is
+/// up; the addresses of the last lookup that worked stand in for it for a while, so that a running step does not lose its round.
 /// </summary>
 internal sealed class MachineConnector
 {
     // How long one address may take before the next is tried. The last address has no limit of its own: the request's applies.
     private static readonly TimeSpan PerAddressWait = TimeSpan.FromSeconds(2);
 
+    // How long a lookup's addresses may stand in for one that fails. After that another machine may have taken the address.
+    private static readonly TimeSpan KeepsAddresses = TimeSpan.FromMinutes(10);
+
     private readonly Func<string, CancellationToken, Task<IPAddress[]>> _resolve;
+    private readonly TimeProvider _time;
+    private readonly ConcurrentDictionary<string, (IPAddress[] Addresses, long At)> _lastLookup = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<(string Host, int Port), IPAddress> _preferred = new();
 
     /// <summary>Creates a connector that resolves names with the given function, the system's DNS by default.</summary>
-    public MachineConnector(Func<string, CancellationToken, Task<IPAddress[]>>? resolve = null)
+    public MachineConnector(Func<string, CancellationToken, Task<IPAddress[]>>? resolve = null, TimeProvider? time = null)
     {
         _resolve = resolve ?? Dns.GetHostAddressesAsync;
+        _time = time ?? TimeProvider.System;
     }
 
     /// <summary>The connector every client of the running backend uses, so that what the health check learns applies to real requests.</summary>
@@ -50,7 +57,7 @@ internal sealed class MachineConnector
         IPAddress[] resolved;
         try
         {
-            resolved = IPAddress.TryParse(host, out IPAddress? literal) ? [literal] : await _resolve(host, cancellationToken);
+            resolved = await ResolveAsync(host, cancellationToken);
         }
         catch (SocketException)
         {
@@ -87,10 +94,29 @@ internal sealed class MachineConnector
     private static int Rank(IPAddress address) =>
         address.AddressFamily == AddressFamily.InterNetwork ? 1 : address.IsIPv6LinkLocal ? 3 : 2;
 
+    private async Task<IPAddress[]> ResolveAsync(string host, CancellationToken cancellationToken)
+    {
+        if (IPAddress.TryParse(host, out IPAddress? literal))
+        {
+            return [literal];
+        }
+
+        try
+        {
+            IPAddress[] addresses = await _resolve(host, cancellationToken);
+            _lastLookup[host] = (addresses, _time.GetTimestamp());
+            return addresses;
+        }
+        catch (SocketException) when (_lastLookup.TryGetValue(host, out var last) && _time.GetElapsedTime(last.At) < KeepsAddresses)
+        {
+            return last.Addresses;
+        }
+    }
+
     private async ValueTask<Stream> ConnectAsync(SocketsHttpConnectionContext context, CancellationToken cancellationToken)
     {
         (string host, int port) = (context.DnsEndPoint.Host, context.DnsEndPoint.Port);
-        IPAddress[] resolved = IPAddress.TryParse(host, out IPAddress? literal) ? [literal] : await _resolve(host, cancellationToken);
+        IPAddress[] resolved = await ResolveAsync(host, cancellationToken);
         IReadOnlyList<IPAddress> addresses = Order(host, port, resolved);
 
         for (int index = 0; index < addresses.Count; index++)
