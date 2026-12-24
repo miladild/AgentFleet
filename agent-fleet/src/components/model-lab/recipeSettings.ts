@@ -58,7 +58,7 @@ export const SETTINGS: Record<RecipeSetting, SettingText> = {
   compression: {
     name: "Size of the finished file",
     term: "quantization",
-    about: "How strongly the finished model is compressed.",
+    about: "How much detail the finished file keeps. A smaller file is compressed more.",
     more: "The file is larger, answers more slowly, and is a little more exact.",
     less: "The file is small and quick. This suits most uses.",
   },
