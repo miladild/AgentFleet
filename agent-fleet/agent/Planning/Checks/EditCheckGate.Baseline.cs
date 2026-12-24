@@ -48,6 +48,7 @@ internal sealed partial class EditCheckGate
             return;
         }
 
+        _testsBefore ??= TestRunNames.Read(output);
         if (Score(output) is not { } score)
         {
             _feedbackOnly = true;

@@ -9,12 +9,13 @@ namespace AgentFleet;
 
 /// <summary>
 /// Step baselines on disk, beside the plans: <c>step-baselines/&lt;planId&gt;/&lt;stepId&gt;/</c> holds <c>baseline.json</c>, the
-/// content of the work files as <c>blobs/&lt;SHA-256&gt;</c>, and <c>stopped.json</c>, the mark the runner leaves when a step stops.
+/// content of the work files as <c>blobs/&lt;SHA-256&gt;</c>, and <c>stopped.json</c>, the mark the runner leaves when a step stops, and
+/// <c>tests-before.json</c>, the tests the step's check named before its changes.
 /// Knows nothing about the runner. Every method reports failure instead of throwing. A path read back from a stored file is
 /// untrusted: it is checked against the project folder, and is refused when it is not relative, has a ".." or "." part, names a
 /// drive or a stream, or passes through a link.
 /// The parts are split by concern: this file holds the stored shapes and the public folder operations, <c>StepBaselineStore.Read.cs</c>
-/// reads a baseline, <c>StepBaselineStore.Write.cs</c> saves one, <c>StepBaselineStore.StopMarks.cs</c> holds the stop marks, and
+/// reads a baseline, <c>StepBaselineStore.Write.cs</c> saves one, <c>StepBaselineStore.StopMarks.cs</c> holds the stop marks, <c>StepBaselineStore.Tests.cs</c> the tests, and
 /// <c>StepBaselinePaths</c> and <c>StepBaselineFiles</c> hold the path rules and the atomic file writes.
 /// </summary>
 internal sealed partial class StepBaselineStore(string plansDirectory, ILogger logger)

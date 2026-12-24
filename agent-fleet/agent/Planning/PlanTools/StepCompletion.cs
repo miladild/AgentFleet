@@ -6,4 +6,6 @@ namespace AgentFleet;
 /// <param name="Output">The check's output, shown to the model when the check failed.</param>
 /// <param name="Restored">Files the fleet put back from git because the step deleted them and no step names them.</param>
 /// <param name="ExitCode">The exit code the step's check reported, when it ran and reported one; null otherwise.</param>
-internal sealed record StepCompletion(bool Done, string Message, string? Output = null, string? Restored = null, int? ExitCode = null);
+/// <param name="Tests">The tests the check's whole output named, when the check failed and named any.</param>
+internal sealed record StepCompletion(bool Done, string Message, string? Output = null, string? Restored = null, int? ExitCode = null,
+    TestRunNames? Tests = null);

@@ -43,9 +43,17 @@ internal static partial class RepairLadder
         return new RepairPosition(rung, inRung, total);
     }
 
-    /// <summary>How many failing names a round's check printed; null when it named none that can be counted (a hash of the output).</summary>
+    /// <summary>
+    /// How many failing names a round's check printed; null when it named none that can be counted (a hash of the output).
+    /// Null too when the round broke tests that passed before: new tests that pass do not pay for those, so its count is no progress.
+    /// </summary>
     public static int? FailingCount(PlanRunEvent runEvent)
     {
+        if (runEvent.BrokenTests > 0)
+        {
+            return null;
+        }
+
         int names = RepairMessages.FailingNames(runEvent.FailureSignature).Count;
         return names > 0 ? names : null;
     }
@@ -67,7 +75,7 @@ internal static partial class RepairLadder
 
     /// <summary>
     /// A round that left fewer failing names than the best round so far. The first round is never one (there is nothing to be
-    /// better than), nor is a round whose failures cannot be counted. Such a round is not charged to the rung: a worker that
+    /// better than), nor is a round whose failures cannot be counted or that broke tests that passed before. Such a round is not charged to the rung: a worker that
     /// goes from fourteen failing to nine to four to one is not interrupted for having used three rounds, while one that
     /// stands still is. It always ends: the count can only fall so many times.
     /// </summary>

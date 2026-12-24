@@ -8,6 +8,7 @@ internal sealed record RoundPosition(int? Rung, int? Round, int? DurationSeconds
 
 /// <summary>
 /// What a round reported for classification: the failure output, whether it passed, the files it changed, and its
-/// position.
+/// position. BrokenTests are the failing tests that passed before the step's changes, where that is known.
 /// </summary>
-internal sealed record RoundReport(string FailureOutput, bool Passed, IReadOnlyList<string> ChangedFiles, RoundPosition Position);
+internal sealed record RoundReport(string FailureOutput, bool Passed, IReadOnlyList<string> ChangedFiles, RoundPosition Position,
+    IReadOnlyList<string>? BrokenTests = null);

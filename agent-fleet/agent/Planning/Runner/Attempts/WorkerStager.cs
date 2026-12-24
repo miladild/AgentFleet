@@ -30,7 +30,7 @@ internal sealed class WorkerStager
 
     /// <summary>Makes the stager of an attempt from the collaborators the attempts share.</summary>
     public WorkerStager(PlanRunnerCore core, StepStartingState startingState, FrozenTestKeeper frozenTests, EnvironmentRepairer environment,
-        StepAcceptance acceptance)
+        StepAcceptance acceptance, StepBaselines baselines)
     {
         _store = core.Store;
         _snapshots = core.Tools.Snapshots;
@@ -39,7 +39,7 @@ internal sealed class WorkerStager
         _frozenTests = frozenTests;
         _environment = environment;
         _acceptance = acceptance;
-        _editChecks = new EditCheckSetup(core.Tools.Commands, core.Logger, core.Options);
+        _editChecks = new EditCheckSetup(core.Tools.Commands, core.Logger, core.Options, baselines);
     }
 
     /// <summary>The snapshot of the work taken before the attempt, or null before it is taken.</summary>

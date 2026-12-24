@@ -64,6 +64,11 @@ internal sealed partial class EditCheckGate : IEditCheck
     /// </summary>
     public IReadOnlyList<string> UnchangedListedFiles { private get; init; } = [];
 
+    private TestRunNames? _testsBefore;
+
+    /// <summary>The tests the check named before the step's changes: the ones given, or those of this gate's own baseline check.</summary>
+    public TestRunNames? TestsBefore { get => _testsBefore; init => _testsBefore = value; }
+
     /// <summary>True once the model's round should end: every check passes and no listed file is left unchanged, or the run stalled.</summary>
     public bool StopRequested => _stopRequested;
 
@@ -154,6 +159,7 @@ internal sealed partial class EditCheckGate : IEditCheck
         }
 
         var edit = new CheckedEdit(path, pending, touched, new EditCheckRun(output, milliseconds), new LastCheckState(scoreBeforeEdit, checkedBeforeEdit));
+        if (BrokenTests(output) is { Count: > 0 } broken) toolReply = $"{toolReply}\n{RepairMessages.BrokenTestsNote(broken)}";
         return await JudgeFailingEditAsync(edit, toolReply, score, cancellationToken);
     }
 
@@ -255,7 +261,11 @@ internal sealed partial class EditCheckGate : IEditCheck
     }
 
     private RoundScore? Score(string output) =>
-        output.StartsWith("Exit code: 0", StringComparison.Ordinal) ? new RoundScore(true, 0) : _scoreOf(output);
+        output.StartsWith("Exit code: 0", StringComparison.Ordinal) ? new RoundScore(true, 0) :
+        _scoreOf(output) is { } score ? score with { Broken = BrokenTests(output).Count } : null;
+
+    // The tests that fail in this output and passed before the step's changes.
+    private IReadOnlyList<string> BrokenTests(string output) => TestRunNames.Read(output)?.BrokenSince(_testsBefore) ?? [];
 
     private sealed class Touched(string path, byte[]? original)
     {

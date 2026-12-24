@@ -235,6 +235,8 @@ The step climbs a ladder. It gets three rounds on each rung by default (`roundsP
 
 A round that leaves fewer failing names than any round before it is progress. It does not count against the rung. A worker that goes from fourteen failing to nine to four is not moved up for having used three rounds. A worker that stands still is.
 
+A round that breaks tests that passed before the step is never progress, even when fewer tests fail. The next message names those tests first.
+
 When a worker's call times out and hub rescue is allowed, the step is handed to the hub at once. A worker-only plan keeps its worker.
 
 ### When the step climbs, rolls back or parks
@@ -243,13 +245,15 @@ When a worker's call times out and hub rescue is allowed, the step is handed to 
 |---|---|---|---|
 | Climb at once | A round changed nothing (no edit, no file changed), or left the same failures with no file changed | The step climbs without waiting for its three rounds | `rung-changed` |
 | Last rung exception | The same round happens on the last rung, which has nowhere to climb | The round is spent like any other. The step is parked when the rung's rounds are used up | `step-parked` |
-| Roll back | A round leaves the step worse than its best round so far: more failing names, or code that stopped building | The runner puts the project's changed and new files back as they were after the best round. It tells the model what it broke | `round-rolled-back` |
+| Roll back | A round leaves the step worse than its best round so far: more broken tests that used to pass, more failing names, or code that stopped building | The runner puts the project's changed and new files back as they were after the best round. It tells the model what it broke | `round-rolled-back` |
 | Park | The last rung has had its rounds, or the working time is used | The step is parked. The project is left at the best state it reached | `step-parked` |
 
 More about these rules:
 
 - Every climb is a `rung-changed` line in the run log with its reason.
 - A failed run in which no test ran, such as a test suite that threw while it was being set up, counts as code that does not build. It has no failing names to count.
+- The runner learns which tests passed before the step from the first check after the step starts: the one the edit check runs before the first edit, or else the check of the first round. It makes no extra test run for this. In the second case, tests that the first round itself broke are not recognized.
+- For a test runner that only counts its passed tests (`dotnet test`, `pytest -q`), an old test counts as broken only when the same number of tests ran both times.
 - Lock files and build caches that a round only rewrote as a side effect do not count as progress.
 
 ![Diagram of how one plan step is run, checked and repaired: worker round, the edit-loop guard, step check, skeleton check, final check, then the repair ladder, a fresh conversation, the automatic retry and parking for a human when checks fail](images/step-repair-flow.png)

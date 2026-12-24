@@ -19,7 +19,9 @@ internal static partial class PlanFailure
     {
         if (exception?.Kind == FailureCauseKind.PathRefused) return FailureClass.Unknown;
 
-        string evidence = string.Join('\n', new[] { exception?.Text, checkOutput }.Where(value => !string.IsNullOrWhiteSpace(value)));
+        // A test that passed says nothing about the failure, whatever its name says ("file not found gives a 404").
+        string checkEvidence = string.Join('\n', (checkOutput ?? string.Empty).Split('\n').Where(line => TestOutputText.PassedTestName(line) is null));
+        string evidence = string.Join('\n', new[] { exception?.Text, checkEvidence }.Where(value => !string.IsNullOrWhiteSpace(value)));
         if (EnvironmentFailure().IsMatch(evidence)) return FailureClass.Environment;
         if (exception?.Kind == FailureCauseKind.Infrastructure || MissingLlamaServer().IsMatch(evidence))
         {

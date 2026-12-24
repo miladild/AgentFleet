@@ -46,7 +46,7 @@ internal sealed class RoundRecorder
     /// </summary>
     public Task<RoundOutcome> RecordClassifiedAsync(PlanRecord plan, PlanStep step, int attempt, ModelAttemptResult model, RoundReport report)
     {
-        var (failureOutput, passed, changedFiles, position) = report;
+        var (failureOutput, passed, changedFiles, position, brokenTests) = report;
         var (rung, round, durationSeconds) = position;
         PlanRecord current = _store.Get(plan.Id) ?? plan;
         HashSet<string> removed = LeftoversRemovedThisRound(current, step);
@@ -64,12 +64,18 @@ internal sealed class RoundRecorder
             : model.WorkspaceFailure is not null && model.ReroutableWorkspaceFailure
                 ? FailureClass.Infra
                 : PlanFailure.Classify(FailureExceptions.Describe(model.FailureException), failureOutput, history, filesChanged, model.EditToolCalled);
+        int broken = brokenTests?.Count ?? 0;
+        if (classification == FailureClass.CodeProgress && broken > 0)
+        {
+            classification = FailureClass.Regression;
+        }
+
         string failureClass = passed ? "Passed" : classification.ToString();
         string files = changedFiles.Count == 0
             ? "0"
             : $"{changedFiles.Count} ({string.Join(", ", changedFiles.Take(5))}{(changedFiles.Count > 5 ? ", ..." : string.Empty)})" +
               (filesChanged == 0 ? ", only lock or generated files, so not counted as progress" : string.Empty);
-        string detail = $"Round classified: {failureClass}; signature size: {signature.Size}; files changed: {files}; " +
+        string detail = $"Round classified: {failureClass}; signature size: {signature.Size}; {(broken > 0 ? $"tests broken that passed before: {broken}; " : string.Empty)}files changed: {files}; " +
             $"tool calls: {model.ToolCalls}; edit tool called: {(model.EditToolCalled ? "yes" : "no")}.";
         FleetNodeDefinition? modelDefinition = null;
         if (model.ModelNode is not null && _fleet is not null)
@@ -79,7 +85,7 @@ internal sealed class RoundRecorder
 
         _store.AddEvent(plan.Id,
             RunEvents.ForStep(step.Id, attempt, step.Tier, RunEventKind.RoundClassified, detail)
-                with { Node = model.ModelNode ?? model.Machine, ModelNode = model.ModelNode, WorkspaceNode = model.Machine, FailureClass = failureClass, FailureSignature = signature.Value, FailureSignatureSize = signature.Size, FilesChanged = changedFiles.Count, ToolCalls = model.ToolCalls, EditToolCalled = model.EditToolCalled, Rung = rung, Round = round, ChangedFiles = changedFiles, DurationSeconds = durationSeconds, Model = modelDefinition?.Model, ContextCeiling = modelDefinition?.ContextLength, LoopGuardNotes = model.LoopGuardNotes });
+                with { Node = model.ModelNode ?? model.Machine, ModelNode = model.ModelNode, WorkspaceNode = model.Machine, FailureClass = failureClass, FailureSignature = signature.Value, FailureSignatureSize = signature.Size, FilesChanged = changedFiles.Count, ToolCalls = model.ToolCalls, EditToolCalled = model.EditToolCalled, Rung = rung, Round = round, ChangedFiles = changedFiles, DurationSeconds = durationSeconds, Model = modelDefinition?.Model, ContextCeiling = modelDefinition?.ContextLength, LoopGuardNotes = model.LoopGuardNotes, BrokenTests = broken > 0 ? broken : null });
         string? previous = history.LastOrDefault(earlier => !string.IsNullOrWhiteSpace(earlier.Signature))?.Signature;
         return Task.FromResult(new RoundOutcome(classification, signature, previous, changedFiles, meaningful,
             FilesKnown: model.WorkBefore is not null, model.EditToolCalled));

@@ -33,6 +33,7 @@ namespace AgentFleet;
 /// <param name="LoopGuardNotes">The count of tool results containing the loop-guard marker for this round; null in older logs.</param>
 /// <param name="OutcomeClass">On a check event: the name of the outcome class the check's run was sorted into (see OutcomeClassifier); null in older logs.</param>
 /// <param name="Seconds">On a check event: how long the check ran, in seconds; null in older logs.</param>
+/// <param name="BrokenTests">On a round-classified event: how many tests fail that passed before the step's changes; null when none are known.</param>
 internal sealed record PlanRunEvent(
     DateTimeOffset AtUtc,
     int? StepId,
@@ -59,4 +60,5 @@ internal sealed record PlanRunEvent(
     int? ContextCeiling = null,
     int? LoopGuardNotes = null,
     string? OutcomeClass = null,
-    double? Seconds = null);
+    double? Seconds = null,
+    int? BrokenTests = null);

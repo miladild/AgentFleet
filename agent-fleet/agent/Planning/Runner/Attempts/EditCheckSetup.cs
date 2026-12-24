@@ -6,13 +6,15 @@ internal sealed class EditCheckSetup
     private readonly PlanStepRunner _commands;
     private readonly ILogger _logger;
     private readonly PlanRunnerOptions _options;
+    private readonly StepBaselines _baselines;
 
     /// <summary>Makes the setup of an attempt from the collaborators the attempts share.</summary>
-    public EditCheckSetup(PlanStepRunner commands, ILogger logger, PlanRunnerOptions options)
+    public EditCheckSetup(PlanStepRunner commands, ILogger logger, PlanRunnerOptions options, StepBaselines baselines)
     {
         _commands = commands;
         _logger = logger;
         _options = options;
+        _baselines = baselines;
     }
 
     /// <summary>
@@ -36,13 +38,18 @@ internal sealed class EditCheckSetup
             line => _logger.LogInformation("Plan {PlanId} step {StepId}: edit check: {Line}", plan.Id, step.Id, line))
         {
             UnchangedListedFiles = unchangedListedFiles,
+            TestsBefore = _baselines.TestsBefore(plan, step),
         };
     }
 
-    /// <summary>Finishes the gate and returns the summary for the attempt's event, or null when no gate was made.</summary>
+    /// <summary>
+    /// Finishes the gate and returns the summary for the attempt's event, or null when no gate was made. The tests its baseline check
+    /// named are kept for the step's later rounds.
+    /// </summary>
     public async Task<string?> FinishAsync(EditCheckGate? gate, PlanRecord plan, PlanStep step, int attempt)
     {
         if (gate is null) return null;
+        if (gate.TestsBefore is { } tests) _baselines.KeepTestsBefore(plan, step, tests);
         EditCheckSummary summary = await gate.FinishAsync(CancellationToken.None);
         string text = summary.Describe();
         _logger.LogInformation("Plan {PlanId} step {StepId} attempt {Attempt}: edit check finished: {Summary}", plan.Id, step.Id, attempt, text);
