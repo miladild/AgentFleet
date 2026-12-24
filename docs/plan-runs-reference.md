@@ -404,15 +404,34 @@ Before a step is parked, the runner retries it automatically. A retry is a fresh
 - The run log shows each retry as a `step-retried` line with the count.
 - Nobody is notified while retries remain.
 
+**No repeats.** A retry is skipped, and the step is parked at once, when another pass would only repeat the last one:
+
+- the pass ended with the same failures as the pass before it; or
+- its last two rounds, or more, changed nothing.
+
+Even then the step is retried when something is new:
+
+- a ready worker the step has not used yet;
+- the hub may help and has not yet;
+- another step finished during the pass;
+- the step had to wait for a machine, or a machine failed.
+
 **Progress-aware retries.** A step that is still getting better earns up to 2 extra retries beyond the budget.
 
 - A pass earns one when its best round left fewer failing tests than the best round of the pass before. The run log's round lines show the signature size, for example 5 then 3.
 - The `step-retried` line says so: "Trying it again: the failing checks went down from 5 to 3".
-- The normal retries happen whatever the progress.
+- The normal retries do not need progress, but no retry, normal or extra, repeats a pass (see above).
 - Extra retries are for a check that keeps failing and for a step parked as `test-suspect`.
 - These get no extra retries: a flat or rising count, a pass in which a check hung or was killed, a plan whose budget is 0, and every other cause.
 
-When the budget and any extra retries are used, the step is parked and you are notified once. A retry you press yourself starts the budget again.
+When the step is parked, you are notified once. For a check that kept failing, the message in the run log says:
+
+- how many rounds and passes there were, when there was more than one pass;
+- a few of the tests that still fail, and whether they failed at the end of every pass. If they did, look at the tests first: they may contradict the project;
+- how many of the last rounds changed nothing;
+- whether the hub was kept out, by Hub mode or by the step's recovery setting.
+
+A retry you press yourself starts the budget again.
 
 Some steps are never retried automatically:
 

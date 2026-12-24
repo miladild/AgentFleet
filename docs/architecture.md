@@ -167,7 +167,7 @@ How the file tools are split:
 | `Routing/` | `MachineAssignment`: picks the machine for a step, reroutes it after a failure, and copies its work to a worker, reconnecting if the link drops |
 | `Recovery/` | `InterruptedStepRecovery`: carries on a step that a restart interrupted |
 | `Parallel/` | `ParallelGroupRunner` and `ParallelGroupEnvironment`: run the first attempts of consecutive steps side by side when it is safe |
-| `Parking/` | `StepParking` (parks a step that cannot be finished and ends a run with stopped steps), `EnvironmentProblems`, `ProgressRetry` and `StepCheckpoint` |
+| `Parking/` | `StepParking` (parks a step that cannot be finished and ends a run with stopped steps), `EnvironmentProblems`, `StepPass` (one pass over the repair ladder), `RetryOutlook` (whether another pass would only repeat the last one), `ProgressRetry`, `ParkAdvice` (what the parking message tells the person) and `StepCheckpoint` |
 | `StartingState/` | `StepStartingState`, `StepBaselines`, `StepHistory`, `AttemptPlacement` and `ProjectFingerprint` (a cheap fingerprint of the project) |
 | `RunLog/` | `PlanRunContexts` (the durable context of each run), `StepRoundLog`, `ChangedFilesLog`, `StuckStepGuard`, `StuckStepLog`, `ToolCallLogKinds`, `RunText` and `LastStepFailures` |
 

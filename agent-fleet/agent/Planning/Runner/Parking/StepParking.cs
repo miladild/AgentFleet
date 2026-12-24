@@ -41,9 +41,22 @@ internal sealed partial class StepParking
     internal void ParkStep(PlanRecord plan, PlanStep step, string note, ParkCause cause, string? reason = null)
     {
         reason ??= note;
-        if (TryRetryAutomatically(plan, step, cause, reason))
+        PlanRecord latest = _store.Get(plan.Id) ?? plan;
+        IReadOnlyList<StepPass> passes = StepPass.Of(latest, step.Id);
+        bool wouldRepeat = cause.Retryable && RetryOutlook.WouldRepeat(latest, step, passes, _services);
+        if (!wouldRepeat && TryRetryAutomatically(latest, step, passes, cause, reason))
         {
             return;
+        }
+
+        if (IsFailingCheck(cause))
+        {
+            reason += ParkAdvice.For(latest, step, passes, _services);
+        }
+
+        if (wouldRepeat && passes.Count <= PlanAutoRetry.For(latest, step))
+        {
+            reason += " It was not tried again automatically, because another pass would have repeated the last one.";
         }
 
         PlanRecord? parked = _store.Update(plan.Id, current => PlanRunTransitions.ParkStep(current, step.Id, note));
@@ -65,19 +78,18 @@ internal sealed partial class StepParking
     /// parking, the step gets a fresh repair ladder (the user's own Retry, done by the runner), starting from the project as
     /// the best round left it and with what went wrong in front of the model. It is bounded: the plan's budget of automatic
     /// retries for this step (a retry by the user starts it afresh), the causes a second pass can mend, and the run deadline.
-    /// Nobody is told: the step is not stopped.
+    /// A pass that would only repeat the last one is not asked for (see RetryOutlook). Nobody is told: the step is not stopped.
     /// </summary>
-    private bool TryRetryAutomatically(PlanRecord plan, PlanStep step, ParkCause cause, string reason)
+    private bool TryRetryAutomatically(PlanRecord plan, PlanStep step, IReadOnlyList<StepPass> passes, ParkCause cause, string reason)
     {
         if (!cause.Retryable)
         {
             return false;
         }
 
-        PlanRecord latest = _store.Get(plan.Id) ?? plan;
-        int budget = PlanAutoRetry.For(latest, step);
-        int used = AutomaticRetriesUsed(latest, step.Id);
-        if (latest.RunDeadlineUtc is { } deadline && _clock.UtcNow() >= deadline)
+        int budget = PlanAutoRetry.For(plan, step);
+        int used = passes.Count - 1;
+        if (plan.RunDeadlineUtc is { } deadline && _clock.UtcNow() >= deadline)
         {
             return false;
         }
@@ -87,7 +99,7 @@ internal sealed partial class StepParking
         {
             detail = $"{reason} Trying it again automatically (retry {used + 1} of {budget}) with a fresh repair ladder, from the project as the best round left it.";
         }
-        else if (ProgressExtra(latest, step, cause, budget, used) is { } progress)
+        else if (ProgressExtra(passes, cause, budget, used) is { } progress)
         {
             detail = $"{reason} Trying it again: the failing checks went down from {progress.From} to {progress.To}, so this step is getting better " +
                      $"(extra retry {used - budget + 1} of at most {PlanAutoRetry.MaxProgressRetries} beyond the {budget} usual) with a fresh repair ladder, from the project as the best round left it.";
@@ -105,41 +117,17 @@ internal sealed partial class StepParking
 
     // An extra retry beyond the budget: only for a check that keeps failing (never a hang or a killed check), only when the plan
     // allows automatic retries at all, and only while the best round of each pass has fewer failing checks than the pass before.
-    private static (int From, int To)? ProgressExtra(PlanRecord plan, PlanStep step, ParkCause cause, int budget, int used)
+    private static (int From, int To)? ProgressExtra(IReadOnlyList<StepPass> passes, ParkCause cause, int budget, int used)
     {
-        if (budget <= 0 || used - budget >= PlanAutoRetry.MaxProgressRetries ||
-            (cause.Text != ParkCause.CheckKeptFailing.Text && cause.Text != ParkCause.TestSuspect.Text))
+        if (budget <= 0 || used - budget >= PlanAutoRetry.MaxProgressRetries || !IsFailingCheck(cause))
         {
             return null;
         }
 
-        return ProgressRetry.Converging(plan, step.Id);
+        return ProgressRetry.Converging(passes);
     }
 
-    // The automatic retries a step has had since the user last gave it a fresh start (their own retry, or approving the plan again).
-    private static int AutomaticRetriesUsed(PlanRecord plan, int stepId)
-    {
-        int used = 0;
-        foreach (PlanRunEvent runEvent in (plan.Events ?? []).Reverse())
-        {
-            if (runEvent.Kind == RunEventKind.RetryApproved && (runEvent.StepId is null || runEvent.StepId == stepId))
-            {
-                break;
-            }
-
-            if (runEvent.Kind == RunEventKind.StepRetried && runEvent.StepId == stepId)
-            {
-                if (!string.Equals(runEvent.FailureClass, FleetPlanStore.AutoRetryClass, StringComparison.Ordinal))
-                {
-                    break;
-                }
-
-                used++;
-            }
-        }
-
-        return used;
-    }
+    private static bool IsFailingCheck(ParkCause cause) => cause == ParkCause.CheckKeptFailing || cause == ParkCause.TestSuspect;
 
     /// <summary>
     /// Nothing more can run and some steps did not finish: the plan is blocked, with the first parked step's reason, the

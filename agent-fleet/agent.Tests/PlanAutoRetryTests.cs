@@ -105,7 +105,8 @@ public sealed class PlanAutoRetryTests : PlanTestBase
         });
 
         var notifier = new RecordingNotifier();
-        await RepairRunner(agent, _ => Fail("check"),
+        // Something else fails each round, so no pass repeats the one before.
+        await RepairRunner(agent, _ => TestDoubles.FailWith($"case {modelCall}"),
             roundsPerRung: 1, notifier: notifier).RunPlanAsync(plan.Id, default);
 
         PlanRecord after = Store.Get(plan.Id)!;
@@ -234,7 +235,7 @@ public sealed class PlanAutoRetryTests : PlanTestBase
         });
 
         await RepairRunner(agent2, _ =>
-            Path.GetFileName(filePath) == "data.txt" && File.ReadAllText(filePath) == "fixed" ? Pass("check") : Fail("check"),
+            Path.GetFileName(filePath) == "data.txt" && File.ReadAllText(filePath) == "fixed" ? Pass("check") : TestDoubles.FailWith($"case {modelCall}"),
             roundsPerRung: 1, notifier: notifier).RunPlanAsync(plan.Id, default);
 
         after = Store.Get(plan.Id)!;

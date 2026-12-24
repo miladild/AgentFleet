@@ -59,6 +59,9 @@ internal sealed record PlanRunnerServices
     /// </summary>
     internal Func<PlanStep, EarlyAttemptEnd?>? EndBeforeModelCall { get; init; }
 
+    /// <summary>The name of the hub, or null when the fleet has none.</summary>
+    internal string? HubName => Fleet?.Nodes.SingleOrDefault(node => node.Fallback)?.Name;
+
     /// <summary>Whether a step may use the hub for a rescue: its recovery scope allows it, and the hub mode, when one is set, is Aggressive.</summary>
     internal bool AllowsHubRescue(PlanRecord plan, PlanStep step) =>
         PlanRecoveryScope.AllowsHubRescue(plan, step) && (Mode is null || Mode.Mode == FleetMode.Aggressive);

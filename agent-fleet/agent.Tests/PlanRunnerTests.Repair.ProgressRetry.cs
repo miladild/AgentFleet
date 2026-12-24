@@ -7,11 +7,11 @@ namespace AgentFleet.Tests;
 public sealed partial class PlanRunnerTestsRepair : PlanRunnerTestBase
 {
     // Approves a one-step plan with the given number of automatic retries.
-    private PlanRecord PlanWithRetries(int autoRetries)
+    private PlanRecord PlanWithRetries(int autoRetries, string scope = PlanRecoveryScope.WorkerOnly)
     {
         PlanRecord plan = Store.Create(TestPlans.Draft("Progress", "Fix the widget", ProjectDirectory,
             [Step("fix the widget", "dotnet build", "standard")]));
-        return Store.Approve(plan.Id, recoveryScope: PlanRecoveryScope.WorkerOnly, autoRetries: autoRetries, review: PlanSecondOpinion.Off)!;
+        return Store.Approve(plan.Id, recoveryScope: scope, autoRetries: autoRetries, review: PlanSecondOpinion.Off)!;
     }
 
     // Runs the plan with a worker that edits a file every call. The check prints failingPerPass[n] failing tests in pass n (pass 0 is
@@ -106,11 +106,11 @@ public sealed partial class PlanRunnerTestsRepair : PlanRunnerTestBase
         AddRound(plan, 4);
         AddRound(plan, 3);
 
-        Assert.Equal((5, 3), ProgressRetry.Converging(Store.Get(plan.Id)!, 1));
+        Assert.Equal((5, 3), ProgressRetry.Converging(StepPass.Of(Store.Get(plan.Id)!, 1)));
 
         Store.AddEvent(plan.Id, RunEvents.ForStep(1, 1, "standard", RunEventKind.CheckBounded, "A check was killed at its time limit."));
 
-        Assert.Null(ProgressRetry.Converging(Store.Get(plan.Id)!, 1));
+        Assert.Null(ProgressRetry.Converging(StepPass.Of(Store.Get(plan.Id)!, 1)));
     }
 
     [Fact]
@@ -121,7 +121,7 @@ public sealed partial class PlanRunnerTestsRepair : PlanRunnerTestBase
         Store.AddEvent(plan.Id, RunEvents.ForStep(1, null, null, RunEventKind.StepRetried, "The user asked for this step to be tried again."));
         AddRound(plan, 2);
 
-        Assert.Null(ProgressRetry.Converging(Store.Get(plan.Id)!, 1));
+        Assert.Null(ProgressRetry.Converging(StepPass.Of(Store.Get(plan.Id)!, 1)));
     }
 
     private void AddRound(PlanRecord plan, int failing) =>
