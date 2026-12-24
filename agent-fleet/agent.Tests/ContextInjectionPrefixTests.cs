@@ -71,6 +71,22 @@ public sealed class ContextInjectionPrefixTests : ContextTestBase
     }
 
     [Fact]
+    public void The_first_error_of_a_step_does_not_change_the_front_of_the_prompt()
+    {
+        string id = NewContextId();
+        using (Scope(id))
+        {
+            ContextInjectionParts before = Journal.BuildInjectionParts("hub", "Answer briefly.");
+            Journal.RecordToolExecution("c1", "read_file", "{}", "no such file", isError: true);
+            ContextInjectionParts after = Journal.BuildInjectionParts("hub", "Answer briefly.");
+
+            Assert.Equal("Answer briefly.", before.Stable);
+            Assert.Equal(before.Stable, after.Stable);
+            Assert.Contains("no such file", after.Tail);
+        }
+    }
+
+    [Fact]
     public void What_changes_per_call_reaches_the_model_in_the_last_message()
     {
         string id = NewContextId();

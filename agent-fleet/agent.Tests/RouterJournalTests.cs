@@ -199,8 +199,8 @@ public sealed class RouterJournalTests : ContextTestBase
         await Ask("continue after the disconnect");
 
         IReadOnlyList<ChatMessage> received = _node.Calls[^1];
-        // The recent error changes per call, so it travels in the tail note at the end, after the leading context block.
-        Assert.Single(received, message => message.Role == ChatRole.System);
+        // The recent error changes per call, so it travels in the tail note at the end. Nothing else is known, so no block leads the prompt.
+        Assert.DoesNotContain(received, message => message.Role == ChatRole.System);
         ChatMessage context = received[^1];
         Assert.Equal(ChatRole.User, context.Role);
         Assert.Contains("worker stream disconnected", context.Text);

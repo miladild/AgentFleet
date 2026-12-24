@@ -90,6 +90,12 @@ internal static class OllamaNodeClient
                 handler = new NodeKeyHandler(connection.Api, handler);
             }
 
+            // The fleet's closing note changes with every request; Strata is told to keep what comes before it.
+            if (NodeApi.IsStrata(connection.Api))
+            {
+                handler = new StrataPrefixHandler(handler);
+            }
+
             // Two models of different servers must not hold the graphics card together: before the chat request that makes a one-model
             // engine load its model, the guard unloads what the other servers beside it hold, or the request is turned away with the reason.
             if (NodeApi.HoldsOneModel(connection.Api) && connection.CardGuard is { } cardGuard)
@@ -127,8 +133,8 @@ internal static class OllamaNodeClient
                 raw = new ReasoningOffChatClient(raw, templateSwitch: NodeApi.IsStrata(connection.Api));
             }
 
-            // Junie Local reports token counts only. This client adds the times and the cache hits to the log line of a plan round.
-            if (NodeApi.IsJunie(connection.Api))
+            // Junie Local and Strata report token counts only. This client adds the times and the cache hits to the log line of a plan round.
+            if (NodeApi.ReportsActivity(connection.Api))
             {
                 raw = new EngineCallTimingChatClient(raw);
             }

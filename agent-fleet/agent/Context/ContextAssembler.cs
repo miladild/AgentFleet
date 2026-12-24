@@ -93,7 +93,12 @@ internal static class ContextAssembler
         ContextSections.AddArtifacts(tailSections, sources.Artifacts, artifactIds);
         ContextSections.AddRecent(tailSections, sources.Recent, eventIds);
 
-        string stable = ContextSections.JoinWithinBudget(stableSections, request.MaxCharacters, out bool stableCut);
+        // With nothing but its opening text the stable part says nothing. It is left out: it would appear at the front of the prompt with
+        // the first check or error, and the model server would have to read the whole conversation again.
+        bool stableCut = false;
+        string stable = stableSections.Count == 1
+            ? string.Empty
+            : ContextSections.JoinWithinBudget(stableSections, request.MaxCharacters, out stableCut);
         string tail = string.Empty;
         bool tailCut = false;
         if (tailSections.Count > 0)
@@ -102,7 +107,7 @@ internal static class ContextAssembler
             tail = ContextSections.JoinWithinBudget(tailSections, tailMaxCharacters, out tailCut);
         }
 
-        string whole = string.IsNullOrEmpty(tail) ? stable : $"{stable}\n\n{tail}";
+        string whole = string.Join("\n\n", new[] { stable, tail }.Where(part => part.Length > 0));
         var preview = new ContextAssemblyPreview(
             request.ContextId, request.TaskId, whole, [.. eventIds.Distinct().OrderBy(id => id)], artifactIds, stableCut || tailCut);
         return new ContextAssemblyParts(preview, stable, tail);
