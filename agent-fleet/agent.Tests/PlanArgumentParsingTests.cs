@@ -92,4 +92,15 @@ public sealed class PlanArgumentParsingTests
         Assert.True(step.Title.Length <= 95);
         Assert.Equal(200, step.Detail.Length);
     }
+
+    [Theory]
+    [InlineData("2")]
+    [InlineData("\"2\"")]
+    public void A_step_keeps_its_own_retries_rescue_and_review(string retries)
+    {
+        PlanStepInput step = Assert.Single(PlanArguments.ToSteps(TestJson.Element(
+            "[{\"title\":\"a\",\"retries\":" + retries + ",\"rescue\":\"worker-only\",\"review\":\"auto\"},{}]"))!);
+
+        Assert.Equal((2, "worker-only", "auto"), (step.Retries, step.Rescue, step.Review));
+    }
 }

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -231,6 +232,9 @@ internal static partial class PlanArguments
             Field(step, "parallelGroup", "parallel_group"),
             BooleanField(step, "retrySafe", "retry_safe"),
             StepNumbers(Raw(step, "dependsOn", "depends_on", "dependencies", "depends")),
+            Retries: int.TryParse(Field(step, "retries"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int retries) ? retries : null,
+            Rescue: Field(step, "rescue"),
+            Review: Field(step, "review"),
             Kind: Field(step, "kind"));
     }
 

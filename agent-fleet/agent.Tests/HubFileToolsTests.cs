@@ -322,4 +322,19 @@ public sealed class HubFileToolsTests : IDisposable
         Assert.Contains("stopped at 100 matches", result);
         Assert.Equal(100, result.Split('\n').Count(line => line.StartsWith("many.txt:")));
     }
+
+    [Theory]
+    [InlineData("a\nb\n", "a\nc", "a\nc\n")]
+    [InlineData("a\r\nb\r\n", "a\nc", "a\r\nc\r\n")]
+    [InlineData("a\r\nb", "a\nc", "a\r\nc")]
+    [InlineData("a\nb", "a\nc", "a\nc")]
+    [InlineData("a\n", "", "")]
+    public async Task WriteFile_keeps_the_line_breaks_that_the_file_had(string before, string written, string expected)
+    {
+        string file = Write("breaks.txt", before);
+
+        await HubWorkspaceTools.Instance.WriteFileAsync(file, written, default);
+
+        Assert.Equal(expected, await File.ReadAllTextAsync(file));
+    }
 }

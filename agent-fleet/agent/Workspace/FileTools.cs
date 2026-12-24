@@ -47,7 +47,9 @@ internal sealed partial class FileTools(IFileToolStorage storage)
         string resolved = storage.Resolve(path);
         storage.Audit("write_file");
         using IDisposable held = await storage.EnterAsync(cancellationToken);
-        if (storage.FileExists(resolved) && await ReadTextAsync(resolved, cancellationToken) == content)
+        string? existing = storage.FileExists(resolved) ? await ReadTextAsync(resolved, cancellationToken) : null;
+        content = WithLineBreaksOf(existing, content);
+        if (existing == content)
         {
             return $"Unchanged: {path} already has exactly this content; nothing was written. Run the tests with run_command to see what actually fails.";
         }
@@ -81,6 +83,16 @@ internal sealed partial class FileTools(IFileToolStorage storage)
             .. entries.Where(entry => !entry.IsDirectory).Select(entry => entry.Name).Order(StringComparer.OrdinalIgnoreCase),
         ];
         return names.Length == 0 ? "(empty directory)" : string.Join("\n", names);
+    }
+
+    // A model that rewrites a whole file writes plain line feeds and often leaves out the last one. The file keeps its own form,
+    // so that only the lines that really changed show as changes.
+    private static string WithLineBreaksOf(string? existing, string content)
+    {
+        if (string.IsNullOrEmpty(existing) || content.Length == 0) return content;
+        if (existing.EndsWith('\n') && !content.EndsWith('\n')) content += "\n";
+        bool windowsBreaks = existing.Contains("\r\n", StringComparison.Ordinal) && !content.Contains('\r', StringComparison.Ordinal);
+        return windowsBreaks ? content.Replace("\n", "\r\n", StringComparison.Ordinal) : content;
     }
 
     // The text of a file, honouring a byte order mark.
