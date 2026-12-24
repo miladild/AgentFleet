@@ -221,7 +221,7 @@ internal sealed partial class GraphicsCardGuard
     public async Task<CardVerdict> EnsureClearAsync(Uri ollamaRoot, CancellationToken cancellationToken, bool trustRecent = true, bool inUse = false)
     {
         RootState entry = _entries.GetOrAdd(ollamaRoot.GetLeftPart(UriPartial.Authority), _ => new RootState());
-        if (trustRecent && !inUse && entry.Silent)
+        if (trustRecent && !inUse && entry.Silent && !OllamaAddress.IsThisMachine(ollamaRoot))
         {
             // It would be waited for in vain before every request, only to let the request go. So it is looked at beside the request:
             // from its first answer on, it is checked before a request again.
@@ -242,8 +242,8 @@ internal sealed partial class GraphicsCardGuard
             }
 
             CardVerdict verdict = await CheckAsync(ollamaRoot, inUse, cancellationToken);
-            entry.ClearAt = verdict.Clear ? _time.GetUtcNow() : null;
             entry.Silent = ReferenceEquals(verdict, NoAnswer);
+            entry.ClearAt = verdict.Clear && !entry.Silent ? _time.GetUtcNow() : null;
             return verdict;
         }
         finally
@@ -258,7 +258,10 @@ internal sealed partial class GraphicsCardGuard
     private async Task LookAgainAsync(Uri root, RootState entry)
     {
         CardReading read = await ReadAsync(root, CancellationToken.None);
-        entry.Silent = read.State == CardReadOutcome.Unreadable;
+        if (read.State != CardReadOutcome.NoAnswer)
+        {
+            entry.Silent = false;
+        }
     }
 
     // Reads the system's own list, because a refused connection to this computer can take two seconds to come back.
@@ -277,7 +280,7 @@ internal sealed partial class GraphicsCardGuard
     private async Task<CardVerdict> CheckAsync(Uri root, bool inUse, CancellationToken cancellationToken)
     {
         CardReading read = await ReadAsync(root, cancellationToken);
-        if (read.State == CardReadOutcome.Unreadable)
+        if (read.State is CardReadOutcome.Unreadable or CardReadOutcome.NoAnswer)
         {
             // Once more: a server that is busy loading may be slow to answer, and a verdict must not rest on one slow answer.
             await _pause(PollEvery, cancellationToken);
@@ -288,11 +291,11 @@ internal sealed partial class GraphicsCardGuard
         {
             case CardReadOutcome.NotThere:
                 return CardVerdict.Free;
-            case CardReadOutcome.Unreadable when !inUse && !OllamaAddress.IsThisMachine(root):
+            case CardReadOutcome.Unreadable or CardReadOutcome.NoAnswer when !inUse && !OllamaAddress.IsThisMachine(root):
                 // Another computer's Ollama may be closed to this one by a firewall that drops the call instead of refusing it: nothing
                 // can be known of it from here, and an engine there must not be shut out for that.
-                return NoAnswer;
-            case CardReadOutcome.Unreadable:
+                return read.State == CardReadOutcome.NoAnswer ? NoAnswer : CardVerdict.Free;
+            case CardReadOutcome.Unreadable or CardReadOutcome.NoAnswer:
                 return new CardVerdict(false, [],
                     "Ollama is running on the same computer but did not say which models it holds, so the engine was left alone: " +
                     "an Ollama model and the engine's model on one graphics card can freeze or restart the computer. Try again, or stop Ollama.");
@@ -317,7 +320,7 @@ internal sealed partial class GraphicsCardGuard
         {
             await _pause(PollEvery, cancellationToken);
             CardReading again = await ReadAsync(root, cancellationToken);
-            if (again.State != CardReadOutcome.Unreadable)
+            if (again.State is CardReadOutcome.Read or CardReadOutcome.NotThere)
             {
                 remaining = again.State == CardReadOutcome.NotThere ? [] : again.Holders;
                 if (remaining.Count == 0)
@@ -360,9 +363,13 @@ internal sealed partial class GraphicsCardGuard
         {
             return new CardReading(CardReadOutcome.NotThere, []);
         }
-        catch (Exception exception) when (exception is JsonException or OperationCanceledException && !cancellationToken.IsCancellationRequested)
+        catch (JsonException)
         {
             return new CardReading(CardReadOutcome.Unreadable, []);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return new CardReading(CardReadOutcome.NoAnswer, []);
         }
     }
 
@@ -387,7 +394,7 @@ internal sealed partial class GraphicsCardGuard
         }
     }
 
-    private enum CardReadOutcome { Read, NotThere, Unreadable }
+    private enum CardReadOutcome { Read, NotThere, Unreadable, NoAnswer }
 
     private sealed record CardReading(CardReadOutcome State, IReadOnlyList<OllamaApi.LoadedModel> Holders);
 

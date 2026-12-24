@@ -24,6 +24,9 @@ internal sealed class FakeCardOllama : HttpMessageHandler
     /// <summary>True to refuse every connection, as when Ollama is not running.</summary>
     public bool Unreachable { get; init; }
 
+    /// <summary>True to let every request run into its time limit, as behind a firewall that drops it.</summary>
+    public bool TimesOut { get; set; }
+
     /// <summary>The status the list answers with.</summary>
     public HttpStatusCode ListStatus { get; set; } = HttpStatusCode.OK;
 
@@ -45,6 +48,11 @@ internal sealed class FakeCardOllama : HttpMessageHandler
         if (Unreachable)
         {
             throw new HttpRequestException("No connection could be made.");
+        }
+
+        if (TimesOut)
+        {
+            throw new TaskCanceledException("The time limit was reached.");
         }
 
         lock (_gate)

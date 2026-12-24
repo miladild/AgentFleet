@@ -120,21 +120,45 @@ public sealed class GraphicsCardGuardTests
     public async Task An_ollama_on_another_computer_that_did_not_answer_no_longer_holds_requests_up_and_is_cleared_once_it_answers()
     {
         var worker = new Uri("http://worker-a.example.test:11434/");
-        var ollama = new FakeCardOllama { ListStatus = HttpStatusCode.GatewayTimeout };
-        var clock = new ManualClock();
-        GraphicsCardGuard guard = ollama.Guard(clock);
+        var ollama = new FakeCardOllama { TimesOut = true };
+        GraphicsCardGuard guard = ollama.Guard();
         await guard.EnsureClearAsync(worker, CancellationToken.None);
 
         // It is started and takes the card. The next request does not wait for it, but finds out that it answers now.
-        ollama.ListStatus = HttpStatusCode.OK;
+        ollama.TimesOut = false;
         ollama.Loaded.Add(("small-router:latest", 3 * Gigabyte));
-        clock.Advance(TimeSpan.FromSeconds(10));
         CardVerdict atOnce = await guard.EnsureClearAsync(worker, CancellationToken.None);
         Assert.True(atOnce.Clear);
         Assert.Empty(ollama.Unloads);
 
         CardVerdict cleared = await guard.EnsureClearAsync(worker, CancellationToken.None);
         Assert.Equal(["small-router:latest"], cleared.Unloaded);
+    }
+
+    [Fact]
+    public async Task An_ollama_on_another_computer_that_answers_with_an_error_is_asked_again_before_the_next_request()
+    {
+        var worker = new Uri("http://worker-a.example.test:11434/");
+        var ollama = new FakeCardOllama { ListStatus = HttpStatusCode.InternalServerError };
+        var clock = new ManualClock();
+        GraphicsCardGuard guard = ollama.Guard(clock);
+        await guard.EnsureClearAsync(worker, CancellationToken.None);
+
+        ollama.ListStatus = HttpStatusCode.OK;
+        ollama.Loaded.Add(("small-router:latest", 3 * Gigabyte));
+        clock.Advance(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(["small-router:latest"], (await guard.EnsureClearAsync(worker, CancellationToken.None)).Unloaded);
+    }
+
+    [Fact]
+    public async Task An_ollama_on_this_computer_that_does_not_answer_is_never_taken_as_absent()
+    {
+        var ollama = new FakeCardOllama { TimesOut = true };
+        GraphicsCardGuard guard = ollama.Guard();
+
+        Assert.False((await guard.EnsureClearAsync(Ollama, CancellationToken.None)).Clear);
+        Assert.False((await guard.EnsureClearAsync(Ollama, CancellationToken.None)).Clear);
     }
 
     [Fact]

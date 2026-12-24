@@ -3,7 +3,11 @@ using System.Text;
 namespace AgentFleet;
 
 /// <summary>What a step's model said with report_blocker: its kind and the evidence it gave.</summary>
-internal sealed record ModelBlocker(string Kind, string Evidence);
+internal sealed record ModelBlocker(string Kind, string Evidence)
+{
+    /// <summary>The evidence of every blocker of the round: a model that leaves two listed files alone reports each in a call of its own.</summary>
+    public string AllEvidence { get; init; } = Evidence;
+}
 
 /// <summary>
 /// What the runner asks a model when a step's check looks broken, and how it reads the answer. The model is a
@@ -102,18 +106,18 @@ internal static class CheckAudit
         return (check.Trim(), string.IsNullOrWhiteSpace(why) ? "no reason given" : why.Trim());
     }
 
-    /// <summary>The first blocker a step's model reported in this turn (at most one counts per round), or null.</summary>
+    /// <summary>The first blocker a step's model reported in this turn (at most one counts per round), with the evidence of the others beside it, or null.</summary>
     public static ModelBlocker? BlockerFrom(StepAgentReply reply)
     {
-        AgentToolCall? call = reply.Calls?.FirstOrDefault(candidate => candidate.Name == BlockerTool);
-        if (call is null)
+        AgentToolCall[] calls = [.. (reply.Calls ?? []).Where(candidate => candidate.Name == BlockerTool)];
+        if (calls.Length == 0)
         {
             return null;
         }
 
-        call.Arguments.TryGetValue("kind", out string? kind);
-        call.Arguments.TryGetValue("evidence", out string? evidence);
+        calls[0].Arguments.TryGetValue("kind", out string? kind);
+        string[] evidence = [.. calls.Select(call => call.Arguments.GetValueOrDefault("evidence")?.Trim() ?? string.Empty)];
         string normalized = kind?.Trim().ToLowerInvariant() ?? "other";
-        return new ModelBlocker(BlockerKinds.Contains(normalized) ? normalized : "other", evidence?.Trim() ?? string.Empty);
+        return new ModelBlocker(BlockerKinds.Contains(normalized) ? normalized : "other", evidence[0]) { AllEvidence = string.Join('\n', evidence) };
     }
 }

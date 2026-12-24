@@ -131,7 +131,7 @@ internal sealed partial class StepAcceptance
     /// </summary>
     internal static IReadOnlyList<string> NotNamedByBlocker(IReadOnlyList<string> files, ModelBlocker? blocker)
     {
-        string evidence = blocker?.Evidence.Replace('\\', '/') ?? string.Empty;
+        string evidence = blocker?.AllEvidence.Replace('\\', '/') ?? string.Empty;
         return [.. files.Where(file => !UntouchedFileRules.NamedIn(evidence, file))];
     }
 }

@@ -60,6 +60,34 @@ public sealed partial class EditCheckGateTests
     }
 
     [Fact]
+    public async Task A_listed_file_that_a_command_changed_is_not_asked_for()
+    {
+        var files = TwoSeededFiles();
+        EditCheckGate gate = NewGate(files, new ScriptedCheck(Failing(2), Failing(1), Passing).RunAsync, unchangedListed: [Path3, Cart]);
+
+        await Write(gate, files, Path3, "v1");
+        files.Seed(Cart, "written by a command");
+        await Write(gate, files, Path3, "v2");
+
+        Assert.True(gate.StopRequested);
+    }
+
+    [Fact]
+    public async Task A_state_that_passed_is_put_back_when_a_later_edit_fails_without_naming_a_test()
+    {
+        var files = TwoSeededFiles();
+        EditCheckGate gate = NewGate(files, new ScriptedCheck(Failing(2), Passing, "Exit code: 1\n--- stdout ---\nkilled").RunAsync, unchangedListed: [Path3, Cart]);
+
+        await Write(gate, files, Path3, "v1");
+        await Write(gate, files, Cart, "broken");
+        EditCheckSummary summary = await gate.FinishAsync(CancellationToken.None);
+
+        Assert.True(summary.FinalRestored);
+        Assert.Equal("v1", files.Text(Path3));
+        Assert.Equal("c0", files.Text(Cart));
+    }
+
+    [Fact]
     public async Task A_new_file_in_a_listed_folder_counts_as_a_change_of_that_folder()
     {
         var files = SeededFiles();

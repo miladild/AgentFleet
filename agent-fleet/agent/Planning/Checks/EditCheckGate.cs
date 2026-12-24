@@ -31,6 +31,7 @@ internal sealed partial class EditCheckGate : IEditCheck
     private bool _baselineTaken;
     private RoundScore? _lastScore;
     private bool _lastChecked;
+    private bool _passed;
     private int _checks;
     private int _refused;
     private int _restores;
@@ -86,7 +87,7 @@ internal sealed partial class EditCheckGate : IEditCheck
             _baselineTaken = true;
             await TakeBaselineAsync(cancellationToken);
             if (_disabled) return;
-            WatchListedFiles();
+            await WatchListedFilesAsync(cancellationToken);
         }
 
         try
@@ -143,7 +144,7 @@ internal sealed partial class EditCheckGate : IEditCheck
         _lastChecked = true;
         if (output.StartsWith("Exit code: 0", StringComparison.Ordinal))
         {
-            return KeepPassingEdit(path, toolReply, score, milliseconds);
+            return await KeepPassingEditAsync(path, toolReply, score, milliseconds, cancellationToken);
         }
 
         var edit = new CheckedEdit(path, pending, touched, new EditCheckRun(output, milliseconds), new LastCheckState(scoreBeforeEdit, checkedBeforeEdit));
@@ -227,13 +228,15 @@ internal sealed partial class EditCheckGate : IEditCheck
 
     /// <summary>
     /// Called once the attempt's model is done. If the last checked state is worse than the best one, the best one is put back,
-    /// so the final check and the sync to the hub see it. Never throws.
+    /// so the final check and the sync to the hub see it. The same goes for a last state whose failure could not be scored after
+    /// the check had passed. Never throws.
     /// </summary>
     public async Task<EditCheckSummary> FinishAsync(CancellationToken cancellationToken)
     {
         _pending = null;
         bool finalRestored = false;
-        if (_best is { } best && _lastChecked && _lastScore is { } last && last.IsWorseThan(best.Score))
+        bool worse = _lastChecked ? _lastScore is { } last && _best is { } state && last.IsWorseThan(state.Score) : _passed && !_disabled;
+        if (worse && _best is { } best)
         {
             await WriteBestAsync(cancellationToken);
             _lastScore = best.Score;

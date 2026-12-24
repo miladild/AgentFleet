@@ -303,6 +303,7 @@ public sealed class CheckAuditTests
             Call("report_blocker", ("kind", "environment"), ("evidence", "second"))))!;
         Assert.Equal("check_cannot_pass", first.Kind);
         Assert.Equal("the shell says no", first.Evidence);
+        Assert.Equal("the shell says no\nsecond", first.AllEvidence);
         Assert.Equal("other", CheckAudit.BlockerFrom(Reply(Call("report_blocker", ("kind", "my tests are hard"), ("evidence", "x"))))!.Kind);
         Assert.Equal(string.Empty, CheckAudit.BlockerFrom(Reply(Call("report_blocker", ("kind", "environment"))))!.Evidence);
     }
