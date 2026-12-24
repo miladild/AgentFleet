@@ -14,6 +14,9 @@ import { partText, reuseRecipe, stageName } from "./runModel";
 import { isJobRunning, statusText } from "./trainingModel";
 import { useLoad } from "./useLoad";
 
+/** The run a recipe was filled in from, and whether it was filled in with suggested changes. */
+export type ReuseSource = { name: string; changed: boolean };
+
 /** How often the running job is read again. */
 const POLL_MS = 3000;
 
@@ -30,7 +33,7 @@ export function LabRuns({
   startedId: string | null;
   onActive: (active: ActiveRun | null) => void;
   onCompare: (preset: ComparePreset) => void;
-  onReuse: (patch: Partial<Recipe>) => void;
+  onReuse: (patch: Partial<Recipe>, from: ReuseSource) => void;
 }) {
   const { load, retry } = useLoad<ModelLabTrainingJob[], null>(null, () => listTrainingJobs(), { keepData: true });
   // The newest read of the running job, laid over the list by id.
@@ -73,7 +76,7 @@ export function LabRuns({
     const bases = await listTrainingBases();
     // Without the list the base counts as typed in, which works for a listed one too.
     const listed = bases.ok ? bases.data.bases.map((base) => base.id) : [];
-    onReuse(reuseRecipe(job, listed, jobs.map((entry) => entry.name), changes));
+    onReuse(reuseRecipe(job, listed, jobs.map((entry) => entry.name), changes), { name: job.name, changed: Object.keys(changes).length > 0 });
   };
 
   return (
@@ -155,11 +158,19 @@ function useActiveRun(running: ModelLabTrainingJob | null, onActive: (active: Ac
   useEffect(() => {
     tell.current = onActive;
   });
+  const job = useRef(running);
+  job.current = running;
+  const id = running?.id ?? null;
   const stage = running?.stage ?? null;
   const kind = running?.run?.kind ?? null;
   const number = running?.run?.number ?? 0;
   const count = running?.run?.count ?? 0;
   useEffect(() => {
-    tell.current(stage === null ? null : { stage, run: kind === null ? null : { kind, number, count } });
-  }, [stage, kind, number, count]);
+    const making = job.current;
+    tell.current(
+      stage === null || making === null
+        ? null
+        : { stage, run: kind === null ? null : { kind, number, count }, baseModel: making.baseModel, settings: making.settings ?? null },
+    );
+  }, [id, stage, kind, number, count]);
 }

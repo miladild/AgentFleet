@@ -133,9 +133,9 @@ test("a comparison runs with progress, then shows the side-by-side table and tot
   await page.getByRole("button", { name: "Compare", exact: true }).click();
 
   await expect(page.getByText("One run of a task is weak evidence", { exact: false })).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Baseline" })).toHaveValue("qwen2.5:7b");
-  await page.getByRole("combobox", { name: "Candidate" }).selectOption("lab-tuned");
-  await expect(page.getByRole("combobox", { name: "Baseline" })).toHaveValue("llama3.1:8b");
+  await expect(page.getByRole("combobox", { name: "Before (baseline)" })).toHaveValue("qwen2.5:7b");
+  await page.getByRole("combobox", { name: "After (candidate)" }).selectOption("lab-tuned");
+  await expect(page.getByRole("combobox", { name: "Before (baseline)" })).toHaveValue("llama3.1:8b");
 
   await page.getByRole("button", { name: "Start comparison", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("Running the baseline: 1 of 2 runs done.");

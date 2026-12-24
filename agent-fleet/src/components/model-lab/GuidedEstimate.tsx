@@ -33,7 +33,7 @@ export function GuidedEstimate({ estimate, missingChoice }: { estimate: Estimate
             <span className="lg-estimate-memory">: {words.memory}</span>
           </span>
         </p>
-        <p className="lg-small">
+        <p className="lg-small lg-estimate-needs">
           Takes {words.time}. Needs <span className={words.diskShort ? "lg-short" : undefined}>{words.disk}</span>. These are estimates.
         </p>
       </div>

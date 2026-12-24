@@ -27,6 +27,7 @@ import {
   type Step,
 } from "./labMakeModel";
 import { gbText, minutesText } from "./figures";
+import { baseMeaning } from "./guidedModel";
 import { GOAL_ORDER, GOAL_WORDS } from "./goalWords";
 import { MemoryMap } from "./MemoryMap";
 import type { Estimate, MemoryMapProps, Recipe, RecipeSetting } from "./recipe";
@@ -303,7 +304,7 @@ function BaseChoices({ recipe, change, bases, problems, estimateOf }: Pick<Workb
           const needs = estimateOf({ ...recipe, ...patch });
           return (
             <Choice key={base.id} group={group} checked={!typed && recipe.baseId === base.id} onChoose={() => change(patch)} title={shortModelName(base.id)}>
-              <span className="lb-mu">{base.note}</span>
+              <span className="lb-mu">{baseMeaning(base)}</span>
               {needs && (
                 <span>
                   {fitText(needs).short}: {gbText(needs.totalGb)}

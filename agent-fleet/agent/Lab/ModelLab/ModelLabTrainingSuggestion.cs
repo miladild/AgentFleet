@@ -49,7 +49,7 @@ internal sealed record ModelLabSuggestion(string Code, string Text, ModelLabSett
         {
             // The untouched copy learns nothing, so neither the examples nor their number changes what it needs.
             return new ModelLabSuggestion(OutOfMemory,
-                "The untouched copy of the model did not fit in memory. Leave it out; the comparison can use the stock model instead.",
+                "The untouched copy of the model did not fit in memory. Leave it out. Your model can still be made, but this page cannot compare it with the original.",
                 new ModelLabSettingChanges(IncludeBaseline: false));
         }
 

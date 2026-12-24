@@ -37,10 +37,11 @@ export type EstimateWords = { tone: "good" | "warn" | "bad" | "plain"; verdict: 
 export function estimateWords(estimate: Estimate): EstimateWords {
   const { verdict, totalGb, cardGb, minutes, diskGb, freeDiskGb } = estimate;
   const [tone, text] = VERDICTS[verdict];
+  const copyOnly = estimate.verdict === "fits" && estimate.copyTooBig;
   const diskShort = freeDiskGb !== null && diskGb > freeDiskGb;
   return {
-    tone,
-    verdict: text,
+    tone: copyOnly ? "warn" : tone,
+    verdict: copyOnly ? "Learning fits, the untouched copy may not" : text,
     memory: cardGb === null ? `about ${gbText(totalGb)} of graphics memory` : `about ${gbText(totalGb)} of ${gbText(cardGb)} graphics memory`,
     time: minutesText(minutes),
     disk: `about ${gbText(diskGb)} of disk space${freeDiskGb === null ? "" : diskShort ? `, but only ${gbText(freeDiskGb)} is free` : `, ${gbText(freeDiskGb)} is free`}`,
@@ -51,7 +52,7 @@ export function estimateWords(estimate: Estimate): EstimateWords {
 const VERDICTS: Record<Estimate["verdict"], [EstimateWords["tone"], string]> = {
   fits: ["good", "Fits"],
   tight: ["warn", "Tight fit"],
-  "too-big": ["bad", "Will probably not fit"],
+  "too-big": ["bad", "Probably too big"],
   unknown: ["plain", "Cannot tell whether it fits"],
 };
 

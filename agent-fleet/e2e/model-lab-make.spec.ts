@@ -284,7 +284,7 @@ test("the engine is one line when it works, and in front when it is missing", as
   lab.state.engine = "missing";
   await page.reload();
   await expect(make(page).getByRole("alert")).toContainText("The training environment is missing.");
-  await expect(make(page).getByRole("alert")).toContainText("Run scripts/model-lab/setup.sh in WSL");
+  await expect(make(page).getByRole("alert")).toContainText("scripts/model-lab/setup.sh, in WSL");
 });
 
 for (const width of [1440, 390]) {

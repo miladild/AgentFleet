@@ -1,7 +1,7 @@
 import type { ModelLabHardware } from "@/wire/modelLab";
 import type { AnsweringPicture } from "./estimateModel.ts";
 import { gbText, minutesText } from "./figures.ts";
-import type { ActiveRun, Estimate, MemoryPart, MemoryPlace, RecipeSetting } from "./recipe";
+import type { ActiveRun, Estimate, MemoryPart, MemoryPlace, Recipe, RecipeSetting } from "./recipe";
 
 /* The words and the measures of the memory map that do not need the screen. */
 
@@ -111,6 +111,8 @@ export function learningVerdict(estimate: Estimate | null, modelChosen: boolean)
     return { tone: "bad", title: `This will probably not fit: ${share}.`, text: "Learning would stop because the graphics card is full." };
   if (estimate.verdict === "tight")
     return { tone: "warn", title: `This is a tight fit: ${share}.`, text: `It can fail if another program uses the graphics card. ${time}` };
+  if (estimate.verdict === "fits" && estimate.copyTooBig)
+    return { tone: "warn", title: "The learning fits, but the untouched copy may not.", text: `Learning needs ${share}. ${time}` };
   return { tone: "good", title: `Fits: ${share}.`, text: time };
 }
 
@@ -155,6 +157,16 @@ export function speedText(tokensPerSecond: number): string {
 
 /** What a running job does now, and the blocks it uses for that. */
 export type Activity = { text: string; inUse: ReadonlySet<string> };
+
+/** Whether the running job makes what the recipe describes, so that the recipe's blocks are the job's blocks too. */
+export function isRunOf(active: ActiveRun, recipe: Recipe): boolean {
+  const { settings } = active;
+  return (
+    active.baseModel === recipe.baseId &&
+    settings !== null &&
+    (["maxSeqLength", "loraRank", "batchSize", "compression", "includeBaseline"] as const).every((key) => settings[key] === recipe[key])
+  );
+}
 
 /** The untouched copy never lies on the shelves as a learning model does, so only its files are marked. */
 export function activity(active: ActiveRun | null): Activity | null {

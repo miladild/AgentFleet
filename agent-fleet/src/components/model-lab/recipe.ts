@@ -1,4 +1,4 @@
-import type { ModelLabCompression, ModelLabHardware, ModelLabModelSize, ModelLabRunPosition, ModelLabTrainingStage } from "@/wire/modelLab";
+import type { ModelLabCompression, ModelLabHardware, ModelLabModelSize, ModelLabRunPosition, ModelLabTrainingSettings, ModelLabTrainingStage } from "@/wire/modelLab";
 
 /*
   The recipe: everything a person decides before a model is taught. The guided path, the memory map and the workbench are
@@ -59,12 +59,20 @@ export type Estimate = {
   freeDiskGb: number | null;
   /** Examples longer than the longest allowed one; null until the lengths are known. */
   leftOut: number | null;
+  /** Whether the untouched copy, which is not compressed while it is made, is larger than the card. */
+  copyTooBig: boolean;
   /** Things to know before starting that the verdict does not say, such as an untouched copy that is larger than the card. */
   warnings: string[];
 };
 
-/** The stage and the run of the job that is going, for the views that show it. */
-export type ActiveRun = { stage: ModelLabTrainingStage; run: ModelLabRunPosition | null };
+/** The stage and the run of the job that is going, and what it makes, for the views that show it. */
+export type ActiveRun = {
+  stage: ModelLabTrainingStage;
+  run: ModelLabRunPosition | null;
+  baseModel: string;
+  /** Null for a job from before settings were kept. */
+  settings: ModelLabTrainingSettings | null;
+};
 
 /**
  * What every view gets. `change` replaces the given fields. `estimate` is null while a choice it needs is missing, and also for a typed

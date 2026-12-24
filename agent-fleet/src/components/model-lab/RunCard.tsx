@@ -288,7 +288,8 @@ function keptText(job: ModelLabTrainingJob): string {
 function changeEffect(setting: RecipeSetting, settings: ModelLabTrainingSettings | null | undefined, changes: Partial<ModelLabTrainingSettings>): string {
   const before = settings?.[setting];
   const after = changes[setting];
-  if (typeof before !== "number" || typeof after !== "number") return SETTINGS[setting].about;
+  if (typeof before === "boolean" && typeof after === "boolean" && before !== after) return after ? SETTINGS[setting].more : SETTINGS[setting].less;
+  if (typeof before !== "number" || typeof after !== "number" || (setting === "maxSteps" && (before === 0 || after === 0))) return SETTINGS[setting].about;
   return after > before ? SETTINGS[setting].more : SETTINGS[setting].less;
 }
 
@@ -298,7 +299,7 @@ function EndedEarly({ job }: { job: ModelLabTrainingJob }) {
       <div className="lr-note lr-note-plain">
         <h4>{job.status === "stopped" ? "You stopped this run" : "The lab was restarted during this run"}</h4>
         <p>
-          {endedWhere(job)} What it had learned was not kept. {keptText(job)}
+          {endedWhere(job)} No finished model came out of it. {keptText(job)}
         </p>
       </div>
       <MadeSoFar job={job} />
@@ -345,7 +346,10 @@ function DoneBody({ job, blockedReason, onCompare }: { job: ModelLabTrainingJob;
             </div>
           </>
         ) : (
-          <p className="lr-quiet">The benchmark compares with the untouched copy, and this run did not keep one. Switch “{SETTINGS.includeBaseline.name}” on next time.</p>
+          <p className="lr-quiet">
+            This run kept no untouched copy, so there is nothing to compare with here. If a copy fits on this computer, keep one next time. You can
+            also pick two models yourself under Compare.
+          </p>
         )}
       </Step>
       <Step title="Use it">

@@ -143,8 +143,8 @@ export function ModelLabView() {
               goTo("compare");
               setComparePreset(preset);
             }}
-            onReuse={(patch) => {
-              setReuse({ patch });
+            onReuse={(patch, from) => {
+              setReuse({ patch, from });
               goTo("make");
             }}
           />

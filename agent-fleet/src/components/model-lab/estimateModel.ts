@@ -104,6 +104,7 @@ export function estimate(
     diskGb,
     freeDiskGb,
     leftOut,
+    copyTooBig: copyWarning(recipe, size, cardGb) !== null,
     warnings: [
       copyWarning(recipe, size, cardGb),
       examplesWarning(recipe, lengths, leftOut),

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { activity, contextText, learningVerdict, nearestStep, partSettings, shelfAmount, shelves, speedText } from "./memoryMapModel.ts";
+import { activity, contextText, isRunOf, learningVerdict, nearestStep, partSettings, shelfAmount, shelves, speedText } from "./memoryMapModel.ts";
 
 const hardware = { cardName: "Card", cardGb: 16, ramGb: 64, freeDiskGb: 400 };
 const part = (id, place, gb, setting = null) => ({ id, place, label: id, gb, setting });
@@ -61,4 +61,14 @@ test("a running job marks the blocks it uses at its stage", () => {
 test("a slider shows a value that is not one of its steps at the nearest step", () => {
   assert.equal(nearestStep([256, 512, 1024], 1000), 2);
   assert.equal(nearestStep([256, 512, 1024], 256), 0);
+});
+
+test("blocks belong to the running job only when it makes what the recipe describes", () => {
+  const settings = { maxSeqLength: 2048, loraRank: 16, batchSize: 2, compression: "q4_k_m", includeBaseline: true };
+  const mine = { baseId: "owner/A-4B", ...settings };
+  const active = { stage: "training", run: null, baseModel: "owner/A-4B", settings };
+  assert.equal(isRunOf(active, mine), true);
+  assert.equal(isRunOf(active, { ...mine, baseId: "owner/B-9B" }), false);
+  assert.equal(isRunOf(active, { ...mine, loraRank: 64 }), false);
+  assert.equal(isRunOf({ ...active, settings: null }, mine), false);
 });

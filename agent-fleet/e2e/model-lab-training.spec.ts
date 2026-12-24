@@ -139,8 +139,8 @@ test("a finished run opens the Compare section with its base and its trained mod
   await done.getByRole("button", { name: "Set up the benchmark" }).click();
 
   await expect(page.getByRole("heading", { name: "Compare two models" })).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Baseline" })).toHaveValue("qwen2.5-base");
-  await expect(page.getByRole("combobox", { name: "Candidate" })).toHaveValue("lab-helpful");
+  await expect(page.getByRole("combobox", { name: "Before (baseline)" })).toHaveValue("qwen2.5-base");
+  await expect(page.getByRole("combobox", { name: "After (candidate)" })).toHaveValue("lab-helpful");
 });
 
 test("both models answer one question without names, and the choice shows which was which", async ({ page }) => {
@@ -165,6 +165,8 @@ test("a failed run says what to change, and fills in the next recipe with it", a
   await page.getByRole("button", { name: "Use these settings" }).click();
 
   const making = page.locator("#ml-section-make");
+  await expect(making.getByText("Filled in from big-run, with the suggested changes.")).toBeVisible();
+  await expect(making.getByText("Step 5 of 5")).toBeVisible();
   await making.getByRole("button", { name: "Workbench", exact: true }).click();
   await expect(making.getByRole("button", { name: /^1,024 tokens/ })).toBeVisible();
   await expect(making.getByRole("button", { name: /^big-run-2/ })).toBeVisible();

@@ -37,7 +37,7 @@ Other commands:
    cd agent-fleet
    npm ci
    npm run typecheck
-   npx playwright install chromium   # once per Playwright version
+   npx playwright install chromium   # once per Playwright version, or set E2E_CHANNEL=chrome to use an installed Chrome
    npm run test:e2e
    ```
 

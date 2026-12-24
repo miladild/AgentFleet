@@ -152,6 +152,8 @@
   .lg-lead { font-size: 15px; }
   .lg-foot { gap: 8px; padding: 10px 12px; margin-inline: -8px; }
   .lg-estimate { flex-basis: 100%; gap: 2px; }
+  /* The question needs the room; the last step and the other views have these figures too. */
+  .lg-step:not(:has(.lb-start)) ~ .lg-foot .lg-estimate-needs:not(:has(.lg-short)) { display: none; }
   .lg-nav { width: 100%; }
   .lg-guide .lg-nav .ui-btn { flex: 1; }
   .lg-summary > div { grid-template-columns: minmax(0, 1fr) auto; }

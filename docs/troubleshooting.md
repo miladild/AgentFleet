@@ -496,11 +496,11 @@ For how plans run, see [planning.md](planning.md). The diagram [step-repair-flow
 - **Fix:** the message names the model. Unload it with `ollama stop` and its name, or stop Ollama, and try again: the next request looks again by itself. If a program keeps loading the model, stop that program or point it at another computer.
 - **You should see:** the next request goes through, and the Setup tab shows no warning for the machine. [One engine on the graphics card](configuration.md#one-engine-on-the-graphics-card) says what the fleet checks and when.
 
-### An Ollama machine is turned away because Strata holds the graphics card
+### An Ollama machine is turned away because another engine holds the graphics card
 
-- **Symptom:** a request, a fit measurement or a health question to an Ollama machine fails with HTTP 409, and the message begins "Strata on the same computer could not be asked off the graphics card".
-- **Cause:** a Strata server runs on the same computer. Before the fleet has that Ollama load a model it asks Strata to unload its own, and Strata did not confirm that it did. The message says why: it is answering a request, it refused the key, or it did not answer. Two models on one card can freeze or restart the computer, so the fleet sends nothing to Ollama.
-- **Fix:** for a busy Strata, wait: a plan step asks again by itself. For a refused key, set `FLEET_STRATA_API_KEY` for the backend and restart it. When Strata does not answer, start it again or stop it: a Strata that is not running does not stand in the way.
+- **Symptom:** a request, a fit measurement or a health question to an Ollama machine fails with HTTP 409, and the message says that an engine on the same computer, such as Strata, could not be asked off the graphics card.
+- **Cause:** a one-model engine that the fleet uses (Strata, Junie Local or Magnitude) runs on the same computer. Before the fleet has that Ollama load a model it asks the engine to unload its own, and the engine did not confirm that it did. The message says why: it is answering a request, it refused the key, or it did not answer. Two models on one card can freeze or restart the computer, so the fleet sends nothing to Ollama.
+- **Fix:** for a busy engine, wait: a plan step asks again by itself. For a key that Strata refused, set `FLEET_STRATA_API_KEY` for the backend and restart it. When the engine does not answer, start it again or stop it: an engine that is not running does not stand in the way.
 - **You should see:** the next request goes through, and the backend log says "Unloaded the model of Strata so that the Ollama on the same computer has the graphics card to itself". Two machines that take turns on one card load their model again at each turn, so use one engine per computer where you can.
 
 ### A machine is turned away because another engine on the same computer holds the graphics card

@@ -5,6 +5,7 @@ import type { ModelLabModelSize } from "@/wire/modelLab";
 import { Button, cx, Icon, Pill, SegmentedControl, type IconName } from "../ui";
 import { gbText, minutesText } from "./figures";
 import { answering, CARD_SPEED, RAM_SPEED, SPARE_GB, waysToFit } from "./estimateModel";
+import { focusWhenGone } from "./focusWhenGone";
 import { MapSetting, StepSlider } from "./MapSetting";
 import {
   activity,
@@ -12,6 +13,7 @@ import {
   CONTEXT_START,
   CONTEXT_STEPS,
   contextText,
+  isRunOf,
   learningVerdict,
   PART_ABOUT,
   partSettings,
@@ -65,6 +67,7 @@ function usePickedBlock() {
 function LearningMap({ recipe, change, estimate, size, hardware, active }: MemoryMapProps) {
   const { picked, pick, close } = usePickedBlock();
   const now = activity(active);
+  const same = active !== null && isRunOf(active, recipe);
   const ways = size && estimate ? waysToFit(recipe, size, estimate.cardGb) : [];
   const verdict = learningVerdict(estimate, recipe.baseId !== "");
   return (
@@ -76,17 +79,36 @@ function LearningMap({ recipe, change, estimate, size, hardware, active }: Memor
       {now && (
         <p className="lm-now" role="status">
           <Pill tone="blue">Running now</Pill> {now.text}
+          {!same && " The blocks below are for your next model, not for the one that is running."}
         </p>
       )}
-      <VerdictNote verdict={verdict} estimated={estimate !== null}>
+      <VerdictNote id="lm-verdict" verdict={verdict} estimated={estimate !== null}>
         {ways.length > 0 && (
           <div className="lm-ways">
             <span>Ways to make room:</span>
             {ways.map((way) => (
-              <Button key={way.label} onClick={() => change(way.patch)}>
+              <Button
+                key={way.label}
+                onClick={() => {
+                  change(way.patch);
+                  focusWhenGone("lm-verdict");
+                }}
+              >
                 {way.label} (about {gbText(way.totalGb)})
               </Button>
             ))}
+          </div>
+        )}
+        {estimate?.copyTooBig && (
+          <div className="lm-ways">
+            <Button
+              onClick={() => {
+                change({ includeBaseline: false });
+                focusWhenGone("lm-verdict");
+              }}
+            >
+              Leave the untouched copy out
+            </Button>
           </div>
         )}
         {ways.length === 0 && verdict.tone === "bad" && <p>Smaller settings do not help enough. Choose a smaller model.</p>}
@@ -107,8 +129,8 @@ function LearningMap({ recipe, change, estimate, size, hardware, active }: Memor
             shelf={shelf}
             picked={picked}
             onPick={pick}
-            inUse={now?.inUse}
-            empty="Nothing to show yet."
+            inUse={same ? now?.inUse : undefined}
+            empty={recipe.baseId === "" ? "Nothing to show yet." : "Not known for this model."}
             note={shelf.id === "ssd" ? joinedNote(estimate) : null}
           >
             {(part) => (
@@ -227,13 +249,13 @@ function PartDetail({
 const TONE_ICON: Record<Tone, IconName> = { good: "checkCircle", warn: "alert", bad: "crossCircle", plain: "help" };
 
 /** The answer in one sentence, before the picture. It is read out again when a slider changes it. */
-function VerdictNote({ verdict, estimated, children }: { verdict: Verdict; estimated: boolean; children?: React.ReactNode }) {
+function VerdictNote({ id, verdict, estimated, children }: { id?: string; verdict: Verdict; estimated: boolean; children?: React.ReactNode }) {
   return (
     <div className={cx("lm-verdict", `lm-verdict-${verdict.tone}`)}>
       <Icon name={TONE_ICON[verdict.tone]} size={20} />
       <div>
         <div role="status">
-          <p className="lm-verdict-title">
+          <p id={id} tabIndex={id === undefined ? undefined : -1} className="lm-verdict-title">
             <b>{verdict.title}</b> {estimated && <Pill>estimate</Pill>}
           </p>
           <p>{verdict.text}</p>

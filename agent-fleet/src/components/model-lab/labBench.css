@@ -112,15 +112,19 @@
 
 @media (min-width: 820px) {
   .lb-bench { grid-template-columns: minmax(300px, 360px) minmax(0, 1fr); }
-  .lb-recipe, .lb-bench-start { grid-column: 1; }
-  .lb-recipe, .lb-bench > .lb-middle { grid-row: 1; }
-  .lb-bench-start, .lb-change { grid-row: 2; }
-  .lb-bench > .lb-middle, .lb-change { grid-column: 2; }
+  /* The explanation stays beside the control it is about; the tall map has the other column to itself. */
+  .lb-recipe, .lb-change, .lb-bench-start { grid-column: 1; }
+  .lb-recipe { grid-row: 1; }
+  .lb-change { grid-row: 2; }
+  .lb-bench-start { grid-row: 3; }
+  .lb-bench > .lb-middle { grid-column: 2; grid-row: 1 / span 4; }
+  .lb-bench { grid-template-rows: auto auto auto 1fr; }
 }
 @media (min-width: 1240px) {
   /* The second row takes what a tall map needs, so Start stays right under the recipe. */
   .lb-bench { grid-template-columns: minmax(330px, 380px) minmax(0, 1fr) 320px; grid-template-rows: auto 1fr; }
   .lb-bench > .lb-middle, .lb-change { grid-row: 1 / span 2; }
+  .lb-bench-start { grid-row: 2; }
   .lb-change { grid-column: 3; position: sticky; top: 16px; }
 }
 
@@ -241,7 +245,7 @@
 }
 @media (min-width: 1100px) {
   .lb-map { grid-template-columns: minmax(0, 1fr) 380px; }
-  .lb-map > .lb-bar { grid-column: 1 / -1; }
+  .lb-map > :is(.lb-bar, .lb-map-rest) { grid-column: 1 / -1; }
 }
 
 .lb-make :is(button, summary, input, select):focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }

@@ -4,6 +4,7 @@ import { Pill } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { cx } from "../ui/cx";
 import { Icon, type IconName } from "../ui/icons";
+import { focusWhenGone } from "./focusWhenGone";
 import { minutesText } from "./figures";
 import { GOAL_ORDER, GOAL_WORDS } from "./goalWords";
 import type { GuidedPathProps } from "./GuidedPath";
@@ -355,9 +356,6 @@ export function CheckStep(props: StepProps) {
         </Note>
       )}
       <MakeRoom {...props} />
-      <Note icon="chip" title={`This computer is busy${estimate ? ` for ${minutesText(estimate.minutes)}` : ""} once you start.`}>
-        Learning takes the whole graphics card, so no other model on this computer can answer until it is done.
-      </Note>
       <div>{start}</div>
     </>
   );
@@ -393,6 +391,20 @@ function SummaryRow({ title, part, problem, onChange, children }: { title: strin
 
 /** Ways to need less graphics memory, shown only while the recipe is tight or too large. */
 function MakeRoom({ recipe, change, estimate, bases, lengths }: StepProps) {
+  if (estimate?.copyTooBig && estimate.verdict === "fits")
+    return (
+      <Note icon="alert" tone="warn" title="The untouched copy may not fit on the graphics card.">
+        <p>It is made first, so a failure there stops the whole job. Without it your model is still made, but this page cannot compare the two.</p>
+        <Button
+          onClick={() => {
+            change({ includeBaseline: false });
+            focusWhenGone("lg-question");
+          }}
+        >
+          Leave the copy out
+        </Button>
+      </Note>
+    );
   if (estimate === null || (estimate.verdict !== "tight" && estimate.verdict !== "too-big")) return null;
   const tooBig = estimate.verdict === "too-big";
   const ideas = roomIdeas(recipe, bases, lengths);
@@ -406,7 +418,14 @@ function MakeRoom({ recipe, change, estimate, bases, lengths }: StepProps) {
         <ul className="lg-ideas">
           {ideas.map((idea) => (
             <li key={idea.text}>
-              <Button onClick={() => change(idea.patch)}>{idea.text}</Button>
+              <Button
+                onClick={() => {
+                  change(idea.patch);
+                  focusWhenGone("lg-question");
+                }}
+              >
+                {idea.text}
+              </Button>
               <span className="lg-small">{idea.cost}</span>
             </li>
           ))}

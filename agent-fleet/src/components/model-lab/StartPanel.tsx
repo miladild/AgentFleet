@@ -5,6 +5,7 @@ import type { ModelLabReadiness, ModelLabTrainingEnvironment, ModelLabTrainingJo
 import { Button } from "../ui/Button";
 import { cx } from "../ui/cx";
 import { Icon } from "../ui/icons";
+import { focusWhenGone } from "./focusWhenGone";
 import { gbText, minutesText } from "./figures";
 import { fitText, problemList, startBlock, type ReadyState } from "./labMakeModel";
 import { readReadiness, startTraining } from "./modelLabApi";
@@ -27,6 +28,7 @@ export function StartPanel({
   busyReason,
   learning,
   open,
+  bare = false,
   onStarted,
   onShowRun,
 }: {
@@ -40,6 +42,8 @@ export function StartPanel({
   learning: boolean;
   /** Whether the person can see this part of the page; nothing is asked while they cannot. */
   open: boolean;
+  /** For a view that already says the heading and the figures itself. */
+  bare?: boolean;
   onStarted: (job: ModelLabTrainingJob) => void;
   onShowRun: () => void;
 }) {
@@ -71,8 +75,8 @@ export function StartPanel({
 
   return (
     <section className="lb-card lb-start" aria-labelledby={`${ids}-title`}>
-      <h2 id={`${ids}-title`} className="lb-h2">
-        Ready to start?
+      <h2 id={`${ids}-title`} tabIndex={-1} className={bare ? "lb-sr" : "lb-h2"}>
+        {bare ? "Start" : "Ready to start?"}
       </h2>
 
       {learning ? (
@@ -86,8 +90,8 @@ export function StartPanel({
         </div>
       ) : (
         <>
-          <FitLine estimate={estimate} />
-          {missing.length > 0 && (
+          {!bare && <FitLine estimate={estimate} />}
+          {missing.length > 1 && (
             <ul className="lb-checks" aria-label="To finish in the recipe">
               {missing.map((text) => (
                 <CheckRow key={text} ok={false} text={text} fix={null} />
@@ -96,7 +100,12 @@ export function StartPanel({
           )}
           {readiness && <Checks readiness={readiness} checking={ready.status === "checking"} />}
           {ready.status === "known" && !ready.readiness.ready && (
-            <Button onClick={checkAgain} icon="refresh" className="lb-btn lb-self-start">
+            <Button
+              onClick={() => {
+                checkAgain();
+                focusWhenGone(`${ids}-title`);
+              }}
+              icon="refresh" className="lb-btn lb-self-start">
               Check again
             </Button>
           )}
@@ -124,7 +133,7 @@ export function StartPanel({
           {refused}
         </p>
       )}
-      <p className="lb-sm lb-mu">Learning uses the whole graphics card of this computer until it is done or stopped. No other model on it can answer meanwhile.</p>
+      <p className="lb-sm lb-mu">Learning uses the whole graphics card of this computer until it is done or stopped. No other model can use the card meanwhile.</p>
     </section>
   );
 }

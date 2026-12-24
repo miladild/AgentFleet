@@ -3,6 +3,7 @@
 import type { ModelLabDataset } from "@/wire/modelLab";
 import { Button } from "../ui/Button";
 import { cx } from "../ui/cx";
+import { focusWhenGone } from "./focusWhenGone";
 import {
   CHOICES,
   changeSubject,
@@ -115,7 +116,9 @@ function LastChangeCard({
   return (
     <section className="lb-card">
       <div role="status">
-        <h2 className="lb-h2">{change ? change.title : "What it takes now"}</h2>
+        <h2 id="lb-last-change" tabIndex={-1} className="lb-h2">
+          {change ? change.title : "What it takes now"}
+        </h2>
         {change && change.from !== null && change.from !== change.to && (
           <p className="lb-from-to">
             <span className="lb-sr">Before: </span>
@@ -125,6 +128,7 @@ function LastChangeCard({
             <strong>{change.to}</strong>
           </p>
         )}
+        {change?.also && <p className="lb-sm">{change.also}</p>}
       </div>
       {estimate ? (
         <dl className="lb-effects">
@@ -137,7 +141,13 @@ function LastChangeCard({
       )}
       <div className="lb-row">
         {last && (
-          <Button onClick={onUndo} className="lb-btn">
+          <Button
+            onClick={() => {
+              onUndo();
+              focusWhenGone("lb-last-change");
+            }}
+            className="lb-btn"
+          >
             Undo this change
           </Button>
         )}

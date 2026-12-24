@@ -50,23 +50,29 @@ test("a later change, or a change to another setting, starts anew", () => {
 test("the last change is told with its value before and now", () => {
   const now = { ...recipe, maxSteps: 60 };
   const last = model.recordChange(null, recipe, now, 0);
-  assert.deepEqual(model.describeChange(last, now, datasets), { title: "You changed: Fixed number of steps", from: "no limit", to: "60 steps" });
+  assert.deepEqual(model.describeChange(last, now, datasets), { title: "You changed: Fixed number of steps", from: "off", to: "60 steps", also: null });
   const several = { ...recipe, epochs: 1, batchSize: 1 };
   assert.equal(model.describeChange(model.recordChange(null, recipe, several, 0), several, datasets).title, "You changed several settings");
   const goal = { ...recipe, goal: "try", epochs: 1, name: "first-try" };
   assert.deepEqual(model.describeChange(model.recordChange(null, recipe, goal, 0), goal, datasets), {
-    title: "You changed: The goal", from: "answer the way we do", to: "just try it out",
+    title: "You changed: The goal", from: "answer the way we do", to: "just try it out", also: "This also changed: times through the examples (3 times → once).",
   });
   const typed = { ...recipe, baseId: "owner/Other-7B", stockModel: "other:7b" };
   assert.equal(model.describeChange(model.recordChange(null, recipe, typed, 0), typed, datasets).to, "Other-7B");
 });
 
-test("no limit is the most steps, and a larger file is more", () => {
-  assert.equal(model.direction("maxSteps", recipe, { ...recipe, maxSteps: 60 }), "less");
-  assert.equal(model.direction("maxSteps", { ...recipe, maxSteps: 60 }, recipe), "more");
+test("steps that are off are neither more nor less, and a larger file is more", () => {
+  assert.equal(model.direction("maxSteps", recipe, { ...recipe, maxSteps: 60 }), null);
+  assert.equal(model.direction("maxSteps", { ...recipe, maxSteps: 60 }, recipe), null);
+  assert.equal(model.direction("maxSteps", { ...recipe, maxSteps: 60 }, { ...recipe, maxSteps: 200 }), "more");
   assert.equal(model.direction("compression", recipe, { ...recipe, compression: "q8_0" }), "more");
   assert.equal(model.direction("includeBaseline", recipe, { ...recipe, includeBaseline: false }), "less");
   assert.equal(model.direction("epochs", recipe, recipe), null);
+});
+
+test("an untouched copy that is larger than the card is not called a plain fit", () => {
+  assert.equal(model.fitText(estimate()).tone, "green");
+  assert.equal(model.fitText(estimate({ copyTooBig: true })).tone, "amber");
 });
 
 test("effects compare with before, and leave out a difference that rounds away", () => {

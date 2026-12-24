@@ -9,6 +9,7 @@ import { GuidedEstimate } from "./GuidedEstimate";
 import { CheckStep, ExamplesStep, GoalStep, HardStep, ModelStep, type GuidedStep, type StepProps } from "./GuidedSteps";
 import { GOAL_WORDS } from "./goalWords";
 import { baseName, STRENGTH_WORDS } from "./guidedModel";
+import { RECOMMENDED } from "./labMakeModel";
 import type { Recipe, RecipeViewProps } from "./recipe";
 import { recipeProblems, strengthOf } from "./recipeModel";
 import "./labGuided.css";
@@ -66,13 +67,27 @@ const STEPS: readonly StepText[] = [
   },
 ];
 
+/** The settings the strength does not cover: another value here also means that somebody has begun. */
+const CHECKED = ["maxSeqLength", "batchSize", "compression", "includeBaseline"] as const;
+
 /** Where the person was, so that a look at another view of the recipe does not send them back to the first question. */
 let lastPlace = { step: 0, seen: 0 };
+
+/** For a recipe that was filled in elsewhere: the guided view opens at its last step the next time it is made. */
+export function openAtCheck() {
+  lastPlace = { step: STEPS.length - 1, seen: STEPS.length - 1 };
+}
 
 /** The guided view: the recipe as five questions, one at a time, with the way there and the estimate always in sight. */
 export function GuidedPath({ recipe, change, estimate, bases, datasets, lengths, onOpenDatasets, start, takenNames = [] }: GuidedPathProps) {
   // A model or settings picked in another view count as a start too: the goal is then no longer needed to go on.
-  const begun = recipe.goal !== null || recipe.stockModel !== null || recipe.baseId !== (bases[0]?.id ?? "") || strengthOf(recipe) !== "normal";
+  const begun =
+    recipe.goal !== null ||
+    recipe.stockModel !== null ||
+    recipe.name.trim() !== "" ||
+    recipe.baseId !== (bases[0]?.id ?? "") ||
+    strengthOf(recipe) !== "normal" ||
+    CHECKED.some((setting) => recipe[setting] !== RECOMMENDED[setting]);
   const [place, setPlace] = useState(() => (begun ? lastPlace : { step: 0, seen: 0 }));
   const [typedBase, keepTypedBase] = useState({ baseId: "", stockModel: "" });
   const heading = useRef<HTMLHeadingElement>(null);

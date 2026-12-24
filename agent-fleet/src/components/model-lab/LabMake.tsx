@@ -7,7 +7,8 @@ import { cx } from "../ui/cx";
 import { Icon } from "../ui/icons";
 import { SegmentedControl } from "../ui/SegmentedControl";
 import { estimate as estimateRecipe } from "./estimateModel";
-import { GuidedPath } from "./GuidedPath";
+import { GOAL_WORDS } from "./goalWords";
+import { GuidedPath, openAtCheck } from "./GuidedPath";
 import {
   RECIPE_STORAGE_KEY,
   WAYS,
@@ -18,9 +19,11 @@ import {
   parseWay,
   plainNumber,
   recordChange,
+  settingValue,
   shortModelName,
   type LastChange,
 } from "./labMakeModel";
+import type { ReuseSource } from "./LabRuns";
 import { MemoryMap } from "./MemoryMap";
 import { listDatasets, listTrainingBases, listTrainingJobs, readDatasetLengths } from "./modelLabApi";
 import type { ActiveRun, LabWay, Recipe } from "./recipe";
@@ -31,7 +34,7 @@ import { useLoad } from "./useLoad";
 import { NameField, TypedBase, Workbench } from "./Workbench";
 
 /** A patch for the recipe from another section (settings to try again after a failure). A new object is a new request. */
-export type ReuseRequest = { patch: Partial<Recipe> };
+export type ReuseRequest = { patch: Partial<Recipe>; from: ReuseSource };
 
 /**
  * Making a model: one recipe with three views, the ready checks with Start, and the training engine. The recipe and the
@@ -67,6 +70,9 @@ export function LabMake({
   const [way, setWay] = useState<LabWay>("guided");
   const [recipe, setRecipe] = useState<Recipe | null>(null);
   const [last, setLast] = useState<LastChange | null>(null);
+  // The request the recipe was last filled in from. The guided view is made anew for each one, so it opens at its last step.
+  const [filledIn, setFilledIn] = useState<ReuseRequest | null>(null);
+  const [fills, setFills] = useState(0);
 
   // The recipe begins once both lists are here: the one kept in this browser, or a fresh one.
   const knownDatasets = useRef<ModelLabDataset[]>([]);
@@ -121,7 +127,11 @@ export function LabMake({
 
   const ready = recipe !== null;
   useEffect(() => {
-    if (reuse !== null && ready) change(reuse.patch);
+    if (reuse === null || !ready) return;
+    change(reuse.patch);
+    openAtCheck();
+    setFilledIn(reuse);
+    setFills((count) => count + 1);
   }, [reuse, ready, change]);
 
   const lengthsOf = useLengths(recipe?.datasetId ?? "");
@@ -143,10 +153,16 @@ export function LabMake({
     // The name is taken now, so the next recipe gets one that is free.
     setRecipe((held) => (held === null ? held : { ...held, name: freeName(held.name, [...takenNames, job.name]) }));
     setLast(null);
+    setFilledIn(null);
     onStarted(job);
   };
 
-  const engine = <EngineBox bases={baseData} failed={bases.load.status === "error" ? bases.load.message : null} busyReason={busyReason} onReload={bases.retry} />;
+  // One silent backend fails both lists: one message, whose button reads both again.
+  const retryLists = () => {
+    bases.retry();
+    if (datasets.load.status === "error") datasets.retry();
+  };
+  const engine = <EngineBox bases={baseData} failed={bases.load.status === "error" ? bases.load.message : null} busyReason={busyReason} onReload={retryLists} />;
   const datasetsFailed = datasets.load.status === "error" ? datasets.load.message : null;
 
   if (recipe === null || baseData === null || datasetList === null) {
@@ -155,7 +171,7 @@ export function LabMake({
       <div className="lb-make">
         {null}
         {engine}
-        {datasetsFailed !== null && (
+        {datasetsFailed !== null && bases.load.status !== "error" && (
           <div className="lb-note lb-note-bad" role="alert">
             <p>Could not load your examples. {datasetsFailed}</p>
             <Button onClick={datasets.retry} className="lb-btn">
@@ -186,6 +202,7 @@ export function LabMake({
       busyReason={busyReason}
       learning={active !== null}
       open={open}
+      bare={way === "guided"}
       onStarted={started}
       onShowRun={onShowRun}
     />
@@ -198,8 +215,14 @@ export function LabMake({
         <p className="lb-sm lb-mu">{WAY_NOTE[way]}</p>
       </div>
       {engine}
+      {filledIn !== null && (
+        <p className="lb-note" role="status">
+          Filled in from {filledIn.from.name}{filledIn.from.changed ? ", with the suggested changes" : ""}. Look it over, then start.
+        </p>
+      )}
       {way === "guided" && (
         <GuidedPath
+          key={fills}
           recipe={recipe}
           change={change}
           estimate={estimate}
@@ -214,6 +237,10 @@ export function LabMake({
       {way === "map" && (
         <div className="lb-map">
           <RecipeBar recipe={recipe} change={change} bases={baseData.bases} datasets={datasetList} problems={problems} onOpenDatasets={onOpenDatasets} />
+          <p className="lb-sm lb-mu lb-map-rest">
+            Goal: {recipe.goal ? GOAL_WORDS[recipe.goal].name.toLowerCase() : "not chosen"}. It goes through the examples{" "}
+            {settingValue("epochs", recipe)}. Change these in Guided or Workbench.
+          </p>
           <div className="lb-middle">
             <MemoryMap {...view} />
           </div>
@@ -241,7 +268,7 @@ export function LabMake({
 
 const WAY_NOTE: Record<LabWay, string> = {
   guided: "A few questions, one at a time. Good for a first model.",
-  map: "See what goes where on your computer while it learns.",
+  map: "See what goes where on your computer, while it learns and when it answers.",
   workbench: "Everything at once, with what each change does.",
 };
 
@@ -344,7 +371,7 @@ function EngineBox({
       <div id={id} hidden={!open} className="lb-engine-box">
         {failed !== null && (
           <div className="lb-note lb-note-bad" role="alert">
-            <p>Could not load the training setup. {failed}</p>
+            <p>The lab does not answer. Check that the fleet is running, then try again. {failed}</p>
             <Button onClick={onReload} className="lb-btn">
               Try again
             </Button>
@@ -353,15 +380,18 @@ function EngineBox({
         {environment && !environment.ready && (
           <div className="lb-note lb-note-bad" role="alert">
             <p>
-              <strong>Teaching is not set up on this computer yet.</strong>
-              {environment.problem ? ` ${environment.problem}` : ""} Run scripts/model-lab/setup.sh in WSL, then check again.
+              <strong>Teaching is not set up on this computer yet.</strong>{" "}
+              {environment.problem?.includes("setup.sh")
+                ? environment.problem
+                : `${environment.problem ? `${environment.problem} ` : ""}Somebody has to run the setup script once: scripts/model-lab/setup.sh, in WSL (the Linux part of Windows).`}{" "}
+              You can fill in your recipe meanwhile.
             </p>
             <Button onClick={onReload} className="lb-btn">
               Check again
             </Button>
           </div>
         )}
-        <TrainingEngine runtime={bases ? (bases.environment.runtime ?? null) : undefined} busyReason={busyReason} onChanged={onReload} />
+        {failed === null && environment?.runtime?.state !== "missing" && <TrainingEngine runtime={bases ? (bases.environment.runtime ?? null) : undefined} busyReason={busyReason} onChanged={onReload} />}
       </div>
     </div>
   );

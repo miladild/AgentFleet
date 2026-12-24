@@ -78,7 +78,7 @@ export const PACES: readonly Step<number>[] = [
   { value: 0.0005, name: "Bold", detail: "0.0005" },
 ];
 export const STEP_LIMITS: readonly Step<number>[] = [
-  { value: 0, name: "No limit" },
+  { value: 0, name: "Off" },
   { value: 10, name: "10 steps" },
   { value: 60, name: "60 steps" },
   { value: 200, name: "200 steps" },
@@ -131,13 +131,13 @@ export function readNumber(text: string): number | null {
 
 const compressionName = (id: ModelLabCompression) => COMPRESSIONS.find((entry) => entry.id === id)?.name ?? id;
 
-/** One setting's value in words, such as "3 times" or "no limit". */
+/** One setting's value in words, such as "3 times" or "off". */
 export function settingValue(setting: RecipeSetting, recipe: Recipe): string {
   switch (setting) {
     case "epochs":
       return recipe.epochs === 1 ? "once" : `${plainNumber(recipe.epochs)} times`;
     case "maxSteps":
-      return recipe.maxSteps === 0 ? "no limit" : `${plainNumber(recipe.maxSteps)} steps`;
+      return recipe.maxSteps === 0 ? "off" : `${plainNumber(recipe.maxSteps)} steps`;
     case "learningRate":
       return PACES.find((pace) => pace.value === recipe.learningRate)?.name.toLowerCase() ?? plainNumber(recipe.learningRate);
     case "maxSeqLength":
@@ -199,25 +199,37 @@ function choiceValue(choice: RecipeChoice, recipe: Recipe, datasets: ModelLabDat
 }
 
 /** The last change in words: its headline and, for a single value, the value before and now. */
-export function describeChange(last: LastChange, now: Recipe, datasets: ModelLabDataset[]): { title: string; from: string | null; to: string | null } {
+export function describeChange(last: LastChange, now: Recipe, datasets: ModelLabDataset[]): { title: string; from: string | null; to: string | null; also: string | null } {
   const subject = changeSubject(last.keys);
-  if (subject === null) return { title: "You changed several settings", from: null, to: null };
+  if (subject === null) return { title: "You changed several settings", from: null, to: null, also: null };
   const value = (recipe: Recipe) => (isSetting(subject) ? settingValue(subject, recipe) : choiceValue(subject, recipe, datasets));
   const name = isSetting(subject) ? SETTINGS[subject].name : CHOICES[subject].name;
-  return { title: `You changed: ${name}`, from: value(last.before), to: value(now) };
+  return { title: `You changed: ${name}`, from: value(last.before), to: value(now), also: alsoChanged(last, now) };
+}
+
+/** What another goal changed beside itself, or null. */
+function alsoChanged(last: LastChange, now: Recipe): string | null {
+  if (!last.keys.includes("goal")) return null;
+  const others = last.keys.flatMap((key) => {
+    if (key === "baseId") return [`the starting model (${shortModelName(last.before.baseId)} → ${shortModelName(now.baseId)})`];
+    if (key === "name" || !isSetting(key as RecipePick)) return [];
+    const setting = key as RecipeSetting;
+    return [`${SETTINGS[setting].name.toLowerCase()} (${settingValue(setting, last.before)} → ${settingValue(setting, now)})`];
+  });
+  return others.length === 0 ? null : `This also changed: ${others.join(", ")}.`;
 }
 
 /** How much a setting asks for, so that two values can be put in order. */
 function amount(setting: RecipeSetting, recipe: Recipe): number {
   if (setting === "compression") return COMPRESSIONS.findIndex((entry) => entry.id === recipe.compression);
   if (setting === "includeBaseline") return recipe.includeBaseline ? 1 : 0;
-  // No limit is the most steps there can be.
-  if (setting === "maxSteps" && recipe.maxSteps === 0) return Infinity;
   return recipe[setting];
 }
 
 /** Whether a setting went up or down, or null when it is where it was. */
 export function direction(setting: RecipeSetting, before: Recipe, now: Recipe): "more" | "less" | null {
+  // Off means that the times through the examples decide, which is neither more nor less than a number of steps.
+  if (setting === "maxSteps" && (before.maxSteps === 0 || now.maxSteps === 0)) return null;
   const from = amount(setting, before);
   const to = amount(setting, now);
   return from === to ? null : to > from ? "more" : "less";
@@ -238,11 +250,12 @@ export function effects(now: Estimate, before: Estimate | null): Effect[] {
     return [{ id, label, value: text(value), note: same ? null : `${value > old ? "More" : "Less"} than before (${text(old)})`, better: same ? null : value < old }];
   };
   const file = (estimate: Estimate) => estimate.parts.find((part) => part.id === "file")?.gb ?? null;
+  const fileLabel = now.parts.find((part) => part.id === "file")?.label ?? "Finished model";
   return [
     ...line("memory", "Graphics memory while it learns", (estimate) => estimate.totalGb, gbText),
     ...line("time", "Time in all", (estimate) => estimate.minutes, minutesText),
     ...line("disk", "Room it needs on the disk", (estimate) => estimate.diskGb, gbText),
-    ...line("file", "Finished file", file, gbText),
+    ...line("file", fileLabel, file, gbText),
     ...line("leftOut", "Examples left out", (estimate) => estimate.leftOut, plainNumber),
   ];
 }
@@ -253,6 +266,7 @@ export function fitText(estimate: Estimate | null): { short: string; tone: "gree
   const need = estimate.cardGb === null ? `about ${gbText(estimate.totalGb)}` : `about ${gbText(estimate.totalGb)} of ${plainNumber(estimate.cardGb)} GB`;
   switch (estimate.verdict) {
     case "fits":
+      if (estimate.copyTooBig) return { short: "The untouched copy may not fit", tone: "amber", long: `The learning fits on the graphics card: ${need}. The untouched copy may not.` };
       return { short: "Fits", tone: "green", long: `Fits on the graphics card: ${need}.` };
     case "tight":
       return { short: "Tight fit", tone: "amber", long: `A tight fit on the graphics card: ${need}. It can fail when another program uses the card.` };

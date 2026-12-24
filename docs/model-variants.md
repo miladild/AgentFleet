@@ -204,7 +204,7 @@ Both models get the same fixed options, so their answers can be compared. An ans
 
 A question needs Ollama running with both models in it. It is refused while a plan is running or approved, or while another long job runs. No plan can start until it has been answered.
 
-**Set up the benchmark** opens the Compare section with both models picked. It needs an untouched copy, and a hub that runs Ollama: the Compare section lists only machines that do.
+**Set up the benchmark** opens the Compare section with both models picked. It needs an untouched copy, and a hub that runs Ollama: the Compare section lists only machines that do. When another engine serves the hub, the section says so and names the setting to change.
 
 ### Rules
 
