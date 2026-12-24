@@ -25,7 +25,7 @@ internal sealed class FakeCardOllama : HttpMessageHandler
     public bool Unreachable { get; init; }
 
     /// <summary>The status the list answers with.</summary>
-    public HttpStatusCode ListStatus { get; init; } = HttpStatusCode.OK;
+    public HttpStatusCode ListStatus { get; set; } = HttpStatusCode.OK;
 
     /// <summary>How many times the list was asked for.</summary>
     public int Reads { get; private set; }
