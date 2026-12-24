@@ -114,6 +114,17 @@ public sealed partial class PlanRunnerTestsRepair : PlanRunnerTestBase
     }
 
     [Fact]
+    public void A_round_that_broke_tests_which_passed_before_earns_nothing()
+    {
+        PlanRecord plan = PlanWithRetries(1);
+        AddRound(plan, 16);
+        Store.AddEvent(plan.Id, RunEvents.AutomaticRetry(1, "again"));
+        AddRound(plan, 14, broken: 14);
+
+        Assert.Null(ProgressRetry.Converging(StepPass.Of(Store.Get(plan.Id)!, 1)));
+    }
+
+    [Fact]
     public void A_retry_by_the_user_starts_the_comparison_again()
     {
         PlanRecord plan = PlanWithRetries(1);
@@ -124,7 +135,7 @@ public sealed partial class PlanRunnerTestsRepair : PlanRunnerTestBase
         Assert.Null(ProgressRetry.Converging(StepPass.Of(Store.Get(plan.Id)!, 1)));
     }
 
-    private void AddRound(PlanRecord plan, int failing) =>
+    private void AddRound(PlanRecord plan, int failing, int? broken = null) =>
         Store.AddEvent(plan.Id, RunEvents.ForStep(1, 1, "standard", RunEventKind.RoundClassified, $"Round classified: CodeProgress; signature size: {failing}.")
-            with { FailureClass = "CodeProgress", FailureSignatureSize = failing });
+            with { FailureClass = "CodeProgress", FailureSignatureSize = failing, BrokenTests = broken });
 }

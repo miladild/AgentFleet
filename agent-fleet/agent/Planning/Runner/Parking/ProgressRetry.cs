@@ -30,7 +30,8 @@ internal static class ProgressRetry
         pass.StepEvents.Where(runEvent => IsCountedRound(runEvent) && runEvent.FailureSignatureSize > 0).Min(runEvent => runEvent.FailureSignatureSize);
 
     // A round that failed, or one that was undone because it left the step worse (that event carries the best round's count).
+    // A round that broke tests that passed before does not count: its lower number is no progress.
     private static bool IsCountedRound(PlanRunEvent runEvent) =>
-        (runEvent.Kind == RunEventKind.RoundClassified && !string.Equals(runEvent.FailureClass, "Passed", StringComparison.Ordinal)) ||
+        (runEvent.Kind == RunEventKind.RoundClassified && runEvent.BrokenTests is not > 0 && !string.Equals(runEvent.FailureClass, "Passed", StringComparison.Ordinal)) ||
         (runEvent.Kind == RunEventKind.RoundRolledBack && string.Equals(runEvent.FailureClass, "RolledBack", StringComparison.Ordinal));
 }
