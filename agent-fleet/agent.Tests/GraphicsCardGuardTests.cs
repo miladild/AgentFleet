@@ -117,6 +117,50 @@ public sealed class GraphicsCardGuardTests
     }
 
     [Fact]
+    public async Task An_ollama_on_another_computer_that_did_not_answer_no_longer_holds_requests_up_and_is_cleared_once_it_answers()
+    {
+        var worker = new Uri("http://worker-a.example.test:11434/");
+        var ollama = new FakeCardOllama { ListStatus = HttpStatusCode.GatewayTimeout };
+        var clock = new ManualClock();
+        GraphicsCardGuard guard = ollama.Guard(clock);
+        await guard.EnsureClearAsync(worker, CancellationToken.None);
+
+        // It is started and takes the card. The next request does not wait for it, but finds out that it answers now.
+        ollama.ListStatus = HttpStatusCode.OK;
+        ollama.Loaded.Add(("small-router:latest", 3 * Gigabyte));
+        clock.Advance(TimeSpan.FromSeconds(10));
+        CardVerdict atOnce = await guard.EnsureClearAsync(worker, CancellationToken.None);
+        Assert.True(atOnce.Clear);
+        Assert.Empty(ollama.Unloads);
+
+        CardVerdict cleared = await guard.EnsureClearAsync(worker, CancellationToken.None);
+        Assert.Equal(["small-router:latest"], cleared.Unloaded);
+    }
+
+    [Fact]
+    public async Task An_ollama_that_a_machine_uses_is_asked_before_every_request_even_when_it_did_not_answer()
+    {
+        var worker = new Uri("http://worker-a.example.test:11434/");
+        var ollama = new FakeCardOllama { ListStatus = HttpStatusCode.GatewayTimeout };
+        GraphicsCardGuard guard = ollama.Guard();
+        Assert.True((await guard.EnsureClearAsync(worker, CancellationToken.None)).Clear);
+
+        Assert.False((await guard.EnsureClearAsync(worker, CancellationToken.None, trustRecent: false, inUse: true)).Clear);
+    }
+
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 1)]
+    public async Task An_ollama_on_this_computer_is_asked_only_when_something_listens_on_its_port(bool listening, int reads)
+    {
+        var ollama = new FakeCardOllama();
+        var guard = new GraphicsCardGuard(() => new HttpClient(ollama, disposeHandler: false), isListening: port => port == 11434 && listening);
+
+        Assert.True((await guard.EnsureClearAsync(Ollama, CancellationToken.None)).Clear);
+        Assert.Equal(reads, ollama.Reads);
+    }
+
+    [Fact]
     public async Task An_ollama_on_another_computer_that_can_be_read_is_cleared_like_any_other()
     {
         var ollama = new FakeCardOllama();

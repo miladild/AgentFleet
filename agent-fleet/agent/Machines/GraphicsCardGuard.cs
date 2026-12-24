@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Net.Http.Json;
+using System.Net.NetworkInformation;
 using System.Text.Json;
 
 namespace AgentFleet;
@@ -63,6 +64,7 @@ internal sealed partial class GraphicsCardGuard
     private readonly Func<HttpClient> _client;
     private readonly TimeProvider _time;
     private readonly Func<TimeSpan, CancellationToken, Task> _pause;
+    private readonly Func<int, bool> _isListening;
     private readonly ConcurrentDictionary<string, RootState> _entries = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, ComputerState> _computers = new(StringComparer.OrdinalIgnoreCase);
 
@@ -70,7 +72,8 @@ internal sealed partial class GraphicsCardGuard
 
     /// <summary>The guard the backend uses: real HTTP, the system clock, real waits and Magnitude's real program.</summary>
     public static GraphicsCardGuard Shared { get; } =
-        new(() => SharedClient, stopMagnitude: MagnitudeControl.StopHereAsync, isServing: EngineRequests.Shared.IsServing);
+        new(() => SharedClient, stopMagnitude: MagnitudeControl.StopHereAsync, isServing: EngineRequests.Shared.IsServing,
+            isListening: IsListeningHere);
 
     /// <summary>Creates a guard. A test passes its own client and a pause that does not wait.</summary>
     /// <param name="client">Makes the client the servers are asked through.</param>
@@ -78,14 +81,17 @@ internal sealed partial class GraphicsCardGuard
     /// <param name="pause">Waits between two reads while a model unloads. Not set: a real wait.</param>
     /// <param name="stopMagnitude">Stops the model of the Magnitude on this computer. Not set: it cannot be asked, so it is never taken as unloaded.</param>
     /// <param name="isServing">True while the fleet has a request open to the engine at an address. Not set: never.</param>
+    /// <param name="isListening">Whether a program on this computer listens on a port. Not set: taken as yes, so the server is asked.</param>
     public GraphicsCardGuard(Func<HttpClient> client, TimeProvider? time = null, Func<TimeSpan, CancellationToken, Task>? pause = null,
-        Func<CancellationToken, Task<EngineUnload>>? stopMagnitude = null, Func<Uri, bool>? isServing = null)
+        Func<CancellationToken, Task<EngineUnload>>? stopMagnitude = null, Func<Uri, bool>? isServing = null,
+        Func<int, bool>? isListening = null)
     {
         _client = client;
         _time = time ?? TimeProvider.System;
         _pause = pause ?? ((delay, cancellationToken) => Task.Delay(delay, cancellationToken));
         _stopMagnitude = stopMagnitude;
         _isServing = isServing ?? (_ => false);
+        _isListening = isListening ?? (_ => true);
     }
 
     /// <summary>The root address of the Ollama beside an engine at this address (the same computer, Ollama's own port).</summary>
@@ -215,6 +221,18 @@ internal sealed partial class GraphicsCardGuard
     public async Task<CardVerdict> EnsureClearAsync(Uri ollamaRoot, CancellationToken cancellationToken, bool trustRecent = true, bool inUse = false)
     {
         RootState entry = _entries.GetOrAdd(ollamaRoot.GetLeftPart(UriPartial.Authority), _ => new RootState());
+        if (trustRecent && !inUse && entry.Silent)
+        {
+            // It would be waited for in vain before every request, only to let the request go. So it is looked at beside the request:
+            // from its first answer on, it is checked before a request again.
+            if (entry.Look.IsCompleted)
+            {
+                entry.Look = LookAgainAsync(ollamaRoot, entry);
+            }
+
+            return CardVerdict.Free;
+        }
+
         await entry.Gate.WaitAsync(cancellationToken);
         try
         {
@@ -225,11 +243,34 @@ internal sealed partial class GraphicsCardGuard
 
             CardVerdict verdict = await CheckAsync(ollamaRoot, inUse, cancellationToken);
             entry.ClearAt = verdict.Clear ? _time.GetUtcNow() : null;
+            entry.Silent = ReferenceEquals(verdict, NoAnswer);
             return verdict;
         }
         finally
         {
             entry.Gate.Release();
+        }
+    }
+
+    // The verdict for another computer's Ollama that does not answer and that no machine uses: nothing is known, and the request may go.
+    private static readonly CardVerdict NoAnswer = new(true, [], null);
+
+    private async Task LookAgainAsync(Uri root, RootState entry)
+    {
+        CardReading read = await ReadAsync(root, CancellationToken.None);
+        entry.Silent = read.State == CardReadOutcome.Unreadable;
+    }
+
+    // Reads the system's own list, because a refused connection to this computer can take two seconds to come back.
+    private static bool IsListeningHere(int port)
+    {
+        try
+        {
+            return IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(listener => listener.Port == port);
+        }
+        catch (Exception exception) when (exception is NetworkInformationException or PlatformNotSupportedException)
+        {
+            return true;
         }
     }
 
@@ -250,7 +291,7 @@ internal sealed partial class GraphicsCardGuard
             case CardReadOutcome.Unreadable when !inUse && !OllamaAddress.IsThisMachine(root):
                 // Another computer's Ollama may be closed to this one by a firewall that drops the call instead of refusing it: nothing
                 // can be known of it from here, and an engine there must not be shut out for that.
-                return CardVerdict.Free;
+                return NoAnswer;
             case CardReadOutcome.Unreadable:
                 return new CardVerdict(false, [],
                     "Ollama is running on the same computer but did not say which models it holds, so the engine was left alone: " +
@@ -296,6 +337,11 @@ internal sealed partial class GraphicsCardGuard
     // or not what it should be means it runs and cannot be read.
     private async Task<CardReading> ReadAsync(Uri root, CancellationToken cancellationToken)
     {
+        if (OllamaAddress.IsThisMachine(root) && !_isListening(root.Port))
+        {
+            return new CardReading(CardReadOutcome.NotThere, []);
+        }
+
         try
         {
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -386,5 +432,11 @@ internal sealed partial class GraphicsCardGuard
         public SemaphoreSlim Gate { get; } = new(1, 1);
 
         public DateTimeOffset? ClearAt { get; set; }
+
+        // True while this Ollama did not answer when it was last asked, and nothing was waiting for it to.
+        public volatile bool Silent;
+
+        // The latest look at a silent Ollama that ran beside the requests.
+        public Task Look { get; set; } = Task.CompletedTask;
     }
 }
