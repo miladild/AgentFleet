@@ -150,7 +150,7 @@ test("a failed training run shows its log path, the end of its output and its ve
     })],
   });
   await page.goto("/model-lab");
-  await page.getByRole("button", { name: "Training", exact: true }).click();
+  await page.getByRole("button", { name: "Results", exact: true }).click();
 
   await expect(page.getByRole("alert").filter({ hasText: "exit code 1" })).toBeVisible();
   await expect(page.getByLabel("The last lines of my-run")).toContainText("CUDA out of memory");
@@ -163,7 +163,7 @@ test("a training run without the new fields shows none of them, and a running on
     jobs: [job({ elapsedSeconds: 250 })],
   });
   await page.goto("/model-lab");
-  await page.getByRole("button", { name: "Training", exact: true }).click();
+  await page.getByRole("button", { name: "Results", exact: true }).click();
 
   await expect(page.getByText("Elapsed 4 min 10 s")).toBeVisible();
   await expect(page.getByText("Versions:", { exact: false })).toHaveCount(0);
@@ -183,31 +183,33 @@ test("a busy lab shows a banner on every tab and holds both Start buttons with t
   await expect(page.getByRole("button", { name: "Start comparison", exact: true })).toBeDisabled();
   await expect(page.locator("#ml-section-compare").getByText("A plan is running on worker-a.", { exact: true })).toBeVisible();
 
-  await page.getByRole("button", { name: "Training", exact: true }).click();
+  await page.getByRole("button", { name: "Make a model", exact: true }).click();
   await expect(page.getByRole("note").filter({ hasText: "The lab is busy" })).toBeVisible();
-  await page.getByLabel("Name").fill("my-run");
-  await expect(page.getByRole("button", { name: "Start training" })).toBeDisabled();
-  await expect(page.locator("#ml-section-training").getByText("A plan is running on worker-a.", { exact: true })).toBeVisible();
+  const making = page.locator("#ml-section-make");
+  await making.getByRole("button", { name: "Memory map", exact: true }).click();
+  await making.getByLabel("Name of your model").fill("my-run");
+  await expect(making.getByRole("button", { name: "Start learning" })).toBeDisabled();
+  await expect(making.getByRole("button", { name: "Start learning" })).toHaveAccessibleDescription("A plan is running on worker-a.");
 });
 
 test("a free lab shows no banner, and an older backend without the status route shows none either", async ({ page }) => {
   await mockLab(page, { status: "missing" });
   await page.goto("/model-lab");
   await expect(page.getByRole("heading", { name: "Model lab" })).toBeVisible();
-  await page.getByRole("button", { name: "Training", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Start training" })).toBeVisible();
+  await page.locator("#ml-section-make").getByRole("button", { name: "Memory map", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Start learning" })).toBeVisible();
   await expect(page.getByText("The lab is busy", { exact: false })).toHaveCount(0);
 });
 
 test("a section keeps its form while another tab is open", async ({ page }) => {
   await mockLab(page);
   await page.goto("/model-lab");
-  await page.getByRole("button", { name: "Training", exact: true }).click();
-  await page.getByLabel("Name").fill("half-typed");
-  await page.getByRole("button", { name: "Variants", exact: true }).click();
-  await expect(page.getByLabel("Name")).toBeHidden();
-  await page.getByRole("button", { name: "Training", exact: true }).click();
-  await expect(page.getByLabel("Name")).toHaveValue("half-typed");
+  await page.locator("#ml-section-make").getByRole("button", { name: "Memory map", exact: true }).click();
+  await page.getByLabel("Name of your model").fill("half-typed");
+  await page.getByRole("button", { name: "Answer settings", exact: true }).click();
+  await expect(page.getByLabel("Name of your model")).toBeHidden();
+  await page.getByRole("button", { name: "Make a model", exact: true }).click();
+  await expect(page.getByLabel("Name of your model")).toHaveValue("half-typed");
 });
 
 test("a running comparison is read one request at a time, and not while the page is hidden", async ({ page }) => {
@@ -232,7 +234,7 @@ test("a running comparison is read one request at a time, and not while the page
 test("a running training job is read by its own id, and the list is read again when it ends", async ({ page }) => {
   const counters = await mockLab(page, { jobs: [job({})], finishJobAfterReads: 3 });
   await page.goto("/model-lab");
-  await page.getByRole("button", { name: "Training", exact: true }).click();
+  await page.getByRole("button", { name: "Results", exact: true }).click();
 
   await expect.poll(() => counters.trainingOneReads, { timeout: 15000 }).toBeGreaterThanOrEqual(2);
   const listWhileRunning = counters.trainingList;

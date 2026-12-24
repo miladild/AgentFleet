@@ -114,7 +114,7 @@ async function mockDatasets(page: Page, options: { chats?: boolean } = {}) {
 
 async function openDatasets(page: Page) {
   await page.goto("/model-lab");
-  await page.getByRole("button", { name: "Datasets", exact: true }).click();
+  await page.getByRole("button", { name: "Examples", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Build a dataset", level: 2 })).toBeVisible();
 }
 
@@ -195,7 +195,7 @@ for (const width of [1280, 390]) {
       await page.addInitScript((choice) => localStorage.setItem("agent-fleet.theme.v1", choice), theme);
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/model-lab");
-      await page.getByRole("button", { name: "Datasets", exact: true }).click();
+      await page.getByRole("button", { name: "Examples", exact: true }).click();
       await uploadFile(page, FILE_LINES);
       await page.getByRole("checkbox", { name: /Sync planning/ }).check();
       await page.getByRole("button", { name: "Preview", exact: true }).click();

@@ -36,13 +36,11 @@ const DONE: Job = job({
   ],
 });
 
-/** Answers the training routes and the compare routes it hands over to. Starts and stops change the job list. */
-async function mockTraining(page: Page, options: { ready?: boolean; problem?: string | null; jobs?: Job[] } = {}) {
+/** Answers the training routes and the compare routes it hands over to. Stops and deletes change the job list. */
+async function mockTraining(page: Page, options: { jobs?: Job[] } = {}) {
   const jobs: Job[] = options.jobs ?? [];
-  const posts: unknown[] = [];
   const stops: string[] = [];
   const deletes: string[] = [];
-  const ready = options.ready ?? true;
 
   await page.route("**/api/model-lab/**", async (route: Route) => {
     const request = route.request();
@@ -51,17 +49,10 @@ async function mockTraining(page: Page, options: { ready?: boolean; problem?: st
     const method = request.method();
 
     if (method === "GET" && path === "training/bases") {
-      return json(route, { bases: BASES, environment: { ready, problem: ready ? null : options.problem ?? null } });
+      return json(route, { bases: BASES, environment: { ready: true, problem: null } });
     }
     if (method === "GET" && path === "datasets") return json(route, { datasets: DATASETS });
     if (method === "GET" && path === "training") return json(route, { jobs });
-    if (method === "POST" && path === "training") {
-      const body = request.postDataJSON() as { name: string };
-      posts.push(body);
-      const created = job({ name: body.name, id: RUN_ID });
-      jobs.unshift(created);
-      return json(route, created, 202);
-    }
     const action = /^training\/([0-9a-f]{32})(\/stop)?$/.exec(path);
     if (action && method === "POST" && action[2]) {
       stops.push(action[1]);
@@ -87,30 +78,13 @@ async function mockTraining(page: Page, options: { ready?: boolean; problem?: st
     return json(route, { error: "Not mocked." }, 404);
   });
 
-  return { posts, stops, deletes };
+  return { stops, deletes };
 }
 
-test("a run starts from the form, shows its progress, and can be stopped and deleted", async ({ page }) => {
-  const lab = await mockTraining(page);
+test("a running job shows its progress, and can be stopped and deleted", async ({ page }) => {
+  const lab = await mockTraining(page, { jobs: [job({})] });
   await page.goto("/model-lab");
-  await page.getByRole("button", { name: "Training", exact: true }).click();
-
-  await expect(page.getByText("Training takes the whole GPU of this computer until it finishes or is stopped.")).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Base model" })).toHaveValue("qwen2.5-7b-base");
-  await expect(page.getByRole("combobox", { name: "Dataset" })).toContainText("Helpful answers, 1,200 examples");
-  await expect(page.getByRole("checkbox", { name: "Also export the untrained base" })).toBeChecked();
-  await expect(page.getByRole("button", { name: "Start training" })).toBeDisabled();
-  await expect(page.getByText("Enter a name to start.")).toBeVisible();
-
-  await page.getByLabel("Name").fill("my-run");
-  await page.getByRole("button", { name: "Start training" }).click();
-  expect(lab.posts).toEqual([
-    {
-      baseModel: "qwen2.5-7b-base", stockModel: "qwen2.5:7b", datasetId: DATASET_ID, name: "my-run",
-      epochs: 3, maxSteps: 0, learningRate: 0.0002, maxSeqLength: 2048, includeBaseline: true,
-    },
-  ]);
-  await expect(page.getByRole("status").filter({ hasText: "Started my-run." })).toBeVisible();
+  await page.getByRole("button", { name: "Results", exact: true }).click();
 
   const run = page.locator("li.ml-variant").filter({ hasText: "my-run" });
   await expect(run.getByRole("status")).toHaveText("Training, Step 40 of 200");
@@ -128,10 +102,10 @@ test("a run starts from the form, shows its progress, and can be stopped and del
   expect(lab.deletes).toEqual([RUN_ID]);
 });
 
-test("a finished run opens the Compare tab with its base and its trained model picked", async ({ page }) => {
+test("a finished run opens the Compare section with its base and its trained model picked", async ({ page }) => {
   await mockTraining(page, { jobs: [DONE] });
   await page.goto("/model-lab");
-  await page.getByRole("button", { name: "Training", exact: true }).click();
+  await page.getByRole("button", { name: "Results", exact: true }).click();
 
   const done = page.locator("li.ml-variant").filter({ hasText: "helpful-run" });
   await expect(done).toContainText("Tools supported");
@@ -143,39 +117,14 @@ test("a finished run opens the Compare tab with its base and its trained model p
   await expect(page.getByRole("combobox", { name: "Candidate" })).toHaveValue("lab-helpful");
 });
 
-test("when training is not set up, the page says how to fix it and Start stays off", async ({ page }) => {
-  await mockTraining(page, { ready: false, problem: "The WSL distribution is not installed." });
-  await page.goto("/model-lab");
-  await page.getByRole("button", { name: "Training", exact: true }).click();
-
-  const warning = page.getByRole("alert").filter({ hasText: "not set up" });
-  await expect(warning).toContainText("The WSL distribution is not installed.");
-  await expect(warning).toContainText("Run scripts/model-lab/setup.sh in WSL");
-  await page.getByLabel("Name").fill("my-run");
-  await expect(page.getByRole("button", { name: "Start training" })).toBeDisabled();
-});
-
-test("an advanced value out of range is named and holds Start off", async ({ page }) => {
-  await mockTraining(page);
-  await page.goto("/model-lab");
-  await page.getByRole("button", { name: "Training", exact: true }).click();
-
-  await page.getByLabel("Name").fill("my-run");
-  await page.getByText("Advanced settings").click();
-  await page.getByLabel("Epochs").fill("11");
-  await expect(page.getByText("Use a whole number from 1 to 10.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Start training" })).toBeDisabled();
-  await expect(page.getByText("Fix the marked fields first.")).toBeVisible();
-});
-
 for (const width of [1280, 390]) {
   for (const theme of ["dark", "light"] as const) {
-    test(`the training tab at ${width}px in ${theme} theme`, async ({ page }) => {
+    test(`the results at ${width}px in ${theme} theme`, async ({ page }) => {
       await mockTraining(page, { jobs: [DONE, job({})] });
       await page.addInitScript((choice) => localStorage.setItem("agent-fleet.theme.v1", choice), theme);
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/model-lab");
-      await page.getByRole("button", { name: "Training", exact: true }).click();
+      await page.getByRole("button", { name: "Results", exact: true }).click();
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       await expect(page.getByRole("button", { name: "Compare with the baseline" })).toBeVisible();
 
