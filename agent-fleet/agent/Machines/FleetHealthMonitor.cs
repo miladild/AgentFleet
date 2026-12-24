@@ -18,6 +18,9 @@ internal sealed record NodeHealthSnapshot(
     /// <summary>The failure of a vision machine the owner turned off. Nothing was asked of it, so it is not a problem.</summary>
     public const string TurnedOffFailure = "turned_off";
 
+    /// <summary>The note on a machine whose graphics card a model lab job has. The machine counts as ready: it is in use, not broken.</summary>
+    public const string InUseByLabJob = "in use by the model lab";
+
     /// <summary>True when the machine is reachable, has its model and answered the question.</summary>
     public bool Ready => Reachable && ModelAvailable && Answers;
 

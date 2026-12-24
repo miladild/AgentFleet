@@ -14,9 +14,15 @@ internal sealed partial class ModelLabTrainingService
         int MaxSteps,
         double LearningRate,
         int MaxSeqLength,
-        bool IncludeBaseline);
+        bool IncludeBaseline,
+        int LoraRank,
+        int BatchSize,
+        string Compression);
 
-    /// <summary>Checks a request. Every refusal is a bad-request failure that names the field at fault.</summary>
+    /// <summary>
+    /// Checks the settings of a request. Every refusal is a bad-request failure that names the field at fault. The name is only trimmed:
+    /// whether it can be used is one of the ready checks.
+    /// </summary>
     private static ValidTraining Validate(ModelLabTrainingRequest request, IModelLabDatasets datasets)
     {
         string baseModel = (request.BaseModel ?? string.Empty).Trim();
@@ -40,11 +46,6 @@ internal sealed partial class ModelLabTrainingService
         }
 
         string name = (request.Name ?? string.Empty).Trim();
-        if (!ModelLabTrainingPaths.IsValidName(name))
-        {
-            throw Invalid("name must use only lowercase letters, digits, dots, hyphens or underscores, start with a letter or digit, and be 40 characters at most.");
-        }
-
         string datasetId = (request.DatasetId ?? string.Empty).Trim();
         if (datasetId.Length == 0)
         {
@@ -64,11 +65,24 @@ internal sealed partial class ModelLabTrainingService
 
         int epochs = RequireInt(request.Epochs, 1, 10, "epochs must be a whole number from 1 to 10.");
         int maxSteps = RequireInt(request.MaxSteps, 0, 100000, "maxSteps must be a whole number from 0 to 100000.");
-        int maxSeqLength = RequireInt(request.MaxSeqLength, 256, 8192, "maxSeqLength must be a whole number from 256 to 8192.");
+        int maxSeqLength = RequireInt(request.MaxSeqLength, ShortestSequence, LongestSequence, $"maxSeqLength must be a whole number from {ShortestSequence} to {LongestSequence}.");
         double learningRate = request.LearningRate ?? throw Invalid("learningRate is required.");
         if (!double.IsFinite(learningRate) || learningRate <= 0 || learningRate > 0.01)
         {
             throw Invalid("learningRate must be above 0 and at most 0.01.");
+        }
+
+        int loraRank = request.LoraRank ?? DefaultLoraRank;
+        if (!LoraRanks.Contains(loraRank))
+        {
+            throw Invalid("loraRank must be 8, 16, 32 or 64.");
+        }
+
+        int batchSize = RequireInt(request.BatchSize ?? DefaultBatchSize, 1, 8, "batchSize must be a whole number from 1 to 8.");
+        string compression = request.Compression ?? ModelLabCompression.Small;
+        if (!ModelLabCompression.All.Contains(compression, StringComparer.Ordinal))
+        {
+            throw Invalid($"compression must be one of: {string.Join(", ", ModelLabCompression.All)}.");
         }
 
         return new ValidTraining(
@@ -81,7 +95,10 @@ internal sealed partial class ModelLabTrainingService
             maxSteps,
             learningRate,
             maxSeqLength,
-            request.IncludeBaseline ?? false);
+            request.IncludeBaseline ?? false,
+            loraRank,
+            batchSize,
+            compression);
     }
 
     private static int RequireInt(int? value, int minimum, int maximum, string message)

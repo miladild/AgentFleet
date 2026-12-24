@@ -16,6 +16,12 @@ internal sealed partial class ModelLabTrainingService
     // The last lines of the runner's output kept on a failed job, enough to see why the runner ended.
     private const int FailureTailLines = 20;
 
+    // How often a runner that was told to end is looked at before it is ended for good: half a minute with the usual pause.
+    private const int RunnerEndPolls = 15;
+
+    // Learning always steps after this many examples, however many are learned from at once.
+    private const int ExamplesForEachStep = 8;
+
     // The stages of the runner that the job API shows. The runner's failed and stopped states are not stages of the job.
     private static readonly string[] ShownStages = ["starting", "loading", "training", "saving", "exporting", "done"];
 
@@ -32,10 +38,10 @@ internal sealed partial class ModelLabTrainingService
     }
 
     /// <summary>
-    /// Runs the job's runs in order, then records its outcome. The gate and the live state are released before the outcome is
-    /// saved, so a caller that sees the final status also sees the gate free. It never throws: a failure is recorded on the job.
+    /// Runs the job's runs in order, then records its outcome. The graphics card, the gate and the live state are released before the
+    /// outcome is saved, so a caller that sees the final status also sees them free. It never throws: a failure is recorded on the job.
     /// </summary>
-    private async Task RunJobAsync(ModelLabTrainingJob job, LiveTraining live, LabJobLease lease)
+    private async Task RunJobAsync(ModelLabTrainingJob job, LiveTraining live, LabJobLease lease, CardLease card)
     {
         ModelLabTrainingJob current = job;
         string status = ModelLabTrainingStatus.Done;
@@ -44,13 +50,17 @@ internal sealed partial class ModelLabTrainingService
         try
         {
             string[] kinds = job.IncludeBaseline ? new[] { BaselineKind, TrainedKind } : new[] { TrainedKind };
-            foreach (string kind in kinds)
+            foreach ((int index, string kind) in kinds.Index())
             {
                 // The log path is saved before the run starts, so a job a restart finds running still says where its log is.
-                current = current with { LogPath = ModelLabTrainingPaths.Join(RunDirOf(current, kind), TrainLogFile) };
+                current = current with
+                {
+                    LogPath = ModelLabTrainingPaths.Join(RunDirOf(current, kind), TrainLogFile),
+                    Run = new ModelLabRunPosition(kind, index + 1, kinds.Length),
+                };
                 _store.Save(current);
 
-                RunResult result = await RunOneAsync(current, kind, live);
+                RunResult result = await RunOneAsync(current, current.Run, live);
                 if (result.Model is not null)
                 {
                     current = current with { Models = [.. current.Models, result.Model] };
@@ -74,39 +84,39 @@ internal sealed partial class ModelLabTrainingService
         {
             status = ModelLabTrainingStatus.Failed;
             error = $"The job could not finish. {exception.Message}";
+            await EndLeftRunnerAsync(current, live);
         }
 
-        ModelLabTrainingJob final = current with
+        ModelLabTrainingJob progress = WithProgress(current, live);
+        ModelLabTrainingJob final = progress with
         {
             Status = status,
             // A job that ended done is at its last stage, whatever stage the live state was left at (registering, saving).
-            Stage = status == ModelLabTrainingStatus.Done ? ReadyStage : live.Stage,
-            Step = live.Step,
-            TotalSteps = live.TotalSteps,
-            Loss = live.Loss,
+            Stage = status == ModelLabTrainingStatus.Done ? ReadyStage : progress.Stage,
             Error = error ?? live.Error,
             FailureTail = failureTail,
-            Versions = live.Versions ?? current.Versions,
             FinishedUtc = _clock.GetUtcNow(),
         };
         _live.TryRemove(job.Id, out _);
+        card.Dispose();
         lease.Dispose();
         _store.Save(final);
     }
 
-    private async Task<RunResult> RunOneAsync(ModelLabTrainingJob job, string kind, LiveTraining live)
+    private async Task<RunResult> RunOneAsync(ModelLabTrainingJob job, ModelLabRunPosition run, LiveTraining live)
     {
         if (live.StopRequested)
         {
             return RunResult.Stopped;
         }
 
+        string kind = run.Kind;
         bool train = kind == TrainedKind;
         string runDir = RunDirOf(job, kind);
         string jobFile = ModelLabTrainingPaths.Join(runDir, JobFile);
         _files.CreateDirectory(job.Distro, runDir);
         _files.WriteAllText(job.Distro, jobFile, JsonSerializer.Serialize(RunnerJob(job, runDir, train), JsonOptions));
-        live.Begin(runDir);
+        live.Begin(runDir, run);
 
         ILabProcess process = _launcher.Start(BuildRunnerStartInfo(job, jobFile));
         live.Process = process;
@@ -124,6 +134,12 @@ internal sealed partial class ModelLabTrainingService
         int code = await process.Exited;
         ReadStatus(job.Distro, runDir, live);
         live.Process = null;
+        if (live.StopRequested || code != 0)
+        {
+            // What ended is wsl.exe. The runner inside may still hold the graphics card, which is given back when this job ends.
+            await EndRunnerAsync(job.Distro, runDir, terminate: !live.StopRequested);
+        }
+
         if (live.StopRequested)
         {
             return RunResult.Stopped;
@@ -137,7 +153,7 @@ internal sealed partial class ModelLabTrainingService
         }
 
         live.Stage = "registering";
-        string name = train ? $"lab-{job.Name}" : $"lab-{job.Name}-base";
+        string name = ModelNameOf(job.Name, kind);
         ModelLabTrainedModel registered;
         try
         {
@@ -159,6 +175,9 @@ internal sealed partial class ModelLabTrainingService
 
         return new RunResult(ModelLabTrainingStatus.Done, null, new ModelLabTrainingModel(kind, registered.Name, registered.ToolsSupported), null, live.BaselineCached);
     }
+
+    /// <summary>The name a job's model gets in Ollama.</summary>
+    private static string ModelNameOf(string jobName, string kind) => kind == TrainedKind ? $"lab-{jobName}" : $"lab-{jobName}-base";
 
     /// <summary>The folder inside WSL where a run of the job keeps its files: its job file, status, pid and train.log.</summary>
     private static string RunDirOf(ModelLabTrainingJob job, string kind) => ModelLabTrainingPaths.Join(job.JobDir, kind);
@@ -188,8 +207,9 @@ internal sealed partial class ModelLabTrainingService
     {
         if (!train)
         {
-            // The baseline exports the untrained base, so it needs no dataset and no training settings.
-            return new { jobDir = runDir, baseModel = job.BaseModel, maxSeqLength = job.MaxSeqLength, train = false };
+            // The baseline exports the untrained base, so it needs no dataset and no training settings. Its file is compressed like the
+            // trained one, so that the two can be compared.
+            return new { jobDir = runDir, baseModel = job.BaseModel, maxSeqLength = job.MaxSeqLength, quantization = job.Compression, train = false };
         }
 
         return new
@@ -201,6 +221,11 @@ internal sealed partial class ModelLabTrainingService
             epochs = job.Epochs,
             maxSteps = job.MaxSteps,
             learningRate = job.LearningRate,
+            loraR = job.LoraRank,
+            loraAlpha = job.LoraRank,
+            batchSize = job.BatchSize,
+            gradientAccumulation = Math.Max(1, ExamplesForEachStep / job.BatchSize),
+            quantization = job.Compression,
             train = true,
         };
     }
@@ -224,6 +249,12 @@ internal sealed partial class ModelLabTrainingService
             live.GgufPath = StringOf(root, "ggufPath") ?? live.GgufPath;
             live.BaselineCached = BoolOf(root, "baselineCached") ?? live.BaselineCached;
             live.Versions = VersionsOf(root) ?? live.Versions;
+            if (live.Run is { Kind: TrainedKind })
+            {
+                live.LossHistory = LossHistoryOf(root) ?? live.LossHistory;
+                live.RowsDropped = IntOf(root, "rowsDropped") ?? live.RowsDropped;
+                live.LossWarning = StringOf(root, "lossWarning") ?? live.LossWarning;
+            }
         }
         catch (Exception exception) when (exception is IOException or JsonException or UnauthorizedAccessException)
         {
@@ -231,31 +262,138 @@ internal sealed partial class ModelLabTrainingService
         }
     }
 
-    /// <summary>Marks the runners of interrupted jobs ended when they still run train.py. Errors are ignored: the record already says interrupted.</summary>
-    private async Task RecoverRunnersAsync(IReadOnlyList<ModelLabTrainingJob> jobs, CancellationToken ct)
+    /// <summary>
+    /// Ends the runners of interrupted jobs that still run train.py, and keeps what each had reported last. Errors are ignored: the
+    /// record already says interrupted.
+    /// </summary>
+    private async Task RecoverRunnersAsync(IReadOnlyList<ModelLabTrainingJob> jobs)
     {
         try
         {
             foreach (ModelLabTrainingJob job in jobs)
             {
+                // Read before the runner is told to end: after that its file says stopped instead of where it was.
+                KeepLastProgress(job);
                 foreach (string kind in new[] { BaselineKind, TrainedKind })
                 {
-                    string runDir = ModelLabTrainingPaths.Join(job.JobDir, kind);
-                    string? pid = ReadRunnerPid(job.Distro, runDir);
-                    if (pid is null) continue;
-
-                    LabWslResult command = await _wsl.RunAsync(job.Distro, ["cat", $"/proc/{pid}/cmdline"], ct);
-                    if (command.ExitCode == 0 && command.Output.Contains("train.py", StringComparison.Ordinal))
-                    {
-                        await TerminateAsync(job.Distro, pid, ct);
-                    }
+                    await EndRunnerAsync(job.Distro, RunDirOf(job, kind), terminate: true);
                 }
             }
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception)
         {
             // Nothing else depends on this check; a runner that is still alive shows up in its own log.
         }
+    }
+
+    // The progress of a job is saved when it ends, so for a job that was cut off it is still only in the runner's own file.
+    private void KeepLastProgress(ModelLabTrainingJob job)
+    {
+        if (job.Run is not { } run || _store.Find(job.Id) is not { } stored)
+        {
+            return;
+        }
+
+        string runDir = RunDirOf(job, run.Kind);
+        if (!_files.FileExists(job.Distro, ModelLabTrainingPaths.Join(runDir, StatusFile)))
+        {
+            return;
+        }
+
+        var last = new LiveTraining();
+        last.Begin(runDir, run);
+        ReadStatus(job.Distro, runDir, last);
+        _store.Save(WithProgress(stored, last));
+    }
+
+    /// <summary>
+    /// Waits until the runner of a run has ended, for as long as it takes to clear up after itself; one that is still there then is
+    /// ended for good. Only a process that runs train.py is touched.
+    /// </summary>
+    /// <param name="distro">The WSL distro the runner is in.</param>
+    /// <param name="runDir">The run's folder, which holds the runner's process id.</param>
+    /// <param name="terminate">True to tell the runner to end first; false when it has been told already.</param>
+    private async Task EndRunnerAsync(string distro, string runDir, bool terminate)
+    {
+        string? pid = ReadRunnerPid(distro, runDir);
+        if (pid is null)
+        {
+            // A runner that was cut off right after its start may not have written its process id yet.
+            await Task.Delay(_pollInterval);
+            pid = ReadRunnerPid(distro, runDir);
+        }
+
+        if (pid is null || !await IsRunnerAsync(distro, pid))
+        {
+            return;
+        }
+
+        if (terminate)
+        {
+            await TerminateAsync(distro, pid, CancellationToken.None);
+        }
+
+        for (int poll = 0; poll < RunnerEndPolls; poll++)
+        {
+            await Task.Delay(_pollInterval);
+            if (!await IsRunnerAsync(distro, pid))
+            {
+                return;
+            }
+        }
+
+        await SignalAsync(distro, "-KILL", pid, CancellationToken.None);
+    }
+
+    // The job broke off while its runner was at work: without the runner's end the card would be given back too early.
+    private async Task EndLeftRunnerAsync(ModelLabTrainingJob job, LiveTraining live)
+    {
+        if (live.Process is not { } process || live.RunDir is not { } runDir)
+        {
+            return;
+        }
+
+        try
+        {
+            process.KillTree();
+            await EndRunnerAsync(job.Distro, runDir, terminate: true);
+        }
+        catch (Exception)
+        {
+            // The job has failed already, and its record says why.
+        }
+
+        live.Process = null;
+    }
+
+    // False also when WSL cannot say: there is nothing left to wait for then.
+    private async Task<bool> IsRunnerAsync(string distro, string pid)
+    {
+        try
+        {
+            LabWslResult command = await _wsl.RunAsync(distro, ["cat", $"/proc/{pid}/cmdline"], CancellationToken.None);
+            return command.ExitCode == 0 && command.Output.Contains("train.py", StringComparison.Ordinal);
+        }
+        catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+        {
+            return false;
+        }
+    }
+
+    // The "lossHistory" list the runner writes. Null when it is missing; an entry without a step or a loss is left out.
+    private static IReadOnlyList<ModelLabLossPoint>? LossHistoryOf(JsonElement root)
+    {
+        if (!root.TryGetProperty("lossHistory", out JsonElement history) || history.ValueKind != JsonValueKind.Array) return null;
+        List<ModelLabLossPoint> points = [];
+        foreach (JsonElement entry in history.EnumerateArray())
+        {
+            if (entry.ValueKind == JsonValueKind.Object && IntOf(entry, "step") is { } step && DoubleOf(entry, "loss") is { } loss)
+            {
+                points.Add(new ModelLabLossPoint(step, loss));
+            }
+        }
+
+        return points;
     }
 
     // The "versions" object the runner writes: unsloth, torch and llamaCpp. Null when it is missing or names no version.

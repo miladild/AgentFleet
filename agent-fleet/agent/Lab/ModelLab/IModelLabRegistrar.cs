@@ -15,6 +15,9 @@ internal interface IModelLabRegistrar
     /// </summary>
     Task<ModelLabTrainedModel> RegisterAsync(string kind, string name, string ggufPath, string stockModel, CancellationToken ct);
 
+    /// <summary>The root address of the Ollama that models are registered in. Fails with the reason when the saved settings have none.</summary>
+    Uri OllamaRoot();
+
     /// <summary>Deletes a model this registrar created, and its variant record. A missing model is not an error.</summary>
     Task DeleteAsync(string name, CancellationToken ct);
 }

@@ -53,6 +53,12 @@ internal sealed class ProcessorOnlyChatClient(IChatClient inner, string model, G
     // proves nothing.
     private async Task CheckAsync(CancellationToken cancellationToken)
     {
+        if (guard.LabJobAsksOllama(ollamaRoot))
+        {
+            // The model on the card belongs to the lab job, which unloads it itself.
+            return;
+        }
+
         CardVerdict verdict = await guard.EnsureClearAsync(ollamaRoot, cancellationToken, trustRecent: false);
         if (verdict.Unloaded.Count == 0 && verdict.Clear)
         {

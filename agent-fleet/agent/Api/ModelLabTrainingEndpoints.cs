@@ -17,6 +17,10 @@ internal static class ModelLabTrainingEndpoints
         group.MapPost("/training", (ModelLabTrainingRequest request, CancellationToken ct) =>
             ModelLabEndpoints.Guard(async () => Results.Json(await training.StartAsync(request, ct), statusCode: StatusCodes.Status202Accepted)));
 
+        // Everything that stands in the way of that start, at once. It takes the same body and starts nothing.
+        group.MapPost("/training/ready", (ModelLabTrainingRequest request, CancellationToken ct) =>
+            ModelLabEndpoints.Guard(async () => Results.Json(await training.ReadyAsync(request, ct))));
+
         group.MapGet("/training", () => ModelLabEndpoints.Guard(() => Results.Json(new { jobs = training.List() })));
 
         group.MapGet("/training/{id}", (string id) => ModelLabEndpoints.Guard(() => Results.Json(training.Get(id))));

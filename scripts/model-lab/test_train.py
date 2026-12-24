@@ -618,13 +618,14 @@ class StatusWriterTests(unittest.TestCase):
         document = self._read()
         for key in ("stage", "step", "totalSteps", "loss", "message", "error",
                     "ggufPath", "versions", "updatedUtc", "quantBackend", "dtype",
-                    "lossMasking", "lossWarning", "trainableTokens", "rowsDropped"):
+                    "lossMasking", "lossWarning", "trainableTokens", "rowsDropped", "lossHistory"):
             self.assertIn(key, document)
         self.assertEqual(document["stage"], "starting")
         self.assertEqual(document["totalSteps"], 10)
         self.assertIsNone(document["error"])
         self.assertIsNone(document["versions"])
         self.assertEqual(document["rowsDropped"], 0)
+        self.assertEqual(document["lossHistory"], [])
 
     def test_update_merges_fields_and_keeps_earlier_ones(self):
         writer = train.StatusWriter(self.job_dir)
@@ -654,6 +655,31 @@ class StatusWriterTests(unittest.TestCase):
         for stage in train.STAGES:
             writer.update(stage=stage)
             self.assertEqual(self._read()["stage"], stage)
+
+
+class LossHistoryTests(unittest.TestCase):
+    def test_every_step_is_kept_while_the_curve_is_short(self):
+        history = train.LossHistory()
+        history.add(1, 2.5)
+        self.assertEqual(history.add(2, 1.5), {
+            "loss": 1.5, "lossHistory": [{"step": 1, "loss": 2.5}, {"step": 2, "loss": 1.5}]})
+
+    def test_a_long_curve_is_thinned_evenly_with_its_first_and_last_step(self):
+        for count in (200, 201, 399, 5000):
+            history = train.LossHistory()
+            for step in range(1, count + 1):
+                changes = history.add(step, 1.0)
+            steps = [point["step"] for point in changes["lossHistory"]]
+            self.assertEqual(len(steps), 200)
+            self.assertEqual((steps[0], steps[-1]), (1, count))
+            gaps = {later - earlier for earlier, later in zip(steps, steps[1:])}
+            self.assertGreaterEqual(min(gaps), 1)
+            self.assertLessEqual(max(gaps) - min(gaps), 1)
+
+    def test_an_entry_without_a_usable_loss_changes_nothing(self):
+        history = train.LossHistory()
+        for loss in (None, float("nan"), float("inf")):
+            self.assertEqual(history.add(1, loss), {})
 
 
 class FinalStatusTests(unittest.TestCase):

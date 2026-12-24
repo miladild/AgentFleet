@@ -39,7 +39,23 @@ internal static class ModelLabTrainingStatus
     public const string Interrupted = "interrupted";
 }
 
-/// <summary>The body of a request to start a training job.</summary>
+/// <summary>The compressions of the finished model file, by the names the runner knows.</summary>
+internal static class ModelLabCompression
+{
+    /// <summary>The smallest file, and the one used when none is chosen.</summary>
+    public const string Small = "q4_k_m";
+
+    /// <summary>A little larger and a little closer to the original.</summary>
+    public const string Medium = "q5_k_m";
+
+    /// <summary>Close to the original, and nearly twice as large as the smallest.</summary>
+    public const string Large = "q8_0";
+
+    /// <summary>Every compression a job can ask for.</summary>
+    public static readonly IReadOnlyList<string> All = [Small, Medium, Large];
+}
+
+/// <summary>The body of a request to start a training job. The last three may be left out: 16, 2 and q4_k_m.</summary>
 internal sealed record ModelLabTrainingRequest(
     string? BaseModel,
     string? StockModel,
@@ -49,7 +65,26 @@ internal sealed record ModelLabTrainingRequest(
     int? MaxSteps,
     double? LearningRate,
     int? MaxSeqLength,
-    bool? IncludeBaseline);
+    bool? IncludeBaseline,
+    int? LoraRank = null,
+    int? BatchSize = null,
+    string? Compression = null);
+
+/// <summary>Which of a job's runs is active, or was the last one: its kind (baseline or trained), its number from 1, and how many there are.</summary>
+internal sealed record ModelLabRunPosition(string Kind, int Number, int Count);
+
+/// <summary>The training loss at one step.</summary>
+internal sealed record ModelLabLossPoint(int Step, double Loss);
+
+/// <summary>The settings a job was started with.</summary>
+internal sealed record ModelLabTrainingSettings(
+    int Epochs, int MaxSteps, double LearningRate, int MaxSeqLength, int LoraRank, int BatchSize, string Compression, bool IncludeBaseline);
+
+/// <summary>One thing that must be in order before a job can start: engine, name, ollama, card, disk, plan or lab. The fix is null when it is.</summary>
+internal sealed record ModelLabReadyCheck(string Id, bool Ok, string Text, string? Fix);
+
+/// <summary>Whether a job could start now, and every check behind that.</summary>
+internal sealed record ModelLabReadiness(bool Ready, IReadOnlyList<ModelLabReadyCheck> Checks);
 
 /// <summary>A model a training job registered in Ollama: its kind (baseline or trained), name and tools support.</summary>
 internal sealed record ModelLabTrainingModel(string Kind, string Name, bool ToolsSupported);
@@ -109,6 +144,20 @@ internal sealed record ModelLabTrainingJob
     public double LearningRate { get; init; }
     /// <summary>The longest sequence length.</summary>
     public int MaxSeqLength { get; init; }
+    /// <summary>The size of the learned part. A job saved before it could be chosen used 16.</summary>
+    public int LoraRank { get; init; } = ModelLabTrainingService.DefaultLoraRank;
+    /// <summary>The examples learned from at once. A job saved before it could be chosen used 2.</summary>
+    public int BatchSize { get; init; } = ModelLabTrainingService.DefaultBatchSize;
+    /// <summary>The compression of the finished files. A job saved before it could be chosen used the smallest.</summary>
+    public string Compression { get; init; } = ModelLabCompression.Small;
+    /// <summary>The run that is active, or was the last one; null before the first run and for a job saved before this was kept.</summary>
+    public ModelLabRunPosition? Run { get; init; }
+    /// <summary>The loss at each reported step, oldest first; null when the runner reported none.</summary>
+    public IReadOnlyList<ModelLabLossPoint>? LossHistory { get; init; }
+    /// <summary>The examples left out of the training; null when the runner has not said.</summary>
+    public int? RowsDropped { get; init; }
+    /// <summary>Why the model learned from the full text instead of from the answers only; null when it did not.</summary>
+    public string? LossWarning { get; init; }
     /// <summary>The WSL distro the job runs in.</summary>
     public required string Distro { get; init; }
     /// <summary>The WSL home folder.</summary>
@@ -143,7 +192,13 @@ internal sealed record ModelLabTrainingJobView(
     string? LogPath,
     int ElapsedSeconds,
     ModelLabTrainingVersions? Versions,
-    bool BaselineCached);
+    bool BaselineCached,
+    ModelLabRunPosition? Run,
+    IReadOnlyList<ModelLabLossPoint>? LossHistory,
+    int? RowsDropped,
+    string? LossWarning,
+    ModelLabTrainingSettings Settings,
+    ModelLabSuggestion? Suggestion);
 
 /// <summary>One listed base as the API answers it.</summary>
 internal sealed record ModelLabTrainingBaseView(string Id, string StockModel, string Note);
@@ -154,8 +209,12 @@ internal sealed record ModelLabEnvironmentView(bool Ready, string? Problem, Mode
 /// <summary>The listed bases and the environment check, as the API answers them.</summary>
 internal sealed record ModelLabTrainingBasesView(IReadOnlyList<ModelLabTrainingBaseView> Bases, ModelLabEnvironmentView Environment);
 
-/// <summary>The environment check with the WSL home folder and the probed environment, kept inside the service.</summary>
-internal sealed record ModelLabWslEnvironment(bool Ready, string? Problem, string? Home, ModelLabRuntimeStatus? Runtime = null);
+/// <summary>The environment check with the WSL home folder and the probed environment, kept inside the service. Fix says what to do about the problem.</summary>
+internal sealed record ModelLabWslEnvironment(bool Ready, string? Problem, string? Fix, string? Home, ModelLabRuntimeStatus? Runtime = null)
+{
+    /// <summary>The problem and what to do about it in one text; null when there is no problem.</summary>
+    public string? ProblemWithFix => Problem is null ? null : $"{Problem} {Fix}".TrimEnd();
+}
 
 /// <summary>The file the training jobs are kept in.</summary>
 internal sealed class ModelLabTrainingFile

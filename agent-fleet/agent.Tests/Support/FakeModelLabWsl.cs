@@ -146,6 +146,14 @@ internal sealed class FakeModelLabRegistrar : IModelLabRegistrar
     /// <summary>Each registration: the Ollama name, the stock model and the GGUF path.</summary>
     public List<(string Name, string StockModel, string GgufPath)> Registered { get; } = [];
 
+    /// <summary>Why no Ollama can take the models, or null when one can.</summary>
+    public string? NoOllama { get; set; }
+
+    /// <inheritdoc />
+    public Uri OllamaRoot() => NoOllama is null
+        ? new Uri("http://127.0.0.1:11434/")
+        : throw new ModelLabException(ModelLabFailure.NotFound, NoOllama);
+
     /// <summary>The names removed, in order.</summary>
     public List<string> Removed { get; } = [];
 

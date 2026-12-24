@@ -24,6 +24,7 @@ import datetime
 import hashlib
 import importlib.metadata
 import json
+import math
 import os
 import re
 import shutil
@@ -61,6 +62,8 @@ BNB_SHIM_SETTING = "1"
 # Labels with this value carry no loss (the value the masking step writes).
 IGNORE_LABEL = -100
 MAX_ERROR_CHARS = 400
+# The most points of the loss history that status.json holds; a longer run is thinned.
+MAX_LOSS_POINTS = 200
 EXIT_CODES = {"done": 0, "stopped": 3, "failed": 1}
 
 
@@ -206,6 +209,8 @@ class StatusWriter:
             "step": 0,
             "totalSteps": total_steps,
             "loss": None,
+            # The loss at each step, oldest first: [{"step": 1, "loss": 2.5}, ...]; at most MAX_LOSS_POINTS.
+            "lossHistory": [],
             "message": "",
             "error": None,
             "ggufPath": None,
@@ -248,6 +253,28 @@ class StatusWriter:
             if os.path.exists(temp_path):
                 os.remove(temp_path)
             raise
+
+
+def thin_points(points, limit=MAX_LOSS_POINTS):
+    """At most limit of the points, spread evenly over them. The first and the last are always kept."""
+    if len(points) <= limit:
+        return list(points)
+    last = len(points) - 1
+    return [points[round(index * last / (limit - 1))] for index in range(limit)]
+
+
+class LossHistory:
+    """Collects the loss of every step, so that status.json shows the whole curve and not only what a reader happened to see."""
+
+    def __init__(self):
+        self._points = []
+
+    def add(self, step, loss):
+        """The status fields after a step was logged. A loss that is not a number has no place in JSON and is left out."""
+        if loss is None or not math.isfinite(loss):
+            return {}
+        self._points.append({"step": step, "loss": loss})
+        return {"loss": loss, "lossHistory": thin_points(self._points)}
 
 
 def fleet_home_path():
@@ -702,6 +729,8 @@ def _train(job, status, log, model, tokenizer, texts, is_bfloat16_supported):
     config = SFTConfig(**config_kwargs)
     dataset = Dataset.from_dict({"text": texts})
 
+    history = LossHistory()
+
     class StatusCallback(TrainerCallback):
         def on_train_begin(self, args, state, control, **kwargs):
             total = state.max_steps or 0
@@ -714,8 +743,7 @@ def _train(job, status, log, model, tokenizer, texts, is_bfloat16_supported):
             # The closing summary entry carries no loss; keep the last one.
             changes = {"step": state.global_step,
                        "message": f"step {state.global_step} of {state.max_steps}"}
-            if loss is not None:
-                changes["loss"] = loss
+            changes.update(history.add(state.global_step, loss))
             status.update(**changes)
             if loss is not None:
                 log.line(f"step {state.global_step} loss {loss}")

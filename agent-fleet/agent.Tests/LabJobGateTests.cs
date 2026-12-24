@@ -44,6 +44,30 @@ public sealed class LabJobGateTests
         Assert.NotNull(lease);
     }
 
+    [Theory]
+    [InlineData(ModelLabTrainingService.JobKind, "A model lab training job is running")]
+    [InlineData(LabJobGate.Question, "A question to the lab's models is running")]
+    [InlineData(ModelLabRuntimeUpdateService.JobKind, "A training environment update is running")]
+    public void A_lab_job_that_needs_the_card_keeps_plans_from_starting_and_is_named(string kind, string reason)
+    {
+        var gate = new LabJobGate();
+        using (gate.TryAcquire(kind))
+        {
+            Assert.StartsWith(reason, gate.PlanRefusal(), StringComparison.Ordinal);
+        }
+
+        Assert.Null(gate.PlanRefusal());
+    }
+
+    [Fact]
+    public void A_comparison_gives_way_to_a_plan_so_it_refuses_none()
+    {
+        var gate = new LabJobGate();
+        using LabJobLease? lease = gate.TryAcquire(ModelLabComparisonService.JobKind);
+
+        Assert.Null(gate.PlanRefusal());
+    }
+
     [Fact]
     public void Running_answers_only_for_the_kinds_asked_about()
     {

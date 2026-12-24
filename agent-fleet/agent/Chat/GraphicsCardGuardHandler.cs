@@ -29,7 +29,8 @@ internal sealed class GraphicsCardGuardHandler(GraphicsCardGuard guard, HttpMess
 
             if (!verdict.Clear)
             {
-                logger.LogError("Not sending the request to the engine: {Reason}", verdict.Reason);
+                // A lab job that has the card is no fault, and it can last for hours.
+                logger.Log(verdict.HeldByLabJob ? LogLevel.Information : LogLevel.Error, "Not sending the request to the engine: {Reason}", verdict.Reason);
                 return new HttpResponseMessage(HttpStatusCode.Conflict)
                 {
                     RequestMessage = request,

@@ -6,8 +6,8 @@ namespace AgentFleet;
 
 /// <summary>
 /// Runs the graphics-card guard before a request that makes an Ollama load a model, when a Strata server the fleet uses is on the same
-/// computer: Strata is asked to unload first. If it cannot, the request is not sent and is answered with 409 and the reason, in Ollama's
-/// own error form. A request that unloads a model, or that keeps the model on the processor, does not need the card and passes, and so
+/// computer: Strata is asked to unload first. If it cannot, or while a model lab job has the card, the request is not sent and is answered
+/// with 409 and the reason, in Ollama's own error form. A request that unloads a model, or that keeps the model on the processor, does not need the card and passes, and so
 /// does every other request.
 /// </summary>
 /// <param name="guard">The guard that clears the card.</param>
@@ -28,7 +28,7 @@ internal sealed class OllamaCardGuardHandler(GraphicsCardGuard guard, ILogger lo
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         if (request.Method != HttpMethod.Post || request.RequestUri is not { } address || !RunsModel(address) ||
-            !guard.HasEngineBeside(address) || !await NeedsCardAsync(request, cancellationToken))
+            !await NeedsCardAsync(request, cancellationToken))
         {
             return await base.SendAsync(request, cancellationToken);
         }
@@ -43,10 +43,13 @@ internal sealed class OllamaCardGuardHandler(GraphicsCardGuard guard, ILogger lo
 
         if (!lease.Verdict.Clear)
         {
-            logger.LogError("Not sending the request to Ollama: {Reason}", lease.Verdict.Reason);
+            // A lab job that has the card is no fault, and it can last for hours.
+            logger.Log(lease.Verdict.HeldByLabJob ? LogLevel.Information : LogLevel.Error, "Not sending the request to Ollama: {Reason}", lease.Verdict.Reason);
             return new HttpResponseMessage(HttpStatusCode.Conflict)
             {
                 RequestMessage = request,
+                // Ollama's client shows only this line of a refusal, not the body.
+                ReasonPhrase = lease.Verdict.Reason?.ReplaceLineEndings(" "),
                 Content = JsonContent.Create(new { error = lease.Verdict.Reason })
             };
         }

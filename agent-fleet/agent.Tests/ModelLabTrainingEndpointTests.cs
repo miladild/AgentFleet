@@ -22,7 +22,7 @@ public sealed class ModelLabTrainingEndpointTests : IDisposable
         }
     }
 
-    private async Task<(IHost Host, FakeLabWsl Wsl)> StartAsync()
+    private async Task<(IHost Host, FakeLabWsl Wsl)> StartAsync(IModelLabDatasets? datasets = null)
     {
         var wsl = new FakeLabWsl { PythonReady = false };
         var source = new ModelLabSource(Path.Combine(_folder, "settings.json"));
@@ -32,8 +32,8 @@ public sealed class ModelLabTrainingEndpointTests : IDisposable
         source.Save(sourceDir);
         var training = new ModelLabTrainingService(
             source, new LabJobGate(), new FakeLabLauncher(), wsl, wsl, new FakeModelLabRegistrar(),
-            new NoModelLabDatasets(), new ModelLabOllama(TestHttpClientFactory.Shared(new ModelLabFakeOllama())),
-            new Uri("http://127.0.0.1:11434/"), new ModelLabTrainingStore(Path.Combine(_folder, "training.json")),
+            datasets ?? new NoModelLabDatasets(), new ModelLabOllama(TestHttpClientFactory.Shared(new ModelLabFakeOllama())),
+            new Uri("http://127.0.0.1:11434/"), new FakeCardComputer().Guard(), new ModelLabTrainingStore(Path.Combine(_folder, "training.json")),
             () => false, ModelLabTrainingPaths.DefaultDistro);
 
         IHost host = await new HostBuilder()
@@ -48,6 +48,11 @@ public sealed class ModelLabTrainingEndpointTests : IDisposable
                 }))
             .StartAsync();
         return (host, wsl);
+    }
+
+    private sealed class FixedDatasets(string path) : IModelLabDatasets
+    {
+        public string? PathFor(string datasetId) => path;
     }
 
     private static StringContent Json(string body) => new(body, Encoding.UTF8, "application/json");
@@ -86,6 +91,27 @@ public sealed class ModelLabTrainingEndpointTests : IDisposable
 
             using JsonDocument refreshed = JsonDocument.Parse(await client.GetStringAsync("/api/model-lab/training/bases?refresh=true"));
             Assert.True(refreshed.RootElement.GetProperty("environment").GetProperty("ready").GetBoolean());
+        }
+    }
+
+    [Fact]
+    public async Task The_ready_route_answers_every_check_in_order_with_a_fix_for_each_that_fails()
+    {
+        string dataset = Path.Combine(_folder, "data.jsonl");
+        (IHost host, _) = await StartAsync(new FixedDatasets(dataset));
+        File.WriteAllText(dataset, "{}\n");
+        using (host)
+        {
+            HttpResponseMessage response = await host.GetTestClient().PostAsync("/api/model-lab/training/ready",
+                Json("""{"baseModel":"unsloth/Qwen3-0.6B","stockModel":"qwen3:0.6b","datasetId":"ds1","name":"x","epochs":1,"maxSteps":0,"learningRate":0.0002,"maxSeqLength":2048,"includeBaseline":true}"""));
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            using JsonDocument document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            Assert.False(document.RootElement.GetProperty("ready").GetBoolean());
+            JsonElement[] checks = [.. document.RootElement.GetProperty("checks").EnumerateArray()];
+            Assert.Equal(["engine", "name", "ollama", "card", "disk", "plan", "lab"], checks.Select(check => check.GetProperty("id").GetString()));
+            Assert.All(checks, check => Assert.Equal(["id", "ok", "text", "fix"], check.EnumerateObject().Select(property => property.Name)));
+            Assert.All(checks, check => Assert.Equal(check.GetProperty("ok").GetBoolean(), check.GetProperty("fix").ValueKind == JsonValueKind.Null));
         }
     }
 

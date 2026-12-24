@@ -261,9 +261,7 @@ modelPulls.Finished += _ => healthMonitor.Forget();
 // measurements and Ollama updates are watched by it. A plan does not start while training holds the hub's GPU, Ollama is
 // being updated or an engine is being installed; comparisons and fit measurements give way to a plan by themselves.
 var labJobs = app.Services.GetRequiredService<LabJobGate>();
-planStore.StartRefusal = () => labJobs.Running(ModelLabTrainingService.JobKind, ModelLabRuntimeUpdateService.JobKind, LabJobGate.OllamaUpdate, LabJobGate.EngineInstall) is { } busy
-    ? $"{busy} is running and uses a machine plans need. Wait until it has finished before starting a plan."
-    : null;
+planStore.StartRefusal = labJobs.PlanRefusal;
 
 // Updating Ollama on a machine: only on the owner's click, never while a plan, a model lab job or a fit measurement runs.
 var ollamaUpdates = new OllamaUpdateService(
@@ -274,7 +272,7 @@ var ollamaUpdates = new OllamaUpdateService(
         new WindowsOllamaHost(),
         new SshRemoteShellFactory(),
         planStore.AnyActive,
-        () => labJobs.Running(ModelLabComparisonService.JobKind, ModelLabTrainingService.JobKind, ModelLabRuntimeUpdateService.JobKind, LabJobGate.FitMeasurement, LabJobGate.EngineInstall)),
+        () => labJobs.Running(ModelLabComparisonService.JobKind, ModelLabTrainingService.JobKind, LabJobGate.Question, ModelLabRuntimeUpdateService.JobKind, LabJobGate.FitMeasurement, LabJobGate.EngineInstall)),
     loggerFactory.CreateLogger("AgentFleet.OllamaUpdate"));
 labJobs.Watch(LabJobGate.OllamaUpdate, () => ollamaUpdates.IsUpdating);
 ollamaUpdates.Finished += _ => healthMonitor.Forget();
@@ -289,7 +287,7 @@ var engineInstalls = new EngineInstallService(
         new HttpOllamaVersionProbe(httpClientFactory),
         name => healthMonitor.TryGetCachedNode(name, out NodeHealthSnapshot? health) && health.Reachable,
         planStore.AnyActive,
-        () => labJobs.Running(ModelLabComparisonService.JobKind, ModelLabTrainingService.JobKind, ModelLabRuntimeUpdateService.JobKind, LabJobGate.FitMeasurement, LabJobGate.OllamaUpdate)),
+        () => labJobs.Running(ModelLabComparisonService.JobKind, ModelLabTrainingService.JobKind, LabJobGate.Question, ModelLabRuntimeUpdateService.JobKind, LabJobGate.FitMeasurement, LabJobGate.OllamaUpdate)),
     loggerFactory.CreateLogger("AgentFleet.EngineInstall"));
 labJobs.Watch(LabJobGate.EngineInstall, () => engineInstalls.IsWorking);
 engineInstalls.Finished += healthMonitor.Forget;
@@ -334,7 +332,7 @@ var modelLabTraining = new ModelLabTrainingService(
     modelLabSource, labJobs, new SystemLabProcessLauncher(),
     app.Services.GetRequiredService<ILabWsl>(), app.Services.GetRequiredService<ILabWslFiles>(),
     app.Services.GetRequiredService<IModelLabRegistrar>(), modelLabDatasets,
-    modelLabOllama, modelLabOllamaUri,
+    modelLabOllama, modelLabOllamaUri, app.Services.GetRequiredService<GraphicsCardGuard>(),
     new ModelLabTrainingStore(Path.Combine(fitProbeService.LabDirectory, "model-lab-training.json")),
     planStore.AnyActive,
     modelLabDistro);
