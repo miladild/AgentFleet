@@ -21,10 +21,10 @@ export const SETTINGS: Record<RecipeSetting, SettingText> = {
     less: "It is done sooner and changes less.",
   },
   maxSteps: {
-    name: "Stop early",
+    name: "Fixed number of steps",
     term: "maximum steps",
-    about: "Ends the learning after this many steps. 0 means: go through all the examples.",
-    more: "It learns for longer, up to the times through the examples.",
+    about: "Learns for exactly this many steps instead of going through the examples a number of times. 0 means: use the times through the examples.",
+    more: "It learns for longer, and may read the examples more often than you set.",
     less: "Good for a quick try. The model may not have seen every example.",
   },
   learningRate: {
