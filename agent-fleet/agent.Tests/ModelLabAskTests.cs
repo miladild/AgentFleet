@@ -146,7 +146,7 @@ public sealed class ModelLabAskTests : IDisposable
         }
 
         Interlocked.Increment(ref _cardsHeld);
-        return Task.FromResult(new CardLease(_verdict, () => Interlocked.Decrement(ref _cardsHeld)));
+        return Task.FromResult(new CardLease(_verdict, () => Interlocked.Decrement(ref _cardsHeld), () => new MemoryStream()));
     }
 
     private async Task<IHost> StartHostAsync(TimeSpan? answerLimit = null)

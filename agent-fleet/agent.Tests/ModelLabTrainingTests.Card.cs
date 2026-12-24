@@ -96,15 +96,15 @@ public sealed partial class ModelLabTrainingTests
     }
 
     [Theory]
-    [InlineData(null, "q8_0", true, 20)]
-    [InlineData(0.6, "q4_k_m", true, 20)]
-    [InlineData(9.0, "q4_k_m", false, 48)]
-    [InlineData(9.0, "q4_k_m", true, 53)]
-    [InlineData(9.0, "q8_0", true, 61)]
-    public async Task The_disk_check_asks_for_what_the_model_needs(double? weights, string compression, bool includeBaseline, int gigabytes)
+    [InlineData("someone/unknown-model", "q8_0", true, 20)]
+    [InlineData("unsloth/Qwen3-0.6B", "q4_k_m", true, 20)]
+    [InlineData("unsloth/Qwen3.5-9B", "q4_k_m", false, 48)]
+    [InlineData("unsloth/Qwen3.5-9B", "q4_k_m", true, 53)]
+    [InlineData("unsloth/Qwen3.5-9B", "q8_0", true, 61)]
+    public async Task The_disk_check_asks_for_what_the_model_needs(string baseModel, string compression, bool includeBaseline, int gigabytes)
     {
-        Rig rig = Build(weightsOf: _ => weights);
-        ModelLabTrainingRequest request = Request(includeBaseline: includeBaseline) with { Compression = compression };
+        Rig rig = Build();
+        ModelLabTrainingRequest request = Request(baseModel: baseModel, stock: "qwen3:0.6b", includeBaseline: includeBaseline) with { Compression = compression };
 
         rig.Wsl.Disk = new LabDiskSpace(gigabytes * Gb, 900 * Gb);
         Assert.True((await CheckAsync(rig, "disk", request)).Ok);

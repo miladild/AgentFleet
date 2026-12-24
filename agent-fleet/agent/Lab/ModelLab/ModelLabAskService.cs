@@ -8,9 +8,6 @@ namespace AgentFleet;
 /// </summary>
 internal sealed class ModelLabAskService
 {
-    /// <summary>The job kind the lab job gate records for a question.</summary>
-    public const string JobKind = "question";
-
     /// <summary>The longest question, in characters.</summary>
     public const int MaxQuestionLength = 4000;
 
@@ -80,7 +77,7 @@ internal sealed class ModelLabAskService
         string asked = Validate(question);
         AskedModels models = ModelsOf(Find(jobId));
 
-        LabJobLease lease = _gate.TryAcquire(JobKind) ?? throw Conflict(_gate.Refusal());
+        LabJobLease lease = _gate.TryAcquire(LabJobGate.Question) ?? throw Conflict(_gate.Refusal());
         try
         {
             if (_planBusy())
@@ -114,6 +111,7 @@ internal sealed class ModelLabAskService
                 throw Conflict(card.Verdict.Reason ?? "The graphics card is in use.");
             }
 
+            using IDisposable own = card.OwnRequests();
             if (models.Baseline is not null)
             {
                 ask = ask with { Baseline = await AnswerAsync(models.Baseline, ask.Question) };

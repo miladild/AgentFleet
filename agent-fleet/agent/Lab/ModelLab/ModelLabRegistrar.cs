@@ -6,8 +6,9 @@ using System.Text.Json;
 namespace AgentFleet;
 
 /// <summary>
-/// Registers a GGUF file as a model on the hub's Ollama and deletes the models the lab recorded. "This computer's Ollama" is the
-/// configured fallback node (the hub, see FleetOptions): its root is the only machine these calls reach. A change to the machine
+/// Registers a GGUF file as a model on the hub's Ollama and deletes the models the lab recorded. The hub is the configured fallback node
+/// (see FleetOptions) and the computer this backend runs on. When another engine serves the hub, its Ollama is still where the lab
+/// keeps its models, at the local address. These calls reach no other machine. A change to the machine
 /// and to the lab's records happens under one lock, so a name cannot be taken twice by two requests.
 /// </summary>
 internal sealed class ModelLabRegistrar : IModelLabRegistrar
@@ -24,11 +25,17 @@ internal sealed class ModelLabRegistrar : IModelLabRegistrar
     private readonly FleetOptions _options;
     private readonly ModelLabStore _store;
     private readonly ModelLabOllama _ollama;
+    private readonly Uri _localOllama;
     private readonly SemaphoreSlim _changes = new(1, 1);
 
     /// <summary>Creates the registrar over the saved machine settings, the variant store and the HTTP clients.</summary>
-    public ModelLabRegistrar(FleetOptions options, ModelLabStore store, IHttpClientFactory clients)
+    /// <param name="options">The saved machine settings.</param>
+    /// <param name="store">The lab's records of its models.</param>
+    /// <param name="clients">The HTTP clients.</param>
+    /// <param name="localOllama">The address of this computer's Ollama, for a hub that another engine serves.</param>
+    public ModelLabRegistrar(FleetOptions options, ModelLabStore store, IHttpClientFactory clients, Uri localOllama)
     {
+        _localOllama = localOllama;
         _options = options;
         _store = store;
         _ollama = new ModelLabOllama(clients);
@@ -55,7 +62,7 @@ internal sealed class ModelLabRegistrar : IModelLabRegistrar
     }
 
     /// <inheritdoc />
-    public Uri OllamaRoot() => ThisComputersOllama().OllamaRoot;
+    public Uri OllamaRoot() => OllamaOf(Hub());
 
     /// <summary>Registers a GGUF file as a model on this computer's Ollama and returns the record kept for it.</summary>
     public async Task<ModelLabVariant> RegisterAsync(string kind, string name, string ggufPath, string stockModel, CancellationToken ct)
@@ -68,8 +75,8 @@ internal sealed class ModelLabRegistrar : IModelLabRegistrar
         string variantName = ModelLabService.ValidVariantName(name);
         string baseName = ModelLabService.ValidBaseName(stockModel);
         string filePath = ValidGgufPath(ggufPath);
-        FleetNodeDefinition hub = ThisComputersOllama();
-        Uri root = hub.OllamaRoot;
+        FleetNodeDefinition hub = Hub();
+        Uri root = OllamaOf(hub);
 
         await _changes.WaitAsync(ct);
         try
@@ -135,14 +142,14 @@ internal sealed class ModelLabRegistrar : IModelLabRegistrar
         {
             ModelLabVariant variant = _store.List().FirstOrDefault(record => ModelLabService.SameName(record.Name, variantName))
                 ?? throw new ModelLabException(ModelLabFailure.NotFound, $"The lab has no model named {variantName}.");
-            if (!_options.TryGetNode(variant.Node, out FleetNodeDefinition? node) || !IsTextOllama(node))
+            if (!_options.TryGetNode(variant.Node, out FleetNodeDefinition? node) || !(node.Fallback || IsTextOllama(node)))
             {
                 throw new ModelLabException(
                     ModelLabFailure.Conflict,
                     $"{variant.Node} is no longer a text machine in the saved settings, so {variantName} cannot be deleted from here.");
             }
 
-            await _ollama.DeleteAsync(node.OllamaRoot, variant.Name, ct);
+            await _ollama.DeleteAsync(OllamaOf(node), variant.Name, ct);
             _store.Remove(variant.Id);
         }
         finally
@@ -151,24 +158,12 @@ internal sealed class ModelLabRegistrar : IModelLabRegistrar
         }
     }
 
-    // The hub is the one configured fallback node; its Ollama is this computer's own.
-    private FleetNodeDefinition ThisComputersOllama()
-    {
-        FleetNodeDefinition? hub = _options.Nodes.SingleOrDefault(node => node.Fallback);
-        if (hub is null)
-        {
-            throw new ModelLabException(ModelLabFailure.NotFound, "The saved settings have no hub, so this computer's Ollama cannot be found.");
-        }
+    private FleetNodeDefinition Hub() =>
+        _options.Nodes.SingleOrDefault(node => node.Fallback)
+            ?? throw new ModelLabException(ModelLabFailure.NotFound, "The saved settings have no hub, so this computer's Ollama cannot be found.");
 
-        if (!IsTextOllama(hub))
-        {
-            throw new ModelLabException(
-                ModelLabFailure.NotFound,
-                $"The hub {hub.Name} does not use the Ollama API, so this computer's Ollama cannot be used for model registration.");
-        }
-
-        return hub;
-    }
+    // An Ollama machine has its own address. For a hub that another engine serves it is the local one.
+    private Uri OllamaOf(FleetNodeDefinition node) => IsTextOllama(node) ? node.OllamaRoot : _localOllama;
 
     // Same rule as the text machines the lab lists: an Ollama node that is not a vision machine.
     private static bool IsTextOllama(FleetNodeDefinition node) =>

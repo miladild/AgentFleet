@@ -10,6 +10,7 @@ public sealed class ModelLabRegistrarTests : IDisposable
 {
     private const string Hub = "hub";
     private const string HubUrl = "http://hub.example.test:11434/v1";
+    private static readonly Uri LocalOllama = new("http://127.0.0.1:11434/");
     private const string Stock = "qwen3-coder:30b";
     private const string Tags = "GET /api/tags";
     private const string Show = "POST /api/show";
@@ -63,7 +64,7 @@ public sealed class ModelLabRegistrarTests : IDisposable
     private ModelLabStore Store() => new(Path.Combine(_folder, "model-lab-variants.json"));
 
     private ModelLabRegistrar Registrar(ModelLabFakeOllama ollama, params FleetNodeConfig[] nodes) =>
-        new(Options(nodes.Length == 0 ? new[] { HubNode() } : nodes), Store(), TestHttpClientFactory.Shared(ollama));
+        new(Options(nodes.Length == 0 ? new[] { HubNode() } : nodes), Store(), TestHttpClientFactory.Shared(ollama), LocalOllama);
 
     // A hub with the stock model installed, no copy of the file on it yet, and a reply to every call the register makes.
     private static ModelLabFakeOllama Ready(string show = FullShow)
@@ -265,16 +266,23 @@ public sealed class ModelLabRegistrarTests : IDisposable
     }
 
     [Fact]
-    public async Task A_hub_that_is_not_an_ollama_node_is_refused_and_nothing_is_sent()
+    public async Task A_hub_that_another_engine_serves_keeps_the_labs_models_in_its_local_ollama()
     {
         var ollama = Ready();
+        ModelLabRegistrar registrar = Registrar(ollama, HubNode(api: "openai"));
 
-        ModelLabException failure = await Assert.ThrowsAsync<ModelLabException>(() => Register(Registrar(ollama, HubNode(api: "openai"))));
+        Assert.Equal(LocalOllama, registrar.OllamaRoot());
+        ModelLabVariant variant = await Register(registrar);
+        Assert.Equal(Hub, variant.Node);
 
-        Assert.Equal(ModelLabFailure.NotFound, failure.Failure);
-        Assert.Contains("does not use the Ollama API", failure.Message);
-        Assert.Empty(ollama.Calls);
+        await registrar.DeleteAsync("test", CancellationToken.None);
+        Assert.Single(ollama.CallsTo(HttpMethod.Delete, "/api/delete"));
+        Assert.Empty(Store().List());
     }
+
+    [Fact]
+    public void A_hub_that_ollama_serves_is_reached_at_its_own_address() =>
+        Assert.Equal(new Uri("http://hub.example.test:11434/"), Registrar(Ready()).OllamaRoot());
 
     [Fact]
     public async Task A_failed_upload_is_an_upstream_error_and_records_nothing()

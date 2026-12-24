@@ -41,6 +41,9 @@ internal sealed class ModelLabOllama(IHttpClientFactory clients)
     // A model file is several gigabytes; over a slow link its upload alone can take hours.
     private static readonly TimeSpan UploadLimit = TimeSpan.FromHours(4);
 
+    /// <summary>The address of this computer's own Ollama: the setting for it, or Ollama's usual local address.</summary>
+    public static Uri LocalRoot(IConfiguration configuration) => new(configuration["FLEET_MODELLAB_OLLAMA"] ?? "http://127.0.0.1:11434/");
+
     /// <summary>The names of the models a machine has, as Ollama lists them (name:tag).</summary>
     public async Task<IReadOnlyList<string>> TagsAsync(Uri root, CancellationToken ct)
     {

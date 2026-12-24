@@ -94,7 +94,8 @@ internal static class FleetServiceRegistration
         builder.Services.AddSingleton<IModelLabRegistrar>(services => new ModelLabRegistrar(
             services.GetRequiredService<FleetOptions>(),
             services.GetRequiredService<ModelLabStore>(),
-            services.GetRequiredService<IHttpClientFactory>()));
+            services.GetRequiredService<IHttpClientFactory>(),
+            ModelLabOllama.LocalRoot(builder.Configuration)));
         // The plan notices are built once, so the plan runner and the weekly fit measurement share one webhook.
         builder.Services.AddSingleton(services =>
         {

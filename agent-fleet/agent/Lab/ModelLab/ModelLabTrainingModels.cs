@@ -200,14 +200,15 @@ internal sealed record ModelLabTrainingJobView(
     ModelLabTrainingSettings Settings,
     ModelLabSuggestion? Suggestion);
 
-/// <summary>One listed base as the API answers it.</summary>
-internal sealed record ModelLabTrainingBaseView(string Id, string StockModel, string Note);
+/// <summary>One listed base as the API answers it. Size holds the figures behind the page's estimates.</summary>
+internal sealed record ModelLabTrainingBaseView(string Id, string StockModel, string Note, ModelLabModelSize? Size);
 
 /// <summary>Whether training can run on this PC, the reason when it cannot, and the training environment's state (null when WSL did not answer).</summary>
 internal sealed record ModelLabEnvironmentView(bool Ready, string? Problem, ModelLabRuntimeView? Runtime = null);
 
-/// <summary>The listed bases and the environment check, as the API answers them.</summary>
-internal sealed record ModelLabTrainingBasesView(IReadOnlyList<ModelLabTrainingBaseView> Bases, ModelLabEnvironmentView Environment);
+/// <summary>The listed bases, the environment check and what this computer has, as the API answers them.</summary>
+internal sealed record ModelLabTrainingBasesView(
+    IReadOnlyList<ModelLabTrainingBaseView> Bases, ModelLabEnvironmentView Environment, ModelLabHardwareView? Hardware);
 
 /// <summary>The environment check with the WSL home folder and the probed environment, kept inside the service. Fix says what to do about the problem.</summary>
 internal sealed record ModelLabWslEnvironment(bool Ready, string? Problem, string? Fix, string? Home, ModelLabRuntimeStatus? Runtime = null)

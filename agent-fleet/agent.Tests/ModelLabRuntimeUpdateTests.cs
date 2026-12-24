@@ -52,7 +52,8 @@ public sealed class ModelLabRuntimeUpdateTests : IDisposable
         Action<ProcessStartInfo, FakeLabProcess>? onStart = null,
         Func<bool>? planBusy = null,
         ModelLabRuntimeUpdateStore? store = null,
-        FakePyPi? pypi = null)
+        FakePyPi? pypi = null,
+        CardVerdict? card = null)
     {
         wsl ??= new FakeLabWsl();
         var launcher = new FakeLabLauncher { OnStart = onStart ?? Passing(wsl) };
@@ -67,6 +68,7 @@ public sealed class ModelLabRuntimeUpdateTests : IDisposable
             source, gate, launcher, wsl, wsl,
             new ModelLabOllama(TestHttpClientFactory.Shared(ollama)),
             new Uri("http://127.0.0.1:11434/"),
+            _ => Task.FromResult(new CardLease(card ?? CardVerdict.Free)),
             store,
             new PyPiReleases(new HttpClient(pypi ?? new FakePyPi())),
             planBusy ?? (() => false),
@@ -195,6 +197,21 @@ public sealed class ModelLabRuntimeUpdateTests : IDisposable
         Assert.Contains(Envs + "/2026.12.10", wsl.DeletedDirectories);
         Assert.Empty(Moves(wsl).Where(command => command.StartsWith("mv", StringComparison.Ordinal)));
         Assert.Empty(rig.Changes);
+    }
+
+    [Fact]
+    public async Task A_graphics_card_that_is_not_given_back_fails_the_update_before_the_test_run()
+    {
+        FakeLabWsl wsl = WithLinks(current: "2026.12.9", previous: null);
+        Rig rig = Build(wsl, card: new CardVerdict(false, [], "The other engine is busy."));
+
+        await rig.Service.StartAsync(new RuntimeUpdateRequest("2026.12.10", "2026.12.8"), CancellationToken.None);
+        RuntimeUpdateView done = await WaitForEndAsync(rig.Service);
+
+        Assert.Equal(ModelLabTrainingStatus.Failed, done.Status);
+        Assert.Contains("The other engine is busy.", done.Error);
+        Assert.DoesNotContain(rig.Launcher.Started, info => !IsSetup(info));
+        Assert.Contains(Envs + "/2026.12.10", wsl.DeletedDirectories);
     }
 
     [Fact]

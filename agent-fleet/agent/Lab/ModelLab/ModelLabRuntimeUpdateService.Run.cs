@@ -133,7 +133,13 @@ internal sealed partial class ModelLabRuntimeUpdateService
         _files.WriteAllText(job.Distro, jobFile, JsonSerializer.Serialize(ModelLabRuntimeSmoke.JobFor(job.JobDir, datasetPath), JsonOptions));
         try
         {
-            // Training needs the whole GPU, so this PC's loaded models are unloaded first, as a training job does.
+            // The test needs the graphics card to itself, as a training job does: every engine gives its model back first.
+            using CardLease card = await _takeCard(CancellationToken.None);
+            if (!card.Verdict.Clear)
+            {
+                return RunOutcome.Failed($"The new environment could not be tested. {card.Verdict.Reason}", []);
+            }
+
             await _ollama.UnloadLoadedAsync(_localOllama, CancellationToken.None);
 
             ILabProcess process = _launcher.Start(RunnerStartInfo(job, python, runnerWsl, jobFile));

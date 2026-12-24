@@ -103,7 +103,7 @@ internal sealed partial class ModelLabTrainingService
         }
         catch (ModelLabException exception)
         {
-            return (null, NotInOrder(id, exception.Message, "Set the hub to an Ollama text model in the machine settings: the finished model is put into its Ollama."));
+            return (null, NotInOrder(id, exception.Message, "Name one machine as the hub in the machine settings: the finished model is put into its Ollama."));
         }
 
         IReadOnlyList<string> installed;
@@ -140,7 +140,7 @@ internal sealed partial class ModelLabTrainingService
     private async Task<TrainingCheck> CheckDiskAsync(ValidTraining valid, CancellationToken ct)
     {
         const string id = "disk";
-        long needed = ModelLabTrainingSpace.NeededBytes(_weightsOf(valid.BaseModel), valid.Compression, valid.IncludeBaseline);
+        long needed = ModelLabTrainingSpace.NeededBytes(ModelLabModelSizes.Find(valid.BaseModel)?.WeightsB, valid.Compression, valid.IncludeBaseline);
         LabDiskSpace space = await _wsl.DiskSpaceAsync(_distro, _source.LabFolder, ct);
         (string Text, string Fix)? problem = ModelLabTrainingSpace.ProblemOf(space.DistroDriveFreeBytes, "the drive that holds the WSL distro", needed)
             ?? ModelLabTrainingSpace.ProblemOf(space.LabDriveFreeBytes, "the drive that holds the lab folder", needed);

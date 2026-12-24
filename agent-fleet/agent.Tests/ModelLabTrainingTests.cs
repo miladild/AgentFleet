@@ -101,7 +101,7 @@ public sealed partial class ModelLabTrainingTests : IDisposable
         TimeProvider? clock = null,
         FakeCardComputer? card = null,
         FleetNodeDefinition[]? engines = null,
-        Func<string, double?>? weightsOf = null,
+        Func<CancellationToken, Task<ModelLabHardwareView>>? hardware = null,
         FakeLabWsl? files = null)
     {
         FakeLabWsl wsl = files ?? new FakeLabWsl();
@@ -127,7 +127,7 @@ public sealed partial class ModelLabTrainingTests : IDisposable
             ModelLabTrainingPaths.DefaultDistro,
             pollInterval: TimeSpan.FromMilliseconds(5),
             clock: clock ?? TimeProvider.System,
-            weightsOf: weightsOf);
+            hardware: hardware);
         return new Rig { Service = service, Wsl = wsl, Launcher = launcher, Gate = gate, Registrar = registrar, Ollama = ollama, Card = card, Guard = guard };
     }
 

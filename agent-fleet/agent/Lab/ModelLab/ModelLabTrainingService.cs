@@ -55,7 +55,7 @@ internal sealed partial class ModelLabTrainingService
     private readonly ModelLabOllama _ollama;
     private readonly Uri _localOllama;
     private readonly GraphicsCardGuard _cardGuard;
-    private readonly Func<string, double?> _weightsOf;
+    private readonly Func<CancellationToken, Task<ModelLabHardwareView>>? _hardware;
     private readonly ModelLabTrainingStore _store;
     private readonly ModelLabRuntimeProbe _runtime;
     private readonly Func<bool> _planBusy;
@@ -79,7 +79,7 @@ internal sealed partial class ModelLabTrainingService
     /// <param name="distro">The WSL distro that holds the environment.</param>
     /// <param name="pollInterval">How often status.json is read. Tests shorten it.</param>
     /// <param name="clock">The clock for job times and the environment cache. Tests replace it; the system clock by default.</param>
-    /// <param name="weightsOf">The billions of weights of a base model, for the disk check; null for a model it does not know. Not set: none is known.</param>
+    /// <param name="hardware">Reads what this computer has, for the page's estimates. Not set: nothing is known.</param>
     public ModelLabTrainingService(
         ModelLabSource source,
         LabJobGate gate,
@@ -96,7 +96,7 @@ internal sealed partial class ModelLabTrainingService
         string distro,
         TimeSpan? pollInterval = null,
         TimeProvider? clock = null,
-        Func<string, double?>? weightsOf = null)
+        Func<CancellationToken, Task<ModelLabHardwareView>>? hardware = null)
     {
         if (!ModelLabTrainingPaths.IsValidDistro(distro))
         {
@@ -114,7 +114,7 @@ internal sealed partial class ModelLabTrainingService
         _ollama = ollama;
         _localOllama = localOllama;
         _cardGuard = cardGuard;
-        _weightsOf = weightsOf ?? (_ => null);
+        _hardware = hardware;
         _store = store;
         _runtime = new ModelLabRuntimeProbe(wsl, files);
         _planBusy = planBusy;
@@ -162,8 +162,9 @@ internal sealed partial class ModelLabTrainingService
         ModelLabRuntimePins? defaults = ModelLabRuntimeManifest.ReadFolder(TrainerFolder());
         ModelLabRuntimeView? runtime = environment.Runtime is null ? null : ModelLabRuntimeView.Of(environment.Runtime, defaults);
         return new ModelLabTrainingBasesView(
-            [.. ModelLabTrainingBases.All.Select(entry => new ModelLabTrainingBaseView(entry.Id, entry.StockModel, entry.Note))],
-            new ModelLabEnvironmentView(environment.Ready, environment.ProblemWithFix, runtime));
+            [.. ModelLabTrainingBases.All.Select(entry => new ModelLabTrainingBaseView(entry.Id, entry.StockModel, entry.Note, ModelLabModelSizes.Find(entry.Id)))],
+            new ModelLabEnvironmentView(environment.Ready, environment.ProblemWithFix, runtime),
+            _hardware is null ? null : await _hardware(ct));
     }
 
     /// <summary>Forgets the last WSL environment check, so the next read asks WSL again. Called when the environment changes.</summary>

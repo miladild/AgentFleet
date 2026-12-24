@@ -326,22 +326,33 @@ var modelLabComparisons = new ModelLabComparisonService(
 
 // Training runs Unsloth in WSL (see scripts/model-lab/train.py) and registers each GGUF in this PC's Ollama. It shares the job gate.
 var modelLabOllama = new ModelLabOllama(httpClientFactory);
-var modelLabOllamaUri = new Uri(builder.Configuration["FLEET_MODELLAB_OLLAMA"] ?? "http://127.0.0.1:11434/");
+var modelLabOllamaUri = ModelLabOllama.LocalRoot(builder.Configuration);
+var modelLabCardGuard = app.Services.GetRequiredService<GraphicsCardGuard>();
 var modelLabDistro = builder.Configuration["FLEET_MODELLAB_WSL_DISTRO"] ?? ModelLabTrainingPaths.DefaultDistro;
+var modelLabTrainingStore = new ModelLabTrainingStore(Path.Combine(fitProbeService.LabDirectory, "model-lab-training.json"));
+var modelLabHardware = new ModelLabHardwareReader(
+    HardwareProbe.ReadAsync, app.Services.GetRequiredService<ILabWsl>(), modelLabDistro, modelLabSource.LabFolder);
 var modelLabTraining = new ModelLabTrainingService(
     modelLabSource, labJobs, new SystemLabProcessLauncher(),
     app.Services.GetRequiredService<ILabWsl>(), app.Services.GetRequiredService<ILabWslFiles>(),
     app.Services.GetRequiredService<IModelLabRegistrar>(), modelLabDatasets,
-    modelLabOllama, modelLabOllamaUri, app.Services.GetRequiredService<GraphicsCardGuard>(),
-    new ModelLabTrainingStore(Path.Combine(fitProbeService.LabDirectory, "model-lab-training.json")),
+    modelLabOllama, modelLabOllamaUri, modelLabCardGuard,
+    modelLabTrainingStore,
     planStore.AnyActive,
-    modelLabDistro);
+    modelLabDistro,
+    hardware: modelLabHardware.ReadAsync);
+// One question to the untouched and the trained model of a finished job. It has the card to itself, like training, and asks Ollama.
+var modelLabAsks = new ModelLabAskService(
+    modelLabTrainingStore, labJobs, planStore.AnyActive,
+    ct => modelLabCardGuard.ForLabJobAsync(modelLabOllamaUri, "the model lab is asking its models a question", ct, asksOllama: true),
+    modelLabOllama, new ModelLabChat(httpClientFactory), modelLabOllamaUri);
 // The training environment's update: a new environment is built and tested beside the one in use, then made the one in use.
 // It shares the job gate with training, so neither runs while the other does; a finished switch tells the training page to ask again.
 var modelLabRuntime = new ModelLabRuntimeUpdateService(
     modelLabSource, labJobs, new SystemLabProcessLauncher(),
     app.Services.GetRequiredService<ILabWsl>(), app.Services.GetRequiredService<ILabWslFiles>(),
     modelLabOllama, modelLabOllamaUri,
+    ct => modelLabCardGuard.ForLabJobAsync(modelLabOllamaUri, "a new training environment is being tested on the same computer", ct),
     new ModelLabRuntimeUpdateStore(Path.Combine(fitProbeService.LabDirectory, "model-lab-runtime-update.json")),
     new PyPiReleases(httpClientFactory.CreateClient()),
     planStore.AnyActive,
@@ -349,7 +360,7 @@ var modelLabRuntime = new ModelLabRuntimeUpdateService(
     modelLabTraining.ForgetEnvironment);
 
 app.MapFleetLabAndSetupEndpoints(
-    new LabEndpointServices(fitProbeService, weeklyFitProbe, planStore, benchResults, modelLab, modelLabComparisons, modelLabSource, modelLabDatasets, modelLabTraining, modelLabRuntime),
+    new LabEndpointServices(fitProbeService, weeklyFitProbe, planStore, benchResults, modelLab, modelLabComparisons, modelLabSource, modelLabDatasets, modelLabTraining, modelLabAsks, modelLabRuntime),
     new SetupEndpointServices(setupService, modelPulls, toolRegistry, healthMonitor, fleetOptions));
 app.MapFleetOllamaAndSandboxEndpoints(ollamaUpdates,
     new SandboxEndpointServices(fleetConfigStore, sandbox, sandboxLogger, builder.Configuration));

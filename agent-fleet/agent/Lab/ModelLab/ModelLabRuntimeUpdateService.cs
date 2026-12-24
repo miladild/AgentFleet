@@ -38,6 +38,7 @@ internal sealed partial class ModelLabRuntimeUpdateService
     private readonly ILabWslFiles _files;
     private readonly ModelLabOllama _ollama;
     private readonly Uri _localOllama;
+    private readonly Func<CancellationToken, Task<CardLease>> _takeCard;
     private readonly ModelLabRuntimeUpdateStore _store;
     private readonly PyPiReleases _releases;
     private readonly Func<bool> _planBusy;
@@ -57,6 +58,7 @@ internal sealed partial class ModelLabRuntimeUpdateService
     /// <param name="files">Reads and writes files inside the distro.</param>
     /// <param name="ollama">The Ollama calls, used to unload this PC's models before the test run.</param>
     /// <param name="localOllama">The API root of this PC's Ollama.</param>
+    /// <param name="takeCard">Clears this computer's graphics card for the test run and holds it until the lease is disposed.</param>
     /// <param name="store">The record of the latest update.</param>
     /// <param name="releases">Looks up the newest releases on PyPI.</param>
     /// <param name="planBusy">True while a plan runs or is approved.</param>
@@ -71,6 +73,7 @@ internal sealed partial class ModelLabRuntimeUpdateService
         ILabWslFiles files,
         ModelLabOllama ollama,
         Uri localOllama,
+        Func<CancellationToken, Task<CardLease>> takeCard,
         ModelLabRuntimeUpdateStore store,
         PyPiReleases releases,
         Func<bool> planBusy,
@@ -90,6 +93,7 @@ internal sealed partial class ModelLabRuntimeUpdateService
         _files = files;
         _ollama = ollama;
         _localOllama = localOllama;
+        _takeCard = takeCard;
         _store = store;
         _releases = releases;
         _planBusy = planBusy;
