@@ -12,7 +12,8 @@ internal sealed partial class IndependentReviewers(PlanRunnerServices services)
 
     /// <summary>
     /// The files the step changed in any of its rounds (the ones it names first), then the unchanged files it names, as the hub
-    /// holds them now. A file that the step should have changed and did not is where a requirement goes missing.
+    /// holds them now. A file that the step should have changed and did not is where a requirement goes missing. Test files are
+    /// left out, unless there is nothing else.
     /// </summary>
     internal static List<(string Path, string Content)> ReadFilesToReview(PlanRecord plan, PlanStep step, IReadOnlyList<string> changedFiles)
     {
@@ -66,7 +67,11 @@ internal sealed partial class IndependentReviewers(PlanRunnerServices services)
             step.Files.Any(named => string.Equals(named.Replace('\\', '/').TrimStart('/'), path, StringComparison.OrdinalIgnoreCase)))];
         IEnumerable<string> inText = NamedFile().Matches(step.Detail ?? string.Empty).Select(name => name.Value);
         foreach (string named in step.Files.Concat(inText).Where(file => IsPlainFile(root, file))) Add(named);
-        return [.. changed.Concat(paths.Skip(changed.Length)).Take(StepReview.MaxFiles)];
+        string[] shown = [.. changed.Concat(paths.Skip(changed.Length))];
+
+        // The code is what is reviewed. The tests take room, and draw the reviewer to things that the step may not change.
+        string[] code = [.. shown.Where(path => !TestPaths.IsTestPath(path))];
+        return [.. (code.Length > 0 ? code : shown).Take(StepReview.MaxFiles)];
     }
 
     // Files with settings such as keys are not shown for being named.

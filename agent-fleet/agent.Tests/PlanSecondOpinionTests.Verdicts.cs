@@ -184,11 +184,12 @@ public sealed partial class PlanSecondOpinionTests : PlanTestBase
     [Fact]
     public void The_reviewer_also_sees_the_unchanged_files_that_the_step_names()
     {
-        foreach (string name in new[] { "a.ts", "b.ts", ".gitignore", ".env", "other.ts" }) File.WriteAllText(Path.Combine(ProjectDirectory, name), "text of " + name);
+        foreach (string name in new[] { "a.ts", "b.ts", ".gitignore", ".env", "other.ts", "a.test.ts" }) File.WriteAllText(Path.Combine(ProjectDirectory, name), "text of " + name);
         PlanRecord created = CreateOneStepPlan("a.ts", PlanRecoveryScope.AllowHubRescue);
-        PlanStep step = created.Steps[0] with { Files = ["b.ts", "a.ts", "gone.ts"], Detail = "Save it. Add `data/` to `.gitignore`. Keep `.env` as it is." };
+        PlanStep step = created.Steps[0] with { Files = ["b.ts", "a.ts", "gone.ts", "a.test.ts"], Detail = "Save it. Add `data/` to `.gitignore`. Keep `.env` as it is." };
         PlanRecord plan = created with { WorkingDirectory = ProjectDirectory };
 
-        Assert.Equal(["a.ts", "b.ts", ".gitignore"], IndependentReviewers.ReadFilesToReview(plan, step, ["a.ts"]).Select(file => file.Path));
+        Assert.Equal(["a.ts", "b.ts", ".gitignore"], IndependentReviewers.ReadFilesToReview(plan, step, ["a.test.ts", "a.ts"]).Select(file => file.Path));
+        Assert.Equal(["a.test.ts"], IndependentReviewers.ReadFilesToReview(plan, step with { Files = [], Detail = "" }, ["a.test.ts"]).Select(file => file.Path));
     }
 }

@@ -82,12 +82,13 @@ internal static partial class StepReview
         OK | the requirement | file: the line of code that does it, copied exactly
         MISSING | the requirement | file: what the code does instead
         UNKNOWN | the requirement | the file you would have to see
+        Every value, state and case that the text names gets a line of its own. Take that very value, follow it through every function and branch of the code (the default branch too), and write in the last part what the user then sees: when that is not what the text says, it is MISSING.
         Follow each value from where it comes in to where it is shown or saved. These are MISSING, not OK:
         - a function that is written or imported, but that no code calls where the requirement needs it (when something must be saved, name the line that saves it after a change, not only at the start);
         - a field that is filled with another value than its name says, or that is filled and never shown;
         - a style or message for a case that the code never reaches;
         - a file or folder that is written to, but that may not exist yet and is not made.
-        When the answer is in a file that is not shown, read that file; use UNKNOWN when you cannot. Style, naming, tests and anything that the step does not ask for do not belong in the list.
+        When the answer is in a file that is not shown, read that file; use UNKNOWN when you cannot. The tests are judged elsewhere: leave out what the text says about tests, and leave out style, naming and anything that the step does not ask for.
         After the list, end with one line: RESULT: PASS when no line is MISSING, or RESULT: FAIL.
         """;
 
@@ -95,7 +96,7 @@ internal static partial class StepReview
     public static string RejectionMessage(string findings) =>
         "Not accepted: a reviewer who did not write this code read it against the step, and found that the step's requirements are not met, although its check passes.\n" +
         findings.Trim() + "\n" +
-        "Fix these problems in the code. Add or correct tests so that they would have caught them: a test must fail when the code is wrong.";
+        "Fix these problems in the code. Where this step may change tests, add one that fails when the code is wrong. A fixed test stays as it is.";
 
     /// <summary>
     /// The verdict of a reply. With a list of requirements, the list decides: it fails when a line is MISSING, and passes when none
