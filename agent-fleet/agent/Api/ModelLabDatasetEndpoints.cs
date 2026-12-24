@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Routing;
 
 namespace AgentFleet;
 
-/// <summary>The training dataset routes under /api/model-lab/datasets: preview, save, list and delete.</summary>
+/// <summary>The training dataset routes under /api/model-lab/datasets: preview, save, list, example lengths and delete.</summary>
 internal static class ModelLabDatasetEndpoints
 {
     /// <summary>
@@ -25,6 +25,9 @@ internal static class ModelLabDatasetEndpoints
             ModelLabEndpoints.Guard(() => Results.Json(service.Create(request), statusCode: StatusCodes.Status201Created)));
 
         group.MapGet("", () => ModelLabEndpoints.Guard(() => Results.Json(new { datasets = service.List() })));
+
+        group.MapGet("/{id}/lengths", (string id, CancellationToken ct) =>
+            ModelLabEndpoints.Guard(async () => Results.Json(await service.LengthsAsync(id, ct))));
 
         group.MapDelete("/{id}", (string id) =>
             ModelLabEndpoints.Guard(() =>

@@ -17,6 +17,8 @@ internal static class ModelLabDatasetParser
     /// <summary>The most examples one dataset may hold.</summary>
     public const int MaxExamples = 20000;
 
+    private const int CharactersPerToken = 4;
+
     private static readonly string[] FileRoles = ["system", "user", "assistant", "tool"];
     private static readonly string[] ChatRoles = ["user", "assistant"];
     private static readonly JsonSerializerOptions WriteOptions = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
@@ -101,6 +103,18 @@ internal static class ModelLabDatasetParser
     /// <summary>The line of a JSONL file for one example, in the canonical shape: only the role and the content of each message.</summary>
     public static string ToLine(IEnumerable<DatasetMessage> messages) =>
         JsonSerializer.Serialize(new { messages = messages.Select(message => new { role = message.Role, content = message.Content }) }, WriteOptions);
+
+    /// <summary>
+    /// The approximate number of tokens in one saved line: the text of its messages, four characters for one token, rounded up. The
+    /// line is one that <see cref="ToLine"/> wrote.
+    /// </summary>
+    public static int ApproximateTokens(string line)
+    {
+        using JsonDocument document = JsonDocument.Parse(line);
+        int characters = document.RootElement.GetProperty("messages").EnumerateArray()
+            .Sum(message => message.GetProperty("content").GetString()?.Length ?? 0);
+        return (characters + CharactersPerToken - 1) / CharactersPerToken;
+    }
 
     /// <summary>The number of UTF-8 bytes of a text.</summary>
     public static int ByteCount(string text) => Encoding.UTF8.GetByteCount(text);

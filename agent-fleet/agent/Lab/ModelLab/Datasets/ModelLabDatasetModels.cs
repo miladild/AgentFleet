@@ -35,3 +35,8 @@ internal sealed record DatasetCreateRequest(
 
 /// <summary>A saved dataset: its identifier, name, number of examples and when it was saved.</summary>
 internal sealed record ModelLabDatasetRecord(string Id, string Name, int Examples, DateTimeOffset CreatedUtc);
+
+/// <summary>
+/// The length of every example of a dataset in tokens, in the order of the file. Approximate: a model counts its tokens in its own way.
+/// </summary>
+internal sealed record ModelLabDatasetLengths(bool Approximate, IReadOnlyList<int> Lengths);
