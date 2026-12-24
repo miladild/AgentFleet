@@ -21,7 +21,8 @@ internal readonly record struct RepeatedRunDecision(RepeatedRunAction Action, in
 /// file change in between. Running the same command again cannot give a different answer when nothing changed, so the third run
 /// gets a note and the fifth ends the round. A successful edit, a different command, or any other change of the files starts the
 /// count again; calls that only look (reads, searches) neither count nor reset it. The text is compared with its whitespace
-/// normalised. It takes a lock, because the invoker may call it from the model's tool loop and the round loop.
+/// normalised. Runs that differ only in the filter their output goes through count together for the note, but never end the round:
+/// a filter may have hidden the answer. It takes a lock, because the invoker may call it from the model's tool loop and the round loop.
 /// </summary>
 internal sealed partial class RepeatedRunWatch
 {
@@ -34,9 +35,16 @@ internal sealed partial class RepeatedRunWatch
     [GeneratedRegex(@"\s+")]
     private static partial Regex Whitespace();
 
+    // The filter at the end of a command: "2>&1 | tail -50", "| Select-String -Pattern x | Select-Object -First 5". A separator after
+    // it means that another command follows, so nothing is cut.
+    [GeneratedRegex(@"(?: 2>&1)?(?: ?\| ?(?:tail|head|grep|findstr|Select-String|Select-Object|Out-String)\b[^;&]*)?$", RegexOptions.IgnoreCase)]
+    private static partial Regex OutputFilter();
+
     private readonly object _gate = new();
     private string? _command;
     private int _repeats;
+    private string? _unfiltered;
+    private int _unfilteredRuns;
 
     /// <summary>Counts one finished tool call and says what to do about it.</summary>
     /// <param name="toolName">The tool the model called.</param>
@@ -65,6 +73,9 @@ internal sealed partial class RepeatedRunWatch
             string normalised = Whitespace().Replace(command.Trim(), " ");
             _repeats = string.Equals(normalised, _command, StringComparison.Ordinal) ? _repeats + 1 : 1;
             _command = normalised;
+            string unfiltered = OutputFilter().Replace(normalised, string.Empty, 1);
+            _unfilteredRuns = string.Equals(unfiltered, _unfiltered, StringComparison.Ordinal) ? _unfilteredRuns + 1 : 1;
+            _unfiltered = unfiltered;
             if (_repeats >= StopAt)
             {
                 return new RepeatedRunDecision(RepeatedRunAction.Stop, _repeats,
@@ -72,10 +83,17 @@ internal sealed partial class RepeatedRunWatch
                     "It was not run again to find out more. This round ends here.");
             }
 
-            return _repeats >= NoteAt
-                ? new RepeatedRunDecision(RepeatedRunAction.Note, _repeats,
+            if (_repeats >= NoteAt)
+            {
+                return new RepeatedRunDecision(RepeatedRunAction.Note, _repeats,
                     $"This exact command has now run {_repeats} times in a row with no file changed in between, and gave the same result each time. " +
-                    "Running it again cannot change that: change a file, or try something else.")
+                    "Running it again cannot change that: change a file, or try something else.");
+            }
+
+            return _unfilteredRuns >= NoteAt
+                ? new RepeatedRunDecision(RepeatedRunAction.Note, _unfilteredRuns,
+                    $"`{unfiltered}` has now run {_unfilteredRuns} times in a row with no file changed in between; only the filter on its output differed. " +
+                    "Its result cannot change. If a filter hid what you need, run it once without one; otherwise go on.")
                 : new RepeatedRunDecision(RepeatedRunAction.None, _repeats, null);
         }
     }
@@ -93,5 +111,7 @@ internal sealed partial class RepeatedRunWatch
     {
         _command = null;
         _repeats = 0;
+        _unfiltered = null;
+        _unfilteredRuns = 0;
     }
 }

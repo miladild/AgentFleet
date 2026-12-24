@@ -66,6 +66,29 @@ public sealed class RepeatedRunWatchTests : ContextTestBase
     }
 
     [Fact]
+    public void Runs_that_differ_only_in_their_output_filter_get_a_note_but_never_end_the_round()
+    {
+        var watch = new RepeatedRunWatch();
+        string[] filters = ["", " 2>&1", " 2>&1 | Select-String -Pattern \"(✖|✔|#)\" | Select-Object -First 20", " | tail -50", " 2>&1 | grep fail", " | head -5"];
+
+        RepeatedRunAction[] actions = [.. filters.Select(filter => watch.Observe("run_command", Command + filter, true).Action)];
+
+        Assert.Equal([RepeatedRunAction.None, RepeatedRunAction.None, .. Enumerable.Repeat(RepeatedRunAction.Note, 4)], actions);
+        Assert.Contains($"`{Command}` has now run 7 times", watch.Observe("run_command", Command, true).Note, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("npm run build | tail -5 && npm test", "npm run build | tail -5 && npm run lint", "npm run build | tail -5; git status")]
+    [InlineData("node a.js | node b.js", "node a.js | node c.js", "node a.js | node d.js")]
+    [InlineData("node --test a.test.ts | tail -5", "node --test b.test.ts | tail -5", "node --test c.test.ts | tail -5")]
+    public void Different_work_is_not_taken_for_a_different_filter(params string[] commands)
+    {
+        var watch = new RepeatedRunWatch();
+
+        Assert.All(commands, command => Assert.Equal(RepeatedRunAction.None, watch.Observe("run_command", command, true).Action));
+    }
+
+    [Fact]
     public void A_different_command_in_between_means_the_runs_are_not_in_a_row()
     {
         var watch = new RepeatedRunWatch();
