@@ -42,6 +42,38 @@ public sealed partial class EditCheckGateTests
     }
 
     [Fact]
+    public async Task The_problem_lines_leave_out_passing_tests()
+    {
+        const string output = "Exit code: 1\n✔ returns an error for a bad id (1ms)\nok 2 - fails on zero\n✖ adds tax (1ms)\n  expected 11";
+        var files = SeededFiles();
+        EditCheckGate gate = NewGate(files, new ScriptedCheck(NoTestFile, output).RunAsync);
+
+        string reply = await Write(gate, files, ShopTest, "t1");
+
+        Assert.Contains("✖ adds tax", reply);
+        Assert.DoesNotContain("bad id", reply);
+        Assert.DoesNotContain("fails on zero", reply);
+    }
+
+    [Fact]
+    public async Task Without_a_baseline_a_slow_check_tells_its_result_once_and_is_then_switched_off()
+    {
+        var files = SeededFiles();
+        var time = new ManualClock();
+        var check = new ScriptedCheck(NoTestFile, Failing(2));
+        int runs = 0;
+        EditCheckGate gate = NewGate(files, async token =>
+        {
+            if (++runs == 2) time.Advance(TimeSpan.FromSeconds(21));
+            return await check.RunAsync(token);
+        }, new EditCheckSettings { MaximumCheckTime = TimeSpan.FromSeconds(20) }, time: time);
+
+        Assert.Contains("2 failing", await Write(gate, files, ShopTest, "t1"));
+        Assert.DoesNotContain("failing", await Write(gate, files, ShopTest, "t2"));
+        Assert.Equal(2, runs);
+    }
+
+    [Fact]
     public async Task Without_a_baseline_a_pass_names_the_listed_files_that_are_left()
     {
         var files = TwoSeededFiles();

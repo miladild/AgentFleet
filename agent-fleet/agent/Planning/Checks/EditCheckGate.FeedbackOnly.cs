@@ -11,6 +11,9 @@ internal sealed partial class EditCheckGate
 
     private async Task<string> TellResultAsync(string path, string toolReply, string output, long milliseconds, CancellationToken cancellationToken)
     {
+        // The baseline check had no test file to run, so it says nothing about how long the check takes.
+        if (milliseconds > _settings.MaximumCheckTime.TotalMilliseconds) Disable("a check after an edit took longer than the maximum check time");
+
         if (output.StartsWith("Exit code: 0", StringComparison.Ordinal))
         {
             List<string> unchanged = await ListedFilesStillUnchangedAsync(cancellationToken);

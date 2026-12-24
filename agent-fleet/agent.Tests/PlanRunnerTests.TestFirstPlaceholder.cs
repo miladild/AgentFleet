@@ -82,6 +82,15 @@ public sealed partial class PlanRunnerTestsTestFirst : PlanRunnerTestBase
         });
     }
 
+    [Theory]
+    [InlineData("node --test test/limit.test.ts", "test/limit.test.ts", true)]
+    [InlineData("node --test", "test/limit.test.mts", true)]
+    [InlineData("node --test", "test/test-limit.js", true)]
+    [InlineData("node --test test/limits.js", "test/limits.js", true)]
+    [InlineData("node --test", "test/fixtures/legacy.js", false)]
+    public void Only_a_file_that_the_test_runner_runs_is_held_to_its_rules(string check, string path, bool runs) =>
+        Assert.Equal(runs, TestRunnerKind.RunsFile(check, path));
+
     // The behaviour is missing, so the test stops before it reaches require: the output does not show that it can never pass.
     [Theory]
     [InlineData("module", "node --test test/limit.test.ts", new[] { "undeclared-name", "accepted" })]

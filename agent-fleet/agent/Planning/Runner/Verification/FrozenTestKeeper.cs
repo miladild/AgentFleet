@@ -92,7 +92,8 @@ internal sealed partial class FrozenTestKeeper
         IReadOnlyList<TestFileText> changedTests = [.. TestFilesOf(plan, step, changedFiles).Where(file => changed.Contains(file.Path))];
         decision = TestFirst.RefuseUndeclaredNames(decision, output, changedTests);
         return TestRunnerKind.UsesNodeRunner(plan.WorkingDirectory, step.Verify)
-            ? TestFirst.RefuseRequireInModules(decision, changedTests.Where(file => TestRunnerKind.IsModule(plan.WorkingDirectory, file.Path)))
+            ? TestFirst.RefuseRequireInModules(decision, changedTests.Where(file =>
+                TestRunnerKind.RunsFile(step.Verify, file.Path) && TestRunnerKind.IsModule(plan.WorkingDirectory, file.Path)))
             : decision;
     }
 

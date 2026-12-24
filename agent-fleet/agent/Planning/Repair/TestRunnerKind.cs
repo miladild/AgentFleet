@@ -44,6 +44,16 @@ internal static partial class TestRunnerKind
                NodeRunnerScript(ReadTestScript(Path.Combine(workingDirectory, "package.json")));
     }
 
+    // "limits.test.ts", "limits-test.js", "test-limits.mjs": not a script that only lies in the test folder, such as a fixture.
+    [GeneratedRegex(@"(?:[._-]test\.[cm]?[jt]sx?|(?:^|/)test-[^/]*)$", RegexOptions.CultureInvariant)]
+    private static partial Regex NamedLikeATest();
+
+    /// <summary>True when node's test runner surely runs the file itself: it is named like a test, or the check command names it.</summary>
+    /// <param name="checkCommand">The step's check command, or null.</param>
+    /// <param name="path">The file's path inside the project folder, with forward slashes.</param>
+    internal static bool RunsFile(string? checkCommand, string path) =>
+        NamedLikeATest().IsMatch(path) || checkCommand?.Replace('\\', '/').Contains(path, StringComparison.Ordinal) == true;
+
     /// <summary>
     /// True when node loads a script as an ES module: its name says so (.mjs, .mts), or the nearest package.json has "type": "module".
     /// </summary>

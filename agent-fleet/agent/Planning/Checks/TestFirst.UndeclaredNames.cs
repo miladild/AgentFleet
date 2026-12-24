@@ -51,6 +51,25 @@ internal static partial class TestFirst
         return undeclared.Length > 0 ? decision with { Outcome = "undeclared-name", Feedback = UndeclaredFeedback(undeclared) } : decision;
     }
 
+    // A call of require with a quoted name, once strings are emptied. "require" in a regular expression or a method's name is not one.
+    [GeneratedRegex(@"(?<![\w$.])require\s*\(\s*""""\s*\)")]
+    private static partial Regex RequireCall();
+
+    // Text that ScriptCommentOrString cannot tell from code: a template inside a template, or a lone backtick in a regular expression.
+    [GeneratedRegex(@"\$\{[^}]*`")]
+    private static partial Regex NestedTemplate();
+
+    // Code that handles a missing require by itself.
+    [GeneratedRegex(@"\btry\b[^}]*\brequire\b[^}]*\}\s*catch\b")]
+    private static partial Regex GuardedRequire();
+
+    private static bool CallsMissingRequire(string text)
+    {
+        string code = ScriptCommentOrString().Replace(text, "\"\"");
+        return RequireCall().IsMatch(code) && !code.Contains('`') && !NestedTemplate().IsMatch(text) && !GuardedRequire().IsMatch(code) &&
+            NeverDeclares(text, "require");
+    }
+
     /// <summary>
     /// Refuses an accepted decision when an ES module test calls <c>require</c>, which node does not define there. The file is read
     /// because the output need not show it: the test stops earlier while the behaviour is missing, and fails on it once it exists.
@@ -61,7 +80,7 @@ internal static partial class TestFirst
     {
         if (!decision.Accepted) return decision;
 
-        string[] paths = [.. moduleTests.Where(file => NeverDeclares(file.Text, "require")).Select(file => file.Path)];
+        string[] paths = [.. moduleTests.Where(file => CallsMissingRequire(file.Text)).Select(file => file.Path)];
         return paths.Length > 0
             ? decision with
             {

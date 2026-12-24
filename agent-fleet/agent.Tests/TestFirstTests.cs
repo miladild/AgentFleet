@@ -378,6 +378,13 @@ public sealed class TestFirstTests
     [InlineData("const files = require('node:fs').readdirSync('.');", false)]
     [InlineData("const require = createRequire(import.meta.url);\nconst files = require('node:fs').readdirSync('.');", true)]
     [InlineData("if (typeof require === 'function') require('node:fs');", true)]
+    [InlineData("assert.throws(() => save({}), /require.+name/);", true)]
+    [InlineData("assert.match(message, /we require (a|one) name/);", true)]
+    [InlineData("const fake = { require(id) { return modules[id]; } };", true)]
+    [InlineData("const text = `${names.map(name => `const x = require('${name}')`)}`;", true)]
+    [InlineData("output.split(/`/); scan(`const a = require('b')`);", true)]
+    [InlineData("try { files = require('node:fs'); } catch { files = await import('node:fs'); }", true)]
+    [InlineData("try { files = require('node:fs'); } finally { clean(); }", false)]
     [InlineData("// no require('node:fs') here\nconst files = readdirSync('.');", true)]
     public void A_module_test_may_only_call_require_when_it_declares_it(string testText, bool accepted)
     {

@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace AgentFleet;
 
 /// <summary>
@@ -15,10 +17,10 @@ internal sealed partial class EditCheckGate
     /// <summary>How the best state reads after "best so far": the failing count, or "does not load".</summary>
     internal static string Best(RoundScore score) => score.Compiles ? score.Failures.ToString() : "does not load";
 
-    /// <summary>The problem lines of a check output: the first error-like line and the lines after it, at most eight and 900 characters.</summary>
+    /// <summary>The problem lines of a check output: the first error-like line and the lines after it, at most eight and 900 characters. A passing test is no problem, whatever its title says.</summary>
     internal static string ProblemLines(string output)
     {
-        string[] lines = output.Replace("\r", string.Empty, StringComparison.Ordinal).Split('\n');
+        string[] lines = output.Replace("\r", string.Empty, StringComparison.Ordinal).Split('\n').Where(line => !PassedTest().IsMatch(line)).ToArray();
         int first = Array.FindIndex(lines, line => ProblemLine.IsMatch(line));
         var picked = new List<string>();
         int characters = 0;
@@ -55,6 +57,9 @@ internal sealed partial class EditCheckGate
 
     private static string Suffix(string now, RoundScore best, string action) =>
         $"[Check after this edit: {now}, best so far {Best(best)}. {action}]";
+
+    [GeneratedRegex(@"^\s*(?:[✔✓]|ok \d)")]
+    private static partial Regex PassedTest();
 
     private static string Yes(RoundScore score) => score.Compiles ? "yes" : "no";
 }
