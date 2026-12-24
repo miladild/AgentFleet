@@ -44,6 +44,39 @@ internal static partial class TestRunnerKind
                NodeRunnerScript(ReadTestScript(Path.Combine(workingDirectory, "package.json")));
     }
 
+    /// <summary>
+    /// True when node loads a script as an ES module: its name says so (.mjs, .mts), or the nearest package.json has "type": "module".
+    /// </summary>
+    /// <param name="workingDirectory">The project folder, or null when there is none.</param>
+    /// <param name="path">The script's path inside the project folder.</param>
+    internal static bool IsModule(string? workingDirectory, string path)
+    {
+        string extension = Path.GetExtension(path).ToLowerInvariant();
+        if (extension is ".mjs" or ".mts")
+        {
+            return true;
+        }
+
+        if (extension is not (".js" or ".ts" or ".jsx" or ".tsx") || string.IsNullOrWhiteSpace(workingDirectory))
+        {
+            return false;
+        }
+
+        string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(workingDirectory));
+        for (string? folder = Path.GetDirectoryName(Path.GetFullPath(Path.Combine(root, path)));
+             folder is not null && folder.StartsWith(root, PathComparison.Comparison);
+             folder = Path.GetDirectoryName(folder))
+        {
+            string packageFile = Path.Combine(folder, "package.json");
+            if (File.Exists(packageFile))
+            {
+                return ReadPackageText(packageFile, "type") == "module";
+            }
+        }
+
+        return false;
+    }
+
     // "npm test", "npm run test", "pnpm test", "yarn test" (alone or at the end of a chain): the real command is in package.json.
     [GeneratedRegex(@"(?:^|&&|;|\|\|)\s*(?:npm|pnpm|yarn)\s+(?:run\s+)?test\b", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex PackageTestCommand();
@@ -60,7 +93,10 @@ internal static partial class TestRunnerKind
         }
     }
 
-    private static string? ReadTestScript(string packageFile)
+    private static string? ReadTestScript(string packageFile) => ReadPackageText(packageFile, "scripts", "test");
+
+    // The text at a path of property names in a package file; null when the file cannot be read or has no text there.
+    private static string? ReadPackageText(string packageFile, params string[] names)
     {
         try
         {
@@ -70,11 +106,16 @@ internal static partial class TestRunnerKind
             }
 
             using JsonDocument document = JsonDocument.Parse(File.ReadAllText(packageFile));
-            return document.RootElement.ValueKind == JsonValueKind.Object &&
-                   document.RootElement.TryGetProperty("scripts", out JsonElement scripts) && scripts.ValueKind == JsonValueKind.Object &&
-                   scripts.TryGetProperty("test", out JsonElement test) && test.ValueKind == JsonValueKind.String
-                ? test.GetString()
-                : null;
+            JsonElement element = document.RootElement;
+            foreach (string name in names)
+            {
+                if (element.ValueKind != JsonValueKind.Object || !element.TryGetProperty(name, out element))
+                {
+                    return null;
+                }
+            }
+
+            return element.ValueKind == JsonValueKind.String ? element.GetString() : null;
         }
         catch (Exception exception) when (exception is JsonException or IOException or UnauthorizedAccessException)
         {

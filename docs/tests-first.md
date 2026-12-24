@@ -122,6 +122,8 @@ In JavaScript and TypeScript, a static import of a module that does not exist ye
 
 The undeclared-name rule reads the output of Node's test runner. It refuses the step only when the error comes from a test file the step changed and that file only ever calls the name or reads a member of it. A name the file may declare, a global of a browser or another runtime, an error thrown inside another module, and a file that loads code which may define globals are all accepted as before.
 
+One case is read from the test file itself: a call of `require` in an ES module that Node's test runner loads. The output does not show it, because the test stops earlier while the behaviour is missing.
+
 Interrupted tests steps wait for review, because the original change snapshot is no longer available.
 
 A tests step is only as good as its check command. A check that runs more than the new tests, such as the whole suite, can be satisfied by an unrelated failing test even when the new tests pass. So the planning model is told to run only those tests.

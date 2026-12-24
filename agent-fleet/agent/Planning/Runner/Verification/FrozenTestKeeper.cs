@@ -89,7 +89,11 @@ internal sealed partial class FrozenTestKeeper
         }
 
         var changed = changedFiles.Select(path => path.Replace('\\', '/')).ToHashSet(PathComparison.Comparer);
-        return TestFirst.RefuseUndeclaredNames(decision, output, [.. TestFilesOf(plan, step, changedFiles).Where(file => changed.Contains(file.Path))]);
+        IReadOnlyList<TestFileText> changedTests = [.. TestFilesOf(plan, step, changedFiles).Where(file => changed.Contains(file.Path))];
+        decision = TestFirst.RefuseUndeclaredNames(decision, output, changedTests);
+        return TestRunnerKind.UsesNodeRunner(plan.WorkingDirectory, step.Verify)
+            ? TestFirst.RefuseRequireInModules(decision, changedTests.Where(file => TestRunnerKind.IsModule(plan.WorkingDirectory, file.Path)))
+            : decision;
     }
 
     private static TestFirstDecision RefuseUncoveredRequirements(TestFirstDecision decision, IReadOnlyList<PlanRequirement> covered)

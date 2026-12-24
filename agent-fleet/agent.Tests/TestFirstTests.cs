@@ -374,6 +374,18 @@ public sealed class TestFirstTests
         Assert.Same(decision, TestFirst.RefuseUndeclaredNames(decision, output, [new TestFileText("test/search.py", UndeclaredCall)]));
     }
 
+    [Theory]
+    [InlineData("const files = require('node:fs').readdirSync('.');", false)]
+    [InlineData("const require = createRequire(import.meta.url);\nconst files = require('node:fs').readdirSync('.');", true)]
+    [InlineData("if (typeof require === 'function') require('node:fs');", true)]
+    [InlineData("// no require('node:fs') here\nconst files = readdirSync('.');", true)]
+    public void A_module_test_may_only_call_require_when_it_declares_it(string testText, bool accepted)
+    {
+        TestFirstDecision decision = TestFirst.Evaluate(SpecFailure("TypeError: search is not a function", TestFrame), [SearchTest]);
+
+        Assert.Equal(accepted, TestFirst.RefuseRequireInModules(decision, [new TestFileText(SearchTest, testText)]).Accepted);
+    }
+
     [Fact]
     public void A_module_that_does_not_exist_yet_is_a_failing_test_when_it_is_loaded_inside_the_test()
     {

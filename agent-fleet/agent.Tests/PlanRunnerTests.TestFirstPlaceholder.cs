@@ -81,4 +81,27 @@ public sealed partial class PlanRunnerTestsTestFirst : PlanRunnerTestBase
             Assert.Contains("`checkLimit` in test/limit.test.ts", fake.Calls[1].Prompt);
         });
     }
+
+    // The behaviour is missing, so the test stops before it reaches require: the output does not show that it can never pass.
+    [Theory]
+    [InlineData("module", "node --test test/limit.test.ts", new[] { "undeclared-name", "accepted" })]
+    [InlineData("commonjs", "node --test test/limit.test.ts", new[] { "accepted" })]
+    [InlineData("module", "npx vitest run test/limit.test.ts", new[] { "accepted" })]
+    public async Task Test_first_A_tests_step_that_calls_require_in_an_ES_module_is_refused(string type, string check, string[] outcomes)
+    {
+        const string output = "Exit code: 1\n✖ rejects zero (1ms)\nℹ tests 1\nℹ fail 1\n\n✖ rejects zero (1ms)\n" +
+            "  TypeError: checkLimit is not a function\n      at TestContext.<anonymous> (test/limit.test.ts:3:10)\n";
+        const string required = "test('rejects zero', async () => {\n  const { checkLimit } = await import('../src/limit.ts');\n" +
+            "  assert.equal(checkLimit(0), false);\n  const files = require('node:fs').readdirSync('.');\n});\n";
+        string project = NewGitProject();
+        await ScratchProject.RunAsync(project, async () =>
+        {
+            File.WriteAllText(Path.Combine(project, "package.json"), $$"""{ "type": "{{type}}" }""");
+            var setup = WorkerPlan(project, LimitTestsStep("test/limit.test.ts") with { Verify = check });
+            var fake = WritesTestRounds(project, "test/limit.test.ts", required, required.Replace("require('node:fs')", "(await import('node:fs'))"));
+            await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(NothingToRecover),
+                setup.Options, setup.Health, () => output).RunPlanAsync(setup.Plan.Id, default);
+            Assert.Equal(outcomes, AcceptedOutcomes(Store.Get(setup.Plan.Id)!));
+        });
+    }
 }

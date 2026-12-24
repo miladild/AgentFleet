@@ -51,6 +51,27 @@ internal static partial class TestFirst
         return undeclared.Length > 0 ? decision with { Outcome = "undeclared-name", Feedback = UndeclaredFeedback(undeclared) } : decision;
     }
 
+    /// <summary>
+    /// Refuses an accepted decision when an ES module test calls <c>require</c>, which node does not define there. The file is read
+    /// because the output need not show it: the test stops earlier while the behaviour is missing, and fails on it once it exists.
+    /// </summary>
+    /// <param name="decision">The decision so far; one that is not accepted is returned as it is.</param>
+    /// <param name="moduleTests">The test files the step changed that node's test runner loads as ES modules, with their text.</param>
+    internal static TestFirstDecision RefuseRequireInModules(TestFirstDecision decision, IEnumerable<TestFileText> moduleTests)
+    {
+        if (!decision.Accepted) return decision;
+
+        string[] paths = [.. moduleTests.Where(file => NeverDeclares(file.Text, "require")).Select(file => file.Path)];
+        return paths.Length > 0
+            ? decision with
+            {
+                Outcome = "undeclared-name",
+                Feedback = $"these tests can never pass, because they call `require`, which does not exist in an ES module: {string.Join(", ", paths)}. " +
+                    "Use an `import` at the top of the file, or `await import()` inside the test"
+            }
+            : decision;
+    }
+
     // The changed script the frame ends in. A frame of evaluated code ends in "<anonymous>:3:1" instead, so it names no file.
     private static TestFileText? FileOfFrame(string frame, IReadOnlyList<TestFileText> changedTests)
     {
