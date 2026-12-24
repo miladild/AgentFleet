@@ -131,4 +131,36 @@ public sealed partial class PlanRunnerTestsTestFirst : PlanRunnerTestBase
             Assert.Equal(outcomes, AcceptedOutcomes(Store.Get(setup.Plan.Id)!));
         });
     }
+
+    // A static import of a name the script does not export stops the file, so no test runs at all.
+    [Theory]
+    [InlineData("Exit code: 1\n✖ labels a card (1ms)\nℹ tests 1\nℹ fail 1\n")]
+    [InlineData("Exit code: 1\nSyntaxError: The requested module '../src/board.js' does not provide an export named 'cardLabel'\nℹ tests 0\nℹ fail 0\n")]
+    public async Task Test_first_A_tests_step_that_imports_from_a_classic_script_is_told_before_and_refused(string firstOutput)
+    {
+        const string imports = "import { cardLabel } from '../src/board.js';\ntest('labels a card', () => assert.equal(cardLabel(1), 'one'));\n";
+        const string runs = "test('labels a card', () => {\n  const context = createContext({});\n" +
+            "  runInContext(readFileSync('src/board.js', 'utf8'), context);\n  assert.equal(context.cardLabel(1), 'one');\n});\n";
+        string project = NewGitProject();
+        await ScratchProject.RunAsync(project, async () =>
+        {
+            File.WriteAllText(Path.Combine(project, "package.json"), """{ "type": "module" }""");
+            File.WriteAllText(Path.Combine(project, "src", "board.js"), "const cards = new Map();\n");
+            File.WriteAllText(Path.Combine(project, "src", "index.html"), "<script src=\"board.js\"></script>");
+            TestGit.CommitAll(project, "page");
+            var setup = WorkerPlan(project, LimitTestsStep("test/label.test.ts") with
+            {
+                Files = ["test/label.test.ts", "src/board.js"],
+                Verify = "node --test test/label.test.ts"
+            });
+            var fake = WritesTestRounds(project, "test/label.test.ts", imports, runs);
+            int checks = 0;
+            await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(NothingToRecover),
+                setup.Options, setup.Health, () => checks++ == 0 ? firstOutput : "Exit code: 1\n✖ labels a card (1ms)\nℹ tests 1\nℹ fail 1\n")
+                .RunPlanAsync(setup.Plan.Id, default);
+            Assert.Equal(["classic-script", "accepted"], AcceptedOutcomes(Store.Get(setup.Plan.Id)!));
+            Assert.Contains("src/board.js is a classic browser script (src/index.html loads it with a plain script tag)", fake.Calls[0].Prompt);
+            Assert.Contains("test/label.test.ts imports src/board.js", fake.Calls[1].Prompt);
+        });
+    }
 }
