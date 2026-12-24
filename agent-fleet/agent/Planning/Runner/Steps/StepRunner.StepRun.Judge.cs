@@ -12,7 +12,7 @@ internal sealed partial class StepRunner
 
         /// <summary>A round after its judgement: what the check said, what the round changed and what the stuck guard saw.</summary>
         private sealed record JudgedRound(RoundCheck Check, StepCompletion Result, WorkChange Change, bool CheckPassed, bool ExtraRound,
-            RoundOutcome Outcome, StuckDecision Stuck, bool StuckInfra, long? Verification);
+            RoundOutcome Outcome, StuckDecision Stuck, bool StuckInfra, long? Verification, IReadOnlyList<string> BrokenTests);
 
         /// <summary>Runs the approved check on what the round did. A failed check is judged by the caller, a park is handled there too.</summary>
         private async Task<RoundCheck> RunCheckAsync(RoundStart start, ModelAttemptResult model)
@@ -59,12 +59,32 @@ internal sealed partial class StepRunner
             long? verification = Contexts.CheckResult(_plan, _step, start.Attempt, result, model.ModelNode);
             TimeSpan roundTime = Clock.UtcNow() - start.StartedAt;
             _worked += roundTime;
+            IReadOnlyList<string> brokenTests = FindBrokenTests(result);
             RoundOutcome outcome = await Rounds.RecordClassifiedAsync(_plan, _step, start.Attempt, model,
                 new RoundReport(result.Output ?? result.Message, result.Done, change.Files,
-                    new RoundPosition(_ladder.Rung, start.Round, (int)Math.Ceiling(roundTime.TotalSeconds))));
+                    new RoundPosition(_ladder.Rung, start.Round, (int)Math.Ceiling(roundTime.TotalSeconds)), brokenTests));
 
             (StuckDecision stuck, bool stuckInfra) = ObserveCheckStuck(start, model, check, result);
-            return new JudgedRound(check, result, change, checkPassed, extraRound, outcome, stuck, stuckInfra, verification);
+            return new JudgedRound(check, result, change, checkPassed, extraRound, outcome, stuck, stuckInfra, verification, brokenTests);
+        }
+
+        // The tests a failed check named that passed before the step's changes. When no earlier run is known (no edit check ran), the
+        // step's first round is kept as the run to compare with, also when it named no test: what passes after a later round may be
+        // the step's own work, so a later round is never taken for the start.
+        private IReadOnlyList<string> FindBrokenTests(StepCompletion result)
+        {
+            if (result.Done)
+            {
+                return [];
+            }
+
+            if (Baselines.TestsBefore(_plan, _step) is { } before)
+            {
+                return result.Tests?.BrokenSince(before) ?? [];
+            }
+
+            Baselines.KeepTestsBefore(_plan, _step, result.Tests ?? TestRunNames.Unknown);
+            return [];
         }
 
         /// <summary>

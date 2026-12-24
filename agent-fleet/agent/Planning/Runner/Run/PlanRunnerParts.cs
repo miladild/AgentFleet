@@ -55,7 +55,7 @@ internal sealed record PlanRunnerParts(
         var changedFiles = new ChangedFilesLog(store, tools.Git, logger);
         var recovery = new InterruptedStepRecovery(core, history, new StepRecording(contexts, rounds, changedFiles), machines, parking);
         var modelAttempts = new ModelAttemptRunner(core, new ModelAttemptRunner.AttemptRunLog(contexts, hubMode, stuckLog),
-            new ModelAttemptRunner.AttemptWorkspace(startingState, machines, frozenTests, environment),
+            new ModelAttemptRunner.AttemptWorkspace(startingState, machines, frozenTests, environment, baselines),
             new ModelAttemptRunner.AttemptChecks(acceptance, recovery));
         var stepRunner = new StepRunner(new StepRunCollaborators(core, new StepRecords(contexts, parking, startingState, baselines, rounds),
             new StepAttempts(modelAttempts, machines, reviewers, stuckLog), new StepVerification(checks, unverified, frozenTests, acceptance)));

@@ -48,7 +48,7 @@ internal static partial class PlanCheckOutput
                 continue;
             }
 
-            if (!FailureOrTotalLine().IsMatch(text))
+            if (TestOutputText.PassedTestName(text) is not null || !FailureOrTotalLine().IsMatch(text))
             {
                 continue;
             }

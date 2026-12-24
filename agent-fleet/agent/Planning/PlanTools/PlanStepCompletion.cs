@@ -17,8 +17,8 @@ internal sealed class PlanStepCompletion
         _runner = runner;
     }
 
-    /// <summary>The outcome of a step's check: whether it passed, the output to show, the exit code, and the note about files the fleet put back.</summary>
-    private sealed record StepCheckResult(bool Passed, string? Output, int? ExitCode, string? RestoredNote);
+    /// <summary>The outcome of a step's check: whether it passed, the output to show, the exit code, and the note about files the fleet put back, and the tests a failed check named.</summary>
+    private sealed record StepCheckResult(bool Passed, string? Output, int? ExitCode, string? RestoredNote, TestRunNames? Tests);
 
     /// <summary>
     /// Runs the step's own verify command and only then marks it done. The command comes from the approved plan, never from
@@ -115,7 +115,7 @@ internal sealed class PlanStepCompletion
         StepCompletionOptions options,
         CancellationToken cancellationToken)
     {
-        (bool passed, string? output, int? exitCode, List<string> restoredAfter) =
+        (bool passed, string? output, int? exitCode, TestRunNames? tests, List<string> restoredAfter) =
             await RunVerifyAsync(plan, step, options, cancellationToken);
         restored.AddRange(restoredAfter);
 
@@ -125,12 +125,12 @@ internal sealed class PlanStepCompletion
             output = $"{output}\n\n{restoredNote}";
         }
 
-        return new StepCheckResult(passed, output, exitCode, restoredNote);
+        return new StepCheckResult(passed, output, exitCode, restoredNote, tests);
     }
 
     // Runs the step's verify command when it has one. Returns whether it passed, the output to show, the exit code,
-    // and the files the fleet put back from git after the run. A step without a verify command passes unchecked.
-    private async Task<(bool Passed, string? Output, int? ExitCode, List<string> RestoredAfter)> RunVerifyAsync(
+    // the tests a failed check named, and the files the fleet put back from git after the run. A step without a verify command passes unchecked.
+    private async Task<(bool Passed, string? Output, int? ExitCode, TestRunNames? Tests, List<string> RestoredAfter)> RunVerifyAsync(
         PlanRecord plan,
         PlanStep step,
         StepCompletionOptions options,
@@ -138,7 +138,7 @@ internal sealed class PlanStepCompletion
     {
         if (step.Verify is not { } verify)
         {
-            return (true, null, null, new List<string>());
+            return (true, null, null, null, new List<string>());
         }
 
         bool fullCheckOutput = options.FullCheckOutput;
@@ -147,15 +147,15 @@ internal sealed class PlanStepCompletion
         string? openResource = OpenHandlePreload.ResourceFrom(result);
         bool passed = result.StartsWith("Exit code: 0", StringComparison.Ordinal) && openResource is null;
         int? exitCode = PlanCheckOutput.ExitCodeOf(result);
-        string? output = fullCheckOutput ? FailureLocation.ProjectRelative(result, plan.WorkingDirectory)
-            : PlanCheckOutput.Shorten(FailureLocation.ProjectRelative(result, plan.WorkingDirectory));
+        string full = FailureLocation.ProjectRelative(result, plan.WorkingDirectory);
+        string? output = fullCheckOutput ? full : PlanCheckOutput.Shorten(full);
         if (openResource is not null)
         {
             output = $"{output}\n\n{OpenHandlePreload.Explanation(openResource)}";
         }
 
         List<string> restoredAfter = [.. await _git.RestoreUnnamedDeletionsAsync(plan, cancellationToken)];
-        return (passed, output, exitCode, restoredAfter);
+        return (passed, output, exitCode, passed ? null : TestRunNames.Read(full), restoredAfter);
     }
 
     private static string? RestoredNote(IReadOnlyList<string> restored) =>
@@ -217,7 +217,7 @@ internal sealed class PlanStepCompletion
             false,
             $"Step {step.Id} is NOT done: its verify command `{step.Verify}` failed (attempt {step.Attempts}). {PlanMarker.Marker(plan.Id)}\n{check.Output}\n\n" +
             "Read the output, fix the cause, and try again. If you cannot fix it, say so instead of claiming it works.",
-            check.Output, ExitCode: check.ExitCode);
+            check.Output, ExitCode: check.ExitCode, Tests: check.Tests);
     }
 
     private static string DoneReply(PlanStep step, PlanRecord updated, int stepId, string marker)

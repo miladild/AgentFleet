@@ -12,6 +12,8 @@ export type PlanRunEvent = {
   model?: string | null;
   contextCeiling?: number | null;
   loopGuardNotes?: number | null;
+  /** On a classified round: how many failing tests passed before the step. */
+  brokenTests?: number | null;
   workspaceNode?: string | null;
   failureClass?: string | null;
   failureSignature?: string | null;

@@ -246,6 +246,12 @@ internal sealed partial class StepBaselines(StepBaselineStore store)
     /// <summary>The git work snapshot taken when the step started, or null when none was taken or no starting state is recorded.</summary>
     internal WorkSnapshot? WorkSnapshotAt(PlanRecord plan, PlanStep step) => Get(plan, step)?.Work;
 
+    /// <summary>The tests the step's check named before the step's changes, or null when no such run is known.</summary>
+    internal TestRunNames? TestsBefore(PlanRecord plan, PlanStep step) => store.LoadTests(plan.Id, step.Id);
+
+    /// <summary>Keeps the tests of the first check run known for the step. Later calls change nothing.</summary>
+    internal void KeepTestsBefore(PlanRecord plan, PlanStep step, TestRunNames tests) => store.SaveTests(plan.Id, step.Id, tests);
+
     private StepBaseline? GetLocked(PlanRecord plan, PlanStep step)
     {
         string key = KeyOf(plan.Id, step.Id);

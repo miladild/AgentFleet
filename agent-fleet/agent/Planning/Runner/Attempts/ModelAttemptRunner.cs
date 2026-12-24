@@ -11,7 +11,7 @@ internal sealed partial class ModelAttemptRunner
 
     /// <summary>The work side of the attempt runner's collaborators: starting state, machines, frozen tests and the environment.</summary>
     internal sealed record AttemptWorkspace(StepStartingState StartingState, MachineAssignment Machines, FrozenTestKeeper FrozenTests,
-        EnvironmentRepairer Environment);
+        EnvironmentRepairer Environment, StepBaselines Baselines);
 
     /// <summary>The check side of the attempt runner's collaborators: acceptance and interrupted-step recovery.</summary>
     internal sealed record AttemptChecks(StepAcceptance Acceptance, InterruptedStepRecovery Recovery);
@@ -24,6 +24,7 @@ internal sealed partial class ModelAttemptRunner
         MachineAssignment Machines,
         FrozenTestKeeper FrozenTests,
         EnvironmentRepairer Environment,
+        StepBaselines Baselines,
         StuckStepLog StuckLog,
         StepAcceptance Acceptance,
         InterruptedStepRecovery Recovery);
@@ -40,7 +41,7 @@ internal sealed partial class ModelAttemptRunner
     {
         _core = core;
         _collaborators = new AttemptCollaborators(runLog.Contexts, runLog.HubMode, workspace.StartingState, workspace.Machines,
-            workspace.FrozenTests, workspace.Environment, runLog.StuckLog, checks.Acceptance, checks.Recovery);
+            workspace.FrozenTests, workspace.Environment, workspace.Baselines, runLog.StuckLog, checks.Acceptance, checks.Recovery);
     }
 
     /// <summary>Runs one model attempt at a step and returns its result. The attempt's state and phases are in AttemptRun.</summary>

@@ -43,6 +43,7 @@ export const RUNG_NAME: Record<number, string> = {
 const CLASS_WORDS: Record<string, string> = {
   Passed: "passed",
   CodeProgress: "failed, but the failures changed",
+  Regression: "failed, and broke tests that passed before",
   Stall: "same failures, no file changed",
   NoOp: "nothing changed",
   Infra: "a machine did not answer",
@@ -204,7 +205,7 @@ export function buildLog(events: LiveEvent[], planEvents: Plan["events"]): LogLi
       kind: event.kind,
       text: runText(event),
       tone: event.kind === "round-classified"
-        ? event.failureClass === "Passed" ? "good" : event.failureClass === "NoOp" || event.failureClass === "Stall" ? "warn" : "info"
+        ? event.failureClass === "Passed" ? "good" : ["NoOp", "Stall", "Regression"].includes(event.failureClass ?? "") ? "warn" : "info"
         : RUN_TONE[event.kind] ?? "info",
     });
   });

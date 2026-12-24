@@ -14,7 +14,7 @@ internal sealed partial class StepRunner
         /// </summary>
         private async Task<RoundResult?> HandleFailedCheckAsync(RoundStart start, ModelAttemptResult model, JudgedRound judged)
         {
-            _lastFailure = ComposeRoundFailure(judged.Result, judged.Check);
+            _lastFailure = ComposeRoundFailure(judged.Result, judged.Check, judged.BrokenTests);
 
             if (EnvironmentProblems.BlockReason(_lastFailure) is { } environmentReason)
             {
@@ -71,8 +71,8 @@ internal sealed partial class StepRunner
                 with { OutcomeClass = CheckOutcomeName(judged.Result, checkedRound.TimedOut), Seconds = checkedRound.Seconds });
         }
 
-        /// <summary>What the next round is told about a failed one: the check output, with the notes and hints that apply.</summary>
-        private string ComposeRoundFailure(StepCompletion result, RoundCheck check)
+        /// <summary>What the next round is told about a failed one: the tests it broke, then the check output with the notes and hints that apply.</summary>
+        private string ComposeRoundFailure(StepCompletion result, RoundCheck check, IReadOnlyList<string> brokenTests)
         {
             CheckedRound checkedRound = check.Checked;
             string lastFailure = StartingState.WithStrayNote(_plan, _step, result.Output ?? result.Message);
@@ -84,6 +84,10 @@ internal sealed partial class StepRunner
             if (!result.Done && FailureHints.For(result.Output ?? result.Message, _plan.WorkingDirectory) is { } failureHint)
             {
                 lastFailure = $"{lastFailure}\n\n{failureHint}";
+            }
+            if (brokenTests.Count > 0)
+            {
+                lastFailure = $"{RepairMessages.BrokenTestsNote(brokenTests)}\n\n{lastFailure}";
             }
 
             return lastFailure;
@@ -97,7 +101,7 @@ internal sealed partial class StepRunner
             // is left out: an extra round it was given (the whole-project check, debugging output) puts a message in its
             // completion, and that message is not a check output, so its failures are not a score the round can be judged by.
             if (judged.CheckPassed || judged.Change.After is not { } after ||
-                RoundScore.Of(judged.Outcome.Signature, judged.Result.Output ?? judged.Result.Message) is not { } score)
+                RoundScore.Of(judged.Outcome.Signature, judged.Result.Output ?? judged.Result.Message, judged.BrokenTests.Count) is not { } score)
             {
                 _rollback = null;
                 return;
@@ -113,11 +117,16 @@ internal sealed partial class StepRunner
             StepCheckpoint best = _best;
             RollbackNote? rollback = await _runner.RollBackAsync(At(start, model), score, judged.Outcome, best, _cancellationToken);
             _rollback = rollback;
-            _lastFailure = rollback is null ? _lastFailure : best.Output;
+            if (rollback is not null)
+            {
+                _lastFailure = judged.BrokenTests.Count == 0
+                    ? best.Output
+                    : $"{RepairMessages.BrokenTestsNote(judged.BrokenTests, undone: true)}\n\n{best.Output}";
+            }
         }
 
         /// <summary>
-        /// Charges a round that was judged to the rung. A round that left fewer failing names than any before it is progress and is
+        /// Charges a round that was judged to the rung. A round that left fewer failing names than any before it, and broke no test that passed before, is progress and is
         /// not charged; a round whose check was infrastructure is charged only past the attempt's allowance; the rest use the rung's rounds.
         /// </summary>
         private void ChargeRound(RoundStart start, JudgedRound judged)
@@ -126,7 +135,7 @@ internal sealed partial class StepRunner
             _lastCheckOutput = judged.Result.Output ?? judged.Result.Message;
             // A round that left fewer failing names than any round before it is progress, and progress is not charged to
             // the rung (RepairLadder.Improved): the step climbs when rounds stop paying off, not because it used three.
-            int? failingNow = judged.Outcome.Signature.Items.Count > 0 ? judged.Outcome.Signature.Items.Count : null;
+            int? failingNow = judged.Outcome.Signature.Items.Count > 0 && judged.BrokenTests.Count == 0 ? judged.Outcome.Signature.Items.Count : null;
             bool improved = RepairLadder.Improved(failingNow, _bestFailing);
             if (failingNow is { } countNow && (_bestFailing is null || countNow < _bestFailing))
             {

@@ -19,6 +19,8 @@ internal enum FailureClass
     CodeProgress,
     /// <summary>The same failures came back and no file changed.</summary>
     Stall,
+    /// <summary>The round made tests fail that passed before the step's changes, so it is no progress even when fewer tests fail.</summary>
+    Regression,
     /// <summary>The model made no edit and changed no file.</summary>
     NoOp,
     /// <summary>A failure the rules do not recognise.</summary>
@@ -65,6 +67,10 @@ internal static partial class PlanFailure
 
     [GeneratedRegex(@"^\s*Failed\s+(?<name>[\w./\\:<>` -]+?)(?:\s+\[\s*\d+(?:\.\d+)?\s*(?:ms|s)\s*\])?\s*$", RegexOptions.IgnoreCase)]
     private static partial Regex XunitFailedLine();
+
+    // dotnet test prints a failed test with its duration: "Failed Shop.CartTests.Adds(count: 2) [< 1 ms]".
+    [GeneratedRegex(@"^\s*[Ff]ailed\s+(?<name>\S.*?)\s+[\[(][<\s]*\d[\d.,]*\s*m?s[\])]\s*$")]
+    private static partial Regex DotnetFailedLine();
 
     [GeneratedRegex(@"\b\d+(?:\.\d+)?\s*(?:ms|msec|milliseconds?|seconds?|secs?|s)\b", RegexOptions.IgnoreCase)]
     private static partial Regex ElapsedTime();
@@ -124,6 +130,7 @@ internal static partial class PlanFailure
         var jestMarks = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (string line in output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
         {
+            if (TestOutputText.PassedTestName(line) is not null) continue;
             if (JestBlockName(line) is { } block && NormalizeLine(block) is { Length: > 0 } blockName) jestBlocks.Add(blockName);
             if (JestFailedMark().Match(line) is { Success: true } mark && NormalizeLine(mark.Groups["name"].Value) is { Length: > 0 } markName)
             {
@@ -234,7 +241,8 @@ internal static partial class PlanFailure
     /// naming the test (node's "✖ name", TAP's "not ok 1 - name", jest's "● name"), and the blank lines among them. Those details
     /// are the test's assertion message and stack, which may quote any error the code under test threw ("SyntaxError: Unexpected
     /// token" from a JSON parse), so they say nothing about whether the code builds. A line that names a test file and not a test
-    /// (a file that did not load), and jest's "Test suite failed to run", keep their details: those are load errors.
+    /// (a file that did not load), and jest's "Test suite failed to run", keep their details: those are load errors. The lines of the
+    /// tests that passed are left out too: their names may hold any word.
     /// </summary>
     internal static string WithoutTestFailureDetails(string output)
     {
@@ -249,8 +257,9 @@ internal static partial class PlanFailure
                 detailsDeeperThan = null;
             }
 
+            if (TestOutputText.PassedTestName(bare) is not null) continue;
             kept.Append(line).Append('\n');
-            if (NamesATestThatRan(bare)) detailsDeeperThan = Indent(bare);
+            if (FailedTestName(bare) is not null) detailsDeeperThan = Indent(bare);
         }
 
         return kept.ToString();
@@ -277,21 +286,23 @@ internal static partial class PlanFailure
         return name is "Test suite failed to run" or "Console" || name.EndsWith(':') ? null : name;
     }
 
-    private static bool NamesATestThatRan(string line)
+    /// <summary>The name on a line that a test runner prints for a test that ran and failed, or null for any other line.</summary>
+    internal static string? FailedTestName(string line)
     {
-        if (TestOutputText.SpecFailingHeader().IsMatch(line) || CompilerErrorCode().IsMatch(line)) return false;
+        if (TestOutputText.SpecFailingHeader().IsMatch(line) || CompilerErrorCode().IsMatch(line)) return null;
         // Only the runners' own spellings: an ordinary "Failed to parse source" line names no test.
         Match named = FailedTestLine().Match(line);
         if (!RunnerFailureStarts.Any(start => line.TrimStart().StartsWith(start, StringComparison.Ordinal))) named = Match.Empty;
-        if (!named.Success && line.Contains('[')) named = XunitFailedLine().Match(line);
+        if (!named.Success) named = DotnetFailedLine().Match(line);
         if (!named.Success) named = TapFailedLine().Match(line);
         if (!named.Success && JestFailedBlock().Match(line) is { Success: true } jest)
         {
             named = jest;
-            if (jest.Groups["name"].Value is "Test suite failed to run" or "Console") return false;
+            if (jest.Groups["name"].Value is "Test suite failed to run" or "Console") return null;
         }
 
-        return named.Success && !TestOutputText.BareTestFile().IsMatch(named.Groups["name"].Value.Trim());
+        string name = named.Groups["name"].Value.Trim();
+        return named.Success && !TestOutputText.BareTestFile().IsMatch(name) ? name : null;
     }
 
     private static bool NamesATest(string line) =>
@@ -347,7 +358,8 @@ internal static partial class PlanFailure
     /// <summary>The text with each path (a drive path or a slash path) replaced as a failing line is, so a test name can be compared with the line.</summary>
     internal static string WithPathsNormalized(string text) => AbsolutePath().Replace(text, "<path>");
 
-    private static string NormalizeLine(string line)
+    /// <summary>The line with what differs from run to run (durations, paths, line numbers) replaced, so that two runs can be compared.</summary>
+    internal static string NormalizeLine(string line)
     {
         string normalized = DurationSuffix().Replace(line, string.Empty);
         normalized = ElapsedTime().Replace(normalized, "<time>");

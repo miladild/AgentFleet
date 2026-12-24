@@ -6,6 +6,8 @@ namespace AgentFleet;
 /// </summary>
 internal static partial class RepairMessages
 {
+    private const int MaxBrokenListed = 20;
+
     /// <summary>
     /// What changed since the round before, in the order the model is told it. A round that was undone is described by its own
     /// sentence instead, so nothing is listed for it.
@@ -61,6 +63,23 @@ internal static partial class RepairMessages
         if (added.Length > 0) changes.Add($"new failures: {List(added)}");
         if (still.Length > 0) changes.Add($"still failing: {List(still)}");
         return changes;
+    }
+
+    /// <summary>
+    /// Names the tests that passed before the step's changes and fail now. It is said before the check's output, which does not tell
+    /// them from the new tests that still have to be made to pass.
+    /// </summary>
+    /// <param name="brokenTests">The names of the tests.</param>
+    /// <param name="undone">Whether the round that broke them was undone.</param>
+    internal static string BrokenTestsNote(IReadOnlyList<string> brokenTests, bool undone = false)
+    {
+        string names = string.Join("\n", brokenTests.Take(MaxBrokenListed).Select(name => $"- {name}"));
+        string more = brokenTests.Count > MaxBrokenListed ? $"\n- and {brokenTests.Count - MaxBrokenListed} more" : string.Empty;
+        return undone
+            ? $"These tests passed before your change and failed after it, so the change was undone:\n{names}{more}\n" +
+              "Do the step's work in a way that keeps them passing."
+            : $"These tests passed before your change and fail now:\n{names}{more}\n" +
+              "Make them pass again first: new tests that pass do not make up for old ones that broke.";
     }
 
     private static string RollbackSentence(RollbackNote rollback)
