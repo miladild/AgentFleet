@@ -50,7 +50,8 @@ internal sealed partial class EditCheckGate
 
         if (Score(output) is not { } score)
         {
-            Disable("the baseline check output could not be scored");
+            _feedbackOnly = true;
+            _log($"baseline check: {milliseconds} ms, no failing test named, so the edits are not measured: feedback only");
             return;
         }
 

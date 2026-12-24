@@ -10,6 +10,7 @@ namespace AgentFleet;
 internal sealed partial class EditCheckGate : IEditCheck
 {
     private const string PassedLine = "All checks pass. The fleet runs the final check now.";
+    private const string FeedbackPassedLine = "[The step's check passes after this edit. When the step is done, end with a short summary; otherwise go on.]";
     private const string BestAction = "This is the best state so far.";
     private const string NotBetterAction = "It did not improve on the best state.";
     private const string UndoneAction = "The edit was undone.";
@@ -115,7 +116,7 @@ internal sealed partial class EditCheckGate : IEditCheck
     {
         PendingEdit? pending = _pending;
         _pending = null;
-        if (_disabled || pending is null || _best is null) return toolReply;
+        if (_disabled || pending is null || (_best is null && !_feedbackOnly)) return toolReply;
 
         (bool read, byte[]? current) = await ReadEditedFileAsync(path, cancellationToken);
         if (!read) return toolReply;
@@ -132,6 +133,11 @@ internal sealed partial class EditCheckGate : IEditCheck
         {
             Disable("the check did not run: its output does not start with the exit code");
             return toolReply;
+        }
+
+        if (_feedbackOnly || _best is null)
+        {
+            return await TellResultAsync(path, toolReply, output, milliseconds, cancellationToken);
         }
 
         if (Score(output) is not { } score)
