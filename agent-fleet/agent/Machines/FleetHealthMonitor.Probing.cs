@@ -114,6 +114,11 @@ internal sealed partial class FleetHealthMonitor
         ProbeProgress progress, CancellationToken cancellationToken)
     {
         DateTimeOffset now = _time.GetUtcNow();
+        if (IsHeldByLabJob(node))
+        {
+            return InUseByLabJob(node);
+        }
+
         NodeHealthSnapshot? measuredOrRecent = MeasuredOrRecentSnapshot(node, forceInferenceProbe, now);
         if (measuredOrRecent is not null)
         {
@@ -160,11 +165,24 @@ internal sealed partial class FleetHealthMonitor
         return new NodeHealthSnapshot(node.Name, node.Model, true, true, true, at, null);
     }
 
+    // A model lab job has the graphics card of the machine's computer for as long as it runs, so the machine is asked nothing. It is in use,
+    // as while it is measured, and nothing is recorded: the first check after the job asks again.
+    private bool IsHeldByLabJob(FleetNodeDefinition node) => _cardGuard?.LabJobOn(node.OpenAiEndpoint) is not null;
+
+    private NodeHealthSnapshot InUseByLabJob(FleetNodeDefinition node) =>
+        new(node.Name, node.Model, true, true, true, _time.GetUtcNow(), NodeHealthSnapshot.InUseByLabJob);
+
     // Sends the inference question and records whether the machine answered it, or how it failed.
     private async Task<NodeHealthSnapshot> SendInferenceAsync(
         HttpClient client, FleetNodeDefinition node, HttpRequestMessage request, string? modelId, CancellationToken cancellationToken)
     {
         using HttpResponseMessage inferenceResponse = await SendQuestionAsync(client, node, request, modelId, cancellationToken);
+        if (inferenceResponse.StatusCode == HttpStatusCode.Conflict && IsHeldByLabJob(node))
+        {
+            // The job took the card after the check above, and the guard refused the question.
+            return InUseByLabJob(node);
+        }
+
         if (!inferenceResponse.IsSuccessStatusCode)
         {
             string failure = $"inference_http_{(int)inferenceResponse.StatusCode}";

@@ -6,7 +6,9 @@ namespace AgentFleet;
 /// <summary>
 /// The model lab's training jobs. A job runs an optional untrained baseline export, then a LoRA fine-tune, in WSL through
 /// scripts/model-lab/train.py, and registers each GGUF in this PC's Ollama through the registrar. A job holds the lab job gate
-/// for its whole run and never starts while a plan runs or is approved. Stop ends only the runner process this service started.
+/// for its whole run and never starts while a plan runs or is approved. It also holds the graphics card: two models on one card can
+/// freeze the computer, so every other engine gives its model back first and none loads one until the job has ended (see GraphicsCardGuard).
+/// Stop ends only the runner process this service started.
 /// A job a restart finds still running is marked interrupted, and its runner is ended if it still belongs to train.py.
 /// </summary>
 internal sealed partial class ModelLabTrainingService
@@ -20,8 +22,20 @@ internal sealed partial class ModelLabTrainingService
     /// <summary>The kind of a model made from the fine-tuned base.</summary>
     public const string TrainedKind = "trained";
 
-    /// <summary>The least free space, in bytes, that each drive (the distro's and the lab folder's) must have before a job starts: 20 GB.</summary>
-    public const long MinimumFreeBytes = 20L * 1024 * 1024 * 1024;
+    /// <summary>The size of the learned part when a request names none.</summary>
+    public const int DefaultLoraRank = 16;
+
+    /// <summary>The examples learned from at once when a request names no number.</summary>
+    public const int DefaultBatchSize = 2;
+
+    /// <summary>The least that the longest example length can be set to, in tokens.</summary>
+    public const int ShortestSequence = 256;
+
+    /// <summary>The most that the longest example length can be set to, in tokens.</summary>
+    public const int LongestSequence = 8192;
+
+    // The sizes of the learned part a request can choose.
+    private static readonly int[] LoraRanks = [8, 16, 32, 64];
 
     /// <summary>How long a WSL environment check is kept before WSL is asked again.</summary>
     internal static readonly TimeSpan EnvironmentCacheTime = TimeSpan.FromSeconds(60);
@@ -40,6 +54,8 @@ internal sealed partial class ModelLabTrainingService
     private readonly IModelLabDatasets _datasets;
     private readonly ModelLabOllama _ollama;
     private readonly Uri _localOllama;
+    private readonly GraphicsCardGuard _cardGuard;
+    private readonly Func<string, double?> _weightsOf;
     private readonly ModelLabTrainingStore _store;
     private readonly ModelLabRuntimeProbe _runtime;
     private readonly Func<bool> _planBusy;
@@ -57,11 +73,13 @@ internal sealed partial class ModelLabTrainingService
     /// <param name="datasets">Finds the dataset file behind a dataset id.</param>
     /// <param name="ollama">The Ollama calls, used to unload this PC's models before a run.</param>
     /// <param name="localOllama">The API root of this PC's Ollama.</param>
+    /// <param name="cardGuard">Clears this computer's graphics card for a job and keeps it free until the job has ended.</param>
     /// <param name="store">The record of training jobs.</param>
     /// <param name="planBusy">True while a plan runs or is approved.</param>
     /// <param name="distro">The WSL distro that holds the environment.</param>
     /// <param name="pollInterval">How often status.json is read. Tests shorten it.</param>
     /// <param name="clock">The clock for job times and the environment cache. Tests replace it; the system clock by default.</param>
+    /// <param name="weightsOf">The billions of weights of a base model, for the disk check; null for a model it does not know. Not set: none is known.</param>
     public ModelLabTrainingService(
         ModelLabSource source,
         LabJobGate gate,
@@ -72,11 +90,13 @@ internal sealed partial class ModelLabTrainingService
         IModelLabDatasets datasets,
         ModelLabOllama ollama,
         Uri localOllama,
+        GraphicsCardGuard cardGuard,
         ModelLabTrainingStore store,
         Func<bool> planBusy,
         string distro,
         TimeSpan? pollInterval = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        Func<string, double?>? weightsOf = null)
     {
         if (!ModelLabTrainingPaths.IsValidDistro(distro))
         {
@@ -93,6 +113,8 @@ internal sealed partial class ModelLabTrainingService
         _datasets = datasets;
         _ollama = ollama;
         _localOllama = localOllama;
+        _cardGuard = cardGuard;
+        _weightsOf = weightsOf ?? (_ => null);
         _store = store;
         _runtime = new ModelLabRuntimeProbe(wsl, files);
         _planBusy = planBusy;
@@ -114,7 +136,17 @@ internal sealed partial class ModelLabTrainingService
             interrupted.Add(marked);
         }
 
-        Recovery = Task.Run(() => RecoverRunnersAsync(interrupted, CancellationToken.None));
+        // The runner of a lost job may still be learning, so nothing else gets the card until that has been looked at.
+        CardLease? card = interrupted.Count == 0
+            ? null
+            : _cardGuard.BlockForLabJob(_localOllama, "the model lab is making sure that an earlier training job has ended");
+        Recovery = Task.Run(async () =>
+        {
+            using (card)
+            {
+                await RecoverRunnersAsync(interrupted);
+            }
+        });
     }
 
     /// <summary>Completes when the runners of the interrupted jobs have been checked and ended where they still run.</summary>
@@ -131,7 +163,7 @@ internal sealed partial class ModelLabTrainingService
         ModelLabRuntimeView? runtime = environment.Runtime is null ? null : ModelLabRuntimeView.Of(environment.Runtime, defaults);
         return new ModelLabTrainingBasesView(
             [.. ModelLabTrainingBases.All.Select(entry => new ModelLabTrainingBaseView(entry.Id, entry.StockModel, entry.Note))],
-            new ModelLabEnvironmentView(environment.Ready, environment.Problem, runtime));
+            new ModelLabEnvironmentView(environment.Ready, environment.ProblemWithFix, runtime));
     }
 
     /// <summary>Forgets the last WSL environment check, so the next read asks WSL again. Called when the environment changes.</summary>
@@ -145,35 +177,34 @@ internal sealed partial class ModelLabTrainingService
 
     /// <summary>
     /// Checks the request, takes the lab job gate and starts the job in the background. A bad request is refused with 400; a
-    /// job that cannot start now (another lab job, a fit measurement or an Ollama update, a plan, a missing environment, a name
-    /// in use) with 409.
+    /// job that cannot start now (one of the ready checks is not in order, or an engine does not give the graphics card back)
+    /// with 409.
     /// </summary>
     public async Task<ModelLabTrainingJobView> StartAsync(ModelLabTrainingRequest request, CancellationToken ct)
     {
         ValidTraining valid = Validate(request, _datasets);
-        string scriptWsl = ModelLabTrainingPaths.WslPathOf(TrainerScriptPath());
-
-        if (_store.List().Any(job => string.Equals(job.Name, valid.Name, StringComparison.Ordinal)))
-        {
-            throw new ModelLabException(ModelLabFailure.Conflict, $"A training job named {valid.Name} already exists. Delete it first.");
-        }
 
         // A start always checks WSL again: a job must not start on an answer that is up to 60 seconds old.
-        ModelLabWslEnvironment environment = await CheckEnvironmentAsync(ct, refresh: true);
-        if (!environment.Ready || environment.Home is null)
-        {
-            throw new ModelLabException(ModelLabFailure.Conflict, environment.Problem ?? "The training environment is not ready.");
-        }
-
-        await RequireFreeSpaceAsync(ct);
+        TrainingChecks checks = await CheckAsync(valid, refresh: true, ct);
+        Require(checks);
+        ModelLabWslEnvironment environment = checks.Environment;
+        string scriptWsl = ModelLabTrainingPaths.WslPathOf(TrainerScriptPath());
 
         LabJobLease lease = _gate.TryAcquire(JobKind)
             ?? throw new ModelLabException(ModelLabFailure.Conflict, _gate.Refusal());
+        CardLease? card = null;
         try
         {
+            // Asked again under the gate: from here on no plan is approved, but one may have been since the check.
             if (_planBusy())
             {
                 throw new ModelLabException(ModelLabFailure.Conflict, "A plan is running or approved. Training waits until it has ended.");
+            }
+
+            card = await _cardGuard.ForLabJobAsync(_localOllama, "a model is being taught on the same computer", ct);
+            if (!card.Verdict.Clear)
+            {
+                throw new ModelLabException(ModelLabFailure.Conflict, card.Verdict.Reason!);
             }
 
             await UnloadLocalModelsAsync(ct);
@@ -195,9 +226,12 @@ internal sealed partial class ModelLabTrainingService
                 MaxSteps = valid.MaxSteps,
                 LearningRate = valid.LearningRate,
                 MaxSeqLength = valid.MaxSeqLength,
+                LoraRank = valid.LoraRank,
+                BatchSize = valid.BatchSize,
+                Compression = valid.Compression,
                 Distro = _distro,
-                Home = environment.Home,
-                JobDir = ModelLabTrainingPaths.Join(environment.Home, ModelLabTrainingPaths.HomeFolder, "jobs", id),
+                Home = environment.Home!,
+                JobDir = ModelLabTrainingPaths.Join(environment.Home!, ModelLabTrainingPaths.HomeFolder, "jobs", id),
                 DatasetWslPath = valid.DatasetWslPath,
                 ScriptWslPath = scriptWsl,
                 PythonWslPath = environment.Runtime?.PythonWslPath,
@@ -205,11 +239,12 @@ internal sealed partial class ModelLabTrainingService
             _store.Save(job);
             var live = new LiveTraining();
             _live[id] = live;
-            _ = Task.Run(() => RunJobAsync(job, live, lease));
+            _ = Task.Run(() => RunJobAsync(job, live, lease, card));
             return View(job);
         }
         catch
         {
+            card?.Dispose();
             lease.Dispose();
             throw;
         }
@@ -275,18 +310,32 @@ internal sealed partial class ModelLabTrainingService
     {
         if (_live.TryGetValue(job.Id, out LiveTraining? live))
         {
-            job = job with
-            {
-                Stage = live.Stage, Step = live.Step, TotalSteps = live.TotalSteps, Loss = live.Loss,
-                Error = live.Error ?? job.Error, Versions = live.Versions ?? job.Versions,
-            };
+            job = WithProgress(job, live) with { Error = live.Error ?? job.Error };
         }
 
+        var settings = new ModelLabTrainingSettings(
+            job.Epochs, job.MaxSteps, job.LearningRate, job.MaxSeqLength, job.LoraRank, job.BatchSize, job.Compression, job.IncludeBaseline);
         return new ModelLabTrainingJobView(
             job.Id, job.Name, job.BaseModel, job.StockModel, job.DatasetId, job.Status, job.Stage, job.Step, job.TotalSteps,
             job.Loss, job.Error, job.CreatedUtc, job.FinishedUtc, job.Models,
-            job.FailureTail, job.LogPath, ElapsedSecondsOf(job), job.Versions, job.BaselineCached);
+            job.FailureTail, job.LogPath, ElapsedSecondsOf(job), job.Versions, job.BaselineCached,
+            job.Run, job.LossHistory, job.RowsDropped, job.LossWarning, settings,
+            job.Status == ModelLabTrainingStatus.Failed ? ModelLabSuggestion.For(job.Error, settings, job.Run?.Kind) : null);
     }
+
+    // The job with what its runner has reported so far.
+    private static ModelLabTrainingJob WithProgress(ModelLabTrainingJob job, LiveTraining live) => job with
+    {
+        Stage = live.Stage,
+        Step = live.Step,
+        TotalSteps = live.TotalSteps,
+        Loss = live.Loss,
+        Run = live.Run ?? job.Run,
+        LossHistory = live.LossHistory,
+        RowsDropped = live.RowsDropped,
+        LossWarning = live.LossWarning,
+        Versions = live.Versions ?? job.Versions,
+    };
 
     // The time a job has run: up to now while it runs, its total once it has ended. Never negative.
     private int ElapsedSecondsOf(ModelLabTrainingJob job)
@@ -321,22 +370,22 @@ internal sealed partial class ModelLabTrainingService
         }
         catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
-            return new ModelLabWslEnvironment(false, "WSL is not available on this PC.", null);
+            return new ModelLabWslEnvironment(false, "WSL is not available on this PC.", null, null);
         }
 
         string homeDir = home.Output.Trim();
         if (home.ExitCode != 0 || !homeDir.StartsWith('/'))
         {
-            return new ModelLabWslEnvironment(false, $"WSL distro {_distro} did not answer. Check that WSL is installed and the distro name is right.", null);
+            return new ModelLabWslEnvironment(false, $"WSL distro {_distro} did not answer.", "Check that WSL is installed and the distro name is right.", null);
         }
 
         ModelLabRuntimeStatus runtime = await _runtime.ProbeAsync(_distro, homeDir, ct);
         return runtime.State switch
         {
-            ModelLabRuntimeStates.Ready => new ModelLabWslEnvironment(true, null, homeDir, runtime),
-            ModelLabRuntimeStates.Installing => new ModelLabWslEnvironment(false, "The training environment is being updated. Training can start when the update has finished.", homeDir, runtime),
-            ModelLabRuntimeStates.Broken => new ModelLabWslEnvironment(false, "The training environment in WSL is broken: its Python cannot run. Run the model lab setup again.", homeDir, runtime),
-            _ => new ModelLabWslEnvironment(false, "The training environment is not set up in WSL yet. Run the model lab setup first.", homeDir, runtime),
+            ModelLabRuntimeStates.Ready => new ModelLabWslEnvironment(true, null, null, homeDir, runtime),
+            ModelLabRuntimeStates.Installing => new ModelLabWslEnvironment(false, "The training environment is being updated.", "Training can start when the update has finished.", homeDir, runtime),
+            ModelLabRuntimeStates.Broken => new ModelLabWslEnvironment(false, "The training environment in WSL is broken: its Python cannot run.", "Run the model lab setup again.", homeDir, runtime),
+            _ => new ModelLabWslEnvironment(false, "The training environment is not set up in WSL yet.", "Run the model lab setup first.", homeDir, runtime),
         };
     }
 
@@ -350,37 +399,25 @@ internal sealed partial class ModelLabTrainingService
         return Path.Combine(folder, ModelLabTrainerFiles.TrainerFile);
     }
 
-    // Training writes the base, the datasets and the GGUF files to the distro's drive and the lab folder's drive. A drive below the
-    // least free space, or one that cannot be read, refuses the job before anything is written.
-    private async Task RequireFreeSpaceAsync(CancellationToken ct)
-    {
-        LabDiskSpace space = await _wsl.DiskSpaceAsync(_distro, _source.LabFolder, ct);
-        RequireDrive(space.DistroDriveFreeBytes, "the drive that holds the WSL distro");
-        RequireDrive(space.LabDriveFreeBytes, "the drive that holds the lab folder");
-    }
-
     /// <summary>Refuses when a drive has less than the least free space a job needs, or when its free space cannot be read.</summary>
     internal static void RequireDrive(long? freeBytes, string which)
     {
-        if (freeBytes is null)
+        if (ModelLabTrainingSpace.ProblemOf(freeBytes, which, ModelLabTrainingSpace.MinimumBytes) is { } problem)
         {
-            throw new ModelLabException(ModelLabFailure.Invalid, $"The free space on {which} could not be read, so training cannot start.");
-        }
-
-        if (freeBytes < MinimumFreeBytes)
-        {
-            throw new ModelLabException(ModelLabFailure.Invalid, $"Training needs 20 GB free, and {which} has less. Free some space, then start the job again.");
+            throw new ModelLabException(ModelLabFailure.Invalid, $"{problem.Text} {problem.Fix}");
         }
     }
 
     // A failed list is refused: training needs the whole GPU, and the lab cannot tell what is still loaded.
     private Task UnloadLocalModelsAsync(CancellationToken ct) => _ollama.UnloadLoadedAsync(_localOllama, ct);
 
-    private async Task TerminateAsync(string distro, string pid, CancellationToken ct)
+    private Task TerminateAsync(string distro, string pid, CancellationToken ct) => SignalAsync(distro, "-TERM", pid, ct);
+
+    private async Task SignalAsync(string distro, string signal, string pid, CancellationToken ct)
     {
         try
         {
-            await _wsl.RunAsync(distro, ["kill", "-TERM", pid], ct);
+            await _wsl.RunAsync(distro, ["kill", signal, pid], ct);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -435,6 +472,9 @@ internal sealed partial class ModelLabTrainingService
         /// <summary>The stage shown for the job.</summary>
         public volatile string Stage = "starting";
 
+        /// <summary>The run that is active, or was the last one.</summary>
+        public volatile ModelLabRunPosition? Run;
+
         /// <summary>The training step reached.</summary>
         public volatile int Step;
 
@@ -450,6 +490,15 @@ internal sealed partial class ModelLabTrainingService
         /// <summary>The last training loss, when known.</summary>
         public double? Loss;
 
+        /// <summary>The loss at each reported step, when the runner has reported any.</summary>
+        public volatile IReadOnlyList<ModelLabLossPoint>? LossHistory;
+
+        /// <summary>The examples left out of the training, when the runner has said.</summary>
+        public int? RowsDropped;
+
+        /// <summary>Why the model learns from the full text, when it does.</summary>
+        public volatile string? LossWarning;
+
         /// <summary>The versions the runner reported in status.json, when it has reported them.</summary>
         public volatile ModelLabTrainingVersions? Versions;
 
@@ -457,12 +506,16 @@ internal sealed partial class ModelLabTrainingService
         public volatile bool BaselineCached;
 
         /// <summary>Resets the progress for a run that is about to start in the given folder.</summary>
-        public void Begin(string runDir)
+        public void Begin(string runDir, ModelLabRunPosition run)
         {
             RunDir = runDir;
+            Run = run;
             Stage = "starting";
             Step = 0;
             Loss = null;
+            LossHistory = null;
+            RowsDropped = null;
+            LossWarning = null;
             Error = null;
             GgufPath = null;
             BaselineCached = false;

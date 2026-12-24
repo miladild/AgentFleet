@@ -9,7 +9,8 @@ namespace AgentFleet;
 /// <param name="Clear">True when no other model holds graphics memory, so the model that is asked for may be loaded.</param>
 /// <param name="Unloaded">What the guard unloaded to make it so: an Ollama model by its name, an engine's as "the model of Strata" (empty when there was nothing to do).</param>
 /// <param name="Reason">When the card is not clear: why, in words for the owner. No address is in it.</param>
-internal sealed record CardVerdict(bool Clear, IReadOnlyList<string> Unloaded, string? Reason)
+/// <param name="HeldByLabJob">True when it is not clear because a model lab job has the card: the computer is in use, nothing failed.</param>
+internal sealed record CardVerdict(bool Clear, IReadOnlyList<string> Unloaded, string? Reason, bool HeldByLabJob = false)
 {
     /// <summary>The verdict when nothing holds the card.</summary>
     public static CardVerdict Free { get; } = new(true, [], null);
@@ -21,12 +22,20 @@ internal sealed record CardVerdict(bool Clear, IReadOnlyList<string> Unloaded, s
 /// </summary>
 /// <param name="verdict">Whether the request may go.</param>
 /// <param name="end">Runs once when the request has been answered.</param>
-internal sealed class CardLease(CardVerdict verdict, Action? end = null) : IDisposable
+/// <param name="markOwn">Marks requests as the holder's own (see <see cref="OwnRequests"/>). Not set: the lease lets no request through.</param>
+internal sealed class CardLease(CardVerdict verdict, Action? end = null, Func<IDisposable>? markOwn = null) : IDisposable
 {
     private Action? _end = end;
 
     /// <summary>Whether the request may go, and what was unloaded for it.</summary>
     public CardVerdict Verdict { get; } = verdict;
+
+    /// <summary>
+    /// For a lab job that asks Ollama itself: until the result is disposed, the requests that the calling method makes, and the methods
+    /// it calls, are the job's own and pass the guard. Every other request stays refused.
+    /// </summary>
+    public IDisposable OwnRequests() =>
+        markOwn?.Invoke() ?? throw new InvalidOperationException("This lease was not taken for a job that asks Ollama.");
 
     /// <inheritdoc/>
     public void Dispose() => Interlocked.Exchange(ref _end, null)?.Invoke();
@@ -43,7 +52,8 @@ internal sealed class CardLease(CardVerdict verdict, Action? end = null) : IDisp
 /// Beside a Strata server it also works the other way round (<see cref="ForOllamaAsync"/>): before the fleet has an Ollama on that computer
 /// load a model, Strata is asked to unload its own, and the request is refused when it cannot. In the same way every other one-model engine
 /// on the computer is asked to unload before one of them is asked to load. The guard knows the engines only from the machines it was given
-/// (<see cref="UseMachines"/>); without any it never contacts one.
+/// (<see cref="UseMachines"/>); without any it never contacts one. A model lab job holds the whole card for as long as it runs
+/// (<see cref="ForLabJobAsync"/>).
 /// </summary>
 internal sealed partial class GraphicsCardGuard
 {
@@ -137,19 +147,21 @@ internal sealed partial class GraphicsCardGuard
     /// <summary>
     /// Clears the card for a request that makes an Ollama load a model: every Strata server on its computer is asked to unload, and is waited
     /// for a short while when it is busy. Anything but a clear yes from it is a refusal. Dispose the lease when the answer has started.
+    /// While a model lab job has the card, only the job's own requests are let through.
     /// </summary>
     /// <param name="ollamaAddress">An address of the Ollama.</param>
     /// <param name="cancellationToken">Cancels the check.</param>
     public Task<CardLease> ForOllamaAsync(Uri ollamaAddress, CancellationToken cancellationToken)
     {
-        if (!HasEngineBeside(ollamaAddress))
+        ComputerState computer = StateOf(ollamaAddress);
+        if (!HasEngineBeside(ollamaAddress) && LeaseWithoutCheck(computer) is { } free)
         {
-            return Task.FromResult(new CardLease(CardVerdict.Free));
+            return Task.FromResult(free);
         }
 
-        ComputerState computer = StateOf(ollamaAddress);
-        return LeaseAsync(computer, computer.Ollama,
-            () => UnloadEnginesAsync(StrataBeside(ollamaAddress), "Ollama", cancellationToken), cancellationToken);
+        // A lab job that asks Ollama has cleared every engine; one may have loaded its model for somebody else since.
+        IEnumerable<KnownEngine> engines = computer.LabJob is { IsOwnRequest: true } ? EnginesBeside(ollamaAddress) : StrataBeside(ollamaAddress);
+        return LeaseAsync(computer, computer.Ollama, () => UnloadEnginesAsync(engines, "Ollama", cancellationToken), cancellationToken);
     }
 
     // Takes the card for one server: not while a request to another one is on its way, and only when the check says it is clear. What is
@@ -164,10 +176,12 @@ internal sealed partial class GraphicsCardGuard
             await computer.Gate.WaitAsync(cancellationToken);
             try
             {
-                (verdict, busy) = computer.InUseBeside(own) is { } other
-                    ? (new CardVerdict(false, [], $"The graphics card is in use: the fleet is waiting for an answer from {other.Server} on the same computer. " +
-                                                  "Try again when it has finished."), true)
-                    : await check();
+                // A lab job that has the card keeps it for hours, so that is no reason to wait; one that is still clearing it may give up.
+                (verdict, busy) = computer.LabJob is { } job && !MayPass(job, own, computer)
+                    ? (InUseByLabJob(job), !job.Requests.Any)
+                    : computer.InUseBeside(own) is { } other
+                        ? (WaitingFor(other), true)
+                        : await check();
                 if (verdict.Clear)
                 {
                     own.Begin();
@@ -188,7 +202,15 @@ internal sealed partial class GraphicsCardGuard
         }
     }
 
-    private async Task<CardVerdict> ClearOllamasAsync(Uri engineAddress, ComputerState computer, CancellationToken cancellationToken)
+    // The job itself while it takes the card, and then the requests it makes to Ollama. It never needs another engine.
+    private static bool MayPass(LabJobHold job, OpenRequests own, ComputerState computer) =>
+        own == job.Requests || (own == computer.Ollama && job.IsOwnRequest);
+
+    private static CardVerdict WaitingFor(OpenRequests other) =>
+        new(false, [], $"The graphics card is in use: the fleet is waiting for an answer from {other.Server} on the same computer. " +
+                       "Try again when it has finished.");
+
+    private async Task<CardVerdict> ClearOllamasAsync(Uri engineAddress, ComputerState computer, CancellationToken cancellationToken, bool trustRecent = true)
     {
         string name = ComputerOf(engineAddress);
         HashSet<Uri> used = [.. _machines.Where(machine => machine.IsOllama && ComputerOf(machine.OllamaRoot) == name).Select(machine => machine.OllamaRoot)];
@@ -196,7 +218,7 @@ internal sealed partial class GraphicsCardGuard
         foreach (Uri root in used.Append(OllamaRootBeside(engineAddress)).DistinctBy(root => root.Port))
         {
             // Once the fleet has sent that Ollama a request of its own, a clear answer from before it proves nothing.
-            CardVerdict verdict = await EnsureClearAsync(root, cancellationToken, trustRecent: !computer.Ollama.Ever, inUse: used.Contains(root));
+            CardVerdict verdict = await EnsureClearAsync(root, cancellationToken, trustRecent: trustRecent && !computer.Ollama.Ever, inUse: used.Contains(root));
             unloaded.AddRange(verdict.Unloaded);
             if (!verdict.Clear)
             {
@@ -414,6 +436,19 @@ internal sealed partial class GraphicsCardGuard
         public SemaphoreSlim Gate { get; } = new(1, 1);
 
         public OpenRequests Ollama { get; } = new("Ollama");
+
+        // The Ollama requests that were let through without a check, because no engine there shares the card with it. Only a lab job looks at them.
+        public OpenRequests UncheckedOllama { get; } = new("Ollama");
+
+        private LabJobHold? _labJob;
+
+        // The model lab job that has this computer's card, or is clearing it; null when there is none.
+        public LabJobHold? LabJob => Volatile.Read(ref _labJob);
+
+        // Null when the job now holds the computer; otherwise the job that already does.
+        public LabJobHold? TryHold(LabJobHold job) => Interlocked.CompareExchange(ref _labJob, job, null);
+
+        public void Release(LabJobHold job) => Interlocked.CompareExchange(ref _labJob, null, job);
 
         // A port serves one engine at a time, but a save can put another one there while requests to the first are still open.
         private readonly ConcurrentDictionary<(int Port, string Server), OpenRequests> _engines = new();

@@ -54,6 +54,9 @@ internal sealed class ModelLabRegistrar : IModelLabRegistrar
         }
     }
 
+    /// <inheritdoc />
+    public Uri OllamaRoot() => ThisComputersOllama().OllamaRoot;
+
     /// <summary>Registers a GGUF file as a model on this computer's Ollama and returns the record kept for it.</summary>
     public async Task<ModelLabVariant> RegisterAsync(string kind, string name, string ggufPath, string stockModel, CancellationToken ct)
     {

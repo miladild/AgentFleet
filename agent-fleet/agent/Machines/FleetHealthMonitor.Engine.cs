@@ -170,7 +170,7 @@ internal sealed partial class FleetHealthMonitor
             return await client.SendAsync(request, cancellationToken);
         }
 
-        _logger.LogError("Not asking {Node} its health question: {Reason}", node.Name, verdict.Reason);
+        _logger.Log(verdict.HeldByLabJob ? LogLevel.Information : LogLevel.Error, "Not asking {Node} its health question: {Reason}", node.Name, verdict.Reason);
         return new HttpResponseMessage(HttpStatusCode.Conflict) { RequestMessage = request };
     }
 

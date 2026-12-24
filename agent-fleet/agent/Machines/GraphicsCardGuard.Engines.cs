@@ -100,6 +100,12 @@ internal sealed partial class GraphicsCardGuard
     // Magnitude's program stops the model also in the middle of an answer, so the fleet's own open requests are looked at first.
     private async Task<EngineUnload> UnloadMagnitudeAsync(FleetNodeDefinition machine, CancellationToken cancellationToken)
     {
+        return await MagnitudeWithoutStoppingAsync(machine, cancellationToken) ?? await _stopMagnitude!(cancellationToken);
+    }
+
+    // What is known without stopping Magnitude: it does not run, it is at work, or it cannot be stopped from here. Null when it can be stopped.
+    private async Task<EngineUnload?> MagnitudeWithoutStoppingAsync(FleetNodeDefinition machine, CancellationToken cancellationToken)
+    {
         if (!await IsListeningAsync(machine, cancellationToken))
         {
             return new EngineUnload(EngineUnloadOutcome.NotRunning);
@@ -110,8 +116,8 @@ internal sealed partial class GraphicsCardGuard
             return EngineUnload.Busy;
         }
 
-        return _stopMagnitude is { } stop && OllamaAddress.IsThisMachine(machine.OpenAiEndpoint)
-            ? await stop(cancellationToken)
+        return _stopMagnitude is not null && OllamaAddress.IsThisMachine(machine.OpenAiEndpoint)
+            ? null
             : EngineUnload.Failed("the fleet can stop its model only on the computer the fleet's backend runs on");
     }
 

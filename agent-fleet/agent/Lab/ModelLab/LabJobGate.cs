@@ -18,6 +18,9 @@ internal sealed class LabJobGate
     /// <summary>The kind an engine install or uninstall is watched under.</summary>
     public const string EngineInstall = "engine-install";
 
+    /// <summary>The kind of the lab job that puts one question to the models of a training job.</summary>
+    public const string Question = "question";
+
     private readonly object _gate = new();
     private readonly List<(string Kind, Func<bool> IsRunning)> _watched = [];
     private LabJobLease? _holder;
@@ -71,6 +74,15 @@ internal sealed class LabJobGate
     /// <summary>Why a lab job cannot start now, for its 409 answer.</summary>
     public string Refusal() => $"{Running() ?? "Another model lab job"} is running. Wait for it to finish or stop it.";
 
+    /// <summary>
+    /// Why no plan may start now, or null when one may: a job runs that has the graphics card or an engine that plans need. A comparison
+    /// and a fit measurement are not among them, because they give way to a plan by themselves.
+    /// </summary>
+    public string? PlanRefusal() =>
+        Running(ModelLabTrainingService.JobKind, Question, ModelLabRuntimeUpdateService.JobKind, OllamaUpdate, EngineInstall) is { } busy
+            ? $"{busy} is running and uses a machine plans need. Wait until it has finished before starting a plan."
+            : null;
+
     /// <summary>Takes the gate for a job of the given kind. Returns null when another lab job holds it or a watched job runs.</summary>
     public LabJobLease? TryAcquire(string kind)
     {
@@ -106,6 +118,7 @@ internal sealed class LabJobGate
         ModelLabComparisonService.JobKind => "A model comparison",
         ModelLabTrainingService.JobKind => "A model lab training job",
         ModelLabRuntimeUpdateService.JobKind => "A training environment update",
+        Question => "A question to the lab's models",
         FitMeasurement => "A context-fit measurement",
         OllamaUpdate => "An Ollama update",
         EngineInstall => "An engine install or uninstall",

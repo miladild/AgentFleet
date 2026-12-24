@@ -4,10 +4,11 @@ using System.Text.Json;
 
 namespace AgentFleet.Tests;
 
-public sealed class ModelLabTrainingTests : IDisposable
+public sealed partial class ModelLabTrainingTests : IDisposable
 {
     private const string GgufName = "model-q4_k_m.gguf";
     private const string Ps = "GET /api/ps";
+    private const string Tags = "GET /api/tags";
     private const string Generate = "/api/generate";
     private const string CachedBaselineDir = "/home/tester/fleet-modellab/baselines/unsloth--Qwen3-0.6B-q4_k_m-b13258";
     private const string CachedGguf = CachedBaselineDir + "/model.gguf";
@@ -43,6 +44,8 @@ public sealed class ModelLabTrainingTests : IDisposable
         public required LabJobGate Gate { get; init; }
         public required FakeModelLabRegistrar Registrar { get; init; }
         public required ModelLabFakeOllama Ollama { get; init; }
+        public required FakeCardComputer Card { get; init; }
+        public required GraphicsCardGuard Guard { get; init; }
     }
 
     private sealed class FixedDatasets(string? path) : IModelLabDatasets
@@ -95,14 +98,21 @@ public sealed class ModelLabTrainingTests : IDisposable
         Func<FakeLabWsl, Action<ProcessStartInfo, FakeLabProcess>>? runner = null,
         Func<bool>? planBusy = null,
         ModelLabTrainingStore? store = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        FakeCardComputer? card = null,
+        FleetNodeDefinition[]? engines = null,
+        Func<string, double?>? weightsOf = null,
+        FakeLabWsl? files = null)
     {
-        var wsl = new FakeLabWsl();
+        FakeLabWsl wsl = files ?? new FakeLabWsl();
         var launcher = new FakeLabLauncher { OnStart = (runner ?? Finishing(_ => true))(wsl) };
         var gate = new LabJobGate();
         var registrar = new FakeModelLabRegistrar();
         var ollama = new ModelLabFakeOllama();
         ollama.Replies[Ps] = (HttpStatusCode.OK, """{"models":[{"name":"qwen3:0.6b"}]}""");
+        ollama.Replies[Tags] = (HttpStatusCode.OK, """{"models":[{"name":"qwen3:0.6b"},{"name":"qwen3:8b"}]}""");
+        card ??= new FakeCardComputer();
+        GraphicsCardGuard guard = card.Guard(engines ?? []);
         var source = new ModelLabSource(Path.Combine(_folder, "lab", "settings.json"));
         source.Save(_source);
         store ??= new ModelLabTrainingStore(Path.Combine(_folder, "lab", "training.json"));
@@ -110,13 +120,15 @@ public sealed class ModelLabTrainingTests : IDisposable
             source, gate, launcher, wsl, wsl, registrar,
             new FixedDatasets(_data),
             new ModelLabOllama(TestHttpClientFactory.Shared(ollama)),
-            new Uri("http://127.0.0.1:11434/"),
+            LocalOllama,
+            guard,
             store,
             planBusy ?? (() => false),
             ModelLabTrainingPaths.DefaultDistro,
             pollInterval: TimeSpan.FromMilliseconds(5),
-            clock: clock ?? TimeProvider.System);
-        return new Rig { Service = service, Wsl = wsl, Launcher = launcher, Gate = gate, Registrar = registrar, Ollama = ollama };
+            clock: clock ?? TimeProvider.System,
+            weightsOf: weightsOf);
+        return new Rig { Service = service, Wsl = wsl, Launcher = launcher, Gate = gate, Registrar = registrar, Ollama = ollama, Card = card, Guard = guard };
     }
 
     private static ModelLabTrainingRequest Request(
@@ -225,7 +237,7 @@ public sealed class ModelLabTrainingTests : IDisposable
         Assert.Equal("done", rig.Service.Get(started.Id).Stage);
     }
 
-    private const long Gb = 1024L * 1024 * 1024;
+    private const long Gb = 1_000_000_000;
 
     [Fact]
     public async Task A_distro_drive_under_20_gb_free_refuses_the_job_before_anything_starts()
