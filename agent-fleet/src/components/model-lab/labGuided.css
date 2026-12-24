@@ -1,0 +1,163 @@
+/*
+  The guided view of the model lab: the way through the questions, one question, and the estimate that stays in sight below it.
+  It uses the shared tokens (--ui-*) and controls. Two columns from 900px; one column below, down to a 390px phone.
+*/
+
+.lg-guide {
+  display: grid;
+  gap: 20px 48px;
+  grid-template-columns: minmax(0, 1fr);
+  font-size: 15px;
+}
+.lg-strong { font-weight: 600; }
+.lg-small { color: var(--ui-muted); font-size: 13px; }
+.lg-stack { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+.lg-stack:empty { display: none; }
+.lg-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.lg-problem { color: var(--ui-red); }
+.lg-problem svg { display: inline; vertical-align: -2px; }
+.lg-guide :focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+.lg-guide .ui-btn { min-height: 38px; height: auto; padding-block: 6px; font-size: 14px; white-space: normal; }
+.lg-guide .ui-btn-sm { min-height: 32px; font-size: 13px; }
+
+/* The way through the questions */
+.lg-trail { min-width: 0; }
+.lg-trail ol { padding-top: 12px; }
+.lg-trail li { position: relative; padding-bottom: 16px; }
+.lg-trail li:not(:last-child)::before { content: ""; position: absolute; left: 12px; top: 26px; bottom: 0; width: 2px; background: var(--ui-line-strong); }
+.lg-trail li.lg-past::before { background: var(--ui-text); }
+.lg-trail li button { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; width: 100%; min-height: 32px; border: 0; padding: 0; background: none; color: var(--ui-text); font: inherit; text-align: left; cursor: pointer; border-radius: 6px; }
+.lg-trail li button:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
+.lg-trail li button:disabled { color: var(--ui-muted); cursor: default; }
+.lg-trail li small { display: block; color: var(--ui-muted); font-size: 13px; font-weight: 400; overflow-wrap: anywhere; }
+.lg-dot { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--ui-line-strong); background: var(--ui-bg); font-size: 12px; font-weight: 600; }
+.lg-past .lg-dot { background: var(--ui-ink); border-color: var(--ui-ink); color: var(--ui-on-ink); }
+.lg-here button { font-weight: 600; }
+.lg-here .lg-dot { border-color: var(--ui-focus); box-shadow: 0 0 0 3px var(--ui-blue-bg); }
+.lg-missing .lg-dot { border-color: var(--ui-amber); color: var(--ui-amber); }
+.lg-trail .lg-missing small { color: var(--ui-amber); }
+.lg-trail-fold { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; border: 0; padding: 0; background: none; color: var(--ui-muted); font: inherit; font-size: 13px; cursor: pointer; }
+.lg-trail-fold[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.lg-trail-marks { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
+.lg-trail-marks span { height: 5px; border-radius: 3px; background: var(--ui-line-strong); }
+.lg-trail-marks .lg-mark-past { background: var(--ui-text); }
+.lg-trail-marks .lg-mark-here { background: var(--ui-focus); }
+@media (max-width: 899px) { .lg-trail ol.lg-trail-folded { display: none; } }
+
+/* One question */
+.lg-step { display: grid; gap: 22px; grid-template-columns: minmax(0, 1fr); align-content: start; max-width: 700px; animation: lg-arrive 0.22s ease-out; }
+@keyframes lg-arrive { from { opacity: 0; transform: translateY(6px); } }
+/* What gets the keyboard focus stops above the estimate, which covers the lower edge. */
+.lg-step :is(a, button, input, summary) { scroll-margin-block: 24px 220px; }
+.lg-count { color: var(--ui-muted); font-size: 13px; }
+.lg-question { font-size: clamp(24px, 4vw, 32px); font-weight: 600; line-height: 1.2; letter-spacing: -0.015em; text-wrap: balance; scroll-margin-top: 72px; }
+.lg-guide .lg-question:focus { outline: none; }
+.lg-lead { margin-top: 8px; max-width: 60ch; color: var(--ui-muted); font-size: 16px; }
+
+.lg-choices { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.lg-choice { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; padding: 12px 14px; border: 1px solid var(--ui-line-strong); border-radius: 10px; background: var(--ui-surface); cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s; }
+.lg-choice:hover { border-color: var(--ui-muted); }
+.lg-choice-picked { border-color: var(--ui-focus); box-shadow: inset 0 0 0 1px var(--ui-focus); }
+.lg-choice:has(:focus-visible) { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+.lg-choice input:focus-visible { outline: none; }
+.lg-choice input, .lg-tick input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--ui-focus); }
+.lg-choice-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; overflow-wrap: anywhere; }
+.lg-choice-about { display: block; color: var(--ui-muted); font-size: 14px; }
+.lg-choice .lg-small { display: block; margin-top: 2px; }
+
+.lg-note { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; padding: 12px 14px; border: 1px solid var(--ui-line); border-radius: 10px; background: var(--ui-surface-2); font-size: 14px; }
+.lg-note > svg { margin-top: 2px; }
+.lg-note-body { display: grid; gap: 8px; justify-items: start; }
+.lg-note-title + p { margin-top: -6px; }
+.lg-note-good { border-color: var(--ui-green-line); background: var(--ui-green-bg); }
+.lg-note-good > svg, .lg-note-good .lg-note-title { color: var(--ui-green); }
+.lg-note-warn { border-color: var(--ui-amber-line); background: var(--ui-amber-bg); }
+.lg-note-warn > svg, .lg-note-warn .lg-note-title { color: var(--ui-amber); }
+.lg-note-bad { border-color: var(--ui-red-line); background: var(--ui-red-bg); }
+.lg-note-bad > svg, .lg-note-bad .lg-note-title { color: var(--ui-red); }
+.lg-note .lg-small { color: var(--ui-text); }
+.lg-ideas { display: grid; gap: 8px; }
+.lg-ideas li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+
+.lg-box { padding: 14px; border: 1px solid var(--ui-line); border-radius: 10px; background: var(--ui-surface); }
+.lg-tick { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; }
+.lg-field { display: grid; gap: 4px; }
+.lg-guide .ui-input { height: 40px; font-size: 14px; }
+.lg-guide .ui-input[aria-invalid="true"] { border-color: var(--ui-red); }
+.lg-text { max-width: 460px; }
+.lg-number { max-width: 180px; }
+/* The room for a message is kept free: a message that goes away when the field is left would move the next control from under the click. */
+.lg-number-help { min-height: 1.5em; }
+
+/* How long the examples are */
+.lg-lengths { margin: 0; }
+.lg-bars { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; max-width: 520px; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; }
+.lg-bar-space { height: 88px; display: flex; flex-direction: column; justify-content: flex-end; border-bottom: 1px solid var(--ui-line-strong); }
+.lg-bar { display: grid; gap: 3px; }
+.lg-bar-in, .lg-bar-out { transition: height 0.2s; }
+.lg-bar-in { background: var(--ui-focus); }
+.lg-bar-out { background: repeating-linear-gradient(135deg, var(--ui-muted) 0 2px, transparent 2px 7px); }
+
+/* The exact settings */
+.lg-exact { border: 1px solid var(--ui-line); border-radius: 10px; background: var(--ui-surface); }
+.lg-exact summary { padding: 12px 14px; font-weight: 600; cursor: pointer; border-radius: 10px; }
+.lg-settings { display: grid; gap: 24px; padding: 8px 14px 18px; grid-template-columns: minmax(0, 1fr); }
+.lg-setting { display: grid; gap: 6px; min-width: 0; }
+.lg-setting-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.lg-setting-value { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+.lg-slider { width: 100%; height: 28px; margin: 0; accent-color: var(--ui-focus); }
+.lg-seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); max-width: 460px; }
+.lg-guide .lg-seg button { height: auto; min-height: 36px; padding: 2px 4px; white-space: normal; line-height: 1.2; font-size: 13px; }
+.lg-effects { display: grid; gap: 2px; font-size: 13px; }
+.lg-effects > div { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 6px; }
+.lg-effects dt { font-weight: 600; }
+
+/* The summary before the start */
+.lg-summary { border: 1px solid var(--ui-line); border-radius: 10px; background: var(--ui-surface); }
+.lg-summary > div { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 10px 14px; }
+.lg-summary > div + div { border-top: 1px solid var(--ui-line); }
+.lg-summary dt { color: var(--ui-muted); font-size: 13px; }
+.lg-summary dd { overflow-wrap: anywhere; }
+.lg-summary small { display: block; color: var(--ui-muted); font-size: 13px; }
+
+/* The estimate and the way on: in sight at the bottom, whatever the length of the question */
+.lg-foot { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 12px 16px; border: 1px solid var(--ui-line-strong); border-radius: 12px; background: var(--ui-surface); box-shadow: 0 -8px 24px -16px rgba(0, 0, 0, 0.45); }
+.lg-estimate { flex: 1 1 300px; min-width: 0; display: grid; gap: 4px; }
+.lg-verdict { display: flex; align-items: center; gap: 7px; font-weight: 600; }
+.lg-estimate-memory { color: var(--ui-text); font-weight: 400; }
+.lg-short { color: var(--ui-red); font-weight: 600; }
+.lg-tone-good { color: var(--ui-green); }
+.lg-tone-warn { color: var(--ui-amber); }
+.lg-tone-bad { color: var(--ui-red); }
+.lg-gauge { height: 6px; max-width: 420px; border-radius: 3px; background: var(--ui-surface-3); overflow: hidden; }
+.lg-gauge span { display: block; height: 100%; background: currentColor; transition: width 0.25s; }
+.lg-warnings { display: grid; gap: 2px; font-size: 13px; }
+.lg-warnings li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 7px; }
+.lg-warnings svg { margin-top: 3px; color: var(--ui-amber); }
+.lg-more summary { color: var(--ui-amber); font-size: 13px; font-weight: 600; cursor: pointer; }
+.lg-more .lg-warnings { max-height: 30vh; overflow-y: auto; padding-top: 4px; }
+.lg-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.lg-guide .lg-nav .ui-btn { min-height: 42px; min-width: 96px; }
+
+@media (min-width: 900px) {
+  .lg-guide { grid-template-columns: 220px minmax(0, 1fr); }
+  .lg-trail { position: sticky; top: 20px; align-self: start; }
+  .lg-trail ol { padding-top: 0; }
+  .lg-trail-fold { display: none; }
+  .lg-step { min-height: 420px; }
+  .lg-foot { grid-column: 1 / -1; }
+}
+@media (max-width: 599px) {
+  .lg-number-help { min-height: 3em; }
+  .lg-lead { font-size: 15px; }
+  .lg-foot { gap: 8px; padding: 10px 12px; margin-inline: -8px; }
+  .lg-estimate { flex-basis: 100%; gap: 2px; }
+  .lg-nav { width: 100%; }
+  .lg-guide .lg-nav .ui-btn { flex: 1; }
+  .lg-summary > div { grid-template-columns: minmax(0, 1fr) auto; }
+  .lg-summary dt { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lg-step { animation: none; }
+  .lg-choice, .lg-bar-in, .lg-bar-out, .lg-gauge span { transition: none; }
+}
