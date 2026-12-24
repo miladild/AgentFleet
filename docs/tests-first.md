@@ -112,6 +112,7 @@ A tests step is sent back for repair in these cases:
 | The step wrote no file, or no tests | Nothing to freeze |
 | Import failures, build errors or syntax errors | The tests did not run |
 | A JavaScript or TypeScript test uses a name its file neither imports nor declares (outcome `undeclared-name`) | It can never pass, and the implementation step cannot change it |
+| A test imports names from a classic browser script (outcome `classic-script`) | The script has no exports, and an `export` would break the page that loads it or the tests that run its text |
 | A JavaScript or TypeScript test reaches `assert.fail` on every path (outcome `placeholder`) | No code can make it pass, so the next step could never finish. One such test is enough |
 | A JavaScript or TypeScript test only looks for words in the text of a script the plan names (outcome `source-text`) | It passes whatever the code does. The step is sent back once only, because now and then the text is all that can be tested |
 | Unreadable results | The runner cannot count tests |
@@ -125,6 +126,13 @@ In JavaScript and TypeScript, a static import of a module that does not exist ye
 The undeclared-name rule reads the output of Node's test runner. It refuses the step only when the error comes from a test file the step changed and that file only ever calls the name or reads a member of it. A name the file may declare, a global of a browser or another runtime, an error thrown inside another module, and a file that loads code which may define globals are all accepted as before.
 
 One case is read from the test file itself: a call of `require` in an ES module that Node's test runner loads. The output does not show it, because the test stops earlier while the behaviour is missing.
+
+The classic-script rule looks at the project as well as the test. A script counts as classic only when it has no `import` or `export`, and an HTML page loads it with a plain script tag or an existing test runs its text (`node:vm`, `new Function` or `eval`). The feedback names that test as the example to follow, or suggests a new module file for the pure helper. When the plan names such a script, the tests step is told this before it starts. These are accepted as before:
+
+- scripts that a page or another script loads as a module, and scripts that do not exist yet;
+- `.mjs` and `.cjs` files, CommonJS packages, and projects that use a bundler or a test runner other than Node's;
+- a test that runs source text itself, or imports the script without reading a name from it;
+- a script that only a page shows to be classic, when the plan also changes that page: the plan may turn it into a module.
 
 Interrupted tests steps wait for review, because the original change snapshot is no longer available.
 

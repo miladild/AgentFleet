@@ -46,7 +46,7 @@ internal sealed class AttemptPrompt
         }
 
         // The brief is read by the prompt providers, so what a tests step adds to it has to be in the data they get.
-        string? stepBrief = _options.IsTestFirstTestsStep(step) ? PlanTestsStepPrompt.Append(conversation.Brief, plan.Requirements) : conversation.Brief;
+        string? stepBrief = _options.IsTestFirstTestsStep(step) ? TestsStepBrief(plan, step, conversation) : conversation.Brief;
         conversation.Session.OfferDispute(disputeOffered);
         conversation.Session.TrackActivity(input.Activity);
         conversation.Session.ConfigurePrompt(conversation.RepairMessage is null
@@ -59,5 +59,20 @@ internal sealed class AttemptPrompt
         string message = conversation.RepairMessage ??
             PlanStepPromptParts.Create(plan, step, input.ParallelGroup, workerWorkspace: input.Worker is not null, workerMachine: input.Machine).Text;
         return message;
+    }
+
+    // A script that a test cannot import is named up front, in the first message only: a repair message has its own feedback.
+    private static string TestsStepBrief(PlanRecord plan, PlanStep step, RoundContext conversation)
+    {
+        string brief = PlanTestsStepPrompt.Append(conversation.Brief, plan.Requirements);
+        if (conversation.RepairMessage is not null || string.IsNullOrWhiteSpace(plan.WorkingDirectory) ||
+            !TestRunnerKind.UsesNodeRunner(plan.WorkingDirectory, step.Verify))
+        {
+            return brief;
+        }
+
+        var project = new ClassicScriptProject(plan.WorkingDirectory, plan.Steps.SelectMany(candidate => candidate.Files), step.Files);
+        IEnumerable<string> advice = project.PlannedFiles.Select(file => ClassicScripts.Find(project, file)).OfType<ClassicScript>().Select(ClassicScripts.Advice);
+        return string.Join("\n\n", advice.Prepend(brief));
     }
 }

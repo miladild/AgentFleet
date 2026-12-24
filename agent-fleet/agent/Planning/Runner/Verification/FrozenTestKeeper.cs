@@ -27,7 +27,8 @@ internal sealed partial class FrozenTestKeeper
     }
 
     /// <summary>
-    /// Decides whether a tests step is accepted: refuses placeholder tests, tests that use an undeclared name, tests that only read source text (once)
+    /// Decides whether a tests step is accepted: refuses placeholder tests, tests that use an undeclared name,
+    /// tests that import names from a classic browser script, tests that only read source text (once)
     /// and requirements that no test covers,
     /// records a test-first run event, and returns the step's completion.
     /// </summary>
@@ -40,6 +41,7 @@ internal sealed partial class FrozenTestKeeper
         // A placeholder file is refused before the requirement check, so a refused step is never marked as covering a requirement.
         decision = RefusePlaceholderTests(plan, step, changedFiles, decision);
         decision = RefuseUndeclaredNames(plan, step, check.Output, changedFiles, decision);
+        decision = RefuseClassicScriptImports(plan, step, changedFiles, decision);
         decision = SendBackSourceTextTests(plan, step, changedFiles, decision);
         IReadOnlyList<PlanRequirement>? covered = null;
         if (decision.Accepted && plan.Requirements is { Count: > 0 } requirements && IsLastTestsStep(plan, step))
@@ -120,6 +122,22 @@ internal sealed partial class FrozenTestKeeper
             ? TestFirst.RefuseRequireInModules(decision, changedTests.Where(file =>
                 TestRunnerKind.RunsFile(step.Verify, file.Path) && TestRunnerKind.IsModule(plan.WorkingDirectory, file.Path)))
             : decision;
+    }
+
+    // A static import of a missing name stops the whole file, so tests that did not run are judged as well.
+    private static TestFirstDecision RefuseClassicScriptImports(PlanRecord plan, PlanStep step, IReadOnlyList<string>? changedFiles, TestFirstDecision decision)
+    {
+        if (decision.Outcome is not ("accepted" or "build-error" or "no-test-ran") || changedFiles is null ||
+            string.IsNullOrWhiteSpace(plan.WorkingDirectory) || !TestRunnerKind.UsesNodeRunner(plan.WorkingDirectory, step.Verify))
+        {
+            return decision;
+        }
+
+        var project = new ClassicScriptProject(plan.WorkingDirectory, plan.Steps.SelectMany(candidate => candidate.Files), changedFiles);
+        (string Test, ClassicScript Script)[] found = [.. ChangedTests(plan, step, changedFiles)
+            .Where(file => TestRunnerKind.RunsFile(step.Verify, file.Path))
+            .SelectMany(file => ClassicScripts.ImportedBy(project, file).Select(script => (file.Path, script)))];
+        return found.Length > 0 ? decision with { Outcome = "classic-script", Feedback = ClassicScripts.Feedback(found) } : decision;
     }
 
     private static TestFirstDecision RefuseUncoveredRequirements(TestFirstDecision decision, IReadOnlyList<PlanRequirement> covered)

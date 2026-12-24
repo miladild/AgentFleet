@@ -15,6 +15,20 @@ internal static partial class TestRunnerKind
 
     private static readonly string[] OtherRunners = ["jest", "mocha", "vitest", "@types/jest", "@types/mocha", "ts-jest"];
 
+    [GeneratedRegex(@"\b(?:jest|mocha|vitest)\b", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex OtherRunnerCommand();
+
+    private static readonly string[] Bundlers =
+        ["vite", "webpack", "parcel", "parcel-bundler", "rollup", "esbuild", "browserify", "snowpack", "@rspack/core", "@rsbuild/core"];
+
+    [GeneratedRegex(@"\b(?:vite|webpack|parcel|rollup|esbuild|browserify|snowpack|rspack|rsbuild)\b", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex BundlerCommand();
+
+    /// <summary>True when the project's package.json names a bundler, so a page may be served in another form than its source.</summary>
+    /// <param name="workingDirectory">The project folder.</param>
+    internal static bool UsesBundler(string workingDirectory) =>
+        ListsTool(Path.Combine(workingDirectory, "package.json"), Bundlers, BundlerCommand());
+
     /// <summary>
     /// True when the check command runs the node test runner and the project's package.json lists no other test framework. A package
     /// file that lists jest, mocha or vitest (as a dependency or in a script) decides against it; without that signal only the check
@@ -25,7 +39,7 @@ internal static partial class TestRunnerKind
     /// <param name="checkCommand">The step's check command, or null.</param>
     internal static bool UsesNodeRunner(string? workingDirectory, string? checkCommand)
     {
-        if (!string.IsNullOrWhiteSpace(workingDirectory) && ListsOtherRunner(Path.Combine(workingDirectory, "package.json")))
+        if (!string.IsNullOrWhiteSpace(workingDirectory) && ListsTool(Path.Combine(workingDirectory, "package.json"), OtherRunners, OtherRunnerCommand()))
         {
             return false;
         }
@@ -133,7 +147,8 @@ internal static partial class TestRunnerKind
         }
     }
 
-    private static bool ListsOtherRunner(string packageFile)
+    // Whether a package file has one of the packages as a dependency, or runs the command in a script.
+    private static bool ListsTool(string packageFile, string[] packageNames, Regex command)
     {
         try
         {
@@ -151,7 +166,7 @@ internal static partial class TestRunnerKind
             foreach (string section in new[] { "dependencies", "devDependencies" })
             {
                 if (document.RootElement.TryGetProperty(section, out JsonElement packages) && packages.ValueKind == JsonValueKind.Object &&
-                    packages.EnumerateObject().Any(package => OtherRunners.Contains(package.Name, StringComparer.OrdinalIgnoreCase)))
+                    packages.EnumerateObject().Any(package => packageNames.Contains(package.Name, StringComparer.OrdinalIgnoreCase)))
                 {
                     return true;
                 }
@@ -159,7 +174,7 @@ internal static partial class TestRunnerKind
 
             return document.RootElement.TryGetProperty("scripts", out JsonElement scripts) && scripts.ValueKind == JsonValueKind.Object &&
                 scripts.EnumerateObject().Any(script => script.Value.ValueKind == JsonValueKind.String &&
-                    Regex.IsMatch(script.Value.GetString()!, @"\b(?:jest|mocha|vitest)\b", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)));
+                    command.IsMatch(script.Value.GetString()!));
         }
         catch (Exception exception) when (exception is JsonException or IOException or UnauthorizedAccessException or RegexMatchTimeoutException)
         {
