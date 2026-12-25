@@ -29,7 +29,7 @@ internal sealed partial class FrozenTestKeeper
     /// <summary>
     /// Decides whether a tests step is accepted: refuses placeholder tests, tests that use an undeclared name,
     /// tests that import names from a classic browser script, tests that only read source text or a page,
-    /// tests that say they leave their behaviour out (each of these once)
+    /// tests that say they leave their behaviour out or hold an assertion that cannot fail (each of these once)
     /// and requirements that no test covers,
     /// records a test-first run event, and returns the step's completion.
     /// </summary>
@@ -103,7 +103,8 @@ internal sealed partial class FrozenTestKeeper
         IReadOnlyList<TestFileText> tests = ChangedTests(plan, step, changedFiles);
         decision = SendBackOnce(plan, step, decision, "source-text", [.. tests.SelectMany(file => SourceTextTests.Find(file, planFiles))], SourceTextTests.Feedback);
         decision = SendBackOnce(plan, step, decision, "page-text", PageTextTests.Find(tests, planFiles), PageTextTests.Feedback);
-        return SendBackOnce(plan, step, decision, "postponed", [.. tests.SelectMany(PostponedTests.Find)], PostponedTests.Feedback);
+        decision = SendBackOnce(plan, step, decision, "postponed", [.. tests.SelectMany(PostponedTests.Find)], PostponedTests.Feedback);
+        return SendBackOnce(plan, step, decision, "empty-assertion", [.. tests.SelectMany(EmptyAssertionTests.Find)], EmptyAssertionTests.Feedback);
     }
 
     // Once only for each outcome: now and then the text of a file is all that can be tested, and a comment can be misread.

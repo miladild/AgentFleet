@@ -117,6 +117,7 @@ A tests step is sent back for repair in these cases:
 | A JavaScript or TypeScript test only looks for words in the text of a script the plan names (outcome `source-text`) | It passes whatever the code does. The step is sent back once only, because now and then the text is all that can be tested |
 | A JavaScript or TypeScript test is named after key presses, clicks or announcements, but only looks for words in an HTML page the plan names (outcome `page-text`) | It passes when the markup is there and no code does it. Sent back once only |
 | A comment in a test puts the behaviour off, such as "will be tested in integration tests" or "for now, just check" (outcome `postponed`) | The tests are frozen after the step, so what is left out is never checked. Sent back once only |
+| A JavaScript or TypeScript test holds an assertion that cannot fail, such as `assert.ok(true)` or `expect(1).toBe(1)` (outcome `empty-assertion`) | It stands where a check should be, so the behaviour is never checked. Sent back once only |
 | Unreadable results | The runner cannot count tests |
 | Implementation edits | A tests step must change only tests |
 | Unknown changes, including files too large for the change snapshot | The runner cannot prove only tests changed |
@@ -137,6 +138,8 @@ The classic-script rule looks at the project as well as the test. A script count
 - a script that only a page shows to be classic, when the plan also changes that page: the plan may turn it into a module.
 
 The page-text rule judges each test by itself. It leaves a test alone when its name only speaks of markup (a label, a live region, what can take focus), when the name says what the page writes about ("the help page lists the keyboard shortcuts"), when the test starts a program, when one of its assertions looks at anything but the page's text, or when another test of the step causes or checks the same kind of event.
+
+The empty-assertion rule finds `assert(true)`, `assert.ok(true)`, `expect(true).toBeTruthy()` and comparisons of two identical literals. It also finds one that only says a call did not throw: a call that throws fails the test without it. Text in strings, templates and comments is not read, and `assert.fail` is not part of this rule.
 
 Interrupted tests steps wait for review, because the original change snapshot is no longer available.
 

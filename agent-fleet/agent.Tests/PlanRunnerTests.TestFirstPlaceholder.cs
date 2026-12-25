@@ -120,6 +120,23 @@ public sealed partial class PlanRunnerTestsTestFirst : PlanRunnerTestBase
         });
     }
 
+    [Fact]
+    public async Task Test_first_Tests_with_an_assertion_that_cannot_fail_are_sent_back_once()
+    {
+        const string output = "Exit code: 1\n✖ enter adds the result (1ms)\nℹ tests 1\nℹ fail 1\n";
+        const string empty = "test('enter adds the result', () => {\n  assert.equal(marked(), 1);\n  assert.ok(true, 'placeholder');\n});\n";
+        string project = NewGitProject();
+        await ScratchProject.RunAsync(project, async () =>
+        {
+            var setup = WorkerPlan(project, LimitTestsStep("test/menu.test.ts"));
+            var fake = WritesTestRounds(project, "test/menu.test.ts", empty, empty + "// again\n");
+            await TestFirstRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(NothingToRecover),
+                setup.Options, setup.Health, () => output).RunPlanAsync(setup.Plan.Id, default);
+            Assert.Equal(["empty-assertion", "accepted"], AcceptedOutcomes(Store.Get(setup.Plan.Id)!));
+            Assert.Contains("test/menu.test.ts line 3: assert.ok(true, 'placeholder'); in test('enter adds the result'", fake.Calls[1].Prompt);
+        });
+    }
+
     [Theory]
     [InlineData("node --test test/limit.test.ts", "test/limit.test.ts", true)]
     [InlineData("node --test", "test/limit.test.mts", true)]

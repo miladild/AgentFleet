@@ -25,7 +25,8 @@ internal static class PlanTestsStepPrompt
         exist yet, and pass once it does. Each test checks one stated behaviour with a plain name. Cover the edge cases the task
         names. A test calls the code and checks what it does; it never searches the source text for words,
         and it does not take markup as proof that something happens. The tests are frozen after this step, so do not put off to
-        later tests what this step asks for. Run just those tests with the approved check. A real failing test is the required
+        later tests what this step asks for. Never write an assertion that cannot fail, such as `assert.ok(true)`.
+        Run just those tests with the approved check. A real failing test is the required
         outcome; a build error or an import error is not. In JavaScript and TypeScript, load a module that does not exist yet with `await import()` inside each test:
         a static import of it stops the whole file. If tests cannot import the code under test, say so with report_blocker.
         """;
