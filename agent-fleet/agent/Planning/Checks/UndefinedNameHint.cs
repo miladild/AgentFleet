@@ -12,7 +12,6 @@ internal static partial class UndefinedNameHint
 {
     private const long MaxFileBytes = 200_000;
 
-    private static readonly string[] SkippedFolders = ["node_modules", ".git"];
     private static readonly string[] SourceExtensions = [".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx"];
 
     // Node prints "ReferenceError: X is not defined"; browsers print the same with "Uncaught " in front.
@@ -46,7 +45,7 @@ internal static partial class UndefinedNameHint
     {
         var declares = new Regex(@"^(?:export\s+(?:default\s+)?)?(?:async\s+)?(?:function(?:\s*\*\s*|\s+)|const\s+|let\s+|class\s+)" +
             Regex.Escape(name) + @"(?![\w$])");
-        foreach ((string relative, string full) in SourceFiles(root))
+        foreach ((string relative, string full) in ProjectSources.Files(root, SourceExtensions))
         {
             string[] lines;
             try
@@ -71,52 +70,5 @@ internal static partial class UndefinedNameHint
         }
 
         return null;
-    }
-
-    // The JavaScript and TypeScript files under the project, outside dependency and version-control folders, links and
-    // anything that is not a file, sorted by their path with forward slashes.
-    private static List<(string Relative, string Full)> SourceFiles(string root)
-    {
-        var files = new List<(string Relative, string Full)>();
-        var folders = new Stack<string>();
-        folders.Push(root);
-        while (folders.Count > 0)
-        {
-            foreach (FileSystemInfo entry in EntriesOf(folders.Pop()))
-            {
-                if ((entry.Attributes & FileAttributes.ReparsePoint) != 0)
-                {
-                    continue;
-                }
-
-                if (entry is DirectoryInfo folder)
-                {
-                    if (!SkippedFolders.Contains(folder.Name, StringComparer.OrdinalIgnoreCase))
-                    {
-                        folders.Push(folder.FullName);
-                    }
-                }
-                else if (entry is FileInfo file && SourceExtensions.Contains(file.Extension, StringComparer.OrdinalIgnoreCase))
-                {
-                    files.Add((Path.GetRelativePath(root, file.FullName).Replace('\\', '/'), file.FullName));
-                }
-            }
-        }
-
-        files.Sort((first, second) => StringComparer.Ordinal.Compare(first.Relative, second.Relative));
-        return files;
-    }
-
-    // A folder that cannot be listed holds nothing the hint can use.
-    private static FileSystemInfo[] EntriesOf(string folder)
-    {
-        try
-        {
-            return new DirectoryInfo(folder).GetFileSystemInfos();
-        }
-        catch (Exception exception) when (FileErrors.IsExpected(exception))
-        {
-            return [];
-        }
     }
 }

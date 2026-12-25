@@ -2,7 +2,7 @@ namespace AgentFleet;
 
 /// <summary>
 /// The rules a passing check still has to pass before its step is accepted: the listed files it left untouched, the files
-/// the plan does not name, the whole-project check and the debugging output.
+/// the plan does not name, the whole-project check, the added parts that nothing uses and the debugging output.
 /// </summary>
 internal sealed partial class StepAcceptance
 {
@@ -39,7 +39,7 @@ internal sealed partial class StepAcceptance
 
     /// <summary>
     /// The rules a passing check still has to get through before the step is accepted: listed files left as they were, new
-    /// files the plan does not name, the whole-project check and debugging output. Each may send the step back for one more
+    /// files the plan does not name, the whole-project check, added parts that nothing uses and debugging output. Each may send the step back for one more
     /// round. ChargedSendBack: that round counts against the rung.
     /// </summary>
     internal async Task<(StepCompletion Result, bool ChargedSendBack)> ApplyAcceptanceRulesAsync(RepairRound round, IReadOnlyList<string> changedFiles,
@@ -63,6 +63,7 @@ internal sealed partial class StepAcceptance
             chargedSendBack |= finalSendBack;
         }
 
+        result = await ApplyUnusedAdditionsRuleAsync(accepted, result, cancellationToken);
         result = await ApplyDebugOutputRuleAsync(accepted, result, cancellationToken);
         return (result, chargedSendBack);
     }

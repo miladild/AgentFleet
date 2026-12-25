@@ -49,7 +49,14 @@ internal static partial class RepairMessages
             : signature.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     /// <summary>
-    /// The message that goes into the conversation the model already has, after the approved check failed. The first
+    /// Whether a round was refused although the step's check passed: a rule of the runner or a reviewer wants something more. What the
+    /// round gets back says so in its first words (see StepAcceptance and StepReview.RejectionMessage).
+    /// </summary>
+    internal static bool RefusedAfterPass(string? failure) =>
+        failure is not null && (failure.StartsWith("The check passed", StringComparison.Ordinal) || failure.StartsWith("Not accepted: a reviewer", StringComparison.Ordinal));
+
+    /// <summary>
+    /// The message that goes into the conversation the model already has, after the approved check failed or the step was refused. The first
     /// prompt is not sent again: the model has it, and everything it did since. What changed since the round before is
     /// said in a stable form (names fixed, names new, files changed) so the model can see whether it is getting closer.
     /// </summary>
@@ -77,7 +84,7 @@ internal static partial class RepairMessages
             AppendParagraph(text, hint);
         }
 
-        AppendClosing(text, plan, step);
+        AppendClosing(text, plan, step, RefusedAfterPass(failure));
         return text.ToString();
     }
 
@@ -93,7 +100,8 @@ internal static partial class RepairMessages
 
     private static void AppendLocation(StringBuilder text, PlanRecord plan, PlanStep step, string failure)
     {
-        if (FailureLocation.Describe(failure, plan, step) is { } where)
+        // A refusal names its places itself, and nothing failed there.
+        if (!RefusedAfterPass(failure) && FailureLocation.Describe(failure, plan, step) is { } where)
         {
             AppendParagraph(text, where);
         }
@@ -131,19 +139,18 @@ internal static partial class RepairMessages
     /// <summary>The check's output (or the context packet that holds it) and what the round has to do about it.</summary>
     private static void AppendFailure(StringBuilder text, PlanStep step, int round, string failure, string? packet)
     {
+        (string state, string what) = step.Verify is null ? ("the step is not finished yet.", "What went wrong")
+            : RefusedAfterPass(failure) ? ($"the approved check `{step.Verify}` passes, but the step is not accepted yet.", "What is still to do")
+            : ($"the approved check did not pass yet. The fleet runs it for you with `{step.Verify}`.", "What it printed");
         if (!string.IsNullOrWhiteSpace(packet))
         {
             text.AppendLine(packet.TrimEnd());
             text.AppendLine();
-            text.AppendLine(step.Verify is null
-                ? $"Round {round}: the step is not finished yet. What went wrong is in the last section above."
-                : $"Round {round}: the approved check did not pass yet. The fleet runs it for you with `{step.Verify}`. What it printed is in the last section above.");
+            text.AppendLine($"Round {round}: {state} {what} is in the last section above.");
         }
         else
         {
-            text.AppendLine(step.Verify is null
-                ? $"Round {round}: the step is not finished yet. What went wrong:"
-                : $"Round {round}: the approved check did not pass yet. The fleet runs it for you with `{step.Verify}`. What it printed:");
+            text.AppendLine($"Round {round}: {state} {what}:");
             text.AppendLine(string.IsNullOrWhiteSpace(failure) ? "(no output)" : failure);
         }
     }
@@ -163,13 +170,16 @@ internal static partial class RepairMessages
     }
 
     /// <summary>The last lines of the message: act now, and the plan marker the runner uses to find the conversation again.</summary>
-    private static void AppendClosing(StringBuilder text, PlanRecord plan, PlanStep step)
+    private static void AppendClosing(StringBuilder text, PlanRecord plan, PlanStep step, bool refusedAfterPass)
     {
         text.AppendLine();
-        text.AppendLine("Look at what is on disk (read_file, list_directory), fix the cause this output shows, and change a file: a round that changes nothing cannot make the check pass. " +
-                        (step.Verify is null
-                            ? "When you are finished, reply with one short sentence saying what you did."
-                            : "Run the check yourself with run_command before you finish, and as soon as it passes, stop: reply with one short sentence saying what you did."));
+        text.AppendLine(refusedAfterPass
+            ? "Do what it asks, in the files on disk (read_file, list_directory). The check has to go on passing: run it yourself with run_command before you finish. " +
+              "Then stop: reply with one short sentence saying what you did."
+            : "Look at what is on disk (read_file, list_directory), fix the cause this output shows, and change a file: a round that changes nothing cannot make the check pass. " +
+              (step.Verify is null
+                  ? "When you are finished, reply with one short sentence saying what you did."
+                  : "Run the check yourself with run_command before you finish, and as soon as it passes, stop: reply with one short sentence saying what you did."));
         text.AppendLine();
         text.AppendLine(PlanStepPromptProvider.ActFirst);
         text.AppendLine(PlanMarker.Marker(plan.Id));

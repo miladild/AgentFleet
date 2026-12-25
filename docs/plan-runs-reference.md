@@ -577,7 +577,7 @@ When nothing more can run, the plan is blocked. The report says what is done, wh
 
 ### A passing check is not always accepted
 
-A step is accepted only when its check passes and the work is really there. Four rules apply.
+A step is accepted only when its check passes and the work is really there. Five rules apply.
 
 | Rule | When it applies | What happens | Event or cause |
 |---|---|---|---|
@@ -585,6 +585,7 @@ A step is accepted only when its check passes and the work is really there. Four
 | A test changed | The step names test files, and none of them changed. A step that names no files is not held to this. Neither is the last step of a plan with more than one step | The model is told to add or extend a test that fails without its change. The round counts as failed | none |
 | The whole-project check passes | The step's own check passes. The plan's whole-project check (the last step's check) then runs | See the next table | none |
 | Skeleton bodies throw | A skeleton step in a tests-first plan builds, but no body throws "not implemented" | The worker gets one more round. The step is never parked for this | `skeleton-bodies`, `skeleton-bodies-accepted` |
+| Added parts are used | The step added a function, class or variable to a JavaScript or TypeScript file, or an `id` to a page, and no code outside the tests names it. Not checked while a later step still lists code files | The worker gets one more round to connect the part, remove it or say why it is right. The step is then accepted, and its note names what is still unused | `unused-additions` |
 
 More about the first rule:
 
@@ -649,6 +650,7 @@ These are the event names written to the run log. Search the log for them.
 | `plan-needs-attention` | The run ended with steps that need you |
 | `plan-done` | The plan finished |
 | `run-deadline-exceeded` | The run deadline passed |
+| `unused-additions` | The check passed, but the step added parts that no code outside the tests uses. The worker gets one extra round |
 | `skeleton-bodies` | A skeleton step built but no body throws "not implemented". The worker gets one extra round |
 | `skeleton-bodies-accepted` | The skeleton step was accepted although its bodies still do the work |
 | `test-first` | A tests step was accepted or sent back, with the outcome and counts |

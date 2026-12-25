@@ -34,7 +34,7 @@ internal static partial class RepairMessages
             string undone = WasUndone(stepEvents, round)
                 ? " It left the step worse than the best round before it, so it was undone."
                 : string.Empty;
-            text.AppendLine($"- Round {number} on {machine}: {FilesPhrase(round)}; {ResultPhrase(round)}.{Said(stepEvents, round)}{undone}");
+            text.AppendLine($"- Round {number} on {machine}: {FilesPhrase(round)}; {ResultPhrase(stepEvents, round)}.{Said(stepEvents, round)}{undone}");
         }
 
         List<string> touched = TouchedFiles(rounds);
@@ -66,7 +66,7 @@ internal static partial class RepairMessages
         {
             PlanRunEvent round = all[index];
             string undone = WasUndone(stepEvents, round) ? "; it was undone" : string.Empty;
-            lines.Add($"round {index + 1} {FilesPhrase(round)}; {ResultPhrase(round)}{undone}");
+            lines.Add($"round {index + 1} {FilesPhrase(round)}; {ResultPhrase(stepEvents, round)}{undone}");
         }
 
         return lines;
@@ -78,9 +78,16 @@ internal static partial class RepairMessages
             ? $"changed {List(round.ChangedFiles)}"
             : round.FilesChanged is > 0 ? $"changed {round.FilesChanged} file(s)" : "changed no file";
 
-    /// <summary>What the check said after a round: the failing names it printed, or only that it failed.</summary>
-    private static string ResultPhrase(PlanRunEvent round)
+    /// <summary>What the check said after a round: the failing names it printed, only that it failed, or that it passed and the step was refused.</summary>
+    private static string ResultPhrase(IReadOnlyList<PlanRunEvent> stepEvents, PlanRunEvent round)
     {
+        PlanRunEvent? verdict = stepEvents.SkipWhile(runEvent => !ReferenceEquals(runEvent, round))
+            .FirstOrDefault(runEvent => runEvent.Kind is RunEventKind.CheckFailed or RunEventKind.FinalValidationFailed);
+        if (RefusedAfterPass(verdict?.Detail))
+        {
+            return "the check passed, but the step was not accepted";
+        }
+
         IReadOnlyList<string> names = FailingNames(round.FailureSignature);
         return names.Count > 0 ? $"the check then failed on {List(names)}" : "the check then failed";
     }

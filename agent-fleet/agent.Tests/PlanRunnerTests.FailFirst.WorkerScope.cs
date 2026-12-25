@@ -69,10 +69,11 @@ public sealed partial class PlanRunnerTestsFailFirst
 
             PlanRecord after = Store.Get(setup.Plan.Id)!;
             Assert.Equal(PlanStatus.Done, after.Status);
-            PlanRunEvent evidence = Assert.Single(FailFirstEvents(after));
-            Assert.Equal("failed-before", OutcomeOf(evidence));
-            Assert.Contains(AlertsTest, evidence.Detail, StringComparison.Ordinal);
-            FakeScratchCall scratch = Assert.Single(workspaces.ScratchCalls);
+            // Only its test uses the new module, so the step gets one more round, and each passing round is compared.
+            Assert.Equal(["failed-before", "failed-before"], FailFirstEvents(after).Select(OutcomeOf));
+            Assert.Contains(AlertsTest, FailFirstEvents(after).First().Detail, StringComparison.Ordinal);
+            Assert.Equal(2, workspaces.ScratchCalls.Count);
+            FakeScratchCall scratch = workspaces.ScratchCalls[0];
             Assert.Equal("npm test", scratch.Command);
             // The module did not exist before the step, so the old code is the project without it; the new test stays in place.
             Assert.True(scratch.Overlay.ContainsKey(AlertsCode));

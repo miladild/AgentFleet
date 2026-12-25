@@ -128,7 +128,7 @@ public sealed partial class PlanNoChangeTestsDebug : PlanNoChangeTestBase
     [InlineData("Console.WriteLine(\"started\");")]
     [InlineData("println(\"started\")")]
     [InlineData("console.log")]
-    [InlineData("const DEBUG = true;")]
+    [InlineData("x.DEBUG = true;")]
     [InlineData("// DEBUG: temporary note")]
     [InlineData("debugger_mode = false;")]
     public async Task A_line_without_a_print_call_naming_the_uppercase_word_DEBUG_gets_no_round(string line)

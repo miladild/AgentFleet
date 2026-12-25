@@ -178,7 +178,7 @@ The parts of one step, and what each does:
 | `StepRun` | `Steps/` | The loop of one step: its state, its attempts and its rounds. One method runs a round and calls one method per phase (ask, judge, failed round, no verdict) |
 | `StepCheckVerdict` | `Steps/` | Gives a round's result under the step's own rules: the tests step's decision (which freezes the tests it accepts), a passing check that verified nothing it names, and a passing check whose tests do not test the change (fail-first) |
 | `ExhaustedStepParking` | `Steps/` | Parks a step that ran out of rounds and records why: no test ran, no work done, the review failed or the check failed |
-| `StepAcceptance` | `Acceptance/` | The rules a passing check still has to pass: listed files left untouched, files the plan does not name, the whole-project check, debugging output, and the skeleton-step rule in test-first mode. Each rule gives the worker at most one extra round per attempt |
+| `StepAcceptance` | `Acceptance/` | The rules a passing check still has to pass: listed files left untouched, files the plan does not name, the whole-project check, added parts that nothing uses, debugging output, and the skeleton-step rule in test-first mode. Each rule gives the worker at most one extra round per attempt |
 | `EditLoopWatch` | `Core/` | Counts test runs in a row that fail on the same named tests although the model edited files between them. It adds a note first, then ends the round, so the next round can start a new conversation with the last failure |
 | `RepeatedRunWatch` | `Core/` | Counts identical commands run in a row with no file change between them. It adds a note at 3 runs and ends the round at 5 |
 | `ToolWatch` | `Attempts/` | Watches the tool calls of one attempt. Each call is progress for the stall watch, a changing call is logged, and the stuck guard sees test commands |
@@ -492,7 +492,7 @@ After a round, the step is judged in this order:
 
 1. `StepChecks` runs the check.
 2. `StepCheckVerdict` applies the step's own rules (tests step, unverified pass, fail-first).
-3. `StepAcceptance` applies the acceptance rules (untouched files, unlisted files, whole-project check, debugging output, skeleton bodies).
+3. `StepAcceptance` applies the acceptance rules (untouched files, unlisted files, whole-project check, skeleton bodies, added parts that nothing uses, debugging output).
 4. An independent review runs when the plan asks for one (`StepRunner.Review.cs`).
 5. A step that ran out of rounds is parked by `ExhaustedStepParking`, with the reason.
 
