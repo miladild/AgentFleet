@@ -269,6 +269,11 @@ internal sealed partial class StepRunner
             }
 
             ChargeRound(start, judged);
+            if (await SendWrongTestsBackAsync(start, model, judged))
+            {
+                return RoundResult.StepStopped;
+            }
+
             await NextMoveAsync(start, model, judged);
             return RoundResult.Continue;
         }

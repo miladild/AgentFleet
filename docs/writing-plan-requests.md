@@ -110,7 +110,7 @@ Tips:
 2. **Name edge cases and examples.** Example: "an empty list returns 0".
 3. **Ask for a skeleton first when the code does not exist.** A skeleton step creates names and signatures that throw "not implemented". The tests step after it then fails for the right reason.
 4. **Keep the tests step to tests only.** Its check should run only those tests. A check that runs the whole suite can be satisfied by an unrelated failure.
-5. **Read the tests before you approve.** Frozen tests are final. If one is wrong, the step is parked as `test-suspect`, and you correct the test yourself. See [Disputing a frozen test](tests-first.md#disputing-a-frozen-test).
+5. **Read the tests before you approve.** Frozen tests are final for the step that has to pass them. If one is wrong, the step is parked as `test-suspect`, and you correct the test yourself. With the second opinion on, a second model can send it back to its writer once. See [Disputing a frozen test](tests-first.md#disputing-a-frozen-test).
 
 A plan can also come from a file that you write. See [A plan file](plan-files.md#a-plan-file).
 

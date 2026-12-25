@@ -56,9 +56,10 @@ internal sealed partial class StepRunner
         }
 
         notes.LeftOut = material.LeftOut;
-        var call = new ReviewerCall(latest, step, reviewerTier, reviewer, notes, isTests);
+        var call = new ReviewerCall(latest, step, reviewerTier, reviewer, notes,
+            isTests ? TestsReview.AskForTheList : StepReview.AskForTheList, "The step is accepted on its check.");
         StepAgentReply? reply = await AskReviewerAsync(call, ReviewPrompt(latest, step, material, isTests), cancellationToken);
-        return reply is null ? null : VerdictFindings(call, reply);
+        return reply is null ? null : VerdictFindings(call, reply, isTests);
     }
 
     private static string ReviewPrompt(PlanRecord plan, PlanStep step, ReviewMaterial material, bool isTests) =>
@@ -87,13 +88,13 @@ internal sealed partial class StepRunner
             limit.CancelAfter(ReviewTimeLimit);
             using IDisposable? folder = HubProjectFolderScope.For(call.Plan.WorkingDirectory);
             StepAgentReply reply = await session.SendAsync(prompt, call.Tier, call.Reviewer, limit.Token);
-            return StepReview.Parse(reply.Text).IsUsable ? reply : await session.SendAsync(call.IsTests ? TestsReview.AskForTheList : StepReview.AskForTheList, call.Tier, call.Reviewer, limit.Token);
+            return StepReview.Parse(reply.Text).IsUsable ? reply : await session.SendAsync(call.AskAgain, call.Tier, call.Reviewer, limit.Token);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             string detail = exception is OperationCanceledException
-                ? $"The reviewer ({call.Reviewer}) did not answer within {MachineAssignment.Duration(ReviewTimeLimit)}; the step is accepted on its check."
-                : $"The reviewer ({call.Reviewer}) could not be reached: {exception.Message} The step is accepted on its check.";
+                ? $"The reviewer ({call.Reviewer}) did not answer within {MachineAssignment.Duration(ReviewTimeLimit)}. {call.WithoutAnswer}"
+                : $"The reviewer ({call.Reviewer}) could not be reached: {exception.Message} {call.WithoutAnswer}";
             Logger.LogWarning(exception, "Plan {PlanId} step {StepId}: the step review failed.", call.Plan.Id, call.Step.Id);
             call.Notes.Add(detail, "Unavailable", call.Reviewer);
             return null;
@@ -101,7 +102,7 @@ internal sealed partial class StepRunner
     }
 
     // Notes the reviewer's verdict in the run log, and returns the findings that go back to the step when the reviewer rejected it.
-    private static string? VerdictFindings(ReviewerCall call, StepAgentReply reply)
+    private static string? VerdictFindings(ReviewerCall call, StepAgentReply reply, bool isTests)
     {
         ReviewVerdict verdict = StepReview.Parse(reply.Text);
         switch (verdict.Kind)
@@ -110,7 +111,7 @@ internal sealed partial class StepRunner
                 call.Notes.Add($"Reviewed by {call.Reviewer}, which did not write the code: passed. {RunText.Summarize(verdict.Text)}".TrimEnd(), "Passed", call.Reviewer);
                 return null;
             case ReviewKind.Fail when verdict.IsUsable:
-                call.Notes.Add($"Reviewed by {call.Reviewer}, which did not write the code: {(call.IsTests ? "the tests have to be corrected" : "the step's requirements are not met")}. {RunText.Summarize(verdict.Text)}", "Failed", call.Reviewer);
+                call.Notes.Add($"Reviewed by {call.Reviewer}, which did not write the code: {(isTests ? "the tests have to be corrected" : "the step's requirements are not met")}. {RunText.Summarize(verdict.Text)}", "Failed", call.Reviewer);
                 return verdict.Text;
             default:
                 call.Notes.Add($"The reviewer ({call.Reviewer}) gave no verdict that says what is missing: {RunText.Summarize(reply.Text)} The step is accepted on its check.", "NoVerdict", call.Reviewer);
@@ -120,7 +121,7 @@ internal sealed partial class StepRunner
 
     // The run-log notes of one second opinion. Once the hub has given a reason for not reviewing, every later note carries that reason; the
     // same goes for the files the reviewer was only told the names of.
-    private sealed class ReviewNotes(IPlanRunLog store, StepEventScope scope)
+    private sealed class ReviewNotes(IPlanRunLog store, StepEventScope scope, string kind = RunEventKind.StepReview)
     {
         public string? HubReason { get; set; }
 
@@ -138,10 +139,10 @@ internal sealed partial class StepRunner
                 detail = $"{detail} {HubReason}";
             }
 
-            store.AddEvent(scope.PlanId, scope.Event(RunEventKind.StepReview, detail) with { Node = node, FailureClass = failureClass });
+            store.AddEvent(scope.PlanId, scope.Event(kind, detail) with { Node = node, FailureClass = failureClass });
         }
     }
 
-    // What one call to the reviewer needs: the plan as it is now, the step, the reviewer's tier and name, the notes of this review, and whether new tests are reviewed.
-    private sealed record ReviewerCall(PlanRecord Plan, PlanStep Step, string Tier, string Reviewer, ReviewNotes Notes, bool IsTests);
+    // What one call to the reviewer needs: the plan as it is now, the step, the reviewer's tier and name, the notes of this review, what is asked when the answer cannot be used, and what happens without an answer.
+    private sealed record ReviewerCall(PlanRecord Plan, PlanStep Step, string Tier, string Reviewer, ReviewNotes Notes, string AskAgain, string WithoutAnswer);
 }

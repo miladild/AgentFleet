@@ -15,6 +15,12 @@ internal static class LastStepFailures
         var failures = new Dictionary<int, string>();
         foreach (PlanRunEvent runEvent in plan.Events ?? [])
         {
+            // What failed against tests that were wrong says nothing about the step's next start.
+            if (runEvent is { Kind: RunEventKind.StepRetried, FailureClass: FleetPlanStore.TestsReopenedClass, StepId: { } reopened })
+            {
+                failures.Remove(reopened);
+            }
+
             if (runEvent.StepId is { } stepId && !string.IsNullOrWhiteSpace(runEvent.Detail) &&
                 runEvent.Kind is RunEventKind.CheckFailed or RunEventKind.FinalValidationFailed or RunEventKind.ModelFailed or RunEventKind.TimedOut &&
                 plan.Steps.Any(step => step.Id == stepId && !step.IsDone))

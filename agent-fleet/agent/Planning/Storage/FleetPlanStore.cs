@@ -284,6 +284,9 @@ internal sealed partial class FleetPlanStore : IDisposable, IWorkerRunStore, IFr
     /// <summary>The failure class that marks a step-retried event as the runner's own.</summary>
     internal const string AutoRetryClass = "AutoRetry";
 
+    /// <summary>Marks the fresh start of a tests step and of the step after it, when the fixed tests turned out to be wrong.</summary>
+    internal const string TestsReopenedClass = "TestsReopened";
+
     /// <summary>The failure class that marks a step-retried event as the start of the hub's one last try at the step.</summary>
     internal const string HubLastTryClass = "HubLastTry";
 

@@ -656,6 +656,7 @@ These are the event names written to the run log. Search the log for them.
 | `test-first` | A tests step was accepted or sent back, with the outcome and counts |
 | `frozen-tests` | Accepted tests were frozen or restored in a round |
 | `test-disputed` | The model disputed a frozen test |
+| `fixed-tests-review` | A second model read frozen tests that stay red, and said whether they or the code is wrong |
 | `step-baseline-taken`, `step-baseline-retaken`, `step-baseline-unsaved` | The step's starting state was recorded, taken again, or could not be saved |
 
 

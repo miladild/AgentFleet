@@ -147,6 +147,9 @@ internal static class RunEventKind
     /// <summary>The test files were frozen, so the steps cannot change them.</summary>
     public const string FrozenTests = "frozen-tests";
 
+    /// <summary>A second model read the fixed tests that stay red, and said whether they or the code is wrong.</summary>
+    public const string FixedTestsReview = "fixed-tests-review";
+
     /// <summary>A test was disputed as wrong.</summary>
     public const string TestDisputed = "test-disputed";
 

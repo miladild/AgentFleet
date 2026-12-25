@@ -14,4 +14,7 @@ internal interface IFrozenTestRunStore : IPlanRunStore
 
     /// <summary>Records the frozen test set of a step on the plan and returns the plan, or null when there is no such plan.</summary>
     PlanRecord? AddFrozenTests(string id, PlanFrozenTestSet set);
+
+    /// <summary>Opens the fixed tests of a tests step again, and gives that step and the step that could not pass them a fresh start.</summary>
+    void ReopenTests(string id, int testsStepId, int stepId, string whatIsWrong);
 }

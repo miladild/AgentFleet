@@ -54,6 +54,7 @@ export const EVENT_STYLE: Record<string, string> = {
   "check-healed": "plan-ev-ok",
   "check-audit": "plan-ev-warn",
   "step-review": "plan-ev-info",
+  "fixed-tests-review": "plan-ev-info",
   "environment-repaired": "plan-ev-ok",
   "blocker-reported": "plan-ev-warn",
   "inference-probe-passed": "plan-ev-ok",

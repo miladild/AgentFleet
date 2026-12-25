@@ -207,7 +207,7 @@ With `FLEET_PLAN_TEST_FIRST=on`, the model carrying out an ordinary step can say
 - A refused file write says to call `dispute_test` rather than to say so in the reply.
 - When the fixed tests fail in the same way in two rounds, the next message asks the model to compare what they demand, and to call `dispute_test` when two of them contradict each other.
 
-Fleet does not change a frozen test on a model's word.
+Fleet does not change a frozen test on one model's word.
 
 1. The dispute is written to the run log as a `test-disputed` event with the tests it names and its reason.
 2. The test stays as it is.
@@ -222,6 +222,23 @@ When a test is not suspect:
 - A failing line names a frozen test only when the test's name ends it. A parameter list or a duration after the name is allowed. A longer name that starts with a frozen name is not that test.
 
 That cause is retried automatically, as `check-kept-failing` is.
+
+### When a second model finds the test wrong
+
+With the second opinion on (`review: auto` on the plan or the step), a second model is asked who is wrong: the test or the code. It is asked once in a pass of the step, when only frozen tests fail and either
+
+- they failed in the same way in two rounds in a row, or
+- the step's model disputed one.
+
+It is never the model that writes the code. It gets the fixed tests, the code as it is and the output of the check. Its answer is a `fixed-tests-review` event.
+
+| Its answer | What happens |
+|---|---|
+| The tests are right | They stay as they are. The next round is told what the code still has to do. |
+| A test is wrong | The step's work is taken back. The tests are opened, and their writer gets the finding. The corrected tests must fail again, are reviewed again and are frozen again. Then the step starts afresh. |
+| No answer, or none that can be used | The step goes on. |
+
+The tests of one step are opened once at most. They are not opened when another step is running or has been built on them, in a parallel group, or when the files cannot be put back. The finding is then written as a dispute, so the park names the test.
 
 ## Requirements and coverage
 

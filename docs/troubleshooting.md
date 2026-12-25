@@ -342,7 +342,7 @@ For how plans run, see [planning.md](planning.md). The diagram [step-repair-flow
 ### A step is parked with cause test-suspect
 
 - **Symptom:** a step is parked with cause `test-suspect`.
-- **Cause:** with tests first on, the step's model said a [frozen test](glossary.md#frozen-tests) is wrong, and in the end only frozen tests failed. The fleet never changes a frozen test on a model's word.
+- **Cause:** with tests first on, the step's model said a [frozen test](glossary.md#frozen-tests) is wrong, and in the end only frozen tests failed. The fleet never changes a frozen test on one model's word. With the second opinion on, a second model can send it back to its writer once.
 - **Fix:** the run log's `test-disputed` line names the test and the model's reason. Read the test against the task. If the test is wrong, correct it yourself and retry the step. If the test is right, retry the step so the model tries again.
 - **You should see:** the step passes against a correct test.
 

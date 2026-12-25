@@ -37,6 +37,12 @@ internal static class RunEvents
         ForStep(stepId, null, null, RunEventKind.StepRetried, detail) with { FailureClass = FleetPlanStore.AutoRetryClass };
 
     /// <summary>
+    /// The fresh start of a step because the fixed tests turned out to be wrong (see TestsReopenedClass).
+    /// </summary>
+    public static PlanRunEvent TestsReopened(int stepId, string detail) =>
+        ForStep(stepId, null, null, RunEventKind.StepRetried, detail) with { FailureClass = FleetPlanStore.TestsReopenedClass };
+
+    /// <summary>
     /// The start of the hub's one last try at a step whose workers have used up their tries (see HubLastTryClass).
     /// </summary>
     public static PlanRunEvent HubLastTry(int stepId, string hub, string detail) =>
