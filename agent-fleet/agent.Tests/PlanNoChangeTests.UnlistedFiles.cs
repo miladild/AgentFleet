@@ -72,6 +72,37 @@ public sealed partial class PlanNoChangeTestsUnlisted : PlanNoChangeTestBase
         Assert.Contains(after.Events!, e => e.Kind == UnlistedKind && e.Detail.Contains(stray.Split('/')[^1], StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("const module = await import(\"../src/web/points.js\");", "src/web/points.js", 0)]
+    [InlineData("import { points } from '../src/web/points';", "src/web/points.ts", 0)]
+    [InlineData("import { points } from '../src/web/points.js';", "src/web/points.ts", 0)]
+    [InlineData("const text = readFileSync(`src/web/points.json`);", "src/web/points.json", 0)]
+    [InlineData("import { points } from '../src/web/other.js';", "src/web/points.js", 1)]
+    [InlineData("const root = new URL('../src/web', import.meta.url);", "src/web/points.js", 1)]
+    [InlineData("// points.js holds the points", "src/web/points.js", 1)]
+    public async Task A_created_file_that_a_fixed_test_loads_is_part_of_the_step(string testText, string created, int extraRounds)
+    {
+        File.WriteAllText(Path.Combine(ProjectDirectory, "a.txt"), "old a");
+        WriteProjectFile("test/points.test.ts", testText);
+        PlanRecord plan = OneStepPlan(StepListing("edit a", "a.txt"));
+        Store.AddFrozenTests(plan.Id, new PlanFrozenTestSet(1, "check", [new PlanFrozenTestFile("test/points.test.ts", "0")]));
+        int round = 0;
+        var agent = new FakeStepAgent((_, _, _) =>
+        {
+            round++;
+            File.WriteAllText(Path.Combine(ProjectDirectory, "a.txt"), $"new {round}");
+            WriteProjectFile(created, "the points");
+            return Task.FromResult("Changed a.");
+        });
+
+        await RepairRunner(agent, _ => Pass("check")).RunPlanAsync(plan.Id, default);
+
+        PlanRecord after = Store.Get(plan.Id)!;
+        Assert.Equal(PlanStatus.Done, after.Status);
+        Assert.Equal(extraRounds, UnlistedRounds(plan.Id));
+        Assert.Equal(extraRounds > 0, after.Events!.Any(e => e.Kind == RunEventKind.StepDone && e.Detail.Contains("does not name", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public async Task A_file_still_there_after_the_extra_round_does_not_send_the_step_back_and_the_step_done_note_names_it()
     {
