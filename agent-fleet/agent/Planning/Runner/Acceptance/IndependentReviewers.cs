@@ -19,8 +19,9 @@ internal sealed partial class IndependentReviewers(PlanRunnerServices services)
     /// <param name="step">The step under review.</param>
     /// <param name="changedFiles">The files the last round changed.</param>
     /// <param name="atStart">The text of the step's files when it started, by full path; null when it is not known.</param>
-    internal static List<ReviewFile> ReadFilesToReview(
-        PlanRecord plan, PlanStep step, IReadOnlyList<string> changedFiles, IReadOnlyDictionary<string, string>? atStart = null)
+    /// <param name="testsOnly">Shows the test files and no other: the review of a tests step.</param>
+    internal static List<ReviewFile> ReadFilesToReview(PlanRecord plan, PlanStep step, IReadOnlyList<string> changedFiles,
+        IReadOnlyDictionary<string, string>? atStart = null, bool testsOnly = false)
     {
         var files = new List<ReviewFile>();
         if (string.IsNullOrWhiteSpace(plan.WorkingDirectory))
@@ -29,7 +30,7 @@ internal sealed partial class IndependentReviewers(PlanRunnerServices services)
         }
 
         string root = Path.GetFullPath(plan.WorkingDirectory);
-        foreach (string relative in FilesToShow(plan, step, changedFiles, root))
+        foreach (string relative in FilesToShow(plan, step, changedFiles, root, testsOnly))
         {
             if (ReadReviewText(root, relative) is { } content)
             {
@@ -41,7 +42,7 @@ internal sealed partial class IndependentReviewers(PlanRunnerServices services)
     }
 
     // The relative paths to show, the step's own files first, up to the review's file limit.
-    private static List<string> FilesToShow(PlanRecord plan, PlanStep step, IReadOnlyList<string> changedFiles, string root)
+    private static List<string> FilesToShow(PlanRecord plan, PlanStep step, IReadOnlyList<string> changedFiles, string root, bool testsOnly)
     {
         var paths = new List<string>();
         void Add(string relative)
@@ -64,6 +65,11 @@ internal sealed partial class IndependentReviewers(PlanRunnerServices services)
         IEnumerable<string> inText = NamedFile().Matches(step.Detail ?? string.Empty).Select(name => name.Value);
         foreach (string named in step.Files.Concat(inText).Where(file => IsPlainFile(root, file))) Add(named);
         string[] shown = [.. changed.Concat(paths.Skip(changed.Length))];
+
+        if (testsOnly)
+        {
+            return [.. shown.Where(TestPaths.IsTestPath).Take(StepReview.MaxFiles)];
+        }
 
         // The code is what is reviewed. The tests take room, and draw the reviewer to things that the step may not change.
         string[] code = [.. shown.Where(path => !TestPaths.IsTestPath(path))];
@@ -106,9 +112,10 @@ internal sealed partial class IndependentReviewers(PlanRunnerServices services)
     /// machine other than the author's: one of the standard tier first, then the one with the larger context window, which sees more of the work.
     /// A machine whose last health check failed is passed over, since asking it would only
     /// wait out its connect timeout; when every candidate is passed over, the reason says so. Without a candidate the step is
-    /// accepted on its check, and the log says why.
+    /// accepted on its check, and the log says why. New tests are read by the hub in Conservative mode too, when it writes the heavy
+    /// steps there (plan.heavyStepsOnHub): a small model does not see that two tests contradict each other.
     /// </summary>
-    internal (string Tier, string? Machine, string? Unavailable) ChooseReviewer(PlanRecord plan, PlanStep step, ModelAttemptResult model)
+    internal (string Tier, string? Machine, string? Unavailable) ChooseReviewer(PlanRecord plan, PlanStep step, ModelAttemptResult model, bool isTests = false)
     {
         FleetNodeDefinition[] nodes = _services.Fleet?.Nodes.Where(node => !node.Vision).ToArray() ?? [];
         string? hub = nodes.SingleOrDefault(node => node.Fallback)?.Name;
@@ -119,7 +126,7 @@ internal sealed partial class IndependentReviewers(PlanRunnerServices services)
             _services.Health is not null && _services.Health.TryGetCachedNode(name, out NodeHealthSnapshot? snapshot) && !snapshot.Ready;
         bool passedOver = false;
 
-        if (hub is not null && _services.AllowsHubRescue(plan, step) && !Same(author, hub))
+        if (hub is not null && (_services.AllowsHubRescue(plan, step) || (isTests && _services.HubReadsTests(plan, step))) && !Same(author, hub))
         {
             if (!NotReady(hub))
             {

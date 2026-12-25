@@ -114,13 +114,15 @@ A tests step is sent back for repair in these cases:
 | A JavaScript or TypeScript test uses a name its file neither imports nor declares (outcome `undeclared-name`) | It can never pass, and the implementation step cannot change it |
 | A test imports names from a classic browser script (outcome `classic-script`) | The script has no exports, and an `export` would break the page that loads it or the tests that run its text |
 | A JavaScript or TypeScript test reaches `assert.fail` on every path (outcome `placeholder`) | No code can make it pass, so the next step could never finish. One such test is enough |
-| A JavaScript or TypeScript test only looks for words in the text of a script the plan names (outcome `source-text`) | It passes whatever the code does. The step is sent back once only, because now and then the text is all that can be tested |
+| A JavaScript or TypeScript test only looks for words in the text of a script the plan names (outcome `source-text`) | It passes whatever the code does. A copy that the test makes of the script counts as the script. The step is sent back once only, because now and then the text is all that can be tested |
 | A JavaScript or TypeScript test is named after key presses, clicks or announcements, but only looks for words in an HTML page the plan names (outcome `page-text`) | It passes when the markup is there and no code does it. Sent back once only |
 | A comment in a test puts the behaviour off, such as "will be tested in integration tests" or "for now, just check" (outcome `postponed`) | The tests are frozen after the step, so what is left out is never checked. Sent back once only |
 | A JavaScript or TypeScript test holds an assertion that cannot fail, such as `assert.ok(true)` or `expect(1).toBe(1)` (outcome `empty-assertion`) | It stands where a check should be, so the behaviour is never checked. Sent back once only |
 | Unreadable results | The runner cannot count tests |
 | Implementation edits | A tests step must change only tests |
 | Unknown changes, including files too large for the change snapshot | The runner cannot prove only tests changed |
+
+When the [second opinion](plan-runs-reference.md#the-second-opinion) is on for the tests step, a model that did not write the tests also reads them before they are fixed. It compares the values that the tests demand with each other and with the step's text, because two tests that contradict each other fail like any other new test and no code can ever pass them. What it finds goes back to the writer, twice at most; after that the tests are accepted on their check.
 
 A failing assertion whose message quotes an error (a parse error from a corrupt file, for example) is a failing test, not a build error. Only errors outside the failing tests' own detail lines, and files that did not load, are read as build or syntax errors.
 
@@ -203,6 +205,7 @@ With `FLEET_PLAN_TEST_FIRST=on`, the model carrying out an ordinary step can say
 - It names the test, the specific assertion or value that is wrong, and what the task says instead.
 - The tool is offered only on ordinary steps while frozen tests exist.
 - A refused file write says to call `dispute_test` rather than to say so in the reply.
+- When the fixed tests fail in the same way in two rounds, the next message asks the model to compare what they demand, and to call `dispute_test` when two of them contradict each other.
 
 Fleet does not change a frozen test on a model's word.
 

@@ -75,9 +75,18 @@ internal sealed partial class StepRunner
             IReadOnlyList<string> previous = _lastRound is null ? [] : RepairMessages.FailingNames(_lastRound.PreviousSignature);
             return RepairMessages.Build(_plan, _step,
                 new RepairSubject(_lastFailure ?? string.Empty, round, ContextPacketFor(node), _handover, _rollback,
-                    KnownFailureHints.Select(_lastFailure, _hintsGiven, TestRunnerKind.UsesNodeRunner(_plan.WorkingDirectory, _step.Verify))),
+                    HintsFor(_lastFailure)),
                 new RoundComparison(previous, current, _lastRound?.SameAsPrevious ?? false,
                     _lastRound is { FilesKnown: true } ? _lastRound.ChangedFiles : null));
+        }
+
+        // The hints for well-known failures, and the way out when the fixed tests stay red in the same way: a test may be wrong, and only the model can say so.
+        private IReadOnlyList<string> HintsFor(string? failure)
+        {
+            IReadOnlyList<string> known = KnownFailureHints.Select(failure, _hintsGiven, TestRunnerKind.UsesNodeRunner(_plan.WorkingDirectory, _step.Verify));
+            bool fixedTestsStayRed = _lastRound is { SameAsPrevious: true } && Options.TestFirst == TestFirstMode.On &&
+                !Options.IsTestFirstTestsStep(_step) && _plan.FrozenTests is { Count: > 0 };
+            return fixedTestsStayRed ? [.. known, TestDispute.WhenTheSameTestsStayRed] : known;
         }
 
         // The packet for a repair round (null when it is switched off, or the project folder or the check's output is not there to read).

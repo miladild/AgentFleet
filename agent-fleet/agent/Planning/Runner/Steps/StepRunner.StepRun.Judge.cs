@@ -34,8 +34,8 @@ internal sealed partial class StepRunner
         private async Task<JudgedRound> JudgeRoundAsync(RoundStart start, ModelAttemptResult model, RoundCheck check)
         {
             WorkChange change = await Snapshots.ChangedFilesSinceAsync(_plan, model.WorkBefore, _cancellationToken);
-            List<string> frozenNow = [];
-            StepCompletion result = await DecideCheckResultAsync(start, model, check, change, frozenNow);
+            List<string> acceptedTests = [];
+            StepCompletion result = await DecideCheckResultAsync(start, model, check, change, acceptedTests);
             bool checkPassed = result.Done;
             var round = new RepairRound(new StepAttemptSite(_plan, _step, start.Attempt, start.Tier, model), _ladder.Rung, start.Round, check.IsFinal);
             (result, bool chargedSendBack) = await Acceptance.ApplyAcceptanceRulesAsync(round, change.Files, check.Checked.FinalCheck, result,
@@ -43,15 +43,23 @@ internal sealed partial class StepRunner
 
             bool extraRound = checkPassed && !result.Done && !chargedSendBack;
 
-            // A check that passes is not yet a step that is done: a model that did not write the code reads it against the step.
-            string? findings = !Options.IsTestFirstTestsStep(_step) && result.Done
+            // A check that passes is not yet a step that is done: a model that did not write the code reads it against the step. New tests
+            // are read too, before they are fixed: two tests that contradict each other make every later step impossible.
+            string? findings = result.Done
                 ? await _runner.ReviewAcceptedStepAsync(At(start, model), change.Files, _cancellationToken)
                 : null;
             _lastReviewFailed = findings is not null;
             if (findings is not null)
             {
-                string rejected = StepReview.RejectionMessage(findings);
+                string rejected = Options.IsTestFirstTestsStep(_step) ? TestsReview.RejectionMessage(findings) : StepReview.RejectionMessage(findings);
                 result = new StepCompletion(false, rejected, rejected, result.Restored);
+            }
+
+            // New tests are fixed only now: tests that a reviewer sends back have to stay open for the correction.
+            List<string> frozenNow = [];
+            if (result.Done && acceptedTests.Count > 0)
+            {
+                FrozenTests.FreezeAcceptedTests(_plan, _step, acceptedTests, frozenNow);
             }
 
             FrozenTests.RecordFrozenTests(new RepairRound(new StepAttemptSite(_plan, _step, start.Attempt, start.Tier, model), _ladder.Rung, start.Round,
@@ -92,10 +100,10 @@ internal sealed partial class StepRunner
         /// show the work done, kept for the park of a step whose rounds run out.
         /// </summary>
         private async Task<StepCompletion> DecideCheckResultAsync(RoundStart start, ModelAttemptResult model, RoundCheck check, WorkChange change,
-            List<string> frozenNow)
+            List<string> acceptedTests)
         {
             var round = new RepairRound(new StepAttemptSite(_plan, _step, start.Attempt, start.Tier, model), _ladder.Rung, start.Round, check.IsFinal);
-            (StepCompletion result, _lastUnverified) = await CheckVerdict.DecideAsync(round, check.Checked, change, frozenNow, _cancellationToken);
+            (StepCompletion result, _lastUnverified) = await CheckVerdict.DecideAsync(round, check.Checked, change, acceptedTests, _cancellationToken);
             return result;
         }
 

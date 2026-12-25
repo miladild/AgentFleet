@@ -60,10 +60,21 @@ internal static partial class StepReview
     }
 
     /// <summary>The prompt that asks the reviewer to judge the step's files against the step's text.</summary>
-    public static string BuildPrompt(PlanRecord plan, PlanStep step, ReviewMaterial material)
+    public static string BuildPrompt(PlanRecord plan, PlanStep step, ReviewMaterial material) => BuildPrompt(plan, step, material,
+        "A different model did the work and its check passed. You did not write any of this code.",
+        string.IsNullOrWhiteSpace(step.Verify) ? null : $"The approved check, which passed: `{step.Verify}`", Instructions);
+
+    /// <summary>The prompt of a review: who the reviewer is, the step's text, the files, and then what to do with them.</summary>
+    /// <param name="plan">The plan the step belongs to.</param>
+    /// <param name="step">The step under review.</param>
+    /// <param name="material">The files, cut to the reviewer's window.</param>
+    /// <param name="situation">What was done, and by whom.</param>
+    /// <param name="check">What the step's check said; null leaves the line out.</param>
+    /// <param name="instructions">What the reviewer has to do, and the form of the answer.</param>
+    internal static string BuildPrompt(PlanRecord plan, PlanStep step, ReviewMaterial material, string situation, string? check, string instructions)
     {
         var text = new StringBuilder();
-        text.AppendLine($"You are the independent reviewer of step {step.Id} of {plan.Steps.Count} of the plan \"{plan.Title}\". A different model did the work and its check passed. You did not write any of this code. You can read the project's files. You cannot run commands or change anything.");
+        text.AppendLine($"You are the independent reviewer of step {step.Id} of {plan.Steps.Count} of the plan \"{plan.Title}\". {situation} You can read the project's files. You cannot run commands or change anything.");
         text.AppendLine();
         text.AppendLine($"Step: {step.Title}");
         if (!string.IsNullOrWhiteSpace(step.Detail))
@@ -76,9 +87,9 @@ internal static partial class StepReview
             text.AppendLine($"Files the step names: {string.Join(", ", step.Files)}");
         }
 
-        if (!string.IsNullOrWhiteSpace(step.Verify))
+        if (check is not null)
         {
-            text.AppendLine($"The approved check, which passed: `{step.Verify}`");
+            text.AppendLine(check);
         }
 
         text.AppendLine($"Project folder: {plan.WorkingDirectory}");
@@ -98,7 +109,7 @@ internal static partial class StepReview
         }
 
         text.AppendLine();
-        text.AppendLine(Instructions);
+        text.AppendLine(instructions);
         return text.ToString().TrimEnd();
     }
 

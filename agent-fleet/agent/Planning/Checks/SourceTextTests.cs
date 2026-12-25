@@ -58,22 +58,33 @@ internal static partial class SourceTextTests
     /// <summary>Each variable that is given the text of a file (the group "name" of the match), with the path as far as the code shows it.</summary>
     /// <param name="code">The test file's text without its comments.</param>
     internal static IEnumerable<(Match Read, string Path)> FileReads(string code) =>
-        ReadsFile().Matches(code).Select(read => (read, PathOf(code, read)));
+        ReadsFile().Matches(code).Select(read => (read, PathOf(code, read.Index, read.Groups["arguments"].Value)));
 
-    // The path's quoted parts joined by slashes, taken from the call, or from the variable that the call is given.
-    private static string PathOf(string code, Match read)
+    // The path's quoted parts joined by slashes, taken from the call at this place, or from the variable that the call is given. A copy
+    // that the test made of a file is that file.
+    private static string PathOf(string code, int at, string source)
     {
-        string source = read.Groups["arguments"].Value;
         Match variable = FirstArgumentName().Match(source);
         if (variable.Success)
         {
-            Match? assigned = Regex.Matches(code[..read.Index], $@"\b(?:const|let|var)\s+{Regex.Escape(variable.Groups["name"].Value)}\b[^=;\r\n]*=(?<value>{ToStatementEnd})").LastOrDefault();
+            string name = Regex.Escape(variable.Groups["name"].Value);
+            if (CopyInto(name).Matches(code[..at]).LastOrDefault() is { } copy)
+            {
+                return PathOf(code, copy.Index, copy.Groups["from"].Value + ")");
+            }
+
+            Match? assigned = Regex.Matches(code[..at], $@"\b(?:const|let|var)\s+{name}\b[^=;\r\n]*=(?<value>{ToStatementEnd})").LastOrDefault();
             source = assigned?.Groups["value"].Value ?? string.Empty;
         }
 
         IEnumerable<string> parts = Literal().Matches(source).Select(literal => literal.Groups["text"].Value.Replace('\\', '/').Trim('/'));
         return "/" + string.Join('/', parts.TakeWhile(part => !part.StartsWith("utf", StringComparison.OrdinalIgnoreCase)));
     }
+
+    // Where a file is copied to the path in this variable: copyFile(from, name), or writeFile(name, readFile(from)).
+    private static Regex CopyInto(string name) => new(
+        $@"\bcopyFile(?:Sync)?\s*\(\s*(?<from>[^;]*?)\s*,\s*{name}\s*[,)]|" +
+        $@"\bwriteFile(?:Sync)?\s*\(\s*{name}\s*,\s*(?:await\s+)?(?:[\w$]+\.)*readFile(?:Sync)?\s*\((?<from>[^;]*?)\)");
 
     // Every mention of the text up to the next declaration of the name searches it. Anything else may use it for real.
     private static bool OnlyLooksForWords(string code, Match read)

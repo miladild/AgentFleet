@@ -1,7 +1,7 @@
 namespace AgentFleet;
 
 /// <summary>
-/// The result a round's check gives under the step's own rules: the tests step's decision (which freezes the tests it accepts),
+/// The result a round's check gives under the step's own rules: the tests step's decision,
 /// a passing check that verified nothing it names, and a passing check whose tests do not test the change (fail-first).
 /// </summary>
 internal sealed class StepCheckVerdict(PlanRunnerOptions options, StepBaselines baselines, PlanWorkSnapshots snapshots,
@@ -9,10 +9,10 @@ internal sealed class StepCheckVerdict(PlanRunnerOptions options, StepBaselines 
 {
     /// <summary>
     /// Decides the round's result from its check. Unverified is the reason a passing check could not show the work done (null when
-    /// it could, or for the tests step); the tests the tests step accepts are added to frozenNow.
+    /// it could, or for the tests step); the files of the tests that the tests step may be accepted with are added to acceptedTests.
     /// </summary>
     public async Task<(StepCompletion Result, string? Unverified)> DecideAsync(RepairRound round, CheckedRound checkedRound, WorkChange change,
-        List<string> frozenNow, CancellationToken cancellationToken)
+        List<string> acceptedTests, CancellationToken cancellationToken)
     {
         PlanRecord plan = round.Site.Plan;
         PlanStep step = round.Site.Step;
@@ -25,7 +25,7 @@ internal sealed class StepCheckVerdict(PlanRunnerOptions options, StepBaselines 
                 total.After.Uncaptured.Count == 0 && baseline.Head == total.After.Head;
             IReadOnlyList<string>? accepted = known ? total.Files : null;
             result = frozenTests.DecideTestsStep(round, result, accepted);
-            if (result.Done && accepted is not null) frozenTests.FreezeAcceptedTests(plan, step, accepted, frozenNow);
+            if (result.Done && accepted is not null) acceptedTests.AddRange(accepted);
         }
 
         // A check that passes although the step changed nothing it names cannot show that the step's work is done.

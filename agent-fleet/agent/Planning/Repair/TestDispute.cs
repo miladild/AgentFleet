@@ -20,6 +20,12 @@ internal static partial class TestDispute
     /// <summary>The name of the tool a model calls to dispute a frozen test.</summary>
     public const string Tool = PlanRunnerToolPolicy.DisputeToolName;
 
+    /// <summary>What a repair round is told when the fixed tests failed in the same way in the round before.</summary>
+    public const string WhenTheSameTestsStayRed =
+        "The same tests failed in the round before. An earlier step wrote them and they are fixed. Read them once more and write down which value each one wants. " +
+        "When two of them want different values for the same input or default, or one contradicts the task, no code can pass them all: " +
+        "call " + Tool + " with their names and the values they want, and make the other tests pass.";
+
     /// <summary>
     /// The frozen test is suspect only when every condition holds: the setting is on, the step is an ordinary one, the plan has
     /// frozen files, the model disputed a test, every failing item names a test in a frozen file, and none of the failing items

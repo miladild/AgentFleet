@@ -620,6 +620,7 @@ More about `heavyStepsOnHub`:
 - It matters in Conservative [Hub mode](adding-machines.md#hub-mode) only. In Aggressive mode the hub already takes unpinned steps from the first attempt.
 - When it is on, the hub's model writes a step of the `heavy` tier from the first round to the last. The step's files and its check stay on a worker.
 - A step pinned to a machine, a tests step, and a step whose recovery is worker only stay with the worker.
+- The hub's model also reads new tests before they are fixed, when the second opinion is on for the tests step.
 - When the hub is not ready, its graphics card is in use, or its model call fails, the step goes on with its worker's model.
 - A change applies to the next step that starts. You can make it on the **Run limits** tab, under "Heavy steps".
 

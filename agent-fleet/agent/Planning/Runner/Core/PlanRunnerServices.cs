@@ -87,6 +87,10 @@ internal sealed record PlanRunnerServices
         HeavyStepsOnHub?.Invoke() == true && step.Machine is null &&
         string.Equals(step.Tier, FleetTiers.Heavy, StringComparison.OrdinalIgnoreCase) && AllowsHubLastTry(plan, step);
 
+    /// <summary>Whether the hub's model reads the tests of a tests step in Conservative mode before they are fixed: plan.heavyStepsOnHub is on.</summary>
+    internal bool HubReadsTests(PlanRecord plan, PlanStep step) =>
+        HeavyStepsOnHub?.Invoke() == true && Mode?.Mode == FleetMode.Conservative && PlanRecoveryScope.AllowsHubRescue(plan, step);
+
     /// <summary>
     /// The configured context window of a machine, or of the smallest machine of the tier while none is chosen yet. Null when no
     /// window is set for it.

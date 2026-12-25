@@ -47,6 +47,20 @@ public sealed class SourceTextTestsTests
     [InlineData("const { flash } = await import('../src/web/board.js');\nassert.equal(flash(1), true);")]
     public void A_test_that_runs_the_code_or_reads_something_else_is_left_alone(string text) => Assert.Empty(Find(text));
 
+    [Theory]
+    [InlineData("writeFileSync(copy, readFileSync(source, 'utf8'), 'utf8');")]
+    [InlineData("await writeFile(copy, await readFile(source, 'utf8'));")]
+    [InlineData("copyFileSync(source, copy);")]
+    [InlineData("copyFileSync('src/web/board.js', copy);")]
+    public void A_copy_of_the_script_is_the_script(string copying) =>
+        Assert.Equal("test/board.test.ts line 4 reads src/web/board.js", Assert.Single(Find(
+            "const source = join(process.cwd(), 'src', 'web', 'board.js');\nconst copy = join(folder, 'board.js');\n" + copying +
+            "\nconst text = readFileSync(copy, 'utf8');\nassert.ok(text.includes('flash'));")));
+
+    [Fact]
+    public void A_file_that_the_test_wrote_itself_is_left_alone() =>
+        Assert.Empty(Find("const copy = join(folder, 'board.js');\nwriteFileSync(copy, build('x'));\nconst text = readFileSync(copy, 'utf8');\nassert.ok(text.includes('flash'));"));
+
     [Fact]
     public void Another_language_is_not_judged() =>
         Assert.Empty(SourceTextTests.Find(new TestFileText("tests/test_board.py", "const text = readFileSync('src/web/board.js'); text.includes('x');"), ["src/web/board.js"]));

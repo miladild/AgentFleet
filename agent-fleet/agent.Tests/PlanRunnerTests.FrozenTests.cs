@@ -20,6 +20,28 @@ public sealed partial class PlanRunnerTestsFrozenTests : PlanRunnerTestBase
     }
 
     [Fact]
+    public async Task A_model_whose_fixed_tests_stay_red_is_told_that_two_of_them_may_contradict_each_other()
+    {
+        string project = NewGitProject();
+        await ScratchProject.RunAsync(project, async () =>
+        {
+            var setup = WorkerPlan(project, TestsStep(), ImplementationStep());
+            int call = 0;
+            var fake = new FakeStepAgent((_, _, _) =>
+            {
+                WriteProjectFile(project, ++call == 1 ? "tests/LimitTests.cs" : "src/limit.cs", $"round {call}\n");
+                return Task.FromResult("Done.");
+            });
+            await FrozenRunner(new WriterAgent(fake), new FakeWorkerWorkspaceManager(NothingToRecover), setup.Options, setup.Health,
+                command => TestsFailOutput).RunPlanAsync(setup.Plan.Id, default);
+
+            string[] prompts = [.. fake.Calls.Skip(1).Select(sent => sent.Prompt)];
+            Assert.DoesNotContain(prompts.Take(2), prompt => prompt.Contains(TestDispute.WhenTheSameTestsStayRed, StringComparison.Ordinal));
+            Assert.Contains(prompts.Skip(2), prompt => prompt.Contains(TestDispute.WhenTheSameTestsStayRed, StringComparison.Ordinal));
+        });
+    }
+
+    [Fact]
     public async Task Frozen_implementation_step_is_accepted_when_the_frozen_tests_pass_and_the_tests_are_frozen()
     {
         string project = NewGitProject();

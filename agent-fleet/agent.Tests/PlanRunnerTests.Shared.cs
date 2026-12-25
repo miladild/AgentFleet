@@ -270,7 +270,11 @@ public abstract partial class PlanRunnerTestBase
         public List<string?> Roles { get; } = [];
         public Task<StepAgentReply> RunStepAsync(string prompt, string tier, CancellationToken token) => inner.RunStepAsync(prompt, tier, token);
         public IStepSession OpenSession() => OpenSession(null);
-        public IStepSession OpenSession(string? role) { Roles.Add(role); return inner.OpenSession(); }
+        public IStepSession OpenSession(string? role)
+        {
+            Roles.Add(role);
+            return role == PlanRunnerToolPolicy.StepReviewRole ? inner.OpenSession(role) : inner.OpenSession();
+        }
     }
 
     // The model's rounds in order: round n writes texts[n], and the last text is kept for any later round.

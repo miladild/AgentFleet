@@ -3,12 +3,16 @@ namespace AgentFleet;
 /// <summary>
 /// The second opinion: before a step whose check passed is accepted, a model that did not write its code reads the changed
 /// files against the step's text (see StepReview). Where the reviewer finds the requirements unmet, the round counts as
-/// failed and the findings go back to the step's model like a failing check; the repair ladder bounds it. A reviewer that
+/// failed and the findings go back to the step's model like a failing check; the repair ladder bounds it. New tests are read the
+/// same way before they are fixed (see TestsReview), and are sent back twice at most: the reviewer may be the one who is wrong. A reviewer that
 /// cannot be reached, gives no verdict, or does not exist never blocks a step.
 /// </summary>
 internal sealed partial class StepRunner
 {
     private static readonly TimeSpan ReviewTimeLimit = TimeSpan.FromMinutes(8);
+
+    // How often a reviewer may send new tests back.
+    private const int MostTestsSentBack = 2;
 
     /// <returns>The reviewer's findings when it rejected the step; null when the step may be accepted.</returns>
     private async Task<string?> ReviewAcceptedStepAsync(LadderRound at, IReadOnlyList<string> changedFiles, CancellationToken cancellationToken)
@@ -21,22 +25,29 @@ internal sealed partial class StepRunner
         }
 
         var notes = new ReviewNotes(Store, StepEventScope.For(new StepAttempt(at.Site.Plan, step, at.Site.Attempt, at.Site.Tier), null, null, at.Rung, at.Round));
-        List<ReviewFile> files = IndependentReviewers.ReadFilesToReview(latest, step, changedFiles, _collaborators.Records.Baselines.ContentAtStart(latest, step));
+        bool isTests = _collaborators.Core.Options.IsTestFirstTestsStep(step);
+        List<ReviewFile> files = IndependentReviewers.ReadFilesToReview(latest, step, changedFiles, _collaborators.Records.Baselines.ContentAtStart(latest, step), isTests);
         if (files.Count == 0)
         {
             notes.Add("Nothing the step changed could be read, so there was nothing to review.", "Skipped");
             return null;
         }
 
-        notes.HubReason = HubDeclineReason(latest, step, at.Site.Model);
-        (string reviewerTier, string? reviewer, string? unavailable) = Reviewers.ChooseReviewer(latest, step, at.Site.Model);
+        if (isTests && _collaborators.Core.Store.StepEventsSinceRetry(latest.Id, step.Id).Count(IsFailedReview) >= MostTestsSentBack)
+        {
+            notes.Add("The tests were sent back twice after a review, so they are accepted on their check.", "Skipped");
+            return null;
+        }
+
+        (string reviewerTier, string? reviewer, string? unavailable) = Reviewers.ChooseReviewer(latest, step, at.Site.Model, isTests);
+        notes.HubReason = HubDeclineReason(latest, step, at.Site.Model, reviewer);
         if (reviewer is null)
         {
             notes.Add($"No independent reviewer is available ({unavailable}); the step is accepted on its check.", "Skipped");
             return null;
         }
 
-        int budget = StepReview.FileBudget(Services.ContextWindowOf(reviewer, reviewerTier), StepReview.BuildPrompt(latest, step, new ReviewMaterial([], [])).Length);
+        int budget = StepReview.FileBudget(Services.ContextWindowOf(reviewer, reviewerTier), ReviewPrompt(latest, step, new ReviewMaterial([], []), isTests).Length);
         ReviewMaterial material = ReviewMaterial.Fit(files, budget);
         if (material.Shown.Count == 0)
         {
@@ -45,18 +56,24 @@ internal sealed partial class StepRunner
         }
 
         notes.LeftOut = material.LeftOut;
-        var call = new ReviewerCall(latest, step, reviewerTier, reviewer, notes);
-        StepAgentReply? reply = await AskReviewerAsync(call, StepReview.BuildPrompt(latest, step, material), cancellationToken);
+        var call = new ReviewerCall(latest, step, reviewerTier, reviewer, notes, isTests);
+        StepAgentReply? reply = await AskReviewerAsync(call, ReviewPrompt(latest, step, material, isTests), cancellationToken);
         return reply is null ? null : VerdictFindings(call, reply);
     }
 
+    private static string ReviewPrompt(PlanRecord plan, PlanStep step, ReviewMaterial material, bool isTests) =>
+        isTests ? TestsReview.BuildPrompt(plan, step, material) : StepReview.BuildPrompt(plan, step, material);
+
+    private static bool IsFailedReview(PlanRunEvent runEvent) => runEvent is { Kind: RunEventKind.StepReview, FailureClass: "Failed" };
+
     // The reason the hub declines to review a step whose author was another machine, when the step may be rescued on the hub; null otherwise.
-    private string? HubDeclineReason(PlanRecord latest, PlanStep step, ModelAttemptResult model)
+    private string? HubDeclineReason(PlanRecord latest, PlanStep step, ModelAttemptResult model, string? reviewer)
     {
         string? hub = Services.Fleet?.Nodes.SingleOrDefault(node => !node.Vision && node.Fallback)?.Name;
         string? author = model.ModelNode ?? model.Machine;
-        bool authoredElsewhere = hub is not null && !string.Equals(author, hub, StringComparison.OrdinalIgnoreCase);
-        return authoredElsewhere && PlanRecoveryScope.AllowsHubRescue(latest, step) ? Services.HubModeDeclineReason(latest, step) : null;
+        bool declined = hub is not null && !string.Equals(author, hub, StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(reviewer, hub, StringComparison.OrdinalIgnoreCase);
+        return declined && PlanRecoveryScope.AllowsHubRescue(latest, step) ? Services.HubModeDeclineReason(latest, step) : null;
     }
 
     // The reviewer's reply, or null when it could not answer in time or at all. The failure is logged and noted, and the step is accepted on its check.
@@ -70,7 +87,7 @@ internal sealed partial class StepRunner
             limit.CancelAfter(ReviewTimeLimit);
             using IDisposable? folder = HubProjectFolderScope.For(call.Plan.WorkingDirectory);
             StepAgentReply reply = await session.SendAsync(prompt, call.Tier, call.Reviewer, limit.Token);
-            return StepReview.Parse(reply.Text).IsUsable ? reply : await session.SendAsync(StepReview.AskForTheList, call.Tier, call.Reviewer, limit.Token);
+            return StepReview.Parse(reply.Text).IsUsable ? reply : await session.SendAsync(call.IsTests ? TestsReview.AskForTheList : StepReview.AskForTheList, call.Tier, call.Reviewer, limit.Token);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
@@ -93,7 +110,7 @@ internal sealed partial class StepRunner
                 call.Notes.Add($"Reviewed by {call.Reviewer}, which did not write the code: passed. {RunText.Summarize(verdict.Text)}".TrimEnd(), "Passed", call.Reviewer);
                 return null;
             case ReviewKind.Fail when verdict.IsUsable:
-                call.Notes.Add($"Reviewed by {call.Reviewer}, which did not write the code: the step's requirements are not met. {RunText.Summarize(verdict.Text)}", "Failed", call.Reviewer);
+                call.Notes.Add($"Reviewed by {call.Reviewer}, which did not write the code: {(call.IsTests ? "the tests have to be corrected" : "the step's requirements are not met")}. {RunText.Summarize(verdict.Text)}", "Failed", call.Reviewer);
                 return verdict.Text;
             default:
                 call.Notes.Add($"The reviewer ({call.Reviewer}) gave no verdict that says what is missing: {RunText.Summarize(reply.Text)} The step is accepted on its check.", "NoVerdict", call.Reviewer);
@@ -125,6 +142,6 @@ internal sealed partial class StepRunner
         }
     }
 
-    // What one call to the reviewer needs: the plan as it is now, the step, the reviewer's tier and name, and the notes of this review.
-    private sealed record ReviewerCall(PlanRecord Plan, PlanStep Step, string Tier, string Reviewer, ReviewNotes Notes);
+    // What one call to the reviewer needs: the plan as it is now, the step, the reviewer's tier and name, the notes of this review, and whether new tests are reviewed.
+    private sealed record ReviewerCall(PlanRecord Plan, PlanStep Step, string Tier, string Reviewer, ReviewNotes Notes, bool IsTests);
 }

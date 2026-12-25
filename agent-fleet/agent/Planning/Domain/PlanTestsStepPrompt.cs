@@ -26,6 +26,8 @@ internal static class PlanTestsStepPrompt
         names. A test calls the code and checks what it does; it never searches the source text for words,
         and it does not take markup as proof that something happens. The tests are frozen after this step, so do not put off to
         later tests what this step asks for. Never write an assertion that cannot fail, such as `assert.ok(true)`.
+        All tests together must be able to pass: the same input, default or field has one expected value in the whole file. Take it from the task's text;
+        where the text leaves it open, choose once and keep to it. Before you finish, read your tests once more and compare the values they expect.
         Run just those tests with the approved check. A real failing test is the required
         outcome; a build error or an import error is not. In JavaScript and TypeScript, load a module that does not exist yet with `await import()` inside each test:
         a static import of it stops the whole file. If tests cannot import the code under test, say so with report_blocker.
