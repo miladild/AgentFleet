@@ -318,8 +318,16 @@ internal sealed class JunieLauncher(EngineControlSeams seams)
         CardLease? held = lease;
         try
         {
-            if (await RunAsync(program, who) is { } failure)
+            (bool ran, EngineStartResult? failure) = await RunAsync(program, who);
+            if (failure is not null)
             {
+                if (ran)
+                {
+                    // The command may have left a gateway behind that comes up later, also when it ended with an error.
+                    held = null;
+                    _ = KeepCardForLateAnswerAsync(node, who, lease);
+                }
+
                 return failure;
             }
 
@@ -377,8 +385,8 @@ internal sealed class JunieLauncher(EngineControlSeams seams)
         }
     }
 
-    // Runs the start command. Null when it worked, otherwise the failure.
-    private async Task<EngineStartResult?> RunAsync(JunieProgram program, string who)
+    // Runs the start command: whether the program ran at all, and the failure when it did not work.
+    private async Task<(bool Ran, EngineStartResult? Failure)> RunAsync(JunieProgram program, string who)
     {
         // The five minutes count from the moment the program is run; a program that could not be run at all did nothing to wait for.
         _lastStart = Time.GetTimestamp();
@@ -388,15 +396,15 @@ internal sealed class JunieLauncher(EngineControlSeams seams)
         if (run is null)
         {
             _lastStart = null;
-            return Failed($"Could not start {who}: its program could not be started.");
+            return (false, Failed($"Could not start {who}: its program could not be started."));
         }
 
         if (run.TimedOut)
         {
-            return Failed($"Could not start {who}: its start command did not finish within {StartTimeout.TotalSeconds:0} seconds.");
+            return (true, Failed($"Could not start {who}: its start command did not finish within {StartTimeout.TotalSeconds:0} seconds."));
         }
 
-        return run.ExitCode == 0 ? null : Failed($"Could not start {who}: its start command ended with exit code {run.ExitCode}.");
+        return (true, run.ExitCode == 0 ? null : Failed($"Could not start {who}: its start command ended with exit code {run.ExitCode}."));
     }
 
     // Asks the gateway until its answer is one the caller accepts; null when the window is over first.

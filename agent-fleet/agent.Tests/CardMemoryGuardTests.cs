@@ -104,6 +104,24 @@ public sealed class CardMemoryGuardTests : IDisposable
     }
 
     [Fact]
+    public async Task After_a_refusal_the_next_request_does_not_wait_again_and_a_later_one_does()
+    {
+        FleetNodeDefinition strata = FakeCardComputer.Strata(LocalStrata);
+        GraphicsCardGuard guard = Guard(strata);
+        _card = () => Used(Full);
+        Assert.False((await VerdictAsync(guard, strata)).Clear);
+        Assert.True(_pauses > 0);
+
+        _pauses = 0;
+        Assert.False((await VerdictAsync(guard, strata)).Clear);
+        Assert.Equal(0, _pauses);
+
+        _clock.Advance(TimeSpan.FromSeconds(11));
+        _card = () => Used(_pauses < 3 ? Full : Desktop);
+        Assert.True((await VerdictAsync(guard, strata)).Clear);
+    }
+
+    [Fact]
     public async Task A_reading_that_fails_twice_refuses_the_load_and_one_that_fails_once_does_not()
     {
         FleetNodeDefinition strata = FakeCardComputer.Strata(LocalStrata);

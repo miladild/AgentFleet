@@ -35,7 +35,7 @@ internal sealed partial class GraphicsCardGuard
             change.After = null;
             (CardVerdict verdict, bool busy) = await check(change);
             change.Unloaded.AddRange(verdict.Unloaded);
-            if (change.After is null && (verdict.Unloaded.Count > 0 || (change.Before is not null && !busy)))
+            if (change.After is null && change.Before is not null && (verdict.Unloaded.Count > 0 || !busy))
             {
                 change.After = await MemoryForLogAsync(address, cancellationToken);
             }

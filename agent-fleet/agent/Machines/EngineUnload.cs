@@ -27,7 +27,8 @@ internal enum EngineUnloadOutcome
 /// <summary>The answer to an unload request.</summary>
 /// <param name="Outcome">What came of it.</param>
 /// <param name="Why">Why the model may still be loaded, in words that can follow a colon, without the last full stop. No address or key is in it.</param>
-internal readonly record struct EngineUnload(EngineUnloadOutcome Outcome, string Why = "")
+/// <param name="MayPass">True for a failure that can be over in a moment, such as that of an engine that is just starting: asking again soon makes sense.</param>
+internal readonly record struct EngineUnload(EngineUnloadOutcome Outcome, string Why = "", bool MayPass = false)
 {
     /// <summary>True when the engine certainly holds no graphics memory for a model now.</summary>
     public bool CardIsFree => Outcome is EngineUnloadOutcome.Unloaded or EngineUnloadOutcome.NothingLoaded or EngineUnloadOutcome.NotRunning;

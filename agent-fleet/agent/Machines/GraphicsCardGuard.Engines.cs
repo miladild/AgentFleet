@@ -15,6 +15,9 @@ internal sealed partial class GraphicsCardGuard
     private readonly Func<CancellationToken, Task<EngineUnload>>? _stopMagnitude;
     private readonly Func<Uri, bool> _isServing;
 
+    // When the Magnitude on this computer, the only one that can be stopped from here, was last stopped. It is only used inside that computer's gate.
+    private StoppedAt? _magnitudeStoppedAt;
+
     // Every one-model engine a machine has pointed at, by its root address.
     private readonly ConcurrentDictionary<Uri, KnownEngine> _engines = new();
 
@@ -48,7 +51,7 @@ internal sealed partial class GraphicsCardGuard
             string label = NodeApi.LabelOf(engine.Machine.Api);
             if (!answer.CardIsFree)
             {
-                return (new CardVerdict(false, unloaded, EngineHoldsCard(label, answer.Why, leftAlone)), answer.Outcome == EngineUnloadOutcome.Busy);
+                return (new CardVerdict(false, unloaded, EngineHoldsCard(label, answer.Why, leftAlone)), answer.Outcome == EngineUnloadOutcome.Busy || answer.MayPass);
             }
 
             if (answer.Outcome == EngineUnloadOutcome.Unloaded)
@@ -111,7 +114,21 @@ internal sealed partial class GraphicsCardGuard
     // Magnitude's program stops the model also in the middle of an answer, so the fleet's own open requests are looked at first.
     private async Task<EngineUnload> UnloadMagnitudeAsync(FleetNodeDefinition machine, CancellationToken cancellationToken)
     {
-        return await MagnitudeWithoutStoppingAsync(machine, cancellationToken) ?? await _stopMagnitude!(cancellationToken);
+        // Stopping it starts a program, which is slow for a run of requests to the engine beside it. A request of the fleet's own to it
+        // since then loaded its model again (see _loadedAt), so the answer from a moment ago does not count any more.
+        if (OllamaAddress.IsThisMachine(machine.OpenAiEndpoint) && _magnitudeStoppedAt is { } stopped && _time.GetUtcNow() - stopped.At < VerdictLifetime && !_loadedAt.ContainsKey(KeyOf(machine)))
+        {
+            return new EngineUnload(EngineUnloadOutcome.Unloaded);
+        }
+
+        if (await MagnitudeWithoutStoppingAsync(machine, cancellationToken) is { } known)
+        {
+            return known;
+        }
+
+        EngineUnload answer = await _stopMagnitude!(cancellationToken);
+        _magnitudeStoppedAt = answer.CardIsFree ? new StoppedAt(_time.GetUtcNow()) : null;
+        return answer;
     }
 
     // What is known without stopping Magnitude: it does not run, it is at work, or it cannot be stopped from here. Null when it can be stopped.
@@ -188,6 +205,8 @@ internal sealed partial class GraphicsCardGuard
 
     private string LabelAt(Uri address) =>
         _engines.TryGetValue(OllamaAddress.RootOf(address), out KnownEngine? engine) ? NodeApi.LabelOf(engine.Machine.Api) : "another engine";
+
+    private sealed record StoppedAt(DateTimeOffset At);
 
     // An engine, and whether it may hold the card when no machine uses it any more.
     private sealed class KnownEngine(FleetNodeDefinition machine)

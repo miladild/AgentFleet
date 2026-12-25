@@ -16,7 +16,9 @@ public sealed class InstalledEngineGuardTests : IDisposable
 
     private readonly JunieEnvironment _environment = new();
     private readonly ScratchFolder _folder = new("installed-engines");
+    private readonly ManualClock _clock = new();
     private int _stops;
+    private int _failingStops;
 
     public void Dispose()
     {
@@ -27,10 +29,15 @@ public sealed class InstalledEngineGuardTests : IDisposable
     // A guard on this computer that finds a Magnitude nobody listed when it runs, and Strata as the fleet's own machine when asked for.
     private GraphicsCardGuard Guard(FakeCardComputer computer, bool magnitudeRuns = true, bool serving = false, params FleetNodeDefinition[] machines)
     {
-        var guard = new GraphicsCardGuard(() => new HttpClient(computer, disposeHandler: false), pause: (_, _) => Task.CompletedTask,
+        var guard = new GraphicsCardGuard(() => new HttpClient(computer, disposeHandler: false), _clock, pause: (_, _) => Task.CompletedTask,
             stopMagnitude: _ =>
             {
                 _stops++;
+                if (_failingStops-- > 0)
+                {
+                    return Task.FromResult(EngineUnload.Failed("its command-line program ended with exit code 1") with { MayPass = true });
+                }
+
                 computer.MagnitudeLoaded = false;
                 return Task.FromResult(new EngineUnload(EngineUnloadOutcome.Unloaded));
             },
@@ -53,6 +60,35 @@ public sealed class InstalledEngineGuardTests : IDisposable
         Assert.True(lease.Verdict.Clear);
         Assert.Equal(["the model of Magnitude"], lease.Verdict.Unloaded);
         Assert.False(computer.MagnitudeLoaded);
+    }
+
+    [Fact]
+    public async Task A_run_of_requests_beside_it_stops_it_once_and_a_later_request_stops_it_again()
+    {
+        GraphicsCardGuard guard = Guard(new FakeCardComputer(), machines: FakeCardComputer.Strata(Strata.ToString()));
+
+        for (int request = 0; request < 3; request++)
+        {
+            using CardLease lease = await guard.ForEngineAsync(Strata, CancellationToken.None);
+            Assert.True(lease.Verdict.Clear);
+        }
+
+        Assert.Equal(1, _stops);
+        _clock.Advance(TimeSpan.FromSeconds(4));
+        (await guard.ForEngineAsync(Strata, CancellationToken.None)).Dispose();
+        Assert.Equal(2, _stops);
+    }
+
+    [Fact]
+    public async Task One_that_cannot_be_stopped_yet_because_it_is_starting_is_asked_again()
+    {
+        _failingStops = 3;
+        GraphicsCardGuard guard = Guard(new FakeCardComputer(), machines: FakeCardComputer.Strata(Strata.ToString()));
+
+        using CardLease lease = await guard.ForEngineAsync(Strata, CancellationToken.None);
+
+        Assert.True(lease.Verdict.Clear);
+        Assert.Equal(4, _stops);
     }
 
     [Fact]

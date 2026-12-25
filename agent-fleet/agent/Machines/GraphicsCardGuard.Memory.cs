@@ -22,6 +22,12 @@ internal sealed partial class GraphicsCardGuard
     // When the latest request that loads its model was let through to an engine; removed when the guard finds that it holds nothing.
     private readonly ConcurrentDictionary<(string Computer, int Port, string Kind), DateTimeOffset> _loadedAt = new();
 
+    // How long after a refusal the next request is not made to wait for memory again: it only reads the card, so that requests do not queue up.
+    private static readonly TimeSpan NoWaitAfterRefusal = TimeSpan.FromSeconds(10);
+
+    // When a load was last refused for want of memory. It is only used inside this computer's gate.
+    private DateTimeOffset? _refusedForMemoryAt;
+
     /// <summary>Reads the graphics memory of this computer. Not set: it is never read, and an engine is let through without it.</summary>
     public Func<CancellationToken, Task<CardMemoryReading>>? ReadMemory { get; init; }
 
@@ -49,6 +55,7 @@ internal sealed partial class GraphicsCardGuard
             return CardVerdict.Free;
         }
 
+        int pollsToWait = _refusedForMemoryAt is { } refusedAt && _time.GetUtcNow() - refusedAt < NoWaitAfterRefusal ? 0 : PollsToWait;
         bool mayBeItsOwn = holdsItsModel is null;
         bool failedBefore = false;
         for (int poll = 0; ; poll++)
@@ -85,14 +92,17 @@ internal sealed partial class GraphicsCardGuard
                 if (asked == EngineUnloadOutcome.Unloaded)
                 {
                     change.Unloaded.Add($"the model of {NodeApi.LabelOf(engine.Api)}");
+                    pollsToWait = PollsToWait;
                 }
 
                 continue;
             }
 
-            if (poll >= PollsToWait)
+            if (poll >= pollsToWait && shortage is not null)
             {
-                return new CardVerdict(false, [], shortage ?? MemoryNotRead(engine));
+                // Only a wait that was made in full starts the time without one, or a run of requests would never wait again.
+                _refusedForMemoryAt = pollsToWait > 0 ? _time.GetUtcNow() : _refusedForMemoryAt;
+                return new CardVerdict(false, [], shortage);
             }
 
             await _pause(PollEvery, cancellationToken);

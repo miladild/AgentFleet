@@ -48,9 +48,9 @@ internal static class MagnitudeControl
         string? code = ErrorCode(result.Error) ?? ErrorCode(result.Output);
         return code switch
         {
-            null => EngineUnload.Failed($"its command-line program ended with exit code {result.ExitCode}"),
+            null => EngineUnload.Failed($"its command-line program ended with exit code {result.ExitCode}") with { MayPass = true },
             _ when NothingLoaded(code) => new EngineUnload(EngineUnloadOutcome.NothingLoaded),
-            _ => EngineUnload.Failed($"it answered {code}")
+            _ => EngineUnload.Failed($"it answered {code}") with { MayPass = true }
         };
     }
 

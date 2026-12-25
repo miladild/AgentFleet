@@ -515,6 +515,26 @@ public sealed class JunieLauncherTests : IDisposable
         Assert.Single(rig.Gateway.Seen);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_start_command_that_fails_keeps_the_card_for_a_gateway_it_may_have_left_behind(bool timedOut)
+    {
+        InstalledAndSet();
+        GraphicsCardGuard guard = new FakeCardComputer().Guard(Node(), FakeCardComputer.Strata(StrataHere));
+        var program = new StartProgram { Result = new(timedOut ? -1 : 3, string.Empty, string.Empty, timedOut) };
+        var rig = new Rig(new Gateway { RefusalsBeforeUp = -1 }, program, guard) { PausesBeforeHold = 0 };
+
+        EngineStartResult result = await rig.Control.StartAsync(Node(), CancellationToken.None);
+
+        Assert.Equal(EngineStartResult.Failed, result.Outcome);
+        AssertKeptForJunie(await AskCardForStrataAsync(guard));
+
+        rig.Gateway.RefusalsBeforeUp = 0;
+        rig.HeldPause.SetResult();
+        await Poll.UntilAsync(async () => (await AskCardForStrataAsync(guard)).Clear);
+    }
+
     [Fact]
     public async Task A_start_command_that_does_not_finish_in_time_is_a_failure_that_says_so()
     {
