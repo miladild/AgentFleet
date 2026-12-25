@@ -142,19 +142,19 @@ internal sealed partial class FleetFunctionInvoker
         }
     }
 
-    // The counter of a repair round when the read budget is on, or null.
-    private StepToolActivity? RepairRound(FunctionInvocationContext context) =>
+    // The counter of a round whose reads are limited when the read budget is on, or null.
+    private StepToolActivity? ReadLimitedRound(FunctionInvocationContext context) =>
         (harness ?? DefaultHarness).EnableBudgetFilter &&
-        RunnerCallContext.Activity(context.Options) is { RepairRound: true } round
+        RunnerCallContext.Activity(context.Options) is { LimitsReads: true } round
             ? round
             : null;
 
-    // A repair round already holds the step's files, so reading on is not work: after a few reads in a row the result says
+    // A repair round already holds the step's files, and a model that is asked a second time has read them, so reading on is not work: after a few reads in a row the result says
     // to write, and after a few more the round ends. The note goes in the tool's result, never as a message of its own, so
     // the turns stay in the order the model's chat template expects.
-    private object? ApplyRepairRound(FunctionInvocationContext context, string toolName, object? result)
+    private object? ApplyReadBudget(FunctionInvocationContext context, string toolName, object? result)
     {
-        if (RepairRound(context) is not { } round)
+        if (ReadLimitedRound(context) is not { } round)
             return result;
 
         HarnessOptions limits = harness ?? DefaultHarness;
@@ -174,7 +174,7 @@ internal sealed partial class FleetFunctionInvoker
             result = $"{result}\n\n[HARNESS] You have made {reads} consecutive read calls. Your next call MUST be edit_file, write_file, or report_blocker.";
         }
 
-        if (round.ToolCalls >= limits.MaxCallsRepair)
+        if (round.RepairRound && round.ToolCalls >= limits.MaxCallsRepair)
         {
             context.Terminate = true;
         }

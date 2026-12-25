@@ -200,7 +200,7 @@ internal sealed partial class FleetFunctionInvoker(
         EndTurnIfNeeded(context, toolName, fromRunner, result);
         if (fromRunner)
         {
-            result = ApplyRepairRound(context, toolName, result);
+            result = ApplyReadBudget(context, toolName, result);
         }
 
         result = AddRoundsLeftNote(context, fromRunner, result);

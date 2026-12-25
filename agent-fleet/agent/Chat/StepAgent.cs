@@ -73,6 +73,12 @@ internal sealed class FleetStepSession(AIAgent agent, string? role = null) : ISt
         FunctionCallContent[] calls = CallsIn(response);
         if (NeedsNudge(calls))
         {
+            // Measured: a turn that the loop guard ended for reading six files in circles was asked again, and read them in circles once more.
+            if (calls.Length > 0)
+            {
+                _activity?.LimitReads();
+            }
+
             response = await _agent.RunAsync(FleetStepAgent.Nudge, _session, options, cancellationToken);
             calls = [.. calls, .. CallsIn(response)];
         }

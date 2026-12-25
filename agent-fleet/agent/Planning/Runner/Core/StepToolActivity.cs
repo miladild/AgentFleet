@@ -115,7 +115,34 @@ internal sealed class StepToolActivity
     public static bool IsEdit(string toolName) => toolName is "write_file" or "edit_file" or "move_file" or "delete_file";
 
     /// <summary>Whether this is a repair round: one that starts with the step's files in its message (see HarnessOptions.EnableBudgetFilter).</summary>
-    public bool RepairRound { get; init; }
+    public bool RepairRound
+    {
+        get;
+        init
+        {
+            field = value;
+            LimitsReads = value;
+        }
+    }
+
+    /// <summary>Whether the reads in a row are limited now: always in a repair round, and in any round once the model was asked to stop looking.</summary>
+    public bool LimitsReads { get; private set; }
+
+    /// <summary>
+    /// Limits the reads in a row from here on. A first round reads as it needs to, but when its turn ended with reads only and the model
+    /// is asked once more to do the work, reading everything again is not an answer.
+    /// </summary>
+    public void LimitReads()
+    {
+        lock (_gate)
+        {
+            if (!LimitsReads)
+            {
+                LimitsReads = true;
+                _consecutiveReads = 0;
+            }
+        }
+    }
 
     /// <summary>Whether the round was ended because the model kept reading without writing.</summary>
     public bool EndedForReads { get; set; }

@@ -14,6 +14,9 @@ public sealed class ReadBudgetInvokerTests : ContextTestBase
     /// <summary>Makes the scripted tool calls one per request, then answers.</summary>
 
     private async Task<(List<string> Ran, List<string> Results, StepToolActivity Activity)> RunRoundAsync(HarnessOptions? harness, bool repair, params string[] calls)
+        => await RunRoundAsync(harness, new StepToolActivity { RepairRound = repair }, calls);
+
+    private async Task<(List<string> Ran, List<string> Results, StepToolActivity Activity)> RunRoundAsync(HarnessOptions? harness, StepToolActivity activity, string[] calls)
     {
         var ran = new List<string>();
         AITool[] real = new[] { "read_file", "edit_file" }
@@ -28,7 +31,6 @@ public sealed class ReadBudgetInvokerTests : ContextTestBase
             options.MaximumIterationsPerRequest = 200;
             options.FunctionInvoker = NewInvoker(harness, plansSubfolder: "plans-read-budget").InvokeAsync;
         }).Build();
-        var activity = new StepToolActivity { RepairRound = repair };
         var chatOptions = new ChatOptions
         {
             Tools = real,
@@ -56,6 +58,25 @@ public sealed class ReadBudgetInvokerTests : ContextTestBase
         Assert.Contains("[HARNESS] You have made 4 consecutive read calls. Your next call MUST be edit_file, write_file, or report_blocker.", results[3], StringComparison.Ordinal);
         Assert.Contains("[HARNESS]", results[5], StringComparison.Ordinal);
         Assert.True(activity.EndedForReads);
+    }
+
+    [Fact]
+    public async Task A_first_round_that_is_asked_again_after_only_reading_gets_the_same_read_limit_but_no_limit_on_its_calls()
+    {
+        var reading = new StepToolActivity();
+        for (int read = 0; read < 9; read++) reading.CountRead("read_file", worked: true);
+        reading.LimitReads();
+        (List<string> onlyReads, List<string> results, _) = await RunRoundAsync(null, reading, Repeat("read_file", 9));
+
+        Assert.Equal(6, onlyReads.Count);
+        Assert.Contains("You have made 4 consecutive read calls", results[3], StringComparison.Ordinal);
+        Assert.True(reading.EndedForReads);
+
+        var writing = new StepToolActivity();
+        writing.LimitReads();
+        (List<string> ran, _, _) = await RunRoundAsync(null, writing, [.. Enumerable.Repeat(new[] { "read_file", "edit_file" }, 8).SelectMany(pair => pair)]);
+
+        Assert.Equal(16, ran.Count);
     }
 
     [Fact]

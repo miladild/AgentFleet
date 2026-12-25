@@ -119,6 +119,21 @@ public sealed class FleetStepSessionTests
         Assert.Equal("environment", CheckAudit.BlockerFrom(reply)!.Kind);
     }
 
+    [Theory]
+    [InlineData("read_file", true)]
+    [InlineData("edit_file", false)]
+    public async Task Only_a_turn_that_did_nothing_but_read_limits_the_reads_of_the_second_ask(string tool, bool limited)
+    {
+        var client = new CallingChatClient(new FunctionCallContent("c1", tool, new Dictionary<string, object?> { ["path"] = "a.ts" }));
+        IStepSession session = new FleetStepAgent(new ChatClientAgent(client, instructions: "test", name: "test")).OpenSession();
+        var activity = new StepToolActivity();
+        session.TrackActivity(activity);
+
+        await session.SendAsync("the whole task", "standard", null, default);
+
+        Assert.Equal(limited, activity.LimitsReads);
+    }
+
     private sealed class CallingChatClient(params AIContent[] contents) : ChatClientStub
     {
         private int _sent;
