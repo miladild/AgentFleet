@@ -54,6 +54,7 @@ internal sealed partial class StepRunner
 
             // The conversation so far was held on a machine whose toolchain cannot run the check: start
             // a new one on the replacement, with what was tried. The round is in the log, so it counts.
+            _toolchainMoves++;
             _ladder.RoundsInRung++;
             _ladder.RoundsTotal++;
             _chat.Session = null;
@@ -107,6 +108,7 @@ internal sealed partial class StepRunner
                 return;
             }
 
+            _best ??= WorkersCheckpoint();
             if (_best is null || !score.IsWorseThan(_best.Score))
             {
                 _best = new StepCheckpoint(_ladder.Rung, start.Round, score, judged.Outcome.Signature.Value, judged.Outcome.Signature.Items, _lastFailure, after);
@@ -123,6 +125,21 @@ internal sealed partial class StepRunner
                     ? best.Output
                     : $"{RepairMessages.BrokenTestsNote(judged.BrokenTests, undone: true)}\n\n{best.Output}";
             }
+        }
+
+        // The state the workers left the step in, as the best one so far for the hub's last try; null when it is not known or cannot be counted.
+        private StepCheckpoint? WorkersCheckpoint()
+        {
+            if (_workersEnd is not { } end || _workersFiles is null)
+            {
+                return null;
+            }
+
+            string signature = end.Round.FailureSignature ?? string.Empty;
+            IReadOnlyList<string> names = RepairMessages.FailingNames(signature);
+            return RoundScore.Of(new FailureFingerprint(signature, names.Count, names), end.Output, end.Round.BrokenTests ?? 0) is { } score
+                ? new StepCheckpoint(end.Round.Rung ?? _ladder.Rung, end.Round.Round ?? 0, score, signature, names, end.Output, _workersFiles)
+                : null;
         }
 
         /// <summary>

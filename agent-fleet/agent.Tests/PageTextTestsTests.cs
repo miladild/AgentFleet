@@ -46,6 +46,10 @@ public sealed class PageTextTestsTests
     [InlineData("arrow keys move the selection", ReadsPage + "  const page = open(html);\n  page.press(\"ArrowDown\");\n  assert.equal(page.selected, 1);\n")]
     [InlineData("arrow keys move the selection", ReadsPage + "  assert.match(html, /menu/);\n  assert.equal(await selectedAfter(html, \"ArrowDown\"), 1);\n")]
     [InlineData("clicking saves the page", "  const html = readFileSync(join(folder, \"index.html\"), \"utf8\");\n  assert.match(html, /saved/);\n")]
+    [InlineData("the help page lists the keyboard shortcuts", ReadsPage + "  assert.match(html, /Ctrl\\+S/);\n")]
+    [InlineData("the help page explains what clicking an entry does", ReadsPage + "  assert.match(html, /opens the entry/);\n")]
+    [InlineData("the build puts the keyboard script into the page",
+        "  execFileSync(process.execPath, [\"scripts/build.mjs\"]);\n" + ReadsPage + "  assert.match(html, /addEventListener/);\n")]
     [InlineData("clicking shows the entry", "  const html = await render();\n  assert.match(html, /Tea/);\n")]
     public void Markup_style_and_running_code_are_left_alone(string name, string body) => Assert.Empty(Find(Test(name, body)));
 

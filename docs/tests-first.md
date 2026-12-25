@@ -136,7 +136,7 @@ The classic-script rule looks at the project as well as the test. A script count
 - a test that runs source text itself, or imports the script without reading a name from it;
 - a script that only a page shows to be classic, when the plan also changes that page: the plan may turn it into a module.
 
-The page-text rule judges each test by itself. It leaves a test alone when its name only speaks of markup (a label, a live region, what can take focus), when one of its assertions looks at anything but the page's text, or when another test of the step causes or checks the same kind of event.
+The page-text rule judges each test by itself. It leaves a test alone when its name only speaks of markup (a label, a live region, what can take focus), when the name says what the page writes about ("the help page lists the keyboard shortcuts"), when the test starts a program, when one of its assertions looks at anything but the page's text, or when another test of the step causes or checks the same kind of event.
 
 Interrupted tests steps wait for review, because the original change snapshot is no longer available.
 

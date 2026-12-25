@@ -15,7 +15,7 @@ internal static partial class PostponedTests
 
     [GeneratedRegex(@"(?i)\b(?:will|should|must|has" + Gap + "to|needs" + Gap + "to|can" + Gap + "only)" + Gap + "be" + Gap +
         "(?:tested|covered|verified)" + Gap + @"(?:elsewhere\b|manually\b|(?:in|by|with|during)" + Gap + "(?:an?" + Gap + "|the" + Gap + ")?" +
-        @"(?:integration|end-to-end|e2e|browser|manual|system|future)\b)" +
+        @"(?:(?:integration|end-to-end|e2e|manual|future)\b|(?:browser|system)" + Gap + @"test(?:s|ing)?\b)|in" + Gap + "(?:an?" + Gap + "|the" + Gap + @")?browser\b)" +
         @"|\bfor" + Gap + "now,?" + Gap + "(?:we" + Gap + "|let's" + Gap + ")?(?:just|only|simply)" + Gap + Checks + @"\b" +
         @"|\b(?:just|only|simply)" + Gap + Checks + @"\b[^.;]{0,80}?\bfor" + Gap + @"now\b")]
     private static partial Regex Postpones();

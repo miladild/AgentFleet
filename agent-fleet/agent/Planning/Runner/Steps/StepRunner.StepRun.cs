@@ -59,6 +59,11 @@ internal sealed partial class StepRunner
         private readonly bool _hubAllowed;
         // The workers have used up their tries and the hub writes the step for one attempt (see StepParking.TryHubLastTry).
         private readonly bool _hubLastTry;
+        // How the workers left the step, and the files as they were then. A last try that leaves the step worse goes back to them.
+        private readonly (PlanRunEvent Round, string Output)? _workersEnd;
+        private WorkSnapshot? _workersFiles;
+        // How often the step moved off a worker whose toolchain cannot run the check.
+        private int _toolchainMoves;
 
         private PlanRecord _plan;
         private PlanStep _step;
@@ -118,6 +123,11 @@ internal sealed partial class StepRunner
             {
                 _routing.ModelOverride = _hub;
                 _ladder.Rung = RepairLadder.FreshRung;
+                // After a restart in the try, the files may hold work of the hub that no check has judged.
+                if (!earlierEvents.Any(runEvent => runEvent.Kind == RunEventKind.AttemptStarted))
+                {
+                    _workersEnd = StepPass.Of(Store.Get(plan.Id) ?? plan, step.Id)[^2].EndRound;
+                }
             }
 
             _chat = new StepConversation(start.ContinuingSession);
@@ -163,8 +173,10 @@ internal sealed partial class StepRunner
             return false;
         }
 
-        // The hub's last try is one attempt; the workers get as many as the limits say.
-        private int LastAttempt => _hubLastTry ? _firstAttempt : Limits.AttemptsPerStep;
+        // The hub's last try is one attempt, and one more for each worker that could not run its check; the workers get as many as the limits say.
+        private int LastAttempt => _hubLastTry
+            ? _firstAttempt + Math.Min(_toolchainMoves, Limits.AttemptsPerStep - 1)
+            : Limits.AttemptsPerStep;
 
         // Opens the attempt's conversation (or keeps the one a restart continues) and resets the attempt's counters.
         private void StartAttempt()
@@ -223,6 +235,7 @@ internal sealed partial class StepRunner
             using Activity? roundActivity = FleetTelemetry.StartPlanRound(new PlanActivityTags(_plan.Id, _step.Id, attempt, round, _ladder.Rung,
                 _routing.WorkspaceOverride ?? _chat.Workspace ?? _step.Machine, _routing.ModelOverride));
             ModelAttemptResult model = await AskModelAsync(start, message, roundActivity);
+            _workersFiles ??= model.WorkBefore;
             if (!model.ShouldVerify)
             {
                 return await HandleNoVerdictAsync(start, model);

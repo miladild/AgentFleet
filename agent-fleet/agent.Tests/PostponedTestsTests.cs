@@ -26,6 +26,8 @@ public sealed class PostponedTestsTests
     [InlineData("/* Key handling must be covered by\n * manual testing. */")]
     [InlineData("// the clicks can only be tested in a browser")]
     [InlineData("// this will be tested elsewhere")]
+    [InlineData("// the keys should be verified by browser tests")]
+    [InlineData("// the whole flow will be covered in the system tests")]
     [InlineData("run(); // just check that it exists for now")]
     [InlineData("// for now we only check the type")]
     public void Other_ways_to_put_it_off_are_found(string text) => Assert.Single(Find(text));
@@ -34,6 +36,9 @@ public sealed class PostponedTestsTests
     [InlineData("// The value will be checked by the server.")]
     [InlineData("// The whole flow is covered by the integration tests as well.")]
     [InlineData("// The limit will be tested in the next test.")]
+    [InlineData("// The signature must be verified by the browser before the script runs.")]
+    [InlineData("// The seal has to be checked and must be verified with the system key.")]
+    [InlineData("// Handled later: a todo entry stays in the list until it is ticked.")]
     [InlineData("// Only check the first entry: the order of the others is free.")]
     [InlineData("// The clock stands still for now.\nadvance(10);\n// Just check the label.")]
     [InlineData("assert.equal(note, \"will be tested in integration tests\");")]

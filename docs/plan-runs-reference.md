@@ -406,7 +406,8 @@ In a plan file, a step can say `- Depends: 1, 3`.
 In Conservative [Hub mode](adding-machines.md#hub-mode) the hub's model is a fallback that helps once per step. When a step would be parked because the workers have used up all their tries, the hub gets one try first.
 
 - The workers' tries are used up when the repair ladder is spent and no [automatic retry](#automatic-retries) is left, or another one would only repeat the last pass.
-- The try is one attempt in a fresh conversation, with the rounds of one rung (three by default). It starts from the project as the best round left it. File tools and checks stay on the worker.
+- The try is one attempt in a fresh conversation, with the rounds of one rung (three by default). It starts from the project as the best round left it. File tools and checks stay on the worker. If that worker cannot run the check, the try goes on at another one.
+- A round that leaves more failing than the workers did is undone. When the hub's model call fails, what it wrote before that is undone too, because no check has judged it.
 - The run log shows it as a `step-retried` line that starts with "The hub (name) takes one last try" and says why.
 - A restart of the backend goes on with the same try. It never gives a second one. A retry you press yourself gives the workers and then the hub fresh tries.
 - When the hub is not ready, its graphics card is in use, or its model call fails, the step is parked at once with cause `hub-unavailable` and the reason. It does not wait for the hub.

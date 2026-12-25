@@ -36,6 +36,14 @@ internal static partial class PageTextTests
     [GeneratedRegex(@"(?i)announc|\blive")]
     private static partial Regex AnnounceExercise();
 
+    // The page says something about the event, as a help page does: "lists the keyboard shortcuts".
+    [GeneratedRegex(@"(?i)\b(?:lists|mentions|documents|describes|explains)(?:\s+[\w-]+){0,2}\s+(?:keyboard|arrow|key|enter|escape|click|announc)")]
+    private static partial Regex WritesAbout();
+
+    // A test that starts a program looks at what the program made of the page.
+    [GeneratedRegex(@"\b(?:execFile|execSync|spawn)\w*\s*\(")]
+    private static partial Regex StartsProgram();
+
     [GeneratedRegex(@"(?i)\.html?$")]
     private static partial Regex PageFile();
 
@@ -65,7 +73,7 @@ internal static partial class PageTextTests
             foreach (ScriptTest test in ScriptTests.In(file.Text))
             {
                 string body = code[test.Start..test.End];
-                if (OnlyLooksAt(pageTexts, body))
+                if (!StartsProgram().IsMatch(body) && OnlyLooksAt(pageTexts, body))
                 {
                     readers.Add((test.Opener, $"{file.Path} line {code.AsSpan(0, test.Start).Count('\n') + 1}"));
                 }
@@ -77,7 +85,7 @@ internal static partial class PageTextTests
         }
 
         PageEvent[] untested = [.. Events.Where(happening => !others.Any(test => happening.Promise.IsMatch(test) || happening.Exercise.IsMatch(test)))];
-        return [.. readers.Where(reader => untested.Any(happening => happening.Promise.IsMatch(reader.Name)))
+        return [.. readers.Where(reader => !WritesAbout().IsMatch(reader.Name) && untested.Any(happening => happening.Promise.IsMatch(reader.Name)))
             .Select(reader => $"{reader.Place}: {reader.Name.TrimEnd('{', ' ')}")];
     }
 

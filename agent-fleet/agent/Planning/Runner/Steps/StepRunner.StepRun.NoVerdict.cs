@@ -43,6 +43,7 @@ internal sealed partial class StepRunner
                 // The hub's last try neither waits for the hub nor moves to a worker: the workers have had their tries.
                 if (_hubLastTry)
                 {
+                    await UndoUncheckedWorkAsync(start, model, failedAttemptChange);
                     Parking.ParkForHubUnavailable(_plan, _step, $"its model call failed ({RunText.Summarize(model.Failure ?? "no reason was given")}).");
                     return RoundResult.StepStopped;
                 }
@@ -52,6 +53,22 @@ internal sealed partial class StepRunner
 
             // A failure that is neither a machine nor an environment problem and gave no verdict: it costs a round.
             return await ChargeRoundForFailureAsync(start, model);
+        }
+
+        // No round comes after the failed call of the hub's last try, so what it wrote would stay in the project without a check.
+        private async Task UndoUncheckedWorkAsync(RoundStart start, ModelAttemptResult model, WorkChange change)
+        {
+            if (model.WorkBefore is not { } before || change.Files.Count == 0)
+            {
+                return;
+            }
+
+            WorkRestore restored = await Snapshots.RestoreToSnapshotAsync(_plan, before, _cancellationToken);
+            string detail = restored.Refusal is { } refusal
+                ? $"The hub's call failed before its work was checked, and its work could not be undone ({refusal})."
+                : $"The hub's call failed before its work was checked, so its work was undone: {string.Join(", ", restored.Restored)}.";
+            Store.AddEvent(_plan.Id, At(start, model).Scope.Event(RunEventKind.RoundRolledBack, detail)
+                with { Node = model.ModelNode, FailureClass = "Unchecked", FilesChanged = restored.Restored.Count, ChangedFiles = restored.Restored });
         }
 
         private async Task<RoundResult> RecoverCallFailureAsync(RoundStart start, ModelAttemptResult model, FailureClass roundClass)

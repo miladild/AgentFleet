@@ -61,6 +61,27 @@ internal sealed class StepPass
             ? last.FailureSignature
             : null;
 
+    /// <summary>
+    /// The round that left the project as it was at the end of the pass, with what its check printed; null when that is not known or its
+    /// check passed.
+    /// </summary>
+    internal (PlanRunEvent Round, string Output)? EndRound
+    {
+        get
+        {
+            if (EndSignature is not { } signature)
+            {
+                return null;
+            }
+
+            PlanRunEvent[] events = [.. StepEvents];
+            int round = Array.FindLastIndex(events, runEvent => IsCheckedRound(runEvent) && runEvent.FailureSignature == signature);
+            PlanRunEvent? check = round < 0 ? null : events.Skip(round)
+                .FirstOrDefault(runEvent => runEvent.Kind is RunEventKind.CheckFailed or RunEventKind.FinalValidationFailed);
+            return check is null ? null : (events[round], check.Detail);
+        }
+    }
+
     /// <summary>How many rounds in a row, counted back from the end of the pass, changed nothing.</summary>
     internal int IdleRoundsAtEnd => StepEvents.Where(IsCheckedRound).Reverse()
         .TakeWhile(round => round.FailureClass is nameof(FailureClass.Stall) or nameof(FailureClass.NoOp)).Count();
