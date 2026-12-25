@@ -112,6 +112,19 @@ public sealed class ToolRoundRoutingTests : ContextTestBase
     }
 
     [Fact]
+    public async Task A_request_with_a_tool_result_and_no_question_is_warned_about()
+    {
+        var log = new RecordingLogger();
+        (FleetRoutingChatClient router, _) = RouterRig.Build(Root, "fleet.config.json", [_hub, _worker], FleetMode.Conservative, Journal, logger: log);
+
+        await foreach (ChatResponseUpdate _ in router.GetStreamingResponseAsync([User("read a.txt"), .. ToolRound("c1")])) { }
+        Assert.Empty(log.Warnings);
+
+        await foreach (ChatResponseUpdate _ in router.GetStreamingResponseAsync(ToolRound("c1"))) { }
+        Assert.Contains("history was lost", Assert.Single(log.Warnings));
+    }
+
+    [Fact]
     public async Task The_routing_model_reads_only_the_end_of_a_long_conversation()
     {
         await AskAsync([.. Enumerable.Range(1, 41).Select(turn => new ChatMessage(turn % 2 == 1 ? ChatRole.User : ChatRole.Assistant, $"turn {turn}"))]);

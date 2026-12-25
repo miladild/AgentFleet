@@ -1,5 +1,6 @@
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace AgentFleet.Tests;
@@ -22,6 +23,7 @@ internal static class RouterRig
     /// <param name="journal">The context journal the router records into.</param>
     /// <param name="probe">Builds the handler that answers the health probes. Defaults to a healthy machine that lists "test-model:latest".</param>
     /// <param name="workerTier">The tier of the second machine.</param>
+    /// <param name="logger">Where the router logs. Nowhere by default.</param>
     /// <returns>The router and the options it was built from.</returns>
     public static (FleetRoutingChatClient Router, FleetOptions Options) Build(
         string root,
@@ -30,7 +32,8 @@ internal static class RouterRig
         FleetMode? mode,
         FleetContextJournal journal,
         Func<HttpMessageHandler>? probe = null,
-        string workerTier = FleetTiers.Standard)
+        string workerTier = FleetTiers.Standard,
+        ILogger? logger = null)
     {
         IConfiguration configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
@@ -66,7 +69,7 @@ internal static class RouterRig
                 new FleetPlanStore(configuration),
                 new HashSet<string>(),
                 new FleetActivityLog(),
-                NullLogger.Instance),
+                logger ?? NullLogger.Instance),
             journal);
         return (router, options);
     }

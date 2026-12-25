@@ -230,12 +230,23 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
     private IReadOnlyList<ChatMessage> PrepareMessages(IEnumerable<ChatMessage> messages)
     {
         IReadOnlyList<ChatMessage> messageList = FleetVisionImages.ReconstructImages(Materialize(messages));
+        WarnWhenQuestionIsMissing(messageList);
         if (_visionTargets.Count > 0)
         {
             return messageList;
         }
 
         return FleetVisionImages.StripImages(messageList, _visionTurnedOff ? TurnedOffImageNote : NoVisionImageNote);
+    }
+
+    // Every tool result answers a question. A request that has one without the other lost the conversation on its way here, and the
+    // model then guesses. When that happened, nothing in the log said so.
+    private void WarnWhenQuestionIsMissing(IReadOnlyList<ChatMessage> messages)
+    {
+        if (messages.Any(message => message.Role == ChatRole.Tool) && !messages.Any(message => message.Role == ChatRole.User))
+        {
+            _logger.LogWarning("A request of {MessageCount} messages has a tool result but no question: the conversation's history was lost before it reached the router.", messages.Count);
+        }
     }
 
     // With no vision node configured, a text model would either error on the image or
