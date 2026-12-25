@@ -218,6 +218,21 @@ public sealed partial class PlanSecondOpinionTests : PlanTestBase
         Assert.Equal("1. shows an arrow | b.css: none\n2. fills open | c.ts: the close", verdict.Text);
     }
 
+    [Theory]
+    [InlineData("Add the buttons to the panel or the page | index.html:103 (they are in a section of their own - however they do exist)")]
+    [InlineData("A bad file returns 400 | app.ts:163 (the loop returns 400 at the first bad symbol - this works correctly)")]
+    [InlineData("The list is saved | store.ts: save() runs after the change, so the requirement is met.")]
+    public void A_finding_that_ends_by_finding_the_code_right_does_not_send_the_work_back(string line) =>
+        Assert.Equal(ReviewKind.Pass, StepReview.Parse($"OK | the export | app.ts: res.json(data)\nMISSING | {line}\nRESULT: FAIL").Kind);
+
+    [Theory]
+    [InlineData("The import works | app.ts: it does not work")]
+    [InlineData("The import works | app.ts: only for the first symbol it works correctly")]
+    [InlineData("The import works | app.ts: the first case is handled and that works correctly, the second one is lost")]
+    [InlineData("The import works | board.js: no code calls it, so the requirement is not met")]
+    public void A_finding_that_ends_with_a_fault_still_sends_the_work_back(string line) =>
+        Assert.Equal(ReviewKind.Fail, StepReview.Parse($"OK | the export | app.ts: res.json(data)\nMISSING | {line}\nRESULT: FAIL").Kind);
+
     [Fact]
     public void A_line_that_takes_itself_back_is_not_a_finding()
     {

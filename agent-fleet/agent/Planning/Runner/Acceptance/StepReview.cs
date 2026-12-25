@@ -180,7 +180,7 @@ internal static partial class StepReview
     {
         // A file that the reviewer did not see says nothing about the work, whichever word the line starts with, and neither does a line that takes itself back.
         string[] missing = [.. lines.Select(line => ListedRequirement().Match(line))
-            .Where(line => line.Success && line.Groups["word"].Value == "MISSING" && !SaysNothing().IsMatch(line.Groups["text"].Value))
+            .Where(line => line.Success && line.Groups["word"].Value == "MISSING" && !SaysNothing().IsMatch(line.Groups["text"].Value) && !EndsWell().IsMatch(line.Groups["text"].Value))
             .Select((line, index) => $"{index + 1}. {line.Groups["text"].Value.Trim()}")];
         if (missing.Length > 0)
         {
@@ -198,6 +198,10 @@ internal static partial class StepReview
 
     [GeneratedRegex(@"\b(?:(?:not|no) (?:a |an |really a |actually a )?(?:problem|issue)\b|not (?:shown|provided|visible|included|among)|unshown|UNKNOWN|(?:cannot|can't|could not|unable to) (?:be )?(?:confirm|verif|check|see))", RegexOptions.IgnoreCase)]
     private static partial Regex SaysNothing();
+
+    // The last words of the line find the code right after all: "- this works correctly)", "however they do exist". "Only", "not" and the like never come before them.
+    [GeneratedRegex(@"^(?!.*\bonly\b).*(?:\b(?:this|it|that|they|which|code|requirement)\s+(?:(?:is|are)\s+(?:correct|met|satisfied|fine)|works?\s+(?:correctly|as (?:intended|required|expected|asked))|do(?:es)?\s+(?:exist|work)))\W*$", RegexOptions.IgnoreCase)]
+    private static partial Regex EndsWell();
 
     [GeneratedRegex(@"^\W*RESULT\W+(?:PASS|FAIL)\b", RegexOptions.IgnoreCase)]
     private static partial Regex ClosingLine();
