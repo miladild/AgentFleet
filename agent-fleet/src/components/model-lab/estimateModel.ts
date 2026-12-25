@@ -4,6 +4,7 @@ import type { Estimate, FitVerdict, MemoryPart, Recipe } from "./recipe";
 /*
   What a recipe needs in memory, time and disk space, worked out in the browser so that every slider answers at once.
   Every figure is an estimate that no run has confirmed. GB means 10^9 bytes, compared directly with the stated size of the card.
+  The backend refuses a run that is larger than the card by the same figures for the learning and the copy (ModelLabCardNeed.cs).
 */
 
 /** Kept free on the graphics card for the screen, the driver and other programs. */
@@ -130,7 +131,7 @@ function minutes(recipe: Recipe, size: ModelLabModelSize, lengths: number[] | nu
 function copyWarning(recipe: Recipe, size: ModelLabModelSize, cardGb: number | null): string | null {
   const copyGb = size.weightsB * FULL_BYTES;
   if (!recipe.includeBaseline || cardGb === null || copyGb < cardGb) return null;
-  return `The untouched copy is not compressed while it is made: about ${whole(copyGb)} GB, and the graphics card has ${whole(cardGb)} GB. Making it may be very slow or fail. You can leave the copy out.`;
+  return `The untouched copy is not compressed while it is made: about ${whole(copyGb)} GB, and the graphics card has ${whole(cardGb)} GB. The lab does not start a run with it. Leave the copy out.`;
 }
 
 function examplesWarning(recipe: Recipe, lengths: number[] | null, leftOut: number | null): string | null {

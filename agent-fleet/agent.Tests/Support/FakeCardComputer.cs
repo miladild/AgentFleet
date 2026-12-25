@@ -113,11 +113,17 @@ internal sealed class FakeCardComputer : HttpMessageHandler
         }
     }
 
+    /// <summary>What a reading of the graphics memory gives; null when the memory is never read.</summary>
+    public Func<CardMemoryReading>? Memory { get; set; }
+
     /// <summary>A guard that asks this computer, with waits that take no time, and knows the given machines.</summary>
     /// <param name="machines">The machines of the fleet; none: the guard knows of no engine.</param>
     public GraphicsCardGuard Guard(params FleetNodeDefinition[] machines)
     {
-        var guard = new GraphicsCardGuard(() => new HttpClient(this, disposeHandler: false), pause: (_, _) => Task.CompletedTask);
+        var guard = new GraphicsCardGuard(() => new HttpClient(this, disposeHandler: false), pause: (_, _) => Task.CompletedTask)
+        {
+            ReadMemory = Memory is null ? null : _ => Task.FromResult(Memory())
+        };
         guard.UseMachines(machines);
         return guard;
     }

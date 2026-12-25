@@ -14,6 +14,7 @@ public sealed class CardMemoryGuardTests : IDisposable
     private const int Full = 14000;
     private const string LocalStrata = "http://127.0.0.1:8080/v1";
     private const string LocalMagnitude = "http://127.0.0.1:10100/inference/v1";
+    private static readonly Uri LocalOllama = new("http://127.0.0.1:11434/");
 
     private readonly JunieEnvironment _environment = new();
     private readonly FakeCardComputer _computer = new();
@@ -82,6 +83,54 @@ public sealed class CardMemoryGuardTests : IDisposable
         {
             Assert.Contains($"too little free memory for the model of Strata: {used} of {Total} MiB are in use", verdict.Reason, StringComparison.Ordinal);
         }
+    }
+
+    [Theory]
+    [InlineData(Desktop, true)]
+    [InlineData(Total / 4, true)]
+    [InlineData((Total / 4) + 1, false)]
+    public async Task A_lab_job_gets_the_card_only_when_other_programs_hold_no_more_than_the_general_rule_allows(int used, bool clear)
+    {
+        _computer.StrataLoaded = true;
+        GraphicsCardGuard guard = Guard(FakeCardComputer.Strata(LocalStrata));
+        _card = () => Used(_computer.StrataLoaded ? Full : used);
+
+        using CardLease lease = await guard.ForLabJobAsync(LocalOllama, "a model is being taught", CancellationToken.None);
+
+        Assert.Equal(clear, lease.Verdict.Clear);
+        Assert.False(_computer.StrataLoaded);
+        Assert.Equal(clear, guard.LabJobOn(LocalOllama) is not null);
+        if (!clear)
+        {
+            Assert.Contains($"other programs hold {used} of {Total} MiB", lease.Verdict.Reason, StringComparison.Ordinal);
+            Assert.Contains("Close the program", lease.Verdict.Reason, StringComparison.Ordinal);
+            Assert.InRange(_pauses, 1, 100);
+        }
+    }
+
+    [Fact]
+    public async Task A_lab_job_waits_for_memory_that_is_still_being_given_back()
+    {
+        _card = () => Used(_pauses < 3 ? Full : Desktop);
+
+        using CardLease lease = await Guard().ForLabJobAsync(LocalOllama, "a model is being taught", CancellationToken.None);
+
+        Assert.True(lease.Verdict.Clear);
+        Assert.Equal(3, _pauses);
+    }
+
+    [Fact]
+    public async Task A_reading_that_fails_twice_refuses_a_lab_job_and_one_that_fails_once_does_not()
+    {
+        _card = () => CardMemoryReading.Failed;
+        using CardLease failed = await Guard().ForLabJobAsync(LocalOllama, "a model is being taught", CancellationToken.None);
+        _pauses = 0;
+        _card = () => _pauses == 0 ? CardMemoryReading.Failed : Used(Desktop);
+        using CardLease once = await Guard().ForLabJobAsync(LocalOllama, "a model is being taught", CancellationToken.None);
+
+        Assert.False(failed.Verdict.Clear);
+        Assert.Contains("could not be read", failed.Verdict.Reason, StringComparison.Ordinal);
+        Assert.True(once.Verdict.Clear);
     }
 
     [Fact]

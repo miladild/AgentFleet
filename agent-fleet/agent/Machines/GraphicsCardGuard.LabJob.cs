@@ -19,7 +19,8 @@ internal sealed partial class GraphicsCardGuard
     /// <summary>
     /// Takes the graphics card of a computer for a model lab job, for as long as the lease is held. Every one-model engine there is asked
     /// to unload, whichever engine it is, and is waited for a short while when it is busy; then no Ollama there may hold graphics memory.
-    /// When one does not give the card back, the lease carries the reason and holds nothing.
+    /// On this computer the card is read after that: what other programs still hold may be no more than a desktop needs.
+    /// When the card does not come free, the lease carries the reason and holds nothing.
     /// </summary>
     /// <param name="ollamaAddress">The address of the Ollama on the job's computer. It names the computer; the Ollama need not run.</param>
     /// <param name="holder">What the job is doing, in words that can follow a colon, without the last full stop.</param>
@@ -37,7 +38,7 @@ internal sealed partial class GraphicsCardGuard
         bool taken = false;
         try
         {
-            CardLease lease = await SwitchAsync(ollamaAddress, computer, job.Requests, _ => ClearForLabJobAsync(ollamaAddress, computer, cancellationToken), cancellationToken);
+            CardLease lease = await SwitchAsync(ollamaAddress, computer, job.Requests, change => ClearForLabJobAsync(ollamaAddress, computer, change, cancellationToken), cancellationToken);
             taken = lease.Verdict.Clear;
             return taken ? new CardLease(lease.Verdict, () => EndLabJob(computer, job, lease), asksOllama ? job.MarkOwn : null) : lease;
         }
@@ -176,7 +177,7 @@ internal sealed partial class GraphicsCardGuard
         }
     }
 
-    private async Task<(CardVerdict Verdict, bool Busy)> ClearForLabJobAsync(Uri ollamaAddress, ComputerState computer, CancellationToken cancellationToken)
+    private async Task<(CardVerdict Verdict, bool Busy)> ClearForLabJobAsync(Uri ollamaAddress, ComputerState computer, CardSwitch change, CancellationToken cancellationToken)
     {
         if (computer.UncheckedOllama.Any)
         {
@@ -191,7 +192,8 @@ internal sealed partial class GraphicsCardGuard
 
         // Requests the guard did not check may have loaded a model a moment ago, so no earlier answer of an Ollama is trusted.
         CardVerdict ollamas = await ClearOllamasAsync(ollamaAddress, computer, cancellationToken, trustRecent: false, also: OllamaAddress.RootOf(ollamaAddress));
-        return (ollamas with { Unloaded = [.. engines.Unloaded, .. ollamas.Unloaded] }, false);
+        CardVerdict card = ollamas.Clear ? await EnsureMemoryForLabJobAsync(ollamaAddress, change, cancellationToken) : ollamas;
+        return (card with { Unloaded = [.. engines.Unloaded, .. ollamas.Unloaded] }, false);
     }
 
     private static CardVerdict InUseByLabJob(LabJobHold job) =>

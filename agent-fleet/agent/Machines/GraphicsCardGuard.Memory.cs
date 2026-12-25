@@ -6,7 +6,7 @@ namespace AgentFleet;
 /// The real memory of the graphics card. An engine that says it unloaded is taken at its word by the checks before this one, and a program
 /// the fleet does not know is not asked at all; so before an engine on this computer loads its model, the card itself is read. An engine
 /// whose own model is on the card already has nothing to load, and the card is then full for a good reason. An Ollama on this computer is
-/// held to the same rule (see <see cref="WithRoomForOllamaAsync"/>).
+/// held to the same rule (see <see cref="WithRoomForOllamaAsync"/>), and so is a model lab job, which needs the whole card.
 /// </summary>
 internal sealed partial class GraphicsCardGuard
 {
@@ -26,8 +26,9 @@ internal sealed partial class GraphicsCardGuard
     // How long after a refusal the next request is not made to wait for memory again: it only reads the card, so that requests do not queue up.
     private static readonly TimeSpan NoWaitAfterRefusal = TimeSpan.FromSeconds(10);
 
-    // It is only used inside this computer's gate.
+    // They are only used inside this computer's gate.
     private readonly MemoryRefusal _engineRefusal = new();
+    private readonly MemoryRefusal _labJobRefusal = new();
 
     /// <summary>Reads the graphics memory of this computer. Not set: it is never read, and every server is let through without it.</summary>
     public Func<CancellationToken, Task<CardMemoryReading>>? ReadMemory { get; init; }
@@ -62,12 +63,20 @@ internal sealed partial class GraphicsCardGuard
             unloadOwn: holdsItsModel is null ? () => UnloadOwnAsync(engine, cancellationToken) : null);
     }
 
+    // Makes sure that no program the fleet does not know holds the card a lab job is about to use. Every known model is off it already.
+    private Task<CardVerdict> EnsureMemoryForLabJobAsync(Uri address, CardSwitch change, CancellationToken cancellationToken) =>
+        ReadMemory is { } read && OllamaAddress.IsThisMachine(address)
+            ? WaitForRoomAsync("the model lab", (_, token) => read(token), memory => Task.FromResult(ShortageForLabJob(memory)), _labJobRefusal, change,
+                cancellationToken, notRead: MemoryNotRead("the job of the model lab was not started"))
+            : Task.FromResult(CardVerdict.Free);
+
     // Reads the card until it has room for the model of the server with this label, for as long as a model may take to give its memory back.
     // The read is told whether it is a repeated one. The shortage is why there is no room, or null when there is. unloadOwn is given when the
-    // memory may be the server's own model's, and is then called once.
+    // memory may be the server's own model's, and is then called once. notRead is said when the card cannot be read; not given: that the
+    // model was not loaded.
     private async Task<CardVerdict> WaitForRoomAsync(string label, Func<bool, CancellationToken, Task<CardMemoryReading>> read,
         Func<CardMemory, Task<string?>> shortageOf, MemoryRefusal refusal, CardSwitch change, CancellationToken cancellationToken,
-        Func<Task<EngineUnload>>? unloadOwn = null)
+        Func<Task<EngineUnload>>? unloadOwn = null, string? notRead = null)
     {
         int pollsToWait = refusal.At is { } refusedAt && _time.GetUtcNow() - refusedAt < NoWaitAfterRefusal ? 0 : PollsToWait;
         bool failedBefore = false;
@@ -82,7 +91,7 @@ internal sealed partial class GraphicsCardGuard
             change.After = reading.Memory;
             if (reading.Memory is null && failedBefore)
             {
-                return new CardVerdict(false, [], MemoryNotRead(label));
+                return new CardVerdict(false, [], notRead ?? MemoryNotRead($"the model of {label} was not loaded"));
             }
 
             failedBefore = reading.Memory is null;
@@ -162,7 +171,7 @@ internal sealed partial class GraphicsCardGuard
     // what the figures leave out.
     private static string? ShortageFor(string label, int? needed, CardMemory memory, string note = "")
     {
-        int othersMayHold = Math.Max(memory.TotalMiB / OthersMayHoldOneIn, OthersMayAlwaysHoldMiB);
+        int othersMayHold = OthersMayHoldMiB(memory);
         if (needed is { } wanted ? memory.FreeMiB >= wanted : memory.UsedMiB <= othersMayHold)
         {
             return null;
@@ -176,8 +185,20 @@ internal sealed partial class GraphicsCardGuard
                "the computer. Close the program that uses the card, such as a game, an image tool or another model server, then try again.";
     }
 
-    private static string MemoryNotRead(string label) =>
-        $"The free memory of the graphics card could not be read (nvidia-smi gave no answer), so the model of {label} was not loaded: " +
+    private static string? ShortageForLabJob(CardMemory memory)
+    {
+        int othersMayHold = OthersMayHoldMiB(memory);
+        return memory.UsedMiB <= othersMayHold
+            ? null
+            : $"The graphics card is not free: other programs hold {memory.UsedMiB} of {memory.TotalMiB} MiB, and the model lab uses the card only while " +
+              $"they hold {othersMayHold} MiB or less, because a full graphics card can freeze or restart the computer. Close the program that uses " +
+              "the card, such as a game, an image tool or another model server, then try again.";
+    }
+
+    private static int OthersMayHoldMiB(CardMemory memory) => Math.Max(memory.TotalMiB / OthersMayHoldOneIn, OthersMayAlwaysHoldMiB);
+
+    private static string MemoryNotRead(string consequence) =>
+        $"The free memory of the graphics card could not be read (nvidia-smi gave no answer), so {consequence}: " +
         "a full graphics card can freeze or restart the computer. Try again; if it stays like this, restart the computer or its graphics driver.";
 
     // The most that a machine on this engine asks for, or null when none says.

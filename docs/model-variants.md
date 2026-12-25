@@ -154,8 +154,8 @@ Teaching changes how a model answers. It is a poor way to give a model facts, an
 
 The page works out the graphics memory, the time and the disk space for the recipe. These are rough estimates that no run has confirmed. The learning speeds behind the time are assumptions.
 
-- **Fits**, **Tight fit** and **Probably too big** compare the recipe with your graphics card. For a poor fit the page offers changes that make room. The verdict does not stop a start.
-- The untouched copy is not compressed while it is made, so it can need more memory than the learning. The page warns when it is larger than the card.
+- **Fits**, **Tight fit** and **Probably too big** compare the recipe with your graphics card. For a poor fit the page offers changes that make room. A start is refused only when the learning needs more than the whole card.
+- The untouched copy is not compressed while it is made, so it can need more memory than the learning. The page warns when it does not fit on the card, and a start with it is refused: leave the copy out, or choose a smaller model.
 - The page counts four characters as one token to tell which examples are too long. The run counts with the model's own tokenizer, so the real number can differ.
 
 **The ready checks**
@@ -167,7 +167,7 @@ The page asks the backend for these checks, and a start makes them again. A star
 | Training engine | WSL answers, the training environment works and the training script is there |
 | Name | No other training job has the name, and Ollama has no model with a name that the job will make |
 | Ollama | The hub's Ollama answers and has the stock model |
-| Graphics card | No other lab job has it, and no engine on this computer is known to be busy, loading or impossible to unload |
+| Graphics card | The job is not larger than the card by the estimate, no other lab job has the card, and no engine on this computer is known to be busy, loading or impossible to unload. What other programs hold is read when the job starts |
 | Disk | The drive that holds WSL and the lab folder's drive each have the free space the job needs, and never less than 20 GB |
 | Plan | No plan is running or approved |
 | Other long jobs | No other lab job, fit measurement, Ollama update or engine install is running |
@@ -209,8 +209,9 @@ A question needs Ollama running with both models in it. It is refused while a pl
 ### Rules
 
 - Only one lab job runs at a time, and none while a plan is running or approved. No plan can start while a training job runs.
-- A training job has the hub's graphics card to itself. Before it starts, Junie Local, Magnitude and Strata on this computer are asked to give their model back, and the models that this PC's Ollama has loaded are unloaded. The start is refused when an engine does not give the card back.
-- Until the job ends, a fleet request that would load a model on this computer's card is refused with `409` and the reason. A model that runs on the processor alone can still answer. The machine counts as in use, not as broken. The job starts no engine afterwards; each loads its model again on its next request. Programs outside the fleet are not held back.
+- A training job has the hub's graphics card to itself. Before it starts, Junie Local, Magnitude and Strata on this computer are asked to give their model back, and the models that this PC's Ollama has loaded are unloaded. The start is refused when an engine does not give the card back. Then the card's memory is read. When other programs, such as a game, still hold more than a quarter of it (or 2 GiB on a small card) after about 15 seconds, or when it cannot be read, the start is refused too. A question to a trained model and the test of a new training engine follow the same rule.
+- Until the job ends, a fleet request that would load a model on this computer's card is refused with `409` and the reason. A model that runs on the processor alone can still answer. The machine counts as in use, not as broken. The job starts no engine afterwards; each loads its model again on its next request. Programs outside the fleet are not held back, so the lab reads the card's memory every 15 seconds while a run is at work. When less than 512 MiB is free twice in a row, the lab ends the run, and the page says why.
+- A run that writes nothing for about 30 minutes is ended too, so that one that hangs does not keep the card. A very slow first download of a starting model can also be the cause.
 - Training learns from the assistant turns only; system and user turns are not trained on. If the chat template has no usable markers, the job trains on the full text instead and the page says so. An example longer than the limit is left out rather than cut.
 - If the backend restarts during a job, the job shows as interrupted, and what is left of its run is ended.
 - The 4-bit training kernels are Unsloth's own; the bitsandbytes package is not needed.

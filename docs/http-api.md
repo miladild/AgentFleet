@@ -160,7 +160,7 @@ The rules behind these paths are in [model-variants.md](model-variants.md). A fa
 - `loraRank`, `batchSize` and `compression` may be left out. Then they are 16, 2 and `q4_k_m`. Without `includeBaseline` no untouched copy is made.
 - `stockModel` may be left out for a listed base model.
 - `ready` answers `{ ready, checks }`. Each check has `id` (`engine`, `name`, `ollama`, `card`, `disk`, `plan` or `lab`), `ok`, `text` and `fix`, which is `null` when the check is in order. A wrong setting answers `400`, as at the start.
-- A start makes the same checks again. The first one that fails refuses it, mostly with `409`. A name that is not allowed, a missing training script and too little disk space answer `400`. A start is also refused with `409` when an engine does not give the graphics card back.
+- A start makes the same checks again. The first one that fails refuses it, mostly with `409`. A name that is not allowed, a missing training script, a job larger than the graphics card and too little disk space answer `400`. A start is also refused with `409` when an engine does not give the graphics card back, or when other programs hold too much of its memory.
 
 **Base models and hardware**
 

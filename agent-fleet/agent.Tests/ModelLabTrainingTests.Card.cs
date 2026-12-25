@@ -307,6 +307,96 @@ public sealed partial class ModelLabTrainingTests
         Assert.Equal(3, looksAfterKill);
     }
 
+    [Fact]
+    public async Task A_card_that_another_program_fills_refuses_the_start_and_nothing_stays_held()
+    {
+        var card = new FakeCardComputer { Memory = () => new CardMemoryReading(true, new CardMemory(9000, 16376)) };
+        Rig rig = Build(card: card);
+
+        ModelLabException refused = await FailureOfAsync(() => rig.Service.StartAsync(Request(), CancellationToken.None));
+
+        Assert.Equal(ModelLabFailure.Conflict, refused.Failure);
+        Assert.Contains("9000 of 16376 MiB", refused.Message, StringComparison.Ordinal);
+        Assert.Empty(rig.Launcher.Started);
+        Assert.Empty(rig.Service.List());
+        Assert.Null(rig.Gate.HeldBy);
+        Assert.Null(rig.Guard.LabJobOn(LocalOllama));
+    }
+
+    [Theory]
+    [InlineData("unsloth/Qwen3.5-9B", true, 2, 16.0, "Keep an untouched copy")]
+    [InlineData("unsloth/Qwen3-8B", true, 2, 16.0, "Keep an untouched copy")]
+    [InlineData("unsloth/Qwen3.5-9B", false, 4, 16.0, "longest example")]
+    [InlineData("unsloth/Qwen3.5-9B", false, 2, 16.0, null)]
+    [InlineData("unsloth/Qwen3.5-9B", true, 2, 24.0, null)]
+    [InlineData("unsloth/Qwen3.5-4B", true, 2, 16.0, null)]
+    [InlineData("unsloth/Qwen3.5-9B", true, 4, null, null)]
+    [InlineData("someone/unknown-model", true, 4, 16.0, null)]
+    public async Task A_job_that_needs_more_graphics_memory_than_the_card_has_is_refused_with_the_setting_to_change(
+        string baseModel, bool includeBaseline, int batchSize, double? cardGb, string? setting)
+    {
+        Rig rig = Build(hardware: _ => Task.FromResult(new ModelLabHardwareView("card", cardGb, 64, 500)));
+        ModelLabTrainingRequest request = Request(baseModel: baseModel,
+            stock: ModelLabTrainingBases.All.FirstOrDefault(entry => entry.Id == baseModel)?.StockModel ?? "qwen3:0.6b",
+            includeBaseline: includeBaseline, maxSeqLength: 8192) with { BatchSize = batchSize };
+
+        ModelLabReadyCheck check = await CheckAsync(rig, "card", request);
+
+        Assert.Equal(setting is null, check.Ok);
+        if (setting is not null)
+        {
+            Assert.Contains("the card has 16 GB", check.Text, StringComparison.Ordinal);
+            Assert.Contains(setting, check.Fix, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void The_graphics_memory_that_learning_needs_is_the_figure_the_page_shows() =>
+        Assert.Equal(10.238, ModelLabCardNeed.LearningGb(ModelLabModelSizes.Find("unsloth/Qwen3.5-9B")!, loraRank: 16, batchSize: 2, maxSeqLength: 2048), 3);
+
+    [Fact]
+    public async Task A_card_that_fills_up_during_the_run_ends_the_runner_and_the_job_says_why()
+    {
+        int used = 1900;
+        int reads = 0;
+        var clock = new ManualClock();
+        var card = new FakeCardComputer
+        {
+            Memory = () =>
+            {
+                Interlocked.Increment(ref reads);
+                return new CardMemoryReading(true, new CardMemory(Volatile.Read(ref used), 16376));
+            }
+        };
+        Rig rig = Build(RunsOn, clock: clock, card: card);
+        rig.Wsl.Answer = RunsUntilKilled();
+        ModelLabTrainingJobView started = await rig.Service.StartAsync(Request(includeBaseline: false), CancellationToken.None);
+        await WaitForStageAsync(rig.Service, started.Id, "training");
+
+        Volatile.Write(ref used, 16200);
+        int before = Volatile.Read(ref reads);
+        clock.Advance(ModelLabRunnerWatch.LookEvery);
+        await WaitUntilAsync(() => Volatile.Read(ref reads) == before + 1);
+        Assert.Equal(ModelLabTrainingStatus.Running, rig.Service.Get(started.Id).Status);
+        clock.Advance(ModelLabRunnerWatch.LookEvery);
+        ModelLabTrainingJobView done = await WaitForEndAsync(rig.Service, started.Id);
+
+        Assert.Equal(ModelLabTrainingStatus.Failed, done.Status);
+        Assert.Contains("16200 of 16376 MiB", done.Error, StringComparison.Ordinal);
+        Assert.Single(rig.Wsl.Commands, command => command.SequenceEqual(["kill", "-TERM", "4242"]));
+        Assert.True(rig.Launcher.Processes[0].Killed);
+        Assert.Empty(rig.Registrar.Registered);
+        Assert.Null(rig.Guard.LabJobOn(LocalOllama));
+    }
+
+    // A runner that has written its process id and goes on learning.
+    private static Action<System.Diagnostics.ProcessStartInfo, FakeLabProcess> RunsOn(FakeLabWsl wsl) => (info, _) =>
+    {
+        string runDir = FakeLabWsl.RunDirOf(info);
+        wsl.WriteAllText(string.Empty, runDir + "/runner.pid", "4242\n");
+        wsl.WriteStatus(runDir, "training");
+    };
+
     // A runner that is there until it is told to end.
     private static Func<IReadOnlyList<string>, LabWslResult?> RunsUntilKilled()
     {

@@ -8,7 +8,8 @@ namespace AgentFleet;
 /// scripts/model-lab/train.py, and registers each GGUF in this PC's Ollama through the registrar. A job holds the lab job gate
 /// for its whole run and never starts while a plan runs or is approved. It also holds the graphics card: two models on one card can
 /// freeze the computer, so every other engine gives its model back first and none loads one until the job has ended (see GraphicsCardGuard).
-/// Stop ends only the runner process this service started.
+/// Stop ends only the runner process this service started. A run is ended in the same way when the card gets nearly full or the runner goes
+/// quiet (see ModelLabRunnerWatch).
 /// A job a restart finds still running is marked interrupted, and its runner is ended if it still belongs to train.py.
 /// </summary>
 internal sealed partial class ModelLabTrainingService
@@ -274,13 +275,19 @@ internal sealed partial class ModelLabTrainingService
 
         live.StopRequested = true;
         live.Cancellation.Cancel();
+        await TellRunnerToEndAsync(job, live, ct);
+        return View(job);
+    }
+
+    // The runner gets SIGTERM through WSL, then the wsl.exe process that started it is ended. The run loop waits for the runner's real end.
+    private async Task TellRunnerToEndAsync(ModelLabTrainingJob job, LiveTraining live, CancellationToken ct)
+    {
         if (live.RunDir is { } runDir)
         {
             await _runners.TellAsync(job.Distro, runDir, ct);
         }
 
         live.Process?.KillTree();
-        return View(job);
     }
 
     /// <summary>
@@ -450,6 +457,9 @@ internal sealed partial class ModelLabTrainingService
 
         /// <summary>The run folder inside WSL that holds the runner's pid and status.</summary>
         public volatile string? RunDir;
+
+        /// <summary>The runner's status file as it was last read.</summary>
+        public volatile string? StatusText;
 
         /// <summary>The stage shown for the job.</summary>
         public volatile string Stage = "starting";

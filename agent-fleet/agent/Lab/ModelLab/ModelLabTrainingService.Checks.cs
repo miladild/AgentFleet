@@ -34,7 +34,7 @@ internal sealed partial class ModelLabTrainingService
                 CheckEngine(environment),
                 CheckName(valid, installed ?? []),
                 ollama,
-                await CheckCardAsync(ct),
+                await CheckCardAsync(valid, ct),
                 await CheckDiskAsync(valid, ct),
                 CheckPlan(),
                 CheckLab(),
@@ -121,9 +121,16 @@ internal sealed partial class ModelLabTrainingService
             : NotInOrder(id, $"Ollama does not have {stockModel}, whose chat template the finished model needs.", $"Download {stockModel}, then check again."));
     }
 
-    private async Task<TrainingCheck> CheckCardAsync(CancellationToken ct)
+    // A job that is too big for the card is said first: waiting does not help it. A card or a model whose size is not known is let through.
+    private async Task<TrainingCheck> CheckCardAsync(ValidTraining valid, CancellationToken ct)
     {
         const string id = "card";
+        if (ModelLabModelSizes.Find(valid.BaseModel) is { } size && _hardware is not null && (await _hardware(ct)).CardGb is { } cardGb &&
+            ModelLabCardNeed.ProblemOf(size, valid.LoraRank, valid.BatchSize, valid.MaxSeqLength, valid.IncludeBaseline, cardGb) is { } tooBig)
+        {
+            return NotInOrder(id, tooBig.Text, tooBig.Fix, ModelLabFailure.Invalid);
+        }
+
         CardOutlook outlook = await _cardGuard.LookForLabJobAsync(_localOllama, ct);
         if (!outlook.Clear)
         {
@@ -131,7 +138,7 @@ internal sealed partial class ModelLabTrainingService
         }
 
         return InOrder(id, outlook.Loaded.Count == 0
-            ? "The graphics card can be used."
+            ? "Nothing the lab knows of keeps the graphics card. Its memory is read when the job starts."
             : $"The graphics card can be used: {string.Join(" and ", outlook.Loaded)} is asked to unload its model when the job starts.");
     }
 

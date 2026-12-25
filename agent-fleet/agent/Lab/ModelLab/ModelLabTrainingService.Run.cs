@@ -122,9 +122,17 @@ internal sealed partial class ModelLabTrainingService
             process.KillTree();
         }
 
+        var watch = new ModelLabRunnerWatch(_cardGuard.ReadMemory, _clock);
+        string? endedBecause = null;
         while (!process.HasExited)
         {
             ReadStatus(job.Distro, runDir, live);
+            if (await watch.LookAsync(() => live.StatusText + string.Join('\n', process.RecentOutput())) is { } reason)
+            {
+                endedBecause ??= reason;
+                await TellRunnerToEndAsync(job, live, CancellationToken.None);
+            }
+
             await Task.WhenAny(process.Exited, Task.Delay(_pollInterval));
         }
 
@@ -133,7 +141,7 @@ internal sealed partial class ModelLabTrainingService
         if (live.StopRequested || code != 0)
         {
             // What ended is wsl.exe. The runner inside may still hold the graphics card, which is given back when this job ends.
-            await _runners.EndAsync(job.Distro, runDir, terminate: !live.StopRequested);
+            await _runners.EndAsync(job.Distro, runDir, terminate: !live.StopRequested && endedBecause is null);
         }
 
         live.Process = null;
@@ -147,7 +155,7 @@ internal sealed partial class ModelLabTrainingService
         if (code != 0 || live.Stage != ReadyStage || string.IsNullOrEmpty(ggufPath))
         {
             IReadOnlyList<string> tail = process.RecentOutput().TakeLast(FailureTailLines).ToArray();
-            return RunResult.Failed(live.Error ?? $"The runner ended with exit code {code} before it made a GGUF file.", tail);
+            return RunResult.Failed(endedBecause ?? live.Error ?? $"The runner ended with exit code {code} before it made a GGUF file.", tail);
         }
 
         live.Stage = "registering";
@@ -234,7 +242,9 @@ internal sealed partial class ModelLabTrainingService
         {
             string path = ModelLabTrainingPaths.Join(runDir, StatusFile);
             if (!_files.FileExists(distro, path)) return;
-            using JsonDocument document = JsonDocument.Parse(_files.ReadAllText(distro, path));
+            string text = _files.ReadAllText(distro, path);
+            live.StatusText = text;
+            using JsonDocument document = JsonDocument.Parse(text);
             JsonElement root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object) return;
 
