@@ -15,12 +15,15 @@ internal sealed partial class GraphicsCardGuard
     /// <param name="logger">The log.</param>
     public void UseLogger(ILogger logger) => _logger = logger;
 
-    // Takes the card for one server (see LeaseAsync) and logs it when the card changes hands.
+    // Takes the card for one server (see LeaseAsync) and logs it when the card changes hands. A confirm has the last word on a lease before
+    // it is logged; it gives the lease back itself when it says no or fails.
     private async Task<CardLease> SwitchAsync(Uri address, ComputerState computer, OpenRequests own,
-        Func<CardSwitch, Task<(CardVerdict Verdict, bool Busy)>> check, CancellationToken cancellationToken, Uri? keepWhileAnswering = null)
+        Func<CardSwitch, Task<(CardVerdict Verdict, bool Busy)>> check, CancellationToken cancellationToken, Uri? keepWhileAnswering = null,
+        Func<CardLease, CardSwitch, Task<CardLease>>? confirm = null)
     {
         var change = new CardSwitch();
         CardLease lease = await LeaseAsync(computer, own, CheckAsync, cancellationToken, keepWhileAnswering);
+        lease = confirm is null ? lease : await confirm(lease, change);
         LogSwitch(address, computer, new SwitchResult(own.Server, string.Join(", ", change.Unloaded.Distinct()), lease.Verdict.Clear), change);
         return lease;
 

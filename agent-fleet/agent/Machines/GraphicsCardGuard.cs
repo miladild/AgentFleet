@@ -53,7 +53,7 @@ internal sealed class CardLease(CardVerdict verdict, Action? end = null, Func<ID
 /// load a model, Strata is asked to unload its own, and the request is refused when it cannot. In the same way every other one-model engine
 /// on the computer is asked to unload before one of them is asked to load. The guard knows the engines from the machines it was given
 /// (<see cref="UseMachines"/>) and, on this computer, from what is installed (<see cref="Installed"/>); without any it never contacts one.
-/// Before an engine on this computer loads its model the card's free memory is read too (<see cref="ReadMemory"/>).
+/// Before an engine or an Ollama on this computer loads a model the card's free memory is read too (<see cref="ReadMemory"/>).
 /// A model lab job holds the whole card for as long as it runs (<see cref="ForLabJobAsync"/>). All of
 /// this is known inside one process; what another fleet process on this computer does is kept apart by <see cref="CardLockFile"/>, taken before
 /// the check and held as long as the lease.
@@ -164,19 +164,22 @@ internal sealed partial class GraphicsCardGuard
     /// <summary>
     /// Clears the card for a request that makes an Ollama load a model: every one-model engine on its computer is asked to unload, and is waited
     /// for a short while when it is busy. Anything but a clear yes from it is a refusal. Dispose the lease when the answer has started.
-    /// While a model lab job has the card, only the job's own requests are let through.
+    /// While a model lab job has the card, only the job's own requests are let through. On this computer the card must also have room for a
+    /// model that is not loaded yet.
     /// </summary>
     /// <param name="ollamaAddress">An address of the Ollama.</param>
     /// <param name="cancellationToken">Cancels the check.</param>
-    public Task<CardLease> ForOllamaAsync(Uri ollamaAddress, CancellationToken cancellationToken)
+    /// <param name="model">The model the request names. Not given: it is taken as one that is not loaded.</param>
+    public Task<CardLease> ForOllamaAsync(Uri ollamaAddress, CancellationToken cancellationToken, string? model = null)
     {
         ComputerState computer = StateOf(ollamaAddress);
         if (!HasEngineBeside(ollamaAddress) && LeaseWithoutCheck(computer) is { } free)
         {
-            return Task.FromResult(free);
+            return WithRoomForOllamaAsync(free, ollamaAddress, model, new CardSwitch(), cancellationToken);
         }
 
-        return SwitchAsync(ollamaAddress, computer, computer.Ollama, _ => UnloadEnginesAsync(EnginesBeside(ollamaAddress), "Ollama", cancellationToken), cancellationToken);
+        return SwitchAsync(ollamaAddress, computer, computer.Ollama, _ => UnloadEnginesAsync(EnginesBeside(ollamaAddress), "Ollama", cancellationToken), cancellationToken,
+            confirm: (lease, change) => WithRoomForOllamaAsync(lease, ollamaAddress, model, change, cancellationToken));
     }
 
     // Takes the card for one server: not while a request to another one is on its way, and only when the check says it is clear. What is
@@ -440,7 +443,7 @@ internal sealed partial class GraphicsCardGuard
             }
 
             IReadOnlyList<OllamaApi.LoadedModel> loaded = OllamaApi.ParseLoaded(await response.Content.ReadAsStringAsync(limit.Token));
-            return new CardReading(CardReadOutcome.Read, [.. loaded.Where(model => model.Vram > 0)]);
+            return new CardReading(CardReadOutcome.Read, loaded);
         }
         catch (HttpRequestException)
         {
@@ -479,7 +482,11 @@ internal sealed partial class GraphicsCardGuard
 
     private enum CardReadOutcome { Read, NotThere, Unreadable, NoAnswer }
 
-    private sealed record CardReading(CardReadOutcome State, IReadOnlyList<OllamaApi.LoadedModel> Holders);
+    private sealed record CardReading(CardReadOutcome State, IReadOnlyList<OllamaApi.LoadedModel> Loaded)
+    {
+        // The loaded models that hold graphics memory.
+        public IReadOnlyList<OllamaApi.LoadedModel> Holders { get; } = [.. Loaded.Where(model => model.Vram > 0)];
+    }
 
     private sealed class ComputerState(CardLockFile? cardLock)
     {

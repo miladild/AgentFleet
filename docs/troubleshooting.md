@@ -512,10 +512,10 @@ For how plans run, see [planning.md](planning.md). The diagram [step-repair-flow
 
 ### A machine is turned away because the graphics card has too little free memory
 
-- **Symptom:** a request to a machine that runs on Junie Local, Magnitude or Strata on the backend's own computer fails with HTTP 409, or **Start Junie Local** answers "Did not start ...". The message says "The graphics card has too little free memory for the model of ..." with the figures, or "The free memory of the graphics card could not be read".
-- **Cause:** something the fleet cannot ask to stop holds the memory: a game, an image tool, a training program or another model server. Or the machine's `freeGraphicsMemoryMiB` asks for more than the card ever has free. When the memory could not be read, `nvidia-smi` failed twice in a row.
+- **Symptom:** a request to a machine on the backend's own computer (Junie Local, Magnitude, Strata or Ollama) fails with HTTP 409, or **Start Junie Local** answers "Did not start ...". The message says "The graphics card has too little free memory for the model of ..." with the figures, or "The free memory of the graphics card could not be read".
+- **Cause:** something the fleet cannot ask to stop holds the memory: a game, an image tool, a training program or another model server. Or the machine's `freeGraphicsMemoryMiB` asks for more than the card ever has free. For Ollama, the memory of its own loaded models is not counted, and only a model that is not loaded yet is turned away. When the memory could not be read, `nvidia-smi` failed twice in a row.
 - **Fix:** run `nvidia-smi` on that computer: it lists the memory in use and the programs that use the card. Close the one that holds it. If those programs may stay, set `freeGraphicsMemoryMiB` for the machine to what its model needs and restart the backend. If `nvidia-smi` fails too, restart the computer or its graphics driver.
-- **You should see:** the next request goes through, and the engine loads its model. [One engine on the graphics card](configuration.md#one-engine-on-the-graphics-card) has the rule.
+- **You should see:** the next request goes through, and the model is loaded. Within ten seconds of a refusal a request is refused without waiting for memory, so try again after that. [One engine on the graphics card](configuration.md#one-engine-on-the-graphics-card) has the rule.
 
 ### A machine is turned away because the model lab uses the graphics card
 

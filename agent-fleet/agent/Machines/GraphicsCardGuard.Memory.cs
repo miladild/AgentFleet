@@ -5,7 +5,8 @@ namespace AgentFleet;
 /// <summary>
 /// The real memory of the graphics card. An engine that says it unloaded is taken at its word by the checks before this one, and a program
 /// the fleet does not know is not asked at all; so before an engine on this computer loads its model, the card itself is read. An engine
-/// whose own model is on the card already has nothing to load, and the card is then full for a good reason.
+/// whose own model is on the card already has nothing to load, and the card is then full for a good reason. An Ollama on this computer is
+/// held to the same rule (see <see cref="WithRoomForOllamaAsync"/>).
 /// </summary>
 internal sealed partial class GraphicsCardGuard
 {
@@ -25,10 +26,10 @@ internal sealed partial class GraphicsCardGuard
     // How long after a refusal the next request is not made to wait for memory again: it only reads the card, so that requests do not queue up.
     private static readonly TimeSpan NoWaitAfterRefusal = TimeSpan.FromSeconds(10);
 
-    // When a load was last refused for want of memory. It is only used inside this computer's gate.
-    private DateTimeOffset? _refusedForMemoryAt;
+    // It is only used inside this computer's gate.
+    private readonly MemoryRefusal _engineRefusal = new();
 
-    /// <summary>Reads the graphics memory of this computer. Not set: it is never read, and an engine is let through without it.</summary>
+    /// <summary>Reads the graphics memory of this computer. Not set: it is never read, and every server is let through without it.</summary>
     public Func<CancellationToken, Task<CardMemoryReading>>? ReadMemory { get; init; }
 
     /// <summary>Tells the guard that an engine was turned off, so its next request loads its model anew and needs room on the card again.</summary>
@@ -55,12 +56,24 @@ internal sealed partial class GraphicsCardGuard
             return CardVerdict.Free;
         }
 
-        int pollsToWait = _refusedForMemoryAt is { } refusedAt && _time.GetUtcNow() - refusedAt < NoWaitAfterRefusal ? 0 : PollsToWait;
-        bool mayBeItsOwn = holdsItsModel is null;
+        return await WaitForRoomAsync(NodeApi.LabelOf(engine.Api), (_, token) => read(token),
+            memory => Task.FromResult(ShortageFor(NodeApi.LabelOf(engine.Api), NeededMiB(engine), memory)), _engineRefusal, change, cancellationToken,
+            // The engine does not say whether the memory is its own model's. Once it has been asked to unload, what is left is not.
+            unloadOwn: holdsItsModel is null ? () => UnloadOwnAsync(engine, cancellationToken) : null);
+    }
+
+    // Reads the card until it has room for the model of the server with this label, for as long as a model may take to give its memory back.
+    // The read is told whether it is a repeated one. The shortage is why there is no room, or null when there is. unloadOwn is given when the
+    // memory may be the server's own model's, and is then called once.
+    private async Task<CardVerdict> WaitForRoomAsync(string label, Func<bool, CancellationToken, Task<CardMemoryReading>> read,
+        Func<CardMemory, Task<string?>> shortageOf, MemoryRefusal refusal, CardSwitch change, CancellationToken cancellationToken,
+        Func<Task<EngineUnload>>? unloadOwn = null)
+    {
+        int pollsToWait = refusal.At is { } refusedAt && _time.GetUtcNow() - refusedAt < NoWaitAfterRefusal ? 0 : PollsToWait;
         bool failedBefore = false;
         for (int poll = 0; ; poll++)
         {
-            CardMemoryReading reading = await read(cancellationToken);
+            CardMemoryReading reading = await read(poll > 0, cancellationToken);
             if (!reading.HasCard)
             {
                 return CardVerdict.Free;
@@ -69,21 +82,20 @@ internal sealed partial class GraphicsCardGuard
             change.After = reading.Memory;
             if (reading.Memory is null && failedBefore)
             {
-                return new CardVerdict(false, [], MemoryNotRead(engine));
+                return new CardVerdict(false, [], MemoryNotRead(label));
             }
 
             failedBefore = reading.Memory is null;
-            string? shortage = reading.Memory is { } memory ? ShortageFor(engine, memory) : null;
+            string? shortage = reading.Memory is { } memory ? await shortageOf(memory) : null;
             if (reading.Memory is not null && shortage is null)
             {
                 return CardVerdict.Free;
             }
 
-            if (shortage is not null && mayBeItsOwn)
+            if (shortage is not null && unloadOwn is not null)
             {
-                // The engine does not say whether the memory is its own model's. Once it has been asked to unload, what is left is not.
-                mayBeItsOwn = false;
-                EngineUnloadOutcome asked = (await UnloadOwnAsync(engine, cancellationToken)).Outcome;
+                EngineUnloadOutcome asked = (await unloadOwn()).Outcome;
+                unloadOwn = null;
                 if (asked == EngineUnloadOutcome.Busy)
                 {
                     return CardVerdict.Free;
@@ -91,7 +103,7 @@ internal sealed partial class GraphicsCardGuard
 
                 if (asked == EngineUnloadOutcome.Unloaded)
                 {
-                    change.Unloaded.Add($"the model of {NodeApi.LabelOf(engine.Api)}");
+                    change.Unloaded.Add($"the model of {label}");
                     pollsToWait = PollsToWait;
                 }
 
@@ -101,7 +113,7 @@ internal sealed partial class GraphicsCardGuard
             if (poll >= pollsToWait && shortage is not null)
             {
                 // Only a wait that was made in full starts the time without one, or a run of requests would never wait again.
-                _refusedForMemoryAt = pollsToWait > 0 ? _time.GetUtcNow() : _refusedForMemoryAt;
+                refusal.At = pollsToWait > 0 ? _time.GetUtcNow() : refusal.At;
                 return new CardVerdict(false, [], shortage);
             }
 
@@ -146,10 +158,10 @@ internal sealed partial class GraphicsCardGuard
     private async Task<EngineUnload> UnloadOwnAsync(FleetNodeDefinition engine, CancellationToken cancellationToken) =>
         engine.IsMagnitude && _stopMagnitude is { } stop ? await stop(cancellationToken) : await UnloadEngineAsync(engine, cancellationToken);
 
-    // Why the model may not be loaded with this much memory in use, or null when there is room.
-    private string? ShortageFor(FleetNodeDefinition engine, CardMemory memory)
+    // Why the model of the server with this label may not be loaded with this much memory in use, or null when there is room. The note says
+    // what the figures leave out.
+    private static string? ShortageFor(string label, int? needed, CardMemory memory, string note = "")
     {
-        int? needed = NeededMiB(engine);
         int othersMayHold = Math.Max(memory.TotalMiB / OthersMayHoldOneIn, OthersMayAlwaysHoldMiB);
         if (needed is { } wanted ? memory.FreeMiB >= wanted : memory.UsedMiB <= othersMayHold)
         {
@@ -159,13 +171,13 @@ internal sealed partial class GraphicsCardGuard
         string rule = needed is { } setting
             ? $"the machine's freeGraphicsMemoryMiB asks for {setting} MiB free"
             : $"the fleet loads a model only while other programs hold {othersMayHold} MiB or less";
-        return $"The graphics card has too little free memory for the model of {NodeApi.LabelOf(engine.Api)}: {memory.UsedMiB} of {memory.TotalMiB} MiB " +
-               $"are in use and {memory.FreeMiB} MiB are free, but {rule}. The engine was left alone, because a full graphics card can freeze or restart " +
+        return $"The graphics card has too little free memory for the model of {label}: {memory.UsedMiB} of {memory.TotalMiB} MiB " +
+               $"are in use and {memory.FreeMiB} MiB are free{note}, but {rule}. The model was not loaded, because a full graphics card can freeze or restart " +
                "the computer. Close the program that uses the card, such as a game, an image tool or another model server, then try again.";
     }
 
-    private static string MemoryNotRead(FleetNodeDefinition engine) =>
-        $"The free memory of the graphics card could not be read (nvidia-smi gave no answer), so the model of {NodeApi.LabelOf(engine.Api)} was not loaded: " +
+    private static string MemoryNotRead(string label) =>
+        $"The free memory of the graphics card could not be read (nvidia-smi gave no answer), so the model of {label} was not loaded: " +
         "a full graphics card can freeze or restart the computer. Try again; if it stays like this, restart the computer or its graphics driver.";
 
     // The most that a machine on this engine asks for, or null when none says.
@@ -174,4 +186,10 @@ internal sealed partial class GraphicsCardGuard
 
     private static (string Computer, int Port, string Kind) KeyOf(FleetNodeDefinition engine) =>
         (ComputerOf(engine.OpenAiEndpoint), engine.OpenAiEndpoint.Port, NodeApi.KindOf(engine.Api));
+
+    // When a load was last refused for want of memory after a full wait.
+    private sealed class MemoryRefusal
+    {
+        public DateTimeOffset? At { get; set; }
+    }
 }

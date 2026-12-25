@@ -80,8 +80,8 @@ internal static class FleetTiers
 /// Optional: whether the fleet may install and remove inference engines on this machine. Missing means it may not. Set only in the file.
 /// </param>
 /// <param name="FreeGraphicsMemoryMiB">
-/// Optional, for a one-model engine (magnitude, junie, strata) on the backend's own computer: how many MiB of graphics memory must be free
-/// before it is asked to load its model. Missing means a general rule (see GraphicsCardGuard.Memory.cs). Set only in the file.
+/// Optional, for a machine on the backend's own computer: how many MiB of graphics memory must be free before its model is loaded. For an
+/// Ollama, what its own models hold counts as free. Missing means a general rule (see GraphicsCardGuard.Memory.cs). Set only in the file.
 /// </param>
 internal sealed record FleetNodeConfig(
     string Name,

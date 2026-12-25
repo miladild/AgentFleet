@@ -5,10 +5,11 @@ using System.Text.Json;
 namespace AgentFleet;
 
 /// <summary>
-/// Runs the graphics-card guard before a request that makes an Ollama load a model, when a one-model engine (Strata, Junie
-/// Local, Magnitude) that the fleet uses, or that runs unlisted on the backend's own computer, is on the same computer: it is asked to unload first. If it cannot, or while a model lab job has the card, the request is not sent and is answered
-/// with 409 and the reason, in Ollama's own error form. A request that unloads a model, or that keeps the model on the processor, does not need the card and passes, and so
-/// does every other request.
+/// Runs the graphics-card guard before a request that makes an Ollama load a model. A one-model engine (Strata, Junie Local, Magnitude) on
+/// the same computer, one that the fleet uses or that runs unlisted on the backend's own computer, is asked to unload first. If it cannot,
+/// while a model lab job has the card, or when the card of the backend's own computer has too little room for a model that is not loaded
+/// yet, the request is not sent and is answered with 409 and the reason, in Ollama's own error form. A request that unloads a model, or
+/// that keeps the model on the processor, does not need the card and passes, and so does every other request.
 /// </summary>
 /// <param name="guard">The guard that clears the card.</param>
 /// <param name="logger">Where a refusal is logged.</param>
@@ -27,14 +28,19 @@ internal sealed class OllamaCardGuardHandler(GraphicsCardGuard guard, ILogger lo
     /// <inheritdoc/>
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        if (request.Method != HttpMethod.Post || request.RequestUri is not { } address || !RunsModel(address) ||
-            !await NeedsCardAsync(request, cancellationToken))
+        if (request.Method != HttpMethod.Post || request.RequestUri is not { } address || !RunsModel(address))
+        {
+            return await base.SendAsync(request, cancellationToken);
+        }
+
+        (bool needsCard, string? model) = await ReadBodyAsync(request, cancellationToken);
+        if (!needsCard)
         {
             return await base.SendAsync(request, cancellationToken);
         }
 
         // Held until the answer starts: by then the model is loaded and the engine's own check sees it.
-        using CardLease lease = await guard.ForOllamaAsync(address, cancellationToken);
+        using CardLease lease = await guard.ForOllamaAsync(address, cancellationToken, model);
         if (!lease.Verdict.Clear)
         {
             // A lab job that has the card is no fault, and it can last for hours.
@@ -59,13 +65,13 @@ internal sealed class OllamaCardGuardHandler(GraphicsCardGuard guard, ILogger lo
         _ => false
     };
 
-    // False for an unload (keep_alive 0 and nothing to answer) and for a model kept off the card (num_gpu 0). A body that cannot be
-    // read counts as one that needs the card.
-    private static async Task<bool> NeedsCardAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    // Whether the request needs the card, and the model it names. It does not for an unload (keep_alive 0 and nothing to answer) and for a
+    // model kept off the card (num_gpu 0). A body that cannot be read counts as one that needs the card.
+    private static async Task<(bool NeedsCard, string? Model)> ReadBodyAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         if (request.Content is null)
         {
-            return true;
+            return (true, null);
         }
 
         try
@@ -75,16 +81,17 @@ internal sealed class OllamaCardGuardHandler(GraphicsCardGuard guard, ILogger lo
             JsonElement body = document.RootElement;
             if (body.ValueKind != JsonValueKind.Object)
             {
-                return true;
+                return (true, null);
             }
 
             bool unloads = IsZero(body, "keep_alive") && !body.TryGetProperty("messages", out _) && !body.TryGetProperty("prompt", out _);
             bool onProcessor = body.TryGetProperty("options", out JsonElement options) && options.ValueKind == JsonValueKind.Object && IsZero(options, "num_gpu");
-            return !unloads && !onProcessor;
+            string? model = body.TryGetProperty("model", out JsonElement name) && name.ValueKind == JsonValueKind.String ? name.GetString() : null;
+            return (!unloads && !onProcessor, model);
         }
         catch (JsonException)
         {
-            return true;
+            return (true, null);
         }
     }
 
