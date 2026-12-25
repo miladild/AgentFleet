@@ -38,7 +38,7 @@ internal static partial class ToolLoopGuard
 
         string? note = IsNoProgress(text)
             ? FailureRepeatNote(context, call, text, logger)
-            : SuccessRepeatNote(context, call, text, logger);
+            : SuccessRepeatNote(context, call, text, logger) ?? RereadNote(context, call, text, logger);
         return note is null ? result : text + note;
     }
 

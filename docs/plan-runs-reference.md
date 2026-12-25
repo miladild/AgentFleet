@@ -132,6 +132,12 @@ A model turn also ends early when the model makes the same call and gets the sam
 - The fifth time ends the turn.
 - Only failing calls count. Timings in the error text do not make two failures different.
 
+It also ends early when the model reads the same files in circles. A model with a small window forgets the first file while it reads the last one:
+
+- Reads that return a text the model has read before in this turn, with no edit in between, are counted together. A new file or new lines do not count, and an edit that works starts the count again.
+- After every fourth one, the result carries a note: go on with what you have, and read only the lines you need.
+- The twelfth ends the turn.
+
 ### A broken check is not a failing check
 
 Fleet tells these two apart.

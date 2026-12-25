@@ -235,6 +235,30 @@ public sealed class ToolLoopGuardTests
         Assert.DoesNotContain(ToolLoopGuard.Marker, results[4]);
     }
 
+    [Fact]
+    public async Task Reading_the_same_eight_files_in_circles_is_told_after_every_fourth_repeat_and_ends_after_twelve()
+    {
+        (string[] results, int executed, _) = await RunAsync(round => Call("c" + round, path: $"file{round % 8}.ts"), 40, (path, _) => $"contents of {path}");
+
+        Assert.Equal(8 + ToolLoopGuard.RereadStopAt, executed);
+        Assert.Equal([12, 16, 20], results.Index().Where(result => result.Item.Contains(ToolLoopGuard.Marker)).Select(result => result.Index + 1));
+        Assert.Contains("Go on with what you have now", results[11]);
+        Assert.EndsWith("The turn ends here.", results[19]);
+    }
+
+    [Fact]
+    public void Only_a_read_that_brings_nothing_new_since_the_last_edit_counts_as_a_repeat()
+    {
+        (FunctionCallContent, string) a = (Call("1"), "a");
+        (FunctionCallContent, string) b = (Call("2", path: "b.txt"), "b");
+
+        Assert.Equal(2, ToolLoopGuard.Rereads(Turn(a, b, a), Call("4", path: "b.txt"), "b"));
+        Assert.Equal(0, ToolLoopGuard.Rereads(Turn(a, b, a), Call("4", path: "c.txt"), "c"));
+        Assert.Equal(0, ToolLoopGuard.Rereads(Turn(a, b, a), Call("4"), "a, but changed"));
+        Assert.Equal(0, ToolLoopGuard.Rereads(Turn(a, b, a, (Call("4", tool: "edit_file"), "Edited a.txt")), Call("5"), "a"));
+        Assert.Equal(2, ToolLoopGuard.Rereads(Turn(a, b, a, (Call("4", tool: "edit_file"), "Error: oldText was not found in a.txt")), Call("5"), "a"));
+    }
+
     // The wiring Program.cs gives the plan runner, for a write_file that needs a path and a content.
     private static async Task<(string[] Results, int Written, RepeatingModel Model)> WriteWithoutContentAsync(bool fromRunner, int calls)
     {
