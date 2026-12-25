@@ -25,7 +25,8 @@ internal sealed record JunieProgram(string Executable, string Folder, string Ver
 /// <item>After the program has run, the gateway is asked for its model list (it answers in milliseconds once it is up, and stays up
 /// when its model unloads) about every two seconds for about ninety seconds, to see that the start worked.</item>
 /// <item>Once the program is run, the start goes on to its end whether or not anyone still waits for it, and the graphics card stays
-/// reserved for it: until the gateway listens, nothing else can tell that a model is about to be loaded.</item>
+/// reserved for it: until the gateway listens, nothing else can tell that a model is about to be loaded. The reservation is on disk too,
+/// for the backend that comes after this one when this one stops in the meantime (see <see cref="CardReservationFile"/>).</item>
 /// </list>
 /// Every outcome is a sentence that names the machine and no path, address or key, and nothing the program printed is read.
 /// </summary>
@@ -50,6 +51,9 @@ internal sealed class JunieLauncher(EngineControlSeams seams)
 
     // How much longer the graphics card is kept for a gateway that has not answered within the window and may still be loading.
     private static readonly TimeSpan LateAnswerWindow = TimeSpan.FromMinutes(3);
+
+    /// <summary>The longest that a start can take, from the moment its program is run until the card is no longer kept for it.</summary>
+    internal static readonly TimeSpan LongestStart = StartTimeout + AnswerWindow + LateAnswerWindow;
 
     // Two starts are at least this far apart.
     private static readonly TimeSpan StartInterval = TimeSpan.FromMinutes(5);
@@ -316,8 +320,10 @@ internal sealed class JunieLauncher(EngineControlSeams seams)
     private async Task<EngineStartResult> RunToTheEndAsync(FleetNodeDefinition node, JunieProgram program, string who, CardLease? lease)
     {
         CardLease? held = lease;
+        CardReservation? reservation = null;
         try
         {
+            reservation = seams.CardGuard?.Reservations?.Write(NodeApi.KindOf(node.Api), node.OpenAiEndpoint.Port);
             (bool ran, EngineStartResult? failure) = await RunAsync(program, who);
             if (failure is not null)
             {
@@ -325,7 +331,7 @@ internal sealed class JunieLauncher(EngineControlSeams seams)
                 {
                     // The command may have left a gateway behind that comes up later, also when it ended with an error.
                     held = null;
-                    _ = KeepCardForLateAnswerAsync(node, who, lease);
+                    _ = KeepCardForLateAnswerAsync(node, who, lease, reservation);
                 }
 
                 return failure;
@@ -340,11 +346,14 @@ internal sealed class JunieLauncher(EngineControlSeams seams)
             }
 
             held = null;
-            _ = KeepCardForLateAnswerAsync(node, who, lease);
+            _ = KeepCardForLateAnswerAsync(node, who, lease, reservation);
             return Failed($"Ran the start command of {who} (exit code 0), but its gateway did not answer within {AnswerWindow.TotalSeconds:0} seconds. It may still be loading: check again in a minute.");
         }
         catch (OperationCanceledException) when (seams.Stopping.IsCancellationRequested)
         {
+            // The reservation on disk stays, for the backend that comes next.
+            held?.Dispose();
+            held = null;
             return Failed($"Stopped waiting for {who}, because the backend is shutting down. Its program was left running.");
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
@@ -354,35 +363,53 @@ internal sealed class JunieLauncher(EngineControlSeams seams)
         }
         finally
         {
-            held?.Dispose();
+            LetGoOfCard(held, reservation);
             _gate.Release();
         }
     }
 
     // A gateway that has not answered yet may load its model at any moment, so no other model gets the card before it answers (the guard
     // can then ask it) or has had ample time to.
-    private async Task KeepCardForLateAnswerAsync(FleetNodeDefinition node, string who, CardLease? lease)
+    private async Task KeepCardForLateAnswerAsync(FleetNodeDefinition node, string who, CardLease? lease, CardReservation? reservation)
     {
         if (lease is null)
         {
             return;
         }
 
-        using (lease)
+        try
         {
-            try
-            {
-                await WaitForAnswerAsync(node, _ => true, LateAnswerWindow);
-            }
-            catch (OperationCanceledException) when (seams.Stopping.IsCancellationRequested)
-            {
-                // The backend is shutting down, and the lease ends with it.
-            }
-            catch (Exception exception) when (exception is not OutOfMemoryException)
-            {
-                seams.Logger?.LogWarning(exception, "Waiting for a late answer of {Engine} ended with an unexpected error.", who);
-            }
+            await WaitForAnswerAsync(node, _ => true, LateAnswerWindow);
         }
+        catch (OperationCanceledException) when (seams.Stopping.IsCancellationRequested)
+        {
+            // The backend is shutting down, and the lease ends with it. The reservation on disk stays, for the backend that comes next.
+            lease.Dispose();
+            return;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            seams.Logger?.LogWarning(exception, "Waiting for a late answer of {Engine} ended with an unexpected error.", who);
+        }
+
+        LetGoOfCard(lease, reservation);
+    }
+
+    // The start is over, so nothing keeps the card for it any more. The file goes first, while the lease still keeps other processes
+    // from writing one of their own. Null when the card is not this caller's to let go of.
+    private void LetGoOfCard(CardLease? lease, CardReservation? reservation)
+    {
+        if (lease is null)
+        {
+            return;
+        }
+
+        if (reservation is not null)
+        {
+            seams.CardGuard?.Reservations?.End(reservation);
+        }
+
+        lease.Dispose();
     }
 
     // Runs the start command: whether the program ran at all, and the failure when it did not work.

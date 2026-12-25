@@ -27,6 +27,11 @@ internal sealed partial class GraphicsCardGuard
         // Everything that can fail or be cancelled is done here, before the lease is given: a lease that is lost would block the card.
         async Task<(CardVerdict Verdict, bool Busy)> CheckAsync()
         {
+            if (await KeptForStartAsync(address, cancellationToken) is { } kept)
+            {
+                return (kept, true);
+            }
+
             if (change.Before is null && !HadCardLast(computer, own.Server))
             {
                 change.Before = await MemoryForLogAsync(address, cancellationToken);

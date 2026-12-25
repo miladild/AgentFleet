@@ -93,7 +93,8 @@ internal sealed partial class GraphicsCardGuard
             cardLock: CardLockFile.Shared)
         {
             Installed = () => InstalledEngines.Listening(IsListeningHere, MagnitudeControl.FindProgram),
-            ReadMemory = CardMemoryReader.ReadAsync
+            ReadMemory = CardMemoryReader.ReadAsync,
+            Reservations = CardReservationFile.Shared
         };
 
     /// <summary>Creates a guard. A test passes its own client and a pause that does not wait.</summary>
@@ -138,9 +139,12 @@ internal sealed partial class GraphicsCardGuard
         }
     }
 
-    /// <summary>True when a one-model engine is on the same computer as this address: one the fleet uses or used, or one that runs here unlisted.</summary>
+    /// <summary>
+    /// True when a one-model engine is on the same computer as this address: one the fleet uses or used, one that runs here unlisted, or one
+    /// that was starting here when the backend was restarted.
+    /// </summary>
     /// <param name="address">An address of another server, such as an Ollama.</param>
-    public bool HasEngineBeside(Uri address) => EnginesBeside(address).Count > 0;
+    public bool HasEngineBeside(Uri address) => EnginesBeside(address).Count > 0 || StartingBeside(address) is not null;
 
     /// <summary>
     /// Clears the card for a request to a one-model engine. Every other one-model engine on its computer is asked to unload, and is waited

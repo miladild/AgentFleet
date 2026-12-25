@@ -103,8 +103,11 @@ internal sealed class CardLockFile(string path)
         }
     }
 
-    // A folder that every user of the computer can write to. The temporary folder of the process will not do: it can differ per user.
-    private static string DefaultPath() => Path.Combine(
+    /// <summary>
+    /// The lock file of this computer, in a folder that every user of it can write to. The temporary folder of the process will not do: it
+    /// can differ per user.
+    /// </summary>
+    internal static string DefaultPath() => Path.Combine(
         OperatingSystem.IsWindows() ? Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData) : "/tmp",
         "agentfleet-graphics-card.lock");
 }

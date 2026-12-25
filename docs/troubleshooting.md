@@ -531,6 +531,13 @@ For how plans run, see [planning.md](planning.md). The diagram [step-repair-flow
 - **Fix:** wait: a plan step asks again by itself. If it stays, stop the copy you do not need. Do not delete the lock file: it is free as soon as the process that holds it has ended, also after a crash.
 - **You should see:** the next request goes through. If the backend log says instead that the graphics card lock file cannot be used, requests go through but a second copy is not kept away: make the file that the line names readable for the backend's account, or run only one copy.
 
+### A machine is turned away because the graphics card is kept for an engine that was starting
+
+- **Symptom:** a request to a machine on the hub's computer fails with HTTP 409, or the model lab says that it cannot start, and the message begins "The graphics card is kept for Junie Local on port".
+- **Cause:** the fleet's backend stopped or was restarted while it was starting Junie Local. The program was left running and may load its model at any moment, and two models on one card can freeze or restart the computer.
+- **Fix:** wait: a plan step asks again by itself. The card is free again when Junie Local answers, and after five and a half minutes at most when it does not.
+- **You should see:** the next request goes through. If the backend log says that the graphics card could not be reserved on disk, the start went on, but a backend that is restarted during it does not know of it: do not restart the backend until the machines list shows Junie Local as ready.
+
 ### A machine is red at night and green in the morning
 
 - **Symptom:** a worker is red at night and green in the morning.

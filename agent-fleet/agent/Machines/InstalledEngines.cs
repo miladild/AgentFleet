@@ -27,7 +27,10 @@ internal static class InstalledEngines
         return engines;
     }
 
-    private static FleetNodeDefinition Engine(string api, int port) =>
+    /// <summary>An engine at a port of this computer, as a machine that no configuration names.</summary>
+    /// <param name="api">The kind of engine.</param>
+    /// <param name="port">Its port.</param>
+    internal static FleetNodeDefinition Engine(string api, int port) =>
         new($"installed-{api}", new UriBuilder(Uri.UriSchemeHttp, "127.0.0.1", port, NodeApi.PathFor(api)).Uri, Model: string.Empty,
             "An engine on this computer that no machine uses", Tier: null, Vision: false, Fallback: false, Api: api);
 }

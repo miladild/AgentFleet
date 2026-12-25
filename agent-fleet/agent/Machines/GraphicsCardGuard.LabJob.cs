@@ -99,6 +99,11 @@ internal sealed partial class GraphicsCardGuard
             return new CardOutlook(false, [], InUseByLabJob(job).Reason);
         }
 
+        if (await KeptForStartAsync(ollamaAddress, cancellationToken) is { } kept)
+        {
+            return new CardOutlook(false, [], kept.Reason);
+        }
+
         var loaded = new List<string>();
         foreach (KnownEngine engine in EnginesBeside(ollamaAddress))
         {

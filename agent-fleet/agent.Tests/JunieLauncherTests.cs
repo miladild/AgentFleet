@@ -1,4 +1,6 @@
 using System.Net;
+using System.Net.Sockets;
+using Microsoft.Extensions.Logging;
 
 namespace AgentFleet.Tests;
 
@@ -70,9 +72,13 @@ public sealed class JunieLauncherTests : IDisposable
         /// <summary>An error the run ends with that nothing expects.</summary>
         public Exception? Error { get; init; }
 
+        /// <summary>What happens at the moment the program is run.</summary>
+        public Action? OnRun { get; init; }
+
         public Task<QuickProcess.Result?> RunAsync(string program, IReadOnlyList<string> arguments, string folder, TimeSpan timeout, CancellationToken cancellationToken)
         {
             Runs.Add((program, arguments, folder, timeout));
+            OnRun?.Invoke();
             return Error is not null ? Task.FromException<QuickProcess.Result?>(Error) : Hold is null ? Task.FromResult(Result) : Wait();
 
             async Task<QuickProcess.Result?> Wait()
@@ -754,6 +760,104 @@ public sealed class JunieLauncherTests : IDisposable
         rig.HeldPause.SetResult();
         await Poll.UntilAsync(async () => (await AskCardForStrataAsync(guard)).Clear);
         Assert.Equal(46, rig.Pauses.Count);
+    }
+
+    // ---- a backend that stops while it starts the engine ----
+
+    // One backend process: its guard, with the reservation file that every process on the computer shares.
+    private GraphicsCardGuard GuardWithReservations(CardReservationFile reservations)
+    {
+        var computer = new FakeCardComputer { JunieDown = SocketError.ConnectionRefused };
+        var guard = new GraphicsCardGuard(() => new HttpClient(computer, disposeHandler: false), pause: (_, _) => Task.CompletedTask) { Reservations = reservations };
+        guard.UseMachines([Node(), FakeCardComputer.Strata(StrataHere)]);
+        return guard;
+    }
+
+    private CardReservationFile NewReservations(ILogger? logger = null) => new(_elsewhere.Combine("card.starting.json")) { Logger = logger };
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_backend_that_stops_during_a_start_leaves_the_card_kept_for_the_next_one(bool waitsForLateAnswer)
+    {
+        InstalledAndSet();
+        using var stopping = new CancellationTokenSource();
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var program = new StartProgram { Hold = waitsForLateAnswer ? null : hold };
+        var rig = new Rig(new Gateway { RefusalsBeforeUp = -1 }, program, GuardWithReservations(NewReservations()), stopping.Token) { PausesBeforeHold = 45 };
+
+        Task<EngineStartResult> start = rig.Control.StartAsync(Node(), CancellationToken.None);
+        if (waitsForLateAnswer)
+        {
+            await start;
+        }
+
+        await stopping.CancelAsync();
+        rig.HeldPause.TrySetCanceled(stopping.Token);
+        await start;
+
+        CardVerdict verdict = await AskCardForStrataAsync(GuardWithReservations(NewReservations()));
+        Assert.False(verdict.Clear);
+        Assert.Contains("Junie Local on port 19239", verdict.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_backend_that_is_ended_at_once_has_kept_the_card_before_the_program_is_run()
+    {
+        InstalledAndSet();
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Rig rig = NewRig(program: new StartProgram { Hold = hold }, cardGuard: GuardWithReservations(NewReservations()));
+
+        Task<EngineStartResult> start = rig.Control.StartAsync(Node(), CancellationToken.None);
+
+        // Nothing the first process does later counts here: it might have crashed at this point.
+        Assert.Single(rig.Program.Runs);
+        Assert.False((await AskCardForStrataAsync(GuardWithReservations(NewReservations()))).Clear);
+
+        hold.SetResult();
+        Assert.Equal(EngineStartResult.Started, (await start).Outcome);
+        Assert.Null(NewReservations().Find());
+    }
+
+    [Theory]
+    [InlineData("answers")]
+    [InlineData("not run")]
+    [InlineData("error")]
+    [InlineData("late time over")]
+    public async Task A_start_that_has_ended_keeps_the_card_for_no_later_process(string end)
+    {
+        InstalledAndSet();
+        CardReservation? duringStart = null;
+        var program = new StartProgram
+        {
+            Result = end == "not run" ? null : new(0, string.Empty, string.Empty, TimedOut: false),
+            Error = end == "error" ? new InvalidOperationException("broken") : null,
+            OnRun = () => duringStart = NewReservations().Find()
+        };
+        Rig rig = NewRig(new Gateway { RefusalsBeforeUp = end == "answers" ? 2 : -1 }, program, GuardWithReservations(NewReservations()));
+
+        await rig.Control.StartAsync(Node(), CancellationToken.None);
+
+        Assert.NotNull(duringStart);
+        await Poll.UntilAsync(() => Task.FromResult(NewReservations().Find() is null));
+        Assert.Empty(Directory.GetFiles(_elsewhere.Path));
+    }
+
+    [Fact]
+    public async Task A_reservation_that_cannot_be_written_is_logged_and_does_not_stop_the_start()
+    {
+        InstalledAndSet();
+        // A folder in the place of the file cannot be replaced by one.
+        Directory.CreateDirectory(_elsewhere.Combine("card.starting.json"));
+        var logger = new RecordingLogger();
+        Rig rig = NewRig(cardGuard: GuardWithReservations(NewReservations(logger)));
+
+        EngineStartResult result = await rig.Control.StartAsync(Node(), CancellationToken.None);
+
+        Assert.Equal(EngineStartResult.Started, result.Outcome);
+        string warning = Assert.Single(logger.Warnings);
+        Assert.Contains("Junie Local", warning, StringComparison.Ordinal);
+        Assert.DoesNotContain(_elsewhere.Path, warning, StringComparison.Ordinal);
     }
 
     [Theory]

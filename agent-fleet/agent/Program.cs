@@ -74,8 +74,9 @@ IHttpClientFactory httpClientFactory = app.Services.GetRequiredService<IHttpClie
 // tool registry share this one instance.
 var readOnlyTools = new SwappableNameSet(PlanGate.BuiltInReadOnlyTools);
 
-// The lock that keeps a second copy of the backend off the graphics card exists before any logger does.
+// The lock that keeps a second copy of the backend off the graphics card, and the note of an engine that is starting, exist before any logger does.
 CardLockFile.Shared.Logger = loggerFactory.CreateLogger("AgentFleet.GraphicsCard");
+CardReservationFile.Shared.Logger = CardLockFile.Shared.Logger;
 
 // Builds the router from the machines in the config. Called at startup and again whenever the saved
 // machines or triage model change, so those apply without a restart (see SwappableChatClient).
