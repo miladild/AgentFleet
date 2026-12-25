@@ -142,7 +142,8 @@ internal static class HardwareProbe
         return best is null ? null : (best.Name, best.VramGb);
     }
 
-    private static async Task<IReadOnlyList<GpuCard>> NvidiaCardsAsync(CancellationToken cancellationToken)
+    /// <summary>The full path of nvidia-smi, the program that comes with NVIDIA's driver, or null when it is not on this computer.</summary>
+    public static string? FindNvidiaSmi()
     {
         string? smi = QuickProcess.FindOnPath("nvidia-smi");
         if (smi is null && OperatingSystem.IsWindows())
@@ -151,7 +152,17 @@ internal static class HardwareProbe
             smi = File.Exists(system) ? system : null;
         }
 
-        if (smi is null)
+        return smi;
+    }
+
+    /// <summary>Whether this computer is known to have an NVIDIA card: nvidia-smi listed one, or Windows has its display driver.</summary>
+    public static async Task<bool> HasNvidiaCardAsync(CancellationToken cancellationToken) =>
+        (await CardsAsync(cancellationToken)).Count > 0 ||
+        (await GpuAsync(cancellationToken)).Name?.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase) == true;
+
+    private static async Task<IReadOnlyList<GpuCard>> NvidiaCardsAsync(CancellationToken cancellationToken)
+    {
+        if (FindNvidiaSmi() is not { } smi)
         {
             return [];
         }

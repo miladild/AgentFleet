@@ -51,10 +51,12 @@ internal sealed class CardLease(CardVerdict verdict, Action? end = null, Func<ID
 /// an Ollama that is not running has nothing to clear. A clear answer is kept for a few seconds so a run of calls stays cheap.
 /// Beside a Strata server it also works the other way round (<see cref="ForOllamaAsync"/>): before the fleet has an Ollama on that computer
 /// load a model, Strata is asked to unload its own, and the request is refused when it cannot. In the same way every other one-model engine
-/// on the computer is asked to unload before one of them is asked to load. The guard knows the engines only from the machines it was given
-/// (<see cref="UseMachines"/>); without any it never contacts one. A model lab job holds the whole card for as long as it runs
-/// (<see cref="ForLabJobAsync"/>). All of this is known inside one process; what another fleet process on this computer does is kept apart by
-/// <see cref="CardLockFile"/>, taken before the check and held as long as the lease.
+/// on the computer is asked to unload before one of them is asked to load. The guard knows the engines from the machines it was given
+/// (<see cref="UseMachines"/>) and, on this computer, from what is installed (<see cref="Installed"/>); without any it never contacts one.
+/// Before an engine on this computer loads its model the card's free memory is read too (<see cref="ReadMemory"/>).
+/// A model lab job holds the whole card for as long as it runs (<see cref="ForLabJobAsync"/>). All of
+/// this is known inside one process; what another fleet process on this computer does is kept apart by <see cref="CardLockFile"/>, taken before
+/// the check and held as long as the lease.
 /// </summary>
 internal sealed partial class GraphicsCardGuard
 {
@@ -88,7 +90,11 @@ internal sealed partial class GraphicsCardGuard
         new(() => SharedClient, stopMagnitude: MagnitudeControl.StopHereAsync, isServing: EngineRequests.Shared.IsServing,
             isListening: IsListeningHere,
             accepts: (root, cancellationToken) => MachineConnector.Shared.AcceptsConnectionAsync(root.IdnHost, root.Port, cancellationToken),
-            cardLock: CardLockFile.Shared);
+            cardLock: CardLockFile.Shared)
+        {
+            Installed = () => InstalledEngines.Listening(IsListeningHere, MagnitudeControl.FindProgram),
+            ReadMemory = CardMemoryReader.ReadAsync
+        };
 
     /// <summary>Creates a guard. A test passes its own client and a pause that does not wait.</summary>
     /// <param name="client">Makes the client the servers are asked through.</param>
@@ -132,7 +138,7 @@ internal sealed partial class GraphicsCardGuard
         }
     }
 
-    /// <summary>True when a one-model engine the fleet uses, or used, is on the same computer as this address.</summary>
+    /// <summary>True when a one-model engine is on the same computer as this address: one the fleet uses or used, or one that runs here unlisted.</summary>
     /// <param name="address">An address of another server, such as an Ollama.</param>
     public bool HasEngineBeside(Uri address) => EnginesBeside(address).Count > 0;
 
@@ -146,8 +152,9 @@ internal sealed partial class GraphicsCardGuard
     public Task<CardLease> ForEngineAsync(Uri engineAddress, CancellationToken cancellationToken)
     {
         ComputerState computer = StateOf(engineAddress);
-        return LeaseAsync(computer, computer.Engine(engineAddress.Port, LabelAt(engineAddress)),
-            () => ClearForEngineAsync(engineAddress, computer, cancellationToken), cancellationToken, StopsMidAnswer(engineAddress) ? engineAddress : null);
+        OpenRequests own = computer.Engine(engineAddress.Port, LabelAt(engineAddress));
+        return SwitchAsync(engineAddress, computer, own, change => ClearForEngineAsync(engineAddress, computer, own, change, cancellationToken), cancellationToken,
+            StopsMidAnswer(engineAddress) ? engineAddress : null);
     }
 
     /// <summary>
@@ -165,7 +172,7 @@ internal sealed partial class GraphicsCardGuard
             return Task.FromResult(free);
         }
 
-        return LeaseAsync(computer, computer.Ollama, () => UnloadEnginesAsync(EnginesBeside(ollamaAddress), "Ollama", cancellationToken), cancellationToken);
+        return SwitchAsync(ollamaAddress, computer, computer.Ollama, _ => UnloadEnginesAsync(EnginesBeside(ollamaAddress), "Ollama", cancellationToken), cancellationToken);
     }
 
     // Takes the card for one server: not while a request to another one is on its way, and only when the check says it is clear. What is
@@ -224,7 +231,7 @@ internal sealed partial class GraphicsCardGuard
     // Magnitude's program stops its model also in the middle of an answer, and another process cannot see that it is answering this one.
     // Every other engine refuses to unload while it answers.
     private bool StopsMidAnswer(Uri engineAddress) =>
-        _engines.TryGetValue(OllamaAddress.RootOf(engineAddress), out KnownEngine? engine) && engine.Machine.IsMagnitude;
+        EngineAt(engineAddress)?.Machine.IsMagnitude == true;
 
     private async Task GiveBackAsync(CardLockHold? hold, Uri? keepWhileAnswering)
     {

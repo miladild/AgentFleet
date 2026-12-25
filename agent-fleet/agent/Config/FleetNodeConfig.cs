@@ -79,6 +79,10 @@ internal static class FleetTiers
 /// <param name="EngineInstall">
 /// Optional: whether the fleet may install and remove inference engines on this machine. Missing means it may not. Set only in the file.
 /// </param>
+/// <param name="FreeGraphicsMemoryMiB">
+/// Optional, for a one-model engine (magnitude, junie, strata) on the backend's own computer: how many MiB of graphics memory must be free
+/// before it is asked to load its model. Missing means a general rule (see GraphicsCardGuard.Memory.cs). Set only in the file.
+/// </param>
 internal sealed record FleetNodeConfig(
     string Name,
     string Url,
@@ -96,7 +100,8 @@ internal sealed record FleetNodeConfig(
     string? VisionMode = null,
     FleetOllamaUpdateConfig? OllamaUpdate = null,
     int? AttemptMinutes = null,
-    FleetEngineInstallConfig? EngineInstall = null);
+    FleetEngineInstallConfig? EngineInstall = null,
+    int? FreeGraphicsMemoryMiB = null);
 
 /// <summary>SSH workspace for approved plan work. Configure only a dedicated, non-admin worker account.</summary>
 internal sealed record FleetWorkerWorkspaceConfig(

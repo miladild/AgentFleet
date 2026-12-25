@@ -20,7 +20,8 @@ internal sealed record FleetNodeDefinition(
     string Ponytail = AgentStylePrompt.Off,
     FleetWorkerWorkspaceConfig? Workspace = null,
     string Thinking = NodeThinking.Off,
-    string VisionMode = NodeVisionMode.OnDemand)
+    string VisionMode = NodeVisionMode.OnDemand,
+    int? FreeGraphicsMemoryMiB = null)
 {
     /// <summary>A vision machine the owner turned off: nothing contacts it (see NodeVisionMode).</summary>
     public bool IsTurnedOff => Vision && VisionMode == NodeVisionMode.Off;
@@ -159,7 +160,8 @@ internal sealed class FleetOptions
             AgentStylePrompt.Normalize(config.Ponytail),
             config.Workspace,
             NodeThinking.Normalize(config.Thinking),
-            NodeVisionMode.Normalize(config.VisionMode));
+            NodeVisionMode.Normalize(config.VisionMode),
+            config.FreeGraphicsMemoryMiB);
     }
 
     // The node's endpoint rebuilt as the bare API root (/v1, or /inference/v1 for Magnitude), so the routes built from it never

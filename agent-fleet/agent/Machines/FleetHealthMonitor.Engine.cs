@@ -159,12 +159,6 @@ internal sealed partial class FleetHealthMonitor
 
         using CardLease lease = await cardGuard.ForEngineAsync(node.OpenAiEndpoint, cancellationToken);
         CardVerdict verdict = lease.Verdict;
-        if (verdict.Unloaded.Count > 0)
-        {
-            _logger.LogWarning("Unloaded {Models} on the computer of {Node} so that the engine has the graphics card to itself.",
-                string.Join(", ", verdict.Unloaded), node.Name);
-        }
-
         if (verdict.Clear)
         {
             return await client.SendAsync(request, cancellationToken);

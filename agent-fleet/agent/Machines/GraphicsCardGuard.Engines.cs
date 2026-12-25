@@ -18,7 +18,8 @@ internal sealed partial class GraphicsCardGuard
     // Every one-model engine a machine has pointed at, by its root address.
     private readonly ConcurrentDictionary<Uri, KnownEngine> _engines = new();
 
-    private async Task<(CardVerdict Verdict, bool Busy)> ClearForEngineAsync(Uri engineAddress, ComputerState computer, CancellationToken cancellationToken)
+    private async Task<(CardVerdict Verdict, bool Busy)> ClearForEngineAsync(Uri engineAddress, ComputerState computer, OpenRequests own,
+        CardSwitch change, CancellationToken cancellationToken)
     {
         (CardVerdict engines, bool busy) = await UnloadEnginesAsync(EnginesBeside(engineAddress), "The engine", cancellationToken);
         if (!engines.Clear)
@@ -27,13 +28,15 @@ internal sealed partial class GraphicsCardGuard
         }
 
         CardVerdict ollamas = await ClearOllamasAsync(engineAddress, computer, cancellationToken);
-        if (ollamas.Clear && _engines.TryGetValue(OllamaAddress.RootOf(engineAddress), out KnownEngine? engine))
+        CardVerdict verdict = ollamas.Clear ? await EnsureMemoryAsync(engineAddress, own, change, cancellationToken) : ollamas;
+        if (verdict.Clear && EngineAt(engineAddress) is { } engine)
         {
             // The request that goes out now loads its model, also when a save has taken the engine out of use since.
             engine.MayHoldCard = true;
+            _loadedAt[KeyOf(engine.Machine)] = _time.GetUtcNow();
         }
 
-        return (ollamas with { Unloaded = [.. engines.Unloaded, .. ollamas.Unloaded] }, false);
+        return (verdict with { Unloaded = [.. engines.Unloaded, .. ollamas.Unloaded] }, false);
     }
 
     private async Task<(CardVerdict Verdict, bool Busy)> UnloadEnginesAsync(IEnumerable<KnownEngine> engines, string leftAlone, CancellationToken cancellationToken)
@@ -64,10 +67,18 @@ internal sealed partial class GraphicsCardGuard
         $"{label} on the same computer could not be asked off the graphics card: {why}. {leftAlone} was left alone, because two models on one " +
         $"graphics card can freeze or restart the computer. Try again later, or stop {label}.";
 
-    private Task<EngineUnload> UnloadEngineAsync(FleetNodeDefinition machine, CancellationToken cancellationToken) =>
-        machine.IsMagnitude ? UnloadMagnitudeAsync(machine, cancellationToken)
-        : machine.IsJunie ? UnloadJunieAsync(machine, cancellationToken)
-        : UnloadOverHttpAsync(machine, cancellationToken);
+    private async Task<EngineUnload> UnloadEngineAsync(FleetNodeDefinition machine, CancellationToken cancellationToken)
+    {
+        EngineUnload answer = machine.IsMagnitude ? await UnloadMagnitudeAsync(machine, cancellationToken)
+            : machine.IsJunie ? await UnloadJunieAsync(machine, cancellationToken)
+            : await UnloadOverHttpAsync(machine, cancellationToken);
+        if (answer.CardIsFree)
+        {
+            _loadedAt.TryRemove(KeyOf(machine), out _);
+        }
+
+        return answer;
+    }
 
     private Task<EngineUnload> UnloadOverHttpAsync(FleetNodeDefinition machine, CancellationToken cancellationToken) =>
         EngineUnloadRequest.SendAsync(_client(), machine.Api, OllamaAddress.RootOf(machine.OpenAiEndpoint), UnloadTimeout, cancellationToken);
@@ -143,10 +154,12 @@ internal sealed partial class GraphicsCardGuard
     }
 
     // The other engines on the computer of this address that may hold the card. A computer and a port are one server, whichever of the
-    // computer's names the address has; when a save put another engine there, the one in use now counts.
+    // computer's names the address has; when a save put another engine there, the one in use now counts, and one a machine names counts
+    // before one that is only installed.
     private IReadOnlyList<KnownEngine> EnginesBeside(Uri address)
     {
-        if (_engines.IsEmpty)
+        IReadOnlyList<KnownEngine> installed = InstalledOn(address);
+        if (_engines.IsEmpty && installed.Count == 0)
         {
             return [];
         }
@@ -154,11 +167,20 @@ internal sealed partial class GraphicsCardGuard
         string name = ComputerOf(address);
         return [.. _engines.Values
             .Select(engine => (Engine: engine, InUse: IsInUse(engine)))
-            .Where(known => (known.InUse || known.Engine.MayHoldCard) && 
+            .Where(known => (known.InUse || known.Engine.MayHoldCard) &&
                             known.Engine.Root.Port != address.Port && ComputerOf(known.Engine.Root) == name)
             .OrderByDescending(known => known.InUse)
             .Select(known => known.Engine)
+            .Concat(installed.Where(engine => engine.Root.Port != address.Port))
             .DistinctBy(engine => engine.Root.Port)];
+    }
+
+    // The engine at this address, whichever of the computer's names it has; the one a machine uses now when there were two. Null when no
+    // machine has named one there.
+    private KnownEngine? EngineAt(Uri address)
+    {
+        string name = ComputerOf(address);
+        return _engines.Values.Where(engine => engine.Root.Port == address.Port && ComputerOf(engine.Root) == name).MaxBy(IsInUse);
     }
 
     private bool IsInUse(KnownEngine engine) =>

@@ -5,18 +5,18 @@ using System.Text.Json;
 namespace AgentFleet;
 
 /// <summary>
-/// Runs the graphics-card guard before a request that makes an Ollama load a model, when a one-model engine the fleet uses (Strata, Junie
-/// Local, Magnitude) is on the same computer: it is asked to unload first. If it cannot, or while a model lab job has the card, the request is not sent and is answered
+/// Runs the graphics-card guard before a request that makes an Ollama load a model, when a one-model engine (Strata, Junie
+/// Local, Magnitude) that the fleet uses, or that runs unlisted on the backend's own computer, is on the same computer: it is asked to unload first. If it cannot, or while a model lab job has the card, the request is not sent and is answered
 /// with 409 and the reason, in Ollama's own error form. A request that unloads a model, or that keeps the model on the processor, does not need the card and passes, and so
 /// does every other request.
 /// </summary>
 /// <param name="guard">The guard that clears the card.</param>
-/// <param name="logger">Where an unload and a refusal are logged.</param>
+/// <param name="logger">Where a refusal is logged.</param>
 internal sealed class OllamaCardGuardHandler(GraphicsCardGuard guard, ILogger logger) : DelegatingHandler
 {
     /// <summary>Creates the handler in front of another one, for a client that is built by hand.</summary>
     /// <param name="guard">The guard that clears the card.</param>
-    /// <param name="logger">Where an unload and a refusal are logged.</param>
+    /// <param name="logger">Where a refusal is logged.</param>
     /// <param name="inner">The handler the request goes on to.</param>
     public OllamaCardGuardHandler(GraphicsCardGuard guard, ILogger logger, HttpMessageHandler inner)
         : this(guard, logger)
@@ -35,12 +35,6 @@ internal sealed class OllamaCardGuardHandler(GraphicsCardGuard guard, ILogger lo
 
         // Held until the answer starts: by then the model is loaded and the engine's own check sees it.
         using CardLease lease = await guard.ForOllamaAsync(address, cancellationToken);
-        if (lease.Verdict.Unloaded.Count > 0)
-        {
-            logger.LogWarning("Unloaded {Models} so that the Ollama on the same computer has the graphics card to itself.",
-                string.Join(", ", lease.Verdict.Unloaded));
-        }
-
         if (!lease.Verdict.Clear)
         {
             // A lab job that has the card is no fault, and it can last for hours.

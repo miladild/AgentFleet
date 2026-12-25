@@ -84,6 +84,7 @@ CardLockFile.Shared.Logger = loggerFactory.CreateLogger("AgentFleet.GraphicsCard
 // node when they are down; a worker plan scope disables that cross-machine fallback so
 // a model and its workspace tools cannot silently split across machines. Vision nodes
 // also have no fallback: no text node can see images, so surface a clear error instead.
+GraphicsCardGuard.Shared.UseLogger(loggerFactory.CreateLogger("AgentFleet.GraphicsCard"));
 var routerBuilder = new FleetRouterBuilder(fleetOptions,
     new FleetRouterDependencies(healthMonitor, modeService, planModeService, planStore, readOnlyTools, activityLog),
     contextJournal, new FleetNodeClientDefaults(contextFitter, defaultContextLength, loggerFactory, GraphicsCardGuard.Shared), testFirstMode);

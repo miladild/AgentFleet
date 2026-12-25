@@ -100,6 +100,12 @@ internal sealed partial class FleetConfigStore
                 $"Node '{node.Name}' has attemptMinutes {attemptMinutes}: use {PlanLimitRanges.AttemptMinutes.Min} to {PlanLimitRanges.AttemptMinutes.Max} minutes, or leave it out for the fleet-wide limit.");
         }
 
+        if (node.FreeGraphicsMemoryMiB is < 256 or > 1_048_576)
+        {
+            throw new InvalidOperationException(
+                $"Node '{node.Name}' has freeGraphicsMemoryMiB {node.FreeGraphicsMemoryMiB}: use 256 to 1048576 MiB, or leave it out for the general rule.");
+        }
+
         if (node.Api is not null && !NodeApi.All.Contains(node.Api))
         {
             throw new InvalidOperationException($"Node '{node.Name}' has api '{node.Api}': it must be ollama (the default), openai, magnitude, junie or strata.");

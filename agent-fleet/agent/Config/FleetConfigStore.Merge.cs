@@ -28,7 +28,8 @@ internal sealed partial class FleetConfigStore
             NodeVisionMode.Resolve(node.Vision, node.VisionMode, previous?.VisionMode),
             node.ClearOllamaUpdate ? null : node.OllamaUpdate ?? previous?.OllamaUpdate,
             node.AttemptMinutes,
-            KeptEngineInstall(node, previous));
+            KeptEngineInstall(node, previous),
+            previous?.FreeGraphicsMemoryMiB);
 
     // The permission to install engines is given in the file, for one computer. A save cannot add it, and a save that points the
     // machine or its SSH workspace somewhere else drops it, so it never moves to a computer it was not given for.

@@ -37,7 +37,7 @@ internal sealed partial class GraphicsCardGuard
         bool taken = false;
         try
         {
-            CardLease lease = await LeaseAsync(computer, job.Requests, () => ClearForLabJobAsync(ollamaAddress, computer, cancellationToken), cancellationToken);
+            CardLease lease = await SwitchAsync(ollamaAddress, computer, job.Requests, _ => ClearForLabJobAsync(ollamaAddress, computer, cancellationToken), cancellationToken);
             taken = lease.Verdict.Clear;
             return taken ? new CardLease(lease.Verdict, () => EndLabJob(computer, job, lease), asksOllama ? job.MarkOwn : null) : lease;
         }

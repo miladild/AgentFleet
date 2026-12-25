@@ -164,6 +164,9 @@ internal static class NodeApi
         environment.Remove(StrataKeyVariable);
     }
 
+    /// <summary>The port a Magnitude server listens on unless it was given another one.</summary>
+    public const int MagnitudePort = 10100;
+
     /// <summary>Ollama's default port, where the Ollama beside a Magnitude, Junie Local or Strata server listens.</summary>
     public const int OllamaPort = 11434;
 

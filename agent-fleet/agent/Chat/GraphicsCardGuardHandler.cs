@@ -10,7 +10,7 @@ namespace AgentFleet;
 /// </summary>
 /// <param name="guard">The guard that clears the card.</param>
 /// <param name="inner">The handler the request goes on to.</param>
-/// <param name="logger">Where an unload is logged.</param>
+/// <param name="logger">Where a refusal is logged.</param>
 internal sealed class GraphicsCardGuardHandler(GraphicsCardGuard guard, HttpMessageHandler inner, ILogger logger) : DelegatingHandler(inner)
 {
     /// <inheritdoc/>
@@ -21,12 +21,6 @@ internal sealed class GraphicsCardGuardHandler(GraphicsCardGuard guard, HttpMess
         {
             using CardLease lease = await guard.ForEngineAsync(address, cancellationToken);
             CardVerdict verdict = lease.Verdict;
-            if (verdict.Unloaded.Count > 0)
-            {
-                logger.LogWarning("Unloaded {Models} on the same computer so that the engine has the graphics card to itself.",
-                    string.Join(", ", verdict.Unloaded));
-            }
-
             if (!verdict.Clear)
             {
                 // A lab job that has the card is no fault, and it can last for hours.
