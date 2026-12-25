@@ -58,11 +58,17 @@ internal sealed class StepToolActivity
                 return null;
             }
 
-            static string Rate(long tokens, double seconds) => seconds > 0 ? $"{tokens / seconds:0.0} tokens/s" : "no time reported";
             System.Globalization.CultureInfo c = System.Globalization.CultureInfo.InvariantCulture;
-            string cached = _total.CachedPromptTokens > 0 ? string.Create(c, $", {_total.CachedPromptTokens} of them from the engine's cache,") : string.Empty;
-            return string.Create(c, $"{ModelCalls} model call{(ModelCalls == 1 ? string.Empty : "s")}: prompt {_total.PromptTokens} tokens{cached} in {_total.PromptEvalSeconds:0.0} s ({Rate(_total.PromptTokens, _total.PromptEvalSeconds)}), " +
-                $"answer {_total.EvalTokens} tokens in {_total.EvalSeconds:0.0} s ({Rate(_total.EvalTokens, _total.EvalSeconds)}), model load {_total.LoadSeconds:0.0} s, total {_total.TotalSeconds:0.0} s.") + _prefixes.Describe();
+            string Time(long tokens, double seconds) => seconds > 0 ? string.Create(c, $" in {seconds:0.0} s ({tokens / seconds:0.0} tokens/s)") : string.Empty;
+            string cached = _total.CachedPromptTokens > 0 ? string.Create(c, $", {_total.CachedPromptTokens} of them from the engine's cache") : string.Empty;
+            string promptTime = Time(_total.PromptTokens, _total.PromptEvalSeconds);
+            string comma = cached.Length > 0 && promptTime.Length > 0 ? "," : string.Empty;
+
+            // An engine that reports no times of its own: the whole call was timed, so the real writing speed is higher than this.
+            string atLeast = _total is { EvalSeconds: 0, EvalTokens: > 0, TotalSeconds: > 0 }
+                ? string.Create(c, $" (writes at least {_total.EvalTokens / _total.TotalSeconds:0.0} tokens/s)") : string.Empty;
+            return string.Create(c, $"{ModelCalls} model call{(ModelCalls == 1 ? string.Empty : "s")}: prompt {_total.PromptTokens} tokens{cached}{comma}{promptTime}, " +
+                $"answer {_total.EvalTokens} tokens{Time(_total.EvalTokens, _total.EvalSeconds)}, model load {_total.LoadSeconds:0.0} s, total {_total.TotalSeconds:0.0} s{atLeast}.") + _prefixes.Describe();
         }
     }
 

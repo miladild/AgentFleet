@@ -88,8 +88,8 @@ public sealed class JunieCallTimingTests : ContextTestBase
         Assert.Equal(1, activity.ModelCalls);
         // The times are measured on the real clock here (tests with a clock of their own check the arithmetic), so they are matched by shape.
         Assert.Matches(
-            @"^1 model call: prompt 30 tokens, 25 of them from the engine's cache, in \d+\.\d s \((\d+\.\d tokens/s|no time reported)\), " +
-            @"answer 5 tokens in \d+\.\d s \((\d+\.\d tokens/s|no time reported)\), model load 0\.0 s, total \d+\.\d s\. " +
+            @"^1 model call: prompt 30 tokens, 25 of them from the engine's cache(, in \d+\.\d s \(\d+\.\d tokens/s\))?, " +
+            @"answer 5 tokens( in \d+\.\d s \(\d+\.\d tokens/s\))?, model load 0\.0 s, total \d+\.\d s( \(writes at least \d+\.\d tokens/s\))?\. " +
             @"prefix: tools=[0-9a-f]{8} system=[0-9a-f]{8} context=(none|[0-9a-f]{8}) num_ctx=none messages=\d+$",
             activity.DescribeModelCalls()!);
     }
@@ -103,7 +103,7 @@ public sealed class JunieCallTimingTests : ContextTestBase
         await NewRouter(WholeGateway()).GetResponseAsync(Question, StepOptions(activity, withTools: true));
 
         Assert.Equal(1, activity.ModelCalls);
-        Assert.StartsWith("1 model call: prompt 30 tokens, 25 of them from the engine's cache, in 0.0 s (no time reported), answer 2 tokens in 0.0 s (no time reported), model load 0.0 s, total ",
+        Assert.StartsWith("1 model call: prompt 30 tokens, 25 of them from the engine's cache, answer 2 tokens, model load 0.0 s, total ",
             activity.DescribeModelCalls(), StringComparison.Ordinal);
     }
 

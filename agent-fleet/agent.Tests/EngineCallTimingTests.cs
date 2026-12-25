@@ -126,7 +126,7 @@ public sealed class EngineCallTimingTests
             await ReadAsync(client);
         }
 
-        Assert.StartsWith("1 model call: prompt 40 tokens in 5.0 s (8.0 tokens/s), answer 9 tokens in 0.0 s (no time reported), model load 0.0 s, total 5.0 s.",
+        Assert.StartsWith("1 model call: prompt 40 tokens in 5.0 s (8.0 tokens/s), answer 9 tokens, model load 0.0 s, total 5.0 s (writes at least 1.8 tokens/s).",
             round.DescribeModelCalls(), StringComparison.Ordinal);
     }
 
@@ -141,8 +141,8 @@ public sealed class EngineCallTimingTests
             await client.GetResponseAsync(Question);
         }
 
-        Assert.StartsWith("1 model call: prompt 30 tokens, 25 of them from the engine's cache, in 0.0 s (no time reported), " +
-            "answer 2 tokens in 0.0 s (no time reported), model load 0.0 s, total 2.5 s.", round.DescribeModelCalls(), StringComparison.Ordinal);
+        Assert.StartsWith("1 model call: prompt 30 tokens, 25 of them from the engine's cache, " +
+            "answer 2 tokens, model load 0.0 s, total 2.5 s (writes at least 0.8 tokens/s).", round.DescribeModelCalls(), StringComparison.Ordinal);
     }
 
     [Fact]
