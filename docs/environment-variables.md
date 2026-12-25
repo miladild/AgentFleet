@@ -81,7 +81,7 @@ Notes on the edit check:
 
 - An edit that stops a project that loaded from loading is undone, and the model is told why.
 - A run that stops improving goes back to its best state.
-- A passing check ends the round once every file the step lists is changed. Until then the reply names the files that are left. See [Check after each edit](plan-runs-reference.md#check-after-each-edit).
+- A passing check does not end the round at once: the reply names the listed files that are still unchanged, or asks for a last look at the step's text. See [Check after each edit](plan-runs-reference.md#check-after-each-edit).
 - When the check names no failing test before the first edit, as when the step writes the test file its check runs, the model only hears the result after each edit. Nothing is undone or put back, and a pass does not end the round.
 - It is not used for tests steps, for a step with no check, or on the hub.
 - A check that takes longer than `FLEET_PLAN_EDIT_CHECK_SECONDS`, or fails to run, switches the check off for the rest of that round. The edits made stay as they are.

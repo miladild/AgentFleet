@@ -71,11 +71,11 @@ public sealed class EditCheckInvokerTests : ContextTestBase
         }, "edit_file", "Edits a file.");
 
     [Fact]
-    public async Task A_round_ends_after_the_edit_that_makes_every_check_pass()
+    public async Task A_round_ends_when_the_gate_asks_to_stop()
     {
         EditCheckGate gate = NewGate(Passing);
         var calls = new List<string>();
-        var model = ScriptedToolCallModel.EditFiles(2);
+        var model = ScriptedToolCallModel.EditFiles(12);
 
         using (EditCheckContext.Push(gate))
         {
@@ -83,8 +83,8 @@ public sealed class EditCheckInvokerTests : ContextTestBase
         }
 
         Assert.True(gate.StopRequested);
-        Assert.Single(calls);
-        Assert.Equal(1, model.Requests);
+        Assert.Equal(10, calls.Count);
+        Assert.Equal(10, model.Requests);
     }
 
     [Fact]

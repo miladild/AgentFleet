@@ -65,7 +65,7 @@ public sealed partial class EditCheckGateTests : IDisposable
     }
 
     [Fact]
-    public async Task A_run_that_passes_stops_the_round_and_says_so()
+    public async Task A_run_that_passes_says_so_and_goes_on()
     {
         var files = SeededFiles();
         EditCheckGate gate = NewGate(files, new ScriptedCheck(Failing(2), Passing).RunAsync);
@@ -73,8 +73,8 @@ public sealed partial class EditCheckGateTests : IDisposable
 
         string reply = await Write(gate, files, Path3, "v1");
 
-        Assert.True(gate.StopRequested);
-        Assert.Contains("All checks pass. The fleet runs the final check now.", reply);
+        Assert.False(gate.StopRequested);
+        Assert.Contains(EveryFileChanged, reply);
         Assert.StartsWith("Wrote src/shop.ts\n", reply);
         Assert.EndsWith("\n[Check after this edit: 0 failing, best so far 0. This is the best state so far.]", reply);
     }

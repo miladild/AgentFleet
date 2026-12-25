@@ -297,7 +297,7 @@ Inside a round, the step's check also runs after each file edit that a worker mo
 
 - An edit that makes a project that loaded stop loading is undone at once. The file is exactly as it was, and the reply says what the problem was.
 - After three edits in a row that do not improve the result (`FLEET_PLAN_EDIT_CHECK_PATIENCE`), the files go back to the best state so far. The model must read them again before it edits them.
-- When the check passes and every file the step lists is changed, the round ends and the final check runs.
+- When the check passes and every file the step lists is changed, the model is asked to compare the step's text with its code once more. It goes on, or ends the round with a short summary, and the final check runs. A check can pass before the work is done, for example when no test looks at the page. After nine more passing edits in a row the round ends by itself.
 - When the check passes but a listed file is still unchanged, the round goes on. The reply names the files that are left. The model edits them, or calls `report_blocker` with the name of a file that needs no change. Frozen tests, patterns and folders that exist are not waited for.
 - After a passing check, more than three edits in a row (the same patience setting) that reach no other listed file end the round.
 - When the check names no failing test before the first edit, as when the step writes the test file its check runs, there is nothing to measure an edit against. The model then only hears the result and the problem lines after each edit. Nothing is undone or put back, and a pass does not end the round.

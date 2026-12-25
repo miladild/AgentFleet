@@ -87,7 +87,7 @@ public sealed partial class PlanRunnerTestsEditCheck : PlanRunnerTestBase
             .WithoutDelays().WithFleetOptions(setup.Options).WithHealthMonitor(setup.Health).WithWorkers(workers).WithEditCheck(null).Build()
             .RunPlanAsync(setup.Plan.Id, default).WaitAsync(EditCheckTimeLimit);
 
-        Assert.Equal([false, true], stops);
+        Assert.Equal([false, false], stops);
         Assert.Contains($"were not changed: {cart}. ", replies[0], StringComparison.Ordinal);
         Assert.Contains("All checks pass.", replies[1], StringComparison.Ordinal);
     }

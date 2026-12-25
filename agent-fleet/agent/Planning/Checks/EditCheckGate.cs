@@ -10,6 +10,8 @@ namespace AgentFleet;
 internal sealed partial class EditCheckGate : IEditCheck
 {
     private const string PassedLine = "All checks pass. The fleet runs the final check now.";
+    private const string PassedGoOnLine =
+        "All checks pass. They do not test everything: compare the step's text with your code once more. If a part is missing, go on; when the step is done, end with a short summary.";
     private const string FeedbackPassedLine = "[The step's check passes after this edit. When the step is done, end with a short summary; otherwise go on.]";
     private const string BestAction = "This is the best state so far.";
     private const string NotBetterAction = "It did not improve on the best state.";

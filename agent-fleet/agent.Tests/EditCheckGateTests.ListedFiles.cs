@@ -1,9 +1,11 @@
 namespace AgentFleet.Tests;
 
-// A passing check does not end the round while a file the step lists is still as it was.
+// A passing check does not end the round: the model does, when the step is done. While a file the step lists is still as it was, the reply
+// names it.
 public sealed partial class EditCheckGateTests
 {
     private const string Cart = "src/cart.ts";
+    private const string EveryFileChanged = "All checks pass. They do not test everything: compare the step's text with your code once more.";
 
     private static MemoryFiles TwoSeededFiles()
     {
@@ -13,7 +15,7 @@ public sealed partial class EditCheckGateTests
     }
 
     [Fact]
-    public async Task A_passing_check_ends_the_round_only_once_every_listed_file_is_changed()
+    public async Task A_passing_check_names_the_listed_files_that_are_left_and_then_asks_for_a_last_look()
     {
         var files = TwoSeededFiles();
         EditCheckGate gate = NewGate(files, new ScriptedCheck(Failing(2), Passing).RunAsync, unchangedListed: [Path3, Cart]);
@@ -29,20 +31,28 @@ public sealed partial class EditCheckGateTests
 
         string second = await Write(gate, files, Cart, "c1");
 
-        Assert.True(gate.StopRequested);
-        Assert.Contains("All checks pass. The fleet runs the final check now.", second);
+        Assert.False(gate.StopRequested);
+        Assert.Contains(EveryFileChanged, second);
     }
 
     [Fact]
-    public async Task A_passing_check_ends_the_round_when_the_only_listed_file_is_changed()
+    public async Task A_passing_check_leaves_the_end_of_the_round_to_the_model_and_a_limit()
     {
         var files = SeededFiles();
         EditCheckGate gate = NewGate(files, new ScriptedCheck(Failing(2), Passing).RunAsync, unchangedListed: [Path3]);
 
-        string reply = await Write(gate, files, "./src\\shop.ts", "v1");
+        Assert.Contains(EveryFileChanged, await Write(gate, files, "./src\\shop.ts", "v1"));
+        for (int edit = 2; edit <= 9; edit++)
+        {
+            await Write(gate, files, Path3, $"v{edit}");
+            Assert.False(gate.StopRequested);
+        }
+
+        string last = await Write(gate, files, Path3, "v10");
 
         Assert.True(gate.StopRequested);
-        Assert.Contains("All checks pass. The fleet runs the final check now.", reply);
+        Assert.Contains("All checks pass. The fleet runs the final check now.", last);
+        Assert.Equal("v10", files.Text(Path3));
     }
 
     [Fact]
@@ -67,9 +77,8 @@ public sealed partial class EditCheckGateTests
 
         await Write(gate, files, Path3, "v1");
         files.Seed(Cart, "written by a command");
-        await Write(gate, files, Path3, "v2");
 
-        Assert.True(gate.StopRequested);
+        Assert.Contains(EveryFileChanged, await Write(gate, files, Path3, "v2"));
     }
 
     [Fact]
@@ -93,9 +102,7 @@ public sealed partial class EditCheckGateTests
         var files = SeededFiles();
         EditCheckGate gate = NewGate(files, new ScriptedCheck(Failing(2), Passing).RunAsync, unchangedListed: ["src/pages"]);
 
-        await Write(gate, files, "src/pages/home.ts", "new");
-
-        Assert.True(gate.StopRequested);
+        Assert.Contains(EveryFileChanged, await Write(gate, files, "src/pages/home.ts", "new"));
     }
 
     [Fact]
@@ -105,9 +112,7 @@ public sealed partial class EditCheckGateTests
         files.RefusedKeys.Add("src/linked.ts");
         EditCheckGate gate = NewGate(files, new ScriptedCheck(Failing(2), Passing).RunAsync, unchangedListed: [Path3, "src/linked.ts"]);
 
-        await Write(gate, files, Path3, "v1");
-
-        Assert.True(gate.StopRequested);
+        Assert.Contains(EveryFileChanged, await Write(gate, files, Path3, "v1"));
     }
 
     [Fact]
