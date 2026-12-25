@@ -188,8 +188,12 @@ internal static partial class StepReview
         }
 
         int met = lines.Count(line => ListedRequirement().Match(line).Groups["word"].Value == "OK");
+        string[] unknown = [.. lines.Select(line => ListedRequirement().Match(line))
+            .Where(line => line.Groups["word"].Value == "UNKNOWN")
+            .Select(line => line.Groups["text"].Value.Trim())];
+        string notChecked = unknown.Length == 0 ? string.Empty : $" {unknown.Length} could not be checked:\n{string.Join('\n', unknown)}";
         return met > 0 && lines.Any(line => ClosingLine().IsMatch(line))
-            ? new ReviewVerdict(ReviewKind.Pass, $"{met} requirements found in the code.")
+            ? new ReviewVerdict(ReviewKind.Pass, $"{met} requirements found in the code.{notChecked}")
             : new ReviewVerdict(ReviewKind.None, string.Empty);
     }
 

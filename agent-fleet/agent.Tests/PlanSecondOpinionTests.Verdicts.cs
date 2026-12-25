@@ -253,4 +253,13 @@ public sealed partial class PlanSecondOpinionTests : PlanTestBase
         Assert.Equal(["a.ts", "b.ts", ".gitignore"], IndependentReviewers.ReadFilesToReview(plan, step, ["a.test.ts", "a.ts"]).Select(file => file.Path));
         Assert.Equal(["a.test.ts"], IndependentReviewers.ReadFilesToReview(plan, step with { Files = [], Detail = "" }, ["a.test.ts"]).Select(file => file.Path));
     }
+
+    [Fact]
+    public void A_pass_names_the_requirements_that_could_not_be_checked()
+    {
+        ReviewVerdict verdict = StepReview.Parse("OK | shows the price | a.ts: price\nUNKNOWN | saves the list | store.ts\nRESULT: PASS");
+
+        Assert.Equal(ReviewKind.Pass, verdict.Kind);
+        Assert.Equal("1 requirements found in the code. 1 could not be checked:\nsaves the list | store.ts", verdict.Text);
+    }
 }
