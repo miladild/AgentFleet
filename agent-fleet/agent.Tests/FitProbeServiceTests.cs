@@ -183,6 +183,23 @@ public sealed class FitProbeServiceTests : IDisposable
     }
 
     [Fact]
+    public void A_machine_can_be_measured_again_as_soon_as_its_job_says_it_has_ended()
+    {
+        FitProbeService service = Service(new FakeApi { MaximumContext = 12288 });
+        for (int round = 0; round < 100; round++)
+        {
+            FitProbeStartResult started = service.Start("worker-a");
+            Assert.Null(started.Reason);
+            // Without a pause, so that the next start comes in the same moment.
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            while (service.List().Single(job => job.Id == started.Job!.Id).State == "running")
+            {
+                Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10));
+            }
+        }
+    }
+
+    [Fact]
     public async Task A_second_node_at_the_same_address_is_refused()
     {
         FakeApi api = new() { HoldChat = true };

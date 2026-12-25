@@ -45,9 +45,8 @@ internal sealed partial class FitProbeService
         {
             if (measuring) _measuringMachines.End(job.Root);
             (finalState, finalReason) = StopReasonFor(job, jobLimit, finalState, finalReason);
-            job.Finish(finalState, finalReason);
             DeleteJobMarker(job.Id);
-            ReleaseRun(job);
+            EndRun(job, finalState, finalReason);
         }
     }
 
@@ -155,10 +154,12 @@ internal sealed partial class FitProbeService
     }
 
     // Once a measurement has ended, it leaves the active addresses and the listeners hear its final state. A failing listener is logged only.
-    private void ReleaseRun(Job job)
+    private void EndRun(Job job, JobState state, string? reason)
     {
+        // In one step: who sees that the job has ended can start the next one on its machine.
         lock (_gate)
         {
+            job.Finish(state, reason);
             _activeAddresses.Remove(job.Address);
         }
 

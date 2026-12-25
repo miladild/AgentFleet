@@ -111,7 +111,8 @@ public sealed partial class PlanRunnerTestsRepair : PlanRunnerTestBase
     public async Task A_model_call_never_outlives_the_plans_run_deadline()
     {
         PlanRecord plan = RepairPlan("worker-a", PlanRecoveryScope.WorkerOnly);
-        Store.Update(plan.Id, current => current with { RunDeadlineUtc = DateTimeOffset.UtcNow.AddMilliseconds(900) });
+        // Real time: long enough that the call has started before it is over, also while the rest of the suite keeps the computer busy.
+        Store.Update(plan.Id, current => current with { RunDeadlineUtc = DateTimeOffset.UtcNow.AddSeconds(5) });
         var agent = new FakeStepAgent(async (_, _, token) =>
         {
             await Task.Delay(Timeout.Infinite, token);
