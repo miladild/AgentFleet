@@ -21,6 +21,7 @@ internal static class RouterRig
     /// <param name="mode">The fleet mode to set before the options load, or null to leave the mode as it is.</param>
     /// <param name="journal">The context journal the router records into.</param>
     /// <param name="probe">Builds the handler that answers the health probes. Defaults to a healthy machine that lists "test-model:latest".</param>
+    /// <param name="workerTier">The tier of the second machine.</param>
     /// <returns>The router and the options it was built from.</returns>
     public static (FleetRoutingChatClient Router, FleetOptions Options) Build(
         string root,
@@ -28,7 +29,8 @@ internal static class RouterRig
         IChatClient[] nodes,
         FleetMode? mode,
         FleetContextJournal journal,
-        Func<HttpMessageHandler>? probe = null)
+        Func<HttpMessageHandler>? probe = null,
+        string workerTier = FleetTiers.Standard)
     {
         IConfiguration configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
@@ -41,7 +43,7 @@ internal static class RouterRig
         var configStore = new FleetConfigStore(configuration);
         if (nodes.Length > 1)
         {
-            var workerConfig = new FleetNodeConfig("worker", "http://127.0.0.1:11434/v1", "test-model", "worker", FleetTiers.Standard);
+            var workerConfig = new FleetNodeConfig("worker", "http://127.0.0.1:11434/v1", "test-model", "worker", workerTier);
             configStore.Save(configStore.Current with { Nodes = [configStore.Current.Nodes[0], workerConfig] });
         }
 

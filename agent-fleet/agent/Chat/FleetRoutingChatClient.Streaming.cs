@@ -29,7 +29,8 @@ internal sealed partial class FleetRoutingChatClient
             yield return update;
         }
 
-        string servedBy = RecordStreamedAnswer(routed.StepRound, tally.Timing, route, tally.Text.ToString(), tally.ToolCallCount);
+        string servedBy = RecordStreamedAnswer(routed.StepRound, tally.Timing, route, tally.Text.ToString(), tally.ToolCallIds.Count);
+        _toolCallOwners.Remember(tally.ToolCallIds, servedBy);
 
         // Only tag the response actually shown to the user as final text, not a round
         // that's about to be followed by a tool call and another round of this loop.
@@ -96,14 +97,14 @@ internal sealed partial class FleetRoutingChatClient
 
         public bool ResponseFailed { get; set; }
 
-        public int ToolCallCount { get; private set; }
+        public List<string> ToolCallIds { get; } = [];
 
-        public bool SawToolCall => ToolCallCount > 0;
+        public bool SawToolCall => ToolCallIds.Count > 0;
 
-        // The update's text joins the answer's text when the journal records it; its tool calls are counted either way.
+        // The update's text joins the answer's text when the journal records it; its tool calls are noted either way.
         public void Add(ChatResponseUpdate update, bool journaled)
         {
-            ToolCallCount += update.Contents.Count(content => content is FunctionCallContent);
+            ToolCallIds.AddRange(update.Contents.OfType<FunctionCallContent>().Select(call => call.CallId));
             if (journaled && update.Text is { Length: > 0 } piece)
             {
                 Text.Append(piece);

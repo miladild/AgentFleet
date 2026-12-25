@@ -296,7 +296,7 @@ You can leave a tier empty. With only one text node, routing is skipped entirely
 Exactly one node is the **fallback**. It does these things:
 
 - Answers when routing fails.
-- Continues a conversation that is in the middle of a tool call.
+- Continues a conversation that is in the middle of a tool call, when a `light` machine made the call or the backend was restarted meanwhile. Otherwise the result goes back to the machine that asked for it, which has read the conversation already.
 - Stands in when another machine is down.
 - Does the routing itself, with a small model.
 

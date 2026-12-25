@@ -57,12 +57,13 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
     private readonly FleetActivityLog _activityLog;
     private readonly ILogger _logger;
     private readonly FleetContextJournal? _journal;
+    private readonly ToolCallOwners _toolCallOwners = new();
     private bool _disposed;
     private readonly TestFirstMode _testFirst;
 
     /// <summary>
     /// Creates the router over the triage client and the route targets. At least one text node is required. The text node marked
-    /// as the fallback serves plan monitoring, continued tool rounds and any request no other node takes. The stand-in picks the
+    /// as the fallback serves plan monitoring, the tool results no other node asked for and any request no other node takes. The stand-in picks the
     /// node while the triage client gives no answer; without one the fallback then takes the request.
     /// </summary>
     public FleetRoutingChatClient(
@@ -136,6 +137,7 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
         _journal?.RecordAssistantOutput(servedBy, response.Text ?? string.Empty,
             response.Messages.Sum(message => message.Contents.Count(content => content is FunctionCallContent)));
         GuardResponseCalls(response, gate);
+        _toolCallOwners.Remember(response.Messages.SelectMany(message => message.Contents).OfType<FunctionCallContent>().Select(call => call.CallId), servedBy);
         return response;
     }
 

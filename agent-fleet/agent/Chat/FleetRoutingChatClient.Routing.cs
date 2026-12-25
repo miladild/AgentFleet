@@ -92,7 +92,7 @@ internal sealed partial class FleetRoutingChatClient
 
         if (IsToolRoundInProgress(messages))
         {
-            return ContinueToolRound();
+            return ContinueToolRound(messages);
         }
 
         // Deterministic, not classified: no text node can see images, so any message
@@ -118,20 +118,26 @@ internal sealed partial class FleetRoutingChatClient
     private static bool IsToolRoundInProgress(IReadOnlyList<ChatMessage> messages) =>
         messages.LastOrDefault(message => message.Role == ChatRole.User || message.Role == ChatRole.Tool)?.Role == ChatRole.Tool;
 
-    // Once the latest question has a tool result, this call is a continuation of an in-progress tool round (the auto
-    // function-invocation loop re-invokes this same IChatClient with the grown message list to get the final answer), not a
-    // fresh user request. Re-running the triage classifier on that history breaks it: the classifier's prompt only expects a
-    // plain question and has no instructions for tool-call/tool-result messages, and re-classifying here also can't recover
-    // which specialist actually made the pending tool call, since this client is stateless across calls. Going straight to the
-    // fallback node avoids both problems: it's the fleet's designated safe/capable node and can synthesize a final answer from
-    // the tool result regardless of which node originally ran it.
-    private FleetRouteTarget ContinueToolRound()
+    // Once the latest question has a tool result, this call continues a tool round (the function-invocation loop calls this client again
+    // with the grown message list), so it is not a new question for the classifier, whose prompt has no word about tool calls. The
+    // results go back to the machine that asked for them: it has read the conversation already. A light machine hands over to the
+    // fallback node, because tool results are long and its window is small, and so does a call of a machine that is not known.
+    private FleetRouteTarget ContinueToolRound(IReadOnlyList<ChatMessage> messages)
     {
-        _logger.LogInformation(
-            "Fleet router: continuing an in-progress tool round on {FleetNode}.",
-            _fallback.Node.Name);
-        _activityLog.Record(_fallback.Node.Name, "continuing tool round");
-        return _fallback;
+        FleetRouteTarget target = AskerOf(messages) ?? _fallback;
+        _logger.LogInformation("Fleet router: continuing an in-progress tool round on {FleetNode}.", target.Node.Name);
+        _activityLog.Record(target.Node.Name, "continuing tool round");
+        return target;
+    }
+
+    // The machine that made the latest tool call that has a result, when it can go on with it.
+    private FleetRouteTarget? AskerOf(IReadOnlyList<ChatMessage> messages)
+    {
+        string? callId = messages.Last(message => message.Role == ChatRole.Tool).Contents.OfType<FunctionResultContent>().LastOrDefault()?.CallId;
+        return callId is not null && _toolCallOwners.MachineOf(callId) is { } name && _byName.TryGetValue(name, out FleetRouteTarget? asker) &&
+            !asker.Node.Vision && asker.Node.Tier != FleetTiers.Light
+            ? asker
+            : null;
     }
 
     // Routes a call made in plan mode, and logs which node it went to.

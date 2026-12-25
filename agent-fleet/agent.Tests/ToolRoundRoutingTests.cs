@@ -3,7 +3,7 @@ using Microsoft.Extensions.AI;
 
 namespace AgentFleet.Tests;
 
-/// <summary>Which machine takes a chat that has used tools: the hub while the tools of the latest question run, the routing model's pick for the next question.</summary>
+/// <summary>Which machine takes a chat that has used tools: the one that asked for the tools of the latest question while they run, the routing model's pick for the next question.</summary>
 public sealed class ToolRoundRoutingTests : ContextTestBase
 {
     // The hub: picks the worker when it is asked to route, and answers chats itself.
@@ -57,13 +57,58 @@ public sealed class ToolRoundRoutingTests : ContextTestBase
     }
 
     [Fact]
-    public async Task A_tool_round_in_progress_stays_on_the_hub_without_asking()
+    public async Task A_tool_round_of_a_machine_that_is_not_known_goes_on_at_the_hub_without_asking()
     {
         await AskAsync([User("read a.txt"), .. ToolRound("c1"), new(ChatRole.Assistant, "It holds a list."), User("and b.txt?"), .. ToolRound("c2")]);
 
         Assert.Empty(_hub.Asked);
         Assert.Equal(1, _hub.Answered);
         Assert.Empty(_worker.Calls);
+    }
+
+    [Theory]
+    [InlineData(FleetTiers.Standard, 0, 2)]
+    [InlineData(FleetTiers.Light, 1, 1)]
+    public async Task Tool_results_go_back_to_the_machine_that_asked_for_them_unless_it_is_a_light_one(string tier, int answeredByHub, int answeredByWorker)
+    {
+        var worker = new ToolCaller();
+        (FleetRoutingChatClient router, _) = RouterRig.Build(Root, "fleet.config.json", [_hub, worker], FleetMode.Conservative, Journal, workerTier: tier);
+        await foreach (ChatResponseUpdate _ in router.GetStreamingResponseAsync([User("read a.txt")])) { }
+
+        await foreach (ChatResponseUpdate _ in router.GetStreamingResponseAsync([User("read a.txt"), .. ToolRound(ToolCaller.CallId)])) { }
+
+        Assert.Equal((answeredByHub, answeredByWorker), (_hub.Answered, worker.Answered));
+        Assert.Single(_hub.Asked);
+    }
+
+    // A machine that answers with a tool call.
+    private sealed class ToolCaller : ChatClientStub
+    {
+        public const string CallId = "w1";
+
+        public int Answered { get; private set; }
+
+        public override async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            Answered++;
+            await Task.CompletedTask;
+            yield return new ChatResponseUpdate(ChatRole.Assistant, [new FunctionCallContent(CallId, "read_file")]);
+        }
+    }
+
+    [Fact]
+    public void Only_the_latest_calls_are_remembered_and_the_latest_machine_counts()
+    {
+        var owners = new ToolCallOwners();
+        owners.Remember(["first", "again"], "worker");
+        owners.Remember(["again"], "hub");
+        Assert.Equal(("worker", "hub"), (owners.MachineOf("first"), owners.MachineOf("again")));
+
+        owners.Remember(Enumerable.Range(0, ToolCallOwners.Kept).Select(number => $"c{number}"), "worker");
+
+        Assert.Null(owners.MachineOf("first"));
+        Assert.Equal("worker", owners.MachineOf("c0"));
     }
 
     [Fact]
