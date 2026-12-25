@@ -135,4 +135,9 @@ public sealed class TriageStandInTests : ContextTestBase
     [InlineData("http://127.0.0.1:11434/v1", FleetTiers.Light, null, false)]
     public void Only_a_light_Ollama_on_another_computer_may_pick(string address, string tier, string? api, bool expected) =>
         Assert.Equal(expected, TriageStandIn.CanBe(new FleetNodeDefinition("m", new Uri(address), "model", "", tier, Vision: false, Fallback: false, Api: api)));
+
+    [Fact]
+    public void A_machine_whose_model_thinks_first_may_not_pick() =>
+        Assert.False(TriageStandIn.CanBe(new FleetNodeDefinition("m", new Uri("http://192.0.2.50:11434/v1"), "model", "", FleetTiers.Light, Vision: false,
+            Fallback: false, Thinking: NodeThinking.Model)));
 }

@@ -158,7 +158,6 @@ internal sealed partial class FleetRoutingChatClient : IChatClient
 
         _disposed = true;
         _triageClient.Dispose();
-        _standIn?.Dispose();
         foreach (FleetRouteTarget target in _targets)
         {
             target.Client.Dispose();

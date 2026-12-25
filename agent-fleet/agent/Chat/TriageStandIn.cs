@@ -7,10 +7,10 @@ namespace AgentFleet;
 /// light machine that is ready, with its own model. Without one every chat would go to the fallback machine for as long as that lasts. The
 /// routing model is then left alone for a short while, so that not every chat waits for it to fail first.
 /// </summary>
-/// <param name="machines">The light machines that may pick, each with the client that asks its own model.</param>
+/// <param name="machines">The light machines that may pick, each with a client that asks its own model. The router closes those models.</param>
 /// <param name="health">Tells which of them is ready.</param>
 /// <param name="time">The clock.</param>
-internal sealed class TriageStandIn(IReadOnlyList<FleetRouteTarget> machines, FleetHealthMonitor health, TimeProvider? time = null) : IDisposable
+internal sealed class TriageStandIn(IReadOnlyList<FleetRouteTarget> machines, FleetHealthMonitor health, TimeProvider? time = null)
 {
     private static readonly TimeSpan LeaveAloneFor = TimeSpan.FromMinutes(1);
 
@@ -25,11 +25,13 @@ internal sealed class TriageStandIn(IReadOnlyList<FleetRouteTarget> machines, Fl
 
     /// <summary>
     /// Whether a machine may stand in: a light Ollama on another computer. A model on this computer could take the graphics card from the
-    /// engine that needs it, and a one-model engine would have to change its model for the question.
+    /// engine that needs it, and a one-model engine would have to change its model for the question. A model that thinks first would use up
+    /// the few words the pick may take.
     /// </summary>
     /// <param name="node">The machine.</param>
     public static bool CanBe(FleetNodeDefinition node) =>
-        node.Tier == FleetTiers.Light && !node.Vision && !node.Fallback && node.IsOllama && !OllamaAddress.IsThisMachine(node.OllamaRoot);
+        node.Tier == FleetTiers.Light && !node.Vision && !node.Fallback && node.IsOllama && node.Thinking == NodeThinking.Off &&
+        !OllamaAddress.IsThisMachine(node.OllamaRoot);
 
     /// <summary>The first machine that is ready, or null when none is.</summary>
     /// <param name="cancellationToken">Cancels the health check.</param>
@@ -44,14 +46,5 @@ internal sealed class TriageStandIn(IReadOnlyList<FleetRouteTarget> machines, Fl
         }
 
         return null;
-    }
-
-    /// <summary>Closes the machines' clients.</summary>
-    public void Dispose()
-    {
-        foreach (FleetRouteTarget machine in machines)
-        {
-            machine.Client.Dispose();
-        }
     }
 }

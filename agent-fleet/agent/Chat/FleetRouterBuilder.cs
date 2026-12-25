@@ -24,14 +24,15 @@ internal sealed class FleetRouterBuilder(
         nodeClients.CardGuard?.UseMachines(nodes);
         FleetNodeDefinition fallbackNode = nodes.Single(node => node.Fallback);
 
-        IChatClient fallbackClient = BuildNodeClient(fallbackNode, fallback: null);
+        Dictionary<string, IChatClient> models = nodes.ToDictionary(node => node.Name, BuildModelClient, StringComparer.Ordinal);
+        IChatClient fallbackClient = BuildNodeClient(fallbackNode, models[fallbackNode.Name], fallback: null);
         IChatClient triageClient = BuildTriageClient(config, fallbackNode);
         List<FleetRouteTarget> routeTargets = [.. nodes
             .Select(node => new FleetRouteTarget(
                 node,
                 node.Fallback
                     ? fallbackClient
-                    : BuildNodeClient(node, node.Vision ? null : new FleetFallback(fallbackClient, fallbackNode))))];
+                    : BuildNodeClient(node, models[node.Name], node.Vision ? null : new FleetFallback(fallbackClient, fallbackNode))))];
 
         return new FleetRoutingChatClient(
             triageClient,
@@ -44,36 +45,37 @@ internal sealed class FleetRouterBuilder(
                 dependencies.ReadOnlyTools,
                 dependencies.ActivityLog,
                 nodeClients.LoggerFactory.CreateLogger("AgentFleet.Router")),
-            contextJournal, testFirst: testFirstMode, standIn: BuildStandIn(nodes));
+            contextJournal, testFirst: testFirstMode, standIn: BuildStandIn(nodes, models));
     }
 
-    // The light machines that pick a chat's machine while the routing model gives no answer. Each is asked with the context size it is
-    // used with anyway, so that its model stays loaded.
-    private TriageStandIn BuildStandIn(IReadOnlyList<FleetNodeDefinition> nodes) =>
-        new([.. nodes.Where(TriageStandIn.CanBe).Select(node => new FleetRouteTarget(node, TriageClient(
-                new OllamaNodeConnection(node.OpenAiEndpoint, node.Model, node.Api, node.ContextLength ?? nodeClients.DefaultContextLength,
-                    fleetOptions.NetworkTimeout, NodeName: node.Name, CardGuard: nodeClients.CardGuard),
-                node, dependencies.HealthMonitor, nodeClients.LoggerFactory)))],
+    // The light machines that pick a chat's machine while the routing model gives no answer. Each is asked through the same model client
+    // as its answers: that client keeps one context size for a while, and at another size Ollama would load the model again for the
+    // question and once more for the answer. No fallback: a pick by the fallback machine says no more than sending the chat there.
+    private TriageStandIn BuildStandIn(IReadOnlyList<FleetNodeDefinition> nodes, Dictionary<string, IChatClient> models) =>
+        new([.. nodes.Where(TriageStandIn.CanBe).Select(node => new FleetRouteTarget(node, new ResilientChatClient(models[node.Name], ContextOf(node))))],
             dependencies.HealthMonitor);
 
-    // One machine's client: its model behind the fleet's telemetry, wrapped so that a failed attempt falls back.
-    private IChatClient BuildNodeClient(FleetNodeDefinition node, FleetFallback? fallback) =>
-        new ResilientChatClient(
-            FleetTelemetry.Instrument(OllamaNodeClient.Create(
-                new OllamaNodeConnection(
-                    node.OpenAiEndpoint,
-                    node.Model,
-                    node.Api,
-                    node.ContextLength ?? nodeClients.DefaultContextLength,
-                    fleetOptions.NetworkTimeout,
-                    node.Thinking,
-                    Fitter: nodeClients.ContextFitter,
-                    NodeName: node.Name,
-                    CardGuard: nodeClients.CardGuard),
-                nodeClients.LoggerFactory.CreateLogger($"AgentFleet.Node.{node.Name}")), nodeClients.LoggerFactory),
-            new FleetNodeContext(node, dependencies.HealthMonitor, nodeClients.LoggerFactory.CreateLogger($"AgentFleet.Node.{node.Name}")),
-            fallback,
-            contextJournal);
+    // One machine's client: its model, wrapped so that a failed attempt falls back.
+    private IChatClient BuildNodeClient(FleetNodeDefinition node, IChatClient model, FleetFallback? fallback) =>
+        new ResilientChatClient(model, ContextOf(node), fallback, contextJournal);
+
+    // One machine's model behind the fleet's telemetry.
+    private IChatClient BuildModelClient(FleetNodeDefinition node) =>
+        FleetTelemetry.Instrument(OllamaNodeClient.Create(
+            new OllamaNodeConnection(
+                node.OpenAiEndpoint,
+                node.Model,
+                node.Api,
+                node.ContextLength ?? nodeClients.DefaultContextLength,
+                fleetOptions.NetworkTimeout,
+                node.Thinking,
+                Fitter: nodeClients.ContextFitter,
+                NodeName: node.Name,
+                CardGuard: nodeClients.CardGuard),
+            nodeClients.LoggerFactory.CreateLogger($"AgentFleet.Node.{node.Name}")), nodeClients.LoggerFactory);
+
+    private FleetNodeContext ContextOf(FleetNodeDefinition node) =>
+        new(node, dependencies.HealthMonitor, nodeClients.LoggerFactory.CreateLogger($"AgentFleet.Node.{node.Name}"));
 
     // The triage classifier runs on the fallback node's machine, with its own small model. On a Magnitude, Junie Local or Strata
     // machine it goes to the Ollama beside it: each holds one model at a time, so a triage question would unload the working model (tens of
