@@ -188,6 +188,8 @@ var (planNotifier, webhookNotifier) = app.Services.GetRequiredService<FleetPlanN
 // Executes approved plans in the background: see FleetStartupTasks. The fail-first check (FLEET_PLAN_FAIL_FIRST) is read once
 // here: off unless set to warn or enforce.
 FailFirstMode failFirstMode = FailFirst.ParseMode(builder.Configuration["FLEET_PLAN_FAIL_FIRST"], loggerFactory.CreateLogger("AgentFleet.FailFirst"));
+// One guard for the plans and the model lab's jobs: the computer may sleep again when the last of them has ended.
+var sleepGuard = new SystemSleepGuard(loggerFactory.CreateLogger("AgentFleet.Power"));
 var planRunner = new PlanRunner(
     planStore,
     planTools,
@@ -210,7 +212,7 @@ var planRunner = new PlanRunner(
             Health = healthMonitor,
             Recorder = new PlanContextRecorder(contextStore, planStore, loggerFactory.CreateLogger("AgentFleet.PlanContext")),
             Journal = contextJournal,
-            SleepGuard = new SystemSleepGuard(loggerFactory.CreateLogger("AgentFleet.Power")),
+            SleepGuard = sleepGuard,
             Notifier = planNotifier,
             CancelFitProbes = reason => fitProbeService.CancelAll(reason),
             TestWriterNode = () => fleetConfigStore.Current.Plan?.TestWriterNode,
@@ -269,6 +271,7 @@ modelPulls.Finished += _ => healthMonitor.Forget();
 // measurements and Ollama updates are watched by it. A plan does not start while training holds the hub's GPU, Ollama is
 // being updated or an engine is being installed; comparisons and fit measurements give way to a plan by themselves.
 var labJobs = app.Services.GetRequiredService<LabJobGate>();
+labJobs.SleepGuard = sleepGuard;
 planStore.StartRefusal = labJobs.PlanRefusal;
 
 // Updating Ollama on a machine: only on the owner's click, never while a plan, a model lab job or a fit measurement runs.

@@ -30,6 +30,22 @@ public sealed class LabJobGateTests
     }
 
     [Fact]
+    public void The_computer_is_kept_awake_for_as_long_as_a_lab_job_holds_the_gate()
+    {
+        var guard = new PlanRunnerTestBase.CountingSleepGuard();
+        var gate = new LabJobGate { SleepGuard = guard };
+        LabJobLease job = gate.TryAcquire(ModelLabTrainingService.JobKind)!;
+
+        Assert.Null(gate.TryAcquire(ModelLabComparisonService.JobKind));
+        Assert.Equal((1, 0), (guard.Held, guard.Released));
+
+        job.Dispose();
+        job.Dispose();
+
+        Assert.Equal((1, 1), (guard.Held, guard.Released));
+    }
+
+    [Fact]
     public void A_watched_job_that_runs_keeps_lab_jobs_out_and_the_refusal_names_it()
     {
         var gate = new LabJobGate();

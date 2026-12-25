@@ -551,7 +551,7 @@ How the waiting works:
 
 ### The hub goes to sleep
 
-While a plan runs, the backend asks the operating system to stay awake. This works on Windows, macOS and Linux with systemd.
+While a plan or a model lab job runs, the backend asks the operating system to stay awake. This works on Windows, macOS and Linux with systemd.
 
 - It cannot stop someone closing a laptop's lid or choosing Sleep.
 - It does nothing for the other machines. Set those to stay awake. The worker setup has a `-KeepAwake` option for this.

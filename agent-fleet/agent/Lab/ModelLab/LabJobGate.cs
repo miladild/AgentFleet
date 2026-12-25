@@ -25,6 +25,9 @@ internal sealed class LabJobGate
     private readonly List<(string Kind, Func<bool> IsRunning)> _watched = [];
     private LabJobLease? _holder;
 
+    /// <summary>Keeps the computer awake while a lab job holds the gate. The default leaves the computer's own sleep settings alone.</summary>
+    public ISleepGuard SleepGuard { get; set; } = NoSleepGuard.Instance;
+
     /// <summary>The kind of job that holds the gate, or null when no lab job runs.</summary>
     public string? HeldBy
     {
@@ -94,12 +97,15 @@ internal sealed class LabJobGate
 
         if (watched.Any(job => job.IsRunning())) return null;
 
+        var lease = new LabJobLease(this, kind);
         lock (_gate)
         {
             if (_holder is not null) return null;
-            _holder = new LabJobLease(this, kind);
-            return _holder;
+            _holder = lease;
         }
+
+        lease.KeepAwake(SleepGuard.Hold($"{Describe(kind)} is running"));
+        return lease;
     }
 
     /// <summary>Clears the gate when the given lease is the one holding it.</summary>
@@ -130,6 +136,7 @@ internal sealed class LabJobGate
 internal sealed class LabJobLease : IDisposable
 {
     private readonly LabJobGate _gate;
+    private IDisposable? _awake;
     private int _released;
 
     /// <summary>Creates the lease for a job of the given kind on the gate.</summary>
@@ -142,9 +149,14 @@ internal sealed class LabJobLease : IDisposable
     /// <summary>The kind of job the lease is for, such as comparison.</summary>
     public string Kind { get; }
 
-    /// <summary>Gives the gate back.</summary>
+    /// <summary>Hands the lease what keeps the computer awake, to be let go with it.</summary>
+    internal void KeepAwake(IDisposable awake) => _awake = awake;
+
+    /// <summary>Gives the gate back and lets the computer sleep again.</summary>
     public void Dispose()
     {
-        if (Interlocked.Exchange(ref _released, 1) == 0) _gate.Release(this);
+        if (Interlocked.Exchange(ref _released, 1) != 0) return;
+        _gate.Release(this);
+        _awake?.Dispose();
     }
 }

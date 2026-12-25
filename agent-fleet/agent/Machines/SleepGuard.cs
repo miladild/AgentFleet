@@ -31,7 +31,7 @@ internal sealed class NoSleepGuard : ISleepGuard
 }
 
 /// <summary>
-/// Stops the hub from sleeping while a plan runs, so a plan left going overnight is not frozen by the power settings
+/// Stops the hub from sleeping while a plan or a model lab job runs, so one left going overnight is not frozen by the power settings
 /// (a laptop on battery can sleep after a few minutes). Windows: SetThreadExecutionState from a thread of its own,
 /// which works from a service too. macOS: caffeinate. Linux: systemd-inhibit. It does not stop someone closing a
 /// laptop's lid or choosing Sleep, and it does nothing for the other machines: their own settings apply (the worker
@@ -98,7 +98,7 @@ internal sealed class SystemSleepGuard(ILogger logger) : ISleepGuard
         }
         catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException or EntryPointNotFoundException or DllNotFoundException)
         {
-            logger.LogWarning(exception, "Could not keep the computer awake while the plan runs.");
+            logger.LogWarning(exception, "Could not keep the computer awake while a plan or a lab job runs.");
         }
     }
 
@@ -111,7 +111,7 @@ internal sealed class SystemSleepGuard(ILogger logger) : ISleepGuard
             uint previous = SetThreadExecutionState(EsContinuous | EsSystemRequired);
             if (previous == 0)
             {
-                logger.LogWarning("Windows refused the request to stay awake while a plan runs.");
+                logger.LogWarning("Windows refused the request to stay awake while a plan or a lab job runs.");
             }
 
             release.Wait();
@@ -135,7 +135,7 @@ internal sealed class SystemSleepGuard(ILogger logger) : ISleepGuard
             : ["--what=idle:sleep", "--who=Agent Fleet", $"--why={reason}", "--mode=block", "sleep", "infinity"];
         if (QuickProcess.FindOnPath(program) is null)
         {
-            logger.LogInformation("{Program} is not available, so the computer's own sleep settings apply while the plan runs.", program);
+            logger.LogInformation("{Program} is not available, so the computer's own sleep settings apply while a plan or a lab job runs.", program);
             return false;
         }
 
@@ -175,7 +175,7 @@ internal sealed class SystemSleepGuard(ILogger logger) : ISleepGuard
             _inhibitor = null;
         }
 
-        logger.LogInformation("No plan is running: the computer's own sleep settings apply again.");
+        logger.LogInformation("No plan and no lab job is running: the computer's own sleep settings apply again.");
     }
 
     private sealed class Handle(SystemSleepGuard owner) : IDisposable
