@@ -92,7 +92,14 @@ internal sealed partial class StepRunner
             limit.CancelAfter(ReviewTimeLimit);
             using IDisposable? folder = HubProjectFolderScope.For(call.Plan.WorkingDirectory);
             StepAgentReply reply = await session.SendAsync(prompt, call.Tier, call.Reviewer, limit.Token);
-            return StepReview.Parse(reply.Text).IsUsable ? reply : await session.SendAsync(call.AskAgain, call.Tier, call.Reviewer, limit.Token);
+            if (!StepReview.Parse(reply.Text).IsUsable)
+            {
+                reply = await session.SendAsync(call.AskAgain, call.Tier, call.Reviewer, limit.Token);
+            }
+
+            // The run log holds a summary only. When a wrong step was accepted, the whole answer shows what the reviewer based its verdict on.
+            Logger.LogInformation("Plan {PlanId} step {StepId}: the reviewer ({Reviewer}) answered:\n{Answer}", call.Plan.Id, call.Step.Id, call.Reviewer, reply.Text);
+            return reply;
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
