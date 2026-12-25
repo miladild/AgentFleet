@@ -15,30 +15,26 @@ internal sealed partial class IndependentReviewers(PlanRunnerServices services)
     /// holds them now. A file that the step should have changed and did not is where a requirement goes missing. Test files are
     /// left out, unless there is nothing else.
     /// </summary>
-    internal static List<(string Path, string Content)> ReadFilesToReview(PlanRecord plan, PlanStep step, IReadOnlyList<string> changedFiles)
+    /// <param name="plan">The plan as it is now.</param>
+    /// <param name="step">The step under review.</param>
+    /// <param name="changedFiles">The files the last round changed.</param>
+    /// <param name="atStart">The text of the step's files when it started, by full path; null when it is not known.</param>
+    internal static List<ReviewFile> ReadFilesToReview(
+        PlanRecord plan, PlanStep step, IReadOnlyList<string> changedFiles, IReadOnlyDictionary<string, string>? atStart = null)
     {
-        var files = new List<(string Path, string Content)>();
+        var files = new List<ReviewFile>();
         if (string.IsNullOrWhiteSpace(plan.WorkingDirectory))
         {
             return files;
         }
 
         string root = Path.GetFullPath(plan.WorkingDirectory);
-        int total = 0;
         foreach (string relative in FilesToShow(plan, step, changedFiles, root))
         {
-            if (ReadReviewText(root, relative) is not { } content)
+            if (ReadReviewText(root, relative) is { } content)
             {
-                continue;
+                files.Add(new ReviewFile(relative, content, atStart?.GetValueOrDefault(Path.GetFullPath(Path.Combine(root, relative)))));
             }
-
-            if (total + content.Length > StepReview.MaxCharactersInTotal && files.Count > 0)
-            {
-                break;
-            }
-
-            total += content.Length;
-            files.Add((relative, content));
         }
 
         return files;
@@ -83,7 +79,7 @@ internal sealed partial class IndependentReviewers(PlanRunnerServices services)
     [GeneratedRegex(@"(?<![\w./\\-])(?:[\w-]+[/\\]|\.[\w-]+[/\\])*[\w-]*\.[\w.-]*\w")]
     private static partial Regex NamedFile();
 
-    // The text of one file to show, cut to the per-file limit; null when the file is missing, linked, outside the project, unreadable or binary.
+    // The text of one file to show; null when the file is missing, linked, outside the project, unreadable or binary.
     private static string? ReadReviewText(string root, string relative)
     {
         string full = Path.GetFullPath(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)));
@@ -102,19 +98,13 @@ internal sealed partial class IndependentReviewers(PlanRunnerServices services)
             return null;
         }
 
-        if (content.Contains('\0', StringComparison.Ordinal))
-        {
-            return null;
-        }
-
-        return content.Length > StepReview.MaxCharactersPerFile
-            ? content[..StepReview.MaxCharactersPerFile] + "\n[the rest of the file is cut; read it with read_file]"
-            : content;
+        return content.Contains('\0', StringComparison.Ordinal) ? null : content;
     }
 
     /// <summary>
     /// Picks a model that did not write the code: the hub when the plan lets it be used and it did not do the work itself, else a
-    /// machine other than the author's. A machine whose last health check failed is passed over, since asking it would only
+    /// machine other than the author's: one of the standard tier first, then the one with the larger context window, which sees more of the work.
+    /// A machine whose last health check failed is passed over, since asking it would only
     /// wait out its connect timeout; when every candidate is passed over, the reason says so. Without a candidate the step is
     /// accepted on its check, and the log says why.
     /// </summary>
@@ -143,6 +133,7 @@ internal sealed partial class IndependentReviewers(PlanRunnerServices services)
         FleetNodeDefinition? other = others
             .Where(node => !NotReady(node.Name))
             .OrderBy(node => string.Equals(node.Tier, FleetTiers.Standard, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+            .ThenByDescending(node => node.ContextLength ?? 0)
             .FirstOrDefault();
         if (other is not null)
         {

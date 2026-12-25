@@ -19,14 +19,10 @@ internal sealed partial class ContextSizeChatClient(IChatClient inner, HttpClien
     private static readonly int[] Sizes = [SmallestSize, 12288, 16384, 24576, 32768, 49152, 65536, 98304, 131072, 196608, 262144];
     private static readonly TimeSpan KeepSize = TimeSpan.FromMinutes(20);
     /// <summary>The most tokens one answer may use; it is also the room kept for the answer in every request.</summary>
-    internal const int MaxAnswerTokens = 4096;
+    internal const int MaxAnswerTokens = ContextLimits.MaxAnswerTokens;
 
-    /// <summary>
-    /// Characters per token used to estimate a prompt's size. Measured on fleet traffic with a Qwen tokenizer: tool calls and
-    /// results, full of Windows paths and JSON, run 2.57 characters per token; code about 3.75, prose about 4.1. Estimating at
-    /// 2.5 keeps the worst case in the window.
-    /// </summary>
-    internal const double CharactersPerToken = 2.5;
+    /// <summary>Characters per token used to estimate a prompt's size (see ContextLimits).</summary>
+    internal const double CharactersPerToken = ContextLimits.CharactersPerToken;
 
     /// <summary>How close to the window's end a prompt must come to count as full, leaving no room for the answer.</summary>
     internal const int FullMargin = MaxAnswerTokens / 2;

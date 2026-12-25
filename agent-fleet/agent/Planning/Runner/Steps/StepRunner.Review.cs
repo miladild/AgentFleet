@@ -21,7 +21,7 @@ internal sealed partial class StepRunner
         }
 
         var notes = new ReviewNotes(Store, StepEventScope.For(new StepAttempt(at.Site.Plan, step, at.Site.Attempt, at.Site.Tier), null, null, at.Rung, at.Round));
-        List<(string Path, string Content)> files = IndependentReviewers.ReadFilesToReview(latest, step, changedFiles);
+        List<ReviewFile> files = IndependentReviewers.ReadFilesToReview(latest, step, changedFiles, _collaborators.Records.Baselines.ContentAtStart(latest, step));
         if (files.Count == 0)
         {
             notes.Add("Nothing the step changed could be read, so there was nothing to review.", "Skipped");
@@ -36,8 +36,17 @@ internal sealed partial class StepRunner
             return null;
         }
 
+        int budget = StepReview.FileBudget(Services.ContextWindowOf(reviewer, reviewerTier), StepReview.BuildPrompt(latest, step, new ReviewMaterial([], [])).Length);
+        ReviewMaterial material = ReviewMaterial.Fit(files, budget);
+        if (material.Shown.Count == 0)
+        {
+            notes.Add($"The step's files do not fit in the context window of the reviewer ({reviewer}); the step is accepted on its check.", "Skipped", reviewer);
+            return null;
+        }
+
+        notes.LeftOut = material.LeftOut;
         var call = new ReviewerCall(latest, step, reviewerTier, reviewer, notes);
-        StepAgentReply? reply = await AskReviewerAsync(call, StepReview.BuildPrompt(latest, step, files), cancellationToken);
+        StepAgentReply? reply = await AskReviewerAsync(call, StepReview.BuildPrompt(latest, step, material), cancellationToken);
         return reply is null ? null : VerdictFindings(call, reply);
     }
 
@@ -51,6 +60,7 @@ internal sealed partial class StepRunner
     }
 
     // The reviewer's reply, or null when it could not answer in time or at all. The failure is logged and noted, and the step is accepted on its check.
+    // A reply the runner cannot act on is asked for once more, in the same conversation.
     private async Task<StepAgentReply?> AskReviewerAsync(ReviewerCall call, string prompt, CancellationToken cancellationToken)
     {
         IStepSession session = Agent.OpenSession(PlanRunnerToolPolicy.StepReviewRole);
@@ -59,7 +69,8 @@ internal sealed partial class StepRunner
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             limit.CancelAfter(ReviewTimeLimit);
             using IDisposable? folder = HubProjectFolderScope.For(call.Plan.WorkingDirectory);
-            return await session.SendAsync(prompt, call.Tier, call.Reviewer, limit.Token);
+            StepAgentReply reply = await session.SendAsync(prompt, call.Tier, call.Reviewer, limit.Token);
+            return StepReview.Parse(reply.Text).IsUsable ? reply : await session.SendAsync(StepReview.AskForTheList, call.Tier, call.Reviewer, limit.Token);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
@@ -81,22 +92,30 @@ internal sealed partial class StepRunner
             case ReviewKind.Pass:
                 call.Notes.Add($"Reviewed by {call.Reviewer}, which did not write the code: passed. {RunText.Summarize(verdict.Text)}".TrimEnd(), "Passed", call.Reviewer);
                 return null;
-            case ReviewKind.Fail:
+            case ReviewKind.Fail when verdict.IsUsable:
                 call.Notes.Add($"Reviewed by {call.Reviewer}, which did not write the code: the step's requirements are not met. {RunText.Summarize(verdict.Text)}", "Failed", call.Reviewer);
-                return verdict.Text.Length > 0 ? verdict.Text : "The reviewer did not say what is missing; read the step's text again and check each requirement against the code and the tests.";
+                return verdict.Text;
             default:
-                call.Notes.Add($"The reviewer ({call.Reviewer}) gave no PASS or FAIL: {RunText.Summarize(reply.Text)} The step is accepted on its check.", "NoVerdict", call.Reviewer);
+                call.Notes.Add($"The reviewer ({call.Reviewer}) gave no verdict that says what is missing: {RunText.Summarize(reply.Text)} The step is accepted on its check.", "NoVerdict", call.Reviewer);
                 return null;
         }
     }
 
-    // The run-log notes of one second opinion. Once the hub has given a reason for not reviewing, every later note carries that reason.
+    // The run-log notes of one second opinion. Once the hub has given a reason for not reviewing, every later note carries that reason; the
+    // same goes for the files the reviewer was only told the names of.
     private sealed class ReviewNotes(IPlanRunLog store, StepEventScope scope)
     {
         public string? HubReason { get; set; }
 
+        public IReadOnlyList<string> LeftOut { get; set; } = [];
+
         public void Add(string detail, string failureClass, string? node = null)
         {
+            if (LeftOut.Count > 0)
+            {
+                detail = $"{detail} Not shown to the reviewer, for lack of room: {string.Join(", ", LeftOut)}.";
+            }
+
             if (HubReason is not null)
             {
                 detail = $"{detail} {HubReason}";

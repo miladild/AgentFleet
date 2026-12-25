@@ -149,6 +149,43 @@ public sealed partial class PlanSecondOpinionTests : PlanTestBase
         Assert.NotNull(review);
     }
 
+    [Fact]
+    public async Task A_FAIL_that_does_not_say_what_is_missing_is_asked_for_the_list_once_and_the_list_goes_back_to_the_model()
+    {
+        (FleetOptions options, FleetHealthMonitor health) = HubFleet();
+        PlanRecord plan = CreateOneStepPlan("test.txt", PlanRecoveryScope.AllowHubRescue);
+        ApproveForReview(plan, PlanRecoveryScope.AllowHubRescue);
+        string[] answers = ["RESULT: FAIL", "MISSING | opens on Enter | board.js: nothing listens\nRESULT: FAIL", "OK | opens on Enter | board.js: onkeydown\nRESULT: PASS"];
+        int asked = 0;
+        var agent = new FakeStepAgent((_, _, _) => WriteTestFile(Guid.NewGuid().ToString()))
+        {
+            Auditor = _ => new StepAgentReply(answers[asked++], 0, false)
+        };
+
+        await RepairRunner(agent, _ => Pass("check"), options, health).RunPlanAsync(plan.Id, default);
+
+        Assert.Equal(PlanStatus.Done, Store.Get(plan.Id)!.Status);
+        Assert.Equal(3, agent.Audits.Count);
+        Assert.Equal(StepReview.AskForTheList, agent.Audits[1].Message);
+        Assert.Contains(agent.Calls, call => call.Prompt.Contains("opens on Enter", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_FAIL_that_never_says_what_is_missing_does_not_send_the_step_back()
+    {
+        (FleetOptions options, FleetHealthMonitor health) = HubFleet();
+        PlanRecord plan = CreateOneStepPlan("test.txt", PlanRecoveryScope.AllowHubRescue);
+        ApproveForReview(plan, PlanRecoveryScope.AllowHubRescue);
+        var agent = ReviewedAgent("version 1", _ => new StepAgentReply("RESULT: FAIL", 0, false));
+
+        await RepairRunner(agent, _ => Pass("check"), options, health).RunPlanAsync(plan.Id, default);
+
+        PlanRecord after = Store.Get(plan.Id)!;
+        Assert.Equal(PlanStatus.Done, after.Status);
+        Assert.Equal(2, agent.Audits.Count);
+        Assert.Contains(after.Events!, e => e.Kind == RunEventKind.StepReview && e.FailureClass == "NoVerdict");
+    }
+
     [Theory]
     [InlineData("PASS", "Pass")]
     [InlineData("PASS: it matches", "Pass")]

@@ -119,4 +119,45 @@ public sealed partial class PlanSecondOpinionTests : PlanTestBase
         FakeAuditCall review = Assert.Single(agent.Audits, a => a.Role == PlanRunnerToolPolicy.StepReviewRole);
         Assert.Equal("worker-b", review.Machine);
     }
+
+    [Fact]
+    public async Task A_reviewer_with_a_small_window_gets_a_prompt_that_fits_and_is_told_which_files_it_does_not_see()
+    {
+        FleetOptions options = OptionsWithNodes(HubNode(), WorkerNode("worker-a"), WorkerNode("worker-b", "light") with { ContextLength = 16_384 });
+        var health = new FleetHealthMonitor(options, TestHttpClientFactory.Healthy());
+        PlanRecord plan = CreateOneStepPlan("test.txt", PlanRecoveryScope.WorkerOnly);
+        ApproveForReview(plan, PlanRecoveryScope.WorkerOnly);
+        var agent = new FakeStepAgent((_, _, _) =>
+        {
+            File.WriteAllText(Path.Combine(ProjectDirectory, "first.txt"), new string('f', 8_000));
+            File.WriteAllText(Path.Combine(ProjectDirectory, "second.txt"), new string('s', 8_000));
+            return WriteTestFile("version 1");
+        })
+        {
+            Auditor = _ => new StepAgentReply("OK | writes | test.txt: version 1\nRESULT: PASS", 0, false)
+        };
+
+        await RepairRunner(agent, _ => Pass("check"), options, health).RunPlanAsync(plan.Id, default);
+
+        FakeAuditCall audit = Assert.Single(agent.Audits);
+        Assert.Equal("worker-b", audit.Machine);
+        Assert.True(audit.Message.Length < (16_384 - ContextSizeChatClient.MaxAnswerTokens) * ContextSizeChatClient.CharactersPerToken / 2, $"{audit.Message.Length} characters");
+        Assert.Contains("Not shown, because there is no room: second.txt.", audit.Message, StringComparison.Ordinal);
+        PlanRunEvent review = Assert.Single(Store.Get(plan.Id)!.Events!, e => e.Kind == RunEventKind.StepReview);
+        Assert.Contains("Not shown to the reviewer, for lack of room: second.txt.", review.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Of_two_workers_of_one_tier_the_one_with_the_larger_window_reviews()
+    {
+        FleetOptions options = OptionsWithNodes(HubNode(), WorkerNode("worker-a"), WorkerNode("worker-b", "light") with { ContextLength = 8_192 },
+            WorkerNode("worker-c", "light") with { ContextLength = 32_768 });
+        PlanRecord plan = CreateOneStepPlan("test.txt", PlanRecoveryScope.WorkerOnly);
+        ApproveForReview(plan, PlanRecoveryScope.WorkerOnly);
+        var agent = ReviewedAgent("version 1", _ => new StepAgentReply("PASS", 0, false));
+
+        await RepairRunner(agent, _ => Pass("check"), options).RunPlanAsync(plan.Id, default);
+
+        Assert.Equal("worker-c", Assert.Single(agent.Audits).Machine);
+    }
 }

@@ -5,7 +5,11 @@ namespace AgentFleet;
 /// <param name="Added">The lines the new text has that the old file did not, in order.</param>
 /// <param name="OldLines">How many lines the old file has.</param>
 /// <param name="TooLarge">True when a file has more lines than the comparison takes; then Removed and Added are empty.</param>
-internal sealed record LineChange(IReadOnlyList<string> Removed, IReadOnlyList<string> Added, int OldLines, bool TooLarge);
+internal sealed record LineChange(IReadOnlyList<string> Removed, IReadOnlyList<string> Added, int OldLines, bool TooLarge)
+{
+    /// <summary>Where each added line stands in the new text, counted from 0.</summary>
+    public IReadOnlyList<int> AddedAt { get; init; } = [];
+}
 
 /// <summary>
 /// A plain longest-common-subsequence line diff that shows what a step changed in a file since it started (see RepairPacket).
@@ -56,6 +60,13 @@ internal static class LineDiff
         int start = span.Start;
         var removed = new List<string>();
         var added = new List<string>();
+        var addedAt = new List<int>();
+        void Add(int line)
+        {
+            added.Add(b[line]);
+            addedAt.Add(line);
+        }
+
         int x = 0;
         int y = 0;
         while (x < n && y < m)
@@ -71,13 +82,13 @@ internal static class LineDiff
             }
             else
             {
-                added.Add(b[start + y++]);
+                Add(start + y++);
             }
         }
 
         while (x < n) removed.Add(a[start + x++]);
-        while (y < m) added.Add(b[start + y++]);
-        return new LineChange(removed, added, a.Length, TooLarge: false);
+        while (y < m) Add(start + y++);
+        return new LineChange(removed, added, a.Length, TooLarge: false) { AddedAt = addedAt };
     }
 
     /// <summary>The middle of two line arrays that differs: the common start and end are left out of the comparison table.</summary>
