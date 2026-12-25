@@ -34,7 +34,7 @@ internal static class TestsReview
         - two lines demand different values for the same thing: the same field of the same result, the same default, the same input;
         - a line contradicts what its own input says, or the way the other lines treat such an input;
         - a value that the step's text names differently, or that a correct program would not give for this input (work it out);
-        - a test that reads the text of a source file instead of running it, or that would pass without the feature;
+        - a test that reads the text of a source file instead of running it (a stylesheet or a settings file cannot be run, so reading its values is right), or that would pass without the feature;
         - a test that prepares an input and never gives it to the code, so that its name promises more than it checks;
         - a test that looks at a result too early: where the code it loads fetches, awaits or sets timers first, the test has to wait for that. Read the existing file that the test loads (read_file) and follow what happens between the call and the assertion.
         - a test that makes up data which existing code of the project sends or saves (the reply of a route, a record, a file): find the code that makes that data (search_files, read_file) and compare the field names and the kinds of the values. A name that the real code does not use is a problem, because the feature then works in the test only.
