@@ -89,6 +89,39 @@ public sealed partial class PlanSecondOpinionTests : PlanTestBase
     }
 
     [Fact]
+    public async Task Work_whose_check_passed_is_put_back_when_the_round_after_the_review_breaks_the_check()
+    {
+        // Round 1 passes its check and only the reviewer sends it back. Round 2 then breaks the check: round 3 starts from round 1's
+        // file, with the reviewer's findings in front of it, and not from the broken one.
+        (FleetOptions options, FleetHealthMonitor health) = HubFleet();
+        PlanRecord plan = CreateOneStepPlan("test.txt", PlanRecoveryScope.AllowHubRescue);
+        ApproveForReview(plan, PlanRecoveryScope.AllowHubRescue);
+        string file = Path.Combine(ProjectDirectory, "test.txt");
+        var seenAtStart = new List<string>();
+        int reviews = 0;
+        var agent = new FakeStepAgent((_, _, _) =>
+        {
+            seenAtStart.Add(File.ReadAllText(file));
+            return WriteTestFile(seenAtStart.Count switch { 1 => "green", 2 => "broken", _ => "finished" });
+        })
+        {
+            Auditor = _ => ++reviews == 1
+                ? new StepAgentReply("FAIL\n1. src.cs: the July 3 rule is wrong", 0, false)
+                : new StepAgentReply("PASS\nNow the rule and its test agree.", 0, false)
+        };
+
+        await RepairRunner(agent, _ => File.ReadAllText(file) == "broken" ? FailWith("t1") : Pass("check"), options, health, roundsPerRung: 3)
+            .RunPlanAsync(plan.Id, default);
+
+        PlanRecord after = Store.Get(plan.Id)!;
+        Assert.Equal(PlanStatus.Done, after.Status);
+        Assert.Equal(["initial", "green", "green"], seenAtStart);
+        PlanRunEvent undone = Assert.Single(after.Events!, e => e.Kind == RunEventKind.RoundRolledBack);
+        Assert.Contains("where round 1 had a passing check", undone.Detail);
+        Assert.Contains("the July 3 rule is wrong", Assert.Single(agent.Sessions).Messages[2].Text);
+    }
+
+    [Fact]
     public async Task A_reviewer_that_keeps_rejecting_parks_the_step_with_cause_review()
     {
         (FleetOptions options, FleetHealthMonitor health) = HubFleet();

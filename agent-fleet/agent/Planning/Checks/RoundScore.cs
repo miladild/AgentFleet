@@ -31,7 +31,7 @@ internal readonly record struct RoundScore(bool Compiles, int Failures, int Brok
     public string BrokenPart() => Broken == 0 ? string.Empty : $", {Broken} of them passed before";
 
     /// <summary>The score as the run log words it: the failing count, or that the code does not build.</summary>
-    public string Describe() => Compiles
+    public string Describe() => this is { Compiles: true, Failures: 0 } ? "a passing check" : Compiles
         ? $"{Failures} failing{BrokenPart()}"
         : $"code that does not build ({Failures} error code{(Failures == 1 ? string.Empty : "s")})";
 }

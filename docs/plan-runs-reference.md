@@ -255,7 +255,7 @@ When a worker's call times out and hub rescue is allowed, the step is handed to 
 |---|---|---|---|
 | Climb at once | A round changed nothing (no edit, no file changed), or left the same failures with no file changed | The step climbs without waiting for its three rounds | `rung-changed` |
 | Last rung exception | The same round happens on the last rung, which has nowhere to climb | The round is spent like any other. The step is parked when the rung's rounds are used up | `step-parked` |
-| Roll back | A round leaves the step worse than its best round so far: more broken tests that used to pass, more failing names, or code that stopped building | The runner puts the project's changed and new files back as they were after the best round. It tells the model what it broke | `round-rolled-back` |
+| Roll back | A round leaves the step worse than its best round so far: more broken tests that used to pass, more failing names, or code that stopped building | The runner puts the project's changed and new files back as they were after the best round. It tells the model what it broke. Work whose check passed and that only a reviewer sent back counts as the best round there can be | `round-rolled-back` |
 | Park | The last rung has had its rounds, or the working time is used | The step is parked. The project is left at the best state it reached | `step-parked` |
 
 More about these rules:

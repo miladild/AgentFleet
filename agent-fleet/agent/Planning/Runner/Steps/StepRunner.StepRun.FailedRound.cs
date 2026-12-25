@@ -97,6 +97,15 @@ internal sealed partial class StepRunner
         /// <summary>Keeps the best state of a step, or undoes a round that left it worse. Sets the best state, the rollback note and the failure.</summary>
         private async Task KeepBestOrRollBackAsync(RoundStart start, ModelAttemptResult model, JudgedRound judged)
         {
+            // Work whose check passes and that only a reviewer sent back is the best a step can have before it is done. It was once left out,
+            // so a step fell back to an earlier round with a failing test. New tests are another matter: they are meant to fail.
+            if (_lastReviewFailed && judged.Change.After is { } reviewed && !Options.IsTestFirstTestsStep(_step))
+            {
+                _best = new StepCheckpoint(_ladder.Rung, start.Round, new RoundScore(true, 0), judged.Outcome.Signature.Value, [], _lastFailure, reviewed);
+                _rollback = null;
+                return;
+            }
+
             // The best state the project has been in so far is kept; a round that leaves it worse is undone before the
             // next one, so a repair loop cannot end up further from passing than it has been. A round whose own check passed
             // is left out: an extra round it was given (the whole-project check, debugging output) puts a message in its
