@@ -124,6 +124,7 @@ internal static partial class StepReview
         - a function that is written or imported, but that no code calls where the requirement needs it (when something must be saved, name the line that saves it after a change, not only at the start);
         - a field that is filled with another value than its name says, or that is filled and never shown;
         - a style or message for a case that the code never reaches;
+        - a name that the step changed or took away (an id, a class, a function, a field) while another file still uses the old one, or while the new one already meant something else there, such as a style that hides it: search for both names;
         - a file or folder that is written to, but that may not exist yet and is not made.
         Where a file says that the step added nothing to some lines, those lines are older than the step: something new that the step had to add is not in them.
         When the answer is in a file that is not shown, read that file; use UNKNOWN when you cannot. The tests are judged elsewhere: leave out what the text says about tests, and leave out style, naming and anything that the step does not ask for.

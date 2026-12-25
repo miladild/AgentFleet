@@ -123,7 +123,7 @@ A tests step is sent back for repair in these cases:
 | Implementation edits | A tests step must change only tests |
 | Unknown changes, including files too large for the change snapshot | The runner cannot prove only tests changed |
 
-When the [second opinion](plan-runs-reference.md#the-second-opinion) is on for the tests step, a model that did not write the tests also reads them before they are fixed. It compares the values that the tests demand with each other and with the step's text, because two tests that contradict each other fail like any other new test and no code can ever pass them. What it finds goes back to the writer, twice at most; after that the tests are accepted on their check, and at the first red check of the next step a second model is asked whether they or the code is wrong.
+When the [second opinion](plan-runs-reference.md#the-second-opinion) is on for the tests step, a model that did not write the tests also reads them before they are fixed. It compares the values that the tests demand with each other and with the step's text, because two tests that contradict each other fail like any other new test and no code can ever pass them. It also compares data that a test makes up, such as the reply of a route, with the code that really makes it. What it finds goes back to the writer, twice at most; after that the tests are accepted on their check, and at the first red check of the next step a second model is asked whether they or the code is wrong.
 
 A failing assertion whose message quotes an error (a parse error from a corrupt file, for example) is a failing test, not a build error. Only errors outside the failing tests' own detail lines, and files that did not load, are read as build or syntax errors.
 

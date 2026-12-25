@@ -73,6 +73,7 @@ public sealed class PlanRunnerTestsTestFirstReview : PlanRunnerTestBase
         FakeAuditCall review = Assert.Single(run.Agent.Audits);
         Assert.Equal("big", review.Machine);
         Assert.Contains("two lines demand different values for the same thing", review.Message, StringComparison.Ordinal);
+        Assert.Contains("makes up data which existing code of the project sends or saves", review.Message, StringComparison.Ordinal);
         Assert.Contains("tests, round 1", review.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("Conservative", run.LastReview.Detail, StringComparison.Ordinal);
     }
