@@ -21,7 +21,8 @@ internal sealed record PlanSubmitRequest(
     string? Source = null,
     string? ContextId = null,
     bool Approve = false,
-    bool DryRun = false);
+    bool DryRun = false,
+    System.Text.Json.JsonElement? Requirements = null);
 
 /// <summary>The body of a request that tests one MCP server configuration before it is saved.</summary>
 internal sealed record McpTestRequest(string? Name, FleetMcpServerConfig Server);

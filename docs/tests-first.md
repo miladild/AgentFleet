@@ -247,7 +247,8 @@ The planning model also lists the requirements the task states in `requirements`
 - Write one per must or should clause, named edge case or example.
 - Write each so that a test can check it.
 - The fleet numbers the list itself (R1, R2, ...). Any ids the model sends are ignored.
-- Plans from a plan file or the API carry no list.
+- A plan sent to the API may bring its own list. It then needs a tests step, and it is checked like any other list. A plan that brings none is not asked for one.
+- Plans from a plan file carry no list.
 
 The plan is refused without a list in these cases:
 

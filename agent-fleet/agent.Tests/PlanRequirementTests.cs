@@ -154,6 +154,32 @@ public sealed class PlanRequirementTests : PlanTestBase
         string reply = await Propose(Tools(), TwoSentenceGoal, requirements: null, plannerProposed: false);
 
         Assert.DoesNotContain("NOT saved", reply);
+        Assert.Null(Saved().Requirements);
+    }
+
+    [Fact]
+    public async Task A_submitted_plan_keeps_the_requirements_it_brings()
+    {
+        await Propose(Tools(), TwoSentenceGoal, Json("[\"Rejects zero\",\"Rejects negatives\"]"), plannerProposed: false);
+
+        Assert.Equal(["R1", "R2"], Saved().Requirements!.Select(requirement => requirement.Id));
+    }
+
+    [Fact]
+    public void The_dry_run_of_a_submitted_plan_names_a_requirement_listed_twice()
+    {
+        IReadOnlyList<string> problems = Tools().Proposer.Review(@"C:\p", TestFirstSteps(), Json("[\"Rejects zero\",\"rejects  ZERO\"]"));
+
+        Assert.Contains("listed twice", Assert.Single(problems));
+    }
+
+    [Fact]
+    public void Requirements_without_a_tests_step_are_refused_because_nothing_would_check_them()
+    {
+        JsonElement codeOnly = JsonSerializer.SerializeToElement(new[] { new PlanStepInput("Add the limit", "Refuse zero", ["src/limit.cs"], "dotnet test", "standard") });
+
+        Assert.Contains("no step has kind", Assert.Single(Tools().Proposer.Review(@"C:\p", codeOnly, Json("[\"Rejects zero\"]"))));
+        Assert.Empty(Tools(TestFirstMode.Off).Proposer.Review(@"C:\p", codeOnly, Json("[\"Rejects zero\"]")));
     }
 
     [Theory]

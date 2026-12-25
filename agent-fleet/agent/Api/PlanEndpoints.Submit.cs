@@ -26,7 +26,7 @@ internal static partial class PlanEndpoints
         string title = request.Title?.Trim() ?? string.Empty;
         IReadOnlyList<string> problems = title.Length == 0
             ? ["The plan needs a title."]
-            : services.Proposer.Review(request.WorkingDirectory, request.Steps);
+            : services.Proposer.Review(request.WorkingDirectory, request.Steps, request.Requirements);
         string machines = MachinesByTier(services.ConfigStore);
         if (problems.Count > 0)
         {
@@ -78,7 +78,7 @@ internal static partial class PlanEndpoints
         using (services.ContextJournal.Push(new FleetRequestIdentity(submission.ContextId, RunId: null, Surface: submission.Source)))
         {
             return await services.Proposer.ProposePlanAsync(
-                submission.Title, submission.Goal, request.WorkingDirectory, request.Assumptions, request.OpenQuestions, request.Risks, diagram: null, request.Steps, cancellationToken, plannerProposed: false);
+                submission.Title, submission.Goal, request.WorkingDirectory, request.Assumptions, request.OpenQuestions, request.Risks, diagram: null, request.Steps, cancellationToken, plannerProposed: false, request.Requirements);
         }
     }
 

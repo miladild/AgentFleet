@@ -79,6 +79,7 @@ Notes on `POST /api/plans`:
 
 - Send `title`, `goal`, `workingDirectory` and `steps`, as in `propose_plan`.
 - Each step may also include `retries` (0 to 5), `rescue` (`worker-only` or `allow-hub-rescue`) and `review` (`off` or `auto`). They override the plan's settings for that step only. Unknown values are ignored.
+- `requirements` is optional: a list of short texts, each of which a test can check. With tests first on, the tests step must cover every one. See [Requirements and coverage](tests-first.md#requirements-and-coverage).
 - `dryRun` only reviews the plan. `approve` starts it.
 - A plan that would fail is refused with its `problems`.
 

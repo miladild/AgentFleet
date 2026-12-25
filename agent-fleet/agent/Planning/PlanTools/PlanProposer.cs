@@ -53,9 +53,8 @@ internal sealed class PlanProposer
                    "title, detail, files, verify and tier.";
         }
 
-        // Only a plan that the model that writes the plan proposed, under the test-first setting, has a requirement list; the other routes and the setting off ignore it.
-        List<string>? requirementTexts = proposal.PlannerProposed && _testFirst == TestFirstMode.On ? PlanArguments.ToRequirementTexts(proposal.Requirements) : null;
-        var candidate = new PlanCandidate(proposal.Text.Goal, proposal.Text.WorkingDirectory, stepInputs, requirementTexts, proposal.PlannerProposed);
+        var candidate = new PlanCandidate(proposal.Text.Goal, proposal.Text.WorkingDirectory, stepInputs,
+            RequirementTexts(proposal.Requirements, proposal.PlannerProposed), proposal.PlannerProposed);
 
         List<string> problems = await PlanProblemsAsync(candidate, cancellationToken);
         if (problems.Count > 0)
@@ -71,6 +70,20 @@ internal sealed class PlanProposer
 
         return CreatePlanReply(proposal, candidate, diagramCode, diagramNote);
     }
+
+    // The requirement list counts only under the test-first setting. The model that writes the plan has to send one for a long goal; a plan
+    // written outside the fleet may, and one that sends none is not asked for it.
+    private List<string>? RequirementTexts(JsonElement? requirements, bool plannerProposed)
+    {
+        List<string>? texts = _testFirst == TestFirstMode.On ? PlanArguments.ToRequirementTexts(requirements) : null;
+        return plannerProposed || texts is { Count: > 0 } ? texts : null;
+    }
+
+    // What is wrong with the requirement list a plan written outside the fleet brings along.
+    private static IEnumerable<string> SubmittedRequirementProblems(IReadOnlyList<string> texts, IReadOnlyList<PlanStepInput> steps) =>
+        steps.Any(step => step.Kind == "tests")
+            ? PlanRequirements.Problems(goal: string.Empty, texts)
+            : ["The plan lists requirements, but no step has kind \"tests\", so nothing would check them: add a tests step or leave the list out."];
 
     private string CreatePlanReply(PlanProposal proposal, PlanCandidate candidate, string? diagramCode, string? diagramNote)
     {
@@ -117,7 +130,9 @@ internal sealed class PlanProposer
         var problems = PlanReview.Problems(candidate.WorkingDirectory, candidate.Steps, programExists, testFirst).ToList();
         if (candidate.RequirementTexts is not null)
         {
-            problems.AddRange(PlanRequirements.Problems(candidate.Goal, candidate.RequirementTexts));
+            problems.AddRange(candidate.PlannerProposed
+                ? PlanRequirements.Problems(candidate.Goal, candidate.RequirementTexts)
+                : SubmittedRequirementProblems(candidate.RequirementTexts, candidate.Steps));
         }
         if (!_workerWorkspacesEnabled)
         {
@@ -177,12 +192,18 @@ internal sealed class PlanProposer
     }
 
     /// <summary>The same review propose_plan does, without saving anything: for a plan written outside the fleet.</summary>
-    public IReadOnlyList<string> Review(string? workingDirectory, JsonElement? steps)
+    public IReadOnlyList<string> Review(string? workingDirectory, JsonElement? steps, JsonElement? requirements = null)
     {
         List<PlanStepInput> stepInputs = PlanArguments.ToSteps(steps);
-        return stepInputs.Count == 0
-            ? ["The plan has no steps: send steps as an array of objects with title, detail, files, verify and tier."]
-            : PlanReview.Problems(workingDirectory, stepInputs, _workerWorkspacesEnabled ? _ => true : _programExists);
+        if (stepInputs.Count == 0)
+        {
+            return ["The plan has no steps: send steps as an array of objects with title, detail, files, verify and tier."];
+        }
+
+        IReadOnlyList<string> problems = PlanReview.Problems(workingDirectory, stepInputs, _workerWorkspacesEnabled ? _ => true : _programExists);
+        return RequirementTexts(requirements, plannerProposed: false) is { } texts
+            ? [.. problems, .. SubmittedRequirementProblems(texts, stepInputs)]
+            : problems;
     }
 
     // One chat, one plan waiting for approval: a revised plan replaces the earlier proposal instead of leaving two
