@@ -517,6 +517,13 @@ For how plans run, see [planning.md](planning.md). The diagram [step-repair-flow
 - **Fix:** wait until the job has ended, or stop it in the **Results** section of the model lab.
 - **You should see:** the next request goes through, and the engine loads its model again. [Fine-tuning](model-variants.md#fine-tuning) has the rules.
 
+### A machine is turned away because another copy of the backend uses the graphics card
+
+- **Symptom:** a request to a machine on the hub's computer fails with HTTP 409, and the message says that another copy of the fleet's backend on the same computer is using the graphics card.
+- **Cause:** two backend processes run on that computer: a second copy, or an old one that is still shutting down after an update. Only one of them at a time may have an engine load its model. The other copy is loading or using an engine, or runs a model lab job.
+- **Fix:** wait: a plan step asks again by itself. If it stays, stop the copy you do not need. Do not delete the lock file: it is free as soon as the process that holds it has ended, also after a crash.
+- **You should see:** the next request goes through. If the backend log says instead that the graphics card lock file cannot be used, requests go through but a second copy is not kept away: make the file that the line names readable for the backend's account, or run only one copy.
+
 ### A machine is red at night and green in the morning
 
 - **Symptom:** a worker is red at night and green in the morning.

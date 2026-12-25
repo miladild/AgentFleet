@@ -39,7 +39,7 @@ internal sealed partial class GraphicsCardGuard
         {
             CardLease lease = await LeaseAsync(computer, job.Requests, () => ClearForLabJobAsync(ollamaAddress, computer, cancellationToken), cancellationToken);
             taken = lease.Verdict.Clear;
-            return taken ? new CardLease(lease.Verdict, () => computer.Release(job), asksOllama ? job.MarkOwn : null) : lease;
+            return taken ? new CardLease(lease.Verdict, () => EndLabJob(computer, job, lease), asksOllama ? job.MarkOwn : null) : lease;
         }
         finally
         {
@@ -52,7 +52,7 @@ internal sealed partial class GraphicsCardGuard
 
     /// <summary>
     /// Refuses every request that would load a model on a computer, without clearing anything: for the time in which a job of an earlier
-    /// run of the backend may still be using the card.
+    /// run of the backend may still be using the card. Other fleet processes are kept out as well, unless one is using the card just then.
     /// </summary>
     /// <param name="address">An address on the computer.</param>
     /// <param name="holder">What is going on, in words that can follow a colon, without the last full stop.</param>
@@ -61,9 +61,20 @@ internal sealed partial class GraphicsCardGuard
         ComputerState computer = StateOf(address);
         var job = new LabJobHold(holder, asksOllama: false);
         job.Requests.Begin();
-        return computer.TryHold(job) is { } other
-            ? new CardLease(InUseByLabJob(other))
-            : new CardLease(CardVerdict.Free, () => computer.Release(job));
+        if (computer.TryHold(job) is { } other)
+        {
+            return new CardLease(InUseByLabJob(other));
+        }
+
+        CardLockHold? hold = computer.CardLock?.TryTake(alone: true);
+        return new CardLease(CardVerdict.Free, () => EndLabJob(computer, job, hold));
+    }
+
+    // The card is free for other processes first: a request of this one that comes in between waits for the job, not for them.
+    private static void EndLabJob(ComputerState computer, LabJobHold job, IDisposable? hold)
+    {
+        hold?.Dispose();
+        computer.Release(job);
     }
 
     /// <summary>What the model lab job that has this computer's graphics card is doing; null when there is none.</summary>
@@ -139,17 +150,25 @@ internal sealed partial class GraphicsCardGuard
     }
 
     // Lets an Ollama request through on a computer where nothing has to be cleared for it. It is counted first and the job looked for after,
-    // while a job is announced first and the requests looked for after, so one always sees the other. Null when a lab job is there.
+    // while a job is announced first and the requests looked for after, so one always sees the other. Null when a lab job is there, or another
+    // fleet process has the card to itself: the request then has to wait its turn.
     private static CardLease? LeaseWithoutCheck(ComputerState computer)
     {
         computer.UncheckedOllama.Begin();
-        if (computer.LabJob is null)
+        CardLockHold? hold = computer.LabJob is null ? computer.CardLock?.TryTake(alone: false) : null;
+        if (computer.LabJob is null && (hold is not null || computer.CardLock is null))
         {
-            return new CardLease(CardVerdict.Free, computer.UncheckedOllama.End);
+            return new CardLease(CardVerdict.Free, End);
         }
 
-        computer.UncheckedOllama.End();
+        End();
         return null;
+
+        void End()
+        {
+            hold?.Dispose();
+            computer.UncheckedOllama.End();
+        }
     }
 
     private async Task<(CardVerdict Verdict, bool Busy)> ClearForLabJobAsync(Uri ollamaAddress, ComputerState computer, CancellationToken cancellationToken)
